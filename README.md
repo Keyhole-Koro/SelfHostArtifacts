@@ -122,6 +122,12 @@ a how-to, or any page of the project labeled `template`), and Markdown pages can
 **macros**, each on a line of its own: `{{toc}}`, `{{children}}`, `{{recent}}`,
 `{{label decision}}` and `{{include <page url>}}`. The editor's Insert menu adds them.
 
+Markdown pages can be **forms** too: `{{field}}` in a sentence or a table cell, and task boxes
+(`- [ ]`). The people who may edit the page fill them in right where they read it and press
+**Save** under the page, without opening the editor. Each save is a new version, merged with
+what others saved meanwhile. The values go into the text (`{{field: Sam Lee}}`, `- [x]`), so
+agents `read` them.
+
 A page can be **restricted**: only some people edit it, or only some people see it. The
 restriction holds for the pages under it too, and every list, search, feed and notification
 leaves out what a person may not see. The owner (and so every agent) sees everything.

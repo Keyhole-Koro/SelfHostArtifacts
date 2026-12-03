@@ -43,6 +43,11 @@ CLI: `artifact publish <file.html|folder> [--title …] [--description …] [--l
   sections), `{{children}}` (the pages under it), `{{recent}}`, `{{label <name>}}` and
   `{{include <page url>}}` (a Markdown page of the same project, shown in place). Use them for
   hub pages instead of keeping lists of links by hand.
+- For something people fill in (answers to collect, a checklist), write a Markdown page with
+  `{{field}}` where a value goes, in a sentence or a table cell, and `- [ ]` for things to tick.
+  The people who may edit the page fill them in where they read it. A filled field reads
+  `{{field: value}}` (`\`, `}` and `|` escaped with `\`) and a ticked box `- [x]`: `read` the
+  page to get the answers.
 - Before writing a page about something, `search` for pages that cover it already and link to
   them with their URLs (`https://<host>/a/<id>`) instead of repeating them. Links between pages
   show up on both pages, and clicking one opens the other in the viewer.

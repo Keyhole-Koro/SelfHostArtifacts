@@ -70,6 +70,14 @@ export const VIEWER = {
   newTab: "Open in a new tab",
   newTabTitle: "Only the page, without this bar",
   selection: "Comment on the selection",
+  fillChanged: (n: number | string) => `${n} ${n === 1 ? "change" : "changes"} not saved yet`,
+  fillSave: "Save",
+  fillDiscard: "Discard",
+  fillSaving: "Saving…",
+  fillNoAnswer: "The page did not answer. Reload it and try again.",
+  fillConflict: (n: number | string, by: string) =>
+    `${by} changed the same lines in version ${n}. Copy what you filled in, reload the page and fill it in again.`,
+  fillFailed: "Saving failed.",
 };
 
 /** Who saved a version or did something: a person, or an agent and whose it is. */
