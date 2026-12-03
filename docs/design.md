@@ -942,7 +942,9 @@ UI は英語。README と skills も英語にする（汎用の OSS として出
 - 中身は Markdown（入口は `index.md`）。持ち主と、プロジェクトの editor が書ける。プロジェクトの画面の「Write a page」、ページの「Move → New page under this one」で作り（`POST /new`）、ページの「Edit」（`/a/:id/edit`）で直す
 - 表示も編集も、ほかのページと同じ sandbox の中で動く。`/c/:token/!artifact/` の下に、Worker が持っている表示用の HTML（`doc.html`）と編集器（`editor.html`）を出す。`!` は公開できるファイル名に使えないので、ページのファイルとは重ならない
   - 表示は marked と DOMPurify（jsDelivr。版を固定し、integrity を付ける）で描く。読み込めなかったときは、Markdown をそのまま見せる
-  - 編集器は Toast UI Editor 3.2.3（jsDelivr の `+esm`。ProseMirror も同じ CDN から読む）。Markdown と、見たまま編集（WYSIWYG）を切り替えられる。CDN が使えないときは、Markdown を直接書く欄になる
+  - 編集器は Toast UI Editor 3.2.3（jsDelivr）。Markdown と、見たまま編集（WYSIWYG）を切り替えられる。CDN が使えないときは、Markdown を直接書く欄になる
+    - 読み方: `editor.html` の import map で、Toast UI の ES 版（`dist/esm/index.js`）と、それが読む ProseMirror の 8 つ・orderedmap・rope-sequence・w3c-keyname を、1 つずつ版を固定して読み、integrity を付ける。tui-code-snippet は CommonJS なので、その 9 つの部品だけ `+esm`（jsDelivr が 1 つずつまとめたもの。CDN が作るファイルなので integrity は付けない）
+    - `+esm` の Toast UI をそのまま読んでいたときは、jsDelivr が依存の版の範囲を部品ごとに解決し、prosemirror-model などが複数の版で読み込まれた。`new Editor()` が「Adding different instances of a keyed plugin」で失敗し、どのページも Markdown を直接書く欄になっていた（2026-12-03 に直した）
   - 管理画面（外枠）の側は外部のスクリプトを何も読まない。編集器は `postMessage` で Markdown を外枠に渡し、外枠が CSRF のヘッダー（`x-csrf`）を付けて `POST /a/:id/edit` に送る
 - 保存は新しい版になる。`base_version` が今の版と違えば 409 で、今の版の番号を返す（上書きしない）。本文（Markdown）は検索と版の比較に、`[文字](/a/<id>)` はリンクに入る。1 MB まで
 - 版の `created_by` は端末を指すので、ブラウザでの編集は人ごとの「ブラウザ用の端末」（`web-<user id>`、公開鍵なし、最初から失効）で記録する。署名には使えず、Settings の端末の一覧にも出ない
