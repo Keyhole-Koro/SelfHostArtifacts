@@ -961,11 +961,25 @@ UI は英語。README と skills も英語にする（汎用の OSS として出
 - 中身は Markdown（入口は `index.md`）。持ち主と、プロジェクトの editor が書ける。プロジェクトの画面の「Write a page」、ページの「Move → New page under this one」で作り（`POST /new`）、ページの「Edit」（`/a/:id/edit`）で直す
 - 表示も編集も、ほかのページと同じ sandbox の中で動く。`/c/:token/!artifact/` の下に、Worker が持っている表示用の HTML（`doc.html`）と編集器（`editor.html`）を出す。`!` は公開できるファイル名に使えないので、ページのファイルとは重ならない
   - 表示は marked と DOMPurify（jsDelivr。版を固定し、integrity を付ける）で描く。読み込めなかったときは、Markdown をそのまま見せる
-  - 編集器は Toast UI Editor 3.2.3（jsDelivr の `+esm`。ProseMirror も同じ CDN から読む）。Markdown と、見たまま編集（WYSIWYG）を切り替えられる。CDN が使えないときは、Markdown を直接書く欄になる
+  - 編集器は Toast UI Editor 3.2.3（jsDelivr）。Markdown と、見たまま編集（WYSIWYG）を切り替えられる。CDN が使えないときは、Markdown を直接書く欄になる
+    - 読み方: `editor.html` の import map で、Toast UI の ES 版（`dist/esm/index.js`）と、それが読む ProseMirror の 8 つ・orderedmap・rope-sequence・w3c-keyname を、1 つずつ版を固定して読み、integrity を付ける。tui-code-snippet は CommonJS なので、その 9 つの部品だけ `+esm`（jsDelivr が 1 つずつまとめたもの。CDN が作るファイルなので integrity は付けない）
+    - `+esm` の Toast UI をそのまま読んでいたときは、jsDelivr が依存の版の範囲を部品ごとに解決し、prosemirror-model などが複数の版で読み込まれた。`new Editor()` が「Adding different instances of a keyed plugin」で失敗し、どのページも Markdown を直接書く欄になっていた（2026-12-03 に直した）
   - 管理画面（外枠）の側は外部のスクリプトを何も読まない。編集器は `postMessage` で Markdown を外枠に渡し、外枠が CSRF のヘッダー（`x-csrf`）を付けて `POST /a/:id/edit` に送る
 - 保存は新しい版になる。`base_version` が今の版と違えば 409 で、今の版の番号を返す（上書きしない）。本文（Markdown）は検索と版の比較に、`[文字](/a/<id>)` はリンクに入る。1 MB まで
 - 版の `created_by` は端末を指すので、ブラウザでの編集は人ごとの「ブラウザ用の端末」（`web-<user id>`、公開鍵なし、最初から失効）で記録する。署名には使えず、Settings の端末の一覧にも出ない
 - エージェントも、`.md` のファイルを `publish`（`url` 付き）すれば、そのページを直せる。CLI は `.md` のとき、本文に Markdown を、リンクに Markdown のリンクを送る
+
+### 記入欄
+
+2026-12-03 に足した。ブラウザで書くページ（Markdown）を、人に記入してもらう書式にする。記入する人は編集画面を開かず、読んでいるその場で書いて保存する。
+
+- 書き方: 値を書いてほしい所に `{{field}}`（文の途中でも、表のセルでもよい）。記入されると `{{field: 値}}` になる。値は 1 行で、`\`・`}`・`|` は `\` で逃がす（`|` は表のセルに置けるように）。チェックの枠は GFM のタスクリスト（`- [ ]` / `- [x]`）。コードブロックとコードスパンの中のものは記入欄にしない
+- 記入できるのは、そのページの Edit を押せる人（持ち主、プロジェクトの editor、ページの制限で通る人）が、最新の版を開いているときだけ。外枠がページに `artifact:fill-on` を送ると、`doc.js` が記入欄を入力欄に、チェックの枠を押せるものに変える。ほかの人、古い版、公開リンク、埋め込んだページでは、値を文字で見せるだけ
+- 書き換えると、外枠の下に帯が出る（「2 changes not saved yet」「Discard」「Save」）。「Save」で、ページの中の `doc.js` が元の Markdown の変えた所だけを書き直し、外枠が編集画面と同じ `POST /a/:id/edit`（`merge: true`）に送る。新しい版になり、間に保存された版とは同時編集と同じく行ごとにマージする。同じ行が変わっていたら保存せず、帯で知らせる。保存せずに離れるときは確かめる
+- 描画: `fillables`（`src/doc.ts` の `FILL_CORE`）が、Markdown の中の記入欄とチェックの枠を、文字の位置つきで順に拾う。記入欄は私用領域の文字（U+E000〜）の印に置き換えてから marked に渡し、描いたあとで印を値の入った span に戻す。チェックの枠は、直後に置いた印で何番目かを知る。拾うのも書き戻すのも同じ位置を使うので、marked の解釈に関係なく、正しい所に書き戻せる
+- エディタ（Toast UI）で保存すると、`{{field}}` が `\{\{field\}\}` のように逃がされることがある。この形も記入欄として読む。ただし値に `}` や `<…>` があると、エディタで保存したときに崩れることがある
+- エディタの「Insert…」の「Fill-in field」で、カーソルの位置に `{{field}}` を差し込める
+- エージェントは `read` で Markdown を読めば、記入された値が分かる
 
 ### コメント
 
