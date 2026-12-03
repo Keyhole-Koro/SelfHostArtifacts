@@ -300,7 +300,7 @@ code { font: 0.9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; bac
 pre { background: var(--surface-2); padding: 12px 14px; border-radius: 8px; overflow: auto; } pre code { background: none; padding: 0; }
 pre.raw { white-space: pre-wrap; font: 14px/1.6 ui-monospace, monospace; }
 blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--border); color: var(--text-2); }
-table { border-collapse: collapse; } th, td { border: 1px solid var(--border); padding: 6px 10px; }
+table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; } th, td { border: 1px solid var(--border); padding: 6px 10px; overflow-wrap: anywhere; }
 img { max-width: 100%; }
 hr { border: 0; border-top: 1px solid var(--border); }
 .loading { color: var(--text-2); }
