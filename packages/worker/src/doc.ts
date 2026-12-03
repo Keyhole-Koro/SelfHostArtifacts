@@ -17,8 +17,51 @@ const MARKED = `<script src="https://cdn.jsdelivr.net/npm/marked@18.2.1/lib/mark
 const PURIFY = `<script src="https://cdn.jsdelivr.net/npm/dompurify@3.4.18/dist/purify.min.js" integrity="sha384-lkArbWjiZKuE+bzKbj1vOEF7DKYBDNvgwZMCt5OH8bdRB92zpzyNska9Q/XKPHQD" crossorigin="anonymous"></script>`;
 const EDITOR_CSS = `<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@toast-ui/editor@3.2.3/dist/toastui-editor.css" integrity="sha384-udi9FPDSHUG6vLHzZhP8WMnN+ELzFMPWKKV1W7l5SgATWCeWCqSCbCSIHn6oCjwX" crossorigin="anonymous">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@toast-ui/editor@3.2.3/dist/theme/toastui-editor-dark.css" integrity="sha384-Ok3+liBSwABxWE//cTHVpZ2V85VPNgjNP+S5en3dpDbW0Aut8M/BBjKy2WxjJj+g" crossorigin="anonymous">`;
-/** The editor as an ES module; its ProseMirror imports resolve to the same CDN. */
-export const EDITOR_MODULE = "https://cdn.jsdelivr.net/npm/@toast-ui/editor@3.2.3/+esm";
+const CDN = "https://cdn.jsdelivr.net/npm/";
+/**
+ * The editor and every module it imports, each at one pinned version, with the file's integrity
+ * hash. The editor's ES build imports ProseMirror by bare name. jsDelivr's `+esm` build of it
+ * resolved each package's version range on its own, so the page loaded several copies of
+ * prosemirror-model and prosemirror-state, `new Editor()` failed ("Adding different instances of
+ * a keyed plugin") and every page fell back to plain text. An import map now resolves each name
+ * to one file. tui-code-snippet is CommonJS, so its helpers come through `+esm`, which bundles
+ * each one whole; the CDN makes those files, so they carry no hash.
+ */
+const EDITOR_MODULES: Record<string, [path: string, integrity: string]> = {
+  "@toast-ui/editor": ["@toast-ui/editor@3.2.3/dist/esm/index.js", "sha384-fmGfbO8bslq+UcmnQKYe4+S9ltmhZsOFo4A9HcRmyXjCu+yRw1BrAiFvj+o7WxJp"],
+  "prosemirror-commands": ["prosemirror-commands@1.7.2/dist/index.js", "sha384-WebZiHVQT3V134moJOj3RBmYQEmf/nTvDwlLe+4SMjTSLg30TbpMNxfgw7y+oMTg"],
+  "prosemirror-history": ["prosemirror-history@1.5.1/dist/index.js", "sha384-fYpLJu9tKsDJ8EYSRnU265TGKh8ysJ/Hn2grj0i5pecB6N3Ziim1vtLdo2O60Iza"],
+  "prosemirror-inputrules": ["prosemirror-inputrules@1.6.0/dist/index.js", "sha384-2RzFKwjUlU/bf3lVJparyOjZ/d7u392LOfAdmsMw9FASD3ZCRCheoXzlJFOWE4P2"],
+  "prosemirror-keymap": ["prosemirror-keymap@1.2.3/dist/index.js", "sha384-rfyXBcNoHYaCnrpEaiyyu7/e2Zpicn4D7GlttYfENnWXlFjSNUI+x/610x0xaLal"],
+  "prosemirror-model": ["prosemirror-model@1.25.13/dist/index.js", "sha384-OKp9FE6oUMJqB1uk9Qte0Ub4qyQXDf+JnrhC1NQQ6J15OsXzQx7hW8vv/YaodBes"],
+  "prosemirror-state": ["prosemirror-state@1.4.4/dist/index.js", "sha384-sGbbDHjJrJ3k8SOiST4Ad/TtnreH2RjXL8kYCcCidEC6DbYXEIqwxk1qBbuUY3sy"],
+  "prosemirror-transform": ["prosemirror-transform@1.12.7/dist/index.js", "sha384-5rzP99Mlbh5f433k1SW/NerqlsCu5e4PsTRacZgdyGGQudtd7XyJcEoHbrFMuine"],
+  "prosemirror-view": ["prosemirror-view@1.42.9/dist/index.js", "sha384-r86Sb1HfRxSA3gwSeY5SlSrDRlez8nSZYqXItjaqJbahLGNk7F1B+/juXIxC3+k6"],
+  orderedmap: ["orderedmap@2.1.1/dist/index.js", "sha384-G209vaEmWD5iC9b133nVzSWW8OJcuyarMOZEL2osz2YmnI5cnMQsVHodxrVHRfHt"],
+  "rope-sequence": ["rope-sequence@1.3.4/dist/index.js", "sha384-uGPtH2VcWU9jpn++Aw+qXuPPWyQ0hrhhL+66a24Xxf2mugsv+krWgWXbAlxz8yor"],
+  "w3c-keyname": ["w3c-keyname@2.2.8/index.js", "sha384-1cLRGZ765v2w2cWNAbTW6QL/LIGcZsXoCv5mK85ze5/6X/PpExFxU1WvvzqSzr09"],
+};
+const SNIPPETS = [
+  "array/inArray",
+  "collection/forEach",
+  "collection/forEachArray",
+  "collection/forEachOwnProperties",
+  "collection/toArray",
+  "request/imagePing",
+  "tricks/debounce",
+  "tricks/throttle",
+  "type/isExisty",
+];
+/** The editor as an ES module; the import map below resolves what it imports. */
+export const EDITOR_MODULE = CDN + EDITOR_MODULES["@toast-ui/editor"]![0];
+/** The import map of the editor page: one URL for each name, and the hashes of the fixed files. */
+export const EDITOR_IMPORT_MAP = {
+  imports: {
+    ...Object.fromEntries(Object.entries(EDITOR_MODULES).map(([name, [path]]) => [name, CDN + path])),
+    ...Object.fromEntries(SNIPPETS.map((p) => [`tui-code-snippet/${p}`, `${CDN}tui-code-snippet@2.3.3/${p}.js/+esm`])),
+  },
+  integrity: Object.fromEntries(Object.values(EDITOR_MODULES).map(([path, hash]) => [CDN + path, hash])),
+};
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
@@ -157,7 +200,7 @@ mark.artifact-comment { background: color-mix(in srgb, #f5c400 35%, transparent)
 /** The editor page, inside the sandbox; the viewer's edit page asks it for the Markdown to save. */
 export function editorHtml(entry: string): string {
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8">${EDITOR_CSS}
+<html lang="en"><head><meta charset="utf-8"><script type="importmap">${JSON.stringify(EDITOR_IMPORT_MAP)}</script>${EDITOR_CSS}
 <style>html, body { margin: 0; height: 100%; } #ed { height: 100%; } #plain { box-sizing: border-box; width: 100%; height: 100%; border: 0; padding: 20px; font: 15px/1.6 ui-monospace, monospace; resize: none; outline: none; }
 @media (prefers-color-scheme: dark) { html, #plain { background: #1c1c1b; color: #ecebe8; } }</style></head>
 <body><div id="ed" data-src="../${esc(encodeURI(entry))}"></div><script type="module" src="editor.js"></script></body></html>`;
@@ -179,8 +222,9 @@ try {
   link = (href, text) => ed.exec("addLink", { linkUrl: href, linkText: text });
   // A merge with conflict marks is shown as Markdown, where the marks are plain lines.
   set = (md, mode) => { if (mode === "markdown" && ed.isWysiwygMode()) ed.changeMode("markdown", true); ed.setMarkdown(md, false); };
-} catch {
-  // Without the editor's library, the Markdown is edited as text.
+} catch (e) {
+  // Without the editor's library, the Markdown is edited as text; the console says why.
+  console.warn("The editor did not start, so the page is edited as text:", e);
   const area = document.createElement("textarea");
   area.id = "plain"; area.value = initial; area.spellcheck = true;
   host.replaceWith(area);
