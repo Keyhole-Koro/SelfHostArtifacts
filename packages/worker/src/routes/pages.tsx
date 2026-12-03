@@ -830,6 +830,11 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
             </span>
           </nav>
           {isLatest && <span class="meta">{versionNumber === 1 ? t.created(<Time iso={version.created_at} />, author) : t.updated(<Time iso={version.created_at} />, author)}</span>}
+          {version.source && (version.source.repo || version.source.commit) && (
+            <span class="meta source" title={t.builtFromTitle(version.source)}>
+              {t.builtFrom(version.source)}
+            </span>
+          )}
           <a id="newer" class="badge public keep" href={`/a/${id}`} hidden title={t.newerTitle} />
           <span id="editing" class="badge public keep" hidden />
           {version.allow_connect.length > 0 && (

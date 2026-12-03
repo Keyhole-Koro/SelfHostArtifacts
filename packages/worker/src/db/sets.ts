@@ -1,0 +1,48 @@
+/**
+ * Page sets (migration 0020): pages published together from one build. A set is found by its project and
+ * the build's name for it; each page by its name in the set. See POST /api/v1/sets.
+ */
+export interface SetRow {
+  id: string;
+  project: string | null;
+  key: string;
+  title: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** A page of a set, with the file its current version opens. */
+export interface SetPage {
+  id: string;
+  set_key: string;
+  entry: string;
+}
+
+export async function findSet(db: D1Database, project: string | null, key: string): Promise<SetRow | undefined> {
+  return (await db.prepare("select * from page_sets where coalesce(project, '') = ? and key = ?").bind(project ?? "", key).first<SetRow>()) ?? undefined;
+}
+
+export async function createSet(db: D1Database, id: string, project: string | null, key: string, title: string | null): Promise<void> {
+  const now = new Date().toISOString();
+  await db.prepare("insert into page_sets (id, project, key, title, created_at, updated_at) values (?, ?, ?, ?, ?, ?)").bind(id, project, key, title, now, now).run();
+}
+
+export async function touchSet(db: D1Database, id: string, title: string | null): Promise<void> {
+  await db.prepare("update page_sets set title = coalesce(?, title), updated_at = ? where id = ?").bind(title, new Date().toISOString(), id).run();
+}
+
+/** The set's pages that are not in the trash. */
+export async function setPages(db: D1Database, setId: string): Promise<SetPage[]> {
+  const { results } = await db
+    .prepare(
+      `select a.id, a.set_key, v.entry from artifacts a join versions v on v.artifact_id = a.id and v.version = a.current_version
+       where a.set_id = ? and a.deleted_at is null order by a.created_at`,
+    )
+    .bind(setId)
+    .all<SetPage>();
+  return results;
+}
+
+export async function joinSet(db: D1Database, id: string, setId: string, key: string): Promise<void> {
+  await db.prepare("update artifacts set set_id = ?, set_key = ? where id = ?").bind(setId, key, id).run();
+}

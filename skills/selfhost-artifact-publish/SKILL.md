@@ -31,6 +31,11 @@ CLI: `artifact publish <file.html|folder> [--title …] [--description …] [--l
 - A new page goes into the project named after the git repository you are working in, so the
   list stays sorted by itself. Pass `project` only when the page belongs somewhere else (the
   user names a project, or you work outside the repository it is about).
+- A build that makes several related pages (a map and a film of each of its flows, say) writes an
+  `artifact-set.json` beside them; publishing that folder makes each page a page of its own, at
+  the same URL every time, arranged as the set file says (a page may name another page of the set
+  as its parent). Links between their files open the other page. Pass `url` to make an existing page the set's top page. Do not
+  write the set file by hand for a single page.
 - Related pages can form a tree, like chapters under a handbook. Pass `parent` (the URL of the
   page to put it under) to publish a page as a child of another; it goes into that page's
   project. Without `parent`, a new page goes under its project's front page (the top page

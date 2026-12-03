@@ -9,6 +9,10 @@ import {
   MAX_TEXT_CHARS,
   manifestSchema,
   projectSchema,
+  setRequestSchema,
+  type SetPageResult,
+  type SetPublishResponse,
+  type SetRequest,
   type MoveResponse,
   type ArtifactDetail,
   type ArtifactSummary,
@@ -53,8 +57,11 @@ import {
   homeOf,
   subtreeOf,
   trashArtifact,
+  versionText,
   type ArtifactRow,
+  type NewVersion,
 } from "../db/artifacts.ts";
+import { createSet, findSet, joinSet, setPages, touchSet } from "../db/sets.ts";
 import { createLoginLink, createUser, firstRoot, getUser, LOGIN_LINK_SECONDS } from "../db/users.ts";
 import { apiError } from "../lib/api-error.ts";
 import { pairingCode, randomId, randomToken, sha256Hex } from "../lib/encoding.ts";
@@ -115,7 +122,7 @@ async function readJson<T>(c: Context<AppEnv>, schema: z.ZodType<T>): Promise<{ 
 /** Looks up every file of the manifest in R2 and returns the version's file table. */
 async function resolveFiles(
   c: Context<AppEnv>,
-  manifest: Manifest,
+  manifest: Pick<Manifest, "files">,
 ): Promise<{ ok: true; files: Record<string, VersionFile> } | { ok: false; res: Response }> {
   const files: Record<string, VersionFile> = {};
   let total = 0;
@@ -329,6 +336,139 @@ signed.put("/artifacts/:id", async (c) => {
   indexLater(semanticEnv(c.env), c.executionCtx, artifact.id);
   await record(c.env.DB, { artifactId: artifact.id, project, kind: "updated", actor: { deviceId: device.id, name: device.name }, version: base + 1 });
   return c.json<PublishResponse>({ id: artifact.id, url: artifactUrl(c, artifact.id), version: base + 1 });
+});
+
+/** The set's pages with each one's parent first, in the order the build gave them otherwise. */
+function parentsFirst(pages: SetRequest["pages"]): SetRequest["pages"] {
+  const out: SetRequest["pages"] = [];
+  const placed = new Set<string>();
+  const place = (p: SetRequest["pages"][number]): void => {
+    if (placed.has(p.key)) return;
+    const parent = p.parent ? pages.find((q) => q.key === p.parent) : undefined;
+    if (parent) place(parent);
+    placed.add(p.key);
+    out.push(p);
+  };
+  pages.forEach(place);
+  return out;
+}
+
+/**
+ * Pages published together from one build: a map and a film of each of its flows, say. The set is found by
+ * its project and key, each page by its key in the set, so publishing the same build again updates the same
+ * pages at the same URLs; `adopt` makes pages that exist already into pages of the set. Every page's version
+ * holds all of the set's files, so a page's links to the others' files work wherever it is opened; in the
+ * viewer such a link opens that page (nav.js). A page keeps its version when its own file, the files the
+ * pages share, its title, description and text are what it has already. Pages of the set that the build no
+ * longer has are listed in `left` and stay.
+ */
+signed.post("/sets", async (c) => {
+  const parsed = await readJson(c, setRequestSchema);
+  if (!parsed.ok) return parsed.res;
+  const req = parsed.value;
+  const db = c.env.DB;
+  const device = c.get("device");
+  const adopted = new Map<string, ArtifactRow>();
+  for (const [key, id] of Object.entries(req.adopt ?? {})) {
+    const page = await getArtifact(db, id);
+    if (!page) return apiError(c, 400, "bad_adopt", `adopt: ${key}: no page has the id ${id} (or it is in the trash).`);
+    adopted.set(key, page);
+  }
+  const top = req.parent ? await getArtifact(db, req.parent) : undefined;
+  if (req.parent && !top) return apiError(c, 400, "bad_parent", "The parent page does not exist (or it is in the trash).");
+  // The set's project: as asked; otherwise an adopted page's, or the parent's.
+  const project = req.project ?? [...adopted.values()][0]?.project ?? top?.project ?? null;
+  const where = (p: string | null) => (p ? `the project ${p}` : "no project");
+  if (top && top.project !== project) return apiError(c, 400, "bad_parent", `The parent page is in ${where(top.project)}; the set's pages are in ${where(project)}.`);
+  for (const [key, page] of adopted) {
+    if (page.project !== project) return apiError(c, 400, "bad_adopt", `adopt: ${key} is in ${where(page.project)}; the set's pages are in ${where(project)}.`);
+  }
+  const resolved = await resolveFiles(c, req);
+  if (!resolved.ok) return resolved.res;
+  let set = await findSet(db, project, req.key);
+  for (const [key, page] of adopted) {
+    if (page.set_id && (page.set_id !== set?.id || page.set_key !== key)) {
+      return apiError(c, 400, "bad_adopt", `adopt: ${key} is already ${page.set_id === set?.id ? `the page ${page.set_key} of this set` : "a page of another set"}.`);
+    }
+  }
+  if (set) await touchSet(db, set.id, req.title ?? null);
+  else {
+    await createSet(db, randomId(), project, req.key, req.title ?? null);
+    set = (await findSet(db, project, req.key))!;
+  }
+  const members = new Map((await setPages(db, set.id)).map((p) => [p.set_key, p]));
+  const entries = new Set(req.pages.map((p) => p.entry));
+  // The files the pages share: everything but the pages' own files.
+  const shared = Object.entries(resolved.files).filter(([path]) => !entries.has(path));
+  const allowConnect = [...(req.allow_connect ?? [])].sort();
+  const ids = new Map<string, string>();
+  const done = new Map<string, SetPageResult>();
+  const happened = async (id: string, kind: "created" | "updated", version: number) => {
+    await recordAuditEvent(c, {
+      actorType: "device", actorId: device.id, actorLabel: device.name,
+      action: kind === "created" ? "artifact.create" : "artifact.update", targetType: "artifact", targetId: id,
+      metadata: { version, externalHosts: allowConnect.length, set: req.key },
+    });
+    indexLater(semanticEnv(c.env), c.executionCtx, id);
+    await record(db, { artifactId: id, project, kind, actor: { deviceId: device.id, name: device.name }, version });
+  };
+  for (const page of parentsFirst(req.pages)) {
+    const v: NewVersion = {
+      title: page.title,
+      description: page.description,
+      text: page.text,
+      links: page.links,
+      labels: page.labels,
+      entry: page.entry,
+      files: resolved.files,
+      allowConnect,
+      deviceId: device.id,
+      source: req.source ? JSON.stringify(req.source) : undefined,
+    };
+    // A page under another page of the set goes under that page; a top page under the request's parent, if it names one.
+    const parent = page.parent ? ids.get(page.parent) : req.parent;
+    const memberId = members.get(page.key)?.id ?? adopted.get(page.key)?.id;
+    const current = memberId ? await getArtifact(db, memberId) : undefined;
+    if (!current) {
+      const id = randomId();
+      await createArtifact(db, id, { ...v, project: project ?? undefined, parent: parent ?? (await homeOf(db, project))?.id });
+      await joinSet(db, id, set.id, page.key);
+      ids.set(page.key, id);
+      done.set(page.key, { key: page.key, id, url: artifactUrl(c, id), version: 1, status: "created" });
+      await happened(id, "created", 1);
+      continue;
+    }
+    ids.set(page.key, current.id);
+    if (current.set_id !== set.id || current.set_key !== page.key) await joinSet(db, current.id, set.id, page.key);
+    if (parent && parent !== current.parent) {
+      const problem = await parentProblem(c, parent, project, current);
+      if (problem) return problem;
+      await setParent(db, current.id, parent);
+    }
+    const now = await getVersion(db, current.id, current.current_version);
+    const same =
+      !!now &&
+      now.entry === page.entry &&
+      now.files[page.entry]?.sha256 === resolved.files[page.entry]!.sha256 &&
+      shared.every(([path, f]) => now.files[path]?.sha256 === f.sha256) &&
+      Object.keys(now.files).every((path) => path in resolved.files || entries.has(path)) &&
+      current.title === page.title &&
+      (current.description ?? undefined) === page.description &&
+      JSON.stringify([...now.allow_connect].sort()) === JSON.stringify(allowConnect) &&
+      (page.text === undefined || (await versionText(db, current.id, current.current_version)) === page.text);
+    if (same) {
+      done.set(page.key, { key: page.key, id: current.id, url: artifactUrl(c, current.id), version: current.current_version, status: "unchanged" });
+      continue;
+    }
+    if (!(await addVersion(db, current.id, current.current_version, v))) {
+      const latest = await getArtifact(db, current.id);
+      return conflict(c, latest?.current_version ?? current.current_version + 1);
+    }
+    done.set(page.key, { key: page.key, id: current.id, url: artifactUrl(c, current.id), version: current.current_version + 1, status: "updated" });
+    await happened(current.id, "updated", current.current_version + 1);
+  }
+  const left = [...members.values()].filter((m) => !done.has(m.set_key)).map((m) => ({ key: m.set_key, id: m.id, url: artifactUrl(c, m.id) }));
+  return c.json<SetPublishResponse>({ set: req.key, project, pages: req.pages.map((p) => done.get(p.key)!), left });
 });
 
 /** `?project=<name>` lists one project; `?project=` (empty) lists pages without a project; `?label=` those with a label. */

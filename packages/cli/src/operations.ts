@@ -14,6 +14,10 @@ import {
   type MoveRequest,
   type MoveResponse,
   MAX_TEXT_CHARS,
+  SET_FILE,
+  setFileSchema,
+  type SetPageResult,
+  type SetPublishResponse,
   type SearchResponse,
   type CommentListResponse,
   type ActivityItem,
@@ -23,7 +27,7 @@ import {
   type CommentSummary,
   type CommentRequest,
 } from "@artifact/shared";
-import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { ArtifactError, artifactIdFromUrl, expectOk, session, sha256Hex, signedFetch, signedJson, type Session } from "./client.ts";
@@ -61,6 +65,9 @@ export interface PublishResult {
   files: number;
   uploaded: number;
   project: string | null;
+  /** For a set (a folder with artifact-set.json): each of its pages, and those the build no longer has. */
+  pages?: SetPageResult[];
+  left?: SetPublishResponse["left"];
 }
 
 interface LocalFile {
@@ -150,7 +157,72 @@ async function uploadMissing(s: Session, files: LocalFile[]): Promise<number> {
   return missing.length;
 }
 
+/**
+ * A folder with artifact-set.json: its pages published together, each a page of its own (POST /api/v1/sets).
+ * The set file names the set and its pages; every file of the folder goes into every page's version. With
+ * url, the page there becomes the set's first top page and keeps its URL.
+ */
+async function publishSet(input: PublishInput, dir: string): Promise<PublishResult> {
+  if (input.title || input.description || input.labels || Object.keys(input.files ?? {}).length) {
+    throw new ArtifactError(`A set's pages take their titles, descriptions and labels from ${SET_FILE}, and its files from the folder.`, "bad_args");
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(join(dir, SET_FILE), "utf8"));
+  } catch (e) {
+    throw new ArtifactError(`${join(dir, SET_FILE)} is not JSON: ${(e as Error).message}`, "bad_set");
+  }
+  const parsed = setFileSchema.safeParse(raw);
+  if (!parsed.success) {
+    const why = parsed.error.issues.map((i) => `${i.path.join(".") || "(top)"}: ${i.message}`).join("; ");
+    throw new ArtifactError(`${join(dir, SET_FILE)}: ${why}`, "bad_set");
+  }
+  const set = parsed.data;
+  const s = session();
+  const files = walk(dir)
+    .map((local) => relative(dir, local).split(sep).join("/"))
+    .filter((published) => published !== SET_FILE)
+    .map((published) => readLocal(published, join(dir, published)));
+  const byPath = new Map(files.map((f) => [f.published, f]));
+  for (const p of set.pages) if (!byPath.has(p.entry)) throw new ArtifactError(`${p.key}: ${p.entry} is not in ${dir}.`, "no_entry");
+  const pages = set.pages.map((p) => {
+    const html = byPath.get(p.entry)!.bytes.toString("utf8");
+    return { ...p, text: (p.text ?? pageText(html)).slice(0, MAX_TEXT_CHARS), links: [...new Set(pageLinks(html, s.origin))].slice(0, 1000) };
+  });
+  const topKey = set.pages.find((p) => !p.parent)!.key;
+  const adopt = input.url ? { [topKey]: artifactIdFromUrl(s, input.url) } : undefined;
+  const parent = input.parent ? artifactIdFromUrl(s, input.parent) : undefined;
+  // With url or parent the set is where that page is; otherwise in the project named after the git repository.
+  const project = input.project ?? (adopt || parent ? undefined : detectProject());
+  const uploaded = await uploadMissing(s, files);
+  const r = await signedJson<SetPublishResponse>(s, "POST", "/api/v1/sets", {
+    key: set.set,
+    ...(set.title ? { title: set.title } : {}),
+    ...(set.source ? { source: set.source } : {}),
+    ...(project ? { project } : {}),
+    ...(parent ? { parent } : {}),
+    ...(adopt ? { adopt } : {}),
+    ...(input.allowConnect ? { allow_connect: input.allowConnect } : {}),
+    files: Object.fromEntries(files.map((f) => [f.published, `sha256:${f.sha256}`])),
+    pages,
+  });
+  const top = r.pages.find((p) => p.key === topKey)!;
+  return { id: top.id, url: top.url, version: top.version, created: top.status === "created", files: files.length, uploaded, project: r.project, pages: r.pages, left: r.left };
+}
+
+/** One line per page of a set: its key, what happened, its URL and version; then the pages the build no longer has. */
+export function formatSet(r: PublishResult): string {
+  const width = Math.max(...(r.pages ?? []).map((p) => p.key.length));
+  const what = { created: "Published", updated: "Updated", unchanged: "Unchanged" } as const;
+  const lines = (r.pages ?? []).map((p) => `  ${p.key.padEnd(width)}  ${what[p.status].padEnd(9)}  ${p.url} (version ${p.version})`);
+  const left = (r.left ?? []).map((p) => `  ${p.key}  ${p.url}`);
+  return [`Set of ${r.pages?.length ?? 0} pages (private${r.project ? `, in ${r.project}` : ""}; ${r.files} files, ${r.uploaded} uploaded):`, ...lines,
+    ...(left.length ? ["Not in this build any more (kept; delete them if they should go):", ...left] : [])].join("\n");
+}
+
 export async function publish(input: PublishInput): Promise<PublishResult> {
+  const target = resolve(input.filePath);
+  if (existsSync(join(target, SET_FILE))) return publishSet(input, target);
   const s = session();
   const { entry, entryLocal, files } = collectFiles(input);
   const remembered = loadState().files[entryLocal];

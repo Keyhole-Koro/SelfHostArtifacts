@@ -184,3 +184,22 @@ export interface LabelResponse {
   id: string;
   labels: string[];
 }
+
+/** One page of a set after POST /api/v1/sets. */
+export interface SetPageResult {
+  key: string;
+  id: string;
+  url: string;
+  version: number;
+  /** created: a new page; updated: a new version; unchanged: what it had already, so no version. */
+  status: "created" | "updated" | "unchanged";
+}
+
+export interface SetPublishResponse {
+  set: string;
+  /** The project the set's pages are in. */
+  project: string | null;
+  pages: SetPageResult[];
+  /** Pages of the set that this build no longer has. They stay; delete them if they should go. */
+  left: { key: string; id: string; url: string }[];
+}

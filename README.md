@@ -234,6 +234,7 @@ artifact comments https://artifacts.example.com/a/<id>   # open comment threads
 artifact comment https://artifacts.example.com/a/<id> "Done" --reply-to <thread> --resolve
 artifact move https://artifacts.example.com/a/<id> MediShare
 artifact publish ./setup.html --parent https://artifacts.example.com/a/<id>   # a page under another
+artifact publish ./build/atlas --url https://artifacts.example.com/a/<id>   # a folder with artifact-set.json: a set of pages
 artifact move https://artifacts.example.com/a/<id> --parent top --position 1
 artifact read https://artifacts.example.com/a/<id> data.json
 artifact delete https://artifacts.example.com/a/<id>

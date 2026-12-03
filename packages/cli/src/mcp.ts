@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { ArtifactError } from "./client.ts";
-import { activity, comment, comments, formatActivity, formatComments, labels, list, move, publish, read, remove, search, secretDelete, secretList, secretRequest, secretSend, secretShare, secretStatus, type SecretState } from "./operations.ts";
+import { activity, comment, comments, formatActivity, formatComments, formatSet, labels, list, move, publish, read, remove, search, secretDelete, secretList, secretRequest, secretSend, secretShare, secretStatus, type SecretState } from "./operations.ts";
 import { formatPush, formatStatus, vaultPush, vaultStatus, vaultStatusAll, vaultTargetAdd, vaultTargetRemove, vaultTargets } from "./vault-push.ts";
 import { ALLOWED_COMMANDS, vaultCollections, vaultCreate, vaultDestroy, vaultDevices, vaultGrant, vaultPut, vaultSecrets, vaultUse } from "./vault.ts";
 import { VERSION } from "./version.ts";
@@ -33,10 +33,12 @@ export function createServer(): McpServer {
       description:
         "Publish a local HTML page as a private web page and return its URL. Publishing the same file_path again updates the same URL " +
         "(a new version). Pass url to update a page that was published from another file. A new page goes into the project named after the " +
-        "git repository you are working in; pass project only to choose another. Read the selfhost-artifact-design skill before writing " +
+        "git repository you are working in; pass project only to choose another. A folder with an artifact-set.json (written by a build " +
+        "such as `make atlas`) is published as a set: each page it names becomes a page of its own, at the same URL each time; with url, the " +
+        "page there becomes the set's top page. Read the selfhost-artifact-design skill before writing " +
         "the page. Never put secrets, credentials or personal data in a page.",
       inputSchema: {
-        file_path: z.string().describe("Absolute path of the .html page, or of a folder that has an index.html (all its files are published)"),
+        file_path: z.string().describe("Absolute path of the .html page, or of a folder that has an index.html (all its files are published) or an artifact-set.json (a set of pages)"),
         files: z
           .record(z.string(), z.string())
           .optional()
@@ -65,6 +67,7 @@ export function createServer(): McpServer {
     ({ file_path, files, title, description, url, allow_connect, project, parent, labels: pageLabels }) =>
       run(async () => {
         const r = await publish({ filePath: file_path, files, title, description, url, allowConnect: allow_connect, project, parent, labels: pageLabels });
+        if (r.pages) return formatSet(r);
         const where = r.project ? `, in ${r.project}` : "";
         return `${r.created ? "Published" : "Updated"}: ${r.url} (version ${r.version}, private${where}; ${r.files} files, ${r.uploaded} uploaded)`;
       }),

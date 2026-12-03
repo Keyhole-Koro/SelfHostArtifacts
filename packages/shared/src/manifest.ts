@@ -109,3 +109,125 @@ export type Manifest = z.infer<typeof manifestSchema>;
 export function hashOf(ref: string): string {
   return ref.slice("sha256:".length);
 }
+
+// ---- Page sets: several pages published together from one build ----
+
+/** The file a build writes beside its pages to publish them as a set (`artifact publish <dir>`). */
+export const SET_FILE = "artifact-set.json";
+export const MAX_SET_PAGES = 100;
+
+/** A page's name in its set, and the set's name in its project: what stays the same from build to build. */
+export const setKeySchema = z
+  .string()
+  .trim()
+  .min(1, "a key is empty")
+  .max(100, "a key is at most 100 characters")
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._\/-]*$/, "a key is letters, digits and . _ / -, starting with a letter or digit");
+
+/** What a version was built from, as the build says: shown on the page, not checked. */
+export const sourceSchema = z
+  .object({
+    repo: z.string().trim().max(200).optional(),
+    commit: z.string().trim().max(80).optional(),
+    generator: z.string().trim().max(200).optional(),
+    /** The build read changes not committed yet. */
+    dirty: z.boolean().optional(),
+  })
+  .strict();
+
+export type Source = z.infer<typeof sourceSchema>;
+
+const setPageFields = {
+  key: setKeySchema,
+  title: z.string().trim().min(1).max(200),
+  description: z.string().trim().max(1000).optional(),
+  /** The page's file among the set's files: what /a/<id> opens. */
+  entry: z.string(),
+  /** Another page of the set that this one goes under; without it the page is at the set's top. */
+  parent: setKeySchema.optional(),
+  /** What search finds, when the build knows better than the HTML (pages drawn by script). */
+  text: z.string().max(MAX_TEXT_CHARS).optional(),
+  labels: labelsSchema.optional(),
+};
+
+function checkPages(
+  pages: { key: string; entry: string; parent?: string | undefined }[],
+  files: string[] | undefined,
+  ctx: z.RefinementCtx,
+): void {
+  const keys = new Set<string>();
+  for (const [i, p] of pages.entries()) {
+    if (keys.has(p.key)) ctx.addIssue({ code: "custom", message: `two pages have the key ${p.key}`, path: ["pages", i, "key"] });
+    keys.add(p.key);
+    if (extensionOf(p.entry) !== "html") ctx.addIssue({ code: "custom", message: `${p.key}: entry must be an .html file`, path: ["pages", i, "entry"] });
+    else if (files && !files.includes(p.entry)) ctx.addIssue({ code: "custom", message: `${p.key}: entry ${p.entry} is not in files`, path: ["pages", i, "entry"] });
+  }
+  const entries = pages.map((p) => p.entry);
+  if (new Set(entries).size !== entries.length) ctx.addIssue({ code: "custom", message: "two pages have the same entry", path: ["pages"] });
+  const parentOf = new Map(pages.map((p) => [p.key, p.parent]));
+  for (const [i, p] of pages.entries()) {
+    if (p.parent === undefined) continue;
+    if (!keys.has(p.parent)) {
+      ctx.addIssue({ code: "custom", message: `${p.key}: its parent ${p.parent} is not a page of the set`, path: ["pages", i, "parent"] });
+      continue;
+    }
+    // Following parents from a page has to reach the top, not come back round.
+    const seen = new Set([p.key]);
+    for (let up: string | undefined = p.parent; up !== undefined; up = parentOf.get(up)) {
+      if (seen.has(up)) {
+        ctx.addIssue({ code: "custom", message: `${p.key}: its parents go round in a circle`, path: ["pages", i, "parent"] });
+        break;
+      }
+      seen.add(up);
+    }
+  }
+}
+
+/** artifact-set.json, as a build writes it. The files are the directory's. */
+export const setFileSchema = z
+  .object({
+    /** The set's name in its project. Publishing the same name again updates its pages, at the same URLs. */
+    set: setKeySchema,
+    title: z.string().trim().min(1).max(200).optional(),
+    source: sourceSchema.optional(),
+    pages: z.array(z.object(setPageFields).strict()).min(1, "a set has at least one page").max(MAX_SET_PAGES),
+  })
+  .strict()
+  .superRefine((s, ctx) => checkPages(s.pages, undefined, ctx));
+
+export type SetFile = z.infer<typeof setFileSchema>;
+
+/** POST /api/v1/sets: a set's pages with all of its files. Every page's version holds every file. */
+export const setRequestSchema = z
+  .object({
+    key: setKeySchema,
+    title: z.string().trim().min(1).max(200).optional(),
+    /** The project of a new set. A set is found by its project and key. */
+    project: projectSchema.optional(),
+    /** Where the set's top pages go: on create, and to move them. */
+    parent: artifactIdSchema.optional(),
+    /** Pages that exist already and become these keys, keeping their URLs. */
+    adopt: z.record(setKeySchema, artifactIdSchema).optional(),
+    source: sourceSchema.optional(),
+    files: z.record(z.string(), z.string().regex(/^sha256:[0-9a-f]{64}$/, "file hashes look like sha256:<64 hex>")),
+    allow_connect: allowConnectSchema.optional(),
+    pages: z
+      .array(z.object({ ...setPageFields, links: z.array(artifactIdSchema).max(1000).optional() }).strict())
+      .min(1, "a set has at least one page")
+      .max(MAX_SET_PAGES),
+  })
+  .superRefine((s, ctx) => {
+    const paths = Object.keys(s.files);
+    if (paths.length === 0) ctx.addIssue({ code: "custom", message: "files is empty", path: ["files"] });
+    if (paths.length > MAX_FILES_PER_VERSION) ctx.addIssue({ code: "custom", message: `at most ${MAX_FILES_PER_VERSION} files per version`, path: ["files"] });
+    for (const p of paths) {
+      const reason = invalidPathReason(p);
+      if (reason) ctx.addIssue({ code: "custom", message: `${p}: ${reason}`, path: ["files", p] });
+    }
+    checkPages(s.pages, paths, ctx);
+    for (const key of Object.keys(s.adopt ?? {})) {
+      if (!s.pages.some((p) => p.key === key)) ctx.addIssue({ code: "custom", message: `adopt: ${key} is not a page of the set`, path: ["adopt", key] });
+    }
+  });
+
+export type SetRequest = z.infer<typeof setRequestSchema>;
