@@ -74,7 +74,165 @@ export function docHtml(entry: string, nav: boolean): string {
 <script src="doc.js"></script>${nav ? `<script src="nav.js"></script>` : ""}</body></html>`;
 }
 
+/**
+ * Fill-in fields. `{{field}}` in a Markdown page (`{{field: value}}` once filled) is a text box,
+ * and the [ ] or [x] of a task list item a checkbox, for the people who may edit the page: they
+ * fill them in where they read and save, and the values are written into the Markdown as a new
+ * version. These functions find them in the text and write values back. They run in the page
+ * (DOC_JS) and in the tests, so they are plain JavaScript.
+ *
+ * A value is one line. `\`, `}` and `|` in it are escaped with a backslash (the `|` so that a
+ * field can sit in a table cell); a field the rich editor saved with escaped braces
+ * (`\{\{field\}\}`) is read too. Fields in fenced code blocks and code spans are left alone.
+ */
+export const FILL_CORE = String.raw`
+const FIELD_RE = /\{\{[ \t]*field(?:[ \t]*:((?:\\.|[^\\}\n])*?))?[ \t]*\}\}|\\\{\\\{[ \t]*field(?:[ \t]*:((?:\\.|[^\\}\n])*?))?[ \t]*\\\}\\\}/g;
+function fillables(md) {
+  const out = [];
+  let fence = "", at = 0;
+  for (const line of md.split("\n")) {
+    const open = /^[ \t>]*(\x60{3,}|~{3,})/.exec(line);
+    if (fence) {
+      if (open && open[1][0] === fence[0] && open[1].length >= fence.length && /^[ \t>]*(\x60+|~+)[ \t]*\r?$/.test(line)) fence = "";
+    } else if (open) {
+      fence = open[1];
+    } else {
+      const task = /^((?:[ \t]*>)*[ \t]*(?:[*+-]|\d{1,9}[.)])[ \t]+)\[([ xX])\](?=[ \t])/.exec(line);
+      if (task) out.push({ kind: "check", start: at + task[1].length, end: at + task[1].length + 3, checked: task[2] !== " " });
+      // Code spans keep their text: blanked out, at the same length, before looking for fields.
+      const bare = line.replace(/(\x60+)[^\x60]*?\1/g, (m) => " ".repeat(m.length));
+      for (const m of bare.matchAll(FIELD_RE)) {
+        out.push({ kind: "field", start: at + m.index, end: at + m.index + m[0].length, value: (m[1] || m[2] || "").replace(/\\(.)/g, "$1").trim() });
+      }
+    }
+    at += line.length + 1;
+  }
+  return out;
+}
+function fieldText(value) {
+  const v = String(value).replace(/[\r\n]+/g, " ").trim();
+  return v ? "{{field: " + v.replace(/[\\}|]/g, "\\$&") + "}}" : "{{field}}";
+}
+// The Markdown with the changed places rewritten (changes: index -> text or checked); the rest as it was.
+function writeFillables(md, fills, changes) {
+  let out = "", at = 0;
+  fills.forEach((f, i) => {
+    if (!changes.has(i)) return;
+    const v = changes.get(i);
+    out += md.slice(at, f.start) + (f.kind === "field" ? fieldText(v) : v ? "[x]" : "[ ]");
+    at = f.end;
+  });
+  return out + md.slice(at);
+}
+// The Markdown to render: each field becomes a mark the renderer leaves alone, and a mark after
+// each checkbox says which one it is.
+function markFillables(md, fills) {
+  let out = "", at = 0;
+  fills.forEach((f, i) => {
+    if (f.kind === "field") {
+      out += md.slice(at, f.start) + "" + i + "";
+      at = f.end;
+    } else {
+      out += md.slice(at, f.end + 1) + "" + i + "";
+      at = f.end + 1;
+    }
+  });
+  return out + md.slice(at);
+}
+`;
+
+/** The fields in the rendered page, and filling them in when the viewer says this person may. */
+const FILL_DOM = String.raw`
+// The marks become a span with the value (a field) or an index on the checkbox before them. Only
+// the page's own fields (own) can be filled in; an embedded page's stay as they are.
+function placeFills(root, fills, own) {
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), found = [];
+  while (walk.nextNode()) if (/[]/.test(walk.currentNode.data)) found.push(walk.currentNode);
+  for (const node of found) {
+    const parts = node.data.split(/(\d+)|(\d+)/), out = [];
+    for (let k = 0; k < parts.length; k += 3) {
+      if (parts[k]) out.push(parts[k]);
+      const f = parts[k + 1] === undefined ? undefined : fills[Number(parts[k + 1])];
+      if (f && f.kind === "field") {
+        const span = document.createElement("span");
+        span.className = f.value ? "fill" : "fill empty";
+        span.textContent = f.value;
+        if (own) span.dataset.fill = parts[k + 1];
+        out.push(span);
+      }
+      if (parts[k + 2] !== undefined && own) {
+        const li = node.parentElement && node.parentElement.closest("li");
+        const box = li && li.querySelector('input[type="checkbox"]');
+        if (box && !box.dataset.fill) box.dataset.fill = parts[k + 2];
+      }
+    }
+    node.replaceWith(...out);
+  }
+}
+// What a text box is for, for screen readers: its row's first cell, or the text around it.
+function fillLabel(el) {
+  const cell = el.closest("td");
+  const head = cell && cell.parentElement && cell.parentElement.cells[0];
+  const text = head && head !== cell ? head.textContent : (el.closest("li, p, td, th, h1, h2, h3, h4") || el).textContent;
+  return text.replace(/\s+/g, " ").trim().slice(0, 80) || "Fill in";
+}
+function fillIn(root, md, fills) {
+  let on = false;
+  const boxes = () => [...root.querySelectorAll("input[data-fill]")];
+  const changes = () => {
+    const out = new Map();
+    for (const box of boxes()) {
+      const i = Number(box.dataset.fill), f = fills[i];
+      if (!f) continue;
+      if (f.kind === "field" && box.value.replace(/[\r\n]+/g, " ").trim() !== f.value) out.set(i, box.value);
+      if (f.kind === "check" && box.checked !== f.checked) out.set(i, box.checked);
+    }
+    return out;
+  };
+  const tell = () => window.parent.postMessage({ type: "artifact:fill-dirty", count: changes().size }, "*");
+  const start = () => {
+    if (on) return;
+    on = true;
+    for (const span of root.querySelectorAll("span.fill[data-fill]")) {
+      const box = document.createElement("input");
+      box.type = "text";
+      box.className = "fill";
+      box.dataset.fill = span.dataset.fill;
+      box.value = span.textContent;
+      box.setAttribute("aria-label", fillLabel(span));
+      span.replaceWith(box);
+    }
+    for (const box of root.querySelectorAll('input[type="checkbox"][data-fill]')) box.disabled = false;
+    root.addEventListener("input", tell);
+    root.addEventListener("change", tell);
+    // Enter goes to the next box, as in a form.
+    root.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.isComposing || !e.target.matches("input.fill")) return;
+      e.preventDefault();
+      const all = [...root.querySelectorAll("input.fill")], next = all[all.indexOf(e.target) + 1];
+      if (next) next.focus();
+    });
+  };
+  const reset = () => {
+    for (const box of boxes()) {
+      const f = fills[Number(box.dataset.fill)];
+      if (f && f.kind === "field") box.value = f.value;
+      if (f && f.kind === "check") box.checked = f.checked;
+    }
+    tell();
+  };
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent) return;
+    const d = e.data || {};
+    if (d.type === "artifact:fill-on") start();
+    if (d.type === "artifact:fill-reset" && on) reset();
+    if (d.type === "artifact:fill-get" && on) window.parent.postMessage({ type: "artifact:fill-markdown", markdown: writeFillables(md, fills, changes()) }, "*");
+  });
+}
+`;
+
 export const DOC_JS = `(async () => {
+${FILL_CORE}${FILL_DOM}
   const main = document.getElementById("doc");
   let md;
   try { md = await (await fetch(main.dataset.src)).text(); } catch { main.textContent = "This page could not be loaded."; return; }
@@ -95,7 +253,9 @@ export const DOC_JS = `(async () => {
     renderer(t) { return '<div class="macro" data-macro="' + t.name + '" data-arg="' + attr(t.arg) + '"></div>\\n'; },
   }] });
   const render = (text) => DOMPurify.sanitize(marked.parse(text, { gfm: true }));
-  main.innerHTML = render(md);
+  const fills = fillables(md);
+  main.innerHTML = render(markFillables(md, fills));
+  placeFills(main, fills, true);
   // Headings get ids, for the table of contents and for links to a section.
   const used = new Set();
   for (const h of main.querySelectorAll("h1, h2, h3, h4")) {
@@ -144,7 +304,9 @@ export const DOC_JS = `(async () => {
       if (!inc || inc.error) { m.replaceWith(note(inc ? inc.error : "Only a page of the same project can be embedded.")); continue; }
       const box = el("section", "macro-include"), head = el("div", "macro-include-head"), a = el("a", "", inc.title), body = el("div", "macro-include-body");
       a.href = inc.href; head.append(a);
-      body.innerHTML = render(inc.markdown);
+      const incFills = fillables(inc.markdown);
+      body.innerHTML = render(markFillables(inc.markdown, incFills));
+      placeFills(body, incFills, false);
       // Macros in the embedded page are not expanded.
       for (const x of body.querySelectorAll("div.macro")) x.remove();
       box.append(head, body);
@@ -162,6 +324,8 @@ export const DOC_JS = `(async () => {
     try { target = document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch {}
     if (target) target.scrollIntoView();
   }
+  // The viewer says when this person may fill in the fields (artifact:fill-on).
+  fillIn(main, md, fills);
   // Rendered: the viewer can now mark the passages that have comments.
   if (window.parent !== window) window.parent.postMessage({ type: "artifact:ready" }, "*");
 })();
@@ -179,7 +343,7 @@ code { font: 0.9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; bac
 pre { background: var(--surface-2); padding: 12px 14px; border-radius: 8px; overflow: auto; } pre code { background: none; padding: 0; }
 pre.raw { white-space: pre-wrap; font: 14px/1.6 ui-monospace, monospace; }
 blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--border); color: var(--text-2); }
-table { border-collapse: collapse; } th, td { border: 1px solid var(--border); padding: 6px 10px; }
+table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; } th, td { border: 1px solid var(--border); padding: 6px 10px; overflow-wrap: anywhere; }
 img { max-width: 100%; }
 hr { border: 0; border-top: 1px solid var(--border); }
 .loading { color: var(--text-2); }
@@ -195,6 +359,14 @@ mark.artifact-comment { background: color-mix(in srgb, #f5c400 35%, transparent)
 .macro-include-head { font-size: 0.85em; padding: 6px 14px; border-bottom: 1px solid var(--border); background: var(--surface-2); border-radius: 8px 8px 0 0; }
 .macro-include-body { padding: 0 16px; }
 .macro-include-body h1 { font-size: 22px; margin-top: 0.8em; }
+.fill { display: inline-block; min-width: 6em; padding: 0 6px; background: var(--surface-2); border-bottom: 1px solid var(--text-2); border-radius: 4px 4px 0 0; }
+.fill.empty { min-width: 8em; min-height: 1.4em; vertical-align: text-bottom; }
+input.fill { font: inherit; color: inherit; width: 16em; max-width: 100%; box-sizing: border-box; padding: 2px 8px; background: var(--bg); border: 1px solid var(--border); border-bottom-color: var(--text-2); border-radius: 6px; }
+input.fill:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+td input.fill { width: 100%; min-width: 8em; }
+input[type=checkbox][data-fill]:not(:disabled) { width: 1.1em; height: 1.1em; cursor: pointer; accent-color: var(--accent); }
+li:has(> input[type=checkbox]:first-child), li:has(> p:first-child > input[type=checkbox]:first-child) { list-style: none; }
+li > input[type=checkbox]:first-child, li > p:first-child > input[type=checkbox]:first-child { margin: 0 0.4em 0 -1.3em; vertical-align: -0.1em; }
 `;
 
 /** The editor page, inside the sandbox; the viewer's edit page asks it for the Markdown to save. */

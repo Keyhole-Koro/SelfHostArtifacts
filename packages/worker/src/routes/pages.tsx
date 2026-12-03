@@ -609,6 +609,13 @@ summary::-webkit-details-marker { display: none; }
 .small { font-size: var(--text-xs); }
 .old-strip { flex: none; padding: var(--space-2) var(--space-4); background: color-mix(in srgb, var(--warning) 12%, var(--surface)); color: var(--warning); border-bottom: 1px solid var(--border); }
 .old-strip a { color: var(--accent); text-decoration: underline; }
+.fill-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-4); background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -2px 8px rgb(0 0 0 / 0.06); }
+.fill-bar[hidden] { display: none; }
+.fill-bar .fill-status { flex: 1; min-width: 12em; color: var(--text-2); font-size: var(--text-sm); }
+.fill-bar .fill-status.error { color: var(--negative); }
+.fill-bar button { font: inherit; font-size: var(--text-sm); padding: 5px var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); cursor: pointer; }
+.fill-bar button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+.fill-bar button:disabled { opacity: 0.6; cursor: default; }
 iframe { flex: 1; width: 100%; min-width: 0; border: 0; background: #fff; }
 .main { flex: 1; display: flex; min-height: 0; position: relative; }
 .frame-col { flex: 1; display: flex; flex-direction: column; min-width: 0; }
@@ -759,6 +766,8 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
   const nonce = c.get("nonce");
   const isLatest = versionNumber === artifact.current_version;
   const markdown = version.entry.endsWith(".md");
+  // The fields of a Markdown page are filled in where it is read, by the people who may edit it.
+  const fillable = isLatest && canEdit && markdown;
   const home = artifact.project ? homes.get(artifact.project) : undefined;
   // Reading a page answers the notifications about its changes; opening its comments, those too.
   const showComments = c.req.query("comments") === "1";
@@ -1036,6 +1045,17 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
             )}
             <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={artifact.title} />
             <script nonce={nonce}>{raw(FRAGMENT_INTO_FRAME)}</script>
+            {fillable && (
+              <div id="fill-bar" class="fill-bar" hidden>
+                <span id="fill-status" class="fill-status" aria-live="polite" />
+                <button type="button" id="fill-discard">
+                  {t.fillDiscard}
+                </button>
+                <button type="button" id="fill-save" class="primary">
+                  {t.fillSave}
+                </button>
+              </div>
+            )}
           </div>
           <button type="button" id="sel-btn" class="sel-btn" hidden>
             {t.selection}
@@ -1117,6 +1137,49 @@ selBtn.addEventListener("click", () => {
   selBtn.hidden = true;
 });
 for (const q of document.querySelectorAll("[data-focus]")) q.addEventListener("click", () => frame.contentWindow.postMessage({ type: "artifact:focus", id: q.dataset.focus }, "*"));
+// The page's fields are filled in where it is read (FILL_DOM in doc.ts): the bar under the page
+// counts what is not saved yet, and Save writes a new version the way the editor does.
+if (${JSON.stringify(fillable)}) {
+  const bar = document.getElementById("fill-bar"), say = document.getElementById("fill-status");
+  const save = document.getElementById("fill-save"), discard = document.getElementById("fill-discard");
+  const ONE = ${jsonInScript(t.fillChanged(1))}, MANY = ${jsonInScript(t.fillChanged("{n}"))};
+  let dirty = 0, busy = false, waiting = null;
+  const show = (text, error) => { say.textContent = text; say.className = "fill-status" + (error ? " error" : ""); bar.hidden = !text; };
+  window.addEventListener("message", (e) => {
+    if (e.source !== frame.contentWindow) return;
+    const d = e.data || {};
+    if (d.type === "artifact:ready") frame.contentWindow.postMessage({ type: "artifact:fill-on" }, "*");
+    if (d.type === "artifact:fill-dirty" && Number.isInteger(d.count) && !busy) { dirty = d.count; show(dirty === 0 ? "" : dirty === 1 ? ONE : MANY.replace("{n}", dirty)); }
+    if (d.type === "artifact:fill-markdown" && typeof d.markdown === "string" && waiting) { waiting(d.markdown); waiting = null; }
+  });
+  discard.addEventListener("click", () => frame.contentWindow.postMessage({ type: "artifact:fill-reset" }, "*"));
+  save.addEventListener("click", async () => {
+    if (busy) return;
+    busy = true; save.disabled = discard.disabled = true;
+    show(${jsonInScript(t.fillSaving)});
+    try {
+      const markdown = await new Promise((ok, fail) => {
+        waiting = ok;
+        frame.contentWindow.postMessage({ type: "artifact:fill-get" }, "*");
+        setTimeout(() => { if (waiting) { waiting = null; fail(new Error(${jsonInScript(t.fillNoAnswer)})); } }, 5000);
+      });
+      const res = await fetch(${JSON.stringify(`/a/${id}/edit`)}, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json", "x-csrf": csrf },
+        body: JSON.stringify({ base_version: ${versionNumber}, title: ${jsonInScript(artifact.title)}, markdown, merge: true }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (res.ok) { location.replace(${JSON.stringify(`/a/${id}`)} + location.hash); return; }
+      show(res.status === 409
+        ? ${jsonInScript(t.fillConflict("{n}", "{by}"))}.replace("{n}", out.current_version).replace("{by}", out.by || "Someone")
+        : out.error || ${jsonInScript(t.fillFailed)}, true);
+    } catch (err) { show(err.message, true); }
+    busy = false; save.disabled = discard.disabled = false;
+  });
+  // Leaving with values not saved asks first.
+  addEventListener("beforeunload", (e) => { if (dirty > 0 && !busy) { e.preventDefault(); e.returnValue = ""; } });
+}
 // @ in a comment suggests the people who can see this page; choosing one records who was named.
 const people = ${jsonInScript(people)};
 for (const area of document.querySelectorAll(".comments textarea")) {
@@ -2063,8 +2126,9 @@ pages.get("/a/:id/edit", requireViewer("viewer", true), async (c) => {
                 ))}
             </select>
           )}
-          <select id="insert" aria-label="Insert a list or another page">
+          <select id="insert" aria-label="Insert a fill-in field, a list or another page">
             <option value="">Insert…</option>
+            <option value="{{field}}">Fill-in field</option>
             <option value="{{toc}}">Table of contents</option>
             <option value="{{children}}">Pages under this one</option>
             <option value="{{recent}}">Recently changed pages</option>
@@ -2110,11 +2174,13 @@ const markdown = () => new Promise((ok, fail) => {
   frame.contentWindow.postMessage({ type: "artifact:get" }, "*");
   setTimeout(() => { if (waiting) { waiting = null; fail(new Error("The editor did not answer.")); } }, 5000);
 });
-// A macro goes on a line of its own; the page fills it in when it is shown.
+// A macro goes on a line of its own; the page fills it in when it is shown. A fill-in field goes
+// where the cursor is, in a sentence or a table cell.
 const insert = document.getElementById("insert");
 insert.addEventListener("change", () => {
   if (!insert.value) return;
-  frame.contentWindow.postMessage({ type: "artifact:insert", text: "\\n" + insert.value + "\\n" }, "*");
+  const text = insert.value === "{{field}}" ? insert.value : "\\n" + insert.value + "\\n";
+  frame.contentWindow.postMessage({ type: "artifact:insert", text }, "*");
   insert.value = "";
 });
 const link = document.getElementById("link");
