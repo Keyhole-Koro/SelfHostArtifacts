@@ -13,7 +13,7 @@ import { BEAT_SECONDS, beat, editing, leave } from "../db/presence.ts";
 import { hasConflictMarks, merge3 } from "../merge.ts";
 import { MAX_SOURCE_BYTES, SOURCE_PATH, editableFiles } from "../source.ts";
 import { BUILT_IN_TEMPLATES, TEMPLATE_LABEL, fromTemplatePage, markdownPages, type MarkdownPage } from "../templates.ts";
-import { activityHref, listActivity, listNotifications, markRead, markSeen, pageTarget, projectTarget, record, setWatch, watching, type ActivityRow } from "../db/activity.ts";
+import { activityHref, listActivity, listNotifications, markRead, markSeen, pageTarget, projectTarget, record, refreshUpdate, setWatch, watching, type ActivityRow } from "../db/activity.ts";
 import { MAX_TEXT_CHARS, type VersionFile, labelSchema, labelsSchema, MAX_LABELS, pageText, pageLinks } from "@artifact/shared";
 import { revokeMembersOfDevice } from "../db/vault.ts";
 import { z } from "zod";
@@ -1048,11 +1048,11 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
             {fillable && (
               <div id="fill-bar" class="fill-bar" hidden>
                 <span id="fill-status" class="fill-status" aria-live="polite" />
-                <button type="button" id="fill-discard">
-                  {t.fillDiscard}
+                <button type="button" id="fill-retry" hidden>
+                  {t.fillRetry}
                 </button>
-                <button type="button" id="fill-save" class="primary">
-                  {t.fillSave}
+                <button type="button" id="fill-reload" hidden>
+                  {t.fillReload}
                 </button>
               </div>
             )}
@@ -1137,48 +1137,78 @@ selBtn.addEventListener("click", () => {
   selBtn.hidden = true;
 });
 for (const q of document.querySelectorAll("[data-focus]")) q.addEventListener("click", () => frame.contentWindow.postMessage({ type: "artifact:focus", id: q.dataset.focus }, "*"));
-// The page's fields are filled in where it is read (FILL_DOM in doc.ts): the bar under the page
-// counts what is not saved yet, and Save writes a new version the way the editor does.
+// The page's fields are filled in where it is read (FILL_DOM in doc.ts) and saved by themselves: a
+// moment after the typing stops, and when the page is left or hidden. Each save is a new version,
+// saved and merged the way the editor's are; the bar under the page says how it went.
 if (${JSON.stringify(fillable)}) {
   const bar = document.getElementById("fill-bar"), say = document.getElementById("fill-status");
-  const save = document.getElementById("fill-save"), discard = document.getElementById("fill-discard");
-  const ONE = ${jsonInScript(t.fillChanged(1))}, MANY = ${jsonInScript(t.fillChanged("{n}"))};
-  let dirty = 0, busy = false, waiting = null;
-  const show = (text, error) => { say.textContent = text; say.className = "fill-status" + (error ? " error" : ""); bar.hidden = !text; };
+  const retry = document.getElementById("fill-retry"), reload = document.getElementById("fill-reload");
+  const SAVING = ${jsonInScript(t.fillSaving)}, SAVED = ${jsonInScript(t.fillSaved)}, PAUSE = 1500;
+  // base: the version the page's text is from. text: that text with what is filled in, while it
+  // waits to be saved. kept: the save on its way arrives even if the page is left (keepalive).
+  let base = ${versionNumber}, text = null, timer = 0, saving = false, kept = false, stopped = false, savedOnce = false, raced = 0;
+  const show = (message, then) => {
+    say.textContent = message;
+    say.className = "fill-status" + (then ? " error" : "");
+    bar.hidden = !message;
+    retry.hidden = then !== "retry";
+    reload.hidden = then !== "reload";
+  };
+  const stop = (message) => { stopped = true; clearTimeout(timer); show(message, "reload"); };
+  const tell = (message) => frame.contentWindow.postMessage(message, "*");
+  const later = (ms) => { clearTimeout(timer); timer = setTimeout(save, ms); };
+  async function save() {
+    clearTimeout(timer);
+    if (saving || stopped || text === null) return;
+    const markdown = text, body = JSON.stringify({ base_version: base, title: ${jsonInScript(artifact.title)}, markdown, merge: true, autosave: true });
+    text = null; saving = true; kept = new Blob([body]).size < 60000;
+    show(SAVING);
+    let res = null, out = {};
+    try {
+      res = await fetch(${JSON.stringify(`/a/${id}/edit`)}, {
+        method: "POST", credentials: "same-origin", redirect: "manual", keepalive: kept,
+        headers: { "content-type": "application/json", "x-csrf": csrf }, body,
+      });
+      out = await res.json().catch(() => ({}));
+    } catch {}
+    saving = false;
+    if (res && res.ok && Number.isInteger(out.version)) {
+      // What was typed meanwhile is against the old text: the page sends it again against the saved one.
+      base = out.version; text = null; savedOnce = true; raced = 0;
+      tell({ type: "artifact:fill-saved", version: base, markdown: typeof out.markdown === "string" ? out.markdown : markdown });
+      show(SAVED);
+      return;
+    }
+    if (text === null) text = markdown;
+    // Another save landed in the same instant: the next try merges with it.
+    if (res && res.status === 409 && out.by === undefined && raced++ < 2) return later(0);
+    if (res && res.status === 409) return stop(${jsonInScript(t.fillConflict("{n}", "{by}"))}.replace("{n}", out.current_version).replace("{by}", out.by || "Someone"));
+    if (res && res.type === "opaqueredirect") return stop(${jsonInScript(t.fillSignedOut)});
+    show(out.error || ${jsonInScript(t.fillFailed)}, "retry");
+  }
   window.addEventListener("message", (e) => {
     if (e.source !== frame.contentWindow) return;
     const d = e.data || {};
-    if (d.type === "artifact:ready") frame.contentWindow.postMessage({ type: "artifact:fill-on" }, "*");
-    if (d.type === "artifact:fill-dirty" && Number.isInteger(d.count) && !busy) { dirty = d.count; show(dirty === 0 ? "" : dirty === 1 ? ONE : MANY.replace("{n}", dirty)); }
-    if (d.type === "artifact:fill-markdown" && typeof d.markdown === "string" && waiting) { waiting(d.markdown); waiting = null; }
+    // The frame shows the text of the version this page was opened at; filled in further, it starts over.
+    if (d.type === "artifact:ready") {
+      if (base === ${versionNumber}) tell({ type: "artifact:fill-on", version: base });
+      else stop(${jsonInScript(t.fillStale)});
+    }
+    if (d.type === "artifact:fill-change" && d.version === base && typeof d.markdown === "string" && Number.isInteger(d.count) && !stopped) {
+      if (d.count > 0) { text = d.markdown; show(SAVING); later(PAUSE); }
+      else { text = null; clearTimeout(timer); if (!saving) show(savedOnce ? SAVED : ""); }
+    }
+    if (d.type === "artifact:fill-stale") { text = null; stop(${jsonInScript(t.fillStale)}); }
   });
-  discard.addEventListener("click", () => frame.contentWindow.postMessage({ type: "artifact:fill-reset" }, "*"));
-  save.addEventListener("click", async () => {
-    if (busy) return;
-    busy = true; save.disabled = discard.disabled = true;
-    show(${jsonInScript(t.fillSaving)});
-    try {
-      const markdown = await new Promise((ok, fail) => {
-        waiting = ok;
-        frame.contentWindow.postMessage({ type: "artifact:fill-get" }, "*");
-        setTimeout(() => { if (waiting) { waiting = null; fail(new Error(${jsonInScript(t.fillNoAnswer)})); } }, 5000);
-      });
-      const res = await fetch(${JSON.stringify(`/a/${id}/edit`)}, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json", "x-csrf": csrf },
-        body: JSON.stringify({ base_version: ${versionNumber}, title: ${jsonInScript(artifact.title)}, markdown, merge: true }),
-      });
-      const out = await res.json().catch(() => ({}));
-      if (res.ok) { location.replace(${JSON.stringify(`/a/${id}`)} + location.hash); return; }
-      show(res.status === 409
-        ? ${jsonInScript(t.fillConflict("{n}", "{by}"))}.replace("{n}", out.current_version).replace("{by}", out.by || "Someone")
-        : out.error || ${jsonInScript(t.fillFailed)}, true);
-    } catch (err) { show(err.message, true); }
-    busy = false; save.disabled = discard.disabled = false;
+  retry.addEventListener("click", () => save());
+  reload.addEventListener("click", () => location.reload());
+  addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
+  addEventListener("pagehide", () => save());
+  // Leaving saves what waits; it asks first only when that cannot be sure to arrive.
+  addEventListener("beforeunload", (e) => {
+    save();
+    if (text !== null || (saving && !kept)) { e.preventDefault(); e.returnValue = ""; }
   });
-  // Leaving with values not saved asks first.
-  addEventListener("beforeunload", (e) => { if (dirty > 0 && !busy) { e.preventDefault(); e.returnValue = ""; } });
 }
 // @ in a comment suggests the people who can see this page; choosing one records who was named.
 const people = ${jsonInScript(people)};
@@ -2244,6 +2274,8 @@ const saveSchema = z.object({
   /** An HTML page's changed files, by path. */
   files: z.record(z.string(), z.string()).optional(),
   merge: z.boolean().optional(),
+  /** Saved by itself, as someone fills in the page's fields: the feed tells it once, not at each save. */
+  autosave: z.boolean().optional(),
 });
 
 /** The Markdown of a version of a page written in Markdown. */
@@ -2307,13 +2339,17 @@ pages.post("/a/:id/edit", requireViewer("viewer", true), requireSameOriginJson()
     links: markdownLinks(markdown, c.get("config").origin),
   });
   if (!added) return c.json({ error: "version_conflict", current_version: (await getArtifact(c.env.DB, id))?.current_version ?? base + 1 }, 409);
-  await recordViewerAction(c, "artifact.update", "artifact", id, { version: base + 1, browser: true, merged });
+  await recordViewerAction(c, "artifact.update", "artifact", id, { version: base + 1, browser: true, merged, ...(parsed.data.autosave ? { autosave: true } : {}) });
   indexLater(semanticEnv(c.env), c.executionCtx, id);
   const viewer = c.get("viewer");
-  await record(c.env.DB, { artifactId: id, project: artifact.project, kind: "updated", actor: { userId: viewer.userId, name: viewer.name }, version: base + 1 });
+  // Filling in saves at every pause: the same person's "updated" of a moment ago is brought up to date.
+  if (!(parsed.data.autosave && (await refreshUpdate(c.env.DB, id, viewer.userId, base + 1)))) {
+    await record(c.env.DB, { artifactId: id, project: artifact.project, kind: "updated", actor: { userId: viewer.userId, name: viewer.name }, version: base + 1 });
+  }
   await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
   await leave(c.env.DB, id, viewer.userId);
-  return c.json({ version: base + 1, merged });
+  // Merged with a save made meanwhile: the text as saved, for the page being filled in to go on from.
+  return c.json({ version: base + 1, merged, ...(merged ? { markdown } : {}) });
 });
 
 
