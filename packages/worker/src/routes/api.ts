@@ -52,8 +52,10 @@ import {
   listProjects,
   listVersions,
   placeAmongSiblings,
+  restoreArtifact,
   setParent,
   setProject,
+  setVersionSource,
   homeOf,
   subtreeOf,
   trashArtifact,
@@ -61,7 +63,7 @@ import {
   type ArtifactRow,
   type NewVersion,
 } from "../db/artifacts.ts";
-import { createSet, findSet, joinSet, setPages, touchSet } from "../db/sets.ts";
+import { createSet, findSet, joinSet, leaveSet, setPages, touchSet, trashedSetPage } from "../db/sets.ts";
 import { createLoginLink, createUser, firstRoot, getUser, LOGIN_LINK_SECONDS } from "../db/users.ts";
 import { apiError } from "../lib/api-error.ts";
 import { pairingCode, randomId, randomToken, sha256Hex } from "../lib/encoding.ts";
@@ -359,8 +361,10 @@ function parentsFirst(pages: SetRequest["pages"]): SetRequest["pages"] {
  * pages at the same URLs; `adopt` makes pages that exist already into pages of the set. Every page's version
  * holds all of the set's files, so a page's links to the others' files work wherever it is opened; in the
  * viewer such a link opens that page (nav.js). A page keeps its version when its own file, the files the
- * pages share, its title, description and text are what it has already. Pages of the set that the build no
- * longer has are listed in `left` and stay.
+ * pages share, its title, description and text are what it has already; it then takes the build's source,
+ * since the same files now come from this build. Pages of the set that the build no longer has are listed in
+ * `left` and stay (`artifact publish --prune` moves them to the trash). A page of the set that is in the trash
+ * comes back, at its URL, when a build has its key again.
  */
 signed.post("/sets", async (c) => {
   const parsed = await readJson(c, setRequestSchema);
@@ -427,7 +431,22 @@ signed.post("/sets", async (c) => {
     };
     // A page under another page of the set goes under that page; a top page under the request's parent, if it names one.
     const parent = page.parent ? ids.get(page.parent) : req.parent;
-    const memberId = members.get(page.key)?.id ?? adopted.get(page.key)?.id;
+    let memberId = members.get(page.key)?.id ?? adopted.get(page.key)?.id;
+    // The key's page is in the trash (deleted by hand, or pruned when a build no longer had it). The build has it
+    // again, so it comes back at its URL; unless a page is adopted for the key, which takes it, and the page in the
+    // trash stays there, out of the set.
+    const trashed = members.has(page.key) ? undefined : await trashedSetPage(db, set.id, page.key);
+    let restored = false;
+    if (trashed && memberId) await leaveSet(db, trashed);
+    else if (trashed) {
+      await restoreArtifact(db, trashed);
+      await recordAuditEvent(c, {
+        actorType: "device", actorId: device.id, actorLabel: device.name,
+        action: "artifact.restore", targetType: "artifact", targetId: trashed, metadata: { set: req.key },
+      });
+      memberId = trashed;
+      restored = true;
+    }
     const current = memberId ? await getArtifact(db, memberId) : undefined;
     if (!current) {
       const id = randomId();
@@ -457,14 +476,16 @@ signed.post("/sets", async (c) => {
       JSON.stringify([...now.allow_connect].sort()) === JSON.stringify(allowConnect) &&
       (page.text === undefined || (await versionText(db, current.id, current.current_version)) === page.text);
     if (same) {
-      done.set(page.key, { key: page.key, id: current.id, url: artifactUrl(c, current.id), version: current.current_version, status: "unchanged" });
+      // The same files from this build: the version says what this build was made from.
+      if (v.source !== undefined && JSON.stringify(now.source) !== v.source) await setVersionSource(db, current.id, current.current_version, v.source);
+      done.set(page.key, { key: page.key, id: current.id, url: artifactUrl(c, current.id), version: current.current_version, status: restored ? "restored" : "unchanged" });
       continue;
     }
     if (!(await addVersion(db, current.id, current.current_version, v))) {
       const latest = await getArtifact(db, current.id);
       return conflict(c, latest?.current_version ?? current.current_version + 1);
     }
-    done.set(page.key, { key: page.key, id: current.id, url: artifactUrl(c, current.id), version: current.current_version + 1, status: "updated" });
+    done.set(page.key, { key: page.key, id: current.id, url: artifactUrl(c, current.id), version: current.current_version + 1, status: restored ? "restored" : "updated" });
     await happened(current.id, "updated", current.current_version + 1);
   }
   const left = [...members.values()].filter((m) => !done.has(m.set_key)).map((m) => ({ key: m.set_key, id: m.id, url: artifactUrl(c, m.id) }));

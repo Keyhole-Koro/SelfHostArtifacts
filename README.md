@@ -241,6 +241,7 @@ artifact comment https://artifacts.example.com/a/<id> "Done" --reply-to <thread>
 artifact move https://artifacts.example.com/a/<id> MediShare
 artifact publish ./setup.html --parent https://artifacts.example.com/a/<id>   # a page under another
 artifact publish ./build/atlas --url https://artifacts.example.com/a/<id>   # a folder with artifact-set.json: a set of pages
+artifact publish ./build/atlas --prune     # and move the set's pages the build no longer makes to the trash
 artifact move https://artifacts.example.com/a/<id> --parent top --position 1
 artifact read https://artifacts.example.com/a/<id> data.json
 artifact delete https://artifacts.example.com/a/<id>

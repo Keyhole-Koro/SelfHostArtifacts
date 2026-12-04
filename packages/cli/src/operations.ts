@@ -55,6 +55,8 @@ export interface PublishInput {
   parent?: string;
   /** The page's labels, replacing the ones it has; undefined keeps them. */
   labels?: string[];
+  /** For a set: move the set's pages that the build no longer has to the trash (restorable for 30 days). */
+  prune?: boolean;
 }
 
 export interface PublishResult {
@@ -68,6 +70,8 @@ export interface PublishResult {
   /** For a set (a folder with artifact-set.json): each of its pages, and those the build no longer has. */
   pages?: SetPageResult[];
   left?: SetPublishResponse["left"];
+  /** With prune: the pages the build no longer has, moved to the trash. */
+  trashed?: SetPublishResponse["left"];
 }
 
 interface LocalFile {
@@ -207,22 +211,40 @@ async function publishSet(input: PublishInput, dir: string): Promise<PublishResu
     pages,
   });
   const top = r.pages.find((p) => p.key === topKey)!;
-  return { id: top.id, url: top.url, version: top.version, created: top.status === "created", files: files.length, uploaded, project: r.project, pages: r.pages, left: r.left };
+  // Pruning: the pages the build no longer makes go to the trash, where they can be restored for 30 days. A build
+  // that has one's key again brings it back at its URL.
+  const trashed: SetPublishResponse["left"] = [];
+  if (input.prune) {
+    for (const p of r.left) {
+      try {
+        await signedJson(s, "DELETE", `/api/v1/artifacts/${p.id}`);
+      } catch (e) {
+        if (!(e instanceof ArtifactError && e.code === "not_found")) throw e; // in the trash already
+      }
+      forgetArtifact(p.id);
+      trashed.push(p);
+    }
+  }
+  const left = r.left.filter((p) => !trashed.includes(p));
+  return { id: top.id, url: top.url, version: top.version, created: top.status === "created", files: files.length, uploaded, project: r.project, pages: r.pages, left, trashed };
 }
 
 /** One line per page of a set: its key, what happened, its URL and version; then the pages the build no longer has. */
 export function formatSet(r: PublishResult): string {
   const width = Math.max(...(r.pages ?? []).map((p) => p.key.length));
-  const what = { created: "Published", updated: "Updated", unchanged: "Unchanged" } as const;
-  const lines = (r.pages ?? []).map((p) => `  ${p.key.padEnd(width)}  ${what[p.status].padEnd(9)}  ${p.url} (version ${p.version})`);
+  const what: Record<string, string> = { created: "Published", updated: "Updated", unchanged: "Unchanged", restored: "Restored" };
+  const lines = (r.pages ?? []).map((p) => `  ${p.key.padEnd(width)}  ${(what[p.status] ?? p.status).padEnd(9)}  ${p.url} (version ${p.version})`);
   const left = (r.left ?? []).map((p) => `  ${p.key}  ${p.url}`);
+  const trashed = (r.trashed ?? []).map((p) => `  ${p.key}  ${p.url}`);
   return [`Set of ${r.pages?.length ?? 0} pages (private${r.project ? `, in ${r.project}` : ""}; ${r.files} files, ${r.uploaded} uploaded):`, ...lines,
-    ...(left.length ? ["Not in this build any more (kept; delete them if they should go):", ...left] : [])].join("\n");
+    ...(left.length ? ["Not in this build any more (kept; --prune moves them to the trash):", ...left] : []),
+    ...(trashed.length ? ["Not in this build any more, so moved to the trash (restorable for 30 days):", ...trashed] : [])].join("\n");
 }
 
 export async function publish(input: PublishInput): Promise<PublishResult> {
   const target = resolve(input.filePath);
   if (existsSync(join(target, SET_FILE))) return publishSet(input, target);
+  if (input.prune) throw new ArtifactError(`--prune is for a folder with ${SET_FILE}: a set's pages that its build no longer makes.`, "bad_args");
   const s = session();
   const { entry, entryLocal, files } = collectFiles(input);
   const remembered = loadState().files[entryLocal];

@@ -191,8 +191,11 @@ export interface SetPageResult {
   id: string;
   url: string;
   version: number;
-  /** created: a new page; updated: a new version; unchanged: what it had already, so no version. */
-  status: "created" | "updated" | "unchanged";
+  /**
+   * created: a new page; updated: a new version; unchanged: what it had already, so no version; restored: it was in
+   * the trash and the build has it again, so it is back at its URL (with a new version if it changed).
+   */
+  status: "created" | "updated" | "unchanged" | "restored";
 }
 
 export interface SetPublishResponse {
@@ -200,6 +203,6 @@ export interface SetPublishResponse {
   /** The project the set's pages are in. */
   project: string | null;
   pages: SetPageResult[];
-  /** Pages of the set that this build no longer has. They stay; delete them if they should go. */
+  /** Pages of the set that this build no longer has. They stay; `artifact publish --prune` moves them to the trash. */
   left: { key: string; id: string; url: string }[];
 }

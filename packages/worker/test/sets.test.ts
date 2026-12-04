@@ -89,6 +89,54 @@ describe("page sets", () => {
     expect((await detail(device, cpu.id)).title).toBe("CPU time");
   });
 
+  it("brings a page of the set back from the trash, at its URL, when a build has its key again", async () => {
+    const device = await createDevice();
+    const files = { ...BUILD, "film/cpu.html": "<h1>CPU</h1>" };
+    const pages = [...PAGES, { key: "film/cpu", title: "CPU time", entry: "film/cpu.html", parent: "map" }];
+    const first = await publishSet(device, files, { key: "returns", pages });
+    const cpu = byKey(first.body, "film/cpu");
+    // Deleted by hand while the build still makes it (or pruned once when a build left it out).
+    expect((await signedFetch(device, "DELETE", `/api/v1/artifacts/${cpu.id}`)).status).toBe(200);
+    const again = await publishSet(device, files, { key: "returns", pages });
+    expect(again.status).toBe(200);
+    expect(byKey(again.body, "film/cpu")).toMatchObject({ id: cpu.id, url: cpu.url, status: "restored", version: 1 });
+    expect(byKey(again.body, "map").status).toBe("unchanged");
+    expect((await detail(device, cpu.id)).parent).toBe(byKey(first.body, "map").id);
+    // Changed while it was away: it comes back with a new version.
+    expect((await signedFetch(device, "DELETE", `/api/v1/artifacts/${cpu.id}`)).status).toBe(200);
+    const changed = await publishSet(device, { ...files, "film/cpu.html": "<h1>CPU, again</h1>" }, { key: "returns", pages });
+    expect(byKey(changed.body, "film/cpu")).toMatchObject({ id: cpu.id, status: "restored", version: 2 });
+    expect(changed.body.left).toEqual([]);
+  });
+
+  it("gives the key to a page adopted for it, and the set's page in the trash leaves the set", async () => {
+    const device = await createDevice();
+    const first = await publishSet(device, BUILD, { key: "replaced" });
+    const film = byKey(first.body, "film/key");
+    expect((await signedFetch(device, "DELETE", `/api/v1/artifacts/${film.id}`)).status).toBe(200);
+    const other = await publish(device, { "index.html": "<h1>Another film</h1>" }, { title: "Another film", project: "Sets" });
+    const again = await publishSet(device, BUILD, { key: "replaced", adopt: { "film/key": other.body.id } });
+    expect(again.status).toBe(200);
+    expect(byKey(again.body, "film/key")).toMatchObject({ id: other.body.id, status: "updated", version: 2 });
+    const row = await env.DB.prepare("select set_id, deleted_at from artifacts where id = ?").bind(film.id).first<{ set_id: string | null; deleted_at: string | null }>();
+    expect(row).toMatchObject({ set_id: null });
+    expect(row?.deleted_at).not.toBeNull();
+  });
+
+  it("a page that keeps its version takes the source of the build that made the same files again", async () => {
+    const device = await createDevice();
+    await publishSet(device, BUILD, { key: "resourced", source: { repo: "MyComputer", commit: "a719efe", dirty: true } });
+    const again = await publishSet(device, BUILD, { key: "resourced", source: { repo: "MyComputer", commit: "28adebb", generator: "MyAtlas e051dab" } });
+    expect(again.body.pages.map((p: any) => [p.status, p.version])).toEqual([["unchanged", 1], ["unchanged", 1]]);
+    const { cookie } = await sessionCookie("root");
+    const html = await (await browserGet(`/a/${byKey(again.body, "film/key").id}`, cookie)).text();
+    expect(html).toContain("from MyComputer 28adebb");
+    expect(html).not.toContain("+ changes");
+    // A build that says nothing of its source leaves what the version says.
+    await publishSet(device, BUILD, { key: "resourced" });
+    expect(await (await browserGet(`/a/${byKey(again.body, "film/key").id}`, cookie)).text()).toContain("from MyComputer 28adebb");
+  });
+
   it("in the viewer, a link to another page's file opens that page", async () => {
     const device = await createDevice();
     const { body } = await publishSet(device, BUILD, { key: "linked" });
