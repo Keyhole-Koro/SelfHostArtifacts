@@ -77,8 +77,8 @@ export function docHtml(entry: string, nav: boolean): string {
 /**
  * Fill-in fields. `{{field}}` in a Markdown page (`{{field: value}}` once filled) is a text box,
  * and the [ ] or [x] of a task list item a checkbox, for the people who may edit the page: they
- * fill them in where they read and save, and the values are written into the Markdown as a new
- * version. These functions find them in the text and write values back. They run in the page
+ * fill them in where they read, and what they fill in is saved by itself, written into the
+ * Markdown as a new version. These functions find them in the text and write values back. They run in the page
  * (DOC_JS) and in the tests, so they are plain JavaScript.
  *
  * A value is one line. `\`, `}` and `|` in it are escaped with a backslash (the `|` so that a
@@ -176,23 +176,48 @@ function fillLabel(el) {
   const text = head && head !== cell ? head.textContent : (el.closest("li, p, td, th, h1, h2, h3, h4") || el).textContent;
   return text.replace(/\s+/g, " ").trim().slice(0, 80) || "Fill in";
 }
+// The viewer saves what is filled in by itself: each change sends it the page's text with the
+// values written in (artifact:fill-change), against the version the text came from. Once saved,
+// the viewer sends back the saved text (artifact:fill-saved), with what others saved meanwhile.
 function fillIn(root, md, fills) {
-  let on = false;
+  let on = false, version = 0;
   const boxes = () => [...root.querySelectorAll("input[data-fill]")];
+  const typed = (box) => box.value.replace(/[\r\n]+/g, " ").trim();
   const changes = () => {
     const out = new Map();
     for (const box of boxes()) {
       const i = Number(box.dataset.fill), f = fills[i];
       if (!f) continue;
-      if (f.kind === "field" && box.value.replace(/[\r\n]+/g, " ").trim() !== f.value) out.set(i, box.value);
+      if (f.kind === "field" && typed(box) !== f.value) out.set(i, box.value);
       if (f.kind === "check" && box.checked !== f.checked) out.set(i, box.checked);
     }
     return out;
   };
-  const tell = () => window.parent.postMessage({ type: "artifact:fill-dirty", count: changes().size }, "*");
-  const start = () => {
+  const tell = () => {
+    const c = changes();
+    window.parent.postMessage({ type: "artifact:fill-change", version, count: c.size, markdown: writeFillables(md, fills, c) }, "*");
+  };
+  // Saved as version v with this text. A box that still shows what it had takes the saved value
+  // (someone else may have filled it in); one changed since keeps its value, to be saved next.
+  const saved = (v, text) => {
+    const next = fillables(text);
+    if (next.length !== fills.length || next.some((f, i) => f.kind !== fills[i].kind)) {
+      window.parent.postMessage({ type: "artifact:fill-stale" }, "*");
+      return;
+    }
+    for (const box of boxes()) {
+      const i = Number(box.dataset.fill), was = fills[i], now = next[i];
+      if (!was || !now) continue;
+      if (now.kind === "field" && typed(box) === was.value) box.value = now.value;
+      if (now.kind === "check" && box.checked === was.checked) box.checked = now.checked;
+    }
+    md = text; fills = next; version = v;
+    tell();
+  };
+  const start = (v) => {
     if (on) return;
     on = true;
+    version = v;
     for (const span of root.querySelectorAll("span.fill[data-fill]")) {
       const box = document.createElement("input");
       box.type = "text";
@@ -213,20 +238,11 @@ function fillIn(root, md, fills) {
       if (next) next.focus();
     });
   };
-  const reset = () => {
-    for (const box of boxes()) {
-      const f = fills[Number(box.dataset.fill)];
-      if (f && f.kind === "field") box.value = f.value;
-      if (f && f.kind === "check") box.checked = f.checked;
-    }
-    tell();
-  };
   window.addEventListener("message", (e) => {
     if (e.source !== window.parent) return;
     const d = e.data || {};
-    if (d.type === "artifact:fill-on") start();
-    if (d.type === "artifact:fill-reset" && on) reset();
-    if (d.type === "artifact:fill-get" && on) window.parent.postMessage({ type: "artifact:fill-markdown", markdown: writeFillables(md, fills, changes()) }, "*");
+    if (d.type === "artifact:fill-on" && Number.isInteger(d.version)) start(d.version);
+    if (d.type === "artifact:fill-saved" && on && Number.isInteger(d.version) && typeof d.markdown === "string") saved(d.version, d.markdown);
   });
 }
 `;

@@ -86,6 +86,30 @@ export async function record(db: D1Database, h: Happening): Promise<string> {
   return id;
 }
 
+/** How long one person's saves of a page are one "updated" in the feed, when the page saves by itself. */
+export const SITTING_MS = 30 * 60 * 1000;
+
+/**
+ * Brings the page's latest activity up to date with this version when it is this person's
+ * "updated" (in the browser, not by an agent) of less than SITTING_MS ago: a page filled in field
+ * by field is one line in the feed, and one notification, which comes up again while it is unread.
+ * False when there is no such line, for the caller to record a new one.
+ */
+export async function refreshUpdate(db: D1Database, artifactId: string, userId: string, version: number): Promise<boolean> {
+  const last = await db
+    .prepare("select id, kind, actor_user, actor_device, at from activity where artifact_id = ? order by at desc limit 1")
+    .bind(artifactId)
+    .first<{ id: string; kind: ActivityKind; actor_user: string | null; actor_device: string | null; at: string }>();
+  if (!last || last.kind !== "updated" || last.actor_user !== userId || last.actor_device !== null) return false;
+  if (Date.now() - Date.parse(last.at) > SITTING_MS) return false;
+  const now = new Date().toISOString();
+  await db.batch([
+    db.prepare("update activity set version = ?, at = ? where id = ?").bind(version, now, last.id),
+    db.prepare("update notifications set created_at = ? where activity_id = ? and read_at is null").bind(now, last.id),
+  ]);
+  return true;
+}
+
 export async function setWatch(db: D1Database, userId: string, target: string, on: boolean): Promise<void> {
   await (on
     ? db.prepare("insert or ignore into watches (user_id, target, created_at) values (?, ?, ?)").bind(userId, target, new Date().toISOString())
