@@ -50,7 +50,7 @@ CLI: `artifact publish <file.html|folder> [--title …] [--description …] [--l
   hub pages instead of keeping lists of links by hand.
 - For something people fill in (answers to collect, a checklist), write a Markdown page with
   `{{field}}` where a value goes, in a sentence or a table cell, and `- [ ]` for things to tick.
-  The people who may edit the page fill them in where they read it. A filled field reads
+  The people who may edit the page fill them in where they read it, and it saves by itself. A filled field reads
   `{{field: value}}` (`\`, `}` and `|` escaped with `\`) and a ticked box `- [x]`: `read` the
   page to get the answers.
 - Before writing a page about something, `search` for pages that cover it already and link to

@@ -47,7 +47,8 @@ describe("editing together", () => {
     await json(`/a/${id}/edit`, owner, "POST", { base_version: 2, title: "Notes", markdown: start.replace("first line", "FIRST line") });
     const clean = await json(`/a/${id}/edit`, owner, "POST", { base_version: 2, title: "Notes", markdown: start.replace("last line", "LAST line"), merge: true });
     expect(clean.status).toBe(200);
-    expect(await clean.json()).toEqual({ version: 4, merged: true });
+    // The answer carries the text as saved, for a page being filled in to go on from.
+    expect(await clean.json()).toEqual({ version: 4, merged: true, markdown: "# Notes\n\nFIRST line\n\nmiddle line\n\nLAST line\n" });
     expect(await read(id)).toBe("# Notes\n\nFIRST line\n\nmiddle line\n\nLAST line\n");
     // Without asking for a merge, a stale save is refused as before.
     expect((await json(`/a/${id}/edit`, owner, "POST", { base_version: 2, title: "Notes", markdown: start })).status).toBe(409);

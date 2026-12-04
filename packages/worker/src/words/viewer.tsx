@@ -76,14 +76,15 @@ export const VIEWER = {
   newTab: "Open in a new tab",
   newTabTitle: "Only the page, without this bar",
   selection: "Comment on the selection",
-  fillChanged: (n: number | string) => `${n} ${n === 1 ? "change" : "changes"} not saved yet`,
-  fillSave: "Save",
-  fillDiscard: "Discard",
   fillSaving: "Saving…",
-  fillNoAnswer: "The page did not answer. Reload it and try again.",
+  fillSaved: "Saved",
+  fillRetry: "Try again",
+  fillReload: "Reload",
   fillConflict: (n: number | string, by: string) =>
-    `${by} changed the same lines in version ${n}. Copy what you filled in, reload the page and fill it in again.`,
-  fillFailed: "Saving failed.",
+    `Not saved: ${by} changed the same lines in version ${n}. Copy what you filled in, reload the page and fill it in again.`,
+  fillStale: "Someone else changed this page while you filled it in. What you filled in is saved: reload the page to go on.",
+  fillSignedOut: "Not saved: you are signed out. Copy what you filled in, then reload the page and sign in.",
+  fillFailed: "Not saved yet: the site could not be reached. It tries again when you type.",
 };
 
 /** Who saved a version or did something: a person, or an agent and whose it is. */
