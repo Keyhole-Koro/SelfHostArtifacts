@@ -1,0 +1,132 @@
+import { SELF, env } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { ORIGIN, browserGet, contentSrc, createDevice, publish, sessionCookie, signedFetch, signedJson, uploadBlob, type TestDevice } from "./helpers.ts";
+
+/** A build: a map with a film of one flow under it, and a script they share. */
+const BUILD: Record<string, string> = {
+  "index.html": '<h1>Map</h1><a href="film/key.html">film</a>',
+  "film/key.html": '<h1>Key</h1><a href="../index.html#flow=key">map</a>',
+  "shared.js": "console.log('shared')",
+};
+const PAGES = [
+  { key: "map", title: "Map", entry: "index.html", text: "the map" },
+  { key: "film/key", title: "Typing a key", entry: "film/key.html", parent: "map", text: "the film" },
+];
+
+async function publishSet(device: TestDevice, files: Record<string, string>, body: Record<string, unknown> = {}): Promise<{ status: number; body: any }> {
+  const refs: Record<string, string> = {};
+  for (const [path, text] of Object.entries(files)) refs[path] = `sha256:${await uploadBlob(device, text)}`;
+  const res = await signedJson(device, "POST", "/api/v1/sets", { key: "atlas", project: "Sets", files: refs, pages: PAGES, ...body });
+  return { status: res.status, body: await res.json() };
+}
+
+async function detail(device: TestDevice, id: string): Promise<any> {
+  return (await signedFetch(device, "GET", `/api/v1/artifacts/${id}`)).json();
+}
+
+const byKey = (body: any, key: string) => body.pages.find((p: any) => p.key === key);
+
+describe("page sets", () => {
+  it("makes a page of each, the film under the map, and each version holds all the files", async () => {
+    const device = await createDevice();
+    const { status, body } = await publishSet(device, BUILD, { source: { repo: "MyComputer", commit: "4a9a5f5", generator: "MyAtlas 3974836" } });
+    expect(status).toBe(200);
+    expect(body.pages.map((p: any) => [p.key, p.status, p.version])).toEqual([["map", "created", 1], ["film/key", "created", 1]]);
+    expect(body.left).toEqual([]);
+    const map = await detail(device, byKey(body, "map").id);
+    const film = await detail(device, byKey(body, "film/key").id);
+    expect(map.title).toBe("Map");
+    expect(map.project).toBe("Sets");
+    expect(film.parent).toBe(map.id);
+    expect(film.versions[0].entry).toBe("film/key.html");
+    expect(Object.keys(film.versions[0].files).sort()).toEqual(["film/key.html", "index.html", "shared.js"]);
+    expect(byKey(body, "film/key").url).toBe(`${ORIGIN}/a/${film.id}`);
+  });
+
+  it("publishing the same build again makes no versions; a changed page or shared file does", async () => {
+    const device = await createDevice();
+    const first = await publishSet(device, BUILD, { key: "again" });
+    const same = await publishSet(device, BUILD, { key: "again" });
+    expect(same.body.pages.map((p: any) => [p.key, p.status, p.version])).toEqual([["map", "unchanged", 1], ["film/key", "unchanged", 1]]);
+    expect(same.body.pages.map((p: any) => p.id)).toEqual(first.body.pages.map((p: any) => p.id));
+    const filmChanged = await publishSet(device, { ...BUILD, "film/key.html": "<h1>Key, again</h1>" }, { key: "again" });
+    expect(filmChanged.body.pages.map((p: any) => [p.key, p.status, p.version])).toEqual([["map", "unchanged", 1], ["film/key", "updated", 2]]);
+    const sharedChanged = await publishSet(device, { ...BUILD, "film/key.html": "<h1>Key, again</h1>", "shared.js": "console.log(2)" }, { key: "again" });
+    expect(sharedChanged.body.pages.map((p: any) => [p.key, p.status, p.version])).toEqual([["map", "updated", 2], ["film/key", "updated", 3]]);
+    const retitled = await publishSet(device, { ...BUILD, "film/key.html": "<h1>Key, again</h1>", "shared.js": "console.log(2)" }, {
+      key: "again",
+      pages: [PAGES[0], { ...PAGES[1], title: "Typing x" }],
+    });
+    expect(retitled.body.pages.map((p: any) => p.status)).toEqual(["unchanged", "updated"]);
+    expect((await detail(device, byKey(retitled.body, "film/key").id)).title).toBe("Typing x");
+  });
+
+  it("takes a page that exists into the set, keeping its URL", async () => {
+    const device = await createDevice();
+    const old = await publish(device, { "index.html": "<h1>Old map</h1>" }, { title: "Old map", project: "Sets" });
+    const { status, body } = await publishSet(device, BUILD, { key: "adopted", project: undefined, adopt: { map: old.body.id } });
+    expect(status).toBe(200);
+    expect(byKey(body, "map")).toMatchObject({ id: old.body.id, status: "updated", version: 2 });
+    const film = await detail(device, byKey(body, "film/key").id);
+    expect(film.parent).toBe(old.body.id);
+    expect(film.project).toBe("Sets");
+    const again = await publishSet(device, BUILD, { key: "adopted", project: undefined, adopt: { map: old.body.id } });
+    expect(again.body.pages.map((p: any) => p.status)).toEqual(["unchanged", "unchanged"]);
+    // A page of one set cannot be taken into another.
+    const other = await publishSet(device, BUILD, { key: "other", adopt: { map: old.body.id } });
+    expect(other.status).toBe(400);
+    expect(other.body.error.code).toBe("bad_adopt");
+  });
+
+  it("lists the pages a build no longer has, and keeps them", async () => {
+    const device = await createDevice();
+    const files = { ...BUILD, "film/cpu.html": "<h1>CPU</h1>" };
+    const pages = [...PAGES, { key: "film/cpu", title: "CPU time", entry: "film/cpu.html", parent: "map" }];
+    const first = await publishSet(device, files, { key: "shrinks", pages });
+    const cpu = byKey(first.body, "film/cpu");
+    const second = await publishSet(device, BUILD, { key: "shrinks" });
+    expect(second.body.left).toEqual([{ key: "film/cpu", id: cpu.id, url: cpu.url }]);
+    expect((await detail(device, cpu.id)).title).toBe("CPU time");
+  });
+
+  it("in the viewer, a link to another page's file opens that page", async () => {
+    const device = await createDevice();
+    const { body } = await publishSet(device, BUILD, { key: "linked" });
+    const map = byKey(body, "map").id, film = byKey(body, "film/key").id;
+    const { cookie } = await sessionCookie("root");
+    const navOf = async (id: string) => {
+      const src = await contentSrc(id, cookie);
+      return (await SELF.fetch(`${ORIGIN}${src.slice(0, src.lastIndexOf("/c/") + 3)}${src.split("/")[2]}/!artifact/nav.js`)).text();
+    };
+    expect(await navOf(map)).toContain(`const PAGES = {"film/key.html":"${film}"};`);
+    expect(await navOf(film)).toContain(`const PAGES = {"index.html":"${map}"};`);
+    // A page outside any set knows of no other pages.
+    const lone = await publish(device, { "index.html": "<p>lone</p>" });
+    expect(await navOf(lone.body.id)).toContain("const PAGES = {};");
+  });
+
+  it("says in the page's bar what the version was made from", async () => {
+    const device = await createDevice();
+    const { body } = await publishSet(device, BUILD, { key: "sourced", source: { repo: "MyComputer", commit: "4a9a5f5", generator: "MyAtlas 3974836", dirty: true } });
+    const { cookie } = await sessionCookie("root");
+    const html = await (await browserGet(`/a/${byKey(body, "map").id}`, cookie)).text();
+    expect(html).toContain("from MyComputer 4a9a5f5 + changes");
+    expect(html).toContain("Made by MyAtlas 3974836 from MyComputer 4a9a5f5, with changes not committed yet");
+    const plain = await publish(device, { "index.html": "<p>plain</p>" });
+    expect(await (await browserGet(`/a/${plain.body.id}`, cookie)).text()).not.toContain('class="meta source"');
+  });
+
+  it("refuses a set whose pages do not hold together", async () => {
+    const device = await createDevice();
+    const bad = async (pages: unknown[]) => (await publishSet(device, BUILD, { key: "bad", pages })).status;
+    expect(await bad([PAGES[0], { ...PAGES[1], key: "map" }])).toBe(400); // two pages with one key
+    expect(await bad([{ ...PAGES[0], parent: "film/key" }, PAGES[1]])).toBe(400); // parents in a circle
+    expect(await bad([PAGES[0], { ...PAGES[1], parent: "nowhere" }])).toBe(400); // a parent outside the set
+    expect(await bad([PAGES[0], { ...PAGES[1], entry: "film/none.html" }])).toBe(400); // an entry not in the files
+    expect(await bad([PAGES[0], { ...PAGES[1], entry: "index.html" }])).toBe(400); // two pages with one entry
+    const elsewhere = await publish(device, { "index.html": "<p>x</p>" }, { project: "Elsewhere" });
+    const moved = await publishSet(device, BUILD, { key: "bad", adopt: { map: elsewhere.body.id } });
+    expect(moved.status).toBe(400);
+    expect(moved.body.error.message).toContain("the project Elsewhere");
+  });
+});

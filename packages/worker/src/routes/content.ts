@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { AppEnv } from "../app-env.ts";
 import { contentHeaders, readContentToken } from "../content.ts";
 import { getArtifact, getVersion } from "../db/artifacts.ts";
+import { setPages } from "../db/sets.ts";
 import { blobKey } from "./api.ts";
 import { shareActive } from "../share.ts";
 import { DOC_CSS, DOC_JS, DOC_PATH, EDITOR_JS, EDITOR_PATH, docHtml, editorHtml } from "../doc.ts";
@@ -23,16 +24,30 @@ export const content = new Hono<AppEnv>();
  * the sandbox does not let the page navigate the viewer itself. The viewer checks the path. The
  * page's #fragment and the viewer's go together, so a link can open the page at a place in it.
  * On a page opened in a tab of its own, or through a public link, it does nothing.
+ *
+ * A page published in a set (POST /api/v1/sets) holds the other pages' files too, and PAGES says which of
+ * its files are another page's: a link to one of those opens that page, not the file in this frame.
  */
 export const NAV_PATH = "!artifact/nav.js"; // "!" cannot start a published file's name, so no page can clash with it
 const NAV_JS = `(() => {
   if (window.parent === window) return;
+  const PAGES = __PAGES__;
+  const base = location.pathname.split("/").slice(0, 3).join("/") + "/";
   document.addEventListener("click", (e) => {
     const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
     if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (a.target && a.target !== "_self") return;
     let url;
     try { url = new URL(a.getAttribute("href"), location.href); } catch { return; }
+    if (url.host === location.host && url.pathname.startsWith(base)) {
+      let file = "";
+      try { file = decodeURIComponent(url.pathname.slice(base.length)); } catch {}
+      if (Object.prototype.hasOwnProperty.call(PAGES, file)) {
+        e.preventDefault();
+        window.parent.postMessage({ type: "artifact:navigate", path: "/a/" + PAGES[file] + url.hash }, "*");
+        return;
+      }
+    }
     if (url.host !== location.host || !/^\\/a\\/[0-9a-z]{16}(\\/v\\/[0-9]+)?\\/?$/.test(url.pathname)) return;
     e.preventDefault();
     window.parent.postMessage({ type: "artifact:navigate", path: url.pathname + url.hash }, "*");
@@ -98,6 +113,11 @@ const NAV_JS = `(() => {
 })();
 `;
 
+/** nav.js for a page; `pages` maps the files of the other pages of its set to their ids. */
+function navJs(pages: Record<string, string>): string {
+  return NAV_JS.replace("__PAGES__", JSON.stringify(pages).replace(/</g, "\\u003c"));
+}
+
 /** The bytes of `body`, then `tail`. */
 function withTail(body: ReadableStream<Uint8Array>, tail: Uint8Array): ReadableStream<Uint8Array> {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>({
@@ -135,10 +155,15 @@ content.on(["GET", "HEAD"], "/:token/*", async (c) => {
   }
   if (path === "" || path.endsWith("/")) path = path + (path === "" ? version.entry : "index.html");
   const viewerFrame = claims.s === undefined;
+  // The set's other pages, by the file each opens: what nav.js turns links to into the pages themselves.
+  const otherPages: Record<string, string> = {};
+  if (viewerFrame && path === NAV_PATH && artifact.set_id) {
+    for (const p of await setPages(c.env.DB, artifact.set_id)) if (p.id !== artifact.id && p.entry in version.files) otherPages[p.entry] = p.id;
+  }
   // The files that come with every page: the link script, and for a Markdown page its renderer
   // (also on public links) and its editor (only for the viewer).
   const builtIn: Record<string, [string, () => string] | undefined> = {
-    [NAV_PATH]: viewerFrame ? ["text/javascript; charset=utf-8", () => NAV_JS] : undefined,
+    [NAV_PATH]: viewerFrame ? ["text/javascript; charset=utf-8", () => navJs(otherPages)] : undefined,
     [DOC_PATH]: version.entry.endsWith(".md") ? ["text/html; charset=utf-8", () => docHtml(version.entry, viewerFrame)] : undefined,
     "!artifact/doc.js": ["text/javascript; charset=utf-8", () => DOC_JS],
     "!artifact/doc.css": ["text/css; charset=utf-8", () => DOC_CSS],

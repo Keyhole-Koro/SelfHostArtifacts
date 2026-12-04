@@ -1,4 +1,4 @@
-import type { ProjectCount, VersionFile } from "@artifact/shared";
+import type { ProjectCount, Source, VersionFile } from "@artifact/shared";
 import { ensureSpace } from "./spaces.ts";
 import { indexStatements, linkStatements } from "./search.ts";
 import { setLabelsStatements } from "./labels.ts";
@@ -17,6 +17,8 @@ export interface ArtifactRow {
   share_nonce: string | null; // public link; see share.ts
   share_expires_at: string | null;
   restriction: "edit" | "view" | null; // see db/access.ts
+  set_id: string | null; // the set it was published in (db/sets.ts), or null
+  set_key: string | null; // its name in that set
 }
 
 export interface VersionRow {
@@ -25,13 +27,16 @@ export interface VersionRow {
   entry: string;
   files: Record<string, VersionFile>;
   allow_connect: string[];
+  /** What the build said the version was made from, or null. */
+  source: Source | null;
   created_by: string;
   created_at: string;
 }
 
-interface RawVersionRow extends Omit<VersionRow, "files" | "allow_connect"> {
+interface RawVersionRow extends Omit<VersionRow, "files" | "allow_connect" | "source"> {
   files: string;
   allow_connect: string | null;
+  source?: string | null;
 }
 
 function parseVersion(row: RawVersionRow): VersionRow {
@@ -39,6 +44,7 @@ function parseVersion(row: RawVersionRow): VersionRow {
     ...row,
     files: JSON.parse(row.files) as Record<string, VersionFile>,
     allow_connect: row.allow_connect ? (JSON.parse(row.allow_connect) as string[]) : [],
+    source: row.source ? (JSON.parse(row.source) as Source) : null,
   };
 }
 
@@ -223,14 +229,16 @@ export interface NewVersion {
   files: Record<string, VersionFile>;
   allowConnect: string[];
   deviceId: string;
+  /** What the build says the version was made from (a set's source), as JSON; undefined: nothing said. */
+  source?: string | undefined;
 }
 
 function versionInsert(db: D1Database, id: string, version: number, v: NewVersion, now: string): D1PreparedStatement {
   return db
     .prepare(
-      "insert into versions (artifact_id, version, entry, files, allow_connect, text, created_by, created_at) values (?, ?, ?, ?, ?, ?, ?, ?)",
+      "insert into versions (artifact_id, version, entry, files, allow_connect, text, source, created_by, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
-    .bind(id, version, v.entry, JSON.stringify(v.files), v.allowConnect.length ? JSON.stringify(v.allowConnect) : null, v.text ?? null, v.deviceId, now);
+    .bind(id, version, v.entry, JSON.stringify(v.files), v.allowConnect.length ? JSON.stringify(v.allowConnect) : null, v.text ?? null, v.source ?? null, v.deviceId, now);
 }
 
 export async function createArtifact(db: D1Database, id: string, v: NewVersion): Promise<void> {
