@@ -181,6 +181,11 @@ export async function getVersion(db: D1Database, id: string, version: number): P
   return row ? parseVersion(row) : undefined;
 }
 
+/** What a version was made from, said again by a build that made the same files from another commit. */
+export async function setVersionSource(db: D1Database, id: string, version: number, source: string): Promise<void> {
+  await db.prepare("update versions set source = ? where artifact_id = ? and version = ?").bind(source, id, version).run();
+}
+
 export async function listVersions(db: D1Database, id: string): Promise<VersionRow[]> {
   const { results } = await db
     .prepare("select * from versions where artifact_id = ? order by version desc")

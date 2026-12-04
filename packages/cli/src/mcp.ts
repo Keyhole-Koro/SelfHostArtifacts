@@ -35,7 +35,7 @@ export function createServer(): McpServer {
         "(a new version). Pass url to update a page that was published from another file. A new page goes into the project named after the " +
         "git repository you are working in; pass project only to choose another. A folder with an artifact-set.json (written by a build " +
         "such as `make atlas`) is published as a set: each page it names becomes a page of its own, at the same URL each time; with url, the " +
-        "page there becomes the set's top page. Read the selfhost-artifact-design skill before writing " +
+        "page there becomes the set's top page; with prune, the set's pages the build no longer makes go to the trash. Read the selfhost-artifact-design skill before writing " +
         "the page. Never put secrets, credentials or personal data in a page.",
       inputSchema: {
         file_path: z.string().describe("Absolute path of the .html page, or of a folder that has an index.html (all its files are published) or an artifact-set.json (a set of pages)"),
@@ -62,11 +62,15 @@ export function createServer(): McpServer {
           .array(z.string())
           .optional()
           .describe('Labels that group pages across projects, e.g. ["decision"]. They replace the page\'s labels; leave out to keep them'),
+        prune: z
+          .boolean()
+          .optional()
+          .describe("For a set only: move its pages that the build no longer makes to the trash (restorable for 30 days). Only when the user wants them gone"),
       },
     },
-    ({ file_path, files, title, description, url, allow_connect, project, parent, labels: pageLabels }) =>
+    ({ file_path, files, title, description, url, allow_connect, project, parent, labels: pageLabels, prune }) =>
       run(async () => {
-        const r = await publish({ filePath: file_path, files, title, description, url, allowConnect: allow_connect, project, parent, labels: pageLabels });
+        const r = await publish({ filePath: file_path, files, title, description, url, allowConnect: allow_connect, project, parent, labels: pageLabels, prune });
         if (r.pages) return formatSet(r);
         const where = r.project ? `, in ${r.project}` : "";
         return `${r.created ? "Published" : "Updated"}: ${r.url} (version ${r.version}, private${where}; ${r.files} files, ${r.uploaded} uploaded)`;

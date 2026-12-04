@@ -46,3 +46,17 @@ export async function setPages(db: D1Database, setId: string): Promise<SetPage[]
 export async function joinSet(db: D1Database, id: string, setId: string, key: string): Promise<void> {
   await db.prepare("update artifacts set set_id = ?, set_key = ? where id = ?").bind(setId, key, id).run();
 }
+
+/**
+ * The set's page with this key that is in the trash, if one is: deleted by hand, or pruned when a build no longer
+ * had it. The key stays that page's until the trash is emptied, so a build that has the key again gets it back.
+ */
+export async function trashedSetPage(db: D1Database, setId: string, key: string): Promise<string | undefined> {
+  const row = await db.prepare("select id from artifacts where set_id = ? and set_key = ? and deleted_at is not null").bind(setId, key).first<{ id: string }>();
+  return row?.id;
+}
+
+/** Takes a page out of its set, which frees its key for another page. */
+export async function leaveSet(db: D1Database, id: string): Promise<void> {
+  await db.prepare("update artifacts set set_id = null, set_key = null where id = ?").bind(id).run();
+}

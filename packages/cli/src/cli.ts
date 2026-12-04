@@ -37,6 +37,7 @@ Pages
       --project <name>              A new page goes into the project named after this git repository unless given
       --parent <url>                Put the page under another page, in that page's project
       --labels <a,b>                Set the page's labels (left out: they stay)
+      --prune                       For a set: move its pages that the build no longer makes to the trash
   artifact list [--limit n] [--project <name> | --none] [--label <label>]
   artifact labels <url> [add|remove <label>...]
                                     A page's labels, or add and remove some
@@ -148,6 +149,7 @@ function parse() {
       "plaintext-ok": { type: "boolean" },
       "dry-run": { type: "boolean" },
       force: { type: "boolean" },
+      prune: { type: "boolean" },
       only: { type: "string" },
       "no-verify": { type: "boolean" },
       help: { type: "boolean", short: "h" },
@@ -288,6 +290,7 @@ async function main(): Promise<void> {
         project: o.project,
         parent: o.parent,
         labels: o.labels === undefined ? undefined : o.labels.split(/[,\s]+/).filter(Boolean),
+        prune: o.prune,
       });
       out(r.pages ? formatSet(r) : `${r.created ? "Published" : "Updated"}: ${r.url} (version ${r.version}, private${r.project ? `, in ${r.project}` : ""})`, r);
       return;

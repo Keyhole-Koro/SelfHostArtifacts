@@ -13,6 +13,9 @@ import { paths, saveConfig } from "../src/profile.ts";
 let server: Server;
 let host = "";
 let setRequest: any;
+/** The pages DELETE was asked for, and what the stand-in says of each: left out, in the trash already. */
+let deleted: string[];
+let left: { key: string; id: string; url: string }[];
 const read = (req: IncomingMessage) => new Promise<string>((done) => {
   let body = "";
   req.on("data", (c) => (body += c));
@@ -23,6 +26,7 @@ beforeEach(async () => {
   process.env["XDG_CONFIG_HOME"] = mkdtempSync(join(tmpdir(), "artifact-sets-"));
   process.env["ARTIFACT_KEYRING"] = "file";
   setRequest = undefined;
+  deleted = [];
   server = createServer(async (req, res) => {
     const body = await read(req);
     res.setHeader("content-type", "application/json");
@@ -30,8 +34,18 @@ beforeEach(async () => {
     if (req.url?.startsWith("/api/v1/blobs/")) { res.statusCode = 201; return res.end(); }
     if (req.url === "/api/v1/sets") {
       setRequest = JSON.parse(body);
-      const pages = setRequest.pages.map((p: any, i: number) => ({ key: p.key, id: `${"a".repeat(15)}${i}`, url: `http://${host}/a/${"a".repeat(15)}${i}`, version: 1, status: "created" }));
-      return res.end(JSON.stringify({ set: setRequest.key, project: "MyComputer", pages, left: [{ key: "film/old", id: "b".repeat(16), url: `http://${host}/a/${"b".repeat(16)}` }] }));
+      const pages = setRequest.pages.map((p: any, i: number) => ({ key: p.key, id: `${"a".repeat(15)}${i}`, url: `http://${host}/a/${"a".repeat(15)}${i}`, version: 1, status: i === 1 ? "restored" : "created" }));
+      left = ["b", "d"].map((c) => ({ key: `film/old-${c}`, id: c.repeat(16), url: `http://${host}/a/${c.repeat(16)}` }));
+      return res.end(JSON.stringify({ set: setRequest.key, project: "MyComputer", pages, left }));
+    }
+    if (req.method === "DELETE" && req.url?.startsWith("/api/v1/artifacts/")) {
+      const id = req.url.slice("/api/v1/artifacts/".length);
+      deleted.push(id);
+      if (id === "d".repeat(16)) {
+        res.statusCode = 404;
+        return res.end(JSON.stringify({ error: { code: "not_found", message: "No artifact has this id (or it is already in the trash)." } }));
+      }
+      return res.end(JSON.stringify({ trashed: true, restore: `http://${host}/settings#trash` }));
     }
     res.statusCode = 404;
     res.end(JSON.stringify({ error: { code: "not_found", message: req.url } }));
@@ -77,14 +91,32 @@ describe("publishing a folder with artifact-set.json", () => {
     expect(r).toMatchObject({ url: `http://${host}/a/${"a".repeat(15)}0`, created: true, files: 3, uploaded: 3, project: "MyComputer" });
     const text = formatSet(r);
     expect(text).toContain("Set of 2 pages (private, in MyComputer; 3 files, 3 uploaded):");
-    expect(text).toMatch(/film\/key\s+Published\s+http:\/\/127\.0\.0\.1:\d+\/a\/a{15}1 \(version 1\)/);
-    expect(text).toContain("Not in this build any more (kept; delete them if they should go):");
+    expect(text).toMatch(/film\/key\s+Restored\s+http:\/\/127\.0\.0\.1:\d+\/a\/a{15}1 \(version 1\)/);
+    expect(text).toContain("Not in this build any more (kept; --prune moves them to the trash):");
+    expect(text).toContain(`  film/old-b  http://${host}/a/${"b".repeat(16)}`);
+    expect(deleted).toEqual([]);
+  });
+
+  it("with prune, moves the pages the build no longer has to the trash", async () => {
+    const r = await publish({ filePath: build(SET), prune: true });
+    // One answers that it is in the trash already: it is gone all the same.
+    expect(deleted).toEqual(["b".repeat(16), "d".repeat(16)]);
+    expect(r.left).toEqual([]);
+    expect(r.trashed?.map((p) => p.key)).toEqual(["film/old-b", "film/old-d"]);
+    const text = formatSet(r);
+    expect(text).not.toContain("kept;");
+    expect(text).toContain("Not in this build any more, so moved to the trash (restorable for 30 days):");
+    expect(text).toContain(`  film/old-d  http://${host}/a/${"d".repeat(16)}`);
   });
 
   it("refuses a set file that does not hold together, and options that belong to single pages", async () => {
     await expect(publish({ filePath: build({ ...SET, pages: [SET.pages[0], { ...SET.pages[1], parent: "nowhere" }] }) })).rejects.toThrow(/its parent nowhere is not a page of the set/);
     await expect(publish({ filePath: build({ ...SET, pages: [SET.pages[0], { ...SET.pages[1], entry: "film/none.html" }] }) })).rejects.toThrow(/film\/none\.html is not in/);
     await expect(publish({ filePath: build(SET), title: "x" })).rejects.toBeInstanceOf(ArtifactError);
+    // Pruning is for a set's pages; a single page has none to prune.
+    const page = join(mkdtempSync(join(tmpdir(), "artifact-page-")), "page.html");
+    writeFileSync(page, "<h1>One page</h1>");
+    await expect(publish({ filePath: page, prune: true })).rejects.toThrow(/--prune is for a folder with artifact-set\.json/);
     expect(setRequest).toBeUndefined();
   });
 });
