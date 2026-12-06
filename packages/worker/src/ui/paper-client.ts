@@ -18,8 +18,9 @@ function dockSide(x, width) {
   return x <= edge ? "left" : x >= width - edge ? "right" : "";
 }
 function clampShare(value) {
+  if (value === null || value === undefined || value === "") return 0.45;
   const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? Math.min(0.8, Math.max(0.2, n)) : 0.45;
+  return Number.isFinite(n) ? Math.min(0.8, Math.max(0.2, n)) : 0.45;
 }
 function floatBox(areaWidth, areaHeight) {
   const width = Math.min(areaWidth - 32, Math.max(320, Math.round(areaWidth * 0.42)));
@@ -32,6 +33,10 @@ function keepInside(box, areaWidth, areaHeight) {
   const left = Math.min(Math.max(box.left, 0), Math.max(0, areaWidth - width));
   const top = Math.min(Math.max(box.top, 0), Math.max(0, areaHeight - height));
   return { left: Math.round(left), top: Math.round(top), width: Math.round(width), height: Math.round(height) };
+}
+function pdfPage(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 && n < 100000 ? n : 0;
 }`;
 
 export const PAPER_JS = String.raw`(() => {
@@ -41,15 +46,13 @@ export const PAPER_JS = String.raw`(() => {
   const frame = document.getElementById("frame");
   if (!paper || !area || !frame) return;
   let sheet = document.getElementById("paper-frame");
-  const bar = document.getElementById("paper-bar");
-  const title = document.getElementById("paper-title");
-  const download = document.getElementById("paper-download");
-  const split = document.getElementById("paper-split");
-  const drop = document.getElementById("paper-drop");
-  const grip = document.getElementById("paper-resize");
-  const toLeft = document.getElementById("paper-left");
-  const toRight = document.getElementById("paper-right");
-  const base = paper.dataset.base; // "/c/<token>/": the page's own files
+  const $ = (id) => document.getElementById(id);
+  const bar = $("paper-bar"), title = $("paper-title"), download = $("paper-download");
+  const split = $("paper-split"), drop = $("paper-drop"), grip = $("paper-resize");
+  const toLeft = $("paper-left"), toRight = $("paper-right");
+  const main = area.closest(".main");
+  // The page in the main frame: its files are under the frame's token.
+  const mainPage = { base: paper.dataset.base, id: paper.dataset.id, version: Number(paper.dataset.version) || 0 };
   const KEY = "artifact.paper";
   const narrow = window.matchMedia("(max-width: 720px)");
 
@@ -59,11 +62,25 @@ export const PAPER_JS = String.raw`(() => {
   try { share = clampShare(JSON.parse(localStorage.getItem(KEY) || "{}").share); } catch {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ share })); } catch {} };
   const areaSize = () => { const r = area.getBoundingClientRect(); return { r, width: r.width, height: r.height }; };
+
+  // The "Comment on the selection" button sits at the top right of the viewer's main part: it moves
+  // left of the paper when the paper is there (--paper-cover, see PAPER_STYLES).
+  function clearSelection() {
+    if (!main) return;
+    let cover = 0;
+    if (mode !== "closed" && !narrow.matches) {
+      const m = main.getBoundingClientRect(), p = paper.getBoundingClientRect();
+      if (p.width && p.top < m.top + 64 && p.right > m.right - 360) cover = Math.max(0, Math.round(m.right - p.left));
+    }
+    main.style.setProperty("--paper-cover", cover + "px");
+  }
   const place = () => {
+    if (!box) return;
     paper.style.left = box.left + "px";
     paper.style.top = box.top + "px";
     paper.style.width = box.width + "px";
     paper.style.height = box.height + "px";
+    clearSelection();
   };
 
   function layout() {
@@ -76,42 +93,43 @@ export const PAPER_JS = String.raw`(() => {
     toRight.setAttribute("aria-pressed", String(mode === "right"));
     area.style.setProperty("--paper-share", (share * 100).toFixed(1) + "%");
     split.setAttribute("aria-valuenow", String(Math.round(share * 100)));
-    if (mode === "float") {
+    if (mode !== "float") paper.style.left = paper.style.top = paper.style.width = paper.style.height = "";
+    // On a narrow screen the paper covers the screen whatever its box: the box waits for a wide one.
+    else if (!narrow.matches) {
       const a = areaSize();
       box = box ? keepInside(box, a.width, a.height) : floatBox(a.width, a.height);
       place();
-    } else {
-      paper.style.left = paper.style.top = paper.style.width = paper.style.height = "";
     }
+    clearSelection();
   }
   const setMode = (next) => { mode = next; layout(); };
 
   // A frame sent to a new address adds a step to the browser's history, and Back would then go back
   // inside the paper instead of leaving the page. So each PDF, and closing, gets a fresh frame.
-  function fresh(src) {
+  function fresh(src, key) {
     const next = sheet.cloneNode(false);
     next.removeAttribute("src");
-    delete next.dataset.file;
-    if (src) next.src = src;
+    delete next.dataset.key;
+    if (src) { next.src = src; next.dataset.key = key; }
     sheet.replaceWith(next);
     sheet = next;
   }
 
-  function open(file) {
+  function open(file, page) {
     const name = file.slice(file.lastIndexOf("/") + 1);
     title.textContent = name;
     title.title = file;
     paper.setAttribute("aria-label", name);
-    download.href = base + file.split("/").map(encodeURIComponent).join("/");
+    // Made when it is followed (GET /a/:id/file), so the button is not a URL that works for anyone.
+    download.href = "/a/" + mainPage.id + "/file?v=" + mainPage.version + "&path=" + encodeURIComponent(file);
     download.setAttribute("download", name);
     // The same PDF again keeps its place; another one loads in a fresh frame.
-    if (sheet.dataset.file !== file) {
-      fresh(base + "!artifact/pdf.html#file=" + encodeURIComponent(file));
-      sheet.dataset.file = file;
-    }
-    if (mode === "closed") { box = null; setMode("float"); }
+    const key = "pdf:" + file + "#" + page;
+    if (sheet.dataset.key !== key) fresh(mainPage.base + "!artifact/pdf.html#file=" + encodeURIComponent(file) + (page ? "&page=" + page : ""), key);
+    if (mode === "closed") setMode("float");
   }
   function close() {
+    box = null; // it opens at its usual place next time
     setMode("closed");
     fresh("");
   }
@@ -121,17 +139,19 @@ export const PAPER_JS = String.raw`(() => {
     if (!d || typeof d !== "object") return;
     if (e.source === frame.contentWindow && d.type === "artifact:paper") {
       const file = pdfFileOf(d.file);
-      if (file) open(file);
+      if (file) open(file, pdfPage(d.page));
     }
     if (e.source === sheet.contentWindow && d.type === "artifact:paper-key" && d.key === "Escape") close();
   });
-  document.getElementById("paper-close").addEventListener("click", close);
+  $("paper-close").addEventListener("click", close);
   toLeft.addEventListener("click", () => setMode(mode === "left" ? "float" : "left"));
   toRight.addEventListener("click", () => setMode(mode === "right" ? "float" : "right"));
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && mode !== "closed" && paper.contains(document.activeElement)) close();
   });
-  window.addEventListener("resize", () => { if (mode === "float") layout(); });
+  narrow.addEventListener("change", () => { if (mode !== "closed") layout(); });
+  // The area changes size with the window, and when the side list or the comments open or close.
+  new ResizeObserver(() => { if (mode !== "closed") layout(); }).observe(area);
 
   // While something is dragged, the frames do not take the pointer, so it cannot get lost in them.
   function drag(e, onMove, onEnd) {
@@ -158,14 +178,15 @@ export const PAPER_JS = String.raw`(() => {
     const x0 = e.clientX, y0 = e.clientY;
     let start = null, side = "";
     drag(e, (ev) => {
+      if (mode === "closed") return;
       if (!start) {
         if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 5) return;
         if (mode !== "float") {
           // Off the edge it floats at its floating size, still under the pointer.
           const p = paper.getBoundingClientRect();
           const along = Math.min(1, Math.max(0, (x0 - p.left) / Math.max(1, p.width)));
-          const fresh = floatBox(a.width, a.height);
-          box = keepInside({ left: x0 - a.r.left - fresh.width * along, top: y0 - a.r.top - 16, width: fresh.width, height: fresh.height }, a.width, a.height);
+          const freshBox = floatBox(a.width, a.height);
+          box = keepInside({ left: x0 - a.r.left - freshBox.width * along, top: y0 - a.r.top - 16, width: freshBox.width, height: freshBox.height }, a.width, a.height);
           setMode("float");
         }
         start = { left: box.left, top: box.top };
@@ -177,7 +198,8 @@ export const PAPER_JS = String.raw`(() => {
       drop.dataset.side = side;
     }, (cancelled) => {
       drop.hidden = true;
-      if (start && side && !cancelled) setMode(side);
+      // Closed meanwhile (Escape): letting go does not bring it back.
+      if (start && side && !cancelled && mode !== "closed") setMode(side);
     });
   });
 
@@ -202,7 +224,7 @@ export const PAPER_JS = String.raw`(() => {
 
   // The corner of the floating paper sets its size.
   grip.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || mode !== "float") return;
+    if (e.button !== 0 || mode !== "float" || !box) return;
     const a = areaSize();
     const x0 = e.clientX, y0 = e.clientY, w0 = box.width, h0 = box.height;
     drag(e, (ev) => {

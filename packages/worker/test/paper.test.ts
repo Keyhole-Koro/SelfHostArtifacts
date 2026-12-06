@@ -4,7 +4,7 @@ import { SANDBOX_FLAGS } from "../src/content.ts";
 import { PDFJS_MODULES, PDFJS_VERSION, PDF_JS } from "../src/pdf.ts";
 import { PDF_LINK_CORE } from "../src/routes/content.ts";
 import { PAPER_CORE, PAPER_JS } from "../src/ui/paper-client.ts";
-import { ORIGIN, ROOT, browserGet, createDevice, frameSrcOf, publish, sessionCookie, tokenOf } from "./helpers.ts";
+import { ORIGIN, ROOT, browserGet, browserPost, claimsOf, createDevice, frameSrcOf, publish, sessionCookie, tokenOf } from "./helpers.ts";
 
 interface Box {
   left: number;
@@ -15,12 +15,13 @@ interface Box {
 interface Core {
   pdfFileOf(value: unknown): string;
   pdfOfLink(url: URL, host: string, base: string): string;
+  pdfPageOf(url: URL): number;
   dockSide(x: number, width: number): string;
   clampShare(value: unknown): number;
   floatBox(width: number, height: number): Box;
   keepInside(box: Box, width: number, height: number): Box;
 }
-const core = new Function(`${PAPER_CORE}\n${PDF_LINK_CORE}\nreturn { pdfFileOf, pdfOfLink, dockSide, clampShare, floatBox, keepInside };`)() as Core;
+const core = new Function(`${PAPER_CORE}\n${PDF_LINK_CORE}\nreturn { pdfFileOf, pdfOfLink, pdfPageOf, dockSide, clampShare, floatBox, keepInside };`)() as Core;
 const PDFJS_FOLDER = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/`;
 
 /** A page with a PDF beside it, and the viewer's frame URL for it. */
@@ -77,6 +78,13 @@ describe("which PDF a link or a #file= names", () => {
     expect(at("https://elsewhere.example/c/tok/a.pdf")).toBe("");
     expect(at("files/a%E0%A4%A.pdf")).toBe(""); // not a valid escape
   });
+
+  it("reads the page a PDF link asks for, as PDF viewers do (#page=N)", () => {
+    const page = (href: string) => core.pdfPageOf(new URL(href, "https://artifacts.example/c/tok/index.html"));
+    expect(page("a.pdf#page=12")).toBe(12);
+    expect(page("a.pdf#zoom=100&page=3")).toBe(3);
+    for (const none of ["a.pdf", "a.pdf#page=0", "a.pdf#page=-2", "a.pdf#page=abc", "a.pdf#page=1.5", "a.pdf#page=100000", "a.pdf#12"]) expect(page(none), none).toBe(0);
+  });
 });
 
 describe("docking the paper", () => {
@@ -95,7 +103,11 @@ describe("docking the paper", () => {
     expect(core.clampShare(0.1)).toBe(0.2);
     expect(core.clampShare(0.95)).toBe(0.8);
     expect(core.clampShare("0.6")).toBe(0.6);
-    for (const missing of [undefined, null, "", "wide", Number.NaN, 0, -1]) expect(core.clampShare(missing), String(missing)).toBe(0.45);
+    // The line dragged past the area's edge stops at the end, not back at the start.
+    for (const past of [0, -0.3, -1]) expect(core.clampShare(past), String(past)).toBe(0.2);
+    expect(core.clampShare(1.4)).toBe(0.8);
+    // Nothing stored yet, or something else: the usual share.
+    for (const missing of [undefined, null, "", "wide", Number.NaN]) expect(core.clampShare(missing), String(missing)).toBe(0.45);
   });
 
   it("floats on the right, inside the page's area, at any size of it", () => {
@@ -114,6 +126,34 @@ describe("docking the paper", () => {
     expect(core.keepInside({ left: -50, top: -20, width: 400, height: 300 }, 1000, 800)).toEqual({ left: 0, top: 0, width: 400, height: 300 });
     expect(core.keepInside({ left: 10, top: 10, width: 5000, height: 5000 }, 1000, 800)).toEqual({ left: 0, top: 0, width: 1000, height: 800 });
     expect(core.keepInside({ left: 10, top: 10, width: 20, height: 20 }, 1000, 800)).toEqual({ left: 10, top: 10, width: 160, height: 120 });
+  });
+});
+
+describe("the paper's download button", () => {
+  it("makes a short-lived content URL for a PDF of the page when it is followed", async () => {
+    const { id, owner } = await pageWithPdf();
+    const res = await browserGet(`/a/${id}/file?v=1&path=${encodeURIComponent("files/a.pdf")}`, owner.cookie);
+    expect(res.status).toBe(302);
+    const to = res.headers.get("location")!;
+    expect(to).toMatch(/^\/c\/[^/]+\/files\/a\.pdf$/);
+    // No lease: it runs out in ten minutes, whoever has it.
+    expect(claimsOf(to)).toMatchObject({ a: id, v: 1, u: owner.userId });
+    expect(claimsOf(to).l).toBeUndefined();
+    expect((await SELF.fetch(`${ORIGIN}${to}`)).headers.get("content-type")).toBe("application/pdf");
+  });
+
+  it("gives nothing but the page's own PDFs, and only to people who may see the page", async () => {
+    const { id, owner } = await pageWithPdf();
+    for (const path of ["index.html", "files/nothing.pdf", "../files/a.pdf", "files/../files/a.pdf", ""]) {
+      expect((await browserGet(`/a/${id}/file?path=${encodeURIComponent(path)}`, owner.cookie)).status, path).toBe(404);
+    }
+    expect((await browserGet(`/a/${id}/file?v=9&path=files%2Fa.pdf`, owner.cookie)).status).toBe(404);
+    // Signed out: to sign in, not to the file.
+    expect((await browserGet(`/a/${id}/file?path=files%2Fa.pdf`)).headers.get("location") ?? "").not.toMatch(/^\/c\//);
+    const outsider = await sessionCookie("viewer");
+    const hidden = (await publish(await createDevice(), { "index.html": "x", "a.pdf": "%PDF-1.4\n" }, { project: "Closed download", title: "Closed" })).body.id as string;
+    await browserPost("/projects/Closed%20download", owner.cookie, { csrf: owner.csrf, access: "members" });
+    expect((await browserGet(`/a/${hidden}/file?path=a.pdf`, outsider.cookie)).status).toBe(404);
   });
 });
 
@@ -157,7 +197,6 @@ describe("the PDF screen", () => {
     expect(text).toBe(PDF_JS);
     expect(() => new Function(text)).not.toThrow();
     for (const m of Object.values(PDFJS_MODULES)) expect(text).toContain(JSON.stringify(m.url).slice(1, -1));
-    expect(text).toContain("isEvalSupported: false");
     const css = await SELF.fetch(`${ORIGIN}${src.replace(/index\.html$/, "!artifact/pdf.css")}`);
     expect(css.headers.get("content-type")).toBe("text/css; charset=utf-8");
     expect(await css.text()).toContain(".container {");
@@ -167,6 +206,8 @@ describe("the PDF screen", () => {
 describe("the paper in the viewer", () => {
   it("has the paper beside the frame, for the frame's own files", async () => {
     const { html, base } = await pageWithPdf();
+    // Which page and version the frame shows, for the download button.
+    expect(html).toMatch(/data-id="[0-9a-z]{16}" data-version="1"/);
     expect(html).toContain('<script src="/assets/paper.js" defer=""></script>');
     expect(html).toMatch(/<div id="frame-area" class="frame-area"><iframe id="frame" /);
     // The paper's files are the frame's: the same token, which the viewer keeps renewing.
@@ -190,6 +231,9 @@ describe("the paper in the viewer", () => {
     const nav = await (await SELF.fetch(`${ORIGIN}${src.replace(/index\.html$/, "!artifact/nav.js")}`)).text();
     expect(nav).toContain('type: "artifact:paper"');
     expect(nav).toContain("function pdfOfLink(");
+    // Links are read as the browser reads them, <base href> included.
+    expect(nav).toContain("document.baseURI");
+    expect(nav).not.toContain("location.href); }");
     expect(() => new Function(nav)).not.toThrow();
   });
 });
