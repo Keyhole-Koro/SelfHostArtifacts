@@ -469,7 +469,7 @@ describe("the paper in the viewer", () => {
     for (const id of ["paper-template", "paper-ghost", "paper-zone", "paper-marker", "paper-tip"]) expect(html, id).toContain(`id="${id}"`);
     // A paper's frame has the same sandbox, and is empty until the script opens something in it.
     expect(html).toMatch(new RegExp(`<iframe class="pp-frame" sandbox="${SANDBOX_FLAGS}" title="[^"]+"></iframe>`));
-    for (const part of ["pp-kind", "pp-open", "pp-download", "pp-float", "pp-close", "pp-note", "pp-resize"]) expect(html, part).toMatch(new RegExp(`class="([^"]* )?${part}[ "]`));
+    for (const part of ["pp-kind", "pp-open", "pp-download", "pp-float", "pp-close", "pp-note"]) expect(html, part).toMatch(new RegExp(`class="([^"]* )?${part}[ "]`));
     // The buttons say what they do, not only show an icon.
     for (const word of ["Go to page", "Download", "Float", "Close", "Opens here", "Put back"]) expect(html, word).toContain(word);
   });

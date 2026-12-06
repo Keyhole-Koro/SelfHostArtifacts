@@ -5,7 +5,8 @@ import { VIEWER as t } from "../words/viewer.tsx";
  * Papers in papers (see ui/paper-client.ts): the page in the viewer is the root paper, and a link
  * clicked or carried out of any paper opens another paper inside it. This renders only what the
  * script clones and places: a paper's template, the drag ghost, the drop zone and marker, and the
- * first-time tip. The words the script swaps in are data attributes, so they stay here.
+ * first-time tip. (The lines between papers, the tabs of folded papers and the corners of floating
+ * papers are made by the script, above the papers they belong to.) The words the script swaps in are data attributes, so they stay here.
  */
 export function PaperParts() {
   return (
@@ -58,7 +59,6 @@ export function PaperParts() {
           </div>
           <iframe class="pp-frame" sandbox={SANDBOX_FLAGS} title={t.paper} />
           <p class="pp-note" role="status" hidden />
-          <div class="pp-resize" aria-hidden="true" />
         </section>
       </template>
       <div id="paper-ghost" class="paper-ghost" aria-hidden="true" hidden />
@@ -104,7 +104,7 @@ export function PaperLayoutChoice() {
 export const PAPER_STYLES = `
 .frame-area { flex: 1; display: block; position: relative; min-height: 0; min-width: 0; overflow: hidden; isolation: isolate; }
 .frame-area > #frame { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-.paper-ghost[hidden], .paper-marker[hidden], .paper-zone[hidden], .paper-tip[hidden], .pp-note[hidden], .pp-tool[hidden], .pp-divider[hidden], .pp-label[hidden] { display: none !important; }
+.paper-ghost[hidden], .paper-marker[hidden], .paper-zone[hidden], .paper-tip[hidden], .pp-note[hidden], .pp-tool[hidden], .pp-divider[hidden], .pp-label[hidden], .pp-corner[hidden] { display: none !important; }
 .pp { --hue: 210; position: absolute; left: 0; top: 0; width: 0; height: 0; box-sizing: border-box; overflow: hidden; border-radius: 8px; background: hsl(var(--hue) 40% 97%); container-type: inline-size; }
 .pp::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 1px solid hsl(var(--hue) 35% 78%); border-radius: inherit; pointer-events: none; }
 .pp.focused::after { border-color: hsl(var(--hue) 60% 52%); box-shadow: inset 0 0 0 1px hsl(var(--hue) 60% 52%); }
@@ -134,9 +134,8 @@ export const PAPER_STYLES = `
 .pp > .pp-frame { position: absolute; left: 0; top: 34px; width: 0; height: 0; border: 0; background: #fff; }
 @media (prefers-color-scheme: dark) { .pp > .pp-frame { background: #1c1c1b; } }
 .pp-note { position: absolute; z-index: 1; margin: 0; padding: var(--space-6) var(--space-4); box-sizing: border-box; text-align: center; color: var(--text-2); background: var(--surface); }
-.pp-resize { display: none; position: absolute; z-index: 4; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 55%, hsl(var(--hue) 30% 60%) 55% 62%, transparent 62% 74%, hsl(var(--hue) 30% 60%) 74% 81%, transparent 81%); }
+.pp-corner { --hue: 210; position: absolute; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 55%, hsl(var(--hue) 30% 55%) 55% 62%, transparent 62% 74%, hsl(var(--hue) 30% 55%) 74% 81%, transparent 81%); }
 .pp.floating { box-shadow: 0 12px 36px rgba(0, 0, 0, 0.26); }
-.pp.floating > .pp-resize { display: block; }
 .frame-area:not(.pp-still) > .pp:not(.pp-new), .frame-area:not(.pp-still) > .pp:not(.pp-new) > .pp-frame, .frame-area:not(.pp-still) > #frame { transition: left 0.16s ease, top 0.16s ease, width 0.16s ease, height 0.16s ease; }
 @media (prefers-reduced-motion: reduce) { .frame-area > .pp, .frame-area > .pp > .pp-frame, .frame-area > #frame { transition: none !important; } }
 .frame-area.pp-still iframe { pointer-events: none; }
@@ -161,12 +160,14 @@ export const PAPER_STYLES = `
 .paper-layout strong { display: block; font-weight: 600; }
 .paper-layout small { display: block; color: var(--text-2); font-size: var(--text-xs); }
 @media (max-width: 720px) {
+  /* Each paper covers the screen, above the side list and the comments when they open over it. */
+  .frame-area { isolation: auto; }
   .pp { position: fixed !important; left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; border-radius: 0; }
   .pp.pp-away { visibility: visible; pointer-events: auto; }
   .pp::after { display: none; }
   .pp > .pp-frame, .pp > .pp-note { left: 0 !important; top: 44px !important; width: 100% !important; height: calc(100% - 44px) !important; visibility: visible !important; }
   .pp.pp-nobar > .pp-bar { display: flex; }
   .pp-bar { height: 44px; cursor: default; }
-  .pp-float, .pp-divider, .pp-resize, .pp-label, .paper-tip { display: none !important; }
+  .pp-float, .pp-divider, .pp-corner, .pp-label, .paper-tip { display: none !important; }
 }
 `;

@@ -222,9 +222,13 @@ export const PAPER_JS = String.raw`(() => {
     return loading;
   }
   const choices = [...document.querySelectorAll('input[name="paper-layout"]')];
+  let asked = 0;
   async function useLayout(next) {
     next = layoutChoice(next);
+    const mine = ++asked;
     if (next === "pip" && !(await loadPip())) next = "simple";
+    // Picked again while paper-in-paper was loading: the last choice wins.
+    if (mine !== asked) return;
     kind = next;
     for (const c of choices) c.checked = c.value === kind;
     for (const id of [...canvases.keys()]) makeCanvas(papers.get(id));
@@ -244,20 +248,26 @@ export const PAPER_JS = String.raw`(() => {
 
   // ---- Drawing: every canvas's layout, onto the papers' sections, the lines and the tabs.
   const placed = [];
-  const dividerEls = [], labelEls = [];
+  const dividerEls = new Map(), labelEls = new Map(), cornerEls = new Map();
   let pending = 0;
   const requestRender = () => { if (!pending) pending = requestAnimationFrame(() => { pending = 0; render(); }); };
   const setBox = (el, r) => { el.style.left = r.x + "px"; el.style.top = r.y + "px"; el.style.width = r.w + "px"; el.style.height = r.h + "px"; };
   const depthIn = (p, rootId) => { let d = 0; for (const q of ancestors(p)) { if (q.id === rootId) break; d++; } return d; };
-  function pooled(list, make) {
-    return (i) => {
-      if (!list[i]) { list[i] = make(); area.append(list[i]); }
-      list[i].hidden = false;
-      return list[i];
+  // The lines, tabs and corners are kept by what they stand for, so one being dragged stays the same element.
+  let shown = new Set();
+  function keyed(map, make) {
+    return (key) => {
+      let el = map.get(key);
+      if (!el) { el = make(); map.set(key, el); area.append(el); }
+      el.hidden = false;
+      shown.add(el);
+      return el;
     };
   }
-  const dividerAt = pooled(dividerEls, () => { const d = document.createElement("div"); d.className = "pp-divider"; d.setAttribute("role", "separator"); return d; });
-  const labelAt = pooled(labelEls, () => { const b = document.createElement("button"); b.type = "button"; b.className = "pp-label"; return b; });
+  const dividerFor = keyed(dividerEls, () => { const d = document.createElement("div"); d.className = "pp-divider"; d.setAttribute("role", "separator"); return d; });
+  const labelFor = keyed(labelEls, () => { const b = document.createElement("button"); b.type = "button"; b.className = "pp-label"; return b; });
+  const cornerFor = keyed(cornerEls, () => { const c = document.createElement("div"); c.className = "pp-corner"; c.setAttribute("aria-hidden", "true"); return c; });
+  const hideUnshown = () => { for (const map of [dividerEls, labelEls, cornerEls]) for (const el of map.values()) if (!shown.has(el)) el.hidden = true; };
 
   function render() {
     for (let round = 0; round < 4 && renderOnce(); round++);
@@ -266,6 +276,7 @@ export const PAPER_JS = String.raw`(() => {
   /** Lays everything out once; true when an engine closed papers, so it must run again. */
   function renderOnce() {
     placed.length = 0;
+    shown = new Set();
     const aw = area.clientWidth, ah = area.clientHeight;
     if (narrow.matches) { renderNarrow(); return false; }
     const canvasList = [{ canvas: canvases.get("root"), x: 0, y: 0, w: aw, h: ah, bar: false, base: 10 }];
@@ -275,7 +286,7 @@ export const PAPER_JS = String.raw`(() => {
       canvasList.push({ canvas: canvases.get(id), x: p.box.x, y: p.box.y, w: p.box.w, h: p.box.h, bar: true, base: 1000 + k * 100 });
     });
     const seen = new Set(), gone = [];
-    let divs = 0, labs = 0;
+    let pageRight = aw;
     for (const L of canvasList) {
       if (!L.canvas) continue;
       const result = L.canvas.engine.layout(L.w, L.h, L.bar, L.canvas.root);
@@ -293,8 +304,7 @@ export const PAPER_JS = String.raw`(() => {
         if (p === root) {
           if (content) setBox(frame, content);
           frame.style.visibility = content ? "" : "hidden";
-          // "Comment on the selection" stays over the page, left of the papers beside it.
-          document.body.style.setProperty("--paper-cover", Math.max(0, aw - (content ? content.x + content.w : aw)) + "px");
+          if (content) pageRight = content.x + content.w;
           continue;
         }
         const el = p.el;
@@ -313,7 +323,7 @@ export const PAPER_JS = String.raw`(() => {
         p.parentLabel.textContent = papers.get(p.parent).title;
       }
       for (const d of result.dividers) {
-        const el = dividerAt(divs++);
+        const el = dividerFor(d.parent + ":" + d.index);
         setBox(el, { x: L.x + d.x, y: L.y + d.y, w: d.w, h: d.h });
         el.style.zIndex = String(L.base + depthIn(papers.get(d.parent), L.canvas.root) * 2 + 1);
         el.dataset.parent = d.parent;
@@ -324,7 +334,7 @@ export const PAPER_JS = String.raw`(() => {
       for (const l of result.labels) {
         const p = papers.get(l.id);
         if (!p) continue;
-        const el = labelAt(labs++);
+        const el = labelFor(p.id);
         setBox(el, { x: L.x, y: L.y + l.y, w: 22, h: l.h });
         el.style.zIndex = String(L.base + 90);
         el.style.setProperty("--hue", String(p.hue));
@@ -333,14 +343,46 @@ export const PAPER_JS = String.raw`(() => {
         el.dataset.paper = p.id;
       }
     }
-    for (let i = divs; i < dividerEls.length; i++) dividerEls[i].hidden = true;
-    for (let i = labs; i < labelEls.length; i++) labelEls[i].hidden = true;
+    // A floating paper's corner, which sizes it, is above everything open inside it.
+    for (const L of canvasList.slice(1)) {
+      const el = cornerFor(L.canvas.root);
+      setBox(el, { x: L.x + L.w - 16, y: L.y + L.h - 16, w: 16, h: 16 });
+      el.style.zIndex = String(L.base + 95);
+      el.style.setProperty("--hue", String(papers.get(L.canvas.root).hue));
+      el.dataset.paper = L.canvas.root;
+    }
+    hideUnshown();
     for (const p of papers.values()) if (p.el && !seen.has(p.id)) p.el.classList.add("pp-away");
     if (!seen.has("root")) { setBox(frame, { x: 0, y: 0, w: aw, h: ah }); frame.style.visibility = ""; }
-    // An engine that closed papers (paper-in-paper closes folded papers in time) closes them here too.
+    // "Comment on the selection" stays over the page: left of the papers beside it, and of a floating
+    // paper at the top that it would cover.
+    for (const id of floatOrder) {
+      const b = papers.get(id).box;
+      if (b.y < 64 && b.x < pageRight && b.x + b.w > pageRight - 280) pageRight = Math.max(0, b.x);
+    }
+    document.body.style.setProperty("--paper-cover", Math.max(0, aw - pageRight) + "px");
+    // An engine that closed papers (paper-in-paper closes folded papers in time) closes them here too,
+    // but a floating paper inside one stays: it moves up to that paper's parent.
     const closing = gone.map((id) => papers.get(id)).filter((p) => p && p !== root && !p.floating);
-    for (const p of closing) close(p, true);
+    for (const p of closing) {
+      if (!papers.has(p.id)) continue;
+      liftFloating(p);
+      close(p, true);
+    }
     return closing.length > 0;
+  }
+  function liftFloating(p) {
+    const parent = papers.get(p.parent);
+    const walk = (q) => {
+      for (const id of [...q.children]) {
+        const c = papers.get(id);
+        if (!c.floating) { walk(c); continue; }
+        q.children = q.children.filter((x) => x !== id);
+        parent.children.splice(parent.children.indexOf(p.id) + 1, 0, id);
+        c.parent = parent.id;
+      }
+    };
+    walk(p);
   }
   /** On a narrow screen every paper covers the screen, the last one touched on top. */
   function renderNarrow() {
@@ -352,13 +394,14 @@ export const PAPER_JS = String.raw`(() => {
       p.el.style.zIndex = String(100 + i);
       p.parentLabel.textContent = papers.get(p.parent).title;
     });
-    for (const d of dividerEls) d.hidden = true;
-    for (const l of labelEls) l.hidden = true;
+    hideUnshown();
   }
   new ResizeObserver(() => requestRender()).observe(area);
   narrow.addEventListener("change", () => { render(); tellFrames(); });
 
-  function focus(p) {
+  let touchWait = null;
+  /** The reader touched p. pressed: by pressing the pointer in the viewer (the layout follows on release). */
+  function focus(p, pressed) {
     if (!papers.has(p.id)) return;
     if (focused !== p) {
       if (focused && focused.el) focused.el.classList.remove("focused");
@@ -374,7 +417,27 @@ export const PAPER_JS = String.raw`(() => {
       break;
     }
     const canvas = canvasOf(p);
-    if (canvas) canvas.engine.focus(p.id);
+    if (!canvas) return;
+    if (touchWait) touchWait();
+    if (pressed && canvas.engine.kind === "pip") {
+      // paper-in-paper gives the touched paper more room, which moves papers: not under a pressed pointer.
+      const apply = () => {
+        clearTimeout(timer);
+        document.removeEventListener("pointerup", apply, true);
+        document.removeEventListener("pointercancel", apply, true);
+        touchWait = null;
+        const c = papers.has(p.id) ? canvasOf(p) : null;
+        if (c) c.engine.focus(p.id);
+        requestRender();
+      };
+      const timer = setTimeout(apply, 1500);
+      document.addEventListener("pointerup", apply, true);
+      document.addEventListener("pointercancel", apply, true);
+      touchWait = apply;
+      requestRender();
+      return;
+    }
+    canvas.engine.focus(p.id);
     requestRender();
   }
   function flash(p) {
@@ -451,6 +514,10 @@ export const PAPER_JS = String.raw`(() => {
     requestRender();
   }
 
+  // A page may open papers only when the reader acts in it (see the messages below), and only so many.
+  const MAX_PAPERS = 30, MAX_DEPTH = 8;
+  const depthOf = (p) => { let d = 0; for (let q = p; q.parent; q = papers.get(q.parent)) d++; return d; };
+
   /** Opens "item" as a child of "parent" (at "index"), or shows the one already open there. */
   function openIn(parent, item, index) {
     const key = keyOf(item);
@@ -463,6 +530,10 @@ export const PAPER_JS = String.raw`(() => {
       flash(existing);
       return existing;
     }
+    if (papers.size - 1 >= MAX_PAPERS || depthOf(parent) >= MAX_DEPTH) {
+      flash(parent);
+      return null;
+    }
     const p = create(parent, item, index);
     void load(p);
     focus(p);
@@ -473,12 +544,14 @@ export const PAPER_JS = String.raw`(() => {
   /** Closes a paper and everything inside it. quiet: the caller draws again. */
   function close(p, quiet) {
     if (p === root || !papers.has(p.id)) return;
+    if (dragging && dragging.owner && isInside(dragging.owner, p)) dragging.cancel();
     if (p.floating) dropCanvas(p);
     else { const canvas = canvasOf(p); if (canvas) canvas.engine.remove(p.id); }
     const parent = papers.get(p.parent);
     parent.children = parent.children.filter((id) => id !== p.id);
     const discard = (q) => {
       for (const id of q.children) { const c = papers.get(id); if (c.floating) dropCanvas(c); discard(c); }
+      if (carry && carry.from === q) endCarry();
       q.el.remove();
       papers.delete(q.id);
       if (focused === q) focused = null;
@@ -591,27 +664,37 @@ export const PAPER_JS = String.raw`(() => {
   }
 
   // ---- Dragging with the pointer in the viewer's own document (bars, lines, corners).
-  function drag(e, el, onMove, onEnd) {
+  let dragging = null;
+  /** A drag from el; owner: the paper it belongs to (closing that paper cancels it). */
+  function drag(e, el, owner, onMove, onEnd) {
     e.preventDefault();
+    if (dragging) dragging.cancel();
     try { el.setPointerCapture(e.pointerId); } catch {}
     area.classList.add("pp-still");
+    let done = false;
     const end = (ev) => {
+      if (done) return;
+      done = true;
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerup", end);
       el.removeEventListener("pointercancel", end);
+      el.removeEventListener("lostpointercapture", end);
       area.classList.remove("pp-still");
-      onEnd(ev, ev.type === "pointercancel");
+      if (dragging && dragging.end === end) dragging = null;
+      onEnd(ev, ev.type !== "pointerup");
     };
+    dragging = { owner, end, cancel: () => end({ type: "pointercancel" }) };
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", end);
     el.addEventListener("pointercancel", end);
+    el.addEventListener("lostpointercapture", end);
   }
 
   function wire(p) {
     const bar = p.el.querySelector(".pp-bar");
     p.el.querySelector(".pp-close").addEventListener("click", () => close(p));
     p.float.addEventListener("click", () => (p.floating ? unfloat(p) : float(p)));
-    p.el.addEventListener("pointerdown", () => focus(p), true);
+    p.el.addEventListener("pointerdown", () => focus(p, true), true);
     bar.addEventListener("pointerdown", (e) => {
       if (e.target.closest("button, a")) return;
       // The keys come here, not to a page that had them (Escape closes this paper).
@@ -620,7 +703,7 @@ export const PAPER_JS = String.raw`(() => {
       const x0 = e.clientX, y0 = e.clientY;
       let moving = false, target = null;
       const box0 = p.floating ? { ...p.box } : null;
-      drag(e, bar, (ev) => {
+      drag(e, bar, p, (ev) => {
         if (!moving && Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 6) return;
         moving = true;
         if (p.floating) {
@@ -637,22 +720,27 @@ export const PAPER_JS = String.raw`(() => {
       }, (ev, cancelled) => {
         ghost.hidden = true;
         showTarget(null);
-        if (!moving || cancelled || !papers.has(p.id) || !target) return;
+        if (!moving || cancelled || !papers.has(p.id) || !target || !papers.has(target.paper.id)) return;
         move(p, target.paper, target.index);
       });
     });
-    p.el.querySelector(".pp-resize").addEventListener("pointerdown", (e) => {
-      if (e.button !== 0 || !p.floating) return;
-      const x0 = e.clientX, y0 = e.clientY, box0 = { ...p.box };
-      drag(e, e.currentTarget, (ev) => {
-        p.box = clampBox({ x: box0.x, y: box0.y, w: box0.w + ev.clientX - x0, h: box0.h + ev.clientY - y0 }, area.clientWidth, area.clientHeight);
-        render();
-      }, () => {});
-    });
+
   }
 
-  // The lines between papers (simple layout) and the tabs of folded papers (paper-in-paper).
+  // The lines between papers (simple layout), the corners of floating papers, and the tabs of folded
+  // papers (paper-in-paper).
   area.addEventListener("pointerdown", (e) => {
+    const corner = e.target instanceof Element ? e.target.closest(".pp-corner") : null;
+    const fp = corner && papers.get(corner.dataset.paper);
+    if (fp && fp.floating && e.button === 0) {
+      const x0 = e.clientX, y0 = e.clientY, box0 = { ...fp.box };
+      focus(fp, true);
+      drag(e, corner, fp, (ev) => {
+        fp.box = clampBox({ x: box0.x, y: box0.y, w: box0.w + ev.clientX - x0, h: box0.h + ev.clientY - y0 }, area.clientWidth, area.clientHeight);
+        render();
+      }, () => {});
+      return;
+    }
     const d = e.target instanceof Element ? e.target.closest(".pp-divider") : null;
     if (!d || e.button !== 0) return;
     const parent = papers.get(d.dataset.parent);
@@ -671,7 +759,7 @@ export const PAPER_JS = String.raw`(() => {
     const sum = one.get() + two.get();
     const a = area.getBoundingClientRect();
     d.classList.add("on");
-    drag(e, d, (ev) => {
+    drag(e, d, parent, (ev) => {
       const share = Math.min(0.85, Math.max(0.15, ((across ? ev.clientX - a.left : ev.clientY - a.top) - start) / Math.max(1, total)));
       one.set(sum * share);
       two.set(sum - sum * share);
@@ -708,7 +796,7 @@ export const PAPER_JS = String.raw`(() => {
   }
   function startCarry(item, label, from) {
     endCarry();
-    carry = { item, from, quiet: 0, reloaded: () => endCarry() };
+    carry = { item, from, quiet: setTimeout(endCarry, 15000), reloaded: () => endCarry() };
     // A frame that reloads mid-carry will never say it is over.
     if (from) from.frame.addEventListener("load", carry.reloaded);
     ghost.textContent = typeof label === "string" && label.trim() ? label.trim().slice(0, 80) : item.pdf ? item.pdf.slice(item.pdf.lastIndexOf("/") + 1) : "Page";
@@ -739,17 +827,33 @@ export const PAPER_JS = String.raw`(() => {
     const from = fromWindow(e.source);
     if (!from) return;
     const base = from.owner ? from.owner.base : "";
+    // A page opens papers, and is touched, only when the reader acts in it: the browser's user
+    // activation, which a click or a key in the frame gives the viewer too.
+    const acting = !navigator.userActivation || navigator.userActivation.isActive;
     if (d.type === "artifact:touch") {
+      const now = Date.now();
+      if (!acting || now - (from.touched || 0) < 300) return;
+      from.touched = now;
       focus(from);
     } else if (d.type === "artifact:paper") {
       const file = pdfFileOf(d.file);
-      if (file && base) openIn(from, { pdf: file, base, page: pdfPage(d.page) });
+      if (acting && file && base) openIn(from, { pdf: file, base, page: pdfPage(d.page) });
     } else if (d.type === "artifact:navigate") {
       const item = pageOfPath(d.path);
-      if (item) openIn(from, item);
+      if (!acting || !item) return;
+      const own = from.owner;
+      if (own && item.page === own.id && (!item.version || item.version === own.version)) {
+        // A link to the page itself only takes it to the heading it names.
+        if (item.hash) try { e.source.postMessage({ type: "artifact:hash", hash: item.hash }, "*"); } catch {}
+        return;
+      }
+      openIn(from, item);
     } else if (d.type === "artifact:paper-key" && d.key === "Escape") {
-      if (carry) endCarry(); else close(from);
+      if (dragging) dragging.cancel();
+      else if (carry) endCarry();
+      else close(from);
     } else if (d.type === "artifact:carry") {
+      if (!acting) return;
       const item = itemFrom(d.item, base);
       const at = carryAt(from, d);
       const r = from.frame.getBoundingClientRect();
@@ -818,6 +922,7 @@ export const PAPER_JS = String.raw`(() => {
   document.addEventListener("pointerdown", () => { if (carry && carry.from) endCarry(); }, true);
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || e.defaultPrevented) return;
+    if (dragging) { dragging.cancel(); return; }
     if (carry) { endCarry(); return; }
     const t = e.target;
     if (t instanceof Element && t.closest("input, textarea, select, [contenteditable], details[open]")) return;
@@ -834,16 +939,21 @@ export const PAPER_JS = String.raw`(() => {
   if (tip) tip.querySelector(".paper-tip-ok").addEventListener("click", () => { tip.hidden = true; saved.set("artifact.paperTip", "1"); });
 
   // The content URL of a page in a paper runs out unless its lease is renewed, like the frame's.
-  setInterval(async () => {
+  async function renewLeases() {
     for (const p of papers.values()) {
       const l = p.lease;
-      if (!l || Date.now() / 1000 < l.exp - 120) continue;
+      if (!l || l.busy || Date.now() / 1000 < l.exp - 120) continue;
+      l.busy = true;
       try {
         const res = await fetch(l.url, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "x-csrf": csrf }, body: JSON.stringify({ token: l.token }) });
         if (res.ok) l.exp = Number((await res.json()).exp) || l.exp;
       } catch {}
+      l.busy = false;
     }
-  }, 60000);
+  }
+  setInterval(renewLeases, 60000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void renewLeases(); });
+  window.addEventListener("focus", () => void renewLeases());
   render();
 })();
 `;
