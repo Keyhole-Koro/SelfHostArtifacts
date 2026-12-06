@@ -14,7 +14,8 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const worker = join(here, "..");
 const local = process.env.PAPER_IN_PAPER;
-const pkgDir = local ? local : dirname(fileURLToPath(import.meta.resolve("@keyhole-koro/paper-in-paper/package.json")));
+// The package exports only its entries, so find its folder from the core entry (<package>/dist/core.mjs).
+const pkgDir = local ? local : join(dirname(fileURLToPath(import.meta.resolve("@keyhole-koro/paper-in-paper/core"))), "..");
 const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8"));
 // A local checkout says which commit it was, since its version may not be on npm yet.
 const from = local ? `${pkg.version} (local ${execFileSync("git", ["-C", local, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim()})` : pkg.version;
