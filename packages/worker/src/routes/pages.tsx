@@ -1053,7 +1053,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
             <div id="frame-area" class="frame-area">
               <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={artifact.title} />
               <script nonce={nonce}>{raw(FRAGMENT_INTO_FRAME)}</script>
-              <Paper base={`/c/${token}/`} csrf={viewer.csrf} />
+              <Paper base={`/c/${token}/`} id={id} version={versionNumber} csrf={viewer.csrf} />
             </div>
             {fillable && (
               <div id="fill-bar" class="fill-bar" hidden>
@@ -1809,7 +1809,23 @@ pages.get("/a/:id/token", requireViewer(), async (c) => {
   if (!version) return c.json({ error: "not found" }, 404);
   const leased = c.req.query("lease") === "1";
   const { token, exp } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, id, version.version, undefined, c.get("viewer").userId, leased);
-  return c.json({ src: frameSrc(token, version.entry), exp, title: artifact.title });
+  return c.json({ src: frameSrc(token, version.entry), exp, title: artifact.title, version: version.version });
+});
+
+/**
+ * The paper's download button for one of a page's PDFs. As with "Open in a new tab", the content URL
+ * is made when the link is followed, so the button is not a URL that works for anyone; the browser
+ * keeps the link's download name across the redirect.
+ */
+pages.get("/a/:id/file", requireViewer(), async (c) => {
+  const id = c.req.param("id");
+  const artifact = await getArtifact(c.env.DB, id);
+  if (!artifact || !(await canSeePage(c.env.DB, c.get("viewer"), artifact))) return c.notFound();
+  const version = await getVersion(c.env.DB, id, Number(c.req.query("v") ?? artifact.current_version));
+  const path = c.req.query("path") ?? "";
+  if (!version || !Object.hasOwn(version.files, path) || !path.toLowerCase().endsWith(".pdf")) return c.notFound();
+  const { token } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, id, version.version, undefined, c.get("viewer").userId);
+  return c.redirect(`/c/${token}/${path.split("/").map(encodeURIComponent).join("/")}`, 302);
 });
 
 /**

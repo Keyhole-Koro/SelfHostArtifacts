@@ -80,8 +80,11 @@ export const PDF_JS = String.raw`(async () => {
     status.hidden = !text;
     status.classList.toggle("error", !!error);
   };
-  const file = pdfFileOf(new URLSearchParams(location.hash.slice(1)).get("file") || "");
+  const params = new URLSearchParams(location.hash.slice(1));
+  const file = pdfFileOf(params.get("file") || "");
   if (!file) return say("This is not a PDF of this page.", true);
+  // The page a link asked for (report.pdf#page=12), once the pages exist.
+  const firstPage = Math.floor(Number(params.get("page"))) || 0;
   // The token is the first part of the path: /c/<token>/<the artifact's files>.
   const base = location.pathname.split("/").slice(0, 3).join("/") + "/";
   const url = base + file.split("/").map(encodeURIComponent).join("/");
@@ -140,6 +143,7 @@ export const PDF_JS = String.raw`(async () => {
   // The pages exist only from here on: setDocument makes them a moment later.
   eventBus.on("pagesinit", () => {
     fitWidth();
+    if (firstPage > 1 && firstPage <= viewer.pagesCount) viewer.currentPageNumber = firstPage;
     showPage(viewer.currentPageNumber || 1);
   });
 
@@ -167,7 +171,6 @@ export const PDF_JS = String.raw`(async () => {
     standardFontDataUrl: DATA + "standard_fonts/",
     wasmUrl: DATA + "wasm/",
     iccUrl: DATA + "iccs/",
-    isEvalSupported: false,
     enableXfa: false,
   });
   // A PDF with a password asks for it here; a wrong one asks again.

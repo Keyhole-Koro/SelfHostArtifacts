@@ -43,13 +43,17 @@ export const NAV_PATH = "!artifact/nav.js"; // "!" cannot start a published file
 
 /**
  * Which of the page's own PDFs a link opens, or "": a .pdf under this page's token (see PDF_FILE_CORE
- * in pdf.ts). A function in nav.js; here so the tests can run it.
+ * in pdf.ts); and the page its #page= asks for, or 0. Functions in nav.js; here so the tests can run them.
  */
 export const PDF_LINK_CORE = String.raw`function pdfOfLink(url, host, base) {
   if (url.host !== host || url.pathname.slice(0, base.length) !== base) return "";
   let file = "";
   try { file = decodeURIComponent(url.pathname.slice(base.length)); } catch { return ""; }
   return pdfFileOf(file);
+}
+function pdfPageOf(url) {
+  const n = Number(new URLSearchParams(url.hash.slice(1)).get("page"));
+  return Number.isInteger(n) && n > 0 && n < 100000 ? n : 0;
 }`;
 const NAV_JS = `(() => {
   if (window.parent === window) return;
@@ -62,17 +66,17 @@ const NAV_JS = `(() => {
     if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (!a.hasAttribute("download")) {
       let link = null;
-      try { link = new URL(a.getAttribute("href"), location.href); } catch {}
+      try { link = new URL(a.getAttribute("href"), document.baseURI); } catch {}
       const pdf = link ? pdfOfLink(link, location.host, base) : "";
       if (pdf) {
         e.preventDefault();
-        window.parent.postMessage({ type: "artifact:paper", file: pdf }, "*");
+        window.parent.postMessage({ type: "artifact:paper", file: pdf, page: pdfPageOf(link) }, "*");
         return;
       }
     }
     if (a.target && a.target !== "_self") return;
     let url;
-    try { url = new URL(a.getAttribute("href"), location.href); } catch { return; }
+    try { url = new URL(a.getAttribute("href"), document.baseURI); } catch { return; }
     if (url.host === location.host && url.pathname.startsWith(base)) {
       let file = "";
       try { file = decodeURIComponent(url.pathname.slice(base.length)); } catch {}
@@ -89,10 +93,10 @@ const NAV_JS = `(() => {
   // Carrying a link out to the viewer (see above).
   const itemOf = (a) => {
     let url;
-    try { url = new URL(a.getAttribute("href"), location.href); } catch { return null; }
+    try { url = new URL(a.getAttribute("href"), document.baseURI); } catch { return null; }
     const label = (a.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 80);
     const pdf = pdfOfLink(url, location.host, base);
-    if (pdf) return { pdf, label };
+    if (pdf) return { pdf, page: pdfPageOf(url), label };
     if (url.host !== location.host) return null;
     if (url.pathname.startsWith(base)) {
       let file = "";
@@ -103,14 +107,18 @@ const NAV_JS = `(() => {
     return m ? { page: m[1], version: m[2] ? Number(m[2]) : 0, hash: url.hash, label } : null;
   };
   const linkOf = (e) => (e.target instanceof Element ? e.target.closest("a[href]") : null);
-  let carry = null, carried = false;
+  // carryOff: the viewer says there is nothing to carry to (a narrow screen); lastPointer: the
+  // browser's own dragging stays for a finger, which carries nothing.
+  let carry = null, carried = false, carryOff = false, lastPointer = "";
   document.addEventListener("dragstart", (e) => {
     const a = linkOf(e);
-    if (a && itemOf(a)) e.preventDefault();
+    if (a && !carryOff && lastPointer !== "touch" && itemOf(a)) e.preventDefault();
   });
   document.addEventListener("pointerdown", (e) => {
     carry = null;
-    if (e.button !== 0 || e.pointerType === "touch" || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    carried = false;
+    lastPointer = e.pointerType;
+    if (carryOff || e.button !== 0 || e.pointerType === "touch" || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const a = linkOf(e);
     const item = a && itemOf(a);
     if (item) carry = { a, item, id: e.pointerId, x: e.clientX, y: e.clientY, on: false };
@@ -200,6 +208,7 @@ const NAV_JS = `(() => {
       const m = document.querySelector('mark.artifact-comment[data-comment="' + String(d.id).replace(/[^0-9a-z]/g, "") + '"]');
       if (m) m.scrollIntoView({ block: "center", behavior: "smooth" });
     }
+    if (d.type === "artifact:carry-off") carryOff = d.off === true;
     if (d.type === "artifact:hash" && typeof d.hash === "string" && d.hash !== location.hash) {
       // A move within this document (an empty fragment still needs its "#"), never a reload.
       const url = new URL(location.href);
