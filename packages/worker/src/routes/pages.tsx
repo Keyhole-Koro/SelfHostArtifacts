@@ -71,6 +71,7 @@ import { finishSecret, listSecrets, secretOpen, secretStatus } from "../db/secre
 import { renderSVG } from "uqr";
 import { pageSecurity } from "../ui/security.ts";
 import { Bell, CsrfField, Page, TOKENS, Time, formatTime } from "../ui/layout.tsx";
+import { PAPER_STYLES, Paper } from "../ui/paper.tsx";
 import { LabelChips, PageTree, TREE_STYLES } from "../ui/tree.tsx";
 import { canEditProject, canSeeProject, getSpace, hiddenProjects, peopleWhoCanSee } from "../db/spaces.ts";
 import { accessFor, canEditPage, canSeePage, listAccess, pageAudience, restrictionsOn, setAccess, setRestriction, type Access, type PathRestriction } from "../db/access.ts";
@@ -791,8 +792,9 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{artifact.title}</title>
-        <style>{raw(TOKENS + VIEWER_STYLES + TREE_STYLES)}</style>
+        <style>{raw(TOKENS + VIEWER_STYLES + TREE_STYLES + PAPER_STYLES)}</style>
         <script src="/assets/ui.js" defer></script>
+        <script src="/assets/paper.js" defer></script>
       </head>
       <body>
         <script nonce={nonce}>
@@ -1048,8 +1050,11 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                 {t.oldVersion(versionNumber, artifact.current_version)} · <a href={`/a/${id}`}>{t.showLatest}</a>
               </div>
             )}
-            <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={artifact.title} />
-            <script nonce={nonce}>{raw(FRAGMENT_INTO_FRAME)}</script>
+            <div id="frame-area" class="frame-area">
+              <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={artifact.title} />
+              <script nonce={nonce}>{raw(FRAGMENT_INTO_FRAME)}</script>
+              <Paper base={`/c/${token}/`} />
+            </div>
             {fillable && (
               <div id="fill-bar" class="fill-bar" hidden>
                 <span id="fill-status" class="fill-status" aria-live="polite" />

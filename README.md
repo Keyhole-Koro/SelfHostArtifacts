@@ -21,6 +21,9 @@ Agent ──stdio MCP──▶ artifact (CLI on your computer) ──signed HTTP
   browser (`artifact login`), and signs every request.
 - **Pages are isolated**: they run in a CSP sandbox with an opaque origin, so a page's scripts
   cannot read your session, call the API as you, or reach other hosts unless you allow it.
+- **PDFs open beside the page**: a link to one of a page's PDFs opens it in a paper that floats
+  over the page or, dragged to either edge, sits beside it, with find and zoom (PDF.js, in the
+  same sandbox).
 - **A vault** for API keys and passwords: values are encrypted on your computers (device keys in the
   OS keyring, plus a recovery key), opened only there, and piped straight into `gcloud`, `gh`,
   `wrangler` or `circleci`, so they never enter an agent's conversation or the server in plain text.

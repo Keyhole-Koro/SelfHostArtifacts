@@ -70,8 +70,9 @@ const FONT_HOSTS = [...SCRIPT_CDNS, "https://fonts.gstatic.com"];
  */
 export const SANDBOX_FLAGS = "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals";
 
-export function contentSecurityPolicy(allowConnect: string[]): string {
-  const connect = ["'self'", ...allowConnect.map((h) => `https://${h}`)];
+/** `extraConnect` adds sources of our own choosing, for one of our pages (the PDF screen's PDF.js data, see pdf.ts). */
+export function contentSecurityPolicy(allowConnect: string[], extraConnect: readonly string[] = []): string {
+  const connect = ["'self'", ...allowConnect.map((h) => `https://${h}`), ...extraConnect];
   return [
     `sandbox ${SANDBOX_FLAGS}`,
     "default-src 'self' data: blob:",
@@ -87,10 +88,10 @@ export function contentSecurityPolicy(allowConnect: string[]): string {
   ].join("; ");
 }
 
-export function contentHeaders(contentType: string, allowConnect: string[]): Headers {
+export function contentHeaders(contentType: string, allowConnect: string[], extraConnect: readonly string[] = []): Headers {
   return new Headers({
     "content-type": contentType,
-    "content-security-policy": contentSecurityPolicy(allowConnect),
+    "content-security-policy": contentSecurityPolicy(allowConnect, extraConnect),
     // Requests from the opaque origin are cross-origin; the token in the path is the authorization.
     "access-control-allow-origin": "*",
     "x-content-type-options": "nosniff",
