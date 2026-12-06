@@ -101,6 +101,9 @@ The page runs in a sandboxed frame with an opaque origin:
 - Images, fonts and media load from the page's own files, `data:` URLs and the allowed CDNs.
   Download any image you need and publish it with the page.
 - `alert`, forms, downloads and links that open a new tab work. Service workers do not.
+- A link to one of the page's own PDF files (`<a href="files/report.pdf">`) opens it in the
+  viewer, in a paper beside the page, where the reader can scroll, find and zoom. A `download`
+  attribute keeps the link a download. There is no need to turn a PDF into images to show it.
 
 ## Check before publishing
 

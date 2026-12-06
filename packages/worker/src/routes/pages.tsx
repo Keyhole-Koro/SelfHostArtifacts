@@ -71,6 +71,7 @@ import { finishSecret, listSecrets, secretOpen, secretStatus } from "../db/secre
 import { renderSVG } from "uqr";
 import { pageSecurity } from "../ui/security.ts";
 import { Bell, CsrfField, Page, TOKENS, Time, formatTime } from "../ui/layout.tsx";
+import { PAPER_STYLES, Paper } from "../ui/paper.tsx";
 import { LabelChips, PageTree, TREE_STYLES } from "../ui/tree.tsx";
 import { canEditProject, canSeeProject, getSpace, hiddenProjects, peopleWhoCanSee } from "../db/spaces.ts";
 import { accessFor, canEditPage, canSeePage, listAccess, pageAudience, restrictionsOn, setAccess, setRestriction, type Access, type PathRestriction } from "../db/access.ts";
@@ -791,8 +792,9 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{artifact.title}</title>
-        <style>{raw(TOKENS + VIEWER_STYLES + TREE_STYLES)}</style>
+        <style>{raw(TOKENS + VIEWER_STYLES + TREE_STYLES + PAPER_STYLES)}</style>
         <script src="/assets/ui.js" defer></script>
+        <script src="/assets/paper.js" defer></script>
       </head>
       <body>
         <script nonce={nonce}>
@@ -1048,8 +1050,11 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                 {t.oldVersion(versionNumber, artifact.current_version)} · <a href={`/a/${id}`}>{t.showLatest}</a>
               </div>
             )}
-            <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={artifact.title} />
-            <script nonce={nonce}>{raw(FRAGMENT_INTO_FRAME)}</script>
+            <div id="frame-area" class="frame-area">
+              <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={artifact.title} />
+              <script nonce={nonce}>{raw(FRAGMENT_INTO_FRAME)}</script>
+              <Paper base={`/c/${token}/`} id={id} version={versionNumber} />
+            </div>
             {fillable && (
               <div id="fill-bar" class="fill-bar" hidden>
                 <span id="fill-status" class="fill-status" aria-live="polite" />
@@ -1800,6 +1805,22 @@ pages.get("/a/:id/token", requireViewer(), async (c) => {
   if (!version) return c.json({ error: "not found" }, 404);
   const { token, exp } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, id, version.version, undefined, c.get("viewer").userId);
   return c.json({ src: frameSrc(token, version.entry), exp });
+});
+
+/**
+ * The paper's download button for one of a page's PDFs. As with "Open in a new tab", the content URL
+ * is made when the link is followed, so the button is not a URL that works for anyone; the browser
+ * keeps the link's download name across the redirect.
+ */
+pages.get("/a/:id/file", requireViewer(), async (c) => {
+  const id = c.req.param("id");
+  const artifact = await getArtifact(c.env.DB, id);
+  if (!artifact || !(await canSeePage(c.env.DB, c.get("viewer"), artifact))) return c.notFound();
+  const version = await getVersion(c.env.DB, id, Number(c.req.query("v") ?? artifact.current_version));
+  const path = c.req.query("path") ?? "";
+  if (!version || !Object.hasOwn(version.files, path) || !path.toLowerCase().endsWith(".pdf")) return c.notFound();
+  const { token } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, id, version.version, undefined, c.get("viewer").userId);
+  return c.redirect(`/c/${token}/${path.split("/").map(encodeURIComponent).join("/")}`, 302);
 });
 
 /**
