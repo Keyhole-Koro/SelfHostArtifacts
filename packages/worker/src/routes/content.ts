@@ -7,6 +7,7 @@ import { blobKey } from "./api.ts";
 import { shareActive } from "../share.ts";
 import { DOC_CSS, DOC_JS, DOC_PATH, EDITOR_JS, EDITOR_PATH, docHtml, editorHtml } from "../doc.ts";
 import { MACROS_PATH, macroData, type MacroData } from "../macros.ts";
+import { PDF_CONNECT, PDF_CSS, PDF_CSS_PATH, PDF_FILE_CORE, PDF_JS, PDF_JS_PATH, PDF_PATH, pdfHtml } from "../pdf.ts";
 import { RAW_PREFIX, SOURCE_JS, SOURCE_JS_PATH, SOURCE_PATH, editableFiles, sourceHtml } from "../source.ts";
 import type { Role } from "../app-env.ts";
 
@@ -27,18 +28,55 @@ export const content = new Hono<AppEnv>();
  *
  * A page published in a set (POST /api/v1/sets) holds the other pages' files too, and PAGES says which of
  * its files are another page's: a link to one of those opens that page, not the file in this frame.
+ *
+ * A link to one of the page's own PDFs asks the viewer to show it in the paper beside the page (see
+ * ui/paper-client.ts), whatever its target, unless it has a download attribute: a PDF opened in this
+ * sandbox, or in a tab of its own under our CSP, is not shown by every browser.
+ *
+ * A link to another page or to one of the page's PDFs can also be carried out to the viewer with a
+ * mouse or a pen: past a few pixels the link captures the pointer, so its moves keep coming here even
+ * over the viewer or the paper, and each is sent on (artifact:carry, -move, -drop, -cancel). The
+ * viewer opens the link in the paper where it is let go. The browser's own dragging of these links
+ * is off, and the click that ends a carry is not a click.
  */
 export const NAV_PATH = "!artifact/nav.js"; // "!" cannot start a published file's name, so no page can clash with it
+
+/**
+ * Which of the page's own PDFs a link opens, or "": a .pdf under this page's token (see PDF_FILE_CORE
+ * in pdf.ts); and the page its #page= asks for, or 0. Functions in nav.js; here so the tests can run them.
+ */
+export const PDF_LINK_CORE = String.raw`function pdfOfLink(url, host, base) {
+  if (url.host !== host || url.pathname.slice(0, base.length) !== base) return "";
+  let file = "";
+  try { file = decodeURIComponent(url.pathname.slice(base.length)); } catch { return ""; }
+  return pdfFileOf(file);
+}
+function pdfPageOf(url) {
+  const n = Number(new URLSearchParams(url.hash.slice(1)).get("page"));
+  return Number.isInteger(n) && n > 0 && n < 100000 ? n : 0;
+}`;
 const NAV_JS = `(() => {
   if (window.parent === window) return;
   const PAGES = __PAGES__;
   const base = location.pathname.split("/").slice(0, 3).join("/") + "/";
+  ${PDF_FILE_CORE}
+  ${PDF_LINK_CORE}
   document.addEventListener("click", (e) => {
     const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
     if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (!a.hasAttribute("download")) {
+      let link = null;
+      try { link = new URL(a.getAttribute("href"), document.baseURI); } catch {}
+      const pdf = link ? pdfOfLink(link, location.host, base) : "";
+      if (pdf) {
+        e.preventDefault();
+        window.parent.postMessage({ type: "artifact:paper", file: pdf, page: pdfPageOf(link) }, "*");
+        return;
+      }
+    }
     if (a.target && a.target !== "_self") return;
     let url;
-    try { url = new URL(a.getAttribute("href"), location.href); } catch { return; }
+    try { url = new URL(a.getAttribute("href"), document.baseURI); } catch { return; }
     if (url.host === location.host && url.pathname.startsWith(base)) {
       let file = "";
       try { file = decodeURIComponent(url.pathname.slice(base.length)); } catch {}
@@ -52,6 +90,87 @@ const NAV_JS = `(() => {
     e.preventDefault();
     window.parent.postMessage({ type: "artifact:navigate", path: url.pathname + url.hash }, "*");
   });
+  // Carrying a link out to the viewer (see above).
+  const itemOf = (a) => {
+    let url;
+    try { url = new URL(a.getAttribute("href"), document.baseURI); } catch { return null; }
+    const label = (a.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 80);
+    const pdf = pdfOfLink(url, location.host, base);
+    if (pdf) return { pdf, page: pdfPageOf(url), label };
+    if (url.host !== location.host) return null;
+    if (url.pathname.startsWith(base)) {
+      let file = "";
+      try { file = decodeURIComponent(url.pathname.slice(base.length)); } catch {}
+      return Object.prototype.hasOwnProperty.call(PAGES, file) ? { page: PAGES[file], hash: url.hash, label } : null;
+    }
+    const m = /^\\/a\\/([0-9a-z]{16})(?:\\/v\\/([1-9][0-9]{0,8}))?\\/?$/.exec(url.pathname);
+    return m ? { page: m[1], version: m[2] ? Number(m[2]) : 0, hash: url.hash, label } : null;
+  };
+  const linkOf = (e) => (e.target instanceof Element ? e.target.closest("a[href]") : null);
+  // carryOff: the viewer says there is nothing to carry to (a narrow screen); lastPointer: the
+  // browser's own dragging stays for a finger, which carries nothing.
+  let carry = null, carried = false, carryOff = false, lastPointer = "";
+  document.addEventListener("dragstart", (e) => {
+    const a = linkOf(e);
+    if (a && !carryOff && lastPointer !== "touch" && itemOf(a)) e.preventDefault();
+  });
+  // The viewer gives more room to the paper the reader touches (paper-in-paper's layout): told when
+  // the pointer is let go, so the paper does not move under a click.
+  let touched = 0;
+  const touch = () => {
+    const now = Date.now();
+    if (now - touched < 400) return;
+    touched = now;
+    window.parent.postMessage({ type: "artifact:touch" }, "*");
+  };
+  document.addEventListener("keydown", touch, true);
+  document.addEventListener("pointerup", touch, true);
+  document.addEventListener("pointerdown", (e) => {
+    carry = null;
+    carried = false;
+    lastPointer = e.pointerType;
+    if (carryOff || e.button !== 0 || e.pointerType === "touch" || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = linkOf(e);
+    const item = a && itemOf(a);
+    if (item) carry = { a, item, id: e.pointerId, x: e.clientX, y: e.clientY, on: false };
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (!carry || e.pointerId !== carry.id) return;
+    if (!carry.on) {
+      if (Math.abs(e.clientX - carry.x) + Math.abs(e.clientY - carry.y) < 8) return;
+      carry.on = true;
+      try { carry.a.setPointerCapture(e.pointerId); } catch {}
+      window.parent.postMessage({ type: "artifact:carry", item: carry.item, x: e.clientX, y: e.clientY }, "*");
+      return;
+    }
+    window.parent.postMessage({ type: "artifact:carry-move", x: e.clientX, y: e.clientY }, "*");
+  });
+  const letGo = (e, dropped) => {
+    if (!carry || e.pointerId !== carry.id) return;
+    const was = carry;
+    carry = null;
+    if (!was.on) return;
+    carried = true;
+    setTimeout(() => { carried = false; }, 0);
+    try { was.a.releasePointerCapture(e.pointerId); } catch {}
+    window.parent.postMessage({ type: dropped ? "artifact:carry-drop" : "artifact:carry-cancel", x: e.clientX, y: e.clientY }, "*");
+  };
+  document.addEventListener("pointerup", (e) => letGo(e, true));
+  document.addEventListener("pointercancel", (e) => letGo(e, false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !carry || !carry.on) return;
+    const was = carry;
+    carry = null;
+    carried = true;
+    try { was.a.releasePointerCapture(was.id); } catch {}
+    window.parent.postMessage({ type: "artifact:carry-cancel" }, "*");
+  });
+  window.addEventListener("click", (e) => {
+    if (!carried) return;
+    carried = false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
   // The page's #fragment shows in the viewer's address bar, so a link to the viewer, or reloading
   // it, opens the page at the same place; one typed there comes in below. history.replaceState
   // fires no event, so the fragment is also checked every second.
@@ -100,6 +219,7 @@ const NAV_JS = `(() => {
       const m = document.querySelector('mark.artifact-comment[data-comment="' + String(d.id).replace(/[^0-9a-z]/g, "") + '"]');
       if (m) m.scrollIntoView({ block: "center", behavior: "smooth" });
     }
+    if (d.type === "artifact:carry-off") carryOff = d.off === true;
     if (d.type === "artifact:hash" && typeof d.hash === "string" && d.hash !== location.hash) {
       // A move within this document (an empty fragment still needs its "#"), never a reload.
       const url = new URL(location.href);
@@ -171,6 +291,10 @@ content.on(["GET", "HEAD"], "/:token/*", async (c) => {
     "!artifact/editor.js": viewerFrame ? ["text/javascript; charset=utf-8", () => EDITOR_JS] : undefined,
     [SOURCE_PATH]: viewerFrame && !version.entry.endsWith(".md") ? ["text/html; charset=utf-8", () => sourceHtml(editableFiles(version.files, version.entry), version.entry)] : undefined,
     [SOURCE_JS_PATH]: viewerFrame ? ["text/javascript; charset=utf-8", () => SOURCE_JS] : undefined,
+    // The PDF screen, for any of the artifact's PDFs (see pdf.ts).
+    [PDF_PATH]: ["text/html; charset=utf-8", pdfHtml],
+    [PDF_JS_PATH]: ["text/javascript; charset=utf-8", () => PDF_JS],
+    [PDF_CSS_PATH]: ["text/css; charset=utf-8", () => PDF_CSS],
   };
   // The source editor reads a file's own bytes, without the link script the viewer appends.
   if (viewerFrame && path.startsWith(RAW_PREFIX)) {
@@ -200,7 +324,7 @@ content.on(["GET", "HEAD"], "/:token/*", async (c) => {
   }
   const own = builtIn[path];
   if (own) {
-    const headers = contentHeaders(own[0], version.allow_connect);
+    const headers = contentHeaders(own[0], version.allow_connect, path === PDF_PATH ? PDF_CONNECT : []);
     return new Response(c.req.method === "HEAD" ? null : own[1](), { headers });
   }
   const file = version.files[path];

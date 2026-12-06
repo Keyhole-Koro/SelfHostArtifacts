@@ -21,6 +21,12 @@ Agent ──stdio MCP──▶ artifact (CLI on your computer) ──signed HTTP
   browser (`artifact login`), and signs every request.
 - **Pages are isolated**: they run in a CSP sandbox with an opaque origin, so a page's scripts
   cannot read your session, call the API as you, or reach other hosts unless you allow it.
+- **Papers in papers**: a link to another page, or to one of a page's PDFs (with find and zoom,
+  PDF.js in the same sandbox), opens it in a paper inside the page, and a link in that paper opens
+  a paper inside it. Drag a paper's bar to move it, float it over the others, or drag a link (or a
+  page in the side list) out to open it where you let go. In the "…" menu, pick how papers are arranged: simple (each keeps the
+  size you give it) or [paper-in-paper](https://github.com/Keyhole-Koro/paper-in-paper) (the papers
+  you use get more room, and the others fold into tabs).
 - **A vault** for API keys and passwords: values are encrypted on your computers (device keys in the
   OS keyring, plus a recovery key), opened only there, and piped straight into `gcloud`, `gh`,
   `wrangler` or `circleci`, so they never enter an agent's conversation or the server in plain text.
