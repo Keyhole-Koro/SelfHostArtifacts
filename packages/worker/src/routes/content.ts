@@ -32,6 +32,12 @@ export const content = new Hono<AppEnv>();
  * A link to one of the page's own PDFs asks the viewer to show it in the paper beside the page (see
  * ui/paper-client.ts), whatever its target, unless it has a download attribute: a PDF opened in this
  * sandbox, or in a tab of its own under our CSP, is not shown by every browser.
+ *
+ * A link to another page or to one of the page's PDFs can also be carried out to the viewer with a
+ * mouse or a pen: past a few pixels the link captures the pointer, so its moves keep coming here even
+ * over the viewer or the paper, and each is sent on (artifact:carry, -move, -drop, -cancel). The
+ * viewer opens the link in the paper where it is let go. The browser's own dragging of these links
+ * is off, and the click that ends a carry is not a click.
  */
 export const NAV_PATH = "!artifact/nav.js"; // "!" cannot start a published file's name, so no page can clash with it
 
@@ -80,6 +86,72 @@ const NAV_JS = `(() => {
     e.preventDefault();
     window.parent.postMessage({ type: "artifact:navigate", path: url.pathname + url.hash }, "*");
   });
+  // Carrying a link out to the viewer (see above).
+  const itemOf = (a) => {
+    let url;
+    try { url = new URL(a.getAttribute("href"), location.href); } catch { return null; }
+    const label = (a.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 80);
+    const pdf = pdfOfLink(url, location.host, base);
+    if (pdf) return { pdf, label };
+    if (url.host !== location.host) return null;
+    if (url.pathname.startsWith(base)) {
+      let file = "";
+      try { file = decodeURIComponent(url.pathname.slice(base.length)); } catch {}
+      return Object.prototype.hasOwnProperty.call(PAGES, file) ? { page: PAGES[file], hash: url.hash, label } : null;
+    }
+    const m = /^\\/a\\/([0-9a-z]{16})(?:\\/v\\/([1-9][0-9]{0,8}))?\\/?$/.exec(url.pathname);
+    return m ? { page: m[1], version: m[2] ? Number(m[2]) : 0, hash: url.hash, label } : null;
+  };
+  const linkOf = (e) => (e.target instanceof Element ? e.target.closest("a[href]") : null);
+  let carry = null, carried = false;
+  document.addEventListener("dragstart", (e) => {
+    const a = linkOf(e);
+    if (a && itemOf(a)) e.preventDefault();
+  });
+  document.addEventListener("pointerdown", (e) => {
+    carry = null;
+    if (e.button !== 0 || e.pointerType === "touch" || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = linkOf(e);
+    const item = a && itemOf(a);
+    if (item) carry = { a, item, id: e.pointerId, x: e.clientX, y: e.clientY, on: false };
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (!carry || e.pointerId !== carry.id) return;
+    if (!carry.on) {
+      if (Math.abs(e.clientX - carry.x) + Math.abs(e.clientY - carry.y) < 8) return;
+      carry.on = true;
+      try { carry.a.setPointerCapture(e.pointerId); } catch {}
+      window.parent.postMessage({ type: "artifact:carry", item: carry.item, x: e.clientX, y: e.clientY }, "*");
+      return;
+    }
+    window.parent.postMessage({ type: "artifact:carry-move", x: e.clientX, y: e.clientY }, "*");
+  });
+  const letGo = (e, dropped) => {
+    if (!carry || e.pointerId !== carry.id) return;
+    const was = carry;
+    carry = null;
+    if (!was.on) return;
+    carried = true;
+    setTimeout(() => { carried = false; }, 0);
+    try { was.a.releasePointerCapture(e.pointerId); } catch {}
+    window.parent.postMessage({ type: dropped ? "artifact:carry-drop" : "artifact:carry-cancel", x: e.clientX, y: e.clientY }, "*");
+  };
+  document.addEventListener("pointerup", (e) => letGo(e, true));
+  document.addEventListener("pointercancel", (e) => letGo(e, false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !carry || !carry.on) return;
+    const was = carry;
+    carry = null;
+    carried = true;
+    try { was.a.releasePointerCapture(was.id); } catch {}
+    window.parent.postMessage({ type: "artifact:carry-cancel" }, "*");
+  });
+  window.addEventListener("click", (e) => {
+    if (!carried) return;
+    carried = false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
   // The page's #fragment shows in the viewer's address bar, so a link to the viewer, or reloading
   // it, opens the page at the same place; one typed there comes in below. history.replaceState
   // fires no event, so the fragment is also checked every second.

@@ -4,9 +4,10 @@ import { VIEWER } from "../words/viewer.tsx";
 /**
  * The paper beside the page in the viewer (see ui/paper-client.ts for how it moves). It goes in
  * the frame's area, after the frame: docked, it takes a share of the area's width; floating, it
- * sits over the page. `base` is the page's content URL up to the token, for its PDFs.
+ * sits over the page. `base` is the page's content URL up to the token, for its PDFs; `csrf` is
+ * for renewing the lease of another page shown in the paper.
  */
-export function Paper(props: { base: string }) {
+export function Paper(props: { base: string; csrf: string }) {
   const t = VIEWER;
   return (
     <>
@@ -21,7 +22,7 @@ export function Paper(props: { base: string }) {
         tabindex={0}
         hidden
       />
-      <section id="paper" class="paper" data-base={props.base} aria-label={t.paper} hidden>
+      <section id="paper" class="paper" data-base={props.base} data-csrf={props.csrf} aria-label={t.paper} hidden>
         <div id="paper-bar" class="paper-bar">
           <span id="paper-title" class="paper-title" />
           <button type="button" id="paper-left" class="paper-tool" title={t.paperLeft} aria-label={t.paperLeft} aria-pressed="false">
@@ -36,6 +37,11 @@ export function Paper(props: { base: string }) {
               <path d="M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5z" fill="currentColor" />
             </svg>
           </button>
+          <a id="paper-open" class="paper-tool" title={t.paperOpen} aria-label={t.paperOpen} hidden>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+            </svg>
+          </a>
           <a id="paper-download" class="paper-tool" title={t.paperDownload} aria-label={t.paperDownload} download>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
@@ -48,12 +54,15 @@ export function Paper(props: { base: string }) {
           </button>
         </div>
         <iframe id="paper-frame" sandbox={SANDBOX_FLAGS} title={t.paper} />
+        <p id="paper-note" class="paper-note" role="status" hidden />
         <div id="paper-resize" class="paper-resize" aria-hidden="true" />
       </section>
       <div id="paper-drop" class="paper-drop" aria-hidden="true" hidden>
         <div class="zone left" />
         <div class="zone right" />
+        <div class="zone float" />
       </div>
+      <div id="paper-ghost" class="paper-ghost" aria-hidden="true" hidden />
     </>
   );
 }
@@ -63,10 +72,11 @@ export function Paper(props: { base: string }) {
  * left). Floating, the paper is out of the row, over the page.
  */
 export const PAPER_STYLES = `
-.paper[hidden], .paper-split[hidden], .paper-drop[hidden] { display: none !important; }
+.paper[hidden], .paper-split[hidden], .paper-drop[hidden], .paper-ghost[hidden], .paper-note[hidden], .paper-tool[hidden] { display: none !important; }
 .frame-area { flex: 1; display: flex; min-height: 0; position: relative; }
 .frame-area > #frame { order: 2; }
-.paper { order: 4; display: flex; flex-direction: column; min-width: 0; background: var(--surface); }
+.paper { order: 4; position: relative; display: flex; flex-direction: column; min-width: 0; background: var(--surface); }
+.paper-note { position: absolute; top: 36px; left: 0; right: 0; margin: 0; padding: var(--space-6) var(--space-4); text-align: center; color: var(--text-2); background: var(--surface); }
 .paper > iframe { flex: 1; min-height: 0; }
 .paper-bar { flex: none; display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 var(--space-1) 0 var(--space-3); background: var(--surface-2); border-bottom: 1px solid var(--border); cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; }
 .frame-area.paper-dragging .paper-bar { cursor: grabbing; }
@@ -88,7 +98,9 @@ export const PAPER_STYLES = `
 .paper-drop .zone { position: absolute; top: var(--space-2); bottom: var(--space-2); width: calc(var(--paper-share, 45%) - var(--space-2)); border: 2px dashed var(--accent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 12%, transparent); opacity: 0; transition: opacity 0.12s; }
 .paper-drop .zone.left { left: var(--space-2); }
 .paper-drop .zone.right { right: var(--space-2); }
-.paper-drop[data-side="left"] .zone.left, .paper-drop[data-side="right"] .zone.right { opacity: 1; }
+.paper-drop .zone.float { bottom: auto; }
+.paper-drop[data-side="left"] .zone.left, .paper-drop[data-side="right"] .zone.right, .paper-drop[data-side="float"] .zone.float { opacity: 1; }
+.paper-ghost { position: fixed; z-index: 70; pointer-events: none; max-width: 260px; padding: 3px var(--space-3); border-radius: 999px; background: var(--accent); color: var(--accent-text); font-size: var(--text-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22); }
 @media (max-width: 720px) {
   .frame-area .paper { position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; z-index: 60; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
   .paper-bar { height: 44px; cursor: default; }
