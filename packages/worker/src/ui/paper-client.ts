@@ -272,7 +272,8 @@ export const PAPER_JS = String.raw`(() => {
     const side = over ? dockSide(at.x - r.left, r.width) || "float" : "";
     drop.dataset.side = side;
     if (side === "float") {
-      const b = mode === "float" && box ? box : floatBox(r.width, r.height);
+      // Where it will open: its last floating place (kept while it is docked), or the usual one.
+      const b = box ? keepInside(box, r.width, r.height) : floatBox(r.width, r.height);
       floatZone.style.left = b.left + "px";
       floatZone.style.top = b.top + "px";
       floatZone.style.width = b.width + "px";
