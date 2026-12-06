@@ -89,6 +89,11 @@ Text {{field}} end
     }
   });
 
+  it("serves doc.js as JavaScript that parses", () => {
+    // The script is assembled from strings: a stray character breaks every Markdown page.
+    expect(() => new Function(DOC_JS)).not.toThrow();
+  });
+
   it("marks each field and checkbox for the renderer, and the page runs these same functions", () => {
     const md = "- [ ] box {{field: v}}\n";
     const marked = core.markFillables(md, core.fillables(md));
