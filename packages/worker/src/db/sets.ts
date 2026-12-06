@@ -2,6 +2,8 @@
  * Page sets (migration 0020): pages published together from one build. A set is found by its project and
  * the build's name for it; each page by its name in the set. See POST /api/v1/sets.
  */
+import type { Source } from "@artifact/shared";
+
 export interface SetRow {
   id: string;
   project: string | null;
@@ -59,4 +61,13 @@ export async function trashedSetPage(db: D1Database, setId: string, key: string)
 /** Takes a page out of its set, which frees its key for another page. */
 export async function leaveSet(db: D1Database, id: string): Promise<void> {
   await db.prepare("update artifacts set set_id = null, set_key = null where id = ?").bind(id).run();
+}
+
+/** What each page of the set (not in the trash) says it was made from: its current version's source, as its bar shows it. */
+export async function setPageSources(db: D1Database, setId: string): Promise<Map<string, Source | null>> {
+  const { results } = await db
+    .prepare("select a.id as id, v.source as source from artifacts a join versions v on v.artifact_id = a.id and v.version = a.current_version where a.set_id = ? and a.deleted_at is null")
+    .bind(setId)
+    .all<{ id: string; source: string | null }>();
+  return new Map(results.map((r) => [r.id, r.source ? (JSON.parse(r.source) as Source) : null]));
 }

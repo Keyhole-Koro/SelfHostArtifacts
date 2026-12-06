@@ -36,7 +36,9 @@ CLI: `artifact publish <file.html|folder> [--title …] [--description …] [--l
   the same URL every time, arranged as the set file says (a page may name another page of the set
   as its parent). Links between their files open the other page. Pass `url` to make an existing page the set's top page. Do not
   write the set file by hand for a single page. Pages the build no longer makes are kept and listed; pass `prune` only when the
-  user wants them gone (they go to the trash, and come back at their URL if the build makes them again).
+  user wants them gone (they go to the trash, and come back at their URL if the build makes them again). The result ends with
+  what each page's bar says it was made from, read back from the site: check that it names the build you just published,
+  instead of asking the user to look. For one page, `read` it (its header says the same) or run `artifact status <url>`.
 - Related pages can form a tree, like chapters under a handbook. Pass `parent` (the URL of the
   page to put it under) to publish a page as a child of another; it goes into that page's
   project. Without `parent`, a new page goes under its project's front page (the top page

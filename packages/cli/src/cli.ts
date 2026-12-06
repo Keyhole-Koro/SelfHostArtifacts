@@ -13,7 +13,7 @@ import {
   type Agent,
 } from "./commands/setup.ts";
 import { describeSecret, serveMcp } from "./mcp.ts";
-import { activity, comment, comments, formatActivity, formatComments, formatSet, labels, list, loginLink, move, projects, publish, read, reindex, remove, search, secretDelete, secretList, secretRequest, secretSend, secretShare, secretStatus } from "./operations.ts";
+import { activity, comment, comments, formatActivity, formatComments, formatPageStatus, formatSet, labels, list, loginLink, move, pageStatus, projects, publish, read, reindex, remove, search, secretDelete, secretList, secretRequest, secretSend, secretShare, secretStatus } from "./operations.ts";
 import type { KeySelection } from "./secret.ts";
 import { formatPush, formatStatus, vaultImport, vaultPush, vaultStatus, vaultStatusAll, vaultTargetAdd, vaultTargetRemove, vaultTargets } from "./vault-push.ts";
 import { ALLOWED_COMMANDS, vaultCollections, vaultCreate, vaultDestroy, vaultDevices, vaultGrant, vaultInit, vaultKey, vaultLedger, vaultPut, vaultRecover, vaultRevoke, vaultRotate, vaultSecret, vaultSecrets, vaultUse, type ValueSink, type ValueSource } from "./vault.ts";
@@ -53,6 +53,7 @@ Pages
   artifact move <url> <project>     Move a page, with the pages under it, to another project (--none: out of any project)
   artifact move <url> --parent <url|top> [--position n]
                                     Put a page under another page of its project, or at the top, at place n
+  artifact status <url>             A page's version, and what its bar says it was made from
   artifact read <url> [path] [--version n]
   artifact delete <url>             Move to the trash (restorable for 30 days)
 
@@ -265,6 +266,11 @@ async function main(): Promise<void> {
     }
 
     case "status": {
+      if (rest[0]) {
+        const page = await pageStatus(rest[0]);
+        out(formatPageStatus(page), page);
+        return;
+      }
       const config = loadConfig();
       if (!config) {
         out("Not set up. Run `artifact setup --host <host>`.", { configured: false });

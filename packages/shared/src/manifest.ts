@@ -137,6 +137,18 @@ export const sourceSchema = z
 
 export type Source = z.infer<typeof sourceSchema>;
 
+/** "<repo> <commit>": what a source names, as a page's bar shows it. */
+export const madeFrom = (s: Source): string => [s.repo, s.commit].filter(Boolean).join(" ");
+
+/**
+ * The words after "from" in a page's bar: "<repo> <commit>", then " + changes" when the build read changes not
+ * committed yet. Empty when the bar says nothing (no source, or one that names neither a repository nor a commit).
+ */
+export const sourceText = (s: Source | null | undefined): string => {
+  const made = s ? madeFrom(s) : "";
+  return made && s?.dirty ? `${made} + changes` : made;
+};
+
 const setPageFields = {
   key: setKeySchema,
   title: z.string().trim().min(1).max(200),

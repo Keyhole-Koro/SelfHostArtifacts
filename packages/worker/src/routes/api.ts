@@ -63,7 +63,7 @@ import {
   type ArtifactRow,
   type NewVersion,
 } from "../db/artifacts.ts";
-import { createSet, findSet, joinSet, leaveSet, setPages, touchSet, trashedSetPage } from "../db/sets.ts";
+import { createSet, findSet, joinSet, leaveSet, setPageSources, setPages, touchSet, trashedSetPage } from "../db/sets.ts";
 import { createLoginLink, createUser, firstRoot, getUser, LOGIN_LINK_SECONDS } from "../db/users.ts";
 import { apiError } from "../lib/api-error.ts";
 import { pairingCode, randomId, randomToken, sha256Hex } from "../lib/encoding.ts";
@@ -364,7 +364,8 @@ function parentsFirst(pages: SetRequest["pages"]): SetRequest["pages"] {
  * pages share, its title, description and text are what it has already; it then takes the build's source,
  * since the same files now come from this build. Pages of the set that the build no longer has are listed in
  * `left` and stay (`artifact publish --prune` moves them to the trash). A page of the set that is in the trash
- * comes back, at its URL, when a build has its key again.
+ * comes back, at its URL, when a build has its key again. Each page in the answer says what its bar shows now,
+ * read back from the database, so the publisher can check every page names the build it just sent.
  */
 signed.post("/sets", async (c) => {
   const parsed = await readJson(c, setRequestSchema);
@@ -489,7 +490,12 @@ signed.post("/sets", async (c) => {
     await happened(current.id, "updated", current.current_version + 1);
   }
   const left = [...members.values()].filter((m) => !done.has(m.set_key)).map((m) => ({ key: m.set_key, id: m.id, url: artifactUrl(c, m.id) }));
-  return c.json<SetPublishResponse>({ set: req.key, project, pages: req.pages.map((p) => done.get(p.key)!), left });
+  const shown = await setPageSources(db, set.id);
+  const pages = req.pages.map((p) => {
+    const page = done.get(p.key)!;
+    return { ...page, source: shown.get(page.id) ?? null };
+  });
+  return c.json<SetPublishResponse>({ set: req.key, project, pages, left });
 });
 
 /** `?project=<name>` lists one project; `?project=` (empty) lists pages without a project; `?label=` those with a label. */
@@ -695,6 +701,7 @@ signed.get("/artifacts/:id", async (c) => {
       files: v.files,
       created_by: v.created_by,
       created_at: v.created_at,
+      source: v.source,
     })),
   });
 });

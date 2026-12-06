@@ -1,5 +1,7 @@
 /** Response bodies of the agent API (`/api/v1/*`), shared by the Worker and the CLI. */
 
+import type { Source } from "./manifest.ts";
+
 export interface ApiError {
   error: { code: string; message: string };
 }
@@ -64,6 +66,8 @@ export interface VersionSummary {
   files: Record<string, VersionFile>;
   created_by: string;
   created_at: string;
+  /** What the build said the version was made from, as the page's bar shows it; null: nothing. Older servers leave it out. */
+  source?: Source | null;
 }
 
 export interface LinkSummary {
@@ -196,6 +200,11 @@ export interface SetPageResult {
    * the trash and the build has it again, so it is back at its URL (with a new version if it changed).
    */
   status: "created" | "updated" | "unchanged" | "restored";
+  /**
+   * What the page's bar says now: its current version's source, read back after the publish (null: nothing), so
+   * the publisher can check that every page says the build it just sent. Older servers leave it out.
+   */
+  source?: Source | null;
 }
 
 export interface SetPublishResponse {
