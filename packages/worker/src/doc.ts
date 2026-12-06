@@ -181,7 +181,7 @@ function fillLabel(el) {
 // the viewer sends back the saved text (artifact:fill-saved), with what others saved meanwhile.
 function fillIn(root, md, fills) {
   let on = false, version = 0;
-  const boxes = () => [...root.querySelectorAll("input[data-fill]")];
+  const boxes = () => [...root.querySelectorAll("textarea[data-fill], input[data-fill]")];
   const typed = (box) => box.value.replace(/[\r\n]+/g, " ").trim();
   const changes = () => {
     const out = new Map();
@@ -192,6 +192,27 @@ function fillIn(root, md, fills) {
       if (f.kind === "check" && box.checked !== f.checked) out.set(i, box.checked);
     }
     return out;
+  };
+  // A text box grows with what is written in it. In a table it is as wide as its cell and takes
+  // more lines; elsewhere it widens with the text up to the line, then takes more lines.
+  const measure = document.createElement("canvas").getContext("2d");
+  const fit = (box) => {
+    const cs = getComputedStyle(box);
+    if (!box.closest("td, th") && measure) {
+      measure.font = cs.fontStyle + " " + cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
+      const edge = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+      box.style.width = Math.ceil(measure.measureText(box.value).width + edge + 4) + "px";
+    }
+    box.style.height = "auto";
+    box.style.height = box.scrollHeight + box.offsetHeight - box.clientHeight + "px";
+  };
+  const fitAll = () => { for (const box of root.querySelectorAll("textarea.fill")) fit(box); };
+  // A value is one line: a line break typed or pasted becomes a space, and the caret stays put.
+  const oneLine = (box) => {
+    if (!/[\r\n]/.test(box.value)) return;
+    const at = box.value.slice(0, box.selectionStart).replace(/\r\n|[\r\n]/g, " ").length;
+    box.value = box.value.replace(/\r\n|[\r\n]/g, " ");
+    box.setSelectionRange(at, at);
   };
   const tell = () => {
     const c = changes();
@@ -208,7 +229,7 @@ function fillIn(root, md, fills) {
     for (const box of boxes()) {
       const i = Number(box.dataset.fill), was = fills[i], now = next[i];
       if (!was || !now) continue;
-      if (now.kind === "field" && typed(box) === was.value) box.value = now.value;
+      if (now.kind === "field" && typed(box) === was.value && box.value !== now.value) { box.value = now.value; fit(box); }
       if (now.kind === "check" && box.checked === was.checked) box.checked = now.checked;
     }
     md = text; fills = next; version = v;
@@ -219,22 +240,29 @@ function fillIn(root, md, fills) {
     on = true;
     version = v;
     for (const span of root.querySelectorAll("span.fill[data-fill]")) {
-      const box = document.createElement("input");
-      box.type = "text";
+      const box = document.createElement("textarea");
       box.className = "fill";
+      box.rows = 1;
       box.dataset.fill = span.dataset.fill;
       box.value = span.textContent;
       box.setAttribute("aria-label", fillLabel(span));
       span.replaceWith(box);
     }
     for (const box of root.querySelectorAll('input[type="checkbox"][data-fill]')) box.disabled = false;
-    root.addEventListener("input", tell);
+    fitAll();
+    // The lines change with the page's width (a phone turned, the side bar opened) and once the fonts are in.
+    window.addEventListener("resize", fitAll);
+    if (document.fonts) document.fonts.ready.then(fitAll);
+    root.addEventListener("input", (e) => {
+      if (e.target.matches("textarea.fill")) { oneLine(e.target); fit(e.target); }
+      tell();
+    });
     root.addEventListener("change", tell);
-    // Enter goes to the next box, as in a form.
+    // Enter goes to the next box, as in a form: a value has no line breaks.
     root.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" || e.isComposing || !e.target.matches("input.fill")) return;
+      if (e.key !== "Enter" || e.isComposing || !e.target.matches("textarea.fill")) return;
       e.preventDefault();
-      const all = [...root.querySelectorAll("input.fill")], next = all[all.indexOf(e.target) + 1];
+      const all = [...root.querySelectorAll("textarea.fill")], next = all[all.indexOf(e.target) + 1];
       if (next) next.focus();
     });
   };
@@ -377,9 +405,9 @@ mark.artifact-comment { background: color-mix(in srgb, #f5c400 35%, transparent)
 .macro-include-body h1 { font-size: 22px; margin-top: 0.8em; }
 .fill { display: inline-block; min-width: 6em; padding: 0 6px; background: var(--surface-2); border-bottom: 1px solid var(--text-2); border-radius: 4px 4px 0 0; }
 .fill.empty { min-width: 8em; min-height: 1.4em; vertical-align: text-bottom; }
-input.fill { font: inherit; color: inherit; width: 16em; max-width: 100%; box-sizing: border-box; padding: 2px 8px; background: var(--bg); border: 1px solid var(--border); border-bottom-color: var(--text-2); border-radius: 6px; }
-input.fill:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
-td input.fill { width: 100%; min-width: 8em; }
+textarea.fill { font: inherit; color: inherit; display: inline-block; width: 16em; min-width: min(16em, 100%); max-width: 100%; box-sizing: border-box; margin: 0; padding: 2px 8px; background: var(--bg); border: 1px solid var(--border); border-bottom-color: var(--text-2); border-radius: 6px; resize: none; overflow: hidden; vertical-align: middle; }
+textarea.fill:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+td textarea.fill, th textarea.fill { width: 100%; min-width: 8em; }
 input[type=checkbox][data-fill]:not(:disabled) { width: 1.1em; height: 1.1em; cursor: pointer; accent-color: var(--accent); }
 li:has(> input[type=checkbox]:first-child), li:has(> p:first-child > input[type=checkbox]:first-child) { list-style: none; }
 li > input[type=checkbox]:first-child, li > p:first-child > input[type=checkbox]:first-child { margin: 0 0.4em 0 -1.3em; vertical-align: -0.1em; }
