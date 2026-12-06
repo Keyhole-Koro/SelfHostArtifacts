@@ -4,26 +4,65 @@ import { SANDBOX_FLAGS } from "../src/content.ts";
 import { PDFJS_MODULES, PDFJS_VERSION, PDF_JS } from "../src/pdf.ts";
 import { PDF_LINK_CORE } from "../src/routes/content.ts";
 import { PAPER_CORE, PAPER_JS } from "../src/ui/paper-client.ts";
+import { PAPER_PIP_JS } from "../src/ui/paper-pip.generated.ts";
 import { ORIGIN, ROOT, browserGet, browserPost, claimsOf, createDevice, frameSrcOf, publish, sessionCookie, tokenOf } from "./helpers.ts";
 
-interface Box {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
+interface PaperBox extends Rect {
+  bar: boolean;
+  content: Rect | null;
+}
+interface Placement {
+  boxes: Map<string, PaperBox>;
+  dividers: (Rect & { parent: string; index: number; axis: string })[];
+  labels: { id: string; title: string; y: number; h: number }[];
+  gone: string[];
+}
+type Tree = Record<string, { children: string[]; weight?: number; contentWeight?: number }>;
 interface Core {
   pdfFileOf(value: unknown): string;
   pdfOfLink(url: URL, host: string, base: string): string;
   pdfPageOf(url: URL): number;
-  dockSide(x: number, width: number): string;
-  clampShare(value: unknown): number;
-  floatBox(width: number, height: number): Box;
-  keepInside(box: Box, width: number, height: number): Box;
   pageOfPath(path: unknown): { page: string; version: number; hash: string } | null;
   itemFrom(value: unknown, base: string): Record<string, unknown> | null;
+  layoutChoice(value: unknown): string;
+  shares(total: number, weights: number[], min: number): number[];
+  simpleLayout(tree: Tree, rootId: string, width: number, height: number, rootBar: boolean): Placement;
+  axisOf(room: Rect, content: Rect, kids: Rect[]): string;
+  clampBox(box: Rect, width: number, height: number): Rect;
+  floatBoxNear(rect: Rect, width: number, height: number): Rect;
 }
-const core = new Function(`${PAPER_CORE}\n${PDF_LINK_CORE}\nreturn { pdfFileOf, pdfOfLink, pdfPageOf, dockSide, clampShare, floatBox, keepInside, pageOfPath, itemFrom };`)() as Core;
+const core = new Function(
+  `${PAPER_CORE}\n${PDF_LINK_CORE}\nreturn { pdfFileOf, pdfOfLink, pdfPageOf, pageOfPath, itemFrom, layoutChoice, shares, simpleLayout, axisOf, clampBox, floatBoxNear };`,
+)() as Core;
+interface PipEngine {
+  add(id: string, parentId: string | null, beforeId: string | null, title: string): void;
+  remove(id: string): void;
+  move(id: string, parentId: string, beforeId: string | null): void;
+  focus(id: string): void;
+  reveal(id: string): void;
+  title(id: string, title: string): void;
+  layout(width: number, height: number, rootBar: boolean): Placement;
+}
+const pip = new Function(`${PAPER_PIP_JS}\nreturn globalThis.PaperPip;`)() as { createEngine(options?: { bar?: number }): PipEngine };
+
+/** Every box inside the canvas (the frame's own may start above it, where its bar would be). */
+function inside(boxes: Map<string, PaperBox>, width: number, height: number) {
+  for (const [id, b] of boxes) {
+    if (id === "root") continue;
+    expect(b.x, id).toBeGreaterThanOrEqual(0);
+    expect(b.y, id).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.w, id).toBeLessThanOrEqual(width);
+    expect(b.y + b.h, id).toBeLessThanOrEqual(height);
+  }
+}
+/** Whether two rectangles overlap by more than a pixel. */
+const overlap = (a: Rect, b: Rect) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 1 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 1;
 const PDFJS_FOLDER = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/`;
 
 /** A page with a PDF beside it, and the viewer's frame URL for it. */
@@ -89,45 +128,194 @@ describe("which PDF a link or a #file= names", () => {
   });
 });
 
-describe("docking the paper", () => {
-  it("docks within an edge's width of either side", () => {
-    expect(core.dockSide(10, 1000)).toBe("left");
-    expect(core.dockSide(990, 1000)).toBe("right");
-    expect(core.dockSide(500, 1000)).toBe("");
-    // The edge is 8% of the width, at least 48px and at most 120px.
-    expect(core.dockSide(48, 300)).toBe("left");
-    expect(core.dockSide(60, 300)).toBe("");
-    expect(core.dockSide(120, 2400)).toBe("left");
-    expect(core.dockSide(130, 2400)).toBe("");
+describe("the simple layout", () => {
+  const two: Tree = { root: { children: ["a", "b"], contentWeight: 1.2 }, a: { children: [] }, b: { children: [] } };
+
+  it("puts the page and its papers side by side in a wide room, and stacks them in a tall one", () => {
+    const wide = core.simpleLayout(two, "root", 1200, 800, false);
+    const page = wide.boxes.get("root")!, a = wide.boxes.get("a")!, b = wide.boxes.get("b")!;
+    expect(page.bar).toBe(false);
+    expect(page.content!.x).toBe(0);
+    expect(a.x).toBeGreaterThan(page.content!.x + page.content!.w);
+    expect(b.x).toBeGreaterThan(a.x + a.w);
+    for (const box of [a, b]) expect(box.h).toBe(800);
+    // The page's own content gets 1.2 shares; each paper one.
+    expect(page.content!.w / a.w).toBeCloseTo(1.2, 1);
+
+    const tall = core.simpleLayout(two, "root", 500, 900, false);
+    const p2 = tall.boxes.get("root")!, a2 = tall.boxes.get("a")!, b2 = tall.boxes.get("b")!;
+    expect(a2.y).toBeGreaterThan(p2.content!.y + p2.content!.h);
+    expect(b2.y).toBeGreaterThan(a2.y + a2.h);
+    for (const box of [a2, b2]) expect(box.w).toBe(500);
   });
 
-  it("keeps the docked paper's share of the width between a fifth and four fifths", () => {
-    expect(core.clampShare(0.1)).toBe(0.2);
-    expect(core.clampShare(0.95)).toBe(0.8);
-    expect(core.clampShare("0.6")).toBe(0.6);
-    // The line dragged past the area's edge stops at the end, not back at the start.
-    for (const past of [0, -0.3, -1]) expect(core.clampShare(past), String(past)).toBe(0.2);
-    expect(core.clampShare(1.4)).toBe(0.8);
-    // Nothing stored yet, or something else: the usual share.
-    for (const missing of [undefined, null, "", "wide", Number.NaN]) expect(core.clampShare(missing), String(missing)).toBe(0.45);
+  it("opens a paper's papers inside it, below its bar, and nothing overlaps", () => {
+    const tree: Tree = { root: { children: ["a", "b"] }, a: { children: ["c", "d"] }, b: { children: [] }, c: { children: ["e"] }, d: { children: [] }, e: { children: [] } };
+    const { boxes } = core.simpleLayout(tree, "root", 1440, 900, false);
+    inside(boxes, 1440, 900);
+    for (const [parent, kids] of [["a", ["c", "d"]], ["c", ["e"]]] as const) {
+      const p = boxes.get(parent)!;
+      expect(p.bar).toBe(true);
+      expect(p.content!.y).toBe(34);
+      for (const k of kids) {
+        const box = boxes.get(k)!;
+        expect(box.x).toBeGreaterThanOrEqual(p.x);
+        expect(box.y).toBeGreaterThanOrEqual(p.y + 34);
+        expect(box.x + box.w).toBeLessThanOrEqual(p.x + p.w);
+        expect(box.y + box.h).toBeLessThanOrEqual(p.y + p.h);
+      }
+    }
+    // What is drawn: each paper's content and the papers with nothing open inside them.
+    const drawn: Rect[] = [];
+    for (const b of boxes.values()) drawn.push({ x: b.x + b.content!.x, y: b.y + b.content!.y, w: b.content!.w, h: b.content!.h });
+    drawn.forEach((one, i) => drawn.slice(i + 1).forEach((two, j) => expect(overlap(one, two), `${i} ${i + 1 + j}`).toBe(false)));
   });
 
-  it("floats on the right, inside the page's area, at any size of it", () => {
-    expect(core.floatBox(1000, 800)).toEqual({ left: 564, top: 16, width: 420, height: 768 });
+  it("puts a line that moves between each two parts of a room", () => {
+    const { dividers, boxes } = core.simpleLayout(two, "root", 1200, 800, false);
+    expect(dividers.map((d) => [d.parent, d.index, d.axis])).toEqual([["root", 0, "x"], ["root", 1, "x"]]);
+    const page = boxes.get("root")!, a = boxes.get("a")!;
+    expect(dividers[0]).toMatchObject({ x: page.content!.w, y: 0, w: 6, h: 800 });
+    expect(dividers[1]?.x).toBe(a.x + a.w);
+    // A paper given more weight gets more room.
+    const heavier = core.simpleLayout({ ...two, a: { children: [], weight: 3 } }, "root", 1200, 800, false);
+    expect(heavier.boxes.get("a")!.w).toBeGreaterThan(heavier.boxes.get("b")!.w * 2);
+  });
+
+  it("keeps each part at its smallest while there is room for that, and shares by weight", () => {
+    expect(core.shares(500, [1, 1, 1], 160).map(Math.round)).toEqual([167, 167, 167]);
+    expect(core.shares(1000, [3, 1, 0.2], 160).map(Math.round)).toEqual([630, 210, 160]);
+    // No room for the smallest: by weight only.
+    expect(core.shares(300, [1, 1, 1], 160).map(Math.round)).toEqual([100, 100, 100]);
+    expect(core.shares(300, [0, -1, Number.NaN], 0).map(Math.round)).toEqual([100, 100, 100]);
+    const sizes = core.shares(997, [1.2, 1, 1, 1], 160);
+    expect(sizes.reduce((a, b) => a + b, 0)).toBeCloseTo(997, 6);
+  });
+
+  it("gives a floating paper's canvas a bar above its content", () => {
+    const { boxes } = core.simpleLayout({ f: { children: ["g"] }, g: { children: [] } }, "f", 480, 360, true);
+    expect(boxes.get("f")).toMatchObject({ x: 0, y: 0, w: 480, h: 360, bar: true });
+    expect(boxes.get("f")!.content!.y).toBe(34);
+    expect(boxes.get("g")!.y).toBe(34);
+  });
+
+  it("knows which way a room's papers go, for where a drop goes", () => {
+    const room = { x: 0, y: 0, w: 900, h: 600 };
+    expect(core.axisOf(room, { x: 0, y: 0, w: 400, h: 600 }, [{ x: 406, y: 0, w: 494, h: 600 }])).toBe("x");
+    expect(core.axisOf(room, { x: 0, y: 0, w: 900, h: 300 }, [{ x: 0, y: 306, w: 900, h: 294 }])).toBe("y");
+    expect(core.axisOf(room, room, [])).toBe("x");
+    expect(core.axisOf({ x: 0, y: 0, w: 400, h: 800 }, room, [])).toBe("y");
+  });
+
+  it("keeps a floating paper inside the area, and floats it near where it was", () => {
+    expect(core.clampBox({ x: 900, y: 700, w: 400, h: 300 }, 1000, 800)).toEqual({ x: 600, y: 500, w: 400, h: 300 });
+    expect(core.clampBox({ x: -50, y: -20, w: 400, h: 300 }, 1000, 800)).toEqual({ x: 0, y: 0, w: 400, h: 300 });
+    expect(core.clampBox({ x: 10, y: 10, w: 5000, h: 5000 }, 1000, 800)).toEqual({ x: 0, y: 0, w: 1000, h: 800 });
+    expect(core.clampBox({ x: 10, y: 10, w: 20, h: 20 }, 1000, 800)).toEqual({ x: 10, y: 10, w: 240, h: 180 });
     for (const [w, h] of [[1280, 860], [700, 500], [360, 300], [200, 150]] as const) {
-      const box = core.floatBox(w, h);
-      expect(box.left, `${w}x${h}`).toBeGreaterThanOrEqual(0);
-      expect(box.top).toBeGreaterThanOrEqual(0);
-      expect(box.left + box.width).toBeLessThanOrEqual(w);
-      expect(box.top + box.height).toBeLessThanOrEqual(h);
+      const box = core.floatBoxNear({ x: 300, y: 200, w: 600, h: 500 }, w, h);
+      expect(box.x, `${w}x${h}`).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.w).toBeLessThanOrEqual(w);
+      expect(box.y + box.h).toBeLessThanOrEqual(h);
     }
   });
 
-  it("pulls a paper moved or sized past the area back inside it", () => {
-    expect(core.keepInside({ left: 900, top: 700, width: 400, height: 300 }, 1000, 800)).toEqual({ left: 600, top: 500, width: 400, height: 300 });
-    expect(core.keepInside({ left: -50, top: -20, width: 400, height: 300 }, 1000, 800)).toEqual({ left: 0, top: 0, width: 400, height: 300 });
-    expect(core.keepInside({ left: 10, top: 10, width: 5000, height: 5000 }, 1000, 800)).toEqual({ left: 0, top: 0, width: 1000, height: 800 });
-    expect(core.keepInside({ left: 10, top: 10, width: 20, height: 20 }, 1000, 800)).toEqual({ left: 10, top: 10, width: 160, height: 120 });
+  it("is the layout unless paper-in-paper is picked", () => {
+    expect(core.layoutChoice("pip")).toBe("pip");
+    for (const other of ["simple", null, "", "PIP", "auto", 1]) expect(core.layoutChoice(other), String(other)).toBe("simple");
+  });
+});
+
+describe("paper-in-paper's layout", () => {
+  /** A page with "count" papers open in it, in a canvas of width × height. */
+  function opened(count: number) {
+    const engine = pip.createEngine({ bar: 34 });
+    engine.add("root", null, null, "Page");
+    const ids = Array.from({ length: count }, (_, i) => `p${i}`);
+    for (const id of ids) engine.add(id, "root", null, `Paper ${id}`);
+    return { engine, ids };
+  }
+
+  it("lays out every open paper inside the canvas, and the page's frame without a bar", () => {
+    const { engine, ids } = opened(3);
+    engine.add("c", "p0", null, "Inside");
+    const { boxes, labels, gone } = engine.layout(1440, 900, false);
+    expect([...boxes.keys()].sort()).toEqual(["c", "p0", "p1", "p2", "root"]);
+    expect(labels).toEqual([]);
+    expect(gone).toEqual([]);
+    inside(boxes, 1440, 900);
+    // The page's own frame starts at the top of the canvas: its bar is laid out above it, cut off.
+    const page = boxes.get("root")!;
+    expect(page.bar).toBe(false);
+    expect(page.y + page.content!.y).toBe(0);
+    for (const id of ids) expect(boxes.get(id)!.bar, id).toBe(true);
+    const p0 = boxes.get("p0")!, c = boxes.get("c")!;
+    expect(c.x).toBeGreaterThanOrEqual(p0.x);
+    expect(c.y).toBeGreaterThanOrEqual(p0.y + 34);
+  });
+
+  it("gives the paper the reader uses more room, and folds the others into tabs when the room runs out", () => {
+    const { engine, ids } = opened(5);
+    const area = (pl: Placement, id: string) => pl.boxes.get(id)!.w * pl.boxes.get(id)!.h;
+    const before = engine.layout(1400, 900, false);
+    expect(before.labels).toEqual([]);
+    for (let i = 0; i < 12; i++) engine.focus("p4");
+    const after = engine.layout(1400, 900, false);
+    expect(area(after, "p4")).toBeGreaterThan(area(before, "p4"));
+    expect(after.labels).toEqual([]);
+    // A smaller canvas: no paper gets smaller than 240 × 180, so the least used fold into tabs.
+    const small = engine.layout(640, 480, false);
+    expect(small.labels.length).toBeGreaterThan(0);
+    expect(small.labels.map((l) => l.id)).not.toContain("p4");
+    for (const [id, box] of small.boxes) if (id !== "root" && box.content) expect(Math.min(box.content.w, box.content.h + 34), id).toBeGreaterThanOrEqual(150);
+    for (const label of small.labels) {
+      expect(ids).toContain(label.id);
+      expect(label.y).toBeGreaterThanOrEqual(0);
+      expect(label.y + label.h).toBeLessThanOrEqual(480);
+      // A folded paper with nothing open inside has only its tab.
+      const box = small.boxes.get(label.id);
+      if (box) expect(box.content).toBeNull();
+    }
+    // Asking for a folded paper (its tab, or its link again) brings it back.
+    const folded = small.labels.find((l) => !small.boxes.has(l.id))!.id;
+    engine.reveal(folded);
+    const back = engine.layout(640, 480, false);
+    expect(back.boxes.get(folded)!.content).not.toBeNull();
+    expect(back.labels.map((l) => l.id)).not.toContain(folded);
+  });
+
+  it("moves and closes papers, keeps the order it is given, and names the papers it closed itself", () => {
+    const { engine } = opened(3);
+    engine.add("x", "root", "p1", "Before p1");
+    const order = (pl: Placement) => [...pl.boxes.entries()].filter(([id]) => id !== "root").sort((m, n) => m[1].x - n[1].x || m[1].y - n[1].y).map(([id]) => id);
+    expect(order(engine.layout(1600, 600, false))).toEqual(["p0", "x", "p1", "p2"]);
+    engine.move("p2", "p0", null);
+    const moved = engine.layout(1600, 600, false);
+    const p0 = moved.boxes.get("p0")!, p2 = moved.boxes.get("p2")!;
+    expect(p2.x).toBeGreaterThanOrEqual(p0.x);
+    expect(p2.x + p2.w).toBeLessThanOrEqual(p0.x + p0.w);
+    engine.remove("p0");
+    const closed = engine.layout(1600, 600, false);
+    expect([...closed.boxes.keys()].sort()).toEqual(["p1", "root", "x"]);
+    expect(closed.gone).toEqual([]);
+    // In a canvas far too small, it folds and then closes papers on its own: the viewer closes them too.
+    const small = opened(9).engine;
+    for (let round = 0; round < 40; round++) small.focus(`p${round % 2}`);
+    const crowded = small.layout(420, 300, false);
+    expect(crowded.gone.length + crowded.labels.length).toBeGreaterThan(0);
+    for (const id of crowded.gone) expect(crowded.boxes.has(id)).toBe(false);
+  });
+
+  it("lays out a floating paper's canvas with its bar", () => {
+    const engine = pip.createEngine({ bar: 34 });
+    engine.add("f", null, null, "Floating");
+    engine.add("g", "f", null, "Inside");
+    const { boxes } = engine.layout(480, 360, true);
+    expect(boxes.get("f")).toMatchObject({ x: 0, y: 0, w: 480, h: 360, bar: true });
+    expect(boxes.get("g")!.y).toBeGreaterThanOrEqual(34);
+    engine.remove("f");
+    expect(engine.layout(480, 360, true).boxes.size).toBe(0);
   });
 });
 
@@ -268,20 +456,40 @@ describe("the PDF screen", () => {
 });
 
 describe("the paper in the viewer", () => {
-  it("has the paper beside the frame, for the frame's own files", async () => {
+  it("has the papers' parts in the frame's area, for the frame's own files", async () => {
     const { html, base, owner } = await pageWithPdf();
     expect(html).toContain('<script src="/assets/paper.js" defer=""></script>');
-    expect(html).toMatch(/<div id="frame-area" class="frame-area"><iframe id="frame" /);
-    // The paper's files are the frame's: the same token, which the viewer keeps renewing.
+    expect(html).toMatch(/<div id="frame-area" class="frame-area" [^>]*><iframe id="frame" /);
+    // The papers' files are the frame's: the same token, which the viewer keeps renewing.
     expect(html).toContain(`data-base="${base}"`);
-    // For renewing the lease of another page shown in the paper.
+    // For renewing the lease of another page shown in a paper.
     expect(html).toContain(`data-csrf="${owner.csrf}"`);
     // Which page and version the frame shows, for the download button.
     expect(html).toMatch(/data-id="[0-9a-z]{16}" data-version="1"/);
-    for (const id of ["paper-open", "paper-download", "paper-close", "paper-left", "paper-right", "paper-note", "paper-ghost", "paper-drop"]) expect(html, id).toContain(`id="${id}"`);
-    // A second frame with the same sandbox, empty until a PDF is opened.
-    expect(html).toMatch(new RegExp(`<iframe id="paper-frame" sandbox="${SANDBOX_FLAGS}" title="[^"]+"></iframe>`));
-    expect(html).toMatch(/<section id="paper" class="paper"[^>]* hidden=""/);
+    for (const id of ["paper-template", "paper-ghost", "paper-zone", "paper-marker", "paper-tip"]) expect(html, id).toContain(`id="${id}"`);
+    // A paper's frame has the same sandbox, and is empty until the script opens something in it.
+    expect(html).toMatch(new RegExp(`<iframe class="pp-frame" sandbox="${SANDBOX_FLAGS}" title="[^"]+"></iframe>`));
+    for (const part of ["pp-kind", "pp-open", "pp-download", "pp-float", "pp-close", "pp-note", "pp-resize"]) expect(html, part).toMatch(new RegExp(`class="([^"]* )?${part}[ "]`));
+    // The buttons say what they do, not only show an icon.
+    for (const word of ["Go to page", "Download", "Float", "Close", "Opens here", "Put back"]) expect(html, word).toContain(word);
+  });
+
+  it("lets the reader pick how papers are arranged, in the page's menu", async () => {
+    const { html } = await pageWithPdf();
+    expect(html).toContain('<input type="radio" name="paper-layout" value="simple"/>');
+    expect(html).toContain('<input type="radio" name="paper-layout" value="pip"/>');
+  });
+
+  it("serves paper-in-paper's layout as a script of its own, which parses", async () => {
+    const res = await SELF.fetch(`${ORIGIN}/assets/paper-pip.js`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
+    const text = await res.text();
+    expect(text).toBe(PAPER_PIP_JS);
+    expect(text).toMatch(/^\/\*! @keyhole-koro\/paper-in-paper \S+.* MIT License/);
+    expect(() => new Function(text)).not.toThrow();
+    // The viewer's own script loads it only when the reader picks it.
+    expect(PAPER_JS).toContain('s.src = "/assets/paper-pip.js"');
   });
 
   it("serves the paper's script, which parses", async () => {
@@ -298,7 +506,7 @@ describe("the paper in the viewer", () => {
     const nav = await (await SELF.fetch(`${ORIGIN}${src.replace(/index\.html$/, "!artifact/nav.js")}`)).text();
     expect(nav).toContain('type: "artifact:paper"');
     expect(nav).toContain("function pdfOfLink(");
-    for (const type of ["artifact:carry", "artifact:carry-move", "artifact:carry-drop", "artifact:carry-cancel", "artifact:carry-off"]) expect(nav, type).toContain(`"${type}"`);
+    for (const type of ["artifact:carry", "artifact:carry-move", "artifact:carry-drop", "artifact:carry-cancel", "artifact:carry-off", "artifact:touch"]) expect(nav, type).toContain(`"${type}"`);
     // Links are read as the browser reads them, <base href> included.
     expect(nav).toContain("document.baseURI");
     expect(nav).not.toContain("location.href); }");

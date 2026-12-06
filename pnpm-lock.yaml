@@ -232,6 +232,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 5.20261002.1
         version: 5.20261002.1
+      esbuild:
+        specifier: 0.28.1
+        version: 0.28.1
       vitest:
         specifier: 4.1.12
         version: 4.1.12(@types/node@22.20.5)(vite@8.3.4(@types/node@22.20.5)(esbuild@0.28.1))

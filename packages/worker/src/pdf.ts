@@ -92,6 +92,17 @@ export const PDF_JS = String.raw`(async () => {
   // The paper shows another PDF by changing only the #fragment: start again with that one.
   window.addEventListener("hashchange", () => location.reload());
 
+  // The viewer gives more room to the paper the reader touches (paper-in-paper's layout).
+  let touched = 0;
+  const touch = () => {
+    const now = Date.now();
+    if (now - touched < 400) return;
+    touched = now;
+    parent.postMessage({ type: "artifact:touch" }, "*");
+  };
+  document.addEventListener("pointerdown", touch, true);
+  document.addEventListener("keydown", touch, true);
+
   // Escape closes the paper even while this frame has the keys; Ctrl+F (Cmd+F) finds in the PDF.
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !e.defaultPrevented && document.activeElement !== $("query") && document.activeElement !== $("secret")) {

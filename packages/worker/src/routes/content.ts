@@ -114,7 +114,17 @@ const NAV_JS = `(() => {
     const a = linkOf(e);
     if (a && !carryOff && lastPointer !== "touch" && itemOf(a)) e.preventDefault();
   });
+  // The viewer gives more room to the paper the reader touches (paper-in-paper's layout).
+  let touched = 0;
+  const touch = () => {
+    const now = Date.now();
+    if (now - touched < 400) return;
+    touched = now;
+    window.parent.postMessage({ type: "artifact:touch" }, "*");
+  };
+  document.addEventListener("keydown", touch, true);
   document.addEventListener("pointerdown", (e) => {
+    touch();
     carry = null;
     carried = false;
     lastPointer = e.pointerType;
