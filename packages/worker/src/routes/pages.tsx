@@ -71,7 +71,7 @@ import { finishSecret, listSecrets, secretOpen, secretStatus } from "../db/secre
 import { renderSVG } from "uqr";
 import { pageSecurity } from "../ui/security.ts";
 import { Bell, CsrfField, Page, TOKENS, Time, formatTime } from "../ui/layout.tsx";
-import { PAPER_STYLES, Paper } from "../ui/paper.tsx";
+import { PAPER_STYLES, PaperLayoutChoice, PaperParts } from "../ui/paper.tsx";
 import { LabelChips, PageTree, TREE_STYLES } from "../ui/tree.tsx";
 import { canEditProject, canSeeProject, getSpace, hiddenProjects, peopleWhoCanSee } from "../db/spaces.ts";
 import { accessFor, canEditPage, canSeePage, listAccess, pageAudience, restrictionsOn, setAccess, setRestriction, type Access, type PathRestriction } from "../db/access.ts";
@@ -1001,6 +1001,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                 <a id="open" href={openHref} target="_blank" rel="noopener noreferrer" class="item" title={t.newTabTitle}>
                   {t.newTab} ↗
                 </a>
+                <PaperLayoutChoice />
               </div>
             </details>
             <span class="divider" aria-hidden="true" />
@@ -1050,10 +1051,10 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                 {t.oldVersion(versionNumber, artifact.current_version)} · <a href={`/a/${id}`}>{t.showLatest}</a>
               </div>
             )}
-            <div id="frame-area" class="frame-area">
+            <div id="frame-area" class="frame-area" data-base={`/c/${token}/`} data-id={id} data-version={String(versionNumber)} data-csrf={viewer.csrf} data-title={artifact.title}>
               <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={artifact.title} />
               <script nonce={nonce}>{raw(FRAGMENT_INTO_FRAME)}</script>
-              <Paper base={`/c/${token}/`} id={id} version={versionNumber} csrf={viewer.csrf} />
+              <PaperParts />
             </div>
             {fillable && (
               <div id="fill-bar" class="fill-bar" hidden>
@@ -1268,12 +1269,8 @@ for (const b of document.querySelectorAll(".c-body")) {
   }
   b.replaceChildren(...parts);
 }
-// A link to another artifact, clicked inside the page (see NAV_JS in content.ts).
-window.addEventListener("message", (e) => {
-  if (e.source !== document.getElementById("frame").contentWindow) return;
-  const d = e.data;
-  if (d && d.type === "artifact:navigate" && typeof d.path === "string" && /^\\/a\\/[0-9a-z]{16}(\\/v\\/[0-9]+)?\\/?(#[^\\s<>"]*)?$/.test(d.path)) location.href = d.path;
-});
+// A link to another artifact, clicked inside the page (see NAV_JS in content.ts), opens it as a
+// paper inside the page (ui/paper-client.ts); the paper's "Go to page" goes there.
 // The page's #fragment and the address bar's go together (see NAV_JS), and "Open" and the newer
 // version open the page at the same place.
 const placeLinks = (hash) => {

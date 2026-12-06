@@ -12,6 +12,7 @@ import { PASSKEY_CLIENT_JS } from "./ui/passkey-client.ts";
 import { SECRET_CLIENT_JS } from "./ui/secret-client.ts";
 import { UI_JS } from "./ui/ui-client.ts";
 import { PAPER_JS } from "./ui/paper-client.ts";
+import { PAPER_PIP_JS } from "./ui/paper-pip.generated.ts";
 
 export const app = new Hono<AppEnv>();
 
@@ -51,6 +52,10 @@ app.get("/assets/ui.js", (c) =>
 );
 app.get("/assets/paper.js", (c) =>
   c.body(PAPER_JS, 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" }),
+);
+// paper-in-paper's layout for the papers, loaded only by readers who pick it (ui/paper-client.ts).
+app.get("/assets/paper-pip.js", (c) =>
+  c.body(PAPER_PIP_JS, 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" }),
 );
 app.route("/auth", auth);
 app.route("/invite", invites);

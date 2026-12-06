@@ -3,3 +3,5 @@ packages:
 allowBuilds:
   esbuild: true
   workerd: true
+minimumReleaseAgeExclude:
+  - '@keyhole-koro/paper-in-paper@0.5.0'
