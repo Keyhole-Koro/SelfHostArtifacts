@@ -1053,7 +1053,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
             <div id="frame-area" class="frame-area">
               <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={artifact.title} />
               <script nonce={nonce}>{raw(FRAGMENT_INTO_FRAME)}</script>
-              <Paper base={`/c/${token}/`} id={id} version={versionNumber} />
+              <Paper base={`/c/${token}/`} id={id} version={versionNumber} csrf={viewer.csrf} />
             </div>
             {fillable && (
               <div id="fill-bar" class="fill-bar" hidden>
@@ -1796,15 +1796,20 @@ pages.get("/a/:id", requireViewer(), (c) => viewerPage(c, c.req.param("id"), und
 
 pages.get("/a/:id/v/:version{[0-9]+}", requireViewer(), (c) => viewerPage(c, c.req.param("id"), Number(c.req.param("version"))));
 
-/** A fresh content URL, without a lease: the source editor hands one to its frame before the last runs out. */
+/**
+ * A fresh content URL. Without a lease, the source editor hands one to its frame before the last runs
+ * out. With ?lease=1 it is for the paper beside a page (ui/paper-client.ts), which renews its lease
+ * while it shows the page, as the viewer does for its own frame; the title is for the paper's bar.
+ */
 pages.get("/a/:id/token", requireViewer(), async (c) => {
   const id = c.req.param("id");
   const artifact = await getArtifact(c.env.DB, id);
   if (!artifact || !(await canSeePage(c.env.DB, c.get("viewer"), artifact))) return c.json({ error: "not found" }, 404);
   const version = await getVersion(c.env.DB, id, Number(c.req.query("v") ?? artifact.current_version));
   if (!version) return c.json({ error: "not found" }, 404);
-  const { token, exp } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, id, version.version, undefined, c.get("viewer").userId);
-  return c.json({ src: frameSrc(token, version.entry), exp });
+  const leased = c.req.query("lease") === "1";
+  const { token, exp } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, id, version.version, undefined, c.get("viewer").userId, leased);
+  return c.json({ src: frameSrc(token, version.entry), exp, title: artifact.title, version: version.version });
 });
 
 /**

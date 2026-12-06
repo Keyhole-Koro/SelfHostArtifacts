@@ -20,8 +20,10 @@ interface Core {
   clampShare(value: unknown): number;
   floatBox(width: number, height: number): Box;
   keepInside(box: Box, width: number, height: number): Box;
+  pageOfPath(path: unknown): { page: string; version: number; hash: string } | null;
+  itemFrom(value: unknown, base: string): Record<string, unknown> | null;
 }
-const core = new Function(`${PAPER_CORE}\n${PDF_LINK_CORE}\nreturn { pdfFileOf, pdfOfLink, pdfPageOf, dockSide, clampShare, floatBox, keepInside };`)() as Core;
+const core = new Function(`${PAPER_CORE}\n${PDF_LINK_CORE}\nreturn { pdfFileOf, pdfOfLink, pdfPageOf, dockSide, clampShare, floatBox, keepInside, pageOfPath, itemFrom };`)() as Core;
 const PDFJS_FOLDER = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/`;
 
 /** A page with a PDF beside it, and the viewer's frame URL for it. */
@@ -129,6 +131,68 @@ describe("docking the paper", () => {
   });
 });
 
+describe("what may be carried into the paper", () => {
+  const ID = "abcdefghijklmnop";
+
+  it("reads a link to another page, with its version and #fragment", () => {
+    expect(core.pageOfPath(`/a/${ID}`)).toEqual({ page: ID, version: 0, hash: "" });
+    expect(core.pageOfPath(`/a/${ID}/`)).toEqual({ page: ID, version: 0, hash: "" });
+    expect(core.pageOfPath(`/a/${ID}/v/12#part-2`)).toEqual({ page: ID, version: 12, hash: "#part-2" });
+    for (const bad of [`/a/${ID.toUpperCase()}`, "/a/short", `/a/${ID}/v/0`, `/a/${ID}/edit`, `/a/${ID}/v/1/x`, `https://elsewhere.example/a/${ID}`, `/a/${ID}#a b`, `/a/${ID}#"x"`, 42, null]) {
+      expect(core.pageOfPath(bad), String(bad)).toBeNull();
+    }
+  });
+
+  it("takes a page, or a PDF of the frame that sent it, and nothing else", () => {
+    expect(core.itemFrom({ pdf: "files/a.pdf", label: "A" }, "/c/tok/")).toEqual({ pdf: "files/a.pdf", base: "/c/tok/", page: 0 });
+    expect(core.itemFrom({ pdf: "files/a.pdf", page: 7 }, "/c/tok/")).toEqual({ pdf: "files/a.pdf", base: "/c/tok/", page: 7 });
+    expect(core.itemFrom({ pdf: "files/a.pdf", page: "7; x" }, "/c/tok/")).toEqual({ pdf: "files/a.pdf", base: "/c/tok/", page: 0 });
+    expect(core.itemFrom({ pdf: "files/a.pdf" }, "")).toBeNull();
+    expect(core.itemFrom({ pdf: "../a.pdf" }, "/c/tok/")).toBeNull();
+    expect(core.itemFrom({ page: ID, version: 3, hash: "#x", label: "X" }, "")).toEqual({ page: ID, version: 3, hash: "#x" });
+    expect(core.itemFrom({ page: ID, version: -1, hash: "#a b" }, "")).toEqual({ page: ID, version: 0, hash: "" });
+    expect(core.itemFrom({ page: ID, version: 1.5 }, "")).toEqual({ page: ID, version: 0, hash: "" });
+    for (const bad of [{ page: "nope" }, { page: `${ID}x` }, {}, null, "files/a.pdf", 42]) expect(core.itemFrom(bad, "/c/tok/"), JSON.stringify(bad)).toBeNull();
+  });
+});
+
+describe("a page in the paper", () => {
+  /** Asks for another ten minutes of a content URL's lease, as the paper's script does. */
+  const renew = (id: string, who: { cookie: string; csrf: string }, token: string) =>
+    SELF.fetch(`${ORIGIN}/a/${id}/lease`, {
+      method: "POST",
+      headers: { cookie: who.cookie, origin: ORIGIN, "x-csrf": who.csrf, "content-type": "application/json" },
+      body: JSON.stringify({ token }),
+      redirect: "manual",
+    });
+
+  it("gets a content URL with a lease the viewer can renew, and the page's title", async () => {
+    const { id, owner } = await pageWithPdf();
+    const plain = (await (await browserGet(`/a/${id}/token`, owner.cookie)).json()) as { src: string; title: string };
+    expect(claimsOf(plain.src).l).toBeUndefined(); // the source editor's, as before
+    expect(plain.title).toBe("Test page");
+    const leased = (await (await browserGet(`/a/${id}/token?lease=1`, owner.cookie)).json()) as { src: string; exp: number; title: string; version: number };
+    expect(claimsOf(leased.src)).toMatchObject({ a: id, v: 1, u: owner.userId, l: expect.stringMatching(/^[0-9a-z]{16}$/) });
+    expect(leased.title).toBe("Test page");
+    expect(leased.version).toBe(1);
+    const res = await renew(id, owner, tokenOf(leased.src));
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { exp: number }).exp).toBeGreaterThanOrEqual(leased.exp);
+    // Only the person it was made for renews it.
+    expect((await renew(id, await sessionCookie(ROOT), tokenOf(leased.src))).status).toBe(400);
+  });
+
+  it("is not given for a page the person may not see", async () => {
+    const owner = await sessionCookie(ROOT);
+    const outsider = await sessionCookie("viewer");
+    const hidden = (await publish(await createDevice(), { "index.html": "<p>members only</p>" }, { project: "Closed paper", title: "Closed" })).body.id as string;
+    await browserPost("/projects/Closed%20paper", owner.cookie, { csrf: owner.csrf, access: "members" });
+    expect((await browserGet(`/a/${hidden}/token?lease=1`, outsider.cookie)).status).toBe(404);
+    expect((await browserGet(`/a/${hidden}/token?lease=1`, owner.cookie)).status).toBe(200);
+    expect((await browserGet("/a/zzzzzzzzzzzzzzzz/token?lease=1", owner.cookie)).status).toBe(404);
+  });
+});
+
 describe("the paper's download button", () => {
   it("makes a short-lived content URL for a PDF of the page when it is followed", async () => {
     const { id, owner } = await pageWithPdf();
@@ -205,13 +269,16 @@ describe("the PDF screen", () => {
 
 describe("the paper in the viewer", () => {
   it("has the paper beside the frame, for the frame's own files", async () => {
-    const { html, base } = await pageWithPdf();
-    // Which page and version the frame shows, for the download button.
-    expect(html).toMatch(/data-id="[0-9a-z]{16}" data-version="1"/);
+    const { html, base, owner } = await pageWithPdf();
     expect(html).toContain('<script src="/assets/paper.js" defer=""></script>');
     expect(html).toMatch(/<div id="frame-area" class="frame-area"><iframe id="frame" /);
     // The paper's files are the frame's: the same token, which the viewer keeps renewing.
     expect(html).toContain(`data-base="${base}"`);
+    // For renewing the lease of another page shown in the paper.
+    expect(html).toContain(`data-csrf="${owner.csrf}"`);
+    // Which page and version the frame shows, for the download button.
+    expect(html).toMatch(/data-id="[0-9a-z]{16}" data-version="1"/);
+    for (const id of ["paper-open", "paper-download", "paper-close", "paper-left", "paper-right", "paper-note", "paper-ghost", "paper-drop"]) expect(html, id).toContain(`id="${id}"`);
     // A second frame with the same sandbox, empty until a PDF is opened.
     expect(html).toMatch(new RegExp(`<iframe id="paper-frame" sandbox="${SANDBOX_FLAGS}" title="[^"]+"></iframe>`));
     expect(html).toMatch(/<section id="paper" class="paper"[^>]* hidden=""/);
@@ -231,6 +298,7 @@ describe("the paper in the viewer", () => {
     const nav = await (await SELF.fetch(`${ORIGIN}${src.replace(/index\.html$/, "!artifact/nav.js")}`)).text();
     expect(nav).toContain('type: "artifact:paper"');
     expect(nav).toContain("function pdfOfLink(");
+    for (const type of ["artifact:carry", "artifact:carry-move", "artifact:carry-drop", "artifact:carry-cancel", "artifact:carry-off"]) expect(nav, type).toContain(`"${type}"`);
     // Links are read as the browser reads them, <base href> included.
     expect(nav).toContain("document.baseURI");
     expect(nav).not.toContain("location.href); }");
