@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { sourceText } from "@artifact/shared";
 import { z } from "zod";
 import { ArtifactError } from "./client.ts";
 import { activity, comment, comments, formatActivity, formatComments, formatSet, labels, list, move, publish, read, remove, search, secretDelete, secretList, secretRequest, secretSend, secretShare, secretStatus, type SecretState } from "./operations.ts";
@@ -35,7 +36,8 @@ export function createServer(): McpServer {
         "(a new version). Pass url to update a page that was published from another file. A new page goes into the project named after the " +
         "git repository you are working in; pass project only to choose another. A folder with an artifact-set.json (written by a build " +
         "such as `make atlas`) is published as a set: each page it names becomes a page of its own, at the same URL each time; with url, the " +
-        "page there becomes the set's top page; with prune, the set's pages the build no longer makes go to the trash. Read the selfhost-artifact-design skill before writing " +
+        "page there becomes the set's top page; with prune, the set's pages the build no longer makes go to the trash. The result ends with what " +
+        "the pages' bars say they were made from, read back from the site: check that it names the build you published. Read the selfhost-artifact-design skill before writing " +
         "the page. Never put secrets, credentials or personal data in a page.",
       inputSchema: {
         file_path: z.string().describe("Absolute path of the .html page, or of a folder that has an index.html (all its files are published) or an artifact-set.json (a set of pages)"),
@@ -91,8 +93,10 @@ export function createServer(): McpServer {
     ({ url, path, version }) =>
       run(async () => {
         const r = await read(url, path, version);
-        const files = Object.keys(r.detail.versions.find((v) => v.version === r.version)?.files ?? {}).join(", ");
-        const header = `${r.detail.title} — version ${r.version} of ${r.detail.version}. Files: ${files}\n--- ${r.path} ---\n`;
+        const v = r.detail.versions.find((x) => x.version === r.version);
+        const files = Object.keys(v?.files ?? {}).join(", ");
+        const bar = sourceText(v?.source);
+        const header = `${r.detail.title} — version ${r.version} of ${r.detail.version}.${bar ? ` Its bar says: from ${bar}.` : ""} Files: ${files}\n--- ${r.path} ---\n`;
         return header + (r.text ?? `(binary file saved to ${r.savedTo})`);
       }),
   );

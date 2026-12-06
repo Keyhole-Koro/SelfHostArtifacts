@@ -241,11 +241,13 @@ artifact comment https://artifacts.example.com/a/<id> "Done" --reply-to <thread>
 artifact move https://artifacts.example.com/a/<id> MediShare
 artifact publish ./setup.html --parent https://artifacts.example.com/a/<id>   # a page under another
 artifact publish ./build/atlas --url https://artifacts.example.com/a/<id>   # a folder with artifact-set.json: a set of pages
+                                          # (the result ends with what the pages' bars say they were made from)
 artifact publish ./build/atlas --prune     # and move the set's pages the build no longer makes to the trash
 artifact move https://artifacts.example.com/a/<id> --parent top --position 1
 artifact read https://artifacts.example.com/a/<id> data.json
 artifact delete https://artifacts.example.com/a/<id>
 artifact status
+artifact status https://artifacts.example.com/a/<id>   # a page's version, and what its bar says it was made from
 artifact open [url]                       # open a view-only browser session with this computer's key
 artifact secret share ./mail.env --label "Mail passwords" --key SMTP_PASSWORD=notify@example.com
                                                          # prints the link, with its key after #

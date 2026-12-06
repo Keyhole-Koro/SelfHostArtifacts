@@ -18,6 +18,8 @@ import {
   setFileSchema,
   type SetPageResult,
   type SetPublishResponse,
+  type Source,
+  sourceText,
   type SearchResponse,
   type CommentListResponse,
   type ActivityItem,
@@ -69,6 +71,8 @@ export interface PublishResult {
   project: string | null;
   /** For a set (a folder with artifact-set.json): each of its pages, and those the build no longer has. */
   pages?: SetPageResult[];
+  /** For a set: what its set file says the build was made from. */
+  source?: Source;
   left?: SetPublishResponse["left"];
   /** With prune: the pages the build no longer has, moved to the trash. */
   trashed?: SetPublishResponse["left"];
@@ -226,10 +230,13 @@ async function publishSet(input: PublishInput, dir: string): Promise<PublishResu
     }
   }
   const left = r.left.filter((p) => !trashed.includes(p));
-  return { id: top.id, url: top.url, version: top.version, created: top.status === "created", files: files.length, uploaded, project: r.project, pages: r.pages, left, trashed };
+  return { id: top.id, url: top.url, version: top.version, created: top.status === "created", files: files.length, uploaded, project: r.project, pages: r.pages, left, trashed, ...(set.source ? { source: set.source } : {}) };
 }
 
-/** One line per page of a set: its key, what happened, its URL and version; then the pages the build no longer has. */
+/**
+ * One line per page of a set: its key, what happened, its URL and version; then the pages the build no longer
+ * has; then what the pages' bars say they were made from.
+ */
 export function formatSet(r: PublishResult): string {
   const width = Math.max(...(r.pages ?? []).map((p) => p.key.length));
   const what: Record<string, string> = { created: "Published", updated: "Updated", unchanged: "Unchanged", restored: "Restored" };
@@ -238,7 +245,25 @@ export function formatSet(r: PublishResult): string {
   const trashed = (r.trashed ?? []).map((p) => `  ${p.key}  ${p.url}`);
   return [`Set of ${r.pages?.length ?? 0} pages (private${r.project ? `, in ${r.project}` : ""}; ${r.files} files, ${r.uploaded} uploaded):`, ...lines,
     ...(left.length ? ["Not in this build any more (kept; --prune moves them to the trash):", ...left] : []),
-    ...(trashed.length ? ["Not in this build any more, so moved to the trash (restorable for 30 days):", ...trashed] : [])].join("\n");
+    ...(trashed.length ? ["Not in this build any more, so moved to the trash (restorable for 30 days):", ...trashed] : []),
+    ...barLines(r, width)].join("\n");
+}
+
+/**
+ * What the pages' bars say they were made from, as the site read it back after the publish. Every page should
+ * name the build just sent; those that do not are listed. Nothing when the build names no source, or the site
+ * does not say (servers older than CLI 0.8.0).
+ */
+function barLines(r: PublishResult, width: number): string[] {
+  const built = sourceText(r.source);
+  const said = (r.pages ?? []).filter((p) => p.source !== undefined);
+  if (!built || !said.length) return [];
+  const off = said.filter((p) => sourceText(p.source) !== built);
+  if (!off.length) return [`Each page's bar says: from ${built}`];
+  return [
+    `This build was made from ${built}, but these pages' bars say otherwise:`,
+    ...off.map((p) => `  ${p.key.padEnd(width)}  ${sourceText(p.source) ? `from ${sourceText(p.source)}` : "nothing"}`),
+  ];
 }
 
 export async function publish(input: PublishInput): Promise<PublishResult> {
@@ -386,6 +411,36 @@ export async function move(url: string, to: MoveInput): Promise<MoveResponse> {
   const id = artifactIdFromUrl(s, url);
   const body: MoveRequest = { ...to, ...(to.parent ? { parent: artifactIdFromUrl(s, to.parent) } : {}) };
   return signedJson<MoveResponse>(s, "PATCH", `/api/v1/artifacts/${id}`, body);
+}
+
+/** A page as `artifact status <url>` shows it. */
+export interface PageStatus {
+  id: string;
+  url: string;
+  title: string;
+  project: string | null;
+  version: number;
+  updated_at: string;
+  /** What the current version says it was made from; null: nothing. Absent when the site does not say (older servers). */
+  source?: Source | null;
+  /** The bar's words, "from <repo> <commit>" with " + changes" when the build had changes not committed; null: it says nothing. Absent like source. */
+  bar?: string | null;
+}
+
+/** A page's title, version and what its bar says it was made from. */
+export async function pageStatus(url: string): Promise<PageStatus> {
+  const s = session();
+  const d = await signedJson<ArtifactDetail>(s, "GET", `/api/v1/artifacts/${artifactIdFromUrl(s, url)}`);
+  const source = d.versions.find((v) => v.version === d.version)?.source;
+  const said = source === undefined ? {} : { source, bar: sourceText(source) ? `from ${sourceText(source)}` : null };
+  return { id: d.id, url: d.url, title: d.title, project: d.project, version: d.version, updated_at: d.updated_at, ...said };
+}
+
+export function formatPageStatus(p: PageStatus): string {
+  const lines = [p.title, `${p.url} (version ${p.version}, updated ${p.updated_at}${p.project ? `, in ${p.project}` : ""})`];
+  if (p.bar) lines.push(`Its bar says: ${p.bar}${p.source?.generator ? ` (made by ${p.source.generator})` : ""}`);
+  else if (p.bar === null) lines.push("Its bar says nothing of what it was made from.");
+  return lines.join("\n");
 }
 
 export interface ReadResult {

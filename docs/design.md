@@ -200,7 +200,7 @@ Codex と Gemini を同じ端末で使うなら、鍵は1つで共有する。�
 | `POST` | `/api/v1/artifacts/:id/comments` | `{body, reply_to?, quote?, resolve?}` でコメントか返信（端末の名前で）。`resolve` は返信したスレッドを解決にする |
 | `PUT` | `/api/v1/artifacts/:id/text` | `{version, text, links}` で今の版の本文とリンクを入れ直す。版は作らない（`artifact reindex` が、0009 より前のページに使う） |
 | `GET` | `/api/v1/search?q=` | タイトル・説明・本文に、言葉を全部含むページ（スペース区切り）。抜粋では見つかった所を `[[` と `]]` で囲む |
-| `GET` | `/api/v1/artifacts/:id` | メタデータと版の一覧 |
+| `GET` | `/api/v1/artifacts/:id` | メタデータと版の一覧（版ごとに、ページの上に出る `source` も。`artifact status <URL>` が使う） |
 | `GET` | `/api/v1/artifacts/:id/files/*path` | ファイルを読む（`?version=` で過去の版） |
 | `DELETE` | `/api/v1/artifacts/:id` | ゴミ箱へ移す（`TRASH_DAYS` 日後に本当に消える） |
 | `POST` | `/api/v1/sets` | 束（ページの組）を公開する。下の「束」 |
@@ -237,6 +237,9 @@ Codex と Gemini を同じ端末で使うなら、鍵は1つで共有する。�
 - ページの版が増えるのは、そのページの入口・ページどうしが共有するファイル・題・説明・本文のどれかが変わったときだけ。
 - 版には `source`（何から作ったか）を残し、ページの上に「from MyComputer 4a9a5f5」のように出す。確かめはしない（ビルドの言い分）。
   版が増えなかったページも、そのビルドの `source` に書き換える。同じファイルを、今度はそのコミットから作ったので。
+- 応答の各ページには、公開のあとでデータベースから読み直した今の版の `source`（ページの上に出るもの）を付ける。CLI はそれを
+  「Each page's bar says: from …」と出し、今送ったビルドと違うことを言うページがあれば並べる。公開した側が、ブラウザで開かずに
+  確かめられるように。1 枚ずつなら `artifact status <URL>`（MCP では `read` の見出し）。
 - ビルドがもう作らなくなったページは消さず、応答の `left` で知らせる。`artifact publish --prune` を付けると、CLI がそれらを
   ゴミ箱に移す（30 日は戻せる）。
 - ゴミ箱にあるページも、束の中の名前を持ったままでいる。ビルドがその名前のページをまた作ると、そのページがゴミ箱から戻り、

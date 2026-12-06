@@ -1,7 +1,5 @@
 import type { Child } from "hono/jsx";
-import type { Source } from "@artifact/shared";
-
-const madeFrom = (s: Source) => [s.repo, s.commit].filter(Boolean).join(" ");
+import { madeFrom, sourceText, type Source } from "@artifact/shared";
 
 /** The words of the page screen (its bar, side panel and menus), kept in one place. */
 export const VIEWER = {
@@ -30,7 +28,7 @@ export const VIEWER = {
   newer: (n: number | string, by: string) => `${by} saved version ${n} · show it`,
   editing: (names: string) => `${names} editing`,
   newerTitle: "A newer version was saved after you opened this page",
-  builtFrom: (s: Source) => `from ${madeFrom(s)}${s.dirty ? " + changes" : ""}`,
+  builtFrom: (s: Source) => `from ${sourceText(s)}`,
   builtFromTitle: (s: Source) =>
     `Made${s.generator ? ` by ${s.generator}` : ""} from ${madeFrom(s)}${s.dirty ? ", with changes not committed yet" : ""}, as the build said when it was published`,
   external: "external",
