@@ -25,7 +25,8 @@ Agent ──stdio MCP──▶ artifact (CLI on your computer) ──signed HTTP
   PDF.js in the same sandbox), opens it in a paper inside the page, and a link in that paper opens
   a paper inside it. Drag a paper's bar to move it (before or after a page's own content, in the
   simple arrangement), float it over the others, or drag a link (or a page in the side list) out to
-  open it where you let go. In the "…" menu, pick how papers are arranged: simple (each keeps the
+  open it where you let go. The papers you leave open come back when you reload the page (kept in
+  this browser, for that page). In the "…" menu, pick how papers are arranged: simple (each keeps the
   size you give it) or [paper-in-paper](https://github.com/Keyhole-Koro/paper-in-paper) (the papers
   you use get more room, and the others fold into tabs).
 - **A vault** for API keys and passwords: values are encrypted on your computers (device keys in the

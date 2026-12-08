@@ -48,6 +48,37 @@ function itemFrom(value, base) {
   const hash = typeof value.hash === "string" && value.hash.length <= 2000 && /^(#[^\s<>"]*)?$/.test(value.hash) ? value.hash : "";
   return { page: value.page, version, hash };
 }
+/**
+ * The papers saved for a page, read back: { cw, kids }, each kid { page, version, hash } or
+ * { pdf, owner, page } (owner: the id of the page the PDF belongs to), with before, w, cw, float
+ * (a box, or null) and its own kids. Anything malformed is left out; null when nothing is usable.
+ */
+function savedPapers(value) {
+  if (!value || typeof value !== "object" || value.v !== 1) return null;
+  const num = (x, lo, hi, d) => (typeof x === "number" && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d);
+  let count = 0;
+  const node = (v, depth) => {
+    if (!v || typeof v !== "object" || depth > 8 || count >= 30) return null;
+    let item;
+    if (typeof v.pdf === "string") {
+      const pdf = pdfFileOf(v.pdf);
+      const owner = typeof v.owner === "string" && /^[0-9a-z]{16}$/.test(v.owner) ? v.owner : null;
+      if (!pdf || !owner) return null;
+      item = { pdf, owner, page: pdfPage(v.page) };
+    } else {
+      item = itemFrom(v, "");
+      if (!item) return null;
+    }
+    count++;
+    const f = v.float;
+    const float = f && typeof f === "object" && [f.x, f.y, f.w, f.h].every((n) => typeof n === "number" && Number.isFinite(n))
+      ? { x: Math.round(f.x), y: Math.round(f.y), w: Math.round(f.w), h: Math.round(f.h) } : null;
+    return { ...item, before: v.before === true, w: num(v.w, 0.05, 50, 1), cw: num(v.cw, 0.05, 50, 1.2), float, kids: kids(v.kids, depth + 1) };
+  };
+  const kids = (list, depth) => (Array.isArray(list) ? list.map((k) => node(k, depth)).filter(Boolean) : []);
+  const out = { cw: num(value.cw, 0.05, 50, 1.2), kids: kids(value.kids, 1) };
+  return out.kids.length ? out : null;
+}
 function layoutChoice(value) {
   return value === "pip" ? "pip" : "simple";
 }
@@ -147,6 +178,9 @@ export const PAPER_JS = String.raw`(() => {
   const narrow = window.matchMedia("(max-width: 720px)");
   const csrf = area.dataset.csrf || "";
   const HUES = [210, 150, 30, 280, 0, 95, 330, 180];
+  // What is open is saved under this key (see "kept for this page" below); declared here, as drawing saves.
+  const STORE = "artifact.papers:" + (area.dataset.id || "");
+  let restoring = false, persistTimer = 0;
   const saved = {
     get(key) { try { return localStorage.getItem(key); } catch { return null; } },
     set(key, value) { try { localStorage.setItem(key, value); } catch {} },
@@ -276,6 +310,7 @@ export const PAPER_JS = String.raw`(() => {
 
   function render() {
     for (let round = 0; round < 4 && renderOnce(); round++);
+    persistSoon();
     requestAnimationFrame(() => { for (const p of papers.values()) if (p.el) p.el.classList.remove("pp-new"); });
   }
   /** Lays everything out once; true when an engine closed papers, so it must run again. */
@@ -510,6 +545,7 @@ export const PAPER_JS = String.raw`(() => {
     }
     const token = body.src.split("/")[2];
     p.owner = { base: "/c/" + token + "/", id: item.page, version: Number(body.version) || item.version };
+    restoreWaiting();
     p.lease = { url: "/a/" + item.page + "/lease", token, exp: Number(body.exp) || 0 };
     setTitle(p, typeof body.title === "string" && body.title ? body.title : "Page");
     open.hidden = false;
@@ -973,6 +1009,73 @@ export const PAPER_JS = String.raw`(() => {
   setInterval(renewLeases, 60000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void renewLeases(); });
   window.addEventListener("focus", () => void renewLeases());
+
+  // ---- What is open is kept for this page in this browser, so a reload opens the same papers again.
+  // A PDF is kept by the page it belongs to, since a page's content URL changes on every visit.
+  function snapshot() {
+    const kidsOf = (p) => [...p.children.map((id) => nodeOf(papers.get(id))).filter(Boolean), ...(p.waiting || [])];
+    const nodeOf = (p) => {
+      const it = p.item;
+      let item;
+      if (it.pdf) {
+        const owner = [...papers.values()].find((q) => q.owner && q.owner.base === it.base);
+        if (!owner) return null;
+        item = { pdf: it.pdf, owner: owner.owner.id, page: it.page || 0 };
+      } else {
+        item = { page: it.page, version: it.version, hash: it.hash };
+      }
+      const r = (n) => Math.round(n * 1000) / 1000;
+      return { ...item, before: !!p.before, w: r(p.weight), cw: r(p.contentWeight), float: p.floating && p.box ? { ...p.box } : null, kids: kidsOf(p) };
+    };
+    return { v: 1, cw: Math.round(root.contentWeight * 1000) / 1000, kids: kidsOf(root) };
+  }
+  function persistSoon() {
+    clearTimeout(persistTimer);
+    persistTimer = setTimeout(() => {
+      if (restoring) return;
+      const s = snapshot();
+      try {
+        if (s.kids.length) localStorage.setItem(STORE, JSON.stringify(s));
+        else localStorage.removeItem(STORE);
+      } catch {}
+    }, 400);
+  }
+  /** Opens a saved paper, and what was open inside it, as a child of parent. */
+  function reopen(parent, node) {
+    let item;
+    if (node.pdf) {
+      const owner = [...papers.values()].find((q) => q.owner && q.owner.id === node.owner && q.owner.base);
+      if (!owner) { (parent.waiting = parent.waiting || []).push(node); return; }
+      item = { pdf: node.pdf, base: owner.owner.base, page: node.page };
+    } else {
+      item = { page: node.page, version: node.version, hash: node.hash };
+    }
+    const p = openIn(parent, item, parent.children.length, node.before);
+    if (!p) return;
+    p.weight = node.w;
+    p.contentWeight = node.cw;
+    for (const k of node.kids) reopen(p, k);
+    if (node.float && !narrow.matches) { p.box = node.float; float(p); }
+  }
+  /** PDFs saved under a page that had not loaded yet: open the ones whose page has now. */
+  function restoreWaiting() {
+    const waiting = [...papers.values()].filter((q) => q.waiting && q.waiting.length);
+    if (!waiting.length) return;
+    restoring = true;
+    for (const q of waiting) { const list = q.waiting; q.waiting = []; for (const n of list) reopen(q, n); }
+    restoring = false;
+    render();
+  }
+  function restore() {
+    let data = null;
+    try { data = savedPapers(JSON.parse(localStorage.getItem(STORE) || "null")); } catch {}
+    if (!data) return;
+    restoring = true;
+    root.contentWeight = data.cw;
+    for (const k of data.kids) reopen(root, k);
+    restoring = false;
+  }
+  restore();
   render();
 })();
 `;

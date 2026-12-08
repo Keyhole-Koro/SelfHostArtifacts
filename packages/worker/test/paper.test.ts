@@ -36,9 +36,10 @@ interface Core {
   axisOf(room: Rect, content: Rect, kids: Rect[]): string;
   clampBox(box: Rect, width: number, height: number): Rect;
   floatBoxNear(rect: Rect, width: number, height: number): Rect;
+  savedPapers(value: unknown): { cw: number; kids: Record<string, unknown>[] } | null;
 }
 const core = new Function(
-  `${PAPER_CORE}\n${PDF_LINK_CORE}\nreturn { pdfFileOf, pdfOfLink, pdfPageOf, pageOfPath, itemFrom, layoutChoice, shares, simpleLayout, axisOf, clampBox, floatBoxNear };`,
+  `${PAPER_CORE}\n${PDF_LINK_CORE}\nreturn { pdfFileOf, pdfOfLink, pdfPageOf, pageOfPath, itemFrom, layoutChoice, shares, simpleLayout, axisOf, clampBox, floatBoxNear, savedPapers };`,
 )() as Core;
 interface PipEngine {
   add(id: string, parentId: string | null, beforeId: string | null, title: string): void;
@@ -260,6 +261,40 @@ describe("the simple layout", () => {
   it("is the layout unless paper-in-paper is picked", () => {
     expect(core.layoutChoice("pip")).toBe("pip");
     for (const other of ["simple", null, "", "PIP", "auto", 1]) expect(core.layoutChoice(other), String(other)).toBe("simple");
+  });
+});
+
+describe("the papers kept for a page", () => {
+  const page = "abcdefghij012345";
+  it("reads back pages, PDFs, their places and sizes, and what is open inside them", () => {
+    const saved = core.savedPapers({
+      v: 1,
+      cw: 0.8,
+      kids: [
+        { page, version: 3, hash: "#a", before: true, w: 1.5, cw: 1, float: null, kids: [{ pdf: "files/a.pdf", owner: page, page: 2, kids: [] }] },
+        { page, version: 0, hash: "", w: 1, cw: 1.2, float: { x: 10, y: 20, w: 400, h: 300 }, kids: [] },
+      ],
+    });
+    expect(saved).not.toBeNull();
+    expect(saved!.cw).toBe(0.8);
+    expect(saved!.kids[0]).toMatchObject({ page, version: 3, hash: "#a", before: true, w: 1.5, float: null });
+    expect((saved!.kids[0]!.kids as unknown[])[0]).toMatchObject({ pdf: "files/a.pdf", owner: page, page: 2, before: false });
+    expect(saved!.kids[1]).toMatchObject({ before: false, float: { x: 10, y: 20, w: 400, h: 300 } });
+  });
+
+  it("leaves out what is malformed, and gives nothing when nothing is left", () => {
+    expect(core.savedPapers(null)).toBeNull();
+    expect(core.savedPapers({ v: 2, kids: [{ page }] })).toBeNull();
+    expect(core.savedPapers({ v: 1, kids: [{ page: "../x" }, { pdf: "../../etc", owner: page }, { pdf: "a.pdf", owner: "no" }] })).toBeNull();
+    const one = core.savedPapers({ v: 1, cw: "big", kids: [{ page, w: 1e9, cw: -5, float: { x: "a" } }, 7, null] });
+    expect(one!.cw).toBe(1.2);
+    expect(one!.kids).toHaveLength(1);
+    expect(one!.kids[0]).toMatchObject({ w: 50, cw: 0.05, float: null });
+  });
+
+  it("keeps at most as many papers as can be open", () => {
+    const many = core.savedPapers({ v: 1, kids: Array.from({ length: 40 }, () => ({ page })) });
+    expect(many!.kids).toHaveLength(30);
   });
 });
 
