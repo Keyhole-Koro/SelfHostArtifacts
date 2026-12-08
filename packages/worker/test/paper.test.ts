@@ -23,7 +23,7 @@ interface Placement {
   labels: { id: string; title: string; y: number; h: number }[];
   gone: string[];
 }
-type Tree = Record<string, { children: string[]; weight?: number; contentWeight?: number }>;
+type Tree = Record<string, { children: string[]; weight?: number; contentWeight?: number; before?: boolean }>;
 interface Core {
   pdfFileOf(value: unknown): string;
   pdfOfLink(url: URL, host: string, base: string): string;
@@ -169,6 +169,42 @@ describe("the simple layout", () => {
     const drawn: Rect[] = [];
     for (const b of boxes.values()) drawn.push({ x: b.x + b.content!.x, y: b.y + b.content!.y, w: b.content!.w, h: b.content!.h });
     drawn.forEach((one, i) => drawn.slice(i + 1).forEach((two, j) => expect(overlap(one, two), `${i} ${i + 1 + j}`).toBe(false)));
+  });
+
+  it("puts a paper marked before left of the content in a wide room, and above it in a tall one", () => {
+    const tree: Tree = { root: { children: ["a", "b", "c"] }, a: { children: [], before: true }, b: { children: [] }, c: { children: [] } };
+    const wide = core.simpleLayout(tree, "root", 1500, 800, false);
+    const page = wide.boxes.get("root")!.content!, a = wide.boxes.get("a")!, b = wide.boxes.get("b")!, c = wide.boxes.get("c")!;
+    expect(a.x).toBe(0);
+    expect(page.x).toBeGreaterThan(a.x + a.w);
+    expect(b.x).toBeGreaterThan(page.x + page.w);
+    expect(c.x).toBeGreaterThan(b.x + b.w);
+    inside(wide.boxes, 1500, 800);
+    // One line between each two parts, in the order they are shown: a | page | b | c.
+    expect(wide.dividers.map((d) => d.index)).toEqual([0, 1, 2]);
+    expect(wide.dividers[0]!.x).toBe(a.x + a.w);
+    expect(wide.dividers[1]!.x).toBe(page.x + page.w);
+
+    const tall = core.simpleLayout(tree, "root", 500, 1400, false);
+    const p2 = tall.boxes.get("root")!.content!, a2 = tall.boxes.get("a")!;
+    expect(a2.y).toBe(0);
+    expect(p2.y).toBeGreaterThan(a2.y + a2.h);
+    inside(tall.boxes, 500, 1400);
+  });
+
+  it("keeps the order of the papers before the content, and puts them before it inside a paper too", () => {
+    const tree: Tree = { root: { children: ["a", "b", "c"] }, a: { children: [], before: true }, b: { children: [], before: true }, c: { children: ["d"] }, d: { children: [], before: true } };
+    const { boxes } = core.simpleLayout(tree, "root", 2000, 900, false);
+    const a = boxes.get("a")!, b = boxes.get("b")!, page = boxes.get("root")!.content!;
+    expect(a.x + a.w).toBeLessThan(b.x);
+    expect(b.x + b.w).toBeLessThan(page.x);
+    const c = boxes.get("c")!, d = boxes.get("d")!;
+    expect(d.x).toBe(c.x);
+    expect(d.w).toBe(c.w);
+    // c's room is taller than wide, so d goes above c's content, below c's bar.
+    expect(d.y).toBe(c.y + 34);
+    expect(c.y + c.content!.y).toBeGreaterThan(d.y + d.h);
+    inside(boxes, 2000, 900);
   });
 
   it("puts a line that moves between each two parts of a room", () => {

@@ -79,8 +79,10 @@ function shares(total, weights, min) {
   return sizes;
 }
 /**
- * The simple layout of a canvas. tree: id → { children, weight, contentWeight }. The root has a bar
- * only when rootBar (a floating paper does; the page's own frame does not).
+ * The simple layout of a canvas. tree: id → { children, weight, contentWeight, before }. A child
+ * with "before" goes before its paper's own content (left of it, or above it), the others after it,
+ * each in the order of "children". The root has a bar only when rootBar (a floating paper does; the
+ * page's own frame does not).
  */
 function simpleLayout(tree, rootId, width, height, rootBar) {
   const boxes = new Map(), dividers = [];
@@ -91,25 +93,28 @@ function simpleLayout(tree, rootId, width, height, rootBar) {
     const room = { x: 0, y: top, w, h: Math.max(0, h - top) };
     const box = { x, y, w, h, bar, content: room };
     boxes.set(id, box);
-    const kids = node.children.filter((k) => tree[k]);
-    if (!kids.length) return;
+    const all = node.children.filter((k) => tree[k]);
+    if (!all.length) return;
+    const ahead = all.filter((k) => tree[k].before), behind = all.filter((k) => !tree[k].before);
+    // The parts in the room, in order: the children before the content, the content (null), the rest.
+    const parts = [...ahead, null, ...behind];
     const row = roomDirection(room.w, room.h) === "row";
-    const n = kids.length + 1;
-    const sizes = shares(Math.max(0, (row ? room.w : room.h) - GAP * (n - 1)), [node.contentWeight || 1.2, ...kids.map((k) => tree[k].weight || 1)], row ? MIN_W : MIN_H);
+    const n = parts.length;
+    const sizes = shares(Math.max(0, (row ? room.w : room.h) - GAP * (n - 1)), parts.map((k) => (k === null ? node.contentWeight || 1.2 : tree[k].weight || 1)), row ? MIN_W : MIN_H);
     let at = 0;
     const rects = sizes.map((s) => {
       const start = Math.round(at), end = Math.round(at + s);
       at += s + GAP;
       return row ? { x: room.x + start, y: room.y, w: end - start, h: room.h } : { x: room.x, y: room.y + start, w: room.w, h: end - start };
     });
-    box.content = rects[0];
+    box.content = rects[ahead.length];
     for (let i = 0; i + 1 < n; i++) {
       const a = rects[i], b = rects[i + 1];
       dividers.push(row
         ? { parent: id, index: i, axis: "x", x: x + a.x + a.w, y: y + a.y, w: b.x - a.x - a.w, h: a.h }
         : { parent: id, index: i, axis: "y", x: x + a.x, y: y + a.y + a.h, w: a.w, h: b.y - a.y - a.h });
     }
-    kids.forEach((k, i) => place(k, x + rects[i + 1].x, y + rects[i + 1].y, rects[i + 1].w, rects[i + 1].h, true));
+    parts.forEach((k, i) => { if (k !== null) place(k, x + rects[i].x, y + rects[i].y, rects[i].w, rects[i].h, true); });
   };
   place(rootId, 0, 0, Math.max(0, Math.round(width)), Math.max(0, Math.round(height)), rootBar);
   return { boxes, dividers, labels: [], gone: [] };
@@ -184,7 +189,7 @@ export const PAPER_JS = String.raw`(() => {
         const tree = {};
         const walk = (p) => {
           const kids = p.children.map((id) => papers.get(id)).filter((c) => !c.floating);
-          tree[p.id] = { children: kids.map((c) => c.id), weight: p.weight, contentWeight: p.contentWeight };
+          tree[p.id] = { children: kids.map((c) => c.id), weight: p.weight, contentWeight: p.contentWeight, before: p.before };
           kids.forEach(walk);
         };
         walk(papers.get(rootId));
@@ -453,13 +458,13 @@ export const PAPER_JS = String.raw`(() => {
     const canvas = canvasOf(p);
     if (canvas) canvas.engine.title(p.id, title);
   }
-  function create(parent, item, index) {
+  function create(parent, item, index, before) {
     const el = template.content.firstElementChild.cloneNode(true);
     const p = {
       id: "p" + ++seq, parent: parent.id, children: [], kind: item.pdf ? "pdf" : "page", key: keyOf(item), item, title: "",
       el, frame: el.querySelector(".pp-frame"), note: el.querySelector(".pp-note"), float: el.querySelector(".pp-float"),
       parentLabel: el.querySelector(".pp-parent"), titleLabel: el.querySelector(".pp-title"),
-      hue: HUES[hueAt++ % HUES.length], weight: 1, contentWeight: 1.2, floating: false, box: null, lease: null, owner: null, z: ++zTop,
+      hue: HUES[hueAt++ % HUES.length], weight: 1, contentWeight: 1.2, before: !!before, floating: false, box: null, lease: null, owner: null, z: ++zTop,
     };
     el.style.setProperty("--hue", String(p.hue));
     el.dataset.paper = p.id;
@@ -518,8 +523,8 @@ export const PAPER_JS = String.raw`(() => {
   const MAX_PAPERS = 30, MAX_DEPTH = 8;
   const depthOf = (p) => { let d = 0; for (let q = p; q.parent; q = papers.get(q.parent)) d++; return d; };
 
-  /** Opens "item" as a child of "parent" (at "index"), or shows the one already open there. */
-  function openIn(parent, item, index) {
+  /** Opens "item" as a child of "parent" (at "index", before its content when "before"), or shows the one already open there. */
+  function openIn(parent, item, index, before) {
     const key = keyOf(item);
     const existing = parent.children.map((id) => papers.get(id)).find((c) => c.key === key);
     if (existing) {
@@ -534,7 +539,7 @@ export const PAPER_JS = String.raw`(() => {
       flash(parent);
       return null;
     }
-    const p = create(parent, item, index);
+    const p = create(parent, item, index, before);
     void load(p);
     focus(p);
     render();
@@ -560,9 +565,10 @@ export const PAPER_JS = String.raw`(() => {
     if (!quiet) render();
   }
 
-  // ---- Moving a paper: to another place in its room, or into another room. Nothing reloads.
-  function move(p, parent, index) {
+  // ---- Moving a paper: to another place in its room (before or after the content), or into another room. Nothing reloads.
+  function move(p, parent, index, before) {
     if (p === root || isInside(parent, p)) return;
+    p.before = !!before;
     const from = papers.get(p.parent);
     const fromCanvas = canvasOf(p);
     const at = from.children.indexOf(p.id);
@@ -614,6 +620,7 @@ export const PAPER_JS = String.raw`(() => {
   }
 
   // ---- Where a drop goes: the topmost room under the pointer (not inside the dragged paper), and the place in it.
+  // In the simple layout a paper may go before the room's own content as well as after it.
   function targetAt(clientX, clientY, dragged) {
     const a = area.getBoundingClientRect();
     const x = clientX - a.left, y = clientY - a.top;
@@ -627,18 +634,27 @@ export const PAPER_JS = String.raw`(() => {
     if (!best) return null;
     const P = best.p;
     const kids = placed.filter((e) => e.p.parent === P.id && e.canvas === best.canvas && e.p !== dragged).sort((m, n) => P.children.indexOf(m.p.id) - P.children.indexOf(n.p.id));
+    const sides = best.canvas.engine.kind === "simple" && best.content;
+    const ahead = sides ? kids.filter((k) => k.p.before) : [];
+    const behind = sides ? kids.filter((k) => !k.p.before) : kids;
+    // The parts in the room in the order they are shown; the content is one of them only when a paper may go before it.
+    const parts = sides ? [...ahead, { content: true, rect: best.content }, ...behind] : behind;
     const axis = axisOf(best.room, best.content || best.room, kids.map((k) => k.rect));
-    const i = insertIndex(kids.map((k) => (axis === "x" ? k.rect.x + k.rect.w / 2 : k.rect.y + k.rect.h / 2)), axis === "x" ? x : y);
-    const index = i < kids.length ? P.children.indexOf(kids[i].p.id) : P.children.length;
+    const i = insertIndex(parts.map((k) => (axis === "x" ? k.rect.x + k.rect.w / 2 : k.rect.y + k.rect.h / 2)), axis === "x" ? x : y);
+    const before = !!sides && i <= ahead.length;
+    // The children in the order of P.children (the ones before the content come first), and where the drop goes among them.
+    const order = [...ahead, ...behind];
+    const at = sides && i > ahead.length ? i - 1 : i;
+    const index = at < order.length ? P.children.indexOf(order[at].p.id) : P.children.length;
     const r = best.room;
     let line;
-    if (i < kids.length) {
-      const k = kids[i].rect;
-      line = axis === "y" ? { x: k.x + 8, y: k.y - 3, w: k.w - 16, h: 4 } : { x: k.x - 3, y: k.y + 8, w: 4, h: k.h - 16 };
+    if (i < parts.length) {
+      const k = parts[i].rect;
+      line = axis === "y" ? { x: k.x + 8, y: Math.max(r.y + 2, k.y - 3), w: k.w - 16, h: 4 } : { x: Math.max(r.x + 2, k.x - 3), y: k.y + 8, w: 4, h: k.h - 16 };
     } else {
       line = axis === "y" ? { x: r.x + 8, y: r.y + r.h - 6, w: r.w - 16, h: 4 } : { x: r.x + r.w - 6, y: r.y + 8, w: 4, h: r.h - 16 };
     }
-    return { paper: P, index, line, room: r };
+    return { paper: P, index, before, line, room: r };
   }
   function showTarget(t, words) {
     zone.hidden = marker.hidden = !t;
@@ -721,7 +737,7 @@ export const PAPER_JS = String.raw`(() => {
         ghost.hidden = true;
         showTarget(null);
         if (!moving || cancelled || !papers.has(p.id) || !target || !papers.has(target.paper.id)) return;
-        move(p, target.paper, target.index);
+        move(p, target.paper, target.index, target.before);
       });
     });
 
@@ -748,9 +764,12 @@ export const PAPER_JS = String.raw`(() => {
     const at = parent && placed.find((x) => x.p === parent);
     if (!at) return;
     const kids = parent.children.map((id) => papers.get(id)).filter((c) => !c.floating);
+    // The parts in the order the simple layout shows them: the children before the content, the content, the rest.
+    const part = (c) => ({ get: () => c.weight, set: (w) => { c.weight = w; }, rect: (placed.find((x) => x.p === c) || {}).rect });
     const items = [
+      ...kids.filter((c) => c.before).map(part),
       { get: () => parent.contentWeight, set: (w) => { parent.contentWeight = w; }, rect: at.content },
-      ...kids.map((c) => ({ get: () => c.weight, set: (w) => { c.weight = w; }, rect: (placed.find((x) => x.p === c) || {}).rect })),
+      ...kids.filter((c) => !c.before).map(part),
     ];
     const one = items[index], two = items[index + 1];
     if (!one || !two || !one.rect || !two.rect) return;
@@ -819,7 +838,7 @@ export const PAPER_JS = String.raw`(() => {
     if (!drop) return;
     const item = carry.item;
     endCarry();
-    if (t) openIn(t.paper, item, t.index);
+    if (t) openIn(t.paper, item, t.index, t.before);
   }
   window.addEventListener("message", (e) => {
     const d = e.data;
