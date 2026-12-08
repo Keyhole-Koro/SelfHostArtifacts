@@ -23,7 +23,7 @@ interface Placement {
   labels: { id: string; title: string; y: number; h: number }[];
   gone: string[];
 }
-type Tree = Record<string, { children: string[]; weight?: number; contentWeight?: number }>;
+type Tree = Record<string, { children: string[]; weight?: number; contentWeight?: number; before?: boolean }>;
 interface Core {
   pdfFileOf(value: unknown): string;
   pdfOfLink(url: URL, host: string, base: string): string;
@@ -36,9 +36,10 @@ interface Core {
   axisOf(room: Rect, content: Rect, kids: Rect[]): string;
   clampBox(box: Rect, width: number, height: number): Rect;
   floatBoxNear(rect: Rect, width: number, height: number): Rect;
+  savedPapers(value: unknown): { cw: number; kids: Record<string, unknown>[] } | null;
 }
 const core = new Function(
-  `${PAPER_CORE}\n${PDF_LINK_CORE}\nreturn { pdfFileOf, pdfOfLink, pdfPageOf, pageOfPath, itemFrom, layoutChoice, shares, simpleLayout, axisOf, clampBox, floatBoxNear };`,
+  `${PAPER_CORE}\n${PDF_LINK_CORE}\nreturn { pdfFileOf, pdfOfLink, pdfPageOf, pageOfPath, itemFrom, layoutChoice, shares, simpleLayout, axisOf, clampBox, floatBoxNear, savedPapers };`,
 )() as Core;
 interface PipEngine {
   add(id: string, parentId: string | null, beforeId: string | null, title: string): void;
@@ -171,6 +172,42 @@ describe("the simple layout", () => {
     drawn.forEach((one, i) => drawn.slice(i + 1).forEach((two, j) => expect(overlap(one, two), `${i} ${i + 1 + j}`).toBe(false)));
   });
 
+  it("puts a paper marked before left of the content in a wide room, and above it in a tall one", () => {
+    const tree: Tree = { root: { children: ["a", "b", "c"] }, a: { children: [], before: true }, b: { children: [] }, c: { children: [] } };
+    const wide = core.simpleLayout(tree, "root", 1500, 800, false);
+    const page = wide.boxes.get("root")!.content!, a = wide.boxes.get("a")!, b = wide.boxes.get("b")!, c = wide.boxes.get("c")!;
+    expect(a.x).toBe(0);
+    expect(page.x).toBeGreaterThan(a.x + a.w);
+    expect(b.x).toBeGreaterThan(page.x + page.w);
+    expect(c.x).toBeGreaterThan(b.x + b.w);
+    inside(wide.boxes, 1500, 800);
+    // One line between each two parts, in the order they are shown: a | page | b | c.
+    expect(wide.dividers.map((d) => d.index)).toEqual([0, 1, 2]);
+    expect(wide.dividers[0]!.x).toBe(a.x + a.w);
+    expect(wide.dividers[1]!.x).toBe(page.x + page.w);
+
+    const tall = core.simpleLayout(tree, "root", 500, 1400, false);
+    const p2 = tall.boxes.get("root")!.content!, a2 = tall.boxes.get("a")!;
+    expect(a2.y).toBe(0);
+    expect(p2.y).toBeGreaterThan(a2.y + a2.h);
+    inside(tall.boxes, 500, 1400);
+  });
+
+  it("keeps the order of the papers before the content, and puts them before it inside a paper too", () => {
+    const tree: Tree = { root: { children: ["a", "b", "c"] }, a: { children: [], before: true }, b: { children: [], before: true }, c: { children: ["d"] }, d: { children: [], before: true } };
+    const { boxes } = core.simpleLayout(tree, "root", 2000, 900, false);
+    const a = boxes.get("a")!, b = boxes.get("b")!, page = boxes.get("root")!.content!;
+    expect(a.x + a.w).toBeLessThan(b.x);
+    expect(b.x + b.w).toBeLessThan(page.x);
+    const c = boxes.get("c")!, d = boxes.get("d")!;
+    expect(d.x).toBe(c.x);
+    expect(d.w).toBe(c.w);
+    // c's room is taller than wide, so d goes above c's content, below c's bar.
+    expect(d.y).toBe(c.y + 34);
+    expect(c.y + c.content!.y).toBeGreaterThan(d.y + d.h);
+    inside(boxes, 2000, 900);
+  });
+
   it("puts a line that moves between each two parts of a room", () => {
     const { dividers, boxes } = core.simpleLayout(two, "root", 1200, 800, false);
     expect(dividers.map((d) => [d.parent, d.index, d.axis])).toEqual([["root", 0, "x"], ["root", 1, "x"]]);
@@ -224,6 +261,40 @@ describe("the simple layout", () => {
   it("is the layout unless paper-in-paper is picked", () => {
     expect(core.layoutChoice("pip")).toBe("pip");
     for (const other of ["simple", null, "", "PIP", "auto", 1]) expect(core.layoutChoice(other), String(other)).toBe("simple");
+  });
+});
+
+describe("the papers kept for a page", () => {
+  const page = "abcdefghij012345";
+  it("reads back pages, PDFs, their places and sizes, and what is open inside them", () => {
+    const saved = core.savedPapers({
+      v: 1,
+      cw: 0.8,
+      kids: [
+        { page, version: 3, hash: "#a", before: true, w: 1.5, cw: 1, float: null, kids: [{ pdf: "files/a.pdf", owner: page, page: 2, kids: [] }] },
+        { page, version: 0, hash: "", w: 1, cw: 1.2, float: { x: 10, y: 20, w: 400, h: 300 }, kids: [] },
+      ],
+    });
+    expect(saved).not.toBeNull();
+    expect(saved!.cw).toBe(0.8);
+    expect(saved!.kids[0]).toMatchObject({ page, version: 3, hash: "#a", before: true, w: 1.5, float: null });
+    expect((saved!.kids[0]!.kids as unknown[])[0]).toMatchObject({ pdf: "files/a.pdf", owner: page, page: 2, before: false });
+    expect(saved!.kids[1]).toMatchObject({ before: false, float: { x: 10, y: 20, w: 400, h: 300 } });
+  });
+
+  it("leaves out what is malformed, and gives nothing when nothing is left", () => {
+    expect(core.savedPapers(null)).toBeNull();
+    expect(core.savedPapers({ v: 2, kids: [{ page }] })).toBeNull();
+    expect(core.savedPapers({ v: 1, kids: [{ page: "../x" }, { pdf: "../../etc", owner: page }, { pdf: "a.pdf", owner: "no" }] })).toBeNull();
+    const one = core.savedPapers({ v: 1, cw: "big", kids: [{ page, w: 1e9, cw: -5, float: { x: "a" } }, 7, null] });
+    expect(one!.cw).toBe(1.2);
+    expect(one!.kids).toHaveLength(1);
+    expect(one!.kids[0]).toMatchObject({ w: 50, cw: 0.05, float: null });
+  });
+
+  it("keeps at most as many papers as can be open", () => {
+    const many = core.savedPapers({ v: 1, kids: Array.from({ length: 40 }, () => ({ page })) });
+    expect(many!.kids).toHaveLength(30);
   });
 });
 
