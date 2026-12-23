@@ -729,24 +729,27 @@ export async function saveMilestone(
   db: D1Database,
   m: { project: string; name: string; rename?: string; body?: string; due?: string | null; closed?: boolean },
 ): Promise<{ row: MilestoneRow; created: boolean }> {
-  const all = await listMilestones(db, m.project);
-  const found = all.find((x) => sameName(x.name, m.name));
-  const now = new Date().toISOString();
-  if (!found) {
-    if (m.rename) throw new IssueProblem(404, "not_found", `${m.project} has no milestone "${m.name}".`);
-    await db
-      .prepare("insert into issue_milestones (id, project, name, body, due, closed_at, created_at, changed_at) values (?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(randomId(), m.project, m.name, m.body ?? "", m.due ?? null, m.closed ? now : null, now, now)
-      .run();
-  } else {
-    if (m.rename && all.some((x) => x !== found && sameName(x.name, m.rename!))) throw new IssueProblem(409, "milestone_exists", `${m.project} already has a milestone "${m.rename}".`);
-    await db
-      .prepare("update issue_milestones set name = ?, body = ?, due = ?, closed_at = ?, changed_at = ? where id = ?")
-      .bind(m.rename ?? found.name, m.body ?? found.body, m.due === undefined ? found.due : m.due, m.closed === undefined ? found.closed_at : m.closed ? (found.closed_at ?? now) : null, now, found.id)
-      .run();
-  }
-  const row = (await listMilestones(db, m.project)).find((x) => sameName(x.name, m.rename ?? m.name))!;
-  return { row, created: !found };
+  // Two can save one at the same moment. Each statement asks for itself whether the name is free, and writes only then.
+  return untilWritten(async () => {
+    const all = await listMilestones(db, m.project);
+    const found = all.find((x) => sameName(x.name, m.name));
+    const now = new Date().toISOString();
+    const free = "not exists (select 1 from issue_milestones where project = ?2 and name = ?3 collate nocase and id <> ?1)";
+    let saved: D1PreparedStatement;
+    if (!found) {
+      if (m.rename) throw new IssueProblem(404, "not_found", `${m.project} has no milestone "${m.name}".`);
+      saved = db
+        .prepare(`insert into issue_milestones (id, project, name, body, due, closed_at, created_at, changed_at) select ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7 where ${free} returning *`)
+        .bind(randomId(), m.project, m.name, m.body ?? "", m.due ?? null, m.closed ? now : null, now);
+    } else {
+      if (m.rename && all.some((x) => x !== found && sameName(x.name, m.rename!))) throw new IssueProblem(409, "milestone_exists", `${m.project} already has a milestone "${m.rename}".`);
+      saved = db
+        .prepare(`update issue_milestones set name = ?3, body = ?4, due = ?5, closed_at = ?6, changed_at = ?7 where id = ?1 and ${free} returning *`)
+        .bind(found.id, m.project, m.rename ?? found.name, m.body ?? found.body, m.due === undefined ? found.due : m.due, m.closed === undefined ? found.closed_at : m.closed ? (found.closed_at ?? now) : null, now);
+    }
+    const row = await saved.first<MilestoneRow>();
+    return row ? { result: { row, created: !found } } : undefined;
+  }, `The milestones of ${m.project} are being changed all the time. Try again.`);
 }
 
 /** Deletes a milestone. Its issues stay, and their histories tell which one they were in. */

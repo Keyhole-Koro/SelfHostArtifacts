@@ -83,7 +83,8 @@ export const ISSUES_JS = String.raw`(() => {
     const top = (p) => !p.parentElement.closest("[data-part]");
     const replace = (old) => {
       const next = $('[data-part="' + CSS.escape(old.dataset.part) + '"]', doc);
-      if (!next) { if (old === mine) old.remove(); return; }
+      // Gone: one of several that stand in another part, as a question that was decided elsewhere.
+      if (!next) { if (old === mine || (!top(old) && !inUse(old))) old.remove(); return; }
       if (old !== mine && !old.contains(mine) && inUse(old)) $$("[data-part]", old).forEach(replace);
       else put(old, next);
     };

@@ -331,6 +331,10 @@ describe("milestones", () => {
     expect((await read(i.key)).milestone).toBe("Public beta");
     expect((await call("POST", "/milestones", { project: PROJECT, name: "launch", rename: "Public Beta" })).status).toBe(409);
     expect((await call("POST", "/milestones", { project: "Nowhere", name: "x" })).status).toBe(404);
+    // Several at the same moment: one makes it, the others find it.
+    const same = await Promise.all(["Gamma", "gamma", "GAMMA", "Gamma", "gamma", "Gamma"].map((name) => call("POST", "/milestones", { project: PROJECT, name })));
+    expect(same.map((r) => r.status).sort()).toEqual([200, 200, 200, 200, 200, 201]);
+    expect(new Set(same.map((r) => r.body.name)).size).toBe(1);
   });
 });
 

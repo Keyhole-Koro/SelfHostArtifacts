@@ -25,6 +25,7 @@ export const ISSUES = {
   asked: (who: string, when: Child): Child => <>{who} asked {when}</>,
   waitingSince: (when: Child): Child => <>Waiting since {when}</>,
   moreToDecide: (n: number) => `${n} more`,
+  severalAsked: (n: number) => `${n} questions: `,
   waits: "your decision",
   openIssue: "Open the issue",
   nothingWaits: "Nothing waits for a decision.",

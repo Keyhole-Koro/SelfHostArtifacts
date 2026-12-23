@@ -251,7 +251,10 @@ issuePages.get("/", requireViewer(), async (c) => {
         <span class="ikey">{i.key}</span>
         <b>{i.title}</b>
         <Time iso={i.questions[0]?.asked_at ?? i.decision_since!} />
-        <span class="gist">{firstLine(asks(i)[0]!, 200)}</span>
+        <span class="gist">
+          {i.questions.length > 1 && <b>{t.severalAsked(i.questions.length)}</b>}
+          {firstLine(asks(i)[0]!, 200)}
+        </span>
       </summary>
       <Asks issue={i} otherwise={<div class="md">{render(asks(i)[0]!)}</div>} render={render} csrf={owner && viewer.csrf} back={here({})}>
         {" · "}
