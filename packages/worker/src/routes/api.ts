@@ -23,6 +23,7 @@ import {
   type CommentListResponse,
   type ActivityResponse,
   type LabelResponse,
+  type DesignResponse,
   labelSchema,
   labelsSchema,
   type Manifest,
@@ -74,6 +75,7 @@ import { MARK_END, MARK_START, indexStatements, linkStatements, linkedFrom, link
 import { indexLater } from "../db/semantic.ts";
 import { listActivity, record } from "../db/activity.ts";
 import { changeLabels, labeledSearch, labelsOf } from "../db/labels.ts";
+import { MAX_DESIGN_CHARS, designPages } from "../design.ts";
 import { passOnRestriction } from "../db/access.ts";
 import { semanticEnv } from "../env.ts";
 import { MAX_COMMENT_CHARS, MAX_QUOTE_CHARS, addComment, getComment, listComments, setResolved, threadPeople } from "../db/comments.ts";
@@ -614,6 +616,24 @@ signed.get("/activity", async (c) => {
       page: { id: a.artifact_id, url: artifactUrl(c, a.artifact_id), title: a.title, project: a.project },
       version: a.version, comment_id: a.comment_id,
     })),
+  });
+});
+
+/** The owner's own design instructions: for every page, and for the pages of ?project=. */
+signed.get("/design", async (c) => {
+  const found = await designPages(c.env.DB, { project: c.req.query("project")?.trim() || null });
+  const pages = await Promise.all(
+    found.filter((p) => !p.unused).map(async (p) => {
+      const text = (await (await c.env.BLOBS.get(blobKey(p.file.sha256)))?.text()) ?? "";
+      return {
+        id: p.id, url: artifactUrl(c, p.id), title: p.title, project: p.project, version: p.version, updated_at: p.updated_at,
+        text: text.slice(0, MAX_DESIGN_CHARS), ...(text.length > MAX_DESIGN_CHARS ? { cut: true as const } : {}),
+      };
+    }),
+  );
+  return c.json<DesignResponse>({
+    pages,
+    left_out: found.flatMap((p) => (p.unused ? [{ url: artifactUrl(c, p.id), why: p.unused }] : [])),
   });
 });
 

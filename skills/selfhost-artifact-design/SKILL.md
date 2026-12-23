@@ -11,17 +11,22 @@ calm, legible, consistent, with one clear message at the top.
 
 ## Workflow
 
-1. **Decide the message.** Write down, for yourself, the one sentence the reader should take away.
+1. **Read the user's own instructions**: call the `design` tool (or run `artifact design`). It
+   returns what the user wrote about how their pages should look and read, for every page and for
+   this project. Follow them where they differ from this skill: language, tone, shape, colours,
+   fonts, density. Only "Sandbox", the allowed hosts and "No secrets" below always hold, because
+   a page that breaks them does not work or gives something away.
+2. **Decide the message.** Write down, for yourself, the one sentence the reader should take away.
    It becomes the `<h1>` or the lead paragraph. A page is not a chat reply: no "Here is your
    page", no recap of the request, no closing summary of what you did.
-2. **Pick one shape** (see "Shapes"). Do not mix them.
-3. **List the figures.** Go through the content with "When to draw" and note every figure the
+3. **Pick one shape** (see "Shapes"). Do not mix them.
+4. **List the figures.** Go through the content with "When to draw" and note every figure the
    page needs, before writing any prose.
-4. **Start from `references/starter.html`.** Copy it, keep its tokens and base styles, and add
+5. **Start from `references/starter.html`.** Copy it, keep its tokens and base styles, and add
    only what this page needs from `references/components.md`.
-5. **Fill it with the real content.** Real numbers, real names, real units. No lorem ipsum, no
+6. **Fill it with the real content.** Real numbers, real names, real units. No lorem ipsum, no
    placeholder charts, no "TODO".
-6. **Check it** with the list at the end, then publish (see the selfhost-artifact-publish skill).
+7. **Check it** with the list at the end, then publish (see the selfhost-artifact-publish skill).
 
 ## Shapes
 
@@ -109,6 +114,7 @@ The page runs in a sandboxed frame with an opaque origin:
 
 ## Check before publishing
 
+- [ ] The page follows the user's own instructions (`design`), where there are any.
 - [ ] The first screen says what the page is about and the main finding.
 - [ ] Every flow, structure and change of state in the content has its figure ("When to draw"),
       with a caption.

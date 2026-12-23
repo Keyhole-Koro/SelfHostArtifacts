@@ -64,6 +64,9 @@ export const labelSchema = z
 
 export const labelsSchema = z.array(labelSchema).max(MAX_LABELS, `at most ${MAX_LABELS} labels`).transform((ls) => [...new Set(ls)]);
 
+/** Marks the Markdown pages with the owner's own design instructions, which agents get before they write a page. */
+export const DESIGN_LABEL = "design-instructions";
+
 /** An artifact's id, as in /a/<id>. */
 export const artifactIdSchema = z.string().regex(/^[0-9a-hjkmnp-tv-z]{16}$/, "an artifact id is the 16 characters after /a/ in its URL");
 

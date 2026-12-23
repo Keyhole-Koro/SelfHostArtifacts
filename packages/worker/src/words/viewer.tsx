@@ -38,6 +38,11 @@ export const VIEWER = {
   restricted: "restricted",
   restrictedView: "Only some people can view this page",
   restrictedEdit: "Only some people can edit this page",
+  instructs: "agents follow this",
+  instructsTitle: (p: string | null) => `Agents read this page before they make ${p ? `a page in ${p}` : "any page"}, and follow it`,
+  instructsNot: "agents do not follow this",
+  instructsNotTitle: (why: "format" | "author", by?: string) =>
+    why === "format" ? "Agents follow design instructions in Markdown pages only" : `${by} saved it last: agents follow it once you save it yourself`,
   edit: "Edit",
   editTitle: "Edit this page",
   editSource: "Edit HTML",

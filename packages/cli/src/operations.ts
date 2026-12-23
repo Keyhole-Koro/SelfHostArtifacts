@@ -21,6 +21,7 @@ import {
   type Source,
   sourceText,
   type SearchResponse,
+  type DesignResponse,
   type CommentListResponse,
   type ActivityItem,
   type LabelRequest,
@@ -390,6 +391,31 @@ export async function comment(url: string, req: CommentRequest): Promise<{ id: s
 /** Pages whose title, description or text has every word of `query`. */
 export async function search(query: string, limit = 20): Promise<SearchResponse> {
   return signedJson<SearchResponse>(session(), "GET", `/api/v1/search?q=${encodeURIComponent(query)}&limit=${limit}`);
+}
+
+/** The user's own design instructions: for every page, and for those of a project (null: none). */
+export async function design(project: string | null = detectProject() ?? null): Promise<DesignResponse & { project: string | null }> {
+  const res = await signedFetch(session(), "GET", `/api/v1/design${project ? `?project=${encodeURIComponent(project)}` : ""}`);
+  // A site older than them has none: it sends whoever asks for an address it does not know to its sign-in page.
+  const older = res.redirected || res.status === 404;
+  const found = older ? { pages: [], left_out: [] } : ((await (await expectOk(res)).json()) as DesignResponse);
+  return { ...found, project };
+}
+
+/** The instructions as an agent reads them: whose they are, what they go before, then each page's text. */
+export function formatDesign(r: DesignResponse & { project: string | null }): string {
+  const why = { format: "it is not a Markdown page", author: "someone else saved it last" } as const;
+  const left = r.left_out.map((p) => `Not followed, because ${why[p.why]}: ${p.url} (tell the user)`);
+  if (r.pages.length === 0) {
+    return [`The user has written no design instructions${r.project ? ` for every page or for ${r.project}` : ""}: follow the selfhost-artifact-design skill.`, ...left].join("\n");
+  }
+  const both = r.pages.some((p) => p.project) && r.pages.some((p) => !p.project);
+  return [
+    "The user's own design instructions. Where the selfhost-artifact-design skill says otherwise, follow these; only its sandbox rules, " +
+      `the hosts a page may load from and "no secrets" always hold.${both ? ` Where they differ, those for ${r.project} go before those for every page.` : ""}`,
+    ...r.pages.map((p) => `=== For ${p.project ? `pages in ${p.project}` : "every page"}: ${p.title} (version ${p.version}, ${p.url}) ===\n${p.text.trim()}${p.cut ? "\n(It goes on: read the page for the rest.)" : ""}`),
+    ...left,
+  ].join("\n\n");
 }
 
 export async function projects(): Promise<ProjectListResponse> {

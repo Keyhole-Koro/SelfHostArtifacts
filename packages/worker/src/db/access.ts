@@ -6,6 +6,7 @@
  * owner (root) is never restricted, and the project's rules (members-only projects, editors)
  * apply first. Agents act for the owner, so the API sees every page.
  */
+import { DESIGN_LABEL } from "@artifact/shared";
 import type { Viewer } from "../app-env.ts";
 import { canEditProject, canSeeProject, hiddenProjects } from "./spaces.ts";
 
@@ -113,7 +114,12 @@ export async function canSeePage(db: D1Database, who: Who, page: { id: string; p
 }
 
 export async function canEditPage(db: D1Database, who: Who, page: { id: string; project: string | null }): Promise<boolean> {
-  return (await canEditProject(db, who, page.project)) && (await pageAllows(db, who, page.id)).edit;
+  return (await canEditProject(db, who, page.project)) && (await pageAllows(db, who, page.id)).edit && (who.role === "root" || !(await instructsAgents(db, page.id)));
+}
+
+/** Whether a page holds the owner's design instructions (design.ts): agents follow it, so only the owner changes it. */
+export async function instructsAgents(db: D1Database, id: string): Promise<boolean> {
+  return !!(await db.prepare("select 1 as x from labels where artifact_id = ? and label = ?").bind(id, DESIGN_LABEL).first());
 }
 
 /**

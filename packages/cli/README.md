@@ -17,6 +17,7 @@ artifact setup --host artifacts.example.com
 | Tool | What it does |
 |---|---|
 | `publish` | Publish a local `.html` file, or a folder with `index.html`; the same file again updates the same URL |
+| `design` | Your own design instructions (Markdown pages labeled `design-instructions`): what an agent reads before it writes a page |
 | `read` | Read a published page or one of its files |
 | `list` | Recent pages |
 | `delete` | Move a page to the trash (restorable for 30 days) |
@@ -25,6 +26,7 @@ artifact setup --host artifacts.example.com
 
 ```bash
 artifact publish ./report.html     # or a folder; prints the URL
+artifact design                    # your own design instructions, as agents get them
 artifact list
 artifact read <url> [path]
 artifact delete <url>

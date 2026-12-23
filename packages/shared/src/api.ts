@@ -177,6 +177,27 @@ export interface ActivityResponse {
   activity: ActivityItem[];
 }
 
+/** One page of the owner's design instructions. */
+export interface DesignText {
+  id: string;
+  url: string;
+  title: string;
+  /** The project whose pages it is for; null: every page. */
+  project: string | null;
+  version: number;
+  updated_at: string;
+  /** Its Markdown, or the start of it if `cut`. */
+  text: string;
+  cut?: true;
+}
+
+/** GET /api/v1/design?project=: the owner's own instructions for a page of that project, those for every page first. */
+export interface DesignResponse {
+  pages: DesignText[];
+  /** Pages with the label that do not count: not in Markdown (format), or saved last by someone else (author). */
+  left_out: { url: string; why: "format" | "author" }[];
+}
+
 /** Changes a page's labels: `set` replaces them all; otherwise `add` and `remove`. */
 export interface LabelRequest {
   set?: string[];

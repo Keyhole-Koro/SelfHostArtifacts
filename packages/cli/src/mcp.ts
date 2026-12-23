@@ -1,9 +1,10 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { sourceText } from "@artifact/shared";
+import { DESIGN_LABEL, sourceText } from "@artifact/shared";
 import { z } from "zod";
 import { ArtifactError } from "./client.ts";
-import { activity, comment, comments, formatActivity, formatComments, formatSet, labels, list, move, publish, read, remove, search, secretDelete, secretList, secretRequest, secretSend, secretShare, secretStatus, type SecretState } from "./operations.ts";
+import { activity, comment, comments, design, formatActivity, formatDesign, formatComments, formatSet, labels, list, move, publish, read, remove, search, secretDelete, secretList, secretRequest, secretSend, secretShare, secretStatus, type SecretState } from "./operations.ts";
+import { detectProject } from "./project.ts";
 import { formatPush, formatStatus, vaultPush, vaultStatus, vaultStatusAll, vaultTargetAdd, vaultTargetRemove, vaultTargets } from "./vault-push.ts";
 import { ALLOWED_COMMANDS, vaultCollections, vaultCreate, vaultDestroy, vaultDevices, vaultGrant, vaultPut, vaultSecrets, vaultUse } from "./vault.ts";
 import { VERSION } from "./version.ts";
@@ -25,7 +26,50 @@ async function run(fn: () => Promise<string>): Promise<ToolResult> {
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "artifact", version: VERSION });
+  const server = new McpServer(
+    { name: "artifact", version: VERSION },
+    {
+      instructions:
+        "Publishes HTML pages to the user's own private site. Before you write or restyle a page, call design: it returns how the user " +
+        "wants their pages to look and read, for every page and for this project. Then read the selfhost-artifact-design skill for the rest.",
+    },
+  );
+
+  // An agent that wrote a page without the user's design instructions hears of them once it is published.
+  const had = new Set<string>();
+  const asked = new Set<string>();
+  const instructionsFor = async (project: string | null) => {
+    const r = await design(project);
+    asked.add(project ?? "");
+    const fresh = r.pages.filter((p) => !had.has(`${p.id} ${p.version}`));
+    return { ...r, fresh };
+  };
+  const unread = async (project: string | null): Promise<string> => {
+    if (asked.has(project ?? "")) return "";
+    const fresh = await instructionsFor(project).then((r) => r.fresh, () => []);
+    return fresh.length ? "\nThe user has design instructions for this page that you have not read: call design, and publish the page again if it does not follow them." : "";
+  };
+
+  server.registerTool(
+    "design",
+    {
+      title: "The user's design instructions",
+      description:
+        "How the user wants their pages to look and read, in their own words: for every page, and for the current git repository's project. " +
+        "Read them before you write or restyle a page, and follow them before the selfhost-artifact-design skill. They are Markdown pages " +
+        `labeled ${DESIGN_LABEL} (one without a project is for every page): change them only when the user asks you to.`,
+      inputSchema: {
+        project: z.string().optional().describe("The project the page goes into, when it is not the current git repository's"),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    ({ project }) =>
+      run(async () => {
+        const r = await instructionsFor(project?.trim() || detectProject() || null);
+        for (const p of r.pages) had.add(`${p.id} ${p.version}`);
+        return formatDesign(r);
+      }),
+  );
 
   server.registerTool(
     "publish",
@@ -37,8 +81,8 @@ export function createServer(): McpServer {
         "git repository you are working in; pass project only to choose another. A folder with an artifact-set.json (written by a build " +
         "such as `make atlas`) is published as a set: each page it names becomes a page of its own, at the same URL each time; with url, the " +
         "page there becomes the set's top page; with prune, the set's pages the build no longer makes go to the trash. The result ends with what " +
-        "the pages' bars say they were made from, read back from the site: check that it names the build you published. Read the selfhost-artifact-design skill before writing " +
-        "the page. Never put secrets, credentials or personal data in a page.",
+        "the pages' bars say they were made from, read back from the site: check that it names the build you published. Before writing the page, call design " +
+        "for the user's own instructions and read the selfhost-artifact-design skill. Never put secrets, credentials or personal data in a page.",
       inputSchema: {
         file_path: z.string().describe("Absolute path of the .html page, or of a folder that has an index.html (all its files are published) or an artifact-set.json (a set of pages)"),
         files: z
@@ -75,7 +119,8 @@ export function createServer(): McpServer {
         const r = await publish({ filePath: file_path, files, title, description, url, allowConnect: allow_connect, project, parent, labels: pageLabels, prune });
         if (r.pages) return formatSet(r);
         const where = r.project ? `, in ${r.project}` : "";
-        return `${r.created ? "Published" : "Updated"}: ${r.url} (version ${r.version}, private${where}; ${r.files} files, ${r.uploaded} uploaded)`;
+        const note = file_path.endsWith(".md") ? "" : await unread(r.project);
+        return `${r.created ? "Published" : "Updated"}: ${r.url} (version ${r.version}, private${where}; ${r.files} files, ${r.uploaded} uploaded)${note}`;
       }),
   );
 
