@@ -6,6 +6,8 @@ import { recordAuditEvent } from "../db/audit.ts";
 import { listProjectPages } from "../db/artifacts.ts";
 import { getSpace, listMembers, removeMember, setMember, updateSpace, type SpaceAccess, type SpaceRole } from "../db/spaces.ts";
 import { listUsers } from "../db/users.ts";
+import { designPages } from "../design.ts";
+import { DesignRows, WriteDesign } from "../ui/design.tsx";
 import { pageSecurity } from "../ui/security.ts";
 import { CsrfField, Page } from "../ui/layout.tsx";
 
@@ -34,11 +36,12 @@ function decodeName(raw: string): string {
 projectPages.get("/:name", ...owner, async (c) => {
   const name = decodeName(c.req.param("name"));
   const viewer = c.get("viewer");
-  const [space, members, users, pages] = await Promise.all([
+  const [space, members, users, pages, design] = await Promise.all([
     getSpace(c.env.DB, name),
     listMembers(c.env.DB, name),
     listUsers(c.env.DB),
     listProjectPages(c.env.DB, name),
+    designPages(c.env.DB, { project: name }),
   ]);
   if (!space && pages.length === 0) return c.notFound();
   const access: SpaceAccess = space?.access ?? "everyone";
@@ -80,6 +83,18 @@ projectPages.get("/:name", ...owner, async (c) => {
             </button>
           </div>
         </form>
+      </section>
+      <section class="section" id="design">
+        <div class="section-head">
+          <div>
+            <h2>Design instructions</h2>
+            <p class="muted small" style="margin:0">
+              How this project's pages should look and read. Agents get them together with those for every page; where they differ, these count.
+            </p>
+          </div>
+        </div>
+        <DesignRows pages={design} />
+        <WriteDesign csrf={viewer.csrf} projects={design.some((p) => p.project === name) ? [] : [name]} />
       </section>
       <section class="section">
         <div class="section-head">

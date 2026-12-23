@@ -140,6 +140,14 @@ A page can be **restricted**: only some people edit it, or only some people see 
 restriction holds for the pages under it too, and every list, search, feed and notification
 leaves out what a person may not see. The owner (and so every agent) sees everything.
 
+Agents make pages by a design skill that comes with the CLI. To have them **your way**, write
+**design instructions** (**Settings → Design instructions**, or a project's settings): a Markdown
+page in your own words, about language and tone, colours, what to draw, what to leave out. One
+counts for every page, and a project can have its own, which go before those. Agents get them with
+`design` before they write a page. It is an ordinary page with the label `design-instructions`, so
+you change it in the editor and find older versions in its history; only you can change it, and one
+that someone else saved last is not followed.
+
 When two people edit the same page, each sees that the other is editing, and a page open in
 the browser says when a newer version is saved. Saving after someone else merges the two:
 changes to different lines are kept together, and lines both changed are marked to settle.
@@ -213,6 +221,7 @@ calls `publish` and gives you the link. Ask for a change and it republishes to t
 | Tool | What it does |
 |---|---|
 | `publish` | Publish a local `.html` file, or a folder with `index.html`; the same file again updates the same URL |
+| `design` | Your own design instructions, for every page and for the project: what an agent reads before it writes a page |
 | `read` | Read a published page or one of its files |
 | `list` | Recent pages, optionally of one project |
 | `move` | Move a page to another project, under another page, or to another place among its siblings |
@@ -240,6 +249,7 @@ calls `publish` and gives you the link. Ask for a change and it republishes to t
 ```bash
 artifact publish ./report.html            # or a folder; prints the URL
 artifact publish ./site --allow-connect api.example.com
+artifact design [--project MediShare]     # your own design instructions, as agents get them
 artifact list [--project MediShare]       # pages are grouped by project
 artifact projects                         # projects and how many pages each has
 artifact search 要求の列 ring                # pages with every word, Japanese included
