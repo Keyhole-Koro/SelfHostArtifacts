@@ -1,5 +1,6 @@
 import { parseArgs } from "node:util";
 import { ArtifactError } from "./client.ts";
+import { ISSUE_HELP, issueCommand } from "./commands/issue.ts";
 import { login, openBrowser } from "./commands/login.ts";
 import {
   AGENTS,
@@ -59,6 +60,8 @@ Pages
   artifact status <url>             A page's version, and what its bar says it was made from
   artifact read <url> [path] [--version n]
   artifact delete <url>             Move to the trash (restorable for 30 days)
+
+${ISSUE_HELP}
 
 Secrets (only the recipient's browser can decrypt)
   artifact secret share <file> --label <l> [--key NAME[=Shown name]]... [--hours n]
@@ -191,7 +194,19 @@ function keysFrom(keys: string[] | undefined): KeySelection | undefined {
   return out;
 }
 
+/** Where the command stands among the arguments: options that go for all commands may come before it. */
+function commandAt(args: string[]): number {
+  let at = 0;
+  while (args[at]?.startsWith("--")) at += args[at] === "--profile" ? 2 : 1;
+  return at;
+}
+
 async function main(): Promise<void> {
+  // Issues have options of their own.
+  const args = process.argv.slice(2);
+  const at = commandAt(args);
+  if (args[at] === "issue" || args[at] === "issues") return issueCommand([...args.slice(0, at), ...args.slice(at + 1)]);
+
   const { values: o, positionals } = parse();
   if (o.profile) process.env["ARTIFACT_PROFILE"] = o.profile;
   const [command, ...rest] = positionals;
