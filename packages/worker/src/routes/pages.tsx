@@ -13,8 +13,10 @@ import { BEAT_SECONDS, beat, editing, leave } from "../db/presence.ts";
 import { hasConflictMarks, merge3 } from "../merge.ts";
 import { MAX_SOURCE_BYTES, SOURCE_PATH, editableFiles } from "../source.ts";
 import { BUILT_IN_TEMPLATES, TEMPLATE_LABEL, fromTemplatePage, markdownPages, type MarkdownPage } from "../templates.ts";
+import { DESIGN_TEMPLATE, designPages } from "../design.ts";
+import { DesignRows, WriteDesign } from "../ui/design.tsx";
 import { activityHref, listActivity, listNotifications, markRead, markSeen, pageTarget, projectTarget, record, refreshUpdate, setWatch, watching, type ActivityRow } from "../db/activity.ts";
-import { MAX_TEXT_CHARS, type VersionFile, labelSchema, labelsSchema, MAX_LABELS, pageText, pageLinks } from "@artifact/shared";
+import { DESIGN_LABEL, MAX_TEXT_CHARS, type VersionFile, labelSchema, labelsSchema, MAX_LABELS, pageText, pageLinks } from "@artifact/shared";
 import { revokeMembersOfDevice } from "../db/vault.ts";
 import { z } from "zod";
 import { blobKey } from "./api.ts";
@@ -74,7 +76,7 @@ import { Bell, CsrfField, Page, TOKENS, Time, formatTime } from "../ui/layout.ts
 import { PAPER_STYLES, PaperLayoutChoice, PaperParts } from "../ui/paper.tsx";
 import { LabelChips, PageTree, TREE_STYLES } from "../ui/tree.tsx";
 import { canEditProject, canSeeProject, getSpace, hiddenProjects, peopleWhoCanSee } from "../db/spaces.ts";
-import { accessFor, canEditPage, canSeePage, listAccess, pageAudience, restrictionsOn, setAccess, setRestriction, type Access, type PathRestriction } from "../db/access.ts";
+import { accessFor, canEditPage, canSeePage, instructsAgents, listAccess, pageAudience, restrictionsOn, setAccess, setRestriction, type Access, type PathRestriction } from "../db/access.ts";
 import { MARK_END, MARK_START, linkedFrom, linksTo, type LinkedPage } from "../db/search.ts";
 import { INDEX_BATCH, hybridSearch, indexLater, indexPending, pendingPages, semanticOn } from "../db/semantic.ts";
 import { semanticEnv } from "../env.ts";
@@ -756,7 +758,9 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
     .flatMap((p) => (p.project ? [p.project] : []))
     .sort((a, b) => a.localeCompare(b));
   const templates = canEdit ? (await markdownPages(c.env.DB, artifact.project, TEMPLATE_LABEL)).filter((r) => !access.hiddenPages.has(r.id)) : [];
-  const labelChoices = canEdit ? (await labelCounts(c.env.DB, access, artifact.project)).map((l) => l.label).filter((l) => !labels.includes(l) && l !== HOME_LABEL) : [];
+  const labelChoices = canEdit ? (await labelCounts(c.env.DB, access, artifact.project)).map((l) => l.label).filter((l) => !labels.includes(l) && l !== HOME_LABEL && l !== DESIGN_LABEL) : [];
+  // The owner sees whether agents follow a page of design instructions.
+  const design = owner && labels.includes(DESIGN_LABEL) ? (await designPages(c.env.DB, { project: artifact.project })).find((p) => p.id === id) : undefined;
   const shareUrl = shareActive(artifact)
     ? `${c.get("config").origin}${sharePath(id, await shareKey(c.env.CONTENT_TOKEN_SECRET, id, artifact.share_nonce))}`
     : undefined;
@@ -861,6 +865,11 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
           {restricted && !mayRestrict && (
             <span class="badge public" title={restrictions.some((r) => r.restriction === "view") ? t.restrictedView : t.restrictedEdit}>
               {t.restricted}
+            </span>
+          )}
+          {design && isLatest && (
+            <span class={design.unused ? "badge keep" : "badge public keep"} title={design.unused ? t.instructsNotTitle(design.unused, design.by) : t.instructsTitle(artifact.project)}>
+              {design.unused ? t.instructsNot : t.instructs}
             </span>
           )}
           {labels.length > 0 && (
@@ -2096,9 +2105,10 @@ pages.post("/new", requireViewer("viewer", true), requireSameOriginForm(), async
     const text = file ? await (await c.env.BLOBS.get(blobKey(file.sha256)))?.text() : undefined;
     if (!source || text === undefined) return c.text("That template is not a Markdown page of this project.", 400);
     markdown = fromTemplatePage(text, title.data);
-    labels = ((await labelsOf(c.env.DB, [source.id])).get(source.id) ?? []).filter((l) => l !== TEMPLATE_LABEL);
+    labels = ((await labelsOf(c.env.DB, [source.id])).get(source.id) ?? []).filter((l) => l !== TEMPLATE_LABEL && l !== DESIGN_LABEL);
   } else {
-    const template = BUILT_IN_TEMPLATES.find((t) => t.id === chosen) ?? BUILT_IN_TEMPLATES[0]!;
+    // Only the owner tells agents how to make pages.
+    const template = [...BUILT_IN_TEMPLATES, ...(viewer.role === "root" ? [DESIGN_TEMPLATE] : [])].find((t) => t.id === chosen) ?? BUILT_IN_TEMPLATES[0]!;
     markdown = template.body(title.data, new Date().toISOString().slice(0, 10));
     labels = template.labels;
   }
@@ -2869,7 +2879,9 @@ async function editable(c: Context<AppEnv>, id: string): Promise<ArtifactRow | R
   const artifact = await getArtifact(c.env.DB, id);
   const viewer = c.get("viewer");
   if (!artifact || !(await canSeePage(c.env.DB, viewer, artifact))) return c.notFound();
-  if (!(await canEditPage(c.env.DB, viewer, artifact))) return c.text("Only the owner, this project's editors and the people this page lets edit it can change it.", 403);
+  if (!(await canEditPage(c.env.DB, viewer, artifact))) {
+    return c.text((await instructsAgents(c.env.DB, id)) ? "Agents follow this page, so only the owner can change it." : "Only the owner, this project's editors and the people this page lets edit it can change it.", 403);
+  }
   return artifact;
 }
 
@@ -2921,6 +2933,7 @@ pages.post("/a/:id/labels", ...editorForm, async (c) => {
   const words = (typeof form["add"] === "string" ? form["add"] : "").split(/[,\s]+/).filter(Boolean);
   const parsed = labelsSchema.safeParse(words);
   if (!parsed.success || parsed.data.length === 0) return c.text(`Not a label: a label is one word of letters, digits, - and _ (at most 30 characters, ${MAX_LABELS} per page).`, 400);
+  if (parsed.data.includes(DESIGN_LABEL) && c.get("viewer").role !== "root") return c.text(`Agents follow pages labeled ${DESIGN_LABEL}, so only the owner adds that label.`, 403);
   const labels = await changeLabels(c.env.DB, id, { add: parsed.data });
   await recordViewerAction(c, "artifact.labels", "artifact", id, { labels: labels.length });
   return c.redirect(`/a/${id}?labels=1`, 303);
@@ -3264,7 +3277,7 @@ root.use(requireViewer("root", true));
 
 root.get("/settings", async (c) => {
   const viewer = c.get("viewer");
-  const [users, invitesOpen, devices, connecting, trash, auditEvents, secrets] = await Promise.all([
+  const [users, invitesOpen, devices, connecting, trash, auditEvents, secrets, design, stats] = await Promise.all([
     listUsers(c.env.DB),
     listOpenInvites(c.env.DB),
     c.env.DB.prepare("select id, name, created_at, last_used_at from devices where revoked_at is null order by created_at desc").all<{
@@ -3277,6 +3290,8 @@ root.get("/settings", async (c) => {
     listTrash(c.env.DB),
     listRecentAuditEvents(c.env.DB, 50),
     listSecrets(c.env.DB, 50),
+    designPages(c.env.DB),
+    listProjectStats(c.env.DB),
   ]);
   const trashDays = c.get("config").trashDays;
   const semantic = semanticOn(semanticEnv(c.env));
@@ -3286,7 +3301,7 @@ root.get("/settings", async (c) => {
       <div class="page-head">
         <div>
           <h1>Settings</h1>
-          <p class="lead">Who can see this site, which computers can publish, and what was deleted.</p>
+          <p class="lead">Who can see this site, which computers can publish, how agents make pages, and what was deleted.</p>
         </div>
       </div>
 
@@ -3379,6 +3394,23 @@ root.get("/settings", async (c) => {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section class="section" id="design">
+        <div class="section-head">
+          <div>
+            <h2>Design instructions</h2>
+            <p>
+              How you want pages to look and read, in your own words. Agents get them before they write a page, and follow them before the
+              design skill that comes with <code>artifact</code>. Where they differ, a project's own count.
+            </p>
+          </div>
+        </div>
+        <DesignRows pages={design} />
+        <WriteDesign
+          csrf={viewer.csrf}
+          projects={[null, ...stats.flatMap((p) => (p.project ? [p.project] : [])).sort((a, b) => a.localeCompare(b))].filter((p) => !design.some((d) => d.project === p))}
+        />
       </section>
 
       <section class="section" id="secrets">

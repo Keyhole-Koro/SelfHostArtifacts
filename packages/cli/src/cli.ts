@@ -13,7 +13,7 @@ import {
   type Agent,
 } from "./commands/setup.ts";
 import { describeSecret, serveMcp } from "./mcp.ts";
-import { activity, comment, comments, formatActivity, formatComments, formatPageStatus, formatSet, labels, list, loginLink, move, pageStatus, projects, publish, read, reindex, remove, search, secretDelete, secretList, secretRequest, secretSend, secretShare, secretStatus } from "./operations.ts";
+import { activity, comment, comments, design, formatActivity, formatDesign, formatComments, formatPageStatus, formatSet, labels, list, loginLink, move, pageStatus, projects, publish, read, reindex, remove, search, secretDelete, secretList, secretRequest, secretSend, secretShare, secretStatus } from "./operations.ts";
 import type { KeySelection } from "./secret.ts";
 import { formatPush, formatStatus, vaultImport, vaultPush, vaultStatus, vaultStatusAll, vaultTargetAdd, vaultTargetRemove, vaultTargets } from "./vault-push.ts";
 import { ALLOWED_COMMANDS, vaultCollections, vaultCreate, vaultDestroy, vaultDevices, vaultGrant, vaultInit, vaultKey, vaultLedger, vaultPut, vaultRecover, vaultRevoke, vaultRotate, vaultSecret, vaultSecrets, vaultUse, type ValueSink, type ValueSource } from "./vault.ts";
@@ -38,6 +38,9 @@ Pages
       --parent <url>                Put the page under another page, in that page's project
       --labels <a,b>                Set the page's labels (left out: they stay)
       --prune                       For a set: move its pages that the build no longer makes to the trash
+  artifact design [--project <name> | --none]
+                                    Your own design instructions, as agents get them before they write a page:
+                                    the Markdown pages labeled design-instructions (without a project: for every page)
   artifact list [--limit n] [--project <name> | --none] [--label <label>]
   artifact labels <url> [add|remove <label>...]
                                     A page's labels, or add and remove some
@@ -310,6 +313,12 @@ async function main(): Promise<void> {
           .join("\n") || "Nothing here.",
         r,
       );
+      return;
+    }
+
+    case "design": {
+      const r = await design(o.none ? null : o.project);
+      out(formatDesign(r), r);
       return;
     }
 
