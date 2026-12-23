@@ -3,7 +3,19 @@
  * links and pictures. It only reads there. It can be run again until one stops using Linear: what is here already is
  * brought up to date, but for issues that somebody has changed here since.
  */
-import { MAX_ISSUE_BODY, MAX_ISSUE_FILE_BYTES, MAX_ISSUE_LABELS, STATE_NAMES, stateFrom, webAddress, type IssueImport, type IssueListResponse, type IssueState } from "@artifact/shared";
+import {
+  MAX_ISSUE_BODY,
+  MAX_ISSUE_FILE_BYTES,
+  MAX_ISSUE_LABELS,
+  STATE_NAMES,
+  isClosed,
+  stateFrom,
+  webAddress,
+  type IssueImport,
+  type IssueImportReport,
+  type IssueListResponse,
+  type IssueState,
+} from "@artifact/shared";
 import { execFileSync } from "node:child_process";
 import { ArtifactError, session, sha256Hex, signedJson } from "./client.ts";
 import { uploadMissing } from "./operations.ts";
@@ -34,9 +46,14 @@ interface Attachment {
   title: string;
   metadata: Record<string, unknown> | null;
 }
+/** Another issue there, maybe another team's. */
+interface Other {
+  id: string;
+  team: { key: string };
+}
 interface Relation {
   type: string;
-  relatedIssue: { number: number; team: { key: string } };
+  relatedIssue: Other;
 }
 export interface LinearIssue {
   id: string;
@@ -57,7 +74,7 @@ export interface LinearIssue {
   creator: Named | null;
   botActor: Partial<Named> | null;
   assignee: Named | null;
-  parent: { number: number; team: { key: string } } | null;
+  parent: Other | null;
   project: { id: string } | null;
   comments: Page<Comment>;
   attachments: Page<Attachment>;
@@ -83,10 +100,10 @@ export interface LinearTeam {
 
 const COMMENTS = "nodes { id body quotedText createdAt editedAt parent { id } user { name } botActor { name } externalUser { name } }";
 const ATTACHMENTS = "nodes { url title metadata }";
-const RELATIONS = "nodes { type relatedIssue { number team { key } } }";
+const RELATIONS = "nodes { type relatedIssue { id team { key } } }";
 const MORE = "pageInfo { hasNextPage endCursor }";
 const ISSUE = `id number title description priority dueDate estimate trashed createdAt updatedAt startedAt completedAt canceledAt state { name type } labels(first: 30) { nodes { name } }
-  creator { name } botActor { name } assignee { name } parent { number team { key } } project { id }
+  creator { name } botActor { name } assignee { name } parent { id team { key } } project { id }
   comments(first: 40) { ${COMMENTS} ${MORE} } attachments(first: 30) { ${ATTACHMENTS} ${MORE} } relations(first: 30) { ${RELATIONS} ${MORE} }`;
 
 /** The key for Linear's API: LINEAR_API_KEY, or the one that the `linear` command keeps. It goes to Linear only. */
@@ -165,16 +182,22 @@ export async function readTeam(ask: Ask, team: string, waitingLabel: string | un
 
 const STATES: Record<string, IssueState> = { triage: "backlog", backlog: "backlog", unstarted: "todo", started: "in_progress", completed: "done", canceled: "canceled", duplicate: "canceled" };
 
-/** By its name when it is one of ours ("In Review"), else by what kind of state it is there. */
+/** By its name when that is an open one of ours ("In Review"), else by its kind: only that tells how one is closed that is called "Closed". */
 export function stateOf(s: { name: string; type: string }): IssueState {
-  return stateFrom(s.name) ?? (s.type === "started" && /review/i.test(s.name) ? "in_review" : (STATES[s.type] ?? "todo"));
+  const kind = STATES[s.type] ?? "todo";
+  if (isClosed(kind)) return kind;
+  const named = stateFrom(s.name);
+  if (named && !isClosed(named)) return named;
+  return s.type === "started" && /review/i.test(s.name) ? "in_review" : kind;
 }
 
 const CODE = "(?<code>^ {0,3}(?<fence>`{3,}|~{3,})[^\\n]*[\\s\\S]*?(?:\\n {0,3}\\k<fence>[`~]*[^\\S\\n]*(?=\\n|$)|$(?![\\s\\S]))|`[^`\\n]*`)";
 const LINK = "(?<image>!?)\\[(?<label>(?:\\\\.|[^\\[\\]\\\\])*)\\]\\((?:<(?<angle>[^<>\\n]*)>|(?<plain>[^()\\s]*))(?:\\s+\"[^\"\\n]*\")?\\)";
-const BARE = "<(?<auto>https?:\\/\\/(?:uploads\\.)?linear\\.app\\/[^\\s<>]*)>|(?<bare>https?:\\/\\/(?:uploads\\.)?linear\\.app\\/[\\w\\-.~:/?#@!$&*+,;=%]*)";
-const PIECES = new RegExp(`${CODE}|${LINK}|${BARE}`, "gm");
-const ISSUE_AT = /^https?:\/\/linear\.app\/[^/\s]+\/issue\/([A-Za-z][A-Za-z0-9]*-\d+)(?:\/[^\s#?]*)?(?:[?#]\S*)?/;
+/** The words of a title in an address, which may be of any script. */
+const SLUG = "[\\p{L}\\p{M}\\p{N}_%-]*";
+const BARE = `<(?<auto>https?:\\/\\/(?:uploads\\.)?linear\\.app\\/[^\\s<>]*)>|(?<bare>https?:\\/\\/(?:uploads\\.)?linear\\.app\\/(?:[\\w\\-]+\\/issue\\/[A-Za-z][A-Za-z0-9]*-\\d+(?:\\/${SLUG})?)?(?:(?!https?:\\/\\/)[\\w\\-.~:\\/?#@!$&*+,;=%])*)`;
+const PIECES = new RegExp(`${CODE}|${LINK}|${BARE}`, "gmu");
+const ISSUE_AT = new RegExp(`^https?:\\/\\/linear\\.app\\/[^\\/\\s]+\\/issue\\/([A-Za-z][A-Za-z0-9]*-\\d+)(?:\\/${SLUG})?(?:[?#]\\S*)?`, "u");
 const UPLOAD = /^https:\/\/uploads\.linear\.app\//;
 
 const slug = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").trim().replace(/\s+/g, "-");
@@ -209,16 +232,18 @@ export function textFrom(md: string, c: TextContext): string {
     // An address that is the end of a link whose words have brackets of their own.
     const at = rest.at(-3) as number;
     const inLink = /\]\(<?$/.test(md.slice(Math.max(0, at - 3), at));
-    const url = g.angle ?? g.plain ?? g.auto ?? g.bare ?? "";
+    // What ends the sentence, or what is emphasized, is no part of an address that stands in it by itself.
+    const after = g.bare !== undefined && !inLink ? /[.,:;!?*_~]*$/.exec(g.bare)![0] : "";
+    const url = g.angle ?? g.plain ?? g.auto ?? (g.bare ?? "").slice(0, (g.bare ?? "").length - after.length);
     if (!/^https?:\/\/(?:uploads\.)?linear\.app\//.test(url)) return all;
     if (UPLOAD.test(url)) {
       const here = c.files.get(url);
       if (!here) return c.left?.(url), all;
-      return g.label !== undefined ? `${g.image ?? ""}[${g.label}](${here})` : inLink ? here : `[${here}](${here})`;
+      return g.label !== undefined ? `${g.image ?? ""}[${g.label}](${here})` : inLink ? here : `[${here}](${here})${after}`;
     }
     const key = own(url);
     if (key) {
-      if (g.label === undefined) return inLink ? `/issues/${key}` : key + decoded(url.slice(ISSUE_AT.exec(url)![0].length));
+      if (g.label === undefined) return inLink ? `/issues/${key}` : key + decoded(url.slice(ISSUE_AT.exec(url)![0].length)) + after;
       // "[MED-1](…)", or an address that was made a link together with the words after it: "[https://…/MED-1）を見る](…)".
       if (g.label.toUpperCase() === key) return key;
       const said = /^(https?:\/\/linear\.app\/[^/\s]+\/issue\/[A-Za-z][A-Za-z0-9]*-\d+)(.*)$/s.exec(g.label);
@@ -227,7 +252,7 @@ export function textFrom(md: string, c: TextContext): string {
     const review = /^https?:\/\/linear\.app\/[^/]+\/review\/(\S*?)(?:-[0-9a-f]{12})?$/.exec(url)?.[1];
     const named = review !== undefined && /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(g.label?.replace(/\\/g, "") ?? "");
     const pull = named ? `https://github.com/${named[1]}/pull/${named[2]}` : review !== undefined ? c.pulls.get(decoded(review)) : undefined;
-    if (pull) return g.label === undefined ? pull : `[${g.label}](${pull})`;
+    if (pull) return g.label === undefined ? pull + after : `[${g.label}](${pull})`;
     c.left?.(url);
     return all;
   });
@@ -236,14 +261,14 @@ export function textFrom(md: string, c: TextContext): string {
 /** The files that a team's texts show or link to and Linear keeps. */
 export function filesOf(t: LinearTeam): Map<string, string> {
   const out = new Map<string, string>();
-  for (const i of t.issues) {
-    for (const text of [i.description ?? "", ...i.comments.nodes.map((c) => c.body)]) {
-      for (const m of text.matchAll(PIECES)) {
-        const url = m.groups!["angle"] ?? m.groups!["plain"] ?? m.groups!["auto"] ?? m.groups!["bare"];
-        if (url && UPLOAD.test(url) && !out.has(url)) out.set(url, `${t.key}-${i.number}`);
-      }
+  const look = (at: string, texts: (string | null)[]) => {
+    for (const m of texts.flatMap((text) => [...(text ?? "").matchAll(PIECES)])) {
+      const url = m.groups!["angle"] ?? m.groups!["plain"] ?? m.groups!["auto"] ?? m.groups!["bare"]?.replace(/[.,:;!?*_~]+$/, "");
+      if (url && UPLOAD.test(url) && !out.has(url)) out.set(url, at);
     }
-  }
+  };
+  for (const i of t.issues) look(`${t.key}-${i.number}`, [i.description, ...i.comments.nodes.flatMap((c) => [c.quotedText, c.body])]);
+  for (const p of t.projects) look(`The milestone "${p.name}"`, [p.description, p.content]);
   return out;
 }
 
@@ -263,10 +288,10 @@ function refOf(a: Attachment): Ref | undefined {
 }
 
 export interface Converted {
+  highest: number;
   milestones: NonNullable<IssueImport["milestones"]>;
   issues: NonNullable<IssueImport["issues"]>;
-  parents: NonNullable<IssueImport["parents"]>;
-  links: NonNullable<IssueImport["links"]>;
+  relations: NonNullable<IssueImport["relations"]>;
   /** What does not come along, for the person to know. */
   left: string[];
 }
@@ -275,14 +300,15 @@ const day = (at: string | null) => (at && /^\d{4}-\d{2}-\d{2}/.exec(at)?.[0]) ||
 
 export function convert(t: LinearTeam, files: ReadonlyMap<string, string>, waitingLabel?: string): Converted {
   const live = t.issues.filter((i) => !i.trashed).sort((a, b) => a.number - b.number);
-  const there = new Set(live.map((i) => i.number));
+  const there = new Set(live.map((i) => i.id));
   const pulls = new Map(live.flatMap((i) => i.attachments.nodes.map(refOf)).flatMap((r) => (r?.kind === "pull" && r.title ? [[slug(r.title), r.url] as const] : [])));
   const leading = new Map<string, string>();
+  const read = (md: string, at: string) => textFrom(md, { key: t.key, files, pulls, left: (url) => leading.set(url, at) });
   const left: string[] = [];
   const count = (n: number, what: string) => n && left.push(`${n} ${what}`);
 
   const issues = live.map((i): Converted["issues"][number] => {
-    const text = (md: string) => textFrom(md, { key: t.key, files, pulls, left: (url) => leading.set(url, `${t.key}-${i.number}`) });
+    const text = (md: string) => read(md, `${t.key}-${i.number}`);
     const state = stateOf(i.state);
     const closed = state === "done" || state === "canceled";
     const refs = i.attachments.nodes.map(refOf).filter((r) => r !== undefined);
@@ -314,39 +340,44 @@ export function convert(t: LinearTeam, files: ReadonlyMap<string, string>, waiti
           id: c.id,
           reply_to: c.parent?.id ?? null,
           author: c.user?.name ?? c.externalUser?.name ?? c.botActor?.name ?? "Linear",
-          body: `${c.quotedText ? `${c.quotedText.split("\n").map((l) => `> ${l}`).join("\n")}\n\n` : ""}${text(c.body)}`.slice(0, MAX_ISSUE_BODY),
+          body: `${c.quotedText ? `${text(c.quotedText).split("\n").map((l) => `> ${l}`).join("\n")}\n\n` : ""}${text(c.body)}`.slice(0, MAX_ISSUE_BODY),
           created_at: c.createdAt,
           edited_at: c.editedAt,
         })),
     };
   });
 
-  const inTeam = (x: { number: number; team: { key: string } } | null) => x !== null && x.team.key === t.key && there.has(x.number);
-  const relations = live.flatMap((i) => i.relations.nodes.map((r) => ({ from: i.number, to: r.relatedIssue.number, type: r.type, ok: inTeam(r.relatedIssue) })));
+  const relations = live.flatMap((i) => i.relations.nodes.map((r) => ({ from: i.id, to: r.relatedIssue.id, type: r.type, ok: there.has(r.relatedIssue.id) })));
   const used = new Set(issues.map((i) => i.milestone).filter(Boolean));
+  const milestones = t.projects
+    .filter((p) => used.has(p.id))
+    .map((p) => ({
+      id: p.id,
+      name: p.name.replace(/\s+/g, " ").trim().slice(0, 100),
+      body: [p.description, p.content].filter((x) => x?.trim()).map((x) => read(x!, `The milestone "${p.name}"`)).join("\n\n").slice(0, MAX_ISSUE_BODY),
+      due: day(p.targetDate),
+      closed_at: p.completedAt ?? p.canceledAt,
+      created_at: p.createdAt,
+    }));
 
   count(t.issues.length - live.length, "issues in Linear's trash");
   count(live.filter((i) => i.assignee).length, "issues have an assignee, which issues here do not have");
   count(live.filter((i) => i.estimate !== null).length, "issues have an estimate");
+  count(live.filter((i) => i.parent && !there.has(i.parent.id)).length, "issues are part of one that is another team's, or in the trash");
   count(relations.filter((r) => !r.ok || !["blocks", "related", "duplicate"].includes(r.type)).length, "links lead to another team's issues, or only say that two are similar");
   count(live.reduce((n, i) => n + i.attachments.nodes.filter((a) => !refOf(a)).length, 0), "attachments are no web address");
   count(t.projects.filter((p) => !used.has(p.id)).length, "projects without issues");
   for (const [url, at] of leading) left.push(`${at} still leads to ${decoded(url).slice(0, 160)}`);
 
   return {
-    milestones: t.projects
-      .filter((p) => used.has(p.id))
-      .map((p) => ({
-        id: p.id,
-        name: p.name.replace(/\s+/g, " ").trim().slice(0, 100),
-        body: [p.description, p.content].filter((x) => x?.trim()).join("\n\n").slice(0, MAX_ISSUE_BODY),
-        due: day(p.targetDate),
-        closed_at: p.completedAt ?? p.canceledAt,
-        created_at: p.createdAt,
-      })),
+    // Those in the trash have their numbers still, and may come back.
+    highest: Math.max(1, ...t.issues.map((i) => i.number)),
+    milestones,
     issues,
-    parents: live.flatMap((i) => (inTeam(i.parent) ? [{ child: i.number, parent: i.parent!.number }] : [])),
-    links: relations.flatMap((r) => (r.ok && (r.type === "blocks" || r.type === "related" || r.type === "duplicate") ? [{ from: r.from, to: r.to, kind: r.type }] : [])),
+    relations: {
+      parents: live.flatMap((i) => (i.parent && there.has(i.parent.id) ? [{ child: i.id, parent: i.parent.id }] : [])),
+      links: relations.flatMap((r) => (r.ok && (r.type === "blocks" || r.type === "related" || r.type === "duplicate") ? [{ from: r.from, to: r.to, kind: r.type }] : [])),
+    },
     left,
   };
 }
@@ -393,6 +424,8 @@ export interface LinearReport {
   states: Partial<Record<IssueState, number>>;
   /** Issues changed here since the last time, left as they are. */
   kept: string[];
+  /** Keys that another issue has here already: those there did not come. */
+  taken: string[];
   left: string[];
   /** What differs between Linear and here when both are compared at the end. */
   differs: string[];
@@ -422,14 +455,16 @@ export async function importLinear(o: LinearImport, say: (line: string) => void 
   const key = linearKey();
   const team = await readTeam(asker(key), o.team, o.waitingLabel, say);
   const send = async (part: Partial<IssueImport>) =>
-    signedJson<{ kept: string[] }>(s, "POST", `/api/v1/issues/import${o.force ? "?force=1" : ""}`, { project, key: team.key, from: "linear", ...part });
+    signedJson<IssueImportReport>(s, "POST", `/api/v1/issues/import${o.force ? "?force=1" : ""}`, { project, key: team.key, from: "linear", ...part });
 
   const found = filesOf(team);
   const files = new Map<string, string>();
   const kept: string[] = [];
+  const taken: string[] = [];
   if (!o.dryRun) {
-    // First, so that the project keeps issues: pictures belong to it.
-    await send({ milestones: convert(team, files, o.waitingLabel).milestones });
+    // First, so that the project keeps issues: pictures belong to it. And what is made here from now on gets a number of its own.
+    const { highest, milestones } = convert(team, files, o.waitingLabel);
+    await send({ highest, milestones });
     for (const url of found.keys()) {
       const here = await moveFile(url, key, project);
       if (here) files.set(url, here);
@@ -437,35 +472,40 @@ export async function importLinear(o: LinearImport, say: (line: string) => void 
   }
   const c = convert(team, files, o.waitingLabel);
   if (!o.dryRun) {
+    // Again, now that it is known where the pictures in their texts are.
+    if (files.size) await send({ milestones: c.milestones });
     let sent = 0;
     for (const issues of portions(c.issues)) {
-      kept.push(...(await send({ issues })).kept);
+      const r = await send({ issues });
+      kept.push(...r.kept);
+      taken.push(...r.taken);
       sent += issues.length;
       say(`${sent} of ${c.issues.length} issues sent`);
     }
-    await send({ parents: c.parents, links: c.links });
+    await send({ relations: c.relations });
   }
   const states: LinearReport["states"] = {};
   for (const i of c.issues) states[i.state] = (states[i.state] ?? 0) + 1;
   return {
     project, key: team.key, dry_run: o.dryRun === true,
-    issues: c.issues.length, comments: c.issues.reduce((n, i) => n + i.comments.length, 0), milestones: c.milestones.length, links: c.links.length + c.parents.length, pictures: o.dryRun ? found.size : files.size,
-    waiting: c.issues.filter((i) => i.decision_at).length, states, kept,
+    issues: c.issues.length, comments: c.issues.reduce((n, i) => n + i.comments.length, 0), milestones: c.milestones.length, links: c.relations.links.length + c.relations.parents.length, pictures: o.dryRun ? found.size : files.size,
+    waiting: c.issues.filter((i) => i.decision_at).length, states, kept, taken,
     // Without the files brought, a dry run would name them all as left behind.
     left: o.dryRun ? c.left.filter((l) => !l.includes("https://uploads.linear.app/")) : c.left,
-    differs: o.dryRun ? [] : differences(c, team.key, new Set(kept), await signedJson<IssueListResponse>(s, "GET", `/api/v1/issues?project=${encodeURIComponent(project)}&state=all&limit=500`)),
+    differs: o.dryRun ? [] : differences(c, team.key, new Set([...kept, ...taken]), await signedJson<IssueListResponse>(s, "GET", `/api/v1/issues?project=${encodeURIComponent(project)}&state=all&limit=500`)),
   };
 }
 
 /** Compares what was sent with what the site has now. */
-export function differences(c: Converted, key: string, kept: ReadonlySet<string>, here: IssueListResponse): string[] {
+export function differences(c: Converted, key: string, others: ReadonlySet<string>, here: IssueListResponse): string[] {
   const out: string[] = [];
   const by = new Map(here.issues.map((i) => [i.key, i]));
   const names = new Map(c.milestones.map((m) => [m.id, m.name]));
-  const parents = new Map(c.parents.map((p) => [p.child, `${key}-${p.parent}`]));
+  const keys = new Map(c.issues.map((i) => [i.id, `${key}-${i.number}`]));
+  const parents = new Map(c.relations.parents.map((p) => [p.child, keys.get(p.parent)]));
   for (const i of c.issues) {
     const k = `${key}-${i.number}`;
-    if (kept.has(k)) continue;
+    if (others.has(k)) continue;
     const now = by.get(k);
     if (!now) {
       if (!here.more) out.push(`${k} is not there`);
@@ -479,7 +519,7 @@ export function differences(c: Converted, key: string, kept: ReadonlySet<string>
     check("the labels", sorted(i.labels), sorted(now.labels));
     check("the number of comments", i.comments.length, now.comments);
     check("the milestone", (i.milestone && names.get(i.milestone)) ?? null, now.milestone);
-    check("what it is part of", parents.get(i.number) ?? null, now.parent);
+    check("what it is part of", parents.get(i.id) ?? null, now.parent);
     check("the wait for a decision", i.decision_at !== null, now.decision_since !== null);
     check("the number of pull requests", new Set(i.refs.filter((r) => r.kind === "pull").map((r) => r.url)).size, now.pulls.length);
   }
@@ -492,6 +532,7 @@ export function formatLinear(r: LinearReport): string {
   return [
     `${r.dry_run ? "There are" : "Brought over"}: ${r.issues} issues (${states.join(", ")}) with ${r.comments} comments, ${r.links} links, ${r.milestones} milestones and ${r.pictures} pictures, as ${r.key}-… of ${r.project}.${r.waiting ? ` ${r.waiting} wait for a decision.` : ""}`,
     ...(r.kept.length ? [`Changed here since they were brought, so left as they are (--force brings them up to date all the same): ${r.kept.join(", ")}`] : []),
+    ...(r.taken.length ? [`Not brought, because another issue has their key here: ${r.taken.join(", ")}`] : []),
     ...(r.left.length ? ["What does not come along:", ...r.left.map((l) => `  ${l}`)] : []),
     ...(r.dry_run ? ["Nothing was sent. Without --dry-run it is."] : r.differs.length ? ["Compared with Linear, these differ:", ...r.differs.map((d) => `  ${d}`)] : ["Compared with Linear: every issue is here, with the same title, state, labels, links and number of comments."]),
   ].join("\n");

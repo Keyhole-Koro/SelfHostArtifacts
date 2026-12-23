@@ -13,7 +13,7 @@ const html = (md: string, more: Partial<MarkdownOptions> = {}) => renderMarkdown
 
 /** What the renderer may write: these tags, with these attributes. */
 const ALLOWED: Record<string, string[]> = {
-  a: ["class", "href", "title", "target", "rel"], img: ["src", "alt", "loading"], input: ["type", "checked", "disabled", "data-box", "data-text"], ol: ["start"], li: ["class"], pre: ["data-lang"], div: ["class"], th: ["class"], td: ["class"],
+  a: ["class", "href", "title", "target", "rel"], img: ["src", "alt", "loading"], input: ["type", "checked", "disabled", "data-box", "data-text"], ol: ["start"], li: ["class"], pre: ["data-lang"], div: ["class"], th: ["class"], td: ["class", "colspan"],
   p: [], br: [], hr: [], h2: [], h3: [], h4: [], h5: [], h6: [], ul: [], code: [], strong: [], em: [], del: [], blockquote: [], details: [], summary: [], table: [], thead: [], tbody: [], tr: [],
 };
 
@@ -52,6 +52,9 @@ describe("markdown of issues", () => {
     expect(html("1. one\n2. two\n   - in it\n\n---\n> said\n> **so**")).toBe("<ol><li>one</li><li><p>two</p><ul><li>in it</li></ul></li></ol><hr><blockquote><p>said<br><strong>so</strong></p></blockquote>".replace("<p>two</p>", "<p>two</p>"));
     expect(html("```ts\nif (a < b) {}\n```")).toBe('<pre data-lang="ts"><code>if (a &lt; b) {}</code></pre>');
     expect(html("| a | b |\n|---|--:|\n| 1 | `x\\|y` |")).toContain('<td class="right"><code>x|y</code></td>');
+    expect(html("|a|b|c|\n|-|-|-|\n|1|\n|1|2|3|4|")).toContain('<tr><td>1</td><td colspan="2"></td></tr><tr><td>1</td><td>2</td><td>3</td></tr>');
+    expect(html("one | two\n---")).toBe("<p>one | two</p><hr>");
+    expect(html("- a\n\n\n  b\n\n- c")).toBe("<ul><li><p>a</p><p>b</p></li><li><p>c</p></li></ul>".replace("<li><p>c</p></li>", "<li>c</li>"));
   });
 
   it("makes bold work next to Japanese brackets, and leaves names with underscores alone", () => {
@@ -63,6 +66,7 @@ describe("markdown of issues", () => {
   it("folds what Linear and GitHub fold", () => {
     expect(html("+++ The log\nline\n\n+++ inner\nx\n+++\n+++\nafter")).toBe("<details><summary>The log</summary><p>line</p><details><summary>inner</summary><p>x</p></details></details><p>after</p>");
     expect(html("<details>\n<summary>More **bold**</summary>\n\ntext\n</details>")).toBe("<details><summary>More <strong>bold</strong></summary><p>text</p></details>");
+    expect(html("<details open><summary>On one line</summary>\ntext\n</details>\n<details>\ntext\n</details>")).toBe("<details><summary>On one line</summary><p>text</p></details><details><summary>…</summary><p>text</p></details>");
   });
 
   it("links issues, pages, pull requests and addresses", () => {
@@ -116,20 +120,27 @@ describe("markdown of issues", () => {
     }
   });
 
-  it("takes no time over a hostile text", () => {
+  it("takes no longer over a hostile text than its length asks for", () => {
     const n = 20_000;
+    const PICTURE_LINK = `![a](${PICTURE})`;
     for (const [name, md] of Object.entries({
       stars: "*a ".repeat(n), bold: "**a ".repeat(n), under: "_a ".repeat(n), strikes: "~~a ".repeat(n), ticks: "`a``".repeat(n), run: "`".repeat(n * 4), brackets: "[".repeat(n * 4), links: "[a](".repeat(n), images: "![".repeat(n), angle: "<".repeat(n * 4), angles: "<https://".repeat(n),
       quotes: ">".repeat(5000), nested: Array.from({ length: 900 }, (_, i) => `${" ".repeat(i * 2)}- x`).join("\n"), folds: "+++ a\n".repeat(n), details: "<details>\n".repeat(n), pipes: "|".repeat(n * 4), table: "a|b\n-|-\n" + "a|b\n".repeat(n), rows: "|".repeat(1500) + "\n|" + "-|".repeat(1500) + "\n" + ("|".repeat(1500) + "\n").repeat(30),
       urls: "https://a".repeat(n), keys: "MED-".repeat(n), spaces: " ".repeat(n * 5), dashes: "- ".repeat(n), hashes: "# ".repeat(n), parens: "[a](" + "(".repeat(n), mixed: "*_~~`[<".repeat(n), numbers: "1".repeat(n * 5), rules: "* * ".repeat(n), slashes: "\\".repeat(n * 5), lines: "a\n".repeat(n), fences: "```\n~~~\n".repeat(n),
       heading: `# a${" ".repeat(n * 4)}x`, closings: `# a${" #".repeat(n * 2)} x`, address: `https://a.example/${")".repeat(n * 4)}`, dots: `https://a.example/${".".repeat(n * 4)}`, oneEnd: `${"[a](".repeat(n)})`, angled: "[a](<".repeat(n), title: `[a](b "${"x".repeat(n * 4)}`, items: "- a\n\n\n".repeat(n), gap: `- a\n${"\n".repeat(n * 4)}b`,
-      divider: `a|b\n${"-".repeat(n * 4)}x`, dividers: `a|b\n${"|-".repeat(n * 2)}x`, mail: `<a@${"a.".repeat(n * 2)}>`, summary: `<details><summary>${"x".repeat(n * 4)}`, words: "a*".repeat(n * 2), runs: Array.from({ length: 400 }, (_, i) => "`".repeat(i + 1)).join(" "),
+      spacedFold: `+++ a${" ".repeat(n * 4)}b\u2028`, foldsInside: `${"+++ a\n".repeat(38)}+++ b${" ".repeat(n * 4)}c\u2028`, foldsDeep: `${"+++ a\n".repeat(2000)}+++ b${" ".repeat(n * 2)}c\u2028`, spacedDetails: `<details>${" ".repeat(n * 4)}x`, spacedList: `- ${" ".repeat(n * 4)}\u2028x`, spacedFence: `\`\`\`${"a".repeat(n * 4)}\``,
+      gapInItem: `- a\n${"\n".repeat(n * 4)}  b`, wide: `${"|a".repeat(n / 2)}\n${"|-".repeat(n / 2)}\n${"|\n".repeat(n)}`, notAddresses: "http://%/".repeat(n), ticksInStar: `*${"`".repeat(n * 4)}x`, runsInStars: Array.from({ length: 440 }, (_, i) => `*${"`".repeat(i + 1)}`).join(" "), nestedLinks: `${"[".repeat(n)}${"](b)".repeat(n)}`, spacedLink: `[a](${" ".repeat(n * 4)}`, spacedAfter: `[a](b${" ".repeat(480)}`.repeat(200),
+      pictures: `${PICTURE_LINK} `.repeat(n), named: "MED-1 ".repeat(n), pages: `[](/a/${PAGE}) `.repeat(n), divider: `a|b\n${"-".repeat(n * 4)}x`, dividers: `a|b\n${"|-".repeat(n * 2)}x`, mail: `<a@${"a.".repeat(n * 2)}>`, summary: `<details><summary>${"x".repeat(n * 4)}`, words: "a*".repeat(n * 2), runs: Array.from({ length: 400 }, (_, i) => "`".repeat(i + 1)).join(" "),
     })) {
+      const text = md.slice(0, 100_000);
       const t = Date.now();
-      const out = html(md.slice(0, 100_000), { boxes: true });
+      const out = html(text, { boxes: true, issue: () => ({ title: "x".repeat(300), closed: false }), page: () => "x".repeat(300) });
+      const line = firstLine(text);
       const took = Date.now() - t;
-      expect(took, `${name} took ${took} ms`).toBeLessThan(3000);
+      expect(took, `${name} took ${took} ms`).toBeLessThan(600);
       expect(problem(out), name).toBeUndefined();
+      expect(line.length, name).toBeLessThanOrEqual(160);
+      expect(out.length, `${name} became long`).toBeLessThan(3_000_000);
     }
   });
 

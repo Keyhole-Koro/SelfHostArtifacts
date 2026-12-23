@@ -1,6 +1,7 @@
 import type { IssueDetail, IssueSummary } from "@artifact/shared";
 import { SELF, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
+import { sha256Hex } from "../src/lib/encoding.ts";
 import { ORIGIN, browserGet, browserPost, createDevice, publish, sessionCookie, signedFetch, signedJson, type TestDevice } from "./helpers.ts";
 
 type Session = { cookie: string; csrf: string; userId: string };
@@ -50,7 +51,8 @@ describe("the list of issues", () => {
     const { status, html } = await page(`/issues?project=${HARBOR}`);
     expect(status).toBe(200);
     expect(html.startsWith("<!doctype html>")).toBe(true);
-    const decide = part(html, `decide-${asked.key}`);
+    expect(part(html, `decide-${asked.key}`)).toContain("Pick a colour");
+    const decide = part(html, `ask-${asked.questions[0]!.id}`);
     expect(decide).toContain("Red or <strong>blue</strong>?");
     expect(decide).toContain('value="Blue"');
     expect(part(html, "groups")).toContain(`/issues/${plain.key}`);
@@ -169,9 +171,11 @@ describe("an issue's page", () => {
     expect(d.links).toMatchObject([{ url: "https://example.com/spec", title: "The spec" }]);
     await post(`/issues/${i.key}`, { unlink: other.key });
     await post(`/issues/${i.key}`, { remove_link: "https://example.com/spec" });
-    await post(`/issues/${i.key}`, { set_labels: "1", labels: "" });
+    // Only what was changed in the form counts: a label that came meanwhile, and that it did not show, stays.
+    await signedJson(device, "PATCH", `/api/v1/issues/${i.key}`, { add_labels: ["Meanwhile"] });
+    await post(`/issues/${i.key}`, { set_labels: "1", had: "Bug", labels: "" });
     d = await read(i.key);
-    expect([d.labels, d.blocked_by, d.links]).toEqual([[], [], []]);
+    expect([d.labels.sort(), d.blocked_by, d.links]).toEqual([["Fresh", "Meanwhile"], [], []]);
     expect((await post(`/issues/${i.key}`, { link: "javascript:alert(1)" })).status).toBe(400);
     expect((await post(`/issues/${i.key}`, { link_kind: "blocks", other: "HAR-99999" })).status).toBe(404);
   });
@@ -183,6 +187,11 @@ describe("an issue's page", () => {
     expect((await read(i.key)).body).toBe("one by me\n\ntwo\n\nthree by the agent");
     const clash = await post(`/issues/${i.key}`, { body: "mine\n\ntwo\n\nthree", base: "one\n\ntwo\n\nthree" });
     expect(clash.status).toBe(409);
+    // The title that the form only showed is not put back over a new one.
+    await signedJson(device, "PATCH", `/api/v1/issues/${i.key}`, { title: "Three hands" });
+    const now = (await read(i.key)).body;
+    await post(`/issues/${i.key}`, { title: "Two hands", title_was: "Two hands", body: `${now}!`, base: now });
+    expect(await read(i.key)).toMatchObject({ title: "Three hands", body: `${now}!` });
     // What it said before each rewrite can be read, by who sees the issue.
     const was = /\/issues\/[A-Z]+-\d+\/was\/[a-z0-9]+/.exec((await page(`/issues/${i.key}`)).html)![0];
     const diff = await page(was);
@@ -190,15 +199,25 @@ describe("an issue's page", () => {
     expect((await page(was, stranger)).status).toBe(404);
   });
 
-  it("ticks a box of its text", async () => {
+  it("folds what one person rewrites in one sitting into one line, with what it said before the first", async () => {
+    const i = await make("Sitting", { body: "one" });
+    for (const body of ["two", "three"]) await post(`/issues/${i.key}`, { body });
+    const { results } = await env.DB.prepare("select detail from issue_events e join issues i on i.id = e.issue_id where i.title = 'Sitting' and e.kind = 'body'").all<{ detail: string }>();
+    expect(results.map((e) => JSON.parse(e.detail))).toEqual([{ was: "one" }]);
+  });
+
+  it("ticks boxes of its text, two at once too", async () => {
     const i = await make("Boxes", { body: "- [ ] one\n- [ ] two" });
     expect((await post(`/issues/${i.key}/box`, { line: "1", text: "two", done: "1" }, editor)).status).toBe(303);
     expect((await read(i.key)).body).toBe("- [ ] one\n- [x] two");
     expect((await post(`/issues/${i.key}/box`, { line: "1", text: "gone", done: "1" })).status).toBe(409);
+    await Promise.all([post(`/issues/${i.key}/box`, { line: "0", text: "one", done: "1" }), post(`/issues/${i.key}/box`, { line: "1", text: "two", done: "0" })]);
+    expect((await read(i.key)).body).toBe("- [x] one\n- [ ] two");
   });
 
   it("goes to the trash and comes back by the owner's hand", async () => {
     const i = await make("Throw me away");
+    const under = await make("Part of it", { parent: i.key });
     expect((await post(`/issues/${i.key}/delete`, {})).to).toBe(`/issues?project=${HARBOR}`);
     expect((await page(`/issues/${i.key}`)).status).toBe(404);
     const { html } = await page("/issues/settings");
@@ -207,6 +226,55 @@ describe("an issue's page", () => {
     expect((await post("/issues/settings/restore", { id }, editor)).status).toBe(403);
     expect((await post("/issues/settings/restore", { id })).to).toBe(`/issues/${i.key}`);
     expect((await page(`/issues/${i.key}`)).status).toBe(200);
+    expect((await read(i.key)).parts_list.map((p) => p.key)).toEqual([under.key]);
+  });
+});
+
+describe("what the reader may not see", () => {
+  /** An editor of the open project, who is not let into Harbor. */
+  let outsider: Session;
+  let mine: string;
+  let hidden: IssueSummary;
+  beforeAll(async () => {
+    outsider = await sessionCookie("viewer");
+    await env.DB.prepare("insert into space_members (space, user_id, role) values (?, ?, 'editor')").bind(OPEN, outsider.userId).run();
+    mine = ((await (await signedJson(device, "POST", "/api/v1/issues", { project: OPEN, title: "Mine to change" })).json()) as { issue: IssueSummary }).issue.key;
+    hidden = await make("Behind the wall");
+  });
+
+  it("cannot be linked with, and is told apart from nothing", async () => {
+    const same = (text: string) => text.replaceAll(hidden.key, "KEY").replaceAll("HAR-99999", "KEY");
+    for (const form of [(key: string) => ({ link_kind: "blocks", other: key }), (key: string) => ({ link_kind: "parent", other: key }), (key: string) => ({ link_kind: "duplicate_of", other: key }), (key: string) => ({ unlink: key })]) {
+      const [no, none] = [await post(`/issues/${mine}`, form(hidden.key), outsider), await post(`/issues/${mine}`, form("HAR-99999"), outsider)];
+      expect([no.status, same(no.text)]).toEqual([404, same(none.text)]);
+      expect(no.text).not.toContain(HARBOR);
+    }
+    const under = await post("/issues/new", { project: OPEN, title: "x", parent: hidden.key }, outsider);
+    expect(under.status).toBe(404);
+    expect((await page(`/issues/new?project=${OPEN}&parent=${hidden.key}`, outsider)).html).not.toContain(hidden.key);
+    expect(await read(hidden.key)).toMatchObject({ blocked_by: [], updated_at: hidden.updated_at });
+  });
+
+  it("is not named in a history", async () => {
+    const secret = (await publish(device, { "index.html": "x" }, { title: "Salaries 2027" })).body;
+    await env.DB.prepare("update artifacts set project = ? where id = ?").bind(HARBOR, secret.id).run();
+    await signedJson(device, "PATCH", `/api/v1/issues/${mine}`, { blocked_by: [hidden.key], links: [{ url: secret.url }] });
+    await signedJson(device, "PATCH", `/api/v1/issues/${mine}`, { remove_links: [secret.url] });
+    const { html } = await page(`/issues/${mine}`, outsider);
+    expect(html).toContain("noted that an issue blocks it");
+    expect(html).toContain("linked a page");
+    for (const word of [hidden.key, "Salaries", secret.id]) expect(html, word).not.toContain(word);
+    const owners = (await page(`/issues/${mine}`)).html;
+    expect(owners).toContain(`href="/issues/${hidden.key}"`);
+    expect(owners).toContain(">Salaries 2027</a>");
+  });
+
+  it("does not show in how often a page asks for news", async () => {
+    const pulse = async (who: Session) => ((await (await browserGet("/issues/pulse", who.cookie)).json()) as { v: string }).v;
+    const before = [await pulse(outsider), await pulse(owner)];
+    await signedJson(device, "PATCH", `/api/v1/issues/${hidden.key}`, { priority: 1 });
+    expect(await pulse(outsider)).toBe(before[0]);
+    expect(await pulse(owner)).not.toBe(before[1]);
   });
 });
 
@@ -217,9 +285,17 @@ describe("talking on an issue", () => {
     expect((await post(`/issues/${i.key}/comments`, { decides: "1", choice: "Yes" }, editor)).status).toBe(403);
     expect((await read(i.key)).decision_since).not.toBeNull();
     expect((await page(`/issues/${i.key}`, editor)).html).not.toContain('name="decides"');
-    // Neither a choice nor a word is no decision.
-    expect((await post(`/issues/${i.key}/comments`, { decides: "1", body: " " })).status).toBe(400);
-    const done = await post(`/issues/${i.key}/comments`, { decides: "1", choice: "Yes", body: "Next week." });
+    const q = i.questions[0]!;
+    const { html } = await page(`/issues/${i.key}`);
+    expect(part(html, `ask-${q.id}`)).toMatch(new RegExp(`name="reply_to" value="${q.id}"[^]*name="as_of" value="${q.as_of}"`));
+    // Neither a choice nor a word is no decision, and one has to be to what was read.
+    const answer = { decides: "1", reply_to: q.id, as_of: q.as_of };
+    expect((await post(`/issues/${i.key}/comments`, { ...answer, body: " " })).status).toBe(400);
+    expect((await post(`/issues/${i.key}/comments`, { decides: "1", choice: "Yes" })).text).toBe("Something was asked here meanwhile. Read it before you decide.");
+    await signedJson(device, "PATCH", `/api/v1/issues/${i.key}/comments/${q.id}`, { body: "Yes, no, or later?" });
+    expect((await post(`/issues/${i.key}/comments`, { ...answer, choice: "Yes" })).text).toContain("was changed while you were reading");
+    const { as_of } = (await read(i.key)).questions[0]!;
+    const done = await post(`/issues/${i.key}/comments`, { ...answer, as_of, choice: "Yes", body: "Next week." });
     expect(done.to).toMatch(new RegExp(`^/issues/${i.key}#c-[a-z0-9]+$`));
     const d = await read(i.key);
     expect(d.decision_since).toBeNull();
@@ -228,11 +304,23 @@ describe("talking on an issue", () => {
 
   it("lets the owner say that nothing is left to decide, or put an issue on top", async () => {
     const i = await make("Moot", { decision: "Still?" });
-    await post(`/issues/${i.key}/comments`, { decides: "1", settle: "1" });
-    expect((await read(i.key)).decision_since).toBeNull();
+    const settle = (id = "") => post(`/issues/${i.key}/comments`, { decides: "1", settle: "1", reply_to: id });
+    await settle(i.questions[0]!.id);
+    expect(await read(i.key)).toMatchObject({ decision_since: null, questions: [] });
     expect((await post(`/issues/${i.key}`, { waiting: "1" }, editor)).status).toBe(403);
+    // Put there by hand it asks nothing: the question of before is not shown again.
     await post(`/issues/${i.key}`, { waiting: "1" });
-    expect((await read(i.key)).decision_since).not.toBeNull();
+    expect(await read(i.key)).toMatchObject({ decision_since: expect.any(String), questions: [] });
+    expect(part((await page(`/issues/${i.key}`)).html, "ask")).not.toContain("Still?");
+    expect((await settle()).status).toBe(303);
+    expect((await read(i.key)).decision_since).toBeNull();
+  });
+
+  it("waits no more for a question that is deleted, and its history tells of it", async () => {
+    const i = await make("Asked by mistake", { decision: "Oops?" });
+    await post(`/issues/${i.key}/comments/${i.questions[0]!.id}/delete`, {});
+    expect(await read(i.key)).toMatchObject({ decision_since: null, questions: [], comments: 0 });
+    expect(part((await page(`/issues/${i.key}`)).html, "talk")).toContain("deleted a comment of laptop");
   });
 
   it("lets who wrote a comment change it, and the owner delete any", async () => {
@@ -261,6 +349,15 @@ describe("talking on an issue", () => {
       expect(html, path).not.toMatch(/<script>alert|<img[^>]*onerror|href="javascript:|src="https:\/\/evil/i);
     }
   });
+
+  it("links only addresses of the web in a history", async () => {
+    const i = await make("Odd links");
+    expect((await post(`/issues/${i.key}`, { remove_link: "javascript:alert(1)" })).status).toBe(400);
+    await env.DB.prepare("insert into issue_events (id, issue_id, at, actor_name, kind, detail) select 'odd', id, ?, 'x', 'unref', ? from issues where title = 'Odd links'").bind(new Date().toISOString(), JSON.stringify({ url: "vscode://evil/x", title: "Click" })).run();
+    const { html } = await page(`/issues/${i.key}`);
+    expect(html).toContain("unlinked vscode://evil/x");
+    expect(html).not.toContain('href="vscode:');
+  });
 });
 
 describe("pictures", () => {
@@ -270,10 +367,17 @@ describe("pictures", () => {
 
   it("are taken from who may comment, and shown to who sees the project", async () => {
     await make("With pictures");
-    expect((await send(stranger, HARBOR)).status).toBe(404);
+    // What is hidden is not there, whichever way it is written.
+    const none = await (await send(stranger, "Nonesuch")).text();
+    for (const name of [HARBOR, "harbor", "HARBOR"]) {
+      const no = await send(stranger, name);
+      expect([no.status, await no.text()]).toEqual([404, none]);
+    }
     expect((await send(member, HARBOR, png, { "x-csrf": "wrong" })).status).toBe(403);
     expect((await send(member, HARBOR, png, { origin: "https://evil.example" })).status).toBe(403);
-    expect((await send(member, HARBOR, "<svg onload=alert(1)>")).status).toBe(400);
+    const svg = "<svg onload=alert(1)>";
+    expect((await send(member, HARBOR, svg)).status).toBe(400);
+    expect(await env.BLOBS.head(`blobs/${await sha256Hex(svg)}`)).toBeNull();
     const res = await send(member, HARBOR);
     expect(res.status).toBe(201);
     const { path } = (await res.json()) as { path: string };
@@ -281,9 +385,22 @@ describe("pictures", () => {
     const shown = await browserGet(path, member.cookie);
     expect(shown.headers.get("content-type")).toBe("image/png");
     expect((await shown.arrayBuffer()).byteLength).toBe(png.length);
+    // Opened by itself, it may do nothing.
+    expect(shown.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+    expect(shown.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(shown.headers.get("cache-control")).toContain("immutable");
     const hidden = await browserGet(path, stranger.cookie);
     expect(hidden.status).toBe(404);
     await hidden.text();
+  });
+
+  it("are not taken without end", async () => {
+    await env.DB.batch(Array.from({ length: 200 }, (_, k) => env.DB.prepare("insert into issue_files (sha256, project, type, size, name, uploaded_by, created_at) values (?, ?, 'image/png', 1, 'x', ?, ?)").bind(String(k).padStart(64, "0"), HARBOR, editor.userId, new Date().toISOString())));
+    const no = await send(editor, HARBOR);
+    expect([no.status, await no.text()]).toEqual([429, expect.stringContaining("200 pictures in a day")]);
+    const ok = await send(member, HARBOR);
+    expect(ok.status).toBe(201);
+    await ok.text();
   });
 
   it("are previewed with a text, as the page would show it", async () => {
@@ -305,7 +422,7 @@ describe("a new issue and the settings", () => {
     expect(await read(made.to!.split("/").pop()!)).toMatchObject({ title: "By an editor", body: "Text", state: "backlog", priority: 3, labels: ["Bug"], by_agent: false });
     expect((await post("/issues/new", { project: HARBOR, title: " " }, editor)).status).toBe(400);
     for (const who of [editor, member]) expect((await page("/issues/settings", who)).status).toBe(403);
-    for (const path of ["tracker", "milestone", "milestone/delete", "hook", "hook/delete"]) expect((await post(`/issues/settings/${path}`, { project: HARBOR, name: "x", key: "ZZZ", label: "x", id: "x" }, editor)).status, path).toBe(403);
+    for (const path of ["tracker", "milestone", "milestone/delete", "hook", "hook/delete"]) expect((await post(`/issues/settings/${path}`, { project: HARBOR, name: "x", key: "ZZZ", source: "x", id: "x" }, editor)).status, path).toBe(403);
   });
 
   it("start a project's issues, keep milestones and connect GitHub", async () => {
@@ -318,7 +435,10 @@ describe("a new issue and the settings", () => {
     html = (await page("/issues/settings")).html;
     expect(part(html, "milestones-LIG")).toMatch(/closed<\/span>/);
     expect(part(html, "milestones-LIG")).toContain("due 2027-03-01");
-    await post("/issues/settings/hook", { label: "x/harbor" });
+    expect((await post("/issues/settings/hook", { source: "not a repository", project: "Lighthouse" })).status).toBe(400);
+    expect((await post("/issues/settings/hook", { source: "x/harbor", project: "Nonesuch" })).status).toBe(404);
+    await post("/issues/settings/hook", { source: "https://github.com/x/harbor.git", project: "Lighthouse" });
+    expect(await env.DB.prepare("select source, project from issue_hooks").first()).toEqual({ source: "x/harbor", project: "Lighthouse" });
     html = (await page("/issues/settings")).html;
     const [, path] = /data-copy="http:\/\/[^"]+(\/hooks\/github\/[a-z0-9]+)"/.exec(html)!;
     const ping = await SELF.fetch(`${ORIGIN}${path}`, { method: "POST", body: "{}", headers: { "x-github-event": "ping" } });

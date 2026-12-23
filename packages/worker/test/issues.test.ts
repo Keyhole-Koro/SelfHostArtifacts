@@ -94,11 +94,30 @@ describe("an issue", () => {
     expect(all[1]).toEqual({ kind: "body", by: "laptop", was: "old text" });
     expect(all[4]).toMatchObject({ from: "todo", to: "in_review" });
     expect(all[7]).toEqual({ kind: "body", by: "desktop", was: "newer text" });
-    // Two rewrites in a row by the same hand are one line, with what it said before the first.
+    // Several agents work on one computer, so each rewrite is a line of its own, with what the other one wrote.
     const j = await make("Sitting", { body: "one" });
     await call("PATCH", `/${j.key}`, { body: "two" });
     await call("PATCH", `/${j.key}`, { body: "three" });
-    expect((await events(j.key)).filter((e) => e.kind === "body")).toEqual([{ kind: "body", by: "laptop", was: "one" }]);
+    expect((await events(j.key)).filter((e) => e.kind === "body").map((e) => e.was)).toEqual(["one", "two"]);
+  });
+
+  it("loses nothing of what changes in the same moment", async () => {
+    const lines = Array.from({ length: 6 }, (_, k) => `line ${k}`);
+    const i = await make("Many hands", { body: lines.join("\n\n") });
+    const base = lines.join("\n\n");
+    const all = await Promise.all(lines.map((l, k) => call("PATCH", `/${i.key}`, { base, body: base.replace(l, `${l} by ${k}`) }, k % 2 ? other : device)));
+    expect(all.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 200]);
+    expect((await read(i.key)).body).toBe(lines.map((l, k) => `${l} by ${k}`).join("\n\n"));
+    const boxes = await make("Boxes", { body: lines.map((l) => `- [ ] ${l}`).join("\n") });
+    await Promise.all(lines.map((l) => call("PATCH", `/${boxes.key}`, { check: [l] })));
+    expect((await read(boxes.key)).boxes).toEqual({ done: 6, total: 6 });
+    expect((await events(boxes.key)).filter((e) => e.kind === "boxes").map((e) => e.of[0])).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it("reads a text with the line ends of Windows as any other", async () => {
+    const i = await make("From Windows", { body: "- [ ] one\r\n- [x] two\r\n" });
+    expect(i.boxes).toEqual({ done: 1, total: 2 });
+    expect((await read(i.key)).body).toBe("- [ ] one\n- [x] two\n");
   });
 
   it("merges two changes of a description, and refuses those that clash", async () => {
@@ -129,6 +148,8 @@ describe("an issue", () => {
     expect(no.body.error.message).toContain("already in progress on the branch a");
     expect((await call("PATCH", `/${i.key}`, { state: "in_progress", branch: "a" })).status).toBe(200);
     expect((await call("PATCH", `/${i.key}`, { state: "in_progress", branch: "b", take: true }, other)).body.issue.branch).toBe("b");
+    // Neither saying only that it is started, nor only another branch, takes it either.
+    for (const change of [{ state: "in_progress" }, { branch: "c" }]) expect((await call("PATCH", `/${i.key}`, change)).body.error.code).toBe("taken");
     // Of many who start it in the same moment, one does.
     const j = await make("Race");
     const all = await Promise.all(Array.from({ length: 6 }, (_, k) => call("PATCH", `/${j.key}`, { state: "in_progress", branch: `b${k}` })));
@@ -160,30 +181,64 @@ describe("what the owner has to decide", () => {
   it("puts an issue on top until the owner decides", async () => {
     const i = await make("Which one?");
     const asked = await call("POST", `/${i.key}/comments`, { body: "A or B? I would take A.", ask: true });
-    expect(asked.body.issue.decision_since).not.toBeNull();
+    expect(asked.body.issue).toMatchObject({ decision_since: expect.any(String), questions: [{ id: asked.body.id, body: "A or B? I would take A.", choices: [], author: "laptop" }] });
+    const reply = { as_me: true, decides: true, reply_to: asked.body.id };
     expect(keys(await list("deciding=1"))).toEqual([i.key]);
     // An agent's comment does not decide, and neither does a person's that only says something.
     const root = await createTestUser("root", "Kim");
     await call("POST", `/${i.key}/comments`, { body: "More about A" });
-    expect((await call("POST", `/${i.key}/comments`, { body: "x", as_me: true, decides: true })).body.error.code).toBe("nobody");
+    expect((await call("POST", `/${i.key}/comments`, { ...reply, body: "x" })).body.error.code).toBe("nobody");
     await env.DB.prepare("update devices set user_id = ? where id = ?").bind(root, device.id).run();
     await call("POST", `/${i.key}/comments`, { body: "Let me think", as_me: true });
     expect((await read(i.key)).decision_since).not.toBeNull();
-    const answer = await call("POST", `/${i.key}/comments`, { body: "A.", as_me: true, decides: true });
-    expect(answer.body.issue.decision_since).toBeNull();
+    const answer = await call("POST", `/${i.key}/comments`, { ...reply, body: "A." });
+    expect(answer.body.issue).toMatchObject({ decision_since: null, questions: [] });
     const { comment_list } = await read(i.key);
-    expect(comment_list.map((c) => [c.author, c.by_agent, c.by_owner, c.via, c.asks, c.answers])).toEqual([
-      ["laptop", true, false, null, true, false], ["laptop", true, false, null, false, false], ["Kim", false, true, "laptop", false, false], ["Kim", false, true, "laptop", false, true],
+    expect(comment_list.map((c) => [c.author, c.by_agent, c.by_owner, c.via, c.asks, c.settled, c.answers, c.reply_to])).toEqual([
+      ["laptop", true, false, null, true, true, false, null], ["laptop", true, false, null, false, false, false, null], ["Kim", false, true, "laptop", false, false, false, null], ["Kim", false, true, "laptop", false, false, true, asked.body.id],
     ]);
+    expect((await call("POST", `/${i.key}/comments`, { ...reply, body: "B." })).body.error.code).toBe("settled");
     expect((await call("POST", `/${i.key}/comments`, { body: "B.", as_me: true, decides: true })).body.error.code).toBe("nothing_asked");
     // Who came through a computer is told apart in the log.
     expect(await env.DB.prepare("select actor_label from audit_events where action = 'issue.decide'").first("actor_label")).toBe("laptop");
     // A viewer's computer decides nothing.
     await env.DB.prepare("update devices set user_id = ? where id = ?").bind(await createTestUser("viewer", "Lee"), other.id).run();
-    await call("POST", `/${i.key}/comments`, { body: "Again?", ask: true });
-    expect((await call("POST", `/${i.key}/comments`, { body: "Yes.", as_me: true, decides: true }, other)).body.error.code).toBe("not_owner");
-    await call("PATCH", `/${i.key}`, { decision: null });
-    expect((await read(i.key)).decision_since).toBeNull();
+    const again = await call("POST", `/${i.key}/comments`, { body: "Again?", ask: true });
+    expect((await call("POST", `/${i.key}/comments`, { ...reply, reply_to: again.body.id, body: "Yes." }, other)).body.error.code).toBe("not_owner");
+    const { body } = await call("PATCH", `/${i.key}`, { decision: null });
+    expect(body).toMatchObject({ issue: { decision_since: null }, notes: [`Settled: "Again?" (${again.body.id}).`] });
+  });
+
+  it("is answered one question at a time, each as it was read", async () => {
+    const i = await make("Two at once", { decision: "Deploy now?", choices: ["Yes", "No"] });
+    await call("POST", `/${i.key}/comments`, { body: "Delete the old table?", ask: true, choices: ["Yes", "No"] }, other);
+    const [deploy, drop] = (await read(i.key)).questions;
+    const say = (body: string, more: object = {}) => call("POST", `/${i.key}/comments`, { body, as_me: true, decides: true, ...more });
+    // An answer to nothing in particular would be read as one to either.
+    const which = (await say("Yes")).body.error;
+    expect(which.code).toBe("which_question");
+    expect(which.message).toContain(`"Deploy now?" (${deploy!.id}), "Delete the old table?" (${drop!.id})`);
+    const one = await say("Yes", { reply_to: deploy!.id, as_of: deploy!.as_of });
+    expect(one.body.issue).toMatchObject({ decision_since: drop!.asked_at, questions: [{ id: drop!.id }] });
+    // The second is changed after it was read.
+    await call("PATCH", `/${i.key}/comments/${drop!.id}`, { body: "Delete all tables?" }, other);
+    expect((await say("Yes", { reply_to: drop!.id, as_of: drop!.as_of })).body.error.code).toBe("question_changed");
+    const now = (await read(i.key)).questions[0]!;
+    expect(now).toMatchObject({ id: drop!.id, body: "Delete all tables?" });
+    expect((await say("No", { reply_to: now.id, as_of: now.as_of })).body.issue.decision_since).toBeNull();
+    // What was decided stays as it was asked.
+    expect((await call("PATCH", `/${i.key}/comments/${drop!.id}`, { body: "Delete the old table?" }, other)).body.error.code).toBe("settled");
+    expect((await read(i.key)).comment_list.filter((c) => c.answers).map((c) => [c.body, c.reply_to])).toEqual([["Yes", deploy!.id], ["No", drop!.id]]);
+  });
+
+  it("can be settled by an agent that was told elsewhere", async () => {
+    const i = await make("Told", { decision: "One?" });
+    const { body: two } = await call("POST", `/${i.key}/comments`, { body: "Two?", ask: true });
+    const told = await call("POST", `/${i.key}/comments`, { body: "Kim said: two, yes.", settles: true, reply_to: two.id });
+    expect(told.body.issue.questions.map((q: any) => q.body)).toEqual(["One?"]);
+    expect((await call("POST", `/${i.key}/comments`, { body: "And one.", settles: true })).body.issue).toMatchObject({ decision_since: null, questions: [] });
+    expect((await read(i.key)).comment_list.some((c) => c.answers)).toBe(false);
+    expect((await call("POST", `/${i.key}/comments`, { body: "x", decides: true })).body.error.message).toContain("Only the owner decides");
   });
 
   it("is not asked of a closed issue, and closing ends the wait", async () => {
@@ -192,7 +247,10 @@ describe("what the owner has to decide", () => {
     expect((await call("PATCH", `/${i.key}`, { state: "done" })).body.issue.decision_since).toBeNull();
     expect((await call("POST", `/${i.key}/comments`, { body: "?", ask: true })).body.error.code).toBe("closed");
     expect((await call("PATCH", `/${i.key}`, { decision: "?" })).body.error.code).toBe("closed");
-    expect((await call("PATCH", `/${i.key}`, { decision: "Really?", state: "todo" })).body.issue).toMatchObject({ state: "todo" });
+    // Open again, it waits for what nobody had answered.
+    expect((await call("PATCH", `/${i.key}`, { state: "todo" })).body.issue).toMatchObject({ state: "todo", decision_since: i.decision_since, questions: [{ body: "Now or later?" }] });
+    await call("PATCH", `/${i.key}`, { state: "done" });
+    expect((await call("PATCH", `/${i.key}`, { decision: "Really?", state: "todo" })).body.issue.questions.map((q: any) => q.body)).toEqual(["Now or later?", "Really?"]);
   });
 });
 
@@ -230,8 +288,24 @@ describe("the list", () => {
     expect(keys(await list("milestone=launch&label=Watch"))).toEqual([a.key]);
     expect(keys(await list("milestone=none&label=Watch"))).toEqual([b.key]);
     expect(await list("label=Watch&limit=1")).toMatchObject({ more: true });
+    for (const s of ["Open", "OPEN", "open"]) expect(keys(await list(`label=Watch&state=${s}`)), s).toEqual([a.key, b.key]);
+    expect(keys(await list("label=Watch&state=Closed"))).toEqual([c.key]);
     expect((await call("GET", "?state=someday")).status).toBe(400);
     expect(keys(await list("project=Nowhere"))).toEqual([]);
+  });
+
+  it("finds words that only look like a key or a number", async () => {
+    const i = await make("Encoding", { body: "The file is UTF-8, and the server says 503." });
+    for (const q of ["UTF-8", "utf-8", "503"]) expect(keys(await list(`q=${q}`)), q).toEqual([i.key]);
+    expect(keys(await list(`q=${i.key.toLowerCase()}`))).toEqual([i.key]);
+  });
+
+  it("goes on when an issue has a very long talk", async () => {
+    const i = await make("Long talk");
+    for (let k = 0; k < 24; k += 6) await Promise.all(Array.from({ length: 6 }, () => call("POST", `/${i.key}/comments`, { body: "あ".repeat(50_000) })));
+    expect((await call("POST", `/${i.key}/comments`, { body: "the last word" })).status).toBe(201);
+    expect((await call("PATCH", `/${i.key}`, { title: "Long talk, renamed" })).status).toBe(200);
+    expect(keys(await list("q=last word"))).toEqual([i.key]);
   });
 
   it("tells each project's milestones and labels", async () => {
@@ -241,6 +315,12 @@ describe("the list", () => {
     expect(med.labels).toContain("Watch");
     expect(med.open).toBeGreaterThan(5);
   });
+});
+
+it("keeps to a project's own name, however it is written", async () => {
+  await env.DB.prepare("insert into spaces (name, access, created_at) values ('Harbor', 'members', ?)").bind(new Date().toISOString()).run();
+  expect((await call("POST", "", { project: "harbor", key: "HAR", title: "x" })).body.issue).toMatchObject({ key: "HAR-1", project: "Harbor" });
+  expect((await env.DB.prepare("select name, access from spaces where name = 'harbor' collate nocase").all()).results).toEqual([{ name: "Harbor", access: "members" }]);
 });
 
 describe("milestones", () => {
@@ -293,10 +373,23 @@ describe("pictures", () => {
     const later = new Date(Date.now() + 40 * 864e5);
     await cleanup(env, loadConfig(env), later);
     expect(await env.BLOBS.head(`blobs/${sha}`)).not.toBeNull();
+    // Its history still shows it, in what the description said before.
     await call("PATCH", `/${i.key}`, { body: "no picture" });
+    await cleanup(env, loadConfig(env), later);
+    expect(await env.BLOBS.head(`blobs/${sha}`)).not.toBeNull();
+    await env.DB.prepare("update issues set deleted_at = ? where project = ? and number = ?").bind(new Date().toISOString(), PROJECT, Number(i.key.slice(4))).run();
     await cleanup(env, loadConfig(env), later);
     expect(await env.BLOBS.head(`blobs/${sha}`)).toBeNull();
     expect((await signedFetch(device, "GET", `/api/v1${body.path}`)).status).toBe(404);
+  });
+
+  it("that nothing ever showed go after a while", async () => {
+    const sha = await upload(new Uint8Array([...png, 1]));
+    await call("POST", "/files", { project: PROJECT, sha256: sha, name: "unused.png" });
+    await cleanup(env, loadConfig(env), new Date(Date.now() + 864e5));
+    expect(await env.BLOBS.head(`blobs/${sha}`)).not.toBeNull();
+    await cleanup(env, loadConfig(env), new Date(Date.now() + 40 * 864e5));
+    expect(await env.BLOBS.head(`blobs/${sha}`)).toBeNull();
   });
 
   it("are pictures, whatever their name says", async () => {
@@ -313,7 +406,7 @@ it("forgets an issue some time after it was deleted, but not its number", async 
   expect((await call("GET", `/${i.key}`)).status).toBe(404);
   expect(keys(await list("q=unmistakable&state=all"))).toEqual([]);
   await cleanup(env, loadConfig(env), new Date(Date.now() + 31 * 864e5));
-  expect(await env.DB.prepare("select count(*) as n from issue_text where body like '%unmistakable%'").first("n")).toBe(0);
+  expect(await env.DB.prepare("select count(*) as n from issue_text where text like '%unmistakable%'").first("n")).toBe(0);
   expect(await env.DB.prepare("select count(*) as n from issue_comments where issue_id not in (select id from issues)").first("n")).toBe(0);
   expect(Number((await make("Next")).key.slice(4))).toBe(Number(i.key.slice(4)) + 1);
 });

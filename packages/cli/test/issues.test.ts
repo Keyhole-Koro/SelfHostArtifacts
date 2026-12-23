@@ -1,9 +1,9 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { issueCreateSchema, issueCommentSchema, issueUpdateSchema, milestoneSchema, type IssueDetail, type IssueSummary, type TrackerSummary } from "@artifact/shared";
+import { issueCreateSchema, issueCommentSchema, issueUpdateSchema, milestoneSchema, pullSchema, type IssueCommentView, type IssueDetail, type IssueQuestion, type IssueSummary, type TrackerSummary } from "@artifact/shared";
 import { execFileSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -20,15 +20,20 @@ let origin = "";
 let sent: { method: string; path: string; body: Record<string, unknown> }[];
 let detail: IssueDetail;
 let refuse: { status: number; code: string; message: string } | undefined;
+/** The site breaks off when a picture is asked for. */
+let breaks = false;
 const PICTURE = Buffer.from("89504e470d0a1a0a00", "hex");
 
 const summary = (more: Partial<IssueSummary> = {}): IssueSummary => ({
-  key: "DEC-1", url: `${origin}/issues/DEC-1`, project: "Deck", title: "The bell rings twice", state: "todo", priority: 0, labels: [], decision_since: null, question: null, milestone: null, parent: null,
+  key: "DEC-1", url: `${origin}/issues/DEC-1`, project: "Deck", title: "The bell rings twice", state: "todo", priority: 0, labels: [], decision_since: null, questions: [], milestone: null, parent: null,
   branch: null, blocked_by: [], pulls: [], boxes: null, parts: null, comments: 0, created_at: "2026-12-01T00:00:00.000Z", updated_at: "2026-12-02T00:00:00.000Z", closed_at: null, ...more,
 });
 const whole = (more: Partial<IssueDetail> = {}): IssueDetail => ({
   ...summary(), body: "", author: "laptop", by_agent: true, started_at: null, parent_issue: null, parts_list: [], blocks: [], blocked_by_list: [], related: [], duplicate_of: [], duplicates: [], links: [], comment_list: [], ...more,
 });
+const NOON = "2026-12-02T12:00:00.000Z";
+const question = (id: string, body: string, choices: string[] = []): IssueQuestion => ({ id, body, choices, author: "laptop", asked_at: NOON, as_of: NOON });
+const said = (id: string, body: string, more: Partial<IssueCommentView> = {}): IssueCommentView => ({ id, reply_to: null, author: "x", by_agent: false, by_owner: true, via: null, agent_of: null, body, asks: false, choices: [], settled: false, answers: false, created_at: NOON, edited_at: null, ...more });
 const deck: TrackerSummary = { project: "Deck", key: "DEC", url: "https://site/issues?project=Deck", open: 1, deciding: 0, milestones: [{ name: "Beta", due: "2027-01-31", closed: false, done: 1, total: 3 }, { name: "Alpha", due: null, closed: true, done: 2, total: 2 }], labels: ["Bug"] };
 
 beforeEach(async () => {
@@ -37,6 +42,7 @@ beforeEach(async () => {
   process.env["ARTIFACT_PROJECT"] = "Deck";
   sent = [];
   refuse = undefined;
+  breaks = false;
   server = createServer(async (req, res) => {
     const parts: Buffer[] = [];
     for await (const part of req) parts.push(part as Buffer);
@@ -54,6 +60,11 @@ beforeEach(async () => {
       if (url === "/issues/trackers") return answer({ trackers: [deck] });
       if (url === "/issues/milestones") return check(milestoneSchema), answer({ project: "Deck", name: json["name"], due: json["due"] ?? null, closed: json["closed"] === true, created: true }, 201);
       if (url === "/issues/files") return answer({ path: `/issues/files/${json["sha256"] as string}.png` }, 201);
+      if (url.startsWith("/issues/files/") && breaks) return void req.socket.destroy();
+      if (url === "/issues/pulls") {
+        for (const p of json["pulls"] as unknown[]) pullSchema.parse(p);
+        return answer({ pulls: (json["pulls"] as { url: string; title: string }[]).map((p) => ({ url: p.url, issues: p.title.includes("DEC-1") ? [{ key: "DEC-1", state: "done", relation: "closes" }] : [] })) });
+      }
       if (url.startsWith("/issues/files/")) return res.setHeader("content-type", "image/png"), res.end(PICTURE);
       if (url === "/blobs/check") return answer({ missing: json["hashes"] });
       if (url.startsWith("/blobs/")) return answer({});
@@ -120,12 +131,12 @@ async function agent() {
 describe("artifact issue", () => {
   it("lists the issues of the repository's project, or of all, by what is asked", async () => {
     expect(await run()).toBe("DEC-1 [Todo] The bell rings twice  (waits for your decision; high; Bug)\n\nDeck: 1 Todo.");
-    await run("list", "rings", "twice", "--state", "in_progress,todo", "--label", "Bug", "--milestone", "none", "--waiting", "--limit", "5", "--parent", "7");
+    await run("list", "rings", "twice", "--state", "in_progress,todo", "--label", "Bug", "--label", "Infra", "--labels", "a,b", "--milestone", "none", "--waiting", "--limit", "5", "--parent", "7");
     await run("list", "--everywhere", "--all");
     await run("list", "--everywhere");
     expect(sent.filter((x) => /^\/issues(\?|$)/.test(x.path)).map((x) => decodeURIComponent(x.path))).toEqual([
       "/issues?project=Deck",
-      "/issues?project=Deck&state=in_progress,todo&label=Bug&milestone=none&parent=DEC-7&q=rings+twice&deciding=1&limit=5",
+      "/issues?project=Deck&state=in_progress,todo&label=Bug,Infra,a,b&milestone=none&parent=DEC-7&q=rings+twice&deciding=1&limit=5",
       "/issues?state=all",
       "/issues",
     ]);
@@ -158,8 +169,44 @@ describe("artifact issue", () => {
     await run("edit", "DEC-1", "--state", "in_review", "--add-label", "Bug", "--add-label", "Infra", "--parent", "none", "--milestone", "none", "--check", "Look");
     await run("done", "DEC-1");
     await run("done", "DEC-1", "--state", "canceled");
-    expect(changes().map((x) => x.body)).toEqual([{ state: "in_review", add_labels: ["Bug", "Infra"], parent: null, milestone: null, check: ["Look"] }, { state: "done" }, { state: "canceled" }]);
+    // What edit takes can come along; one that says the same as another is given up, which the site does by itself.
+    await run("done", "DEC-1", "--body", "Fixed by hand");
+    await run("done", "DEC-1", "--duplicate-of", "DEC-2");
+    expect(changes().map((x) => x.body)).toEqual([
+      { state: "in_review", add_labels: ["Bug", "Infra"], parent: null, milestone: null, check: ["Look"] }, { state: "done" }, { state: "canceled" }, { state: "done", body: "Fixed by hand" }, { duplicate_of: "DEC-2" },
+    ]);
     await expect(run("edit", "DEC-1")).rejects.toThrow("with what to change");
+  });
+
+  it("refuses what it would not do, and says what does it", async () => {
+    const refused = async (...args: string[]) => run(...args).then(() => "nothing", (e: Error) => e.message);
+    const all: [string[], string][] = [
+      [["DEC-1", "--state", "done"], "`artifact issue show` does not take --state: `artifact issue edit DEC-1 --state …` changes it."],
+      [["DEC-1", "done"], "Write what to do first: artifact issue done DEC-1"],
+      [["done", "DEC-1", "fixed", "it"], '`artifact issue done` takes one issue; what is "fixed it"? To say something under it: artifact issue comment DEC-1 <text…>'],
+      [["edit", "DEC-1", "--label", "Bug"], "`artifact issue edit` does not take --label: --add-label adds one, --labels a,b sets them all."],
+      [["comment", "DEC-1", "x", "--ask", "Which?"], "`artifact issue comment` does not take --ask: `artifact issue ask <key> <question…> [--choice <c>]…` asks the owner."],
+      [["list", "--priority", "urgent"], "`artifact issue list` does not take --priority: it takes --project, --everywhere, --state, --all, --label, --labels, --milestone, --parent, --waiting, --since, --limit."],
+      [["start", "DEC-1", "--state", "todo"], "`artifact issue start` does not take --state"],
+      [["ask", "DEC-1", "Which?", "--as-me"], "`artifact issue ask` does not take --as-me"],
+      [["answer", "DEC-1", "A", "--reply-to", "c1"], "`artifact issue answer` does not take --reply-to: --question says which question it answers."],
+      [["projects", "--project", "Deck"], "`artifact issue projects` does not take --project: it takes none."],
+      [["edit", "DEC-1", "--state", "todo", "--state", "done"], "--state is there twice; give it once."],
+      [["list", "--all", "--state", "done"], "list takes --state or --all"],
+      [["comment", "DEC-1", "x", "--body", "y"], "Give the text once: as words, or with --body or --body-file."],
+      [["new", "x", "--title", "y"], "Give the title once: as words, or with --title."],
+      [["new", "x", "--body", "y", "--body-file", "z"], "Give the text with --body or with --body-file, not both."],
+      [["comment", "DEC-1", " "], "Usage: artifact issue comment <key> <text…>."],
+      [["comment", "DEC-1", "x", "--edit", "c1", "--as-me"], "An edit only replaces the comment's text"],
+      [["milestone", "Beta", "--closed", "--reopen"], "Give --closed or --reopen, not both."],
+      [["sync", "my/repo"], "Usage: artifact issue sync [--repo <owner/name>] [--limit n]."],
+      [["import", "linear"], "Usage: artifact issue import linear --team <KEY>"],
+      [["constructor"], 'there is no "constructor"'],
+    ];
+    for (const [args, why] of all) expect(await refused(...args), args.join(" ")).toContain(why);
+    // Choices without a question the site refuses.
+    expect(await refused("edit", "DEC-1", "--title", "x", "--choice", "A")).toContain("choices are for a question; there is none");
+    expect(sent.filter((x) => x.path !== "/issues/DEC-1")).toEqual([]);
   });
 
   it("starts one on the branch one is on, but not on the main one", async () => {
@@ -172,20 +219,62 @@ describe("artifact issue", () => {
     vi.spyOn(process, "cwd").mockReturnValue(repo);
     await run("start", "DEC-1");
     await run("start", "DEC-1", "--branch", "x", "--take");
-    expect(changes().map((x) => x.body)).toEqual([{ state: "in_progress", branch: "feat/dec-1-bell" }, { state: "in_progress", branch: "x", take: true }]);
+    await run("start", "DEC-1", "--priority", "high", "--branch", "none");
+    git("checkout", "-b", "main");
+    expect(await run("start", "DEC-1")).toContain("You are on no branch of its own");
+    expect(changes().map((x) => x.body)).toEqual([{ state: "in_progress", branch: "feat/dec-1-bell" }, { state: "in_progress", branch: "x", take: true }, { state: "in_progress", branch: null, priority: "high" }, { state: "in_progress" }]);
   });
 
   it("asks, answers in the person's name, and comments", async () => {
     await run("ask", "DEC-1", "Which", "bell?", "--choice", "Brass", "--choice", "Tin");
-    await run("answer", "DEC-1", "Brass.");
     await run("comment", "DEC-1", "By", "me", "--as-me", "--reply-to", "c0");
+    await run("comment", "DEC-1", "Kim", "takes", "brass.", "--settles", "--reply-to", "q1");
     await run("comment", "DEC-1", "Better", "--edit", "c1");
-    expect(changes().map((x) => [x.path, x.body])).toEqual([
+    await run("comment", "DEC-1", "![x](shot.png)", "--edit", "c1", "--picture", picture());
+    expect(changes().filter((x) => x.path.includes("/comments")).map((x) => [x.path, x.body])).toEqual([
       ["/issues/DEC-1/comments", { body: "Which bell?", ask: true, choices: ["Brass", "Tin"] }],
-      ["/issues/DEC-1/comments", { body: "Brass.", as_me: true, decides: true }],
       ["/issues/DEC-1/comments", { body: "By me", as_me: true, reply_to: "c0" }],
+      ["/issues/DEC-1/comments", { body: "Kim takes brass.", settles: true, reply_to: "q1" }],
       ["/issues/DEC-1/comments/c1", { body: "Better" }],
+      ["/issues/DEC-1/comments/c1", { body: expect.stringMatching(/^!\[x\]\(\/issues\/files\/[0-9a-f]{64}\.png\)$/) }],
     ]);
+  });
+
+  it("answers the question that is asked, and never one that was not read", async () => {
+    detail = whole({ decision_since: NOON, questions: [question("q1", "Which bell?\nI would take brass.", ["Brass", "Tin"])] });
+    expect(await run("answer", "DEC-1", "Brass.")).toMatch(/^Decided — Which bell\?: http/);
+    detail = whole({ decision_since: NOON, questions: [question("q1", "Which bell?", ["Brass", "Tin"]), question("q2", "Paint it?")] });
+    await expect(run("answer", "DEC-1", "Yes")).rejects.toThrow("DEC-1 asks 2 things. Say with --question which one this answers:\n  q1  Which bell?  (Brass / Tin)\n  q2  Paint it?");
+    expect(await run("answer", "DEC-1", "Yes", "--question", "q2")).toMatch(/^Decided — Paint it\?: /);
+    // One who has read it says when, and nothing has to be asked first.
+    const before = sent.length;
+    expect(JSON.parse(await run("answer", "DEC-1", "No", "--question", "q2@2026-12-01T00:00:00.000Z", "--json"))).toMatchObject({ id: "c1", issue: { key: "DEC-1" } });
+    expect(sent.length).toBe(before + 1);
+    // Put on top by the owner, without a question; and one that is no more open, of which the site says why.
+    detail = whole({ decision_since: NOON });
+    await run("answer", "DEC-1", "Go.");
+    await run("answer", "DEC-1", "Go.", "--question", "gone");
+    const says = { as_me: true, decides: true };
+    expect(changes().map((x) => x.body)).toEqual([
+      { ...says, body: "Brass.", reply_to: "q1", as_of: NOON }, { ...says, body: "Yes", reply_to: "q2", as_of: NOON }, { ...says, body: "No", reply_to: "q2", as_of: "2026-12-01T00:00:00.000Z" }, { ...says, body: "Go." }, { ...says, body: "Go.", reply_to: "gone" },
+    ]);
+  });
+
+  it("tells the site of what gh says about pull requests, but for those from forks", async () => {
+    const bin = mkdtempSync(join(tmpdir(), "artifact-issues-gh-"));
+    const pull = (number: number, more: object) => ({ url: `https://github.com/o/r/pull/${number}`, title: `No. ${number}`, body: "", headRefName: "x", baseRefName: "main", state: "OPEN", isDraft: false, isCrossRepository: false, createdAt: "2026-11-01T00:00:00Z", mergedAt: null, closedAt: null, updatedAt: `2026-12-0${number}T00:00:00Z`, author: { login: "octo" }, ...more });
+    const pulls = [pull(3, {}), pull(2, { title: "DEC-1: x", state: "MERGED", mergedAt: "2026-11-05T00:00:00Z", closedAt: "2026-11-05T00:00:00Z" }), pull(4, { title: "DEC-1", isCrossRepository: true }), pull(1, { state: "CLOSED", closedAt: "2026-11-03T00:00:00Z" })];
+    writeFileSync(join(bin, "gh"), `#!/bin/sh\ncase "$1" in repo) echo '{"nameWithOwner":"o/r","defaultBranchRef":{"name":"main"}}';; pr) cat <<'END'\n${JSON.stringify(pulls)}\nEND\n;; esac\n`);
+    chmodSync(join(bin, "gh"), 0o755);
+    const path = process.env["PATH"];
+    process.env["PATH"] = `${bin}:${path}`;
+    try {
+      expect(await run("sync")).toBe("Read 3 pull requests of o/r; belonging to issues: 1.\nhttps://github.com/o/r/pull/2  DEC-1 [Done]");
+    } finally {
+      process.env["PATH"] = path;
+    }
+    const told = changes().flatMap((x) => x.body["pulls"] as { url: string; state: string; since: string }[]);
+    expect(told.map((p) => [p.url.at(-1), p.state, p.since])).toEqual([["1", "closed", "2026-11-03T00:00:00Z"], ["2", "merged", "2026-11-05T00:00:00Z"], ["3", "open", "2026-11-01T00:00:00Z"]]);
   });
 
   it("makes milestones", async () => {
@@ -234,13 +323,35 @@ describe("issues for agents", () => {
 
   it("are read whole, with their pictures to open", async () => {
     const name = `${"a".repeat(64)}.png`;
-    detail = whole({ body: `See ![x](/issues/files/${name})`, decision_since: "2026-12-02T00:00:00.000Z", question: { id: "q1", body: "Which?", choices: ["A", "B"], author: "laptop", asked_at: "2026-12-02T00:00:00.000Z" }, comment_list: [{ id: "q1", reply_to: null, author: "laptop", by_agent: true, by_owner: false, via: null, agent_of: "Alex", body: "Which?", asks: true, choices: ["A", "B"], answers: false, created_at: "2026-12-02T00:00:00.000Z", edited_at: null }] });
+    detail = whole({ body: `See ![x](/issues/files/${name})`, decision_since: NOON, questions: [question("q1", "Which?", ["A", "B"])], comment_list: [
+      said("q0", "And this?", { author: "laptop", by_agent: true, by_owner: false, agent_of: "Alex", asks: true, settled: true }), said("q1", "Which?", { author: "laptop", by_agent: true, by_owner: false, agent_of: "Alex", asks: true, choices: ["A", "B"] }),
+    ] });
     const { call } = await agent();
     const text = await call("issue_read", { issue: "DEC-1" });
     expect(text).toMatch(/Waits for the user's decision since .*; the question is comment q1/);
+    expect(text).toMatch(/\[q0\] laptop \(agent of Alex\), .* — asked the user to decide; settled\nAnd this\?/);
     expect(text).toMatch(/\[q1\] laptop \(agent of Alex\), .* — asks the user to decide\nWhich\?\nChoices:\n {2}1\. A\n {2}2\. B$/);
     const file = new RegExp(`/issues/files/${name} {2}(\\S+)`).exec(text)![1]!;
     expect(existsSync(file) && readFileSync(file).equals(PICTURE)).toBe(true);
+    detail = { ...detail, questions: [...detail.questions, question("q2", "Or?")] };
+    expect(await call("issue_read", { issue: "DEC-1" })).toMatch(/; the questions are comments q1, q2\n/);
+  });
+
+  it("can be read when a picture cannot be fetched, which is told", async () => {
+    detail = whole({ body: `A long text ![x](/issues/files/${"b".repeat(64)}.png)` });
+    breaks = true;
+    const { call } = await agent();
+    expect(await call("issue_read", { issue: "DEC-1" })).toMatch(/\.png {2}\(it could not be fetched; read the issue again for it\)\n[^]*A long text/);
+  });
+
+  it("are not taken for read when the reading failed", async () => {
+    const { call } = await agent();
+    const body = detail.body;
+    // The site answers, but the agent is not shown it.
+    detail = { ...detail, comment_list: null as unknown as [] };
+    expect(await call("issue_read", { issue: "DEC-1" })).toMatch(/^ERROR/);
+    detail = whole({ body });
+    expect(await call("issue_update", { issue: "DEC-1", body: "New" })).toMatch(/^ERROR Read DEC-1 first/);
   });
 
   it("are not rewritten unread, and what others changed meanwhile is told apart", async () => {
@@ -280,16 +391,15 @@ describe("issues for agents", () => {
     const { call } = await agent();
     expect(await call("issue_create", { title: "x", question: "Which?", choices: ["A", "B"] })).toMatch(/^Made: DEC-1/);
     expect(await call("issue_comment", { issue: "DEC-1", body: "Which?", ask: true, choices: ["A"] })).toContain("waits for the user's decision");
-    expect(await call("issue_comment", { issue: "DEC-1", body: "The user takes A.", settles: true })).toMatch(/^Commented: /);
+    expect(await call("issue_comment", { issue: "DEC-1", body: "The user takes A.", settles: true, reply_to: "q1" })).toMatch(/^Commented: /);
     await call("issue_comment", { issue: "DEC-1", body: "Typo", edit: "c1" });
     expect(changes().map((x) => [x.method, x.body])).toEqual([
       ["POST", { project: "Deck", title: "x", decision: "Which?", choices: ["A", "B"] }],
       ["POST", { body: "Which?", ask: true, choices: ["A"] }],
-      ["POST", { body: "The user takes A." }],
-      ["PATCH", { decision: null }],
+      ["POST", { body: "The user takes A.", settles: true, reply_to: "q1" }],
       ["PATCH", { body: "Typo" }],
     ]);
-    expect(await call("issue_comment", { issue: "DEC-1", body: "x", ask: true, settles: true })).toBe("ERROR A comment asks or settles, not both.");
+    expect(await call("issue_comment", { issue: "DEC-1", body: "x", choices: ["A"] })).toContain("choices are for a question; there is none");
     expect(await call("issue_comment", { issue: "DEC-1", body: "x", edit: "c1", ask: true })).toMatch(/^ERROR An edit only replaces/);
   });
 });
@@ -301,8 +411,7 @@ describe("in words", () => {
   });
 
   it("a very long talk keeps its latest part", () => {
-    const say = (id: string, body: string) => ({ id, reply_to: null, author: "x", by_agent: false, by_owner: true, via: null, agent_of: null, body, asks: false, choices: [], answers: false, created_at: "2026-12-02T00:00:00.000Z", edited_at: null });
-    const d = whole({ body: "B".repeat(60_000), comment_list: [say("old", "O".repeat(30_000)), say("mid", "M".repeat(30_000)), say("new", "The last word")] });
+    const d = whole({ body: "B".repeat(60_000), comment_list: [said("old", "O".repeat(30_000)), said("mid", "M".repeat(30_000)), said("new", "The last word")] });
     const text = formatIssue(d);
     expect(text).toContain("--- 3 comments ---\n(The 1 oldest are left out.)\n[mid]");
     expect(text.includes("B".repeat(60_000)) && text.endsWith("The last word") && !text.includes("[old]")).toBe(true);
@@ -315,8 +424,8 @@ describe("in words", () => {
   });
 
   it("pull requests as gh gives them", () => {
-    const p = { url: "https://github.com/a/b/pull/1", title: "T", body: "Closes DEC-1", headRefName: "x", baseRefName: "main", state: "OPEN" as const, isDraft: true, updatedAt: "2026-12-02T00:00:00Z", author: { login: "octo" } };
-    expect(pullOf(p, "main")).toEqual({ url: p.url, title: "T", body: "Closes DEC-1", branch: "x", state: "draft", at: p.updatedAt, into_default: true, by: "octo" });
+    const p = { url: "https://github.com/a/b/pull/1", title: "T", body: "Closes DEC-1", headRefName: "x", baseRefName: "main", state: "OPEN" as const, isDraft: true, isCrossRepository: false, createdAt: "2026-12-01T00:00:00Z", mergedAt: null, closedAt: null, updatedAt: "2026-12-02T00:00:00Z", author: { login: "octo" } };
+    expect(pullOf(p, "main")).toEqual({ url: p.url, title: "T", body: "Closes DEC-1", branch: "x", state: "draft", at: p.updatedAt, since: p.createdAt, into_default: true, by: "octo" });
     expect([pullOf({ ...p, isDraft: false }, "dev"), pullOf({ ...p, state: "MERGED" }, "main"), pullOf({ ...p, state: "CLOSED" }, "main")].map((x) => [x.state, x.into_default])).toEqual([["open", false], ["merged", true], ["closed", true]]);
   });
 });

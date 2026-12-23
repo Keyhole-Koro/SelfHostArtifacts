@@ -8,7 +8,8 @@ import { ISSUE_STATES, STATE_NAMES } from "@artifact/shared";
  * - what is being written is kept on this device until it is sent (data-draft);
  * - pictures can be pasted, dropped or picked, and a text can be previewed;
  * - a state is changed from a list's icon, or by dragging a card on the board.
- * A part that somebody is writing in is left alone until they are done.
+ * A part that somebody is writing in is left alone until they are done. What they picked or wrote in answer to a
+ * question is kept with that question, so it never stands under another one.
  */
 export const ISSUES_JS = String.raw`(() => {
   const STATES = ${JSON.stringify(ISSUE_STATES.map((s) => [s, STATE_NAMES[s]]))};
@@ -82,7 +83,7 @@ export const ISSUES_JS = String.raw`(() => {
     const top = (p) => !p.parentElement.closest("[data-part]");
     const replace = (old) => {
       const next = $('[data-part="' + CSS.escape(old.dataset.part) + '"]', doc);
-      if (!next) return;
+      if (!next) { if (old === mine) old.remove(); return; }
       if (old !== mine && !old.contains(mine) && inUse(old)) $$("[data-part]", old).forEach(replace);
       else put(old, next);
     };
@@ -91,10 +92,11 @@ export const ISSUES_JS = String.raw`(() => {
 
   const parse = (html) => new DOMParser().parseFromString(html, "text/html");
   let last = Date.now();
-  async function refresh(url = location.href) {
-    const res = await fetch(url);
+  /** Brings the page up to date. The part that "from" is in is replaced even if somebody is writing in it. */
+  async function refresh(from) {
+    const res = await fetch(location.href);
     if (!res.ok || new URL(res.url).pathname !== location.pathname) return false;
-    swap(parse(await res.text()));
+    swap(parse(await res.text()), from);
     last = Date.now();
     return true;
   }
@@ -124,7 +126,8 @@ export const ISSUES_JS = String.raw`(() => {
     if (!res.ok) {
       if (res.status === 409 && from.matches("form") && from.elements.namedItem("base")) await clash(from);
       else toast(reason(res.status, text));
-      if (res.status === 409) refresh().catch(() => {});
+      // What was decided on is not what it was: the question as it is now takes its place, with what was written so far.
+      if (res.status === 409) refresh(from.matches("form") && from.elements.namedItem("decides") ? from : undefined).catch(() => {});
       return false;
     }
     if (from.matches("form")) sent(from);
@@ -386,7 +389,8 @@ export const ISSUES_JS = String.raw`(() => {
   document.addEventListener("input", (e) => {
     const f = e.target;
     if (f.matches("textarea")) fit(f);
-    if (f.dataset.draft && f.isConnected) {
+    if (f.dataset.draft && f.type === "radio") store.set("draft:" + f.dataset.draft, f.value);
+    else if (f.dataset.draft && f.isConnected) {
       const base = f.form && f.form.elements.namedItem("base");
       store.set("draft:" + f.dataset.draft, f.value === f.defaultValue ? null : base ? JSON.stringify({ text: f.value, base: base.value }) : f.value);
     }
@@ -471,6 +475,7 @@ export const ISSUES_JS = String.raw`(() => {
     for (const x of $$("label.pictures[hidden], [data-toggle-preview][hidden]", root)) x.hidden = false;
     for (const f of $$("[data-draft]", root)) {
       const saved = store.get("draft:" + f.dataset.draft);
+      if (f.type === "radio") { f.checked = saved === f.value; continue; }
       if (!saved || f.value !== f.defaultValue) continue;
       const base = f.form && f.form.elements.namedItem("base");
       if (base) {

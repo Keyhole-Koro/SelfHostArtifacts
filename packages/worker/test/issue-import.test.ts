@@ -1,7 +1,7 @@
 import type { IssueImport } from "@artifact/shared";
 import { env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
-import { ORIGIN, createDevice, publish, signedFetch, signedJson, type TestDevice } from "./helpers.ts";
+import { ORIGIN, browserPost, createDevice, publish, sessionCookie, signedFetch, signedJson, type TestDevice } from "./helpers.ts";
 
 let device: TestDevice;
 let page: string;
@@ -33,10 +33,21 @@ const first = () => ({
   ],
 });
 
+const between = { parents: [{ child: "id-9", parent: "id-7" }], links: [{ from: "id-9", to: "id-7", kind: "blocks" }, { from: "id-9", to: "id-7", kind: "related" }] };
+const patch = (key: string, json: object) => signedJson(device, "PATCH", `/api/v1/issues/${key}`, json);
+/** Starts a tracker of its own, for a test that goes through several imports. */
+let started = 0;
+function tracker(): { key: string; send: typeof send } {
+  const key = `T${String.fromCharCode(65 + started++)}`;
+  return { key, send: (json, query) => send({ project: `Project ${key}`, key, ...json }, query) };
+}
+/** Issues get their ids from the tracker's key, as those of two trackers are never the same. */
+const of = (key: string, number: number, more: Partial<Issue> = {}): object => issue(number, { id: `${key}-id-${number}`, ...more });
+
 describe("issues from another tracker", () => {
   it("keep their numbers, times, authors and what hangs on them", async () => {
-    expect((await send(first())).body).toEqual({ issues: 2, comments: 2, milestones: 1, links: 0, kept: [] });
-    expect((await send({ parents: [{ child: 9, parent: 7 }], links: [{ from: 9, to: 7, kind: "blocks" }, { from: 9, to: 7, kind: "related" }] })).body.links).toBe(2);
+    expect((await send(first())).body).toEqual({ issues: 2, comments: 2, milestones: 1, links: 0, kept: [], taken: [] });
+    expect((await send({ relations: between })).body.links).toBe(2);
     const i = await read("APP-7");
     expect(i).toMatchObject({
       title: "Card payments", state: "in_review", priority: 2, labels: ["Bug", "監視・運用"], milestone: "Launch", decision_since: T(3), created_at: T(1), updated_at: T(2), author: "Kim", by_agent: false, boxes: { done: 1, total: 2 },
@@ -57,7 +68,7 @@ describe("issues from another tracker", () => {
     expect(i).toMatchObject({ title: "Card payments, really", labels: ["Bug"], state: "done" });
     expect(i.comment_list).toHaveLength(2);
     expect(await env.DB.prepare("select count(*) as n from issue_milestones").first("n")).toBe(1);
-    expect(await env.DB.prepare("select count(*) as n from issue_text where id = (select id from issues where number = 7)").first("n")).toBe(1);
+    expect(await env.DB.prepare("select count(*) as n from issue_text where issue_id = (select id from issues where number = 7)").first("n")).toBe(3);
   });
 
   it("does not write over what was changed here since", async () => {
@@ -71,8 +82,84 @@ describe("issues from another tracker", () => {
   });
 
   it("does not take the number of another issue, nor another key", async () => {
-    expect((await send({ issues: [issue(10)] })).body.error.code).toBe("number_taken");
+    // The others come all the same.
+    expect((await send({ issues: [issue(10), issue(11)] })).body).toMatchObject({ issues: 1, taken: ["APP-10"] });
+    expect(await read("APP-10")).toMatchObject({ title: "New" });
+    expect(await read("APP-11")).toMatchObject({ title: "Issue 11" });
     expect((await send({ key: "XYZ", issues: [issue(20)] })).body.error.code).toBe("tracker_exists");
+  });
+
+  it("leaves the numbers that are coming to those that come", async () => {
+    const t = tracker();
+    await t.send({ highest: 40, milestones: [{ id: `${t.key}-m`, name: "Launch", created_at: T(1) }] });
+    const res = await signedJson(device, "POST", "/api/v1/issues", { project: `Project ${t.key}`, title: "Made meanwhile" });
+    expect(((await res.json()) as any).issue.key).toBe(`${t.key}-41`);
+    expect((await t.send({ issues: [of(t.key, 1), of(t.key, 40)] })).body).toMatchObject({ issues: 2, taken: [] });
+  });
+
+  it("leaves alone what hangs on an issue that was changed here, and takes off what is gone there", async () => {
+    const t = tracker();
+    const at = (n: number) => `${t.key}-id-${n}`;
+    await t.send({ issues: [1, 2, 3, 4].map((n) => of(t.key, n, { comments: [{ id: `${t.key}-c${n}`, author: "Kim", body: "x", created_at: T(1) }] })) });
+    const relations = { parents: [{ child: at(2), parent: at(1) }, { child: at(3), parent: at(1) }], links: [{ from: at(1), to: at(2), kind: "blocks" }, { from: at(1), to: at(3), kind: "blocks" }, { from: at(3), to: at(4), kind: "related" }] };
+    expect((await t.send({ relations })).body.links).toBe(3);
+    await patch(`${t.key}-2`, { parent: null, unlink: [`${t.key}-1`] });
+    // Somebody deletes a comment of another one here.
+    const { id: comment } = (await read(`${t.key}-4`)).comment_list[0];
+    const owner = await sessionCookie("root");
+    expect((await browserPost(`/issues/${t.key}-4/comments/${comment}/delete`, owner.cookie, { csrf: owner.csrf })).status).toBe(303);
+    const again = await t.send({ issues: [of(t.key, 1), of(t.key, 2), of(t.key, 3, { title: "Renamed there" }), of(t.key, 4, { comments: [{ id: `${t.key}-c4`, author: "Kim", body: "x", created_at: T(1) }] })] });
+    expect(again.body).toMatchObject({ issues: 1, kept: [`${t.key}-1`, `${t.key}-2`, `${t.key}-4`] });
+    await t.send({ relations: { parents: [], links: relations.links.slice(0, 2) } });
+    expect(await read(`${t.key}-2`)).toMatchObject({ parent: null, blocked_by: [] });
+    expect((await read(`${t.key}-4`)).comment_list).toEqual([]);
+    expect(await read(`${t.key}-3`)).toMatchObject({ title: "Renamed there", comments: 0 });
+  });
+
+  it("follows what holds between issues that nobody has changed here", async () => {
+    const t = tracker();
+    const at = (n: number) => `${t.key}-id-${n}`;
+    await t.send({ issues: [1, 2, 3].map((n) => of(t.key, n)) });
+    await t.send({ relations: { parents: [{ child: at(2), parent: at(1) }], links: [{ from: at(1), to: at(3), kind: "blocks" }] } });
+    expect(await read(`${t.key}-2`)).toMatchObject({ parent: `${t.key}-1` });
+    await t.send({ issues: [1, 2, 3].map((n) => of(t.key, n)) });
+    expect(await read(`${t.key}-2`)).toMatchObject({ parent: `${t.key}-1` });
+    await t.send({ relations: { parents: [{ child: at(3), parent: at(2) }], links: [{ from: at(3), to: at(1), kind: "related" }] } });
+    expect(await read(`${t.key}-2`)).toMatchObject({ parent: null });
+    expect(await read(`${t.key}-3`)).toMatchObject({ parent: `${t.key}-2`, blocked_by: [], related: [{ key: `${t.key}-1` }] });
+  });
+
+  it("know a milestone by where it is from, whatever it is called", async () => {
+    const t = tracker();
+    const m = (id: string, name: string, more: object = {}) => ({ id: `${t.key}-${id}`, name, created_at: T(1), ...more });
+    const in_ = (n: number, id: string) => of(t.key, n, { milestone: `${t.key}-${id}` });
+    const milestones = async () => (await env.DB.prepare("select name, due, closed_at is not null as closed from issue_milestones where project = ? order by name").bind(`Project ${t.key}`).all<any>()).results.map((r) => [r.name, r.due, r.closed]);
+    await signedJson(device, "POST", "/api/v1/issues/trackers", { project: `Project ${t.key}`, key: t.key });
+    await signedJson(device, "POST", "/api/v1/issues/milestones", { project: `Project ${t.key}`, name: "made here", due: "2027-05-01" });
+    await t.send({ milestones: [m("a", "Launch"), m("b", "launch"), m("c", "Made here", { due: "2030-01-01" }), m("d", "Later")], issues: [in_(1, "a"), in_(2, "b"), in_(3, "c")] });
+    // Two of one name stay two, and one made here for it is taken as it is.
+    expect(await milestones()).toEqual([["Later", null, 0], ["Launch", null, 0], ["launch (2)", null, 0], ["made here", "2027-05-01", 0]]);
+    expect([(await read(`${t.key}-1`)).milestone, (await read(`${t.key}-2`)).milestone, (await read(`${t.key}-3`)).milestone]).toEqual(["Launch", "launch (2)", "made here"]);
+    // Renamed there: the same one. Closed, dated or renamed here: left as it is.
+    await signedJson(device, "POST", "/api/v1/issues/milestones", { project: `Project ${t.key}`, name: "Later", rename: "Some day", closed: true });
+    await t.send({ milestones: [m("a", "Lift-off", { due: "2027-01-01" }), m("b", "launch"), m("c", "Made here"), m("d", "Later")], issues: [in_(1, "a"), in_(2, "d")] });
+    expect(await milestones()).toEqual([["Lift-off", "2027-01-01", 0], ["Some day", null, 1], ["launch", null, 0], ["made here", "2027-05-01", 0]]);
+    expect([(await read(`${t.key}-1`)).milestone, (await read(`${t.key}-2`)).milestone]).toEqual(["Lift-off", "Some day"]);
+  });
+
+  it("keep their pull requests, those that came with them and those that GitHub told of", async () => {
+    const t = tracker();
+    const url = (n: number) => `https://github.com/o/app/pull/${n}`;
+    const refs = [{ url: url(301), kind: "pull", title: "Theirs", state: "open", closes: true }] as any;
+    await t.send({ issues: [of(t.key, 1, { state: "In Review" as any, refs })] });
+    const tell = (n: number, more: object) => signedJson(device, "POST", "/api/v1/issues/pulls", { pulls: [{ url: url(n), title: "No key in it", body: null, branch: "b", ...more }] });
+    await tell(302, { title: `${t.key}-1: here`, state: "open" });
+    // Brought again, both are there; and news of the one that came with the issue, which does not name it, is about it still.
+    await t.send({ issues: [of(t.key, 1, { state: "In Review" as any, refs })] });
+    expect((await read(`${t.key}-1`)).pulls.map((p: any) => [p.url, p.state])).toEqual([[url(301), "open"], [url(302), "open"]]);
+    await tell(302, { title: `${t.key}-1: here`, state: "merged" });
+    await tell(301, { state: "merged" });
+    expect(await read(`${t.key}-1`)).toMatchObject({ state: "done", pulls: [{ state: "merged" }, { state: "merged" }] });
   });
 
   it("takes many at once", async () => {

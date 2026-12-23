@@ -1,5 +1,5 @@
 /** The pieces that the issues' pages are made of. */
-import { STATE_NAMES, isClosed, type IssueCommentView, type IssuePull, type IssueState, type IssueSummary } from "@artifact/shared";
+import { STATE_NAMES, isClosed, type IssueCommentView, type IssuePull, type IssueQuestion, type IssueState, type IssueSummary } from "@artifact/shared";
 import type { Child } from "hono/jsx";
 import { raw } from "hono/html";
 import { ISSUES } from "../words/issues.tsx";
@@ -71,7 +71,8 @@ button.st-btn { cursor: pointer; } button.st-btn:hover { background: color-mix(i
 .decide-one { border-top: 1px solid color-mix(in srgb, var(--warning) 22%, var(--border)); }
 .decide-one > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 15px auto minmax(0, 1fr) auto; align-items: baseline; gap: 0 var(--space-2); padding: 10px var(--space-4); } .decide-one > summary > svg { align-self: start; margin-top: 5px; } .decide-one > summary::-webkit-details-marker { display: none; } .decide-one > summary:hover { background: color-mix(in srgb, var(--warning) 6%, transparent); }
 .decide-one > summary .gist { grid-column: 2 / -1; color: var(--text-2); font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .decide-one[open] > summary .gist { display: none; } .decide-one > summary time { color: var(--text-2); font-size: var(--text-xs); }
-.decide-one > .full { padding: var(--space-1) var(--space-4) var(--space-4); }
+.decide-one > .full { padding: var(--space-1) var(--space-4) var(--space-4); } .decide-one > .full + .full, .decide-one.alone > .full { padding-top: var(--space-3); }
+.decide-one > .full + .full { border-top: 1px solid color-mix(in srgb, var(--warning) 22%, var(--border)); }
 .decide-one .who { color: var(--text-2); font-size: var(--text-xs); margin: 0 0 var(--space-2); }
 .decide > .rest { display: block; padding: 10px var(--space-4); border-top: 1px solid color-mix(in srgb, var(--warning) 22%, var(--border)); color: var(--text-2); font-size: var(--text-sm); }
 .answer { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; }
@@ -321,24 +322,30 @@ export function IssueGroup(props: { state: IssueState; n: number; open: boolean;
   );
 }
 
-/** Where the owner decides: the choices, if the question came with some, and room for a word of their own. */
-export function AnswerForm(props: { issue: Pick<IssueSummary, "key" | "question">; csrf: string; back?: string }) {
-  const choices = props.issue.question?.choices ?? [];
+/**
+ * Where the owner decides one question: the choices, if it came with some, and room for a word of their own. The form
+ * says which question it is to, and as of when, so that an answer never lands on another one.
+ */
+export function AnswerForm(props: { issueKey: string; question?: IssueQuestion; csrf: string; back?: string }) {
+  const q = props.question;
+  const choices = q?.choices ?? [];
   return (
-    <form class="answer" method="post" action={`/issues/${props.issue.key}/comments`} data-send>
+    <form class="answer" method="post" action={`/issues/${props.issueKey}/comments`} data-send>
       <CsrfField token={props.csrf} />
       <input type="hidden" name="decides" value="1" />
+      {q && <input type="hidden" name="reply_to" value={q.id} />}
+      {q && <input type="hidden" name="as_of" value={q.as_of} />}
       {props.back && <input type="hidden" name="back" value={props.back} />}
       {choices.length > 0 && (
         <div class="choices" role="radiogroup">
           {choices.map((c) => (
             <label>
-              <input type="radio" name="choice" value={c} /> {c}
+              <input type="radio" name="choice" value={c} data-draft={`pick:${q!.id}:${q!.as_of}`} /> {c}
             </label>
           ))}
         </div>
       )}
-      <textarea name="body" rows={1} placeholder={choices.length ? ISSUES.answerPlaceholder : ISSUES.answerPlaceholderBare} aria-label={ISSUES.answerPlaceholderBare} data-draft={`answer:${props.issue.key}`}></textarea>
+      <textarea name="body" rows={1} placeholder={choices.length ? ISSUES.answerPlaceholder : ISSUES.answerPlaceholderBare} aria-label={ISSUES.answerPlaceholderBare} data-draft={`answer:${q?.id ?? props.issueKey}`}></textarea>
       <div class="row">
         <button type="submit" class="primary">
           {ISSUES.answer}

@@ -24,29 +24,48 @@ export const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => ES
 
 const PUNCTUATION = /[!-/:-@[-`{-~]/;
 const WORD = /[A-Za-z0-9_]/;
-const TICKS = /`+/y;
 const BARE_URL = /https?:\/\/[\w\-.~:/?#[\]@!$&*+,;=%()']+/iy;
 const ANGLE_URL = /<(https?:\/\/[^\s<>]+|mailto:[^\s<>]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)>/iy;
 const BREAK = /<br\s*\/?>/iy;
 const ENTITY = /&(lt|gt|amp|quot|nbsp|#39);/y;
 const KEY = /([A-Z][A-Z0-9]{1,9})-(\d{1,7})(?![A-Za-z0-9_])(?!-[A-Za-z0-9])/y;
 const ENTITIES: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '"', nbsp: "\u00a0", "#39": "'" };
-/** How deep emphasis and links may nest. */
+/** How deep emphasis and links may nest, and brackets within an address. */
 const MAX_DEPTH = 8;
+const MAX_PARENS = 32;
 /** How long a link's address and title may be. */
 const MAX_ADDRESS = 2100;
+/** How deep lists, quotes and folds may nest. */
+const MAX_NESTING = 16;
+/** How much a text may grow by the titles of what it names. */
+const MAX_TITLES = 20_000;
 
-const FENCE = /^(\s{0,3})(`{3,}|~{3,})\s*([^\s`]*)[^`]*$/;
-const HEADING = /^\s{0,3}(#{1,6})\s+(\S.*)$/;
+// Anybody who may comment writes what everybody's page then has to turn into HTML, so no pattern here takes longer
+// than its line is long: none has two parts in a row that may match the same characters.
+const FENCE = /^(\s{0,3})(`{3,}|~{3,})([^`]*)$/;
+const FENCE_END = /^\s{0,3}(`+|~+)\s*$/;
+const HEADING = /^\s{0,3}(#{1,6})\s+(\S[^]*)$/;
 const RULE = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/;
 const QUOTE = /^\s{0,3}>/;
-const LIST = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
-const DIVIDER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
-const FOLD = /^\s{0,3}\+\+\+\s+(\S.*?)\s*$/;
+const LIST = /^(\s*)([-*+]|\d{1,9}[.)])\s+([^]*)$/;
+const DIVIDER = /^:?-+:?$/;
+const FOLD = /^\s{0,3}\+\+\+\s+(\S[^]*)$/;
 const FOLD_END = /^\s{0,3}\+\+\+\s*$/;
-const DETAILS = /^\s{0,3}<details(?:\s+open)?>\s*(?:<summary>(.*?)<\/summary>)?\s*$/i;
+const DETAILS = /^\s{0,3}<details(?:\s+open)?>/i;
 const DETAILS_END = /^\s{0,3}<\/details>\s*$/i;
-const SUMMARY = /^\s*<summary>(.*?)<\/summary>\s*$/i;
+
+/** The text of a line that is a <summary>. */
+function summaryOf(line: string): string | undefined {
+  const t = line.trim();
+  return /^<summary>/i.test(t) && /<\/summary>$/i.test(t) ? t.slice("<summary>".length, -"</summary>".length) : undefined;
+}
+
+/** What a line that opens <details> says after it: its summary, or "" when that comes later. Undefined for any other line. */
+function detailsOf(line: string): string | undefined {
+  const m = DETAILS.exec(line);
+  const rest = m && line.slice(m[0].length).trim();
+  return rest ? summaryOf(rest) : (rest ?? undefined);
+}
 
 /** A heading's text without the marks that may close it: "Goal ##". */
 function headingText(line: string): string {
@@ -59,12 +78,15 @@ function headingText(line: string): string {
 export function renderMarkdown(md: string, o: MarkdownOptions): string {
   const host = new URL(o.origin).host;
   const boxTexts = new Map<number, string>();
+  let titles = MAX_TITLES;
 
   // --- Links ---
 
   const issueLink = (key: string): string | undefined => {
     const found = o.issue?.(key);
-    return found && `<a class="issue-key${found.closed ? " closed" : ""}" href="/issues/${key}" title="${escapeHtml(found.title)}">${key}</a>`;
+    if (!found) return undefined;
+    titles -= found.title.length;
+    return `<a class="issue-key${found.closed ? " closed" : ""}" href="/issues/${key}"${titles > 0 ? ` title="${escapeHtml(found.title)}"` : ""}>${key}</a>`;
   };
 
   /** Where a link leads: an address of the web, a mail address or a place on this site; undefined for anything else. */
@@ -87,7 +109,7 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
     const path = own ? (url ? url.pathname : href.split(/[?#]/)[0]!) : "";
     const page = /^\/a\/([0-9a-z]{16})\/?$/.exec(path);
     const title = page && o.page?.(page[1]!);
-    if (title) return escapeHtml(title);
+    if (title && (titles -= title.length) > 0) return escapeHtml(title);
     const git = url?.host === "github.com" ? /^\/[^/]+\/([^/]+)\/(?:(pull|issues)\/(\d+)|commit\/([0-9a-f]{7,40}))\/?$/.exec(url.pathname) : null;
     if (git) return escapeHtml(git[3] ? `${git[1]}#${git[3]}` : `${git[1]}@${git[4]!.slice(0, 7)}`);
     const text = href.replace(/^https?:\/\//i, "").replace(/\/$/, "");
@@ -106,38 +128,44 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
     return `<a href="${escapeHtml(t.href)}"${outside}${label === undefined ? ` title="${escapeHtml(t.href)}"` : ""}>${label ?? shown(t.href, t.url, t.own)}</a>`;
   }
 
+  /**
+   * The code spans of a text: for the backticks that begin at a place, the last of them, and the last place of the span,
+   * or undefined when they end nowhere. The text is looked through once, however often this is asked.
+   */
+  function codeOf(s: string): (i: number) => { ticks: number; end: number | undefined } {
+    let runs: Map<number, number[]> | undefined;
+    return (i) => {
+      if (!runs) {
+        runs = new Map();
+        for (const m of s.matchAll(/`+/g)) runs.has(m[0].length) ? runs.get(m[0].length)!.push(m.index) : runs.set(m[0].length, [m.index]);
+      }
+      let ticks = i;
+      while (s[ticks + 1] === "`") ticks++;
+      const same = runs.get(ticks - i + 1) ?? [];
+      let [from, to] = [0, same.length];
+      while (from < to) {
+        const mid = (from + to) >> 1;
+        if (same[mid]! <= ticks) from = mid + 1;
+        else to = mid;
+      }
+      return { ticks, end: from < same.length ? same[from]! + ticks - i : undefined };
+    };
+  }
+
   /** For each `[` the `]` that ends it (skipping escapes, code and brackets within), found in one pass. */
-  function bracketsOf(s: string): Map<number, number> {
+  function bracketsOf(s: string, code: ReturnType<typeof codeOf>): Map<number, number> {
     const ends = new Map<number, number>();
     const open: number[] = [];
     for (let j = 0; j < s.length; j++) {
       const c = s[j];
       if (c === "\\") j++;
-      else if (c === "`") j = codeEnd(s, j) ?? ticksEnd(s, j);
-      else if (c === "[") open.push(j);
+      else if (c === "`") {
+        const { ticks, end } = code(j);
+        j = end ?? ticks;
+      } else if (c === "[") open.push(j);
       else if (c === "]" && open.length) ends.set(open.pop()!, j);
     }
     return ends;
-  }
-
-  /** The last of the backticks that begin at `i`. */
-  function ticksEnd(s: string, i: number): number {
-    TICKS.lastIndex = i;
-    return i + TICKS.exec(s)![0].length - 1;
-  }
-
-  /** The last place of the code span that begins with the backticks at `i`, or undefined when they end nowhere. */
-  function codeEnd(s: string, i: number): number | undefined {
-    TICKS.lastIndex = i;
-    const ticks = TICKS.exec(s)![0];
-    for (let j = i + ticks.length; ; ) {
-      j = s.indexOf(ticks, j);
-      if (j < 0) return undefined;
-      TICKS.lastIndex = j;
-      const run = TICKS.exec(s)![0].length;
-      if (run === ticks.length) return j + run - 1;
-      j += run;
-    }
   }
 
   /** The (address "title") after a link's text: the address, and where it ends. */
@@ -158,14 +186,22 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
         const c = text.charCodeAt(j);
         if (c <= 32) break;
         if (c === 92) j++; // a backslash and what it escapes
-        else if (c === 40) depth++;
-        else if (c === 41 && --depth < 0) break;
+        else if (c === 40) {
+          if (++depth > MAX_PARENS) return undefined;
+        } else if (c === 41 && --depth < 0) break;
       }
       dest = text.slice(from, j).replace(/\\([!-/:-@[-`{-~])/g, "$1");
     }
-    if (j >= stop) return undefined;
-    const rest = /^\s*(?:"[^"]*"|'[^']*')?\s*\)/.exec(text.slice(j, j + 500));
-    return rest ? { dest, end: j + rest[0].length } : undefined;
+    const space = () => {
+      while (j < stop && /\s/.test(text[j]!)) j++;
+    };
+    space();
+    if (text[j] === '"' || text[j] === "'") {
+      j = text.slice(0, stop).indexOf(text[j]!, j + 1) + 1;
+      if (!j) return undefined;
+      space();
+    }
+    return j < stop && text[j] === ")" ? { dest, end: j + 1 } : undefined;
   }
 
   /** An address as it stands in a sentence, without the marks after it that are the sentence's own. */
@@ -193,6 +229,7 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
     };
     /** Marks that end nowhere up to a place: not looked for again before it. */
     const openUntil = new Map<string, number>();
+    const code = codeOf(s);
     let brackets: Map<number, number> | undefined;
     const emphasis = (i: number, mark: string): number => {
       const single = mark.length === 1;
@@ -202,8 +239,10 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
       for (let j = i + mark.length; j < s.length; j++) {
         const c = s[j]!;
         if (c === "\\") j++;
-        else if (c === "`") j = codeEnd(s, j) ?? j;
-        else if (single && c === "\n") {
+        else if (c === "`") {
+          const { ticks, end } = code(j);
+          j = end ?? ticks;
+        } else if (single && c === "\n") {
           openUntil.set(mark, j);
           return -1;
         } else if (c === mark[0] && s.startsWith(mark, j)) {
@@ -235,34 +274,30 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
         continue;
       }
       if (c === "`") {
-        const end = codeEnd(s, i);
-        TICKS.lastIndex = i;
-        const ticks = TICKS.exec(s)![0].length;
-        if (end === undefined) {
-          text += s.slice(i, i + ticks);
-          i += ticks;
-          continue;
+        const { ticks, end } = code(i);
+        if (end === undefined) text += s.slice(i, ticks + 1);
+        else {
+          // One space on each side is there to part the code from its marks.
+          const inside = s.slice(ticks + 1, end - (ticks - i)).replace(/\n/g, " ");
+          flush();
+          out += `<code>${escapeHtml(inside.length > 2 && inside[0] === " " && inside.at(-1) === " " && inside.trim() ? inside.slice(1, -1) : inside)}</code>`;
         }
-        const code = s.slice(i + ticks, end + 1 - ticks).replace(/\n/g, " ").replace(/^ (.*[^ ].*) $/, "$1");
-        flush();
-        out += `<code>${escapeHtml(code)}</code>`;
-        i = end + 1;
+        i = (end ?? ticks) + 1;
         continue;
       }
       if (c === "[" || (c === "!" && s[i + 1] === "[")) {
         const image = c === "!";
         const open = image ? i + 1 : i;
-        const close = (brackets ??= bracketsOf(s)).get(open);
+        const close = (brackets ??= bracketsOf(s, code)).get(open);
         const to = close === undefined ? undefined : destination(s, close + 1);
         if (close !== undefined && to) {
           const label = s.slice(open + 1, close);
           const file = image && /^(?:https?:\/\/[^/]+)?(\/issues\/files\/[0-9a-f]{64}\.(?:png|jpe?g|webp|gif))$/.exec(to.dest);
           const own = file && target(to.dest)?.own ? file[1]! : undefined;
-          const html = own
-            ? `<a class="picture" href="${own}" target="_blank" rel="noopener"><img src="${own}" alt="${escapeHtml(label)}" loading="lazy"></a>`
-            : anchor(to.dest, !label || label === to.dest ? undefined : image ? `${escapeHtml(label)} ↗` : inline(label, depth + 1));
           flush();
-          out += html ?? inline(label || to.dest, depth + 1);
+          if (own) out += `<a class="picture" href="${own}" target="_blank" rel="noopener"><img src="${own}" alt="${escapeHtml(label)}" loading="lazy"></a>`;
+          else if (!target(to.dest)) out += inline(label || to.dest, depth + 1);
+          else out += anchor(to.dest, !label || label === to.dest ? undefined : image ? `${escapeHtml(label)} ↗` : inline(label, depth + 1));
           i = to.end;
           continue;
         }
@@ -303,9 +338,9 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
           if (link) {
             flush();
             out += link;
-            i += url.length;
-            continue;
-          }
+          } else text += url;
+          i += url.length;
+          continue;
         }
       }
       if (c === "*" || c === "_" || c === "~") {
@@ -342,12 +377,18 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
 
   // --- Blocks ---
 
-  const isTable = (lines: string[], i: number) => lines[i]!.includes("|") && i + 1 < lines.length && lines[i + 1]!.includes("-") && DIVIDER.test(lines[i + 1]!);
+  const cells = (l: string) => l.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
+  const isTable = (lines: string[], i: number) =>
+    lines[i]!.includes("|") && /^[\s|:-]+$/.test(lines[i + 1] ?? "") && cells(lines[i + 1]!).every((c) => DIVIDER.test(c)) && cells(lines[i + 1]!).length === cells(lines[i]!).length;
+  /** Whether something other than a paragraph begins at a line. */
   const starts = (lines: string[], i: number) => {
     const l = lines[i]!;
-    return FENCE.test(l) || HEADING.test(l) || RULE.test(l) || QUOTE.test(l) || LIST.test(l) || FOLD.test(l) || FOLD_END.test(l) || DETAILS.test(l) || DETAILS_END.test(l) || isTable(lines, i);
+    return (
+      (/^\s*[`~#\-*_>+\d<]/.test(l) &&
+        (FENCE.test(l) || HEADING.test(l) || RULE.test(l) || QUOTE.test(l) || LIST.test(l) || FOLD.test(l) || FOLD_END.test(l) || detailsOf(l) !== undefined || DETAILS_END.test(l))) ||
+      isTable(lines, i)
+    );
   };
-  const cells = (l: string) => l.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
 
   function list(lines: string[], from: number, depth: number): [string, number] {
     let i = from;
@@ -371,8 +412,7 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
         while (j < lines.length && !lines[j]!.trim()) j++;
         const next = j < lines.length ? LIST.exec(lines[j]!) : null;
         if (j < lines.length && (lines[j]!.search(/\S/) > indent || (next && next[1]!.length === indent && /\d/.test(next[2]!) === ordered))) {
-          items[items.length - 1]!.push("");
-          i++;
+          for (; i < j; i++) items[items.length - 1]!.push("");
           continue;
         }
         break;
@@ -396,20 +436,17 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
   }
 
   /** The lines of a part that folds, up to the one that ends it, and the line after that. */
-  function folded(lines: string[], from: number, open: RegExp, close: RegExp): [string[], number] {
+  function folded(lines: string[], from: number, opens: (l: string) => boolean, end: RegExp): [string[], number] {
     let depth = 1;
-    let i = from;
-    const inner: string[] = [];
-    for (; i < lines.length; i++) {
-      if (close.test(lines[i]!) && --depth === 0) return [inner, i + 1];
-      if (open.test(lines[i]!)) depth++;
-      inner.push(lines[i]!);
+    for (let i = from; i < lines.length; i++) {
+      if (end.test(lines[i]!) && --depth === 0) return [lines.slice(from, i), i + 1];
+      if (opens(lines[i]!)) depth++;
     }
-    return [inner, i];
+    return [lines.slice(from), lines.length];
   }
 
   function blocks(lines: string[], depth = 0): string {
-    if (depth > 40) return escapeHtml(lines.join("\n"));
+    if (depth > MAX_NESTING) return escapeHtml(lines.join("\n"));
     const out: string[] = [];
     let i = 0;
     while (i < lines.length) {
@@ -420,12 +457,15 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
       }
       let m = FENCE.exec(line);
       if (m) {
-        const [, lead, marks, lang] = m;
-        const close = new RegExp(`^\\s{0,3}${marks![0]}{${marks!.length},}\\s*$`);
-        const strip = new RegExp(`^ {0,${lead!.length}}`);
+        const lead = m[1]!.length;
+        const marks = m[2]!;
+        const lang = /\S+/.exec(m[3]!)?.[0];
+        const ends = (l: string) => {
+          const end = FENCE_END.exec(l)?.[1];
+          return !!end && end[0] === marks[0] && end.length >= marks.length;
+        };
         const code: string[] = [];
-        i++;
-        while (i < lines.length && !close.test(lines[i]!)) code.push(lines[i++]!.replace(strip, ""));
+        for (i++; i < lines.length && !ends(lines[i]!); i++) code.push(lines[i]!.slice(Math.min(lead, /^ */.exec(lines[i]!)![0].length)));
         i++;
         out.push(`<pre${lang ? ` data-lang="${escapeHtml(lang)}"` : ""}><code>${escapeHtml(code.join("\n"))}</code></pre>`);
         continue;
@@ -448,20 +488,21 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
         continue;
       }
       if ((m = FOLD.exec(line))) {
-        const [inner, next] = folded(lines, i + 1, FOLD, FOLD_END);
-        out.push(`<details><summary>${inline(m[1]!)}</summary>${blocks(inner, depth + 1)}</details>`);
+        const [inner, next] = folded(lines, i + 1, (l) => FOLD.test(l), FOLD_END);
+        out.push(`<details><summary>${inline(m[1]!.trimEnd())}</summary>${blocks(inner, depth + 1)}</details>`);
         i = next;
         continue;
       }
-      if ((m = DETAILS.exec(line))) {
-        const [inner, next] = folded(lines, i + 1, DETAILS, DETAILS_END);
-        let summary = m[1];
-        if (summary === undefined) {
-          const at = inner.findIndex((l) => l.trim());
-          summary = SUMMARY.exec(inner[at] ?? "")?.[1];
-          if (summary !== undefined) inner.splice(at, 1);
+      let summary = detailsOf(line);
+      if (summary !== undefined) {
+        const [inner, next] = folded(lines, i + 1, (l) => detailsOf(l) !== undefined, DETAILS_END);
+        const at = summary ? -1 : inner.findIndex((l) => l.trim());
+        const later = summaryOf(inner[at] ?? "");
+        if (later !== undefined) {
+          summary = later;
+          inner.splice(at, 1);
         }
-        out.push(`<details><summary>${inline(summary ?? "…")}</summary>${blocks(inner, depth + 1)}</details>`);
+        out.push(`<details><summary>${inline(summary || "…")}</summary>${blocks(inner, depth + 1)}</details>`);
         i = next;
         continue;
       }
@@ -476,9 +517,11 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
         const rows: string[][] = [];
         while (i < lines.length && lines[i]!.trim() && lines[i]!.includes("|")) rows.push(cells(lines[i++]!));
         const cell = (tag: string, c: string, k: number) => `<${tag}${align[k] ? ` class="${align[k]}"` : ""}>${inline(c)}</${tag}>`;
+        // One cell stands for all that a row leaves out: many short rows under a wide head stay short.
+        const rest = (n: number) => (n > 0 ? `<td${n > 1 ? ` colspan="${n}"` : ""}></td>` : "");
         out.push(
           `<div class="table"><table><thead><tr>${head.map((c, k) => cell("th", c, k)).join("")}</tr></thead><tbody>${rows
-            .map((r) => `<tr>${head.map((_, k) => cell("td", r[k] ?? "", k)).join("")}</tr>`)
+            .map((r) => `<tr>${r.slice(0, head.length).map((c, k) => cell("td", c, k)).join("")}${rest(head.length - r.length)}</tr>`)
             .join("")}</tbody></table></div>`,
         );
         continue;
@@ -510,7 +553,10 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
 /** The first line of a text that says something, without its marks: for a list. */
 export function firstLine(md: string, max = 160): string {
   for (const l of md.split("\n")) {
+    if (!l.trim()) continue;
     const t = l
+      .trim()
+      .slice(0, max * 4)
       .replace(/^\s*(?:#{1,6}|>|[-*+]|\d{1,9}[.)]|\+\+\+)\s+/, "")
       .replace(/^\[[ xX]\]\s+/, "")
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")

@@ -11,6 +11,7 @@ import {
   type IssueDetail,
   type IssueLinked,
   type IssueListResponse,
+  type IssueQuestion,
   type IssueState,
   type IssueSummary,
   type IssueUpdate,
@@ -37,7 +38,8 @@ export interface IssueQuery {
   project?: string | null;
   /** "open" (the default), "closed", "all", or states: "in_progress,in_review". */
   state?: string;
-  label?: string;
+  /** It has all of these. */
+  labels?: string[];
   /** A milestone's name; "none": those in none. */
   milestone?: string;
   parent?: string;
@@ -60,7 +62,7 @@ export async function issues(q: IssueQuery): Promise<IssueListResponse & { proje
   const set = (name: string, value: string | undefined | null) => value && p.set(name, value);
   set("project", project);
   set("state", q.state);
-  set("label", q.label);
+  set("label", q.labels?.join(","));
   set("milestone", q.milestone);
   set("parent", q.parent && (await keyOf(q.parent)));
   set("q", q.text);
@@ -117,21 +119,57 @@ export interface NewComment {
   /** A question for the owner, and what they can pick from. */
   ask?: boolean;
   choices?: string[];
-  /** Written by the person at this computer, not an agent; decides: it is the owner's answer to what was asked. */
+  /** Written by the person at this computer, not an agent; decides: it is the owner's answer to the question in reply_to, as it read then (as_of). */
   as_me?: boolean;
   decides?: boolean;
+  as_of?: string;
+  /** It tells what the owner decided elsewhere: of the question in reply_to, or of all that is asked. */
+  settles?: boolean;
   pictures?: string[];
 }
 
-export async function commentOnIssue(key: string, input: NewComment): Promise<{ id: string; url: string; issue: IssueSummary }> {
+interface Commented {
+  id: string;
+  url: string;
+  issue: IssueSummary;
+}
+
+export async function commentOnIssue(key: string, input: NewComment): Promise<Commented> {
   const { pictures, ...rest } = input;
   const k = await keyOf(key);
   const body = pictures?.length ? await withPictures((await issue(k)).project, rest.body, pictures) : rest.body;
   return signedJson(session(), "POST", `${API}/${k}/comments`, { ...rest, body });
 }
 
-export async function editIssueComment(key: string, id: string, body: string): Promise<IssueChangeResponse> {
-  return signedJson<IssueChangeResponse>(session(), "PATCH", `${API}/${await keyOf(key)}/comments/${encodeURIComponent(id)}`, { body });
+/** The first line of a text, short enough to stand in another one. */
+export const gist = (text: string): string => {
+  const line = text.trim().split("\n")[0]!;
+  return line.length > 100 ? `${line.slice(0, 99)}…` : line;
+};
+
+/**
+ * The owner's decision. `question`: the id of the comment that asks it, and after an "@" the as_of of the text they read; without it,
+ * the only thing that is asked. Also returns which one it was, unless as_of was given: then the caller knows it.
+ */
+export async function answerIssue(key: string, body: string, question?: string, pictures?: string[]): Promise<Commented & { question?: IssueQuestion }> {
+  const say = (reply_to: string | undefined, as_of: string | undefined) => commentOnIssue(key, { body, as_me: true, decides: true, ...(reply_to ? { reply_to } : {}), ...(as_of ? { as_of } : {}), ...(pictures ? { pictures } : {}) });
+  const at = question?.indexOf("@") ?? -1;
+  if (question && at > 0) return say(question.slice(0, at), question.slice(at + 1));
+  const d = await issue(key);
+  if (!question && d.questions.length > 1) {
+    const asked = d.questions.map((q) => `  ${q.id}  ${gist(q.body)}${q.choices.length ? `  (${q.choices.join(" / ")})` : ""}`);
+    throw new ArtifactError(`${d.key} asks ${d.questions.length} things. Say with --question which one this answers:\n${asked.join("\n")}`, "which_question");
+  }
+  const q = question ? d.questions.find((x) => x.id === question) : d.questions[0];
+  // Of one that is not open the site says what became of it.
+  const r = await say(question ?? q?.id, q?.as_of);
+  return q ? { ...r, question: q } : r;
+}
+
+export async function editIssueComment(key: string, id: string, text: string, pictures?: string[]): Promise<IssueChangeResponse> {
+  const k = await keyOf(key);
+  const body = pictures?.length ? await withPictures((await issue(k)).project, text, pictures) : text;
+  return signedJson<IssueChangeResponse>(session(), "PATCH", `${API}/${k}/comments/${encodeURIComponent(id)}`, { body });
 }
 
 export interface MilestoneChange {
@@ -192,9 +230,11 @@ export async function savePictures(d: IssueDetail, dir: string): Promise<{ path:
     [...names].slice(0, 20).map(async (name) => {
       const file = join(dir, name);
       if (!existsSync(file)) {
-        const res = await signedFetch(s, "GET", `${API}/files/${name}`);
-        if (!res.ok) return { path: `/issues/files/${name}`, file: "(it is gone)" };
-        writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+        // The text can be read without it.
+        const res = await signedFetch(s, "GET", `${API}/files/${name}`).catch(() => undefined);
+        const bytes = res?.ok ? await res.arrayBuffer().catch(() => undefined) : undefined;
+        if (!bytes) return { path: `/issues/files/${name}`, file: res?.status === 404 ? "(it is gone)" : "(it could not be fetched; read the issue again for it)" };
+        writeFileSync(file, Buffer.from(bytes));
       }
       return { path: `/issues/files/${name}`, file };
     }),
@@ -217,6 +257,10 @@ interface GhPull {
   baseRefName: string;
   state: "OPEN" | "CLOSED" | "MERGED";
   isDraft: boolean;
+  isCrossRepository: boolean;
+  createdAt: string;
+  mergedAt: string | null;
+  closedAt: string | null;
   updatedAt: string;
   author?: { login?: string };
 }
@@ -238,6 +282,7 @@ export function pullOf(p: GhPull, defaultBranch: string): Pull {
     branch: p.headRefName,
     state: p.state === "MERGED" ? "merged" : p.state === "CLOSED" ? "closed" : p.isDraft ? "draft" : "open",
     at: p.updatedAt,
+    since: p.mergedAt ?? p.closedAt ?? p.createdAt,
     into_default: p.baseRefName === defaultBranch,
     ...(p.author?.login ? { by: p.author.login } : {}),
   };
@@ -247,10 +292,10 @@ export function pullOf(p: GhPull, defaultBranch: string): Pull {
 export async function syncPulls(repo?: string, limit = 50): Promise<SyncResult> {
   const about = JSON.parse(gh(["repo", "view", ...(repo ? [repo] : []), "--json", "nameWithOwner,defaultBranchRef"])) as { nameWithOwner: string; defaultBranchRef: { name: string } };
   const list = JSON.parse(
-    gh(["pr", "list", "-R", about.nameWithOwner, "--state", "all", "--limit", String(limit), "--json", "url,title,body,headRefName,baseRefName,state,isDraft,updatedAt,author"]),
+    gh(["pr", "list", "-R", about.nameWithOwner, "--state", "all", "--limit", String(limit), "--json", "url,title,body,headRefName,baseRefName,state,isDraft,isCrossRepository,createdAt,mergedAt,closedAt,updatedAt,author"]),
   ) as GhPull[];
-  // Oldest first, so that an issue ends up where its latest pull request puts it.
-  const pulls = list.map((p) => pullOf(p, about.defaultBranchRef.name)).sort((a, b) => a.at!.localeCompare(b.at!));
+  // Anybody can open one from a fork, so what those say moves nothing. Oldest first, so that the history tells it in order.
+  const pulls = list.filter((p) => !p.isCrossRepository).map((p) => pullOf(p, about.defaultBranchRef.name)).sort((a, b) => a.at!.localeCompare(b.at!));
   const out: SyncResult = { repo: about.nameWithOwner, read: pulls.length, pulls: [] };
   const s = session();
   for (let i = 0; i < pulls.length; i += 5) {
@@ -326,7 +371,7 @@ const linked = (i: IssueLinked) => `${i.key} [${STATE_NAMES[i.state]}] ${i.title
 
 function commentText(c: IssueCommentView, who: string): string {
   const by = `${c.author}${c.by_agent ? ` (agent${c.agent_of ? ` of ${c.agent_of}` : ""})` : ""}`;
-  const marks = [c.asks ? `asks ${who} to decide` : "", c.answers ? "the decision" : "", c.reply_to ? `a reply to ${c.reply_to}` : "", c.edited_at ? "edited" : ""].filter(Boolean);
+  const marks = [c.asks ? (c.settled ? `asked ${who} to decide; settled` : `asks ${who} to decide`) : "", c.answers ? "the decision" : "", c.reply_to ? `a reply to ${c.reply_to}` : "", c.edited_at ? "edited" : ""].filter(Boolean);
   const choices = c.choices.map((x, n) => `  ${n + 1}. ${x}`);
   return [`[${c.id}] ${by}, ${minute(c.created_at)}${marks.length ? ` — ${marks.join(", ")}` : ""}`, c.body.trim(), ...(choices.length ? ["Choices:", ...choices] : [])].join("\n");
 }
@@ -344,7 +389,7 @@ export function formatIssue(d: IssueDetail, { who = "you", all = false, pictures
     `${d.key} ${d.title}`,
     [STATE_NAMES[d.state], ...(d.priority ? [PRIORITY_NAMES[d.priority]!] : []), d.project, d.url].join(" · "),
     `Made by ${d.author}${d.by_agent ? " (agent)" : ""} ${minute(d.created_at)}, last changed ${minute(d.updated_at)}`,
-    ...(d.decision_since ? [`Waits for ${who === "you" ? "your" : `${who}'s`} decision since ${minute(d.decision_since)}${d.question ? `; the question is comment ${d.question.id}` : ""}`] : []),
+    ...(d.decision_since ? [`Waits for ${who === "you" ? "your" : `${who}'s`} decision since ${minute(d.decision_since)}${d.questions.length ? `; ${d.questions.length > 1 ? "the questions are comments" : "the question is comment"} ${d.questions.map((q) => q.id).join(", ")}` : ""}`] : []),
     ...list("Labels", d.labels.length ? [d.labels.join(", ")] : []),
     ...list("Milestone", d.milestone ? [d.milestone] : []),
     ...list("Branch", d.branch ? [d.branch] : []),

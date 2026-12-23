@@ -1,12 +1,16 @@
 /**
  * What GitHub tells the site: pull requests and pushes, to POST /hooks/github/<id>. Only what is signed with
  * the hook's secret counts. The secret is derived from SESSION_SECRET and the hook's id, so the database does
- * not hold it. Pull requests from forks are left out: anybody can open one, and it could name any issue.
+ * not hold it.
+ *
+ * A hook listens to one repository, or to all of an owner's, and may be for the issues of one project only: whoever
+ * can write there could name any issue. Pull requests from forks are left out, as anybody can open one of those.
+ * Between branches of the repository itself, only somebody who may write to it can.
  */
 import { pullSchema } from "@artifact/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../app-env.ts";
-import { applyCommits, applyPull } from "../db/issue-pulls.ts";
+import { applyCommits, applyPulls } from "../db/issue-pulls.ts";
 import { apiError } from "../lib/api-error.ts";
 import { base64url, utf8 } from "../lib/encoding.ts";
 
@@ -40,6 +44,8 @@ interface PullEvent {
     merged?: boolean;
     draft?: boolean;
     updated_at?: string;
+    merged_at?: string | null;
+    closed_at?: string | null;
     head?: { ref?: string; repo?: Repo | null };
     base?: { ref?: string; repo?: Repo };
   };
@@ -55,9 +61,21 @@ interface PushEvent {
   sender?: { login?: string };
 }
 
+interface Hook {
+  id: string;
+  source: string;
+  project: string | null;
+}
+
+/** The hook listens to this repository: it is "my-org/app" itself, or one of "my-org". */
+const hears = (hook: Hook, repo: string | undefined): boolean => {
+  const [is, wants] = [(repo ?? "").toLowerCase(), hook.source.toLowerCase()];
+  return wants.includes("/") ? is === wants : is.startsWith(`${wants}/`);
+};
+
 const who = (login: string | undefined) => ({ userId: null, deviceId: null, name: (login ?? "GitHub").slice(0, 100) });
 
-async function onPull(db: D1Database, e: PullEvent): Promise<string> {
+async function onPull(db: D1Database, hook: Hook, e: PullEvent): Promise<string> {
   const p = e.pull_request;
   if (!p?.head?.repo?.full_name || p.head.repo.full_name !== p.base?.repo?.full_name) return "a pull request from a fork: left out";
   const pull = pullSchema.safeParse({
@@ -67,25 +85,34 @@ async function onPull(db: D1Database, e: PullEvent): Promise<string> {
     branch: p.head.ref,
     state: p.merged ? "merged" : p.state === "closed" ? "closed" : p.draft ? "draft" : "open",
     at: p.updated_at,
+    since: p.merged_at ?? p.closed_at ?? undefined,
     into_default: p.base.ref === (e.repository?.default_branch ?? p.base.ref),
   });
   if (!pull.success) return "a pull request that says too little";
-  const issues = await applyPull(db, pull.data, who(e.sender?.login));
+  const issues = (await applyPulls(db, [pull.data], () => who(e.sender?.login), hook.project))[0]!;
   return `${pull.data.url.replace(/^https:\/\/[^/]+\//, "").replace("/pull/", "#")} (${pull.data.state}): ${issues.map((i) => i.key).join(", ") || "names no issue"}`;
 }
 
-async function onPush(db: D1Database, e: PushEvent): Promise<string> {
+async function onPush(db: D1Database, hook: Hook, e: PushEvent): Promise<string> {
   if (e.deleted || e.ref !== `refs/heads/${e.repository?.default_branch}`) return "a push to another branch: left out";
   const commits = (e.commits ?? []).flatMap((c) => (typeof c.url === "string" && /^https:\/\/\S+$/.test(c.url) && typeof c.message === "string" ? [{ url: c.url, message: c.message }] : []));
-  const issues = await applyCommits(db, commits, who(e.sender?.login));
-  return `a push to ${e.repository!.default_branch}: ${[...new Set(issues)].join(", ") || "names no issue"}`;
+  const issues = await applyCommits(db, commits, who(e.sender?.login), hook.project);
+  return `a push to ${e.repository!.default_branch}: ${issues.join(", ") || "names no issue"}`;
+}
+
+async function onEvent(db: D1Database, hook: Hook, event: string | undefined, payload: PullEvent & PushEvent): Promise<string> {
+  if (event === "ping") return "connected";
+  if (event !== "pull_request" && event !== "push") return `${(event ?? "nothing").slice(0, 40)}: left out`;
+  if (!hears(hook, payload.repository?.full_name)) return `from ${(payload.repository?.full_name ?? "nowhere").slice(0, 200)}, not ${hook.source}: left out`;
+  return event === "push" ? onPush(db, hook, payload) : onPull(db, hook, payload);
 }
 
 export const hooks = new Hono<AppEnv>();
 
 hooks.post("/github/:id", async (c) => {
   const id = c.req.param("id");
-  if (!/^[0-9a-z]{16}$/.test(id) || !(await c.env.DB.prepare("select 1 from issue_hooks where id = ?").bind(id).first())) return apiError(c, 404, "not_found", "There is no such hook.");
+  const hook = /^[0-9a-z]{16}$/.test(id) ? await c.env.DB.prepare("select id, source, project from issue_hooks where id = ?").bind(id).first<Hook>() : null;
+  if (!hook) return apiError(c, 404, "not_found", "There is no such hook.");
   if (Number(c.req.header("content-length") ?? 0) > MAX_BODY_BYTES) return apiError(c, 413, "too_large", "That is more than a hook takes.");
   const body = await c.req.arrayBuffer();
   if (body.byteLength > MAX_BODY_BYTES) return apiError(c, 413, "too_large", "That is more than a hook takes.");
@@ -96,8 +123,8 @@ hooks.post("/github/:id", async (c) => {
   } catch {
     return apiError(c, 400, "bad_request", "Set the hook's content type to application/json.");
   }
-  const event = c.req.header("x-github-event");
-  const result = event === "pull_request" ? await onPull(c.env.DB, payload as PullEvent) : event === "push" ? await onPush(c.env.DB, payload as PushEvent) : event === "ping" ? "connected" : `${(event ?? "nothing").slice(0, 40)}: left out`;
+  if (!payload || typeof payload !== "object") return apiError(c, 400, "bad_request", "That is no event of GitHub's.");
+  const result = await onEvent(c.env.DB, hook, c.req.header("x-github-event"), payload);
   await c.env.DB.prepare("update issue_hooks set last_at = ?, last_result = ? where id = ?").bind(new Date().toISOString(), result.slice(0, 500), id).run();
   return c.json({ ok: true, result });
 });

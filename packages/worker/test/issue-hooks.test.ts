@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { SELF } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
-import { stateAfter } from "../src/db/issue-pulls.ts";
+import { standing, stateAfter } from "../src/db/issue-pulls.ts";
 import { hex, randomId, utf8 } from "../src/lib/encoding.ts";
 import { hookSecret } from "../src/routes/hooks.ts";
 import { ORIGIN, createDevice, signedFetch, signedJson, type TestDevice } from "./helpers.ts";
@@ -12,7 +12,7 @@ const REPO = { full_name: "o/app", html_url: "https://github.com/o/app", default
 
 beforeAll(async () => {
   device = await createDevice();
-  await env.DB.prepare("insert into issue_hooks (id, label, created_at) values (?, 'o/app', ?)").bind(HOOK, new Date().toISOString()).run();
+  await env.DB.prepare("insert into issue_hooks (id, source, created_at) values (?, 'O/app', ?)").bind(HOOK, new Date().toISOString()).run();
 });
 
 async function make(title = "Work", more: object = {}): Promise<string> {
@@ -22,6 +22,15 @@ async function make(title = "Work", more: object = {}): Promise<string> {
 const read = async (key: string) => (await (await signedFetch(device, "GET", `/api/v1/issues/${key}`)).json()) as any;
 const state = async (key: string) => (await read(key)).state;
 const patch = (key: string, json: object) => signedJson(device, "PATCH", `/api/v1/issues/${key}`, json);
+const events = async (key: string): Promise<string[]> => {
+  const { results } = await env.DB.prepare("select e.kind from issue_events e join issues i on i.id = e.issue_id join issue_trackers t on t.project = i.project where t.key || '-' || i.number = ? order by e.at, e.rowid").bind(key).all<{ kind: string }>();
+  return results.map((e) => e.kind);
+};
+/** What `artifact issue sync` tells. */
+const tell = async (...pulls: object[]) => {
+  const res = await signedJson(device, "POST", "/api/v1/issues/pulls", { pulls: pulls.map((p) => ({ title: "Work", body: null, branch: "work", state: "open", ...p })) });
+  return ((await res.json()) as any).pulls.map((p: any) => p.issues);
+};
 
 async function send(event: string, payload: object, opts: { id?: string; secret?: string; signature?: string } = {}) {
   const body = JSON.stringify(payload);
@@ -34,17 +43,18 @@ async function send(event: string, payload: object, opts: { id?: string; secret?
 
 let clock = Date.parse("2027-01-01T00:00:00Z");
 /** A pull request as GitHub tells of it; each call is a minute later than the last. */
-function pull(number: number, p: { title?: string; body?: string | null; branch?: string; state?: "open" | "draft" | "merged" | "closed"; base?: string; fork?: boolean; at?: string } = {}) {
+function pull(number: number, p: { title?: string; body?: string | null; branch?: string; state?: "open" | "draft" | "merged" | "closed"; base?: string; fork?: boolean; at?: string; repo?: string; id?: string } = {}) {
   const s = p.state ?? "open";
+  const REPO = { full_name: p.repo ?? "o/app", html_url: `https://github.com/${p.repo ?? "o/app"}`, default_branch: "main" };
   return send("pull_request", {
     action: "edited",
     pull_request: {
-      html_url: `https://github.com/o/app/pull/${number}`, title: p.title ?? "Work", body: p.body ?? null, state: s === "merged" || s === "closed" ? "closed" : "open", merged: s === "merged", draft: s === "draft",
+      html_url: `${REPO.html_url}/pull/${number}`, title: p.title ?? "Work", body: p.body ?? null, state: s === "merged" || s === "closed" ? "closed" : "open", merged: s === "merged", draft: s === "draft",
       updated_at: p.at ?? new Date((clock += 60_000)).toISOString(), head: { ref: p.branch ?? "work", repo: p.fork ? { full_name: "stranger/app" } : REPO }, base: { ref: p.base ?? "main", repo: REPO },
     },
     repository: REPO,
     sender: { login: "kim" },
-  });
+  }, { id: p.id });
 }
 const push = (commits: { message: string }[], ref = "refs/heads/main") =>
   send("push", { ref, commits: commits.map((c, i) => ({ ...c, url: `https://github.com/o/app/commit/${(i + 1).toString(16).padStart(40, "a")}` })), repository: REPO, sender: { login: "kim" } });
@@ -65,9 +75,22 @@ describe("the hook", () => {
     expect((await pull(900, { title: `${key}: x`, fork: true })).body.result).toContain("from a fork");
     expect((await send("issues", {})).body.result).toBe("issues: left out");
     expect((await send("pull_request", {})).status).toBe(200);
-    expect((await send("push", {})).body.result).toContain("another branch");
+    expect((await send("push", {})).body.result).toContain("left out");
     expect((await pull(901, { title: "Nothing" })).body.result).toBe("o/app#901 (open): names no issue");
     expect(await state(key)).toBe("todo");
+  });
+
+  it("listens only to its repositories, and moves only its project's issues", async () => {
+    const key = await make();
+    const other = ((await (await signedJson(device, "POST", "/api/v1/issues", { project: "Secret", key: "SEC", title: "x" })).json()) as any).issue.key;
+    expect((await pull(902, { title: `${key}: x`, repo: "o/another" })).body.result).toBe("from o/another, not O/app: left out");
+    expect((await send("push", { ref: "refs/heads/main", commits: [{ url: "https://github.com/x/y/commit/aaaaaaaaaa", message: `Fixes ${key}` }], repository: { full_name: "x/y", default_branch: "main" } })).body.result).toContain("left out");
+    expect(await state(key)).toBe("todo");
+    const id = randomId();
+    await env.DB.prepare("insert into issue_hooks (id, source, project, created_at) values (?, 'team', 'App', ?)").bind(id, new Date().toISOString()).run();
+    expect((await pull(1, { title: `${key}, ${other}: x`, repo: "team/site", id })).body.result).toBe(`team/site#1 (open): ${key}`);
+    expect((await pull(1, { title: `${key}: x`, repo: "teams/site", id })).body.result).toContain("left out");
+    expect([await state(key), await state(other)]).toEqual(["in_review", "todo"]);
   });
 });
 
@@ -108,6 +131,30 @@ describe("a pull request", () => {
     expect(await state(key)).toBe("done");
   });
 
+  it("that was superseded by a merged one leaves the issue done", async () => {
+    // The other one is closed after the merge, or stops naming the issue.
+    for (const last of [{ state: "closed" }, { title: "Something else" }] as const) {
+      const key = await make();
+      const n = Number(key.slice(4)) * 100;
+      await pull(n, { title: `${key}: one` });
+      await pull(n + 1, { title: `${key}: two` });
+      await pull(n + 1, { title: `${key}: two`, state: "merged" });
+      expect(await state(key)).toBe("in_review");
+      await pull(n, { title: `${key}: one`, ...last });
+      expect(await state(key), JSON.stringify(last)).toBe("done");
+    }
+  });
+
+  it("that only is related does not hold the issue where it is", async () => {
+    const [a, b] = [await make(), await make()];
+    await pull(20, { body: `Related to ${a}, related to ${b}` });
+    await pull(21, { title: `${a}: x` });
+    await pull(21, { title: `${a}: x`, state: "closed" });
+    expect(await state(a)).toBe("in_progress");
+    await pull(22, { title: `${b}: x`, state: "draft" });
+    expect(await state(b)).toBe("in_progress");
+  });
+
   it("closed unmerged sends the issue back to work", async () => {
     const key = await make();
     await pull(6, { title: `${key}: x` });
@@ -115,11 +162,31 @@ describe("a pull request", () => {
     expect(await state(key)).toBe("in_progress");
   });
 
+  it("tells whoever starts the issue on which branch the work is", async () => {
+    const key = await make();
+    await pull(23, { title: `${key}: x`, state: "draft", branch: "kim/first-half" });
+    expect(await read(key)).toMatchObject({ state: "in_progress", branch: "kim/first-half" });
+    const no = await patch(key, { state: "in_progress", branch: "mine" });
+    expect(((await no.json()) as any).error.message).toContain("already in progress on the branch kim/first-half");
+    // A part that is merged leaves its branch behind.
+    await pull(23, { body: `Part of ${key}`, state: "merged", branch: "kim/first-half" });
+    expect(await read(key)).toMatchObject({ branch: null });
+  });
+
   it("merged into another branch than the default one ends nothing", async () => {
     const key = await make();
     await pull(7, { title: `${key}: x`, base: "develop" });
     await pull(7, { title: `${key}: x`, base: "develop", state: "merged" });
     expect(await state(key)).toBe("in_review");
+    // Until that branch reaches the default one, as the pull request's one commit or with its merge.
+    await push([{ message: "Something else (#8)" }]);
+    expect(await state(key)).toBe("in_review");
+    await push([{ message: `${key}: x (#7)` }]);
+    expect(await state(key)).toBe("done");
+    const merged = await make();
+    await pull(24, { title: `${merged}: x`, base: "develop", state: "merged" });
+    await push([{ message: `Merge pull request #24 from o/work\n\n${merged}: x` }]);
+    expect(await state(merged)).toBe("done");
   });
 
   it("does not undo what somebody set by hand, unless it changes itself", async () => {
@@ -130,6 +197,37 @@ describe("a pull request", () => {
     expect(await read(key)).toMatchObject({ state: "backlog", pulls: [{ title: `${key}: a better title` }] });
     await pull(8, { title: `${key}: x`, state: "merged" });
     expect(await state(key)).toBe("done");
+    // That it turns out to be only a part of the issue is no news of where the issue stands.
+    const part = await make();
+    await pull(25, { body: `Closes ${part}` });
+    await patch(part, { state: "in_progress" });
+    await pull(25, { body: `Part of ${part}` });
+    expect(await state(part)).toBe("in_progress");
+  });
+
+  it("that is heard of long after does not undo what somebody has set since", async () => {
+    const [closed, open] = [await make("x", { state: "done" }), await make()];
+    await patch(open, { state: "done" });
+    await patch(open, { state: "todo" });
+    const old = { at: "2025-01-02T00:00:00Z", since: "2025-01-01T00:00:00Z" };
+    await tell({ url: "https://github.com/o/app/pull/26", title: `${closed}: x`, ...old }, { url: "https://github.com/o/app/pull/27", title: `${open}: x`, state: "merged", ...old });
+    expect([await state(closed), await state(open)]).toEqual(["done", "todo"]);
+    expect((await read(open)).pulls).toHaveLength(1);
+    // What happens to it from now on does.
+    await pull(26, { title: `${closed}: x`, state: "draft" });
+    expect(await state(closed)).toBe("in_progress");
+  });
+
+  it("that somebody took off is not brought back by news of it", async () => {
+    const key = await make();
+    await pull(28, { title: `${key}: x` });
+    await patch(key, { remove_links: ["https://github.com/o/app/pull/28"], state: "todo" });
+    await pull(28, { title: `${key}: more of x` });
+    expect(await read(key)).toMatchObject({ state: "todo", pulls: [] });
+    // Unless it is put back by hand.
+    await patch(key, { links: [{ url: "https://github.com/o/app/pull/28" }] });
+    await pull(28, { title: `${key}: x`, state: "merged" });
+    expect(await read(key)).toMatchObject({ state: "done", pulls: [{ state: "merged" }] });
   });
 
   it("is not moved back by news that comes late", async () => {
@@ -138,6 +236,26 @@ describe("a pull request", () => {
     await pull(9, { title: `${key}: x`, state: "merged" });
     await pull(9, { title: `${key}: x`, state: "open", at: late });
     expect(await read(key)).toMatchObject({ state: "done", pulls: [{ state: "merged" }] });
+    // GitHub's times are of whole seconds: what comes after the merge with the same one does not undo it either.
+    const same = new Date((clock += 60_000)).toISOString();
+    await pull(29, { title: `${key}: x`, state: "merged", at: same });
+    await pull(29, { title: `${key}: x`, state: "open", at: same });
+    expect((await read(key)).pulls[1]).toMatchObject({ state: "merged" });
+  });
+
+  it("among several whose news comes in the same moment leaves the issue where it belongs", async () => {
+    for (let k = 0; k < 4; k++) {
+      const key = await make();
+      const n = 1000 + k * 10;
+      await Promise.all([pull(n, { title: `${key}: one` }), pull(n + 1, { title: `${key}: two` })]);
+      await Promise.all([pull(n, { title: `${key}: one`, state: "merged" }), pull(n + 1, { title: `${key}: two`, state: "merged" })]);
+      expect(await state(key)).toBe("done");
+      // One delivery that comes several times is told once.
+      const before = (await events(key)).length;
+      const at = new Date((clock += 60_000)).toISOString();
+      await Promise.all(Array.from({ length: 4 }, () => pull(n + 2, { title: `${key}: three`, at })));
+      expect((await events(key)).slice(before)).toEqual(["pull", "state"]);
+    }
   });
 
   it("leaves an issue it no longer names, but not one it was linked with by hand", async () => {
@@ -151,6 +269,12 @@ describe("a pull request", () => {
     expect((await read(linked)).pulls).toHaveLength(1);
     await pull(10, { title: "x", state: "merged" });
     expect(await state(linked)).toBe("in_review");
+    // Not even when it named the issue for a while.
+    const both = await make();
+    await patch(both, { links: [{ url: "https://github.com/o/app/pull/30" }] });
+    await pull(30, { title: `${both}: x` });
+    await pull(30, { title: "x" });
+    expect((await read(both)).pulls).toHaveLength(1);
   });
 
   it("can be told by an agent too", async () => {
@@ -182,11 +306,22 @@ describe("a push to the default branch", () => {
 });
 
 it("keeps the rules in one place", () => {
-  const none: never[] = [];
-  expect(stateAfter("done", { state: "open", relation: "closes" }, none)).toBe("in_review");
-  expect(stateAfter("in_review", { state: "draft", relation: "closes" }, [{ state: "open", closes: true }])).toBeUndefined();
-  expect(stateAfter("in_review", { state: "closed", relation: "closes" }, [{ state: "open", closes: false }])).toBeUndefined();
-  expect(stateAfter("todo", { state: "closed", relation: "closes" }, none)).toBeUndefined();
-  expect(stateAfter("todo", { state: "open", relation: "relates" }, none)).toBeUndefined();
-  expect(stateAfter("in_review", { state: "merged", relation: "closes" }, [{ state: "open", closes: false }])).toBe("done");
+  const ref = (state: string, relation = "closes", more: object = {}) => ({ kind: "pull", state, relation, into_default: 1, unlinked: 0, ...more }) as Parameters<typeof standing>[0][number];
+  // Where an issue stands by all that belongs to it.
+  expect(standing([])).toBeUndefined();
+  expect(standing([ref("open", "relates")])).toBeUndefined();
+  expect(standing([ref("draft")])).toBe("in_progress");
+  expect(standing([ref("draft"), ref("open", "contributes")])).toBe("in_review");
+  expect(standing([ref("merged"), ref("open")])).toBe("in_review");
+  expect(standing([ref("merged"), ref("open", "contributes")])).toBe("done");
+  expect(standing([ref("merged"), ref("closed")])).toBe("done");
+  expect(standing([ref("merged", "closes", { into_default: 0 })])).toBe("in_review");
+  expect(standing([ref("closed")])).toBe("dropped");
+  expect(standing([ref("closed"), ref("open", "closes", { unlinked: 1 })])).toBe("dropped");
+  // And what that does to it, when it is something else than before.
+  expect(stateAfter("done", undefined, "in_review")).toBe("in_review");
+  expect(stateAfter("todo", "in_review", "in_review")).toBeUndefined();
+  expect(stateAfter("in_review", "in_review", "dropped")).toBe("in_progress");
+  expect(stateAfter("todo", "in_review", "dropped")).toBeUndefined();
+  expect(stateAfter("backlog", "in_review", "done")).toBe("done");
 });

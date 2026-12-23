@@ -7,6 +7,7 @@ import {
   ISSUE_STATES,
   MAX_ISSUE_FILE_BYTES,
   STATE_NAMES,
+  hookSourceSchema,
   isClosed,
   issueCommentBody,
   issueCreateSchema,
@@ -19,6 +20,7 @@ import {
   suggestKey,
   trackerKeySchema,
   type IssueCommentView,
+  type IssueQuestion,
   type IssueState,
   type IssueSummary,
   type TrackerSummary,
@@ -32,37 +34,42 @@ import { requireSameOriginForm, requireSameOriginJson, requireViewer } from "../
 import { accessFor, type Access } from "../db/access.ts";
 import { listProjects } from "../db/artifacts.ts";
 import { recordAuditEvent } from "../db/audit.ts";
-import { addIssueFile, pictureResponse, projectsOfFile } from "../db/issue-files.ts";
 import {
-  IssueProblem,
   addIssueComment,
   createIssue,
-  createTracker,
   deleteIssueComment,
   deleteMilestone,
   editIssueComment,
+  getIssueComment,
+  listMilestones,
+  nothingToDecide,
+  restoreIssue,
+  saveMilestone,
+  setBoxAt,
+  trashIssue,
+  updateIssue,
+} from "../db/issue-changes.ts";
+import { addIssueFile, mayUpload, pictureKind, pictureResponse, projectsOfFile } from "../db/issue-files.ts";
+import {
+  IssueProblem,
+  createTracker,
   findIssue,
   findIssues,
-  getIssueComment,
   issueById,
   issueDetail,
   keyOf,
   listIssueRows,
-  listMilestones,
   listTrackers,
-  restoreIssue,
-  saveMilestone,
-  setBoxAt,
   summaries,
+  trackerOf,
   trackerSummaries,
-  trashIssue,
   trashedIssues,
-  updateIssue,
+  type CommentRow,
   type IssueActor,
   type IssueEventRow,
   type IssueRow,
 } from "../db/issues.ts";
-import { canEditProject } from "../db/spaces.ts";
+import { canEditProject, hiddenProjects } from "../db/spaces.ts";
 import { randomId, sha256Hex } from "../lib/encoding.ts";
 import { safeNext } from "../lib/internal-path.ts";
 import { firstLine, renderMarkdown } from "../markdown.ts";
@@ -89,9 +96,19 @@ import { hookSecret } from "./hooks.ts";
 import { ISSUES, happened } from "../words/issues.tsx";
 
 export const issuePages = new Hono<AppEnv>();
+
+/** A picture brings headers of its own, so it comes before those of the pages. */
+issuePages.get("/files/:name{[0-9a-f]{64}\\.[a-z]+}", requireViewer(), async (c) => {
+  const name = c.req.param("name");
+  const sha256 = name.slice(0, 64);
+  const [projects, hidden] = await Promise.all([projectsOfFile(c.env.DB, sha256), hiddenProjects(c.env.DB, c.get("viewer"))]);
+  const object = projects.some((p) => !hidden.has(p)) ? await c.env.BLOBS.get(`blobs/${sha256}`) : null;
+  return object ? pictureResponse(object, name) : c.notFound();
+});
+
 issuePages.use(pageSecurity);
 issuePages.onError((e, c) => {
-  if (e instanceof IssueProblem) return c.text(e.message, e.status);
+  if (e instanceof IssueProblem) return c.text(t.problems[e.code] ?? e.message, e.status);
   throw e;
 });
 
@@ -105,7 +122,8 @@ const FEW = 20;
 
 type C = Context<AppEnv>;
 const origin = (c: C) => c.get("config").origin;
-const me = (c: C): IssueActor => ({ userId: c.get("viewer").userId, deviceId: null, name: c.get("viewer").name });
+/** Who changes something with a form, and which projects are not to be named to them. */
+const me = async (c: C): Promise<IssueActor> => ({ userId: c.get("viewer").userId, deviceId: null, name: c.get("viewer").name, hidden: await hiddenProjects(c.env.DB, c.get("viewer")) });
 
 function checked<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
   const parsed = schema.safeParse(value);
@@ -137,10 +155,14 @@ async function issueToChange(c: C, change = true): Promise<IssueRow> {
   return row;
 }
 
-type Render = (md: string, boxes?: boolean) => Child;
+interface Names {
+  render: (md: string, boxes?: boolean) => Child;
+  /** The title of a page of this site, when the reader may see it. */
+  page: (id: string) => string | undefined;
+}
 
 /** Turns these texts into HTML, with the issues and pages they name as far as the reader may see them. */
-async function renderer(c: C, access: Access, texts: string[]): Promise<Render> {
+async function namesIn(c: C, access: Access, texts: string[]): Promise<Names> {
   const text = texts.join("\n");
   const keys = new Set([...text.matchAll(/(?<![A-Za-z0-9_-])([A-Z][A-Z0-9]{1,9}-\d{1,7})(?![A-Za-z0-9_])/g)].map((m) => m[1]!));
   const ids = pageIdsIn(text, origin(c));
@@ -152,11 +174,15 @@ async function renderer(c: C, access: Access, texts: string[]): Promise<Render> 
   ]);
   const byKey = new Map(issues.filter((i) => !access.hiddenProjects.has(i.project)).map((i) => [keyOf(i), { title: i.title, closed: isClosed(i.state) }]));
   const byId = new Map(pages?.results.filter((p) => access.sees(p)).map((p) => [p.id, p.title]));
-  return (md, boxes = false) => raw(renderMarkdown(md, { origin: origin(c), issue: (k) => byKey.get(k), page: (id) => byId.get(id), boxes }));
+  const page = (id: string) => byId.get(id);
+  return { page, render: (md, boxes = false) => raw(renderMarkdown(md, { origin: origin(c), issue: (k) => byKey.get(k), page, boxes })) };
 }
 
-/** Changes with every change of an issue: what an open page compares to know that it is out of date. */
-const pulse = async (db: D1Database): Promise<string> => (await db.prepare("select max(updated_at) as v from issues").first<{ v: string | null }>())?.v ?? "0";
+/** Changes with every change of an issue the reader may see: what an open page compares to know that it is out of date. */
+async function pulse(db: D1Database, hidden: ReadonlySet<string>): Promise<string> {
+  const newest = db.prepare("select updated_at as v from issues where project not in (select value from json_each(?)) order by updated_at desc limit 1").bind(JSON.stringify([...hidden]));
+  return (await newest.first<string>("v")) ?? "0";
+}
 
 function IssuePage(props: { c: C; title: string; full?: boolean; children: Child }) {
   return (
@@ -181,7 +207,7 @@ issuePages.get("/", requireViewer(), async (c) => {
   const viewer = c.get("viewer");
   const access = await accessFor(c.env.DB, viewer);
   const hidden = access.hiddenProjects;
-  const [trackers, version] = await Promise.all([trackerSummaries(c.env.DB, origin(c), hidden), pulse(c.env.DB)]);
+  const [trackers, version] = await Promise.all([trackerSummaries(c.env.DB, origin(c), hidden), pulse(c.env.DB, hidden)]);
   if (!trackers.length) return startPage(c);
   const wanted = c.req.query("project")?.toLowerCase();
   const tracker = trackers.find((x) => x.project.toLowerCase() === wanted) ?? (trackers.length === 1 ? trackers[0] : undefined);
@@ -207,32 +233,30 @@ issuePages.get("/", requireViewer(), async (c) => {
     ? []
     : issues
         .filter((i) => i.decision_since && !isClosed(i.state))
-        .sort((a, b) => Number(!a.question) - Number(!b.question) || (a.priority || 9) - (b.priority || 9) || a.decision_since!.localeCompare(b.decision_since!));
+        .sort((a, b) => Number(!a.questions.length) - Number(!b.questions.length) || (a.priority || 9) - (b.priority || 9) || a.decision_since!.localeCompare(b.decision_since!));
+  const owner = viewer.role === "root" && viewer.sessionKind === "full";
   const can = (i: IssueSummary) => editable.get(i.project) ?? false;
   const canAdd = [...editable.values()].some(Boolean);
   const add = (state?: IssueState) => (canAdd ? `/issues/new${query({ project: tracker?.project, state, label, milestone: milestone === "none" ? undefined : milestone })}` : undefined);
   const total = ISSUE_STATES.filter((s) => !isClosed(s)).reduce((n, s) => n + open.counts[s], 0);
-  // What waits for a decision comes first: the question, or what the issue says when nobody asked one.
+  // What waits for a decision comes first: its questions, or what the issue says when nobody asked one.
   const bodies = new Map(open.rows.map((r) => [keyOf(r), r.body]));
-  const asks = (i: IssueSummary) => i.question?.body ?? bodies.get(i.key) ?? "";
-  const shown = deciding || waiting.length < 7 ? waiting : waiting.slice(0, 5);
-  const render = await renderer(c, access, shown.map(asks));
-  const question = (i: IssueSummary) => (
+  const asks = (i: IssueSummary) => (i.questions.length ? i.questions.map((q) => q.body) : [bodies.get(i.key) ?? ""]);
+  const shown = waiting.slice(0, deciding ? FEW * 3 : waiting.length < 7 ? 7 : 5);
+  const { render } = await namesIn(c, access, shown.flatMap(asks));
+  const waits = (i: IssueSummary) => (
     <details class="decide-one" data-part={`decide-${i.key}`} open={waiting.length === 1}>
       <summary>
         <StateIcon state={i.state} />
         <span class="ikey">{i.key}</span>
         <b>{i.title}</b>
-        <Time iso={i.question?.asked_at ?? i.decision_since!} />
-        <span class="gist">{firstLine(asks(i), 200)}</span>
+        <Time iso={i.questions[0]?.asked_at ?? i.decision_since!} />
+        <span class="gist">{firstLine(asks(i)[0]!, 200)}</span>
       </summary>
-      <div class="full">
-        <p class="who">
-          {i.question ? t.asked(i.question.author, <Time iso={i.question.asked_at} />) : t.waitingSince(<Time iso={i.decision_since!} />)} · <a href={`/issues/${i.key}`}>{t.openIssue}</a>
-        </p>
-        <div class="md">{render(asks(i))}</div>
-        {viewer.role === "root" && viewer.sessionKind === "full" && <AnswerForm issue={i} csrf={viewer.csrf} back={here({})} />}
-      </div>
+      <Asks issue={i} otherwise={<div class="md">{render(asks(i)[0]!)}</div>} render={render} csrf={owner && viewer.csrf} back={here({})}>
+        {" · "}
+        <a href={`/issues/${i.key}`}>{t.openIssue}</a>
+      </Asks>
     </details>
   );
   const labels = [...new Set((tracker ? [tracker] : trackers).flatMap((x) => x.labels))];
@@ -322,8 +346,8 @@ issuePages.get("/", requireViewer(), async (c) => {
               <summary>
                 {viewer.role === "root" ? t.decide : t.decideOthers} <span class="n">{waiting.length}</span>
               </summary>
-              {shown.map(question)}
-              {waiting.length > shown.length && (
+              {shown.map(waits)}
+              {waiting.length > shown.length && !deciding && (
                 <a class="rest" href={here({ state: "deciding", view: undefined })}>
                   {t.moreToDecide(waiting.length - shown.length)} →
                 </a>
@@ -332,7 +356,10 @@ issuePages.get("/", requireViewer(), async (c) => {
           )}
         </div>
         {deciding ? (
-          <div data-part="groups">{waiting.length === 0 && <p class="muted">{t.nothingWaits}</p>}</div>
+          <div data-part="groups">
+            {waiting.length === 0 && <p class="muted">{t.nothingWaits}</p>}
+            {(waiting.length > shown.length || open.more) && <p class="muted small">{t.moreThere}</p>}
+          </div>
         ) : board ? (
           <div class="board" data-part="board">
             {ISSUE_STATES.filter((s) => s !== "canceled").map((s) => {
@@ -391,6 +418,23 @@ issuePages.get("/", requireViewer(), async (c) => {
   );
 });
 
+/** What an issue asks its owner, each question with an answer of its own; without any, that somebody put it on top. */
+function Asks(props: { issue: IssueSummary; otherwise: Child; render: Names["render"]; csrf: string | false; back?: string; children?: Child }) {
+  const i = props.issue;
+  const one = (who: Child, says: Child, question?: IssueQuestion) => (
+    <div class="full" data-part={question && `ask-${question.id}`}>
+      <p class="who">
+        {who}
+        {props.children}
+      </p>
+      {says}
+      {props.csrf && <AnswerForm issueKey={i.key} question={question} csrf={props.csrf} back={props.back} />}
+    </div>
+  );
+  if (!i.questions.length) return one(t.waitingSince(<Time iso={i.decision_since!} />), props.otherwise);
+  return <>{i.questions.map((q) => one(t.asked(q.author, <Time iso={q.asked_at} />), <div class="md">{props.render(q.body)}</div>, q))}</>;
+}
+
 /** Before the first issue. */
 async function startPage(c: C) {
   const viewer = c.get("viewer");
@@ -432,43 +476,36 @@ function StartTracker(props: { csrf: string; projects: string[] }) {
   );
 }
 
-issuePages.get("/pulse", requireViewer(), async (c) => c.json({ v: await pulse(c.env.DB) }));
+issuePages.get("/pulse", requireViewer(), async (c) => c.json({ v: await pulse(c.env.DB, await hiddenProjects(c.env.DB, c.get("viewer"))) }));
 
 /** The open issues of a project by key and title, to pick one when linking. */
 issuePages.get("/options", requireViewer(), async (c) => {
-  const access = await accessFor(c.env.DB, c.get("viewer"));
-  const { rows } = await listIssueRows(c.env.DB, { project: c.req.query("project"), hidden: access.hiddenProjects, limit: MANY });
+  const { rows } = await listIssueRows(c.env.DB, { project: c.req.query("project"), hidden: await hiddenProjects(c.env.DB, c.get("viewer")), limit: MANY });
   return c.json({ issues: rows.map((r) => ({ key: keyOf(r), title: r.title })) });
 });
 
 issuePages.post("/preview", requireViewer("viewer", true), requireSameOriginJson(), async (c) => {
   const { text } = (await c.req.json()) as { text?: unknown };
   const md = typeof text === "string" ? text.slice(0, 100_000) : "";
-  const render = await renderer(c, await accessFor(c.env.DB, c.get("viewer")), [md]);
+  const { render } = await namesIn(c, await accessFor(c.env.DB, c.get("viewer")), [md]);
   return c.json({ html: String(render(md)) });
 });
 
 // --- Pictures ---
 
 issuePages.post("/files", requireViewer("viewer", true), requireSameOriginJson(), async (c) => {
-  const project = checked(projectSchema, c.req.query("project"));
-  if ((await accessFor(c.env.DB, c.get("viewer"))).hiddenProjects.has(project)) throw new IssueProblem(404, "not_found", "There is no such project.");
-  const tooLarge = () => new IssueProblem(400, "too_large", `A picture is at most ${MAX_ISSUE_FILE_BYTES / 1048576}MB.`);
-  if (Number(c.req.header("content-length") ?? 0) > MAX_ISSUE_FILE_BYTES) throw tooLarge();
+  const viewer = c.get("viewer");
+  const tracker = await trackerOf(c.env.DB, checked(projectSchema, c.req.query("project")));
+  if (!tracker || (await hiddenProjects(c.env.DB, viewer)).has(tracker.project)) throw new IssueProblem(404, "not_found", "There is no such project.");
+  await mayUpload(c.env.DB, viewer.userId);
+  // One that is far too large is not even read.
+  const announced = Number(c.req.header("content-length") ?? 0);
+  if (announced > MAX_ISSUE_FILE_BYTES) throw new IssueProblem(400, "too_large", `A picture is at most ${MAX_ISSUE_FILE_BYTES / 1048576}MB.`);
   const bytes = new Uint8Array(await c.req.arrayBuffer());
-  if (bytes.length > MAX_ISSUE_FILE_BYTES) throw tooLarge();
+  pictureKind(bytes.subarray(0, 16), bytes.length);
   const sha256 = await sha256Hex(bytes);
   if (!(await c.env.BLOBS.head(`blobs/${sha256}`))) await c.env.BLOBS.put(`blobs/${sha256}`, bytes, { sha256 });
-  return c.json({ path: await addIssueFile(c.env, { project, sha256, name: (c.req.query("name") || "picture").slice(0, 200) }) }, 201);
-});
-
-issuePages.get("/files/:name{[0-9a-f]{64}\\.[a-z]+}", requireViewer(), async (c) => {
-  const name = c.req.param("name");
-  const sha256 = name.slice(0, 64);
-  const [projects, access] = await Promise.all([projectsOfFile(c.env.DB, sha256), accessFor(c.env.DB, c.get("viewer"))]);
-  if (!projects.some((p) => !access.hiddenProjects.has(p))) return c.notFound();
-  const object = await c.env.BLOBS.get(`blobs/${sha256}`);
-  return object ? pictureResponse(object, name) : c.notFound();
+  return c.json({ path: await addIssueFile(c.env, tracker, { sha256, name: (c.req.query("name") || "picture").slice(0, 200), userId: viewer.userId }) }, 201);
 });
 
 // --- A new issue ---
@@ -480,9 +517,10 @@ issuePages.get("/new", requireViewer("viewer", true), async (c) => {
   const trackers: TrackerSummary[] = [];
   for (const x of all) if (await canChange(c, x.project)) trackers.push(x);
   if (!trackers.length) return all.length ? c.text(t.readOnly, 403) : startPage(c);
-  const tracker = trackers.find((x) => x.project === c.req.query("project")) ?? (trackers.length === 1 ? trackers[0] : undefined);
   const parent = issueRef(c.req.query("parent") ?? "");
-  const under = parent && (await findIssue(c.env.DB, parent));
+  const found = parent && (await findIssue(c.env.DB, parent));
+  const under = found && trackers.some((x) => x.project === found.project) ? found : undefined;
+  const tracker = trackers.find((x) => x.project === (under?.project ?? c.req.query("project"))) ?? (trackers.length === 1 ? trackers[0] : undefined);
   const state = stateFrom(c.req.query("state") ?? "") ?? "todo";
   return send(
     c,
@@ -547,7 +585,7 @@ issuePages.get("/new", requireViewer("viewer", true), async (c) => {
                   </select>
                 )}
               </div>
-              <LabelPick labels={tracker.labels} chosen={[c.req.query("label") ?? ""]} />
+              <LabelPick labels={tracker.labels} chosen={c.req.query("label") ? [c.req.query("label")!] : []} />
             </Writer>
           </form>
         )}
@@ -557,13 +595,14 @@ issuePages.get("/new", requireViewer("viewer", true), async (c) => {
 });
 
 function LabelPick(props: { labels: string[]; chosen: string[]; submit?: Child }) {
+  const labels = [...new Set([...props.labels, ...props.chosen])];
   return (
     <details class="pick">
       <summary>{t.labels}…</summary>
       <div class="stack">
-        {props.labels.length > 0 && (
+        {labels.length > 0 && (
           <div class="checks">
-            {props.labels.map((l) => (
+            {labels.map((l) => (
               <label>
                 <input type="checkbox" name="labels" value={l} checked={props.chosen.includes(l)} /> {l}
               </label>
@@ -585,7 +624,7 @@ issuePages.post("/new", ...writer, async (c) => {
   const input = checked(issueCreateSchema, {
     project, title: f.one("title"), body: f.one("body"), state: f.one("state"), priority: f.one("priority"), parent: f.one("parent") || undefined, milestone: f.one("milestone") || undefined, labels: f.all("labels").filter((l) => l.trim()),
   });
-  return c.redirect(`/issues/${keyOf(await createIssue(c.env.DB, origin(c), input, me(c)))}`, 303);
+  return c.redirect(`/issues/${keyOf(await createIssue(c.env.DB, origin(c), input, await me(c)))}`, 303);
 });
 
 // --- Settings: which projects keep issues, their milestones, GitHub, and what was deleted ---
@@ -596,7 +635,7 @@ issuePages.get("/settings", requireViewer("root", true), async (c) => {
     trackerSummaries(c.env.DB, origin(c)),
     listProjects(c.env.DB),
     trashedIssues(c.env.DB),
-    c.env.DB.prepare("select * from issue_hooks order by created_at").all<{ id: string; label: string; created_at: string; last_at: string | null; last_result: string | null }>(),
+    c.env.DB.prepare("select * from issue_hooks order by created_at").all<{ id: string; source: string; project: string | null; created_at: string; last_at: string | null; last_result: string | null }>(),
   ]);
   const milestones = await Promise.all(trackers.map((x) => listMilestones(c.env.DB, x.project)));
   const secrets = await Promise.all(hooks.results.map((h) => hookSecret(c.env.SESSION_SECRET, h.id)));
@@ -694,7 +733,7 @@ issuePages.get("/settings", requireViewer("root", true), async (c) => {
               <h2>GitHub</h2>
               <p>
                 A pull request whose branch or title names an issue (MED-12) moves it: opened to In Review, merged to Done. “Part of MED-12” in its description leaves the issue open when it is merged. GitHub tells this site through a webhook, of a
-                repository or of a whole organization.
+                repository or of a whole organization; it moves the issues of the project you pick, and no others.
               </p>
             </div>
           </div>
@@ -702,7 +741,7 @@ issuePages.get("/settings", requireViewer("root", true), async (c) => {
             {hooks.results.map((h, k) => (
               <li>
                 <div class="main">
-                  <span class="title">{h.label}</span>
+                  <span class="title">{h.source}</span> <span class="muted">→ {h.project ?? t.everyProject}</span>
                   <div class="desc" style="display:block">{h.last_at ? <>Last heard <Time iso={h.last_at} />: {h.last_result}</> : "Not heard from yet"}</div>
                   <details class="pick" open={!h.last_at} data-fold={`hook-${h.id}`}>
                     <summary>What to enter on GitHub</summary>
@@ -725,7 +764,7 @@ issuePages.get("/settings", requireViewer("root", true), async (c) => {
                   </details>
                 </div>
                 <div class="side">
-                  <form class="inline" method="post" action="/issues/settings/hook/delete" data-send data-confirm={`Stop listening to ${h.label}? What GitHub sends there will be refused.`}>
+                  <form class="inline" method="post" action="/issues/settings/hook/delete" data-send data-confirm={`Stop listening to ${h.source}? What GitHub sends there will be refused.`}>
                     {csrf}
                     <input type="hidden" name="id" value={h.id} />
                     <button type="submit" class="danger">
@@ -738,7 +777,13 @@ issuePages.get("/settings", requireViewer("root", true), async (c) => {
           </ul>
           <form method="post" action="/issues/settings/hook" class="field-row" style="margin-top:var(--space-3)" data-send>
             {csrf}
-            <input type="text" name="label" required maxlength={100} placeholder="The repository or organization, e.g. my-org/app" aria-label="The repository or organization" />
+            <input type="text" name="source" required maxlength={200} placeholder="my-org/app, or my-org for all of its repositories" aria-label="The repository, or whose repositories" />
+            <select name="project" aria-label="Whose issues it moves">
+              {trackers.map((x) => (
+                <option value={x.project}>{x.project}</option>
+              ))}
+              <option value="">{t.everyProject}</option>
+            </select>
             <button type="submit">Connect</button>
           </form>
         </section>
@@ -798,16 +843,18 @@ issuePages.post("/settings/milestone", ...ownerForm, async (c) => {
 });
 
 issuePages.post("/settings/milestone/delete", ...ownerForm, async (c) => {
-  await deleteMilestone(c.env.DB, (await fields(c)).one("id") ?? "");
+  await deleteMilestone(c.env.DB, (await fields(c)).one("id") ?? "", await me(c));
   return c.redirect("/issues/settings", 303);
 });
 
 issuePages.post("/settings/hook", ...ownerForm, async (c) => {
-  const label = ((await fields(c)).one("label") ?? "").trim().slice(0, 100);
-  if (!label) throw new IssueProblem(400, "bad_request", "Name the repository or organization.");
+  const f = await fields(c);
+  const source = checked(hookSourceSchema, f.one("source"));
+  const project = f.one("project") || null;
+  if (project && !(await listTrackers(c.env.DB)).some((x) => x.project === project)) throw new IssueProblem(404, "not_found", "There is no such project.");
   const id = randomId();
-  await c.env.DB.prepare("insert into issue_hooks (id, label, created_at) values (?, ?, ?)").bind(id, label, new Date().toISOString()).run();
-  await audit(c, "issue.hook_create", "hook", id, { label });
+  await c.env.DB.prepare("insert into issue_hooks (id, source, project, created_at) values (?, ?, ?, ?)").bind(id, source, project, new Date().toISOString()).run();
+  await audit(c, "issue.hook_create", "hook", id, { source, project });
   return c.redirect("/issues/settings", 303);
 });
 
@@ -837,14 +884,15 @@ issuePages.get(KEY, requireViewer(), async (c) => {
   if (c.req.param("key") !== key) return c.redirect(`/issues/${key}`, 302);
   const [i, version, can, trackers] = await Promise.all([
     issueDetail(c.env.DB, origin(c), row, access.hiddenProjects),
-    pulse(c.env.DB),
+    pulse(c.env.DB, access.hiddenProjects),
     canChange(c, row.project),
     trackerSummaries(c.env.DB, origin(c), access.hiddenProjects),
   ]);
   const tracker = trackers.find((x) => x.project === row.project)!;
   const talks = viewer.sessionKind === "full";
   const owner = viewer.role === "root" && talks;
-  const render = await renderer(c, access, [i.body, ...i.comment_list.map((x) => x.body)]);
+  const names = await namesIn(c, access, [i.body, ...i.comments_raw.map((x) => x.body), ...i.events.map((e) => e.detail ?? "")]);
+  const { render } = names;
   const refs = i.refs.filter((r) => r.kind !== "pull" && (r.kind !== "page" || access.sees({ id: r.page_id!, project: r.page_project ?? null })));
   const csrf = <CsrfField token={viewer.csrf} />;
   const act = `/issues/${key}`;
@@ -914,6 +962,7 @@ issuePages.get(KEY, requireViewer(), async (c) => {
                 <form method="post" action={act} data-send>
                   {csrf}
                   <input type="text" name="title" value={i.title} required maxlength={300} aria-label={t.issueTitle} />
+                  <input type="hidden" name="title_was" value={i.title} />
                   <textarea name="base" hidden aria-hidden="true" tabindex={-1}>{`\n${i.body}`}</textarea>
                   <Writer
                     name="body" project={row.project} value={i.body} label={t.description} rows={12} draft={`body:${key}`}
@@ -936,12 +985,8 @@ issuePages.get(KEY, requireViewer(), async (c) => {
             {i.decision_since && (
               <section class="decide" style="margin:var(--space-4) 0 0">
                 <h2>{viewer.role === "root" ? t.decide : t.decideOthers}</h2>
-                <div class="decide-one">
-                  <div class="full" style="padding-top:var(--space-3)">
-                    <p class="who">{i.question ? t.asked(i.question.author, <Time iso={i.question.asked_at} />) : t.waitingSince(<Time iso={i.decision_since} />)}</p>
-                    {i.question ? <div class="md">{render(i.question.body)}</div> : <p class="muted small">{t.noQuestion}</p>}
-                    {owner && <AnswerForm issue={i} csrf={viewer.csrf} />}
-                  </div>
+                <div class="decide-one alone">
+                  <Asks issue={i} otherwise={<p class="muted small">{t.noQuestion}</p>} render={render} csrf={owner && viewer.csrf} />
                 </div>
               </section>
             )}
@@ -1008,7 +1053,7 @@ issuePages.get(KEY, requireViewer(), async (c) => {
           </section>
           <section class="block" data-part="talk" id="talk">
             <h2>{t.talk}</h2>
-            <Talk c={c} issueKey={key} comments={i.comment_list} asked={i.question?.id} events={i.events} render={render} project={row.project} talks={talks} />
+            <Talk c={c} issueKey={key} comments={i.comment_list} rows={i.comments_raw} events={i.events} names={names} keys={trackers.map((x) => x.key)} project={row.project} talks={talks} />
           </section>
           <div class="comment-box block">
             {talks ? (
@@ -1041,6 +1086,9 @@ issuePages.get(KEY, requireViewer(), async (c) => {
                 <form method="post" action={act} data-send>
                   {csrf}
                   <input type="hidden" name="set_labels" value="1" />
+                  {i.labels.map((l) => (
+                    <input type="hidden" name="had" value={l} />
+                  ))}
                   <LabelPick labels={tracker.labels} chosen={i.labels} submit={<div><button type="submit">{t.save}</button></div>} />
                 </form>
               )}
@@ -1110,20 +1158,40 @@ issuePages.get(KEY, requireViewer(), async (c) => {
   );
 });
 
+interface Told {
+  c: C;
+  issueKey: string;
+  comments: IssueCommentView[];
+  rows: CommentRow[];
+  events: IssueEventRow[];
+  names: Names;
+  /** The keys of the projects that the reader may see. */
+  keys: string[];
+  project: string;
+  talks: boolean;
+}
+
 /** What happened to an issue and what was said about it, in the order of time; an answer stands under what it answers. */
-function Talk(props: { c: C; issueKey: string; comments: IssueCommentView[]; asked: string | undefined; events: IssueEventRow[]; render: Render; project: string; talks: boolean }) {
+function Talk(props: Told) {
   const viewer = props.c.get("viewer");
   const own = origin(props.c);
-  const link = (target: string, title?: string) =>
-    /^[A-Z][A-Z0-9]*-\d+$/.test(target) ? (
-      <a href={`/issues/${target}`}>{target}</a>
-    ) : target.startsWith(`${own}/`) ? (
-      <a href={target}>{title ?? "a page"}</a>
-    ) : (
+  const mine = new Set(props.rows.filter((m) => m.author_user === viewer.userId).map((m) => m.id));
+  /** An issue or address of the history, as far as the reader may know of it. */
+  const link = (target: string, title?: string): Child => {
+    const key = /^([A-Z][A-Z0-9]*)-\d+$/.exec(target)?.[1];
+    if (key) return props.keys.includes(key) ? <a href={`/issues/${target}`}>{target}</a> : t.anIssue;
+    if (target.startsWith(`${own}/a/`)) {
+      const id = target.slice(`${own}/a/`.length);
+      const name = props.names.page(id);
+      return name === undefined ? viewer.role === "root" && title ? `“${title}”` : t.aPage : <a href={`/a/${id}`}>{name}</a>;
+    }
+    if (!/^https?:\/\//i.test(target)) return shortAddress(target);
+    return (
       <a href={target} target="_blank" rel="noopener noreferrer" title={title}>
         {/\/(?:pull|commit)\//.test(target) ? shortAddress(target) : (title ?? shortAddress(target))}
       </a>
     );
+  };
   const line = (e: IssueEventRow) => {
     const detail = e.detail ? (JSON.parse(e.detail) as Record<string, unknown>) : {};
     // What GitHub tells is by who did it there, whichever way the news came.
@@ -1145,14 +1213,13 @@ function Talk(props: { c: C; issueKey: string; comments: IssueCommentView[]; ask
   };
   const csrf = <CsrfField token={viewer.csrf} />;
   const said = (m: IssueCommentView): Child => {
-    const mine = props.talks && !m.by_agent && m.author === viewer.name;
     const replies = props.comments.filter((x) => x.reply_to === m.id);
     const act = `/issues/${props.issueKey}/comments`;
     return (
       <article class={`said${m.asks ? " asks" : ""}${m.answers ? " answers" : ""}`} id={`c-${m.id}`}>
         <header>
           <b>{authorOf(m)}</b>
-          {m.asks && <span class="badge warn">{t.question}</span>}
+          {m.asks && <span class={m.settled ? "badge" : "badge warn"}>{t.question}</span>}
           {m.answers && <span class="badge good">{t.decided}</span>}
           <a href={`#c-${m.id}`}>
             <Time iso={m.created_at} />
@@ -1160,13 +1227,13 @@ function Talk(props: { c: C; issueKey: string; comments: IssueCommentView[]; ask
           {m.via && <span class="muted">{t.via(m.via)}</span>}
           {m.edited_at && <span class="muted">{t.edited}</span>}
         </header>
-        {m.id === props.asked ? (
+        {m.asks && !m.settled ? (
           <p class="muted small" style="margin:0">
             <a href="#ask">{t.askedAbove}</a>
           </p>
         ) : (
           <>
-            <div class="md">{props.render(m.body)}</div>
+            <div class="md">{props.names.render(m.body)}</div>
             {m.choices.length > 0 && (
               <ul class="offered">
                 {m.choices.map((x) => (
@@ -1189,7 +1256,7 @@ function Talk(props: { c: C; issueKey: string; comments: IssueCommentView[]; ask
                 </form>
               </details>
             )}
-            {mine && (
+            {mine.has(m.id) && (
               <details class="edit">
                 <summary>{t.edit}</summary>
                 <form method="post" action={`${act}/${m.id}`} data-send>
@@ -1198,7 +1265,7 @@ function Talk(props: { c: C; issueKey: string; comments: IssueCommentView[]; ask
                 </form>
               </details>
             )}
-            {(mine || viewer.role === "root") && (
+            {(mine.has(m.id) || viewer.role === "root") && (
               <form method="post" action={`${act}/${m.id}/delete`} data-send data-confirm={t.deleteComment}>
                 {csrf}
                 <button type="submit" class="quiet">
@@ -1244,17 +1311,21 @@ function Talk(props: { c: C; issueKey: string; comments: IssueCommentView[]; ask
   return <ul class="talk">{out}</ul>;
 }
 
-/** Changes made beside an issue or in its text: whatever fields the form has. */
+/** Changes made beside an issue or in its text: whatever fields the form has. What was only shown in it, and left as it was, is no change. */
 issuePages.post(KEY, ...writer, async (c) => {
   const issue = await issueToChange(c);
   const f = await fields(c);
   const other = f.one("other")?.trim().split(/\s/)[0];
   const kind = f.one("link_kind");
   const link = f.one("link")?.trim();
+  const had = f.all("had");
+  const labels = f.one("set_labels") ? f.all("labels").filter((l) => l.trim()) : undefined;
   const change: Record<string, unknown> = {
-    title: f.one("title"), body: f.one("body"), base: f.one("base"), state: f.one("state"), priority: f.one("priority"),
+    title: f.one("title") === f.one("title_was") ? undefined : f.one("title"),
+    body: f.one("body"), base: f.one("base"), state: f.one("state"), priority: f.one("priority"),
     milestone: f.one("milestone") === undefined ? undefined : f.one("milestone") || null,
-    labels: f.one("set_labels") ? f.all("labels").filter((l) => l.trim()) : undefined,
+    add_labels: labels?.filter((l) => !had.includes(l)),
+    remove_labels: labels && had.filter((l) => !labels.includes(l)),
     unlink: f.one("unlink") ? [f.one("unlink")] : undefined,
     links: link ? [{ url: link, title: f.one("link_title") || undefined }] : undefined,
     remove_links: f.one("remove_link") ? [f.one("remove_link")] : undefined,
@@ -1262,7 +1333,7 @@ issuePages.post(KEY, ...writer, async (c) => {
   };
   if (other && kind && kind in t.linkKinds) change[kind] = kind === "parent" || kind === "duplicate_of" ? other : [other];
   if (change["waiting"] && c.get("viewer").role !== "root") throw new IssueProblem(403, "not_owner", "Only the owner decides.");
-  const { row } = await updateIssue(c.env.DB, origin(c), issue, checked(issueUpdateSchema, change), me(c));
+  const { row } = await updateIssue(c.env.DB, origin(c), issue, checked(issueUpdateSchema, change), await me(c));
   return c.redirect(back(c, f.one("back"), keyOf(row)), 303);
 });
 
@@ -1275,7 +1346,7 @@ function back(c: C, wanted: string | undefined, key: string): string {
 issuePages.post(`${KEY}/box`, ...writer, async (c) => {
   const issue = await issueToChange(c);
   const f = await fields(c);
-  if (!(await setBoxAt(c.env.DB, issue, { line: Number(f.one("line")), text: f.one("text") ?? "", done: f.one("done") === "1" }, me(c)))) {
+  if (!(await setBoxAt(c.env.DB, issue, { line: Number(f.one("line")), text: f.one("text") ?? "", done: f.one("done") === "1" }, await me(c)))) {
     throw new IssueProblem(409, "no_box", "The description changed meanwhile. The page shows it as it is now.");
   }
   return c.redirect(`/issues/${keyOf(issue)}`, 303);
@@ -1287,35 +1358,36 @@ issuePages.post(`${KEY}/comments`, ...writer, async (c) => {
   const decides = f.one("decides") === "1";
   if (decides && c.get("viewer").role !== "root") throw new IssueProblem(403, "not_owner", "Only the owner decides.");
   const key = keyOf(issue);
+  const [replyTo, asOf] = [f.one("reply_to") || undefined, f.one("as_of") || undefined];
   if (decides && f.one("settle")) {
-    if (issue.decision_at) await updateIssue(c.env.DB, origin(c), issue, { decision: null }, me(c));
+    await nothingToDecide(c.env.DB, issue, replyTo, asOf, await me(c));
     return c.redirect(back(c, f.one("back"), key), 303);
   }
   const text = [decides ? f.one("choice")?.trim() : "", f.one("body")?.trim()].filter(Boolean).join("\n\n");
   if (!text && decides) throw new IssueProblem(400, "empty", "Pick a choice or write what you decided.");
-  const id = await addIssueComment(c.env.DB, origin(c), issue, { body: checked(issueCommentBody, text), replyTo: f.one("reply_to"), answers: decides && issue.decision_at !== null }, me(c));
+  const id = await addIssueComment(c.env.DB, origin(c), issue, { body: checked(issueCommentBody, text), replyTo, settles: decides ? "decided" : undefined, asOf }, await me(c));
   return c.redirect(f.one("back") ? back(c, f.one("back"), key) : `/issues/${key}#c-${id}`, 303);
 });
 
 /** The comment a form is about, for who wrote it (and, to delete it, the owner). */
 async function commentToChange(c: C, owner: boolean): Promise<{ issue: IssueRow; id: string }> {
   const issue = await issueToChange(c, false);
-  const comment = await getIssueComment(c.env.DB, c.req.param("id")!);
+  const comment = await getIssueComment(c.env.DB, issue.id, c.req.param("id")!);
   const viewer = c.get("viewer");
-  if (!comment || comment.issue_id !== issue.id) throw new IssueProblem(404, "not_found", "There is no such comment (any more).");
+  if (!comment) throw new IssueProblem(404, "not_found", "There is no such comment (any more).");
   if (comment.author_user !== viewer.userId && !(owner && viewer.role === "root")) throw new IssueProblem(403, "not_yours", "Only who wrote a comment can change it.");
   return { issue, id: comment.id };
 }
 
 issuePages.post(`${KEY}/comments/:id`, ...writer, async (c) => {
   const { issue, id } = await commentToChange(c, false);
-  await editIssueComment(c.env.DB, origin(c), issue.id, id, checked(issueCommentBody, (await fields(c)).one("body")));
+  await editIssueComment(c.env.DB, origin(c), issue, id, checked(issueCommentBody, (await fields(c)).one("body")));
   return c.redirect(`/issues/${keyOf(issue)}#c-${id}`, 303);
 });
 
 issuePages.post(`${KEY}/comments/:id/delete`, ...writer, async (c) => {
   const { issue, id } = await commentToChange(c, true);
-  await deleteIssueComment(c.env.DB, origin(c), issue.id, id);
+  await deleteIssueComment(c.env.DB, origin(c), issue, id, await me(c));
   return c.redirect(`/issues/${keyOf(issue)}`, 303);
 });
 
@@ -1363,6 +1435,7 @@ issuePages.get(`${KEY}/was/:event`, requireViewer(), async (c) => {
         <form method="post" action={`/issues/${key}`} style="margin-top:var(--space-4)">
           <CsrfField token={c.get("viewer").csrf} />
           <textarea name="body" hidden>{`\n${before}`}</textarea>
+          <textarea name="base" hidden>{`\n${row.body}`}</textarea>
           <button type="submit">Put back what it said before</button>
         </form>
       )}

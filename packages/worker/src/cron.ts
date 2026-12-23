@@ -10,8 +10,8 @@ import { presenceCleanup } from "./db/presence.ts";
 import { leaseCleanup } from "./db/leases.ts";
 import { forgetPages, indexPending, semanticOn } from "./db/semantic.ts";
 import { purgeCommentStatements } from "./db/comments.ts";
+import { purgeIssueStatements } from "./db/issue-changes.ts";
 import { unusedFilesStatement } from "./db/issue-files.ts";
-import { purgeIssueStatements } from "./db/issues.ts";
 
 /** Blobs younger than this are kept even when unreferenced: their publish may still be running. */
 const BLOB_GRACE_MS = 24 * 60 * 60 * 1000;
@@ -57,11 +57,11 @@ export async function cleanup(env: Env, config: Config, now = new Date()): Promi
     ...purgeAccessStatements(db, cutoff),
     ...purgeActivityStatements(db, cutoff),
     ...purgeIssueStatements(db, cutoff),
-    unusedFilesStatement(db, cutoff),
     db.prepare("delete from versions where artifact_id in (select id from artifacts where deleted_at is not null and deleted_at <= ?)").bind(cutoff),
     db.prepare("delete from artifacts where deleted_at is not null and deleted_at <= ?").bind(cutoff),
   ]);
   const purgedArtifacts = purged[purged.length - 1]?.meta.changes ?? 0;
+  await unusedFilesStatement(db, cutoff).run();
 
   // Keep only the newest KEEP_VERSIONS versions of each artifact (0 keeps all). The current
   // version is always the newest, so it is never pruned.

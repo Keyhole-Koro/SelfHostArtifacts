@@ -64,7 +64,7 @@ export function registerIssueTools(server: McpServer, run: Run): void {
         project: z.string().optional().describe('Another project\'s name, or "all"'),
         state: state.describe('"open" (the default), "closed", "all", or some of backlog, todo, in_progress, in_review, done, canceled: "todo,in_progress"'),
         query: z.string().optional().describe("Words of its title, description or comments"),
-        label: z.string().optional(),
+        labels: z.array(z.string()).optional().describe("Those that have all of these"),
         milestone: z.string().optional().describe('"none" for those in none'),
         parent: z.string().optional().describe("Only the parts of this issue"),
         waiting: z.boolean().optional().describe("Only those that wait for the user's decision"),
@@ -72,9 +72,9 @@ export function registerIssueTools(server: McpServer, run: Run): void {
       },
       annotations: { readOnlyHint: true },
     },
-    ({ project, query, waiting, ...q }) =>
+    ({ project, query, waiting, labels, ...q }) =>
       run(async () => {
-        const [r, all] = await Promise.all([issues({ ...q, project: project === "all" ? null : project, text: query, deciding: waiting }), trackers()]);
+        const [r, all] = await Promise.all([issues({ ...q, labels, project: project === "all" ? null : project, text: query, deciding: waiting }), trackers()]);
         const none = r.project !== null && noIssuesIn(r.project, all);
         if (none) return none;
         const of = all.find((t) => t.project.toLowerCase() === r.project?.toLowerCase());
@@ -93,9 +93,11 @@ export function registerIssueTools(server: McpServer, run: Run): void {
     (input) =>
       run(async () => {
         const d = await issue(input.issue);
-        known.set(d.key, d.body);
         dir ??= mkdtempSync(join(tmpdir(), "artifact-issue-"));
-        return formatIssue(d, { who: USER, all: input.all_comments, pictures: await savePictures(d, dir) });
+        const text = formatIssue(d, { who: USER, all: input.all_comments, pictures: await savePictures(d, dir) });
+        // Only now: what the agent was not shown it has not read.
+        known.set(d.key, d.body);
+        return text;
       }),
   );
 
@@ -202,7 +204,7 @@ export function registerIssueTools(server: McpServer, run: Run): void {
       title: "Comment on an issue",
       description:
         "Write under an issue: what you found or did, or a question. With ask, it asks the user for a decision that only they can make: the issue waits at the top of their list, " +
-        "with the choices as buttons. With settles, it records what the user decided in this conversation, and the issue waits no more.",
+        "with the choices as buttons. With settles, it records what the user decided in this conversation: the question in reply_to, or all that is asked, waits no more.",
       inputSchema: {
         issue: key,
         body: z.string().describe("Markdown. For a question: what is to be decided, what it depends on, and what you would do"),
@@ -210,20 +212,18 @@ export function registerIssueTools(server: McpServer, run: Run): void {
         ask: z.boolean().optional(),
         choices: choices.describe("With ask: what the user can pick from, the one you would take first"),
         settles: z.boolean().optional(),
-        edit: z.string().optional().describe("The id of a comment you wrote: replaces its text, and nothing else"),
+        edit: z.string().optional().describe("The id of a comment you wrote: replaces its text"),
         pictures,
       },
     },
-    ({ issue: named, edit, settles, ...input }) =>
+    ({ issue: named, edit, ...input }) =>
       run(async () => {
         if (edit) {
-          if (input.ask || input.reply_to || settles || input.pictures?.length) throw new ArtifactError("An edit only replaces the comment's text: leave ask, reply_to, settles and pictures out.", "bad_args");
-          return formatChange(await editIssueComment(named, edit, input.body), "Changed the comment on", USER);
+          if (input.ask || input.choices?.length || input.reply_to || input.settles) throw new ArtifactError("An edit only replaces the comment's text: leave ask, choices, reply_to and settles out.", "bad_args");
+          return formatChange(await editIssueComment(named, edit, input.body, input.pictures), "Changed the comment on", USER);
         }
-        if (input.ask && settles) throw new ArtifactError("A comment asks or settles, not both.", "bad_args");
         const r = await commentOnIssue(named, input);
-        const now = settles ? (await changeIssue(r.issue.key, { decision: null })).issue : r.issue;
-        return `Commented: ${r.url}\n${issueLine(now, USER)}`;
+        return `Commented: ${r.url}\n${issueLine(r.issue, USER)}`;
       }),
   );
 
