@@ -162,9 +162,10 @@ describe("issues from another tracker", () => {
     expect(await read(`${t.key}-1`)).toMatchObject({ state: "done", pulls: [{ state: "merged" }, { state: "merged" }] });
   });
 
-  it("takes many at once", async () => {
-    const many = Array.from({ length: 100 }, (_, k) => issue(100 + k, { labels: ["a", "b"], comments: Array.from({ length: 5 }, (_x, j) => ({ id: `m${k}-${j}`, author: "Kim", body: "x", created_at: T(1 + j) })) as any }));
-    expect((await send({ issues: many })).body).toMatchObject({ issues: 100, comments: 500 });
-    expect((await read("APP-199")).comment_list).toHaveLength(5);
+  it("takes 20 at once, with much on them, and says so when there are more", async () => {
+    const many = Array.from({ length: 21 }, (_, k) => issue(100 + k, { labels: ["a", "b"], comments: Array.from({ length: 25 }, (_x, j) => ({ id: `m${k}-${j}`, author: "Kim", body: "x", created_at: T(1 + j) })) as any }));
+    expect((await send({ issues: many })).status).toBe(400);
+    expect((await send({ issues: many.slice(0, 20) })).body).toMatchObject({ issues: 20, comments: 500 });
+    expect((await read("APP-119")).comment_list).toHaveLength(25);
   });
 });

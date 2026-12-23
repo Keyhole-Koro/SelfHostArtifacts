@@ -101,6 +101,73 @@ describe("the list of issues", () => {
     expect(JSON.stringify(await options.json())).not.toContain("Only for members");
   });
 
+  it("shows the first of what only grows, and the rest a page at a time", async () => {
+    // 30 in the backlog, of which 12 wait for a decision and one of those asks; 130 done, and 5 to do.
+    await env.DB.batch([
+      env.DB.prepare("insert into issue_trackers (project, key, next, created_at) values ('Long', 'LONG', 166, '2025-01-01T00:00:00.000Z')"),
+      env.DB.prepare(
+        `insert into issues (id, project, number, title, body, state, author_name, created_at, updated_at, closed_at, decision_at)
+         with recursive n(k) as (select 1 union all select k + 1 from n where k < 165)
+         select 'long' || k, 'Long', k, 'Thing ' || k, 'What thing ' || k || ' is.', case when k <= 30 then 'backlog' when k <= 160 then 'done' else 'todo' end, 'Sam',
+           '2025-01-01T00:00:00.000Z', '2025-01-01T00:' || printf('%02d', k / 60) || ':' || printf('%02d', k % 60) || '.000Z',
+           case when k > 30 and k <= 160 then '2025-01-02T00:' || printf('%02d', k / 60) || ':' || printf('%02d', k % 60) || '.000Z' end,
+           case when k <= 12 then '2025-01-03T00:00:' || printf('%02d', k) || '.000Z' end from n`,
+      ),
+      env.DB.prepare("insert into issue_comments (id, issue_id, author_name, body, asks, created_at) values ('long-q', 'long9', 'Sam', 'Which one?', 1, '2025-01-03T00:00:00.000Z')"),
+    ]);
+    const keys = (html: string) => [...html.matchAll(/class="ititle" href="\/issues\/(LONG-\d+)"/g)].map((m) => m[1]!);
+    const waits = (html: string) => [...html.matchAll(/data-part="decide-(LONG-\d+)"/g)].map((m) => m[1]!);
+    const list = (query = "") => page(`/issues?project=Long${query}`);
+
+    for (const view of ["", "&view=board"]) {
+      const { html } = await list(view);
+      const listed = keys(html);
+      expect(listed.length, view).toBe(20 + 20 + 5);
+      // The newest of the backlog, and what was closed last.
+      expect(listed.filter((k) => Number(k.slice(5)) <= 30).sort(), view).toEqual(Array.from({ length: 20 }, (_, i) => `LONG-${11 + i}`).sort());
+      expect(listed, view).toContain("LONG-160");
+      expect(listed, view).not.toContain("LONG-140");
+      expect(html, view).toMatch(/state=backlog">\s*All 30/);
+      expect(html, view).toMatch(/state=done">\s*All 130/);
+      // Who asked comes first, then what has waited longest, wherever they stand in their own list.
+      expect(waits(html), view).toEqual(["LONG-9", "LONG-1", "LONG-2", "LONG-3", "LONG-4"]);
+      expect(html, view).toMatch(/state=deciding">\s*7 more/);
+      expect(html, view).toContain("What thing 1 is.");
+      expect(html, view).toContain("35 open");
+    }
+
+    const first = (await list("&state=done")).html, second = (await list("&state=done&page=2")).html;
+    expect([keys(first).length, keys(second).length]).toEqual([100, 30]);
+    expect(new Set([...keys(first), ...keys(second)]).size).toBe(130);
+    expect(keys(first)[0]).toBe("LONG-160");
+    expect(first).toMatch(/rel="next" href="[^"]*page=2"/);
+    expect(first).not.toContain('rel="prev"');
+    expect(second).toMatch(/rel="prev" href="\/issues\?project=Long&amp;state=done"/);
+    expect(second).not.toContain('rel="next"');
+
+    const pages = [(await list("&state=deciding")).html, (await list("&state=deciding&page=2")).html];
+    expect(pages.map((html) => waits(html).length)).toEqual([10, 2]);
+    expect(pages.flatMap(waits)).toEqual(["LONG-9", ...[1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12].map((n) => `LONG-${n}`)]);
+    expect(pages[1]).toContain("What thing 12 is.");
+
+    // Past the end, as when the last ones of a page were decided: back to the first.
+    expect(await list("&state=deciding&page=3")).toMatchObject({ status: 302, to: "/issues?project=Long&state=deciding" });
+    for (const odd of ["0", "-1", "x", "1.5", "1e9"]) expect((await list(`&state=backlog&page=${odd}`)).status, odd).toBeLessThan(400);
+  });
+
+  it("has room for three pull requests in a row: the open ones, then the newest", async () => {
+    const i = await make("Much done");
+    const pull = (n: number, state: string) => ({ url: `https://github.com/x/harbor/pull/${n}`, title: `Part of ${i.key}: ${n}`, body: `Part of ${i.key}`, branch: `b${n}`, state, by: "sam", into_default: true });
+    for (const p of [pull(701, "open"), pull(702, "merged"), pull(703, "merged"), pull(704, "merged"), pull(705, "closed")]) {
+      expect((await signedJson(device, "POST", "/api/v1/issues/pulls", { pulls: [p] })).status).toBe(200);
+    }
+    const row = (await page(`/issues?project=${HARBOR}&q=Much+done`)).html.split(`href="/issues/${i.key}"`)[1]!.split("</li>")[0]!;
+    expect([...row.matchAll(/#(70\d)/g)].map((m) => m[1])).toEqual(["701", "704", "703"]);
+    expect(row).toContain('title="2 more pull requests">+2<');
+    // Its page has them all.
+    expect([...new Set([...part((await page(`/issues/${i.key}`)).html, "refs").matchAll(/harbor#(70\d)/g)].map((m) => m[1]))].length).toBe(5);
+  });
+
   it("asks who is not signed in to sign in", async () => {
     for (const path of ["/issues", "/issues/HAR-1", "/issues/settings", "/issues/pulse"]) {
       const res = await browserGet(path);

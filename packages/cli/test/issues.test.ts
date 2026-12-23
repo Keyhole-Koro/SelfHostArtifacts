@@ -58,6 +58,7 @@ beforeEach(async () => {
     try {
       if (refuse && req.method !== "GET") return answer({ error: { code: refuse.code, message: refuse.message } }, refuse.status);
       if (url === "/issues/trackers") return answer({ trackers: [deck] });
+      if (url === "/issues/pulse") return answer({ v: "2026-12-24T01:02:03.004Z" });
       if (url === "/issues/milestones") return check(milestoneSchema), answer({ project: "Deck", name: json["name"], due: json["due"] ?? null, closed: json["closed"] === true, created: true }, 201);
       if (url === "/issues/files") return answer({ path: `/issues/files/${json["sha256"] as string}.png` }, 201);
       if (url.startsWith("/issues/files/") && breaks) return void req.socket.destroy();
@@ -282,6 +283,10 @@ describe("artifact issue", () => {
     await run("milestone", "Beta", "--due", "none", "--reopen");
     expect(changes().map((x) => x.body)).toEqual([{ name: "Winter storms", project: "Deck", due: "2027-01-31" }, { name: "Beta", project: "Deck", due: null, closed: false }]);
     expect(await run("projects")).toBe("Deck (DEC-…): 1 open  https://site/issues?project=Deck\n  Milestones: Beta (1/3, due 2027-01-31)\n  Labels: Bug");
+  });
+
+  it("tells whether anything changed since it was asked last", async () => {
+    expect([await run("pulse"), JSON.parse(await run("pulse", "--json"))]).toEqual(["2026-12-24T01:02:03.004Z", { v: "2026-12-24T01:02:03.004Z" }]);
   });
 
   it("shows pictures where the text has them, and sends no file that only the text names", async () => {

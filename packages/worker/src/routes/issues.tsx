@@ -60,6 +60,8 @@ import {
   keyOf,
   listIssueRows,
   listTrackers,
+  overview,
+  pulse,
   summaries,
   trackerOf,
   trackerSummaries,
@@ -68,8 +70,9 @@ import {
   type IssueActor,
   type IssueEventRow,
   type IssueRow,
+  type Overview,
 } from "../db/issues.ts";
-import { canEditProject, hiddenProjects } from "../db/spaces.ts";
+import { canEditProject, editableProjects, hiddenProjects } from "../db/spaces.ts";
 import { randomId, sha256Hex } from "../lib/encoding.ts";
 import { safeNext } from "../lib/internal-path.ts";
 import { firstLine, renderMarkdown } from "../markdown.ts";
@@ -85,7 +88,7 @@ import {
   PriorityIcon,
   PullBadge,
   StateIcon,
-  StateSymbols,
+  Symbols,
   Writer,
   authorOf,
   shortAddress,
@@ -116,9 +119,10 @@ const writer = [requireViewer("viewer", true), requireSameOriginForm()] as const
 const ownerForm = [requireViewer("root", true), requireSameOriginForm()] as const;
 const t = ISSUES;
 const KEY = "/:key{[A-Za-z][A-Za-z0-9]{1,9}-[0-9]{1,7}}";
-/** How many open issues, and how many lately closed ones, a page shows. */
-const MANY = 500;
+/** How many rows a page has, how many of the backlog and of what is closed the first look shows, and how many decisions fit on a page. */
+const MANY = 100;
 const FEW = 20;
+const DECISIONS = 10;
 
 type C = Context<AppEnv>;
 const origin = (c: C) => c.get("config").origin;
@@ -140,6 +144,8 @@ async function fields(c: C): Promise<{ one: (name: string) => string | undefined
 
 /** Whether the reader may change a project's issues here: the owner and its editors, signed in with a passkey. */
 const canChange = async (c: C, project: string): Promise<boolean> => c.get("viewer").sessionKind === "full" && canEditProject(c.env.DB, c.get("viewer"), project);
+/** Those of some projects whose issues they may change. */
+const changeable = async (c: C, projects: string[]): Promise<Set<string>> => (c.get("viewer").sessionKind === "full" ? editableProjects(c.env.DB, c.get("viewer"), projects) : new Set());
 
 /** The issue a page is about, if there is one that the reader may see. */
 async function theIssue(c: C, access: Access): Promise<IssueRow | undefined> {
@@ -178,17 +184,11 @@ async function namesIn(c: C, access: Access, texts: string[]): Promise<Names> {
   return { page, render: (md, boxes = false) => raw(renderMarkdown(md, { origin: origin(c), issue: (k) => byKey.get(k), page, boxes })) };
 }
 
-/** Changes with every change of an issue the reader may see: what an open page compares to know that it is out of date. */
-async function pulse(db: D1Database, hidden: ReadonlySet<string>): Promise<string> {
-  const newest = db.prepare("select updated_at as v from issues where project not in (select value from json_each(?)) order by updated_at desc limit 1").bind(JSON.stringify([...hidden]));
-  return (await newest.first<string>("v")) ?? "0";
-}
-
 function IssuePage(props: { c: C; title: string; full?: boolean; children: Child }) {
   return (
     <Page title={props.title} viewer={props.c.get("viewer")} width={props.full ? "full" : "wide"} scripts={["/assets/issues.js"]}>
       <style>{raw(ISSUE_STYLES)}</style>
-      <StateSymbols />
+      <Symbols />
       {props.children}
     </Page>
   );
@@ -218,34 +218,42 @@ issuePages.get("/", requireViewer(), async (c) => {
   const only = c.req.query("state") ? stateFrom(c.req.query("state")!) : undefined;
   /** Only what waits for a decision, all of it. */
   const deciding = c.req.query("state") === "deciding";
-  const here = (change: Record<string, string | undefined>) => `/issues${query({ project: tracker && trackers.length > 1 ? tracker.project : undefined, view: board ? "board" : undefined, q: text, label, milestone, state: deciding ? "deciding" : only, ...change })}`;
-  const filter = { project: tracker?.project, hidden, text, labels: label ? [label] : undefined, milestone: milestone === "none" ? null : milestone };
-  const states = only ? [only] : ISSUE_STATES.filter((s) => !isClosed(s));
   const alone = only || deciding;
-  const [open, closed, editable] = await Promise.all([
-    listIssueRows(c.env.DB, { ...filter, states, deciding: deciding || undefined, closedFirst: only && isClosed(only), limit: MANY }),
-    alone ? undefined : listIssueRows(c.env.DB, { ...filter, states: ISSUE_STATES.filter(isClosed), closedFirst: true, limit: FEW }),
-    Promise.all((tracker ? [tracker] : trackers).map(async (x) => [x.project, await canChange(c, x.project)] as const)).then((all) => new Map(all)),
+  /** What is alone comes a page at a time. */
+  const page = alone ? Math.min(Math.max(Math.trunc(Number(c.req.query("page"))) || 1, 1), 1000) : 1;
+  const here = (change: Record<string, string | undefined>) =>
+    `/issues${query({ project: tracker && trackers.length > 1 ? tracker.project : undefined, view: board ? "board" : undefined, q: text, label, milestone, state: deciding ? "deciding" : only, ...change })}`;
+  const filter = { project: tracker?.project, hidden, text, labels: label ? [label] : undefined, milestone: milestone === "none" ? null : milestone };
+  const open = ISSUE_STATES.filter((s) => !isClosed(s));
+  const find = async (): Promise<Overview & { more: boolean }> => {
+    if (!alone) return { ...(await overview(c.env.DB, filter, { active: MANY, backlog: FEW, closed: FEW, waiting: 7 })), more: false };
+    const each = deciding ? DECISIONS : MANY;
+    const asked = deciding ? ({ states: open, deciding: true, order: "waiting", texts: "waiting" } as const) : { states: [only!], order: isClosed(only!) ? ("closed" as const) : undefined };
+    const { rows, counts, more } = await listIssueRows(c.env.DB, { ...filter, ...asked, limit: each, skip: (page - 1) * each });
+    return deciding ? { rows: [], counts, waiting: rows, waits: open.reduce((n, s) => n + counts[s], 0), more } : { rows, counts, waiting: [], waits: 0, more };
+  };
+  const [found, editable] = await Promise.all([
+    find(),
+    changeable(c, (tracker ? [tracker] : trackers).map((x) => x.project)),
   ]);
-  const issues = await summaries(c.env.DB, origin(c), [...open.rows, ...(closed?.rows ?? [])], hidden);
-  // Somebody who asked waits for the answer: those first, then by priority, and what has waited longest.
-  const waiting = only
-    ? []
-    : issues
-        .filter((i) => i.decision_since && !isClosed(i.state))
-        .sort((a, b) => Number(!a.questions.length) - Number(!b.questions.length) || (a.priority || 9) - (b.priority || 9) || a.decision_since!.localeCompare(b.decision_since!));
+  // The page before it lost its last ones.
+  if (page > 1 && !found.rows.length && !found.waiting.length) return c.redirect(here({}));
+  const { counts, waits: waitingN } = found;
+  const every = new Map((await summaries(c.env.DB, origin(c), [...new Map([...found.rows, ...found.waiting].map((r) => [r.id, r])).values()], hidden)).map((i) => [i.key, i]));
+  const issues = found.rows.map((r) => every.get(keyOf(r))!);
+  const waiting = found.waiting.map((r) => every.get(keyOf(r))!);
   const owner = viewer.role === "root" && viewer.sessionKind === "full";
-  const can = (i: IssueSummary) => editable.get(i.project) ?? false;
-  const canAdd = [...editable.values()].some(Boolean);
+  const can = (i: IssueSummary) => editable.has(i.project);
+  const canAdd = editable.size > 0;
   const add = (state?: IssueState) => (canAdd ? `/issues/new${query({ project: tracker?.project, state, label, milestone: milestone === "none" ? undefined : milestone })}` : undefined);
-  const total = ISSUE_STATES.filter((s) => !isClosed(s)).reduce((n, s) => n + open.counts[s], 0);
+  const total = open.reduce((n, s) => n + counts[s], 0);
   // What waits for a decision comes first: its questions, or what the issue says when nobody asked one.
-  const bodies = new Map(open.rows.map((r) => [keyOf(r), r.body]));
+  const bodies = new Map(found.waiting.map((r) => [keyOf(r), r.body]));
   const asks = (i: IssueSummary) => (i.questions.length ? i.questions.map((q) => q.body) : [bodies.get(i.key) ?? ""]);
-  const shown = waiting.slice(0, deciding ? FEW * 3 : waiting.length < 7 ? 7 : 5);
+  const shown = deciding || waitingN < 7 ? waiting : waiting.slice(0, 5);
   const { render } = await namesIn(c, access, shown.flatMap(asks));
   const waits = (i: IssueSummary) => (
-    <details class="decide-one" data-part={`decide-${i.key}`} open={waiting.length === 1}>
+    <details class="decide-one" data-part={`decide-${i.key}`} open={waitingN === 1}>
       <summary>
         <StateIcon state={i.state} />
         <span class="ikey">{i.key}</span>
@@ -266,6 +274,20 @@ issuePages.get("/", requireViewer(), async (c) => {
   const milestones = [...new Set((tracker ? [tracker] : trackers).flatMap((x) => x.milestones.filter((m) => !m.closed || m.name === milestone).map((m) => m.name)))];
   const filtered = !!(text || label || milestone);
   const ofState = (s: IssueState) => issues.filter((i) => i.state === s);
+  const pages = (page > 1 || found.more) && (
+    <nav class="pages" aria-label="Pages">
+      {page > 1 && (
+        <a rel="prev" href={here({ page: page > 2 ? String(page - 1) : undefined })}>
+          ← {t.previous}
+        </a>
+      )}
+      {found.more && (
+        <a rel="next" href={here({ page: String(page + 1) })}>
+          {t.next} →
+        </a>
+      )}
+    </nav>
+  );
   return send(
     c,
     <IssuePage c={c} title={`${tracker && trackers.length > 1 ? `${tracker.project} · ` : ""}${t.title}`} full={board}>
@@ -344,15 +366,15 @@ issuePages.get("/", requireViewer(), async (c) => {
       </form>
       <div id="live" data-v={version}>
         <div data-part="decide">
-          {waiting.length > 0 && (
+          {waitingN > 0 && (
             <details class="decide" data-fold={board ? "decide-board" : "decide"} open={!board}>
               <summary>
-                {viewer.role === "root" ? t.decide : t.decideOthers} <span class="n">{waiting.length}</span>
+                {viewer.role === "root" ? t.decide : t.decideOthers} <span class="n">{waitingN}</span>
               </summary>
               {shown.map(waits)}
-              {waiting.length > shown.length && !deciding && (
+              {waitingN > shown.length && !deciding && (
                 <a class="rest" href={here({ state: "deciding", view: undefined })}>
-                  {t.moreToDecide(waiting.length - shown.length)} →
+                  {t.moreToDecide(waitingN - shown.length)} →
                 </a>
               )}
             </details>
@@ -360,8 +382,8 @@ issuePages.get("/", requireViewer(), async (c) => {
         </div>
         {deciding ? (
           <div data-part="groups">
-            {waiting.length === 0 && <p class="muted">{t.nothingWaits}</p>}
-            {(waiting.length > shown.length || open.more) && <p class="muted small">{t.moreThere}</p>}
+            {waitingN === 0 && <p class="muted">{t.nothingWaits}</p>}
+            {pages}
           </div>
         ) : board ? (
           <div class="board" data-part="board">
@@ -370,7 +392,7 @@ issuePages.get("/", requireViewer(), async (c) => {
               return (
                 <section class="col" data-column={s}>
                   <h2>
-                    <StateIcon state={s} /> {STATE_NAMES[s]} <span class="n">{open.counts[s]}</span>
+                    <StateIcon state={s} /> {STATE_NAMES[s]} <span class="n">{counts[s]}</span>
                     {canAdd && !isClosed(s) && (
                       <a class="add" href={add(s)} title={`${t.newIssue}: ${STATE_NAMES[s]}`} aria-label={`${t.newIssue}: ${STATE_NAMES[s]}`}>
                         +
@@ -382,9 +404,9 @@ issuePages.get("/", requireViewer(), async (c) => {
                       <IssueCard issue={i} can={can(i)} />
                     ))}
                   </ul>
-                  {isClosed(s) && open.counts[s] > column.length && (
+                  {counts[s] > column.length && (
                     <a class="more" href={here({ view: undefined, state: s })}>
-                      {t.showAll(open.counts[s])} →
+                      {t.showAll(counts[s])} →
                     </a>
                   )}
                 </section>
@@ -395,8 +417,8 @@ issuePages.get("/", requireViewer(), async (c) => {
           <div data-part="groups">
             {(only ? [only] : (["in_progress", "in_review", "todo", "backlog", "done", "canceled"] as const)).map((s) => {
               const group = ofState(s);
-              const n = open.counts[s];
-              if (!group.length && (isClosed(s) || filtered || only)) return null;
+              const n = counts[s];
+              if (!n && (isClosed(s) || filtered || only)) return null;
               return (
                 <IssueGroup state={s} n={n} open={!!only || filtered || (s !== "backlog" && !isClosed(s))} fold={!only && !filtered} add={isClosed(s) ? undefined : add(s)}>
                   <ul class="issues">
@@ -404,7 +426,7 @@ issuePages.get("/", requireViewer(), async (c) => {
                       <IssueRowItem issue={i} can={can(i)} />
                     ))}
                   </ul>
-                  {!only && isClosed(s) && n > group.length && (
+                  {!only && n > group.length && (
                     <a class="more" href={here({ state: s })}>
                       {t.showAll(n)} →
                     </a>
@@ -413,7 +435,7 @@ issuePages.get("/", requireViewer(), async (c) => {
               );
             })}
             {issues.length === 0 && <p class="muted">{t.none}</p>}
-            {open.more && <p class="muted small">{t.moreThere}</p>}
+            {pages}
           </div>
         )}
       </div>
@@ -483,7 +505,7 @@ issuePages.get("/pulse", requireViewer(), async (c) => c.json({ v: await pulse(c
 
 /** The open issues of a project by key and title, to pick one when linking. */
 issuePages.get("/options", requireViewer(), async (c) => {
-  const { rows } = await listIssueRows(c.env.DB, { project: c.req.query("project"), hidden: await hiddenProjects(c.env.DB, c.get("viewer")), limit: MANY });
+  const { rows } = await listIssueRows(c.env.DB, { project: c.req.query("project"), hidden: await hiddenProjects(c.env.DB, c.get("viewer")), limit: 500 });
   return c.json({ issues: rows.map((r) => ({ key: keyOf(r), title: r.title })) });
 });
 
@@ -517,8 +539,8 @@ issuePages.get("/new", requireViewer("viewer", true), async (c) => {
   const viewer = c.get("viewer");
   const access = await accessFor(c.env.DB, viewer);
   const all = await trackerSummaries(c.env.DB, origin(c), access.hiddenProjects);
-  const trackers: TrackerSummary[] = [];
-  for (const x of all) if (await canChange(c, x.project)) trackers.push(x);
+  const mine = await changeable(c, all.map((x) => x.project));
+  const trackers: TrackerSummary[] = all.filter((x) => mine.has(x.project));
   if (!trackers.length) return all.length ? c.text(t.readOnly, 403) : startPage(c);
   const parent = issueRef(c.req.query("parent") ?? "");
   const found = parent && (await findIssue(c.env.DB, parent));

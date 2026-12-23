@@ -22,6 +22,7 @@ import {
   issues,
   milestone,
   noIssuesIn,
+  pulse,
   savePictures,
   syncPulls,
   trackers,
@@ -59,6 +60,8 @@ export const ISSUE_HELP = `Issues
   artifact issue answer <key> <decision…> [--question <id>]
                                     The owner's decision, in your name; --question says of what, when several things are asked
   artifact issue projects           The projects that keep issues, with their milestones and labels
+  artifact issue pulse              A value that changes with every change of an issue, in any project: a program that shows issues
+                                    looks at it again and again, and reads them only when it is another one
   artifact issue milestone <name> [--project <name>] [--rename <n>] [--body …] [--due <2027-01-31>|none] [--closed | --reopen]
   artifact issue sync [--repo <owner/name>] [--limit n]
                                     Take in what gh says about a repository's latest pull requests (its webhook does it by itself)
@@ -99,6 +102,7 @@ const TAKES = {
   ask: [...WRITTEN, "choice", "reply-to", "picture"],
   answer: [...WRITTEN, "question", "picture"],
   projects: [],
+  pulse: [],
   milestone: ["project", "rename", ...WRITTEN, "due", "closed", "reopen"],
   sync: ["repo", "limit"],
   import: ["team", "project", "waiting-label", "dry-run", "force"],
@@ -273,6 +277,13 @@ export async function issueCommand(args: string[]): Promise<void> {
       const [key, decision] = said("decision");
       const { question, ...r } = await answerIssue(key, decision, o.question, pictures);
       out(`Decided${question ? ` — ${gist(question.body)}` : ""}: ${r.url}\n${issueLine(r.issue)}`, r);
+      return;
+    }
+
+    case "pulse": {
+      if (rest.length) usage("pulse");
+      const v = await pulse();
+      out(v, { v });
       return;
     }
 

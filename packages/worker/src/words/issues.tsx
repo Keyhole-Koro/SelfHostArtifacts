@@ -32,7 +32,10 @@ export const ISSUES = {
   askedAbove: "It waits for a decision, at the top of this page.",
   recentlyClosed: (state: string) => `${state} lately`,
   showAll: (n: number) => `All ${n}`,
-  moreThere: "There are more; narrow them down with the filters above.",
+  morePulls: (n: number) => `${n} more pull request${n === 1 ? "" : "s"}`,
+  commentsN: (n: number) => `${n} comment${n === 1 ? "" : "s"}`,
+  previous: "Previous",
+  next: "Next",
   // An issue
   partOf: "Part of",
   answerPlaceholder: "Anything to add?",

@@ -35,6 +35,7 @@ import {
   keyOf,
   listIssues,
   needIssue,
+  pulse,
   summaries,
   trackerOf,
   trackerSummaries,
@@ -114,6 +115,9 @@ issuesApi.post("/", async (c) => {
   const input = await read(c, issueCreateSchema);
   return changed(c, await createIssue(c.env.DB, origin(c), input, agent(c)), [], 201);
 });
+
+/** What a program that shows issues asks again and again, to read them only when something changed. */
+issuesApi.get("/pulse", async (c) => c.json({ v: await pulse(c.env.DB) }));
 
 issuesApi.get("/trackers", async (c) => c.json({ trackers: await trackerSummaries(c.env.DB, origin(c)) }));
 

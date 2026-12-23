@@ -315,6 +315,24 @@ describe("the list", () => {
     expect(med.labels).toContain("Watch");
     expect(med.open).toBeGreaterThan(5);
   });
+
+  it("tells by one value whether anything changed since", async () => {
+    const now = async () => (await call("GET", "/pulse")).body.v as string;
+    const i = await make("Beats");
+    let before = await now();
+    expect(await now()).toBe(before);
+    for (const change of [
+      () => call("PATCH", `/${i.key}`, { add_labels: ["pulse"] }),
+      () => call("POST", `/${i.key}/comments`, { body: "Hm" }),
+      () => call("POST", "/pulls", { pulls: [{ url: "https://github.com/o/r/pull/7001", title: `${i.key}: x`, branch: "x", state: "open" }] }),
+      () => make("Another"),
+    ]) {
+      await change();
+      const after = await now();
+      expect(after > before, String(change)).toBe(true);
+      before = after;
+    }
+  });
 });
 
 it("keeps to a project's own name, however it is written", async () => {
@@ -335,6 +353,16 @@ describe("milestones", () => {
     const same = await Promise.all(["Gamma", "gamma", "GAMMA", "Gamma", "gamma", "Gamma"].map((name) => call("POST", "/milestones", { project: PROJECT, name })));
     expect(same.map((r) => r.status).sort()).toEqual([200, 200, 200, 200, 200, 201]);
     expect(new Set(same.map((r) => r.body.name)).size).toBe(1);
+  });
+
+  it("tell how much of them is done, without what was given up or deleted", async () => {
+    await call("POST", "/milestones", { project: PROJECT, name: "Counted" });
+    await call("POST", "/milestones", { project: PROJECT, name: "Empty" });
+    for (const state of ["todo", "done", "done", "canceled", "in_review", "done"]) await make(`A ${state} one`, { milestone: "Counted", state });
+    await env.DB.prepare("update issues set deleted_at = updated_at where number = (select max(number) from issues where project = ?) and project = ?").bind(PROJECT, PROJECT).run();
+    const { trackers } = (await call("GET", "/trackers")).body;
+    const of = (name: string) => trackers.find((t: any) => t.key === "MED").milestones.find((m: any) => m.name === name);
+    expect([of("Counted"), of("Empty")]).toEqual([{ name: "Counted", due: null, closed: false, done: 2, total: 4 }, { name: "Empty", due: null, closed: false, done: 0, total: 0 }]);
   });
 });
 

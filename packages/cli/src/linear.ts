@@ -382,8 +382,8 @@ export function convert(t: LinearTeam, files: ReadonlyMap<string, string>, waiti
   };
 }
 
-/** Issues in portions that the site takes at once: few enough for one request's time, and not much over 400 KB. */
-export function portions<T>(items: T[], most = 10, size = 400_000): T[][] {
+/** Issues in portions that the site takes at once: few enough for the 10 ms that Cloudflare's free plan gives a request, and not much over 200 KB. */
+export function portions<T>(items: T[], most = 5, size = 200_000): T[][] {
   const out: T[][] = [];
   let bytes = 0;
   for (const item of items) {

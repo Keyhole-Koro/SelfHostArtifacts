@@ -83,6 +83,14 @@ export async function canEditProject(db: D1Database, viewer: Pick<Viewer, "role"
   return row?.role === "editor";
 }
 
+/** The projects among `projects` that canEditProject says yes to, asked at once. */
+export async function editableProjects(db: D1Database, viewer: Pick<Viewer, "role" | "userId">, projects: string[]): Promise<Set<string>> {
+  if (viewer.role === "root" || !projects.length) return new Set(projects);
+  const { results } = await db.prepare("select space from space_members where user_id = ? and role = 'editor'").bind(viewer.userId).all<{ space: string }>();
+  const edited = new Set(results.map((r) => r.space));
+  return new Set(projects.filter((p) => edited.has(p)));
+}
+
 /** Everyone who may see a page of `project`, for naming them in a comment. */
 export async function peopleWhoCanSee(db: D1Database, project: string | null): Promise<{ id: string; name: string; role: string }[]> {
   const { results } = await db

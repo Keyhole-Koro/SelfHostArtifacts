@@ -270,7 +270,8 @@ export const issueImportSchema = z.object({
         comments: z.array(z.object({ id: z.string().min(1).max(100), reply_to: z.string().max(100).nullable().optional(), author: z.string().max(200), body: z.string().max(MAX_ISSUE_BODY), created_at: z.string(), edited_at: z.string().nullable().optional() })).max(500),
       }),
     )
-    .max(100)
+    // Each is a batch of its own, and Cloudflare's free plan lets a request ask the database 50 times.
+    .max(20)
     .optional(),
   /** Once all issues are there: all that hold between them, by their ids there. What was brought before and is not among them goes. */
   relations: z

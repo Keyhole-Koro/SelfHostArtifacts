@@ -62,6 +62,7 @@ button.st-btn { cursor: pointer; } button.st-btn:hover { background: color-mix(i
   .imeta time { min-width: 0; }
 }
 .more { display: inline-block; padding: var(--space-2) 0 0 40px; font-size: var(--text-sm); }
+.pages { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) var(--space-2); font-size: var(--text-sm); } .pages [rel=next] { margin-left: auto; }
 
 /* ---- What waits for a decision ---- */
 .decide { margin: 0 0 var(--space-6); border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border)); border-radius: var(--radius); background: color-mix(in srgb, var(--warning) 5%, var(--surface)); overflow: hidden; }
@@ -161,21 +162,31 @@ button.st-btn { cursor: pointer; } button.st-btn:hover { background: color-mix(i
 .md .picture { display: inline-block; } .md .issue-key { font-weight: 500; white-space: nowrap; } .md .issue-key.closed { color: var(--text-2); text-decoration: line-through; text-decoration-color: var(--text-3); }
 `;
 
-/** The states' icons, drawn once per page and used by name. */
-export function StateSymbols() {
+/** The icons, drawn once per page and used by name: a list has hundreds of them. */
+const SYMBOLS = (() => {
   const ring = 'fill="none" stroke="currentColor" stroke-width="1.6"';
   const cut = 'class="st-cut" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"';
-  const symbol = (id: string, inner: string) => `<symbol id="st-${id}" viewBox="0 0 14 14">${inner}</symbol>`;
+  const line = 'fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"';
+  const symbol = (id: string, inner: string, size = 14) => `<symbol id="${id}" viewBox="0 0 ${size} ${size}">${inner}</symbol>`;
+  const bars = (p: number) => [4, 7.5, 11].map((h, k) => `<rect x="${1.5 + k * 4.2}" y="${12.5 - h}" width="2.8" height="${h}" rx=".8" fill="currentColor"${k >= 5 - p ? ' opacity=".28"' : ""}/>`).join("");
   return raw(
     `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${[
-      symbol("backlog", `<circle cx="7" cy="7" r="5.6" ${ring} stroke-dasharray="1.9 1.6"/>`),
-      symbol("todo", `<circle cx="7" cy="7" r="5.6" ${ring}/>`),
-      symbol("in_progress", `<circle cx="7" cy="7" r="5.6" ${ring}/><path d="M7 3.6a3.4 3.4 0 0 1 0 6.8z" fill="currentColor"/>`),
-      symbol("in_review", `<circle cx="7" cy="7" r="5.6" ${ring}/><path d="M7 7V3.6A3.4 3.4 0 1 1 3.6 7z" fill="currentColor"/>`),
-      symbol("done", `<circle cx="7" cy="7" r="6.4" fill="currentColor"/><path d="M4.3 7.2l1.9 1.9 3.6-3.9" ${cut}/>`),
-      symbol("canceled", `<circle cx="7" cy="7" r="6.4" fill="currentColor"/><path d="M5 5l4 4M9 5l-4 4" ${cut}/>`),
+      symbol("st-backlog", `<circle cx="7" cy="7" r="5.6" ${ring} stroke-dasharray="1.9 1.6"/>`),
+      symbol("st-todo", `<circle cx="7" cy="7" r="5.6" ${ring}/>`),
+      symbol("st-in_progress", `<circle cx="7" cy="7" r="5.6" ${ring}/><path d="M7 3.6a3.4 3.4 0 0 1 0 6.8z" fill="currentColor"/>`),
+      symbol("st-in_review", `<circle cx="7" cy="7" r="5.6" ${ring}/><path d="M7 7V3.6A3.4 3.4 0 1 1 3.6 7z" fill="currentColor"/>`),
+      symbol("st-done", `<circle cx="7" cy="7" r="6.4" fill="currentColor"/><path d="M4.3 7.2l1.9 1.9 3.6-3.9" ${cut}/>`),
+      symbol("st-canceled", `<circle cx="7" cy="7" r="6.4" fill="currentColor"/><path d="M5 5l4 4M9 5l-4 4" ${cut}/>`),
+      symbol("pri-1", `<rect x="1" y="1" width="12" height="12" rx="3" fill="currentColor"/><path d="M7 3.8v3.8M7 10.1v.1" class="st-cut" stroke-width="1.7" stroke-linecap="round"/>`),
+      ...[2, 3, 4].map((p) => symbol(`pri-${p}`, bars(p))),
+      symbol("i-pull", `<g ${line}><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M6 9v6M18 15V9a3 3 0 0 0-3-3h-3"/></g>`, 24),
+      symbol("i-said", `<path d="M21 12a8 8 0 0 1-8 8H4l2.2-3A8 8 0 1 1 21 12z" ${line}/>`, 24),
     ].join("")}</svg>`,
   );
+})();
+
+export function Symbols() {
+  return SYMBOLS;
 }
 
 export function StateIcon(props: { state: IssueState }) {
@@ -186,18 +197,12 @@ export function PriorityIcon(props: { priority: number }) {
   const p = props.priority;
   if (!p) return null;
   const name = ISSUES.priorities[p]!;
-  if (p === 1) {
-    return raw(
-      `<svg class="pri pri-1" width="14" height="14" viewBox="0 0 14 14" role="img" aria-label="${name}"><title>${name}</title><rect x="1" y="1" width="12" height="12" rx="3" fill="currentColor"/><path d="M7 3.8v3.8M7 10.1v.1" class="st-cut" stroke-width="1.7" stroke-linecap="round"/></svg>`,
-    );
-  }
-  const bar = (k: number, h: number) => `<rect x="${1.5 + k * 4.2}" y="${12.5 - h}" width="2.8" height="${h}" rx=".8" fill="currentColor"${k >= 5 - p ? ' opacity=".28"' : ""}/>`;
-  return raw(`<svg class="pri" width="14" height="14" viewBox="0 0 14 14" role="img" aria-label="${name}"><title>${name}</title>${bar(0, 4)}${bar(1, 7.5)}${bar(2, 11)}</svg>`);
+  return raw(`<svg class="pri pri-${p}" width="14" height="14" role="img" aria-label="${name}"><title>${name}</title><use href="#pri-${p}"/></svg>`);
 }
 
-const PULL = raw(`<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M6 9v6M18 15V9a3 3 0 0 0-3-3h-3"/></svg>`);
+const PULL = raw(`<svg width="13" height="13" aria-hidden="true"><use href="#i-pull"/></svg>`);
 
-const SAID = raw(`<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H4l2.2-3A8 8 0 1 1 21 12z"/></svg>`);
+const SAID = raw(`<svg width="13" height="13" aria-hidden="true"><use href="#i-said"/></svg>`);
 
 /** "App#251" for a pull request, "App@1a2b3c4" for a commit, else the address without its scheme. */
 export function shortAddress(url: string): string {
@@ -225,9 +230,15 @@ function Progress(props: { done: number; total: number; what: string }) {
   );
 }
 
+/** The pull requests a row has room for: those still open first, then the newest. */
+const PULLS = 3;
+const RANK = { open: 0, draft: 0, merged: 1, closed: 2 } as const;
+const rank = (p: IssuePull) => (p.state ? RANK[p.state] : 1);
+
 /** What hangs on an issue, in a row or on a card. */
 export function IssueMeta(props: { issue: IssueSummary }) {
   const i = props.issue;
+  const pulls = i.pulls.length > PULLS ? [...i.pulls].reverse().sort((a, b) => rank(a) - rank(b)) : i.pulls;
   return (
     <span class="imeta">
       <PriorityIcon priority={i.priority} />
@@ -243,11 +254,12 @@ export function IssueMeta(props: { issue: IssueSummary }) {
       ))}
       {i.parts && <Progress {...i.parts} what="parts done" />}
       {i.boxes && <Progress {...i.boxes} what="boxes ticked" />}
-      {i.pulls.map((p) => (
+      {pulls.slice(0, PULLS).map((p) => (
         <PullBadge pull={p} />
       ))}
+      {pulls.length > PULLS && <span title={ISSUES.morePulls(pulls.length - PULLS)}>+{pulls.length - PULLS}</span>}
       {i.comments > 0 && (
-        <span class="said-n" title={`${i.comments} comments`}>
+        <span class="said-n" title={ISSUES.commentsN(i.comments)}>
           {SAID}
           {i.comments}
         </span>

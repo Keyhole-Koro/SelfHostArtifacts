@@ -550,8 +550,10 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
   return blocks(lines).replace(/\u0001\d*\u0001?/g, "");
 }
 
-/** The first line of a text that says something, without its marks: for a list. */
+/** The first line of a text that says something, without its marks, after the heading it stands under: for a list. */
 export function firstLine(md: string, max = 160): string {
+  const cut = (t: string) => (t.length > max ? `${t.slice(0, max - 1)}…` : t);
+  let heading = "";
   for (const l of md.split("\n")) {
     if (!l.trim()) continue;
     const t = l
@@ -563,7 +565,9 @@ export function firstLine(md: string, max = 160): string {
       .replace(/\\([!-/:-@[-`{-~])/g, "$1")
       .replace(/(\*\*|__|~~|`)/g, "")
       .trim();
-    if (t && !/^[-|:\s`~+]+$/.test(t)) return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+    if (!t || /^[-|:\s`~+]+$/.test(t)) continue;
+    if (/^\s{0,3}#{1,6}\s/.test(l)) heading = t;
+    else return cut(heading ? `${heading}${/[:：.。!！?？]$/.test(heading) ? "" : ":"} ${t}` : t);
   }
-  return "";
+  return cut(heading);
 }

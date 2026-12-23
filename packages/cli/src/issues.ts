@@ -54,6 +54,11 @@ export async function trackers(): Promise<TrackerSummary[]> {
   return (await signedJson<{ trackers: TrackerSummary[] }>(session(), "GET", `${API}/trackers`)).trackers;
 }
 
+/** Another value than before: an issue changed since, in any project. */
+export async function pulse(): Promise<string> {
+  return (await signedJson<{ v: string }>(session(), "GET", `${API}/pulse`)).v;
+}
+
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 export async function issues(q: IssueQuery): Promise<IssueListResponse & { project: string | null }> {

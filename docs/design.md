@@ -638,7 +638,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 ### 画面
 
-- `/issues`: 一番上に「Needs your decision」。その場で選んで返事できる。下は状態ごとの一覧、または列をドラッグで動かすボード。ラベル・マイルストーン・言葉で絞り込む。検索は課題とコメントの全文（`issue_text`、trigram。2 文字以下は `like`）
+- `/issues`: 一番上に「Needs your decision」。その場で選んで返事できる。下は状態ごとの一覧、または列をドラッグで動かすボード。増え続ける Backlog と閉じた課題は最初の 20 件だけを見せ、残りは「All n →」から 100 件ずつのページで読む。ラベル・マイルストーン・言葉で絞り込む。検索は課題とコメントの全文（`issue_text`、trigram。2 文字以下は `like`）
 - `/issues/:key`: 質問と返事、説明（チェックボックスはその場で押せる）、部品、リンク、履歴とコメント、横に状態など。ヘッダーの Issues に、決めてほしいものの数が出る。`/a/:id` の「Links」に、そのページを指す課題も出る
 - スクリプトが無くても全部動く（どの変更もただのフォーム）。スクリプト（`/assets/issues.js`）があると、変わった部分だけ差し替え、ほかの人の変更が 30 秒ごとに届き、書きかけは送るまでブラウザに残る。書いている最中の部分には触らない
 - 見える範囲はページと同じ。Members only のプロジェクトの課題は、メンバーでない人には一覧にも検索にも、つながりや履歴の中の番号としても出ない。書けるのは、パスキーで入った持ち主とプロジェクトの editor。コメントは見られる人。端末（エージェント）は持ち主の代わりなので全部読める
@@ -655,6 +655,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 | `GET` / `POST` | `/` | 一覧（`project`・`state`・`label`・`milestone`・`parent`・`waiting`・`q`・`since`・`limit`）、作る |
 | `GET` / `PATCH` | `/:key` | 1 件の全部、変える（`edits`・`check`・`uncheck` で説明の一部だけも） |
 | `POST` / `PATCH` | `/:key/comments`、`…/:id` | コメント・質問・返事、自分の書いたものを直す |
+| `GET` | `/pulse` | どの課題が変わっても変わる値。繰り返し見に来るもの（Agent Deck など）は、これが変わったときだけ一覧を読む |
 | `GET` / `POST` | `/trackers` | 課題を持つプロジェクトの一覧（マイルストーンとラベルつき）、始める |
 | `POST` | `/milestones` | マイルストーンを作る・変える |
 | `POST` | `/pulls` | pull request の今の様子を伝える（`sync` が使う） |
@@ -668,6 +669,18 @@ alter table secrets add column mode text not null default 'request';  -- request
 - 何度でもやり直せる。前に取り込んだ課題は、こちらで変えていなければ更新し、変えていれば残して知らせる（`--force` で上書き）
 - 本文の中の Linear のアドレス（課題・コメント・画像）は、こちらのものに書き換える
 - 移さないもの: 担当者、動画などの添付、Linear の文書へのリンク先（リンクは残る）
+
+### 無料プランに収める
+
+課題は毎日増え、開いたページや Agent Deck が何度も見に来る。Cloudflare の無料プランの上限（[Workers](https://developers.cloudflare.com/workers/platform/limits/)、[D1](https://developers.cloudflare.com/d1/platform/limits/)。2026-12-24 に確かめた）のうち、効いてくるのは 3 つ。
+
+| 上限 | どう収めているか | 実測（課題 245 件・コメント 441 件） |
+|---|---|---|
+| CPU 時間 1 回 10 ms | 一覧は増え続けるものの最初の 20 件だけを描く。決めてほしいことは 10 件ずつ。取り込みは 1 回 5 件 | 一覧 7.7 ms、ボード 7.9 ms、1 件 3〜6 ms、取り込み 1 回 8 ms 以下（手元の PC の workerd で。本番では測っていない） |
+| D1 への問い合わせ 1 リクエスト 50 回（`batch` は 1 回と数える） | 課題ごと・プロジェクトごとに聞かず、まとめて聞く | 画面は 11 回まで、API は 14 回まで、取り込みは 20 件で 28 回 |
+| D1 で読む行 1 日 500 万行 | 繰り返し聞くのは `pulse` だけにして、変わったときだけ読み直す。集計は課題を 1 回なめるだけで済ませる | 一覧 1 回で約 8,000 行、1 件で約 3,400 行、`pulse` は 10 行まで |
+
+問い合わせの回数と行数は `packages/worker/test/issue-limits.test.ts` が全部の画面と API で数え、上限に近づくと失敗する。
 
 ### D1（0021_issues.sql）
 

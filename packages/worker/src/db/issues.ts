@@ -120,6 +120,10 @@ export interface MilestoneRow {
 }
 
 export const COLUMNS = "i.*, t.key as tracker_key";
+/** The same for a list, where only the rows of `which` bring their text along: reading them all is what makes a list slow. */
+const listed = (which: string) =>
+  `i.id, i.project, i.number, i.title, case when ${which} then i.body else '' end as body, i.state, i.priority, i.decision_at, i.parent, i.milestone, i.branch, i.boxes, i.boxes_done,
+   i.author_user, i.author_device, i.author_name, i.created_at, i.updated_at, i.started_at, i.closed_at, i.deleted_at, i.source, i.version, t.key as tracker_key`;
 export const FROM = "issues i join issue_trackers t on t.project = i.project";
 /** Ids handed over as one JSON parameter: D1 binds at most 100. */
 export const IDS = "(select value from json_each(?))";
@@ -166,9 +170,9 @@ export async function trackerSummaries(db: D1Database, origin: string, hidden: R
     db.prepare("select * from issue_trackers order by project collate nocase"),
     db.prepare(`select project, count(*) as open, count(decision_at) as deciding from issues where deleted_at is null and state not in ${CLOSED} group by project`),
     db.prepare(
-      `select m.*, (select count(*) from issues i where i.milestone = m.id and i.deleted_at is null and i.state <> 'canceled') as total,
-              (select count(*) from issues i where i.milestone = m.id and i.deleted_at is null and i.state = 'done') as done
-       from issue_milestones m order by m.closed_at is not null, m.due is null, m.due, m.created_at`,
+      `select m.*, coalesce(n.total, 0) as total, coalesce(n.done, 0) as done from issue_milestones m
+       left join (select milestone, count(*) as total, sum(state = 'done') as done from issues where milestone is not null and deleted_at is null and state <> 'canceled' group by milestone) n on n.milestone = m.id
+       order by m.closed_at is not null, m.due is null, m.due, m.created_at`,
     ),
     db.prepare(
       `select i.project, l.label, count(*) as n from issue_labels l join issues i on i.id = l.issue_id where i.deleted_at is null
@@ -264,9 +268,13 @@ export interface IssueFilter {
   text?: string;
   /** Changed at this time or later. */
   since?: string;
-  /** The lately closed first, instead of by state and priority. */
-  closedFirst?: boolean;
+  /** The lately closed first, or those that wait for a decision in the order to take them up, instead of by state and priority. */
+  order?: "closed" | "waiting";
+  /** Whose descriptions come along: all, or those that wait for a decision. Without it none, and `body` is empty. */
+  texts?: "all" | "waiting";
   limit: number;
+  /** How many to leave out before the first. */
+  skip?: number;
 }
 
 const like = (w: string): string => `%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -306,16 +314,81 @@ function condition(f: IssueFilter): { sql: string; binds: (string | number)[] } 
 const ORDER = `case i.state when 'in_progress' then 0 when 'in_review' then 1 when 'todo' then 2 when 'backlog' then 3 when 'done' then 4 else 5 end,
   case i.priority when 0 then 5 else i.priority end, i.updated_at desc, i.number desc`;
 
-export async function listIssueRows(db: D1Database, f: IssueFilter): Promise<{ rows: IssueRow[]; counts: Record<IssueState, number>; more: boolean }> {
+const LATELY_CLOSED = "i.closed_at desc, i.number desc";
+
+/** Somebody who asked waits for the answer: those first, then the urgent, and what has waited longest. */
+const TO_DECIDE = `not exists (select 1 from issue_comments c where c.issue_id = i.id and c.asks = 1 and c.settled_at is null),
+  case i.priority when 0 then 9 else i.priority end, i.decision_at, i.number`;
+
+/** The rows of a filter, and one more if there are more. */
+function rowsOf(db: D1Database, f: IssueFilter): D1PreparedStatement {
   const { sql, binds } = condition(f);
-  const states = f.states ? `and i.state in ${IDS}` : "";
-  const [rows, counts] = (await db.batch([
-    db.prepare(`select ${COLUMNS} from ${FROM} where ${sql} ${states} order by ${f.closedFirst ? "i.closed_at desc, i.number desc" : ORDER} limit ?`).bind(...binds, ...(f.states ? [JSON.stringify(f.states)] : []), f.limit + 1),
-    db.prepare(`select i.state, count(*) as n from ${FROM} where ${sql} group by i.state`).bind(...binds),
-  ])) as [D1Result<IssueRow>, D1Result<{ state: IssueState; n: number }>];
-  const byState = Object.fromEntries(ISSUE_STATES.map((s) => [s, 0])) as Record<IssueState, number>;
-  for (const c of counts.results) byState[c.state] = c.n;
-  return { rows: rows.results.slice(0, f.limit), counts: byState, more: rows.results.length > f.limit };
+  const order = f.order === "closed" ? LATELY_CLOSED : f.order === "waiting" ? TO_DECIDE : ORDER;
+  const columns = listed(f.texts === "all" ? "1" : f.texts === "waiting" ? "i.decision_at is not null" : "0");
+  return db
+    .prepare(`select ${columns} from ${FROM} where ${sql} ${f.states ? `and i.state in ${IDS}` : ""} order by ${order} limit ? offset ?`)
+    .bind(...binds, ...(f.states ? [JSON.stringify(f.states)] : []), f.limit + 1, f.skip ?? 0);
+}
+
+type Counts = Record<IssueState, number>;
+
+/** How many a filter finds in each state, also in those it does not ask for. */
+function countsOf(db: D1Database, f: Omit<IssueFilter, "limit">): D1PreparedStatement {
+  const { sql, binds } = condition({ ...f, limit: 0 });
+  return db.prepare(`select i.state, count(*) as n from ${FROM} where ${sql} group by i.state`).bind(...binds);
+}
+
+const byState = (counts: D1Result): Counts => {
+  const all = Object.fromEntries(ISSUE_STATES.map((s) => [s, 0])) as Counts;
+  for (const c of counts.results as { state: IssueState; n: number }[]) all[c.state] = c.n;
+  return all;
+};
+
+const openOf = (counts: Counts): number => ISSUE_STATES.filter((s) => !isClosed(s)).reduce((n, s) => n + counts[s], 0);
+
+export async function listIssueRows(db: D1Database, f: IssueFilter): Promise<{ rows: IssueRow[]; counts: Counts; more: boolean }> {
+  const [rows, counts] = (await db.batch([rowsOf(db, f), countsOf(db, f)])) as [D1Result<IssueRow>, D1Result];
+  return { rows: rows.results.slice(0, f.limit), counts: byState(counts), more: rows.results.length > f.limit };
+}
+
+export interface Overview {
+  /** What is worked on or up next, then the first of the backlog and the lately closed. */
+  rows: IssueRow[];
+  counts: Counts;
+  /** The first that wait for a decision, with their texts, and how many there are. They may be among `rows` too. */
+  waiting: IssueRow[];
+  waits: number;
+}
+
+/**
+ * The first look at a list. The backlog and what is closed only grow, so of those come the first few: the page has to be
+ * made within the 10 ms that Cloudflare's free plan gives a request.
+ */
+export async function overview(db: D1Database, f: Omit<IssueFilter, "limit">, limits: { active: number; backlog: number; closed: number; waiting: number }): Promise<Overview> {
+  const deciding = { ...f, deciding: true, states: ISSUE_STATES.filter((s) => !isClosed(s)) };
+  const [active, backlog, closed, waiting, counts, waits] = (await db.batch([
+    rowsOf(db, { ...f, states: ["in_progress", "in_review", "todo"], limit: limits.active }),
+    rowsOf(db, { ...f, states: ["backlog"], limit: limits.backlog }),
+    rowsOf(db, { ...f, states: ISSUE_STATES.filter(isClosed), order: "closed", limit: limits.closed }),
+    rowsOf(db, { ...deciding, order: "waiting", texts: "waiting", limit: limits.waiting }),
+    countsOf(db, f),
+    countsOf(db, deciding),
+  ])) as [D1Result<IssueRow>, D1Result<IssueRow>, D1Result<IssueRow>, D1Result<IssueRow>, D1Result, D1Result];
+  return {
+    rows: [...active.results.slice(0, limits.active), ...backlog.results.slice(0, limits.backlog), ...closed.results.slice(0, limits.closed)],
+    counts: byState(counts),
+    waiting: waiting.results.slice(0, limits.waiting),
+    waits: openOf(byState(waits)),
+  };
+}
+
+/**
+ * Changes with every change of an issue that is not in one of the `hidden` projects. Whoever shows issues compares it to know
+ * when to read them again: it costs one row, a list thousands, and Cloudflare's free plan has 5 million a day.
+ */
+export async function pulse(db: D1Database, hidden: ReadonlySet<string> = NONE): Promise<string> {
+  const newest = db.prepare(`select updated_at as v from issues where project not in ${IDS} order by updated_at desc limit 1`).bind(JSON.stringify([...hidden]));
+  return (await newest.first<string>("v")) ?? "0";
 }
 
 export async function listIssues(db: D1Database, origin: string, f: IssueFilter): Promise<IssueListResponse> {
@@ -333,7 +406,8 @@ interface Named {
 /** Issues as lists show them, with what hangs on each. */
 export async function summaries(db: D1Database, origin: string, rows: IssueRow[], hidden: ReadonlySet<string> = NONE): Promise<IssueSummary[]> {
   if (!rows.length) return [];
-  const ids = JSON.stringify(rows.map((r) => r.id));
+  const those = (of: (r: IssueRow) => string | null) => JSON.stringify([...new Set(rows.flatMap((r) => of(r) ?? []))]);
+  const ids = those((r) => r.id);
   const [labels, blockers, pulls, parts, comments, parents, milestones, questions] = (await db.batch([
     db.prepare(`select issue_id, label from issue_labels where issue_id in ${IDS} order by label`).bind(ids),
     db
@@ -345,9 +419,9 @@ export async function summaries(db: D1Database, origin: string, rows: IssueRow[]
     db.prepare(`select issue_id, url, title, state, relation from issue_refs where kind = 'pull' and unlinked = 0 and issue_id in ${IDS} order by created_at, url`).bind(ids),
     db.prepare(`select parent as issue_id, count(*) as total, sum(state = 'done') as done from issues where parent in ${IDS} and deleted_at is null and state <> 'canceled' group by parent`).bind(ids),
     db.prepare(`select issue_id, count(*) as n from issue_comments where issue_id in ${IDS} group by issue_id`).bind(ids),
-    db.prepare(`select i.id as issue_id, t.key, i.number, i.project from ${FROM} where i.id in (select parent from issues where id in ${IDS}) and i.deleted_at is null`).bind(ids),
-    db.prepare(`select id, name from issue_milestones where id in (select milestone from issues where id in ${IDS})`).bind(ids),
-    db.prepare(`select c.* from issue_comments c join issues i on i.id = c.issue_id where ${OPEN_QUESTION} and i.decision_at is not null and c.issue_id in ${IDS} order by c.created_at, c.n`).bind(ids),
+    db.prepare(`select i.id as issue_id, t.key, i.number, i.project from ${FROM} where i.id in ${IDS} and i.deleted_at is null`).bind(those((r) => r.parent)),
+    db.prepare(`select id, name from issue_milestones where id in ${IDS}`).bind(those((r) => r.milestone)),
+    db.prepare(`select c.* from issue_comments c where ${OPEN_QUESTION} and c.issue_id in ${IDS} order by c.created_at, c.n`).bind(those((r) => r.decision_at && r.id)),
   ])) as [
     D1Result<{ issue_id: string; label: string }>,
     D1Result<Named>,
@@ -527,7 +601,7 @@ export interface IssueHit {
 export async function searchIssues(db: D1Database, query: string, limit: number, hidden: ReadonlySet<string> = NONE): Promise<IssueHit[]> {
   const words = query.trim().split(/\s+/).filter(Boolean).slice(0, 8);
   if (!words.length) return [];
-  const { rows } = await listIssueRows(db, { text: query, hidden, limit });
+  const { rows } = await listIssueRows(db, { text: query, hidden, texts: "all", limit });
   return rows.map((r) => {
     const text = r.body.replace(/\s+/g, " ");
     const at = Math.max(0, ...words.map((w) => text.toLowerCase().indexOf(w.toLowerCase())));

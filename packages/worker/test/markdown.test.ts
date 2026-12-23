@@ -145,7 +145,12 @@ describe("markdown of issues", () => {
   });
 
   it("finds a text's first line for a list", () => {
-    expect(firstLine("\n## **Goal**: see [the plan](https://x.example)\n\nmore")).toBe("Goal: see the plan");
+    expect(firstLine("\n**Goal**: see [the plan](https://x.example)\n\nmore")).toBe("Goal: see the plan");
+    // A heading alone says little ("Now"), so what stands under it comes along.
+    expect(firstLine("## Now\n\nThe form is out.\n\n## Next")).toBe("Now: The form is out.");
+    expect(firstLine("# Plan\n## What is it?\n- a **list**")).toBe("What is it? a list");
+    expect(firstLine("## Only this")).toBe("Only this");
+    expect(firstLine(`## Long\n${"x".repeat(300)}`, 20)).toBe("Long: xxxxxxxxxxxxx…");
     expect(firstLine("```\ncode\n```")).toBe("code");
     expect(firstLine("- [ ] first")).toBe("first");
     expect(firstLine("")).toBe("");
