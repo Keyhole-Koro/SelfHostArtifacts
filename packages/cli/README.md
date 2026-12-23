@@ -21,6 +21,7 @@ artifact setup --host artifacts.example.com
 | `read` | Read a published page or one of its files |
 | `list` | Recent pages |
 | `delete` | Move a page to the trash (restorable for 30 days) |
+| `issue_list`, `issue_read`, `issue_create`, `issue_update`, `issue_comment`, `issue_milestone` | The issues of your projects (`MED-12`): find, make, start and finish them, and ask you for decisions |
 
 ## CLI
 
@@ -32,6 +33,7 @@ artifact read <url> [path]
 artifact delete <url>
 artifact status
 artifact open [url]                # open a view-only browser session with this computer's key
+artifact issue list                # the open issues of this repository's project; artifact issue --help
 artifact uninstall                 # remove the MCP registrations and skills
 ```
 
