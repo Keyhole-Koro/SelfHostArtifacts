@@ -29,6 +29,8 @@ v1 でやらないこと（後述のフェーズで検討）: 他人への共有
    ├ /settings        人・端末の管理（持ち主のみ）
    ├ /account         自分のパスキー
    ├ /invite/:token   招待リンク
+   ├ /issues/*        課題（やることの一覧・ボード・1 件ずつの画面）
+   ├ /hooks/github/*  GitHub からの知らせ（課題を動かす。署名付き）
    └ /c/:token/*      ページ本体。外枠の sandbox iframe から読む
 ```
 
@@ -76,6 +78,8 @@ keyhole.work なら `APP_HOST = "artifacts.keyhole.work"`。
 | `/a/:id/share`, `/a/:id/share/reset`, `/a/:id/share/off` | 公開リンクを作る・延長する／作り直す／止める（POST） | root（パスキーのセッション） |
 | `/s/:id/:key` | 公開リンクの外枠（最新版だけ） | パスの中の鍵 |
 | `/c/:token/*` | ページ本体の配信 | パスの中の署名付きトークン |
+| `/issues`, `/issues/:key`, `/issues/new`, `/issues/settings` | 課題の一覧とボード、1 件（`/issues/MED-12`）、新しい課題、設定。下の「課題（Issues）」 | root・viewer（設定は root） |
+| `/hooks/github/:id` | GitHub の webhook の受け口（POST） | GitHub の署名（HMAC） |
 | `/api/v1/*` | エージェント用 API | 端末の署名 |
 
 ## ページ本体の隔離
@@ -205,6 +209,7 @@ Codex と Gemini を同じ端末で使うなら、鍵は1つで共有する。�
 | `GET` | `/api/v1/artifacts/:id/files/*path` | ファイルを読む（`?version=` で過去の版） |
 | `DELETE` | `/api/v1/artifacts/:id` | ゴミ箱へ移す（`TRASH_DAYS` 日後に本当に消える） |
 | `POST` | `/api/v1/sets` | 束（ページの組）を公開する。下の「束」 |
+| | `/api/v1/issues/*` | 課題。下の「課題（Issues）」の表 |
 | `POST` | `/api/v1/devices/pair` | `artifact login` の開始（これだけ署名なし。公開鍵を受け取りコードを返す） |
 | `GET` | `/api/v1/devices/pair/:code` | 承認待ちのポーリング |
 
@@ -596,6 +601,84 @@ alter table secrets add column mode text not null default 'request';  -- request
 - push は Cloud Run を再デプロイしない。Secret Manager の新しい版は次のリビジョンから効く
 - API: `GET /collections/:name/status`、`GET|POST /…/secrets/:secret/targets`、`DELETE /…/targets/:id`、`POST /…/targets/:id/deliveries`。監査は `vault.target_add`・`vault.target_remove`・`vault.push`（配達先と版と結果。値は含まない）
 
+## 課題（Issues）
+
+2026-12-23 に足した。やることの一覧をページの隣に置く。Linear や GitHub Issues のような外の課題管理の代わりに使えるもの。人とエージェントが同じ課題を読み書きし、pull request が状態を動かし、持ち主にしか決められないことは一覧の一番上に出る。
+
+### 決まりごと
+
+- 課題はプロジェクト（`artifacts.project` と同じ名前）に属し、プロジェクトごとに 1 つのキーと番号を持つ（`MED-12`）。キーは最初の 1 件を作るときに名乗る（`--key MED`）。番号は欠番のまま再利用しない
+- 状態は 6 つ: Backlog、Todo、In Progress、In Review、Done、Canceled。人が決めた流れを強制はしない（どこからどこへも動かせる）
+- ほかに持つもの: 優先度、ラベル（つづりはプロジェクトで 1 つにそろえる）、マイルストーン（目標と期日）、親と部品、ほかの課題とのつながり（blocks・related・duplicate）、作業中のブランチ、pull request・コミット・ページ・アドレスへのリンク、コメント、画像、履歴
+- **消えるものを作らない**: どの変更も履歴（`issue_events`）に残る。説明を書き換えると、前の文が履歴から読める。削除はゴミ箱へ入れるだけで、`TRASH_DAYS` 日後に本当に消える
+- **同時に変えても失わない**: 課題は `version` を持つ。変更は、読んだ時点の課題から組み立て、その `version` のままのときだけ 1 つの `batch` で書く。ほかの人が先に書いていたら、何も書かずに読み直して組み立て直す（8 回まで）。説明は、読んだときの文（`base`）と今の文と新しい文を 3 方向で合わせ、同じ所を変えたときだけ 409 で知らせる
+- 作業の取り合い: エージェントが In Progress にするとき、別のブランチで進んでいる課題は 409 で断る（`take` で引き取る）。人は止めない
+
+### 決めてほしいこと
+
+- 質問はコメントの 1 種で（`asks`、選択肢つき）、1 つずつ別々に決着する。課題の `decision_at` は「決着していない質問のうち一番古いものの時刻」で、質問から計算し直すので、ラベルのように付けっぱなしにならない。閉じた課題は待たない。開き直すとまた待つ
+- 返事は、どの質問への返事か（`reply_to`）と、いつの文を読んだか（`as_of`）を持つ。質問が複数あるのに指していない、質問が書き換わっていた、もう決着していた、のどれも 409 にする。「はい」が別の質問への「はい」にならないため
+- 決められるのは持ち主だけ。エージェントは、持ち主が会話の中で決めたことを `settles` で記録できる（持ち主の名前では書かない）。`artifact issue answer` は、持ち主が自分の端末から自分の名前で答えるためのもの
+
+### GitHub
+
+- 設定で、リポジトリ（`my-org/app`）か持ち主（`my-org`）ごとに webhook の受け口を作る。秘密は `SESSION_SECRET` と受け口の id から作るので、D1 には無い。受け口ごとに、動かしてよいプロジェクトを 1 つに絞れる（絞らなければ全部）。フォークからの pull request は見ない（誰でも開けるため）
+- どの課題のものかは、ブランチの名前・題・説明から読む。Linear の書き方に合わせた:
+
+| 書き方 | つながり |
+|---|---|
+| ブランチか題に `MED-12`、説明に `Closes`・`Fixes`・`Resolves MED-12` | マージで課題が終わる |
+| 説明に `Part of`・`Refs`・`Contributes to MED-12` | 課題の一部。マージしても終わらない |
+| 説明に `Related to MED-12` | リンクするだけ。動かさない |
+| 説明に `Skip MED-12` | リンクしない |
+
+- 状態は、その課題の pull request とコミットの全部から計算する（`standing`）。開いていれば In Review、下書きなら In Progress、終わらせるものが全部既定のブランチに入ったら Done。全部マージされずに閉じたら In Review から In Progress へ戻す
+- 動かすのは、計算の結果が**変わったとき**だけ。だから人が手で決めた状態は、次に何かが起きるまで残る。順番が前後して届いた古い知らせは、人が決めた後のものなら、つなぐだけで動かさない
+- webhook の無いときは `artifact issue sync`（手元の `gh` に聞いて同じ API に送る）
+
+### 画面
+
+- `/issues`: 一番上に「Needs your decision」。その場で選んで返事できる。下は状態ごとの一覧、または列をドラッグで動かすボード。ラベル・マイルストーン・言葉で絞り込む。検索は課題とコメントの全文（`issue_text`、trigram。2 文字以下は `like`）
+- `/issues/:key`: 質問と返事、説明（チェックボックスはその場で押せる）、部品、リンク、履歴とコメント、横に状態など。ヘッダーの Issues に、決めてほしいものの数が出る。`/a/:id` の「Links」に、そのページを指す課題も出る
+- スクリプトが無くても全部動く（どの変更もただのフォーム）。スクリプト（`/assets/issues.js`）があると、変わった部分だけ差し替え、ほかの人の変更が 30 秒ごとに届き、書きかけは送るまでブラウザに残る。書いている最中の部分には触らない
+- 見える範囲はページと同じ。Members only のプロジェクトの課題は、メンバーでない人には一覧にも検索にも、つながりや履歴の中の番号としても出ない。書けるのは、パスキーで入った持ち主とプロジェクトの editor。コメントは見られる人。端末（エージェント）は持ち主の代わりなので全部読める
+- 本文は Markdown。自前の描画（`markdown.ts`）は、生の HTML を通さず、どんな文章でも長さに比例した時間で終わる（手元の PC で、ふつうの文章は 1 万字 1 ms・10 万字 7 ms、わざと重くした 10 万字でも 0.1 秒以内。「Worker の CPU 時間を使わない」の節を参照）。課題の番号は題の付いたリンクになる
+
+### 画像
+
+`artifact issue … --picture shot.png` か、ブラウザで貼り付ける。R2 にはページのファイルと同じ `blobs/<sha256>` で置き、`/issues/files/<sha256>.<拡張子>` で見せる。種類は中身の先頭のバイトで確かめ、1 枚 15MB・人ごとに 1 日 200 枚まで。どの課題がどの画像を使うか（`issue_file_uses`）を持ち、履歴の文が見せているものも含めて、どこからも使われなくなったら Cron が消す
+
+### API（`/api/v1/issues/*`、端末の署名）
+
+| メソッド | パス | 内容 |
+|---|---|---|
+| `GET` / `POST` | `/` | 一覧（`project`・`state`・`label`・`milestone`・`parent`・`waiting`・`q`・`since`・`limit`）、作る |
+| `GET` / `PATCH` | `/:key` | 1 件の全部、変える（`edits`・`check`・`uncheck` で説明の一部だけも） |
+| `POST` / `PATCH` | `/:key/comments`、`…/:id` | コメント・質問・返事、自分の書いたものを直す |
+| `GET` / `POST` | `/trackers` | 課題を持つプロジェクトの一覧（マイルストーンとラベルつき）、始める |
+| `POST` | `/milestones` | マイルストーンを作る・変える |
+| `POST` | `/pulls` | pull request の今の様子を伝える（`sync` が使う） |
+| `POST` / `GET` | `/files`、`/files/:name` | 画像を課題で使えるようにする（中身は `/api/v1/blobs`）、読む |
+| `POST` | `/import` | ほかの課題管理から取り込む |
+
+### Linear から
+
+`artifact issue import linear --team MED` が、番号・状態・優先度・ラベル・親子・つながり・コメント・リンク・画像を移す。Linear の project はマイルストーンになる。Linear には読むだけで何も書かない。`--dry-run` は何が起きるかだけを出す。
+
+- 何度でもやり直せる。前に取り込んだ課題は、こちらで変えていなければ更新し、変えていれば残して知らせる（`--force` で上書き）
+- 本文の中の Linear のアドレス（課題・コメント・画像）は、こちらのものに書き換える
+- 移さないもの: 担当者、動画などの添付、Linear の文書へのリンク先（リンクは残る）
+
+### D1（0021_issues.sql）
+
+`issue_trackers`（プロジェクトとキー）、`issues`、`issue_labels`、`issue_links`、`issue_refs`（pull request・コミット・ページ・アドレス）、`issue_comments`、`issue_events`、`issue_milestones`、`issue_files`・`issue_file_uses`、`issue_hooks`、`issue_text`（FTS5）。
+
+### まだないもの
+
+- 担当者。いまは「誰のブランチで進んでいるか」だけ
+- 課題の変更のベルの通知（決めてほしいものの数だけがヘッダーに出る）
+- GitHub への書き込み（pull request に課題へのリンクを足すなど）
+
 ## 料金
 
 2026-10-16 に Cloudflare の料金ページ（[Workers](https://developers.cloudflare.com/workers/platform/pricing/)、[R2](https://developers.cloudflare.com/r2/pricing/)）で確かめた値。
@@ -722,6 +805,10 @@ Claude の Artifact ツールに合わせる。エージェントにとって分
 | `comment` | `url`, `body`, `reply_to?`, `quote?`, `resolve?` | コメントするか、スレッドに返信する。頼まれたことをしたら `resolve` で解決にする |
 | `search` | `query`, `limit?` | タイトル・説明・本文の全文検索。書く前に、既にあるページを探してリンクするため |
 | `delete` | `url` | ゴミ箱へ移す。ツール説明に「ユーザーが頼んだときだけ」と書く |
+| `issue_list`・`issue_read` | `query?`, `state?`, `labels?` … / `issue` | 課題の一覧と、1 件の全部。「課題（Issues）」の節 |
+| `issue_create`・`issue_update` | `title`, `body?` … / `issue`, `state?`, `branch?`, `check?`, `edits?` … | 課題を作る・変える |
+| `issue_comment` | `issue`, `body`, `ask?`, `choices?`, `settles?` … | コメントする、持ち主に決めてもらう、持ち主が決めたことを書く |
+| `issue_milestone` | `name`, `due?`, `closed?` … | マイルストーンを作る・変える |
 | `secret_share` | `label`, `file_path`, `keys?`, `expires_in_hours?` | ファイルの値を手元で暗号化して置き、`#` の後ろに鍵の入ったリンクを返す。最初に開いたブラウザだけが読める |
 | `secret_request` | `label`, `expires_in_hours?` | 秘密の受け取り用の URL を作る |
 | `secret_status` | `id?` | 開かれたか（時刻・IP・ブラウザ）と鍵の指紋。`id` なしで一覧 |
@@ -853,7 +940,7 @@ UI は英語。README と skills も英語にする（汎用の OSS として出
 - `/?project=<名前>` は、そのプロジェクトを木で見せる（説明・未解決のコメントの数・ラベル・更新日時つき）。検索は、合ったページとその上のページを残す。「+ New page」で、置く場所（既定は表紙）とひな形を選んで書き始める
 - ページの画面:
   - 上の帯は、パンくず（プロジェクト › … › 今のページ。間が長いと「…」に畳む）、誰がいつ変えたか（エージェントは「Kiho's agent (work-laptop)」）、読む人の道具（Markdown のページの Edit、Comments、Watch、History）、「⋯」、通知のベル
-  - 「⋯」に、New page（このページの下か、同じ階層）、Labels、Move、Who can see and edit、Public link、Linked pages、Edit HTML、Copy link、Open in a new tab をまとめる。`?labels=1`・`?move=1`・`?access=1`・`?share=1`・`?new=1` で、その項目を開いた状態で出る
+  - 「⋯」に、New page（このページの下か、同じ階層）、Labels、Move、Who can see and edit、Public link、Links、Edit HTML、Copy link、Open in a new tab をまとめる。`?labels=1`・`?move=1`・`?access=1`・`?share=1`・`?new=1` で、その項目を開いた状態で出る
   - History は版ごとに、誰が保存したかと、前の版との差分へのリンクを出す
   - 左は、サイトの一番上（Artifacts）・検索・ほかのプロジェクトへの切り替え・そのプロジェクトのページ一覧と最近の動き・木（今のページの上は開いておく）。「☰」で畳め、畳んだかどうかはブラウザに覚える（幅 900px 未満では最初から畳む）
   - ページを開くと、そのページの変更についての通知は読んだことになる。コメントを開く（`?comments=1` か、帯の Comments）と、コメントについての通知も読んだことになる
@@ -1133,7 +1220,8 @@ npm に公開するのは `packages/cli` だけ（`@keyhole-koro/artifacts`）�
    2. ページどうしのリンクと被リンク、本文の全文検索、版どうしの差分（済み。「検索・リンク・版の比較」の節）
    3. ブラウザで書くページ（Markdown を元にし、見たまま編集もできる）と、ページ全体・本文の一部へのコメント（済み。「ブラウザで書くページ」と「コメント」の節）
    4. 意味で探す検索（済み。「意味で探す」の節）
-5. **v4（ページの機能）**: ページから使える共有 DB とページごとの保存領域（外枠が `postMessage` で受けて、Artifact ごとの Durable Object に読み書きする。sandbox のページは localStorage が使えないので、その代わり）、コメント
+5. **課題（Issues）**（済み。「課題（Issues）」の節）
+6. **v4（ページの機能）**: ページから使える共有 DB とページごとの保存領域（外枠が `postMessage` で受けて、Artifact ごとの Durable Object に読み書きする。sandbox のページは localStorage が使えないので、その代わり）、コメント
 
 ## 決定事項
 

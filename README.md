@@ -29,6 +29,8 @@ Agent ──stdio MCP──▶ artifact (CLI on your computer) ──signed HTTP
   this browser, for that page). In the "…" menu, pick how papers are arranged: simple (each keeps the
   size you give it) or [paper-in-paper](https://github.com/Keyhole-Koro/paper-in-paper) (the papers
   you use get more room, and the others fold into tabs).
+- **Issues** (`MED-12`) for what there is to do, beside the pages: agents find, start and finish them, pull
+  requests move them, and what only you can decide waits at the top of your list ([Issues](#issues)).
 - **A vault** for API keys and passwords: values are encrypted on your computers (device keys in the
   OS keyring, plus a recovery key), opened only there, and piped straight into `gcloud`, `gh`,
   `wrangler` or `circleci`, so they never enter an agent's conversation or the server in plain text.
@@ -70,6 +72,30 @@ Ask for a change and it republishes to the same URL as version 2; older versions
 
 The sample pages are in [`examples/`](examples); publish one yourself with
 `artifact publish examples/cost-estimate`.
+
+## Issues
+
+A project can keep issues: what is wrong or wanted, how far it is, and what hangs together with what.
+
+| What there is to do | One issue, with something to decide |
+|---|---|
+| ![The issues of a project: two that need a decision on top, then those in progress, in review and to do](docs/images/issues.png) | ![An issue that asks which change should win, with three choices as buttons, above its description and parts](docs/images/issue.png) |
+
+- **Agents work with them.** The MCP tools and `artifact issue` find the issues of the git repository you are in, start one
+  on a branch (refused while another branch has it), tick its boxes and write down what they found.
+- **What only you can decide is asked there**, with choices to pick from. The issue waits at the top of your list, and a
+  badge shows it on every page, until you answer.
+- **Pull requests move them.** One whose branch or title names an issue puts it In Review when it is opened, and Done when it
+  is merged into the default branch. `Part of MED-12` in its description leaves the issue open, `Related to MED-12` only
+  links it. Connect GitHub under **Issues → Settings** (a webhook of one repository, or of all of an owner's), or run
+  `artifact issue sync`, which asks `gh`.
+- **They come over from Linear** with their numbers, states, labels, comments, links and pictures:
+  `artifact issue import linear --team MED --dry-run` says what would come, and without `--dry-run` it does. It only reads
+  there. Run it again to take in what changed since; an issue that you changed here meanwhile is left as it is.
+
+To begin, ask an agent to "make an issue for this", or run `artifact issue new "Search is slow" --key MED` in a repository
+(the key is named once per project). There is a list, a board and a page for each issue at `/issues`; everything is in
+Markdown, and pictures can be pasted.
 
 ## Deploy
 
@@ -231,6 +257,10 @@ calls `publish` and gives you the link. Ask for a change and it republishes to t
 | `comments` | Read a page's comment threads |
 | `comment` | Comment on a page, or reply in a thread and resolve it |
 | `delete` | Move a page to the trash (restorable in Settings for 30 days) |
+| `issue_list`, `issue_read` | The issues of the project (by state, label, milestone or words); one issue whole, with its comments |
+| `issue_create`, `issue_update` | Make an issue; change its state, branch, description, boxes, labels, parts and links |
+| `issue_comment` | Write under an issue, or ask you to decide something, with choices |
+| `issue_milestone` | Make or change a milestone: an aim that several issues lead to |
 | `secret_share` | Encrypt values from a local file and make a link that only the first browser to open it can read |
 | `secret_request` | Make a link for handing a secret to someone |
 | `secret_status` | Whether the link was opened (when, from where) and the recipient's key fingerprint |
@@ -267,6 +297,14 @@ artifact delete https://artifacts.example.com/a/<id>
 artifact status
 artifact status https://artifacts.example.com/a/<id>   # a page's version, and what its bar says it was made from
 artifact open [url]                       # open a view-only browser session with this computer's key
+artifact issue list                       # the open issues of this repository's project (--everywhere: of all)
+artifact issue MED-12                     # one issue with its comments
+artifact issue new "Search is slow" --label Bug --body-file ./notes.md   # --key MED for a project's first one
+artifact issue start MED-12               # In Progress, on the branch you are on
+artifact issue ask MED-12 "Which one?" --choice "This" --choice "That"   # it waits for your decision
+artifact issue answer MED-12 "That"       # your decision, in your name
+artifact issue sync                       # take in what gh says of the latest pull requests
+artifact issue --help                     # everything else about issues
 artifact secret share ./mail.env --label "Mail passwords" --key SMTP_PASSWORD=notify@example.com
                                                          # prints the link, with its key after #
 artifact secret request --label "Mail passwords"        # prints the recipient's link
