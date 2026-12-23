@@ -55,6 +55,10 @@ code { font: var(--text-sm)/1.5 var(--font-mono); background: var(--surface-2); 
 .bell { position: relative; display: inline-flex; align-items: center; color: var(--text-2); padding: 6px; border-radius: 999px; }
 .bell:hover { color: var(--text); background: var(--surface-2); }
 .bell-count { position: absolute; top: -2px; right: -4px; min-width: 16px; padding: 0 4px; border-radius: 999px; background: var(--accent); color: var(--accent-text, #fff); font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
+.bell-count.warn { background: var(--warning); color: var(--bg); }
+.issues-link { gap: 6px; font-size: var(--text-sm); padding: 5px var(--space-2); border-radius: var(--radius-sm); } .issues-link:hover { text-decoration: none; } .issues-link .bell-count { position: static; }
+.top-link + .issues-link { margin-left: calc(-1 * var(--space-3)); }
+@media (max-width: 640px) { .issues-word { display: none; } .issues-link .bell-count { position: absolute; } .menu > summary > .avatar + span { display: none; } }
 .top-search input[type=search] { width: min(240px, 36vw); font-size: var(--text-sm); padding: 5px var(--space-3); border: 1px solid var(--border); border-radius: 999px; }
 .menu > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); color: var(--text-2); font-size: var(--text-sm); }
 .menu > summary::-webkit-details-marker { display: none; }
@@ -68,6 +72,9 @@ code { font: var(--text-sm)/1.5 var(--font-mono); background: var(--surface-2); 
 
 /* ---- Page ---- */
 main { max-width: 760px; margin: 0 auto; padding: var(--space-6) var(--space-4) var(--space-8); }
+main.wide { max-width: 1080px; }
+main.full { max-width: 1680px; }
+.top-inner.wide { max-width: 1080px; } .top-inner.full { max-width: 1680px; }
 h1 { font-size: var(--text-xl); line-height: 1.3; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 var(--space-2); }
 h2 { font-size: var(--text-md); font-weight: 650; margin: 0; }
 p { margin: 0 0 var(--space-3); }
@@ -138,6 +145,20 @@ export interface PageViewer {
   csrf: string;
   /** Notifications not read yet. */
   unread?: number;
+  /** For the owner: how many issues wait for a decision. */
+  deciding?: number;
+}
+
+/** The way to the issues, with how many wait for the owner to decide something. */
+export function IssuesLink(props: { deciding?: number; class?: string }) {
+  const n = props.deciding ?? 0;
+  return (
+    <a href="/issues" class={props.class ?? "bell issues-link"} data-part="issues-link" aria-label={n ? `Issues, ${n} need your decision` : "Issues"} title={n ? `Issues: ${n} need your decision` : "Issues"}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M8.5 12.2l2.4 2.4 4.6-5" /></svg>
+      <span class="issues-word">Issues</span>
+      {n > 0 && <span class="bell-count warn">{n > 99 ? "99+" : n}</span>}
+    </a>
+  );
 }
 
 /** The bell that leads to the notifications, with how many are unread. */
@@ -157,7 +178,18 @@ function initials(name: string): string {
   return letters.toUpperCase();
 }
 
-export function Page(props: { title: string; viewer?: PageViewer; passkeys?: boolean; narrow?: boolean; lang?: string; children: Child }) {
+export function Page(props: {
+  title: string;
+  viewer?: PageViewer;
+  passkeys?: boolean;
+  narrow?: boolean;
+  /** Wider than a text: a list with much beside each line, or a board. */
+  width?: "wide" | "full";
+  /** Scripts of this page, from /assets. */
+  scripts?: string[];
+  lang?: string;
+  children: Child;
+}) {
   const viewer = props.viewer;
   return (
     <html lang={props.lang ?? "en"}>
@@ -170,10 +202,11 @@ export function Page(props: { title: string; viewer?: PageViewer; passkeys?: boo
         <style>{raw(TOKENS + STYLES)}</style>
         {props.passkeys && <script src="/assets/passkey.js" defer></script>}
         <script src="/assets/ui.js" defer></script>
+        {props.scripts?.map((src) => <script src={src} defer></script>)}
       </head>
       <body>
         <header class="top">
-          <div class="top-inner">
+          <div class={`top-inner${props.width ? ` ${props.width}` : ""}`}>
             <a class="brand" href="/">
               Artifacts
             </a>
@@ -187,6 +220,7 @@ export function Page(props: { title: string; viewer?: PageViewer; passkeys?: boo
                 Activity
               </a>
             )}
+            {viewer && <IssuesLink deciding={viewer.deciding} />}
             {viewer && <Bell unread={viewer.unread} />}
             {viewer && (
               <details class="menu" data-menu>
@@ -211,7 +245,7 @@ export function Page(props: { title: string; viewer?: PageViewer; passkeys?: boo
             )}
           </div>
         </header>
-        <main>{props.narrow ? <div class="narrow">{props.children}</div> : props.children}</main>
+        <main class={props.width}>{props.narrow ? <div class="narrow">{props.children}</div> : props.children}</main>
       </body>
     </html>
   );

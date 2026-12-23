@@ -1,6 +1,7 @@
 /**
  * The script every app page loads from /assets/ui.js:
- * - times show the reader's own time zone and language (the server writes UTC);
+ * - times show the reader's own time zone and language (the server writes UTC), also in parts of a page
+ *   that a script put in later (it tells so with a "parts" event);
  * - menus (details[data-menu]) close when another opens, on Escape, and on a click elsewhere,
  *   also a click into a page's frame;
  * - sections of a menu (details[data-section]) open one at a time;
@@ -12,13 +13,17 @@ export const UI_JS = `(() => {
   const exact = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" });
   const thisYear = new Intl.DateTimeFormat(lang, { month: "short", day: "numeric" });
   const withYear = new Intl.DateTimeFormat(lang, { year: "numeric", month: "short", day: "numeric" });
-  for (const t of document.querySelectorAll("time[datetime]")) {
-    const d = new Date(t.getAttribute("datetime"));
-    if (isNaN(d.getTime())) continue;
-    t.title = exact.format(d);
-    if (t.hasAttribute("data-day")) t.textContent = (d.getFullYear() === new Date().getFullYear() ? thisYear : withYear).format(d);
-    if (t.hasAttribute("data-exact")) t.textContent = exact.format(d);
-  }
+  const localize = (root) => {
+    for (const t of root.querySelectorAll("time[datetime]")) {
+      const d = new Date(t.getAttribute("datetime"));
+      if (isNaN(d.getTime())) continue;
+      t.title = exact.format(d);
+      if (t.hasAttribute("data-day")) t.textContent = (d.getFullYear() === new Date().getFullYear() ? thisYear : withYear).format(d);
+      if (t.hasAttribute("data-exact")) t.textContent = exact.format(d);
+    }
+  };
+  localize(document);
+  document.addEventListener("parts", (e) => localize(e.target));
   const openMenus = () => [...document.querySelectorAll("details[data-menu][open]")];
   document.addEventListener("toggle", (e) => {
     const d = e.target;
@@ -35,13 +40,13 @@ export const UI_JS = `(() => {
     const f = e.target;
     if (f instanceof HTMLFormElement && f.dataset.confirm && !window.confirm(f.dataset.confirm)) e.preventDefault();
   }, true);
-  for (const b of document.querySelectorAll("button[data-copy]")) {
-    b.addEventListener("click", async () => {
-      const text = b.dataset.copy.startsWith("/") ? location.origin + b.dataset.copy : b.dataset.copy;
-      const label = b.textContent;
-      try { await navigator.clipboard.writeText(text); b.textContent = b.dataset.copied || "✓"; }
-      catch { window.prompt("", text); }
-      setTimeout(() => { b.textContent = label; }, 1500);
-    });
-  }
+  document.addEventListener("click", async (e) => {
+    const b = e.target instanceof Element ? e.target.closest("button[data-copy]") : null;
+    if (!b) return;
+    const text = b.dataset.copy.startsWith("/") ? location.origin + b.dataset.copy : b.dataset.copy;
+    const label = b.dataset.label || (b.dataset.label = b.textContent);
+    try { await navigator.clipboard.writeText(text); b.textContent = b.dataset.copied || "✓"; }
+    catch { window.prompt("", text); }
+    setTimeout(() => { b.textContent = label; }, 1500);
+  });
 })();`;

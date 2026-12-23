@@ -42,6 +42,7 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app-env.ts";
 import { requireDevice } from "../auth/device.ts";
+import { issuesApi } from "./issues-api.ts";
 import { vault } from "./vault.ts";
 import {
   addVersion,
@@ -875,5 +876,8 @@ signed.delete("/secrets/:id", async (c) => {
 
 // --- The vault (routes/vault.ts): wrapped keys and ciphertexts that only the members' keys open ---
 signed.route("/vault", vault);
+
+// --- Issues (routes/issues-api.ts): what is to be done, and where each thing stands ---
+signed.route("/issues", issuesApi);
 
 api.route("/", signed);

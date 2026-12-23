@@ -6,3 +6,4 @@ export * from "./secret.ts";
 export * from "./text.ts";
 export * from "./vault.ts";
 export * from "./vault-push.ts";
+export * from "./issues.ts";

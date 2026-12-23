@@ -5,9 +5,12 @@ import { loadConfig, type Env } from "./env.ts";
 import { api } from "./routes/api.ts";
 import { auth, invites } from "./routes/auth.tsx";
 import { content } from "./routes/content.ts";
+import { hooks } from "./routes/hooks.ts";
+import { issuePages } from "./routes/issues.tsx";
 import { pages } from "./routes/pages.tsx";
 import { projectPages } from "./routes/projects.tsx";
 import { secretPages } from "./routes/secret.tsx";
+import { ISSUES_JS } from "./ui/issues-client.ts";
 import { PASSKEY_CLIENT_JS } from "./ui/passkey-client.ts";
 import { SECRET_CLIENT_JS } from "./ui/secret-client.ts";
 import { UI_JS } from "./ui/ui-client.ts";
@@ -41,6 +44,7 @@ app.onError((err, c) => {
 app.get("/health", (c) => c.text("ok"));
 app.route("/api/v1", api);
 app.route("/c", content);
+app.route("/hooks", hooks);
 app.get("/assets/passkey.js", (c) =>
   c.body(PASSKEY_CLIENT_JS, 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" }),
 );
@@ -49,6 +53,9 @@ app.get("/assets/secret.js", (c) =>
 );
 app.get("/assets/ui.js", (c) =>
   c.body(UI_JS, 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" }),
+);
+app.get("/assets/issues.js", (c) =>
+  c.body(ISSUES_JS, 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" }),
 );
 app.get("/assets/paper.js", (c) =>
   c.body(PAPER_JS, 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" }),
@@ -61,6 +68,7 @@ app.route("/auth", auth);
 app.route("/invite", invites);
 app.route("/secret", secretPages);
 app.route("/projects", projectPages);
+app.route("/issues", issuePages);
 app.route("/", pages);
 
 export default {

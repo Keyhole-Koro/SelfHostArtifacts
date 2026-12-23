@@ -5,6 +5,7 @@ export const LIST = {
   site: "Artifacts",
   directoryLead: (projects: number, pages: number) => `${projects} ${projects === 1 ? "project" : "projects"} · ${pages} ${pages === 1 ? "page" : "pages"}`,
   pages: (n: number) => `${n} ${n === 1 ? "page" : "pages"}`,
+  openIssues: (n: number) => `${n} open ${n === 1 ? "issue" : "issues"}`,
   updated: (when: Child): Child => <>updated {when}</>,
   noProject: "Pages without a project",
   noProjectNote: "Pages that are in no project yet",
