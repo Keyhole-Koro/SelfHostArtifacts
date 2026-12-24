@@ -7,11 +7,12 @@
  * can write there could name any issue. Pull requests from forks are left out, as anybody can open one of those.
  * Between branches of the repository itself, only somebody who may write to it can.
  */
+
 import { pullSchema } from "@artifact/shared";
 import { Hono } from "hono";
-import { apiError } from "../core/api-error.ts";
 import type { AppEnv } from "../core/app.ts";
 import { base64url, utf8 } from "../core/encoding.ts";
+import { Refusal } from "../core/refusal.ts";
 import { applyCommits, applyPulls } from "./pulls.ts";
 
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
@@ -135,20 +136,20 @@ hooks.post("/github/:id", async (c) => {
         .bind(id)
         .first<Hook>()
     : null;
-  if (!hook) return apiError(c, 404, "not_found", "There is no such hook.");
+  if (!hook) throw new Refusal(404, "not_found", "There is no such hook.");
   if (Number(c.req.header("content-length") ?? 0) > MAX_BODY_BYTES)
-    return apiError(c, 413, "too_large", "That is more than a hook takes.");
+    throw new Refusal(413, "too_large", "That is more than a hook takes.");
   const body = await c.req.arrayBuffer();
-  if (body.byteLength > MAX_BODY_BYTES) return apiError(c, 413, "too_large", "That is more than a hook takes.");
+  if (body.byteLength > MAX_BODY_BYTES) throw new Refusal(413, "too_large", "That is more than a hook takes.");
   if (!(await signed(await hookSecret(c.env.SESSION_SECRET, id), c.req.header("x-hub-signature-256"), body)))
-    return apiError(c, 401, "bad_signature", "The signature does not fit the hook's secret.");
+    throw new Refusal(401, "bad_signature", "The signature does not fit the hook's secret.");
   let payload: unknown;
   try {
     payload = JSON.parse(new TextDecoder().decode(body));
   } catch {
-    return apiError(c, 400, "bad_request", "Set the hook's content type to application/json.");
+    throw new Refusal(400, "bad_request", "Set the hook's content type to application/json.");
   }
-  if (!payload || typeof payload !== "object") return apiError(c, 400, "bad_request", "That is no event of GitHub's.");
+  if (!payload || typeof payload !== "object") throw new Refusal(400, "bad_request", "That is no event of GitHub's.");
   const result = await onEvent(c.env.DB, hook, c.req.header("x-github-event"), payload);
   await c.env.DB.prepare("update issue_hooks set last_at = ?, last_result = ? where id = ?")
     .bind(new Date().toISOString(), result.slice(0, 500), id)
@@ -156,4 +157,6 @@ hooks.post("/github/:id", async (c) => {
   return c.json({ ok: true, result });
 });
 
-hooks.all("*", (c) => apiError(c, 404, "not_found", "GitHub posts here; there is nothing to open."));
+hooks.all("*", () => {
+  throw new Refusal(404, "not_found", "GitHub posts here; there is nothing to open.");
+});

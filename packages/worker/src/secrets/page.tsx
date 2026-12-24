@@ -83,7 +83,7 @@ secretPages.get("/:token/state", liveLink, (c) =>
 );
 
 secretPages.post("/:token/claim", forScript, sameOrigin, liveLink, async (c) => {
-  const { public_key } = await jsonBody(c, secretClaimSchema, { message: NOT_A_KEY });
+  const { public_key } = await jsonBody(c, secretClaimSchema, NOT_A_KEY);
   const { won, status } = await claimSecret(c.var.work, c.var.secret, public_key);
   return c.json({ status }, won ? 200 : 409);
 });

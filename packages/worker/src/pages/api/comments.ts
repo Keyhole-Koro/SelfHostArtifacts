@@ -1,11 +1,11 @@
 import type { CommentListResponse } from "@artifact/shared";
 import { Hono } from "hono";
 import { z } from "zod";
-import { apiError } from "../../core/api-error.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { attempt } from "../../core/attempt.ts";
 import { audit } from "../../core/audit.ts";
-import { readJson } from "../../core/read-json.ts";
+import { Refusal } from "../../core/refusal.ts";
+import { jsonBody } from "../../core/request.ts";
 import { record } from "../activity.ts";
 import {
   addComment,
@@ -24,7 +24,7 @@ export const commentsApi = new Hono<AppEnv>();
 /** A page's comments, oldest first: each thread's first comment, then its replies after it. */
 commentsApi.get("/artifacts/:id/comments", async (c) => {
   const artifact = await getArtifact(c.env.DB, c.req.param("id"));
-  if (!artifact) return apiError(c, 404, "not_found", "No artifact has this id (or it is in the trash).");
+  if (!artifact) throw new Refusal(404, "not_found", "No artifact has this id (or it is in the trash).");
   const rows = await listComments(c.env.DB, artifact.id);
   return c.json<CommentListResponse>({
     comments: rows.map((r) => ({
@@ -51,21 +51,18 @@ const commentSchema = z.object({
 /** An agent comments on a page, or replies in a thread (and may settle it, after doing what it asked). */
 commentsApi.post("/artifacts/:id/comments", async (c) => {
   const artifact = await getArtifact(c.env.DB, c.req.param("id"));
-  if (!artifact) return apiError(c, 404, "not_found", "No artifact has this id (or it is in the trash).");
-  const parsed = await readJson(c, commentSchema);
-  if (!parsed.ok) return parsed.res;
-  const req = parsed.value;
+  if (!artifact) throw new Refusal(404, "not_found", "No artifact has this id (or it is in the trash).");
+  const req = await jsonBody(c, commentSchema);
   if (req.reply_to) {
     const first = await getComment(c.env.DB, req.reply_to);
     if (!first || first.artifact_id !== artifact.id || first.reply_to)
-      return apiError(
-        c,
+      throw new Refusal(
         400,
         "bad_thread",
         "reply_to is not a thread on this page (use the id of a thread's first comment).",
       );
   } else if (req.resolve) {
-    return apiError(c, 400, "bad_request", "resolve settles the thread you reply in; send it with reply_to.");
+    throw new Refusal(400, "bad_request", "resolve settles the thread you reply in; send it with reply_to.");
   }
   const device = c.get("device");
   const id = await addComment(c.env.DB, {

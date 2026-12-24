@@ -7,9 +7,9 @@ import {
   SHA256_HEX,
 } from "@artifact/shared";
 import type { MiddlewareHandler } from "hono";
-import { apiError } from "../core/api-error.ts";
 import type { AppEnv } from "../core/app.ts";
 import { fromBase64url, sha256Hex, utf8 } from "../core/encoding.ts";
+import { Refusal } from "../core/refusal.ts";
 import { actAs } from "../core/work.ts";
 
 const MAX_JSON_BODY_BYTES = 1024 * 1024;
@@ -24,12 +24,11 @@ const MAX_JSON_BODY_BYTES = 1024 * 1024;
 export function requireDevice(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const params = parseSignatureHeader(c.req.header("authorization"));
-    if (!params) return apiError(c, 401, "unauthenticated", "This request is not signed. Run `artifact login` first.");
+    if (!params) throw new Refusal(401, "unauthenticated", "This request is not signed. Run `artifact login` first.");
 
     const now = Math.floor(Date.now() / 1000);
     if (Math.abs(now - params.ts) > MAX_CLOCK_SKEW_SECONDS) {
-      return apiError(
-        c,
+      throw new Refusal(
         401,
         "clock_skew",
         "The request timestamp is more than 5 minutes off. Check this computer's clock.",
@@ -42,8 +41,7 @@ export function requireDevice(): MiddlewareHandler<AppEnv> {
       .bind(params.key)
       .first<{ id: string; name: string; public_key: string; user_id: string | null }>();
     if (!device) {
-      return apiError(
-        c,
+      throw new Refusal(
         401,
         "unknown_device",
         "This device is not registered or was revoked. Run `artifact login` again.",
@@ -52,20 +50,20 @@ export function requireDevice(): MiddlewareHandler<AppEnv> {
 
     const declared = c.req.header(CONTENT_HASH_HEADER)?.toLowerCase() ?? EMPTY_SHA256;
     if (!SHA256_HEX.test(declared))
-      return apiError(c, 400, "bad_content_hash", `${CONTENT_HASH_HEADER} must be a hex sha256`);
+      throw new Refusal(400, "bad_content_hash", `${CONTENT_HASH_HEADER} must be a hex sha256`);
     const blobHash = c.req.method === "PUT" ? /^\/api\/v1\/blobs\/([0-9a-f]{64})$/.exec(c.req.path)?.[1] : undefined;
     if (blobHash) {
       if (declared !== blobHash)
-        return apiError(c, 400, "bad_content_hash", "The content hash does not match the blob path.");
+        throw new Refusal(400, "bad_content_hash", "The content hash does not match the blob path.");
     } else {
       if (Number(c.req.header("content-length") ?? 0) > MAX_JSON_BODY_BYTES) {
-        return apiError(c, 413, "too_large", "The request body is larger than 1MB.");
+        throw new Refusal(413, "too_large", "The request body is larger than 1MB.");
       }
       const body = new Uint8Array(await c.req.raw.clone().arrayBuffer());
       if (body.length > MAX_JSON_BODY_BYTES)
-        return apiError(c, 413, "too_large", "The request body is larger than 1MB.");
+        throw new Refusal(413, "too_large", "The request body is larger than 1MB.");
       if ((await sha256Hex(body)) !== declared) {
-        return apiError(c, 400, "bad_content_hash", "The body does not match its declared hash.");
+        throw new Refusal(400, "bad_content_hash", "The body does not match its declared hash.");
       }
     }
 
@@ -80,14 +78,14 @@ export function requireDevice(): MiddlewareHandler<AppEnv> {
     } catch {
       valid = false;
     }
-    if (!valid) return apiError(c, 401, "bad_signature", "The request signature is invalid.");
+    if (!valid) throw new Refusal(401, "bad_signature", "The request signature is invalid.");
 
     // Reject replays: each nonce is accepted once within the allowed clock skew.
     const expires = new Date((now + MAX_CLOCK_SKEW_SECONDS * 2) * 1000).toISOString();
     const inserted = await c.env.DB.prepare("insert or ignore into nonces (nonce, expires_at) values (?, ?)")
       .bind(`${device.id}:${params.nonce}`, expires)
       .run();
-    if (inserted.meta.changes === 0) return apiError(c, 401, "replayed", "This request was already received.");
+    if (inserted.meta.changes === 0) throw new Refusal(401, "replayed", "This request was already received.");
 
     c.executionCtx.waitUntil(
       c.env.DB.prepare("update devices set last_used_at = ? where id = ?")

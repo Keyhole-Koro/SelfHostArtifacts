@@ -1,7 +1,7 @@
 import { contentTypeFor, hashOf, MAX_VERSION_BYTES, type Manifest, type VersionFile } from "@artifact/shared";
 import type { Context } from "hono";
-import { apiError } from "../core/api-error.ts";
 import type { AppEnv } from "../core/app.ts";
+import { Refusal } from "../core/refusal.ts";
 import { blobKey } from "./blobs.ts";
 import { type ArtifactRow, getArtifact, listProjectPages, subtreeOf } from "./store.ts";
 
@@ -9,7 +9,7 @@ import { type ArtifactRow, getArtifact, listProjectPages, subtreeOf } from "./st
 export async function resolveFiles(
   c: Context<AppEnv>,
   manifest: Pick<Manifest, "files">,
-): Promise<{ ok: true; files: Record<string, VersionFile> } | { ok: false; res: Response }> {
+): Promise<Record<string, VersionFile>> {
   const files: Record<string, VersionFile> = {};
   let total = 0;
   const missing: string[] = [];
@@ -26,59 +26,46 @@ export async function resolveFiles(
     }),
   );
   if (missing.length) {
-    return {
-      ok: false,
-      res: apiError(c, 400, "missing_blobs", `These files were not uploaded: ${missing.sort().join(", ")}`, {
-        missing,
-      }),
-    };
+    throw new Refusal(400, "missing_blobs", `These files were not uploaded: ${missing.sort().join(", ")}`, { missing });
   }
   if (total > MAX_VERSION_BYTES) {
-    return {
-      ok: false,
-      res: apiError(
-        c,
-        413,
-        "too_large",
-        `A version may hold at most 100MB; this one is ${Math.ceil(total / 1048576)}MB.`,
-      ),
-    };
+    throw new Refusal(
+      413,
+      "too_large",
+      `A version may hold at most 100MB; this one is ${Math.ceil(total / 1048576)}MB.`,
+    );
   }
-  return { ok: true, files };
+  return files;
 }
 
 /**
- * Checks that `parentId` can hold `page` (undefined: a new page) in `project`: it exists, is in that
- * project and is not the page or under it. Returns the error response, or undefined.
+ * Refuses a parent that cannot hold `page` (undefined: a new page) in `project`: it has to be there, in that project,
+ * and neither the page itself nor under it.
  */
-export async function parentProblem(
+export async function checkParent(
   c: Context<AppEnv>,
   parentId: string,
   project: string | null,
   page?: ArtifactRow,
-): Promise<Response | undefined> {
+): Promise<void> {
   const parent = await getArtifact(c.env.DB, parentId);
-  if (!parent) return apiError(c, 400, "bad_parent", "The parent page does not exist (or it is in the trash).");
+  if (!parent) throw new Refusal(400, "bad_parent", "The parent page does not exist (or it is in the trash).");
   if (parent.project !== project) {
-    return apiError(
-      c,
+    throw new Refusal(
       400,
       "bad_parent",
       `The parent page is in ${parent.project ? `the project ${parent.project}` : "no project"}; a page and its parent share one.`,
     );
   }
   if (page && subtreeOf(await listProjectPages(c.env.DB, project), page.id).has(parentId)) {
-    return apiError(c, 400, "bad_parent", "A page cannot go under itself or a page below it.");
+    throw new Refusal(400, "bad_parent", "A page cannot go under itself or a page below it.");
   }
-  return undefined;
 }
 
-export function conflict(c: Context<AppEnv>, current: number) {
-  return apiError(
-    c,
+export const conflict = (current: number) =>
+  new Refusal(
     409,
     "version_conflict",
     `Version ${current} is the latest. Read it, merge your changes into it, and publish again.`,
     { current_version: current },
   );
-}

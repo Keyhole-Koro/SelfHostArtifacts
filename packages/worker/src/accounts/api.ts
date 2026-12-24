@@ -1,12 +1,12 @@
 import type { PairPollResponse, PairStartResponse } from "@artifact/shared";
 import { Hono } from "hono";
 import { z } from "zod";
-import { apiError } from "../core/api-error.ts";
 import type { AppEnv } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { pairingCode } from "../core/encoding.ts";
 import { safeNext } from "../core/internal-path.ts";
-import { readJson } from "../core/read-json.ts";
+import { Refusal } from "../core/refusal.ts";
+import { jsonBody } from "../core/request.ts";
 import { createLoginLink, createUser, firstRoot, getUser, LOGIN_LINK_SECONDS } from "./users.ts";
 
 /** Pairing a computer. */
@@ -24,10 +24,9 @@ pairingApi.post("/", async (c) => {
   const ip = c.req.header("cf-connecting-ip") ?? "unknown";
   if (c.env.PAIR_LIMITER) {
     const { success } = await c.env.PAIR_LIMITER.limit({ key: ip });
-    if (!success) return apiError(c, 429, "rate_limited", "Too many login attempts. Wait a minute and try again.");
+    if (!success) throw new Refusal(429, "rate_limited", "Too many login attempts. Wait a minute and try again.");
   }
-  const parsed = await readJson(c, pairStartSchema);
-  if (!parsed.ok) return parsed.res;
+  const asked = await jsonBody(c, pairStartSchema);
   const now = new Date();
   const pending = await c.env.DB.prepare(
     "select count(*) as n from pairings where status = 'pending' and expires_at > ? and requested_ip = ?",
@@ -35,8 +34,7 @@ pairingApi.post("/", async (c) => {
     .bind(now.toISOString(), ip)
     .first<{ n: number }>();
   if ((pending?.n ?? 0) >= MAX_PENDING_PAIRINGS_PER_IP) {
-    return apiError(
-      c,
+    throw new Refusal(
       429,
       "rate_limited",
       "Too many logins from this address are waiting for approval. Approve or let them expire first.",
@@ -47,7 +45,7 @@ pairingApi.post("/", async (c) => {
   await c.env.DB.prepare(
     "insert into pairings (code, name, public_key, requested_ip, expires_at) values (?, ?, ?, ?, ?)",
   )
-    .bind(code, parsed.value.name, parsed.value.public_key, ip, expires)
+    .bind(code, asked.name, asked.public_key, ip, expires)
     .run();
   return c.json<PairStartResponse>(
     { code, approve_url: `${c.get("config").origin}/pair/${code}`, expires_at: expires },
@@ -75,8 +73,7 @@ const loginLinkSchema = z.object({ next: z.string().max(2000).optional() });
  * create the first owner during initial bootstrap; it is never transferred to an existing owner.
  */
 accountsApi.post("/login-links", async (c) => {
-  const parsed = await readJson(c, loginLinkSchema);
-  if (!parsed.ok) return parsed.res;
+  const asked = await jsonBody(c, loginLinkSchema);
   const device = c.get("device");
   let user = device.userId ? await getUser(c.env.DB, device.userId) : null;
   if (!user && device.userId) {
@@ -84,8 +81,7 @@ accountsApi.post("/login-links", async (c) => {
     await c.env.DB.prepare("update devices set revoked_at = coalesce(revoked_at, ?) where id = ?")
       .bind(new Date().toISOString(), device.id)
       .run();
-    return apiError(
-      c,
+    throw new Refusal(
       403,
       "device_owner_missing",
       "The person who approved this device no longer exists. Pair it again.",
@@ -99,14 +95,14 @@ accountsApi.post("/login-links", async (c) => {
       await c.env.DB.prepare("update devices set revoked_at = coalesce(revoked_at, ?) where id = ?")
         .bind(new Date().toISOString(), device.id)
         .run();
-      return apiError(c, 403, "device_owner_missing", "This device is not associated with an account. Pair it again.");
+      throw new Refusal(403, "device_owner_missing", "This device is not associated with an account. Pair it again.");
     }
     user = await createUser(c.env.DB, { name: "Owner", role: "root" });
     await c.env.DB.prepare("update devices set user_id = ? where id = ? and user_id is null")
       .bind(user.id, device.id)
       .run();
   }
-  const next = safeNext(parsed.value.next, c.get("config").origin);
+  const next = safeNext(asked.next, c.get("config").origin);
   const token = await createLoginLink(c.env.DB, user.id, next, "device");
   await audit(c.var.work, "auth.device_link_create", { type: "user", id: user.id });
   return c.json({ url: `${c.get("config").origin}/auth/link/${token}`, expires_in: LOGIN_LINK_SECONDS }, 201);

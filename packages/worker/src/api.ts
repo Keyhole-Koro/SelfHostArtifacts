@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import { accountsApi, pairingApi } from "./accounts/api.ts";
 import { requireDevice } from "./accounts/device.ts";
-import { apiError } from "./core/api-error.ts";
 import type { AppEnv } from "./core/app.ts";
+import { Refusal } from "./core/refusal.ts";
 import { issuesApi } from "./issues/api.ts";
 import { aroundApi } from "./pages/api/around.ts";
 import { commentsApi } from "./pages/api/comments.ts";
@@ -27,4 +27,6 @@ signed.route("/issues", issuesApi);
 api.route("/", signed);
 
 // A CLI newer than this deployment: say so, not just "404 Not Found".
-api.all("*", (c) => apiError(c, 404, "not_found", "This site has no such address. It may be older than your CLI."));
+api.all("*", () => {
+  throw new Refusal(404, "not_found", "This site has no such address. It may be older than your CLI.");
+});

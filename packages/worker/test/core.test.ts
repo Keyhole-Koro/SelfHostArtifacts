@@ -100,7 +100,7 @@ describe("what a request asks for", () => {
     error instanceof Refusal ? c.text(`${error.code}: ${error.message}`, error.status) : c.text("a fault", 500),
   );
   app.post("/size", async (c) => c.json(await jsonBody(c, schema)));
-  app.post("/words", async (c) => c.json(await jsonBody(c, schema, { code: "bad_request", message: "Give a size." })));
+  app.post("/words", async (c) => c.json(await jsonBody(c, schema, "Give a size.")));
   app.get("/list", (c) => c.text(String(limitOf(c, 25, 200))));
   const answerTo = async (path: string, body?: string) =>
     (await app.request(path, body === undefined ? {} : { method: "POST", body })).text();
@@ -108,7 +108,7 @@ describe("what a request asks for", () => {
   it("is read as the schema says, or refused", async () => {
     expect(await answerTo("/size", '{"size":3,"more":true}')).toBe('{"size":3}');
     expect(await answerTo("/size", "{size")).toBe("bad_request: The body must be JSON.");
-    expect(await answerTo("/size", '{"size":"3"}')).toBe("invalid_manifest: size must be a number.");
+    expect(await answerTo("/size", '{"size":"3"}')).toBe("bad_request: size: size must be a number.");
     expect(await answerTo("/words", "{}")).toBe("bad_request: Give a size.");
   });
 

@@ -1,16 +1,16 @@
 import { type SetPageResult, type SetPublishResponse, type SetRequest, setRequestSchema } from "@artifact/shared";
 import { Hono } from "hono";
-import { apiError } from "../../core/api-error.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { attempt } from "../../core/attempt.ts";
 import { audit } from "../../core/audit.ts";
 import { randomId } from "../../core/encoding.ts";
 import { semanticEnv } from "../../core/env.ts";
-import { readJson } from "../../core/read-json.ts";
+import { Refusal } from "../../core/refusal.ts";
+import { jsonBody } from "../../core/request.ts";
 import { projectNamed } from "../../projects/spaces.ts";
 import { record } from "../activity.ts";
 import { artifactUrl } from "../links.ts";
-import { conflict, parentProblem, resolveFiles } from "../publish.ts";
+import { checkParent, conflict, resolveFiles } from "../publish.ts";
 import { indexLater } from "../semantic.ts";
 import { createSet, findSet, joinSet, leaveSet, setPageSources, setPages, touchSet, trashedSetPage } from "../sets.ts";
 import {
@@ -57,46 +57,40 @@ function parentsFirst(pages: SetRequest["pages"]): SetRequest["pages"] {
  * read back from the database, so the publisher can check every page names the build it just sent.
  */
 setsApi.post("/sets", async (c) => {
-  const parsed = await readJson(c, setRequestSchema);
-  if (!parsed.ok) return parsed.res;
-  const req = parsed.value;
+  const req = await jsonBody(c, setRequestSchema);
   const db = c.env.DB;
   const device = c.get("device");
   const adopted = new Map<string, ArtifactRow>();
   for (const [key, id] of Object.entries(req.adopt ?? {})) {
     const page = await getArtifact(db, id);
-    if (!page) return apiError(c, 400, "bad_adopt", `adopt: ${key}: no page has the id ${id} (or it is in the trash).`);
+    if (!page) throw new Refusal(400, "bad_adopt", `adopt: ${key}: no page has the id ${id} (or it is in the trash).`);
     adopted.set(key, page);
   }
   const top = req.parent ? await getArtifact(db, req.parent) : undefined;
   if (req.parent && !top)
-    return apiError(c, 400, "bad_parent", "The parent page does not exist (or it is in the trash).");
+    throw new Refusal(400, "bad_parent", "The parent page does not exist (or it is in the trash).");
   // The set's project: as asked; otherwise an adopted page's, or the parent's.
   const project = (await projectNamed(db, req.project)) ?? [...adopted.values()][0]?.project ?? top?.project ?? null;
   const where = (p: string | null) => (p ? `the project ${p}` : "no project");
   if (top && top.project !== project)
-    return apiError(
-      c,
+    throw new Refusal(
       400,
       "bad_parent",
       `The parent page is in ${where(top.project)}; the set's pages are in ${where(project)}.`,
     );
   for (const [key, page] of adopted) {
     if (page.project !== project)
-      return apiError(
-        c,
+      throw new Refusal(
         400,
         "bad_adopt",
         `adopt: ${key} is in ${where(page.project)}; the set's pages are in ${where(project)}.`,
       );
   }
-  const resolved = await resolveFiles(c, req);
-  if (!resolved.ok) return resolved.res;
+  const files = await resolveFiles(c, req);
   let set = await findSet(db, project, req.key);
   for (const [key, page] of adopted) {
     if (page.set_id && (page.set_id !== set?.id || page.set_key !== key)) {
-      return apiError(
-        c,
+      throw new Refusal(
         400,
         "bad_adopt",
         `adopt: ${key} is already ${page.set_id === set?.id ? `the page ${page.set_key} of this set` : "a page of another set"}.`,
@@ -111,7 +105,7 @@ setsApi.post("/sets", async (c) => {
   const members = new Map((await setPages(db, set.id)).map((p) => [p.set_key, p]));
   const entries = new Set(req.pages.map((p) => p.entry));
   // The files the pages share: everything but the pages' own files.
-  const shared = Object.entries(resolved.files).filter(([path]) => !entries.has(path));
+  const shared = Object.entries(files).filter(([path]) => !entries.has(path));
   const allowConnect = [...(req.allow_connect ?? [])].sort();
   const ids = new Map<string, string>();
   const done = new Map<string, SetPageResult>();
@@ -135,7 +129,7 @@ setsApi.post("/sets", async (c) => {
       links: page.links,
       labels: page.labels,
       entry: page.entry,
-      files: resolved.files,
+      files,
       allowConnect,
       deviceId: device.id,
       source: req.source ? JSON.stringify(req.source) : undefined,
@@ -150,8 +144,7 @@ setsApi.post("/sets", async (c) => {
     let restored = false;
     if (trashed && memberId) await leaveSet(db, trashed);
     else if (trashed) {
-      const problem = parent ? await parentProblem(c, parent, project) : undefined;
-      if (problem) return problem;
+      if (parent) await checkParent(c, parent, project);
       await restoreArtifact(db, trashed, parent);
       await audit(c.var.work, "artifact.restore", { type: "artifact", id: trashed }, { metadata: { set: req.key } });
       memberId = trashed;
@@ -174,17 +167,16 @@ setsApi.post("/sets", async (c) => {
     ids.set(page.key, current.id);
     if (current.set_id !== set.id || current.set_key !== page.key) await joinSet(db, current.id, set.id, page.key);
     if (parent && parent !== current.parent) {
-      const problem = await parentProblem(c, parent, project, current);
-      if (problem) return problem;
+      await checkParent(c, parent, project, current);
       await setParent(db, current.id, parent);
     }
     const now = await getVersion(db, current.id, current.current_version);
     const same =
       !!now &&
       now.entry === page.entry &&
-      now.files[page.entry]?.sha256 === resolved.files[page.entry]!.sha256 &&
+      now.files[page.entry]?.sha256 === files[page.entry]!.sha256 &&
       shared.every(([path, f]) => now.files[path]?.sha256 === f.sha256) &&
-      Object.keys(now.files).every((path) => path in resolved.files || entries.has(path)) &&
+      Object.keys(now.files).every((path) => path in files || entries.has(path)) &&
       current.title === page.title &&
       (current.description ?? undefined) === page.description &&
       JSON.stringify([...now.allow_connect].sort()) === JSON.stringify(allowConnect) &&
@@ -204,7 +196,7 @@ setsApi.post("/sets", async (c) => {
     }
     if (!(await addVersion(db, current.id, current.current_version, v))) {
       const latest = await getArtifact(db, current.id);
-      return conflict(c, latest?.current_version ?? current.current_version + 1);
+      throw conflict(latest?.current_version ?? current.current_version + 1);
     }
     done.set(page.key, {
       key: page.key,

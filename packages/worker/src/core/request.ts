@@ -5,11 +5,7 @@ import { Refusal } from "./refusal.ts";
 type Asked = Pick<Context, "req">;
 
 /** The JSON body of a request, if it is what `schema` says. Else it is refused, in `message` or the schema's words. */
-export async function jsonBody<T>(
-  { req }: Asked,
-  schema: z.ZodType<T>,
-  { code = "invalid_manifest", message }: { code?: string; message?: string } = {},
-): Promise<T> {
+export async function jsonBody<T>({ req }: Asked, schema: z.ZodType<T>, message?: string): Promise<T> {
   let body: unknown;
   try {
     body = await req.json();
@@ -18,7 +14,10 @@ export async function jsonBody<T>(
   }
   const parsed = schema.safeParse(body);
   if (parsed.success) return parsed.data;
-  throw new Refusal(400, code, message ?? parsed.error.issues.map((issue) => issue.message).join("; "));
+  const reasons = parsed.error.issues.map((issue) =>
+    issue.path.length ? `${issue.path.join(".")}: ${issue.message}` : issue.message,
+  );
+  throw new Refusal(400, "bad_request", message ?? reasons.join("; "));
 }
 
 /** How many entries of a list the address asks for with ?limit=, from 1 to `most`. */

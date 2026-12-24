@@ -19,7 +19,7 @@ import {
 } from "../activity.ts";
 import { LIST } from "../list-words.tsx";
 import { pageToSee } from "../pages.ts";
-import { getArtifact, listProjectStats } from "../store.ts";
+import { listProjectStats } from "../store.ts";
 import { actorLabel } from "../who.ts";
 import { PROJECT_STYLES, projectHref, visibleProjects } from "./home.tsx";
 

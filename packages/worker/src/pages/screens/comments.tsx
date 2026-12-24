@@ -16,7 +16,7 @@ import {
   threadPeople,
 } from "../comments.ts";
 import { mayChange, pageToSee } from "../pages.ts";
-import { type ArtifactRow, getArtifact } from "../store.ts";
+import type { ArtifactRow } from "../store.ts";
 
 export const commentAnswers = new Hono<AppEnv>();
 

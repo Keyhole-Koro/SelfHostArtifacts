@@ -24,10 +24,10 @@ import {
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { getUser } from "../accounts/users.ts";
-import { apiError } from "../core/api-error.ts";
 import type { AppEnv } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
+import { jsonBody } from "../core/request.ts";
 import {
   addIssueComment,
   createIssue,
@@ -59,23 +59,6 @@ import {
 import { hookSecret } from "./webhook.ts";
 
 export const issuesApi = new Hono<AppEnv>();
-
-async function read<S extends z.ZodType>(c: Context<AppEnv>, schema: S): Promise<z.output<S>> {
-  let body: unknown;
-  try {
-    body = await c.req.json();
-  } catch {
-    throw new Refusal(400, "bad_request", "The body must be JSON.");
-  }
-  const parsed = schema.safeParse(body);
-  if (!parsed.success)
-    throw new Refusal(
-      400,
-      "bad_request",
-      parsed.error.issues.map((i) => (i.path.length ? `${i.path.join(".")}: ${i.message}` : i.message)).join("; "),
-    );
-  return parsed.data;
-}
 
 const agent = (c: Context<AppEnv>): IssueActor => ({
   userId: null,
@@ -137,7 +120,7 @@ issuesApi.get("/", async (c) => {
 });
 
 issuesApi.post("/", async (c) => {
-  const input = await read(c, issueCreateSchema);
+  const input = await jsonBody(c, issueCreateSchema);
   return changed(c, await createIssue(c.env.DB, origin(c), input, agent(c)), [], 201);
 });
 
@@ -147,7 +130,7 @@ issuesApi.get("/pulse", async (c) => c.json({ v: await pulse(c.env.DB) }));
 issuesApi.get("/trackers", async (c) => c.json({ trackers: await trackerSummaries(c.env.DB, origin(c)) }));
 
 issuesApi.post("/trackers", async (c) => {
-  const { project, key } = await read(c, z.object({ project: projectSchema, key: trackerKeySchema }));
+  const { project, key } = await jsonBody(c, z.object({ project: projectSchema, key: trackerKeySchema }));
   const tracker = await createTracker(c.env.DB, project, key);
   await audit(
     c.var.work,
@@ -159,7 +142,7 @@ issuesApi.post("/trackers", async (c) => {
 });
 
 issuesApi.post("/milestones", async (c) => {
-  const input = await read(c, milestoneSchema);
+  const input = await jsonBody(c, milestoneSchema);
   const { row, created } = await saveMilestone(c.env.DB, {
     ...input,
     project: (await needTracker(c, input.project)).project,
@@ -171,7 +154,7 @@ issuesApi.post("/milestones", async (c) => {
 });
 
 issuesApi.post("/pulls", async (c) => {
-  const { pulls } = await read(c, z.object({ pulls: z.array(pullSchema).min(1).max(100) }));
+  const { pulls } = await jsonBody(c, z.object({ pulls: z.array(pullSchema).min(1).max(100) }));
   const issues = await applyPulls(c.env.DB, pulls, (pull) => ({
     userId: null,
     deviceId: c.get("device").id,
@@ -199,7 +182,7 @@ issuesApi.get("/hooks", async (c) =>
 
 /** A computer asks that GitHub may tell of a repository. Asked again, it is the same request, or what the owner said yes to. */
 issuesApi.post("/hooks", async (c) => {
-  const input = await read(c, z.object({ source: hookSourceSchema, project: projectSchema }));
+  const input = await jsonBody(c, z.object({ source: hookSourceSchema, project: projectSchema }));
   const { project } = await needTracker(c, input.project);
   const device = c.get("device");
   const before = await hookOf(c.env.DB, input.source, project, device.id);
@@ -215,7 +198,7 @@ issuesApi.post("/hooks", async (c) => {
 });
 
 issuesApi.post("/files", async (c) => {
-  const file = await read(c, issueFileSchema);
+  const file = await jsonBody(c, issueFileSchema);
   const path = await addIssueFile(c.env, await needTracker(c, file.project), file);
   return c.json({ path, url: `${origin(c)}${path}` }, 201);
 });
@@ -232,7 +215,7 @@ issuesApi.get("/files/:name{[0-9a-f]{64}\\.[a-z]+}", async (c) => {
 });
 
 issuesApi.post("/import", async (c) => {
-  const input = await read(c, issueImportSchema);
+  const input = await jsonBody(c, issueImportSchema);
   const report = await importIssues(c.env.DB, origin(c), input, agent(c), c.req.query("force") === "1");
   await audit(
     c.var.work,
@@ -256,13 +239,13 @@ issuesApi.get("/:key", async (c) => {
 
 issuesApi.patch("/:key", async (c) => {
   const issue = await needIssue(c.env.DB, c.req.param("key"));
-  const { row, notes } = await updateIssue(c.env.DB, origin(c), issue, await read(c, issueUpdateSchema), agent(c));
+  const { row, notes } = await updateIssue(c.env.DB, origin(c), issue, await jsonBody(c, issueUpdateSchema), agent(c));
   return changed(c, row, notes);
 });
 
 issuesApi.post("/:key/comments", async (c) => {
   const issue = await needIssue(c.env.DB, c.req.param("key"));
-  const input = await read(c, issueCommentSchema);
+  const input = await jsonBody(c, issueCommentSchema);
   let actor = agent(c);
   if (input.ask && input.settles) throw new Refusal(400, "bad_request", "A comment asks or settles, not both.");
   if (input.decides && !input.as_me)
@@ -304,7 +287,7 @@ issuesApi.post("/:key/comments", async (c) => {
 /** An agent corrects what it wrote itself. */
 issuesApi.patch("/:key/comments/:id", async (c) => {
   const issue = await needIssue(c.env.DB, c.req.param("key"));
-  const { body } = await read(c, z.object({ body: issueCommentBody }));
+  const { body } = await jsonBody(c, z.object({ body: issueCommentBody }));
   const comment = await getIssueComment(c.env.DB, issue.id, c.req.param("id"));
   if (!comment) throw new Refusal(404, "not_found", `${keyOf(issue)} has no such comment.`);
   if (comment.author_user !== null || comment.author_device !== c.get("device").id)

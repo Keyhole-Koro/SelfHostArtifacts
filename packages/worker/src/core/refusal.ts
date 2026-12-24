@@ -21,10 +21,13 @@ export class Refusal extends Error {
   }
 }
 
-/** Puts a refusal in the form of whoever asked: a program at /api/, a script of our pages, or a person. */
+/** Where programs ask: agents, and GitHub. */
+const PROGRAMS = /^\/(?:api|hooks)\//;
+
+/** Puts a refusal in the form of whoever asked: a program, a script of our pages, or a person. */
 export function refuse(c: Context<AppEnv>, refusal: Refusal): Response {
   const { status, code, message, extra } = refusal;
-  if (c.req.path.startsWith("/api/")) return c.json({ error: { code, message }, ...extra }, status);
+  if (PROGRAMS.test(c.req.path)) return c.json({ error: { code, message }, ...extra }, status);
   return c.get("forScript") ? c.json({ error: message, ...extra }, status) : c.text(message, status);
 }
 

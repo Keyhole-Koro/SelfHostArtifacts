@@ -23,16 +23,7 @@ import { labelCounts, labelsOf } from "../labels.ts";
 import { mayChange, versionToSee } from "../pages.ts";
 import { type LinkedPage, linkedFrom, linksTo } from "../search.ts";
 import { shareActive, shareKey, sharePath } from "../share.ts";
-import {
-  ancestorsOf,
-  getArtifact,
-  getVersion,
-  HOME_LABEL,
-  homePages,
-  listProjectPages,
-  listProjectStats,
-  versionAuthors,
-} from "../store.ts";
+import { ancestorsOf, HOME_LABEL, homePages, listProjectPages, listProjectStats, versionAuthors } from "../store.ts";
 import { markdownPages, TEMPLATE_LABEL } from "../templates.ts";
 import { VIEWER } from "../viewer-words.tsx";
 import { authorLabel } from "../who.ts";
