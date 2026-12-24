@@ -122,9 +122,15 @@ export function writePrivateFile(path: string, contents: string | Uint8Array): v
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT, 0o600);
   try {
-    fchmodSync(fd, 0o600);
-    // A pipe, FIFO or terminal (--out /dev/stdout, >(cmd)) cannot be truncated (EINVAL) and has nothing to cut.
-    if (fstatSync(fd).isFile()) ftruncateSync(fd, 0);
+    const isFile = fstatSync(fd).isFile();
+    try {
+      fchmodSync(fd, 0o600);
+    } catch (e) {
+      // On macOS a pipe (--out /dev/stdout, >(cmd)) has no mode to change.
+      if (isFile || (e as NodeJS.ErrnoException).code !== "EINVAL") throw e;
+    }
+    // A pipe, FIFO or terminal cannot be truncated either (EINVAL) and has nothing to cut.
+    if (isFile) ftruncateSync(fd, 0);
     writeFileSync(fd, contents);
   } finally {
     closeSync(fd);

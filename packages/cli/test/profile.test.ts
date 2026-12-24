@@ -7,6 +7,8 @@ import { writePrivateFile } from "../src/profile.ts";
 
 /** The permission bits a file had each time node:fs wrote into it (undefined: it did not exist yet). */
 const modesWhenWritten = vi.hoisted(() => [] as (number | undefined)[]);
+/** What fchmod answers instead of doing its work. */
+const refusal = vi.hoisted(() => ({ code: "" }));
 
 vi.mock("node:fs", async (importOriginal) => {
   const fs = await importOriginal<typeof import("node:fs")>();
@@ -27,12 +29,17 @@ vi.mock("node:fs", async (importOriginal) => {
     record(fd);
     return (fs.writeSync as (fd: number, ...rest: unknown[]) => number)(fd, ...rest);
   }) as typeof fs.writeSync;
-  return { ...fs, writeFileSync, writeSync };
+  const fchmodSync: typeof fs.fchmodSync = (fd, mode) => {
+    if (refusal.code) throw Object.assign(new Error(`${refusal.code}: refused, fchmod`), { code: refusal.code });
+    fs.fchmodSync(fd, mode);
+  };
+  return { ...fs, writeFileSync, writeSync, fchmodSync };
 });
 
 let work: string;
 beforeEach(() => {
   work = mkdtempSync(join(tmpdir(), "artifact-profile-test-"));
+  refusal.code = "";
 });
 
 describe.skipIf(process.platform === "win32")("private files", () => {
@@ -70,12 +77,26 @@ describe.skipIf(process.platform === "win32")("private files", () => {
     // A non-blocking reader is open first, so opening the writing end does not wait for one.
     const reader = openSync(fifo, constants.O_RDONLY | constants.O_NONBLOCK);
     try {
-      writePrivateFile(fifo, "TOKEN=x\n");
-      const buffer = Buffer.alloc(64);
-      const read = readSync(reader, buffer, 0, buffer.length, null);
-      expect(buffer.subarray(0, read).toString("utf8")).toBe("TOKEN=x\n");
+      // macOS answers EINVAL when the mode of a pipe is to be changed.
+      for (const code of ["", "EINVAL"]) {
+        refusal.code = code;
+        writePrivateFile(fifo, "TOKEN=x\n");
+        const buffer = Buffer.alloc(64);
+        const read = readSync(reader, buffer, 0, buffer.length, null);
+        expect(buffer.subarray(0, read).toString("utf8")).toBe("TOKEN=x\n");
+      }
     } finally {
       closeSync(reader);
     }
+  });
+
+  it("writes nothing into a file that it cannot make private", () => {
+    const path = join(work, ".env");
+    writeFileSync(path, "OLD=1\n");
+    for (const code of ["EPERM", "EINVAL"]) {
+      refusal.code = code;
+      expect(() => writePrivateFile(path, "TOKEN=new\n")).toThrow(code);
+    }
+    expect(readFileSync(path, "utf8")).toBe("OLD=1\n");
   });
 });
