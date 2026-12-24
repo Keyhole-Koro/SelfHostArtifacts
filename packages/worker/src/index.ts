@@ -27,8 +27,8 @@ import { searchScreen } from "./pages/screens/search.tsx";
 import { viewerScreen } from "./pages/screens/viewer.tsx";
 import { projectPages } from "./projects/settings.tsx";
 import { content } from "./render/serve.ts";
-import { SECRET_CLIENT_JS } from "./secrets/client.ts";
 import { secretPages } from "./secrets/page.tsx";
+import secret from "./secrets/secret.browser.ts?script";
 import { secretSettings } from "./secrets/settings.tsx";
 import { settingsScreen } from "./settings/page.tsx";
 import { PAPER_JS } from "./ui/paper-client.ts";
@@ -69,7 +69,7 @@ app.route("/hooks", hooks);
 app.route("/issues/files", issueFiles);
 const scripts = {
   "passkey.js": PASSKEY_CLIENT_JS,
-  "secret.js": SECRET_CLIENT_JS,
+  "secret.js": secret,
   "ui.js": ui,
   "issues.js": ISSUES_JS,
   "paper.js": PAPER_JS,
