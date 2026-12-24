@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@artifact/testing";
-import { CONTENT_TOKEN_SECONDS, mintContentToken } from "../src/content.ts";
-import { sign } from "../src/lib/signed.ts";
+import { sign } from "../src/core/signed.ts";
+import { CONTENT_TOKEN_SECONDS, mintContentToken } from "../src/render/content.ts";
 import {
   browserGet,
   claimsOf,

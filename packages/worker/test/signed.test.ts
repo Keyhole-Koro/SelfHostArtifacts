@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@artifact/testing";
-import { base64url, fromBase64url, utf8 } from "../src/lib/encoding.ts";
-import { sign, verify } from "../src/lib/signed.ts";
+import { base64url, fromBase64url, utf8 } from "../src/core/encoding.ts";
+import { sign, verify } from "../src/core/signed.ts";
 
 const SECRET = "test-signing-secret";
 const NOW = Date.UTC(2026, 10, 20, 12, 0, 0);

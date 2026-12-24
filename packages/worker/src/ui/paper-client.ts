@@ -1,4 +1,4 @@
-import { PDF_FILE_CORE } from "../pdf.ts";
+import { PDF_FILE_CORE } from "../render/pdf.ts";
 
 /**
  * Papers in papers, after paper-in-paper (https://github.com/Keyhole-Koro/paper-in-paper).

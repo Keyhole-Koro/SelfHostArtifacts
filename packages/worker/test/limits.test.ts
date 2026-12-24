@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@artifact/testing";
+import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";
-import type { Embedder, VectorStore } from "../src/db/semantic.ts";
-import { loadConfig } from "../src/env.ts";
+import type { Embedder, VectorStore } from "../src/pages/semantic.ts";
 import { createDevice, publish, signedFetch, signedJson } from "./support/helpers.ts";
 import { env } from "./support/runtime.ts";
 

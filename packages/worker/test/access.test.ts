@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@artifact/testing";
-import { pageAllows } from "../src/db/access.ts";
-import type { MacroData } from "../src/macros.ts";
+import { pageAllows } from "../src/access/access.ts";
+import type { MacroData } from "../src/render/macros.ts";
 import {
   browserGet,
   browserPost,

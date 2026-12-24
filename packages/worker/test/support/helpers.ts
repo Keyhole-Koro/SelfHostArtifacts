@@ -1,6 +1,6 @@
 import { CONTENT_HASH_HEADER, canonicalRequest, formatSignatureHeader, type Manifest } from "@artifact/shared";
-import { base64url, fromBase64url, randomId, randomToken, sha256Hex, utf8 } from "../../src/lib/encoding.ts";
-import { sign } from "../../src/lib/signed.ts";
+import { base64url, fromBase64url, randomId, randomToken, sha256Hex, utf8 } from "../../src/core/encoding.ts";
+import { sign } from "../../src/core/signed.ts";
 import { env, ORIGIN, SELF } from "./runtime.ts";
 
 export { ORIGIN };

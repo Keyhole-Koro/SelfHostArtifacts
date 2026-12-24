@@ -1,19 +1,19 @@
-import { purgeAccessStatements } from "./db/access.ts";
-import { cleanupStatements as activityCleanup, purgeActivityStatements } from "./db/activity.ts";
-import { AUDIT_RETENTION_DAYS } from "./db/audit.ts";
-import { purgeCommentStatements } from "./db/comments.ts";
-import { purgeIssueStatements } from "./db/issue-changes.ts";
-import { unusedFilesStatement } from "./db/issue-files.ts";
-import { hookCleanup } from "./db/issue-hooks.ts";
-import { purgeLabelStatements } from "./db/labels.ts";
-import { leaseCleanup } from "./db/leases.ts";
-import { presenceCleanup } from "./db/presence.ts";
-import { purgeStatements } from "./db/search.ts";
-import { SECRET_HISTORY_DAYS } from "./db/secrets.ts";
-import { forgetPages, indexPending, semanticOn } from "./db/semantic.ts";
-import { type Config, type Env, semanticEnv } from "./env.ts";
-import { attempt } from "./lib/attempt.ts";
-import { blobKey } from "./routes/api.ts";
+import { purgeAccessStatements } from "./access/access.ts";
+import { attempt } from "./core/attempt.ts";
+import { AUDIT_RETENTION_DAYS } from "./core/audit.ts";
+import { type Config, type Env, semanticEnv } from "./core/env.ts";
+import { purgeIssueStatements } from "./issues/changes.ts";
+import { unusedFilesStatement } from "./issues/files.ts";
+import { hookCleanup } from "./issues/hooks.ts";
+import { cleanupStatements as activityCleanup, purgeActivityStatements } from "./pages/activity.ts";
+import { blobKey } from "./pages/api.ts";
+import { purgeCommentStatements } from "./pages/comments.ts";
+import { purgeLabelStatements } from "./pages/labels.ts";
+import { leaseCleanup } from "./pages/leases.ts";
+import { presenceCleanup } from "./pages/presence.ts";
+import { purgeStatements } from "./pages/search.ts";
+import { forgetPages, indexPending, semanticOn } from "./pages/semantic.ts";
+import { SECRET_HISTORY_DAYS } from "./secrets/store.ts";
 
 /** Blobs younger than this are kept even when unreferenced: their publish may still be running. */
 const BLOB_GRACE_MS = 24 * 60 * 60 * 1000;

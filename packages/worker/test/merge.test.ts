@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
-import { commonLines, merge3 } from "../src/merge.ts";
+import { commonLines, merge3 } from "../src/core/merge.ts";
 
 const L = { mine: "your text", theirs: "v3 by Sam" };
 const lines = (...l: string[]) => l.join("\n");

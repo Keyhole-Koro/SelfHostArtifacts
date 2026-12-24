@@ -1,6 +1,6 @@
 import type { IssueDetail, IssueSummary } from "@artifact/shared";
 import { beforeAll, describe, expect, it } from "@artifact/testing";
-import { sha256Hex } from "../src/lib/encoding.ts";
+import { sha256Hex } from "../src/core/encoding.ts";
 import {
   browserGet,
   browserPost,

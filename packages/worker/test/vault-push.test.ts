@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
-import { base64url } from "../src/lib/encoding.ts";
+import { base64url } from "../src/core/encoding.ts";
 import { createDevice, signedFetch, signedJson, type TestDevice } from "./support/helpers.ts";
 import { env } from "./support/runtime.ts";
 

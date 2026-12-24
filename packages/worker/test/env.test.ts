@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
-import { type Env, loadConfig } from "../src/env.ts";
+import { type Env, loadConfig } from "../src/core/env.ts";
 
 type Vars = {
   [K in "APP_HOST" | "DEV_LOGIN" | "KEEP_VERSIONS" | "TRASH_DAYS" | "SESSION_SECRET" | "CONTENT_TOKEN_SECRET"]?:

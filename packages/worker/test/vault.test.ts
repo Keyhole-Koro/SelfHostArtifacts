@@ -1,14 +1,14 @@
 import { vaultContext } from "@artifact/shared";
 import { describe, expect, it } from "@artifact/testing";
+import { base64url, fromBase64url, utf8 } from "../src/core/encoding.ts";
+import { app } from "../src/index.ts";
 import {
   addGrant,
   collectionByName,
   createCollection as insertCollection,
   ownerMember,
   setOwner,
-} from "../src/db/vault.ts";
-import { app } from "../src/index.ts";
-import { base64url, fromBase64url, utf8 } from "../src/lib/encoding.ts";
+} from "../src/vault/store.ts";
 import {
   browserPost,
   createDevice,

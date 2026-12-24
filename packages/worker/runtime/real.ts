@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { afterAll, beforeAll } from "@artifact/testing";
 import { createTestHarness } from "wrangler";
-import type { Env } from "../src/env.ts";
+import type { Env } from "../src/core/env.ts";
 import { env, SELF } from "../test/support/runtime.ts";
 
 /**

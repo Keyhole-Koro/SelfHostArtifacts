@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
-import { DOC_JS, FILL_CORE } from "../src/doc.ts";
+import { DOC_JS, FILL_CORE } from "../src/render/doc.ts";
 import { browserGet, browserPost, createDevice, ORIGIN, publish, sessionCookie } from "./support/helpers.ts";
 import { env, SELF } from "./support/runtime.ts";
 

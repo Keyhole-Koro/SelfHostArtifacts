@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
-import { safeNext } from "../src/lib/internal-path.ts";
+import { safeNext } from "../src/core/internal-path.ts";
 import { browserGet, ORIGIN } from "./support/helpers.ts";
 
 describe("safeNext", () => {

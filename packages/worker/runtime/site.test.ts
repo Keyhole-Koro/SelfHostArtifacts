@@ -6,8 +6,8 @@
 import { createHmac } from "node:crypto";
 import type { HookSummary, IssueDetail, IssueSummary, PairStartResponse } from "@artifact/shared";
 import { describe, expect, it } from "@artifact/testing";
-import { createInvite } from "../src/db/users.ts";
-import { base64url } from "../src/lib/encoding.ts";
+import { createInvite } from "../src/accounts/users.ts";
+import { base64url } from "../src/core/encoding.ts";
 import { softPasskey } from "../test/support/authenticator.ts";
 import {
   browserGet,

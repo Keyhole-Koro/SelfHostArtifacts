@@ -1,7 +1,7 @@
 /** What holds on every screen of the site, at each size, in light and in dark, whatever it looks like. */
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Page } from "playwright";
-import { sha256Hex } from "../src/lib/encoding.ts";
+import { sha256Hex } from "../src/core/encoding.ts";
 import { browserGet, browserPost, signedFetch, signedJson } from "../test/support/helpers.ts";
 import { env } from "../test/support/runtime.ts";
 import { DESK, expect, mayLog, open, PHONE, TABLET } from "./browser.ts";

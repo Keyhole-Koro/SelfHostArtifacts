@@ -1,5 +1,5 @@
-import { SANDBOX_FLAGS } from "../content.ts";
-import { VIEWER as t } from "../words/viewer.tsx";
+import { VIEWER as t } from "../pages/viewer-words.tsx";
+import { SANDBOX_FLAGS } from "../render/content.ts";
 
 /**
  * Papers in papers (see ui/paper-client.ts): the page in the viewer is the root paper, and a link

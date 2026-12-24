@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@artifact/testing";
+import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";
-import { loadConfig } from "../src/env.ts";
 import { createDevice, createTestUser, publish } from "./support/helpers.ts";
 import { env } from "./support/runtime.ts";
 

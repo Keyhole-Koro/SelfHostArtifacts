@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
-import { sha256Hex, utf8 } from "../src/lib/encoding.ts";
+import { sha256Hex, utf8 } from "../src/core/encoding.ts";
 import {
   createDevice,
   ORIGIN,

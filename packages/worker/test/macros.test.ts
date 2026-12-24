@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@artifact/testing";
-import { includedId, type MacroData, macrosIn } from "../src/macros.ts";
-import { fromTemplatePage } from "../src/templates.ts";
+import { fromTemplatePage } from "../src/pages/templates.ts";
+import { includedId, type MacroData, macrosIn } from "../src/render/macros.ts";
 import {
   browserGet,
   browserPost,

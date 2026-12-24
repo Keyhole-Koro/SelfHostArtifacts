@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
-import { DOC_JS, docHtml, EDITOR_JS, editorHtml } from "../src/doc.ts";
+import { DOC_JS, docHtml, EDITOR_JS, editorHtml } from "../src/render/doc.ts";
 import { Channel, type El, openTab, type Port, parse, type Tab } from "./browser.ts";
 import {
   browserGet,

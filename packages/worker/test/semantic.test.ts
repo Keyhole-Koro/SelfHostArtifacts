@@ -7,7 +7,7 @@ import {
   indexPage,
   indexPending,
   type VectorStore,
-} from "../src/db/semantic.ts";
+} from "../src/pages/semantic.ts";
 import { createDevice, publish, signedFetch } from "./support/helpers.ts";
 import { env } from "./support/runtime.ts";
 

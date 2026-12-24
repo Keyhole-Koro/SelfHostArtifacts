@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { buffer } from "node:stream/consumers";
-import type { Env } from "../../src/env.ts";
+import type { Env } from "../../src/core/env.ts";
 import worker from "../../src/index.ts";
 import { D1, openD1 } from "./d1.ts";
 import { R2 } from "./r2.ts";
@@ -96,7 +96,7 @@ export async function serve(): Promise<() => void> {
         new Request(`http://${asked.headers.host}${asked.url}`, { method: asked.method!, headers, body }),
       );
       const sent = Object.fromEntries(response.headers);
-      // To do: src/content.ts has to name the site's address wherever the policy of a page in a frame says 'self'. Such
+      // To do: src/render/content.ts has to name the site's address wherever the policy of a page in a frame says 'self'. Such
       // a page is sandboxed, and there WebKit 26.6 and 27.2 do not take the address for 'self' (26.0 did): no Markdown
       // page opens, and nothing can be edited. Until then this lets the tests see all the rest in WebKit.
       if (process.env.TEST_BROWSER === "webkit" && sent["content-security-policy"])

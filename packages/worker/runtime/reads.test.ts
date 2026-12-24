@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "@artifact/testing";
-import { accessFor } from "../src/db/access.ts";
-import { setProject, trashArtifact } from "../src/db/artifacts.ts";
-import { searchPages } from "../src/db/search.ts";
+import { accessFor } from "../src/access/access.ts";
+import { searchPages } from "../src/pages/search.ts";
+import { setProject, trashArtifact } from "../src/pages/store.ts";
 import { createTestUser } from "../test/support/helpers.ts";
 import { env } from "../test/support/runtime.ts";
 import { useRealD1 } from "./real-d1.ts";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
-import { splitLabels } from "../src/db/labels.ts";
+import { splitLabels } from "../src/pages/labels.ts";
 import {
   browserGet,
   browserPost,
@@ -115,7 +115,7 @@ describe("labels", () => {
       .bind(page.body.id)
       .run();
     const { cleanup } = await import("../src/cron.ts");
-    const { loadConfig } = await import("../src/env.ts");
+    const { loadConfig } = await import("../src/core/env.ts");
     await cleanup(env, loadConfig(env));
     expect(
       await env.DB.prepare("select count(*) as n from labels where artifact_id = ?")

@@ -44,7 +44,7 @@ export function renderConfig({ host, keep = "0", trash = "30", dbId }) {
     .replace(/^# Skips sign-in.*\n.*\n/m, "") // comment line + DEV_LOGIN: never in a deployment
     .replace(/^database_id = .*$/m, `database_id = "${dbId}"`)
     .replace(/^# Development defaults[\s\S]*?\n(?=name = )/m, "");
-  // Search by meaning: Workers AI embeds the pages into a Vectorize index (src/db/semantic.ts).
+  // Search by meaning: Workers AI embeds the pages into a Vectorize index (src/pages/semantic.ts).
   // Only deployments have them, so tests and wrangler dev search by words alone.
   return `# Generated from wrangler.toml. Not committed: it holds your hostname and account's resource ids.\n${base}
 [[routes]]

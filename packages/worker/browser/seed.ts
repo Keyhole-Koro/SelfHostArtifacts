@@ -1,5 +1,5 @@
 /** Who and what is on the site before a test begins. */
-import { base64url } from "../src/lib/encoding.ts";
+import { base64url } from "../src/core/encoding.ts";
 import {
   createDevice,
   createTestUser,

@@ -1,10 +1,10 @@
 import type { HookSummary } from "@artifact/shared";
 import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { hex, randomId, utf8 } from "../src/core/encoding.ts";
+import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";
-import { standing, stateAfter } from "../src/db/issue-pulls.ts";
-import { loadConfig } from "../src/env.ts";
-import { hex, randomId, utf8 } from "../src/lib/encoding.ts";
-import { hookSecret } from "../src/routes/hooks.ts";
+import { standing, stateAfter } from "../src/issues/pulls.ts";
+import { hookSecret } from "../src/issues/webhook.ts";
 import {
   browserGet,
   browserPost,

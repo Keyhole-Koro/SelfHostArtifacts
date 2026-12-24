@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@artifact/testing";
+import { base64url } from "../src/core/encoding.ts";
 import { app } from "../src/index.ts";
-import { base64url } from "../src/lib/encoding.ts";
 import {
   browserGet,
   browserPost,

@@ -2,7 +2,7 @@
 import { createCipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
 import { SECRET_INFO, SECRET_SHARE_INFO } from "@artifact/shared";
 import { describe, it } from "@artifact/testing";
-import { base64url, fromBase64url } from "../src/lib/encoding.ts";
+import { base64url, fromBase64url } from "../src/core/encoding.ts";
 import { signedFetch, signedJson } from "../test/support/helpers.ts";
 import { expect, mayLog, open, PHONE } from "./browser.ts";
 import { agent, person } from "./seed.ts";

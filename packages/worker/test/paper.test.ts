@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@artifact/testing";
-import { SANDBOX_FLAGS } from "../src/content.ts";
-import { PDF_JS, PDFJS_MODULES, PDFJS_VERSION } from "../src/pdf.ts";
-import { PDF_LINK_CORE } from "../src/routes/content.ts";
+import { SANDBOX_FLAGS } from "../src/render/content.ts";
+import { PDF_JS, PDFJS_MODULES, PDFJS_VERSION } from "../src/render/pdf.ts";
+import { PDF_LINK_CORE } from "../src/render/serve.ts";
 import { PAPER_CORE, PAPER_JS } from "../src/ui/paper-client.ts";
 import { PAPER_PIP_JS } from "../src/ui/paper-pip.generated.ts";
 import {

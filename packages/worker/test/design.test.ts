@@ -1,6 +1,6 @@
 import { DESIGN_LABEL, type DesignResponse } from "@artifact/shared";
 import { describe, expect, it } from "@artifact/testing";
-import { MAX_DESIGN_CHARS } from "../src/design.ts";
+import { MAX_DESIGN_CHARS } from "../src/pages/design.ts";
 import {
   browserGet,
   browserPost,

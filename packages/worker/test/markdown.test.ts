@@ -1,5 +1,5 @@
 import { cpuTime, describe, expect, it } from "@artifact/testing";
-import { firstLine, type MarkdownOptions, renderMarkdown } from "../src/markdown.ts";
+import { firstLine, type MarkdownOptions, renderMarkdown } from "../src/render/markdown.ts";
 
 const ORIGIN = "https://pages.example.com";
 const PAGE = "0123456789abcdef";

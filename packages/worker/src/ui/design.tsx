@@ -1,4 +1,4 @@
-import { DESIGN_TEMPLATE, type DesignPage } from "../design.ts";
+import { DESIGN_TEMPLATE, type DesignPage } from "../pages/design.ts";
 import { CsrfField, Time } from "./layout.tsx";
 
 /** The pages with the owner's design instructions: what each is for, and why one does not count. */

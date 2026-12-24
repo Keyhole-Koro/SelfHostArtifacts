@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
-import { restoreArtifact, trashArtifact } from "../src/db/artifacts.ts";
+import { restoreArtifact, trashArtifact } from "../src/pages/store.ts";
 import {
   browserGet,
   browserPost,
