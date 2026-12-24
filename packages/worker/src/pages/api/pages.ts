@@ -27,7 +27,7 @@ import { listArtifacts } from "../lists.ts";
 import { checkParent, conflict, indexSoon, type Made, publishPage, publishVersion } from "../publish.ts";
 import { linkedFrom, linksTo } from "../search.ts";
 import { type ArtifactRow, getArtifact, getVersion, listVersions, replaceText, trashArtifact } from "../store.ts";
-import { placeAmongSiblings, setParent, setProject, wholeTree } from "../tree.ts";
+import { move, placeAmongSiblings, wholeTree } from "../tree.ts";
 
 export const pagesApi = new Hono<AppEnv>();
 
@@ -124,28 +124,23 @@ const moveSchema = z
  */
 pagesApi.patch("/artifacts/:id", async (c) => {
   const artifact = await pageNamed(c.var.work, c.req.param("id"));
-  const move = await jsonBody(c, moveSchema);
-  const project = move.project === undefined ? artifact.project : await projectNamed(c.env.DB, move.project);
+  const asked = await jsonBody(c, moveSchema);
+  const project = asked.project === undefined ? artifact.project : await projectNamed(c.env.DB, asked.project);
   if (
-    move.project &&
-    move.project !== project &&
+    asked.project &&
+    asked.project !== project &&
     project === artifact.project &&
-    move.parent === undefined &&
-    move.position === undefined
+    asked.parent === undefined &&
+    asked.position === undefined
   ) {
     throw new Refusal(409, "same_project", spellingStays(project!));
   }
-  if (move.parent) {
-    await checkParent(c.var.work, move.parent, project, artifact);
+  if (asked.parent) {
+    await checkParent(c.var.work, asked.parent, project, artifact);
   }
-  // Into another project: under its front page, unless the move names the parent (or the top).
-  if (project !== artifact.project)
-    await setProject(c.env.DB, artifact.id, project, { top: move.parent !== undefined });
-  if (move.parent !== undefined && move.parent !== (project !== artifact.project ? null : artifact.parent)) {
-    await setParent(c.env.DB, artifact.id, move.parent);
-  }
-  if (move.position !== undefined)
-    await placeAmongSiblings(c.env.DB, await wholeTree(c.env.DB, project), artifact.id, move.position);
+  await move(c.env.DB, artifact, { project, parent: asked.parent });
+  if (asked.position !== undefined)
+    await placeAmongSiblings(c.env.DB, await wholeTree(c.env.DB, project), artifact.id, asked.position);
   const moved = (await getArtifact(c.env.DB, artifact.id))!;
   await audit(
     c.var.work,

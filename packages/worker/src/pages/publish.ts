@@ -12,7 +12,7 @@ import { homeOf } from "./lists.ts";
 import { leave } from "./presence.ts";
 import { indexLater } from "./semantic.ts";
 import { type ArtifactRow, addVersion, createArtifact, getArtifact, type Maker, type NewVersion } from "./store.ts";
-import { type Place, setParent, setProject, subtreeOf, wholeTree } from "./tree.ts";
+import { move, type Place, subtreeOf, wholeTree } from "./tree.ts";
 
 /**
  * How a version of a page is made, whoever makes it: an agent with a manifest, a build with a set of pages
@@ -80,8 +80,7 @@ export async function saveVersion(
     const latest = await getArtifact(work.db, page.id);
     throw conflict(work, latest?.current_version ?? made.version);
   }
-  if (place.project !== page.project) await setProject(work.db, page.id, place.project);
-  if (place.parent && place.parent !== page.parent) await setParent(work.db, page.id, place.parent);
+  await move(work.db, page, place);
   await versionMade(work, "updated", made, version, how);
   return made;
 }

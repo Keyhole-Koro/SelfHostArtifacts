@@ -18,7 +18,7 @@ import {
   setVersionSource,
   versionText,
 } from "../store.ts";
-import { setParent } from "../tree.ts";
+import { move } from "../tree.ts";
 
 export const setsApi = new Hono<AppEnv>();
 
@@ -141,7 +141,7 @@ setsApi.post("/sets", async (c) => {
     if (current.set_id !== set.id || current.set_key !== page.key) await joinSet(db, current.id, set.id, page.key);
     if (parent && parent !== current.parent) {
       await checkParent(c.var.work, parent, project, current);
-      await setParent(db, current.id, parent);
+      await move(db, current, { project: current.project, parent });
     }
     const now = await getVersion(db, current.id, current.current_version);
     const same =

@@ -9,7 +9,7 @@ import { peopleWhoCanSee, projectNamed, spellingStays } from "../../projects/spa
 import { changeLabels } from "../labels.ts";
 import { mayChange, pageToChange } from "../pages.ts";
 import { getArtifact } from "../store.ts";
-import { placeAmongSiblings, setParent, setProject, siblingsOf, subtreeOf, wholeTree } from "../tree.ts";
+import { move, placeAmongSiblings, setProject, siblingsOf, subtreeOf, wholeTree } from "../tree.ts";
 
 export const manageAnswers = new Hono<AppEnv>();
 
@@ -117,7 +117,7 @@ manageAnswers.post("/a/:id/parent", passkeyed, fromForm, async (c) => {
   if (parent && !(await mayChange(c.var.work, parent))) {
     return c.text("Only the people who may change that page can put pages under it.", 403);
   }
-  if (parent !== page.parent) await setParent(c.env.DB, page.id, parent);
+  await move(c.env.DB, page, { project: page.project, parent });
   await audit(c.var.work, "artifact.move", { type: "artifact", id: page.id }, { metadata: { parent } });
   return c.redirect(`/a/${page.id}?move=1`, 303);
 });
