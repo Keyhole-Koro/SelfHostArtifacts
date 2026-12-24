@@ -45,7 +45,8 @@ const commentSchema = z.object({
 /** An agent comments on a page, or replies in a thread (and may settle it, after doing what it asked). */
 commentsApi.post("/artifacts/:id/comments", async (c) => {
   const page = await pageOf(c);
-  const { body, quote, reply_to: thread, resolve: settles } = await jsonBody(c, commentSchema);
+  const { body, quote, reply_to, resolve: settles } = await jsonBody(c, commentSchema);
+  const thread = reply_to || undefined; // Some agents send "" for none.
   if (thread && !(await findThread(c.env.DB, page.id, thread)))
     throw new Refusal(
       400,

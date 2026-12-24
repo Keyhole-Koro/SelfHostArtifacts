@@ -120,4 +120,13 @@ describe("comments", () => {
         .status,
     ).toBe(400);
   });
+
+  it("starts a thread for an agent that replies to nothing", async () => {
+    const device = await createDevice();
+    const path = `/api/v1/artifacts/${(await publish(device, PAGE)).body.id}/comments`;
+    const res = await signedJson(device, "POST", path, { body: "Is this still so?", reply_to: "" });
+    const { id, url } = (await res.json()) as { id: string; url: string };
+    expect(url).toContain(`#c-${id}`);
+    expect(await (await signedFetch(device, "GET", path)).json()).toMatchObject({ comments: [{ id, reply_to: null }] });
+  });
 });
