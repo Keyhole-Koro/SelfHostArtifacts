@@ -34,7 +34,8 @@ export const STANDARD_SHAPES: Record<Standard, Shape> = {
           group: "state",
           limit: 20,
         },
-        { id: "next", show: "list", of: "issues", where: { state: ["todo", "backlog"] }, limit: 5 },
+        // Those that wait for an answer stand above already, and nobody can begin with them.
+        { id: "next", show: "list", of: "issues", where: { state: ["todo", "backlog"], waiting: false }, limit: 5 },
       ],
     },
   },

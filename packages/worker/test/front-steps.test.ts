@@ -1,8 +1,11 @@
 import type { FrontBlock, FrontStep, Region, Shape } from "@artifact/shared";
 import { describe, expect, it } from "@artifact/testing";
-import { differences, idsIn, placeOf } from "../src/fronts/shape.ts";
+import { type Move, roomFor, stepsOf } from "../src/fronts/arranging.ts";
+import { linesOf } from "../src/fronts/history.ts";
+import { differences, idsIn, movedIn, placeOf } from "../src/fronts/shape.ts";
 import { STANDARD_SHAPES } from "../src/fronts/standard.ts";
 import { mergeSteps, partName, stepsBack, takeSteps } from "../src/fronts/steps.ts";
+import type { ChangeRow } from "../src/fronts/store.ts";
 
 const list = (id: string, more: object = {}) => ({ id, show: "list", of: "issues", ...more }) as FrontBlock;
 const HARBOR: Shape = {
@@ -154,6 +157,70 @@ describe("taking a change back", () => {
       expect(stays).toEqual([]);
       expect(differences(takeSteps(after, undo), before), JSON.stringify({ before, steps, undo })).toEqual([]);
     }
+  });
+});
+
+describe("moving a block by hand", () => {
+  const moved = (id: string, move: Move) => idsIn(takeSteps(HARBOR, stepsOf(HARBOR, id, move)), "centre");
+
+  it("takes it one place up or down, and no further than there are places", () => {
+    expect(moved("next", { by: -1 })).toEqual(["next", "work", "done"]);
+    expect(moved("next", { by: 1 })).toEqual(["work", "done", "next"]);
+    expect(stepsOf(HARBOR, "work", { by: -1 })).toEqual([]);
+    expect(stepsOf(HARBOR, "done", { by: 1 })).toEqual([]);
+    expect(stepsOf(HARBOR, "gone", { by: 1 }), "somebody took it out meanwhile").toEqual([]);
+  });
+
+  it("takes it where it was dropped", () => {
+    expect(moved("done", { to: "centre", after: null })).toEqual(["done", "work", "next"]);
+    expect(moved("goals", { to: "centre", after: "work" })).toEqual(["work", "goals", "next", "done"]);
+    expect(moved("goals", { to: "centre" })).toEqual(["work", "next", "done", "goals"]);
+    expect(moved("next", { off: true })).toEqual(["work", "done"]);
+  });
+
+  it("is offered only where such a block can stand", () => {
+    const room = (shape: Shape, id: string) => roomFor(shape, placeOf(shape, id)!);
+    expect(room(HARBOR, "work")).toEqual(["left", "centre", "right"]);
+    const facts = (id: string, n: number) =>
+      ({ id, show: "facts", items: Array.from({ length: n }, () => ({ label: "Berths", text: "42" })) }) as FrontBlock;
+    const full: Shape = {
+      v: 1,
+      frame: { header: [facts("a", 2)], centre: [facts("b", 2)], left: ["c", "d", "e", "f"].map((id) => list(id)) },
+    };
+    expect(room(full, "b"), "it is the last one of the centre").toEqual(["centre"]);
+    const two = takeSteps(full, [put("g", { ...facts("g", 1) }, { in: "centre" })]);
+    expect(room(two, "b"), "the header holds three facts, and the left pane four blocks").toEqual([
+      "centre",
+      "right",
+      "footer",
+    ]);
+    expect(room(two, "g")).toEqual(["header", "centre", "right", "footer"]);
+  });
+
+  it("marks as few blocks as moved", () => {
+    expect(movedIn(["a", "b", "c", "d"], ["d", "a", "b", "c"])).toEqual(["d"]);
+    expect(movedIn(["a", "b", "c"], ["a", "x", "c"]), "what is new or gone did not move").toEqual([]);
+    expect(movedIn(["a", "b", "c", "d"], ["b", "a", "d", "c"])).toHaveLength(2);
+  });
+});
+
+describe("the history", () => {
+  it("has one line for what was arranged in one go", () => {
+    const at = (n: number, minute: number, more: Partial<ChangeRow> = {}) =>
+      ({
+        n,
+        author_user: "mio",
+        state: "counts",
+        undoes: null,
+        what: "Arranged by hand",
+        created_at: new Date(Date.UTC(2027, 0, 1, 12, minute)).toISOString(),
+        ...more,
+      }) as ChangeRow;
+    const lines = (...changes: ChangeRow[]) => linesOf(changes.toReversed()).map(({ n }) => n);
+    expect(lines(at(1, 0), at(2, 20), at(3, 45))).toEqual([3]);
+    expect(lines(at(1, 0), at(2, 40))).toEqual([2, 1]);
+    expect(lines(at(1, 0), at(2, 1, { author_user: null }), at(3, 2))).toEqual([3, 2, 1]);
+    expect(lines(at(1, 0), at(2, 1, { undoes: 1 }), at(3, 2, { what: "Back to the first screen" }))).toEqual([3, 2, 1]);
   });
 });
 

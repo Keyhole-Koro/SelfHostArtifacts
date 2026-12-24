@@ -1,0 +1,44 @@
+import type { Lang } from "./lang.ts";
+
+/** The time now, where the reader is. */
+export interface Clock {
+  now: number;
+  /** How many minutes the reader's clocks are ahead of UTC: 540 in Tokyo. */
+  ahead: number;
+  lang: Lang;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const two = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * A time as a list says it: 15:20 today, then "yesterday", then the day, with the year if it is another one. The server and
+ * the browser both write times with this, because Intl takes 40 ms to start and a request has 10.
+ */
+export function shortTime(iso: string, { now, ahead, lang }: Clock): string {
+  const at = new Date(Date.parse(iso) + ahead * 6e4);
+  if (Number.isNaN(at.getTime())) return iso;
+  const today = new Date(now + ahead * 6e4);
+  const days = Math.floor(today.getTime() / 864e5) - Math.floor(at.getTime() / 864e5);
+  if (days === 0) return clockTime(at);
+  if (days === 1) return lang === "ja" ? "昨日" : "yesterday";
+  return dayOf(at, lang, at.getUTCFullYear() !== today.getUTCFullYear());
+}
+
+/** A time with everything, for whoever points at the short one. */
+export function fullTime(iso: string, { ahead, lang }: Clock): string {
+  const at = new Date(Date.parse(iso) + ahead * 6e4);
+  return Number.isNaN(at.getTime()) ? iso : `${dayOf(at, lang, true)} ${clockTime(at)}`;
+}
+
+/** A day that belongs to no clock, as when a milestone is due: "2027-01-31". */
+export const shortDay = (day: string, { now, ahead, lang }: Clock): string =>
+  dayOf(new Date(`${day}T00:00:00Z`), lang, Number(day.slice(0, 4)) !== new Date(now + ahead * 6e4).getUTCFullYear());
+
+const clockTime = (at: Date) => `${at.getUTCHours()}:${two(at.getUTCMinutes())}`;
+
+function dayOf(at: Date, lang: Lang, withYear: boolean): string {
+  const [year, month, day] = [at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()];
+  if (lang === "ja") return `${withYear ? `${year}/` : ""}${month + 1}/${day}`;
+  return `${MONTHS[month]} ${day}${withYear ? `, ${year}` : ""}`;
+}

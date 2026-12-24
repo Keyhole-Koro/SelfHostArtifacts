@@ -1,0 +1,226 @@
+/**
+ * What makes the frame feel like one place (ui/frame.ts): inside a project, links and forms change the screen where it
+ * differs, the panes fold, sheets on a phone close with a swipe, long lines fade out at their ends. All of it is a
+ * comfort: without this script every link and every form still works.
+ */
+import { AHEAD_COOKIE, FOLDED_COOKIE } from "./cookies.ts";
+import { all, elementOf } from "./dom.browser.ts";
+import { phrases } from "./frame/phrases.browser.ts";
+import { isNear, send, turn } from "./frame/turn.browser.ts";
+import type { Lang } from "./lang.ts";
+import { fullTime, shortTime } from "./when.ts";
+
+const root = document.documentElement;
+const phone = matchMedia("(max-width: 700px)");
+const wide = matchMedia("(min-width: 1000px)");
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+const remember = (name: string, value: string) => {
+  // biome-ignore lint/suspicious/noDocumentCookie: Safari has no cookieStore before 18.4, and nothing in it needs escaping.
+  document.cookie = `${name}=${value}; path=/; max-age=34560000; samesite=lax; secure`;
+};
+
+// --- Times: the server writes them for the clock that the browser told it last ---
+
+const ahead = -new Date().getTimezoneOffset();
+if (root.dataset["ahead"] !== String(ahead)) {
+  remember(AHEAD_COOKIE, String(ahead));
+  const clock = { now: Date.now(), ahead, lang: root.lang as Lang };
+  for (const time of all<HTMLTimeElement>("time[title]")) {
+    time.textContent = shortTime(time.dateTime, clock);
+    time.title = fullTime(time.dateTime, clock);
+  }
+}
+
+// --- Going somewhere ---
+
+document.addEventListener("click", (event) => {
+  if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+    return;
+  const target = elementOf(event.target);
+  if (!target) return;
+  const pane = target.closest<HTMLElement>("a[data-pane]");
+  if (pane) {
+    event.preventDefault();
+    return fold(pane.dataset["pane"] as "left" | "right");
+  }
+  const link = target.closest<HTMLAnchorElement>("a[href]") ?? linkOfRow(target);
+  if (!link || (link.target && link.target !== "_self") || link.hasAttribute("download")) return;
+  if (link.getAttribute("href") === "#") {
+    event.preventDefault();
+    return closeSheet();
+  }
+  if (link.getAttribute("href")!.startsWith("#")) return; // A sheet, which the style opens (:target).
+  if (link.matches("[data-choose-project]") && phone.matches) {
+    event.preventDefault();
+    location.hash = "projects";
+    return;
+  }
+  const url = new URL(link.href);
+  if (!isNear(url)) return;
+  event.preventDefault();
+  void turn(link.href, { held: link.closest("[data-open], tr") ? link : null });
+});
+
+/** A row of a table is a link as a whole. */
+const linkOfRow = (target: Element): HTMLAnchorElement | null =>
+  getSelection()?.isCollapsed === false ? null : (target.closest("tr[data-row]")?.querySelector("a[href]") ?? null);
+
+addEventListener("popstate", () => {
+  if (isNear(new URL(location.href)) && !location.hash) void turn(location.href, { how: "stay" });
+});
+
+document.addEventListener("submit", (event) => {
+  const form = event.target as HTMLFormElement;
+  if (event.defaultPrevented || !form.matches("[data-soft]")) return;
+  event.preventDefault();
+  const button = event.submitter as HTMLElement | null;
+  if (form.method === "get") {
+    const query = new URLSearchParams(new FormData(form, button) as unknown as Record<string, string>);
+    for (const [name, value] of [...query]) if (!value) query.delete(name);
+    return void turn(`${form.action.split("?")[0]}?${query}`);
+  }
+  void send(form, button);
+});
+
+// --- Panes ---
+
+const project = () => document.querySelector<HTMLElement>(".proj");
+
+/** On a wide screen a folded pane stays folded in this browser; on a narrower one it comes and goes. */
+function fold(pane: "left" | "right"): void {
+  const it = project();
+  if (!it) return;
+  if (wide.matches) {
+    it.classList.toggle(`folded-${pane}`);
+    const folded = ["left", "right"].map((one) => `${one}:${it.classList.contains(`folded-${one}`) ? 1 : 0}`);
+    remember(FOLDED_COOKIE, folded.join(","));
+  } else {
+    it.querySelector(".left")?.classList.toggle("open");
+  }
+  told();
+}
+
+/** The buttons say whether their panes are there. */
+function told(): void {
+  for (const button of all("a[data-pane]")) {
+    const pane = project()?.querySelector(`.${button.dataset["pane"]}`);
+    button.ariaExpanded = String(!!pane && getComputedStyle(pane).display !== "none");
+  }
+  fades();
+}
+
+// --- Sheets on a phone ---
+
+/** The one on top: what was chosen closes by its own link, one that was asked for goes back to where it was not. */
+function closeSheet(): void {
+  const open = document.querySelector(".left.open");
+  open?.classList.remove("open");
+  if (open) told();
+  else if (location.hash) history.back();
+}
+
+let grabbed: { sheet: HTMLElement; from: number; moved: number; grab: HTMLAnchorElement } | undefined;
+document.addEventListener("pointerdown", (event) => {
+  const grab = elementOf(event.target)?.closest<HTMLAnchorElement>(".grab");
+  const sheet = grab?.closest<HTMLElement>(".sheet, .panel");
+  if (!grab || !sheet) return;
+  grab.setPointerCapture(event.pointerId);
+  grabbed = { sheet, from: event.clientY, moved: 0, grab };
+});
+document.addEventListener("pointermove", (event) => {
+  if (!grabbed) return;
+  grabbed.moved = Math.max(0, event.clientY - grabbed.from);
+  grabbed.sheet.style.translate = `0 ${grabbed.moved}px`;
+});
+for (const end of ["pointerup", "pointercancel"])
+  document.addEventListener(end, () => {
+    if (!grabbed) return;
+    const { sheet, moved, grab } = grabbed;
+    grabbed = undefined;
+    sheet.style.translate = "";
+    if (moved > 80 && end === "pointerup") {
+      sheet.classList.add("still");
+      grab.click();
+    }
+  });
+// The click that ends a pull is not a tap.
+document.addEventListener("dragstart", (event) => {
+  if (elementOf(event.target)?.closest(".grab")) event.preventDefault();
+});
+
+// --- Menus (details[data-menu]) close on a press elsewhere, and first of all on Escape ---
+
+const menus = () => all<HTMLDetailsElement>("details[data-menu][open]");
+document.addEventListener("pointerdown", (event) => {
+  for (const menu of menus()) if (!menu.contains(event.target as Node)) menu.open = false;
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || event.defaultPrevented) return;
+  const [menu] = menus();
+  if (menu) {
+    menu.open = false;
+    return menu.querySelector("summary")?.focus();
+  }
+  if (location.hash || document.querySelector(".left.open")) return closeSheet();
+  document.querySelector<HTMLAnchorElement>("a[data-close]")?.click();
+});
+
+// --- Lines that go on beyond their place ---
+
+const LINES = ".facts, .foot, .chips, .tabs";
+function fades(): void {
+  for (const line of all(LINES)) {
+    line.classList.toggle("goes-on", line.scrollLeft + line.clientWidth < line.scrollWidth - 2);
+    line.classList.toggle("came-from", line.scrollLeft > 2);
+  }
+}
+document.addEventListener("scroll", (event) => elementOf(event.target)?.matches(LINES) && fades(), true);
+addEventListener("resize", told);
+
+/** What is chosen in such a line is in sight. */
+function reveal(): void {
+  for (const chosen of all(".chips [aria-current], .tabs [aria-current]")) {
+    const line = chosen.closest<HTMLElement>(LINES)!;
+    const [from, to] = [chosen.offsetLeft - line.offsetLeft, chosen.offsetWidth];
+    if (from < line.scrollLeft || from + to > line.scrollLeft + line.clientWidth)
+      line.scrollLeft = from - line.clientWidth / 2 + to / 2;
+  }
+}
+
+// --- Whatever a screen has ---
+
+/** A field is as high as what is written in it, also where the browser cannot do that by itself. */
+function grow(field: Element | null): void {
+  if (!(field instanceof HTMLTextAreaElement) || CSS.supports("field-sizing", "content")) return;
+  field.style.height = "auto";
+  field.style.height = `${field.scrollHeight}px`;
+}
+document.addEventListener("input", (event) => grow(event.target as Element));
+
+let going: ReturnType<typeof setTimeout> | undefined;
+/** The line that says what was done goes by itself, and a reload does not say it again. */
+function toast(): void {
+  const url = new URL(location.href);
+  if (url.searchParams.has("did")) {
+    url.searchParams.delete("did");
+    history.replaceState(null, "", url);
+  }
+  clearTimeout(going);
+  const line = document.querySelector<HTMLElement>(".toast");
+  if (!line) return;
+  const under = all(".mode, .dock").find((bar) => getComputedStyle(bar).display !== "none");
+  if (under) line.style.bottom = `${innerHeight - under.getBoundingClientRect().top + 12}px`;
+  going = setTimeout(() => line.remove(), line.querySelector("button, a") ? 8000 : 4000);
+}
+
+function drawn(): void {
+  told();
+  reveal();
+  toast();
+}
+document.addEventListener("turned", drawn);
+phrases(document);
+drawn();
+if (!calm.matches) root.classList.add("lively");

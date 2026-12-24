@@ -65,10 +65,10 @@ issueAnswers.post(KEY, passkeyed, fromForm, async (c) => {
   return c.redirect(back(c, f.one("back"), keyOf(row)), 303);
 });
 
-/** Where a form sent from another page of the issues goes back to. */
+/** Where a form goes back to that was sent from another screen: one of the issues, or one of a project. */
 function back(c: C, wanted: string | undefined, key: string): string {
   const next = wanted ? safeNext(wanted, origin(c)) : "";
-  return next.startsWith("/issues") ? next : `/issues/${key}`;
+  return /^\/(?:issues|p\/)/.test(next) ? next : `/issues/${key}`;
 }
 
 issueAnswers.post(`${KEY}/box`, passkeyed, fromForm, async (c) => {

@@ -108,7 +108,7 @@ describe("the front that a project starts with", () => {
       "left.changed: 1 page",
       "centre.ask: 1 question that waits",
       "centre.work: 1 issue",
-      "centre.next: 2 issues",
+      "centre.next: 1 issue",
     ]);
     expect(body.guide).toContain("Most projects are fine with the front that the site gives");
   });
@@ -167,7 +167,7 @@ describe("an agent changes a front", () => {
   });
 
   it("on what somebody else has changed since, unless both changed the same", async () => {
-    await arrange(workOf(owner), "Boats", { base: 1, steps: [put("guides", { limit: 5 })], what: "By hand" });
+    await arrange(workOf(owner), "Boats", { base: 1, steps: () => [put("guides", { limit: 5 })], what: "By hand" });
     expect(await refusal(asked("Boats", 1, [put("guides", { title: "Guides" })]))).toContain(
       '409 Since you read this front, somebody else changed the block "guides". Read it again',
     );
@@ -224,7 +224,7 @@ describe("an agent's own idea", () => {
   it("goes away when the owner does not want it, and does not come again", async () => {
     await page("Dock", "Cranes");
     await change("Dock", { steps: [guides] });
-    await takeBack(workOf(owner), "Dock", { from: 1, to: 1, what: "Not wanted", unwanted: "I know them all" });
+    await takeBack(workOf(owner), "Dock", 1, { what: () => "Not wanted", unwanted: "I know them all" });
     expect(await idsOf("Dock")).toEqual(["page"]);
     expect(await refusal(change("Dock", { base: 2, steps: [guides] }))).toBe(
       '409 The user turned this down already (change 1): "I know them all". Leave it, unless they ask for it.',
@@ -239,7 +239,11 @@ describe("an agent's own idea", () => {
       "409 Change 1 still waits for the user's answer",
     );
 
-    await arrange(workOf(owner), "Harbor", { base: 0, steps: [put("work", {}, { after: "next" })], what: "By hand" });
+    await arrange(workOf(owner), "Harbor", {
+      base: 0,
+      steps: () => [put("work", {}, { after: "next" })],
+      what: "By hand",
+    });
     await decide(workOf(owner), "Harbor", 1, { yes: true, answer: null });
     const front = (await frontOf(workOf(owner), "Harbor"))!;
     expect(front.n).toBe(1);
@@ -269,7 +273,11 @@ describe("an agent's own idea", () => {
   it("does not fit any more when the owner has changed the same since", async () => {
     await page("Buoys", "Lights");
     await change("Buoys", { steps: [put("page", { title: "Light" })] });
-    await arrange(workOf(owner), "Buoys", { base: 0, steps: [put("page", { title: "Lights" })], what: "By hand" });
+    await arrange(workOf(owner), "Buoys", {
+      base: 0,
+      steps: () => [put("page", { title: "Lights" })],
+      what: "By hand",
+    });
     await expect(decide(workOf(owner), "Buoys", 1, { yes: true, answer: null })).rejects.toThrow(
       "does not fit any more",
     );
@@ -320,19 +328,23 @@ describe("the owner", () => {
     await asked("Sails", 0, [guides, { take_out: "steps" }]);
     const one = await shapeOf("Sails");
     await asked("Sails", 1, [{ take_out: "page" }, put("guides", { limit: 3 })]);
-    await goBackTo(workOf(owner), "Sails", 1, "Back to the first one");
+    await goBackTo(workOf(owner), "Sails", 1, () => "Back to the first one");
     expect(await shapeOf("Sails")).toEqual(one);
-    await goBackTo(workOf(owner), "Sails", 0, "Back to the beginning");
+    await goBackTo(workOf(owner), "Sails", 0, () => "Back to the beginning");
     expect((await readFront(env.DB, "Sails")).n).toBe(4);
     expect(await idsOf("Sails")).toEqual(["page"]);
   });
 
-  it("takes several changes back as one", async () => {
+  it("takes back all that was done since a change", async () => {
     const before = await shapeOf("Sails");
-    await arrange(workOf(owner), "Sails", { base: 4, steps: [guides], what: "By hand" });
-    await arrange(workOf(owner), "Sails", { base: 5, steps: [put("page", {}, { after: "guides" })], what: "By hand" });
+    await arrange(workOf(owner), "Sails", { base: 4, steps: () => [guides], what: "By hand" });
+    await arrange(workOf(owner), "Sails", {
+      base: 5,
+      steps: () => [put("page", {}, { after: "guides" })],
+      what: "By hand",
+    });
     expect(await idsOf("Sails")).toEqual(["guides", "page"]);
-    await takeBack(workOf(owner), "Sails", { from: 5, to: 6, what: "Taken back" });
+    await goBackTo(workOf(owner), "Sails", 4, () => "Taken back");
     expect(await shapeOf("Sails")).toEqual(before);
   });
 });
@@ -344,7 +356,7 @@ describe("what the blocks show", () => {
     { as = owner, picked = {} }: { as?: Actor; picked?: object } = {},
   ) => {
     const shape = { v: 1, frame: { centre: [{ id: "one", ...block }] } } as Shape;
-    return (await fill(shape, { reader: { db: env.DB, actor: as }, project, picked })).get("one") as any[];
+    return (await fill(shape, { reader: { db: env.DB, actor: as }, project, picked })).filled.get("one") as any[];
   };
   const titles = async (...args: Parameters<typeof look>) => (await look(...args)).map((row) => row.title);
   const work = { show: "list", of: "issues" };
@@ -388,6 +400,7 @@ describe("what the blocks show", () => {
       boxes: "[1,2]",
       label: "[]",
       milestone: "Summer",
+      in_group: null,
       total: 1,
     });
     expect((await look("Quay", { ...work, limit: 1 }))[0].total, "how many there are in all").toBe(3);
@@ -489,7 +502,7 @@ describe("what the blocks show", () => {
         ],
       },
     } as unknown as Shape;
-    const filled = await fill(shape, { reader: { db: env.DB, actor: owner }, project: "Quay", picked: {} });
+    const { filled } = await fill(shape, { reader: { db: env.DB, actor: owner }, project: "Quay", picked: {} });
     expect(filled.get("bad")).toBeUndefined();
     expect(filled.get("good")).toHaveLength(3);
     expect(filled.has("later")).toBe(false);

@@ -11,6 +11,9 @@ import { Refusal, refuse } from "./core/refusal.ts";
 import { pageSecurity } from "./core/security.ts";
 import { workOf } from "./core/work.ts";
 import { cleanup } from "./cron.ts";
+import { frontForms } from "./fronts/forms.ts";
+import { ARRANGE_SCRIPT } from "./fronts/screen.ts";
+import { frontScreens } from "./fronts/screens.ts";
 import { ISSUES_JS } from "./issues/client.ts";
 import { issueFiles } from "./issues/screens/files.ts";
 import { issuePages } from "./issues/screens/index.ts";
@@ -31,6 +34,8 @@ import { SECRET_CLIENT_JS } from "./secrets/client.ts";
 import { secretPages } from "./secrets/page.tsx";
 import { secretSettings } from "./secrets/settings.tsx";
 import { settingsScreen } from "./settings/page.tsx";
+import { assetResponse } from "./ui/assets.ts";
+import { FRAME_SCRIPT, SITE_STYLE } from "./ui/frame.ts";
 import { PAPER_JS } from "./ui/paper-client.ts";
 import { PAPER_PIP_JS } from "./ui/paper-pip.generated.ts";
 import ui from "./ui/ui.browser.ts?script";
@@ -80,9 +85,13 @@ for (const [name, code] of Object.entries(scripts)) {
   const headers = { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" };
   app.get(`/assets/${name}`, (c) => c.body(code, 200, headers));
 }
+for (const file of [SITE_STYLE, FRAME_SCRIPT, ARRANGE_SCRIPT])
+  app.get(`/assets/${file.name}`, (c) => assetResponse(file, new URL(c.req.url)));
 
 // Our own pages.
 app.use(pageSecurity);
+app.route("/", frontScreens);
+app.route("/", frontForms);
 app.route("/auth", auth);
 app.route("/invite", invites);
 app.route("/secret", secretPages);

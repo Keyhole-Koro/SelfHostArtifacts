@@ -2,7 +2,12 @@ import type { FrontBlock } from "@artifact/shared";
 import { visibleTo } from "../../access/access.ts";
 import { type Sql, sql } from "../../core/sql.ts";
 import { HOME_LABEL } from "../../pages/lists.ts";
+import { html } from "../../ui/html.ts";
+import { icon } from "../../ui/icons.ts";
+import { title } from "../../ui/parts.ts";
 import type { Look } from "../kinds.ts";
+import type { Draw } from "../scene.ts";
+import { FRONT_WORDS } from "../words.ts";
 
 export type PageBlock = Extract<FrontBlock, { show: "page" }>;
 
@@ -22,3 +27,9 @@ export function pageQuery({ page }: PageBlock, { project, reader }: Look): Sql {
   return sql`select a.id, a.title from artifacts a left join visits v on v.artifact_id = a.id and v.user_id = ${me}
     where ${theirs} order by ${page === "stopped" ? sql`v.at` : sql`null`} desc nulls last, not (${home}), a.updated_at desc limit 1`;
 }
+
+export const drawPage: Draw<PageBlock, PageRow[]> = (_block, [page], { screen }) => {
+  const t = FRONT_WORDS[screen.lang];
+  if (!page) return html`<p class="empty">${t.noPage}</p>`;
+  return html`<h2 class="cover">${title(page.title)}</h2><p><a class="btn go" href="/a/${page.id}">${t.read}${icon("next", 18)}</a></p>`;
+};

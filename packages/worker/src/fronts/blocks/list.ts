@@ -1,7 +1,14 @@
-import { FRONT_FIELDS, type FrontBlock, type FrontKind, type IssueState } from "@artifact/shared";
+import { FRONT_FIELDS, type FrontBlock, type FrontKind, type IssueState, PRIORITY_NAMES } from "@artifact/shared";
 import { type Sql, sql } from "../../core/sql.ts";
-import { treeQuery } from "../../pages/tree.ts";
+import { type Html, html, type Piece } from "../../ui/html.ts";
+import { icon } from "../../ui/icons.ts";
+import { row as line, more, STATE_SIGNS, time, title } from "../../ui/parts.ts";
+import type { Screen } from "../../ui/screen.ts";
+import { KIND_WORDS } from "../../ui/words.ts";
 import { column, columns, KINDS, type Look, rowsOf } from "../kinds.ts";
+import { type Draw, listAddress, rowAddress, type Scene } from "../scene.ts";
+import { FRONT_WORDS } from "../words.ts";
+import { drawTree, type LeafRow, leavesQuery } from "./tree.ts";
 
 export type ListBlock = Extract<FrontBlock, { show: "list" }>;
 
@@ -14,6 +21,8 @@ export interface ListRow {
   waiting?: number;
   /** How many rows there are, of which the list shows the first. */
   total: number;
+  /** How many of them are in the group of this one. */
+  in_group: number | null;
   /** The other fields that the list shows, as KINDS has them. */
   [field: string]: string | number | null | undefined;
 }
@@ -29,7 +38,7 @@ export const fieldsOf = ({ of, fields }: ListBlock): readonly string[] =>
 
 export function listQuery(block: ListBlock, look: Look): Sql {
   const { of, where, group, sort } = block;
-  if (block.as === "tree") return treeQuery(look.reader.actor, look.project);
+  if (block.as === "tree") return leavesQuery(look);
 
   const kind = KINDS[of];
   const field = sort?.replace(/^-/, "");
@@ -46,9 +55,149 @@ export function listQuery(block: ListBlock, look: Look): Sql {
       .filter((name) => of === "pages" || !["state", "waiting"].includes(name))
       .map((name) => column(kind.value[name]!, name)),
   ];
+  const place = sql`row_number() over (order by ${columns(order)}) as at, count(*) over () as total`;
+  const from = sql`from ${kind.from} where ${rowsOf(of, look, where)}`;
+  const first = sql`limit ${block.limit ?? USUAL_LIMIT}`;
+  // Of groups the first rows of each, so that a long one does not push the others off the list.
+  const by = group ? kind.value[group] : undefined;
+  const chosen = by
+    ? sql`select "row", at, total, of_group from (select ${column(kind.id, "row")}, ${place}, count(*) over (partition by ${by}) as of_group,
+        row_number() over (partition by ${by} order by ${columns(order)}) as at_in_group ${from}) order by at_in_group, at ${first}`
+    : sql`select ${column(kind.id, "row")}, ${place}, null as of_group ${from} order by at ${first}`;
   // First which rows, then what they show, so that nothing is looked up for a row that is left out.
-  return sql`select ${columns(shown)}, one.total from (
-      select ${column(kind.id, "row")}, row_number() over (order by ${columns(order)}) as at, count(*) over () as total
-      from ${kind.from} where ${rowsOf(of, look, where)} order by at limit ${block.limit ?? USUAL_LIMIT}
-    ) one cross join ${kind.from} where ${kind.id} = one.row order by one.at`;
+  return sql`select ${columns(shown)}, one.total, one.of_group as in_group from (${chosen}) one
+    cross join ${kind.from} where ${kind.id} = one."row" order by one.at`;
+}
+
+// --- Drawing ---
+
+export const drawList: Draw<ListBlock, ListRow[] | LeafRow[]> = (block, rows, scene) => {
+  if (block.as === "tree") return drawTree(rows as LeafRow[], scene);
+  const t = FRONT_WORDS[scene.screen.lang];
+  if (!rows.length) return html`<p class="empty">${t.nothing[block.of]}</p>`;
+  const those = rows as ListRow[];
+  const all = those[0]!.total;
+  const draw = block.as === "table" ? drawTable : drawRows;
+  return html`${groupsOf(block, those).map((group) => {
+    const heading = group.name !== undefined && drawHeading(block, group, scene);
+    const some = heading && draw(block, group.rows, scene);
+    return some ? html`${heading}${some}` : draw(block, group.rows, scene);
+  })}${
+    rows.length < all && !block.group
+      ? more(listAddress(scene.look.project, block.of, block.where), t.allOf(all))
+      : null
+  }`;
+};
+
+interface Group {
+  /** Undefined: the list has no groups. Null: these have nothing in the field. */
+  name?: string | number | null;
+  rows: ListRow[];
+}
+
+function groupsOf({ group: field }: ListBlock, rows: ListRow[]): Group[] {
+  if (!field) return [{ rows }];
+  const groups: Group[] = [];
+  for (const row of rows) {
+    const name = row[field] ?? null;
+    if (groups.at(-1)?.name !== name || !groups.length) groups.push({ name, rows: [] });
+    groups.at(-1)!.rows.push(row);
+  }
+  return groups;
+}
+
+/** What a group has in common, and how many there are; when not all of them are shown, it leads to them. */
+function drawHeading({ of, group, where }: ListBlock, { name, rows }: Group, scene: Scene): Html {
+  const [field, count] = [group!, rows[0]!.in_group ?? rows.length];
+  const says = valueName(field, name ?? null, scene.screen);
+  if (count === rows.length || name === null || name === undefined)
+    return html`<h3 class="h">${says}<span class="n">${count}</span></h3>`;
+  const value = field === "waiting" ? !!name : field === "priority" ? PRIORITY_NAMES[Number(name)]! : String(name);
+  const all = listAddress(scene.look.project, of, { ...where, [field]: value });
+  return html`<h3 class="h"><a href="${all}">${says}<span class="n">${count}</span>${icon("next", 16)}</a></h3>`;
+}
+
+const TIMES = ["updated", "opened", "created"];
+
+function drawRows(block: ListBlock, rows: ListRow[], scene: Scene): Html {
+  const fields = fieldsOf(block).filter((field) => field !== "title");
+  // One time stands at the end of the line, where all of them make a column.
+  const last = fields.findLast((field) => TIMES.includes(field));
+  const under = fields.filter((field) => field !== last);
+  return html`<div class="rows">${rows.map((row) =>
+    line({
+      href: rowAddress(scene, block.of, row.id),
+      title: row.title,
+      sign: row.state ? STATE_SIGNS[row.state] : html`<span class="ic">${icon("page", 18)}</span>`,
+      under: under.map((field) => drawValue(field, row, scene)),
+      end: last && drawValue(last, row, scene),
+      current: isChosen(block, row, scene),
+      data: opens(block),
+    }),
+  )}</div>`;
+}
+
+function drawTable(block: ListBlock, rows: ListRow[], scene: Scene): Html {
+  const t = FRONT_WORDS[scene.screen.lang];
+  const fields = fieldsOf(block).filter((field) => field !== "title");
+  const kind = (field: string, i: number) =>
+    [TIMES.includes(field) || field === "version" || field === "comments" ? "r" : "", i > 1 && "w3"]
+      .filter(Boolean)
+      .join(" ");
+  return html`<div class="tablebox"><table><thead><tr><th>${t.fields["title"]}</th>${fields.map(
+    (field, i) => html`<th class="${kind(field, i)}">${t.fields[field]}</th>`,
+  )}</tr></thead><tbody>${rows.map(
+    (row) =>
+      html`<tr data-row aria-selected="${String(isChosen(block, row, scene))}"><td><div class="cell">${row.state ? STATE_SIGNS[row.state] : null}<a href="${rowAddress(scene, block.of, row.id)}"${opens(block)["data-open"] ? html` data-open` : null}>${title(row.title)}</a></div></td>${fields.map(
+        (field, i) => html`<td class="${kind(field, i)}">${drawValue(field, row, scene)}</td>`,
+      )}</tr>`,
+  )}</tbody></table></div>`;
+}
+
+const isChosen = ({ of }: ListBlock, { id }: ListRow, { open, page }: Scene): boolean =>
+  id === (of === "pages" ? page : open);
+
+/** An issue opens beside the list, so that the script keeps the list where it is. */
+const opens = ({ of }: ListBlock): { "data-open"?: true } => (of === "issues" ? { "data-open": true } : {});
+
+/** The value of a field as a row shows it; nothing where there is none. */
+function drawValue(field: string, row: ListRow, { screen }: Scene): Piece {
+  if (field === "key") return row.id;
+  const value = row[field] ?? null;
+  if (value === null || value === "" || value === 0) return null;
+  const t = FRONT_WORDS[screen.lang];
+  switch (field) {
+    case "opened":
+    case "created":
+    case "updated":
+      return time(String(value), screen.clock);
+    case "label":
+      return (JSON.parse(String(value)) as string[]).join(", ") || null;
+    case "boxes": {
+      const [done, all] = JSON.parse(String(value)) as [number, number];
+      return html`<span class="boxes">${icon("check", 14)}${t.doneOf(done, all)}</span>`;
+    }
+    case "pulls":
+      return (JSON.parse(String(value)) as { url: string }[]).map(({ url }) => pullName(url)).join(", ") || null;
+    case "version":
+      return t.version(Number(value));
+    case "comments":
+      return t.comments(Number(value));
+    default:
+      return valueName(field, value, screen);
+  }
+}
+
+/** "#12", or the whole address if it is no pull request of GitHub. */
+const pullName = (url: string): string => /\/pull\/(\d+)/.exec(url)?.[1]?.replace(/^/, "#") ?? url;
+
+/** What a value is called in the reader's language: our own words are, those of people stay as they are. */
+export function valueName(field: string, value: string | number | null, { lang }: Pick<Screen, "lang">): string {
+  const t = FRONT_WORDS[lang];
+  const k = KIND_WORDS[lang];
+  if (field === "state") return k.states[value as IssueState] ?? String(value);
+  if (field === "priority") return k.priorities[PRIORITY_NAMES[Number(value)] ?? "none"];
+  if (field === "waiting") return value ? t.yourTurn : t.notWaiting;
+  if (field === "milestone" && value === null) return t.noMilestone;
+  return String(value ?? "");
 }

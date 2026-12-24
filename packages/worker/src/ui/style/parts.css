@@ -1,0 +1,388 @@
+/* What a project is known by */
+.tile {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: oklch(var(--tile-lc) var(--h));
+  color: oklch(var(--sign-lc) var(--h));
+  font-weight: 600;
+  font-size: var(--t3);
+  line-height: 1;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* How many things wait for the reader */
+.count {
+  display: inline-block;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--shu);
+  color: var(--on-shu);
+  font: 600 var(--t1) / 18px var(--font);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+/* …and how many are only news */
+.count.quiet {
+  background: var(--ink-2);
+  color: var(--ground);
+}
+/* A number beside a title */
+.n {
+  font-weight: 400;
+  font-size: var(--t2);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- What can be pressed ---- */
+.btn,
+.tool,
+.chip,
+.seg,
+.tab,
+.more {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+/* The finger has 44 px. */
+.btn::after,
+.tool::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+}
+.btn small {
+  font-size: var(--t1);
+  font-weight: 600;
+  opacity: 0.72;
+}
+.btn.go {
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: none;
+}
+.btn.flat {
+  background: none;
+  box-shadow: none;
+  padding: 0 12px;
+}
+.btn:active {
+  background: var(--fill-2);
+}
+.btn.go:active {
+  background: color-mix(in srgb, var(--ink) 78%, var(--paper));
+}
+.btn:disabled {
+  opacity: 0.45;
+}
+
+/* A button that is an icon, with or without a word */
+.tool {
+  position: relative;
+  min-width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: var(--ink-2);
+  flex-shrink: 0;
+}
+.tool.text {
+  padding: 0 12px 0 10px;
+  font-size: var(--t2);
+  font-weight: 600;
+  color: var(--ink);
+}
+.tool.text[aria-expanded="true"] {
+  background: var(--fill-2);
+}
+.tool[data-pane] {
+  color: var(--ink);
+}
+.tool[data-pane][aria-expanded="false"] {
+  color: var(--ink-3);
+}
+.tool:active {
+  background: var(--fill-2);
+}
+.tool:disabled,
+.tool[aria-disabled="true"] {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* One of a few */
+.seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--fill-2);
+}
+.seg > * {
+  position: relative;
+  flex: 1;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: var(--t2);
+  line-height: 32px;
+  text-align: center;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.seg > *::after {
+  content: "";
+  position: absolute;
+  inset: -8px 0;
+}
+.seg > [aria-current="true"] {
+  background: var(--chosen);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.14);
+}
+
+/* A line of filters, which goes on beyond the edge */
+.chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 -24px -12px;
+  padding: 4px 24px;
+  flex-shrink: 0;
+  position: relative;
+}
+.chip {
+  position: relative;
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  font-size: var(--t2);
+  line-height: 36px;
+  white-space: nowrap;
+}
+.chip::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+.chip .m {
+  margin-left: 6px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.chip[aria-current="true"] {
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: none;
+  font-weight: 600;
+}
+.chip[aria-current="true"] .m {
+  color: inherit;
+  font-weight: 400;
+  opacity: 0.75;
+}
+/* A line that is longer than its place fades out at the side where it goes on (frame.browser.ts). */
+.goes-on {
+  --fade: 36px;
+  mask-image: linear-gradient(90deg, #000 calc(100% - var(--fade)), transparent);
+}
+.came-from {
+  --fade: 36px;
+  mask-image: linear-gradient(270deg, #000 calc(100% - var(--fade)), transparent);
+}
+.came-from.goes-on {
+  mask-image: linear-gradient(90deg, transparent, #000 var(--fade) calc(100% - var(--fade)), transparent);
+}
+
+/* ---- Rows: the ground of a row reaches 12 px beyond the text, which keeps the edge. Signs have a column of 16 px. ---- */
+.rows {
+  margin: 0 -12px;
+}
+.row {
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 12px 10px;
+  border-radius: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.row:active {
+  background: var(--fill-2);
+}
+.row[aria-current] {
+  background: var(--fill);
+}
+.row .t {
+  flex: 1;
+  min-width: 0;
+}
+.row .t > small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  margin-top: 1px;
+}
+.row .m {
+  font-size: var(--t2);
+  line-height: 22px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.row > svg {
+  margin-top: 3px;
+}
+.row .ic {
+  color: var(--ink-3);
+  margin-top: 2px;
+}
+/* The way on from the end of a list */
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0 12px;
+  margin: 0 -12px;
+  border-radius: 10px;
+  color: var(--ink-2);
+  font-size: var(--t2);
+}
+.more:active {
+  background: var(--fill-2);
+}
+.empty {
+  color: var(--ink-2);
+  padding: 6px 0;
+}
+
+/* ---- Small data in a line ---- */
+.fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.fact b {
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+a.fact {
+  padding-block: 12px;
+  margin-block: -12px;
+}
+a.fact[target] {
+  gap: 2px;
+}
+.bar {
+  display: inline-block;
+  width: 72px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-2);
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--p);
+}
+
+@media (hover: hover) {
+  .btn:not(.go):hover,
+  .tool:hover,
+  .row:not([aria-current]):hover,
+  .rail a:not([aria-current]):hover,
+  .more:hover,
+  .chip:not([aria-current]):hover {
+    background-color: var(--fill);
+  }
+  .btn.go:hover {
+    background: color-mix(in srgb, var(--ink) 86%, var(--paper));
+  }
+  a.fact:hover {
+    color: var(--ink);
+  }
+}
+
+/* ---- What was just done, with the way to undo it ---- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 50;
+  background: var(--bar);
+  color: var(--on-bar);
+  border-radius: 14px;
+  box-shadow: var(--float);
+  padding: 0 6px 0 18px;
+  min-height: 48px;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  animation: rise 0.22s var(--ease);
+}
+.toast p {
+  padding: 10px 12px 10px 0;
+}
+.toast button {
+  font-weight: 600;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--bar-fill);
+  white-space: nowrap;
+}
+@keyframes rise {
+  from {
+    transform: translate(-50%, 16px);
+    opacity: 0;
+  }
+}
+@media (max-width: 700px) {
+  .chips {
+    padding: 4px 16px;
+    margin-inline: -16px;
+  }
+  .toast {
+    width: calc(100vw - 24px);
+    justify-content: space-between;
+  }
+}

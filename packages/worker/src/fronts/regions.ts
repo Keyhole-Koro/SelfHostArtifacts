@@ -1,0 +1,113 @@
+import type { FrontBlock, FrontKind, Region, Shape } from "@artifact/shared";
+import type { Place } from "../ui/frame.ts";
+import { projectAddress } from "../ui/frame.ts";
+import { type Html, html, type Piece } from "../ui/html.ts";
+import type { Lang } from "../ui/lang.ts";
+import { count } from "../ui/parts.ts";
+import { KIND_WORDS } from "../ui/words.ts";
+import type { HowMany } from "./around.ts";
+import { type AnyRows, drawBlock, type Filled, type Rows } from "./blocks/index.ts";
+import { drawChips, type PickBlock, takeOff } from "./blocks/pick.ts";
+import type { Scene } from "./scene.ts";
+import { blocksOf } from "./shape.ts";
+import { FRONT_WORDS, nameOfRows } from "./words.ts";
+
+/** What is said of a block besides what it shows. */
+export interface Mark {
+  /** It is new or proposed, which the tape at its corners means. */
+  tape?: boolean;
+  /** Stands under it. In the header and the footer there is no room for that. */
+  says?: Piece;
+}
+export type Marks = ReadonlyMap<string, Mark>;
+
+/** Regions in which the blocks stand beside each other, in one line. */
+export const isLine = (region: Region): boolean => region === "header" || region === "footer";
+
+/** The blocks of one region; null when none of them has anything to show. */
+export function drawRegion(shape: Shape, filled: Filled, scene: Scene, marks: Marks = new Map()): Piece {
+  const drawn = (shape.frame[scene.region] ?? []).map((block) => {
+    const { tape, says } = marks.get(block.id) ?? {};
+    const inner = drawWhole(block, filled.get(block.id), scene);
+    const taped = tape ? " tape" : "";
+    if (isLine(scene.region)) return inner && html`<span class="cell${taped}" data-block="${block.id}">${inner}</span>`;
+    if (!inner && !says) return null;
+    return html`<section class="block is-${block.show}${taped}" data-block="${block.id}">${inner || heading(block, [], scene)}${says}</section>`;
+  });
+  return drawn.some(Boolean) ? drawn : null;
+}
+
+/** A block with its heading; null when it has nothing to show. */
+export function drawWhole(block: FrontBlock, rows: AnyRows | undefined, scene: Scene): Html | null {
+  const inner = drawBlock(block, rows, scene);
+  if (!inner || (Array.isArray(inner) && !inner.some(Boolean))) return null;
+  return html`${isLine(scene.region) ? null : heading(block, rows ?? [], scene)}${inner}`;
+}
+
+function heading(block: FrontBlock, rows: AnyRows, { screen: { lang } }: Scene): Piece {
+  const title = titleOf(block, lang);
+  if (!title || (block.show === "list" && block.group && !block.title && rows.length)) return null;
+  if (block.show === "ask") return html`<h2>${title}${count((rows as Rows["ask"])[0]?.total ?? 0)}</h2>`;
+  const all = block.show !== "list" ? 0 : block.as === "tree" ? rows.length : (rows as { total: number }[])[0]?.total;
+  return html`<h2>${title}${all ? html`<span class="n">${all}</span>` : null}</h2>`;
+}
+
+/** The title of a block; without one, what it shows. Some speak for themselves. */
+export function titleOf(block: FrontBlock, lang: Lang): string {
+  if ("title" in block && block.title) return block.title;
+  const t = FRONT_WORDS[lang];
+  switch (block.show) {
+    case "ask":
+      return t.waiting;
+    case "pick":
+      return t.fields[block.field] ?? "";
+    case "list":
+      return block.of === "pages" && block.as !== "tree" && block.sort === "-updated"
+        ? t.recentPages
+        : nameOfRows(lang, block.of, block.where);
+    default:
+      return "";
+  }
+}
+
+/**
+ * Where one can go inside a project: its top, and the full list of each kind that the left pane does not hold already.
+ * None, when that leaves only the top.
+ */
+export function placesOf(project: string, shape: Shape, there: HowMany, at: FrontKind | "top" | undefined, lang: Lang) {
+  const k = KIND_WORDS[lang];
+  const inFull = (of: FrontKind) =>
+    (shape.frame.left ?? []).some((block) => block.show === "list" && block.of === of && block.as === "tree");
+  const kinds = (["issues", "pages"] as const).filter((of) => there[of] && (!inFull(of) || at === of));
+  if (!kinds.length) return [];
+  const address = projectAddress(project);
+  return [
+    { href: address, icon: "front", label: FRONT_WORDS[lang].top, current: at === "top" },
+    ...kinds.map((of) => ({
+      href: `${address}/${of}`,
+      icon: of === "issues" ? "issues" : "page",
+      label: k[of],
+      n: there[of],
+      current: at === of,
+    })),
+  ] as Place[];
+}
+
+/** Chips above the lists: for each choice at the left while that pane is folded, and for whatever else is picked. */
+export function chipsOf(shape: Shape, filled: Filled, scene: Scene): Piece {
+  const picks = blocksOf(shape).filter(
+    (placed): placed is { region: Region; block: PickBlock } => placed.block.show === "pick",
+  );
+  const shown = new Set(picks.map(({ block }) => `${block.of}.${block.field}`));
+  const others: Html[] = Object.entries(scene.look.picked).flatMap(([of, where]) =>
+    Object.entries(where)
+      .filter(([field]) => !shown.has(`${of}.${field}`))
+      .map(([field, value]) => takeOff({ of: of as FrontKind, field }, [value].flat().join(", "), scene)),
+  );
+  return [
+    others.length ? html`<div class="chips">${others}</div>` : null,
+    ...picks
+      .filter(({ region }) => region === "left")
+      .map(({ block }) => drawChips(block, (filled.get(block.id) ?? []) as Rows["pick"], scene)),
+  ];
+}

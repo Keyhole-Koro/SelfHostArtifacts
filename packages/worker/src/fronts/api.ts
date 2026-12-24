@@ -20,7 +20,7 @@ frontsApi.get("/", async (c) => {
   const work = c.var.work;
   const project = await projectNamed(work.db, checked(projectSchema, c.req.query("project")));
   const front = await needFront(work, project);
-  const [changes, wishes, filled] = await Promise.all([
+  const [changes, wishes, { filled }] = await Promise.all([
     changesOf(work.db, project, HISTORY),
     openWishes(work.db, project),
     fill(front.shape, { reader: work, project, picked: {} }),
@@ -45,7 +45,7 @@ frontsApi.post("/", async (c) => {
   const asked = await jsonBody(c, frontChangeSchema);
   const project = await projectNamed(work.db, asked.project);
   const { n, became, because, before, after, stays } = await changeFront(work, { ...asked, project });
-  const filled = await fill(after, { reader: work, project, picked: {} });
+  const { filled } = await fill(after, { reader: work, project, picked: {} });
   return c.json({
     project,
     url: frontUrl(work, project),

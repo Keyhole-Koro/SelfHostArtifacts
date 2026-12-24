@@ -58,18 +58,22 @@ export interface WishRow {
 
 const OPEN = sql`deleted_at is null and state not in ('done', 'canceled')`;
 
-/** The front of a project, with the shape in force. There is one for every name; whether there is such a project is asked elsewhere. */
-export async function readFront(db: D1Database, project: string): Promise<FrontRow> {
-  const row = await first<Record<string, string | number | null>>(
-    db,
-    sql`select f.standard, coalesce(f.n, 0) as n, coalesce(f.newest, 0) as newest, coalesce(f.hosts, '[]') as hosts, c.shape,
+type Stored = Record<string, string | number | null>;
+/** Rows as they are read, before `frontOfRow` and `changeOf`. */
+export type StoredFront = Stored & { readonly stored?: "front" };
+export type StoredChange = Stored & { readonly stored?: "change" };
+
+/** One row for every name; whether there is such a project is asked elsewhere. */
+export const frontQuery = (project: string): Sql =>
+  sql`select f.standard, coalesce(f.n, 0) as n, coalesce(f.newest, 0) as newest, coalesce(f.hosts, '[]') as hosts, c.shape,
         (select count(*) from artifacts where project = p.name and deleted_at is null) as pages,
         (select count(*) from issues where project = p.name and ${OPEN}) as issues,
         (select count(*) from issues where project = p.name and ${OPEN} and decision_at is not null) as waiting
       from (select ${project} as name) p left join fronts f on f.project = p.name
-        left join front_changes c on c.project = f.project and c.n = f.n`,
-  );
-  const { standard, n, newest, hosts, shape, pages, issues, waiting } = row!;
+        left join front_changes c on c.project = f.project and c.n = f.n`;
+
+export function frontOfRow(project: string, row: Stored): FrontRow {
+  const { standard, n, newest, hosts, shape, pages, issues, waiting } = row;
   return {
     project,
     standard: standard as Standard | null,
@@ -81,6 +85,10 @@ export async function readFront(db: D1Database, project: string): Promise<FrontR
   };
 }
 
+/** The front of a project, with the shape in force. */
+export const readFront = async (db: D1Database, project: string): Promise<FrontRow> =>
+  frontOfRow(project, (await first<Stored>(db, frontQuery(project)))!);
+
 /** From now on the project has this standard front, unless somebody was faster. */
 export const keepStandard = (db: D1Database, project: string, standard: Standard): Promise<number> =>
   run(db, sql`insert or ignore into fronts (project, standard) values (${project}, ${standard})`);
@@ -88,8 +96,7 @@ export const keepStandard = (db: D1Database, project: string, standard: Standard
 const COLUMNS = sql`project, n, state, base, steps, shape, idea, mark, undoes, what, why, asked, answer, counts,
   author_user, author_device, author_name, created_at, decided_at`;
 
-type Stored = Record<string, string | number | null>;
-const changeOf = (row: Stored): ChangeRow =>
+export const changeOf = (row: Stored): ChangeRow =>
   ({
     ...row,
     steps: JSON.parse(row["steps"] as string),
@@ -98,20 +105,22 @@ const changeOf = (row: Stored): ChangeRow =>
     counts: JSON.parse(row["counts"] as string),
   }) as unknown as ChangeRow;
 
+/** The change that waits for the owner's word, and those that are still marked as new. */
+export const openChangesQuery = (project: string): Sql =>
+  sql`select ${COLUMNS} from front_changes where project = ${project} and (state = 'waits' or mark = 'new') order by n desc`;
+
 /** The changes of a project, the newest first. */
-export async function changesOf(db: D1Database, project: string, limit: number): Promise<ChangeRow[]> {
-  const rows = await all<Stored>(
-    db,
-    sql`select ${COLUMNS} from front_changes where project = ${project} order by n desc limit ${limit}`,
-  );
-  return rows.map(changeOf);
-}
+export const changesQuery = (project: string, limit: number): Sql =>
+  sql`select ${COLUMNS} from front_changes where project = ${project} order by n desc limit ${limit}`;
+
+export const changesOf = async (db: D1Database, project: string, limit: number): Promise<ChangeRow[]> =>
+  (await all<Stored>(db, changesQuery(project, limit))).map(changeOf);
+
+export const changeQuery = (project: string, n: number): Sql =>
+  sql`select ${COLUMNS} from front_changes where project = ${project} and n = ${n}`;
 
 export async function changeBy(db: D1Database, project: string, n: number): Promise<ChangeRow | undefined> {
-  const row = await first<Stored>(
-    db,
-    sql`select ${COLUMNS} from front_changes where project = ${project} and n = ${n}`,
-  );
+  const row = await first<Stored>(db, changeQuery(project, n));
   return row && changeOf(row);
 }
 
@@ -206,6 +215,15 @@ export const closeChange = (
       where project = ${project} and n = ${n} and state = 'waits'`,
   );
 
+/** A change that was turned down waits again. Only one waits at a time. */
+export const reopenChange = (db: D1Database, { project, n }: Pick<ChangeRow, "project" | "n">): Promise<number> =>
+  run(
+    db,
+    sql`update front_changes set state = 'waits', answer = null, decided_at = null
+      where project = ${project} and n = ${n} and state = 'turned_down'
+        and not exists (select 1 from front_changes where project = ${project} and state = 'waits')`,
+  );
+
 // --- The mark on what is new ---
 
 /** After the owner has opened a front on this many days, what is new in it is not new any more. */
@@ -230,11 +248,10 @@ export const wishBy = (db: D1Database, project: string, id: number): Promise<Wis
     sql`select id, project, text, created_at from front_wishes where project = ${project} and id = ${id} and done_at is null`,
   );
 
-export const openWishes = (db: D1Database, project: string): Promise<WishRow[]> =>
-  all(
-    db,
-    sql`select id, project, text, created_at from front_wishes where project = ${project} and done_at is null order by id`,
-  );
+export const openWishesQuery = (project: string): Sql =>
+  sql`select id, project, text, created_at from front_wishes where project = ${project} and done_at is null order by id`;
+
+export const openWishes = (db: D1Database, project: string): Promise<WishRow[]> => all(db, openWishesQuery(project));
 
 export const insertWish = (db: D1Database, project: string, text: string, now: string): Promise<number> =>
   run(db, sql`insert into front_wishes (project, text, created_at) values (${project}, ${text}, ${now})`);
