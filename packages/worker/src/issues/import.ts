@@ -11,13 +11,12 @@
 import { type IssueImport, type IssueImportReport, pageIdsIn } from "@artifact/shared";
 import { randomId } from "../core/encoding.ts";
 import { IDS } from "../core/ids.ts";
-import { Refusal } from "../core/refusal.ts";
+import type { Work } from "../core/work.ts";
 import {
   boxesOf,
   event,
   indexIssue,
   insertLink,
-  type LinkRow,
   linkRow,
   listMilestones,
   mention,
@@ -28,7 +27,9 @@ import {
   untilWritten,
   written,
 } from "./changes.ts";
-import { createTracker, type IssueActor, type TrackerRow, trackerOf } from "./store.ts";
+import { type Author, authorOf } from "./history.ts";
+import type { LinkRow, TrackerRow } from "./rows.ts";
+import { trackerFor } from "./trackers.ts";
 
 /** How many statements go into one batch: D1 gives a whole batch 30 seconds. */
 const BATCH = 200;
@@ -41,34 +42,23 @@ interface Import {
   /** "linear:<id>" */
   source: (id: string) => string;
   from: string;
-  actor: IssueActor;
+  actor: Author;
   /** Overwrite what was changed here too. */
   force: boolean;
   report: IssueImportReport;
 }
 
-export async function importIssues(
-  db: D1Database,
-  origin: string,
-  input: IssueImport,
-  actor: IssueActor,
-  force = false,
-): Promise<IssueImportReport> {
-  const tracker = (await trackerOf(db, input.project)) ?? (await createTracker(db, input.project, input.key));
-  if (tracker.key !== input.key)
-    throw new Refusal(
-      409,
-      "tracker_exists",
-      `The issues of ${tracker.project} have the key ${tracker.key}, not ${input.key}.`,
-    );
+export async function importIssues(work: Work, input: IssueImport, force: boolean): Promise<IssueImportReport> {
+  const { db } = work;
+  const tracker = await trackerFor(work, input.project, input.key);
   const report: IssueImportReport = { issues: 0, comments: 0, milestones: 0, links: 0, kept: [], taken: [] };
   const job: Import = {
     db,
-    origin,
+    origin: work.config.origin,
     tracker,
     source: (id) => `${input.from}:${id}`,
     from: input.from,
-    actor,
+    actor: authorOf(work),
     force,
     report,
   };

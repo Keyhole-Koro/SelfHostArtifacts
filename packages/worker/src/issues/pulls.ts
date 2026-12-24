@@ -16,9 +16,11 @@ import {
   pullIssues,
 } from "@artifact/shared";
 import { event, type Fields, setIssue, stateFields, untilWritten, waitAgain, written } from "./changes.ts";
-import { COLUMNS, FROM, type IssueActor, type IssueRefRow, type IssueRow, keyOf, listTrackers } from "./store.ts";
+import type { Author } from "./history.ts";
+import { ISSUE, ISSUES_BY_KEY, type IssueRow, keyOf, type RefRow } from "./rows.ts";
+import { keysFor } from "./trackers.ts";
 
-type Ref = Pick<IssueRefRow, "kind" | "state" | "relation" | "into_default" | "unlinked">;
+type Ref = Pick<RefRow, "kind" | "state" | "relation" | "into_default" | "unlinked">;
 
 /**
  * Where an issue's pull requests and commits say it stands. "dropped": all of them were closed unmerged. Undefined:
@@ -56,12 +58,12 @@ export function stateAfter(
 interface Case {
   issue: IssueRow;
   /** Its pull requests and commits, with what the news says of them, and where they said it stands before. */
-  refs: Map<string, IssueRefRow>;
+  refs: Map<string, RefRow>;
   was: ReturnType<typeof standing>;
   /** When somebody last said where it stands (or it was brought here so): older news links, and does not move it. */
   setAt: string | null;
   /** The newest of the news that say something new. */
-  news?: { url: string; at?: string; actor: IssueActor };
+  news?: { url: string; at?: string; actor: Author };
   /** Of the news: the branch of a pull request that is open, and those of the ones that were merged. */
   running?: string;
   landed: string[];
@@ -77,12 +79,12 @@ const ABOUT = `select i.id from json_each(?1) j join issue_trackers t on t.key =
 async function casesFor(db: D1Database, keys: string[], urls: string[], project: string | null): Promise<Case[]> {
   const [issues, refs, set] = (await db.batch(
     [
-      `select ${COLUMNS} from ${FROM} where i.id in (${ABOUT}) and i.deleted_at is null order by i.project, i.number`,
+      `select ${ISSUE.text} from ${ISSUES_BY_KEY.text} where i.id in (${ABOUT}) and i.deleted_at is null order by i.project, i.number`,
       `select * from issue_refs where kind in ('pull', 'commit') and issue_id in (${ABOUT})`,
       `select issue_id, max(at) as at from issue_events
        where issue_id in (${ABOUT}) and (kind = 'imported' or (kind = 'created' and detail is not null) or (kind = 'state' and json_extract(detail, '$.by') is null)) group by issue_id`,
     ].map((sql) => db.prepare(sql).bind(JSON.stringify(keys.map((k) => issueRef(k))), JSON.stringify(urls))),
-  )) as [D1Result<IssueRow>, D1Result<IssueRefRow>, D1Result<{ issue_id: string; at: string }>];
+  )) as [D1Result<IssueRow>, D1Result<RefRow>, D1Result<{ issue_id: string; at: string }>];
   return issues.results
     .filter((i) => project === null || i.project === project)
     .map((issue) => {
@@ -131,7 +133,7 @@ async function worked<T>(
 }
 
 /** Notes that something new was said about an issue, and when. */
-function tellOf(c: Case, url: string, at: string | undefined, actor: IssueActor, now: string): void {
+function tellOf(c: Case, url: string, at: string | undefined, actor: Author, now: string): void {
   c.fields["updated_at"] = now;
   if (!c.news || older(c.news.at, at)) c.news = { url, at, actor };
 }
@@ -152,7 +154,7 @@ function move(db: D1Database, c: Case, now: string): void {
     c.fields["branch"] = c.running ?? null;
 }
 
-const saveRef = (db: D1Database, r: IssueRefRow): D1PreparedStatement =>
+const saveRef = (db: D1Database, r: RefRow): D1PreparedStatement =>
   db
     .prepare(
       `insert into issue_refs (issue_id, url, kind, title, state, relation, into_default, named, imported, unlinked, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -174,7 +176,7 @@ const saveRef = (db: D1Database, r: IssueRefRow): D1PreparedStatement =>
       r.updated_at,
     );
 
-const newRef = (issueId: string, url: string, kind: "pull" | "commit", now: string): IssueRefRow => ({
+const newRef = (issueId: string, url: string, kind: "pull" | "commit", now: string): RefRow => ({
   issue_id: issueId,
   url,
   kind,
@@ -194,10 +196,10 @@ const newRef = (issueId: string, url: string, kind: "pull" | "commit", now: stri
 export async function applyPulls(
   db: D1Database,
   pulls: Pull[],
-  actorOf: (pull: Pull) => IssueActor,
+  actorOf: (pull: Pull) => Author,
   project: string | null = null,
 ): Promise<Moved[][]> {
-  const keys = (await listTrackers(db)).filter((t) => project === null || t.project === project).map((t) => t.key);
+  const keys = await keysFor(db, project);
   if (!keys.length) return pulls.map(() => []);
   const relations = pulls.map((p) => pullIssues(p, keys));
   return worked(
@@ -230,7 +232,7 @@ function takePull(
   c: Case,
   pull: Pull,
   relation: PullRelation | undefined,
-  actor: IssueActor,
+  actor: Author,
   now: string,
 ): void {
   const before = c.refs.get(pull.url);
@@ -251,7 +253,7 @@ function takePull(
   }
 
   const intoDefault = pull.into_default === undefined ? (before?.into_default ?? 1) : Number(pull.into_default);
-  const ref: IssueRefRow = {
+  const ref: RefRow = {
     ...(before ?? newRef(c.issue.id, pull.url, "pull", now)),
     title: pull.title,
     // A merge is not undone, whatever arrives after it in the same second.
@@ -286,10 +288,10 @@ export interface Commit {
 export async function applyCommits(
   db: D1Database,
   commits: Commit[],
-  actor: IssueActor,
+  actor: Author,
   project: string | null = null,
 ): Promise<string[]> {
-  const keys = (await listTrackers(db)).filter((t) => project === null || t.project === project).map((t) => t.key);
+  const keys = await keysFor(db, project);
   const news = (keys.length ? commits : []).flatMap((commit) => {
     const title = commit.message.split("\n")[0]!.slice(0, 300);
     // The pull request that a commit stands for: "… (#251)" when it was squashed, or its merge.
@@ -316,7 +318,7 @@ function takeCommit(
   db: D1Database,
   c: Case,
   n: { url: string; title: string; relations: Map<string, PullRelation>; pull: string | undefined },
-  actor: IssueActor,
+  actor: Author,
   now: string,
 ): void {
   const pull = n.pull ? c.refs.get(n.pull) : undefined;
@@ -331,7 +333,7 @@ function takeCommit(
   }
   const relation = n.relations.get(keyOf(c.issue));
   if (!relation || c.refs.has(n.url)) return;
-  const ref: IssueRefRow = { ...newRef(c.issue.id, n.url, "commit", now), title: n.title, relation };
+  const ref: RefRow = { ...newRef(c.issue.id, n.url, "commit", now), title: n.title, relation };
   c.refs.set(ref.url, ref);
   c.statements.push(saveRef(db, ref), event(db, c.issue.id, actor, "commit", { url: n.url, title: n.title }, now));
   tellOf(c, n.url, undefined, actor, now);

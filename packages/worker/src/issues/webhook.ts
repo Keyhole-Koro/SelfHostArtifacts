@@ -13,6 +13,7 @@ import { Hono } from "hono";
 import type { AppEnv } from "../core/app.ts";
 import { base64url, utf8 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
+import type { Author } from "./history.ts";
 import { applyCommits, applyPulls } from "./pulls.ts";
 
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
@@ -82,7 +83,11 @@ const hears = (hook: Hook, repo: string | undefined): boolean => {
   return wants.includes("/") ? is === wants : is.startsWith(`${wants}/`);
 };
 
-const who = (login: string | undefined) => ({ userId: null, deviceId: null, name: (login ?? "GitHub").slice(0, 100) });
+const who = (login: string | undefined): Author => ({
+  userId: null,
+  deviceId: null,
+  name: (login ?? "GitHub").slice(0, 100),
+});
 
 async function onPull(db: D1Database, hook: Hook, e: PullEvent): Promise<string> {
   const p = e.pull_request;

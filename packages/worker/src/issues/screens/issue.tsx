@@ -8,7 +8,8 @@ import type { AppEnv } from "../../core/app.ts";
 import { commonLines } from "../../core/merge.ts";
 import { DIFF_STYLES } from "../../ui/diff.ts";
 import { CsrfField, Time } from "../../ui/layout.tsx";
-import { type CommentRow, type IssueEventRow, issueDetail, keyOf, pulse, trackerSummaries } from "../store.ts";
+import { type CommentRow, type EventRow, keyOf } from "../rows.ts";
+import { issueDetail, pulse, type ToldEvent, trackerSummaries } from "../store.ts";
 import { authorOf, LinkedIssue, PriorityIcon, PullBadge, StateIcon, shortAddress, Writer } from "../ui.tsx";
 import { happened, ISSUES } from "../words.tsx";
 import { Asks } from "./asks.tsx";
@@ -22,7 +23,7 @@ const t = ISSUES;
 issueScreen.get(KEY, signedIn, async (c) => {
   const viewer = c.get("viewer");
   const access = await accessFor(c.env.DB, viewer);
-  const row = await theIssue(c, access);
+  const row = await theIssue(c);
   if (!row) return c.notFound();
   const key = keyOf(row);
   if (c.req.param("key") !== key) return c.redirect(`/issues/${key}`, 302);
@@ -416,7 +417,7 @@ interface Told {
   issueKey: string;
   comments: IssueCommentView[];
   rows: CommentRow[];
-  events: IssueEventRow[];
+  events: ToldEvent[];
   names: Names;
   /** The keys of the projects that the reader may see. */
   keys: string[];
@@ -453,7 +454,7 @@ function Talk(props: Told) {
       </a>
     );
   };
-  const line = (e: IssueEventRow) => {
+  const line = (e: ToldEvent) => {
     const detail = e.detail ? (JSON.parse(e.detail) as Record<string, unknown>) : {};
     // What GitHub tells is by who did it there, whichever way the news came.
     const github = e.kind === "pull" || e.kind === "commit" || detail["by"] !== undefined;
@@ -465,7 +466,7 @@ function Talk(props: Told) {
               ? e.actor_name
               : authorOf({
                   author: e.actor_name,
-                  agent_of: e.actor_user === null && e.actor_device ? (e.agent_of ?? null) : null,
+                  agent_of: e.actor_user === null && e.actor_device ? e.agent_of : null,
                 })}
           </b>{" "}
           {happened(e.kind, detail, link)}
@@ -607,16 +608,16 @@ function Talk(props: Told) {
 
 /** What the description said before one rewrite, against what it said after. */
 issueScreen.get(`${KEY}/was/:event`, signedIn, async (c) => {
-  const row = await theIssue(c, await accessFor(c.env.DB, c.get("viewer")));
+  const row = await theIssue(c);
   if (!row) return c.notFound();
   const { results } = await c.env.DB.prepare(
     "select * from issue_events where issue_id = ? and kind = 'body' order by at, rowid",
   )
     .bind(row.id)
-    .all<IssueEventRow>();
+    .all<EventRow>();
   const at = results.findIndex((e) => e.id === c.req.param("event"));
   if (at < 0) return c.notFound();
-  const was = (e: IssueEventRow) => (JSON.parse(e.detail!) as { was: string }).was;
+  const was = (e: EventRow) => (JSON.parse(e.detail!) as { was: string }).was;
   const before = was(results[at]!);
   const after = at + 1 < results.length ? was(results[at + 1]!) : row.body;
   const [a, b] = [before.split("\n"), after.split("\n")];

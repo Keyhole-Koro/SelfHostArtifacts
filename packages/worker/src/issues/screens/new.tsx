@@ -16,16 +16,17 @@ import type { AppEnv } from "../../core/app.ts";
 import { sha256Hex } from "../../core/encoding.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { checked, formFields } from "../../core/request.ts";
-import { hiddenProjects } from "../../projects/spaces.ts";
 import { CsrfField } from "../../ui/layout.tsx";
 import { createIssue } from "../changes.ts";
 import { addIssueFile, mayUpload, pictureKind } from "../files.ts";
-import { findIssue, keyOf, listTrackers, trackerOf, trackerSummaries } from "../store.ts";
+import { keyOf } from "../rows.ts";
+import { findIssue, trackerSummaries } from "../store.ts";
+import { trackerCalled, trackerOf } from "../trackers.ts";
 import { Writer } from "../ui.tsx";
 import { ISSUES } from "../words.tsx";
 import { LabelPick } from "./label-pick.tsx";
 import { IssuePage, namesIn, query, send } from "./page.tsx";
-import { canChange, changeable, me, origin } from "./request.ts";
+import { canChange, changeable, origin } from "./request.ts";
 import { startPage } from "./start.tsx";
 
 export const newScreen = new Hono<AppEnv>();
@@ -40,9 +41,8 @@ newScreen.post("/preview", passkeyed, fromScript, async (c) => {
 });
 newScreen.post("/files", passkeyed, fromScript, async (c) => {
   const viewer = c.get("viewer");
-  const tracker = await trackerOf(c.env.DB, checked(projectSchema, c.req.query("project")));
-  if (!tracker || (await hiddenProjects(c.env.DB, viewer)).has(tracker.project))
-    throw new Refusal(404, "not_found", "There is no such project.");
+  const tracker = await trackerOf(c.var.work, checked(projectSchema, c.req.query("project")));
+  if (!tracker) throw new Refusal(404, "not_found", "There is no such project.");
   await mayUpload(c.env.DB, viewer.userId);
   // One that is far too large is not even read.
   const announced = Number(c.req.header("content-length") ?? 0);
@@ -74,7 +74,7 @@ newScreen.get("/new", passkeyed, async (c) => {
   const trackers: TrackerSummary[] = all.filter((x) => mine.has(x.project));
   if (!trackers.length) return all.length ? c.text(t.readOnly, 403) : startPage(c);
   const parent = issueRef(c.req.query("parent") ?? "");
-  const found = parent && (await findIssue(c.env.DB, parent));
+  const found = parent && (await findIssue(c.var.work, parent));
   const under = found && trackers.some((x) => x.project === found.project) ? found : undefined;
   const tracker =
     trackers.find((x) => x.project === (under?.project ?? c.req.query("project"))) ??
@@ -169,7 +169,7 @@ newScreen.get("/new", passkeyed, async (c) => {
 newScreen.post("/new", passkeyed, fromForm, async (c) => {
   const f = await formFields(c);
   const project = f.one("project") ?? "";
-  const tracker = (await listTrackers(c.env.DB)).find((x) => x.project === project);
+  const tracker = await trackerCalled(c.var.work, project);
   if (!tracker || !(await canChange(c, tracker.project))) throw new Refusal(403, "read_only", t.readOnly);
   const input = checked(issueCreateSchema, {
     project,
@@ -181,5 +181,5 @@ newScreen.post("/new", passkeyed, fromForm, async (c) => {
     milestone: f.one("milestone") || undefined,
     labels: f.all("labels").filter((l) => l.trim()),
   });
-  return c.redirect(`/issues/${keyOf(await createIssue(c.env.DB, origin(c), input, await me(c)))}`, 303);
+  return c.redirect(`/issues/${keyOf(await createIssue(c.var.work, input))}`, 303);
 });

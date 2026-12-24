@@ -2,7 +2,7 @@
 
 import { ISSUE_FILE_TYPES, MAX_ISSUE_FILE_BYTES } from "@artifact/shared";
 import { Refusal } from "../core/refusal.ts";
-import type { TrackerRow } from "./store.ts";
+import type { TrackerRow } from "./rows.ts";
 
 /** How the files of these kinds begin; a picture says what it is, whatever its name says. */
 function kindOf(head: Uint8Array): string | undefined {

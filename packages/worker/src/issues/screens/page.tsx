@@ -4,7 +4,8 @@ import type { Child } from "hono/jsx";
 import type { Access } from "../../access/lists.ts";
 import { renderMarkdown } from "../../render/markdown.ts";
 import { Page } from "../../ui/layout.tsx";
-import { findIssues, keyOf } from "../store.ts";
+import { keyOf } from "../rows.ts";
+import { findIssues } from "../store.ts";
 import { ISSUE_STYLES, Symbols } from "../ui.tsx";
 import { type C, origin } from "./request.ts";
 
@@ -23,7 +24,7 @@ export async function namesIn(c: C, access: Access, texts: string[]): Promise<Na
   const ids = pageIdsIn(text, origin(c));
   const [issues, pages] = await Promise.all([
     findIssues(
-      c.env.DB,
+      c.var.work,
       [...keys].slice(0, 1000).map((k) => issueRef(k)!),
     ),
     ids.length
@@ -34,11 +35,7 @@ export async function namesIn(c: C, access: Access, texts: string[]): Promise<Na
           .all<{ id: string; title: string; project: string | null }>()
       : undefined,
   ]);
-  const byKey = new Map(
-    issues
-      .filter((i) => !access.hiddenProjects.has(i.project))
-      .map((i) => [keyOf(i), { title: i.title, closed: isClosed(i.state) }]),
-  );
+  const byKey = new Map(issues.map((i) => [keyOf(i), { title: i.title, closed: isClosed(i.state) }]));
   const byId = new Map(pages?.results.filter((p) => access.sees(p)).map((p) => [p.id, p.title]));
   const page = (id: string) => byId.get(id);
   return {

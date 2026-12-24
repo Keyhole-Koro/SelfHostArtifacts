@@ -1,6 +1,5 @@
 import { issueCommentBody, issueUpdateSchema } from "@artifact/shared";
 import { Hono } from "hono";
-import { accessFor } from "../../access/lists.ts";
 import { fromForm, onlyOwner, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { audit } from "../../core/audit.ts";
@@ -11,16 +10,16 @@ import {
   addIssueComment,
   deleteIssueComment,
   editIssueComment,
-  getIssueComment,
   nothingToDecide,
   setBoxAt,
   trashIssue,
   updateIssue,
 } from "../changes.ts";
-import { type IssueRow, keyOf } from "../store.ts";
+import { type IssueRow, keyOf } from "../rows.ts";
+import { findComment } from "../store.ts";
 import { ISSUES } from "../words.tsx";
 import { query } from "./page.tsx";
-import { type C, canChange, KEY, me, origin, theIssue } from "./request.ts";
+import { type C, canChange, KEY, origin, theIssue } from "./request.ts";
 
 export const issueAnswers = new Hono<AppEnv>();
 
@@ -28,7 +27,7 @@ const t = ISSUES;
 
 /** The issue a form is about; `change`: the reader may change it, not only comment. */
 async function issueToChange(c: C, change = true): Promise<IssueRow> {
-  const row = await theIssue(c, await accessFor(c.env.DB, c.get("viewer")));
+  const row = await theIssue(c);
   if (!row) throw new Refusal(404, "not_found", "There is no such issue (any more).");
   if (change && !(await canChange(c, row.project))) throw new Refusal(403, "read_only", t.readOnly);
   return row;
@@ -61,7 +60,7 @@ issueAnswers.post(KEY, passkeyed, fromForm, async (c) => {
     change[kind] = kind === "parent" || kind === "duplicate_of" ? other : [other];
   if (change["waiting"] && c.get("viewer").role !== "root")
     throw new Refusal(403, "not_owner", "Only the owner decides.");
-  const { row } = await updateIssue(c.env.DB, origin(c), issue, checked(issueUpdateSchema, change), await me(c));
+  const { row } = await updateIssue(c.var.work, issue, checked(issueUpdateSchema, change));
   return c.redirect(back(c, f.one("back"), keyOf(row)), 303);
 });
 
@@ -74,16 +73,9 @@ function back(c: C, wanted: string | undefined, key: string): string {
 issueAnswers.post(`${KEY}/box`, passkeyed, fromForm, async (c) => {
   const issue = await issueToChange(c);
   const f = await formFields(c);
-  if (
-    !(await setBoxAt(
-      c.env.DB,
-      issue,
-      { line: Number(f.one("line")), text: f.one("text") ?? "", done: f.one("done") === "1" },
-      await me(c),
-    ))
-  ) {
+  const box = { line: Number(f.one("line")), text: f.one("text") ?? "", done: f.one("done") === "1" };
+  if (!(await setBoxAt(c.var.work, issue, box)))
     throw new Refusal(409, "no_box", "The description changed meanwhile. The page shows it as it is now.");
-  }
   return c.redirect(`/issues/${keyOf(issue)}`, 303);
 });
 
@@ -95,25 +87,24 @@ issueAnswers.post(`${KEY}/comments`, passkeyed, fromForm, async (c) => {
   const key = keyOf(issue);
   const [replyTo, asOf] = [f.one("reply_to") || undefined, f.one("as_of") || undefined];
   if (decides && f.one("settle")) {
-    await nothingToDecide(c.env.DB, issue, replyTo, asOf, await me(c));
+    await nothingToDecide(c.var.work, issue, replyTo, asOf);
     return c.redirect(back(c, f.one("back"), key), 303);
   }
   const text = [decides ? f.one("choice")?.trim() : "", f.one("body")?.trim()].filter(Boolean).join("\n\n");
   if (!text && decides) throw new Refusal(400, "empty", "Pick a choice or write what you decided.");
-  const id = await addIssueComment(
-    c.env.DB,
-    origin(c),
-    issue,
-    { body: checked(issueCommentBody, text), replyTo, settles: decides ? "decided" : undefined, asOf },
-    await me(c),
-  );
+  const id = await addIssueComment(c.var.work, issue, {
+    body: checked(issueCommentBody, text),
+    replyTo,
+    settles: decides ? "decided" : undefined,
+    asOf,
+  });
   return c.redirect(f.one("back") ? back(c, f.one("back"), key) : `/issues/${key}#c-${id}`, 303);
 });
 
 /** The comment a form is about, for who wrote it (and, to delete it, the owner). */
 async function commentToChange(c: C, owner: boolean): Promise<{ issue: IssueRow; id: string }> {
   const issue = await issueToChange(c, false);
-  const comment = await getIssueComment(c.env.DB, issue.id, c.req.param("id")!);
+  const comment = await findComment(c.env.DB, issue.id, c.req.param("id")!);
   const viewer = c.get("viewer");
   if (!comment) throw new Refusal(404, "not_found", "There is no such comment (any more).");
   if (comment.author_user !== viewer.userId && !(owner && viewer.role === "root"))
@@ -123,13 +114,13 @@ async function commentToChange(c: C, owner: boolean): Promise<{ issue: IssueRow;
 
 issueAnswers.post(`${KEY}/comments/:id`, passkeyed, fromForm, async (c) => {
   const { issue, id } = await commentToChange(c, false);
-  await editIssueComment(c.env.DB, origin(c), issue, id, checked(issueCommentBody, (await formFields(c)).one("body")));
+  await editIssueComment(c.var.work, issue, id, checked(issueCommentBody, (await formFields(c)).one("body")));
   return c.redirect(`/issues/${keyOf(issue)}#c-${id}`, 303);
 });
 
 issueAnswers.post(`${KEY}/comments/:id/delete`, passkeyed, fromForm, async (c) => {
   const { issue, id } = await commentToChange(c, true);
-  await deleteIssueComment(c.env.DB, origin(c), issue, id, await me(c));
+  await deleteIssueComment(c.var.work, issue, id);
   return c.redirect(`/issues/${keyOf(issue)}`, 303);
 });
 

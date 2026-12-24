@@ -1,0 +1,139 @@
+/**
+ * What the tables of 0021_issues.sql hold, and the pieces of SQL that several queries share. In all of these an issue is
+ * `i`, its tracker `t` and a comment `c`.
+ */
+import type { IssuePull, IssueRef, IssueState, PullRelation } from "@artifact/shared";
+import { type Sql, sql, statement } from "../core/sql.ts";
+
+/** A project that keeps issues. */
+export interface TrackerRow {
+  project: string;
+  key: string;
+  /** The number of the next issue. */
+  next: number;
+  created_at: string;
+}
+
+export interface IssueRow {
+  id: string;
+  project: string;
+  number: number;
+  title: string;
+  body: string;
+  state: IssueState;
+  priority: number;
+  /** Since when it waits for the owner to decide something. */
+  decision_at: string | null;
+  parent: string | null;
+  milestone: string | null;
+  branch: string | null;
+  boxes: number;
+  boxes_done: number;
+  author_user: string | null;
+  author_device: string | null;
+  author_name: string;
+  created_at: string;
+  updated_at: string;
+  started_at: string | null;
+  closed_at: string | null;
+  deleted_at: string | null;
+  source: string | null;
+  /** Goes up with each change (writing.ts). */
+  version: number;
+  tracker_key: string;
+}
+
+export interface CommentRow {
+  n: number;
+  id: string;
+  issue_id: string;
+  reply_to: string | null;
+  author_user: string | null;
+  author_device: string | null;
+  author_name: string;
+  body: string;
+  asks: number;
+  /** JSON: what the owner can pick from, for one that asks. */
+  choices: string | null;
+  settled_at: string | null;
+  answers: number;
+  created_at: string;
+  edited_at: string | null;
+  source: string | null;
+}
+
+export interface EventRow {
+  id: string;
+  issue_id: string;
+  at: string;
+  actor_user: string | null;
+  actor_device: string | null;
+  actor_name: string;
+  kind: string;
+  detail: string | null;
+}
+
+/** Between two issues. */
+export interface LinkRow {
+  from_id: string;
+  to_id: string;
+  kind: "blocks" | "related" | "duplicate";
+}
+
+/** Between an issue and something else: a pull request, a commit, a page of this site or another address. */
+export interface RefRow {
+  issue_id: string;
+  url: string;
+  kind: "pull" | "commit" | "page" | "link";
+  title: string | null;
+  state: IssuePull["state"];
+  relation: PullRelation | null;
+  into_default: number;
+  named: number;
+  imported: number;
+  unlinked: number;
+  page_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MilestoneRow {
+  id: string;
+  project: string;
+  name: string;
+  body: string;
+  due: string | null;
+  closed_at: string | null;
+  created_at: string;
+  source: string | null;
+  imported_at: string | null;
+  changed_at: string | null;
+}
+
+/** `select ${ISSUE} from ${ISSUES_BY_KEY}` gives an IssueRow. */
+export const ISSUE = sql`i.*, t.key as tracker_key`;
+export const ISSUES_BY_KEY = sql`issues i join issue_trackers t on t.project = i.project`;
+/** The states of an issue on which nobody works any more, as isClosed() has them. */
+export const CLOSED = sql`('done', 'canceled')`;
+/** The comment asks something that is not settled. */
+export const OPEN_QUESTION = sql`c.asks = 1 and c.settled_at is null`;
+
+/** "HAR-12" */
+export const keyOf = (issue: Pick<IssueRow, "tracker_key" | "number">): string =>
+  `${issue.tracker_key}-${issue.number}`;
+export const refKey = (ref: IssueRef): string => `${ref.key}-${ref.number}`;
+export const issueUrl = (origin: string, key: string): string => `${origin}/issues/${key}`;
+
+/** Changes with the text of a question, so that an answer can tell which text it is to. */
+export const asOf = (question: Pick<CommentRow, "created_at" | "edited_at">): string =>
+  question.edited_at ?? question.created_at;
+export const choicesOf = ({ choices }: Pick<CommentRow, "choices">): string[] => (choices ? JSON.parse(choices) : []);
+
+/** The rows that each of some queries finds. They go as one batch, which D1 counts as one question. */
+export async function rowsOf<Rows extends unknown[]>(
+  db: D1Database,
+  queries: { [K in keyof Rows]: Sql },
+): Promise<{ [K in keyof Rows]: Rows[K][] }> {
+  const answers = await db.batch(queries.map((query) => statement(db, query)));
+  return answers.map(({ results }) => results) as { [K in keyof Rows]: Rows[K][] };
+}

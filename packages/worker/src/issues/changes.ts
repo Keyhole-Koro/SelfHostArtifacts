@@ -25,24 +25,22 @@ import {
 import { randomId } from "../core/encoding.ts";
 import { merge3 } from "../core/merge.ts";
 import { Refusal } from "../core/refusal.ts";
+import type { Work } from "../core/work.ts";
+import { type Author, authorOf } from "./history.ts";
 import {
   asOf,
   type CommentRow,
-  createTracker,
-  FROM,
-  type IssueActor,
-  type IssueEventRow,
-  type IssueRefRow,
+  type EventRow,
+  ISSUES_BY_KEY,
   type IssueRow,
-  issueById,
   keyOf,
-  listTrackers,
+  type LinkRow,
   type MilestoneRow,
-  needIssues,
   OPEN_QUESTION,
-  refKey,
-  trackerOf,
-} from "./store.ts";
+  type RefRow,
+} from "./rows.ts";
+import { findComment, issueById, issueEvenDeleted, needIssues } from "./store.ts";
+import { trackerFor } from "./trackers.ts";
 
 // --- One change at a time ---
 
@@ -89,7 +87,7 @@ async function changing<T>(
   issue: IssueRow,
   plan: (issue: IssueRow) => Promise<{ statements: D1PreparedStatement[]; result: T }>,
 ): Promise<T> {
-  let now: IssueRow | null = issue;
+  let now: IssueRow | undefined = issue;
   return untilWritten(
     async () => {
       if (!now) throw new Refusal(404, "not_found", `${keyOf(issue)} was deleted.`);
@@ -107,7 +105,7 @@ async function changing<T>(
 export function event(
   db: D1Database,
   issueId: string,
-  actor: IssueActor,
+  actor: Author,
   kind: string,
   detail?: object,
   at = new Date().toISOString(),
@@ -132,7 +130,7 @@ export function event(
 function eventNaming(
   db: D1Database,
   issueId: string,
-  actor: IssueActor,
+  actor: Author,
   kind: string,
   detail: object,
   otherId: string,
@@ -141,7 +139,7 @@ function eventNaming(
   return db
     .prepare(
       `insert into issue_events (id, issue_id, at, actor_user, actor_device, actor_name, kind, detail)
-       select ?, ?, ?, ?, ?, ?, ?, json_set(?, '$.issue', t.key || '-' || i.number) from ${FROM} where i.id = ?`,
+       select ?, ?, ?, ?, ?, ?, ?, json_set(?, '$.issue', t.key || '-' || i.number) from ${ISSUES_BY_KEY.text} where i.id = ?`,
     )
     .bind(randomId(), issueId, at, actor.userId, actor.deviceId, actor.name, kind, JSON.stringify(detail), otherId);
 }
@@ -268,7 +266,7 @@ async function spelled(db: D1Database, project: string, labels: string[]): Promi
 }
 
 /** What kind of thing an address is, and the page of this site it names. */
-export function refKind(url: string, origin: string): { kind: IssueRefRow["kind"]; page: string | null; url: string } {
+export function refKind(url: string, origin: string): { kind: RefRow["kind"]; page: string | null; url: string } {
   const page = url.startsWith(`${origin}/a/`)
     ? /^\/a\/([0-9a-z]{16})(?![0-9a-z])/.exec(url.slice(origin.length))?.[1]
     : undefined;
@@ -287,9 +285,9 @@ function refStatements(
   db: D1Database,
   origin: string,
   issueId: string,
-  actor: IssueActor,
+  actor: Author,
   links: { url: string; title?: string }[],
-  has: IssueRefRow[],
+  has: RefRow[],
   now: string,
 ): D1PreparedStatement[] {
   return links.flatMap((l) => {
@@ -316,12 +314,6 @@ const MIRROR = {
 } as const;
 type LinkKind = keyof typeof MIRROR;
 
-export interface LinkRow {
-  from_id: string;
-  to_id: string;
-  kind: "blocks" | "related" | "duplicate";
-}
-
 /** A link as it is kept: of "related" there is one, whichever of the two names the other. */
 export function linkRow(issueId: string, kind: LinkKind, otherId: string): LinkRow {
   const turned = kind === "blocked_by" || kind === "duplicate" || (kind === "related" && otherId < issueId);
@@ -341,7 +333,7 @@ export const insertLink = (db: D1Database, l: LinkRow): D1PreparedStatement =>
 /** Links two issues, and tells it in both histories. */
 function linkStatements(
   db: D1Database,
-  actor: IssueActor,
+  actor: Author,
   issueId: string,
   kind: LinkKind,
   otherId: string,
@@ -366,7 +358,7 @@ export function stateFields(issue: Pick<IssueRow, "started_at" | "closed_at">, t
 }
 
 /** Since when an issue waits for the owner to decide something: the oldest question of an open issue that is not settled. */
-const WAITS_SINCE = `case when state not in ('done', 'canceled') then (select min(c.created_at) from issue_comments c where c.issue_id = issues.id and ${OPEN_QUESTION}) end`;
+const WAITS_SINCE = `case when state not in ('done', 'canceled') then (select min(c.created_at) from issue_comments c where c.issue_id = issues.id and ${OPEN_QUESTION.text}) end`;
 export const waitAgain = (db: D1Database, issueId: string): D1PreparedStatement =>
   db.prepare(`update issues set decision_at = ${WAITS_SINCE} where id = ?`).bind(issueId);
 
@@ -378,10 +370,10 @@ async function checkParent(db: D1Database, project: string, parent: IssueRow, ch
       "bad_parent",
       `${keyOf(parent)} is an issue of ${parent.project}; an issue and what it is a part of share one project.`,
     );
-  for (let at: IssueRow | null = parent, n = 0; child && at && n < 20; n++) {
+  for (let at: IssueRow | undefined = parent, n = 0; child && at && n < 20; n++) {
     if (at.id === child.id)
       throw new Refusal(400, "bad_parent", `${keyOf(parent)} is ${keyOf(child)} itself, or a part of it.`);
-    at = at.parent ? await issueById(db, at.parent, true) : null;
+    at = at.parent ? await issueEvenDeleted(db, at.parent) : undefined;
   }
 }
 
@@ -398,7 +390,7 @@ function commentStatements(
   db: D1Database,
   origin: string,
   issueId: string,
-  actor: IssueActor,
+  actor: Author,
   c: NewComment,
   now: string,
 ): D1PreparedStatement[] {
@@ -435,31 +427,11 @@ const closedAsk = (issue: IssueRow, state: IssueState) =>
 
 // --- Issues ---
 
-export async function createIssue(
-  db: D1Database,
-  origin: string,
-  input: IssueCreate,
-  actor: IssueActor,
-): Promise<IssueRow> {
-  let tracker = await trackerOf(db, input.project);
-  if (!tracker) {
-    if (!input.key) {
-      const others = await listTrackers(db);
-      throw new Refusal(
-        400,
-        "no_tracker",
-        `The project ${input.project} keeps no issues yet. To start them, name a key for them too (key: HAR makes HAR-1, HAR-2, …).${others.length ? ` Projects that keep issues: ${others.map((t) => `${t.project} (${t.key})`).join(", ")}.` : ""}`,
-      );
-    }
-    tracker = await createTracker(db, input.project, input.key);
-  } else if (input.key && input.key !== tracker.key) {
-    throw new Refusal(
-      409,
-      "tracker_exists",
-      `The issues of ${tracker.project} have the key ${tracker.key}, not ${input.key}.`,
-    );
-  }
-  const project = tracker.project;
+export async function createIssue(work: Work, input: IssueCreate): Promise<IssueRow> {
+  const { db } = work;
+  const { origin } = work.config;
+  const actor = authorOf(work);
+  const { project } = await trackerFor(work, input.project, input.key);
   const id = randomId();
   const now = new Date().toISOString();
   const state = input.state ?? "todo";
@@ -470,8 +442,8 @@ export async function createIssue(
     ...(input.related ?? []),
     ...(input.parent ? [input.parent] : []),
   ];
-  const others = await needIssues(db, refs, actor.hidden);
-  const parent = input.parent && others.get(refKey(input.parent))!;
+  const others = await needIssues(work, refs);
+  const parent = input.parent && others(input.parent);
   if (parent) await checkParent(db, project, parent);
   const milestone = input.milestone ? await needMilestone(db, project, input.milestone) : undefined;
   const labels = await spelled(db, project, input.labels ?? []);
@@ -492,7 +464,7 @@ export async function createIssue(
         state,
         input.priority ?? 0,
         input.decision ? now : null,
-        (parent && parent.id) || null,
+        parent?.id ?? null,
         milestone?.id ?? null,
         input.branch || null,
         total,
@@ -513,7 +485,7 @@ export async function createIssue(
     ...labels.map((l) => db.prepare("insert or ignore into issue_labels (issue_id, label) values (?, ?)").bind(id, l)),
     ...refStatements(db, origin, id, actor, input.links ?? [], [], now),
     ...(["blocks", "blocked_by", "related"] as const).flatMap((kind) =>
-      (input[kind] ?? []).flatMap((r) => linkStatements(db, actor, id, kind, others.get(refKey(r))!.id, now)),
+      (input[kind] ?? []).flatMap((r) => linkStatements(db, actor, id, kind, others(r).id, now)),
     ),
     ...followText(db, origin, id, "", body, now),
     ...(input.decision
@@ -532,23 +504,22 @@ export async function createIssue(
 
 /** Changes an issue; what cannot be done is refused as a whole. Returns what else there is to say about it. */
 export async function updateIssue(
-  db: D1Database,
-  origin: string,
+  work: Work,
   issue: IssueRow,
   u: IssueUpdate,
-  actor: IssueActor,
 ): Promise<{ row: IssueRow; notes: string[] }> {
-  const notes = await changing(db, issue, (now) => planUpdate(db, origin, now, u, actor));
-  return { row: (await issueById(db, issue.id))!, notes };
+  const notes = await changing(work.db, issue, (now) => planUpdate(work, now, u));
+  return { row: (await issueById(work.db, issue.id))!, notes };
 }
 
 async function planUpdate(
-  db: D1Database,
-  origin: string,
+  work: Work,
   issue: IssueRow,
   u: IssueUpdate,
-  actor: IssueActor,
 ): Promise<{ statements: D1PreparedStatement[]; result: string[] }> {
+  const { db } = work;
+  const { origin } = work.config;
+  const actor = authorOf(work);
   const now = new Date().toISOString();
   const notes: string[] = [];
   const fields: Fields = {};
@@ -654,23 +625,23 @@ async function planUpdate(
     ["related", u.related],
     ["duplicate_of", u.duplicate_of && [u.duplicate_of]],
   ] as const;
-  const wanted = kinds.flatMap(([kind, refs]) => (refs ?? []).map((r) => ({ kind, key: refKey(r) })));
+  const wanted = kinds.flatMap(([kind, refs]) => (refs ?? []).map((ref) => ({ kind, ref })));
   const named = [...kinds.flatMap(([, refs]) => refs ?? []), ...(u.unlink ?? []), ...(u.parent ? [u.parent] : [])];
-  const others = named.length ? await needIssues(db, named, actor.hidden) : new Map<string, IssueRow>();
+  const others = await needIssues(work, named);
   const links =
     wanted.length || u.unlink?.length
       ? (await db.prepare("select * from issue_links where from_id = ?1 or to_id = ?1").bind(issue.id).all<LinkRow>())
           .results
       : [];
-  for (const { kind, key } of wanted) {
-    const other = others.get(key)!;
+  for (const { kind, ref } of wanted) {
+    const other = others(ref);
     if (other.id === issue.id) throw new Refusal(400, "bad_link", "An issue cannot be linked with itself.");
     const row = linkRow(issue.id, kind, other.id);
     if (!links.some((l) => l.kind === row.kind && l.from_id === row.from_id && l.to_id === row.to_id))
       statements.push(...linkStatements(db, actor, issue.id, kind, other.id, now));
   }
   for (const r of u.unlink ?? []) {
-    const other = others.get(refKey(r))!;
+    const other = others(r);
     if (!links.some((l) => l.from_id === other.id || l.to_id === other.id)) {
       notes.push(`${keyOf(other)} was not linked with ${keyOf(issue)}.`);
       continue;
@@ -684,10 +655,10 @@ async function planUpdate(
     );
   }
   if (u.parent !== undefined) {
-    const parent = u.parent === null ? null : others.get(refKey(u.parent))!;
+    const parent = u.parent === null ? null : others(u.parent);
     if ((parent?.id ?? null) !== issue.parent) {
       if (parent) await checkParent(db, issue.project, parent, issue);
-      const was = issue.parent ? await issueById(db, issue.parent, true) : null;
+      const was = issue.parent ? await issueEvenDeleted(db, issue.parent) : undefined;
       fields["parent"] = parent?.id ?? null;
       say("parent", { from: was ? keyOf(was) : null, to: parent ? keyOf(parent) : null });
     }
@@ -698,7 +669,7 @@ async function planUpdate(
     const { results: refs } = await db
       .prepare("select * from issue_refs where issue_id = ?")
       .bind(issue.id)
-      .all<IssueRefRow>();
+      .all<RefRow>();
     statements.push(...refStatements(db, origin, issue.id, actor, u.links ?? [], refs, now));
     for (const link of u.remove_links ?? []) {
       const { url } = refKind(link, origin);
@@ -765,14 +736,14 @@ async function planUpdate(
 const SITTING_MS = 30 * 60 * 1000;
 
 /** Of a person only: the agents on one computer are one actor to this site, and one's text would hide the other's. */
-async function ofOneSitting(db: D1Database, issue: IssueRow, actor: IssueActor, now: string): Promise<boolean> {
+async function ofOneSitting(db: D1Database, issue: IssueRow, actor: Author, now: string): Promise<boolean> {
   if (actor.userId === null) return false;
   const last = await db
     .prepare(
       "select kind, at, actor_user, actor_device from issue_events where issue_id = ? order by at desc, rowid desc limit 1",
     )
     .bind(issue.id)
-    .first<IssueEventRow>();
+    .first<EventRow>();
   return (
     last?.kind === "body" &&
     last.actor_user === actor.userId &&
@@ -806,11 +777,11 @@ function tick(md: string, check: string[], uncheck: string[]): { md: string; don
 
 /** Ticks one box where it was seen: at a line, with a text. False when the description changed there meanwhile. */
 export async function setBoxAt(
-  db: D1Database,
+  work: Work,
   issue: IssueRow,
   at: { line: number; text: string; done: boolean },
-  actor: IssueActor,
 ): Promise<boolean> {
+  const { db } = work;
   return changing(db, issue, async (issue) => {
     const boxes = taskBoxes(issue.body);
     const same = boxes.filter((b) => b.text === at.text);
@@ -827,7 +798,7 @@ export async function setBoxAt(
         event(
           db,
           issue.id,
-          actor,
+          authorOf(work),
           "boxes",
           { done: at.done ? [box.text] : [], cleared: at.done ? [] : [box.text], of: [done, total] },
           now,
@@ -844,7 +815,9 @@ export async function setBoxAt(
 async function openQuestions(db: D1Database, issueId: string): Promise<CommentRow[]> {
   return (
     await db
-      .prepare(`select c.* from issue_comments c where c.issue_id = ? and ${OPEN_QUESTION} order by c.created_at, c.n`)
+      .prepare(
+        `select c.* from issue_comments c where c.issue_id = ? and ${OPEN_QUESTION.text} order by c.created_at, c.n`,
+      )
       .bind(issueId)
       .all<CommentRow>()
   ).results;
@@ -863,10 +836,10 @@ const gist = (q: Pick<CommentRow, "id" | "body">): string => {
 
 /** The question that an answer names, as it was when it was read; or a problem that says why it cannot be answered. */
 async function questionFor(db: D1Database, issue: IssueRow, id: string, seen: string | undefined): Promise<CommentRow> {
-  const named = await getIssueComment(db, issue.id, id);
+  const named = await findComment(db, issue.id, id);
   if (!named) throw new Refusal(404, "not_found", `${keyOf(issue)} has no comment ${id.slice(0, 40)}.`);
   // What replies to a question is about that question.
-  const q = (!named.asks && named.reply_to && (await getIssueComment(db, issue.id, named.reply_to))) || named;
+  const q = (!named.asks && named.reply_to && (await findComment(db, issue.id, named.reply_to))) || named;
   if (!q.asks)
     throw new Refusal(
       400,
@@ -904,12 +877,12 @@ async function toSettle(
 
 /** Takes a question off the owner's list, or the issue that they put there themselves, without an answer. */
 export async function nothingToDecide(
-  db: D1Database,
+  work: Work,
   issue: IssueRow,
   question: string | undefined,
   seen: string | undefined,
-  actor: IssueActor,
 ): Promise<void> {
+  const { db } = work;
   await changing(db, issue, async (issue) => {
     const q = await toSettle(db, issue, question, seen);
     const now = new Date().toISOString();
@@ -918,7 +891,7 @@ export async function nothingToDecide(
         setIssue(db, issue, { updated_at: now }),
         settle(db, q ? [q.id] : [], now),
         waitAgain(db, issue.id),
-        event(db, issue.id, actor, "settled", {}, now),
+        event(db, issue.id, authorOf(work), "settled", {}, now),
       ],
       result: undefined,
     };
@@ -941,12 +914,13 @@ export interface CommentInput {
 }
 
 export async function addIssueComment(
-  db: D1Database,
-  origin: string,
+  work: Work,
   issue: IssueRow,
   c: CommentInput,
-  actor: IssueActor,
+  author = authorOf(work),
 ): Promise<string> {
+  const { db } = work;
+  const { origin } = work.config;
   const id = randomId();
   const plan = async (issue: IssueRow, now: string) => {
     let question: CommentRow | undefined;
@@ -956,9 +930,9 @@ export async function addIssueComment(
       question = await toSettle(db, issue, c.replyTo, c.asOf);
       settled = question ? [question.id] : [];
     }
-    const first = question ?? (c.replyTo ? await getIssueComment(db, issue.id, c.replyTo) : undefined);
-    if (first === null)
-      throw new Refusal(404, "not_found", `${keyOf(issue)} has no comment ${c.replyTo!.slice(0, 40)}.`);
+    const first = question ?? (c.replyTo ? await findComment(db, issue.id, c.replyTo) : undefined);
+    if (!first && c.replyTo)
+      throw new Refusal(404, "not_found", `${keyOf(issue)} has no comment ${c.replyTo.slice(0, 40)}.`);
     const comment = {
       id,
       body: c.body,
@@ -968,7 +942,7 @@ export async function addIssueComment(
       answers: c.settles === "decided",
     };
     return [
-      ...commentStatements(db, origin, issue.id, actor, comment, now),
+      ...commentStatements(db, origin, issue.id, author, comment, now),
       ...(c.settles ? [settle(db, settled, now), waitAgain(db, issue.id)] : []),
     ];
   };
@@ -994,20 +968,12 @@ export async function addIssueComment(
 const touch = (db: D1Database, issueId: string, now: string) =>
   db.prepare("update issues set updated_at = ? where id = ?").bind(now, issueId);
 
-export async function getIssueComment(db: D1Database, issueId: string, id: string): Promise<CommentRow | null> {
-  return db.prepare("select * from issue_comments where id = ? and issue_id = ?").bind(id, issueId).first<CommentRow>();
-}
-
 /** Changes the text of a comment. A question that was decided stays as it was when it was. */
-export async function editIssueComment(
-  db: D1Database,
-  origin: string,
-  issue: IssueRow,
-  id: string,
-  body: string,
-): Promise<void> {
+export async function editIssueComment(work: Work, issue: IssueRow, id: string, body: string): Promise<void> {
+  const { db } = work;
+  const { origin } = work.config;
   await changing(db, issue, async (issue) => {
-    const c = await getIssueComment(db, issue.id, id);
+    const c = await findComment(db, issue.id, id);
     if (!c) throw new Refusal(404, "not_found", `${keyOf(issue)} has no such comment (any more).`);
     if (c.settled_at)
       throw new Refusal(409, "settled", "That question was decided as it is. Ask another one instead of changing it.");
@@ -1026,15 +992,11 @@ export async function editIssueComment(
 }
 
 /** Deletes a comment; the replies to it stay, as comments of their own. A question that is gone waits for nobody. */
-export async function deleteIssueComment(
-  db: D1Database,
-  origin: string,
-  issue: IssueRow,
-  id: string,
-  actor: IssueActor,
-): Promise<void> {
+export async function deleteIssueComment(work: Work, issue: IssueRow, id: string): Promise<void> {
+  const { db } = work;
+  const { origin } = work.config;
   await changing(db, issue, async (issue) => {
-    const c = await getIssueComment(db, issue.id, id);
+    const c = await findComment(db, issue.id, id);
     if (!c) return { statements: [], result: undefined };
     const now = new Date().toISOString();
     return {
@@ -1051,7 +1013,7 @@ export async function deleteIssueComment(
                 .bind(issue.id, c.created_at),
             ]
           : []),
-        event(db, issue.id, actor, "comment_deleted", { author: c.author_name }, now),
+        event(db, issue.id, authorOf(work), "comment_deleted", { author: c.author_name }, now),
         ...followText(db, origin, issue.id, c.body, "", now),
       ],
       result: undefined,
@@ -1128,7 +1090,9 @@ export async function saveMilestone(
 }
 
 /** Deletes a milestone. Its issues stay, and their histories tell which one they were in. */
-export async function deleteMilestone(db: D1Database, id: string, actor: IssueActor): Promise<void> {
+export async function deleteMilestone(work: Work, id: string): Promise<void> {
+  const { db } = work;
+  const actor = authorOf(work);
   const now = new Date().toISOString();
   await db.batch([
     db

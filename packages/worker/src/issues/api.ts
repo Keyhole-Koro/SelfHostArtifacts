@@ -28,54 +28,33 @@ import type { AppEnv } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
 import { jsonBody } from "../core/request.ts";
-import {
-  addIssueComment,
-  createIssue,
-  editIssueComment,
-  getIssueComment,
-  saveMilestone,
-  updateIssue,
-} from "./changes.ts";
+import { addIssueComment, createIssue, editIssueComment, saveMilestone, updateIssue } from "./changes.ts";
 import { addIssueFile, pictureResponse } from "./files.ts";
+import type { Author } from "./history.ts";
 import { addHook, type HookRow, hookOf, listHooks } from "./hooks.ts";
 import { importIssues } from "./import.ts";
 import { applyPulls } from "./pulls.ts";
+import { type IssueRow, issueUrl, keyOf } from "./rows.ts";
 import {
-  createTracker,
-  type IssueActor,
-  type IssueRow,
+  findComment,
   issueById,
   issueDetail,
-  issueUrl,
-  keyOf,
   listIssues,
   needIssue,
   pulse,
   summaries,
-  type TrackerRow,
-  trackerOf,
   trackerSummaries,
 } from "./store.ts";
+import { needTracker, startTracker, trackerOf } from "./trackers.ts";
 import { hookSecret } from "./webhook.ts";
 
 export const issuesApi = new Hono<AppEnv>();
 
-const agent = (c: Context<AppEnv>): IssueActor => ({
-  userId: null,
-  deviceId: c.get("device").id,
-  name: c.get("device").name,
-});
 const origin = (c: Context<AppEnv>) => c.get("config").origin;
 
 async function changed(c: Context<AppEnv>, row: IssueRow, notes: string[] = [], status: 200 | 201 = 200) {
   const [issue] = await summaries(c.env.DB, origin(c), [row]);
   return c.json<IssueChangeResponse>({ issue: issue!, notes }, status);
-}
-
-async function needTracker(c: Context<AppEnv>, project: string): Promise<TrackerRow> {
-  const tracker = await trackerOf(c.env.DB, project);
-  if (!tracker) throw new Refusal(404, "no_tracker", `The project ${project} keeps no issues yet.`);
-  return tracker;
 }
 
 /** "open" (the default) is every state but the closed ones; "all"; or some states' names. */
@@ -98,8 +77,8 @@ function statesOf(text: string | undefined): IssueState[] | undefined {
 
 issuesApi.get("/", async (c) => {
   const q = c.req.query();
-  const project = q["project"] ? ((await trackerOf(c.env.DB, q["project"]))?.project ?? q["project"]) : undefined;
-  const parent = q["parent"] ? await needIssue(c.env.DB, q["parent"]) : undefined;
+  const project = q["project"] ? ((await trackerOf(c.var.work, q["project"]))?.project ?? q["project"]) : undefined;
+  const parent = q["parent"] ? await needIssue(c.var.work, q["parent"]) : undefined;
   return c.json(
     await listIssues(c.env.DB, origin(c), {
       project,
@@ -121,7 +100,7 @@ issuesApi.get("/", async (c) => {
 
 issuesApi.post("/", async (c) => {
   const input = await jsonBody(c, issueCreateSchema);
-  return changed(c, await createIssue(c.env.DB, origin(c), input, agent(c)), [], 201);
+  return changed(c, await createIssue(c.var.work, input), [], 201);
 });
 
 /** What a program that shows issues asks again and again, to read them only when something changed. */
@@ -131,13 +110,7 @@ issuesApi.get("/trackers", async (c) => c.json({ trackers: await trackerSummarie
 
 issuesApi.post("/trackers", async (c) => {
   const { project, key } = await jsonBody(c, z.object({ project: projectSchema, key: trackerKeySchema }));
-  const tracker = await createTracker(c.env.DB, project, key);
-  await audit(
-    c.var.work,
-    "issue.tracker_create",
-    { type: "project", id: tracker.project },
-    { metadata: { key: tracker.key } },
-  );
+  const tracker = await startTracker(c.var.work, project, key);
   return c.json({ project: tracker.project, key: tracker.key }, 201);
 });
 
@@ -145,7 +118,7 @@ issuesApi.post("/milestones", async (c) => {
   const input = await jsonBody(c, milestoneSchema);
   const { row, created } = await saveMilestone(c.env.DB, {
     ...input,
-    project: (await needTracker(c, input.project)).project,
+    project: (await needTracker(c.var.work, input.project)).project,
   });
   return c.json(
     { project: row.project, name: row.name, due: row.due, closed: row.closed_at !== null, created },
@@ -183,7 +156,7 @@ issuesApi.get("/hooks", async (c) =>
 /** A computer asks that GitHub may tell of a repository. Asked again, it is the same request, or what the owner said yes to. */
 issuesApi.post("/hooks", async (c) => {
   const input = await jsonBody(c, z.object({ source: hookSourceSchema, project: projectSchema }));
-  const { project } = await needTracker(c, input.project);
+  const { project } = await needTracker(c.var.work, input.project);
   const device = c.get("device");
   const before = await hookOf(c.env.DB, input.source, project, device.id);
   if (before) return c.json(await hookView(c, before));
@@ -199,7 +172,7 @@ issuesApi.post("/hooks", async (c) => {
 
 issuesApi.post("/files", async (c) => {
   const file = await jsonBody(c, issueFileSchema);
-  const path = await addIssueFile(c.env, await needTracker(c, file.project), file);
+  const path = await addIssueFile(c.env, await needTracker(c.var.work, file.project), file);
   return c.json({ path, url: `${origin(c)}${path}` }, 201);
 });
 
@@ -216,7 +189,7 @@ issuesApi.get("/files/:name{[0-9a-f]{64}\\.[a-z]+}", async (c) => {
 
 issuesApi.post("/import", async (c) => {
   const input = await jsonBody(c, issueImportSchema);
-  const report = await importIssues(c.env.DB, origin(c), input, agent(c), c.req.query("force") === "1");
+  const report = await importIssues(c.var.work, input, c.req.query("force") === "1");
   await audit(
     c.var.work,
     "issue.import",
@@ -227,7 +200,7 @@ issuesApi.post("/import", async (c) => {
 });
 
 issuesApi.get("/:key", async (c) => {
-  const row = await needIssue(c.env.DB, c.req.param("key"));
+  const row = await needIssue(c.var.work, c.req.param("key"));
   const {
     events: _events,
     refs: _refs,
@@ -238,15 +211,15 @@ issuesApi.get("/:key", async (c) => {
 });
 
 issuesApi.patch("/:key", async (c) => {
-  const issue = await needIssue(c.env.DB, c.req.param("key"));
-  const { row, notes } = await updateIssue(c.env.DB, origin(c), issue, await jsonBody(c, issueUpdateSchema), agent(c));
+  const issue = await needIssue(c.var.work, c.req.param("key"));
+  const { row, notes } = await updateIssue(c.var.work, issue, await jsonBody(c, issueUpdateSchema));
   return changed(c, row, notes);
 });
 
 issuesApi.post("/:key/comments", async (c) => {
-  const issue = await needIssue(c.env.DB, c.req.param("key"));
+  const issue = await needIssue(c.var.work, c.req.param("key"));
   const input = await jsonBody(c, issueCommentSchema);
-  let actor = agent(c);
+  let author: Author | undefined;
   if (input.ask && input.settles) throw new Refusal(400, "bad_request", "A comment asks or settles, not both.");
   if (input.decides && !input.as_me)
     throw new Refusal(
@@ -266,15 +239,14 @@ issuesApi.post("/:key/comments", async (c) => {
     if (input.ask)
       throw new Refusal(400, "bad_request", "A question for the owner is asked by an agent, not by a person.");
     if (input.decides && user.role !== "root") throw new Refusal(403, "not_owner", "Only the owner decides.");
-    actor = { userId: user.id, deviceId: device.id, name: user.name };
+    author = { userId: user.id, deviceId: device.id, name: user.name };
   }
   const settles = input.decides ? "decided" : input.settles ? "told" : undefined;
   const id = await addIssueComment(
-    c.env.DB,
-    origin(c),
+    c.var.work,
     issue,
     { body: input.body, replyTo: input.reply_to, asks: input.ask, choices: input.choices, settles, asOf: input.as_of },
-    actor,
+    author,
   );
   // Through a computer one cannot tell the person from an agent on it for sure, so the log keeps who it came from.
   if (input.decides) {
@@ -286,12 +258,12 @@ issuesApi.post("/:key/comments", async (c) => {
 
 /** An agent corrects what it wrote itself. */
 issuesApi.patch("/:key/comments/:id", async (c) => {
-  const issue = await needIssue(c.env.DB, c.req.param("key"));
+  const issue = await needIssue(c.var.work, c.req.param("key"));
   const { body } = await jsonBody(c, z.object({ body: issueCommentBody }));
-  const comment = await getIssueComment(c.env.DB, issue.id, c.req.param("id"));
+  const comment = await findComment(c.env.DB, issue.id, c.req.param("id"));
   if (!comment) throw new Refusal(404, "not_found", `${keyOf(issue)} has no such comment.`);
   if (comment.author_user !== null || comment.author_device !== c.get("device").id)
     throw new Refusal(403, "not_yours", "Only who wrote a comment can change it.");
-  await editIssueComment(c.env.DB, origin(c), issue, comment.id, body);
+  await editIssueComment(c.var.work, issue, comment.id, body);
   return changed(c, (await issueById(c.env.DB, issue.id))!);
 });
