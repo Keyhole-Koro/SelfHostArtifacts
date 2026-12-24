@@ -533,7 +533,7 @@ export function createServer(): McpServer {
         "variable, a GitHub Actions secret through gh, a Worker secret through wrangler, or a KEY in a 0600 env file. Values are opened on this " +
         "computer and go only to the tool's standard input or an HTTPS body; nothing is returned to you. By default this only shows the plan; " +
         "pass apply: true when the user asked to deliver. Secret Manager deliveries are read back and compared. An env file is written only " +
-        "if the user added that target on this computer.",
+        "if the user confirmed that target on this computer.",
       inputSchema: {
         collection: z.string(),
         name: z.string().optional().describe("One secret; all of the collection by default"),

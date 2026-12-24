@@ -12,7 +12,7 @@ import {
 } from "@artifact/shared";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { devNull } from "node:os";
 import { join, resolve } from "node:path";
 import { ArtifactError, session, signedJson, type Session } from "./client.ts";
@@ -45,6 +45,7 @@ export async function vaultTargetAdd(collection: string, name: string, address: 
   } catch (e) {
     throw new ArtifactError((e as Error).message, "bad_target");
   }
+  if (spec.kind === "envfile") refuseLink(spec.path);
   if (leavesPlaintext(spec) && !options.plaintextOk) {
     throw new ArtifactError(`${formatVaultTarget(spec)} leaves a plaintext copy on this computer. Add it with --plaintext-ok if that is intended.`, "plaintext_required");
   }
@@ -105,7 +106,7 @@ function unconfirmedPlaintext(collection: string, name: string, address: string)
   const confirmed = plaintextTargets()[`${collection}/${name}`];
   if (Array.isArray(confirmed) && confirmed.includes(canonical)) return undefined;
   return (
-    "not added on this computer, so nothing was written (it would leave a plaintext copy here). If you added it on another computer, " +
+    "not confirmed on this computer, so nothing was written (it would leave a plaintext copy here). If you added it, on another computer or here with 0.10.0 or earlier, " +
     `confirm it here with \`artifact vault target add ${shellQuote(collection)} ${shellQuote(name)} ${shellQuote(canonical)} --plaintext-ok\`; ` +
     `if nobody did, remove it with \`artifact vault target remove ${shellQuote(collection)} ${shellQuote(name)} ${shellQuote(canonical)}\``
   );
@@ -344,6 +345,22 @@ export async function deliverCircleci(s: Session, spec: Extract<VaultTargetSpec,
   return { remoteRef: updated ? `updated ${updated}` : undefined, verified: false };
 }
 
+/** The person approves a plaintext copy in this file, not wherever a link in its place points. */
+function refuseLink(path: string): void {
+  let to = "nothing";
+  try {
+    if (!lstatSync(path).isSymbolicLink()) return;
+  } catch {
+    return; // not there yet
+  }
+  try {
+    to = realpathSync(path);
+  } catch {
+    // what it points to is not there
+  }
+  throw new ArtifactError(`${path} is a symbolic link (to ${to}); an env file target is written only as a file of its own.`, "bad_target");
+}
+
 /** Writes `KEY=value` into a 0600 env file, replacing the existing line or appending one. */
 export function writeEnvLine(path: string, key: string, value: string): { created: boolean } {
   const quoted = /[\s#"'\\]/.test(value) || value === "" ? JSON.stringify(value) : value;
@@ -362,14 +379,7 @@ export function writeEnvLine(path: string, key: string, value: string): { create
 export function deliverEnvfile(spec: Extract<VaultTargetSpec, { kind: "envfile" }>, value: Uint8Array): Delivered {
   const text = valueAsText(value, "an env file");
   if (text.includes("\n")) throw new ArtifactError("An env file line cannot hold a value with line breaks; use --out <file> instead.", "bad_value");
-  // The person approved a plaintext copy in this file, not wherever a link put there later points.
-  let link = false;
-  try {
-    link = lstatSync(spec.path).isSymbolicLink();
-  } catch {
-    // not there yet
-  }
-  if (link) throw new ArtifactError(`${spec.path} is a symbolic link; an env file target is written only as a file of its own.`, "bad_target");
+  refuseLink(spec.path);
   const { created } = writeEnvLine(spec.path, spec.key, text);
   const back = readFileSync(spec.path, "utf8").split(/\r?\n/).some((l) => l === `${spec.key}=${text}` || l === `${spec.key}=${JSON.stringify(text)}`);
   // No remote ref: a file names nothing, and a hash of the value would let whoever sees the record

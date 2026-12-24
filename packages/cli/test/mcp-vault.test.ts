@@ -1,7 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createServer } from "../src/mcp.ts";
@@ -102,7 +102,9 @@ describe("MCP vault_target and vault_push", () => {
     f.serverTarget(SECRET, `envfile://${path}#API_KEY`);
     const r = await call("vault_push", { collection: COLLECTION, apply: true });
     expect(existsSync(path)).toBe(false);
-    expect(r.text).toContain("not added on this computer");
+    expect(r.text).toContain("not confirmed on this computer");
+    // The first versions kept no note of what was added here.
+    expect(r.text).toContain("on another computer or here with 0.10.0 or earlier");
     expect(f.deliveries).toEqual([expect.objectContaining({ result: "failed" })]);
     // The value was not even opened.
     expect(f.requests.filter((x) => x.includes("/versions/"))).toEqual([]);
@@ -128,6 +130,23 @@ describe("MCP vault_target and vault_push", () => {
     await vaultTargetRemove(COLLECTION, SECRET, "t2");
     await call("vault_push", { collection: COLLECTION, apply: true });
     expect(existsSync(path)).toBe(false);
+  });
+
+  it("refuses an env file that is a symbolic link when it is added, and says where the link leads", async () => {
+    const real = join(f.work, "main.env");
+    writeFileSync(real, "OTHER=1\n");
+    const link = join(f.work, "tree.env");
+    symlinkSync(real, link);
+    const lost = join(f.work, "lost.env");
+    symlinkSync(join(f.work, "no-such-file"), lost);
+    const sent = f.requests.length;
+    // The same with or without --plaintext-ok: confirming it would not help.
+    for (const options of [{}, { plaintextOk: true }]) {
+      await expect(vaultTargetAdd(COLLECTION, SECRET, `envfile://${link}#API_KEY`, options)).rejects.toThrow(`${link} is a symbolic link (to ${realpathSync(real)}); an env file target is written only as a file of its own.`);
+      await expect(vaultTargetAdd(COLLECTION, SECRET, `envfile://${lost}#API_KEY`, options)).rejects.toThrow(`${lost} is a symbolic link (to nothing);`);
+    }
+    expect(f.requests).toHaveLength(sent);
+    expect(readFileSync(real, "utf8")).toBe("OTHER=1\n");
   });
 
   it("keeps an env file the user added on this computer up to date", async () => {
