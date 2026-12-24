@@ -1,5 +1,6 @@
 /** Reading a page: in its frame, beside the list of its project, and through its versions. */
 import { afterEach, beforeAll, describe, it, mock } from "@artifact/testing";
+import { browserGet, browserPost } from "../test/support/helpers.ts";
 import { comeBack, DESK, expect, inside, mayLog, open } from "./browser.ts";
 import { type Person, person, published } from "./seed.ts";
 
@@ -70,6 +71,74 @@ describe("reading a page", () => {
     await expect(text.getByText("High at noon.")).toBeVisible();
     // Other sites open in a tab of their own.
     await expect(text.getByRole("link", { name: "Weather" })).toHaveAttribute("target", "_blank");
+  });
+
+  it("lists the pages that have a label, and those that were changed last with the day", async () => {
+    mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-03-01T12:00:00Z") });
+    const more = { project: "Shed" };
+    const oars = await published("Oars", "Two.", { ...more, labels: ["gear"] });
+    mock.timers.setTime(Date.parse("2027-03-02T12:00:00Z"));
+    const words = "{{label gear}}\n\n---\n\n{{label  none }}\n\n---\n\n{{recent}}\n\n---\n\n{{children}}";
+    const shed = await published("Shed", words, more);
+    const page = await open(shed, await person("Ria", "root"), { ...DESK, locale: "en-US", timezoneId: "UTC" });
+    const text = inside(page, "Shed");
+    await expect(text.getByRole("list").first()).toHaveText("Oars");
+    await expect(text.getByRole("link", { name: "Oars" }).first()).toHaveAttribute("href", oars);
+    const last = text.getByRole("list").last().getByRole("listitem");
+    await expect(last).toHaveText(["Shed · 3/2/2027", "Oars · 3/1/2027"]);
+    await expect(text.getByText("No pages yet.")).toHaveCount(2);
+  });
+
+  it("shows a macro only where one stands on a line of its own, and says why it shows none", async () => {
+    mayLog(/Failed to load resource/);
+    const moon = await published("Moon", "Far away.", { project: "Sky" });
+    const words = `Not {{toc}} here.\n\n    {{recent}}\n\n{{include ${moon}}}\n\n{{toc}}\n{{unknown}}\n`;
+    const guide = await published("Guide", words, { project: "Harbor" });
+    const page = await open(guide, mika);
+    const text = inside(page, "Guide");
+    await expect(text.getByText("Not {{toc}} here.")).toBeVisible();
+    await expect(text.getByRole("code")).toHaveText("{{recent}}");
+    await expect(text.getByText("{{unknown}}")).toBeVisible();
+    await expect(text.getByText("Only a page of the same project can be embedded.")).toBeVisible();
+    await expect(text.getByText("No sections yet.")).toBeVisible();
+
+    await page.route(/macros\.json/, (route) => route.abort());
+    await page.reload();
+    await expect(text.getByText("This list could not be loaded.")).toBeVisible();
+    await expect(text.getByText("No sections yet.")).toBeVisible(); // which it needs to ask nobody for
+  });
+
+  it("shows no other pages on a public link", async () => {
+    const guide = await published("Guide", "{{toc}}\n\n{{children}}\n\n## Ropes\n\nMade by {{field: Sam}}.");
+    await browserPost(`${guide}/share`, mika.cookie, { csrf: mika.csrf });
+    const [shared] = /\/s\/[\w-]+\/[\w-]+/.exec(await (await browserGet(guide, mika.cookie)).text())!;
+    const text = inside(await open(shared), "Guide");
+    await expect(text.getByRole("link", { name: "Ropes" })).toBeVisible();
+    await expect(text.getByText("Not shown on a public link.")).toBeVisible();
+    await expect(text.getByText("Made by Sam.")).toBeVisible();
+  });
+
+  it("gives each section an address of its own", async () => {
+    const words = `{{toc}}\n\n## Tides\n\n### High & low\n\n## Tides\n\n<h2 id="wind">Winds</h2>\n\n## 潮の香り\n\n## …\n`;
+    const links = inside(await open(await published("Guide", words), mika), "Guide").getByRole("link");
+    await expect(links).toHaveText(["Tides", "High & low", "Tides", "Winds", "潮の香り", "…"]);
+    const hrefs = await links.evaluateAll((all) => all.map((link) => link.getAttribute("href")));
+    expect(hrefs).toEqual(["#tides", "#high-low", "#tides-2", "#wind", "#潮の香り", "#section"]);
+  });
+
+  it("leaves it to the browser when the person wants a link in another tab, or its file", async () => {
+    const boat = await published("Boat", "Red.");
+    const html = `<!doctype html><a href="${boat}">Boat</a> <a href="${boat}" target="_blank">In a tab</a>
+      <a href="sails.pdf" download>Keep</a>`;
+    const page = await open(await published("Desk", html, { files: { "sails.pdf": "%PDF-" } }), mika);
+    const link = (name: string) => inside(page, "Desk").getByRole("link", { name });
+    for (const click of [() => link("In a tab").click(), () => link("Boat").click({ modifiers: ["ControlOrMeta"] })]) {
+      const [tab] = await Promise.all([page.context().waitForEvent("page"), click()]);
+      await expect(tab).toHaveURL(new RegExp(boat.slice("/a/".length))); // or to sign in for it, for the tab is new
+      await tab.close();
+    }
+    await Promise.all([page.waitForRequest(/sails\.pdf$/), link("Keep").click()]);
+    await expect(page.getByRole("region")).toHaveCount(0);
   });
 
   it("shows Markdown as it was written when its renderer does not load", async () => {

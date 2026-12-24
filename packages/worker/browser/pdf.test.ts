@@ -1,6 +1,7 @@
 /** A PDF of a page opens in a paper: at the page that the link names, to find words in, to make bigger and to keep. */
 import { beforeAll, describe, it } from "@artifact/testing";
-import { expect, inside, kept, onPaper, open, paper } from "./browser.ts";
+import type { Page } from "playwright";
+import { expect, inside, kept, mayLog, onPaper, open, paper } from "./browser.ts";
 import { type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -8,8 +9,17 @@ beforeAll(async () => {
   mika = await person("Mika", "root");
 });
 
+/**
+ * What a PDF says when it opens with a password, which is "anchor" here: /O and /U come from it as the standard has it
+ * (ISO 32000-1, 7.6.3). The words themselves are not encrypted.
+ */
+const LOCK = `/ID [<${"00".repeat(16)}> <${"00".repeat(16)}>] /Encrypt << /Filter /Standard /V 4 /R 4 /Length 128 /P -4
+  /O <d677bcd8605482b2d2fb06636fbb56b9476b59687160b3b436f6e6183508c9a3>
+  /U <bdf57b0f478e71d0ba0d9a4caac72a8000000000000000000000000000000000>
+  /CF << /StdCF << /CFM /V2 /AuthEvent /DocOpen /Length 16 >> >> /StmF /Identity /StrF /Identity >>`;
+
 /** A PDF with these words on a page each. */
-function pdf(...pages: string[]): string {
+function pdf(pages: string[], lock = ""): string {
   const kids = pages.map((_, i) => `${3 + 2 * i} 0 R`).join(" ");
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
@@ -30,12 +40,12 @@ function pdf(...pages: string[]): string {
     return `${String(place).padStart(10, "0")} 00000 n \n`;
   });
   const size = objects.length + 1;
-  return `${file}xref\n0 ${size}\n0000000000 65535 f \n${places.join("")}trailer << /Size ${size} /Root 1 0 R >>\nstartxref\n${file.length}\n%%EOF\n`;
+  return `${file}xref\n0 ${size}\n0000000000 65535 f \n${places.join("")}trailer << /Size ${size} /Root 1 0 R ${lock} >>\nstartxref\n${file.length}\n%%EOF\n`;
 }
 
 describe("a PDF", () => {
   it("opens at the page that the link names, and finds words", async () => {
-    const files = { "sails.pdf": pdf("Main sail", "Engine", "Small sail") };
+    const files = { "sails.pdf": pdf(["Main sail", "Engine", "Small sail"]) };
     const plans = await published("Plans", `<!doctype html><a href="sails.pdf#page=3">Sails</a>`, { files });
     const page = await open(await published("Desk", `My [plans](${plans}).`), mika);
     await inside(page, "Desk").getByRole("link", { name: "plans" }).click();
@@ -57,17 +67,84 @@ describe("a PDF", () => {
     await expect(paper(page, "sails.pdf")).toHaveCount(0);
   });
 
-  it("is made bigger, and saved", async () => {
-    const files = { "sails.pdf": pdf("Main sail") };
-    const page = await open(await published("Plans", `<a href="sails.pdf">Sails</a>`, { files }), mika);
+  /** Opens a new page with a link to sails.pdf, which is this file, and follows it. */
+  async function opened(file: string, before?: (page: Page) => Promise<unknown>): Promise<Page> {
+    const html = `<!doctype html><a href="sails.pdf">Sails</a>`;
+    const page = await open(await published("Plans", html, { files: { "sails.pdf": file } }), mika);
+    await before?.(page);
     await inside(page, "Plans").getByRole("link", { name: "Sails" }).click();
-    const words = onPaper(page, "sails.pdf").getByText("Main sail");
-    const width = async () => (await words.boundingBox())!.width;
+    return page;
+  }
+
+  it("is made bigger and smaller, fits the paper again, and is saved", async () => {
+    const page = await opened(pdf(["Main sail"]));
+    const sails = onPaper(page, "sails.pdf");
+    const words = sails.getByText("Main sail");
+    const width = async () => (await words.boundingBox())?.width ?? Number.NaN; // while it is drawn again
+    const fit = sails.getByRole("button", { name: "Fit" });
     const first = await width();
-    await onPaper(page, "sails.pdf").getByRole("button", { name: "Zoom in" }).click();
+    await expect(fit).toHaveAttribute("aria-pressed", "true");
+    await sails.getByRole("button", { name: "Zoom in" }).click();
     await expect.poll(width).toBeGreaterThan(first);
+    await expect(fit).toHaveAttribute("aria-pressed", "false");
+    await sails.getByRole("button", { name: "Zoom out" }).click();
+    await sails.getByRole("button", { name: "Zoom out" }).click();
+    await expect.poll(width).toBeLessThan(first);
+    await fit.click();
+    await expect.poll(width).toBeCloseTo(first, 0);
+    await page.setViewportSize({ width: 1300, height: 900 }); // and it goes on fitting as the paper gets narrower
+    await expect.poll(width).toBeLessThan(first);
     const saved = page.waitForEvent("download");
     await paper(page, "sails.pdf").getByRole("link", { name: "Download" }).click();
     expect((await saved).suggestedFilename()).toBe("sails.pdf");
+  });
+
+  it("goes through the places with the words, forward and back, and says when there are none", async () => {
+    const page = await opened(pdf(["Main sail", "Engine", "Small sail"]));
+    const sails = onPaper(page, "sails.pdf");
+    await expect(sails.getByText("1 / 3")).toBeVisible();
+    const box = sails.getByRole("searchbox", { name: "Find in this PDF" });
+    await box.fill("sail");
+    await expect(sails.getByText("1 / 2")).toBeVisible();
+    await sails.getByRole("button", { name: "Next match" }).click();
+    await expect(sails.getByText("Small sail")).toBeInViewport();
+    await expect(sails.getByText("3 / 3")).toBeVisible();
+    await sails.getByRole("button", { name: "Previous match" }).click();
+    await expect(sails.getByText("Main sail")).toBeInViewport();
+    await box.press("Shift+Enter"); // from the first to the last
+    await expect(sails.getByText("Small sail")).toBeInViewport();
+    await box.fill("whale");
+    await expect(sails.getByText("0", { exact: true })).toBeVisible();
+    await box.fill("");
+    await expect(sails.getByText("0", { exact: true })).toBeHidden();
+  });
+
+  it("asks for its password until it is right", async () => {
+    const sails = onPaper(await opened(pdf(["Main sail"], LOCK)), "sails.pdf");
+    await expect(sails.getByText("Loading")).toBeHidden();
+    await sails.getByLabel("This PDF needs a password.").fill("rope");
+    await sails.getByRole("button", { name: "Open" }).click();
+    await sails.getByLabel("That password is not right. Try again.").fill("anchor");
+    await sails.getByLabel(/password/).press("Enter");
+    await expect(sails.getByText("Main sail")).toBeVisible();
+    await expect(sails.getByLabel(/password/)).toBeHidden();
+  });
+
+  it("says why it is not shown", async () => {
+    mayLog(/./); // there it says so in the words of the browser and of PDF.js
+    await expect(onPaper(await opened("Sails"), "sails.pdf").getByText("not a PDF, or it is damaged.")).toBeVisible();
+    const plans = await open(await published("Plans", `<!doctype html><a href="oars.pdf">Oars</a>`), mika);
+    await inside(plans, "Plans").getByRole("link", { name: "Oars" }).click();
+    await expect(onPaper(plans, "oars.pdf").getByText("This page has no file oars.pdf.")).toBeVisible();
+    const page = await opened(pdf(["Main sail"]), (it) => it.route(/pdfjs-dist/, (route) => route.abort()));
+    await expect(onPaper(page, "sails.pdf").getByText("PDF.js did not load.")).toBeVisible();
+  });
+
+  it("is found from a folder as well, by the way that the page gives", async () => {
+    const files = { "plans/sails.pdf": pdf(["Main sail"]) };
+    const html = `<!doctype html><base href="plans/"><a href="sails.pdf" target="_blank">Sails</a>`;
+    const page = await open(await published("Plans", html, { files }), mika);
+    await inside(page, "Plans").getByRole("link", { name: "Sails" }).click();
+    await expect(onPaper(page, "sails.pdf").getByText("Main sail")).toBeVisible();
   });
 });

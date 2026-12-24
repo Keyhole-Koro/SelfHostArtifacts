@@ -5,6 +5,7 @@ import {
   createTestUser,
   publish,
   sessionCookie,
+  signedFetch,
   signedJson,
   type TestDevice,
 } from "../test/support/helpers.ts";
@@ -50,6 +51,12 @@ export async function published(
   const { status, body } = await publish(await agent(), { [entry]: text, ...files }, all);
   if (status >= 300) throw new Error(JSON.stringify(body));
   return `/a/${body.id}`;
+}
+
+/** What the site has of a page's file by now. */
+export async function stored(address: string, file = "index.md"): Promise<string> {
+  const path = `/api/v1/artifacts/${address.slice("/a/".length)}/files/${file}`;
+  return (await signedFetch(await agent(), "GET", path)).text();
 }
 
 /** An agent writes an issue in the project Harbor. Returns the issue's key, such as HAR-1. */
