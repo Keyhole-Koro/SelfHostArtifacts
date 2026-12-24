@@ -18,6 +18,7 @@ import {
   type PullRelation,
   type TrackerSummary,
 } from "@artifact/shared";
+import { IDS } from "./ids.ts";
 import { MARK_END, MARK_START } from "./search.ts";
 import { ensureSpace, projectNamed } from "./spaces.ts";
 
@@ -125,8 +126,6 @@ const listed = (which: string) =>
   `i.id, i.project, i.number, i.title, case when ${which} then i.body else '' end as body, i.state, i.priority, i.decision_at, i.parent, i.milestone, i.branch, i.boxes, i.boxes_done,
    i.author_user, i.author_device, i.author_name, i.created_at, i.updated_at, i.started_at, i.closed_at, i.deleted_at, i.source, i.version, t.key as tracker_key`;
 export const FROM = "issues i join issue_trackers t on t.project = i.project";
-/** Ids handed over as one JSON parameter: D1 binds at most 100. */
-export const IDS = "(select value from json_each(?))";
 const CLOSED = "('done', 'canceled')";
 
 export const keyOf = (i: Pick<IssueRow, "tracker_key" | "number">): string => `${i.tracker_key}-${i.number}`;

@@ -68,6 +68,7 @@ import {
 import { createSet, findSet, joinSet, leaveSet, setPageSources, setPages, touchSet, trashedSetPage } from "../db/sets.ts";
 import { createLoginLink, createUser, firstRoot, getUser, LOGIN_LINK_SECONDS } from "../db/users.ts";
 import { apiError } from "../lib/api-error.ts";
+import { attempt } from "../lib/attempt.ts";
 import { pairingCode, randomId, randomToken, sha256Hex } from "../lib/encoding.ts";
 import { createSecret, finishSecret, getSecret, listSecrets, sealSecret, secretStatus, secretSummary } from "../db/secrets.ts";
 import { safeNext } from "../lib/internal-path.ts";
@@ -286,7 +287,7 @@ signed.post("/artifacts", async (c) => {
     metadata: { version: 1, externalHosts: manifest.allow_connect?.length ?? 0 },
   });
   indexLater(semanticEnv(c.env), c.executionCtx, id);
-  await record(c.env.DB, { artifactId: id, project: project ?? null, kind: "created", actor: { deviceId: device.id, name: device.name }, version: 1 });
+  await attempt("activity", () => record(c.env.DB, { artifactId: id, project: project ?? null, kind: "created", actor: { deviceId: device.id, name: device.name }, version: 1 }));
   return c.json<PublishResponse>({ id, url: artifactUrl(c, id), version: 1 }, 201);
 });
 
@@ -339,7 +340,7 @@ signed.put("/artifacts/:id", async (c) => {
     metadata: { version: base + 1, externalHosts: manifest.allow_connect?.length ?? 0 },
   });
   indexLater(semanticEnv(c.env), c.executionCtx, artifact.id);
-  await record(c.env.DB, { artifactId: artifact.id, project, kind: "updated", actor: { deviceId: device.id, name: device.name }, version: base + 1 });
+  await attempt("activity", () => record(c.env.DB, { artifactId: artifact.id, project, kind: "updated", actor: { deviceId: device.id, name: device.name }, version: base + 1 }));
   return c.json<PublishResponse>({ id: artifact.id, url: artifactUrl(c, artifact.id), version: base + 1 });
 });
 
@@ -418,7 +419,7 @@ signed.post("/sets", async (c) => {
       metadata: { version, externalHosts: allowConnect.length, set: req.key },
     });
     indexLater(semanticEnv(c.env), c.executionCtx, id);
-    await record(db, { artifactId: id, project, kind, actor: { deviceId: device.id, name: device.name }, version });
+    await attempt("activity", () => record(db, { artifactId: id, project, kind, actor: { deviceId: device.id, name: device.name }, version }));
   };
   for (const page of parentsFirst(req.pages)) {
     const v: NewVersion = {
@@ -599,10 +600,12 @@ signed.post("/artifacts/:id/comments", async (c) => {
     author_user: null, author_device: device.id, author_name: device.name, body: req.body, quote: req.reply_to ? null : (req.quote || null),
   });
   if (req.reply_to && req.resolve) await setResolved(c.env.DB, req.reply_to, true);
-  const thread = req.reply_to ? await threadPeople(c.env.DB, req.reply_to) : [];
-  const actor = { deviceId: device.id, name: device.name };
-  await record(c.env.DB, { artifactId: artifact.id, project: artifact.project, kind: req.reply_to ? "replied" : "commented", actor, commentId: id, thread });
-  if (req.reply_to && req.resolve) await record(c.env.DB, { artifactId: artifact.id, project: artifact.project, kind: "resolved", actor, commentId: req.reply_to, thread });
+  await attempt("activity", async () => {
+    const thread = req.reply_to ? await threadPeople(c.env.DB, req.reply_to) : [];
+    const actor = { deviceId: device.id, name: device.name };
+    await record(c.env.DB, { artifactId: artifact.id, project: artifact.project, kind: req.reply_to ? "replied" : "commented", actor, commentId: id, thread });
+    if (req.reply_to && req.resolve) await record(c.env.DB, { artifactId: artifact.id, project: artifact.project, kind: "resolved", actor, commentId: req.reply_to, thread });
+  });
   await recordAuditEvent(c, {
     actorType: "device", actorId: device.id, actorLabel: device.name,
     action: "comment.create", targetType: "artifact", targetId: artifact.id, metadata: { comment: id, reply: !!req.reply_to },

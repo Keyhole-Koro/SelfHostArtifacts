@@ -1,6 +1,6 @@
-import { env } from "cloudflare:test";
+import { SELF, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { browserGet, browserPost, createDevice, publish, sessionCookie, signedJson } from "./helpers.ts";
+import { ORIGIN, browserGet, browserPost, createDevice, publish, sessionCookie, signedJson, uploadBlob } from "./helpers.ts";
 
 const PAGE = { "index.html": "<p>hi</p>" };
 
@@ -72,6 +72,38 @@ describe("activity and notifications", () => {
     expect((await (await browserGet("/?project=FeedOpen", dave.cookie)).text())).toContain("Recent activity");
     await browserPost("/notifications/read", dave.cookie, { csrf: dave.csrf });
     expect((await inbox(dave.userId)).every((n) => n.read_at)).toBe(true);
+  });
+
+  it("answers that a change is stored even when the feed cannot take it down", async () => {
+    const device = await createDevice();
+    const owner = await sessionCookie("root");
+    const save = (id: string, body: unknown) =>
+      SELF.fetch(`${ORIGIN}/a/${id}/edit`, {
+        method: "POST",
+        headers: { cookie: owner.cookie, origin: ORIGIN, "content-type": "application/json", "x-csrf": owner.csrf },
+        body: JSON.stringify(body),
+      });
+    const html = (await publish(device, PAGE, { title: "Source" })).body.id;
+    const md = (await publish(device, { "index.md": "- [ ] one" }, { title: "List", entry: "index.md" })).body.id;
+    const film = `sha256:${await uploadBlob(device, "<p>film</p>")}`;
+    await env.DB.prepare("create trigger stuck before insert on activity begin select raise(abort, 'stuck'); end").run();
+    try {
+      const created = await publish(device, PAGE, { title: "New" });
+      expect(created.status).toBe(201);
+      expect((await publish(device, PAGE, { id: created.body.id, title: "Newer" })).status).toBe(200);
+      expect((await signedJson(device, "POST", "/api/v1/sets", { key: "k", files: { "index.html": film }, pages: [{ key: "a", title: "A", entry: "index.html" }] })).status).toBe(200);
+      const thread = await signedJson(device, "POST", `/api/v1/artifacts/${md}/comments`, { body: "Is this right?" });
+      expect(thread.status).toBe(201);
+      const { id } = (await thread.json()) as { id: string };
+      expect((await browserPost("/new", owner.cookie, { csrf: owner.csrf, title: "Written" })).status).toBe(303);
+      expect((await save(md, { base_version: 1, title: "List", markdown: "- [x] one" })).status).toBe(200);
+      expect((await save(md, { base_version: 2, title: "List", markdown: "- [ ] one", autosave: true })).status).toBe(200);
+      expect((await save(html, { base_version: 1, title: "Source", files: { "index.html": "<p>new</p>" } })).status).toBe(200);
+      expect((await browserPost(`/a/${md}/comments`, owner.cookie, { csrf: owner.csrf, body: "Yes", reply_to: id })).status).toBe(303);
+      expect((await browserPost(`/a/${md}/comments/${id}/resolve`, owner.cookie, { csrf: owner.csrf })).status).toBe(303);
+    } finally {
+      await env.DB.prepare("drop trigger stuck").run();
+    }
   });
 });
 

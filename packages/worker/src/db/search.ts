@@ -120,6 +120,7 @@ export function purgeStatements(db: D1Database, cutoff: string): D1PreparedState
   const purged = "select id from artifacts where deleted_at is not null and deleted_at <= ?";
   return [
     db.prepare(`delete from page_text where id in (${purged})`).bind(cutoff),
+    db.prepare(`delete from page_chunks where artifact_id in (${purged})`).bind(cutoff),
     db.prepare(`delete from links where from_id in (${purged}) or to_id in (${purged})`).bind(cutoff, cutoff),
   ];
 }

@@ -22,6 +22,7 @@ import { DESIGN_LABEL, MAX_TEXT_CHARS, STATE_NAMES, type IssueState, type Versio
 import { revokeMembersOfDevice } from "../db/vault.ts";
 import { z } from "zod";
 import { blobKey } from "./api.ts";
+import { attempt } from "../lib/attempt.ts";
 import { randomId, sha256Hex, utf8 } from "../lib/encoding.ts";
 import { listRecentAuditEvents, recordAuditEvent } from "../db/audit.ts";
 import {
@@ -79,6 +80,7 @@ import { PAPER_STYLES, PaperLayoutChoice, PaperParts } from "../ui/paper.tsx";
 import { LabelChips, PageTree, TREE_STYLES } from "../ui/tree.tsx";
 import { canEditProject, canSeeProject, getSpace, hiddenProjects, peopleWhoCanSee, projectNamed } from "../db/spaces.ts";
 import { accessFor, canEditPage, canSeePage, instructsAgents, listAccess, pageAudience, restrictionsOn, setAccess, setRestriction, type Access, type PathRestriction } from "../db/access.ts";
+import { IDS } from "../db/ids.ts";
 import { issuesOfPage, openIssues, searchIssues } from "../db/issues.ts";
 import { MARK_END, MARK_START, linkedFrom, linksTo, type LinkedPage } from "../db/search.ts";
 import { INDEX_BATCH, hybridSearch, indexLater, indexPending, pendingPages, semanticOn } from "../db/semantic.ts";
@@ -2166,8 +2168,10 @@ pages.post("/new", requireViewer("viewer", true), requireSameOriginForm(), async
   });
   await recordViewerAction(c, "artifact.create", "artifact", id, { version: 1, browser: true });
   indexLater(semanticEnv(c.env), c.executionCtx, id);
-  await record(c.env.DB, { artifactId: id, project, kind: "created", actor: { userId: viewer.userId, name: viewer.name }, version: 1 });
-  await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
+  await attempt("activity", async () => {
+    await record(c.env.DB, { artifactId: id, project, kind: "created", actor: { userId: viewer.userId, name: viewer.name }, version: 1 });
+    await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
+  });
   return c.redirect(`/a/${id}/edit`, 303);
 });
 
@@ -2417,12 +2421,14 @@ pages.post("/a/:id/edit", requireViewer("viewer", true), requireSameOriginJson()
   await recordViewerAction(c, "artifact.update", "artifact", id, { version: base + 1, browser: true, merged, ...(parsed.data.autosave ? { autosave: true } : {}) });
   indexLater(semanticEnv(c.env), c.executionCtx, id);
   const viewer = c.get("viewer");
-  // Filling in saves at every pause: the same person's "updated" of a moment ago is brought up to date.
-  if (!(parsed.data.autosave && (await refreshUpdate(c.env.DB, id, viewer.userId, base + 1)))) {
-    await record(c.env.DB, { artifactId: id, project: artifact.project, kind: "updated", actor: { userId: viewer.userId, name: viewer.name }, version: base + 1 });
-  }
-  await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
-  await leave(c.env.DB, id, viewer.userId);
+  await attempt("activity", async () => {
+    // Filling in saves at every pause: the same person's "updated" of a moment ago is brought up to date.
+    if (!(parsed.data.autosave && (await refreshUpdate(c.env.DB, id, viewer.userId, base + 1)))) {
+      await record(c.env.DB, { artifactId: id, project: artifact.project, kind: "updated", actor: { userId: viewer.userId, name: viewer.name }, version: base + 1 });
+    }
+    await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
+    await leave(c.env.DB, id, viewer.userId);
+  });
   // Merged with a save made meanwhile: the text as saved, for the page being filled in to go on from.
   return c.json({ version: base + 1, merged, ...(merged ? { markdown } : {}) });
 });
@@ -2602,9 +2608,11 @@ async function saveSource(c: Context<AppEnv>, found: { artifact: ArtifactRow; ve
   const viewer = c.get("viewer");
   await recordViewerAction(c, "artifact.update", "artifact", id, { version: base + 1, browser: true, merged, files: Object.keys(changes).length });
   indexLater(semanticEnv(c.env), c.executionCtx, id);
-  await record(c.env.DB, { artifactId: id, project: artifact.project, kind: "updated", actor: { userId: viewer.userId, name: viewer.name }, version: base + 1 });
-  await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
-  await leave(c.env.DB, id, viewer.userId);
+  await attempt("activity", async () => {
+    await record(c.env.DB, { artifactId: id, project: artifact.project, kind: "updated", actor: { userId: viewer.userId, name: viewer.name }, version: base + 1 });
+    await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
+    await leave(c.env.DB, id, viewer.userId);
+  });
   return c.json({ version: base + 1, merged });
 }
 
@@ -2668,16 +2676,18 @@ pages.post("/a/:id/comments", ...commentForm, async (c) => {
     author_user: viewer.userId, author_device: null, author_name: viewer.name, body, quote,
   });
   await recordViewerAction(c, "comment.create", "artifact", id, { comment: cid, reply: !!replyTo });
-  // Mentions come from the box's suggestions as user ids; only people still named in the text count.
-  const named = typeof form["mentions"] === "string" ? form["mentions"].split(",").filter(Boolean).slice(0, 20) : [];
-  const people = named.length ? (await c.env.DB.prepare(`select id, name from users where id in (${named.map(() => "?").join(", ")})`).bind(...named).all<{ id: string; name: string }>()).results : [];
-  const mentions = people.filter((u) => body.includes(`@${u.name}`)).map((u) => u.id);
-  await record(c.env.DB, {
-    artifactId: id, project: artifact.project, kind: replyTo ? "replied" : "commented",
-    actor: { userId: viewer.userId, name: viewer.name }, commentId: cid, mentions,
-    thread: replyTo ? await threadPeople(c.env.DB, replyTo) : [],
+  await attempt("activity", async () => {
+    // Mentions come from the box's suggestions as user ids; only people still named in the text count.
+    const named = typeof form["mentions"] === "string" ? form["mentions"].split(",").filter(Boolean).slice(0, 20) : [];
+    const { results: people } = await c.env.DB.prepare(`select id, name from users where id in ${IDS}`).bind(JSON.stringify(named)).all<{ id: string; name: string }>();
+    const mentions = people.filter((u) => body.includes(`@${u.name}`)).map((u) => u.id);
+    await record(c.env.DB, {
+      artifactId: id, project: artifact.project, kind: replyTo ? "replied" : "commented",
+      actor: { userId: viewer.userId, name: viewer.name }, commentId: cid, mentions,
+      thread: replyTo ? await threadPeople(c.env.DB, replyTo) : [],
+    });
+    await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
   });
-  await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
   return c.redirect(`/a/${id}?comments=1#c-${replyTo ?? cid}`, 303);
 });
 
@@ -2699,7 +2709,9 @@ pages.post("/a/:id/comments/:cid/resolve", ...commentForm, async (c) => {
   await setResolved(c.env.DB, comment.id, resolved);
   if (resolved) {
     const viewer = c.get("viewer");
-    await record(c.env.DB, { artifactId: id, project: artifact.project, kind: "resolved", actor: { userId: viewer.userId, name: viewer.name }, commentId: comment.id, thread: await threadPeople(c.env.DB, comment.id) });
+    await attempt("activity", async () =>
+      record(c.env.DB, { artifactId: id, project: artifact.project, kind: "resolved", actor: { userId: viewer.userId, name: viewer.name }, commentId: comment.id, thread: await threadPeople(c.env.DB, comment.id) }),
+    );
   }
   return c.redirect(`/a/${id}?comments=1#c-${comment.id}`, 303);
 });

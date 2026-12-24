@@ -6,6 +6,7 @@
  */
 import { randomId } from "../lib/encoding.ts";
 import { pageAudience } from "./access.ts";
+import { IDS } from "./ids.ts";
 
 export type ActivityKind = "created" | "updated" | "commented" | "replied" | "resolved";
 export type Reason = "mentioned" | "thread" | "watching";
@@ -29,15 +30,14 @@ export const projectTarget = (name: string) => `p:${name}`;
 async function mayOpen(db: D1Database, ids: string[], artifactId: string, project: string | null, except: string | undefined): Promise<Set<string>> {
   const wanted = [...new Set(ids)].filter((id) => id !== except);
   if (wanted.length === 0) return new Set();
-  const marks = wanted.map(() => "?").join(", ");
   const { results } = await db
     .prepare(
-      `select u.id, u.role from users u where u.id in (${marks}) and (
+      `select u.id, u.role from users u where u.id in ${IDS} and (
          u.role = 'root' or ? is null
          or not exists (select 1 from spaces s where s.name = ? and s.access = 'members')
          or exists (select 1 from space_members m where m.space = ? and m.user_id = u.id))`,
     )
-    .bind(...wanted, project, project, project)
+    .bind(JSON.stringify(wanted), project, project, project)
     .all<{ id: string; role: string }>();
   const audience = await pageAudience(db, artifactId);
   return new Set(results.filter(audience).map((r) => r.id));
@@ -120,8 +120,8 @@ export async function setWatch(db: D1Database, userId: string, target: string, o
 export async function watching(db: D1Database, userId: string, targets: string[]): Promise<Set<string>> {
   if (targets.length === 0) return new Set();
   const { results } = await db
-    .prepare(`select target from watches where user_id = ? and target in (${targets.map(() => "?").join(", ")})`)
-    .bind(userId, ...targets)
+    .prepare(`select target from watches where user_id = ? and target in ${IDS}`)
+    .bind(userId, JSON.stringify(targets))
     .all<{ target: string }>();
   return new Set(results.map((r) => r.target));
 }

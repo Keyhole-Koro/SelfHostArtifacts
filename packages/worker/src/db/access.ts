@@ -8,6 +8,7 @@
  */
 import { DESIGN_LABEL } from "@artifact/shared";
 import type { Viewer } from "../app-env.ts";
+import { IDS } from "./ids.ts";
 import { canEditProject, canSeeProject, hiddenProjects } from "./spaces.ts";
 
 export type Restriction = "edit" | "view";
@@ -99,10 +100,9 @@ export async function pageAllows(db: D1Database, who: Who, id: string): Promise<
   if (who.role === "root") return { view: true, edit: true };
   const path = await restrictionsOn(db, id);
   if (path.length === 0) return { view: true, edit: true };
-  const ids = path.map((p) => p.id);
   const { results } = await db
-    .prepare(`select artifact_id, can from page_access where user_id = ? and artifact_id in (${ids.map(() => "?").join(", ")})`)
-    .bind(who.userId, ...ids)
+    .prepare(`select artifact_id, can from page_access where user_id = ? and artifact_id in ${IDS}`)
+    .bind(who.userId, JSON.stringify(path.map((p) => p.id)))
     .all<{ artifact_id: string; can: Can }>();
   const can = new Map(results.map((r) => [r.artifact_id, r.can]));
   const view = path.every((p) => p.restriction !== "view" || can.has(p.id));
@@ -131,8 +131,8 @@ export async function pageAudience(db: D1Database, id: string): Promise<(user: {
   if (path.length === 0) return () => true;
   const ids = path.map((p) => p.id);
   const { results } = await db
-    .prepare(`select artifact_id, user_id from page_access where artifact_id in (${ids.map(() => "?").join(", ")})`)
-    .bind(...ids)
+    .prepare(`select artifact_id, user_id from page_access where artifact_id in ${IDS}`)
+    .bind(JSON.stringify(ids))
     .all<{ artifact_id: string; user_id: string }>();
   const listed = new Map<string, Set<string>>();
   for (const r of results) {

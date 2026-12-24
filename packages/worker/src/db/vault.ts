@@ -1,5 +1,6 @@
 import type { VaultDelivery, VaultEnvelope, VaultMember, VaultMemberKind, VaultOwner, VaultSealed, VaultSecretSummary, VaultTarget, VaultTargetKind, VaultVersionInfo } from "@artifact/shared";
 import { randomId } from "../lib/encoding.ts";
+import { IDS } from "./ids.ts";
 
 /**
  * The vault's tables (migration 0016). Everything stored here is a public key, a wrapped key or a
@@ -497,17 +498,14 @@ export interface DeliverySummary {
 export async function deliverySummaries(db: D1Database, targetIds: string[]): Promise<Map<string, DeliverySummary>> {
   const out = new Map<string, DeliverySummary>();
   for (const id of targetIds) out.set(id, { latest: null, delivered: null });
-  for (let i = 0; i < targetIds.length; i += 90) {
-    const chunk = targetIds.slice(i, i + 90);
-    const { results } = await db
-      .prepare(`select * from vault_deliveries where target_id in (${chunk.map(() => "?").join(", ")}) order by delivered_at desc, id desc`)
-      .bind(...chunk)
-      .all<DeliveryRow>();
-    for (const row of results) {
-      const entry = out.get(row.target_id)!;
-      if (!entry.latest) entry.latest = row;
-      if (!entry.delivered && row.result === "delivered") entry.delivered = row;
-    }
+  const { results } = await db
+    .prepare(`select * from vault_deliveries where target_id in ${IDS} order by delivered_at desc, id desc`)
+    .bind(JSON.stringify(targetIds))
+    .all<DeliveryRow>();
+  for (const row of results) {
+    const entry = out.get(row.target_id)!;
+    if (!entry.latest) entry.latest = row;
+    if (!entry.delivered && row.result === "delivered") entry.delivered = row;
   }
   return out;
 }

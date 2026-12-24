@@ -1,5 +1,6 @@
 /** Labels on pages. Setting a page's labels replaces them all. */
 import { MAX_LABELS, labelSchema } from "@artifact/shared";
+import { IDS } from "./ids.ts";
 import { hybridSearch, type HybridHit, type SemanticEnv } from "./semantic.ts";
 import type { Access } from "./access.ts";
 
@@ -14,17 +15,13 @@ export function setLabelsStatements(db: D1Database, id: string, labels: string[]
 export async function labelsOf(db: D1Database, ids: string[]): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
   if (ids.length === 0) return out;
-  // D1 binds at most 100 parameters, so ask in slices.
-  for (let k = 0; k < ids.length; k += 90) {
-    const part = ids.slice(k, k + 90);
-    const { results } = await db
-      .prepare(`select artifact_id, label from labels where artifact_id in (${part.map(() => "?").join(", ")}) order by label`)
-      .bind(...part)
-      .all<{ artifact_id: string; label: string }>();
-    for (const r of results) {
-      if (!out.has(r.artifact_id)) out.set(r.artifact_id, []);
-      out.get(r.artifact_id)!.push(r.label);
-    }
+  const { results } = await db
+    .prepare(`select artifact_id, label from labels where artifact_id in ${IDS} order by label`)
+    .bind(JSON.stringify(ids))
+    .all<{ artifact_id: string; label: string }>();
+  for (const r of results) {
+    if (!out.has(r.artifact_id)) out.set(r.artifact_id, []);
+    out.get(r.artifact_id)!.push(r.label);
   }
   return out;
 }
@@ -95,19 +92,18 @@ export function splitLabels(q: string): { labels: string[]; rest: string } {
 export async function labeledSearch(env: SemanticEnv, q: string, limit: number): Promise<HybridHit[]> {
   const { labels, rest } = splitLabels(q);
   if (labels.length === 0) return hybridSearch(env, q, limit);
-  const marks = labels.map(() => "?").join(", ");
-  const having = `select artifact_id from labels where label in (${marks}) group by artifact_id having count(*) = ${labels.length}`;
+  const having = `select artifact_id from labels where label in ${IDS} group by artifact_id having count(*) = ${labels.length}`;
   if (!rest) {
     const { results } = await env.DB
       .prepare(
         `select a.id, a.title, a.description, a.project, a.updated_at from artifacts a
          where a.deleted_at is null and a.id in (${having}) order by a.updated_at desc limit ?`,
       )
-      .bind(...labels, limit)
+      .bind(JSON.stringify(labels), limit)
       .all<{ id: string; title: string; description: string | null; project: string | null; updated_at: string }>();
     return results.map((r) => ({ ...r, snippet: r.description ?? "", match: "words" as const }));
   }
-  const { results } = await env.DB.prepare(having).bind(...labels).all<{ artifact_id: string }>();
+  const { results } = await env.DB.prepare(having).bind(JSON.stringify(labels)).all<{ artifact_id: string }>();
   const allowed = new Set(results.map((r) => r.artifact_id));
   return (await hybridSearch(env, rest, 200)).filter((h) => allowed.has(h.id)).slice(0, limit);
 }

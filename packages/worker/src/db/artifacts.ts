@@ -145,8 +145,6 @@ export async function setProject(db: D1Database, id: string, project: string | n
   const page = await getArtifact(db, id);
   if (!page) return false;
   if (page.project === project) return true;
-  const moving = [...subtreeOf(await listProjectPages(db, page.project), id)];
-  const marks = moving.map(() => "?").join(", ");
   // The pages under these that are in the trash stay behind, under the page this one was under.
   const moved = `moved(id) as (select ?1 union
       select a.id from artifacts a join moved m on a.parent = m.id where a.deleted_at is null and a.project is (select project from artifacts where id = ?1))`;
@@ -160,7 +158,7 @@ export async function setProject(db: D1Database, id: string, project: string | n
     db
       .prepare(`with recursive ${moved} update artifacts set parent = (select parent from artifacts where id = ?1) where deleted_at is not null and parent in (select id from moved)`)
       .bind(id),
-    db.prepare(`update artifacts set project = ? where id in (${marks})`).bind(project, ...moving),
+    db.prepare(`with recursive ${moved} update artifacts set project = ?2 where id in (select id from moved)`).bind(id, project),
   ]);
   const home = opts.top ? undefined : await homeOf(db, project);
   await setParent(db, id, home && home.id !== id ? home.id : null);
