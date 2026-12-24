@@ -286,8 +286,9 @@ export async function liveVersions(db: D1Database, collectionId: string): Promis
  * Replaces the collection key: new public key and key version, the grants of the members that
  * keep access, and every live version's data key wrapped again. One transaction, which holds only
  * if nobody replaced the key first, no live version stays with the old one (a value put
- * meanwhile), and nobody gets the new key who lost the old one meanwhile: `keep` are the members
- * who must still hold a grant. False: nothing was written.
+ * meanwhile), nobody gets the new key who lost the old one meanwhile (`keep` are the members who
+ * must still hold a grant), and nobody who got the old one meanwhile is left without. False:
+ * nothing was written.
  */
 export async function rotateCollection(
   db: D1Database,
@@ -302,8 +303,11 @@ export async function rotateCollection(
            select 1 from json_each(?1) k where not exists (
              select 1 from vault_grants g join vault_members m on m.id = g.member_id where g.collection_id = ?2 and g.member_id = k.value and g.key_version = ?3 and m.revoked_at is null
            )
+         ) and not exists (
+           select 1 from vault_grants g join vault_members m on m.id = g.member_id
+           where g.collection_id = ?2 and g.key_version = ?3 and m.revoked_at is null and g.member_id not in (select value from json_each(?5))
          ) then ?4 end where id = ?2`,
-      ).bind(JSON.stringify(input.keep), collection.id, collection.key_version, t),
+      ).bind(JSON.stringify(input.keep), collection.id, collection.key_version, t, JSON.stringify(input.grants.map((g) => g.member_id))),
       db.prepare("delete from vault_grants where collection_id = ?").bind(collection.id),
       ...input.grants.map((g) =>
         db.prepare("insert into vault_grants (collection_id, member_id, key_version, envelope, granted_by, created_at) values (?, ?, ?, ?, ?, ?)")

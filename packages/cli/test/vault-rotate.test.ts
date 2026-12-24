@@ -14,7 +14,7 @@ interface Rotation {
   key_version: number;
   public_key: string;
   grants: { member_id: string }[];
-  versions: { secret: string; version: number; wrapped_dek: Parameters<typeof unwrapWith>[3] }[];
+  versions: { secret: string; secret_id?: string; version: number; wrapped_dek: Parameters<typeof unwrapWith>[3] }[];
 }
 
 let f: CliFixture;
@@ -22,13 +22,15 @@ let sent: Rotation[];
 let members: { id: string; device_name: string | null; kind: "device" | "owner"; public_key: string }[];
 let values: VaultRotationPlan["versions"];
 let refuse: { code: string; change: () => void }[];
+/** How many of the next plans are already for the key after the one the collection was read with. */
+let plansAhead: number;
 let collectionKey: Awaited<ReturnType<typeof generateKeyPair>>;
 
 const deks = new Map<string, Uint8Array>();
 async function value(secret: string, version: number) {
   const dek = newDataKey();
   deks.set(`${secret}@${version}`, dek);
-  return { secret, version, key_version: 1, wrapped_dek: await wrapTo(collectionKey.publicKey, vaultContext.dataKey(NAME, secret, version), dek) };
+  return { secret, secret_id: `id-of-${secret}`, version, key_version: 1, wrapped_dek: await wrapTo(collectionKey.publicKey, vaultContext.dataKey(NAME, secret, version), dek) };
 }
 
 beforeEach(async () => {
@@ -42,6 +44,7 @@ beforeEach(async () => {
   values = [await value("A", 1)];
   sent = [];
   refuse = [];
+  plansAhead = 0;
   const all = [...members];
   const grant = await wrapTo(device.publicKey, vaultContext.collectionKey(NAME, 1, "member1"), utf8(JSON.stringify(collectionKey.privateJwk)));
   f = await cliFixture((method, url, body) => {
@@ -49,7 +52,7 @@ beforeEach(async () => {
     if (url === "/api/v1/vault/members") return { json: { members: all.map(view) } };
     if (url === "/api/v1/vault/owner") return { json: { member_id: "owner", public_key: owner.publicKey, wraps: [] } };
     if (method === "GET" && url === PATH) return { json: { name: NAME, key_version: 1, public_key: collectionKey.publicKey, my_grant: grant } };
-    if (method === "GET" && url === `${PATH}/rotation`) return { json: { key_version: 1, public_key: collectionKey.publicKey, members: members.map(view), versions: values } };
+    if (method === "GET" && url === `${PATH}/rotation`) return { json: { key_version: plansAhead-- > 0 ? 2 : 1, public_key: collectionKey.publicKey, members: members.map(view), versions: values } };
     if (method === "DELETE" && url === `${PATH}/grants/member2`) {
       members = members.filter((m) => m.id !== "member2");
       return { json: { removed: true } };
@@ -87,6 +90,19 @@ describe("artifact vault rotate, while another computer changes the collection",
     ]);
     // Every try makes a key of its own: the one a removed device could have been handed is not used again.
     expect(new Set(sent.map((r) => r.public_key)).size).toBe(3);
+  });
+
+  it("plans again when another rotation came between reading the key and reading the plan", async () => {
+    plansAhead = 1;
+    expect(await vaultRotate(NAME)).toMatchObject({ key_version: 2, versions: 1 });
+    expect(sent.map((r) => r.key_version)).toEqual([2]);
+    plansAhead = 3;
+    await expect(vaultRotate(NAME)).rejects.toThrow(`The key of ${NAME} was replaced by another computer at the same moment. Run it again.`);
+  });
+
+  it("says for which secret each data key is, so that one put again under the same name does not get it", async () => {
+    await vaultRotate(NAME);
+    expect(sent[0]!.versions.map((v) => [v.secret, v.secret_id, v.version])).toEqual([["A", "id-of-A", 1]]);
   });
 
   it("gives up after three tries, with the site's own words", async () => {

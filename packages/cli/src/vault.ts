@@ -471,6 +471,8 @@ async function rotateOnce(collectionName: string): Promise<RotateResult> {
   const cname = checkName("collection", collectionName);
   const detail = await collection(s, cname);
   const plan = await signedJson<VaultRotationPlan>(s, "GET", `/api/v1/vault/collections/${encodeURIComponent(cname)}/rotation`);
+  // Another rotation came between the two answers: this device's grant in the first opens the key before the one in the plan.
+  if (plan.key_version !== detail.key_version) throw new ArtifactError(`The key of ${cname} was replaced by another computer at the same moment. Run it again.`, "key_rotated");
   const { privateKey: oldPrivate } = await openCollectionKey(key, detail);
   const next = await generateKeyPair();
   const nextVersion = plan.key_version + 1;
@@ -485,7 +487,7 @@ async function rotateOnce(collectionName: string): Promise<RotateResult> {
   const versions = [];
   for (const v of plan.versions) {
     const dek = await unwrapWith(oldPrivate, plan.public_key, vaultContext.dataKey(cname, v.secret, v.version), v.wrapped_dek);
-    versions.push({ secret: v.secret, version: v.version, wrapped_dek: await wrapTo(next.publicKey, vaultContext.dataKey(cname, v.secret, v.version), dek) });
+    versions.push({ secret: v.secret, ...(v.secret_id ? { secret_id: v.secret_id } : {}), version: v.version, wrapped_dek: await wrapTo(next.publicKey, vaultContext.dataKey(cname, v.secret, v.version), dek) });
   }
   const r = await signedJson<VaultCollectionDetail>(s, "POST", `/api/v1/vault/collections/${encodeURIComponent(cname)}/rotate`, { key_version: nextVersion, public_key: next.publicKey, grants, versions });
   return { collection: cname, key_version: r.key_version, members: grants.length, versions: versions.length };

@@ -140,9 +140,15 @@ async function rotation(m: Member, name: string, old: KeyPair) {
   const versions = [];
   for (const v of plan.versions) {
     const dek = await unwrapWith(old.privateKey, plan.public_key, vaultContext.dataKey(name, v.secret, v.version), v.wrapped_dek);
-    versions.push({ secret: v.secret, version: v.version, wrapped_dek: await wrapTo(next.publicKey, vaultContext.dataKey(name, v.secret, v.version), dek) });
+    versions.push({ secret: v.secret, secret_id: v.secret_id, version: v.version, wrapped_dek: await wrapTo(next.publicKey, vaultContext.dataKey(name, v.secret, v.version), dek) });
   }
   return { next, body: { key_version, public_key: next.publicKey, grants, versions } };
+}
+
+/** `artifact vault grant`: `by` hands the collection key of this version to `to`. */
+async function admit(by: Member, to: Member, name: string, key: KeyPair, key_version = 1): Promise<void> {
+  const envelope = await wrapTo(to.key.publicKey, vaultContext.collectionKey(name, key_version, to.memberId), utf8(key.jwk));
+  expect((await signedJson(by.device, "POST", `/api/v1/vault/collections/${name}/grants`, { member_id: to.memberId, key_version, envelope })).status).toBe(201);
 }
 
 /** Sends a change of the vault that is overtaken: `first` happens after it has read what it needs, before it writes. */
@@ -389,10 +395,6 @@ describe("vault collections and values", () => {
     const { key, detail } = await createCollection(m, o, name);
     await put(m.device, detail, "A", 1, "a1");
     const path = `/api/v1/vault/collections/${name}`;
-    const admit = async (phone: Member, by: KeyPair, key_version: number) => {
-      const envelope = await wrapTo(phone.key.publicKey, vaultContext.collectionKey(name, key_version, phone.memberId), utf8(by.jwk));
-      expect((await signedJson(m.device, "POST", `${path}/grants`, { member_id: phone.memberId, key_version, envelope })).status).toBe(201);
-    };
     // Each way to lose a grant: taken away for this collection, a new key of the device's own, and the device revoked altogether.
     const ways: ((phone: Member) => Promise<unknown>)[] = [
       (phone) => signedFetch(m.device, "DELETE", `${path}/grants/${phone.memberId}`),
@@ -402,7 +404,7 @@ describe("vault collections and values", () => {
     let current = key, version = 1;
     for (const lose of ways) {
       const phone = await member("phone");
-      await admit(phone, current, version);
+      await admit(m, phone, name, current, version);
       const planned = await rotation(m, name, current);
       expect(planned.body.grants.map((g) => g.member_id)).toContain(phone.memberId);
       const answer = await overtakenBy(() => lose(phone))(m.device, "POST", `${path}/rotate`, planned.body);
@@ -416,6 +418,50 @@ describe("vault collections and values", () => {
       [current, version] = [again.next, version + 1];
       expect((await read(m, name, "A")).value).toBe("a1");
     }
+  });
+
+  it("a device that gets access while a new key is made is not left without it", async () => {
+    const m = await member("laptop");
+    const o = await owner(m.device);
+    const name = unique("race");
+    const { key, detail } = await createCollection(m, o, name);
+    await put(m.device, detail, "A", 1, "a1");
+    const path = `/api/v1/vault/collections/${name}/rotate`;
+    // Before the rotation arrives, and between its reading and its writing.
+    const [early, late] = [await member("phone"), await member("tablet")];
+    const planned = await rotation(m, name, key);
+    await admit(m, early, name, key);
+    const first = await signedJson(m.device, "POST", path, planned.body);
+    expect([first.status, (await json(first)).error.code]).toEqual([409, "members_changed"]);
+    const again = await rotation(m, name, key);
+    const second = await overtakenBy(() => admit(m, late, name, key))(m.device, "POST", path, again.body);
+    expect([second.status, (await json(second)).error.code]).toEqual([409, "members_changed"]);
+    expect((await signedJson(m.device, "POST", path, (await rotation(m, name, key)).body)).status).toBe(200);
+    for (const reader of [m, early, late]) expect((await read(reader, name, "A")).value).toBe("a1");
+  });
+
+  it("a value that is deleted and put again while a new key is made still opens", async () => {
+    const m = await member("laptop");
+    const o = await owner(m.device);
+    const name = unique("race");
+    const { key, detail } = await createCollection(m, o, name);
+    const path = `/api/v1/vault/collections/${name}`;
+    await put(m.device, detail, "A", 1, "before");
+    const replace = (value: string) => async () => {
+      expect((await signedFetch(m.device, "DELETE", `${path}/secrets/A`)).status).toBe(200);
+      expect((await put(m.device, detail, "A", 1, value)).status).toBe(201);
+    };
+    // It is version 1 again, as in the plan, but the data key in the plan is not its own.
+    const planned = await rotation(m, name, key);
+    await replace("after")();
+    const first = await signedJson(m.device, "POST", `${path}/rotate`, planned.body);
+    expect([first.status, (await json(first)).error.code]).toEqual([409, "versions_missing"]);
+    expect((await read(m, name, "A")).value).toBe("after");
+    const again = await rotation(m, name, key);
+    const second = await overtakenBy(replace("last"))(m.device, "POST", `${path}/rotate`, again.body);
+    expect([second.status, (await json(second)).error.code]).toEqual([409, "versions_missing"]);
+    expect((await signedJson(m.device, "POST", `${path}/rotate`, (await rotation(m, name, key)).body)).status).toBe(200);
+    expect((await read(m, name, "A")).value).toBe("last");
   });
 
   it("two collections of the same name at once: the second is told that there is one", async () => {

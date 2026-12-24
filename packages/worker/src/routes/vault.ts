@@ -257,7 +257,7 @@ async function rotationPlan(c: Context<AppEnv>, collection: CollectionRow): Prom
     key_version: collection.key_version,
     public_key: collection.public_key,
     members: members.map(memberView),
-    versions: versions.map((v) => ({ secret: v.secret, version: v.version, key_version: v.key_version, wrapped_dek: JSON.parse(v.wrapped_dek) as VaultEnvelope })),
+    versions: versions.map((v) => ({ secret: v.secret, secret_id: v.secret_id, version: v.version, key_version: v.key_version, wrapped_dek: JSON.parse(v.wrapped_dek) as VaultEnvelope })),
   };
 }
 
@@ -307,28 +307,32 @@ vault.post("/collections/:name/rotate", async (c) => {
   }
   const bad = await checkGrantTargets(c, parsed.value.grants, readable.member);
   if (bad) return bad;
-  // Every live version must be re-wrapped, or its value would be lost with the old key.
+  // Every live version must be re-wrapped, or its value would be lost with the old key. So would one that was deleted
+  // and put again since the plan was read: it has the same name and version, but another data key.
   const live = await liveVersions(c.env.DB, collection.id);
-  const given = new Map(parsed.value.versions.map((v) => [`${v.secret}\0${v.version}`, v.wrapped_dek]));
-  const missing = live.filter((v) => !given.has(`${v.secret}\0${v.version}`));
+  const given = new Map(parsed.value.versions.map((v) => [`${v.secret}\0${v.version}`, v]));
+  const missing = live.filter((v) => {
+    const g = given.get(`${v.secret}\0${v.version}`);
+    return !g || (g.secret_id !== undefined && g.secret_id !== v.secret_id);
+  });
   if (missing.length) {
     return apiError(c, 409, "versions_missing", `The rotation leaves out ${missing.length} live version(s): ${missing.slice(0, 5).map((v) => `${v.secret}@${v.version}`).join(", ")}. Read the rotation plan again.`);
   }
-  const versions = live.map((v) => ({ secret_id: v.secret_id, version: v.version, wrapped_dek: given.get(`${v.secret}\0${v.version}`)! }));
-  // The new key goes to those who have the present one: a device that lost its grant since the
-  // plan was read is left out only by reading the plan again. The owner key may come new.
+  const versions = live.map((v) => ({ secret_id: v.secret_id, version: v.version, wrapped_dek: given.get(`${v.secret}\0${v.version}`)!.wrapped_dek }));
+  // The new key goes to those who have the present one, no more and no fewer: a device that lost its
+  // grant or got one since the plan was read is right only in a new plan. The owner key may come new.
   const owner = await ownerMember(c.env.DB);
   const keep = parsed.value.grants.map((g) => g.member_id).filter((id) => id !== owner?.id);
-  const lost = async () => {
-    const holding = new Set((await grantedMembers(c.env.DB, collection)).map((m) => m.id));
-    return keep.some((id) => !holding.has(id));
+  const membersChanged = async () => {
+    const holding = (await grantedMembers(c.env.DB, collection)).map((m) => m.id);
+    return keep.some((id) => !holding.includes(id)) || holding.some((id) => !parsed.value.grants.some((g) => g.member_id === id));
   };
   const done = await rotateCollection(c.env.DB, collection, { keyVersion: parsed.value.key_version, publicKey: parsed.value.public_key, grants: parsed.value.grants, keep, versions, by: c.get("device").id });
   const fresh = (await collectionByName(c.env.DB, collection.name))!;
   if (!done) {
     if (fresh.key_version !== collection.key_version) return apiError(c, 409, "key_rotated", "Another rotation finished first. Read the rotation plan again.");
-    return (await lost())
-      ? apiError(c, 409, "members_changed", "A device named in the rotation cannot read this collection any more. Read the rotation plan again.")
+    return (await membersChanged())
+      ? apiError(c, 409, "members_changed", "Who can read this collection changed while the key was replaced. Read the rotation plan again.")
       : apiError(c, 409, "versions_missing", "A value was put while the key was replaced. Read the rotation plan again.");
   }
   await audit(c, "vault.rotate", "vault_collection", collection.id, { name: collection.name, key_version: parsed.value.key_version, members: parsed.value.grants.length, versions: versions.length });
