@@ -5,9 +5,10 @@
  */
 
 import { visibleTo } from "../access/access.ts";
-import { all, sql } from "../core/sql.ts";
+import { all, sql, statement } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
 import { withLabels } from "./labels.ts";
+import { purged } from "./trash.ts";
 
 /** Statements that make the index describe a page's current version. `text` undefined keeps the old text. */
 export function indexStatements(
@@ -130,12 +131,10 @@ function markAll(text: string, words: string[]): string {
   return out;
 }
 
-/** Statements that forget purged pages. */
-export function purgeStatements(db: D1Database, cutoff: string): D1PreparedStatement[] {
-  const purged = "select id from artifacts where deleted_at is not null and deleted_at <= ?";
-  return [
-    db.prepare(`delete from page_text where id in (${purged})`).bind(cutoff),
-    db.prepare(`delete from page_chunks where artifact_id in (${purged})`).bind(cutoff),
-    db.prepare(`delete from links where from_id in (${purged}) or to_id in (${purged})`).bind(cutoff, cutoff),
-  ];
-}
+/** Pages emptied from the trash are forgotten here. */
+export const purgeStatements = (db: D1Database, cutoff: string): D1PreparedStatement[] =>
+  [
+    sql`delete from page_text where id in ${purged(cutoff)}`,
+    sql`delete from page_chunks where artifact_id in ${purged(cutoff)}`,
+    sql`delete from links where from_id in ${purged(cutoff)} or to_id in ${purged(cutoff)}`,
+  ].map((query) => statement(db, query));

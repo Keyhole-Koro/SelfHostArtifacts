@@ -1,13 +1,14 @@
+import type { Viewer } from "../core/app.ts";
+import { all, batch, run, type Sql, sql, statement } from "../core/sql.ts";
+import { purged } from "../pages/trash.ts";
+
 /**
  * Restrictions: a page can be restricted for editing (only the people listed with "edit" change it), or for viewing
  * (only the people listed see it; those listed with "edit" also change it). One holds for the pages under it too. What
  * follows from them is in access.ts.
  */
-import type { Viewer } from "../core/app.ts";
-
 export type Restriction = "edit" | "view";
 export type Can = "view" | "edit";
-type Who = Pick<Viewer, "userId" | "role">;
 
 export interface PathRestriction {
   id: string;
@@ -19,17 +20,15 @@ export interface PathRestriction {
 
 /** The restrictions on a page and on the pages above it, nearest first. */
 export async function restrictionsOn(db: D1Database, id: string): Promise<PathRestriction[]> {
-  const { results } = await db
-    .prepare(
-      `with recursive path(id, parent, title, restriction, depth) as (
-         select id, parent, title, restriction, 0 from artifacts where id = ?
-         union all
-         select a.id, a.parent, a.title, a.restriction, p.depth + 1 from artifacts a join path p on a.id = p.parent where p.depth < 100
-       ) select id, title, restriction, depth from path where restriction is not null order by depth`,
-    )
-    .bind(id)
-    .all<{ id: string; title: string; restriction: Restriction; depth: number }>();
-  return results.map((r) => ({ id: r.id, title: r.title, restriction: r.restriction, own: r.depth === 0 }));
+  const rows = await all<Omit<PathRestriction, "own"> & { depth: number }>(
+    db,
+    sql`with recursive path(id, parent, title, restriction, depth) as (
+        select id, parent, title, restriction, 0 from artifacts where id = ${id}
+        union all select a.id, a.parent, a.title, a.restriction, p.depth + 1
+          from artifacts a join path p on a.id = p.parent where p.depth < 100
+      ) select id, title, restriction, depth from path where restriction is not null order by depth`,
+  );
+  return rows.map(({ depth, ...row }) => ({ ...row, own: depth === 0 }));
 }
 
 export interface AccessRow {
@@ -38,46 +37,35 @@ export interface AccessRow {
   can: Can;
 }
 
-export async function listAccess(db: D1Database, id: string): Promise<AccessRow[]> {
-  const { results } = await db
-    .prepare(
-      "select p.user_id, u.name, p.can from page_access p join users u on u.id = p.user_id where p.artifact_id = ? order by u.name",
-    )
-    .bind(id)
-    .all<AccessRow>();
-  return results;
-}
+/** The people that a page's own restriction lets in. */
+export const listAccess = (db: D1Database, id: string): Promise<AccessRow[]> =>
+  all(
+    db,
+    sql`select p.user_id, u.name, p.can from page_access p join users u on u.id = p.user_id
+      where p.artifact_id = ${id} order by u.name`,
+  );
+
+const letIn = (id: string, userId: string, can: Can): Sql =>
+  sql`insert into page_access (artifact_id, user_id, can) values (${id}, ${userId}, ${can})
+    on conflict (artifact_id, user_id) do update set can = excluded.can`;
 
 /** Sets how a page is restricted; whoever restricts it (unless the owner) stays able to change it. */
 export async function setRestriction(
   db: D1Database,
   id: string,
   restriction: Restriction | null,
-  by: Who,
+  by: Pick<Viewer, "userId" | "role">,
 ): Promise<void> {
-  await db.batch([
-    db.prepare("update artifacts set restriction = ? where id = ?").bind(restriction, id),
-    ...(restriction && by.role !== "root"
-      ? [
-          db
-            .prepare(
-              "insert into page_access (artifact_id, user_id, can) values (?, ?, 'edit') on conflict (artifact_id, user_id) do update set can = 'edit'",
-            )
-            .bind(id, by.userId),
-        ]
-      : []),
-  ]);
+  const restrict = sql`update artifacts set restriction = ${restriction} where id = ${id}`;
+  await batch(db, restriction && by.role !== "root" ? [restrict, letIn(id, by.userId, "edit")] : [restrict]);
 }
 
+/** Lets somebody in on a restricted page, or with null no longer. */
 export async function setAccess(db: D1Database, id: string, userId: string, can: Can | null): Promise<void> {
-  await (can
-    ? db
-        .prepare(
-          "insert into page_access (artifact_id, user_id, can) values (?, ?, ?) on conflict (artifact_id, user_id) do update set can = excluded.can",
-        )
-        .bind(id, userId, can)
-    : db.prepare("delete from page_access where artifact_id = ? and user_id = ?").bind(id, userId)
-  ).run();
+  await run(
+    db,
+    can ? letIn(id, userId, can) : sql`delete from page_access where artifact_id = ${id} and user_id = ${userId}`,
+  );
 }
 
 /**
@@ -105,15 +93,9 @@ export function takeOver(db: D1Database, gone: string, ...binds: (string | null)
      and not exists (select 1 from listed l where l.page = page_access.artifact_id and l.user_id = page_access.user_id)`,
     `update artifacts set restriction = s.restriction
      from (select r.page, case when max(r.restriction = 'view') then 'view' else 'edit' end as restriction from rules r group by r.page) s where s.page = artifacts.id`,
-  ].map((sql) => db.prepare(`${rules} ${sql}`).bind(...binds));
+  ].map((change) => db.prepare(`${rules} ${change}`).bind(...binds));
 }
 
-export function purgeAccessStatements(db: D1Database, cutoff: string): D1PreparedStatement[] {
-  return [
-    db
-      .prepare(
-        "delete from page_access where artifact_id in (select id from artifacts where deleted_at is not null and deleted_at <= ?)",
-      )
-      .bind(cutoff),
-  ];
-}
+export const purgeAccessStatements = (db: D1Database, cutoff: string): D1PreparedStatement[] => [
+  statement(db, sql`delete from page_access where artifact_id in ${purged(cutoff)}`),
+];

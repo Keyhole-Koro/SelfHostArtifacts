@@ -1,4 +1,6 @@
 import { randomId } from "../core/encoding.ts";
+import { sql, statement } from "../core/sql.ts";
+import { purged } from "./trash.ts";
 
 /** Comments on a page, in threads: a comment with reply_to null starts one, replies point at it. */
 export interface CommentRow {
@@ -102,15 +104,10 @@ export async function openThreadCounts(db: D1Database): Promise<Map<string, numb
   return new Map(results.map((r) => [r.artifact_id, r.n]));
 }
 
-export function purgeCommentStatements(db: D1Database, cutoff: string): D1PreparedStatement[] {
-  return [
-    db
-      .prepare(
-        "delete from comments where artifact_id in (select id from artifacts where deleted_at is not null and deleted_at <= ?)",
-      )
-      .bind(cutoff),
-  ];
-}
+/** Pages emptied from the trash lose their comments. */
+export const purgeCommentStatements = (db: D1Database, cutoff: string): D1PreparedStatement[] => [
+  statement(db, sql`delete from comments where artifact_id in ${purged(cutoff)}`),
+];
 
 /** The people (not agents) who wrote in a thread, given its first comment. */
 export async function threadPeople(db: D1Database, threadId: string): Promise<string[]> {

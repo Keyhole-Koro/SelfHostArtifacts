@@ -8,8 +8,9 @@
 import { visibleTo, whoSees } from "../access/access.ts";
 import { randomId } from "../core/encoding.ts";
 import { IDS } from "../core/ids.ts";
-import { all, among, sql } from "../core/sql.ts";
+import { all, among, sql, statement } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
+import { purged } from "./trash.ts";
 
 export type ActivityKind = "created" | "updated" | "commented" | "replied" | "resolved";
 export type Reason = "mentioned" | "thread" | "watching";
@@ -251,19 +252,10 @@ export function cleanupStatements(db: D1Database, now: Date): D1PreparedStatemen
 }
 
 /** Pages emptied from the trash lose their activity, its notifications and their watches. */
-export function purgeActivityStatements(db: D1Database, cutoff: string): D1PreparedStatement[] {
-  const purged = "select id from artifacts where deleted_at is not null and deleted_at <= ?";
-  return [
-    db
-      .prepare(
-        `delete from notifications where activity_id in (select id from activity where artifact_id in (${purged}))`,
-      )
-      .bind(cutoff),
-    db.prepare(`delete from activity where artifact_id in (${purged})`).bind(cutoff),
-    db
-      .prepare(
-        `delete from watches where target in (select 'a:' || id from artifacts where deleted_at is not null and deleted_at <= ?)`,
-      )
-      .bind(cutoff),
-  ];
-}
+export const purgeActivityStatements = (db: D1Database, cutoff: string): D1PreparedStatement[] =>
+  [
+    sql`delete from notifications
+      where activity_id in (select id from activity where artifact_id in ${purged(cutoff)})`,
+    sql`delete from activity where artifact_id in ${purged(cutoff)}`,
+    sql`delete from watches where target in (select ${pageTarget("")} || id from ${purged(cutoff)})`,
+  ].map((query) => statement(db, query));

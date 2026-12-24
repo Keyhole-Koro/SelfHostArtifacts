@@ -2,10 +2,11 @@
 import { labelSchema, MAX_LABELS } from "@artifact/shared";
 import { visibleTo } from "../access/access.ts";
 import { IDS } from "../core/ids.ts";
-import { all, among, type Sql, sql } from "../core/sql.ts";
+import { all, among, type Sql, sql, statement } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";
 import type { SearchHit } from "./search.ts";
 import { type HybridHit, hybridSearch, type SemanticEnv } from "./semantic.ts";
+import { purged } from "./trash.ts";
 
 /** The pages `a` of a query have all of these labels. */
 export const withLabels = (labels: readonly string[]): Sql =>
@@ -37,15 +38,9 @@ export async function labelsOf(db: D1Database, ids: string[]): Promise<Map<strin
 }
 
 /** Pages emptied from the trash lose their labels. */
-export function purgeLabelStatements(db: D1Database, cutoff: string): D1PreparedStatement[] {
-  return [
-    db
-      .prepare(
-        "delete from labels where artifact_id in (select id from artifacts where deleted_at is not null and deleted_at <= ?)",
-      )
-      .bind(cutoff),
-  ];
-}
+export const purgeLabelStatements = (db: D1Database, cutoff: string): D1PreparedStatement[] => [
+  statement(db, sql`delete from labels where artifact_id in ${purged(cutoff)}`),
+];
 
 /** Adds and removes labels on a page, keeping at most MAX_LABELS. Returns the page's labels. */
 export async function changeLabels(
