@@ -15,8 +15,12 @@ export async function person(name: string, role: "root" | "viewer" = "viewer"): 
   return sessionCookie({ userId: await createTestUser(role, name) });
 }
 
+/** The same person on another device. */
+export const elsewhere = ({ userId }: Person): Promise<Person> => sessionCookie({ userId });
+
+/** The computer whose agents publish. */
 let laptop: Promise<TestDevice> | undefined;
-const agent = () => (laptop ??= createDevice("laptop"));
+export const agent = (): Promise<TestDevice> => (laptop ??= createDevice("laptop"));
 
 /**
  * An agent publishes a page, or a new version of the page at `over`. Text that begins with "<" is HTML, any other is
