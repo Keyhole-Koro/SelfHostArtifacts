@@ -94,12 +94,13 @@ function linearWith(teams, files) {
     const { query, variables } = JSON.parse(body);
     const { id, after } = variables;
     const issues = Object.values(teams).flatMap((team) => team.issues);
+    const newest = teams[id]?.issues.toReversed(); // they come first
     const [, rest] = /\b(comments|attachments|relations|history)\(first: 100/.exec(query) ?? [];
     let data;
     if (query.includes("teams(")) data = { teams: page(Object.keys(teams).map((key) => ({ id: key, key }))) };
     else if (rest) data = { issue: { [rest]: page(issues.find((it) => it.id === id).rest?.[rest] ?? []) } };
     else if (query.includes("projects(")) data = { team: { projects: page(teams[id].projects) } };
-    else data = { issues: after ? page(teams[id].issues.slice(3)) : page(teams[id].issues.slice(0, 3), "the rest") };
+    else data = { issues: after ? page(newest.slice(3)) : page(newest.slice(0, 3), "the rest") };
     return Response.json({ data });
   };
 }
@@ -111,7 +112,7 @@ const picture = () => new Response(PICTURE);
 async function usual(at) {
   const text = [
     "See [LAN-2](https://linear.app/my-org/issue/LAN-2/glass), https://linear.app/my-org/issue/LAN-3/wick#comment-1, [it](https://linear.app/my-org/issue/OTH-1/other)",
-    "and <https://linear.app/my-org/project/winter-0123>.",
+    "and <https://linear.app/my-org/project/winter-0123>, <https://linear.app/my-org/issue/LAN-2>, [lan-2](https://linear.app/my-org/issue/LAN-2)",
     "![The crane](https://uploads.linear.app/a/crane.png) [a letter](https://uploads.linear.app/a/letter.pdf) https://uploads.linear.app/a/gone.png.",
     "[my-org/harbor#5](https://linear.app/my-org/review/wick-0123456789ab) and https://linear.app/my-org/review/wick-0123456789ab",
     "`https://linear.app/my-org/issue/LAN-2/glass`",
@@ -183,7 +184,7 @@ async function usual(at) {
       content: "See LAN-1",
       targetDate: "2027-12-01",
     }),
-    project("empty", "Nothing in it"),
+    project("empty", "Nothing in it", { description: " " }),
   ];
   at.elsewhere = linearWith(
     { LAN: { issues, projects }, OTH: { issues: [], projects: [] } },

@@ -10,6 +10,7 @@ export default async function rarePages(open) {
   const site = open(PUBLIC);
   const people = await site.everybody();
   await numbers(people.laptop);
+  await kinds(site, people);
   await moves(site, people);
   await sets(site, people);
   await written(site, people);
@@ -21,6 +22,18 @@ export default async function rarePages(open) {
 async function numbers(laptop) {
   for (const path of ["artifacts", "activity", "search", "secrets"])
     for (const limit of ["some", "0", "1000"]) await laptop.get(`/api/v1/${path}?limit=${limit}`);
+}
+
+/** A file of each kind that a page may have, and some that it may not. */
+async function kinds(site, { alex, laptop }) {
+  const files = { "index.html": "<title>All kinds</title>\n", "PHOTO.JPG": "A photo" };
+  for (const kind of "css js mjs json svg png jpg jpeg webp gif woff2 mp4 pdf txt md csv".split(" "))
+    files[`files/one.${kind}`] = `A file of the kind ${kind}\n`;
+  const all = await laptop.publish("All kinds", files);
+  const frame = tokenIn(await alex.get(`/a/${all}/token`));
+  for (const path of Object.keys(files)) await site.ask("The frame", "HEAD", `/c/${frame}/${path}`);
+  for (const wrong of ["one.exe", "one", ".css", "files/", "a.css/one"])
+    await laptop.publish("Another kind", { "index.html": "<title>All kinds</title>\n", [wrong]: "?" });
 }
 
 /** From one project to another, by hand and with a new version. */

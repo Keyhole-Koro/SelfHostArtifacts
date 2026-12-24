@@ -66,6 +66,7 @@ export class Notes {
    */
   named(text, number) {
     for (const [other, name] of this.#others) text = text.replaceAll(other, name);
+    text = text.replace(/(?<=~\/tmp\/[\w-]+-)\w{6}(?!\w)/g, "…"); // the end of a temporary folder's name falls by chance
     return text.replace(DRAWN, (found, ...rest) => {
       const { signed, hash, ...drawn } = rest.at(-1);
       if (this.#names.has(found)) return this.#names.get(found);

@@ -222,7 +222,7 @@ export default async function writing(open) {
 
   await site.refuse(
     alex,
-    [sam, reader],
+    [sam, robin, reader],
     [
       ["/new", { title: "Mine", project: "Harbor" }],
       ["POST", `/a/${meeting}/edit`, { title: "Harbor", base_version: 4, markdown: "x" }],

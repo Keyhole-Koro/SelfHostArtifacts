@@ -90,6 +90,7 @@ export default async function together(open) {
   const [told] = [...(await sam.get("/notifications")).text.matchAll(/\/notifications\/(\w+)\/open/g)].map(
     ([, id]) => id,
   );
+  await robin.get(`/notifications/${told}/open`); // which is not theirs
   await sam.get(`/notifications/${told}/open`);
   await sam.get("/notifications/nothing/open");
   await sam.call("POST", `/a/${page}/seen`, {});
@@ -134,7 +135,7 @@ export default async function together(open) {
 
   await site.refuse(
     alex,
-    [reader],
+    [robin, sam, reader],
     [
       [`/a/${other}/comments`, { body: "x" }],
       [`/a/${other}/comments/${long}/resolve`, {}],

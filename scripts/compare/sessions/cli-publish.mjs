@@ -80,7 +80,9 @@ export default async function publish(open, version) {
   await at.run("publish index.html");
   for (const page of ["index.html", "crane.html"])
     await at.run(`publish ${page}`, { env: { ARTIFACT_PROJECT: "Quay works" } });
-  at.write({ "boats.git/boats.html": html("The boats") });
+  at.repository("dock", "main", "https://github.com/my-org/dry-dock.git/");
+  at.write({ "dock/index.html": html("The dock"), "boats.git/boats.html": html("The boats") });
+  await at.run("publish index.html");
   at.folder = join(at.home, "boats.git");
   at.git("init", "--bare");
   await at.run("publish boats.html");

@@ -94,4 +94,11 @@ export default async function vault(open, version) {
   await alex.post(`/settings/devices/${JSON.parse(config).device_id}/revoke`, {});
   await at.run("vault devices");
   await site.noteTables("at the end");
+
+  // On another site the owner key gets there, but the answer to it does not come back.
+  const second = open(PUBLIC);
+  const alone = new Terminal(second, version, "new-laptop");
+  await alone.pair(await second.owner("Alex Kim"));
+  await alone.run("vault init", { meanwhile: [["PUT /api/v1/vault/owner", () => Response.error()]] });
+  await alone.run("vault init");
 }

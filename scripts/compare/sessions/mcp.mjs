@@ -332,7 +332,10 @@ async function vault({ call }, at, other) {
 
   const use = (into, more) => call("vault_use", { ...mail, into, ...more });
   await use({ file_path: `${at.home}/kept` });
-  at.says = { "gh secret set": "Set.\n", "wrangler secret put": { err: "No such worker\n", code: 1 } };
+  at.says = {
+    "gh secret set": "Set. ".repeat(1000),
+    "wrangler secret put": { err: "No such worker. ".repeat(300), code: 1 },
+  };
   const gitHub = { command: "gh secret set MAIL --repo my-org/harbor".split(" ") };
   for (const more of [{}, { version: 1 }, { version: 9 }, { name: "NOTHING" }]) await use(gitHub, more);
   for (const command of [

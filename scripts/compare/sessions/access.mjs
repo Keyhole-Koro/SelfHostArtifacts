@@ -187,9 +187,10 @@ export default async function access(open) {
   await alex.post("/a/0123456789abcdef/share", {});
 
   await sam.signIn();
+  await robin.signIn();
   await site.refuse(
     alex,
-    [sam, reader],
+    [sam, robin, reader],
     [
       [`/a/${id.harbor}/access`, { restriction: "view" }],
       [`/a/${id.hook}/access/people`, { user: sam.id, can: "edit" }],

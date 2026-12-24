@@ -49,7 +49,7 @@ export default async function pages(open, version) {
   const notes = await page(
     "Lantern notes",
     { "notes.md": `# Lantern\n\nOil for [the plan](/a/${planned}).\n` },
-    { project: "Lantern", text: "Lantern oil" },
+    { project: "Lantern", text: "Lantern\n\n  oil" },
   );
   const own = { labels: ["design-instructions"] };
   await page("How pages look", { "look.md": "# How pages look\n\nCalm.\n" }, own);

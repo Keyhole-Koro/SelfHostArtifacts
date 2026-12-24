@@ -76,7 +76,7 @@ export default async function setup(open, version) {
   at.has();
   await at.runAll(`
     setup --skip-login
-    install-skills --agent claude`);
+    install-skills --agent "claude, codex"`);
   at.has("codex", "claude");
   at.says["codex mcp remove"] = "Removed.\n";
   at.says["claude mcp remove"] = { code: 1 };

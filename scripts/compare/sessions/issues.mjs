@@ -433,7 +433,7 @@ export default async function issues(open) {
 
   await site.refuse(
     alex,
-    [reader],
+    [reader, sam],
     [
       ["/issues/new", { project: "Lantern", title: "x" }],
       [`/issues/${glass}`, { state: "done" }],
@@ -449,7 +449,7 @@ export default async function issues(open) {
   await robin.signIn();
   await site.refuse(
     alex,
-    [robin],
+    [robin, sam, reader],
     [
       ["/issues/settings/tracker", { project: "X", key: "XX" }],
       ["/issues/settings/milestone", { project: "Lantern", name: "x" }],
