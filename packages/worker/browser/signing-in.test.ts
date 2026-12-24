@@ -42,10 +42,15 @@ async function join(invite: string, name: string): Promise<Page> {
   return page;
 }
 
-describe("a passkey", { skip: BROWSER !== "chromium" && "only Chromium can pretend to have one" }, () => {
-  it("is made with an invite, and signs its owner in again", async () => {
+/** Only Chromium can pretend to have a place for passkeys. */
+const inChromium = { skip: BROWSER !== "chromium" };
+
+describe("a passkey", () => {
+  it("is made with an invite, and signs its owner in again", inChromium, async () => {
     const boat = await published("Boat", "Red.");
     const page = await join(await ownerInvite(), "Mika");
+    // No script can read the session, and no other site can use it.
+    expect(await page.context().cookies()).toMatchObject([{ httpOnly: true, sameSite: "Strict" }]);
     await page.getByText("Mika").click();
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page.getByText("Signed out")).toBeVisible();
@@ -56,26 +61,27 @@ describe("a passkey", { skip: BROWSER !== "chromium" && "only Chromium can prete
     await expect(inside(page, "Boat").getByText("Red.")).toBeVisible();
   });
 
-  it("lets in who the owner invites, once", async () => {
-    mayLog(/404/);
+  it("lets in who the owner invites, once", inChromium, async () => {
+    mayLog(/403|404/);
     const page = await open("/settings", await person("Mika", "root"));
     await page.getByRole("button", { name: "Create invite link" }).click();
     const invite = await page.getByText("/invite/").innerText();
     const hers = await join(invite, "Noa");
-    await expect(hers.getByRole("link", { name: "Settings" })).toHaveCount(0);
+    await hers.goto("/settings");
+    await expect(hers.getByText("Only the owner can open this page.")).toBeVisible();
     await page.goto("/settings");
     await expect(page.getByRole("listitem").filter({ hasText: /^Noa/ })).toContainText("1 passkey");
     await expect((await open(invite)).getByText("This invite link has expired")).toBeVisible();
   });
 
-  it("that is not used is no way in", async () => {
+  it("that is not used is no way in", inChromium, async () => {
     const page = await open("/auth/login");
     await passkeysOn(page, { isUserVerified: false });
     await page.getByRole("button", { name: "Sign in with a passkey" }).click();
     await expect(page.getByRole("alert")).toContainText("No passkey was used.");
   });
 
-  it("is added to an account, and removed when there is another", async () => {
+  it("is added to an account, and removed when there is another", inChromium, async () => {
     const page = await join(await ownerInvite(), "Mika");
     await page.goto("/account");
     const passkeys = page.getByRole("button", { name: "Remove" });
