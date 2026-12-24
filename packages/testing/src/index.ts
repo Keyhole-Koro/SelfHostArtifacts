@@ -2,7 +2,7 @@
  * What the tests of this repository are written with: Node's own test runner, and a small `expect`.
  * `pnpm test` runs them (scripts/test.mjs).
  */
-import { afterEach, before } from "node:test";
+import { after, afterEach, before } from "node:test";
 import { refuseUnawaited } from "./expect.ts";
 
 export { after as afterAll, afterEach, beforeEach, describe, it, mock } from "node:test";
@@ -28,6 +28,17 @@ afterEach(refuseUnawaited);
 
 // Of an error outside of any test, such as one while a file is loaded, Node 22 says only the message and not where.
 process.on("uncaughtExceptionMonitor", (error) => console.error(error));
+
+// A process with something open, such as a server, never ends. Node could end it by force (--test-force-exit), but then
+// nobody hears of it, and Node 22 loses results that way.
+after(() => {
+  const giveUp = () => {
+    const open = process.getActiveResourcesInfo().filter((name) => name !== "PipeWrap"); // which it prints to
+    console.error(`The tests are over, but the process does not end. Still open: ${open.join(", ")}`);
+    process.exit(1);
+  };
+  setTimeout(giveUp, 10_000).unref();
+});
 
 /**
  * How many milliseconds this process has worked so far. For a check that something does not take long: the clock goes

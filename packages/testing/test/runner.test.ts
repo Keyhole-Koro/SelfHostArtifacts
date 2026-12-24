@@ -23,7 +23,7 @@ async function run(source: string, ...options: string[]): Promise<{ said: string
     format: "esm",
   });
   const { NODE_TEST_CONTEXT: _, NODE_V8_COVERAGE: __, TEST_OUTPUT: ___, ...env } = process.env;
-  const all = ["--test", "--test-force-exit", `--test-reporter=${REPORTER}`, ...options, file];
+  const all = ["--test", `--test-reporter=${REPORTER}`, ...options, file];
   return new Promise((done) => {
     const child = execFile(process.execPath, all, { env }, (_error, said) =>
       done({ said: said.replace(/in \d+\.\d s/, "in … s"), code: child.exitCode! }),
@@ -31,7 +31,7 @@ async function run(source: string, ...options: string[]): Promise<{ said: string
   });
 }
 
-const IMPORT = 'import { beforeAll, describe, expect, it } from "../src/index.ts";\n';
+const IMPORT = 'import { afterAll, beforeAll, describe, expect, it, mock } from "../src/index.ts";\n';
 
 describe("the runner", { concurrency: true }, () => {
   it("says one line when all is well, whatever the tests print", async () => {
@@ -52,9 +52,12 @@ describe("the runner", { concurrency: true }, () => {
     expect(code).toBe(1);
   });
 
-  it("fails a file in which there is no test, unless only some tests were asked for", async () => {
-    expect(await run(IMPORT)).toEqual({ said: expect.stringContaining("There is no test in it."), code: 1 });
-    expect((await run(`${IMPORT} it("a", () => {});`, "--test-name-pattern=b")).code).toBe(0);
+  it("fails a file in which there is no test, and a name that no test has", async () => {
+    expect(await run(IMPORT)).toEqual({ said: expect.stringContaining("No test in it has run."), code: 1 });
+    expect(await run(`${IMPORT} it("a", () => {});`, "--test-name-pattern=b")).toEqual({
+      said: "There is no test of this name.\n",
+      code: 1,
+    });
   });
 
   it("fails a check with rejects that nobody awaits", async () => {
@@ -69,6 +72,24 @@ describe("the runner", { concurrency: true }, () => {
     );
     expect(said).toContain("smoke");
     expect(said).toMatch(/\n1 of 3 tests in 1 file failed/);
+    expect(code).toBe(1);
+  });
+
+  it("fails a file whose process ends in the middle, although all seems well", async () => {
+    const ends = 'it("b", () => new Promise(() => setTimeout(() => process.exit(0), 50))); it("c", () => {});';
+    const { said, code } = await run(`${IMPORT} it("a", () => {}); ${ends}`);
+    expect(said).toMatch(/^FAILED packages\/harbor\/test\/lamp\.test\.ts\n {2}Its process ended before all its tests/);
+    expect(code).toBe(1);
+  });
+
+  it("ends a process that leaves something open, and says what", async () => {
+    const { said, code } = await run(
+      `import { createServer } from "node:http"; ${IMPORT}
+      it("a", () => { createServer().listen(0); mock.timers.enable({ apis: ["setTimeout"] }); });
+      afterAll(() => mock.timers.tick(10_000));`,
+    );
+    expect(said).toContain("Its process ended with the exit code 1. Look at what it printed.");
+    expect(said).toMatch(/The tests are over, but the process does not end\. Still open: .*TCPServerWrap/);
     expect(code).toBe(1);
   });
 

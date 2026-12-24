@@ -11,9 +11,10 @@ const SHOW_OUTPUT = process.env.TEST_OUTPUT === "all";
 const SOME_TESTS_ONLY = process.execArgv.some((arg) => /^--test-(name-pattern|skip-pattern|only)/.test(arg));
 
 export default async function* report(events) {
-  let [passed, failed, skipped] = [0, 0, 0];
-  const files = new Set();
+  let [passed, failed, skipped, duration] = [0, 0, 0, 0];
   const failedFiles = new Set();
+  /** For each file whose process came to its end, how many tests it had. */
+  const ended = new Map();
   const output = new Map();
   /** The names of the suites and the test whose result comes next, from the outside in. */
   const names = [];
@@ -21,7 +22,6 @@ export default async function* report(events) {
 
   const failure = (file, problem) => {
     failed++;
-    files.add(file);
     failedFiles.add(file);
     const text = `FAILED ${[file, ...names].join(" > ")}\n${problem === last ? "  the same as before" : problem}\n\n`;
     last = problem;
@@ -39,9 +39,8 @@ export default async function* report(events) {
       if (SHOW_OUTPUT) yield data.message;
       else output.set(file, (output.get(file) ?? "") + data.message);
     } else if (type === "test:pass" && isFile) {
-      if (!SOME_TESTS_ONLY) yield failure(file, "  There is no test in it.");
+      if (!SOME_TESTS_ONLY) yield failure(file, "  No test in it has run.");
     } else if (type === "test:pass" && data.details.type !== "suite") {
-      files.add(file);
       if (data.skip === undefined && data.todo === undefined) passed++;
       else skipped++;
     } else if (type === "test:fail" && isFile) {
@@ -53,14 +52,32 @@ export default async function* report(events) {
       // Node may let this pass. But something went wrong, and only by chance too late for its test to fail.
       names.splice(0);
       yield failure(file, `  ${data.message}`);
-    } else if (type === "test:summary" && data.file === undefined) {
-      for (const [printing, text] of output) if (failedFiles.has(printing)) yield `Printed by ${printing}:\n${text}\n`;
-      const counts = `${numberOf(passed + failed, "test")} in ${numberOf(files.size, "file")}`;
-      const time = `${(data.duration_ms / 1000).toFixed(1)} s`;
-      yield `${failed ? `${failed} of ${counts} failed` : `${counts} passed`} in ${time}${skipped ? `, ${skipped} skipped` : ""}\n`;
-    }
+    } else if (type === "test:summary" && data.file !== undefined) {
+      ended.set(file, data.counts.tests);
+      if (!data.success) failedFiles.add(file); // the failed test may be in another file, which this one imports
+    } else if (type === "test:summary") duration = data.duration_ms;
   }
-  if (failed) process.exitCode = 1;
+
+  // For Node all is well when a test calls process.exit(0), although the tests after it do not run.
+  names.splice(0);
+  const files = process.argv.slice(1).map(sourceOf);
+  for (const file of files)
+    if (!ended.has(file) && !failedFiles.has(file))
+      yield failure(file, "  Its process ended before all its tests had run.");
+
+  // When many files fail for the same reason, they print the same.
+  const printed = new Map();
+  for (const [file, text] of output) if (failedFiles.has(file)) printed.set(text, [...(printed.get(text) ?? []), file]);
+  for (const [text, by] of printed) yield `Printed by ${by.join(", ")}:\n${text}\n`;
+
+  const used = files.filter((file) => ended.get(file) || failedFiles.has(file));
+  if (used.length === 0) yield "There is no test of this name.\n";
+  else {
+    const counts = `${numberOf(passed + failed, "test")} in ${numberOf(used.length, "file")}`;
+    const result = failed ? `${failed} of ${counts} failed` : `${counts} passed`;
+    yield `${result} in ${(duration / 1000).toFixed(1)} s${skipped ? `, ${skipped} skipped` : ""}\n`;
+  }
+  if (failed || used.length === 0) process.exitCode = 1;
 }
 
 const numberOf = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;

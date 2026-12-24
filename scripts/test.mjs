@@ -125,9 +125,7 @@ async function run(bundles, temp) {
     "--disable-warning=ExperimentalWarning", // node:sqlite on Node 22
     "--test",
     `--test-reporter=${pathToFileURL(join(import.meta.dirname, "test-reporter.mjs"))}`,
-    // What waits for something that never comes is ended after a while, and leaves nothing running.
-    "--test-timeout=120000",
-    "--test-force-exit",
+    "--test-timeout=120000", // for what waits for something that never comes
     ...nodeOptions,
   ];
   const written = join(temp, "coverage");
