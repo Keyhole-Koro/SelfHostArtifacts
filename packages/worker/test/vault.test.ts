@@ -393,6 +393,26 @@ describe("vault keys", () => {
     expect(create.status).toBe(403);
     expect((await json(create)).error.code).toBe("no_key");
   });
+
+  // This is how a new recovery key gets in. Whoever has stolen a paired device can take away the way back with it.
+  it("lets any paired device replace the wrap for the recovery key, and the audit log tells which did", async () => {
+    const o = await owner((await member()).device);
+    const keyless = await createDevice("lighthouse");
+    const envelope = await seal(crypto.getRandomValues(new Uint8Array(32)), "x", utf8("y"));
+    const res = await signedJson(keyless, "PUT", "/api/v1/vault/owner", {
+      public_key: o.key.publicKey,
+      wraps: [{ wrapped_by: "recovery", envelope }],
+    });
+    expect(res.status).toBe(200);
+    const { wraps } = await json(await signedFetch(keyless, "GET", "/api/v1/vault/owner"));
+    expect(wraps.map((wrap: any) => [wrap.wrapped_by, wrap.envelope])).toEqual([["recovery", envelope]]);
+    const log = await env.DB.prepare(
+      "select actor_label, metadata from audit_events where action = 'vault.owner_set' and actor_id = ?",
+    )
+      .bind(keyless.id)
+      .first();
+    expect(log).toEqual({ actor_label: "lighthouse", metadata: '{"created":false,"wraps":"recovery"}' });
+  });
 });
 
 describe("vault collections and values", () => {
