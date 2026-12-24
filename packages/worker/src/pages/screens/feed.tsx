@@ -4,7 +4,7 @@ import { raw } from "hono/html";
 import { fromForm, passkeyed, signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { formFields } from "../../core/request.ts";
-import { canSeeProject } from "../../projects/spaces.ts";
+import { maySeeProject } from "../../projects/projects.ts";
 import { CsrfField, Page, Time } from "../../ui/layout.tsx";
 import { TREE_STYLES } from "../../ui/tree.tsx";
 import {
@@ -124,7 +124,7 @@ feedScreens.get("/activity", signedIn, async (c) => {
   const viewer = c.get("viewer");
   const t = LIST;
   const wanted = projectSchema.safeParse(c.req.query("project")?.trim() ?? "");
-  const project = wanted.success && (await canSeeProject(c.env.DB, viewer, wanted.data)) ? wanted.data : undefined;
+  const project = wanted.success && (await maySeeProject(c.var.work, wanted.data)) ? wanted.data : undefined;
   const before = c.req.query("before");
   const at = before && !Number.isNaN(Date.parse(before)) ? new Date(before).toISOString() : undefined;
   const LIMIT = 100;
@@ -179,7 +179,7 @@ feedScreens.post("/watch", passkeyed, fromForm, async (c) => {
     await setWatch(c.env.DB, viewer.userId, pageTarget(page), on);
     return c.redirect(`/a/${page}`, 303);
   }
-  if (!project || !projectSchema.safeParse(project).success || !(await canSeeProject(c.env.DB, viewer, project)))
+  if (!project || !projectSchema.safeParse(project).success || !(await maySeeProject(c.var.work, project)))
     return c.notFound();
   await setWatch(c.env.DB, viewer.userId, projectTarget(project), on);
   return c.redirect(projectHref(project), 303);

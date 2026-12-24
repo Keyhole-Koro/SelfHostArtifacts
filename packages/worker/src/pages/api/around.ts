@@ -2,7 +2,7 @@ import type { ActivityResponse, DesignResponse, ProjectListResponse, SearchRespo
 import { Hono } from "hono";
 import type { AppEnv } from "../../core/app.ts";
 import { semanticEnv } from "../../core/env.ts";
-import { projectNamed } from "../../projects/spaces.ts";
+import { projectNamed } from "../../projects/projects.ts";
 import { listActivity } from "../activity.ts";
 import { blobKey } from "../blobs.ts";
 import { designPages, MAX_DESIGN_CHARS } from "../design.ts";

@@ -4,7 +4,8 @@ import { raw } from "hono/html";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { openIssues } from "../../issues/store.ts";
-import { canEditProject, canSeeProject, getSpace } from "../../projects/spaces.ts";
+import { mayChangeProject, maySeeProject } from "../../projects/projects.ts";
+import { projectByName, projectDescriptions } from "../../projects/store.ts";
 import { CsrfField, formatTime, Page, Time } from "../../ui/layout.tsx";
 import { PageTree, TREE_STYLES } from "../../ui/tree.tsx";
 import { type ActivityRow, listActivity, projectTarget, watching } from "../activity.ts";
@@ -85,7 +86,7 @@ homeScreen.get("/", signedIn, async (c) => {
     ]);
     const named = projects.filter((p) => p.project !== null).sort((a, b) => a.project!.localeCompare(b.project!));
     const loose = projects.find((p) => p.project === null);
-    const spaces = await listSpaceDescriptions(c.env.DB);
+    const spaces = await projectDescriptions(c.env.DB);
     return c.html(
       <Page title="Artifacts" viewer={viewer}>
         <style>{raw(PROJECT_STYLES + TREE_STYLES)}</style>
@@ -145,10 +146,10 @@ homeScreen.get("/", signedIn, async (c) => {
 
   // One project as a tree (no label chosen), with what its space says about itself.
   if (selected !== undefined && !label) {
-    const blocked = selected !== null && !(await canSeeProject(c.env.DB, viewer, selected));
+    const blocked = selected !== null && !(await maySeeProject(c.var.work, selected));
     const [tree, space, open, inUse, issues] = await Promise.all([
       treeFor(c.var.work, selected),
-      typeof selected === "string" ? getSpace(c.env.DB, selected) : Promise.resolve(null),
+      typeof selected === "string" ? projectByName(c.env.DB, selected) : undefined,
       openThreadCounts(c.env.DB),
       listLabels(c.var.work, selected),
       blocked || selected === null ? undefined : openIssues(c.env.DB).then((all) => all.get(selected)),
@@ -159,9 +160,7 @@ homeScreen.get("/", signedIn, async (c) => {
     );
     const home = typeof selected === "string" ? homes.get(selected) : undefined;
     const canWrite =
-      typeof selected === "string" &&
-      viewer.sessionKind === "full" &&
-      (await canEditProject(c.env.DB, viewer, selected));
+      typeof selected === "string" && viewer.sessionKind === "full" && (await mayChangeProject(c.var.work, selected));
     const templates = canWrite ? await listMarkdownPages(c.var.work, selected, TEMPLATE_LABEL) : [];
     const [projectWatched, recent] =
       typeof selected === "string"
@@ -382,14 +381,6 @@ input.addEventListener("input", () => {
     </Page>,
   );
 });
-
-/** What each project says about itself (its space's description), by name. */
-async function listSpaceDescriptions(db: D1Database): Promise<Map<string, string>> {
-  const { results } = await db
-    .prepare("select name, description from spaces where description is not null and description != ''")
-    .all<{ name: string; description: string }>();
-  return new Map(results.map((r) => [r.name, r.description]));
-}
 
 /** The labels in use, each a link to its pages (in the project, when one is given). */
 function LabelStrip(props: { labels: { label: string; count: number }[]; project?: string | null; current?: string }) {

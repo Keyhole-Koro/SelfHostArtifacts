@@ -1,30 +1,14 @@
 import { Hono } from "hono";
 import { raw } from "hono/html";
 import { fromForm, onlyOwner } from "../accounts/session.ts";
-import { listUsers } from "../accounts/users.ts";
 import type { AppEnv } from "../core/app.ts";
-import { audit } from "../core/audit.ts";
 import { formFields } from "../core/request.ts";
 import { designPages } from "../pages/design.ts";
-import { wholeTree } from "../pages/tree.ts";
 import { DesignRows, WriteDesign } from "../ui/design.tsx";
 import { CsrfField, Page } from "../ui/layout.tsx";
-import {
-  getSpace,
-  listMembers,
-  projectNamed,
-  removeMember,
-  type SpaceAccess,
-  type SpaceRole,
-  setMember,
-  updateSpace,
-} from "./spaces.ts";
+import { changeProject, projectSettings, removeMember, setMember } from "./projects.ts";
 
-/**
- * A project's settings, for the owner: what it is about, and who may see it. "Everyone" is every
- * viewer, as before; "Members only" is the owner and the viewers listed here. An editor may also
- * change the project's pages from the browser.
- */
+/** A project's settings, for the owner: what it is about, how its pages should look, and who may see and change them. */
 export const projectPages = new Hono<AppEnv>();
 
 const STYLES = `
@@ -34,23 +18,15 @@ textarea { width: 100%; min-height: 72px; font: inherit; padding: var(--space-2)
 select { font: inherit; padding: 4px var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
 `;
 
-// c.req.param("name") is already percent-decoded. Decoding it again would fail on "50% off" and
-// open the project "a b" for one named "a%20b".
+const addressOf = (project: string) => `/projects/${encodeURIComponent(project)}`;
+
+// The name in the address is decoded already. Decoding it again would fail on "50% off", and take "a%20b" for "a b".
+
 projectPages.get("/:name", onlyOwner, async (c) => {
-  const name = await projectNamed(c.env.DB, c.req.param("name"));
-  const viewer = c.get("viewer");
-  const [space, members, users, pages, design] = await Promise.all([
-    getSpace(c.env.DB, name),
-    listMembers(c.env.DB, name),
-    listUsers(c.env.DB),
-    wholeTree(c.env.DB, name),
-    designPages(c.env.DB, { project: name }),
-  ]);
-  if (!space && pages.length === 0) return c.notFound();
-  const access: SpaceAccess = space?.access ?? "everyone";
-  const memberIds = new Set(members.map((m) => m.user_id));
-  const candidates = users.filter((u) => u.role !== "root" && !memberIds.has(u.id));
-  const href = `/projects/${encodeURIComponent(name)}`;
+  const { name, description, access, pages, members, others } = await projectSettings(c.var.work, c.req.param("name"));
+  const design = await designPages(c.env.DB, { project: name });
+  const { viewer } = c.var;
+  const href = addressOf(name);
   return c.html(
     <Page title={`${name} · Settings`} viewer={viewer}>
       <style>{raw(STYLES)}</style>
@@ -58,7 +34,7 @@ projectPages.get("/:name", onlyOwner, async (c) => {
         <div>
           <h1>{name}</h1>
           <p class="lead">
-            {pages.length} {pages.length === 1 ? "page" : "pages"} ·{" "}
+            {pages} {pages === 1 ? "page" : "pages"} ·{" "}
             <a href={`/?project=${encodeURIComponent(name)}`}>Open the project</a>
           </p>
         </div>
@@ -71,7 +47,7 @@ projectPages.get("/:name", onlyOwner, async (c) => {
           <CsrfField token={viewer.csrf} />
           <label for="description">What this project is about</label>
           <textarea id="description" name="description" maxlength={1000}>
-            {space?.description ?? ""}
+            {description ?? ""}
           </textarea>
           <div class="access" role="radiogroup" aria-label="Who may see it">
             <label>
@@ -140,11 +116,11 @@ projectPages.get("/:name", onlyOwner, async (c) => {
         ) : (
           <p class="muted small">No members yet.</p>
         )}
-        {candidates.length > 0 ? (
+        {others.length > 0 ? (
           <form method="post" action={`${href}/members`} class="field-row" style="margin-top:var(--space-4)">
             <CsrfField token={viewer.csrf} />
             <select name="user" aria-label="Person">
-              {candidates.map((u) => (
+              {others.map((u) => (
                 <option value={u.id}>{u.name}</option>
               ))}
             </select>
@@ -167,34 +143,23 @@ projectPages.get("/:name", onlyOwner, async (c) => {
 });
 
 projectPages.post("/:name", onlyOwner, fromForm, async (c) => {
-  const name = await projectNamed(c.env.DB, c.req.param("name"));
   const form = await formFields(c);
-  const description = form.one("description")?.trim().slice(0, 1000) ?? "";
-  const access: SpaceAccess = form.one("access") === "members" ? "members" : "everyone";
-  if ((await wholeTree(c.env.DB, name)).length === 0 && !(await getSpace(c.env.DB, name))) return c.notFound();
-  await updateSpace(c.env.DB, name, { description: description || null, access });
-  await audit(c.var.work, "project.update", { type: "project", id: name }, { metadata: { access } });
-  return c.redirect(`/projects/${encodeURIComponent(name)}`, 303);
+  const name = await changeProject(c.var.work, c.req.param("name"), {
+    description: form.one("description")?.trim().slice(0, 1000) || null,
+    access: form.one("access") === "members" ? "members" : "everyone",
+  });
+  return c.redirect(addressOf(name), 303);
 });
 
 projectPages.post("/:name/members", onlyOwner, fromForm, async (c) => {
-  const name = await projectNamed(c.env.DB, c.req.param("name"));
   const form = await formFields(c);
-  const userId = form.one("user") ?? "";
-  const role: SpaceRole = form.one("role") === "editor" ? "editor" : "viewer";
-  const users = await listUsers(c.env.DB);
-  const user = users.find((u) => u.id === userId);
-  if (!user || user.role === "root") return c.text("Choose one of the people you invited.", 400);
-  await setMember(c.env.DB, name, userId, role);
-  await audit(c.var.work, "project.member", { type: "project", id: name }, { metadata: { user: userId, role } });
-  return c.redirect(`/projects/${encodeURIComponent(name)}`, 303);
+  const role = form.one("role") === "editor" ? "editor" : "viewer";
+  const name = await setMember(c.var.work, c.req.param("name"), form.one("user") ?? "", role);
+  return c.redirect(addressOf(name), 303);
 });
 
 projectPages.post("/:name/members/remove", onlyOwner, fromForm, async (c) => {
-  const name = await projectNamed(c.env.DB, c.req.param("name"));
   const form = await formFields(c);
-  const userId = form.one("user") ?? "";
-  await removeMember(c.env.DB, name, userId);
-  await audit(c.var.work, "project.member.remove", { type: "project", id: name }, { metadata: { user: userId } });
-  return c.redirect(`/projects/${encodeURIComponent(name)}`, 303);
+  const name = await removeMember(c.var.work, c.req.param("name"), form.one("user") ?? "");
+  return c.redirect(addressOf(name), 303);
 });

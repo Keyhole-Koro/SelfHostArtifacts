@@ -7,7 +7,7 @@ import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { all, sql } from "../../core/sql.ts";
 import { issuesOfPage } from "../../issues/store.ts";
-import { getSpace, peopleWhoCanSee } from "../../projects/spaces.ts";
+import { peopleWhoCanSee, projectByName } from "../../projects/store.ts";
 import { mintContentToken, SANDBOX_FLAGS } from "../../render/content.ts";
 import { frameSrc } from "../../render/doc.ts";
 import { freshName, START_AGAIN, START_FRAME, START_FRESH_FRAME, TAKE_LINE } from "../../render/frame.ts";
@@ -101,7 +101,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
     ),
     labelsOf(c.env.DB, [id]),
     restrictionsOn(c.env.DB, id),
-    artifact.project ? getSpace(c.env.DB, artifact.project) : Promise.resolve(null),
+    artifact.project ? projectByName(c.env.DB, artifact.project) : undefined,
   ]);
   const labels = labelMap.get(id) ?? [];
   const full = viewer.sessionKind === "full";
