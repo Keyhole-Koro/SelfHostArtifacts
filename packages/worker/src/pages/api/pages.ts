@@ -15,19 +15,18 @@ import {
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../core/app.ts";
-import { audit } from "../../core/audit.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { jsonBody } from "../../core/request.ts";
 import type { Reader } from "../../core/work.ts";
-import { projectNamed, spellingStays } from "../../projects/spaces.ts";
+import { projectNamed } from "../../projects/spaces.ts";
 import { blobKey } from "../blobs.ts";
-import { changeLabels, labelsOf } from "../labels.ts";
+import { movePage, recordText, relabel, trashPage } from "../changes.ts";
+import { labelsOf } from "../labels.ts";
 import { artifactUrl } from "../links.ts";
 import { listArtifacts } from "../lists.ts";
-import { checkParent, conflict, indexSoon, type Made, publishPage, publishVersion } from "../publish.ts";
-import { linkedFrom, linksTo } from "../search.ts";
-import { type ArtifactRow, getArtifact, getVersion, listVersions, replaceText, trashArtifact } from "../store.ts";
-import { move, placeAmongSiblings, wholeTree } from "../tree.ts";
+import { type Made, publishPage, publishVersion } from "../publish.ts";
+import { type LinkedPage, linkedFrom, linksTo } from "../search.ts";
+import { type ArtifactRow, getArtifact, getVersion, listVersions } from "../store.ts";
 
 export const pagesApi = new Hono<AppEnv>();
 
@@ -94,17 +93,11 @@ const textSchema = z.object({
   links: z.array(artifactIdSchema).max(1000),
 });
 
-/**
- * Sets the text and links of a page's current version, as the CLI read them from its files,
- * without a new version: for pages published before versions kept their text (artifact reindex).
- */
 pagesApi.put("/artifacts/:id/text", async (c) => {
-  const artifact = await pageNamed(c.var.work, c.req.param("id"));
-  const { version, text, links } = await jsonBody(c, textSchema);
-  if (version !== artifact.current_version) throw conflict(c.var.work, artifact.current_version);
-  await replaceText(c.env.DB, artifact, { text, links });
-  indexSoon(c.var.work, artifact.id);
-  return c.json({ id: artifact.id, version, chars: text.length, links: links.length });
+  const page = await pageNamed(c.var.work, c.req.param("id"));
+  const asked = await jsonBody(c, textSchema);
+  await recordText(c.var.work, page, asked);
+  return c.json({ id: page.id, version: asked.version, chars: asked.text.length, links: asked.links.length });
 });
 
 const moveSchema = z
@@ -118,37 +111,11 @@ const moveSchema = z
     "send project, parent or position",
   );
 
-/**
- * Moves a page without a new version: to another project (with the pages under it, to its top;
- * null leaves it without one), under another page (null: the top), or to a place among its siblings.
- */
+/** To another project with the pages under it (null: to none), under another page (null: to the top), or among its siblings. */
 pagesApi.patch("/artifacts/:id", async (c) => {
-  const artifact = await pageNamed(c.var.work, c.req.param("id"));
-  const asked = await jsonBody(c, moveSchema);
-  const project = asked.project === undefined ? artifact.project : await projectNamed(c.env.DB, asked.project);
-  if (
-    asked.project &&
-    asked.project !== project &&
-    project === artifact.project &&
-    asked.parent === undefined &&
-    asked.position === undefined
-  ) {
-    throw new Refusal(409, "same_project", spellingStays(project!));
-  }
-  if (asked.parent) {
-    await checkParent(c.var.work, asked.parent, project, artifact);
-  }
-  await move(c.env.DB, artifact, { project, parent: asked.parent });
-  if (asked.position !== undefined)
-    await placeAmongSiblings(c.env.DB, await wholeTree(c.env.DB, project), artifact.id, asked.position);
-  const moved = (await getArtifact(c.env.DB, artifact.id))!;
-  await audit(
-    c.var.work,
-    "artifact.move",
-    { type: "artifact", id: artifact.id },
-    { metadata: { project: moved.project, parent: moved.parent, position: moved.position } },
-  );
-  return c.json<MoveResponse>({ id: moved.id, project: moved.project, parent: moved.parent, position: moved.position });
+  const page = await pageNamed(c.var.work, c.req.param("id"));
+  const { id, project, parent, position } = await movePage(c.var.work, page, await jsonBody(c, moveSchema));
+  return c.json<MoveResponse>({ id, project, parent, position });
 });
 
 const labelChangeSchema = z
@@ -159,71 +126,56 @@ const labelChangeSchema = z
   })
   .refine((r) => r.set || r.add || r.remove, "Give set, add or remove.");
 
-/** Changes a page's labels, without a new version. */
 pagesApi.post("/artifacts/:id/labels", async (c) => {
-  const artifact = await pageNamed(c.var.work, c.req.param("id"));
-  const asked = await jsonBody(c, labelChangeSchema);
-  const labels = await changeLabels(c.env.DB, artifact.id, asked);
-  await audit(
-    c.var.work,
-    "artifact.labels",
-    { type: "artifact", id: artifact.id },
-    { metadata: { labels: labels.length } },
-  );
-  return c.json<LabelResponse>({ id: artifact.id, labels });
+  const page = await pageNamed(c.var.work, c.req.param("id"));
+  const labels = await relabel(c.var.work, page, await jsonBody(c, labelChangeSchema));
+  return c.json<LabelResponse>({ id: page.id, labels });
 });
 
 pagesApi.get("/artifacts/:id", async (c) => {
-  const artifact = await pageNamed(c.var.work, c.req.param("id"));
+  const page = await pageNamed(c.var.work, c.req.param("id"));
   const [versions, from, to, labels] = await Promise.all([
-    listVersions(c.env.DB, artifact.id),
-    linkedFrom(c.var.work, artifact.id),
-    linksTo(c.var.work, artifact.id),
-    labelsOf(c.env.DB, [artifact.id]),
+    listVersions(c.env.DB, page.id),
+    linkedFrom(c.var.work, page.id),
+    linksTo(c.var.work, page.id),
+    labelsOf(c.env.DB, [page.id]),
   ]);
-  const current = versions.find((v) => v.version === artifact.current_version);
-  const link = (p: { id: string; title: string }) => ({ id: p.id, url: artifactUrl(c, p.id), title: p.title });
+  const current = versions.find(({ version }) => version === page.current_version);
+  const link = ({ id, title }: LinkedPage) => ({ id, url: artifactUrl(c, id), title });
   return c.json<ArtifactDetail>({
-    ...summary(c, artifact, current?.allow_connect ?? [], labels.get(artifact.id) ?? []),
+    ...summary(c, page, current?.allow_connect ?? [], labels.get(page.id) ?? []),
     linked_from: from.map(link),
     links_to: to.map(link),
-    versions: versions.map((v) => ({
-      version: v.version,
-      entry: v.entry,
-      files: v.files,
-      created_by: v.created_by,
-      created_at: v.created_at,
-      source: v.source,
+    versions: versions.map(({ version, entry, files, created_by, created_at, source }) => ({
+      version,
+      entry,
+      files,
+      created_by,
+      created_at,
+      source,
     })),
   });
 });
 
 pagesApi.get("/artifacts/:id/files/*", async (c) => {
-  const artifact = await pageNamed(c.var.work, c.req.param("id"));
-  const requested = Number(c.req.query("version") ?? artifact.current_version);
-  const version = await getVersion(c.env.DB, artifact.id, requested);
-  if (!version) throw new Refusal(404, "not_found", `Version ${requested} does not exist.`);
-  const prefix = `/api/v1/artifacts/${artifact.id}/files/`;
+  const page = await pageNamed(c.var.work, c.req.param("id"));
+  const asked = Number(c.req.query("version") ?? page.current_version);
+  const version = await getVersion(c.env.DB, page.id, asked);
+  if (!version) throw new Refusal(404, "not_found", `Version ${asked} does not exist.`);
   let path: string;
   try {
-    path = decodeURIComponent(c.req.path.slice(prefix.length)) || version.entry;
+    path = decodeURIComponent(c.req.path.slice(`/api/v1/artifacts/${page.id}/files/`.length)) || version.entry;
   } catch {
     throw new Refusal(400, "bad_path", "The file's name in the address is not percent-encoded UTF-8.");
   }
   const file = Object.hasOwn(version.files, path) ? version.files[path] : undefined; // not "constructor"
-  if (!file) throw new Refusal(404, "not_found", `Version ${requested} has no file ${path}.`);
+  if (!file) throw new Refusal(404, "not_found", `Version ${asked} has no file ${path}.`);
   const object = await c.env.BLOBS.get(blobKey(file.sha256));
   if (!object) throw new Refusal(500, "blob_missing", `The stored bytes of ${path} are missing.`);
-  return new Response(object.body, {
-    headers: { "content-type": file.type, "x-artifact-version": String(version.version) },
-  });
+  return new Response(object.body, { headers: { "content-type": file.type, "x-artifact-version": String(asked) } });
 });
 
 pagesApi.delete("/artifacts/:id", async (c) => {
-  const id = c.req.param("id");
-  // The pages under it move up, with its restriction.
-  const trashed = await trashArtifact(c.env.DB, id);
-  if (!trashed) throw new Refusal(404, "not_found", "No artifact has this id (or it is already in the trash).");
-  await audit(c.var.work, "artifact.trash", { type: "artifact", id });
-  return c.json({ trashed: true, restore: `${c.get("config").origin}/settings#trash` });
+  await trashPage(c.var.work, c.req.param("id"));
+  return c.json({ trashed: true, restore: `${c.var.config.origin}/settings#trash` });
 });

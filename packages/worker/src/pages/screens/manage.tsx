@@ -1,15 +1,11 @@
-import { DESIGN_LABEL, labelSchema, labelsSchema, MAX_LABELS, projectSchema } from "@artifact/shared";
+import { labelSchema, labelsSchema, MAX_LABELS, projectSchema } from "@artifact/shared";
 import { Hono } from "hono";
-import { setAccess, setRestriction } from "../../access/restrictions.ts";
 import { fromForm, onlyOwner, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
-import { audit } from "../../core/audit.ts";
+import { Refusal } from "../../core/refusal.ts";
 import { formFields } from "../../core/request.ts";
-import { peopleWhoCanSee, projectNamed, spellingStays } from "../../projects/spaces.ts";
-import { changeLabels } from "../labels.ts";
-import { mayChange, pageToChange } from "../pages.ts";
-import { getArtifact } from "../store.ts";
-import { move, placeAmongSiblings, setProject, siblingsOf, subtreeOf, wholeTree } from "../tree.ts";
+import { listPerson, moveOnePlace, moveToProject, moveUnder, relabel, restrictPage, unlistPerson } from "../changes.ts";
+import { pageToChange } from "../pages.ts";
 
 export const manageAnswers = new Hono<AppEnv>();
 
@@ -17,117 +13,66 @@ export const manageAnswers = new Hono<AppEnv>();
 
 manageAnswers.post("/a/:id/project", onlyOwner, fromForm, async (c) => {
   const id = c.req.param("id");
-  const form = await formFields(c);
-  const name = form.one("project")?.trim() ?? "";
-  const parsed = name === "" ? { success: true as const, data: null } : projectSchema.safeParse(name);
-  if (!parsed.success) return c.text("A project name is one line of at most 60 characters, without slashes.", 400);
-  const project = await projectNamed(c.env.DB, parsed.data);
-  if (project && project !== parsed.data && project === (await getArtifact(c.env.DB, id))?.project)
-    return c.text(spellingStays(project), 409);
-  if (!(await setProject(c.env.DB, id, project))) return c.notFound();
-  await audit(c.var.work, "artifact.move", { type: "artifact", id }, { metadata: { project } });
+  const name = (await formFields(c)).one("project")?.trim() || null;
+  if (name && !projectSchema.safeParse(name).success)
+    throw new Refusal(400, "bad_project", "A project name is one line of at most 60 characters, without slashes.");
+  await moveToProject(c.var.work, id, name);
   return c.redirect(`/a/${id}?move=1`, 303);
 });
 
-/** Who may see and change a page: open, only some edit, or only some view (the pages under it too). */
+manageAnswers.post("/a/:id/parent", passkeyed, fromForm, async (c) => {
+  const page = await pageToChange(c.var.work, c.req.param("id"));
+  await moveUnder(c.var.work, page, (await formFields(c)).one("parent") || null);
+  return c.redirect(`/a/${page.id}?move=1`, 303);
+});
+
+manageAnswers.post("/a/:id/order", passkeyed, fromForm, async (c) => {
+  const page = await pageToChange(c.var.work, c.req.param("id"));
+  await moveOnePlace(c.var.work, page, (await formFields(c)).one("dir") === "up" ? "up" : "down");
+  return c.redirect(`/a/${page.id}?move=1`, 303);
+});
+
 manageAnswers.post("/a/:id/access", passkeyed, fromForm, async (c) => {
   const page = await pageToChange(c.var.work, c.req.param("id"));
-  const value = (await formFields(c)).one("restriction");
-  const restriction = value === "edit" || value === "view" ? value : null;
-  await setRestriction(c.env.DB, page.id, restriction, c.get("viewer"));
-  await audit(c.var.work, "artifact.restrict", { type: "artifact", id: page.id }, { metadata: { restriction } });
+  const asked = (await formFields(c)).one("restriction");
+  await restrictPage(c.var.work, page, asked === "edit" || asked === "view" ? asked : null, c.var.viewer);
   return c.redirect(`/a/${page.id}?access=1`, 303);
 });
 
 manageAnswers.post("/a/:id/access/people", passkeyed, fromForm, async (c) => {
   const page = await pageToChange(c.var.work, c.req.param("id"));
   const form = await formFields(c);
-  const user = form.one("user") ?? "";
-  const can = form.one("can") === "view" ? "view" : "edit";
-  // A restriction only narrows the project's rules: only people who may see the project count.
-  if (!(await peopleWhoCanSee(c.env.DB, page.project)).some((p) => p.id === user))
-    return c.text("That person cannot see this project.", 400);
-  await setAccess(c.env.DB, page.id, user, can);
-  await audit(c.var.work, "artifact.access", { type: "artifact", id: page.id }, { metadata: { user, can } });
+  await listPerson(c.var.work, page, form.one("user") ?? "", form.one("can") === "view" ? "view" : "edit");
   return c.redirect(`/a/${page.id}?access=1`, 303);
 });
 
 manageAnswers.post("/a/:id/access/remove", passkeyed, fromForm, async (c) => {
   const page = await pageToChange(c.var.work, c.req.param("id"));
-  const viewer = c.get("viewer");
   const user = (await formFields(c)).one("user");
-  if (typeof user !== "string" || !user) return c.text("Whom to take off?", 400);
-  if (user === viewer.userId && viewer.role !== "root")
-    return c.text("You cannot take yourself off. Open the page to everyone, or ask the owner.", 400);
-  await setAccess(c.env.DB, page.id, user, null);
-  await audit(c.var.work, "artifact.access", { type: "artifact", id: page.id }, { metadata: { user, can: null } });
+  if (!user) throw new Refusal(400, "bad_request", "Whom to take off?");
+  await unlistPerson(c.var.work, page, user);
   return c.redirect(`/a/${page.id}?access=1`, 303);
 });
 
 /** Adds labels to a page: words separated by commas (or spaces). */
 manageAnswers.post("/a/:id/labels", passkeyed, fromForm, async (c) => {
   const page = await pageToChange(c.var.work, c.req.param("id"));
-  const form = await formFields(c);
-  const words = (form.one("add") ?? "").split(/[,\s]+/).filter(Boolean);
-  const parsed = labelsSchema.safeParse(words);
-  if (!parsed.success || parsed.data.length === 0)
-    return c.text(
-      `Not a label: a label is one word of letters, digits, - and _ (at most 30 characters, ${MAX_LABELS} per page).`,
+  const words = ((await formFields(c)).one("add") ?? "").split(/[,\s]+/).filter(Boolean);
+  const labels = labelsSchema.safeParse(words);
+  if (!labels.success || labels.data.length === 0)
+    throw new Refusal(
       400,
+      "bad_label",
+      `Not a label: a label is one word of letters, digits, - and _ (at most 30 characters, ${MAX_LABELS} per page).`,
     );
-  if (parsed.data.includes(DESIGN_LABEL) && c.get("viewer").role !== "root")
-    return c.text(`Agents follow pages labeled ${DESIGN_LABEL}, so only the owner adds that label.`, 403);
-  const labels = await changeLabels(c.env.DB, page.id, { add: parsed.data });
-  await audit(
-    c.var.work,
-    "artifact.labels",
-    { type: "artifact", id: page.id },
-    { metadata: { labels: labels.length } },
-  );
+  await relabel(c.var.work, page, { add: labels.data });
   return c.redirect(`/a/${page.id}?labels=1`, 303);
 });
 
 manageAnswers.post("/a/:id/labels/remove", passkeyed, fromForm, async (c) => {
   const page = await pageToChange(c.var.work, c.req.param("id"));
-  const form = await formFields(c);
-  const label = labelSchema.safeParse(form.one("label") ?? "");
-  if (!label.success) return c.text("No such label.", 400);
-  const labels = await changeLabels(c.env.DB, page.id, { remove: [label.data] });
-  await audit(
-    c.var.work,
-    "artifact.labels",
-    { type: "artifact", id: page.id },
-    { metadata: { labels: labels.length } },
-  );
+  const label = labelSchema.safeParse((await formFields(c)).one("label") ?? "");
+  if (!label.success) throw new Refusal(400, "bad_label", "No such label.");
+  await relabel(c.var.work, page, { remove: [label.data] });
   return c.redirect(`/a/${page.id}?labels=1`, 303);
-});
-
-/** Puts a page under another page of its project (empty: at the top). */
-manageAnswers.post("/a/:id/parent", passkeyed, fromForm, async (c) => {
-  const page = await pageToChange(c.var.work, c.req.param("id"));
-  const form = await formFields(c);
-  const parent = form.one("parent") || null;
-  const tree = await wholeTree(c.env.DB, page.project);
-  if (parent && (!tree.some((r) => r.id === parent) || subtreeOf(tree, page.id).has(parent))) {
-    return c.text(
-      "That page cannot hold this one: it is not in the same project, or it is this page or below it.",
-      400,
-    );
-  }
-  if (parent && !(await mayChange(c.var.work, parent))) {
-    return c.text("Only the people who may change that page can put pages under it.", 403);
-  }
-  await move(c.env.DB, page, { project: page.project, parent });
-  await audit(c.var.work, "artifact.move", { type: "artifact", id: page.id }, { metadata: { parent } });
-  return c.redirect(`/a/${page.id}?move=1`, 303);
-});
-
-/** Moves a page one place earlier or later among the pages with the same parent. */
-manageAnswers.post("/a/:id/order", passkeyed, fromForm, async (c) => {
-  const page = await pageToChange(c.var.work, c.req.param("id"));
-  const form = await formFields(c);
-  const tree = await wholeTree(c.env.DB, page.project);
-  const at = siblingsOf(tree, page.id).findIndex((r) => r.id === page.id);
-  await placeAmongSiblings(c.env.DB, tree, page.id, at + 1 + (form.one("dir") === "up" ? -1 : 1));
-  return c.redirect(`/a/${page.id}?move=1`, 303);
 });
