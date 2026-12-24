@@ -18,7 +18,7 @@ import { join, resolve } from "node:path";
 import { ArtifactError, session, signedJson, type Session } from "./client.ts";
 import { profileDir, writePrivateFile } from "./profile.ts";
 import { containsValue, shellQuote, WITHHELD } from "./vault-command.ts";
-import { fromUtf8, utf8 } from "./vault-crypto.ts";
+import { fromUtf8, utf8, valueAsText } from "./vault-crypto.ts";
 import { openSecret, vaultCollections, vaultPut, type PutResult } from "./vault.ts";
 
 /**
@@ -221,15 +221,26 @@ export function gcloudVersionOf(output: string): string | undefined {
   return /[Cc]reated version \[(\d+)\]/.exec(output)?.[1];
 }
 
+/**
+ * Reads a version, byte for byte: gcloud by itself prints the value as text, with U+FFFD where it is not
+ * UTF-8, so the answer is asked for as {"payload": {"data": "<base64>"}}. `value` is undefined when gcloud
+ * did not print that; a read that failed late may have printed a part.
+ */
+async function accessGcp(spec: Extract<VaultTargetSpec, { kind: "gcp" }>, version: string): Promise<RunResult & { value: Uint8Array | undefined }> {
+  const r = await run(gcloudBin(), ["secrets", "versions", "access", version, "--secret", spec.secret, "--project", spec.project, "--format=json(payload.data)"]);
+  const [, data, end] = /"data":\s*"([\w+/=-]*)("?)/.exec(r.stdout) ?? [];
+  return { ...r, value: data !== undefined && (end || r.code !== 0) ? new Uint8Array(Buffer.from(data, "base64url")) : undefined };
+}
+
 export async function deliverGcp(spec: Extract<VaultTargetSpec, { kind: "gcp" }>, value: Uint8Array, verify: boolean): Promise<Delivered> {
   const added = await run(gcloudBin(), ["secrets", "versions", "add", spec.secret, "--project", spec.project, "--data-file=-"], { input: value });
   if (added.code !== 0) failed(`gcloud secrets versions add ${spec.secret}`, added, value);
   const version = gcloudVersionOf(added.stdout + added.stderr);
   if (!version) return { verified: false, note: `added, but gcloud did not say which version: ${said(`${added.stdout}\n${added.stderr}`, value, 120)}` };
   if (!verify) return { remoteRef: `version ${version}`, verified: false };
-  const back = await run(gcloudBin(), ["secrets", "versions", "access", version, "--secret", spec.secret, "--project", spec.project]);
+  const back = await accessGcp(spec, version);
   if (back.code !== 0) return { remoteRef: `version ${version}`, verified: false, note: `could not read version ${version} back: ${said(back.stderr, value, 120)}` };
-  const same = sha256(utf8(back.stdout)) === sha256(value);
+  const same = back.value !== undefined && sha256(back.value) === sha256(value);
   return { remoteRef: `version ${version}`, verified: same, ...(same ? {} : { note: `version ${version} read back differs from what was sent` }) };
 }
 
@@ -250,6 +261,7 @@ export async function deliverGithub(spec: Extract<VaultTargetSpec, { kind: "gith
 }
 
 export async function deliverWrangler(spec: Extract<VaultTargetSpec, { kind: "wrangler" }>, value: Uint8Array): Promise<Delivered> {
+  valueAsText(value, "wrangler");
   // wrangler loads .env and .env.local from where it runs into its own environment, and a
   // CLOUDFLARE_API_BASE_URL there would send the value and the login to another host. An explicit
   // --env-file replaces that list, so nothing is read from the working directory.
@@ -291,6 +303,7 @@ async function circleciToken(s: Session, spec: Extract<VaultTargetSpec, { kind: 
 }
 
 export async function deliverCircleci(s: Session, spec: Extract<VaultTargetSpec, { kind: "circleci" }>, value: Uint8Array): Promise<Delivered> {
+  const text = valueAsText(value, "CircleCI");
   const token = await circleciToken(s, spec);
   const owner = "id" in spec.owner ? `owner-id=${encodeURIComponent(spec.owner.id)}` : `owner-slug=${encodeURIComponent(`${spec.owner.vcs}/${spec.owner.org}`)}`;
   const ownerName = "id" in spec.owner ? `organization ${spec.owner.id}` : `${spec.owner.vcs}/${spec.owner.org}`;
@@ -302,7 +315,7 @@ export async function deliverCircleci(s: Session, spec: Extract<VaultTargetSpec,
     page = list.next_page_token ?? undefined;
   } while (!contextId && page);
   if (!contextId) throw new ArtifactError(`CircleCI has no context named "${spec.context}" in ${ownerName}. An organization connected through the GitHub App is named by its id: circleci://<organization id>/<context>/<VARIABLE>.`, "not_found");
-  await circleci(token, "PUT", `/context/${contextId}/environment-variable/${encodeURIComponent(spec.variable)}`, { value: fromUtf8(value) });
+  await circleci(token, "PUT", `/context/${contextId}/environment-variable/${encodeURIComponent(spec.variable)}`, { value: text });
   const vars = await circleci<{ items: { variable: string; updated_at: string }[] }>(token, "GET", `/context/${contextId}/environment-variable`);
   const updated = vars.items.find((v) => v.variable === spec.variable)?.updated_at;
   return { remoteRef: updated ? `updated ${updated}` : undefined, verified: false };
@@ -324,7 +337,7 @@ export function writeEnvLine(path: string, key: string, value: string): { create
 }
 
 export function deliverEnvfile(spec: Extract<VaultTargetSpec, { kind: "envfile" }>, value: Uint8Array): Delivered {
-  const text = fromUtf8(value);
+  const text = valueAsText(value, "an env file");
   if (text.includes("\n")) throw new ArtifactError("An env file line cannot hold a value with line breaks; use --out <file> instead.", "bad_value");
   // The person approved a plaintext copy in this file, not wherever a link put there later points.
   let link = false;
@@ -480,10 +493,11 @@ export async function vaultImport(collection: string, name: string, address: str
   const described = await run(gcloudBin(), ["secrets", "versions", "describe", "latest", "--secret", spec.secret, "--project", spec.project, "--format=value(name)"]);
   if (described.code !== 0) failed(`gcloud secrets versions describe ${spec.secret}`, described);
   const remoteVersion = described.stdout.trim().split("/").pop() ?? "latest";
-  const accessed = await run(gcloudBin(), ["secrets", "versions", "access", remoteVersion, "--secret", spec.secret, "--project", spec.project]);
-  // A read that failed late may have printed the value: what it printed is never shown.
-  if (accessed.code !== 0) failed(`gcloud secrets versions access ${spec.secret}`, { ...accessed, stdout: "" }, utf8(accessed.stdout));
-  const put = await vaultPut(collection, name, { bytes: utf8(accessed.stdout) }, ledger);
+  const accessed = await accessGcp(spec, remoteVersion);
+  // What it printed is never shown: the value may be in it.
+  if (accessed.code !== 0) failed(`gcloud secrets versions access ${spec.secret}`, { ...accessed, stdout: "" }, accessed.value ?? utf8(accessed.stdout));
+  if (!accessed.value) throw new ArtifactError(`gcloud did not give the value of ${spec.secret} in the form asked for (--format=json), so nothing was imported.`, "command_failed");
+  const put = await vaultPut(collection, name, { bytes: accessed.value }, ledger);
   const target = await vaultTargetAdd(collection, name, formatVaultTarget(spec));
   await recordDelivery(session(), collection, name, target.id, { version: put.version, result: "delivered", remote_ref: `version ${remoteVersion}`, verified: true, note: "imported from this version" });
   return { ...put, target: target.address, remote_ref: `version ${remoteVersion}` };

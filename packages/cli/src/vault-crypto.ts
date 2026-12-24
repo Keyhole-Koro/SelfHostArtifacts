@@ -195,4 +195,23 @@ export async function recoveryKeyBytes(secret: Uint8Array, wrappedBy = "recovery
 }
 
 export const utf8 = (text: string) => encoder.encode(text);
+/** For text made here. It drops a byte order mark and puts U+FFFD where the bytes are not UTF-8, so a value goes through textOf. */
 export const fromUtf8 = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+
+/** Exactly the text that the bytes are, a byte order mark included; undefined when they are not UTF-8. */
+export function textOf(bytes: Uint8Array): string | undefined {
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return undefined;
+  }
+}
+
+/** A value for something that takes only text, where other bytes would arrive changed. */
+export function valueAsText(value: Uint8Array, taker: string): string {
+  const text = textOf(value);
+  if (text === undefined) {
+    throw new ArtifactError(`This value is not UTF-8 text, and ${taker} takes only text. \`artifact vault use <collection> <name> --out <file>\` writes it as it is.`, "not_text");
+  }
+  return text;
+}

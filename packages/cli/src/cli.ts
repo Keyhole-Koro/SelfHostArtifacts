@@ -18,7 +18,8 @@ import { activity, comment, comments, design, formatActivity, formatDesign, form
 import type { KeySelection } from "./secret.ts";
 import { formatPush, formatStatus, vaultImport, vaultPush, vaultStatus, vaultStatusAll, vaultTargetAdd, vaultTargetRemove, vaultTargets } from "./vault-push.ts";
 import { ALLOWED_USES } from "./vault-command.ts";
-import { vaultCollections, vaultCreate, vaultDestroy, vaultDevices, vaultGrant, vaultInit, vaultKey, vaultLedger, vaultPut, vaultRecover, vaultRevoke, vaultRotate, vaultSecret, vaultSecrets, vaultUse, type ValueSink, type ValueSource } from "./vault.ts";
+import { valueAsText } from "./vault-crypto.ts";
+import { vaultCollections, vaultCreate, vaultDestroy, vaultDevices, vaultGrant, vaultInit, vaultKey, vaultLedger, vaultPut, vaultRecover, vaultRevoke, vaultRotate, vaultSecret, vaultSecrets, vaultUse, withoutNewline, type ValueSink, type ValueSource } from "./vault.ts";
 import { numberOf, parseCommand } from "./options.ts";
 import { loadConfig, originFor, profileDir } from "./profile.ts";
 import { VERSION } from "./version.ts";
@@ -401,7 +402,7 @@ async function main(): Promise<void> {
           let source: ValueSource;
           if (o.from) source = { file: o.from };
           else if (o.generate) source = { generate: numberOf(o.bytes, "bytes") ?? 0 };
-          else if (o.stdin) source = { value: (await readStdin()).replace(/\r?\n$/, "") };
+          else if (o.stdin) source = { bytes: withoutNewline(await readStdin()) };
           else throw new ArtifactError("Say where the value comes from: --from <file>, --generate, or --stdin. Do not pass the value as an argument.", "bad_args");
           const r = await vaultPut(a, b, source, { ...(o.description !== undefined ? { description: o.description } : {}), ...(o["used-by"] !== undefined ? { usedBy: o["used-by"] } : {}) });
           out(`Stored ${r.collection}/${r.name} as version ${r.version} (${r.bytes} bytes${r.generated ? ", generated" : ""}).`, r);
@@ -417,8 +418,9 @@ async function main(): Promise<void> {
           else throw new ArtifactError(`Say where the value goes: --out <file>, --reveal (prints it), or --run -- one of:\n${ALLOWED_USES.map((u) => `  ${u}`).join("\n")}`, "bad_args");
           const r = await vaultUse(a, b, sink, numberOf(o.version, "version"));
           if ("value" in r.delivered) {
-            if (o.json) out("", r);
-            else process.stdout.write(r.delivered.value + (process.stdout.isTTY ? "\n" : ""));
+            const { value } = r.delivered;
+            if (o.json) out("", { ...r, delivered: { value: valueAsText(value, "JSON") } });
+            else process.stdout.write(process.stdout.isTTY ? `${valueAsText(value, "a terminal")}\n` : value);
           } else if ("file" in r.delivered) {
             out(`Wrote ${r.collection}/${r.name} v${r.version} to ${r.delivered.file} (0600).`, r);
           } else {
@@ -459,7 +461,7 @@ async function main(): Promise<void> {
         case "recover": {
           let recoveryKey = o["recovery-key"];
           if (!recoveryKey && o["recovery-key-file"]) recoveryKey = (await import("node:fs")).readFileSync(o["recovery-key-file"], "utf8").trim();
-          if (!recoveryKey && !process.stdin.isTTY) recoveryKey = (await readStdin()).trim();
+          if (!recoveryKey && !process.stdin.isTTY) recoveryKey = (await readStdin()).toString("utf8").trim();
           if (!recoveryKey) throw new ArtifactError("Usage: artifact vault recover --recovery-key <key> (or --recovery-key-file <file>, or the key on standard input)", "bad_args");
           const r = await vaultRecover(recoveryKey);
           out(r.collections.length ? `This computer can now open: ${r.collections.join(", ")}.` : "This computer could already open every collection.", r);
@@ -521,12 +523,11 @@ async function main(): Promise<void> {
   }
 }
 
-function readStdin(): Promise<string> {
+function readStdin(): Promise<Buffer> {
   return new Promise((resolvePromise, reject) => {
-    let data = "";
-    process.stdin.setEncoding("utf8");
-    process.stdin.on("data", (chunk) => (data += chunk));
-    process.stdin.on("end", () => resolvePromise(data));
+    const chunks: Buffer[] = [];
+    process.stdin.on("data", (chunk: Buffer) => chunks.push(chunk));
+    process.stdin.on("end", () => resolvePromise(Buffer.concat(chunks)));
     process.stdin.on("error", reject);
   });
 }

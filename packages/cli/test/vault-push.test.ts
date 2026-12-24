@@ -29,6 +29,9 @@ function fake(name: string, script: string): string {
   return path;
 }
 
+/** What gcloud prints for --format=json(payload.data): the value in base64, and nothing else shows it as it is. */
+const payload = (file: string) => `printf '{\\n  "payload": {\\n    "data": "%s"\\n  }\\n}\\n' "$(base64 < "${file}" | tr -d '\\n' | tr '+/' '-_')"`;
+
 describe("env file lines", () => {
   it("creates the file with mode 0600, replaces an existing line, keeps the others, and quotes when needed", () => {
     const path = join(work, ".env.local");
@@ -74,17 +77,19 @@ describe("Secret Manager through gcloud", () => {
     const store = join(work, "sent");
     process.env["ARTIFACT_GCLOUD"] = fake("gcloud", `
 if [ "$1 $2 $3" = "secrets versions add" ]; then cat > "${store}"; echo "Created version [7] of the secret [$4]." >&2; exit 0; fi
-if [ "$1 $2 $3" = "secrets versions access" ]; then cat "${store}"; exit 0; fi
+if [ "$1 $2 $3 $9" = "secrets versions access --format=json(payload.data)" ]; then ${payload(store)}; exit 0; fi
 echo "unexpected: $*" >&2; exit 2`);
-    const r = await deliverGcp({ kind: "gcp", project: "proj-123456", secret: "my-secret" }, utf8("s3cret-value"), true);
-    expect(r).toEqual({ remoteRef: "version 7", verified: true });
-    expect(readFileSync(store, "utf8")).toBe("s3cret-value");
+    for (const value of [utf8("s3cret-value"), new Uint8Array([0xef, 0xbb, 0xbf, 0x61, 0xff, 0xfe, 0x00, 0x0a])]) {
+      const r = await deliverGcp({ kind: "gcp", project: "proj-123456", secret: "my-secret" }, value, true);
+      expect(r).toEqual({ remoteRef: "version 7", verified: true });
+      expect(new Uint8Array(readFileSync(store))).toEqual(value);
+    }
   });
 
   it("notices when the value read back differs, and reports a failing gcloud without the value", async () => {
     process.env["ARTIFACT_GCLOUD"] = fake("gcloud", `
 if [ "$1 $2 $3" = "secrets versions add" ]; then cat > /dev/null; echo "Created version [2] of the secret [x]."; exit 0; fi
-if [ "$1 $2 $3" = "secrets versions access" ]; then printf 'tampered'; exit 0; fi
+if [ "$1 $2 $3" = "secrets versions access" ]; then echo '{"payload": {"data": "dGFtcGVyZWQ="}}'; exit 0; fi
 exit 2`);
     const r = await deliverGcp({ kind: "gcp", project: "proj-123456", secret: "x" }, utf8("real"), true);
     expect(r.remoteRef).toBe("version 2");
@@ -107,7 +112,10 @@ exit 2`);
       );
     };
     expect(await importing("printf 'fake-value-0123'")).toBe("gcloud secrets versions access x exited with 1: (no output)");
-    expect(await importing("printf 'fake-value-0123'; printf 'ERROR: broken pipe after fake-value-0123' >&2")).toBe("gcloud secrets versions access x exited with 1: (not shown: it contained the value)");
+    const late = "printf 'ERROR: broken pipe after fake-value-0123' >&2";
+    for (const printed of ["printf 'fake-value-0123'", `printf '{"payload": {"data": "${Buffer.from("fake-value-0123").toString("base64url")}'`]) {
+      expect(await importing(`${printed}; ${late}`)).toBe("gcloud secrets versions access x exited with 1: (not shown: it contained the value)");
+    }
     expect(await importing("printf 'ERROR: PERMISSION_DENIED' >&2")).toBe("gcloud secrets versions access x exited with 1: ERROR: PERMISSION_DENIED");
   });
 

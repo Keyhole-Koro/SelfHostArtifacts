@@ -33,8 +33,10 @@ import {
   publicKeyOfJwk,
   recoveryKeyBytes,
   seal,
+  textOf,
   unwrapWith,
   utf8,
+  valueAsText,
   wrapTo,
 } from "./vault-crypto.ts";
 
@@ -257,17 +259,21 @@ export async function vaultDevices(): Promise<VaultDeviceInfo[]> {
 
 export type ValueSource = { file: string } | { generate: number } | { value: string } | { bytes: Uint8Array };
 
+/** The value without a newline at its end, which is almost always the editor's or echo's, not the secret's. In bytes that are no text it belongs to them. */
+export function withoutNewline(bytes: Uint8Array): Uint8Array {
+  if (bytes.at(-1) !== 10 || textOf(bytes) === undefined) return bytes;
+  return bytes.subarray(0, bytes.at(-2) === 13 ? -2 : -1);
+}
+
 function readValue(source: ValueSource): Uint8Array {
   let bytes: Uint8Array;
   if ("file" in source) {
     const path = resolve(source.file);
     try {
-      bytes = new Uint8Array(readFileSync(path));
+      bytes = withoutNewline(new Uint8Array(readFileSync(path)));
     } catch {
       throw new ArtifactError(`${path} cannot be read.`, "file_not_found");
     }
-    // A trailing newline is almost always the editor's, not the secret's.
-    if (bytes.length && bytes[bytes.length - 1] === 10) bytes = bytes.subarray(0, bytes.length - (bytes.length > 1 && bytes[bytes.length - 2] === 13 ? 2 : 1));
   } else if ("bytes" in source) {
     bytes = source.bytes;
   } else if ("generate" in source) {
@@ -363,7 +369,7 @@ export interface UseResult {
   version: number;
   bytes: number;
   /** Where it went: the file path, the command, or the value itself for `reveal`. */
-  delivered: { file: string } | { command: string; exit_code: number; stdout: string; stderr: string } | { value: string };
+  delivered: { file: string } | { command: string; exit_code: number; stdout: string; stderr: string } | { value: Uint8Array };
 }
 
 /** Opens a version (the latest unless given) with this device's key and delivers it without showing it. */
@@ -378,16 +384,17 @@ export async function vaultUse(collectionName: string, secretName: string, sink:
   const base = { collection: cname, name: sname, version: opened.version, bytes: value.length };
   if ("file" in sink) {
     const path = resolve(sink.file);
-    writePrivateFile(path, fromUtf8(value));
+    writePrivateFile(path, value);
     return { ...base, delivered: { file: path } };
   }
   if (plan) {
+    if (plan.tool === "wrangler" || plan.tool === "circleci") valueAsText(value, plan.tool);
     // Its output comes back with anything that contains the value withheld.
     const result = await pipeValue(plan, value);
     if (result.exit_code !== 0) throw new ArtifactError(`${plan.display} exited with ${result.exit_code}: ${(result.stderr || result.stdout).slice(0, 500) || "(no output)"}`, "command_failed", { ...result });
     return { ...base, delivered: { command: plan.display, ...result } };
   }
-  return { ...base, delivered: { value: fromUtf8(value) } };
+  return { ...base, delivered: { value } };
 }
 
 export async function vaultLedger(collectionName: string, secretName: string, patch: { description?: string | null; usedBy?: string | null }): Promise<VaultSecretSummary> {

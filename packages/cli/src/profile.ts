@@ -99,7 +99,7 @@ export function forgetArtifact(id: string): void {
  * Writes `contents` to a 0600 file. An existing file is made 0600 before anything goes in: the mode
  * given to open applies only when it creates the file, and fchmod on someone else's file throws first.
  */
-export function writePrivateFile(path: string, contents: string): void {
+export function writePrivateFile(path: string, contents: string | Uint8Array): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT, 0o600);
   try {

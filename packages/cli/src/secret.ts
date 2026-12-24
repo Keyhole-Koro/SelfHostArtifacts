@@ -14,6 +14,7 @@ import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { basename, extname, resolve } from "node:path";
 import { ArtifactError } from "./client.ts";
+import { textOf } from "./vault-crypto.ts";
 
 /**
  * The sender's side of a secret handoff. Values are read from a local file and encrypted here, so
@@ -77,13 +78,15 @@ export async function encryptForLink(plaintext: SecretPlaintext): Promise<{ link
   return { linkSecret: b64(secret), envelope: { v: 1, iv: b64(iv), ct: b64(ct) } };
 }
 
-function unquote(value: string): string {
-  const v = value.trim();
-  if (v.length >= 2 && v.startsWith('"') && v.endsWith('"')) {
-    return v.slice(1, -1).replace(/\\n/g, "\n").replace(/\\"/g, '"').replace(/\\\\/g, "\\");
-  }
-  if (v.length >= 2 && v.startsWith("'") && v.endsWith("'")) return v.slice(1, -1);
-  return v.replace(/\s+#.*$/, "");
+/** What a line gives after its "=": the text in quotes, or all of it, without a comment after it. Undefined when quotes do not end there. */
+function unquote(rest: string): string | undefined {
+  const v = rest.trim();
+  // Quotes around others of their kind, such as "{"a":1}", go from the first to the last.
+  const inner = /^"((?:[^"\\]|\\.)*)"\s*(?:#.*)?$/.exec(v) ?? /^"((?:(?!"\s+#).)*)"$/.exec(v);
+  if (inner) return inner[1]!.replace(/\\([n"\\])/g, (_, c: string) => (c === "n" ? "\n" : c));
+  const plain = /^'([^']*)'\s*(?:#.*)?$/.exec(v) ?? /^'((?:(?!'\s+#).)*)'$/.exec(v);
+  if (plain) return plain[1]!;
+  return /^["']/.test(v) ? undefined : rest.replace(/\s+#.*$/, "").trim();
 }
 
 /** KEY=VALUE lines; blank lines, comments and `export ` are ignored. */
@@ -94,7 +97,9 @@ export function parseEnv(text: string): SecretItem[] {
     if (!trimmed || trimmed.startsWith("#")) continue;
     const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=(.*)$/.exec(trimmed);
     if (!m) throw new ArtifactError(`Line ${i + 1} is not KEY=VALUE.`, "bad_secret_file");
-    items.push({ name: m[1]!, value: unquote(m[2]!) });
+    const value = unquote(m[2]!);
+    if (value === undefined) throw new ArtifactError(`Line ${i + 1}: the quotes around the value of ${m[1]} do not end on that line, or something other than a comment follows them.`, "bad_secret_file");
+    items.push({ name: m[1]!, value });
   }
   return items;
 }
@@ -153,16 +158,18 @@ export function validateItems(items: SecretItem[]): void {
 /** Reads the items to send from a .env file, a JSON file, or any other text file (one item named after the file). */
 export function readSecretItems(filePath: string, keys?: KeySelection): SecretItem[] {
   const path = resolve(filePath);
-  let text: string;
+  let bytes: Buffer;
   try {
-    text = readFileSync(path, "utf8");
+    bytes = readFileSync(path);
   } catch {
     throw new ArtifactError(`${path} cannot be read.`, "file_not_found");
   }
+  const text = textOf(bytes);
+  if (text === undefined) throw new ArtifactError(`${path} is not UTF-8 text, and only text can be sent. Save it as UTF-8, or send it in base64.`, "not_text");
   const name = basename(path);
   const ext = extname(name).toLowerCase();
   const items = ext === ".json"
-    ? parseJson(text)
+    ? parseJson(text.replace(/^\uFEFF/, "")) // a byte order mark is the editor's
     : ext === ".env" || name === ".env" || name.startsWith(".env.")
       ? parseEnv(text)
       : [{ name, value: text.replace(/\r?\n$/, "") }];

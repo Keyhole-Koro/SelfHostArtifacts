@@ -1,4 +1,4 @@
-import { vaultContext, type VaultStatusResponse, type VaultTarget, type VaultVersionResponse } from "@artifact/shared";
+import { vaultContext, type VaultCollectionDetail, type VaultStatusResponse, type VaultTarget, type VaultVersionResponse } from "@artifact/shared";
 import { generateKeyPairSync } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
@@ -23,7 +23,7 @@ export interface Fixture {
   requests: string[];
   /** Bodies of the delivery records the device sent. */
   deliveries: Record<string, unknown>[];
-  put(name: string, value: string, version?: number): Promise<void>;
+  put(name: string, value: string | Uint8Array, version?: number): Promise<void>;
   /** A target that exists only on the server, as if another computer (or a hijacked Worker) added it. */
   serverTarget(name: string, address: string): void;
   /** A shell script named `name` in `bin`. */
@@ -81,12 +81,19 @@ export async function vaultFixture(): Promise<Fixture> {
       const secrets = [...versions.keys()].map((name) => ({ name, description: null, used_by: null, current_version: versions.get(name)!.version, updated_at: "2026-11-20T00:00:00Z", targets: targets.get(name) ?? [] }));
       return json(200, { collection: COLLECTION, key_version: 1, secrets } satisfies VaultStatusResponse);
     }
+    if (method === "GET" && path === base) return json(200, { name: COLLECTION, key_version: 1, public_key: collectionKey.publicKey, my_grant: grant } as Partial<VaultCollectionDetail>);
     const m = new RegExp(`^${base}/secrets/([^/]+)(/.*)?$`).exec(path);
     if (!m) return json(404, { error: { code: "not_found", message: `No route for ${method} ${path}` } });
     const name = decodeURIComponent(m[1]!);
     const rest = m[2] ?? "";
+    if (method === "PUT" && !rest) {
+      const { version, wrapped_dek, ciphertext } = (await bodyOf(req)) as unknown as VaultVersionResponse;
+      versions.set(name, { collection: COLLECTION, secret: name, version, key_version: 1, wrapped_dek, ciphertext, grant, collection_public_key: collectionKey.publicKey });
+      return json(200, { name, version });
+    }
     const version = versions.get(name);
     if (!version) return json(404, { error: { code: "not_found", message: `"${name}" is not in "${COLLECTION}".` } });
+    if (method === "GET" && !rest) return json(200, { collection: COLLECTION, name, current_version: version.version, versions: [] });
     if (method === "GET" && /^\/versions\/(latest|\d+)$/.test(rest)) return json(200, version);
     const list = targets.get(name) ?? [];
     targets.set(name, list);
@@ -146,7 +153,7 @@ export async function vaultFixture(): Promise<Fixture> {
         version,
         key_version: 1,
         wrapped_dek: await wrapTo(collectionKey.publicKey, vaultContext.dataKey(COLLECTION, name, version), dek),
-        ciphertext: await seal(dek, vaultContext.value(COLLECTION, name, version), utf8(value)),
+        ciphertext: await seal(dek, vaultContext.value(COLLECTION, name, version), typeof value === "string" ? utf8(value) : value),
         grant,
         collection_public_key: collectionKey.publicKey,
       });
