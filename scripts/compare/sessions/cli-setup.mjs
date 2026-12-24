@@ -1,5 +1,7 @@
 // A new computer: it is let in, its agents get the MCP server and the skills, and all of that is taken away again.
 
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { Terminal } from "../commands.mjs";
 import { PUBLIC } from "../site.mjs";
 
@@ -13,6 +15,7 @@ export default async function setup(open, version) {
   });
 
   // Nothing is set up yet.
+  await at.run("");
   await at.runAll(`
     help
     version
@@ -29,7 +32,8 @@ export default async function setup(open, version) {
   const login = "login --host pages.example.com";
   await at.run(login, answers("deny"));
   await at.run(`${login} --no-browser`);
-  await at.run("login --host nowhere.example.com");
+  await at.run("login --host localhost:8787"); // where nothing answers
+  await at.run(login, { meanwhile: [["POST /api/v1/devices/pair", () => Response.json({}, { status: 502 })]] });
   await at.run(`login --host https://pages.example.com/ --name ${"x".repeat(200)}`);
   await at.run("login --host https://pages.example.com/", {
     ...answers("approve"),
@@ -38,11 +42,14 @@ export default async function setup(open, version) {
   });
   await at.runAll(`
     status
-    status --json
+    --json status
     open https://pages.example.com/settings
     open https://example.org/
     open --json`);
   await at.run("open /activity --browser firefox", { opens: "firefox" });
+  at.says["flatpak info org.chromium.Chromium"] = "Chromium\n";
+  await at.run("open /activity --browser chrome", { opens: "flatpak run" });
+  await at.run('open /activity --browser "firefox --private-window"', { opens: "firefox" });
   await at.run(`--profile work ${login} --name work`, answers("approve"));
   await at.run("--profile work status");
 
@@ -59,6 +66,7 @@ export default async function setup(open, version) {
     ".claude/skills/artifact-publish/SKILL.md": "Somebody else's\n",
     ".agents/skills/selfhost-artifact-design/SKILL.md": "Somebody else's\n",
   });
+  rmSync(join(at.home, ".claude/skills/selfhost-artifact-publish/.installed-by-artifact")); // it is theirs now
   at.has("claude", "artifact");
   at.says["claude mcp"] = "Added.\n";
   await at.runAll(`
@@ -71,17 +79,24 @@ export default async function setup(open, version) {
     install-skills --agent claude`);
   at.has("codex", "claude");
   at.says["codex mcp remove"] = "Removed.\n";
+  at.says["claude mcp remove"] = { code: 1 };
   await at.runAll(`
     uninstall --agent claude
     uninstall`);
-  at.write({ ".claude/skills/selfhost-artifact-design/SKILL.md": "Somebody else's\n" });
+  at.write({
+    ".claude/skills/selfhost-artifact-design/SKILL.md": "Somebody else's\n",
+    ".claude/skills/selfhost-artifact-publish/SKILL.md": "Somebody else's\n",
+    ".agents/skills/artifact-publish/.installed-by-artifact": "",
+  });
   await at.run("install-skills");
 
   // The owner takes away what they gave.
   const { text } = await alex.get("/settings");
   for (const [path] of text.matchAll(/\/settings\/devices\/\w+\/revoke/g)) await alex.post(path, {});
   await at.run("list");
-  at.write({ ".config/artifact/default/config.json": "{" });
-  await at.run("status");
+  for (const config of ['{"host": "pages.example.com"}', "{"]) {
+    at.write({ ".config/artifact/default/config.json": config });
+    await at.run("status");
+  }
   await site.noteTables("at the end");
 }

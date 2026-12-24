@@ -1,5 +1,6 @@
 // Search by meaning, for a site that has Workers AI and Vectorize.
 
+import { Terminal } from "../commands.mjs";
 import { clock } from "../fixed.mjs";
 import { DAY, PUBLIC } from "../site.mjs";
 
@@ -42,12 +43,12 @@ function stands() {
   return { AI, VECTORS, vectors };
 }
 
-export default async function meaning(open, { notes }) {
+export default async function meaning(open, version) {
   const { AI, VECTORS, vectors } = stands();
   const site = open({ ...PUBLIC, more: { AI, VECTORS } });
   const { alex, sam, robin, laptop } = await site.everybody();
   const kept = (when) =>
-    notes.addState(
+    version.notes.addState(
       "search by meaning",
       when,
       [...vectors].map(([id, values]) => `${id} ${values.map((x) => x.toFixed(3)).join(" ")}`).join("\n"),
@@ -115,6 +116,12 @@ export default async function meaning(open, { notes }) {
     await laptop.get("/api/v1/search?q=fuel");
     AI[wrong] = false;
   }
+  const at = new Terminal(site, version, "new-laptop");
+  await at.pair(alex);
+  await at.run("search fuel");
+  const agent = await at.mcp();
+  await agent.call("search", { query: "fuel" });
+  await agent.close();
 
   // What is gone for good is forgotten, and the nights do the rest.
   await laptop.send("DELETE", `/api/v1/artifacts/${oil}`);

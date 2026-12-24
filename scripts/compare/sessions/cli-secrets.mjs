@@ -2,9 +2,7 @@
 
 import { Terminal } from "../commands.mjs";
 import { PUBLIC } from "../site.mjs";
-
-/** The key of the browser that opens the links: a point on the curve P-256. */
-const KEY = "BN9IOlaTgqLbtlW44HLAcRdCLayJ6lglnymVn4SfwIssix3YR1Q4k7Zo93wLXViaRLWemIEl2iri04T5yS1qTh4";
+import { KEY } from "./secrets.mjs";
 
 export default async function secrets(open, version) {
   const site = open(PUBLIC);
@@ -53,6 +51,7 @@ export default async function secrets(open, version) {
     secret status ${id} --json
     secret delete
     secret delete ${shared?.id}
-    secret delete ${shared?.id} --json`);
+    secret delete ${shared?.id} --json
+    secret delete ${id}`);
   await site.noteTables("at the end");
 }

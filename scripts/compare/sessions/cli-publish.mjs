@@ -76,16 +76,21 @@ export default async function publish(open, version) {
   at.folder = at.home;
   await at.run("publish plan.html");
   at.repository("quay", "main", "");
-  at.write({ "quay/index.html": html("The quay") });
+  at.write({ "quay/index.html": html("The quay"), "quay/crane.html": html("The crane") });
   await at.run("publish index.html");
-  await at.run("publish index.html", { env: { ARTIFACT_PROJECT: "Quay works" } });
+  for (const page of ["index.html", "crane.html"])
+    await at.run(`publish ${page}`, { env: { ARTIFACT_PROJECT: "Quay works" } });
+  at.write({ "boats.git/boats.html": html("The boats") });
+  at.folder = join(at.home, "boats.git");
+  at.git("init", "--bare");
+  await at.run("publish boats.html");
   await site.noteTables("before the sets");
-  await sets(at);
+  await sets(at, other);
   await site.noteTables("at the end");
 }
 
 /** A folder with artifact-set.json, as a build writes it again and again. */
-async function sets(at) {
+async function sets(at, other) {
   at.repository("atlas");
   const build = (commit, pages, more) =>
     at.write({
@@ -111,6 +116,7 @@ async function sets(at) {
   build("0000001", [top, north, south]);
   const { json } = await at.run("publish out --json");
   await at.run("publish out");
+  await at.run(`status ${json?.url}`);
   build("0000002", [top, north, south]);
   await at.run("publish out --allow-connect tiles.example.com");
   build("0000003", [{ ...top, title: "The atlas" }, north]);
@@ -118,6 +124,9 @@ async function sets(at) {
   await at.run("publish out --prune");
   build("0000004", [top, north, south], { source: undefined });
   await at.run("publish out");
+  build("0000004", [top, north]);
+  const deleted = ({ left }) => other.run(`delete ${left[0].url}`);
+  await at.run("publish out --prune", { meanwhile: [["POST /api/v1/sets", deleted]] });
 
   // Another set below a page, and one that begins with a page that was there before.
   at.write({ "atlas/first.html": html("Before the set") });

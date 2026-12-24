@@ -3,6 +3,7 @@
 import { rmSync } from "node:fs";
 import { Terminal } from "../commands.mjs";
 import { PICTURE, PUBLIC } from "../site.mjs";
+import { KEY } from "./secrets.mjs";
 
 const html = (title, body = "") => `<!doctype html>\n<title>${title}</title>\n<h1>${title}</h1>\n${body}\n`;
 
@@ -439,12 +440,9 @@ async function secrets({ call }, at, site) {
   await call("secret_request", {});
   const [link, id] = [/https:\S+/.exec(said)?.[0], /\b[0-9a-z]{16}\b/.exec(said)?.[0]];
   await call("secret_send", { id, file_path });
-  const claim = {
-    public_key: "BN9IOlaTgqLbtlW44HLAcRdCLayJ6lglnymVn4SfwIssix3YR1Q4k7Zo93wLXViaRLWemIEl2iri04T5yS1qTh4",
-  };
   await site.ask("Whoever got the link", "POST", `${new URL(link).pathname}/claim`, {
     headers: { origin: site.origin },
-    body: JSON.stringify(claim),
+    body: JSON.stringify({ public_key: KEY }),
   });
   await call("secret_status", { id });
   for (const given of [{ id, file_path, keys: ["SMTP_USER"] }, { id, file_path }, { id: "x", file_path }, {}])

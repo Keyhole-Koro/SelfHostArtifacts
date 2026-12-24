@@ -90,6 +90,10 @@ export default async function delivery(open, version) {
     vault target remove harbor-prod MAIL gcp://my-project/mail`);
   const { json: left } = await at.run("vault target list harbor-prod MAIL --json");
   await at.run(`vault target remove harbor-prod MAIL ${left?.[0].id} --json`);
+  const removed = () => site.change("update vault_targets set removed_at = '2027-03-02T10:00:00.000Z'");
+  await at.run(`vault target remove harbor-prod MAIL ${left?.[1].id}`, {
+    meanwhile: [["GET /api/v1/vault/collections/harbor-prod/secrets/MAIL/targets", removed]],
+  });
 
   // A value that is at Google already.
   at.says["gcloud secrets versions describe"] = "projects/my-project/secrets/door/versions/7\n";
@@ -100,7 +104,11 @@ export default async function delivery(open, version) {
     vault import harbor-prod DOOR github://my-org/harbor/DOOR
     vault import harbor-prod DOOR gcp://my-project/door --description "The front door"
     vault import harbor-prod GATE gcp://my-project/gate --used-by "The guard" --json`);
-  at.says["gcloud secrets versions describe"] = { err: "PERMISSION_DENIED\n", code: 1 };
+  await at.run("vault import harbor-prod SHED nowhere");
+  const denied = { err: "PERMISSION_DENIED\n", code: 1 };
+  at.says["gcloud secrets versions access"] = denied;
+  await at.run("vault import harbor-prod SHED gcp://my-project/shed");
+  at.says["gcloud secrets versions describe"] = denied;
   await at.run("vault import harbor-prod SHED gcp://my-project/shed");
   await site.noteTables("at the end");
 }

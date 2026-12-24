@@ -49,11 +49,7 @@ export default async function pages(open, version) {
   const notes = await page(
     "Lantern notes",
     { "notes.md": `# Lantern\n\nOil for [the plan](/a/${planned}).\n` },
-    {
-      project: "Lantern",
-      text: "Lantern oil",
-      source: { repo: "my-org/lantern", commit: "0000001", generator: "make notes" },
-    },
+    { project: "Lantern", text: "Lantern oil" },
   );
   const own = { labels: ["design-instructions"] };
   await page("How pages look", { "look.md": "# How pages look\n\nCalm.\n" }, own);
@@ -102,9 +98,10 @@ export default async function pages(open, version) {
     activity --project harbor --json --limit 2
     search
     search lantern oil --limit 1
-    search oil --json
-    reindex
-    reindex --json`);
+    search oil --json`);
+  const broken = () => new Response("Bad gateway\n", { status: 502 });
+  await at.run("reindex", { meanwhile: [["GET /api/v1/artifacts/", broken]] });
+  await at.run("reindex --json");
 
   await at.runAll(`
     move

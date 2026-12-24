@@ -5,10 +5,39 @@ import { clock } from "../fixed.mjs";
 import { DAY, HOUR, PUBLIC } from "../site.mjs";
 
 /** The key of the browser that opens the links, as it tells it to the site: a point on the curve P-256. */
-const KEY = "BN9IOlaTgqLbtlW44HLAcRdCLayJ6lglnymVn4SfwIssix3YR1Q4k7Zo93wLXViaRLWemIEl2iri04T5yS1qTh4";
+export const KEY = "BN9IOlaTgqLbtlW44HLAcRdCLayJ6lglnymVn4SfwIssix3YR1Q4k7Zo93wLXViaRLWemIEl2iri04T5yS1qTh4";
 /** Something sealed for a key, and something sealed with one that both have. */
 const FOR = { v: 1, epk: KEY, iv: "A".repeat(16), ct: "c2VhbGVkIGZvciBhIGtleQ" };
 const WITH = { v: 1, iv: "B".repeat(16), ct: "c2VhbGVkIHdpdGggYSBrZXk" };
+
+/** Where no value can be delivered to. */
+export const WRONG_ADDRESSES = [
+  "x",
+  "ftp://x/y",
+  "gcp://x",
+  "gcp://x/y",
+  "gcp://harbor-prod/a.b",
+  "gcp://harbor-prod/api-key?version=1",
+  `gcp://harbor-prod/${"x".repeat(400)}`,
+  "circleci://gh/x",
+  "circleci://cvs/x/y/z",
+  "circleci://gh/a b/ctx/X",
+  "circleci://gh/x/c t x/X",
+  "circleci://gh/x/ctx/1X",
+  "circleci://gh/x/ctx/X?token=prod",
+  "github://x/Z",
+  "github://x/y y/Z",
+  "github://x/y/GITHUB_X",
+  "github://x/y/Z?a=b",
+  "github://x/y/Z?environment=a/b",
+  "github://x/y/Z?&environment",
+  "wrangler://x",
+  "wrangler://X/y",
+  "wrangler://x/a-b",
+  "wrangler://x/Y?z",
+  "envfile://x#Y",
+  "envfile:///x",
+];
 
 export default async function secrets(open) {
   const site = open(PUBLIC);
@@ -202,34 +231,7 @@ async function vault(site, alex, sam, laptop) {
   ])
     places.push(await target(address, { plaintext_ok: address.startsWith("envfile") }));
   await target("gcp://harbor-prod/api-key");
-  for (const wrong of [
-    "x",
-    "ftp://x/y",
-    "gcp://x",
-    "gcp://x/y",
-    "gcp://harbor-prod/a.b",
-    "gcp://harbor-prod/api-key?version=1",
-    `gcp://harbor-prod/${"x".repeat(400)}`,
-    "circleci://gh/x",
-    "circleci://cvs/x/y/z",
-    "circleci://gh/a b/ctx/X",
-    "circleci://gh/x/c t x/X",
-    "circleci://gh/x/ctx/1X",
-    "circleci://gh/x/ctx/X?token=prod",
-    "github://x/Z",
-    "github://x/y y/Z",
-    "github://x/y/GITHUB_X",
-    "github://x/y/Z?a=b",
-    "github://x/y/Z?environment=a/b",
-    "github://x/y/Z?&environment",
-    "wrangler://x",
-    "wrangler://X/y",
-    "wrangler://x/a-b",
-    "wrangler://x/Y?z",
-    "envfile://x#Y",
-    "envfile:///x",
-  ])
-    await target(wrong);
+  for (const wrong of WRONG_ADDRESSES) await target(wrong);
   await target("envfile:///srv/ferry/.env#API_KEY");
   const deliver = (id, delivery) => api("POST", `/collections/prod/secrets/API_KEY/targets/${id}/deliveries`, delivery);
   await deliver(places[0], { version: 2, result: "delivered", remote_ref: "7", verified: true });

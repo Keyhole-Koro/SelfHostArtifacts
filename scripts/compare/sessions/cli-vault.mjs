@@ -1,5 +1,7 @@
 // The vault from the command line: it is opened with a key of each computer, and with one on paper.
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Terminal } from "../commands.mjs";
 import { PUBLIC } from "../site.mjs";
 
@@ -44,6 +46,7 @@ export default async function vault(open, version) {
     vault show harbor-prod SMTP --json
     vault ledger harbor-prod
     vault ledger harbor-prod SMTP --description "" --used-by "Nobody"
+    vault ledger harbor-prod TOKEN --used-by "The ferry"
     vault ledger harbor-prod TOKEN --description "For the ferry" --json
     vault list harbor-prod
     vault list --json`);
@@ -70,16 +73,25 @@ export default async function vault(open, version) {
   // With the key on paper it may again.
   other.write({ paper: `${made?.recovery_key.toUpperCase().replaceAll("-", " ")}\n` });
   await other.run("vault recover --recovery-key 0000-0000");
+  await other.run("vault recover --recovery-key who-knows?");
   await other.run(`vault recover --recovery-key ${"0000-".repeat(12)}0000`);
-  await other.run("vault recover --recovery-key-file paper");
+  const recover = "vault recover --recovery-key-file paper";
+  const without = (path, what) => [[`GET /api/v1/vault/${path}`, (it) => Response.json({ ...it, ...what })]];
+  await other.run(recover, { meanwhile: without("owner", { wraps: [] }) });
+  await other.run(recover, { meanwhile: without("collections/harbor-prod/owner-grant", { grant: null }) });
+  await other.run(recover);
   await other.run("vault recover --json", { input: `${made?.recovery_key}\n` });
   await at.runAll(`
     vault grant harbor-prod old-desktop --json
     vault destroy harbor-prod
+    vault destroy harbor-prod SMTP --version 0
     vault destroy harbor-prod SMTP --version 1
     vault destroy harbor-prod SMTP --version 1 --json
     vault destroy harbor-prod TOKEN
     vault show harbor-prod SMTP`);
   await other.run("vault key --replace");
+  const config = readFileSync(join(other.home, ".config/artifact/default/config.json"), "utf8");
+  await alex.post(`/settings/devices/${JSON.parse(config).device_id}/revoke`, {});
+  await at.run("vault devices");
   await site.noteTables("at the end");
 }
