@@ -1,0 +1,94 @@
+/**
+ * What `pnpm test` says (scripts/test-reporter.mjs), above all of what Node's test runner by itself lets pass: a file
+ * in which there is no test, and an error that comes too late to fail its test.
+ */
+import { execFile } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { build } from "esbuild";
+import { describe, expect, it } from "../src/index.ts";
+
+const REPORTER = pathToFileURL(join(import.meta.dirname, "../../../scripts/test-reporter.mjs")).href;
+
+/** Runs a test file with this content. */
+async function run(source: string, ...options: string[]): Promise<{ said: string; code: number }> {
+  const file = join(mkdtempSync(join(tmpdir(), "runner-")), "packages/harbor/test/lamp.test.js");
+  await build({
+    stdin: { contents: source, resolveDir: import.meta.dirname, loader: "ts" },
+    outfile: file,
+    bundle: true,
+    platform: "node",
+    format: "esm",
+  });
+  const { NODE_TEST_CONTEXT: _, NODE_V8_COVERAGE: __, TEST_OUTPUT: ___, ...env } = process.env;
+  const all = ["--test", "--test-force-exit", `--test-reporter=${REPORTER}`, ...options, file];
+  return new Promise((done) => {
+    const child = execFile(process.execPath, all, { env }, (_error, said) =>
+      done({ said: said.replace(/in \d+\.\d s/, "in … s"), code: child.exitCode! }),
+    );
+  });
+}
+
+const IMPORT = 'import { beforeAll, describe, expect, it } from "../src/index.ts";\n';
+
+describe("the runner", { concurrency: true }, () => {
+  it("says one line when all is well, whatever the tests print", async () => {
+    const { said, code } = await run(
+      `${IMPORT} it("a", () => console.log("burning")); describe("lamp", () => { it("b", () => {}); it.skip("c", () => {}); });`,
+    );
+    expect(said).toBe("2 tests in 1 file passed in … s, 1 skipped\n");
+    expect(code).toBe(0);
+  });
+
+  it("shows a failure with its suites, and then what the file has printed", async () => {
+    const { said, code } = await run(
+      `${IMPORT} describe("lamp", () => { it("burns", () => { console.log("no oil"); expect(1).toBe(2); }); it("is there", () => {}); });`,
+    );
+    expect(said).toMatch(/^FAILED packages\/harbor\/test\/lamp\.test\.ts > lamp > burns\n {2}expected 2\n {7}got 1\n/);
+    expect(said).toContain("Printed by packages/harbor/test/lamp.test.ts:\nno oil\n");
+    expect(said).toMatch(/\n1 of 2 tests in 1 file failed in … s\n$/);
+    expect(code).toBe(1);
+  });
+
+  it("fails a file in which there is no test, unless only some tests were asked for", async () => {
+    expect(await run(IMPORT)).toEqual({ said: expect.stringContaining("There is no test in it."), code: 1 });
+    expect((await run(`${IMPORT} it("a", () => {});`, "--test-name-pattern=b")).code).toBe(0);
+  });
+
+  it("fails a check with rejects that nobody awaits", async () => {
+    const { said, code } = await run(`${IMPORT} it("a", () => { expect(Promise.resolve()).rejects.toThrow(); });`);
+    expect(said).toContain("was not awaited, so nothing was checked");
+    expect(code).toBe(1);
+  });
+
+  it("fails for an error that comes after its test", async () => {
+    const { said, code } = await run(
+      `${IMPORT} it("a", () => { setTimeout(() => Promise.reject(new Error("smoke")), 5); }); it("b", () => new Promise((r) => setTimeout(r, 50)));`,
+    );
+    expect(said).toContain("smoke");
+    expect(said).toMatch(/\n1 of 3 tests in 1 file failed/);
+    expect(code).toBe(1);
+  });
+
+  it("shows why a file cannot be loaded", async () => {
+    const { said, code } = await run(`${IMPORT} it("a", () => {}); (undefined as any).lamp;`);
+    expect(said).toContain("Cannot read properties of undefined (reading 'lamp')");
+    expect(said).toMatch(/lamp\.test\.js:\d+/);
+    expect(code).toBe(1);
+  });
+
+  it("fails when a file ends its process, a suite cannot begin, or a test never ends", async () => {
+    expect(await run(`${IMPORT} it("a", () => process.exit(0)); it("b", () => {});`)).toEqual({
+      said: expect.stringContaining("FAILED"),
+      code: 1,
+    });
+    const { said, code } = await run(
+      `${IMPORT} describe("lamp", () => { beforeAll(() => { throw new Error("no oil"); }); it("a", () => {}); });`,
+    );
+    expect(said).toMatch(/FAILED \S+ > lamp > a\n {2}It did not run to its end\.\n\nFAILED \S+ > lamp\n {2}no oil\n/);
+    expect(code).toBe(1);
+    expect((await run(`${IMPORT} it("a", () => new Promise(() => {}));`, "--test-timeout=1000")).code).toBe(1);
+  });
+});

@@ -1,0 +1,189 @@
+#!/usr/bin/env node
+// Runs the tests: esbuild bundles each test file with all that it needs, and Node's own test runner runs the bundles,
+// each in a process of its own, as many at once as there are processors.
+//
+//   pnpm test                    the tests in packages/*/test; inside a package only its own
+//   pnpm test issues vault       the test files with one of these words in their path
+//   pnpm test --watch            again after every change, but only the files that the change reaches
+//   pnpm test --coverage         also says which lines of the sources no test has run
+//   pnpm test --browser          the tests in packages/*/browser instead, which use the site in real browsers
+//   pnpm test --runtime          the tests in packages/*/runtime instead, which need the real Workers runtime
+//
+// Every other option goes to node: --test-name-pattern="closes an issue", --test-concurrency=1, …
+
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, extname, join, relative, resolve, sep } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
+import { context } from "esbuild";
+import { coverageReport } from "./test-coverage.mjs";
+
+const ROOT = resolve(import.meta.dirname, "..");
+const OWN_OPTIONS = ["--watch", "--coverage", "--browser", "--runtime"];
+
+const args = process.argv.slice(2).filter((arg) => arg !== "--");
+const [watch, coverage, browser, runtime] = OWN_OPTIONS.map((option) => args.includes(option));
+const nodeOptions = args.filter((arg) => arg.startsWith("--") && !OWN_OPTIONS.includes(arg));
+// ./test/issues.test.ts and /home/me/okiba/packages/… are paths, anything else is part of one.
+const words = args
+  .filter((arg) => !arg.startsWith("--"))
+  .map((arg) => (/^[./]/.test(arg) ? relative(ROOT, resolve(arg)) : arg));
+
+/** The test files to run, as paths from the root, by the folder of their package. */
+function chosenFiles() {
+  const here = relative(ROOT, process.cwd()) + sep;
+  const chosen = new Map();
+  for (const name of readdirSync(join(ROOT, "packages"))) {
+    const home = join("packages", name);
+    const folder = join(home, browser ? "browser" : runtime ? "runtime" : "test");
+    if (!existsSync(join(ROOT, folder))) continue;
+    const files = readdirSync(join(ROOT, folder), { recursive: true })
+      .map((file) => join(folder, file))
+      .filter((file) => file.endsWith(".test.ts"))
+      .filter((file) => here === sep || file.startsWith(here))
+      .filter((file) => words.length === 0 || words.some((word) => file.includes(word)));
+    if (files.length) chosen.set(home, files);
+  }
+  return chosen;
+}
+
+/** The bundler of one package. What it bundles goes to `temp`, in folders like those of the sources. */
+function bundler(home, files, temp, toRun) {
+  return context({
+    absWorkingDir: join(ROOT, home),
+    entryPoints: files.map((file) => relative(home, file)),
+    outbase: ".",
+    outdir: join(temp, home),
+    write: false, // the plugin does
+    bundle: true,
+    splitting: true, // a package's sources are read once and not in every test file
+    format: "esm",
+    platform: "node",
+    target: "node22",
+    sourcemap: "linked",
+    // These bring programs of their own along, and find them by where they lie themselves.
+    external: ["@napi-rs/keyring", "esbuild", "playwright", "wrangler"],
+    // Some packages are CommonJS and ask for Node's modules with require().
+    banner: {
+      js: 'import { createRequire as requireFrom } from "node:module"; const require = requireFrom(import.meta.url);',
+    },
+    logLevel: "warning",
+    plugins: [samePlace, writeChanged(toRun)],
+  });
+}
+
+/** A source may look for files beside it, but its bundle lies elsewhere. So import.meta says where the source is. */
+const samePlace = {
+  name: "same place",
+  setup(build) {
+    build.onLoad({ filter: /\.tsx?$/ }, ({ path }) => {
+      const source = readFileSync(path, "utf8");
+      if (!source.includes("import.meta.") || path.includes("node_modules")) return undefined;
+      const contents = source
+        .replaceAll("import.meta.dirname", JSON.stringify(dirname(path)))
+        .replaceAll("import.meta.url", JSON.stringify(pathToFileURL(path).href));
+      return { contents, loader: extname(path).slice(1) };
+    });
+  },
+};
+
+/** Writes the bundles that are not as they were the last time, and notes which test files are among them. */
+function writeChanged(toRun) {
+  const written = new Map();
+  return {
+    name: "write changed",
+    setup(build) {
+      build.onEnd(({ outputFiles = [] }) => {
+        for (const { path, hash, contents } of outputFiles) {
+          if (written.get(path) === hash) continue;
+          written.set(path, hash);
+          mkdirSync(dirname(path), { recursive: true });
+          writeFileSync(path, contents);
+          if (path.endsWith(".test.js")) toRun.add(path);
+        }
+      });
+    },
+  };
+}
+
+/** Runs the bundles with `node --test`. Gives its exit code. */
+async function run(bundles, temp) {
+  const options = [
+    "--enable-source-maps",
+    "--disable-warning=ExperimentalWarning", // node:sqlite on Node 22
+    "--test",
+    `--test-reporter=${pathToFileURL(join(import.meta.dirname, "test-reporter.mjs"))}`,
+    // What waits for something that never comes is ended after a while, and leaves nothing running.
+    "--test-timeout=120000",
+    "--test-force-exit",
+    ...nodeOptions,
+  ];
+  const written = join(temp, "coverage");
+  const env = {
+    // The tests must not find what this computer has for the CLI.
+    ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("ARTIFACT_"))),
+    XDG_CONFIG_HOME: join(temp, "config"),
+    TMPDIR: temp,
+    // Wrangler would ask Cloudflare where this computer is, and tell it what it does.
+    CLOUDFLARE_CF_FETCH_ENABLED: "false",
+    WRANGLER_SEND_METRICS: "false",
+    TEST_OUTPUT: words.length ? "all" : "failed",
+    ...(coverage && { NODE_V8_COVERAGE: written }),
+  };
+  rmSync(written, { recursive: true, force: true }); // from the run before, with --watch
+  const child = spawn(process.execPath, [...options, ...bundles], { cwd: ROOT, env, stdio: "inherit" });
+  const stop = () => child.kill();
+  process.on("exit", stop);
+  const [code] = await once(child, "exit");
+  process.off("exit", stop);
+  if (coverage) console.log(coverageReport(written, temp, ROOT));
+  return code ?? 1;
+}
+
+async function main() {
+  const chosen = chosenFiles();
+  if (chosen.size === 0) throw new Error("There is no such test file.");
+
+  const temp = mkdtempSync(join(tmpdir(), "artifact-tests-"));
+  process.on("exit", () => rmSync(temp, { recursive: true, force: true }));
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
+  // For the packages that are not in the bundles.
+  for (const folder of ["", ...chosen.keys()]) {
+    mkdirSync(join(temp, folder), { recursive: true });
+    symlinkSync(join(ROOT, folder, "node_modules"), join(temp, folder, "node_modules"));
+  }
+
+  const toRun = new Set();
+  const bundlers = await Promise.all([...chosen].map(([home, files]) => bundler(home, files, temp, toRun)));
+  await Promise.all(bundlers.map((b) => b.rebuild()));
+  process.exitCode = await run(toRun, temp);
+  if (!watch) return Promise.all(bundlers.map((b) => b.dispose()));
+
+  toRun.clear();
+  for (const b of bundlers) await b.watch();
+  console.log("Waiting for changes. Start again to run a new test file.");
+  for (;;) {
+    await sleep(200);
+    if (toRun.size === 0) continue;
+    const bundles = [...toRun];
+    toRun.clear();
+    await run(bundles, temp);
+  }
+}
+
+main().catch((e) => {
+  if (!e.errors) console.error(e.message); // esbuild has told its errors already
+  process.exit(1);
+});

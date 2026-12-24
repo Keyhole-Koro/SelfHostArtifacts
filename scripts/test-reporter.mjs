@@ -1,0 +1,104 @@
+// What `pnpm test` prints: each failure in full, then one line with the counts and the time. What the tests themselves
+// print is shown only for a file that fails, or at once when the files were chosen by words.
+
+import { readFileSync } from "node:fs";
+import { inspect } from "node:util";
+
+/** Where test.mjs starts us, with a slash at the end. */
+const ROOT = `${process.cwd()}/`;
+const SHOW_OUTPUT = process.env.TEST_OUTPUT === "all";
+/** With one of these options a file may well have no test to run. */
+const SOME_TESTS_ONLY = process.execArgv.some((arg) => /^--test-(name-pattern|skip-pattern|only)/.test(arg));
+
+export default async function* report(events) {
+  let [passed, failed, skipped] = [0, 0, 0];
+  const files = new Set();
+  const failedFiles = new Set();
+  const output = new Map();
+  /** The names of the suites and the test whose result comes next, from the outside in. */
+  const names = [];
+  let last;
+
+  const failure = (file, problem) => {
+    failed++;
+    files.add(file);
+    failedFiles.add(file);
+    const text = `FAILED ${[file, ...names].join(" > ")}\n${problem === last ? "  the same as before" : problem}\n\n`;
+    last = problem;
+    return text;
+  };
+
+  for await (const { type, data } of events) {
+    const file = sourceOf(data.file);
+    // For Node a file is a test too: it has this result when it has no tests, or when it ends with an error.
+    const isFile = data.name?.endsWith(".test.js");
+    if (type === "test:start") {
+      names.splice(data.nesting);
+      if (!isFile) names.push(data.name);
+    } else if (type === "test:stdout" || type === "test:stderr") {
+      if (SHOW_OUTPUT) yield data.message;
+      else output.set(file, (output.get(file) ?? "") + data.message);
+    } else if (type === "test:pass" && isFile) {
+      if (!SOME_TESTS_ONLY) yield failure(file, "  There is no test in it.");
+    } else if (type === "test:pass" && data.details.type !== "suite") {
+      files.add(file);
+      if (data.skip === undefined && data.todo === undefined) passed++;
+      else skipped++;
+    } else if (type === "test:fail" && isFile) {
+      if (!failedFiles.has(file)) yield failure(file, `  ${endOf(data.details.error)}`);
+    } else if (type === "test:fail" && data.details.error.failureType !== "subtestsFailed") {
+      names.splice(data.nesting, Infinity, data.name); // a suite fails after its tests
+      yield failure(file, problemOf(data.details.error));
+    } else if (type === "test:diagnostic" && data.message.includes("asynchronous activity after the test ended")) {
+      // Node may let this pass. But something went wrong, and only by chance too late for its test to fail.
+      names.splice(0);
+      yield failure(file, `  ${data.message}`);
+    } else if (type === "test:summary" && data.file === undefined) {
+      for (const [printing, text] of output) if (failedFiles.has(printing)) yield `Printed by ${printing}:\n${text}\n`;
+      const counts = `${numberOf(passed + failed, "test")} in ${numberOf(files.size, "file")}`;
+      const time = `${(data.duration_ms / 1000).toFixed(1)} s`;
+      yield `${failed ? `${failed} of ${counts} failed` : `${counts} passed`} in ${time}${skipped ? `, ${skipped} skipped` : ""}\n`;
+    }
+  }
+  if (failed) process.exitCode = 1;
+}
+
+const numberOf = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
+
+/** The source of a bundle: test.mjs puts packages/cli/test/x.test.ts into (somewhere)/packages/cli/test/x.test.js. */
+function sourceOf(bundle = "") {
+  return bundle.replace(ROOT, "").replace(/^.*\/(packages\/.*)\.js$/, "$1.ts");
+}
+
+/** How the process of a file ended that has no failed test to tell of. */
+function endOf({ exitCode, signal, cause }) {
+  return `Its process ended with ${signal ?? (exitCode ? `the exit code ${exitCode}` : `"${cause}"`)}. Look at what it printed.`;
+}
+
+/** The message of a failure, and the places in this repository that lead to it, the first with its line of code. */
+function problemOf({ failureType, cause }) {
+  if (failureType === "cancelledByParent") return "  It did not run to its end.";
+  if (failureType === "testTimeoutFailure") return `  ${cause}`;
+  if (!(cause instanceof Error)) return `  It threw ${inspect(cause)}.`;
+  const lines = [`${cause.name === "Error" ? "" : `${cause.name}: `}${cause.message}`];
+  const reason = cause.cause;
+  if (reason instanceof Error && !cause.message.includes(reason.message)) lines.push(`caused by ${reason.message}`);
+  const places = (cause.stack ?? "")
+    .split("\n")
+    .filter((line) => /^ +at .*\/packages\/(?!testing\/src)/.test(line) && !line.includes("node_modules"));
+  for (const [i, place] of places.entries()) {
+    const at = place.trim().replace(/(file:\/\/)?\/.*(?=packages\/)/, "");
+    lines.push(`  ${at}${i === 0 ? sourceLine(at) : ""}`);
+  }
+  return lines.join("\n").replace(/^/gm, "  ");
+}
+
+function sourceLine(place) {
+  const [, path, line] = /(packages\/.*?):(\d+)/.exec(place) ?? [];
+  try {
+    const lines = readFileSync(ROOT + path, "utf8").split("\n");
+    return `\n      ${lines[line - 1].trim()}`;
+  } catch {
+    return ""; // the place is in a bundle, not in a source
+  }
+}

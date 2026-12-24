@@ -3,13 +3,17 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.14.0",
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "screenshots": "node scripts/screenshots.mjs"
   },
   "devDependencies": {
-    "typescript": "7.0.2",
-    "playwright": "1.63.0"
+    "esbuild": "0.28.1",
+    "playwright": "1.63.0",
+    "typescript": "7.0.2"
   }
 }
