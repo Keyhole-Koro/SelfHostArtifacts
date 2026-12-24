@@ -305,5 +305,12 @@ describe("a page and the document in its frame", () => {
     expect(told(plain, "back_forward", "", firefox)).toBeUndefined();
     expect(told(plain, "reload", "", firefox)).toBe("its address");
     expect(told(plain, "reload")).toBeUndefined();
+    // So it is with a Markdown page that this reader cannot fill in, and with an old version of one.
+    const reader = await sessionCookie("viewer");
+    await publish(device, { "index.md": "{{field: x}}\n" }, { id: md.body.id, title: "Form", entry: "index.md", base_version: 1 });
+    for (const page of [await (await browserGet(`/a/${md.body.id}`, reader.cookie)).text(), await read(`/a/${md.body.id}/v/1`)]) {
+      expect(nameOf(page)).toBeNull();
+      expect(told(page, "back_forward", "", firefox)).toBeUndefined();
+    }
   });
 });

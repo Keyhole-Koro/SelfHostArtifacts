@@ -1069,8 +1069,8 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
               </div>
             )}
             <div id="frame-area" class="frame-area" data-base={`/c/${token}/`} data-id={id} data-version={String(versionNumber)} data-csrf={viewer.csrf} data-title={artifact.title}>
-              <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={artifact.title} name={markdown ? freshName() : undefined} />
-              <script nonce={nonce}>{raw(markdown ? START_FRESH_FRAME : START_FRAME)}</script>
+              <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={artifact.title} name={fillable ? freshName() : undefined} />
+              <script nonce={nonce}>{raw(fillable ? START_FRESH_FRAME : START_FRAME)}</script>
               <PaperParts />
             </div>
             {fillable && (
