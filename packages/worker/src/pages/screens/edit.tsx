@@ -3,10 +3,6 @@ import { type Context, Hono } from "hono";
 import { raw } from "hono/html";
 import { fromForm, fromScript, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
-import { attempt } from "../../core/attempt.ts";
-import { audit } from "../../core/audit.ts";
-import { randomId } from "../../core/encoding.ts";
-import { semanticEnv } from "../../core/env.ts";
 import { hasConflictMarks, merge3, sidesOf } from "../../core/merge.ts";
 import { formFields } from "../../core/request.ts";
 import { canEditProject, canSeeProject, projectNamed } from "../../projects/spaces.ts";
@@ -15,32 +11,23 @@ import { EDITOR_PATH, markdownLinks } from "../../render/doc.ts";
 import { freshName, START_FRESH_FRAME, TAKE_LINE } from "../../render/frame.ts";
 import { jsonInScript } from "../../ui/inline.ts";
 import { TOKENS } from "../../ui/layout.tsx";
-import { pageTarget, record, refreshUpdate, setWatch } from "../activity.ts";
-import { blobKey } from "../blobs.ts";
+import { readText, storeText } from "../blobs.ts";
 import { DESIGN_TEMPLATE } from "../design.ts";
 import { labelsOf } from "../labels.ts";
 import { homeOf, listLabels, listMarkdownPages } from "../lists.ts";
 import { findPage, mayChange, pageToChange } from "../pages.ts";
 import { BEAT_SECONDS, beat, editing, leave } from "../presence.ts";
-import { indexLater } from "../semantic.ts";
-import { type ArtifactRow, addVersion, createArtifact, getArtifact, getVersion, type VersionRow } from "../store.ts";
+import { createPage, saveVersion } from "../publish.ts";
+import { type ArtifactRow, getArtifact, getVersion, savedBy, type VersionRow } from "../store.ts";
 import { BUILT_IN_TEMPLATES, fromTemplatePage, TEMPLATE_LABEL } from "../templates.ts";
 import { treeFor } from "../tree.ts";
 import { saveSource, sourceEditor } from "./edit-source.tsx";
-import {
-  blobText,
-  browserDevice,
-  NEW_TITLE,
-  nothingNew,
-  savedBy,
-  saveSchema,
-  storeMarkdown,
-  titleSchema,
-} from "./saving.ts";
+import { NEW_TITLE, nothingNew, saveSchema, titleSchema } from "./saving.ts";
 
 export const editScreen = new Hono<AppEnv>();
 
 const MAX_MARKDOWN_BYTES = 1_000_000;
+const MARKDOWN_TYPE = "text/markdown; charset=utf-8";
 
 /** A new Markdown page, in a project (the owner, or its editors) and optionally under a page of it. */
 editScreen.post("/new", passkeyed, fromForm, async (c) => {
@@ -75,7 +62,7 @@ editScreen.post("/new", passkeyed, fromForm, async (c) => {
     const sourceVersion =
       source?.project === project ? await getVersion(c.env.DB, source.id, source.current_version) : null;
     const file = sourceVersion?.entry.endsWith(".md") ? sourceVersion.files[sourceVersion.entry] : undefined;
-    const text = file ? await (await c.env.BLOBS.get(blobKey(file.sha256)))?.text() : undefined;
+    const text = file && (await readText(c.env.BLOBS, file));
     if (!source || text === undefined) return c.text("That template is not a Markdown page of this project.", 400);
     markdown = fromTemplatePage(text, title.data);
     labels = ((await labelsOf(c.env.DB, [source.id])).get(source.id) ?? []).filter(
@@ -89,32 +76,18 @@ editScreen.post("/new", passkeyed, fromForm, async (c) => {
     markdown = template.body(title.data, new Date().toISOString().slice(0, 10));
     labels = template.labels;
   }
-  const id = randomId();
-  await createArtifact(c.env.DB, id, {
-    title: title.data,
-    description: undefined,
-    project: project ?? undefined,
-    parent: parent?.id,
-    entry: "index.md",
-    files: { "index.md": await storeMarkdown(c, markdown) },
-    allowConnect: [],
-    deviceId: await browserDevice(c),
-    text: markdown,
-    links: markdownLinks(markdown, c.get("config").origin),
-    labels,
-  });
-  await audit(c.var.work, "artifact.create", { type: "artifact", id }, { metadata: { version: 1, browser: true } });
-  indexLater(semanticEnv(c.env), c.executionCtx, id);
-  await attempt("activity", async () => {
-    await record(c.env.DB, {
-      artifactId: id,
-      project,
-      kind: "created",
-      actor: { userId: viewer.userId, name: viewer.name },
-      version: 1,
-    });
-    await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
-  });
+  const { id } = await createPage(
+    c.var.work,
+    {
+      title: title.data,
+      entry: "index.md",
+      files: { "index.md": await storeText(c.env.BLOBS, markdown, MARKDOWN_TYPE) },
+      text: markdown,
+      links: markdownLinks(markdown, c.get("config").origin),
+      labels,
+    },
+    { project, parent: parent?.id ?? null },
+  );
   return c.redirect(`/a/${id}/edit`, 303);
 });
 
@@ -299,7 +272,7 @@ document.getElementById("save").addEventListener("click", async () => {
 async function markdownOf(c: Context<AppEnv>, id: string, version: number): Promise<string | undefined> {
   const row = await getVersion(c.env.DB, id, version);
   const file = row?.entry.endsWith(".md") ? row.files[row.entry] : undefined;
-  return file ? await (await c.env.BLOBS.get(blobKey(file.sha256)))?.text() : undefined;
+  return file && readText(c.env.BLOBS, file);
 }
 
 /** Saves a page written in the browser as a new version. */
@@ -328,7 +301,7 @@ editScreen.post("/a/:id/edit", passkeyed, fromScript, async (c) => {
       {
         error: "version_conflict",
         current_version: artifact.current_version,
-        by: await savedBy(c, id, artifact.current_version),
+        by: await savedBy(c.env.DB, id, artifact.current_version),
       },
       409,
     );
@@ -336,7 +309,6 @@ editScreen.post("/a/:id/edit", passkeyed, fromScript, async (c) => {
     return parsed.data.files ? saveSource(c, found, { ...parsed.data, title }) : outOfDate();
   let markdown = parsed.data.markdown;
   if (markdown === undefined) return outOfDate();
-  let base = base_version;
   let merged = false;
   if (new TextEncoder().encode(markdown).length > MAX_MARKDOWN_BYTES)
     return c.json({ error: "A page is at most 1 MB of text." }, 413);
@@ -346,7 +318,7 @@ editScreen.post("/a/:id/edit", passkeyed, fromScript, async (c) => {
     const [was, now] = parsed.data.merge
       ? await Promise.all([markdownOf(c, id, base_version), markdownOf(c, id, latest)])
       : [];
-    const by = await savedBy(c, id, latest);
+    const by = await savedBy(c.env.DB, id, latest);
     const result = was !== undefined && now !== undefined ? merge3(was, markdown, now, sidesOf(latest, by)) : undefined;
     if (!result || result.conflicts > 0) {
       return c.json(
@@ -360,69 +332,38 @@ editScreen.post("/a/:id/edit", passkeyed, fromScript, async (c) => {
       );
     }
     markdown = result.text;
-    base = latest;
     merged = true;
   }
   if (
     parsed.data.merge &&
     hasConflictMarks(markdown) &&
-    !hasConflictMarks((await blobText(c, version.files[version.entry]!.sha256)) ?? "")
+    !hasConflictMarks((await readText(c.env.BLOBS, version.files[version.entry]!)) ?? "")
   ) {
     return c.json(
       { error: "The text still has conflict marks (<<<<<<< and >>>>>>>). Keep what should stay and remove them." },
       400,
     );
   }
-  const file = await storeMarkdown(c, markdown);
+  const file = await storeText(c.env.BLOBS, markdown, MARKDOWN_TYPE);
   // Merged with a save made meanwhile: the text as saved, for the page being filled in to go on from.
   const answer = (saved: number) => c.json({ version: saved, merged, ...(merged ? { markdown } : {}) });
   if (await nothingNew(c, id, title === artifact.title && file.sha256 === version.files[version.entry]!.sha256))
     return answer(version.version);
-  const added = await addVersion(c.env.DB, id, base, {
-    title,
-    description: artifact.description ?? undefined,
-    entry: version.entry,
-    files: { ...version.files, [version.entry]: file },
-    allowConnect: version.allow_connect,
-    deviceId: await browserDevice(c),
-    text: markdown.slice(0, MAX_TEXT_CHARS),
-    links: markdownLinks(markdown, c.get("config").origin),
-  });
-  if (!added)
-    return c.json(
-      { error: "version_conflict", current_version: (await getArtifact(c.env.DB, id))?.current_version ?? base + 1 },
-      409,
-    );
-  await audit(
+  const saved = await saveVersion(
     c.var.work,
-    "artifact.update",
-    { type: "artifact", id },
+    artifact,
     {
-      metadata: {
-        version: base + 1,
-        browser: true,
-        merged,
-        ...(parsed.data.autosave ? { autosave: true } : {}),
-      },
+      title,
+      description: artifact.description ?? undefined,
+      entry: version.entry,
+      files: { ...version.files, [version.entry]: file },
+      allow_connect: version.allow_connect,
+      text: markdown.slice(0, MAX_TEXT_CHARS),
+      links: markdownLinks(markdown, c.get("config").origin),
     },
+    { notes: { merged }, autosave: parsed.data.autosave },
   );
-  indexLater(semanticEnv(c.env), c.executionCtx, id);
-  const viewer = c.get("viewer");
-  await attempt("activity", async () => {
-    // Filling in saves at every pause: the same person's "updated" of a moment ago is brought up to date.
-    if (!(parsed.data.autosave && (await refreshUpdate(c.env.DB, id, viewer.userId, base + 1)))) {
-      await record(c.env.DB, {
-        artifactId: id,
-        project: artifact.project,
-        kind: "updated",
-        actor: { userId: viewer.userId, name: viewer.name },
-        version: base + 1,
-      });
-    }
-    await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
-    await leave(c.env.DB, id, viewer.userId);
-  });
-  return answer(base + 1);
+  return answer(saved.version);
 });
 
 /** An open editor says it is still open; the answer says who else edits and the latest version. */

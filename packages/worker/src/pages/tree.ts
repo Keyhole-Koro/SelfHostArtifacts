@@ -6,6 +6,15 @@ import { homeOf } from "./lists.ts";
 import { getArtifact, takingOver, together } from "./store.ts";
 
 /**
+ * Where a page goes: into a project (null: into none), and under a page of it (null: at its top). Without a parent, a
+ * page of the project stays where it is, and any other goes under the project's front page.
+ */
+export interface Place {
+  project: string | null;
+  parent?: string | null;
+}
+
+/**
  * Moves a page, with the pages under it, to another project (null: none). It goes under that
  * project's front page, or to its top when it has none or `top` is set.
  * False when there is no such page.

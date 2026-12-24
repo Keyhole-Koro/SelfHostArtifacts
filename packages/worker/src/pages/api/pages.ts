@@ -15,33 +15,28 @@ import {
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../core/app.ts";
-import { attempt } from "../../core/attempt.ts";
 import { audit } from "../../core/audit.ts";
-import { randomId } from "../../core/encoding.ts";
-import { semanticEnv } from "../../core/env.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { jsonBody } from "../../core/request.ts";
+import type { Reader } from "../../core/work.ts";
 import { projectNamed, spellingStays } from "../../projects/spaces.ts";
-import { record } from "../activity.ts";
 import { blobKey } from "../blobs.ts";
 import { changeLabels, labelsOf } from "../labels.ts";
 import { artifactUrl } from "../links.ts";
-import { homeOf, listArtifacts } from "../lists.ts";
-import { checkParent, conflict, resolveFiles } from "../publish.ts";
-import { indexStatements, linkedFrom, linkStatements, linksTo } from "../search.ts";
-import { indexLater } from "../semantic.ts";
-import {
-  type ArtifactRow,
-  addVersion,
-  createArtifact,
-  getArtifact,
-  getVersion,
-  listVersions,
-  trashArtifact,
-} from "../store.ts";
+import { listArtifacts } from "../lists.ts";
+import { checkParent, conflict, indexSoon, type Made, publishPage, publishVersion } from "../publish.ts";
+import { linkedFrom, linksTo } from "../search.ts";
+import { type ArtifactRow, getArtifact, getVersion, listVersions, replaceText, trashArtifact } from "../store.ts";
 import { placeAmongSiblings, setParent, setProject, wholeTree } from "../tree.ts";
 
 export const pagesApi = new Hono<AppEnv>();
+
+/** The page that an agent names. It sees all of them. */
+async function pageNamed({ db }: Reader, id: string): Promise<ArtifactRow> {
+  const page = await getArtifact(db, id);
+  if (page) return page;
+  throw new Refusal(404, "not_found", "No artifact has this id (or it is in the trash).");
+}
 
 function summary(c: Context<AppEnv>, a: ArtifactRow, allowConnect: string[], labels: string[]): ArtifactSummary {
   return {
@@ -60,98 +55,20 @@ function summary(c: Context<AppEnv>, a: ArtifactRow, allowConnect: string[], lab
   };
 }
 
-pagesApi.post("/artifacts", async (c) => {
-  const manifest = await jsonBody(c, manifestSchema);
-  let project = await projectNamed(c.env.DB, manifest.project);
-  if (manifest.parent) {
-    // The parent's project is the page's; a different project named with it is a mistake.
-    const parent = await getArtifact(c.env.DB, manifest.parent);
-    project = project ?? parent?.project ?? undefined;
-    await checkParent(c, manifest.parent, project ?? null);
-  }
-  const files = await resolveFiles(c, manifest);
-  const id = randomId();
-  // Without a parent, a page goes under its project's front page (the page labeled home).
-  const parent = manifest.parent ?? (await homeOf(c.env.DB, project))?.id;
-  await createArtifact(c.env.DB, id, {
-    title: manifest.title,
-    description: manifest.description,
-    project,
-    parent,
-    text: manifest.text,
-    links: manifest.links,
-    labels: manifest.labels,
-    entry: manifest.entry,
-    files,
-    allowConnect: manifest.allow_connect ?? [],
-    deviceId: c.get("device").id,
-  });
-  const device = c.get("device");
-  await audit(
-    c.var.work,
-    "artifact.create",
-    { type: "artifact", id },
-    { metadata: { version: 1, externalHosts: manifest.allow_connect?.length ?? 0 } },
-  );
-  indexLater(semanticEnv(c.env), c.executionCtx, id);
-  await attempt("activity", () =>
-    record(c.env.DB, {
-      artifactId: id,
-      project: project ?? null,
-      kind: "created",
-      actor: { deviceId: device.id, name: device.name },
-      version: 1,
-    }),
-  );
-  return c.json<PublishResponse>({ id, url: artifactUrl(c, id), version: 1, project: project ?? null }, 201);
+const published = (c: Context<AppEnv>, { id, version, project }: Made): PublishResponse => ({
+  id,
+  url: artifactUrl(c, id),
+  version,
+  project,
 });
 
+pagesApi.post("/artifacts", async (c) =>
+  c.json(published(c, await publishPage(c.var.work, await jsonBody(c, manifestSchema))), 201),
+);
+
 pagesApi.put("/artifacts/:id", async (c) => {
-  const artifact = await getArtifact(c.env.DB, c.req.param("id"));
-  if (!artifact) throw new Refusal(404, "not_found", "No artifact has this id (or it is in the trash).");
-  const manifest = await jsonBody(c, manifestSchema);
-  const base = manifest.base_version ?? artifact.current_version;
-  if (base !== artifact.current_version) throw conflict(artifact.current_version);
-  const project = (await projectNamed(c.env.DB, manifest.project)) ?? artifact.project;
-  if (manifest.parent) {
-    await checkParent(c, manifest.parent, project, artifact);
-  }
-  const files = await resolveFiles(c, manifest);
-  const added = await addVersion(c.env.DB, artifact.id, base, {
-    title: manifest.title,
-    description: manifest.description,
-    text: manifest.text,
-    links: manifest.links,
-    labels: manifest.labels,
-    entry: manifest.entry,
-    files,
-    allowConnect: manifest.allow_connect ?? [],
-    deviceId: c.get("device").id,
-  });
-  if (!added) {
-    const latest = await getArtifact(c.env.DB, artifact.id);
-    throw conflict(latest?.current_version ?? base + 1);
-  }
-  if (project !== artifact.project) await setProject(c.env.DB, artifact.id, project);
-  if (manifest.parent && manifest.parent !== artifact.parent) await setParent(c.env.DB, artifact.id, manifest.parent);
-  const device = c.get("device");
-  await audit(
-    c.var.work,
-    "artifact.update",
-    { type: "artifact", id: artifact.id },
-    { metadata: { version: base + 1, externalHosts: manifest.allow_connect?.length ?? 0 } },
-  );
-  indexLater(semanticEnv(c.env), c.executionCtx, artifact.id);
-  await attempt("activity", () =>
-    record(c.env.DB, {
-      artifactId: artifact.id,
-      project,
-      kind: "updated",
-      actor: { deviceId: device.id, name: device.name },
-      version: base + 1,
-    }),
-  );
-  return c.json<PublishResponse>({ id: artifact.id, url: artifactUrl(c, artifact.id), version: base + 1, project });
+  const page = await pageNamed(c.var.work, c.req.param("id"));
+  return c.json(published(c, await publishVersion(c.var.work, page, await jsonBody(c, manifestSchema))));
 });
 
 /** `?project=<name>` lists one project; `?project=` (empty) lists pages without a project; `?label=` those with a label. */
@@ -182,22 +99,11 @@ const textSchema = z.object({
  * without a new version: for pages published before versions kept their text (artifact reindex).
  */
 pagesApi.put("/artifacts/:id/text", async (c) => {
-  const artifact = await getArtifact(c.env.DB, c.req.param("id"));
-  if (!artifact) throw new Refusal(404, "not_found", "No artifact has this id (or it is in the trash).");
+  const artifact = await pageNamed(c.var.work, c.req.param("id"));
   const { version, text, links } = await jsonBody(c, textSchema);
-  if (version !== artifact.current_version) throw conflict(artifact.current_version);
-  await c.env.DB.batch([
-    c.env.DB.prepare("update versions set text = ? where artifact_id = ? and version = ?").bind(
-      text,
-      artifact.id,
-      version,
-    ),
-    ...indexStatements(c.env.DB, artifact.id, { title: artifact.title, description: artifact.description, text }),
-    ...linkStatements(c.env.DB, artifact.id, links),
-  ]);
-  // The vectors follow the version, so a page whose text arrives late is embedded again.
-  await c.env.DB.prepare("delete from page_vectors where artifact_id = ?").bind(artifact.id).run();
-  indexLater(semanticEnv(c.env), c.executionCtx, artifact.id);
+  if (version !== artifact.current_version) throw conflict(c.var.work, artifact.current_version);
+  await replaceText(c.env.DB, artifact, { text, links });
+  indexSoon(c.var.work, artifact.id);
   return c.json({ id: artifact.id, version, chars: text.length, links: links.length });
 });
 
@@ -217,8 +123,7 @@ const moveSchema = z
  * null leaves it without one), under another page (null: the top), or to a place among its siblings.
  */
 pagesApi.patch("/artifacts/:id", async (c) => {
-  const artifact = await getArtifact(c.env.DB, c.req.param("id"));
-  if (!artifact) throw new Refusal(404, "not_found", "No artifact has this id (or it is in the trash).");
+  const artifact = await pageNamed(c.var.work, c.req.param("id"));
   const move = await jsonBody(c, moveSchema);
   const project = move.project === undefined ? artifact.project : await projectNamed(c.env.DB, move.project);
   if (
@@ -231,7 +136,7 @@ pagesApi.patch("/artifacts/:id", async (c) => {
     throw new Refusal(409, "same_project", spellingStays(project!));
   }
   if (move.parent) {
-    await checkParent(c, move.parent, project, artifact);
+    await checkParent(c.var.work, move.parent, project, artifact);
   }
   // Into another project: under its front page, unless the move names the parent (or the top).
   if (project !== artifact.project)
@@ -261,8 +166,7 @@ const labelChangeSchema = z
 
 /** Changes a page's labels, without a new version. */
 pagesApi.post("/artifacts/:id/labels", async (c) => {
-  const artifact = await getArtifact(c.env.DB, c.req.param("id"));
-  if (!artifact) throw new Refusal(404, "not_found", "No artifact has this id (or it is in the trash).");
+  const artifact = await pageNamed(c.var.work, c.req.param("id"));
   const asked = await jsonBody(c, labelChangeSchema);
   const labels = await changeLabels(c.env.DB, artifact.id, asked);
   await audit(
@@ -275,8 +179,7 @@ pagesApi.post("/artifacts/:id/labels", async (c) => {
 });
 
 pagesApi.get("/artifacts/:id", async (c) => {
-  const artifact = await getArtifact(c.env.DB, c.req.param("id"));
-  if (!artifact) throw new Refusal(404, "not_found", "No artifact has this id (or it is in the trash).");
+  const artifact = await pageNamed(c.var.work, c.req.param("id"));
   const [versions, from, to, labels] = await Promise.all([
     listVersions(c.env.DB, artifact.id),
     linkedFrom(c.var.work, artifact.id),
@@ -301,8 +204,7 @@ pagesApi.get("/artifacts/:id", async (c) => {
 });
 
 pagesApi.get("/artifacts/:id/files/*", async (c) => {
-  const artifact = await getArtifact(c.env.DB, c.req.param("id"));
-  if (!artifact) throw new Refusal(404, "not_found", "No artifact has this id (or it is in the trash).");
+  const artifact = await pageNamed(c.var.work, c.req.param("id"));
   const requested = Number(c.req.query("version") ?? artifact.current_version);
   const version = await getVersion(c.env.DB, artifact.id, requested);
   if (!version) throw new Refusal(404, "not_found", `Version ${requested} does not exist.`);

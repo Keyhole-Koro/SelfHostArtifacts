@@ -1,23 +1,16 @@
 import { type SetPageResult, type SetPublishResponse, type SetRequest, setRequestSchema } from "@artifact/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../../core/app.ts";
-import { attempt } from "../../core/attempt.ts";
 import { audit } from "../../core/audit.ts";
 import { randomId } from "../../core/encoding.ts";
-import { semanticEnv } from "../../core/env.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { jsonBody } from "../../core/request.ts";
 import { projectNamed } from "../../projects/spaces.ts";
-import { record } from "../activity.ts";
 import { artifactUrl } from "../links.ts";
-import { homeOf } from "../lists.ts";
-import { checkParent, conflict, resolveFiles } from "../publish.ts";
-import { indexLater } from "../semantic.ts";
+import { checkParent, createPage, resolveFiles, saveVersion } from "../publish.ts";
 import { createSet, findSet, joinSet, leaveSet, setPageSources, setPages, touchSet, trashedSetPage } from "../sets.ts";
 import {
   type ArtifactRow,
-  addVersion,
-  createArtifact,
   getArtifact,
   getVersion,
   type NewVersion,
@@ -59,7 +52,6 @@ function parentsFirst(pages: SetRequest["pages"]): SetRequest["pages"] {
 setsApi.post("/sets", async (c) => {
   const req = await jsonBody(c, setRequestSchema);
   const db = c.env.DB;
-  const device = c.get("device");
   const adopted = new Map<string, ArtifactRow>();
   for (const [key, id] of Object.entries(req.adopt ?? {})) {
     const page = await getArtifact(db, id);
@@ -86,7 +78,7 @@ setsApi.post("/sets", async (c) => {
         `adopt: ${key} is in ${where(page.project)}; the set's pages are in ${where(project)}.`,
       );
   }
-  const files = await resolveFiles(c, req);
+  const files = await resolveFiles(c.var.work, req.files);
   let set = await findSet(db, project, req.key);
   for (const [key, page] of adopted) {
     if (page.set_id && (page.set_id !== set?.id || page.set_key !== key)) {
@@ -109,18 +101,6 @@ setsApi.post("/sets", async (c) => {
   const allowConnect = [...(req.allow_connect ?? [])].sort();
   const ids = new Map<string, string>();
   const done = new Map<string, SetPageResult>();
-  const happened = async (id: string, kind: "created" | "updated", version: number) => {
-    await audit(
-      c.var.work,
-      kind === "created" ? "artifact.create" : "artifact.update",
-      { type: "artifact", id },
-      { metadata: { version, externalHosts: allowConnect.length, set: req.key } },
-    );
-    indexLater(semanticEnv(c.env), c.executionCtx, id);
-    await attempt("activity", () =>
-      record(db, { artifactId: id, project, kind, actor: { deviceId: device.id, name: device.name }, version }),
-    );
-  };
   for (const page of parentsFirst(req.pages)) {
     const v: NewVersion = {
       title: page.title,
@@ -130,9 +110,8 @@ setsApi.post("/sets", async (c) => {
       labels: page.labels,
       entry: page.entry,
       files,
-      allowConnect,
-      deviceId: device.id,
-      source: req.source ? JSON.stringify(req.source) : undefined,
+      allow_connect: allowConnect,
+      source: req.source,
     };
     // A page under another page of the set goes under that page; a top page under the request's parent, if it names one.
     const parent = page.parent ? ids.get(page.parent) : req.parent;
@@ -144,7 +123,7 @@ setsApi.post("/sets", async (c) => {
     let restored = false;
     if (trashed && memberId) await leaveSet(db, trashed);
     else if (trashed) {
-      if (parent) await checkParent(c, parent, project);
+      if (parent) await checkParent(c.var.work, parent, project);
       await restoreArtifact(db, trashed, parent);
       await audit(c.var.work, "artifact.restore", { type: "artifact", id: trashed }, { metadata: { set: req.key } });
       memberId = trashed;
@@ -152,22 +131,16 @@ setsApi.post("/sets", async (c) => {
     }
     const current = memberId ? await getArtifact(db, memberId) : undefined;
     if (!current) {
-      const id = randomId();
-      await createArtifact(db, id, {
-        ...v,
-        project: project ?? undefined,
-        parent: parent ?? (await homeOf(db, project))?.id,
-      });
+      const { id } = await createPage(c.var.work, v, { project, parent }, { notes: { set: req.key } });
       await joinSet(db, id, set.id, page.key);
       ids.set(page.key, id);
       done.set(page.key, { key: page.key, id, url: artifactUrl(c, id), version: 1, status: "created" });
-      await happened(id, "created", 1);
       continue;
     }
     ids.set(page.key, current.id);
     if (current.set_id !== set.id || current.set_key !== page.key) await joinSet(db, current.id, set.id, page.key);
     if (parent && parent !== current.parent) {
-      await checkParent(c, parent, project, current);
+      await checkParent(c.var.work, parent, project, current);
       await setParent(db, current.id, parent);
     }
     const now = await getVersion(db, current.id, current.current_version);
@@ -183,8 +156,9 @@ setsApi.post("/sets", async (c) => {
       (page.text === undefined || (await versionText(db, current.id, current.current_version)) === page.text);
     if (same) {
       // The same files from this build: the version says what this build was made from.
-      if (v.source !== undefined && JSON.stringify(now.source) !== v.source)
-        await setVersionSource(db, current.id, current.current_version, v.source);
+      const source = JSON.stringify(req.source);
+      if (source !== undefined && JSON.stringify(now.source) !== source)
+        await setVersionSource(db, current.id, current.current_version, source);
       done.set(page.key, {
         key: page.key,
         id: current.id,
@@ -194,18 +168,14 @@ setsApi.post("/sets", async (c) => {
       });
       continue;
     }
-    if (!(await addVersion(db, current.id, current.current_version, v))) {
-      const latest = await getArtifact(db, current.id);
-      throw conflict(latest?.current_version ?? current.current_version + 1);
-    }
+    const { version } = await saveVersion(c.var.work, current, v, { notes: { set: req.key } });
     done.set(page.key, {
       key: page.key,
       id: current.id,
       url: artifactUrl(c, current.id),
-      version: current.current_version + 1,
+      version,
       status: restored ? "restored" : "updated",
     });
-    await happened(current.id, "updated", current.current_version + 1);
   }
   const left = [...members.values()]
     .filter((m) => !done.has(m.set_key))

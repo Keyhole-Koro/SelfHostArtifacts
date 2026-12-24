@@ -3,21 +3,18 @@ import type { Context } from "hono";
 import { raw } from "hono/html";
 import type { z } from "zod";
 import type { AppEnv } from "../../core/app.ts";
-import { attempt } from "../../core/attempt.ts";
-import { audit } from "../../core/audit.ts";
 import { utf8 } from "../../core/encoding.ts";
-import { semanticEnv } from "../../core/env.ts";
 import { hasConflictMarks, merge3, sidesOf } from "../../core/merge.ts";
 import { mintContentToken, SANDBOX_FLAGS } from "../../render/content.ts";
 import { freshName, START_FRESH_FRAME, TAKE_LINE } from "../../render/frame.ts";
 import { TOKENS } from "../../ui/layout.tsx";
-import { pageTarget, record, setWatch } from "../activity.ts";
-import { BEAT_SECONDS, leave } from "../presence.ts";
-import { indexLater } from "../semantic.ts";
+import { readText, storeText } from "../blobs.ts";
+import { BEAT_SECONDS } from "../presence.ts";
+import { saveVersion } from "../publish.ts";
 import { editableFiles, MAX_SOURCE_BYTES, SOURCE_PATH } from "../source.ts";
-import { type ArtifactRow, addVersion, getArtifact, getVersion, type VersionRow } from "../store.ts";
+import { type ArtifactRow, getVersion, savedBy, type VersionRow } from "../store.ts";
 import { EDIT_STYLES } from "./edit.tsx";
-import { blobText, browserDevice, NEW_TITLE, nothingNew, savedBy, type saveSchema, storeText } from "./saving.ts";
+import { NEW_TITLE, nothingNew, type saveSchema } from "./saving.ts";
 
 /** An HTML page's source, in the sandbox, with the files to choose from and a preview. */
 export async function sourceEditor(c: Context<AppEnv>, artifact: ArtifactRow, version: VersionRow) {
@@ -163,12 +160,12 @@ export async function saveSource(
     if (!allowed.has(path)) return c.json({ error: `${path} cannot be changed here.` }, 400);
     if (utf8(text).length > MAX_SOURCE_BYTES) return c.json({ error: `${path} is over 1 MB.` }, 413);
   }
-  let base = data.base_version;
+  const base = data.base_version;
   let changes = mine;
   let merged = false;
   if (base !== artifact.current_version) {
     const latest = artifact.current_version;
-    const by = await savedBy(c, id, latest);
+    const by = await savedBy(c.env.DB, id, latest);
     const versions = new Map<number, VersionRow | undefined>([[latest, version]]);
     const versionAt = async (n: number) => {
       if (!versions.has(n)) versions.set(n, await getVersion(c.env.DB, id, n));
@@ -181,8 +178,8 @@ export async function saveSource(
     for (const [path, text] of Object.entries(mine)) {
       const was = await versionAt(data.file_bases?.[path] ?? base);
       const [before, now] = await Promise.all([
-        was?.files[path] && blobText(c, was.files[path].sha256),
-        version.files[path] && blobText(c, version.files[path].sha256),
+        was?.files[path] && readText(c.env.BLOBS, was.files[path]),
+        version.files[path] && readText(c.env.BLOBS, version.files[path]),
       ]);
       const result =
         before !== undefined && now !== undefined ? merge3(before, text, now, sidesOf(latest, by)) : undefined;
@@ -193,7 +190,6 @@ export async function saveSource(
     if (conflicts > 0)
       return c.json({ error: "version_conflict", current_version: latest, by, merged_files: out, conflicts }, 409);
     changes = out;
-    base = latest;
     merged = true;
   }
   const files = { ...version.files };
@@ -201,14 +197,14 @@ export async function saveSource(
     if (
       data.merge &&
       hasConflictMarks(text) &&
-      !hasConflictMarks((await blobText(c, version.files[path]!.sha256)) ?? "")
+      !hasConflictMarks((await readText(c.env.BLOBS, version.files[path]!)) ?? "")
     ) {
       return c.json(
         { error: "The source still has conflict marks (<<<<<<< and >>>>>>>). Keep what should stay and remove them." },
         400,
       );
     }
-    files[path] = await storeText(c, text, version.files[path]!.type);
+    files[path] = await storeText(c.env.BLOBS, text, version.files[path]!.type);
   }
   const same =
     data.title === artifact.title && Object.keys(changes).every((p) => files[p]!.sha256 === version.files[p]!.sha256);
@@ -216,49 +212,22 @@ export async function saveSource(
   // What the page says and links to, from its HTML files, the entry first.
   const pagesHtml = [version.entry, ...Object.keys(files).filter((p) => p !== version.entry && /\.html?$/i.test(p))];
   const htmls = await Promise.all(
-    pagesHtml.map(async (p) => changes[p] ?? (await blobText(c, files[p]!.sha256)) ?? ""),
+    pagesHtml.map(async (p) => changes[p] ?? (await readText(c.env.BLOBS, files[p]!)) ?? ""),
   );
   const origin = c.get("config").origin;
-  const added = await addVersion(c.env.DB, id, base, {
-    title: data.title,
-    description: artifact.description ?? undefined,
-    entry: version.entry,
-    files,
-    allowConnect: version.allow_connect,
-    deviceId: await browserDevice(c),
-    text: htmls.map(pageText).join("\n").slice(0, MAX_TEXT_CHARS),
-    links: [...new Set(htmls.flatMap((h) => pageLinks(h, origin)))].slice(0, 1000),
-  });
-  if (!added)
-    return c.json(
-      { error: "version_conflict", current_version: (await getArtifact(c.env.DB, id))?.current_version ?? base + 1 },
-      409,
-    );
-  const viewer = c.get("viewer");
-  await audit(
+  const saved = await saveVersion(
     c.var.work,
-    "artifact.update",
-    { type: "artifact", id },
+    artifact,
     {
-      metadata: {
-        version: base + 1,
-        browser: true,
-        merged,
-        files: Object.keys(changes).length,
-      },
+      title: data.title,
+      description: artifact.description ?? undefined,
+      entry: version.entry,
+      files,
+      allow_connect: version.allow_connect,
+      text: htmls.map(pageText).join("\n").slice(0, MAX_TEXT_CHARS),
+      links: [...new Set(htmls.flatMap((h) => pageLinks(h, origin)))].slice(0, 1000),
     },
+    { notes: { merged, files: Object.keys(changes).length } },
   );
-  indexLater(semanticEnv(c.env), c.executionCtx, id);
-  await attempt("activity", async () => {
-    await record(c.env.DB, {
-      artifactId: id,
-      project: artifact.project,
-      kind: "updated",
-      actor: { userId: viewer.userId, name: viewer.name },
-      version: base + 1,
-    });
-    await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
-    await leave(c.env.DB, id, viewer.userId);
-  });
-  return c.json({ version: base + 1, merged });
+  return c.json({ version: saved.version, merged });
 }

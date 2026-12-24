@@ -9,7 +9,7 @@
 
 import { DESIGN_LABEL, type VersionFile } from "@artifact/shared";
 import { all, sql } from "../core/sql.ts";
-import { BROWSER_DEVICE_PREFIX } from "./store.ts";
+import { isBrowser, nameOfPerson } from "./store.ts";
 import type { Template } from "./templates.ts";
 
 /** Of a page's text, agents get this much. */
@@ -54,7 +54,7 @@ export async function designPages(db: D1Database, scope?: { project: string | nu
   );
   return rows.map((r) => {
     // Only the owner lets a computer publish, so what an agent saved is the owner's.
-    const others = r.created_by.startsWith(BROWSER_DEVICE_PREFIX) && r.role !== "root";
+    const others = isBrowser(r.created_by) && r.role !== "root";
     return {
       id: r.id,
       title: r.title,
@@ -63,7 +63,7 @@ export async function designPages(db: D1Database, scope?: { project: string | nu
       updated_at: r.updated_at,
       file: (JSON.parse(r.files) as Record<string, VersionFile>)[r.entry]!,
       ...(others
-        ? { unused: "author" as const, by: (r.name ?? "Someone").replace(/ \(browser\)$/, "") }
+        ? { unused: "author" as const, by: nameOfPerson(r.name ?? "Someone") }
         : r.entry.endsWith(".md")
           ? {}
           : { unused: "format" as const }),
