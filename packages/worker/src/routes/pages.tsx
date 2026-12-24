@@ -2379,6 +2379,8 @@ const saveSchema = z.object({
   markdown: z.string().optional(),
   /** An HTML page's changed files, by path. */
   files: z.record(z.string(), z.string()).optional(),
+  /** The version a file's text is from, where that is not base_version: one merged after a conflict. */
+  file_bases: z.record(z.string(), z.number().int().positive()).optional(),
   merge: z.boolean().optional(),
   /** Saved by itself, as someone fills in the page's fields: the feed tells it once, not at each save. */
   autosave: z.boolean().optional(),
@@ -2522,7 +2524,10 @@ async function sourceEditor(c: Context<AppEnv>, artifact: ArtifactRow, version: 
 ${TAKE_LINE}const frame = document.getElementById("editor"), status = document.getElementById("status"), who = document.getElementById("who");
 const headers = { "content-type": "application/json", "x-csrf": ${JSON.stringify(viewer.csrf)} };
 ${NEW_TITLE}const presence = ${JSON.stringify(`/a/${id}/presence`)}, tokenUrl = ${JSON.stringify(`/a/${id}/token?v=${version.version}`)};
-let base = ${version.version}, waiting = null;
+// base: the version the files were read from. bases: the later one a file goes on from, after its merge.
+// newest: the last version this page has told of.
+const base = ${version.version}, bases = {};
+let newest = base, waiting = null;
 const pick = document.getElementById("file");
 const tell = takeLine(frame, ${JSON.stringify(token)}, (d) => {
   if (d.type === "artifact:files" && waiting) { waiting(d.files || {}); waiting = null; }
@@ -2556,7 +2561,7 @@ const beat = async () => {
     const s = await res.json();
     const parts = [];
     if (s.editing.length) parts.push(s.editing.join(", ") + (s.editing.length === 1 ? " is" : " are") + " editing too");
-    if (s.version > base) parts.push("v" + s.version + " was saved meanwhile: saving merges your changes into it");
+    if (s.version > newest) parts.push("v" + s.version + " was saved meanwhile: saving merges your changes into it");
     who.textContent = parts.join(" · ");
     who.hidden = parts.length === 0;
   } catch {}
@@ -2567,14 +2572,16 @@ addEventListener("pagehide", () => { fetch(presence, { method: "DELETE", credent
 document.getElementById("save").addEventListener("click", async () => {
   status.className = "status"; status.textContent = "Saving…";
   try {
-    const body = JSON.stringify({ base_version: base, title: newTitle(), files: await changed(), merge: true });
+    const body = JSON.stringify({ base_version: base, file_bases: bases, title: newTitle(), files: await changed(), merge: true });
     const res = await fetch(location.pathname, { method: "POST", credentials: "same-origin", headers, body });
     const out = await res.json().catch(() => ({}));
     if (res.ok) { location.href = ${JSON.stringify(`/a/${id}`)}; return; }
     status.className = "status error";
     if (res.status === 409 && out.merged_files) {
-      // Both changed the same lines: the merged files, with both sides marked, go into the editor.
-      base = out.current_version;
+      // Both changed the same lines: the merged files, with both sides marked, go into the editor. The
+      // others stay as they were read, so what someone else changed in them is still merged later.
+      newest = out.current_version;
+      for (const p of Object.keys(out.merged_files)) bases[p] = newest;
       tell({ type: "artifact:set-files", files: out.merged_files });
       status.textContent = (out.conflicts === 1 ? "1 part" : out.conflicts + " parts") + " changed both by you and in v" + out.current_version + " by " + out.by
         + ". Both are marked in the source: keep what should stay, delete the <<<<<<<, ======= and >>>>>>> lines, and save.";
@@ -2611,12 +2618,17 @@ async function saveSource(c: Context<AppEnv>, found: { artifact: ArtifactRow; ve
   if (base !== artifact.current_version) {
     const latest = artifact.current_version;
     const by = await savedBy(c, id, latest);
-    const was = data.merge ? await getVersion(c.env.DB, id, base) : undefined;
-    if (!was) return c.json({ error: "version_conflict", current_version: latest, by }, 409);
+    const versions = new Map<number, VersionRow | undefined>([[latest, version]]);
+    const versionAt = async (n: number) => {
+      if (!versions.has(n)) versions.set(n, await getVersion(c.env.DB, id, n));
+      return versions.get(n);
+    };
+    if (!data.merge || !(await versionAt(base))) return c.json({ error: "version_conflict", current_version: latest, by }, 409);
     const out: Record<string, string> = {};
     let conflicts = 0;
     for (const [path, text] of Object.entries(mine)) {
-      const [before, now] = await Promise.all([was.files[path] && blobText(c, was.files[path].sha256), version.files[path] && blobText(c, version.files[path].sha256)]);
+      const was = await versionAt(data.file_bases?.[path] ?? base);
+      const [before, now] = await Promise.all([was?.files[path] && blobText(c, was.files[path].sha256), version.files[path] && blobText(c, version.files[path].sha256)]);
       const result = before !== undefined && now !== undefined ? merge3(before, text, now, sidesOf(latest, by)) : undefined;
       if (!result) return c.json({ error: "version_conflict", current_version: latest, by }, 409);
       out[path] = result.text;
