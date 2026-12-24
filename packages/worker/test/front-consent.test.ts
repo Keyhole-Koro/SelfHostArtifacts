@@ -58,9 +58,13 @@ describe("an agent's own idea", () => {
     );
     const footer = put("tide", { show: "facts", items: [{ label: "Tide", text: "low" }] }, { in: "footer" });
     expect(consent([footer]), "the first fact in the footer").toEqual(COUNTS);
+    expect(consent([{ look: { sign: "map", colour: "sky" } }]), "a sign where there was none").toEqual(COUNTS);
   });
 
   it("waits for a yes when anything that they know moves, changes or goes", () => {
+    const known = takeSteps(HARBOR, [{ look: { sign: "map" } }]);
+    const otherSign = { before: known, after: takeSteps(known, [{ look: { sign: "book" } }]), asked: false };
+    expect(consentTo(otherSign, NOTHING, NOW).counts, "another sign").toBe("after a yes");
     const others: Record<string, FrontStep[]> = {
       "a block between others": [{ ...guide, after: "work" } as FrontStep],
       "two blocks": [guide, put("done", { show: "list", of: "issues" }, { in: "centre" })],

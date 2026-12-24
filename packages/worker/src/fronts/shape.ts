@@ -21,7 +21,8 @@ export const linksOf = (shape: Shape): URL[] =>
 
 /**
  * The parts in which two shapes differ: `block:<id>` for what a block says and the region it stands in, `order:<region>`
- * for the order of the blocks that stand there in both, `folded` for the panes that are folded.
+ * for the order of the blocks that stand there in both, `folded` for the panes that are folded, `look` for its sign and
+ * colour.
  *
  * Two changes that touch different parts do not meet, which is all that merging and taking back need to know.
  */
@@ -36,6 +37,7 @@ export function differences(one: Shape, other: Shape): string[] {
     ...[...ids].filter((id) => before.get(id) !== after.get(id)).map((id) => `block:${id}`),
     ...orders.map((region) => `order:${region}`),
     ...(foldedIn(one) === foldedIn(other) ? [] : ["folded"]),
+    ...(written(one.look ?? {}) === written(other.look ?? {}) ? [] : ["look"]),
   ];
 }
 

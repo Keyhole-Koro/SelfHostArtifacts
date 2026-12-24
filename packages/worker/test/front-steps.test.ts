@@ -41,6 +41,12 @@ describe("the steps that change a front", () => {
     expect(moved.frame.right).toEqual(HARBOR.frame.left);
   });
 
+  it("gives the project a sign, and takes it away again", () => {
+    const known = takeSteps(HARBOR, [{ look: { sign: "map", colour: "sky" } }]);
+    expect(known.look).toEqual({ sign: "map", colour: "sky" });
+    expect(takeSteps(known, [{ look: {} }])).toEqual(HARBOR);
+  });
+
   it("takes a block out, and folds panes", () => {
     expect(idsIn(takeSteps(HARBOR, [{ take_out: "next" }]), "centre")).toEqual(["work", "done"]);
     const folded = takeSteps(HARBOR, [{ fold: ["left"] }]);
@@ -105,6 +111,7 @@ describe("taking a change back", () => {
       "one that moved away": [put("next", { limit: 3 }, { in: "right" })],
       "the order": [put("done", {}, { after: null }), put("work", {}, { after: "next" })],
       "a pane that is folded": [{ fold: ["left", "right"] }],
+      "a sign": [{ look: { sign: "map" } }],
       "all at once": [
         { take_out: "work" },
         put("done", { limit: 1 }, { after: null }),
@@ -163,9 +170,10 @@ function anyStep(shape: Shape, random: () => number): FrontStep {
   const regions: Region[] = ["left", "centre", "right"];
   const all = regions.flatMap((region) => idsIn(shape, region).map((id) => ({ region, id })));
   const fresh = `b${Math.floor(random() * 1e6)}`;
-  const kind = all.length ? one(["new", "words", "move", "order", "out", "fold"]) : "new";
+  const kind = all.length ? one(["new", "words", "move", "order", "out", "fold", "look"]) : "new";
   if (kind === "new") return put(fresh, list(fresh, { limit: 7 }), { in: one(regions) });
   if (kind === "fold") return { fold: one([[], ["left"], ["left", "right"]]) };
+  if (kind === "look") return { look: one([{}, { sign: "map" }, { sign: "book", colour: "sky" }]) };
   const { region, id } = one(all);
   if (kind === "words") return put(id, { title: one([null, "One", "Two"]) });
   if (kind === "out") return { take_out: id };

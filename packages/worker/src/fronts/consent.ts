@@ -27,7 +27,8 @@ export type Consent =
  * Whether a change counts at once, or waits until the person says yes to it.
  *
  * What they asked for counts at once. What an agent thinks of by itself counts at once if nothing that they know moves:
- * one block at the end of a region in use, or one fact in the header or the footer, and not one after the other. All else
+ * one block at the end of a region in use, one fact in the header or the footer, or a sign and a colour for a project that
+ * has none, and not one after the other. All else
  * is shown to them beside the front as it is. A link to somewhere new always waits, because "they asked for it" is only
  * the agent's word.
  */
@@ -85,6 +86,7 @@ export function ideaOf(before: Shape, after: Shape): string[] {
 /** Whether all that a change does is to put one thing where nothing else has to move for it. */
 function onlyAdds(before: Shape, after: Shape): boolean {
   const [part, ...more] = differences(before, after);
+  if (part === "look" && !more.length) return !before.look;
   if (more.length || !part?.startsWith("block:")) return false;
   const id = part.slice("block:".length);
   const is = placeOf(after, id);

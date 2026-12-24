@@ -9,6 +9,10 @@ export function tellChanges(before: Shape, after: Shape): string[] {
   return differences(before, after).map((part) => {
     const [what, name = ""] = part.split(":");
     if (what === "folded") return `Folded at first: ${after.folded?.join(" and ") ?? "nothing"}.`;
+    if (what === "look") {
+      const { sign = "its first letters", colour = "a colour of its own" } = after.look ?? {};
+      return `The project is known by ${sign} in ${colour}.`;
+    }
     if (what === "order") return `${name}: the order is ${idsIn(after, name as never).join(", ")}.`;
 
     const [was, is] = [placeOf(before, name), placeOf(after, name)];

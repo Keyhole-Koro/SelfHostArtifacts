@@ -11,6 +11,7 @@ export function takeSteps(shape: Shape, steps: readonly FrontStep[]): Shape {
 
 function takeStep(shape: Shape, step: FrontStep): Shape {
   if ("fold" in step) return tidy({ ...shape, folded: step.fold });
+  if ("look" in step) return tidy({ ...shape, look: step.look });
   if ("take_out" in step) {
     if (!placeOf(shape, step.take_out)) throw refused(`take_out: there is no block "${step.take_out}".`);
     return without(shape, step.take_out);
@@ -86,6 +87,7 @@ export function stepsBack(before: Shape, after: Shape, now: Shape): { steps: Fro
     }
   }
   if (back.includes("folded")) steps.push({ fold: before.folded ?? [] });
+  if (back.includes("look")) steps.push({ look: before.look ?? {} });
   return { steps, stays: changed.filter((part) => since.includes(part)) };
 }
 
@@ -93,6 +95,7 @@ export function stepsBack(before: Shape, after: Shape, now: Shape): { steps: Fro
 export function partName(part: string): string {
   const [what, name] = part.split(":");
   if (what === "block") return `the block "${name}"`;
+  if (what === "look") return "the sign and the colour";
   return what === "order" ? `the order in ${name}` : "which panes are folded";
 }
 
@@ -108,10 +111,15 @@ const onRegions = (shape: Shape, change: (blocks: FrontBlock[], region: Region) 
     frame: Object.fromEntries(REGIONS.map((region) => [region, change(shape.frame[region] ?? [], region)])),
   });
 
-/** Leaves out what says nothing: regions without blocks, and `folded` when no pane is. */
-function tidy({ v, frame, folded }: Shape): Shape {
+/** Leaves out what says nothing: regions without blocks, `folded` when no pane is, and an empty `look`. */
+function tidy({ v, look, frame, folded }: Shape): Shape {
   const filled = Object.fromEntries(Object.entries(frame).filter(([, blocks]) => blocks.length));
-  return { v, frame: filled, ...(folded?.length ? { folded } : {}) };
+  return {
+    v,
+    ...(look && Object.keys(look).length ? { look } : {}),
+    frame: filled,
+    ...(folded?.length ? { folded } : {}),
+  };
 }
 
 const refused = (say: string) => new Refusal(400, "bad_step", say);

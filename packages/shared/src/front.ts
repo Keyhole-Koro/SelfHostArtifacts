@@ -142,8 +142,43 @@ export const REGION_BLOCKS: Record<Region, number> = { header: 2, left: 4, centr
 export const HEADER_FACTS = 3;
 export const MAX_SHAPE_BYTES = 16 * 1024;
 
+/** What a project is known by wherever it is named: one of our signs in one of our colours. Without, its first letters. */
+export const PROJECT_SIGNS = [
+  "bars",
+  "book",
+  "box",
+  "branch",
+  "camera",
+  "card",
+  "cart",
+  "chat",
+  "chip",
+  "cloud",
+  "code",
+  "flask",
+  "globe",
+  "heart",
+  "idea",
+  "leaf",
+  "map",
+  "mic",
+  "music",
+  "page",
+  "person",
+  "plane",
+  "pulse",
+  "robot",
+  "school",
+  "shield",
+  "watch",
+] as const;
+export const PROJECT_COLOURS = ["gold", "moss", "green", "teal", "sky", "blue", "violet", "plum"] as const;
+const look = z.strictObject({ sign: z.enum(PROJECT_SIGNS).optional(), colour: z.enum(PROJECT_COLOURS).optional() });
+export type ProjectLook = z.infer<typeof look>;
+
 export interface Shape {
   v: 1;
+  look?: ProjectLook;
   frame: Partial<Record<Region, FrontBlock[]>>;
   /** The panes that are folded until the reader unfolds them. */
   folded?: ("left" | "right")[];
@@ -161,6 +196,7 @@ export const frontStepSchema = z.union([
     ),
   z.strictObject({ take_out: id }).describe("Removes a block. Its rows stay where they are."),
   z.strictObject({ fold: z.array(z.enum(["left", "right"])).max(2) }).describe("Which panes are folded at first"),
+  z.strictObject({ look }).describe("The sign and the colour that the project is known by"),
 ]);
 export type FrontStep = z.infer<typeof frontStepSchema>;
 

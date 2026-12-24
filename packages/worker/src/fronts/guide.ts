@@ -1,4 +1,11 @@
-import { FRONT_BLOCKS, FRONT_FIELDS, type FrontField, REGION_BLOCKS } from "@artifact/shared";
+import {
+  FRONT_BLOCKS,
+  FRONT_FIELDS,
+  type FrontField,
+  PROJECT_COLOURS,
+  PROJECT_SIGNS,
+  REGION_BLOCKS,
+} from "@artifact/shared";
 
 /** The fields of a kind, with what can be done with each. */
 const fields = (kind: keyof typeof FRONT_FIELDS): string =>
@@ -51,6 +58,9 @@ Steps:
   { "put": { "id": "work" }, "in": "left" }   moves it
   { "take_out": "work" }
   { "fold": ["right"] }   panes that are folded at first
+  { "look": { "sign": "book", "colour": "moss" } }   what the project is known by at the side of every screen; without, its first letters
+    signs: ${PROJECT_SIGNS.join(", ")}
+    colours: ${PROJECT_COLOURS.join(", ")}
 An id is for ever: a new block gets a new one. Its name is its title, and that may change.
 `.trim();
 
