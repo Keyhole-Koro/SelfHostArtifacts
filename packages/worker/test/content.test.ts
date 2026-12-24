@@ -209,6 +209,17 @@ describe("frame leases", () => {
     expect((await renew(id, owner, token)).status).toBe(404);
   });
 
+  it("refuses what holds no token at all in the same words", async () => {
+    const { id } = await published();
+    const { cookie, csrf } = await sessionCookie(ROOT);
+    for (const body of ["null", "{}", "7", "no JSON"]) {
+      const headers = { cookie, origin: ORIGIN, "x-csrf": csrf, "content-type": "application/json" };
+      const res = await SELF.fetch(`${ORIGIN}/a/${id}/lease`, { method: "POST", headers, body });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "That is not the lease of this page." });
+    }
+  });
+
   it("does not let a token without a lease serve past its expiry", async () => {
     const { id, cookie } = await published();
     const owner = await sessionCookie(ROOT);
