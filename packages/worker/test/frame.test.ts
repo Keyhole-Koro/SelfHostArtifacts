@@ -114,6 +114,30 @@ describe("a page and the document in its frame", () => {
     expect(tab.get("fill-reload").hidden).toBe(false);
   });
 
+  it("takes what others filled in meanwhile, and asks for the reload when they changed the items themselves", async () => {
+    /** A page with these boxes, of which the reader ticks one; then it hears what was saved. */
+    const after = async (md: string, tick: number, saved: string) => {
+      const told: { data: any; ports: Port[] }[] = [];
+      const marked = { use() {}, parse: (text: string) => text.split("\n").map((l) => l.replace(/^- \[([ x])\] (.*)$/, (_, x, rest) => `<ul><li><input ${x === "x" ? 'checked="" ' : ""}type="checkbox"> ${rest}</li></ul>`)).join("\n") };
+      const tab = openTab(docHtml("index.md", true), `${ORIGIN}/c/the-token/!artifact/doc.html`, async () => new Response(md), {
+        parent: { postMessage: (data: any, _to: string, ports: Port[] = []) => told.push({ data, ports }) }, marked, DOMPurify: { sanitize: (html: string) => html },
+      });
+      await tab.run(`return ${DOC_JS}`);
+      const port = told[0]!.ports[0]!, heard = port.listen(), boxes = tab.root.querySelectorAll('input[type="checkbox"]');
+      port.postMessage({ type: "artifact:fill-on", version: 1 });
+      boxes[tick]!.checked = true;
+      boxes[tick]!.fire("change");
+      port.postMessage({ type: "artifact:fill-saved", version: 3, markdown: saved });
+      return { said: heard.at(-1), ticked: boxes.map((b) => b.checked) };
+    };
+    const list = "- [ ] milk\n- [ ] eggs\n- [ ] tea\n";
+    // Someone else ticked "tea": it shows here, and nothing is left to save.
+    const both = list.replace("[ ] eggs", "[x] eggs").replace("[ ] tea", "[x] tea");
+    expect(await after(list, 1, both)).toEqual({ said: { type: "artifact:fill-change", version: 3, count: 0, markdown: both }, ticked: [false, true, true] });
+    // Someone else put "bread" first and took "tea" out: the second box is "milk" by now, which nobody ticked.
+    expect((await after(list, 1, "- [ ] bread\n- [ ] milk\n- [x] eggs\n")).said).toEqual({ type: "artifact:fill-stale" });
+  });
+
   it("goes on saving what was filled in when the page opens in its frame once more, and asks for the reload after that", async () => {
     const device = await createDevice();
     const owner = await sessionCookie("root");

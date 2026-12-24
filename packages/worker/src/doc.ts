@@ -118,6 +118,25 @@ function fieldText(value) {
   const v = String(value).replace(/[\r\n]+/g, " ").trim();
   return v ? "{{field: " + v.replace(/[\\}|\x60]/g, "\\$&") + "}}" : "{{field}}";
 }
+// What each place is for: its line without what is filled in, under the heading before it. The same place in
+// a newer text has the same number and the same words; another item that took its number has not.
+function fillSpots(md, fills) {
+  const out = [];
+  let heading = "", at = 0, next = 0;
+  for (const line of md.split("\n")) {
+    const end = at + line.length, first = next;
+    let bare = "", from = at;
+    for (; next < fills.length && fills[next].end <= end; next++) {
+      bare += md.slice(from, fills[next].start) + (fills[next].kind === "check" ? "\ue002" : "\ue000");
+      from = fills[next].end;
+    }
+    bare += md.slice(from, end);
+    for (let i = first; i < next; i++) out.push(heading + "\n" + bare);
+    if (/^ {0,3}#{1,6}[ \t]/.test(line)) heading = bare;
+    at = end + 1;
+  }
+  return out;
+}
 // The Markdown with the changed places rewritten (changes: index -> text or checked); the rest as it was.
 function writeFillables(md, fills, changes) {
   let out = "", at = 0;
@@ -224,9 +243,11 @@ function fillIn(root, md, fills, places, viewer) {
   };
   // Saved as version v with this text. A box that still shows what it had takes the saved value
   // (someone else may have filled it in); one changed since keeps its value, to be saved next.
+  // When someone else changed the items themselves, a box could belong to another one by now: the
+  // reader is asked to reload.
   const saved = (v, text) => {
-    const next = fillables(text);
-    if (next.length !== fills.length || next.some((f, i) => f.kind !== fills[i].kind)) {
+    const next = fillables(text), was = fillSpots(md, fills), now = fillSpots(text, next);
+    if (now.length !== was.length || now.some((spot, i) => spot !== was[i])) {
       viewer.postMessage({ type: "artifact:fill-stale" });
       return;
     }
