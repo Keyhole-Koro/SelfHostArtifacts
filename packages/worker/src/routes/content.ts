@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import type { AppEnv } from "../app-env.ts";
 import { contentHeaders, readContentToken } from "../content.ts";
 import { getArtifact, getVersion } from "../db/artifacts.ts";
@@ -250,29 +250,30 @@ function withTail(body: ReadableStream<Uint8Array>, tail: Uint8Array): ReadableS
   return readable;
 }
 
-function plain(status: number, text: string, allowConnect: string[] = []) {
-  const headers = contentHeaders("text/plain; charset=utf-8", allowConnect);
+function plain(c: Context<AppEnv>, status: number, text: string) {
+  const headers = contentHeaders(c.get("config").origin, "text/plain; charset=utf-8", []);
   return new Response(text, { status, headers });
 }
 
 content.on(["GET", "HEAD"], "/:token/*", async (c) => {
   const token = c.req.param("token");
+  const origin = c.get("config").origin;
   const claims = await readContentToken(c.env.DB, c.env.CONTENT_TOKEN_SECRET, token);
-  if (!claims) return plain(403, "This link has expired. Reopen the artifact from its page.");
+  if (!claims) return plain(c, 403, "This link has expired. Reopen the artifact from its page.");
   const artifact = await getArtifact(c.env.DB, claims.a);
-  if (!artifact) return plain(404, "This artifact was deleted.");
+  if (!artifact) return plain(c, 404, "This artifact was deleted.");
   // A token from a public link dies with the link: turned off, replaced or expired.
   if (claims.s !== undefined && !(shareActive(artifact) && artifact.share_nonce === claims.s)) {
-    return plain(403, "This public link was turned off or has expired.");
+    return plain(c, 403, "This public link was turned off or has expired.");
   }
   const version = await getVersion(c.env.DB, claims.a, claims.v);
-  if (!version) return plain(404, "This version no longer exists.");
+  if (!version) return plain(c, 404, "This version no longer exists.");
 
   let path: string;
   try {
     path = decodeURIComponent(c.req.path.slice(`/c/${token}/`.length));
   } catch {
-    return plain(400, "Bad path.");
+    return plain(c, 400, "Bad path.");
   }
   if (path === "" || path.endsWith("/")) path = path + (path === "" ? version.entry : "index.html");
   const viewerFrame = claims.s === undefined;
@@ -301,15 +302,15 @@ content.on(["GET", "HEAD"], "/:token/*", async (c) => {
   if (viewerFrame && path.startsWith(RAW_PREFIX)) {
     const name = path.slice(RAW_PREFIX.length);
     const file = editableFiles(version.files, version.entry).includes(name) ? version.files[name] : undefined;
-    if (!file) return plain(404, `No file ${name} to edit in this artifact.`);
-    const headers = contentHeaders("text/plain; charset=utf-8", version.allow_connect);
+    if (!file) return plain(c, 404, `No file ${name} to edit in this artifact.`);
+    const headers = contentHeaders(origin, "text/plain; charset=utf-8", version.allow_connect);
     headers.set("cache-control", "no-store");
     if (c.req.method === "HEAD") return new Response(null, { headers });
     const object = await c.env.BLOBS.get(blobKey(file.sha256));
-    return object ? new Response(object.body, { headers }) : plain(500, `The stored bytes of ${name} are missing.`);
+    return object ? new Response(object.body, { headers }) : plain(c, 500, `The stored bytes of ${name} are missing.`);
   }
   if (path === MACROS_PATH && version.entry.endsWith(".md")) {
-    const headers = contentHeaders("application/json; charset=utf-8", version.allow_connect);
+    const headers = contentHeaders(origin, "application/json; charset=utf-8", version.allow_connect);
     headers.set("cache-control", "no-store");
     if (c.req.method === "HEAD") return new Response(null, { headers });
     let data: MacroData = { public: true };
@@ -326,19 +327,19 @@ content.on(["GET", "HEAD"], "/:token/*", async (c) => {
   // Only their own names: every object also answers to "constructor".
   const own = Object.hasOwn(builtIn, path) ? builtIn[path] : undefined;
   if (own) {
-    const headers = contentHeaders(own[0], version.allow_connect, path === PDF_PATH ? PDF_CONNECT : []);
+    const headers = contentHeaders(origin, own[0], version.allow_connect, path === PDF_PATH ? PDF_CONNECT : []);
     return new Response(c.req.method === "HEAD" ? null : own[1](), { headers });
   }
   const file = Object.hasOwn(version.files, path) ? version.files[path] : undefined;
-  if (!file) return plain(404, `No file ${path} in this artifact.`);
+  if (!file) return plain(c, 404, `No file ${path} in this artifact.`);
 
-  const headers = contentHeaders(file.type, version.allow_connect);
+  const headers = contentHeaders(origin, file.type, version.allow_connect);
   // An HTML page opened in the viewer gets the link script after its last byte: no parsing, so
   // no CPU time to speak of. Content after </html> still runs, in the body.
   const tail = viewerFrame && file.type.startsWith("text/html") ? new TextEncoder().encode(`\n<script src="/c/${token}/${NAV_PATH}"></script>\n`) : undefined;
   headers.set("content-length", String(file.size + (tail?.length ?? 0)));
   if (c.req.method === "HEAD") return new Response(null, { headers });
   const object = await c.env.BLOBS.get(blobKey(file.sha256));
-  if (!object) return plain(500, `The stored bytes of ${path} are missing.`);
+  if (!object) return plain(c, 500, `The stored bytes of ${path} are missing.`);
   return new Response(tail ? withTail(object.body, tail) : object.body, { headers });
 });

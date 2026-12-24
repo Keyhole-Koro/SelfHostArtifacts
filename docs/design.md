@@ -110,11 +110,12 @@ example.com なら `APP_HOST = "artifacts.example.com"`。
 
 ### `/c/*` の応答ヘッダー
 
-- `Content-Security-Policy`: `sandbox …`（上記）に加えて、`default-src 'self' 'unsafe-inline' data: blob:`、script と style に許可リストの CDN（cdnjs, jsdelivr, unpkg, Google Fonts）、`connect-src 'self'`（と、そのページで許可したホスト）、`frame-ancestors 'self'`
+- `Content-Security-Policy`: `sandbox …`（上記）に加えて、`default-src 'self' 'unsafe-inline' data: blob:`、script と style に許可リストの CDN（cdnjs, jsdelivr, unpkg, Google Fonts）、`connect-src 'self' <このサイト>`（と、そのページで許可したホスト）、`frame-ancestors 'self'`
+  - `connect-src` には、このサイトのオリジンも名前で書く（2026-12-25）。Safari のエンジン（WebKit 27.2 で確かめた。26.0 は違う）は、sandbox の中のページにとっての `'self'` を自分のサイトと見なさなくなり、`fetch("data.json")` のような、ページが自分のファイルを読む通信を断る。Markdown のページ・編集画面・PDF も、文を `fetch` で読むので開けなくなっていた。スクリプト・画像・フォントなどは `'self'` のままで読める
 
 ### 外部への通信
 
-既定ではページから外へ通信できない（`connect-src 'self'`）。プロンプトインジェクションを受けたエージェントが、ページに外部送信のコードを仕込むのを防ぐため。
+既定ではページから外へ通信できない（`connect-src` はこのサイトだけ）。プロンプトインジェクションを受けたエージェントが、ページに外部送信のコードを仕込むのを防ぐため。
 
 - 外部 API を叩くページが必要なときは、`publish` の引数 `allow_connect: ["api.example.com"]` で許可する。ホスト名だけを受け付け、ワイルドカードは `*.example.com` の形だけ。`*` 単体は拒否する
 - 許可は版ごとに保存し、`connect-src` に足す。一覧と閲覧画面のバーに「外部通信あり」の印を付ける

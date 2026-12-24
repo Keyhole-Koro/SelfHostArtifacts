@@ -60,7 +60,8 @@ describe("artifact content", () => {
     const csp = res.headers.get("content-security-policy")!;
     expect(csp).toMatch(/^sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals;/);
     expect(csp).not.toContain("allow-same-origin");
-    expect(csp).toContain("connect-src 'self';");
+    // The site by name too: Safari's engine no longer takes 'self' for the page's own files in the sandbox.
+    expect(csp).toContain(`connect-src 'self' ${ORIGIN};`);
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
     expect(res.headers.get("strict-transport-security")).toBe("max-age=31536000; includeSubDomains");
@@ -70,7 +71,7 @@ describe("artifact content", () => {
   it("adds allowed hosts to connect-src", async () => {
     const { id, cookie } = await published({ "index.html": "x" }, { allow_connect: ["api.example.com"] });
     const res = await SELF.fetch(`${ORIGIN}${await contentSrc(id, cookie)}`);
-    expect(res.headers.get("content-security-policy")).toContain("connect-src 'self' https://api.example.com;");
+    expect(res.headers.get("content-security-policy")).toContain(`connect-src 'self' ${ORIGIN} https://api.example.com;`);
   });
 
   it("does not need the session cookie, and does not accept it in place of a token", async () => {
