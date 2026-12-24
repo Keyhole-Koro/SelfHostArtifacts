@@ -1,69 +1,46 @@
-import { type Context, Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { raw } from "hono/html";
 import { fromForm, onlyOwner } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
-import { audit } from "../../core/audit.ts";
+import { forScript, Refusal } from "../../core/refusal.ts";
 import { mintContentToken, renewContentLease, SANDBOX_FLAGS, signedContentClaims } from "../../render/content.ts";
 import { frameSrc } from "../../render/doc.ts";
 import { START_FRAME } from "../../render/frame.ts";
 import { Time, TOKENS } from "../../ui/layout.tsx";
-import { newShareNonce, shareActive, shareExpiry, shareKeyValid } from "../share.ts";
-import { type ArtifactRow, clearShare, getArtifact, getVersion, setShare } from "../store.ts";
+import { closeLink, openLink, sharedPage, sharedVersion } from "../share.ts";
 import { VIEWER_STYLES } from "./viewer-styles.ts";
 
 export const publicScreens = new Hono<AppEnv>();
 
-async function shareAction(c: Context<AppEnv>, mode: "open" | "reset" | "off") {
-  const id = c.req.param("id")!;
-  const artifact = await getArtifact(c.env.DB, id);
-  if (!artifact) return c.notFound();
-  const expiresAt = shareExpiry();
-  if (mode === "off") {
-    await clearShare(c.env.DB, id);
-    await audit(c.var.work, "share.disable", { type: "artifact", id });
-  } else {
-    // "open" keeps a live link's URL and only moves its expiry; otherwise a new URL is made.
-    const keep = mode === "open" && shareActive(artifact);
-    await setShare(c.env.DB, id, keep ? artifact.share_nonce! : newShareNonce(), expiresAt);
-    await audit(
-      c.var.work,
-      keep ? "share.extend" : mode === "reset" ? "share.reset" : "share.enable",
-      { type: "artifact", id },
-      { metadata: { expires_at: expiresAt } },
-    );
-  }
-  return c.redirect(`/a/${id}?share=1`, 303);
-}
+publicScreens.post("/a/:id/share", onlyOwner, fromForm, async (c) => {
+  await openLink(c.var.work, c.req.param("id"));
+  return c.redirect(`/a/${c.req.param("id")}?share=1`, 303);
+});
 
-publicScreens.post("/a/:id/share", onlyOwner, fromForm, (c) => shareAction(c, "open"));
-publicScreens.post("/a/:id/share/reset", onlyOwner, fromForm, (c) => shareAction(c, "reset"));
-publicScreens.post("/a/:id/share/off", onlyOwner, fromForm, (c) => shareAction(c, "off"));
+publicScreens.post("/a/:id/share/reset", onlyOwner, fromForm, async (c) => {
+  await openLink(c.var.work, c.req.param("id"), true);
+  return c.redirect(`/a/${c.req.param("id")}?share=1`, 303);
+});
 
-/** Looks up a live public link; undefined for a wrong key, a turned-off or expired link, or a deleted artifact. */
-async function sharedArtifact(c: Context<AppEnv>) {
-  const artifact = await getArtifact(c.env.DB, c.req.param("id")!);
-  if (!artifact || !(await shareKeyValid(c.env.CONTENT_TOKEN_SECRET, artifact, c.req.param("key")!))) return undefined;
-  return artifact as ArtifactRow & { share_nonce: string; share_expires_at: string };
-}
+publicScreens.post("/a/:id/share/off", onlyOwner, fromForm, async (c) => {
+  await closeLink(c.var.work, c.req.param("id"));
+  return c.redirect(`/a/${c.req.param("id")}?share=1`, 303);
+});
 
-function noIndex(c: Context<AppEnv>) {
+/** Search engines leave out what somebody was sent a link to, also after the link was turned off. */
+const unlisted: MiddlewareHandler<AppEnv> = async (c, next) => {
   c.header("x-robots-tag", "noindex, nofollow, noarchive");
-}
+  await next();
+};
 
-const LINK_GONE = "This link has expired or was turned off. Ask the person who sent it for a new one.";
-
-publicScreens.get("/s/:id/:key", async (c) => {
-  noIndex(c);
-  const artifact = await sharedArtifact(c);
-  if (!artifact) return c.text(LINK_GONE, 404);
-  const version = await getVersion(c.env.DB, artifact.id, artifact.current_version);
-  if (!version) return c.text(LINK_GONE, 404);
+publicScreens.get("/s/:id/:key", unlisted, async (c) => {
+  const { page, version } = await sharedVersion(c.var.work, c.req.param("id"), c.req.param("key"));
   // As on the viewer page, the frame keeps this URL while the page is open and renews its lease.
   const { token, exp } = await mintContentToken(
     c.env.CONTENT_TOKEN_SECRET,
-    artifact.id,
+    page.id,
     version.version,
-    artifact.share_nonce,
+    page.share_nonce,
     undefined,
     true,
   );
@@ -74,12 +51,12 @@ publicScreens.get("/s/:id/:key", async (c) => {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex, nofollow" />
-        <title>{artifact.title}</title>
+        <title>{page.title}</title>
         <style>{raw(TOKENS + VIEWER_STYLES)}</style>
       </head>
       <body>
         <div class="bar">
-          <span class="title">{artifact.title}</span>
+          <span class="title">{page.title}</span>
           <span class="meta">
             Updated <Time iso={version.created_at} />
           </span>
@@ -95,7 +72,7 @@ publicScreens.get("/s/:id/:key", async (c) => {
             ↗ <span class="label">Open</span>
           </a>
         </div>
-        <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={artifact.title} />
+        <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={page.title} />
         <script nonce={c.get("nonce")}>{raw(START_FRAME)}</script>
         <script nonce={c.get("nonce")}>
           {raw(`
@@ -118,46 +95,25 @@ setInterval(refresh, 60000);`)}
 });
 
 /** Renews the lease of a public page's frame URL. It still stops at once when the link is turned off. */
-publicScreens.post("/s/:id/:key/lease", async (c) => {
-  noIndex(c);
-  const artifact = await sharedArtifact(c);
-  if (!artifact) return c.json({ error: LINK_GONE }, 404);
-  const body: { token?: unknown } = await c.req.json().catch(() => ({}));
-  const claims =
-    typeof body.token === "string" ? await signedContentClaims(c.env.CONTENT_TOKEN_SECRET, body.token) : undefined;
-  if (!claims?.l || claims.a !== artifact.id || claims.s !== artifact.share_nonce)
-    return c.json({ error: "That is not the lease of this page." }, 400);
+publicScreens.post("/s/:id/:key/lease", unlisted, forScript, async (c) => {
+  const page = await sharedPage(c.var.work, c.req.param("id"), c.req.param("key"));
+  const { token }: { token?: unknown } = await c.req.json().catch(() => ({}));
+  const claims = typeof token === "string" ? await signedContentClaims(c.env.CONTENT_TOKEN_SECRET, token) : undefined;
+  if (!claims?.l || claims.a !== page.id || claims.s !== page.share_nonce)
+    throw new Refusal(400, "bad_lease", "That is not the lease of this page.");
   return c.json({ exp: await renewContentLease(c.env.DB, claims.l) });
 });
 
 /** "Open in a new tab" on a public page: a fresh content URL of the latest version. */
-publicScreens.get("/s/:id/:key/open", async (c) => {
-  noIndex(c);
-  const artifact = await sharedArtifact(c);
-  if (!artifact) return c.text(LINK_GONE, 404);
-  const version = await getVersion(c.env.DB, artifact.id, artifact.current_version);
-  if (!version) return c.text(LINK_GONE, 404);
-  const { token } = await mintContentToken(
-    c.env.CONTENT_TOKEN_SECRET,
-    artifact.id,
-    version.version,
-    artifact.share_nonce,
-  );
+publicScreens.get("/s/:id/:key/open", unlisted, async (c) => {
+  const { page, version } = await sharedVersion(c.var.work, c.req.param("id"), c.req.param("key"));
+  const { token } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, page.id, version.version, page.share_nonce);
   return c.redirect(frameSrc(token, version.entry), 302);
 });
 
 /** A fresh content URL. Public pages opened before their frames had leases reload their frame with it. */
-publicScreens.get("/s/:id/:key/token", async (c) => {
-  noIndex(c);
-  const artifact = await sharedArtifact(c);
-  if (!artifact) return c.json({ error: LINK_GONE }, 404);
-  const version = await getVersion(c.env.DB, artifact.id, artifact.current_version);
-  if (!version) return c.json({ error: LINK_GONE }, 404);
-  const { token, exp } = await mintContentToken(
-    c.env.CONTENT_TOKEN_SECRET,
-    artifact.id,
-    version.version,
-    artifact.share_nonce,
-  );
+publicScreens.get("/s/:id/:key/token", unlisted, forScript, async (c) => {
+  const { page, version } = await sharedVersion(c.var.work, c.req.param("id"), c.req.param("key"));
+  const { token, exp } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, page.id, version.version, page.share_nonce);
   return c.json({ src: frameSrc(token, version.entry), exp });
 });
