@@ -337,7 +337,10 @@ browsers included; `ARTIFACT_BROWSER=none` only prints the link.
 
 ```bash
 pnpm install
-pnpm test          # Worker tests run in workerd with D1 and R2
+pnpm test                    # all tests, in about ten seconds
+pnpm test issues --watch     # those with "issues" in their path, again after every change
+pnpm test:runtime            # D1, R2 and some of the tests on the real Workers runtime
+pnpm test:browser            # the site in Chromium (once: npx playwright install chromium)
 pnpm typecheck
 
 cd packages/worker
@@ -350,6 +353,10 @@ node src/cli.ts login --host localhost:8787
 ```
 
 `DEV_LOGIN` skips sign-in (you become the owner) and is refused unless `APP_HOST` is localhost.
+
+Node's own test runner runs the tests, bundled by `scripts/test.mjs`; `packages/testing` has the
+`expect` they use. The Worker's tests run on Node too, with stand-ins for D1 and R2 that keep
+Cloudflare's limits (`packages/worker/test/support`).
 
 To retake the screenshots in this README after changing the UI:
 

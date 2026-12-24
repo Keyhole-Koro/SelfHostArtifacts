@@ -1178,7 +1178,7 @@ UI は英語。README と skills も英語にする（汎用の OSS として出
 - モノレポは pnpm workspaces
 - ローカルは `wrangler dev`（D1・R2 はローカル）。パスキーは `localhost` でも動く（ブラウザは localhost を安全なオリジンとして扱う）
   - テストとオフライン開発のために、`DEV_LOGIN_EMAIL` を設定するとログインを省略できる。`APP_HOST` が `localhost` 以外なら起動時にエラーにして、本番で有効にならないようにする
-- Worker のテストは `@cloudflare/vitest-pool-workers`（本物に近い D1・R2 で動く）
+- テストは Node の test runner で動かす（`scripts/test.mjs`）。Worker の D1 と R2 は代役で、上限とエラーは本物に合わせてある（`packages/worker/test/support`）。代役が本物と同じことは workerd で確かめる（`pnpm test:runtime`）
 - 外枠と sandbox の隔離（ページの JS から cookie・親の DOM・`/api` に触れないこと）は Playwright で確かめる
 - CLI と MCP は、`wrangler dev` に向けた結合テストで確かめる
 
@@ -1222,7 +1222,7 @@ SelfHostArtifacts/
   LICENSE          # MIT
 ```
 
-使う技術: TypeScript、pnpm、Hono、zod、`@modelcontextprotocol/sdk`、wrangler、Web Crypto（Ed25519 の検証は Workers で使える）、vitest、Playwright。
+使う技術: TypeScript、pnpm、Hono、zod、`@modelcontextprotocol/sdk`、wrangler、Web Crypto（Ed25519 の検証は Workers で使える）、esbuild、Playwright。
 
 npm に公開するのは `packages/cli` だけ（`@keyhole-koro/artifacts`）。skills はこのパッケージに同梱し、`artifact setup` が配る。
 
