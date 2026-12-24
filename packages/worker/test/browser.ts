@@ -43,8 +43,8 @@ export class El {
   checked: boolean;
   disabled: boolean;
   hidden: boolean;
-  /** For a frame: the window in it, which only takes messages. */
-  contentWindow?: { got: any[]; postMessage(data: any): void };
+  /** For a frame: the window in it, which only takes messages and keeps where it was sent. */
+  contentWindow?: { got: any[]; went: string[]; postMessage(data: any): void; location: { replace(url: string): void } };
   constructor(tag: string, attrs: Record<string, string> = {}) {
     this.tag = tag;
     this.attrs = attrs;
@@ -58,8 +58,8 @@ export class El {
     this.disabled = "disabled" in attrs;
     this.hidden = "hidden" in attrs;
     if (tag === "iframe") {
-      const got: any[] = [];
-      this.contentWindow = { got, postMessage: (data) => got.push(data) };
+      const got: any[] = [], went: string[] = [];
+      this.contentWindow = { got, went, postMessage: (data) => got.push(data), location: { replace: (url) => went.push(url) } };
     }
   }
   adopt(items: (Child | string)[]): Child[] {

@@ -7,7 +7,7 @@ import { passkeyLabel, registrationOptions, takeCeremony, verifyRegistration } f
 import { requireSameOriginForm, requireSameOriginJson, requireViewer } from "../auth/session.ts";
 import { SANDBOX_FLAGS, mintContentToken, renewContentLease, signedContentClaims } from "../content.ts";
 import { EDITOR_PATH, frameSrc, markdownLinks } from "../doc.ts";
-import { START_FRAME, START_FRESH_FRAME, TAKE_LINE, freshName } from "../frame.ts";
+import { START_AGAIN, START_FRAME, START_FRESH_FRAME, TAKE_LINE, freshName } from "../frame.ts";
 import { MAX_COMMENT_CHARS, MAX_QUOTE_CHARS, addComment, deleteComment, getComment, listComments, openThreadCounts, setResolved, threadPeople, threadsOf, type CommentRow, type Thread } from "../db/comments.ts";
 import { changeLabels, labelCounts, labeledSearch, labelsOf } from "../db/labels.ts";
 import { BEAT_SECONDS, beat, editing, leave } from "../db/presence.ts";
@@ -1092,7 +1092,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
         </div>
         <script nonce={nonce}>
           {raw(`
-${TAKE_LINE}const toggle = document.getElementById("side-toggle");
+${TAKE_LINE}${START_AGAIN}const toggle = document.getElementById("side-toggle");
 if (toggle) {
   const sync = () => toggle.setAttribute("aria-expanded", String(document.body.classList.contains("with-side")));
   sync();
@@ -1102,7 +1102,9 @@ if (toggle) {
     sync();
   });
 }
-const lease = { url: ${JSON.stringify(`/a/${id}/lease`)}, token: ${JSON.stringify(token)}, exp: ${exp} };
+const lease = { url: ${JSON.stringify(`/a/${id}/lease`)}, token: ${JSON.stringify(token)}, version: ${versionNumber}, exp: ${exp} };
+// The address this page gave its frame, and the version it names.
+const given = { token: lease.token, version: lease.version };
 const csrf = ${jsonInScript(viewer.csrf)};
 // Someone saving or editing this page meanwhile: say so, and offer the newer version.
 {
@@ -1149,7 +1151,12 @@ window.addEventListener("message", (e) => {
   if (e.source !== frame.contentWindow) return;
   const d = e.data || {};
   // The passages people commented on are told to this page alone, not to one that a link in it led to.
-  if (d.type === "artifact:ready") ownToken(d.token).then((own) => { if (own) frame.contentWindow.postMessage({ type: "artifact:highlight", quotes }, "*"); });
+  // An earlier address of this page is fine, with the reader's place in it, unless it shows another version than
+  // this page names, or a text that is filled in: that is saved from the address given to it alone.
+  if (d.type === "artifact:ready") versionIn(d.token).then((version) => {
+    if (version === given.version && (d.token === given.token || !${JSON.stringify(fillable)})) frame.contentWindow.postMessage({ type: "artifact:highlight", quotes }, "*");
+    else if (version) startAgain(frame);
+  });
   if (d.type === "artifact:selection" && typeof d.text === "string") { selected = d.text.slice(0, 500); selBtn.hidden = !selected || !document.getElementById("c-body"); }
   if (d.type === "artifact:comment" && quotes.some((q) => q.id === d.id)) {
     commentsOn(true);
@@ -1317,7 +1324,8 @@ window.addEventListener("hashchange", () => {
   placeLinks(location.hash);
 });
 // The frame's URL runs out ten minutes after it was made unless its lease is renewed: renew it
-// while this page is open, so the page in the frame keeps working and is never reloaded.
+// while this page is open, so the page in the frame keeps working and is never reloaded. Returns the
+// version of this page that is at the address with this token, or 0.
 async function renew(token) {
   try {
     const res = await fetch(lease.url, {
@@ -1326,17 +1334,18 @@ async function renew(token) {
       headers: { "content-type": "application/json", "x-csrf": ${JSON.stringify(viewer.csrf)} },
       body: JSON.stringify({ token }),
     });
-    if (!res.ok) return false;
-    lease.exp = (await res.json()).exp;
-    lease.token = token;
-    return true;
-  } catch { return false; }
+    if (!res.ok) return 0;
+    const { exp, version } = await res.json();
+    Object.assign(lease, { token, version, exp });
+    return version;
+  } catch { return 0; }
 }
 const refresh = () => { if (Date.now() / 1000 >= lease.exp - 120) void renew(lease.token); };
-// Whether a document in the frame is this page's, by the token of its address. The Back button may have
-// opened the frame at the address it had before: the server knows that one too, and it is kept from then on.
-async function ownToken(token) {
-  return token === lease.token || (typeof token === "string" && renew(token));
+// The version of this page that a document in the frame shows, by the token of its address; 0 for another page.
+// The Back button may have opened the frame at the address it had on an earlier visit: the server knows
+// that one too, and it is kept from then on.
+async function versionIn(token) {
+  return token === lease.token ? lease.version : typeof token === "string" ? renew(token) : 0;
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 window.addEventListener("focus", refresh);
@@ -1882,7 +1891,7 @@ pages.post("/a/:id/lease", requireViewer(), requireSameOriginJson(), async (c) =
   if (!claims?.l || claims.a !== id || claims.u !== viewer.userId || claims.s !== undefined) return c.json({ error: "That is not the lease of this page." }, 400);
   const artifact = await getArtifact(c.env.DB, id);
   if (!artifact || !(await canSeePage(c.env.DB, viewer, artifact))) return c.json({ error: "not found" }, 404);
-  return c.json({ exp: await renewContentLease(c.env.DB, claims.l) });
+  return c.json({ exp: await renewContentLease(c.env.DB, claims.l), version: claims.v });
 });
 
 /**

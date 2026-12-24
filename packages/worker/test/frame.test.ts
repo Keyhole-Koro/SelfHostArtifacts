@@ -170,6 +170,55 @@ describe("a page and the document in its frame", () => {
     expect(bar(tab)).toEqual(conflict);
   });
 
+  it("shows the version that the page names, when the Back button opened the frame at an earlier address", async () => {
+    const device = await createDevice();
+    const owner = await sessionCookie("root");
+    const visit = async (path: string) => {
+      const { tab, frame, token } = await open(path, owner, "/lease");
+      const say = async (from: string) => {
+        tab.message({ type: "artifact:ready", token: from }, frame.contentWindow);
+        await tab.tick(0);
+        return { sentTo: frame.contentWindow!.went.splice(0), marked: frame.contentWindow!.got.splice(0).filter((m) => m.type === "artifact:highlight").length };
+      };
+      return { say, token, its: `${ORIGIN}${frame.getAttribute("src")}` };
+    };
+    const html = (await publish(device, { "index.html": "<p>One</p>" }, { title: "Plain" })).body.id;
+    const md = (await publish(device, { "index.md": "{{field}}\n" }, { title: "Form", entry: "index.md" })).body.id;
+    const [htmlFirst, mdFirst] = [await visit(`/a/${html}`), await visit(`/a/${md}`)];
+
+    // The same version at the address of an earlier visit: the reader keeps their place in it. A text that is
+    // filled in goes back to its own address, the only one it is saved from.
+    let now = await visit(`/a/${html}`);
+    expect(await now.say(htmlFirst.token)).toEqual({ sentTo: [], marked: 1 });
+    expect(await now.say(now.token)).toEqual({ sentTo: [], marked: 1 });
+    now = await visit(`/a/${md}`);
+    expect(await now.say(mdFirst.token)).toEqual({ sentTo: [now.its], marked: 0 });
+    expect(await now.say(now.token)).toEqual({ sentTo: [], marked: 1 });
+
+    // Another version by now: the page says v2, so v2 is what the frame shows, at the place in the address.
+    await publish(device, { "index.html": "<p>Two</p>" }, { id: html, title: "Plain", base_version: 1 });
+    now = await visit(`/a/${html}#there`);
+    expect(await now.say(htmlFirst.token)).toEqual({ sentTo: [`${now.its}#there`], marked: 0 });
+    expect(await now.say(now.token)).toEqual({ sentTo: [], marked: 1 });
+    now = await visit(`/a/${html}/v/1`);
+    expect(await now.say(htmlFirst.token)).toEqual({ sentTo: [], marked: 1 });
+    // Another page in the frame, or one of nobody's, is left alone: the reader followed a link to it.
+    for (const other of [mdFirst.token, "another-token"]) expect(await now.say(other)).toEqual({ sentTo: [], marked: 0 });
+  });
+
+  it("shows its own address again when the Back button opened the frame at one that has run out", async () => {
+    const device = await createDevice();
+    const owner = await sessionCookie("root");
+    const { body } = await publish(device, { "index.html": "<p>x</p>" }, { title: "Plain" });
+    const { tab, frame } = await open(`/a/${body.id}#there`, owner, "/lease");
+    const { went } = frame.contentWindow!;
+    tab.message({ type: "artifact:ran-out" }, {}); // some other window
+    expect(went).toEqual([]);
+    // Once: if that address does not work either, the frame says so and stays.
+    for (let k = 0; k < 3; k++) tab.message({ type: "artifact:ran-out" }, frame.contentWindow);
+    expect(went).toEqual([`${ORIGIN}${frame.getAttribute("src")}#there`]);
+  });
+
   it("saves the text of its own editor only", async () => {
     const device = await createDevice();
     const owner = await sessionCookie("root");

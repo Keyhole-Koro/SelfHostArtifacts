@@ -3,6 +3,7 @@ import type { AppEnv } from "../app-env.ts";
 import { contentHeaders, readContentToken } from "../content.ts";
 import { getArtifact, getVersion } from "../db/artifacts.ts";
 import { setPages } from "../db/sets.ts";
+import { RAN_OUT } from "../frame.ts";
 import { blobKey } from "./api.ts";
 import { shareActive } from "../share.ts";
 import { DOC_CSS, DOC_JS, DOC_PATH, EDITOR_JS, EDITOR_PATH, docHtml, editorHtml } from "../doc.ts";
@@ -255,11 +256,19 @@ function plain(c: Context<AppEnv>, status: number, text: string) {
   return new Response(text, { status, headers });
 }
 
+/** An address that has run out, or never was one. In a frame it also tells the page around it, which knows the one that is good now. */
+function ranOut(c: Context<AppEnv>) {
+  const text = "This link has expired. Reopen the artifact from its page.";
+  if (c.req.header("sec-fetch-dest") !== "iframe") return plain(c, 403, text);
+  const headers = contentHeaders(c.get("config").origin, "text/html; charset=utf-8", []);
+  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Expired</title><p>${text}</p><script>${RAN_OUT}</script></html>`, { status: 403, headers });
+}
+
 content.on(["GET", "HEAD"], "/:token/*", async (c) => {
   const token = c.req.param("token");
   const origin = c.get("config").origin;
   const claims = await readContentToken(c.env.DB, c.env.CONTENT_TOKEN_SECRET, token);
-  if (!claims) return plain(c, 403, "This link has expired. Reopen the artifact from its page.");
+  if (!claims) return ranOut(c);
   const artifact = await getArtifact(c.env.DB, claims.a);
   if (!artifact) return plain(c, 404, "This artifact was deleted.");
   // A token from a public link dies with the link: turned off, replaced or expired.

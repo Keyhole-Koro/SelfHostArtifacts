@@ -37,9 +37,29 @@ export const TAKE_LINE = `const takeLine = (frame, token, heard, again) => {
 };
 `;
 
+/** In our page: shows the address it gave its frame again, at the place in the address bar. The history stays as it is. */
+export const START_AGAIN = `const startAgain = (frame) => {
+  const address = new URL(frame.getAttribute("src"), location.href);
+  address.hash = location.hash;
+  frame.contentWindow.location.replace(address.href);
+};
+`;
+
+/**
+ * What an address in the frame that has run out says to our page. The Back button opens the frame at the
+ * address it had on an earlier visit, which may be more than ten minutes ago.
+ */
+export const RAN_OUT = `parent.postMessage({ type: "artifact:ran-out" }, "*");`;
+
 const startFrame = (again: string) => `{
-  const f = document.querySelector("iframe"), way = (performance.getEntriesByType("navigation")[0] || {}).type;
+  ${START_AGAIN}const f = document.querySelector("iframe"), way = (performance.getEntriesByType("navigation")[0] || {}).type;
   if (location.hash || ${again}) f.src = f.getAttribute("src") + location.hash;
+  let once = false;
+  window.addEventListener("message", (e) => {
+    if (e.source !== f.contentWindow || once || !e.data || e.data.type !== "artifact:ran-out") return;
+    once = true;
+    startAgain(f);
+  });
 }`;
 
 /**

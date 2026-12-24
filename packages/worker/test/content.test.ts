@@ -87,6 +87,11 @@ describe("artifact content", () => {
     expect((await SELF.fetch(`${ORIGIN}/c/${expired}/index.html`)).status).toBe(403);
     const forged = await sign({ a: id, v: 1, exp: Math.floor(Date.now() / 1000) + 60 }, "wrong secret");
     expect((await SELF.fetch(`${ORIGIN}/c/${forged}/index.html`)).status).toBe(403);
+    // In a frame it is a page, which tells the one around it; as sandboxed as any other.
+    const framed = await SELF.fetch(`${ORIGIN}/c/${expired}/index.html`, { headers: { "sec-fetch-dest": "iframe" } });
+    expect([framed.status, framed.headers.get("content-type")]).toEqual([403, "text/html; charset=utf-8"]);
+    expect(framed.headers.get("content-security-policy")).toMatch(/^sandbox allow-scripts .*frame-ancestors 'self'/);
+    expect(await framed.text()).toContain('parent.postMessage({ type: "artifact:ran-out" }, "*")');
   });
 
   it("serves only the files of the token's version", async () => {
