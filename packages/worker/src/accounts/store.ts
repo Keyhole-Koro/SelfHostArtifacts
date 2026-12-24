@@ -84,14 +84,14 @@ export const listPasskeys = (db: D1Database, userId: string): Promise<PasskeyRow
 export const passkeyById = (db: D1Database, id: string): Promise<PasskeyRow | undefined> =>
   first(db, sql`select * from passkeys where id = ${id}`);
 
-/** Adds the passkey if there is its user. */
+/** Adds the passkey if there is its user, and not this passkey already. */
 const newPasskey = (p: NewPasskey): Sql =>
   sql`insert into passkeys (id, user_id, public_key, counter, transports, label, created_at)
     select ${p.id}, id, ${p.public_key}, ${p.counter}, ${p.transports}, ${p.label}, ${p.created_at}
-    from users where id = ${p.user_id}`;
+    from users where id = ${p.user_id} on conflict (id) do nothing`;
 
-export async function insertPasskey(db: D1Database, passkey: NewPasskey): Promise<void> {
-  await run(db, newPasskey(passkey));
+export async function insertPasskey(db: D1Database, passkey: NewPasskey): Promise<boolean> {
+  return (await run(db, newPasskey(passkey))) > 0;
 }
 
 export async function markPasskeyUsed(db: D1Database, id: string, counter: number, now: string): Promise<void> {
@@ -162,7 +162,10 @@ export async function countWorkingInvites(db: D1Database, now: string): Promise<
   return (await first<{ n: number }>(db, sql`select count(*) as n from invites where ${works(now)}`))!.n;
 }
 
-/** Uses an invite, and makes the user with their first passkey. False, and nobody is made, when it does not work now. */
+/**
+ * Uses an invite, and makes the user with their first passkey. False, and nobody is made, when it does not work now, or
+ * when the passkey is somebody's already.
+ */
 export async function useInvite(
   db: D1Database,
   tokenHash: string,
@@ -171,9 +174,11 @@ export async function useInvite(
 ): Promise<boolean> {
   const now = user.created_at;
   const [used = 0] = await batch(db, [
-    sql`update invites set used_at = ${now}, used_by = ${user.id} where token_hash = ${tokenHash} and ${works(now)}`,
+    sql`update invites set used_at = ${now}, used_by = ${user.id}
+      where token_hash = ${tokenHash} and ${works(now)} and not exists (select 1 from passkeys where id = ${passkey.id})`,
+    // The same answer may come twice: then there are the user and the passkey already.
     sql`insert into users (id, name, role, created_at) select ${user.id}, ${user.name}, ${user.role}, ${now}
-      from invites where token_hash = ${tokenHash} and used_by = ${user.id}`,
+      from invites where token_hash = ${tokenHash} and used_by = ${user.id} on conflict (id) do nothing`,
     newPasskey(passkey),
   ]);
   return used > 0;

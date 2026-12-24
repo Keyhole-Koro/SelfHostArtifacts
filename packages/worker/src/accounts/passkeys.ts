@@ -118,7 +118,8 @@ export async function verifyAuthentication(
 
 /** Adds one to those of somebody who is signed in. */
 export async function addPasskey(work: Work, passkey: NewPasskey): Promise<void> {
-  await insertPasskey(work.db, passkey);
+  if (!(await insertPasskey(work.db, passkey)))
+    throw new Refusal(409, "passkey_exists", "This passkey is registered already.");
   const { user_id, label } = passkey;
   await audit(work, "passkey.add", { type: "user", id: user_id }, { metadata: { label } });
 }

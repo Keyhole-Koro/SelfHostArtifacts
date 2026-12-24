@@ -68,20 +68,23 @@ describe("invites", () => {
     expect(again.status).toBe(404);
   });
 
-  it("lets in one of two people who use an invite at once, and makes nobody of the other", async () => {
-    const token = await createInvite(env.DB, "viewer", null);
-    const [alex, robin] = await Promise.all([
-      openInvite(token, "Alex", await softPasskey()),
-      openInvite(token, "Robin", await softPasskey()),
-    ]);
-    // The other is told before the passkey is looked at (400), or when the account would be made (409).
-    const answers = await Promise.all([alex(), robin()]);
-    expect(answers.map((res) => res.ok).sort()).toEqual([false, true]);
-    expect([400, 409]).toContain(answers.find((res) => !res.ok)!.status);
+  it("makes one account with an invite, also when two answers come at once", async () => {
+    const twoPeople = async (token: string) => [
+      await openInvite(token, "Alex", await softPasskey()),
+      await openInvite(token, "Robin", await softPasskey()),
+    ];
+    const oneTwice = async (token: string) => new Array(2).fill(await openInvite(token, "Kim", await softPasskey()));
+    for (const open of [twoPeople, oneTwice]) {
+      const token = await createInvite(env.DB, "viewer", null);
+      const answers = await Promise.all((await open(token)).map((send) => send()));
+      expect(answers.map((res) => res.ok).sort()).toEqual([false, true]);
+      // The late one is told before the passkey is looked at (400), or when the account would be made (409).
+      expect([400, 409]).toContain(answers.find((res) => !res.ok)!.status);
+    }
     const { results } = await env.DB.prepare(
-      "select p.user_id = u.id as own from users u left join passkeys p on p.user_id = u.id where u.name in ('Alex', 'Robin')",
+      "select p.user_id = u.id as own from users u left join passkeys p on p.user_id = u.id where u.name in ('Alex', 'Robin', 'Kim')",
     ).all();
-    expect(results).toEqual([{ own: 1 }]);
+    expect(results).toEqual([{ own: 1 }, { own: 1 }]);
   });
 
   it("makes an owner from an owner invite (the deploy script's link)", async () => {
@@ -200,13 +203,21 @@ describe("signing in with a passkey", () => {
     const optionsRes = await postJson("/account/passkeys/options", {}, { cookie: session!, "x-csrf": csrf });
     expect(optionsRes.status).toBe(200);
     const second = await softPasskey();
-    const res = await postJson(
-      "/account/passkeys/verify",
-      { response: await second.register(await optionsRes.json(), ORIGIN) },
-      { cookie: `${session}; ${cookieFrom(optionsRes, "__Host-artifact_webauthn")}`, "x-csrf": csrf },
-    );
-    expect(res.status).toBe(200);
+    const response = await second.register(await optionsRes.json(), ORIGIN);
+    const cookie = `${session}; ${cookieFrom(optionsRes, "__Host-artifact_webauthn")}`;
+    const send = () => postJson("/account/passkeys/verify", { response }, { cookie, "x-csrf": csrf });
+    expect((await send()).status).toBe(200);
     expect((await signInWith(second)).status).toBe(200);
+    expect((await send()).status).toBe(409);
+  });
+
+  it("makes no account with a passkey that is somebody's already, and the invite still works", async () => {
+    const key = await softPasskey();
+    await acceptInvite(await createInvite(env.DB, "viewer", null), "Alex", key);
+    const token = await createInvite(env.DB, "viewer", null);
+    expect((await acceptInvite(token, "Robin", key)).res.status).toBe(409);
+    expect((await acceptInvite(token, "Sam", await softPasskey())).res.status).toBe(200);
+    expect(await env.DB.prepare("select 1 from users where name = 'Robin'").first()).toBeNull();
   });
 
   it("needs the CSRF token to add a passkey", async () => {
