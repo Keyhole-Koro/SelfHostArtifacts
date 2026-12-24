@@ -8,10 +8,11 @@ import { listScreen } from "./list.tsx";
 import { newScreen } from "./new.tsx";
 import { settingsScreen } from "./settings.tsx";
 import { wasScreen } from "./was.tsx";
+import { writerAnswers } from "./writer.tsx";
 
 /** The issues, at /issues. */
 export const issuePages = new Hono<AppEnv>();
-for (const part of [listScreen, newScreen, settingsScreen, issueScreen, wasScreen, issueAnswers])
+for (const part of [listScreen, newScreen, settingsScreen, issueScreen, wasScreen, issueAnswers, writerAnswers])
   issuePages.route("/", part);
 
 issuePages.onError((e, c) => {

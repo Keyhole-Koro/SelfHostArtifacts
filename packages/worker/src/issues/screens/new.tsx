@@ -1,27 +1,17 @@
-import {
-  issueCreateSchema,
-  issueRef,
-  MAX_ISSUE_FILE_BYTES,
-  OPEN_STATES,
-  projectSchema,
-  STATE_NAMES,
-  stateFrom,
-} from "@artifact/shared";
+import { issueCreateSchema, issueRef, OPEN_STATES, STATE_NAMES, stateFrom } from "@artifact/shared";
 import { Hono } from "hono";
-import { fromForm, fromScript, passkeyed } from "../../accounts/session.ts";
+import { fromForm, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
-import { sha256Hex } from "../../core/encoding.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { checked, formFields } from "../../core/request.ts";
 import { CsrfField } from "../../ui/layout.tsx";
 import { createIssue } from "../changes.ts";
-import { addIssueFile, mayUpload, pictureKind } from "../files.ts";
 import { findIssue } from "../issues.ts";
 import { keyOf } from "../rows.ts";
-import { trackerCalled, trackerOf, trackersInFull } from "../trackers.ts";
+import { trackerCalled, trackersInFull } from "../trackers.ts";
 import { ISSUES } from "../words.tsx";
 import { LabelPick } from "./label-pick.tsx";
-import { IssuePage, namesIn, query, send } from "./page.tsx";
+import { IssuePage, query, send } from "./page.tsx";
 import { canChange } from "./request.ts";
 import { startPage } from "./start.tsx";
 import { Writer } from "./writer.tsx";
@@ -30,36 +20,6 @@ export const newScreen = new Hono<AppEnv>();
 
 const t = ISSUES;
 
-newScreen.post("/preview", passkeyed, fromScript, async (c) => {
-  const { text } = (await c.req.json()) as { text?: unknown };
-  const md = typeof text === "string" ? text.slice(0, 100_000) : "";
-  const { render } = await namesIn(c, [md]);
-  return c.json({ html: String(render(md)) });
-});
-newScreen.post("/files", passkeyed, fromScript, async (c) => {
-  const viewer = c.get("viewer");
-  const tracker = await trackerOf(c.var.work, checked(projectSchema, c.req.query("project")));
-  if (!tracker) throw new Refusal(404, "not_found", "There is no such project.");
-  await mayUpload(c.env.DB, viewer.userId);
-  // One that is far too large is not even read.
-  const announced = Number(c.req.header("content-length") ?? 0);
-  if (announced > MAX_ISSUE_FILE_BYTES)
-    throw new Refusal(400, "too_large", `A picture is at most ${MAX_ISSUE_FILE_BYTES / 1048576}MB.`);
-  const bytes = new Uint8Array(await c.req.arrayBuffer());
-  pictureKind(bytes.subarray(0, 16), bytes.length);
-  const sha256 = await sha256Hex(bytes);
-  if (!(await c.env.BLOBS.head(`blobs/${sha256}`))) await c.env.BLOBS.put(`blobs/${sha256}`, bytes, { sha256 });
-  return c.json(
-    {
-      path: await addIssueFile(c.env, tracker, {
-        sha256,
-        name: (c.req.query("name") || "picture").slice(0, 200),
-        userId: viewer.userId,
-      }),
-    },
-    201,
-  );
-});
 newScreen.get("/new", passkeyed, async (c) => {
   const viewer = c.get("viewer");
   const all = await trackersInFull(c.var.work);

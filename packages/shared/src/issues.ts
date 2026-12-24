@@ -56,14 +56,6 @@ export const MAX_ISSUE_COMMENT = 50_000;
 export const MAX_ISSUE_LABELS = 20;
 /** Pictures in issues. */
 export const MAX_ISSUE_FILE_BYTES = 15 * 1024 * 1024;
-/** What a picture in an issue may be: kinds that a browser draws and that hold no scripts (so no SVG). */
-export const ISSUE_FILE_TYPES: Readonly<Record<string, string>> = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  webp: "image/webp",
-  gif: "image/gif",
-};
 
 // --- Keys ---
 

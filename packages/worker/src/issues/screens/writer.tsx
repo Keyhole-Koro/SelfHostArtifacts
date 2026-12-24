@@ -1,7 +1,17 @@
+/** A text to write in Markdown, and what its script asks for: a preview, and a place for the pictures that go into it. */
+import { MAX_ISSUE_FILE_BYTES, projectSchema } from "@artifact/shared";
+import { Hono } from "hono";
 import type { Child } from "hono/jsx";
+import { fromScript, passkeyed } from "../../accounts/session.ts";
+import type { AppEnv } from "../../core/app.ts";
+import { Refusal } from "../../core/refusal.ts";
+import { checked } from "../../core/request.ts";
+import { addPicture, checkDailyPictures } from "../files.ts";
+import { trackerOf } from "../trackers.ts";
 import { ISSUES } from "../words.tsx";
+import { namesIn } from "./page.tsx";
 
-/** A text to write in Markdown: with pictures (pasted, dropped or picked) and a preview, which its script adds. */
+/** Pictures can be pasted, dropped or picked. The script (issues/client.ts) shows the buttons, as they need it. */
 export function Writer(props: {
   name: string;
   project: string;
@@ -43,3 +53,25 @@ export function Writer(props: {
     </>
   );
 }
+
+export const writerAnswers = new Hono<AppEnv>();
+
+writerAnswers.post("/preview", passkeyed, fromScript, async (c) => {
+  const { text } = (await c.req.json()) as { text?: unknown };
+  const md = typeof text === "string" ? text.slice(0, 100_000) : "";
+  const { render } = await namesIn(c, [md]);
+  return c.json({ html: String(render(md)) });
+});
+
+writerAnswers.post("/files", passkeyed, fromScript, async (c) => {
+  const { work, viewer } = c.var;
+  const tracker = await trackerOf(work, checked(projectSchema, c.req.query("project")));
+  if (!tracker) throw new Refusal(404, "not_found", "There is no such project.");
+  await checkDailyPictures(work.db, viewer.userId);
+  // One that is far too large is not even read.
+  if (Number(c.req.header("content-length") ?? 0) > MAX_ISSUE_FILE_BYTES)
+    throw new Refusal(400, "too_large", `A picture is at most ${MAX_ISSUE_FILE_BYTES / 1048576}MB.`);
+  const name = (c.req.query("name") || "picture").slice(0, 200);
+  const path = await addPicture(work, tracker.project, name, new Uint8Array(await c.req.arrayBuffer()));
+  return c.json({ path }, 201);
+});

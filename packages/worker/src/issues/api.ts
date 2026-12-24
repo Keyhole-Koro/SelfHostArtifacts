@@ -31,7 +31,7 @@ import { jsonBody } from "../core/request.ts";
 import { createIssue, updateIssue } from "./changes.ts";
 import { checkWriter, commentFromComputer, editComment } from "./comments.ts";
 import { wholeIssue } from "./detail.ts";
-import { addIssueFile, pictureResponse } from "./files.ts";
+import { addUploaded, findPicture } from "./files.ts";
 import { askForHook, type HookRow, listHooks } from "./hooks.ts";
 import { importIssues } from "./import.ts";
 import { needIssue } from "./issues.ts";
@@ -39,6 +39,7 @@ import { listIssues, pulse } from "./lists.ts";
 import { saveMilestone } from "./milestones.ts";
 import { applyPulls } from "./pulls.ts";
 import { type IssueRow, issueUrl, keyOf } from "./rows.ts";
+import { pictureResponse } from "./screens/files.ts";
 import { findComment, issueById } from "./store.ts";
 import { summaries } from "./summaries.ts";
 import { needTracker, startTracker, type Tracker, trackerOf, trackersInFull } from "./trackers.ts";
@@ -175,19 +176,16 @@ issuesApi.post("/hooks", async (c) => {
 
 issuesApi.post("/files", async (c) => {
   const file = await jsonBody(c, issueFileSchema);
-  const path = await addIssueFile(c.env, await needTracker(c.var.work, file.project), file);
+  const { project } = await needTracker(c.var.work, file.project);
+  const path = await addUploaded(c.var.work, project, file);
   return c.json({ path, url: `${c.var.config.origin}${path}` }, 201);
 });
 
 issuesApi.get("/files/:name{[0-9a-f]{64}\\.[a-z]+}", async (c) => {
-  const name = c.req.param("name");
-  const object = await c.env.BLOBS.get(`blobs/${name.slice(0, 64)}`);
-  if (
-    !object ||
-    !(await c.env.DB.prepare("select 1 from issue_files where sha256 = ?").bind(name.slice(0, 64)).first())
-  )
-    throw new Refusal(404, "not_found", "No issue has this picture.");
-  return pictureResponse(object, name);
+  const [sha256, kind] = c.req.param("name").split(".");
+  const file = await findPicture(c.var.work, sha256!);
+  if (!file) throw new Refusal(404, "not_found", "No issue has this picture.");
+  return pictureResponse(file, kind!);
 });
 
 issuesApi.post("/import", async (c) => {
