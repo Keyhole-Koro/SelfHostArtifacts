@@ -22,7 +22,8 @@ export default async function rareIssues(open) {
   // At first no project keeps issues, and then one, into which each new issue goes.
   const news = { url: "https://github.com/my-org/app/pull/1", title: "LAN-1", branch: "x", state: "open" };
   await api("POST", "/pulls", { pulls: [news] });
-  for (const project of ["The old harbor", "灯台", "Harbor"])
+  // For each the settings suggest a key.
+  for (const project of ["The old harbor", "灯台", "Harbor", "Go", "X", "HTTPServer", "a b c d e f g h i j k l"])
     await laptop.publish("A page", { "index.html": "<title>A page</title>" }, { project });
   await alex.post("/issues/settings/tracker", { project: "Lantern", key: "LAN" });
   const first = await it.make({ title: "Put up a lamp" });
@@ -89,6 +90,10 @@ async function states({ site, alex, make, change }) {
   await change(lamp, { branch: "other" });
   await change(lamp, { state: "in_progress" });
   await change(lamp, { state: "in_progress" });
+  for (const word of ["triage", "later", "to do", "open", "doing", "started", "progress", "review"])
+    await change(lamp, { state: word });
+  for (const word of ["cancelled", "wont-do", "duplicate", "completed", "closed", "merged"])
+    await change(lamp, { state: word });
   await change(lamp, { state: "done", decision: "Does it hang well?" });
   await change(lamp, { state: "done", priority: 2 });
   await change(lamp, { decision: "Does it hang well?" });
@@ -210,7 +215,7 @@ async function search({ alex, site, api, make }) {
   ])
     await make({ title: "Ask for the way", decision });
   await alex.get("/issues?state=deciding");
-  const long = `${"Nothing of interest here. ".repeat(5)}Then 100% oil_lamps \\ and more. ${"And so on. ".repeat(20)}`;
+  const long = `${"Nothing of interest here. ".repeat(5)}Then 100% oil_lamps \\ and MORE. ${"And so on. ".repeat(20)}`;
   await make({ title: "Read chapter 12 of 1001", body: long });
   for (const words of [
     "#2",
@@ -223,6 +228,7 @@ async function search({ alex, site, api, make }) {
     "0%",
     "oil_lamps",
     "100% oil",
+    "more",
     "UTF-8",
     "LAN-2 second",
   ]) {

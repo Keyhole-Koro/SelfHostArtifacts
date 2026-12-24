@@ -108,6 +108,26 @@ and ~one tilde~, **open **twice **over, **a **b**, *a *b*, [](javascript:alert(1
 No summary
 </details>
 
+  ```
+    further in than the fence
+ less far
+  ```
+
+One paragraph
+{spaces}
+and another.
+
+<details>
+{spaces}
+<summary>After a line of spaces</summary>
+{spaces}
+Text
+</details>
+
+- one
+{spaces}
+  and more
+
 +++ A fold that nobody closes
 
 > +++ Within a quote

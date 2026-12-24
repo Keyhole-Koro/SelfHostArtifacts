@@ -16,10 +16,13 @@ function direction(text) {
 /** Stand-ins for the two. Workers AI refuses when the free allowance of the day is used up. */
 function stands() {
   const vectors = new Map();
+  /** What they were asked for, since each of that is paid. */
+  const asked = [];
   const AI = {
     refuses: false,
     fails: false,
-    async run(_model, { text }) {
+    async run(model, { text }) {
+      asked.push(`${model} ${JSON.stringify(text)}`);
       if (this.refuses) throw new Error("4006: you have used up your daily free allocation");
       if (this.fails) return { shape: [0], data: text };
       return { shape: [text.length, MEANINGS.length], data: text.map(direction) };
@@ -27,12 +30,15 @@ function stands() {
   };
   const VECTORS = {
     async upsert(those) {
+      asked.push(`keep ${those.map(({ id }) => id).join(" ")}`);
       for (const { id, values } of those) vectors.set(id, values);
     },
     async deleteByIds(ids) {
+      asked.push(`forget ${ids.join(" ")}`);
       for (const id of ids) vectors.delete(id);
     },
     async query(wanted, { topK }) {
+      asked.push(`the nearest ${topK}`);
       const near = [...vectors].map(([id, values]) => ({
         id,
         score: values.reduce((sum, x, n) => sum + x * wanted[n], 0),
@@ -40,18 +46,21 @@ function stands() {
       return { matches: near.sort((a, b) => b.score - a.score).slice(0, topK) };
     },
   };
-  return { AI, VECTORS, vectors };
+  return { AI, VECTORS, vectors, asked };
 }
 
 export default async function meaning(open, version) {
-  const { AI, VECTORS, vectors } = stands();
+  const { AI, VECTORS, vectors, asked } = stands();
   const site = open({ ...PUBLIC, more: { AI, VECTORS } });
   const { alex, sam, robin, laptop } = await site.everybody();
   const kept = (when) =>
     version.notes.addState(
       "search by meaning",
       when,
-      [...vectors].map(([id, values]) => `${id} ${values.map((x) => x.toFixed(3)).join(" ")}`).join("\n"),
+      [...vectors]
+        .map(([id, values]) => `${id} ${values.map((x) => x.toFixed(3)).join(" ")}`)
+        .concat("--- asked for", asked.splice(0))
+        .join("\n"),
     );
   const page = (title, text, more) => laptop.publish(title, { "index.html": `<p>${text}</p>\n` }, { text, ...more });
   const index = (who = alex) => who.call("POST", "/settings/search/index", {});

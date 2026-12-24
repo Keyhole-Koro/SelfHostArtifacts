@@ -197,7 +197,8 @@ async function vault(site, alex, sam, laptop) {
   await put("TOKEN");
   await put("a%20b");
   await put("LONG", { description: "x".repeat(201) });
-  await api("PATCH", "/collections/prod/secrets/API_KEY", { description: null, used_by: "nothing" });
+  await api("PATCH", "/collections/prod/secrets/API_KEY", { description: " For all ", used_by: " nothing " });
+  await api("PATCH", "/collections/prod/secrets/API_KEY", { description: null });
   await api("PATCH", "/collections/prod/secrets/NONE", {});
   await api("PATCH", "/collections/prod/secrets/API_KEY", { used_by: 5 });
   for (const path of [

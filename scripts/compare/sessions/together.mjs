@@ -35,7 +35,11 @@ export default async function together(open) {
     quote: "  the   lantern ",
   });
   clock.now += MINUTE;
-  await say(robin, { body: `Ask @Alex Kim, or @Sam Lee.`, reply_to: first, mentions: `${alex.id},${sam.id},nobody` });
+  const reply = await say(robin, {
+    body: `Ask @Alex Kim, or @Sam Lee.`,
+    reply_to: first,
+    mentions: `${alex.id},${sam.id},nobody`,
+  });
   await agent({ body: "The crane stands in the way.", reply_to: first });
   const second = await say(alex, { body: "And the ferry?" });
   await agent({ body: "It has its own place.", reply_to: second, resolve: true });
@@ -70,6 +74,8 @@ export default async function together(open) {
   await change(robin, first, "resolve", { resolved: "1" });
   await change(sam, first, "resolve", { resolved: "0" });
   await change(sam, second, "resolve", { resolved: "1" });
+  await change(alex, reply, "resolve");
+  await change(alex, long, "resolve"); // which is about the other page
   await change(sam, third, "delete");
   await change(robin, long, "delete", {}, other);
   await change(robin, long, "delete");

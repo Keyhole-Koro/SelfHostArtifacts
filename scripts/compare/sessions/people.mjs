@@ -1,7 +1,7 @@
 // Who is let in: invites, passkeys, sign-in links and computers, and the pages about them.
 
 import { clock } from "../fixed.mjs";
-import { Browser, Computer, DAY, MINUTE, PUBLIC } from "../site.mjs";
+import { Browser, Computer, DAY, MINUTE, PUBLIC, tokenIn } from "../site.mjs";
 
 const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 20_0 like Mac OS X) Version/20.0 Mobile/15E148 Safari/604.1";
 const LINUX = "Mozilla/5.0 (X11; Linux x86_64)";
@@ -177,7 +177,10 @@ export default async function people(open) {
     ],
   );
 
-  // The owner takes away what was given.
+  // The owner takes away what was given. A page that Robin still has open shows its text, but nothing about others.
+  await alex.post("/projects/Harbor/members", { user: robin.id, role: "viewer" });
+  const notes = await laptop.publish("Notes", { "index.md": "# Notes\n\n{{recent}}\n" }, { project: "Harbor" });
+  const frame = tokenIn(await robin.get(`/a/${notes}/token`));
   const ids = (page) => [...page.text.matchAll(/\/settings\/(?:users|devices)\/\w+\/\w+/g)].map(([path]) => path);
   const settings = await alex.get("/settings");
   await alex.post(`/settings/users/${alex.id}/remove`, {});
@@ -185,6 +188,7 @@ export default async function people(open) {
   for (const path of ids(settings)) await alex.post(path, {});
   await alex.post(`/settings/users/${/"\/settings\/users\/(\w+)/.exec(settings.text)?.[1]}/remove`, {});
   await robin.get("/");
+  await site.ask("Robin's frame", "GET", `/c/${frame}/!artifact/macros.json`);
   await laptop.get("/api/v1/artifacts");
   await alex.get("/settings");
   await site.noteTables("at the end");

@@ -5,7 +5,8 @@ import { clock } from "../fixed.mjs";
 import { sha256 } from "../notes.mjs";
 import { DAY, HOUR, MINUTE, PICTURE, PUBLIC } from "../site.mjs";
 
-const SAMPLE = readFileSync(new URL("../sample.md", import.meta.url), "utf8");
+// Lines of nothing but spaces are written out, for editors take them away.
+const SAMPLE = readFileSync(new URL("../sample.md", import.meta.url), "utf8").replaceAll("{spaces}", "   ");
 
 export default async function issues(open) {
   const site = open(PUBLIC);
