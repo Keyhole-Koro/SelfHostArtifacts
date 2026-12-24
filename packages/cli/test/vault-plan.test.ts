@@ -82,6 +82,18 @@ describe("vault push", () => {
     ]);
   });
 
+  it("goes only to the kinds of targets that are named, and says when there are none of them", async () => {
+    await expect(push({ only: ["github", "gpc"] })).rejects.toThrow(
+      '"gpc" is not a kind of target. The kinds are gcp, circleci, github, wrangler, envfile.',
+    );
+    expect(f.requests).toEqual([]);
+    await expect(push({ only: ["github", "gcp"] })).rejects.toThrow(
+      `No target of ${COLLECTION} is gcp://…, so nothing was delivered. There are: github.`,
+    );
+    f.serverTarget("DOOR", "gcp://my-project/door");
+    expect(await push({ only: ["github"] })).toMatch(/\n2 delivered, 0 failed, 0 up to date\.$/);
+  });
+
   it("does not record as failed what arrived when only the record could not be written", async () => {
     const real = globalThis.fetch;
     let lost = 0;
@@ -141,6 +153,10 @@ describe("vault target", () => {
   it("says what is wrong with an address before anything is sent", async () => {
     await expect(vaultTargetAdd(COLLECTION, "DOOR", "github://my-org/DOOR")).rejects.toThrow(
       "write github://<owner>/<repo>/<NAME>[?environment=<env>]",
+    );
+    const file = `envfile://${f.work}/.env#DOOR`;
+    await expect(vaultTargetAdd(COLLECTION, "DOOR", file)).rejects.toThrow(
+      `${file} leaves a plaintext copy on this computer. Add it with --plaintext-ok if that is intended.`,
     );
     expect(f.requests).toEqual([]);
   });

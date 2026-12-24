@@ -164,6 +164,32 @@ exit 2`,
     );
   });
 
+  it("is not called verified when gcloud does not name the version, or does not give it back", async () => {
+    const deliver = (script: string) => {
+      process.env["ARTIFACT_GCLOUD"] = fake("gcloud", `if [ "$3" = add ]; then ${script}`);
+      return gcp.deliver({ kind: "gcp", project: "proj-123456", secret: "x" }, utf8("made-up-value"), true);
+    };
+    const unnamed = "added, but gcloud did not say which version: ";
+    expect(await deliver("cat > /dev/null; echo Done.; fi")).toEqual({ verified: false, note: `${unnamed}Done.` });
+    expect(await deliver("cat; fi")).toEqual({
+      verified: false,
+      note: `${unnamed}(not shown: it contained the value)`,
+    });
+    expect(
+      await deliver('cat > /dev/null; echo "Created version [2]"; else echo PERMISSION_DENIED >&2; exit 1; fi'),
+    ).toEqual({
+      remoteRef: "version 2",
+      verified: false,
+      note: "could not read version 2 back: PERMISSION_DENIED",
+    });
+  });
+
+  it("is the only place that a value is imported from", async () => {
+    await expect(vaultImport("test-prod", "API_KEY", "github://my-org/harbor/API_KEY")).rejects.toThrow(
+      "Only Secret Manager values can be imported (gcp://…): CircleCI and GitHub do not give values back.",
+    );
+  });
+
   it("does not show what gcloud printed when an import could not read the value", async () => {
     const importing = (script: string) => {
       process.env["ARTIFACT_GCLOUD"] = fake(
@@ -226,6 +252,14 @@ exit 2`,
       (await github.deliver({ kind: "github", owner: "o", repo: "r", name: "MY_SECRET" }, utf8("value "))).note,
     ).toBeUndefined();
   });
+});
+
+it("a tool that is not there, or whose list is no JSON, is told and does not stop anything else", async () => {
+  const deliver = () => github.deliver({ kind: "github", owner: "o", repo: "r", name: "KEY" }, utf8("value"));
+  process.env["PATH"] = join(work, "bin");
+  await expect(deliver()).rejects.toThrow("Could not run gh: spawn gh ENOENT");
+  fake("gh", "while read -r line; do :; done; echo 'KEY  Updated 2026-11-19'");
+  expect(await deliver()).toEqual({ verified: false });
 });
 
 describe("Worker secrets through wrangler", () => {
