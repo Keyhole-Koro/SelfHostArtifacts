@@ -16,7 +16,7 @@ import { move, type Place, subtreeOf, wholeTree } from "./tree.ts";
 
 /**
  * How a version of a page is made, whoever makes it: an agent with a manifest, a build with a set of pages
- * (api/sets.ts), or somebody in the browser (screens/edit.tsx).
+ * (publish-set.ts), or somebody in the browser (screens/edit.tsx).
  */
 
 export interface Made {
@@ -58,12 +58,12 @@ export async function publishVersion(
 export async function createPage(
   work: Work,
   version: NewVersion,
-  { project, parent }: Place,
+  { project, parent, set }: Place,
   how: How = {},
 ): Promise<Made> {
   const made = { id: randomId(), version: 1, project };
   const above = parent === undefined ? ((await homeOf(work.db, project))?.id ?? null) : parent;
-  await createArtifact(work.db, made.id, version, makerOf(work), { project, parent: above });
+  await createArtifact(work.db, made.id, version, makerOf(work), { project, parent: above, set });
   await versionMade(work, "created", made, version, how);
   return made;
 }
@@ -148,6 +148,8 @@ export async function resolveFiles({ blobs }: Work, asked: Manifest["files"]): P
   return files;
 }
 
+export const inProject = (project: string | null) => (project ? `in the project ${project}` : "in no project");
+
 /**
  * Refuses a parent that cannot hold `page` (undefined: a new page) in `project`: it has to be there, in that project,
  * and neither the page itself nor under it.
@@ -164,7 +166,7 @@ export async function checkParent(
     throw new Refusal(
       400,
       "bad_parent",
-      `The parent page is in ${parent.project ? `the project ${parent.project}` : "no project"}; a page and its parent share one.`,
+      `The parent page is ${inProject(parent.project)}; a page and its parent share one.`,
     );
   if (page && subtreeOf(await wholeTree(db, project), page.id).has(parentId))
     throw new Refusal(400, "bad_parent", "A page cannot go under itself or a page below it.");

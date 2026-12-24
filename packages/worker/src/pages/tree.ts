@@ -82,13 +82,15 @@ export function siblingsOf(rows: TreeRow[], id: string): TreeRow[] {
 export interface Place {
   project: string | null;
   parent?: string | null;
+  /** The set it is a page of from now on, and its key there. */
+  set?: { id: string; key: string };
 }
 
 /**
  * Moves a page, with the pages under it, to the end of those that are at that place already. The caller has checked
  * that the parent is in the project, and neither the page nor below it.
  */
-export async function move(db: D1Database, page: ArtifactRow, { project, parent }: Place): Promise<void> {
+export async function move(db: D1Database, page: ArtifactRow, { project, parent, set }: Place): Promise<void> {
   const leaves = project !== page.project;
   if (leaves) await together(db, intoProject(db, page.id, project));
   let above = parent;
@@ -97,6 +99,8 @@ export async function move(db: D1Database, page: ArtifactRow, { project, parent 
     above = leaves ? (home && home.id !== page.id ? home.id : null) : page.parent;
   }
   if (leaves || above !== page.parent) await run(db, under(above, page.id));
+  if (set && (set.id !== page.set_id || set.key !== page.set_key))
+    await run(db, sql`update artifacts set set_id = ${set.id}, set_key = ${set.key} where id = ${page.id}`);
 }
 
 /** Moves a page to another project (null: to none), or says false when there is no such page. */

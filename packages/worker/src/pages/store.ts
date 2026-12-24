@@ -65,8 +65,9 @@ export async function getVersion(db: D1Database, id: string, version: number): P
 }
 
 /** What a version was made from, said again by a build that made the same files from another commit. */
-export async function setVersionSource(db: D1Database, id: string, version: number, source: string): Promise<void> {
-  await run(db, sql`update versions set source = ${source} where artifact_id = ${id} and version = ${version}`);
+export async function setVersionSource(db: D1Database, id: string, version: number, source: Source): Promise<void> {
+  const said = JSON.stringify(source);
+  await run(db, sql`update versions set source = ${said} where artifact_id = ${id} and version = ${version}`);
 }
 
 export async function listVersions(db: D1Database, id: string): Promise<VersionRow[]> {
@@ -175,15 +176,17 @@ export async function createArtifact(
   id: string,
   version: NewVersion,
   by: Maker,
-  { project, parent }: { project: string | null; parent: string | null },
+  { project, parent, set }: { project: string | null; parent: string | null; set?: { id: string; key: string } },
 ): Promise<void> {
   const now = new Date().toISOString();
   await together(db, [
     ...(project ? [ensureSpace(db, project, now)] : []),
-    sql`insert into artifacts (id, title, description, project, parent, position, current_version, created_at, updated_at)
+    sql`insert into artifacts (id, title, description, project, parent, position, current_version, created_at, updated_at,
+        set_id, set_key)
       values (${id}, ${version.title}, ${version.description ?? null}, ${project}, ${parent},
         (select coalesce(max(position), 0) + 1 from artifacts
-          where parent is ${parent} and project is ${project} and deleted_at is null), 1, ${now}, ${now})`,
+          where parent is ${parent} and project is ${project} and deleted_at is null), 1, ${now}, ${now},
+        ${set?.id ?? null}, ${set?.key ?? null})`,
     ...versionStatements(db, id, 1, version, by, now),
   ]);
 }
