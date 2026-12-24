@@ -1,0 +1,53 @@
+import { randomId } from "./lib/encoding.ts";
+
+/**
+ * The line between one of our pages and the document it opens in its frame: the viewer and a page
+ * being filled in, an edit page and its editor. What comes through it is saved in the reader's name,
+ * so it has to come from that very document. A message from the frame's window alone does not say so:
+ * a link in a page, or the browser's Back button, can put a page of someone else there.
+ *
+ * So the document opens the line itself. It sends one end of a channel, before any link in it can be
+ * clicked, and the token of its own address, which nobody else's page knows. Only the first counts.
+ */
+
+/** In the frame: opens the line and returns this end of it. */
+export const OPEN_LINE = `const openLine = () => {
+  const { port1, port2 } = new MessageChannel();
+  if (window.parent !== window) window.parent.postMessage({ type: "artifact:line", token: location.pathname.split("/")[2] }, "*", [port2]);
+  return port1;
+};
+`;
+
+/**
+ * In our page: hears the document at `token` in `frame`, and returns what to answer with (kept until
+ * the line is there). again: the page's address was opened in the frame once more, and has no line.
+ */
+export const TAKE_LINE = `const takeLine = (frame, token, heard, again) => {
+  const early = [];
+  let port = null;
+  window.addEventListener("message", (e) => {
+    const d = e.data || {};
+    if (e.source !== frame.contentWindow || d.type !== "artifact:line" || d.token !== token || !e.ports[0]) return;
+    if (port) { if (again) again(); return; }
+    port = e.ports[0];
+    port.onmessage = (m) => heard(m.data || {});
+    for (const message of early) port.postMessage(message);
+  });
+  return (message) => { if (port) port.postMessage(message); else early.push(message); };
+};
+`;
+
+/** Runs right after a frame, before its first page has loaded: the #fragment in the address bar goes into it. */
+export const START_FRAME = `if (location.hash) { const f = document.querySelector("iframe"); f.src = f.getAttribute("src") + location.hash; }`;
+
+/**
+ * The same for a frame whose text is saved from here. When the reader comes back to this page, or
+ * reloads it, the browser may open again what the frame showed last: an older version, whose text
+ * would be saved over the newer one, or someone else's page. Chrome and Safari look that up by the
+ * frame's name, so it gets a new one each time (freshName); Firefox has to be told again what to show.
+ */
+export const START_FRESH_FRAME = `{
+  const f = document.querySelector("iframe"), way = performance.getEntriesByType("navigation")[0];
+  if (location.hash || (way && way.type !== "navigate")) f.src = f.getAttribute("src") + location.hash;
+}`;
+export const freshName = randomId;

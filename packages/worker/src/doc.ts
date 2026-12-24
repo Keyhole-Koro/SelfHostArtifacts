@@ -5,6 +5,8 @@
  * (and integrity hashes where the CDN serves a fixed file). The app's own pages load nothing
  * from outside.
  */
+import { OPEN_LINE } from "./frame.ts";
+
 export const DOC_PATH = "!artifact/doc.html";
 export const EDITOR_PATH = "!artifact/editor.html";
 
@@ -125,15 +127,15 @@ function writeFillables(md, fills, changes) {
   return out + md.slice(at);
 }
 // The Markdown to render: each field becomes a mark the renderer leaves alone, and a mark after
-// each checkbox says which one it is.
-function markFillables(md, fills) {
+// each checkbox says which one it is. key: digits that the text cannot know, so it cannot write marks.
+function markFillables(md, fills, key) {
   let out = "", at = 0;
   fills.forEach((f, i) => {
     if (f.kind === "field") {
-      out += md.slice(at, f.start) + "" + i + "";
+      out += md.slice(at, f.start) + "\ue000" + key + i + "\ue001";
       at = f.end;
     } else {
-      out += md.slice(at, f.end + 1) + "" + i + "";
+      out += md.slice(at, f.end + 1) + "\ue002" + key + i + "\ue003";
       at = f.end + 1;
     }
   });
@@ -143,13 +145,14 @@ function markFillables(md, fills) {
 
 /** The fields in the rendered page, and filling them in when the viewer says this person may. */
 const FILL_DOM = String.raw`
-// The marks become a span with the value (a field) or an index on the checkbox before them. Only
-// the page's own fields (own) can be filled in; an embedded page's stay as they are.
-function placeFills(root, fills, own) {
-  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), found = [];
-  while (walk.nextNode()) if (/[]/.test(walk.currentNode.data)) found.push(walk.currentNode);
+// The marks become a span with the value (a field), or lead to the checkbox before them. Returns the
+// places to fill in, by index: only these elements count, whatever else the page's own HTML shows.
+function placeFills(root, fills, key) {
+  const mark = new RegExp("\ue000" + key + "(\\d+)\ue001|\ue002" + key + "(\\d+)\ue003");
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), found = [], places = new Map();
+  while (walk.nextNode()) if (mark.test(walk.currentNode.data)) found.push(walk.currentNode);
   for (const node of found) {
-    const parts = node.data.split(/(\d+)|(\d+)/), out = [];
+    const parts = node.data.split(mark), before = node.previousSibling, out = [];
     for (let k = 0; k < parts.length; k += 3) {
       if (parts[k]) out.push(parts[k]);
       const f = parts[k + 1] === undefined ? undefined : fills[Number(parts[k + 1])];
@@ -157,17 +160,15 @@ function placeFills(root, fills, own) {
         const span = document.createElement("span");
         span.className = f.value ? "fill" : "fill empty";
         span.textContent = f.value;
-        if (own) span.dataset.fill = parts[k + 1];
+        places.set(Number(parts[k + 1]), span);
         out.push(span);
       }
-      if (parts[k + 2] !== undefined && own) {
-        const li = node.parentElement && node.parentElement.closest("li");
-        const box = li && li.querySelector('input[type="checkbox"]');
-        if (box && !box.dataset.fill) box.dataset.fill = parts[k + 2];
-      }
+      // The renderer puts a task's box right before its mark. Any other box is the page's own HTML.
+      if (parts[k + 2] !== undefined && k === 0 && !parts[0].trim() && before && before.matches && before.matches('input[type="checkbox"]')) places.set(Number(parts[k + 2]), before);
     }
     node.replaceWith(...out);
   }
+  return places;
 }
 // What a text box is for, for screen readers: its row's first cell, or the text around it.
 function fillLabel(el) {
@@ -179,15 +180,15 @@ function fillLabel(el) {
 // The viewer saves what is filled in by itself: each change sends it the page's text with the
 // values written in (artifact:fill-change), against the version the text came from. Once saved,
 // the viewer sends back the saved text (artifact:fill-saved), with what others saved meanwhile.
-function fillIn(root, md, fills) {
+// viewer: the line to it (src/frame.ts).
+function fillIn(root, md, fills, places, viewer) {
   let on = false, version = 0;
-  const boxes = () => [...root.querySelectorAll("textarea[data-fill], input[data-fill]")];
+  const fields = () => [...places].filter(([i]) => fills[i].kind === "field").map(([, box]) => box);
   const typed = (box) => box.value.replace(/[\r\n]+/g, " ").trim();
   const changes = () => {
     const out = new Map();
-    for (const box of boxes()) {
-      const i = Number(box.dataset.fill), f = fills[i];
-      if (!f) continue;
+    for (const [i, box] of places) {
+      const f = fills[i];
       if (f.kind === "field" && typed(box) !== f.value) out.set(i, box.value);
       if (f.kind === "check" && box.checked !== f.checked) out.set(i, box.checked);
     }
@@ -206,7 +207,7 @@ function fillIn(root, md, fills) {
     box.style.height = "auto";
     box.style.height = box.scrollHeight + box.offsetHeight - box.clientHeight + "px";
   };
-  const fitAll = () => { for (const box of root.querySelectorAll("textarea.fill")) fit(box); };
+  const fitAll = () => { for (const box of fields()) fit(box); };
   // A value is one line: a line break typed or pasted becomes a space, and the caret stays put.
   const oneLine = (box) => {
     if (!/[\r\n]/.test(box.value)) return;
@@ -216,19 +217,18 @@ function fillIn(root, md, fills) {
   };
   const tell = () => {
     const c = changes();
-    window.parent.postMessage({ type: "artifact:fill-change", version, count: c.size, markdown: writeFillables(md, fills, c) }, "*");
+    viewer.postMessage({ type: "artifact:fill-change", version, count: c.size, markdown: writeFillables(md, fills, c) });
   };
   // Saved as version v with this text. A box that still shows what it had takes the saved value
   // (someone else may have filled it in); one changed since keeps its value, to be saved next.
   const saved = (v, text) => {
     const next = fillables(text);
     if (next.length !== fills.length || next.some((f, i) => f.kind !== fills[i].kind)) {
-      window.parent.postMessage({ type: "artifact:fill-stale" }, "*");
+      viewer.postMessage({ type: "artifact:fill-stale" });
       return;
     }
-    for (const box of boxes()) {
-      const i = Number(box.dataset.fill), was = fills[i], now = next[i];
-      if (!was || !now) continue;
+    for (const [i, box] of places) {
+      const was = fills[i], now = next[i];
       if (now.kind === "field" && typed(box) === was.value && box.value !== now.value) { box.value = now.value; fit(box); }
       if (now.kind === "check" && box.checked === was.checked) box.checked = now.checked;
     }
@@ -239,45 +239,44 @@ function fillIn(root, md, fills) {
     if (on) return;
     on = true;
     version = v;
-    for (const span of root.querySelectorAll("span.fill[data-fill]")) {
+    for (const [i, place] of places) {
+      if (fills[i].kind === "check") { place.dataset.fill = ""; place.disabled = false; continue; }
       const box = document.createElement("textarea");
       box.className = "fill";
       box.rows = 1;
-      box.dataset.fill = span.dataset.fill;
-      box.value = span.textContent;
-      box.setAttribute("aria-label", fillLabel(span));
-      span.replaceWith(box);
+      box.value = place.textContent;
+      box.setAttribute("aria-label", fillLabel(place));
+      place.replaceWith(box);
+      places.set(i, box);
     }
-    for (const box of root.querySelectorAll('input[type="checkbox"][data-fill]')) box.disabled = false;
     fitAll();
     // The lines change with the page's width (a phone turned, the side bar opened) and once the fonts are in.
     window.addEventListener("resize", fitAll);
     if (document.fonts) document.fonts.ready.then(fitAll);
     root.addEventListener("input", (e) => {
-      if (e.target.matches("textarea.fill")) { oneLine(e.target); fit(e.target); }
+      if (fields().includes(e.target)) { oneLine(e.target); fit(e.target); }
       tell();
     });
     root.addEventListener("change", tell);
     // Enter goes to the next box, as in a form: a value has no line breaks.
     root.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" || e.isComposing || !e.target.matches("textarea.fill")) return;
+      const all = fields(), at = all.indexOf(e.target), next = all[at + 1];
+      if (e.key !== "Enter" || e.isComposing || at < 0) return;
       e.preventDefault();
-      const all = [...root.querySelectorAll("textarea.fill")], next = all[all.indexOf(e.target) + 1];
       if (next) next.focus();
     });
   };
-  window.addEventListener("message", (e) => {
-    if (e.source !== window.parent) return;
+  viewer.onmessage = (e) => {
     const d = e.data || {};
     if (d.type === "artifact:fill-on" && Number.isInteger(d.version)) start(d.version);
     if (d.type === "artifact:fill-saved" && on && Number.isInteger(d.version) && typeof d.markdown === "string") saved(d.version, d.markdown);
-  });
+  };
 }
 `;
 
 export const DOC_JS = `(async () => {
-${FILL_CORE}${FILL_DOM}
-  const main = document.getElementById("doc");
+${OPEN_LINE}${FILL_CORE}${FILL_DOM}
+  const main = document.getElementById("doc"), viewer = openLine();
   let md;
   try { md = await (await fetch(main.dataset.src)).text(); } catch { main.textContent = "This page could not be loaded."; return; }
   if (!window.marked || !window.DOMPurify) {
@@ -297,9 +296,9 @@ ${FILL_CORE}${FILL_DOM}
     renderer(t) { return '<div class="macro" data-macro="' + t.name + '" data-arg="' + attr(t.arg) + '"></div>\\n'; },
   }] });
   const render = (text) => DOMPurify.sanitize(marked.parse(text, { gfm: true }));
-  const fills = fillables(md);
-  main.innerHTML = render(markFillables(md, fills));
-  placeFills(main, fills, true);
+  const fills = fillables(md), key = crypto.getRandomValues(new Uint32Array(2)).join("");
+  main.innerHTML = render(markFillables(md, fills, key));
+  const places = placeFills(main, fills, key);
   // Headings get ids, for the table of contents and for links to a section.
   const used = new Set();
   for (const h of main.querySelectorAll("h1, h2, h3, h4")) {
@@ -348,9 +347,10 @@ ${FILL_CORE}${FILL_DOM}
       if (!inc || inc.error) { m.replaceWith(note(inc ? inc.error : "Only a page of the same project can be embedded.")); continue; }
       const box = el("section", "macro-include"), head = el("div", "macro-include-head"), a = el("a", "", inc.title), body = el("div", "macro-include-body");
       a.href = inc.href; head.append(a);
+      // An embedded page shows its values; its places are not this page's to fill in.
       const incFills = fillables(inc.markdown);
-      body.innerHTML = render(markFillables(inc.markdown, incFills));
-      placeFills(body, incFills, false);
+      body.innerHTML = render(markFillables(inc.markdown, incFills, key));
+      placeFills(body, incFills, key);
       // Macros in the embedded page are not expanded.
       for (const x of body.querySelectorAll("div.macro")) x.remove();
       box.append(head, body);
@@ -369,9 +369,9 @@ ${FILL_CORE}${FILL_DOM}
     if (target) target.scrollIntoView();
   }
   // The viewer says when this person may fill in the fields (artifact:fill-on).
-  fillIn(main, md, fills);
+  fillIn(main, md, fills, places, viewer);
   // Rendered: the viewer can now mark the passages that have comments.
-  if (window.parent !== window) window.parent.postMessage({ type: "artifact:ready" }, "*");
+  if (window.parent !== window) window.parent.postMessage({ type: "artifact:ready", token: location.pathname.split("/")[2] }, "*");
 })();
 `;
 
@@ -422,7 +422,7 @@ export function editorHtml(entry: string): string {
 <body><div id="ed" data-src="../${esc(encodeURI(entry))}"></div><script type="module" src="editor.js"></script></body></html>`;
 }
 
-export const EDITOR_JS = `const host = document.getElementById("ed");
+export const EDITOR_JS = `${OPEN_LINE}const host = document.getElementById("ed");
 const initial = await (await fetch(host.dataset.src)).text();
 let get, insert, set, link;
 try {
@@ -438,6 +438,8 @@ try {
   link = (href, text) => ed.exec("addLink", { linkUrl: href, linkText: text });
   // A merge with conflict marks is shown as Markdown, where the marks are plain lines.
   set = (md, mode) => { if (mode === "markdown" && ed.isWysiwygMode()) ed.changeMode("markdown", true); ed.setMarkdown(md, false); };
+  // A link in the preview opens in a tab: here it would take the editor's place, and the text with it.
+  host.addEventListener("click", (e) => { const a = e.target.closest(".toastui-editor-md-preview a[href]"); if (a) a.target = "_blank"; }, true);
 } catch (e) {
   // Without the editor's library, the Markdown is edited as text; the console says why.
   console.warn("The editor did not start, so the page is edited as text:", e);
@@ -449,15 +451,14 @@ try {
   link = (href, text) => insert("[" + text.replace(/[\\[\\]]/g, "") + "](" + href + ")");
   set = (md) => { area.value = md; };
 }
-window.addEventListener("message", (e) => {
-  if (e.source !== window.parent) return;
+const page = openLine();
+page.onmessage = (e) => {
   const d = e.data || {};
-  if (d.type === "artifact:get") window.parent.postMessage({ type: "artifact:markdown", markdown: get() }, "*");
+  if (d.type === "artifact:get") page.postMessage({ type: "artifact:markdown", markdown: get() });
   if (d.type === "artifact:insert" && typeof d.text === "string") insert(d.text);
   if (d.type === "artifact:link" && typeof d.href === "string" && typeof d.text === "string") link(d.href, d.text);
   if (d.type === "artifact:set" && typeof d.markdown === "string") set(d.markdown, d.mode);
-});
-window.parent.postMessage({ type: "artifact:editor-ready" }, "*");
+};
 `;
 
 /** The ids of the pages on `host` that Markdown links to: [text](/a/<id>) or a full URL. */

@@ -1,0 +1,157 @@
+import { SELF } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { DOC_JS, docHtml } from "../src/doc.ts";
+import { Channel, openTab, type El, type Port, type Tab } from "./browser.ts";
+import { ORIGIN, browserGet, browserPost, createDevice, publish, sessionCookie, tokenOf } from "./helpers.ts";
+
+type Who = { cookie: string; csrf: string; userId: string };
+
+/** Opens one of our pages as `who`; what its scripts send to `path` is kept, with the answers of the site. */
+async function open(path: string, who: Who, watch: string): Promise<{ tab: Tab; frame: El; token: string; sent: any[] }> {
+  const sent: any[] = [];
+  const html = await (await browserGet(path, who.cookie)).text();
+  const tab = openTab(html, `${ORIGIN}${path}`, async (url, init) => {
+    if (init?.method === "POST" && url.endsWith(watch)) sent.push(JSON.parse(String(init.body)));
+    return SELF.fetch(new URL(url, `${ORIGIN}${path}`).href, { method: init?.method, body: init?.body, headers: { ...(init?.headers as Record<string, string>), cookie: who.cookie, origin: ORIGIN } });
+  });
+  const frame = tab.root.querySelector("iframe")!;
+  return { tab, frame, token: tokenOf(frame.getAttribute("src")!), sent };
+}
+
+/** What a document in the frame does first: it opens a line, with the token it knows. */
+function line(tab: Tab, frame: El, token: string): Port {
+  const { port1, port2 } = new Channel();
+  tab.message({ type: "artifact:line", token }, frame.contentWindow, [port2]);
+  return port1;
+}
+
+describe("a page and the document in its frame", () => {
+  it("fills in only the boxes that the renderer made of the page's own text", async () => {
+    const forged = (i: number) => `\ue000${i}\ue001 &#xe000;${i}&#xe001; \ue002${i}\ue003`;
+    const md = [
+      "Name: {{field}}",
+      "- [ ] pay the bill",
+      "- [ ] water the plants",
+      `${forged(0)} <input type="checkbox" data-fill="1" checked> <span class="fill" data-fill="0">mine</span>`,
+      "{{include /a/0123456789abcdef}}",
+    ].join("\n");
+    const inc = `Theirs: {{field: x}}\n- [x] theirs\n${forged(0)} <input type="checkbox" data-fill="1" checked>`;
+    // The renderer, as far as this text goes: it lets HTML through, as DOMPurify does with these elements.
+    let macro: any;
+    const marked = {
+      use: (o: any) => (macro = o.extensions[0]),
+      parse: (text: string) =>
+        text.split("\n").map((l) => {
+          const task = /^- \[([ x])\] (.*)$/.exec(l), m = macro.tokenizer(l);
+          return m ? macro.renderer(m) : task ? `<ul><li><input ${task[1] === "x" ? 'checked="" ' : ""}disabled="" type="checkbox"> ${task[2]}</li></ul>` : `<p>${l}</p>`;
+        }).join("\n"),
+    };
+    const told: { data: any; ports: Port[] }[] = [];
+    const parent = { postMessage: (data: any, _to: string, ports: Port[] = []) => told.push({ data, ports }) };
+    const tab = openTab(docHtml("index.md", true), `${ORIGIN}/c/the-token/!artifact/doc.html`, async (url) =>
+      url.endsWith("macros.json") ? Response.json({ include: { "/a/0123456789abcdef": { title: "Theirs", href: "/a/0123456789abcdef", markdown: inc } } }) : new Response(md),
+    { parent, marked, DOMPurify: { sanitize: (html: string) => html } });
+    const done = tab.run(`return ${DOC_JS}`) as Promise<void>;
+    // The line is opened before anything of the page is shown, so before a link in it can be clicked.
+    expect(told.map((m) => m.data)).toEqual([{ type: "artifact:line", token: "the-token" }]);
+    expect(tab.root.querySelectorAll("input")).toEqual([]);
+    await done;
+    const port = told[0]!.ports[0]!, heard = port.listen();
+    port.postMessage({ type: "artifact:fill-on", version: 1 });
+    const boxes = tab.root.querySelectorAll('input[type="checkbox"]');
+    expect(boxes.map((b) => !b.disabled)).toEqual([true, true, true, false, true]); // the page's, one of its text, the embedded page's and one of its text
+    expect(tab.root.querySelectorAll("textarea").length).toBe(1);
+    // The owner ticks "water the plants": nothing else changes, whatever the text put on the page.
+    boxes[1]!.checked = true;
+    boxes[1]!.fire("change");
+    expect(heard.at(-1)).toEqual({ type: "artifact:fill-change", version: 1, count: 1, markdown: md.replace("- [ ] water", "- [x] water") });
+    // Boxes that the text or the embedded page made do not count, ticked or not.
+    for (const b of boxes.slice(2)) {
+      b.checked = !b.checked;
+      b.fire("change");
+    }
+    expect(heard.at(-1).markdown).toBe(md.replace("- [ ] water", "- [x] water"));
+  });
+
+  it("saves what the page it opened says, and nothing from another one in the same frame", async () => {
+    const device = await createDevice();
+    const owner = await sessionCookie("root");
+    const { body } = await publish(device, { "index.md": "Secret passage\n\n{{field}}\n" }, { title: "Form", entry: "index.md" });
+    await browserPost(`/a/${body.id}/comments`, owner.cookie, { csrf: owner.csrf, body: "hm", quote: "Secret passage" });
+    const { tab, frame, token, sent } = await open(`/a/${body.id}`, owner, "/edit");
+    const change = { type: "artifact:fill-change", version: 1, count: 1, markdown: "Written by someone else\n" };
+    // Another page in the frame has the same window, and does not know the token.
+    tab.message({ type: "artifact:ready" }, frame.contentWindow);
+    tab.message(change, frame.contentWindow);
+    const stranger = line(tab, frame, "another-token"), told = stranger.listen();
+    stranger.postMessage(change);
+    await tab.tick(5000);
+    expect(sent).toEqual([]);
+    expect(told).toEqual([]);
+    expect(frame.contentWindow!.got.filter((m) => m.type === "artifact:highlight")).toEqual([]);
+    // The page itself does: it may be filled in, what it says is saved, and it hears of the comments.
+    const page = line(tab, frame, token), heard = page.listen();
+    expect(heard).toEqual([{ type: "artifact:fill-on", version: 1 }]);
+    tab.message({ type: "artifact:ready", token }, frame.contentWindow);
+    page.postMessage({ ...change, markdown: "Secret passage\n\n{{field: Kim}}\n" });
+    await tab.tick(5000);
+    expect(sent.map((s) => s.markdown)).toEqual(["Secret passage\n\n{{field: Kim}}\n"]);
+    expect(heard.at(-1)).toMatchObject({ type: "artifact:fill-saved", version: 2 });
+    expect(frame.contentWindow!.got.filter((m) => m.type === "artifact:highlight").map((m) => m.quotes[0].text)).toEqual(["Secret passage"]);
+    // A file of the page, opened in the frame by a link, knows the token too, but the line is taken.
+    const file = line(tab, frame, token), late = file.listen();
+    file.postMessage({ ...change, version: 2 });
+    await tab.tick(5000);
+    expect(late).toEqual([]);
+    expect(sent.length).toBe(1);
+    expect(tab.get("fill-reload").hidden).toBe(false);
+  });
+
+  it("saves the text of its own editor only", async () => {
+    const device = await createDevice();
+    const owner = await sessionCookie("root");
+    const md = await publish(device, { "index.md": "Before\n" }, { title: "Words", entry: "index.md" });
+    const html = await publish(device, { "index.html": "<p>Before</p>" }, { title: "Source" });
+    for (const [id, asked, answer, key] of [
+      [md.body.id, "artifact:get", (text: string) => ({ type: "artifact:markdown", markdown: text }), "markdown"],
+      [html.body.id, "artifact:get-files", (text: string) => ({ type: "artifact:files", files: { "index.html": text } }), "files"],
+    ] as const) {
+      const { tab, frame, token, sent } = await open(`/a/${id}/edit`, owner, "/edit");
+      const stranger = line(tab, frame, "another-token"), told = stranger.listen();
+      const editor = line(tab, frame, token);
+      editor.onmessage = ({ data }) => { if (data.type === asked) editor.postMessage(answer("From the editor")); };
+      tab.get("save").fire("click");
+      tab.message(answer("From another page"), frame.contentWindow);
+      stranger.postMessage(answer("From another page"));
+      await tab.tick(1000);
+      expect(told).toEqual([]);
+      expect(sent.map((s) => JSON.stringify(s[key]))).toEqual([expect.stringContaining("From the editor")]);
+    }
+  });
+
+  it("starts a frame whose text is saved at the page's own address, also on the way back to it", async () => {
+    const device = await createDevice();
+    const owner = await sessionCookie("root");
+    const md = await publish(device, { "index.md": "{{field}}\n" }, { title: "Form", entry: "index.md" });
+    const html = await publish(device, { "index.html": "<p>x</p>" }, { title: "Plain" });
+    const read = async (path: string) => (await browserGet(path, owner.cookie)).text();
+    const nameOf = (page: string) => openTab(page, ORIGIN, async () => new Response("{}")).root.querySelector("iframe")!.getAttribute("name");
+    for (const path of [`/a/${md.body.id}`, `/a/${md.body.id}/edit`, `/a/${html.body.id}/edit`]) {
+      const page = await read(path);
+      expect(nameOf(page), path).toMatch(/^[0-9a-z]{16}$/);
+      expect(nameOf(await read(path)), path).not.toBe(nameOf(page));
+      /** What the page's scripts tell the frame to show when the browser opens the page this way. */
+      const told = (way: string, hash = "") => {
+        const tab = openTab(page, `${ORIGIN}${path}${hash}`, async () => new Response("{}"), { performance: { getEntriesByType: () => [{ type: way }] } });
+        const frame = tab.root.querySelector("iframe") as El & { src?: string };
+        return frame.src?.replace(frame.getAttribute("src")!, "its address");
+      };
+      expect(told("navigate"), path).toBeUndefined(); // it is on its way there already
+      expect(told("back_forward"), path).toBe("its address");
+      expect(told("reload"), path).toBe("its address");
+      expect(told("navigate", "#there"), path).toBe("its address#there");
+    }
+    // Where nothing is saved, the browser may put the reader back at the place they were.
+    expect(nameOf(await read(`/a/${html.body.id}`))).toBeNull();
+  });
+});

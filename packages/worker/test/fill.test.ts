@@ -14,7 +14,7 @@ interface Core {
   fillables(md: string): Fill[];
   fieldText(value: string): string;
   writeFillables(md: string, fills: Fill[], changes: Map<number, string | boolean>): string;
-  markFillables(md: string, fills: Fill[]): string;
+  markFillables(md: string, fills: Fill[], key: string): string;
 }
 // The same functions the page runs (they are part of doc.js).
 const core = new Function(`${FILL_CORE}; return { fillables, fieldText, writeFillables, markFillables };`)() as Core;
@@ -96,8 +96,9 @@ Text {{field}} end
 
   it("marks each field and checkbox for the renderer, and the page runs these same functions", () => {
     const md = "- [ ] box {{field: v}}\n";
-    const marked = core.markFillables(md, core.fillables(md));
-    expect(marked).toBe("- [ ] 0box 1\n");
+    // The key is made for each reader, so a page's text cannot write a mark itself.
+    const marked = core.markFillables(md, core.fillables(md), "77");
+    expect(marked).toBe("- [ ] \ue002770\ue003box \ue000771\ue001\n");
     expect(DOC_JS).toContain(FILL_CORE);
     for (const type of ["artifact:fill-on", "artifact:fill-change", "artifact:fill-saved", "artifact:fill-stale"]) expect(DOC_JS).toContain(type);
   });

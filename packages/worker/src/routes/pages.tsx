@@ -7,6 +7,7 @@ import { passkeyLabel, registrationOptions, takeCeremony, verifyRegistration } f
 import { requireSameOriginForm, requireSameOriginJson, requireViewer } from "../auth/session.ts";
 import { SANDBOX_FLAGS, mintContentToken, renewContentLease, signedContentClaims } from "../content.ts";
 import { EDITOR_PATH, frameSrc, markdownLinks } from "../doc.ts";
+import { START_FRAME, START_FRESH_FRAME, TAKE_LINE, freshName } from "../frame.ts";
 import { MAX_COMMENT_CHARS, MAX_QUOTE_CHARS, addComment, deleteComment, getComment, listComments, openThreadCounts, setResolved, threadPeople, threadsOf, type CommentRow, type Thread } from "../db/comments.ts";
 import { changeLabels, labelCounts, labeledSearch, labelsOf } from "../db/labels.ts";
 import { BEAT_SECONDS, beat, editing, leave } from "../db/presence.ts";
@@ -91,12 +92,6 @@ export const pages = new Hono<AppEnv>();
 function jsonInScript(value: unknown): string {
   return JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
-
-/**
- * Runs right after the frame, before its first page has loaded: a #fragment in the address bar
- * (a link to a place in the page) goes to the page in the frame from its start.
- */
-const FRAGMENT_INTO_FRAME = `if (location.hash) { const f = document.getElementById("frame"); f.src = f.getAttribute("src") + location.hash; }`;
 
 const SECRET_STATUS_LABEL = {
   waiting: "Not opened",
@@ -1072,8 +1067,8 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
               </div>
             )}
             <div id="frame-area" class="frame-area" data-base={`/c/${token}/`} data-id={id} data-version={String(versionNumber)} data-csrf={viewer.csrf} data-title={artifact.title}>
-              <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={artifact.title} />
-              <script nonce={nonce}>{raw(FRAGMENT_INTO_FRAME)}</script>
+              <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={artifact.title} name={markdown ? freshName() : undefined} />
+              <script nonce={nonce}>{raw(markdown ? START_FRESH_FRAME : START_FRAME)}</script>
               <PaperParts />
             </div>
             {fillable && (
@@ -1095,7 +1090,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
         </div>
         <script nonce={nonce}>
           {raw(`
-const toggle = document.getElementById("side-toggle");
+${TAKE_LINE}const toggle = document.getElementById("side-toggle");
 if (toggle) {
   const sync = () => toggle.setAttribute("aria-expanded", String(document.body.classList.contains("with-side")));
   sync();
@@ -1151,11 +1146,12 @@ let selected = "";
 window.addEventListener("message", (e) => {
   if (e.source !== frame.contentWindow) return;
   const d = e.data || {};
-  if (d.type === "artifact:ready") frame.contentWindow.postMessage({ type: "artifact:highlight", quotes }, "*");
+  // The passages people commented on are told to this page alone, not to one that a link in it led to.
+  if (d.type === "artifact:ready") ownToken(d.token).then((own) => { if (own) frame.contentWindow.postMessage({ type: "artifact:highlight", quotes }, "*"); });
   if (d.type === "artifact:selection" && typeof d.text === "string") { selected = d.text.slice(0, 500); selBtn.hidden = !selected || !document.getElementById("c-body"); }
-  if (d.type === "artifact:comment" && typeof d.id === "string") {
+  if (d.type === "artifact:comment" && quotes.some((q) => q.id === d.id)) {
     commentsOn(true);
-    const el = document.getElementById("c-" + d.id.replace(/[^0-9a-z]/g, ""));
+    const el = document.getElementById("c-" + d.id);
     if (el) { el.scrollIntoView({ block: "center" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1500); }
   }
 });
@@ -1186,7 +1182,6 @@ if (${JSON.stringify(fillable)}) {
     reload.hidden = then !== "reload";
   };
   const stop = (message) => { stopped = true; clearTimeout(timer); show(message, "reload"); };
-  const tell = (message) => frame.contentWindow.postMessage(message, "*");
   const later = (ms) => { clearTimeout(timer); timer = setTimeout(save, ms); };
   async function save() {
     clearTimeout(timer);
@@ -1217,20 +1212,15 @@ if (${JSON.stringify(fillable)}) {
     if (res && res.type === "opaqueredirect") return stop(${jsonInScript(t.fillSignedOut)});
     show(out.error || ${jsonInScript(t.fillFailed)}, "retry");
   }
-  window.addEventListener("message", (e) => {
-    if (e.source !== frame.contentWindow) return;
-    const d = e.data || {};
-    // The frame shows the text of the version this page was opened at; filled in further, it starts over.
-    if (d.type === "artifact:ready") {
-      if (base === ${versionNumber}) tell({ type: "artifact:fill-on", version: base });
-      else stop(${jsonInScript(t.fillStale)});
-    }
+  // Heard through the page's own line (src/frame.ts): what another page in the frame says is not saved.
+  const tell = takeLine(frame, lease.token, (d) => {
     if (d.type === "artifact:fill-change" && d.version === base && typeof d.markdown === "string" && Number.isInteger(d.count) && !stopped) {
       if (d.count > 0) { text = d.markdown; show(SAVING); later(PAUSE); }
       else { text = null; clearTimeout(timer); if (!saving) show(savedOnce ? SAVED : ""); }
     }
     if (d.type === "artifact:fill-stale") { text = null; stop(${jsonInScript(t.fillStale)}); }
-  });
+  }, () => save().then(() => stop(${jsonInScript(t.fillAgain)})));
+  tell({ type: "artifact:fill-on", version: base });
   retry.addEventListener("click", () => save());
   reload.addEventListener("click", () => location.reload());
   addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
@@ -1313,17 +1303,25 @@ window.addEventListener("hashchange", () => {
 });
 // The frame's URL runs out ten minutes after it was made unless its lease is renewed: renew it
 // while this page is open, so the page in the frame keeps working and is never reloaded.
-async function refresh() {
-  if (Date.now() / 1000 < lease.exp - 120) return;
+async function renew(token) {
   try {
     const res = await fetch(lease.url, {
       method: "POST",
       credentials: "same-origin",
       headers: { "content-type": "application/json", "x-csrf": ${JSON.stringify(viewer.csrf)} },
-      body: JSON.stringify({ token: lease.token }),
+      body: JSON.stringify({ token }),
     });
-    if (res.ok) lease.exp = (await res.json()).exp;
-  } catch {}
+    if (!res.ok) return false;
+    lease.exp = (await res.json()).exp;
+    lease.token = token;
+    return true;
+  } catch { return false; }
+}
+const refresh = () => { if (Date.now() / 1000 >= lease.exp - 120) void renew(lease.token); };
+// Whether a document in the frame is this page's, by the token of its address. The Back button may have
+// opened the frame at the address it had before: the server knows that one too, and it is kept from then on.
+async function ownToken(token) {
+  return token === lease.token || (typeof token === "string" && renew(token));
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 window.addEventListener("focus", refresh);
@@ -2265,20 +2263,19 @@ pages.get("/a/:id/edit", requireViewer("viewer", true), async (c) => {
             Save
           </button>
         </div>
-        <iframe id="editor" src={`/c/${token}/${EDITOR_PATH}`} sandbox={SANDBOX_FLAGS} title="Editor" />
+        <iframe id="editor" src={`/c/${token}/${EDITOR_PATH}`} sandbox={SANDBOX_FLAGS} title="Editor" name={freshName()} />
+        <script nonce={nonce}>{raw(START_FRESH_FRAME)}</script>
         <script nonce={nonce}>
           {raw(`
-const frame = document.getElementById("editor"), status = document.getElementById("status");
+${TAKE_LINE}const frame = document.getElementById("editor"), status = document.getElementById("status");
 const titles = ${jsonInScript(Object.fromEntries(tree.map((r) => [r.id, r.title])))};
 let base = ${version.version}, waiting = null;
-window.addEventListener("message", (e) => {
-  if (e.source !== frame.contentWindow) return;
-  const d = e.data || {};
+const tell = takeLine(frame, ${JSON.stringify(token)}, (d) => {
   if (d.type === "artifact:markdown" && waiting && typeof d.markdown === "string") { waiting(d.markdown); waiting = null; }
 });
 const markdown = () => new Promise((ok, fail) => {
   waiting = ok;
-  frame.contentWindow.postMessage({ type: "artifact:get" }, "*");
+  tell({ type: "artifact:get" });
   setTimeout(() => { if (waiting) { waiting = null; fail(new Error("The editor did not answer.")); } }, 5000);
 });
 // A macro goes on a line of its own; the page fills it in when it is shown. A fill-in field goes
@@ -2287,13 +2284,13 @@ const insert = document.getElementById("insert");
 insert.addEventListener("change", () => {
   if (!insert.value) return;
   const text = insert.value === "{{field}}" ? insert.value : "\\n" + insert.value + "\\n";
-  frame.contentWindow.postMessage({ type: "artifact:insert", text }, "*");
+  tell({ type: "artifact:insert", text });
   insert.value = "";
 });
 const link = document.getElementById("link");
 if (link) link.addEventListener("change", () => {
   if (!link.value) return;
-  frame.contentWindow.postMessage({ type: "artifact:link", href: "/a/" + link.value, text: titles[link.value] }, "*");
+  tell({ type: "artifact:link", href: "/a/" + link.value, text: titles[link.value] });
   link.value = "";
 });
 const headers = { "content-type": "application/json", "x-csrf": ${JSON.stringify(viewer.csrf)} };
@@ -2326,7 +2323,7 @@ document.getElementById("save").addEventListener("click", async () => {
     if (res.status === 409 && typeof out.merged === "string") {
       // Both changed the same lines: the merge, with both sides marked, goes into the editor.
       base = out.current_version;
-      frame.contentWindow.postMessage({ type: "artifact:set", markdown: out.merged, mode: "markdown" }, "*");
+      tell({ type: "artifact:set", markdown: out.merged, mode: "markdown" });
       status.textContent = (out.conflicts === 1 ? "1 part" : out.conflicts + " parts") + " changed both by you and in v" + out.current_version + " by " + out.by
         + ". Both are marked in the text: keep what should stay, delete the <<<<<<<, ======= and >>>>>>> lines, and save.";
       who.hidden = true;
@@ -2469,31 +2466,30 @@ async function sourceEditor(c: Context<AppEnv>, artifact: ArtifactRow, version: 
             Save
           </button>
         </div>
-        <iframe id="editor" src={`/c/${token}/${SOURCE_PATH}`} sandbox={SANDBOX_FLAGS} title="Source" />
+        <iframe id="editor" src={`/c/${token}/${SOURCE_PATH}`} sandbox={SANDBOX_FLAGS} title="Source" name={freshName()} />
+        <script nonce={nonce}>{raw(START_FRESH_FRAME)}</script>
         <script nonce={nonce}>
           {raw(`
-const frame = document.getElementById("editor"), status = document.getElementById("status"), who = document.getElementById("who");
+${TAKE_LINE}const frame = document.getElementById("editor"), status = document.getElementById("status"), who = document.getElementById("who");
 const headers = { "content-type": "application/json", "x-csrf": ${JSON.stringify(viewer.csrf)} };
 const presence = ${JSON.stringify(`/a/${id}/presence`)}, tokenUrl = ${JSON.stringify(`/a/${id}/token?v=${version.version}`)};
 let base = ${version.version}, waiting = null;
 const pick = document.getElementById("file");
-window.addEventListener("message", (e) => {
-  if (e.source !== frame.contentWindow) return;
-  const d = e.data || {};
+const tell = takeLine(frame, ${JSON.stringify(token)}, (d) => {
   if (d.type === "artifact:files" && waiting) { waiting(d.files || {}); waiting = null; }
   if (d.type === "artifact:opened" && pick && typeof d.path === "string") pick.value = d.path;
 });
 const changed = () => new Promise((ok, fail) => {
   waiting = ok;
-  frame.contentWindow.postMessage({ type: "artifact:get-files" }, "*");
+  tell({ type: "artifact:get-files" });
   setTimeout(() => { if (waiting) { waiting = null; fail(new Error("The editor did not answer.")); } }, 5000);
 });
-if (pick) pick.addEventListener("change", () => frame.contentWindow.postMessage({ type: "artifact:open", path: pick.value }, "*"));
+if (pick) pick.addEventListener("change", () => tell({ type: "artifact:open", path: pick.value }));
 const toggle = document.getElementById("preview-toggle");
 toggle.addEventListener("click", () => {
   const on = toggle.getAttribute("aria-pressed") !== "true";
   toggle.setAttribute("aria-pressed", String(on));
-  frame.contentWindow.postMessage({ type: "artifact:preview", on }, "*");
+  tell({ type: "artifact:preview", on });
 });
 // The editor's link to the page's files lasts ten minutes: hand it a fresh one before then.
 setInterval(async () => {
@@ -2501,7 +2497,7 @@ setInterval(async () => {
     const res = await fetch(tokenUrl, { credentials: "same-origin" });
     if (!res.ok) return;
     const { src } = await res.json();
-    frame.contentWindow.postMessage({ type: "artifact:root", root: new URL(src.slice(0, src.indexOf("/", 3) + 1), location.href).href }, "*");
+    tell({ type: "artifact:root", root: new URL(src.slice(0, src.indexOf("/", 3) + 1), location.href).href });
   } catch {}
 }, 8 * 60 * 1000);
 const beat = async () => {
@@ -2530,7 +2526,7 @@ document.getElementById("save").addEventListener("click", async () => {
     if (res.status === 409 && out.merged_files) {
       // Both changed the same lines: the merged files, with both sides marked, go into the editor.
       base = out.current_version;
-      frame.contentWindow.postMessage({ type: "artifact:set-files", files: out.merged_files }, "*");
+      tell({ type: "artifact:set-files", files: out.merged_files });
       status.textContent = (out.conflicts === 1 ? "1 part" : out.conflicts + " parts") + " changed both by you and in v" + out.current_version + " by " + out.by
         + ". Both are marked in the source: keep what should stay, delete the <<<<<<<, ======= and >>>>>>> lines, and save.";
       who.hidden = true;
@@ -3068,7 +3064,7 @@ pages.get("/s/:id/:key", async (c) => {
           </a>
         </div>
         <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={artifact.title} />
-        <script nonce={c.get("nonce")}>{raw(FRAGMENT_INTO_FRAME)}</script>
+        <script nonce={c.get("nonce")}>{raw(START_FRAME)}</script>
         <script nonce={c.get("nonce")}>
           {raw(`
 if (location.hash) document.getElementById("open").href += location.hash;

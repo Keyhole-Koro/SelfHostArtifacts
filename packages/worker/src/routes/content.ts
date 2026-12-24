@@ -228,7 +228,8 @@ const NAV_JS = `(() => {
       location.replace(url.hash ? url.href : url.href + "#");
     }
   });
-  const ready = () => window.parent.postMessage({ type: "artifact:ready" }, "*");
+  // The token says that this is the page the viewer opened: it tells no other what people commented on.
+  const ready = () => window.parent.postMessage({ type: "artifact:ready", token: base.split("/")[2] }, "*");
   if (document.readyState === "complete") ready(); else window.addEventListener("load", ready);
 })();
 `;
