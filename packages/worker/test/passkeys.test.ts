@@ -38,16 +38,15 @@ async function acceptInvite(
   return { res, session: res.ok ? cookieFrom(res, "__Host-artifact_session") : undefined };
 }
 
-async function signInWith(key: SoftPasskey): Promise<Response> {
+/** Asks the passkey to sign in. What it returns sends the answer. */
+async function askPasskey(key: SoftPasskey): Promise<() => Promise<Response>> {
   const optionsRes = await postJson("/auth/passkey/login/options", {});
-  const options = await optionsRes.json();
-  const challenge = cookieFrom(optionsRes, "__Host-artifact_webauthn");
-  return postJson(
-    "/auth/passkey/login/verify?next=/settings",
-    { response: await key.authenticate(options, ORIGIN) },
-    { cookie: challenge },
-  );
+  const response = await key.authenticate(await optionsRes.json(), ORIGIN);
+  const cookie = cookieFrom(optionsRes, "__Host-artifact_webauthn");
+  return () => postJson("/auth/passkey/login/verify?next=/settings", { response }, { cookie });
 }
+
+const signInWith = async (key: SoftPasskey): Promise<Response> => (await askPasskey(key))();
 
 describe("invites", () => {
   it("lets the owner create a viewer invite that works once", async () => {
@@ -165,6 +164,19 @@ describe("signing in with a passkey", () => {
       .first<{ counter: number; last_used_at: string }>();
     expect(row?.counter).toBe(1);
     expect(row?.last_used_at).toBeTruthy();
+  });
+
+  it("takes an answer once, also of a passkey that does not count its uses", async () => {
+    const key = await softPasskey();
+    await acceptInvite(await createInvite(env.DB, "viewer", null), "Alex", key);
+    const send = await askPasskey(key);
+    expect((await send()).status).toBe(200);
+    // One in a password manager says 0 each time.
+    await env.DB.prepare("update passkeys set counter = 0 where id = ?").bind(key.id).run();
+    const again = await send();
+    expect(again.status).toBe(409);
+    expect(again.headers.getSetCookie().filter((cookie) => cookie.includes("session"))).toEqual([]);
+    expect((await signInWith(key)).status).toBe(200);
   });
 
   it("refuses a passkey that is not registered", async () => {

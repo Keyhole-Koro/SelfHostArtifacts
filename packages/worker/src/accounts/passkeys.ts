@@ -13,9 +13,11 @@ import { audit } from "../core/audit.ts";
 import { base64url, fromBase64url, utf8 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";
+import type { Ceremony } from "./ceremony.ts";
 import {
   deletePasskey,
   insertPasskey,
+  isFirstTime,
   listPasskeys,
   markPasskeyUsed,
   type NewPasskey,
@@ -87,7 +89,7 @@ export const authenticationOptions = ({ config }: Work): Promise<PublicKeyCreden
 /** The passkey that signed the challenge, if it is one of ours. */
 export async function verifyAuthentication(
   { db, config }: Work,
-  { challenge }: { challenge: string },
+  { challenge, exp }: Ceremony,
   response: AuthenticationResponseJSON,
 ): Promise<PasskeyRow> {
   const notOurs = () => new Refusal(403, "unknown_passkey", "This passkey is not registered here, or it was removed.");
@@ -106,6 +108,10 @@ export async function verifyAuthentication(
     requireUserVerification: true,
   }).catch(logged("passkey.login_failed"));
   if (!answer?.verified) throw notOurs();
+  // Whoever has a copy of the cookie could send the answer again. The counter does not help: a passkey in a password
+  // manager always says 0.
+  if (!(await isFirstTime(db, `passkey:${challenge}`, new Date(exp * 1000).toISOString())))
+    throw new Refusal(409, "answered", "This sign-in was used already. Try again.");
   await markPasskeyUsed(db, passkey.id, answer.authenticationInfo.newCounter, new Date().toISOString());
   return passkey;
 }
