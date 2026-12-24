@@ -3,16 +3,16 @@
  * most 50 times, where a batch counts as once, and all of a day's requests read 5 million rows. Whatever an issue has, a
  * page or a call stays well below the first, and what is asked again and again costs next to none of the second.
  */
-import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
-import { beforeAll, describe, expect, it } from "vitest";
+import { createExecutionContext, env, waitOnExecutionContext } from "./support/runtime.ts";
+import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { app } from "../src/index.ts";
-import { ORIGIN, createDevice, publish, sessionCookie, signedJson, signedRequest, type TestDevice } from "./helpers.ts";
+import { ORIGIN, createDevice, publish, sessionCookie, signedJson, signedRequest, type TestDevice } from "./support/helpers.ts";
 
 /** The database, with what is asked of it. */
 function counted(db: D1Database): { db: D1Database; spent: { asked: number; read: number } } {
   const spent = { asked: 0, read: 0 };
   const note = <R extends D1Result>(r: R): R => {
-    spent.read += r.meta.rows_read;
+    spent.read += r.meta.rows_read ?? 0; // only the real D1 tells, on which runtime/issue-limits.test.ts runs this
     return r;
   };
   const own = new WeakMap<object, D1PreparedStatement>();

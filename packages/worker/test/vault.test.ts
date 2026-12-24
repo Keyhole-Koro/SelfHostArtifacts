@@ -1,8 +1,8 @@
 import { vaultContext } from "@artifact/shared";
-import { env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { env } from "./support/runtime.ts";
+import { describe, expect, it } from "@artifact/testing";
 import { base64url, fromBase64url, utf8 } from "../src/lib/encoding.ts";
-import { ORIGIN, browserPost, createDevice, sessionCookie, signedFetch, signedJson, type TestDevice } from "./helpers.ts";
+import { ORIGIN, browserPost, createDevice, sessionCookie, signedFetch, signedJson, type TestDevice } from "./support/helpers.ts";
 
 /**
  * The device's side of the vault, as the CLI does it (packages/cli/src/vault-crypto.ts), in Web

@@ -1,13 +1,13 @@
-import { env } from "cloudflare:test";
-import { SELF } from "cloudflare:test";
-import { beforeAll, describe, expect, it } from "vitest";
+import { env } from "./support/runtime.ts";
+import { SELF } from "./support/runtime.ts";
+import { beforeAll, describe, expect, it } from "@artifact/testing";
 import type { HookSummary } from "@artifact/shared";
 import { cleanup } from "../src/cron.ts";
 import { standing, stateAfter } from "../src/db/issue-pulls.ts";
 import { loadConfig } from "../src/env.ts";
 import { hex, randomId, utf8 } from "../src/lib/encoding.ts";
 import { hookSecret } from "../src/routes/hooks.ts";
-import { ORIGIN, browserGet, browserPost, createDevice, sessionCookie, signedFetch, signedJson, type TestDevice } from "./helpers.ts";
+import { ORIGIN, browserGet, browserPost, createDevice, sessionCookie, signedFetch, signedJson, type TestDevice } from "./support/helpers.ts";
 
 let device: TestDevice;
 const HOOK = randomId();

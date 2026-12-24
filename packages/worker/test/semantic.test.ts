@@ -1,7 +1,7 @@
-import { env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { env } from "./support/runtime.ts";
+import { describe, expect, it } from "@artifact/testing";
 import { chunksOf, forgetPages, hybridSearch, indexPage, indexPending, type Embedder, type VectorStore } from "../src/db/semantic.ts";
-import { createDevice, publish, signedFetch } from "./helpers.ts";
+import { createDevice, publish, signedFetch } from "./support/helpers.ts";
 
 // Stand-ins: words that mean the same thing point the same way, so meaning differs from wording.
 const CONCEPTS = [

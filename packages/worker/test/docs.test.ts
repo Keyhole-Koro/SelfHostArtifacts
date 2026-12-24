@@ -1,6 +1,6 @@
-import { SELF } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
-import { ORIGIN, browserGet, browserPost, contentSrc, createDevice, publish, sessionCookie, signedFetch } from "./helpers.ts";
+import { SELF } from "./support/runtime.ts";
+import { describe, expect, it } from "@artifact/testing";
+import { ORIGIN, browserGet, browserPost, contentSrc, createDevice, publish, sessionCookie, signedFetch } from "./support/helpers.ts";
 
 async function newPage(cookie: string, csrf: string, fields: Record<string, string>): Promise<{ status: number; id?: string }> {
   const res = await browserPost("/new", cookie, { csrf, ...fields });

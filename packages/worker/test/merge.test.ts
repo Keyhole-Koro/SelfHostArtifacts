@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@artifact/testing";
 import { commonLines, merge3 } from "../src/merge.ts";
 
 const L = { mine: "your text", theirs: "v3 by Sam" };

@@ -1,7 +1,7 @@
-import { SELF, env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { SELF, env } from "./support/runtime.ts";
+import { describe, expect, it } from "@artifact/testing";
 import { DOC_JS, FILL_CORE } from "../src/doc.ts";
-import { ORIGIN, browserGet, browserPost, createDevice, publish, sessionCookie } from "./helpers.ts";
+import { ORIGIN, browserGet, browserPost, createDevice, publish, sessionCookie } from "./support/helpers.ts";
 
 interface Fill {
   kind: "field" | "check";

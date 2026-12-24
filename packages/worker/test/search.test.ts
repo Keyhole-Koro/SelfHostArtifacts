@@ -1,6 +1,6 @@
-import { SELF } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
-import { ORIGIN, browserGet, browserPost, contentSrc, createDevice, publish, sessionCookie, signedFetch, signedJson } from "./helpers.ts";
+import { SELF } from "./support/runtime.ts";
+import { describe, expect, it } from "@artifact/testing";
+import { ORIGIN, browserGet, browserPost, contentSrc, createDevice, publish, sessionCookie, signedFetch, signedJson } from "./support/helpers.ts";
 
 const PAGE = { "index.html": "<p>hi</p>" };
 

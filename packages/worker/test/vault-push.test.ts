@@ -1,7 +1,7 @@
-import { env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { env } from "./support/runtime.ts";
+import { describe, expect, it } from "@artifact/testing";
 import { base64url } from "../src/lib/encoding.ts";
-import { createDevice, signedFetch, signedJson, type TestDevice } from "./helpers.ts";
+import { createDevice, signedFetch, signedJson, type TestDevice } from "./support/helpers.ts";
 
 /**
  * Delivery targets and records. The crypto is covered by vault.test.ts; here the envelopes only

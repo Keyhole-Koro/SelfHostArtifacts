@@ -1,11 +1,11 @@
-import { SELF } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { SELF } from "./support/runtime.ts";
+import { describe, expect, it } from "@artifact/testing";
 import { SANDBOX_FLAGS } from "../src/content.ts";
 import { PDFJS_MODULES, PDFJS_VERSION, PDF_JS } from "../src/pdf.ts";
 import { PDF_LINK_CORE } from "../src/routes/content.ts";
 import { PAPER_CORE, PAPER_JS } from "../src/ui/paper-client.ts";
 import { PAPER_PIP_JS } from "../src/ui/paper-pip.generated.ts";
-import { ORIGIN, ROOT, browserGet, browserPost, claimsOf, createDevice, frameSrcOf, publish, sessionCookie, tokenOf } from "./helpers.ts";
+import { ORIGIN, ROOT, browserGet, browserPost, claimsOf, createDevice, frameSrcOf, publish, sessionCookie, tokenOf } from "./support/helpers.ts";
 
 interface Rect {
   x: number;

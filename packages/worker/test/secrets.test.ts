@@ -1,9 +1,9 @@
-import { SELF, env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { SELF, env } from "./support/runtime.ts";
+import { describe, expect, it } from "@artifact/testing";
 import { cleanup } from "../src/cron.ts";
 import { loadConfig } from "../src/env.ts";
 import { base64url, sha256Hex } from "../src/lib/encoding.ts";
-import { ORIGIN, ROOT, browserGet, browserPost, createDevice, sessionCookie, signedFetch, signedJson, type TestDevice } from "./helpers.ts";
+import { ORIGIN, ROOT, browserGet, browserPost, createDevice, sessionCookie, signedFetch, signedJson, type TestDevice } from "./support/helpers.ts";
 
 async function publicKey(): Promise<string> {
   const pair = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;

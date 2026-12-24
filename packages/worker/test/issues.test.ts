@@ -1,10 +1,10 @@
 import type { IssueDetail, IssueListResponse, IssueSummary } from "@artifact/shared";
-import { env } from "cloudflare:test";
-import { beforeAll, describe, expect, it } from "vitest";
+import { env } from "./support/runtime.ts";
+import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { cleanup } from "../src/cron.ts";
 import { loadConfig } from "../src/env.ts";
 import { sha256Hex } from "../src/lib/encoding.ts";
-import { ORIGIN, createDevice, createTestUser, publish, signedFetch, signedJson, type TestDevice } from "./helpers.ts";
+import { ORIGIN, createDevice, createTestUser, publish, signedFetch, signedJson, type TestDevice } from "./support/helpers.ts";
 
 let device: TestDevice;
 let other: TestDevice;
@@ -444,7 +444,7 @@ it("forgets an issue some time after it was deleted, but not its number", async 
 });
 
 it("lets nobody in who does not sign", async () => {
-  const { SELF } = await import("cloudflare:test");
+  const { SELF } = await import("./support/runtime.ts");
   expect((await SELF.fetch(`${ORIGIN}/api/v1/issues`)).status).toBe(401);
   expect((await SELF.fetch(`${ORIGIN}/api/v1/issues/MED-1`)).status).toBe(401);
 });

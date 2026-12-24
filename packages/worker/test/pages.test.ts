@@ -1,7 +1,7 @@
-import { SELF, env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { SELF, env } from "./support/runtime.ts";
+import { describe, expect, it } from "@artifact/testing";
 import { base64url } from "../src/lib/encoding.ts";
-import { ORIGIN, ROOT, browserGet, browserPost, createDevice, publish, sessionCookie, signedJson } from "./helpers.ts";
+import { ORIGIN, ROOT, browserGet, browserPost, createDevice, publish, sessionCookie, signedJson } from "./support/helpers.ts";
 
 describe("sign-in and roles", () => {
   it("sends anonymous visitors to sign in", async () => {

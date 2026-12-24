@@ -1,6 +1,6 @@
-import { SELF, env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
-import { ORIGIN, browserGet, contentSrc, createDevice, publish, sessionCookie, signedFetch, signedJson, uploadBlob, type TestDevice } from "./helpers.ts";
+import { SELF, env } from "./support/runtime.ts";
+import { describe, expect, it } from "@artifact/testing";
+import { ORIGIN, browserGet, contentSrc, createDevice, publish, sessionCookie, signedFetch, signedJson, uploadBlob, type TestDevice } from "./support/helpers.ts";
 
 /** A build: a map with a film of one flow under it, and a script they share. */
 const BUILD: Record<string, string> = {

@@ -1,6 +1,6 @@
-import { SELF } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
-import { ORIGIN, browserGet, browserPost, contentSrc, createDevice, publish, sessionCookie, signedFetch } from "./helpers.ts";
+import { SELF } from "./support/runtime.ts";
+import { describe, expect, it } from "@artifact/testing";
+import { ORIGIN, browserGet, browserPost, contentSrc, createDevice, publish, sessionCookie, signedFetch } from "./support/helpers.ts";
 import { includedId, macrosIn, type MacroData } from "../src/macros.ts";
 import { fromTemplatePage } from "../src/templates.ts";
 

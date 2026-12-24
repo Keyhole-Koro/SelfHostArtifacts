@@ -1,6 +1,6 @@
-import { SELF, env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
-import { ORIGIN, browserGet, browserPost, contentSrc, createDevice, publish, sessionCookie, signedFetch, type TestDevice } from "./helpers.ts";
+import { SELF, env } from "./support/runtime.ts";
+import { describe, expect, it } from "@artifact/testing";
+import { ORIGIN, browserGet, browserPost, contentSrc, createDevice, publish, sessionCookie, signedFetch, type TestDevice } from "./support/helpers.ts";
 import type { MacroData } from "../src/macros.ts";
 
 type Who = { cookie: string; csrf: string; userId: string };

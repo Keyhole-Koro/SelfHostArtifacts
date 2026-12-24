@@ -1,7 +1,7 @@
-import { SELF, env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { SELF, env } from "./support/runtime.ts";
+import { describe, expect, it } from "@artifact/testing";
 import { restoreArtifact, trashArtifact } from "../src/db/artifacts.ts";
-import { ORIGIN, ROOT, browserGet, browserPost, claimsOf, createDevice, publish, ranOut, sessionCookie, tokenOf } from "./helpers.ts";
+import { ORIGIN, ROOT, browserGet, browserPost, claimsOf, createDevice, publish, ranOut, sessionCookie, tokenOf } from "./support/helpers.ts";
 
 async function publishPage(html = "<h1>hello public</h1>") {
   const device = await createDevice();

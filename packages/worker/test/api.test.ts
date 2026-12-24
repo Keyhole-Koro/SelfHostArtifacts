@@ -1,7 +1,7 @@
-import { SELF, env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { SELF, env } from "./support/runtime.ts";
+import { describe, expect, it } from "@artifact/testing";
 import { sha256Hex, utf8 } from "../src/lib/encoding.ts";
-import { ORIGIN, createDevice, publish, signedFetch, signedJson, signedRequest, uploadBlob } from "./helpers.ts";
+import { ORIGIN, createDevice, publish, signedFetch, signedJson, signedRequest, uploadBlob } from "./support/helpers.ts";
 
 describe("signed requests", () => {
   it("rejects a request without a signature", async () => {
@@ -142,20 +142,22 @@ describe("publishing", () => {
     expect(((await res.json()) as any).error.code).toBe("missing_blobs");
   });
 
-  it.each([
+  for (const [path, reason] of [
     ["../escape.html", ".."],
     ["/abs.html", "relative"],
     ["run.exe", ".exe"],
-  ])("refuses the path %s", async (path, reason) => {
-    const device = await createDevice();
-    const res = await signedJson(device, "POST", "/api/v1/artifacts", {
-      title: "x",
-      entry: "index.html",
-      files: { "index.html": `sha256:${"a".repeat(64)}`, [path]: `sha256:${"b".repeat(64)}` },
+  ] as const) {
+    it(`refuses the path ${path}`, async () => {
+      const device = await createDevice();
+      const res = await signedJson(device, "POST", "/api/v1/artifacts", {
+        title: "x",
+        entry: "index.html",
+        files: { "index.html": `sha256:${"a".repeat(64)}`, [path]: `sha256:${"b".repeat(64)}` },
+      });
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as any).error.message).toContain(reason);
     });
-    expect(res.status).toBe(400);
-    expect(((await res.json()) as any).error.message).toContain(reason);
-  });
+  }
 
   it("takes an .html or a Markdown entry, and refuses any other", async () => {
     const device = await createDevice();

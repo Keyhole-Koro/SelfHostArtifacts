@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { browserGet, browserPost, createDevice, publish, sessionCookie, signedFetch, signedJson } from "./helpers.ts";
+import { describe, expect, it } from "@artifact/testing";
+import { browserGet, browserPost, createDevice, publish, sessionCookie, signedFetch, signedJson } from "./support/helpers.ts";
 
 const PAGE = { "index.html": "<p>The ring holds thirty-two slots.</p>" };
 

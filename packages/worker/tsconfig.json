@@ -1,10 +1,7 @@
 {
-  "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "lib": ["ES2023"],
-    "types": ["@cloudflare/workers-types", "@cloudflare/vitest-pool-workers/types"],
-    "jsx": "react-jsx",
-    "jsxImportSource": "hono/jsx"
-  },
-  "include": ["src", "test"]
+  // The tests, which run on Node. The Worker itself is checked by src/tsconfig.json, without anything of Node.
+  "extends": "./src/tsconfig.json",
+  // Node's types come first, since Cloudflare's have a `process` too, which is `any`.
+  "compilerOptions": { "types": ["node", "@cloudflare/workers-types"] },
+  "include": ["test", "browser", "runtime"]
 }

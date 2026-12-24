@@ -1,8 +1,8 @@
-import { SELF, env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { SELF, env } from "./support/runtime.ts";
+import { describe, expect, it } from "@artifact/testing";
 import { createInvite } from "../src/db/users.ts";
-import { softPasskey, type SoftPasskey } from "./authenticator.ts";
-import { ORIGIN, browserGet, browserPost, createDevice, sessionCookie, signedJson } from "./helpers.ts";
+import { softPasskey, type SoftPasskey } from "./support/authenticator.ts";
+import { ORIGIN, browserGet, browserPost, createDevice, sessionCookie, signedJson } from "./support/helpers.ts";
 
 /** Cookie header value from a response's Set-Cookie (name=value only). */
 function cookieFrom(res: Response, name: string): string {

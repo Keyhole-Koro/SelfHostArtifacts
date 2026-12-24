@@ -1,8 +1,8 @@
-import { env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { env } from "./support/runtime.ts";
+import { describe, expect, it } from "@artifact/testing";
 import { cleanup } from "../src/cron.ts";
 import { loadConfig } from "../src/env.ts";
-import { createDevice, createTestUser, publish } from "./helpers.ts";
+import { createDevice, createTestUser, publish } from "./support/helpers.ts";
 
 const DAY = 864e5;
 

@@ -1,5 +1,5 @@
-import { SELF, env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { SELF, env } from "./support/runtime.ts";
+import { describe, expect, it } from "@artifact/testing";
 import { CONTENT_TOKEN_SECONDS, mintContentToken } from "../src/content.ts";
 import { sign } from "../src/lib/signed.ts";
 import {
@@ -15,7 +15,7 @@ import {
   sessionCookie,
   signedFetch,
   tokenOf,
-} from "./helpers.ts";
+} from "./support/helpers.ts";
 
 /** A page's own bytes: the HTML the viewer gets ends with the link script. */
 function withoutNav(body: string): string {
@@ -107,7 +107,7 @@ describe("artifact content", () => {
   it("stops serving a deleted artifact", async () => {
     const { id, cookie, device } = await published();
     const src = await contentSrc(id, cookie);
-    const { signedFetch } = await import("./helpers.ts");
+    const { signedFetch } = await import("./support/helpers.ts");
     await signedFetch(device, "DELETE", `/api/v1/artifacts/${id}`);
     expect((await SELF.fetch(`${ORIGIN}${src}`)).status).toBe(404);
   });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { cpuTime, describe, expect, it } from "@artifact/testing";
 import { firstLine, renderMarkdown, type MarkdownOptions } from "../src/markdown.ts";
 
 const ORIGIN = "https://pages.example.com";
@@ -133,10 +133,10 @@ describe("markdown of issues", () => {
       pictures: `${PICTURE_LINK} `.repeat(n), named: "MED-1 ".repeat(n), pages: `[](/a/${PAGE}) `.repeat(n), divider: `a|b\n${"-".repeat(n * 4)}x`, dividers: `a|b\n${"|-".repeat(n * 2)}x`, mail: `<a@${"a.".repeat(n * 2)}>`, summary: `<details><summary>${"x".repeat(n * 4)}`, words: "a*".repeat(n * 2), runs: Array.from({ length: 400 }, (_, i) => "`".repeat(i + 1)).join(" "),
     })) {
       const text = md.slice(0, 100_000);
-      const t = Date.now();
+      const t = cpuTime();
       const out = html(text, { boxes: true, issue: () => ({ title: "x".repeat(300), closed: false }), page: () => "x".repeat(300) });
       const line = firstLine(text);
-      const took = Date.now() - t;
+      const took = cpuTime() - t;
       expect(took, `${name} took ${took} ms`).toBeLessThan(600);
       expect(problem(out), name).toBeUndefined();
       expect(line.length, name).toBeLessThanOrEqual(160);

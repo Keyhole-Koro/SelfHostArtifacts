@@ -1,8 +1,8 @@
-import { SELF, env } from "cloudflare:test";
+import { SELF, env } from "./support/runtime.ts";
 import { DESIGN_LABEL, type DesignResponse } from "@artifact/shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@artifact/testing";
 import { MAX_DESIGN_CHARS } from "../src/design.ts";
-import { ORIGIN, browserGet, browserPost, createDevice, publish, sessionCookie, signedFetch, signedJson, type TestDevice } from "./helpers.ts";
+import { ORIGIN, browserGet, browserPost, createDevice, publish, sessionCookie, signedFetch, signedJson, type TestDevice } from "./support/helpers.ts";
 
 type Who = { cookie: string; csrf: string; userId: string };
 const HOW = { labels: [DESIGN_LABEL], entry: "index.md" };

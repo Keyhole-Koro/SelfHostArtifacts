@@ -1,4 +1,4 @@
-import { base64url, fromBase64url, utf8 } from "../src/lib/encoding.ts";
+import { base64url, fromBase64url, utf8 } from "../../src/lib/encoding.ts";
 
 /**
  * A software WebAuthn authenticator for tests: ES256 key, "none" attestation. Its output goes

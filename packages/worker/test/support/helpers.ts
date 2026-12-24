@@ -1,9 +1,9 @@
 import { CONTENT_HASH_HEADER, canonicalRequest, formatSignatureHeader, type Manifest } from "@artifact/shared";
-import { SELF, env } from "cloudflare:test";
-import { base64url, fromBase64url, randomId, randomToken, sha256Hex, utf8 } from "../src/lib/encoding.ts";
-import { sign } from "../src/lib/signed.ts";
+import { base64url, fromBase64url, randomId, randomToken, sha256Hex, utf8 } from "../../src/lib/encoding.ts";
+import { sign } from "../../src/lib/signed.ts";
+import { ORIGIN, SELF, env } from "./runtime.ts";
 
-export const ORIGIN = "http://localhost:8787";
+export { ORIGIN };
 export const ROOT = "root" as const;
 
 export interface TestDevice {
