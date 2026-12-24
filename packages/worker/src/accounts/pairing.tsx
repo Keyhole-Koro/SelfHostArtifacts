@@ -3,6 +3,7 @@ import type { Child } from "hono/jsx";
 import type { AppEnv } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";
+import { formFields } from "../core/request.ts";
 import { CsrfField, formatTime, Page } from "../ui/layout.tsx";
 import { fromForm, onlyOwner } from "./session.ts";
 
@@ -110,7 +111,7 @@ pairingScreen.post("/pair/:code", onlyOwner, fromForm, async (c) => {
   const viewer = c.get("viewer");
   const pairing = await pendingPairing(c, c.req.param("code"));
   if (!pairing) return c.redirect(`/pair/${c.req.param("code")}`, 303);
-  const decision = (await c.req.parseBody())["decision"];
+  const decision = (await formFields(c)).one("decision");
   if (decision === "approve") {
     const deviceId = randomId();
     const now = new Date().toISOString();

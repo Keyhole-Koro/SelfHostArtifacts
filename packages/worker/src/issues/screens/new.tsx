@@ -15,6 +15,7 @@ import { fromForm, fromScript, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { sha256Hex } from "../../core/encoding.ts";
 import { Refusal } from "../../core/refusal.ts";
+import { checked, formFields } from "../../core/request.ts";
 import { hiddenProjects } from "../../projects/spaces.ts";
 import { CsrfField } from "../../ui/layout.tsx";
 import { createIssue } from "../changes.ts";
@@ -24,7 +25,7 @@ import { Writer } from "../ui.tsx";
 import { ISSUES } from "../words.tsx";
 import { LabelPick } from "./label-pick.tsx";
 import { IssuePage, namesIn, query, send } from "./page.tsx";
-import { canChange, changeable, checked, fields, me, origin } from "./request.ts";
+import { canChange, changeable, me, origin } from "./request.ts";
 import { startPage } from "./start.tsx";
 
 export const newScreen = new Hono<AppEnv>();
@@ -166,7 +167,7 @@ newScreen.get("/new", passkeyed, async (c) => {
 });
 
 newScreen.post("/new", passkeyed, fromForm, async (c) => {
-  const f = await fields(c);
+  const f = await formFields(c);
   const project = f.one("project") ?? "";
   const tracker = (await listTrackers(c.env.DB)).find((x) => x.project === project);
   if (!tracker || !(await canChange(c, tracker.project))) throw new Refusal(403, "read_only", t.readOnly);

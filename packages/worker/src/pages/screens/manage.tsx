@@ -4,6 +4,7 @@ import { setAccess, setRestriction } from "../../access/restrictions.ts";
 import { fromForm, onlyOwner, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { audit } from "../../core/audit.ts";
+import { formFields } from "../../core/request.ts";
 import { peopleWhoCanSee, projectNamed, spellingStays } from "../../projects/spaces.ts";
 import { changeLabels } from "../labels.ts";
 import { mayChange, pageToChange } from "../pages.ts";
@@ -23,8 +24,8 @@ export const manageAnswers = new Hono<AppEnv>();
 
 manageAnswers.post("/a/:id/project", onlyOwner, fromForm, async (c) => {
   const id = c.req.param("id");
-  const form = await c.req.parseBody();
-  const name = typeof form["project"] === "string" ? form["project"].trim() : "";
+  const form = await formFields(c);
+  const name = form.one("project")?.trim() ?? "";
   const parsed = name === "" ? { success: true as const, data: null } : projectSchema.safeParse(name);
   if (!parsed.success) return c.text("A project name is one line of at most 60 characters, without slashes.", 400);
   const project = await projectNamed(c.env.DB, parsed.data);
@@ -38,7 +39,7 @@ manageAnswers.post("/a/:id/project", onlyOwner, fromForm, async (c) => {
 /** Who may see and change a page: open, only some edit, or only some view (the pages under it too). */
 manageAnswers.post("/a/:id/access", passkeyed, fromForm, async (c) => {
   const page = await pageToChange(c.var.work, c.req.param("id"));
-  const value = (await c.req.parseBody())["restriction"];
+  const value = (await formFields(c)).one("restriction");
   const restriction = value === "edit" || value === "view" ? value : null;
   await setRestriction(c.env.DB, page.id, restriction, c.get("viewer"));
   await audit(c.var.work, "artifact.restrict", { type: "artifact", id: page.id }, { metadata: { restriction } });
@@ -47,9 +48,9 @@ manageAnswers.post("/a/:id/access", passkeyed, fromForm, async (c) => {
 
 manageAnswers.post("/a/:id/access/people", passkeyed, fromForm, async (c) => {
   const page = await pageToChange(c.var.work, c.req.param("id"));
-  const form = await c.req.parseBody();
-  const user = typeof form["user"] === "string" ? form["user"] : "";
-  const can = form["can"] === "view" ? "view" : "edit";
+  const form = await formFields(c);
+  const user = form.one("user") ?? "";
+  const can = form.one("can") === "view" ? "view" : "edit";
   // A restriction only narrows the project's rules: only people who may see the project count.
   if (!(await peopleWhoCanSee(c.env.DB, page.project)).some((p) => p.id === user))
     return c.text("That person cannot see this project.", 400);
@@ -61,7 +62,7 @@ manageAnswers.post("/a/:id/access/people", passkeyed, fromForm, async (c) => {
 manageAnswers.post("/a/:id/access/remove", passkeyed, fromForm, async (c) => {
   const page = await pageToChange(c.var.work, c.req.param("id"));
   const viewer = c.get("viewer");
-  const user = (await c.req.parseBody())["user"];
+  const user = (await formFields(c)).one("user");
   if (typeof user !== "string" || !user) return c.text("Whom to take off?", 400);
   if (user === viewer.userId && viewer.role !== "root")
     return c.text("You cannot take yourself off. Open the page to everyone, or ask the owner.", 400);
@@ -73,8 +74,8 @@ manageAnswers.post("/a/:id/access/remove", passkeyed, fromForm, async (c) => {
 /** Adds labels to a page: words separated by commas (or spaces). */
 manageAnswers.post("/a/:id/labels", passkeyed, fromForm, async (c) => {
   const page = await pageToChange(c.var.work, c.req.param("id"));
-  const form = await c.req.parseBody();
-  const words = (typeof form["add"] === "string" ? form["add"] : "").split(/[,\s]+/).filter(Boolean);
+  const form = await formFields(c);
+  const words = (form.one("add") ?? "").split(/[,\s]+/).filter(Boolean);
   const parsed = labelsSchema.safeParse(words);
   if (!parsed.success || parsed.data.length === 0)
     return c.text(
@@ -95,8 +96,8 @@ manageAnswers.post("/a/:id/labels", passkeyed, fromForm, async (c) => {
 
 manageAnswers.post("/a/:id/labels/remove", passkeyed, fromForm, async (c) => {
   const page = await pageToChange(c.var.work, c.req.param("id"));
-  const form = await c.req.parseBody();
-  const label = labelSchema.safeParse(typeof form["label"] === "string" ? form["label"] : "");
+  const form = await formFields(c);
+  const label = labelSchema.safeParse(form.one("label") ?? "");
   if (!label.success) return c.text("No such label.", 400);
   const labels = await changeLabels(c.env.DB, page.id, { remove: [label.data] });
   await audit(
@@ -111,8 +112,8 @@ manageAnswers.post("/a/:id/labels/remove", passkeyed, fromForm, async (c) => {
 /** Puts a page under another page of its project (empty: at the top). */
 manageAnswers.post("/a/:id/parent", passkeyed, fromForm, async (c) => {
   const page = await pageToChange(c.var.work, c.req.param("id"));
-  const form = await c.req.parseBody();
-  const parent = typeof form["parent"] === "string" && form["parent"] !== "" ? form["parent"] : null;
+  const form = await formFields(c);
+  const parent = form.one("parent") || null;
   const tree = await listProjectPages(c.env.DB, page.project);
   if (parent && (!tree.some((r) => r.id === parent) || subtreeOf(tree, page.id).has(parent))) {
     return c.text(
@@ -131,9 +132,9 @@ manageAnswers.post("/a/:id/parent", passkeyed, fromForm, async (c) => {
 /** Moves a page one place earlier or later among the pages with the same parent. */
 manageAnswers.post("/a/:id/order", passkeyed, fromForm, async (c) => {
   const page = await pageToChange(c.var.work, c.req.param("id"));
-  const form = await c.req.parseBody();
+  const form = await formFields(c);
   const tree = await listProjectPages(c.env.DB, page.project);
   const at = siblingsOf(tree, page.id).findIndex((r) => r.id === page.id);
-  await placeAmongSiblings(c.env.DB, tree, page.id, at + 1 + (form["dir"] === "up" ? -1 : 1));
+  await placeAmongSiblings(c.env.DB, tree, page.id, at + 1 + (form.one("dir") === "up" ? -1 : 1));
   return c.redirect(`/a/${page.id}?move=1`, 303);
 });

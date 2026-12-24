@@ -6,6 +6,7 @@ import type { AppEnv } from "../../core/app.ts";
 import { audit } from "../../core/audit.ts";
 import { safeNext } from "../../core/internal-path.ts";
 import { Refusal } from "../../core/refusal.ts";
+import { checked, formFields } from "../../core/request.ts";
 import {
   addIssueComment,
   deleteIssueComment,
@@ -19,7 +20,7 @@ import {
 import { type IssueRow, keyOf } from "../store.ts";
 import { ISSUES } from "../words.tsx";
 import { query } from "./page.tsx";
-import { type C, canChange, checked, fields, KEY, me, origin, theIssue } from "./request.ts";
+import { type C, canChange, KEY, me, origin, theIssue } from "./request.ts";
 
 export const issueAnswers = new Hono<AppEnv>();
 
@@ -36,7 +37,7 @@ async function issueToChange(c: C, change = true): Promise<IssueRow> {
 /** Changes made beside an issue or in its text: whatever fields the form has. What was only shown in it, and left as it was, is no change. */
 issueAnswers.post(KEY, passkeyed, fromForm, async (c) => {
   const issue = await issueToChange(c);
-  const f = await fields(c);
+  const f = await formFields(c);
   const other = f.one("other")?.trim().split(/\s/)[0];
   const kind = f.one("link_kind");
   const link = f.one("link")?.trim();
@@ -72,7 +73,7 @@ function back(c: C, wanted: string | undefined, key: string): string {
 
 issueAnswers.post(`${KEY}/box`, passkeyed, fromForm, async (c) => {
   const issue = await issueToChange(c);
-  const f = await fields(c);
+  const f = await formFields(c);
   if (
     !(await setBoxAt(
       c.env.DB,
@@ -88,7 +89,7 @@ issueAnswers.post(`${KEY}/box`, passkeyed, fromForm, async (c) => {
 
 issueAnswers.post(`${KEY}/comments`, passkeyed, fromForm, async (c) => {
   const issue = await issueToChange(c, false);
-  const f = await fields(c);
+  const f = await formFields(c);
   const decides = f.one("decides") === "1";
   if (decides && c.get("viewer").role !== "root") throw new Refusal(403, "not_owner", "Only the owner decides.");
   const key = keyOf(issue);
@@ -122,7 +123,7 @@ async function commentToChange(c: C, owner: boolean): Promise<{ issue: IssueRow;
 
 issueAnswers.post(`${KEY}/comments/:id`, passkeyed, fromForm, async (c) => {
   const { issue, id } = await commentToChange(c, false);
-  await editIssueComment(c.env.DB, origin(c), issue, id, checked(issueCommentBody, (await fields(c)).one("body")));
+  await editIssueComment(c.env.DB, origin(c), issue, id, checked(issueCommentBody, (await formFields(c)).one("body")));
   return c.redirect(`/issues/${keyOf(issue)}#c-${id}`, 303);
 });
 

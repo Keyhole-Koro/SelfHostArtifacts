@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../src/core/app.ts";
 import { forScript, Refusal, refuse } from "../src/core/refusal.ts";
-import { jsonBody, limitOf } from "../src/core/request.ts";
+import { checked, formFields, jsonBody, limitOf } from "../src/core/request.ts";
 import { all, among, batch, first, run, sql } from "../src/core/sql.ts";
 import { env } from "./support/runtime.ts";
 
@@ -102,6 +102,10 @@ describe("what a request asks for", () => {
   app.post("/size", async (c) => c.json(await jsonBody(c, schema)));
   app.post("/words", async (c) => c.json(await jsonBody(c, schema, "Give a size.")));
   app.get("/list", (c) => c.text(String(limitOf(c, 25, 200))));
+  app.post("/form", async (c) => {
+    const { one, all } = await formFields(c);
+    return c.json([one("label"), all("label"), one("note"), one("other") ?? "none", all("other")]);
+  });
   const answerTo = async (path: string, body?: string) =>
     (await app.request(path, body === undefined ? {} : { method: "POST", body })).text();
 
@@ -110,6 +114,21 @@ describe("what a request asks for", () => {
     expect(await answerTo("/size", "{size")).toBe("bad_request: The body must be JSON.");
     expect(await answerTo("/size", '{"size":"3"}')).toBe("bad_request: size: size must be a number.");
     expect(await answerTo("/words", "{}")).toBe("bad_request: Give a size.");
+  });
+
+  it("may be a form, whose lines end like everywhere else", async () => {
+    const form = new URLSearchParams([
+      ["label", "a"],
+      ["label", "b"],
+      ["note", "one\r\ntwo"],
+    ]);
+    const answer = await app.request("/form", { method: "POST", body: form });
+    expect(await answer.json()).toEqual(["b", ["a", "b"], "one\ntwo", "none", []]);
+  });
+
+  it("is checked field by field too", () => {
+    expect(checked(z.string().min(2, "Two letters."), "ab")).toBe("ab");
+    expect(() => checked(z.string().min(2, "Two letters."), "a")).toThrow("Two letters.");
   });
 
   it("has a length within bounds", async () => {

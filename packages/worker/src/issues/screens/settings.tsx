@@ -4,6 +4,7 @@ import { fromForm, onlyOwner } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { audit } from "../../core/audit.ts";
 import { Refusal } from "../../core/refusal.ts";
+import { checked, formFields } from "../../core/request.ts";
 import { listProjects } from "../../pages/store.ts";
 import { CsrfField, Time } from "../../ui/layout.tsx";
 import { deleteMilestone, listMilestones, restoreIssue, saveMilestone } from "../changes.ts";
@@ -12,7 +13,7 @@ import { createTracker, issueById, keyOf, listTrackers, trackerSummaries, trashe
 import { hookSecret } from "../webhook.ts";
 import { ISSUES } from "../words.tsx";
 import { IssuePage, query, send } from "./page.tsx";
-import { checked, fields, me, origin } from "./request.ts";
+import { me, origin } from "./request.ts";
 import { StartTracker } from "./start.tsx";
 
 export const settingsScreen = new Hono<AppEnv>();
@@ -313,7 +314,7 @@ settingsScreen.get("/settings", onlyOwner, async (c) => {
 });
 
 settingsScreen.post("/settings/tracker", onlyOwner, fromForm, async (c) => {
-  const f = await fields(c);
+  const f = await formFields(c);
   const tracker = await createTracker(
     c.env.DB,
     checked(projectSchema, f.one("project")),
@@ -329,7 +330,7 @@ settingsScreen.post("/settings/tracker", onlyOwner, fromForm, async (c) => {
 });
 
 settingsScreen.post("/settings/milestone", onlyOwner, fromForm, async (c) => {
-  const f = await fields(c);
+  const f = await formFields(c);
   const closed = f.one("closed");
   const input = checked(milestoneSchema, {
     project: f.one("project"),
@@ -344,12 +345,12 @@ settingsScreen.post("/settings/milestone", onlyOwner, fromForm, async (c) => {
 });
 
 settingsScreen.post("/settings/milestone/delete", onlyOwner, fromForm, async (c) => {
-  await deleteMilestone(c.env.DB, (await fields(c)).one("id") ?? "", await me(c));
+  await deleteMilestone(c.env.DB, (await formFields(c)).one("id") ?? "", await me(c));
   return c.redirect("/issues/settings", 303);
 });
 
 settingsScreen.post("/settings/hook", onlyOwner, fromForm, async (c) => {
-  const f = await fields(c);
+  const f = await formFields(c);
   const source = checked(hookSourceSchema, f.one("source"));
   const project = f.one("project") || null;
   if (project && !(await listTrackers(c.env.DB)).some((x) => x.project === project))
@@ -360,7 +361,7 @@ settingsScreen.post("/settings/hook", onlyOwner, fromForm, async (c) => {
 });
 
 settingsScreen.post("/settings/hook/approve", onlyOwner, fromForm, async (c) => {
-  const id = (await fields(c)).one("id") ?? "";
+  const id = (await formFields(c)).one("id") ?? "";
   const hook = await approveHook(c.env.DB, id);
   if (!hook) throw new Refusal(404, "not_found", "Nobody asks for that any more.");
   await audit(c.var.work, "issue.hook_create", { type: "hook", id: id }, { metadata: { ...hook } });
@@ -368,14 +369,14 @@ settingsScreen.post("/settings/hook/approve", onlyOwner, fromForm, async (c) => 
 });
 
 settingsScreen.post("/settings/hook/delete", onlyOwner, fromForm, async (c) => {
-  const id = (await fields(c)).one("id") ?? "";
+  const id = (await formFields(c)).one("id") ?? "";
   await removeHook(c.env.DB, id);
   await audit(c.var.work, "issue.hook_delete", { type: "hook", id: id });
   return c.redirect("/issues/settings", 303);
 });
 
 settingsScreen.post("/settings/restore", onlyOwner, fromForm, async (c) => {
-  const row = await issueById(c.env.DB, (await fields(c)).one("id") ?? "", true);
+  const row = await issueById(c.env.DB, (await formFields(c)).one("id") ?? "", true);
   if (!row) throw new Refusal(404, "not_found", "There is no such issue any more.");
   await restoreIssue(c.env.DB, row.id);
   await audit(c.var.work, "issue.restore", { type: "issue", id: keyOf(row) });

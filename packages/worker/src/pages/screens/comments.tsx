@@ -4,6 +4,7 @@ import type { AppEnv } from "../../core/app.ts";
 import { attempt } from "../../core/attempt.ts";
 import { audit } from "../../core/audit.ts";
 import { IDS } from "../../core/ids.ts";
+import { formFields } from "../../core/request.ts";
 import { markSeen, pageTarget, record, setWatch } from "../activity.ts";
 import {
   addComment,
@@ -33,19 +34,17 @@ commentAnswers.post("/a/:id/comments", passkeyed, fromForm, async (c) => {
   const id = c.req.param("id");
   const artifact = await pageToSee(c.var.work, id);
   const viewer = c.get("viewer");
-  const form = await c.req.parseBody();
-  const body = typeof form["body"] === "string" ? form["body"].trim() : "";
+  const form = await formFields(c);
+  const body = form.one("body")?.trim() ?? "";
   if (!body || body.length > MAX_COMMENT_CHARS)
     return c.text(`A comment is 1 to ${MAX_COMMENT_CHARS} characters.`, 400);
-  const replyTo = typeof form["reply_to"] === "string" && form["reply_to"] ? form["reply_to"] : null;
+  const replyTo = form.one("reply_to") || null;
   if (replyTo) {
     const first = await getComment(c.env.DB, replyTo);
     if (!first || first.artifact_id !== id || first.reply_to) return c.text("That thread is not on this page.", 400);
   }
-  const quote =
-    !replyTo && typeof form["quote"] === "string" && form["quote"].trim()
-      ? form["quote"].replace(/\s+/g, " ").trim().slice(0, MAX_QUOTE_CHARS)
-      : null;
+  const quoted = replyTo ? "" : (form.one("quote") ?? "").replace(/\s+/g, " ").trim();
+  const quote = quoted.slice(0, MAX_QUOTE_CHARS) || null;
   const cid = await addComment(c.env.DB, {
     artifact_id: id,
     version: artifact.current_version,
@@ -59,7 +58,7 @@ commentAnswers.post("/a/:id/comments", passkeyed, fromForm, async (c) => {
   await audit(c.var.work, "comment.create", { type: "artifact", id }, { metadata: { comment: cid, reply: !!replyTo } });
   await attempt("activity", async () => {
     // Mentions come from the box's suggestions as user ids; only people still named in the text count.
-    const named = typeof form["mentions"] === "string" ? form["mentions"].split(",").filter(Boolean).slice(0, 20) : [];
+    const named = (form.one("mentions") ?? "").split(",").filter(Boolean).slice(0, 20);
     const { results: people } = await c.env.DB.prepare(`select id, name from users where id in ${IDS}`)
       .bind(JSON.stringify(named))
       .all<{ id: string; name: string }>();
@@ -97,8 +96,8 @@ commentAnswers.post("/a/:id/comments/:cid/resolve", passkeyed, fromForm, async (
   if (comment?.artifact_id !== id || comment.reply_to) return c.notFound();
   if (!(await mayManage(c, artifact, comment, "settle")))
     return c.text("Only the owner, the project's editors and the thread's author can settle it.", 403);
-  const form = await c.req.parseBody();
-  const resolved = form["resolved"] !== "0";
+  const form = await formFields(c);
+  const resolved = form.one("resolved") !== "0";
   await setResolved(c.env.DB, comment.id, resolved);
   if (resolved) {
     const viewer = c.get("viewer");

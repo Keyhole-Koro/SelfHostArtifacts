@@ -4,6 +4,7 @@ import { raw } from "hono/html";
 import { renderSVG } from "uqr";
 import type { AppEnv } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
+import { formFields } from "../core/request.ts";
 import { CsrfField, Page, Time } from "../ui/layout.tsx";
 import { passkeyLabel, registrationOptions, takeCeremony, verifyRegistration } from "./passkeys.ts";
 import { fromForm, fromScript, passkeyed } from "./session.ts";
@@ -196,9 +197,7 @@ accountScreen.post("/account/phone-link", passkeyed, fromForm, async (c) => {
 });
 
 accountScreen.post("/account/name", passkeyed, fromForm, async (c) => {
-  const name = String((await c.req.parseBody())["name"] ?? "")
-    .trim()
-    .replace(/\s+/g, " ");
+  const name = ((await formFields(c)).one("name") ?? "").trim().replace(/\s+/g, " ");
   if (name.length < 1 || name.length > 64) return c.text("A name is 1 to 64 characters.", 400);
   await c.env.DB.prepare("update users set name = ? where id = ?").bind(name, c.get("viewer").userId).run();
   await audit(c.var.work, "user.name_update", { type: "user", id: c.get("viewer").userId });

@@ -34,6 +34,8 @@ its rules, what the API and the pages answer, its words, and what the daily clea
 - `words.ts` is what people read.
 - `client.ts` is what runs in the browser.
 
+Where there are many of them, `api/` and `screens/` have a file for each, as in `pages/` and `issues/`.
+
 One request goes through three of them:
 
 ```ts
@@ -72,14 +74,17 @@ export async function sealRequest(db: D1Database, id: string, ciphertext: string
    go on after the answer. So they serve the API, the pages and the cleanup alike.
 3. **SQL is written with `` sql`…` ``** (`core/sql.ts`). A value in it is bound, never written into the text. A condition that
    more than one query needs is a named piece. D1 binds at most 100 values, so a list goes in with `among()`.
-4. **Who sees what is part of the query.** The condition comes from `access/`. A filter after a `limit` makes a list short
-   for some readers, and a count tells them what they may not see.
+4. **Who sees what is part of the query.** The condition comes from `access/access.ts`: `visibleTo(work.actor)` for the
+   pages of a query, `projectVisibleTo(work.actor, column)` for what belongs to a project. A filter after a `limit` makes
+   a list short for some readers, and a count tells them what they may not see.
 5. **A change says in its `where` what it was made for**, and everything that belongs to it is in one `batch()`. When
    nothing was changed, something else came first: that is a 409, and nothing was written.
 6. **What follows a change does not hold it up.** The feed, the watches and the search index come `later()` or in an
    `attempt()`, and their failure goes to the log. What is stored is stored.
 7. **There is one way to do a thing.** When a second place needs it, it moves to where both can use it.
-8. **Comments say why.** What the code does, its names say. A thing has the same name everywhere.
+8. **What comes in is checked once, where it comes in**, with `jsonBody()`, `formFields()` and `checked()`
+   (`core/request.ts`) and a schema. What agents send has its schema in `packages/shared`, which the command uses too.
+9. **Comments say why.** What the code does, its names say. A thing has the same name everywhere.
 
 ## Tests
 

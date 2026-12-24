@@ -20,6 +20,26 @@ export async function jsonBody<T>({ req }: Asked, schema: z.ZodType<T>, message?
   throw new Refusal(400, "bad_request", message ?? reasons.join("; "));
 }
 
+/** A value that came in, if it is what `schema` says. */
+export function checked<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
+  const parsed = schema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  throw new Refusal(400, "bad_request", parsed.error.issues.map((issue) => issue.message).join("; "));
+}
+
+/** The text fields of a form. When it has several of a name, `one` takes the last. */
+export interface Fields {
+  one(name: string): string | undefined;
+  all(name: string): string[];
+}
+
+export async function formFields({ req }: Asked): Promise<Fields> {
+  const form = await req.parseBody({ all: true });
+  const all = (name: string) => [form[name]].flat().filter((value) => typeof value === "string");
+  // Browsers end the lines of a text area with \r\n.
+  return { all, one: (name) => all(name).at(-1)?.replaceAll("\r\n", "\n") };
+}
+
 /** How many entries of a list the address asks for with ?limit=, from 1 to `most`. */
 export function limitOf({ req }: Asked, usual: number, most: number): number {
   return Math.trunc(Math.min(Math.max(Number(req.query("limit")) || usual, 1), most));

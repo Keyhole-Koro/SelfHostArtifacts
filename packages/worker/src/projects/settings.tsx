@@ -4,6 +4,7 @@ import { fromForm, onlyOwner } from "../accounts/session.ts";
 import { listUsers } from "../accounts/users.ts";
 import type { AppEnv } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
+import { formFields } from "../core/request.ts";
 import { designPages } from "../pages/design.ts";
 import { listProjectPages } from "../pages/store.ts";
 import { DesignRows, WriteDesign } from "../ui/design.tsx";
@@ -167,9 +168,9 @@ projectPages.get("/:name", onlyOwner, async (c) => {
 
 projectPages.post("/:name", onlyOwner, fromForm, async (c) => {
   const name = await projectNamed(c.env.DB, c.req.param("name"));
-  const form = await c.req.parseBody();
-  const description = typeof form["description"] === "string" ? form["description"].trim().slice(0, 1000) : "";
-  const access: SpaceAccess = form["access"] === "members" ? "members" : "everyone";
+  const form = await formFields(c);
+  const description = form.one("description")?.trim().slice(0, 1000) ?? "";
+  const access: SpaceAccess = form.one("access") === "members" ? "members" : "everyone";
   if ((await listProjectPages(c.env.DB, name)).length === 0 && !(await getSpace(c.env.DB, name))) return c.notFound();
   await updateSpace(c.env.DB, name, { description: description || null, access });
   await audit(c.var.work, "project.update", { type: "project", id: name }, { metadata: { access } });
@@ -178,9 +179,9 @@ projectPages.post("/:name", onlyOwner, fromForm, async (c) => {
 
 projectPages.post("/:name/members", onlyOwner, fromForm, async (c) => {
   const name = await projectNamed(c.env.DB, c.req.param("name"));
-  const form = await c.req.parseBody();
-  const userId = typeof form["user"] === "string" ? form["user"] : "";
-  const role: SpaceRole = form["role"] === "editor" ? "editor" : "viewer";
+  const form = await formFields(c);
+  const userId = form.one("user") ?? "";
+  const role: SpaceRole = form.one("role") === "editor" ? "editor" : "viewer";
   const users = await listUsers(c.env.DB);
   const user = users.find((u) => u.id === userId);
   if (!user || user.role === "root") return c.text("Choose one of the people you invited.", 400);
@@ -191,8 +192,8 @@ projectPages.post("/:name/members", onlyOwner, fromForm, async (c) => {
 
 projectPages.post("/:name/members/remove", onlyOwner, fromForm, async (c) => {
   const name = await projectNamed(c.env.DB, c.req.param("name"));
-  const form = await c.req.parseBody();
-  const userId = typeof form["user"] === "string" ? form["user"] : "";
+  const form = await formFields(c);
+  const userId = form.one("user") ?? "";
   await removeMember(c.env.DB, name, userId);
   await audit(c.var.work, "project.member.remove", { type: "project", id: name }, { metadata: { user: userId } });
   return c.redirect(`/projects/${encodeURIComponent(name)}`, 303);

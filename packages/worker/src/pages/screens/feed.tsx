@@ -4,6 +4,7 @@ import { raw } from "hono/html";
 import { accessFor } from "../../access/lists.ts";
 import { fromForm, passkeyed, signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
+import { formFields } from "../../core/request.ts";
 import { canSeeProject } from "../../projects/spaces.ts";
 import { CsrfField, Page, Time } from "../../ui/layout.tsx";
 import { TREE_STYLES } from "../../ui/tree.tsx";
@@ -176,10 +177,10 @@ feedScreens.get("/activity", signedIn, async (c) => {
 /** Starts or stops watching a page or a project. */
 feedScreens.post("/watch", passkeyed, fromForm, async (c) => {
   const viewer = c.get("viewer");
-  const form = await c.req.parseBody();
-  const page = typeof form["page"] === "string" ? form["page"] : "";
-  const project = typeof form["project"] === "string" ? form["project"] : "";
-  const on = form["on"] !== "0";
+  const form = await formFields(c);
+  const page = form.one("page") ?? "";
+  const project = form.one("project") ?? "";
+  const on = form.one("on") !== "0";
   if (page) {
     await pageToSee(c.var.work, page);
     await setWatch(c.env.DB, viewer.userId, pageTarget(page), on);

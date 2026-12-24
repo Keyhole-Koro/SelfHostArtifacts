@@ -9,6 +9,7 @@ import { audit } from "../../core/audit.ts";
 import { randomId } from "../../core/encoding.ts";
 import { semanticEnv } from "../../core/env.ts";
 import { hasConflictMarks, merge3, sidesOf } from "../../core/merge.ts";
+import { formFields } from "../../core/request.ts";
 import { canEditProject, canSeeProject, projectNamed } from "../../projects/spaces.ts";
 import { mintContentToken, SANDBOX_FLAGS } from "../../render/content.ts";
 import { EDITOR_PATH, markdownLinks } from "../../render/doc.ts";
@@ -52,13 +53,13 @@ const MAX_MARKDOWN_BYTES = 1_000_000;
 /** A new Markdown page, in a project (the owner, or its editors) and optionally under a page of it. */
 editScreen.post("/new", passkeyed, fromForm, async (c) => {
   const viewer = c.get("viewer");
-  const form = await c.req.parseBody();
-  const title = titleSchema.safeParse(typeof form["title"] === "string" ? form["title"] : "");
+  const form = await formFields(c);
+  const title = titleSchema.safeParse(form.one("title") ?? "");
   if (!title.success) return c.text(title.error.issues[0]!.message, 400);
   // "-" asks for the top of the project; no parent puts the page under the project's front page.
-  const top = form["parent"] === "-";
-  const named = typeof form["parent"] === "string" && form["parent"] && !top ? form["parent"] : undefined;
-  const asked = typeof form["project"] === "string" ? form["project"].trim() : "";
+  const top = form.one("parent") === "-";
+  const named = (!top && form.one("parent")) || undefined;
+  const asked = form.one("project")?.trim() ?? "";
   if (asked && !projectSchema.safeParse(asked).success) return c.text("That is not a project name.", 400);
   const chosenProject = await projectNamed(c.env.DB, asked || null);
   const parentId = named ?? (top ? undefined : (await homeOf(c.env.DB, chosenProject))?.id);
@@ -74,7 +75,7 @@ editScreen.post("/new", passkeyed, fromForm, async (c) => {
   if (parent && !(await mayChange(c.var.work, parent.id)))
     return c.text("Only the people who may change that page can add pages under it.", 403);
   // What it starts from: a built-in template, or a template page of the same project.
-  const chosen = typeof form["template"] === "string" ? form["template"] : "blank";
+  const chosen = form.one("template") ?? "blank";
   let markdown: string;
   let labels: string[];
   if (chosen.startsWith("page:")) {
