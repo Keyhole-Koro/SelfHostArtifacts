@@ -222,12 +222,14 @@ export function gcloudVersionOf(output: string): string | undefined {
 }
 
 /**
- * Reads a version, byte for byte: gcloud by itself prints the value as text, with U+FFFD where it is not
- * UTF-8, so the answer is asked for as {"payload": {"data": "<base64>"}}. `value` is undefined when gcloud
- * did not print that; a read that failed late may have printed a part.
+ * What a version is asked for as: {"payload": {"data": "<base64>"}}. By itself gcloud prints the value as text, with U+FFFD
+ * where it is not UTF-8. [private] keeps what it prints out of its log files, as its own format for this command does.
  */
+const GCLOUD_PAYLOAD = "--format=json[private](payload.data)";
+
+/** Reads a version, byte for byte. `value` is undefined when gcloud did not print it as asked; a read that failed late may have printed a part. */
 async function accessGcp(spec: Extract<VaultTargetSpec, { kind: "gcp" }>, version: string): Promise<RunResult & { value: Uint8Array | undefined }> {
-  const r = await run(gcloudBin(), ["secrets", "versions", "access", version, "--secret", spec.secret, "--project", spec.project, "--format=json(payload.data)"]);
+  const r = await run(gcloudBin(), ["secrets", "versions", "access", version, "--secret", spec.secret, "--project", spec.project, GCLOUD_PAYLOAD]);
   const [, data, end] = /"data":\s*"([\w+/=-]*)("?)/.exec(r.stdout) ?? [];
   return { ...r, value: data !== undefined && (end || r.code !== 0) ? new Uint8Array(Buffer.from(data, "base64url")) : undefined };
 }

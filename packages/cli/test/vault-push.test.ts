@@ -29,7 +29,7 @@ function fake(name: string, script: string): string {
   return path;
 }
 
-/** What gcloud prints for --format=json(payload.data): the value in base64, and nothing else shows it as it is. */
+/** What gcloud prints for --format=json[private](payload.data): the value in base64, and nothing else shows it as it is. Without [private] it also logs it. */
 const payload = (file: string) => `printf '{\\n  "payload": {\\n    "data": "%s"\\n  }\\n}\\n' "$(base64 < "${file}" | tr -d '\\n' | tr '+/' '-_')"`;
 
 describe("env file lines", () => {
@@ -77,7 +77,7 @@ describe("Secret Manager through gcloud", () => {
     const store = join(work, "sent");
     process.env["ARTIFACT_GCLOUD"] = fake("gcloud", `
 if [ "$1 $2 $3" = "secrets versions add" ]; then cat > "${store}"; echo "Created version [7] of the secret [$4]." >&2; exit 0; fi
-if [ "$1 $2 $3 $9" = "secrets versions access --format=json(payload.data)" ]; then ${payload(store)}; exit 0; fi
+if [ "$1 $2 $3 $9" = "secrets versions access --format=json[private](payload.data)" ]; then ${payload(store)}; exit 0; fi
 echo "unexpected: $*" >&2; exit 2`);
     for (const value of [utf8("s3cret-value"), new Uint8Array([0xef, 0xbb, 0xbf, 0x61, 0xff, 0xfe, 0x00, 0x0a])]) {
       const r = await deliverGcp({ kind: "gcp", project: "proj-123456", secret: "my-secret" }, value, true);

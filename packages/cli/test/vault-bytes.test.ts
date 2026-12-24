@@ -51,7 +51,7 @@ describe.each(Object.entries(VALUES))("%s", (_, value) => {
       "gcloud",
       `case "$*" in
 "secrets versions describe "*) echo projects/1/secrets/x/versions/4;;
-"secrets versions access 4 --secret x --project proj-123456 --format=json(payload.data)") echo '{"payload": {"data": "${Buffer.from(value).toString("base64url")}"}}';;
+"secrets versions access 4 --secret x --project proj-123456 --format=json[private](payload.data)") echo '{"payload": {"data": "${Buffer.from(value).toString("base64url")}"}}';;
 "secrets versions access "*) cat "${f.work}/as-text";;
 *) exit 2;;
 esac`,
