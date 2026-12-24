@@ -137,6 +137,11 @@ exit 2`);
     const r = await deliverGithub({ kind: "github", owner: "o", repo: "r", name: "MY_SECRET" }, utf8("value"));
     expect(r).toEqual({ remoteRef: "updated 2026-11-19T12:00:00Z", verified: false });
     expect(readFileSync(store, "utf8")).toBe("value");
+    // gh drops line breaks at the end, and only those.
+    for (const value of ["value\n", "value\r\n\n"]) {
+      expect((await deliverGithub({ kind: "github", owner: "o", repo: "r", name: "MY_SECRET" }, utf8(value))).note).toBe("it arrived without the line breaks at its end, which gh leaves out");
+    }
+    expect((await deliverGithub({ kind: "github", owner: "o", repo: "r", name: "MY_SECRET" }, utf8("value "))).note).toBeUndefined();
   });
 });
 
@@ -164,6 +169,17 @@ exit 2`,
     const r = await deliverWrangler({ kind: "wrangler", worker: "artifacts", name: "API_KEY", cwd: project }, utf8("value"));
     expect(readFileSync(join(work, "wrangler.base"), "utf8").trim()).toBe("https://api.cloudflare.com/client/v4");
     expect(r.verified).toBe(true);
+  });
+
+  it("does not call a value verified that wrangler ends earlier", async () => {
+    const bin = join(work, "bin");
+    fake("wrangler", `cat > /dev/null; if [ "$2" = list ]; then echo '[{"name":"API_KEY"}]'; fi`);
+    process.env["PATH"] = `${bin}:${originalPath}`;
+    const deliver = (value: string) => deliverWrangler({ kind: "wrangler", worker: "artifacts", name: "API_KEY" }, utf8(value));
+    expect(await deliver(" a value")).toEqual({ remoteRef: "put", verified: true, note: "the Worker was redeployed with the new secret" });
+    for (const value of ["a value\n", "a value "]) {
+      expect(await deliver(value)).toEqual({ remoteRef: "put", verified: false, note: "the Worker was redeployed with the new secret; it arrived without the white space at its end, which wrangler leaves out" });
+    }
   });
 });
 

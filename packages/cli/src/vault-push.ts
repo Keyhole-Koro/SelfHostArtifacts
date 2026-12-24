@@ -246,24 +246,29 @@ export async function deliverGcp(spec: Extract<VaultTargetSpec, { kind: "gcp" }>
   return { remoteRef: `version ${version}`, verified: same, ...(same ? {} : { note: `version ${version} read back differs from what was sent` }) };
 }
 
+/** Some tools end a value before its end. It is delivered then, but not as it is in the vault, and the record says so. */
+const cutBy = (tool: string, what: string) => `it arrived without the ${what} at its end, which ${tool} leaves out`;
+
 export async function deliverGithub(spec: Extract<VaultTargetSpec, { kind: "github" }>, value: Uint8Array): Promise<Delivered> {
   const repo = `${spec.owner}/${spec.repo}`;
   const scope = spec.environment ? ["--env", spec.environment] : [];
   const set = await run("gh", ["secret", "set", spec.name, "--repo", repo, ...scope], { input: value });
   if (set.code !== 0) failed(`gh secret set ${spec.name}`, set, value);
+  const cut = value.at(-1) === 10 || value.at(-1) === 13 ? cutBy("gh", "line breaks") : undefined;
   const list = await run("gh", ["secret", "list", "--repo", repo, ...scope, "--json", "name,updatedAt"]);
-  if (list.code !== 0) return { verified: false, note: "set, but the list could not be read" };
+  if (list.code !== 0) return { verified: false, note: ["set, but the list could not be read", cut].filter(Boolean).join("; ") };
   let updatedAt: string | undefined;
   try {
     updatedAt = (JSON.parse(list.stdout) as { name: string; updatedAt: string }[]).find((x) => x.name === spec.name)?.updatedAt;
   } catch {
     // leave undefined
   }
-  return { remoteRef: updatedAt ? `updated ${updatedAt}` : undefined, verified: false };
+  return { remoteRef: updatedAt ? `updated ${updatedAt}` : undefined, verified: false, ...(cut ? { note: cut } : {}) };
 }
 
 export async function deliverWrangler(spec: Extract<VaultTargetSpec, { kind: "wrangler" }>, value: Uint8Array): Promise<Delivered> {
-  valueAsText(value, "wrangler");
+  const text = valueAsText(value, "wrangler");
+  const cut = text !== text.trimEnd() ? cutBy("wrangler", "white space") : undefined;
   // wrangler loads .env and .env.local from where it runs into its own environment, and a
   // CLOUDFLARE_API_BASE_URL there would send the value and the login to another host. An explicit
   // --env-file replaces that list, so nothing is read from the working directory.
@@ -277,7 +282,7 @@ export async function deliverWrangler(spec: Extract<VaultTargetSpec, { kind: "wr
   } catch {
     // older output format
   }
-  return { remoteRef: "put", verified: present, note: "the Worker was redeployed with the new secret" };
+  return { remoteRef: "put", verified: present && !cut, note: ["the Worker was redeployed with the new secret", cut].filter(Boolean).join("; ") };
 }
 
 const circleciBase = () => (process.env["CIRCLECI_API_BASE"] || "https://circleci.com/api/v2").replace(/\/$/, "");
