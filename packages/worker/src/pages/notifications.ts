@@ -11,37 +11,35 @@ export interface NotificationRow extends ActivityRow {
   read_at: string | null;
 }
 
-/** Those of a person, without the pages that are in the trash or were closed to them since. */
-const toldTo = ({ actor }: Reader, userId: string): Sql =>
+/** The notifications `n` of whoever asks. Only people get any. */
+const theirs = ({ actor }: Reader): Sql => sql`n.user_id = ${actor.type === "user" ? actor.id : null}`;
+
+/** Without those about pages that are in the trash, or were closed to them since. */
+const inTheList = (reader: Reader): Sql =>
   sql`select n.id as notification_id, n.reason, n.read_at, ${LINE.columns}
     from notifications n join activity v on v.id = n.activity_id ${LINE.joins}
-    where n.user_id = ${userId} and a.deleted_at is null and ${visibleTo(actor)}`;
+    where ${theirs(reader)} and a.deleted_at is null and ${visibleTo(reader.actor)}`;
 
-export const listNotifications = (reader: Reader, userId: string, limit: number): Promise<NotificationRow[]> =>
-  all(reader.db, sql`${toldTo(reader, userId)} order by n.created_at desc limit ${limit}`);
+export const listNotifications = (reader: Reader, limit: number): Promise<NotificationRow[]> =>
+  all(reader.db, sql`${inTheList(reader)} order by n.created_at desc limit ${limit}`);
 
-export const findNotification = (reader: Reader, userId: string, id: string): Promise<NotificationRow | undefined> =>
-  first(reader.db, sql`${toldTo(reader, userId)} and n.id = ${id}`);
+export const findNotification = (reader: Reader, id: string): Promise<NotificationRow | undefined> =>
+  first(reader.db, sql`${inTheList(reader)} and n.id = ${id}`);
 
 /** Marks one of them read, or all. */
-export async function markRead(db: D1Database, userId: string, id?: string): Promise<void> {
+export async function markRead(reader: Reader, id?: string): Promise<void> {
   await run(
-    db,
-    sql`update notifications set read_at = ${new Date().toISOString()}
-      where user_id = ${userId} and read_at is null and ${id ? sql`id = ${id}` : sql`true`}`,
+    reader.db,
+    sql`update notifications as n set read_at = ${new Date().toISOString()}
+      where ${theirs(reader)} and n.read_at is null and ${id ? sql`n.id = ${id}` : sql`true`}`,
   );
 }
 
-/** Marks read what somebody has now seen of a page: its changes, or its comments as well. Says how many that were. */
-export const markSeen = (
-  db: D1Database,
-  userId: string,
-  artifactId: string,
-  { comments }: { comments: boolean },
-): Promise<number> =>
+/** Marks read what they have now seen of a page: its changes, or its comments as well. Says how many that were. */
+export const markSeen = (reader: Reader, page: string, { comments }: { comments: boolean }): Promise<number> =>
   run(
-    db,
-    sql`update notifications set read_at = ${new Date().toISOString()} where user_id = ${userId} and read_at is null
-      and activity_id in (select id from activity
-        where artifact_id = ${artifactId} and ${comments ? sql`true` : sql`comment_id is null`})`,
+    reader.db,
+    sql`update notifications as n set read_at = ${new Date().toISOString()}
+      where ${theirs(reader)} and n.read_at is null and n.activity_id in (select id from activity
+        where artifact_id = ${page} and ${comments ? sql`true` : sql`comment_id is null`})`,
   );

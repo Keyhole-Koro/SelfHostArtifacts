@@ -54,7 +54,7 @@ describe("what somebody invited gets to see", () => {
     expect(ids(await listArtifacts(forAnn, { label: "river", limit: 2 }))).toEqual(["o2", "o1"]);
     expect(ids(await listArtifacts(forAgents, { limit: 2 }))).toEqual(["c5", "c4"]);
     expect((await listActivity(forAnn, { limit: 2 })).map((line) => line.artifact_id)).toEqual(["o2", "o1"]);
-    expect((await listNotifications(forAnn, "ann", 2)).map((line) => line.artifact_id)).toEqual(["o2", "o1"]);
+    expect((await listNotifications(forAnn, 2)).map((line) => line.artifact_id)).toEqual(["o2", "o1"]);
   });
 
   it("finds what they may see, however much else the words match", async () => {

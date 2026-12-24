@@ -92,7 +92,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, asked?: number) {
   const fillable = isLatest && may.change && markdown;
   // Reading a page answers the notifications about its changes; opening its comments, those too.
   const showComments = c.req.query("comments") === "1";
-  const unread = Math.max(0, viewer.unread - (await markSeen(work.db, viewer.userId, id, { comments: showComments })));
+  const unread = Math.max(0, viewer.unread - (await markSeen(work, id, { comments: showComments })));
   const openThreads = threads.filter((x) => !x.first.resolved_at);
   const author = authorLabel(versions.find((v) => v.version === version.version));
   const projects = byName(reading.projects).map((p) => p.project);

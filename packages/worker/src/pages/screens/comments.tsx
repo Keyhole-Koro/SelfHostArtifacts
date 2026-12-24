@@ -21,9 +21,8 @@ const commentsOf = (page: string, thread?: string) => `/a/${page}?comments=1${th
 /** The comments panel was opened: the notifications about this page's comments are answered. */
 commentAnswers.post("/a/:id/seen", signedIn, fromScript, async (c) => {
   const { id } = await pageToSee(c.var.work, c.req.param("id"));
-  const { viewer } = c.var;
-  const marked = await markSeen(c.env.DB, viewer.userId, id, { comments: true });
-  return c.json({ unread: Math.max(0, viewer.unread - marked) });
+  const marked = await markSeen(c.var.work, id, { comments: true });
+  return c.json({ unread: Math.max(0, c.var.viewer.unread - marked) });
 });
 
 /** A comment on a page, or a reply in one of its threads; a passage quoted from the page starts a thread on it. */

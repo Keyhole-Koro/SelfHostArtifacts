@@ -66,7 +66,7 @@ export function ActivityLine(props: { a: ActivityRow; href?: string; project?: b
 feedScreens.get("/notifications", signedIn, async (c) => {
   const viewer = c.get("viewer");
   const t = LIST;
-  const rows = await listNotifications(c.var.work, viewer.userId, 100);
+  const rows = await listNotifications(c.var.work, 100);
   return c.html(
     <Page title={t.notificationsTitle} viewer={viewer}>
       <style>{raw(ACTIVITY_STYLES)}</style>
@@ -103,16 +103,15 @@ feedScreens.get("/notifications", signedIn, async (c) => {
 
 /** Opens what a notification is about and marks it read. */
 feedScreens.get("/notifications/:nid/open", signedIn, async (c) => {
-  const viewer = c.get("viewer");
-  const row = await findNotification(c.var.work, viewer.userId, c.req.param("nid"));
+  const row = await findNotification(c.var.work, c.req.param("nid"));
   if (!row) return c.redirect("/notifications", 303);
   // Reading changes nothing else, so a view-only session may mark it too.
-  await markRead(c.env.DB, viewer.userId, row.notification_id);
+  await markRead(c.var.work, row.notification_id);
   return c.redirect(activityHref(row), 303);
 });
 
 feedScreens.post("/notifications/read", passkeyed, fromForm, async (c) => {
-  await markRead(c.env.DB, c.get("viewer").userId);
+  await markRead(c.var.work);
   return c.redirect("/notifications", 303);
 });
 
