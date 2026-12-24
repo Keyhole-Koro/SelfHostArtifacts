@@ -110,4 +110,21 @@ describe("delivery targets", () => {
     expect(readded.status).toBe(201);
     expect((await json(readded)).id).not.toBe(target.id);
   });
+
+  it("deletes a secret that was delivered, with its targets and records, and leaves the others", async () => {
+    const { device, collection, secret } = await setup();
+    const base = `/api/v1/vault/collections/${collection}/secrets`;
+    const address = "github://example/harbor/API_KEY";
+    expect((await signedJson(device, "PUT", `${base}/OTHER`, { version: 1, key_version: 1, wrapped_dek: await envelope(), ciphertext: sealed() })).status).toBe(201);
+    for (const name of [secret, "OTHER"]) {
+      const target = await json(await signedJson(device, "POST", `${base}/${name}/targets`, { address }));
+      expect((await signedJson(device, "POST", `${base}/${name}/targets/${target.id}/deliveries`, { version: 1, result: "delivered" })).status).toBe(201);
+    }
+    const deleted = await signedFetch(device, "DELETE", `${base}/${secret}`);
+    expect([deleted.status, await json(deleted)]).toEqual([200, { deleted: true }]);
+    const status = await json(await signedFetch(device, "GET", `/api/v1/vault/collections/${collection}/status`));
+    expect(status.secrets.map((x: any) => [x.name, x.targets.length, x.targets[0].delivered.version])).toEqual([["OTHER", 1, 1]]);
+    const left = await env.DB.prepare("select (select count(*) from vault_targets where address = ?1) as targets, (select count(*) from vault_deliveries d join vault_targets t on t.id = d.target_id where t.address = ?1) as records").bind(address).first();
+    expect(left).toEqual({ targets: 1, records: 1 });
+  });
 });

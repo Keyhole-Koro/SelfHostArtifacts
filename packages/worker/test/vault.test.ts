@@ -1,7 +1,7 @@
 import { vaultContext } from "@artifact/shared";
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { addGrant, collectionByName } from "../src/db/vault.ts";
+import { addGrant, collectionByName, createCollection as insertCollection, ownerMember, setOwner } from "../src/db/vault.ts";
 import { app } from "../src/index.ts";
 import { base64url, fromBase64url, utf8 } from "../src/lib/encoding.ts";
 import { ORIGIN, browserPost, createDevice, sessionCookie, signedFetch, signedJson, signedRequest, type TestDevice } from "./helpers.ts";
@@ -205,6 +205,14 @@ describe("vault keys", () => {
     expect(view.member_id).toBe(o.memberId);
     expect(view.wraps.map((w: any) => w.wrapped_by)).toEqual(["recovery"]);
 
+    // Two computers at the vault's first moment: the second is not an owner beside the first.
+    const envelope = await seal(crypto.getRandomValues(new Uint8Array(32)), "x", utf8("y"));
+    const early = { prepare: (sql: string) => env.DB.prepare(/^select .* where m\.kind = 'owner'/.test(sql) ? `${sql} and 0` : sql), batch: (list: D1PreparedStatement[]) => env.DB.batch(list) } as unknown as D1Database;
+    expect(await ownerMember(early)).toBeNull();
+    expect(await setOwner(early, other.publicKey, [{ wrapped_by: "recovery", envelope }])).toBeNull();
+    const owners = await env.DB.prepare("select (select count(*) from vault_members where kind = 'owner') as members, (select count(*) from vault_owner_key_wraps) as wraps").first();
+    expect(owners).toEqual({ members: 1, wraps: 1 });
+
     const keyless = await createDevice("no-key");
     const create = await signedJson(keyless, "POST", "/api/v1/vault/collections", { name: unique("x"), public_key: other.publicKey, grants: [{ member_id: "nobody", envelope: await wrapTo(other.publicKey, "c", utf8("k")) }] });
     expect(create.status).toBe(403);
@@ -372,6 +380,50 @@ describe("vault collections and values", () => {
     expect([answer.status, (await json(answer)).error.code]).toEqual([409, "key_rotated"]);
     expect((await json(await signedFetch(m.device, "GET", `/api/v1/vault/collections/${name}`))).public_key).toBe(fast.next.publicKey);
     expect(await read(m, name, "A")).toMatchObject({ status: 200, value: "the value" });
+  });
+
+  it("a device that is removed while a new key is made does not get it", async () => {
+    const m = await member("laptop");
+    const o = await owner(m.device);
+    const name = unique("race");
+    const { key, detail } = await createCollection(m, o, name);
+    await put(m.device, detail, "A", 1, "a1");
+    const path = `/api/v1/vault/collections/${name}`;
+    const admit = async (phone: Member, by: KeyPair, key_version: number) => {
+      const envelope = await wrapTo(phone.key.publicKey, vaultContext.collectionKey(name, key_version, phone.memberId), utf8(by.jwk));
+      expect((await signedJson(m.device, "POST", `${path}/grants`, { member_id: phone.memberId, key_version, envelope })).status).toBe(201);
+    };
+    // Each way to lose a grant: taken away for this collection, a new key of the device's own, and the device revoked altogether.
+    const ways: ((phone: Member) => Promise<unknown>)[] = [
+      (phone) => signedFetch(m.device, "DELETE", `${path}/grants/${phone.memberId}`),
+      async (phone) => signedJson(phone.device, "PUT", "/api/v1/vault/members/me", { public_key: (await keyPair()).publicKey }),
+      (phone) => env.DB.prepare("update vault_members set revoked_at = '2026-01-01' where id = ?").bind(phone.memberId).run(),
+    ];
+    let current = key, version = 1;
+    for (const lose of ways) {
+      const phone = await member("phone");
+      await admit(phone, current, version);
+      const planned = await rotation(m, name, current);
+      expect(planned.body.grants.map((g) => g.member_id)).toContain(phone.memberId);
+      const answer = await overtakenBy(() => lose(phone))(m.device, "POST", `${path}/rotate`, planned.body);
+      expect([answer.status, (await json(answer)).error.code]).toEqual([409, "members_changed"]);
+      // Nothing of it was written, and the same plan is refused as long as it names the device.
+      expect((await read(m, name, "A")).value).toBe("a1");
+      expect([400, 409]).toContain((await signedJson(m.device, "POST", `${path}/rotate`, planned.body)).status);
+      const again = await rotation(m, name, current);
+      expect(again.body.grants.map((g) => g.member_id)).not.toContain(phone.memberId);
+      expect((await signedJson(m.device, "POST", `${path}/rotate`, again.body)).status).toBe(200);
+      [current, version] = [again.next, version + 1];
+      expect((await read(m, name, "A")).value).toBe("a1");
+    }
+  });
+
+  it("two collections of the same name at once: the second is told that there is one", async () => {
+    const m = await member("laptop");
+    const o = await owner(m.device);
+    const { detail } = await createCollection(m, o, unique("twice"));
+    expect(await insertCollection(env.DB, { name: detail.name, publicKey: detail.public_key, createdBy: m.device.id, grants: [] })).toBeNull();
+    expect((await json(await signedFetch(m.device, "GET", `/api/v1/vault/collections/${detail.name}`))).grants).toHaveLength(2);
   });
 
   it("a value and a new key at once: whichever comes second is told, and no value is left with the old key", async () => {

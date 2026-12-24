@@ -447,8 +447,23 @@ export interface RotateResult {
   versions: number;
 }
 
+/** What the server answers when the collection changed after the rotation was planned. Nothing was written then. */
+const CHANGED_MEANWHILE = new Set(["key_rotated", "versions_missing", "members_changed"]);
+
 /** Replaces the collection key, re-wrapping it for the remaining members and every live version's data key. */
 export async function vaultRotate(collectionName: string): Promise<RotateResult> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await rotateOnce(collectionName);
+    } catch (e) {
+      // Someone put a value, or changed who can read, in between: plan again from the new state.
+      if (e instanceof ArtifactError && CHANGED_MEANWHILE.has(e.code) && attempt < 2) continue;
+      throw e;
+    }
+  }
+}
+
+async function rotateOnce(collectionName: string): Promise<RotateResult> {
   const s = session();
   const key = await deviceKey(s, { create: false });
   const cname = checkName("collection", collectionName);

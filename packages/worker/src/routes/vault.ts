@@ -177,10 +177,10 @@ vault.put("/owner", async (c) => {
   const parsed = await readJson(c, vaultOwnerSetSchema);
   if (!parsed.ok) return parsed.res;
   const existing = await ownerMember(c.env.DB);
-  if (existing && existing.public_key !== parsed.value.public_key) {
-    return apiError(c, 409, "owner_exists", "The vault already has an owner key. New wraps (a new recovery key) must be for that same key.");
-  }
-  const { owner, created } = await setOwner(c.env.DB, parsed.value.public_key, parsed.value.wraps);
+  const other = existing && existing.public_key !== parsed.value.public_key;
+  const set = other ? null : await setOwner(c.env.DB, parsed.value.public_key, parsed.value.wraps);
+  if (!set) return apiError(c, 409, "owner_exists", "The vault already has an owner key. New wraps (a new recovery key) must be for that same key.");
+  const { owner, created } = set;
   await audit(c, "vault.owner_set", "vault_member", owner.id, { created, wraps: parsed.value.wraps.map((w) => w.wrapped_by).join(",") });
   return c.json(await ownerView(c.env.DB), created ? 201 : 200);
 });
@@ -194,8 +194,9 @@ vault.post("/collections", async (c) => {
   if (!caller) return apiError(c, 403, "no_key", NO_KEY);
   const bad = await checkGrantTargets(c, parsed.value.grants, caller);
   if (bad) return bad;
-  if (await collectionByName(c.env.DB, parsed.value.name)) return apiError(c, 409, "exists", `A collection named "${parsed.value.name}" already exists.`);
-  const collection = await createCollection(c.env.DB, { name: parsed.value.name, publicKey: parsed.value.public_key, createdBy: c.get("device").id, grants: parsed.value.grants });
+  const known = await collectionByName(c.env.DB, parsed.value.name);
+  const collection = known ? null : await createCollection(c.env.DB, { name: parsed.value.name, publicKey: parsed.value.public_key, createdBy: c.get("device").id, grants: parsed.value.grants });
+  if (!collection) return apiError(c, 409, "exists", `A collection named "${parsed.value.name}" already exists.`);
   await audit(c, "vault.collection_create", "vault_collection", collection.id, { name: collection.name, members: parsed.value.grants.length });
   return c.json<VaultCollectionDetail>(await summarize(c, collection, caller), 201);
 });
@@ -314,12 +315,21 @@ vault.post("/collections/:name/rotate", async (c) => {
     return apiError(c, 409, "versions_missing", `The rotation leaves out ${missing.length} live version(s): ${missing.slice(0, 5).map((v) => `${v.secret}@${v.version}`).join(", ")}. Read the rotation plan again.`);
   }
   const versions = live.map((v) => ({ secret_id: v.secret_id, version: v.version, wrapped_dek: given.get(`${v.secret}\0${v.version}`)! }));
-  const done = await rotateCollection(c.env.DB, collection, { keyVersion: parsed.value.key_version, publicKey: parsed.value.public_key, grants: parsed.value.grants, versions, by: c.get("device").id });
+  // The new key goes to those who have the present one: a device that lost its grant since the
+  // plan was read is left out only by reading the plan again. The owner key may come new.
+  const owner = await ownerMember(c.env.DB);
+  const keep = parsed.value.grants.map((g) => g.member_id).filter((id) => id !== owner?.id);
+  const lost = async () => {
+    const holding = new Set((await grantedMembers(c.env.DB, collection)).map((m) => m.id));
+    return keep.some((id) => !holding.has(id));
+  };
+  const done = await rotateCollection(c.env.DB, collection, { keyVersion: parsed.value.key_version, publicKey: parsed.value.public_key, grants: parsed.value.grants, keep, versions, by: c.get("device").id });
   const fresh = (await collectionByName(c.env.DB, collection.name))!;
   if (!done) {
-    return fresh.key_version === collection.key_version
-      ? apiError(c, 409, "versions_missing", "A value was put while the key was replaced. Read the rotation plan again.")
-      : apiError(c, 409, "key_rotated", "Another rotation finished first. Read the rotation plan again.");
+    if (fresh.key_version !== collection.key_version) return apiError(c, 409, "key_rotated", "Another rotation finished first. Read the rotation plan again.");
+    return (await lost())
+      ? apiError(c, 409, "members_changed", "A device named in the rotation cannot read this collection any more. Read the rotation plan again.")
+      : apiError(c, 409, "versions_missing", "A value was put while the key was replaced. Read the rotation plan again.");
   }
   await audit(c, "vault.rotate", "vault_collection", collection.id, { name: collection.name, key_version: parsed.value.key_version, members: parsed.value.grants.length, versions: versions.length });
   return c.json<VaultCollectionDetail>(await summarize(c, fresh, caller));
