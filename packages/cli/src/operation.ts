@@ -15,7 +15,7 @@ export interface Command<O extends Options = Options, Least extends number = num
   help: string;
   run(line: Line<O, Least>): Promise<R>;
   /** What a person reads of what came of it. A command without it prints by itself. */
-  text?(result: R): string | Uint8Array;
+  text?(result: R, line: Line<O, Least>): string | Uint8Array;
   /** What --json prints instead; the result itself, if not given. */
   json?(result: R): unknown;
   /** The text is written as it is, with no line end added. */
@@ -55,7 +55,7 @@ export function operation<F extends Fields, O extends Options, Least extends num
   /** "vault create" is `artifact vault create` and the tool vault_create. */
   name: string;
   command: Omit<Command<O, Least>, "name" | "run" | "text" | "json" | "failed"> & {
-    /** What the tool takes, from a command line. */
+    /** What the tool takes, read from a command line. */
     input(line: Line<O, Least>): Input<F>;
   };
   tool: Omit<Tool<F>, "name" | "run">;
@@ -64,24 +64,21 @@ export function operation<F extends Fields, O extends Options, Least extends num
   /** What --json prints; the result itself, if not given. */
   json?(result: R): unknown;
 }): { command: Command; tool: Tool; run(input: Input<F>): Promise<R> } {
-  const { input: inputFrom, ...rest } = o.command;
+  const { input, ...rest } = o.command;
   const say = typeof o.text === "function" ? { person: o.text, agent: o.text } : o.text;
   return {
     run: o.run,
     command: command({
       ...rest,
       name: o.name,
-      run: async (line) => {
-        const input = inputFrom(line);
-        return { input, result: await o.run(input) };
-      },
-      text: ({ input, result }) => say.person(result, input),
-      json: ({ result }) => (o.json ? o.json(result) : result),
+      run: async (line) => o.run(input(line)),
+      text: (result, line) => say.person(result, input(line)),
+      json: o.json,
     }),
     tool: tool({
       ...o.tool,
       name: o.name.replaceAll(" ", "_"),
-      run: async (input) => say.agent(await o.run(input), input),
+      run: async (given) => say.agent(await o.run(given), given),
     }),
   };
 }
