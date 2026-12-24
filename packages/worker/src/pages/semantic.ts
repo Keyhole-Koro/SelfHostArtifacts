@@ -140,11 +140,14 @@ export async function pendingPages(
     sql`select count(*) as total, count(*) filter (where ${pending}) as left
       from ${pages} where a.deleted_at is null`,
   );
-  const next = await all<{ id: string }>(
-    db,
-    sql`select a.id from ${pages} where a.deleted_at is null and ${pending}
-      order by a.updated_at desc limit ${limit}`,
-  );
+  // The settings page asks only how many.
+  const next = limit
+    ? await all<{ id: string }>(
+        db,
+        sql`select a.id from ${pages} where a.deleted_at is null and ${pending}
+          order by a.updated_at desc limit ${limit}`,
+      )
+    : [];
   return { ids: next.map(({ id }) => id), left: counts!.left, total: counts!.total };
 }
 
