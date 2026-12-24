@@ -8,8 +8,8 @@ import { blobKey } from "../blobs.ts";
 import { designPages, MAX_DESIGN_CHARS } from "../design.ts";
 import { labeledSearch } from "../labels.ts";
 import { artifactUrl } from "../links.ts";
+import { listProjects } from "../lists.ts";
 import { MARK_END, MARK_START } from "../search.ts";
-import { listProjects } from "../store.ts";
 
 export const aroundApi = new Hono<AppEnv>();
 

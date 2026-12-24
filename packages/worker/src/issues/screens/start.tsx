@@ -1,5 +1,5 @@
 import { suggestKey } from "@artifact/shared";
-import { listProjects } from "../../pages/store.ts";
+import { listProjects } from "../../pages/lists.ts";
 import { CsrfField } from "../../ui/layout.tsx";
 import { ISSUES } from "../words.tsx";
 import { IssuePage, send } from "./page.tsx";

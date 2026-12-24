@@ -20,19 +20,11 @@ import { pageTarget, record, refreshUpdate, setWatch } from "../activity.ts";
 import { blobKey } from "../blobs.ts";
 import { DESIGN_TEMPLATE } from "../design.ts";
 import { labelCounts, labelsOf } from "../labels.ts";
+import { homeOf, listProjectPages } from "../lists.ts";
 import { findPage, mayChange, pageToChange } from "../pages.ts";
 import { BEAT_SECONDS, beat, editing, leave } from "../presence.ts";
 import { indexLater } from "../semantic.ts";
-import {
-  type ArtifactRow,
-  addVersion,
-  createArtifact,
-  getArtifact,
-  getVersion,
-  homeOf,
-  listProjectPages,
-  type VersionRow,
-} from "../store.ts";
+import { type ArtifactRow, addVersion, createArtifact, getArtifact, getVersion, type VersionRow } from "../store.ts";
 import { BUILT_IN_TEMPLATES, fromTemplatePage, markdownPages, TEMPLATE_LABEL } from "../templates.ts";
 import { saveSource, sourceEditor } from "./edit-source.tsx";
 import {

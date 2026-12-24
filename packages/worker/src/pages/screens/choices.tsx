@@ -1,5 +1,5 @@
-import { subtreeOf, type TreeRow } from "../store.ts";
 import { BUILT_IN_TEMPLATES, type MarkdownPage } from "../templates.ts";
+import { subtreeOf, type TreeRow } from "../tree.ts";
 import { PANELS } from "../viewer-words.tsx";
 
 /** The pages a page can go under: everything in its project but itself and the pages below it, indented by depth. */

@@ -19,8 +19,8 @@ import {
   setWatch,
 } from "../activity.ts";
 import { LIST } from "../list-words.tsx";
+import { listProjectStats } from "../lists.ts";
 import { pageToSee } from "../pages.ts";
-import { listProjectStats } from "../store.ts";
 import { actorLabel } from "../who.ts";
 import { PROJECT_STYLES, projectHref, visibleProjects } from "./home.tsx";
 

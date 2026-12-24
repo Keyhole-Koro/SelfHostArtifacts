@@ -3,7 +3,9 @@ import type { Context } from "hono";
 import type { AppEnv } from "../core/app.ts";
 import { Refusal } from "../core/refusal.ts";
 import { blobKey } from "./blobs.ts";
-import { type ArtifactRow, getArtifact, listProjectPages, subtreeOf } from "./store.ts";
+import { listProjectPages } from "./lists.ts";
+import { type ArtifactRow, getArtifact } from "./store.ts";
+import { subtreeOf } from "./tree.ts";
 
 /** Looks up every file of the manifest in R2 and returns the version's file table. */
 export async function resolveFiles(

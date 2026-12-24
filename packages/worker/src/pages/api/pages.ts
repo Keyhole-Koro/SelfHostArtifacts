@@ -26,6 +26,7 @@ import { record } from "../activity.ts";
 import { blobKey } from "../blobs.ts";
 import { changeLabels, labelsOf } from "../labels.ts";
 import { artifactUrl } from "../links.ts";
+import { homeOf, listArtifacts, listProjectPages } from "../lists.ts";
 import { checkParent, conflict, resolveFiles } from "../publish.ts";
 import { indexStatements, linkedFrom, linkStatements, linksTo } from "../search.ts";
 import { indexLater } from "../semantic.ts";
@@ -35,15 +36,10 @@ import {
   createArtifact,
   getArtifact,
   getVersion,
-  homeOf,
-  listArtifacts,
-  listProjectPages,
   listVersions,
-  placeAmongSiblings,
-  setParent,
-  setProject,
   trashArtifact,
 } from "../store.ts";
+import { placeAmongSiblings, setParent, setProject } from "../tree.ts";
 
 export const pagesApi = new Hono<AppEnv>();
 

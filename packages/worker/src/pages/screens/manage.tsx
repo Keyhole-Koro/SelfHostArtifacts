@@ -7,16 +7,10 @@ import { audit } from "../../core/audit.ts";
 import { formFields } from "../../core/request.ts";
 import { peopleWhoCanSee, projectNamed, spellingStays } from "../../projects/spaces.ts";
 import { changeLabels } from "../labels.ts";
+import { listProjectPages } from "../lists.ts";
 import { mayChange, pageToChange } from "../pages.ts";
-import {
-  getArtifact,
-  listProjectPages,
-  placeAmongSiblings,
-  setParent,
-  setProject,
-  siblingsOf,
-  subtreeOf,
-} from "../store.ts";
+import { getArtifact } from "../store.ts";
+import { placeAmongSiblings, setParent, setProject, siblingsOf, subtreeOf } from "../tree.ts";
 
 export const manageAnswers = new Hono<AppEnv>();
 

@@ -12,18 +12,18 @@ import { type ActivityRow, listActivity, projectTarget, watching } from "../acti
 import { openThreadCounts } from "../comments.ts";
 import { labelCounts, labelsOf } from "../labels.ts";
 import { LIST } from "../list-words.tsx";
-import { shareActive } from "../share.ts";
 import {
-  type ArtifactRow,
   HOME_LABEL,
   homePages,
   listArtifacts,
   listProjectPages,
   listProjectStats,
   type ProjectStats,
-  type TreeRow,
-} from "../store.ts";
+} from "../lists.ts";
+import { shareActive } from "../share.ts";
+import type { ArtifactRow } from "../store.ts";
 import { markdownPages, TEMPLATE_LABEL } from "../templates.ts";
+import type { TreeRow } from "../tree.ts";
 import { PANELS } from "../viewer-words.tsx";
 import { parentChoices, TemplateChoice } from "./choices.tsx";
 import { ACTIVITY_STYLES, ActivityLine } from "./feed.tsx";

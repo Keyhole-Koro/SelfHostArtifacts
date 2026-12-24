@@ -10,6 +10,7 @@ import { jsonBody } from "../../core/request.ts";
 import { projectNamed } from "../../projects/spaces.ts";
 import { record } from "../activity.ts";
 import { artifactUrl } from "../links.ts";
+import { homeOf } from "../lists.ts";
 import { checkParent, conflict, resolveFiles } from "../publish.ts";
 import { indexLater } from "../semantic.ts";
 import { createSet, findSet, joinSet, leaveSet, setPageSources, setPages, touchSet, trashedSetPage } from "../sets.ts";
@@ -19,13 +20,12 @@ import {
   createArtifact,
   getArtifact,
   getVersion,
-  homeOf,
   type NewVersion,
   restoreArtifact,
-  setParent,
   setVersionSource,
   versionText,
 } from "../store.ts";
+import { setParent } from "../tree.ts";
 
 export const setsApi = new Hono<AppEnv>();
 

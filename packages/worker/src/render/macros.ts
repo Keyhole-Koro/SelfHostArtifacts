@@ -15,14 +15,9 @@
 import { labelSchema } from "@artifact/shared";
 import { accessFor } from "../access/lists.ts";
 import type { Role } from "../core/app.ts";
-import {
-  type ArtifactRow,
-  childrenOf,
-  getArtifact,
-  getVersion,
-  listArtifacts,
-  listProjectPages,
-} from "../pages/store.ts";
+import { listArtifacts, listProjectPages } from "../pages/lists.ts";
+import { type ArtifactRow, getArtifact, getVersion } from "../pages/store.ts";
+import { childrenOf } from "../pages/tree.ts";
 
 export const MACROS_PATH = "!artifact/macros.json";
 const MAX_LABEL_MACROS = 5;

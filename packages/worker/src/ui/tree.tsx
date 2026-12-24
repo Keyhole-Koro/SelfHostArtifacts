@@ -1,5 +1,6 @@
 import type { Child } from "hono/jsx";
-import { childrenOf, HOME_LABEL, type TreeRow } from "../pages/store.ts";
+import { HOME_LABEL } from "../pages/lists.ts";
+import { childrenOf, type TreeRow } from "../pages/tree.ts";
 import { Time } from "./layout.tsx";
 
 /** The pages of a project as a tree: in the list (with versions and times) and beside a page. */

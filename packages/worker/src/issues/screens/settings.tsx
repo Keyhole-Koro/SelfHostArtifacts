@@ -5,7 +5,7 @@ import type { AppEnv } from "../../core/app.ts";
 import { audit } from "../../core/audit.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { checked, formFields } from "../../core/request.ts";
-import { listProjects } from "../../pages/store.ts";
+import { listProjects } from "../../pages/lists.ts";
 import { CsrfField, Time } from "../../ui/layout.tsx";
 import { deleteMilestone, listMilestones, restoreIssue, saveMilestone } from "../changes.ts";
 import { addHook, approveHook, listHooks, removeHook } from "../hooks.ts";

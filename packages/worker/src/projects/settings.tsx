@@ -6,7 +6,7 @@ import type { AppEnv } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { formFields } from "../core/request.ts";
 import { designPages } from "../pages/design.ts";
-import { listProjectPages } from "../pages/store.ts";
+import { listProjectPages } from "../pages/lists.ts";
 import { DesignRows, WriteDesign } from "../ui/design.tsx";
 import { CsrfField, Page } from "../ui/layout.tsx";
 import {
