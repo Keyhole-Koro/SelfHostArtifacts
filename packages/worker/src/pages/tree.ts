@@ -92,15 +92,17 @@ export interface Place {
  */
 export async function move(db: D1Database, page: ArtifactRow, { project, parent, set }: Place): Promise<void> {
   const leaves = project !== page.project;
-  if (leaves) await together(db, intoProject(db, page.id, project));
   let above = parent;
-  if (above === undefined) {
-    const home = leaves ? await homeOf(db, project) : undefined;
-    above = leaves ? (home && home.id !== page.id ? home.id : null) : page.parent;
-  }
-  if (leaves || above !== page.parent) await run(db, under(above, page.id));
-  if (set && (set.id !== page.set_id || set.key !== page.set_key))
-    await run(db, sql`update artifacts set set_id = ${set.id}, set_key = ${set.key} where id = ${page.id}`);
+  // The front page is looked for before the page is there too, which may be the one of the project it comes from.
+  if (above === undefined) above = leaves ? ((await homeOf(db, project))?.id ?? null) : page.parent;
+  const statements = [
+    ...(leaves ? intoProject(db, page.id, project) : []),
+    ...(leaves || above !== page.parent ? [under(above, page.id)] : []),
+    ...(set && (set.id !== page.set_id || set.key !== page.set_key)
+      ? [sql`update artifacts set set_id = ${set.id}, set_key = ${set.key} where id = ${page.id}`]
+      : []),
+  ];
+  if (statements.length > 0) await together(db, statements);
 }
 
 /** Moves a page to another project (null: to none), or says false when there is no such page. */

@@ -80,6 +80,15 @@ describe("the page tree in a project", () => {
     expect(await detail(leaf.body.id)).toMatchObject({ project: "TreeF", parent: null });
   });
 
+  it("puts a front page that comes from another project under the one that is there", async () => {
+    const device = await createDevice();
+    await publish(device, PAGE, { project: "TreeY", title: "Before the front page" });
+    const front = await publish(device, PAGE, { project: "TreeY", title: "Front page", labels: ["home"] });
+    const other = await publish(device, PAGE, { project: "TreeZ", title: "Front page of another", labels: ["home"] });
+    await signedJson(device, "PATCH", `/api/v1/artifacts/${other.body.id}`, { project: "TreeY" });
+    expect(await detail(other.body.id)).toMatchObject({ project: "TreeY", parent: front.body.id });
+  });
+
   it("finds the project however a name's letters are cased, so none opens beside a members-only one", async () => {
     const device = await createDevice();
     const [owner, other, editor] = [
