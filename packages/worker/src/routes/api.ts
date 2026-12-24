@@ -68,6 +68,7 @@ import {
 import { createSet, findSet, joinSet, leaveSet, setPageSources, setPages, touchSet, trashedSetPage } from "../db/sets.ts";
 import { createLoginLink, createUser, firstRoot, getUser, LOGIN_LINK_SECONDS } from "../db/users.ts";
 import { apiError } from "../lib/api-error.ts";
+import { attempt } from "../lib/attempt.ts";
 import { pairingCode, randomId, randomToken, sha256Hex } from "../lib/encoding.ts";
 import { createSecret, finishSecret, getSecret, listSecrets, sealSecret, secretStatus, secretSummary } from "../db/secrets.ts";
 import { safeNext } from "../lib/internal-path.ts";
@@ -76,8 +77,8 @@ import { MARK_END, MARK_START, indexStatements, linkStatements, linkedFrom, link
 import { indexLater } from "../db/semantic.ts";
 import { listActivity, record } from "../db/activity.ts";
 import { changeLabels, labeledSearch, labelsOf } from "../db/labels.ts";
+import { projectNamed, spellingStays } from "../db/spaces.ts";
 import { MAX_DESIGN_CHARS, designPages } from "../design.ts";
-import { passOnRestriction } from "../db/access.ts";
 import { semanticEnv } from "../env.ts";
 import { MAX_COMMENT_CHARS, MAX_QUOTE_CHARS, addComment, getComment, listComments, setResolved, threadPeople } from "../db/comments.ts";
 
@@ -253,7 +254,7 @@ signed.post("/artifacts", async (c) => {
   const parsed = await readJson(c, manifestSchema);
   if (!parsed.ok) return parsed.res;
   const manifest = parsed.value;
-  let project = manifest.project;
+  let project = await projectNamed(c.env.DB, manifest.project);
   if (manifest.parent) {
     // The parent's project is the page's; a different project named with it is a mistake.
     const parent = await getArtifact(c.env.DB, manifest.parent);
@@ -286,8 +287,8 @@ signed.post("/artifacts", async (c) => {
     metadata: { version: 1, externalHosts: manifest.allow_connect?.length ?? 0 },
   });
   indexLater(semanticEnv(c.env), c.executionCtx, id);
-  await record(c.env.DB, { artifactId: id, project: project ?? null, kind: "created", actor: { deviceId: device.id, name: device.name }, version: 1 });
-  return c.json<PublishResponse>({ id, url: artifactUrl(c, id), version: 1 }, 201);
+  await attempt("activity", () => record(c.env.DB, { artifactId: id, project: project ?? null, kind: "created", actor: { deviceId: device.id, name: device.name }, version: 1 }));
+  return c.json<PublishResponse>({ id, url: artifactUrl(c, id), version: 1, project: project ?? null }, 201);
 });
 
 function conflict(c: Context<AppEnv>, current: number) {
@@ -308,7 +309,7 @@ signed.put("/artifacts/:id", async (c) => {
   const manifest = parsed.value;
   const base = manifest.base_version ?? artifact.current_version;
   if (base !== artifact.current_version) return conflict(c, artifact.current_version);
-  const project = manifest.project ?? artifact.project;
+  const project = (await projectNamed(c.env.DB, manifest.project)) ?? artifact.project;
   if (manifest.parent) {
     const problem = await parentProblem(c, manifest.parent, project, artifact);
     if (problem) return problem;
@@ -339,8 +340,8 @@ signed.put("/artifacts/:id", async (c) => {
     metadata: { version: base + 1, externalHosts: manifest.allow_connect?.length ?? 0 },
   });
   indexLater(semanticEnv(c.env), c.executionCtx, artifact.id);
-  await record(c.env.DB, { artifactId: artifact.id, project, kind: "updated", actor: { deviceId: device.id, name: device.name }, version: base + 1 });
-  return c.json<PublishResponse>({ id: artifact.id, url: artifactUrl(c, artifact.id), version: base + 1 });
+  await attempt("activity", () => record(c.env.DB, { artifactId: artifact.id, project, kind: "updated", actor: { deviceId: device.id, name: device.name }, version: base + 1 }));
+  return c.json<PublishResponse>({ id: artifact.id, url: artifactUrl(c, artifact.id), version: base + 1, project });
 });
 
 /** The set's pages with each one's parent first, in the order the build gave them otherwise. */
@@ -385,7 +386,7 @@ signed.post("/sets", async (c) => {
   const top = req.parent ? await getArtifact(db, req.parent) : undefined;
   if (req.parent && !top) return apiError(c, 400, "bad_parent", "The parent page does not exist (or it is in the trash).");
   // The set's project: as asked; otherwise an adopted page's, or the parent's.
-  const project = req.project ?? [...adopted.values()][0]?.project ?? top?.project ?? null;
+  const project = (await projectNamed(db, req.project)) ?? [...adopted.values()][0]?.project ?? top?.project ?? null;
   const where = (p: string | null) => (p ? `the project ${p}` : "no project");
   if (top && top.project !== project) return apiError(c, 400, "bad_parent", `The parent page is in ${where(top.project)}; the set's pages are in ${where(project)}.`);
   for (const [key, page] of adopted) {
@@ -418,7 +419,7 @@ signed.post("/sets", async (c) => {
       metadata: { version, externalHosts: allowConnect.length, set: req.key },
     });
     indexLater(semanticEnv(c.env), c.executionCtx, id);
-    await record(db, { artifactId: id, project, kind, actor: { deviceId: device.id, name: device.name }, version });
+    await attempt("activity", () => record(db, { artifactId: id, project, kind, actor: { deviceId: device.id, name: device.name }, version }));
   };
   for (const page of parentsFirst(req.pages)) {
     const v: NewVersion = {
@@ -443,7 +444,9 @@ signed.post("/sets", async (c) => {
     let restored = false;
     if (trashed && memberId) await leaveSet(db, trashed);
     else if (trashed) {
-      await restoreArtifact(db, trashed);
+      const problem = parent ? await parentProblem(c, parent, project) : undefined;
+      if (problem) return problem;
+      await restoreArtifact(db, trashed, parent);
       await recordAuditEvent(c, {
         actorType: "device", actorId: device.id, actorLabel: device.name,
         action: "artifact.restore", targetType: "artifact", targetId: trashed, metadata: { set: req.key },
@@ -504,9 +507,13 @@ signed.post("/sets", async (c) => {
 /** `?project=<name>` lists one project; `?project=` (empty) lists pages without a project; `?label=` those with a label. */
 signed.get("/artifacts", async (c) => {
   const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 25) || 25, 1), 200);
-  const project = c.req.query("project");
-  const label = labelSchema.safeParse(c.req.query("label") ?? "");
-  const rows = await listArtifacts(c.env.DB, limit, project === undefined ? undefined : project.trim() || null, label.success ? label.data : undefined);
+  const named = c.req.query("project")?.trim();
+  const project = named === undefined ? undefined : (await projectNamed(c.env.DB, named)) || null;
+  const asked = c.req.query("label");
+  const label = asked ? labelSchema.safeParse(asked) : undefined;
+  // What cannot be a label, no page has; without this, the list would be of all pages.
+  if (label && !label.success) return c.json<ListResponse>({ artifacts: [] });
+  const rows = await listArtifacts(c.env.DB, limit, project, label?.data);
   const labels = await labelsOf(c.env.DB, rows.map((a) => a.id));
   return c.json<ListResponse>({ artifacts: rows.map((a) => summary(c, a, a.allow_connect, labels.get(a.id) ?? [])) });
 });
@@ -596,10 +603,12 @@ signed.post("/artifacts/:id/comments", async (c) => {
     author_user: null, author_device: device.id, author_name: device.name, body: req.body, quote: req.reply_to ? null : (req.quote || null),
   });
   if (req.reply_to && req.resolve) await setResolved(c.env.DB, req.reply_to, true);
-  const thread = req.reply_to ? await threadPeople(c.env.DB, req.reply_to) : [];
-  const actor = { deviceId: device.id, name: device.name };
-  await record(c.env.DB, { artifactId: artifact.id, project: artifact.project, kind: req.reply_to ? "replied" : "commented", actor, commentId: id, thread });
-  if (req.reply_to && req.resolve) await record(c.env.DB, { artifactId: artifact.id, project: artifact.project, kind: "resolved", actor, commentId: req.reply_to, thread });
+  await attempt("activity", async () => {
+    const thread = req.reply_to ? await threadPeople(c.env.DB, req.reply_to) : [];
+    const actor = { deviceId: device.id, name: device.name };
+    await record(c.env.DB, { artifactId: artifact.id, project: artifact.project, kind: req.reply_to ? "replied" : "commented", actor, commentId: id, thread });
+    if (req.reply_to && req.resolve) await record(c.env.DB, { artifactId: artifact.id, project: artifact.project, kind: "resolved", actor, commentId: req.reply_to, thread });
+  });
   await recordAuditEvent(c, {
     actorType: "device", actorId: device.id, actorLabel: device.name,
     action: "comment.create", targetType: "artifact", targetId: artifact.id, metadata: { comment: id, reply: !!req.reply_to },
@@ -610,7 +619,7 @@ signed.post("/artifacts/:id/comments", async (c) => {
 /** What changed lately: everywhere, in one project (?project=) or on one page (?page=). */
 signed.get("/activity", async (c) => {
   const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 30) || 30, 1), 200);
-  const rows = await listActivity(c.env.DB, { project: c.req.query("project") || undefined, artifactId: c.req.query("page") || undefined, limit });
+  const rows = await listActivity(c.env.DB, { project: (await projectNamed(c.env.DB, c.req.query("project"))) || undefined, artifactId: c.req.query("page") || undefined, limit });
   return c.json<ActivityResponse>({
     activity: rows.map((a) => ({
       at: a.at, kind: a.kind, actor: a.actor_name, by_agent: a.actor_device !== null,
@@ -622,7 +631,7 @@ signed.get("/activity", async (c) => {
 
 /** The owner's own design instructions: for every page, and for the pages of ?project=. */
 signed.get("/design", async (c) => {
-  const found = await designPages(c.env.DB, { project: c.req.query("project")?.trim() || null });
+  const found = await designPages(c.env.DB, { project: (await projectNamed(c.env.DB, c.req.query("project")?.trim())) || null });
   const pages = await Promise.all(
     found.filter((p) => !p.unused).map(async (p) => {
       const text = (await (await c.env.BLOBS.get(blobKey(p.file.sha256)))?.text()) ?? "";
@@ -660,7 +669,10 @@ signed.patch("/artifacts/:id", async (c) => {
   const parsed = await readJson(c, moveSchema);
   if (!parsed.ok) return parsed.res;
   const move = parsed.value;
-  const project = move.project === undefined ? artifact.project : move.project;
+  const project = move.project === undefined ? artifact.project : await projectNamed(c.env.DB, move.project);
+  if (move.project && move.project !== project && project === artifact.project && move.parent === undefined && move.position === undefined) {
+    return apiError(c, 409, "same_project", spellingStays(project!));
+  }
   if (move.parent) {
     const problem = await parentProblem(c, move.parent, project, artifact);
     if (problem) return problem;
@@ -734,8 +746,13 @@ signed.get("/artifacts/:id/files/*", async (c) => {
   const version = await getVersion(c.env.DB, artifact.id, requested);
   if (!version) return apiError(c, 404, "not_found", `Version ${requested} does not exist.`);
   const prefix = `/api/v1/artifacts/${artifact.id}/files/`;
-  const path = decodeURIComponent(c.req.path.slice(prefix.length)) || version.entry;
-  const file = version.files[path];
+  let path: string;
+  try {
+    path = decodeURIComponent(c.req.path.slice(prefix.length)) || version.entry;
+  } catch {
+    return apiError(c, 400, "bad_path", "The file's name in the address is not percent-encoded UTF-8.");
+  }
+  const file = Object.hasOwn(version.files, path) ? version.files[path] : undefined; // not "constructor"
   if (!file) return apiError(c, 404, "not_found", `Version ${requested} has no file ${path}.`);
   const object = await c.env.BLOBS.get(blobKey(file.sha256));
   if (!object) return apiError(c, 500, "blob_missing", `The stored bytes of ${path} are missing.`);
@@ -744,8 +761,7 @@ signed.get("/artifacts/:id/files/*", async (c) => {
 
 signed.delete("/artifacts/:id", async (c) => {
   const id = c.req.param("id");
-  // The pages under it move up; a restriction it had stays on them.
-  await passOnRestriction(c.env.DB, id);
+  // The pages under it move up, with its restriction.
   const trashed = await trashArtifact(c.env.DB, id);
   if (!trashed) return apiError(c, 404, "not_found", "No artifact has this id (or it is already in the trash).");
   const device = c.get("device");
@@ -881,3 +897,6 @@ signed.route("/vault", vault);
 signed.route("/issues", issuesApi);
 
 api.route("/", signed);
+
+// Before the pages answer with their sign-in.
+api.all("*", (c) => apiError(c, 404, "not_found", "This site has no such address. It may be older than your CLI."));

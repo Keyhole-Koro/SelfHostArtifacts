@@ -121,6 +121,13 @@ describe("publishing", () => {
     expect(await latest.text()).toBe("<h1>v2</h1>");
   });
 
+  it("says that a file is not there, whatever is asked for", async () => {
+    const device = await createDevice();
+    const { body } = await publish(device, { "index.html": "a" });
+    const status = async (name: string) => (await signedFetch(device, "GET", `/api/v1/artifacts/${body.id}/files/${name}`)).status;
+    expect([await status("none.css"), await status("constructor"), await status("__proto__"), await status("%zz")]).toEqual([404, 404, 404, 400]);
+  });
+
   it("returns 409 when the base version is stale", async () => {
     const device = await createDevice();
     const first = await publish(device, { "index.html": "a" });

@@ -1,7 +1,8 @@
 import { SELF, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import { app } from "../src/index.ts";
 import { base64url } from "../src/lib/encoding.ts";
-import { ORIGIN, ROOT, browserGet, browserPost, createDevice, publish, sessionCookie, signedJson } from "./helpers.ts";
+import { ORIGIN, ROOT, browserGet, browserPost, createDevice, publish, sessionCookie, signedFetch, signedJson } from "./helpers.ts";
 
 describe("sign-in and roles", () => {
   it("sends anonymous visitors to sign in", async () => {
@@ -42,6 +43,35 @@ describe("sign-in and roles", () => {
     expect((await browserGet("/", cookie)).status).toBe(200);
     expect((await browserGet("/account", cookie)).status).toBe(200);
     expect((await browserGet("/settings", cookie)).status).toBe(403);
+  });
+
+  it("finds nothing at an address that does not exist, whoever is signed in", async () => {
+    const viewer = await sessionCookie("viewer"), owner = await sessionCookie(ROOT);
+    for (const path of ["/no-such-page", "/a", "/settings/none", "/account/none", "/s/none", "/issues/a/b/c", "/assets/none.js"]) {
+      expect((await browserGet(path, viewer.cookie)).status, path).toBe(404);
+      expect((await browserGet(path, owner.cookie)).status, path).toBe(404);
+      expect((await browserGet(path)).headers.get("location"), path).toMatch(/^\/auth\/login\?next=/);
+    }
+    const api = await signedFetch(await createDevice(), "GET", "/api/v1/none", {});
+    expect([api.status, ((await api.json()) as { error: { code: string } }).error.code]).toEqual([404, "not_found"]);
+    expect((await SELF.fetch(`${ORIGIN}/api/v1/none`)).status).toBe(401);
+  });
+
+  it("keeps every address of the account for a full session, and of the settings for the owner", async () => {
+    const viewer = await sessionCookie("viewer"), owner = await sessionCookie(ROOT);
+    await env.DB.prepare("insert into sessions (id, user_id, csrf, expires_at, session_kind) values ('paired', ?, 'csrf', ?, 'device')")
+      .bind(owner.userId, new Date(Date.now() + 60_000).toISOString())
+      .run();
+    const routes = new Set(app.routes.filter((r) => r.method !== "ALL" && /^\/(account|settings|pair)\b/.test(r.path)).map((r) => `${r.method} ${r.path}`));
+    expect(routes.size).toBeGreaterThan(15);
+    await Promise.all([...routes].map(async (route) => {
+      const [method, path] = route.split(" ") as [string, string];
+      const ask = (cookie: string) => SELF.fetch(ORIGIN + path.replace(/:\w+/g, "x"), { method, headers: { cookie }, redirect: "manual" });
+      const [none, paired, full] = await Promise.all([ask(""), ask("__Host-artifact_session=paired"), ask(viewer.cookie)]);
+      for (const res of [none, paired]) expect(res.headers.get("location"), route).toMatch(/^\/auth\/login\?next=/);
+      if (path.startsWith("/account")) expect([200, 403], route).toContain(full.status); // 403: a form without an origin
+      else expect([full.status, await full.text()], route).toEqual([403, "Only the owner can open this page."]);
+    }));
   });
 
   it("treats sessions inserted by old code during migration as view-only", async () => {

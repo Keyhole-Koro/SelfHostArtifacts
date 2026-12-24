@@ -11,7 +11,7 @@ import { taskBoxes } from "@artifact/shared";
 
 export interface MarkdownOptions {
   origin: string;
-  /** An issue the text names ("MED-12"), when there is one that the reader may see. */
+  /** An issue the text names ("HAR-12"), when there is one that the reader may see. */
   issue?: (key: string) => { title: string; closed: boolean } | undefined;
   /** The title of a page of this site that the text links to. */
   page?: (id: string) => string | undefined;
@@ -104,7 +104,7 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
     return /^(?:\/(?![/\\])|#)[^\s\\]*$/.test(t) ? { href: t, own: true } : undefined;
   }
 
-  /** What to show for a bare address: the issue, the page's title, "MediShare#251", or the address, shortened. */
+  /** What to show for a bare address: the issue, the page's title, "Harbor#251", or the address, shortened. */
   function shown(href: string, url: URL | undefined, own: boolean): string {
     const path = own ? (url ? url.pathname : href.split(/[?#]/)[0]!) : "";
     const page = /^\/a\/([0-9a-z]{16})\/?$/.exec(path);

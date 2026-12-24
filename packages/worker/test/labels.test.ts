@@ -22,6 +22,8 @@ describe("labels", () => {
     expect(detail.body.labels).toEqual(["decision", "storage-notes"]);
     const listed = await call<{ artifacts: { id: string; labels: string[] }[] }>(device, "GET", "/api/v1/artifacts?label=decision");
     expect(listed.body.artifacts.map((a) => a.id)).toEqual([page.body.id]);
+    // One that no page can have lists none, not all.
+    expect((await call(device, "GET", "/api/v1/artifacts?label=v1.0")).body).toEqual({ artifacts: [] });
     const bad = await publish(device, PAGE, { title: "Bad", labels: ["no/slash"] });
     expect(bad.status).toBe(400);
   });

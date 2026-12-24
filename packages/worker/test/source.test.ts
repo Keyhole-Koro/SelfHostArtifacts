@@ -1,6 +1,7 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { ORIGIN, browserGet, contentSrc, createDevice, publish, sessionCookie, signedFetch } from "./helpers.ts";
+import { Channel, openTab } from "./browser.ts";
+import { ORIGIN, browserGet, contentSrc, createDevice, publish, sessionCookie, signedFetch, tokenOf } from "./helpers.ts";
 
 type Who = { cookie: string; csrf: string; userId: string };
 
@@ -76,5 +77,51 @@ describe("changing an HTML page's source in the browser", () => {
     const body = (await clash.json()) as { merged_files: Record<string, string>; conflicts: number };
     expect(body.conflicts).toBe(1);
     expect(body.merged_files["index.html"]).toContain("<<<<<<< your text\n<p>Mine</p>\n=======\n<p>Theirs</p>\n>>>>>>> v4 by Owner");
+    // Saving the marks as they are is refused.
+    expect((await save(id, owner, { base_version: 4, files: body.merged_files, merge: true })).status).toBe(400);
+  });
+
+  it("merges each file from the version its text is from, so that settling one conflict overwrites no other file", async () => {
+    const { device, id, read } = await page();
+    const owner = await sessionCookie("root");
+    const html = await (await browserGet(`/a/${id}/edit`, owner.cookie)).text();
+    const sent: any[] = [];
+    const tab = openTab(html, `${ORIGIN}/a/${id}/edit`, async (url, init) => {
+      if (init?.method === "POST" && url.endsWith("/edit")) sent.push(JSON.parse(String(init.body)));
+      return SELF.fetch(new URL(url, ORIGIN).href, { method: init?.method, body: init?.body, headers: { ...(init?.headers as Record<string, string>), cookie: owner.cookie, origin: ORIGIN } });
+    });
+    // The editor in the frame, with what the person changed so far.
+    let mine: Record<string, string> = { "index.html": HTML.replace("All good", "Mine") };
+    const { port1, port2 } = new Channel(), frame = tab.root.querySelector("iframe")!;
+    tab.message({ type: "artifact:line", token: tokenOf(frame.getAttribute("src")!) }, frame.contentWindow, [port2]);
+    port1.onmessage = ({ data }) => {
+      if (data.type === "artifact:get-files") port1.postMessage({ type: "artifact:files", files: mine });
+      if (data.type === "artifact:set-files") mine = data.files;
+    };
+    // Someone else changes the same line of the page, and the colour in its styles.
+    const theirs = { "index.html": HTML.replace("All good", "Theirs"), "style.css": "h1 { color: green; }", "logo.png": "PNG" };
+    await publish(device, theirs, { id, title: "Status", base_version: 1 });
+    tab.get("save").fire("click");
+    await tab.tick(100);
+    expect(tab.get("status").textContent).toMatch(/^1 part changed both by you and in v2/);
+    expect(mine["index.html"]).toContain("<<<<<<< your text\n<p>Mine</p>");
+    // The person settles that, and only now changes the styles, still as they opened them.
+    mine = { "index.html": HTML.replace("All good", "Both"), "style.css": "h1 { color: blue; }" };
+    tab.get("save").fire("click");
+    await tab.tick(100);
+    expect(sent.at(-1)).toMatchObject({ base_version: 1, file_bases: { "index.html": 2 } });
+    expect(tab.get("status").textContent).toMatch(/^1 part changed both by you and in v2/);
+    expect(mine["style.css"]).toContain("<<<<<<< your text\nh1 { color: blue; }\n=======\nh1 { color: green; }\n>>>>>>> v2");
+    expect(mine["index.html"]).toBe(HTML.replace("All good", "Both"));
+    expect(await read("style.css")).toBe("h1 { color: green; }");
+    // Both settled: saved as they are.
+    mine = { ...mine, "style.css": "h1 { color: teal; }" };
+    tab.get("save").fire("click");
+    await tab.tick(100);
+    expect(await read("style.css")).toBe("h1 { color: teal; }");
+    expect(await read("index.html")).toBe(HTML.replace("All good", "Both"));
+    // A version that the page never had is not merged from.
+    const wrong = await save(id, owner, { base_version: 1, file_bases: { "style.css": 99 }, files: { "style.css": "h1 {}" }, merge: true });
+    expect([wrong.status, await wrong.json()]).toEqual([409, expect.not.objectContaining({ merged_files: expect.anything() })]);
   });
 });

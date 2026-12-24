@@ -244,7 +244,7 @@ export function textFrom(md: string, c: TextContext): string {
     const key = own(url);
     if (key) {
       if (g.label === undefined) return inLink ? `/issues/${key}` : key + decoded(url.slice(ISSUE_AT.exec(url)![0].length)) + after;
-      // "[MED-1](…)", or an address that was made a link together with the words after it: "[https://…/MED-1）を見る](…)".
+      // "[HAR-1](…)", or an address that was made a link together with the words after it: "[https://…/HAR-1）を見る](…)".
       if (g.label.toUpperCase() === key) return key;
       const said = /^(https?:\/\/linear\.app\/[^/\s]+\/issue\/[A-Za-z][A-Za-z0-9]*-\d+)(.*)$/s.exec(g.label);
       return said ? `${own(said[1]!) ?? key}${said[2]!.replace(/^\/[\w-]*/, "")}` : `[${g.label}](/issues/${key})`;

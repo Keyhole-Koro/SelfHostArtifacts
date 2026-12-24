@@ -195,7 +195,7 @@ export interface Commit {
   message: string;
 }
 
-/** Commits that reached a repository's default branch: those that name an issue in so many words ("Fixes MED-3") belong to it, and may end it. */
+/** Commits that reached a repository's default branch: those that name an issue in so many words ("Fixes HAR-3") belong to it, and may end it. */
 export async function applyCommits(db: D1Database, commits: Commit[], actor: IssueActor, project: string | null = null): Promise<string[]> {
   const keys = (await listTrackers(db)).filter((t) => project === null || t.project === project).map((t) => t.key);
   const news = (keys.length ? commits : []).flatMap((commit) => {

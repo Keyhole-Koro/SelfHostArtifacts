@@ -488,7 +488,7 @@ function StartTracker(props: { csrf: string; projects: string[] }) {
       </p>
       <div class="field-row">
         <input type="text" name="project" list="projects" required placeholder="Project" aria-label="Project" maxlength={64} data-suggest-key />
-        <input type="text" name="key" required placeholder="MED" aria-label="Key" maxlength={10} style="flex:0 0 110px;text-transform:uppercase" />
+        <input type="text" name="key" required placeholder="HAR" aria-label="Key" maxlength={10} style="flex:0 0 110px;text-transform:uppercase" />
         <button type="submit" class="primary">
           Start
         </button>
@@ -758,7 +758,7 @@ issuePages.get("/settings", requireViewer("root", true), async (c) => {
             <div>
               <h2>GitHub</h2>
               <p>
-                A pull request whose branch or title names an issue (MED-12) moves it: opened to In Review, merged to Done. “Part of MED-12” in its description leaves the issue open when it is merged. GitHub tells this site through a webhook, of a
+                A pull request whose branch or title names an issue (HAR-12) moves it: opened to In Review, merged to Done. “Part of HAR-12” in its description leaves the issue open when it is merged. GitHub tells this site through a webhook, of a
                 repository or of a whole organization; it moves the issues of the project you pick, and no others. <code>artifact issue connect</code> in a repository sets one up; or connect it here, and enter it on GitHub yourself.
               </p>
             </div>

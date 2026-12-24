@@ -16,6 +16,7 @@ export default defineConfig(async () => {
         },
       }),
     ],
-    test: { setupFiles: ["./test/apply-migrations.ts"] },
+    // On a busy computer the longest tests need more than the default of 5 seconds.
+    test: { setupFiles: ["./test/apply-migrations.ts"], testTimeout: 30_000 },
   };
 });

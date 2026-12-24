@@ -115,6 +115,42 @@ describe("reading values", () => {
     expect(messageOf(() => parseEnv(`OK=1\nnot a pair ${SECRET_VALUE}`))).toBe("Line 2 is not KEY=VALUE.");
   });
 
+  it("leaves out a comment after a value, in quotes or not, and undoes what quotes escape", () => {
+    const values: [string, string][] = [
+      ['"abc" # note', "abc"],
+      ['"abc"# note', "abc"],
+      [`'abc'   # it's a "note"`, "abc"],
+      ['"a # b" # note', "a # b"],
+      ["'a # b' # note", "a # b"],
+      ["abc # note", "abc"],
+      ["abc#def", "abc#def"],
+      ["#abc", "#abc"],
+      [" # only a note", ""],
+      [String.raw`"say \"hi\" # not a note" # note`, 'say "hi" # not a note'],
+      [String.raw`"C:\\new" # note`, String.raw`C:\new`],
+      [String.raw`'a\nb' # note`, String.raw`a\nb`],
+      ['"{"a":1}"', '{"a":1}'],
+    ];
+    for (const [line, value] of values) expect(parseEnv(`KEY=${line}`), line).toEqual([{ name: "KEY", value }]);
+  });
+
+  it("refuses quotes that it cannot follow, instead of sending them, without showing the value", () => {
+    for (const line of [`"${SECRET_VALUE}`, `'${SECRET_VALUE}`, `"${SECRET_VALUE}" more`, `'${SECRET_VALUE}'\\''x' # note`, `"${SECRET_VALUE}"x" # say "it"`]) {
+      expect(messageOf(() => parseEnv(`A=1\nKEY=${line}`)), line).toBe("Line 2: the quotes around the value of KEY do not end on that line, or something other than a comment follows them.");
+    }
+  });
+
+  it("a line that it cannot follow stops only who asks for its value, or for everything", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "artifact-secret-")), ".env");
+    writeFileSync(path, `DATA_DIR="$HOME"/data\nMAIL_API_KEY=${SECRET_VALUE}\n`);
+    const only = [{ name: "MAIL_API_KEY", value: SECRET_VALUE }];
+    expect(readSecretItems(path, ["MAIL_API_KEY"])).toEqual(only);
+    expect(readSecretItems(path, { MAIL_API_KEY: "mail" })).toEqual([{ ...only[0], name: "mail" }]);
+    for (const keys of [undefined, [], {}, ["DATA_DIR"], ["MAIL_API_KEY", "DATA_DIR"]]) {
+      expect(messageOf(() => readSecretItems(path, keys)), JSON.stringify(keys)).toMatch(/^Line 1: the quotes around the value of DATA_DIR do not end on that line/);
+    }
+  });
+
   it("parses both JSON shapes", () => {
     expect(parseJson('{"A":"1","B":2}')).toEqual([{ name: "A", value: "1" }, { name: "B", value: "2" }]);
     expect(parseJson('{"items":[{"name":"x","value":"y"}]}')).toEqual([{ name: "x", value: "y" }]);
@@ -143,5 +179,19 @@ describe("reading values", () => {
     writeFileSync(join(dir, "token.txt"), `${SECRET_VALUE}\n`);
     expect(readSecretItems(join(dir, "token.txt"))).toEqual([{ name: "token.txt", value: SECRET_VALUE }]);
     expect(messageOf(() => readSecretItems(join(dir, "missing.env")))).toMatch(/cannot be read/);
+  });
+
+  it("sends only text, as it is, and refuses a file in another encoding", () => {
+    const dir = mkdtempSync(join(tmpdir(), "artifact-secret-"));
+    const write = (name: string, bytes: Uint8Array | string) => (writeFileSync(join(dir, name), bytes), join(dir, name));
+    const latin1 = Buffer.from(`KEY=caf\u00e9-${SECRET_VALUE}\n`, "latin1");
+    for (const name of ["old.env", "old.txt", "old.json"]) {
+      const message = messageOf(() => readSecretItems(write(name, latin1)));
+      expect(message).toBe(`${join(dir, name)} is not UTF-8 text, and only text can be sent. Save it as UTF-8, or send it in base64.`);
+    }
+    // A byte order mark belongs to the file where the file is read for its items, and to the value where it is the value.
+    expect(readSecretItems(write("windows.env", "\ufeffKEY=abc\r\n"))).toEqual([{ name: "KEY", value: "abc" }]);
+    expect(readSecretItems(write("windows.json", '\ufeff{"KEY":"abc"}'))).toEqual([{ name: "KEY", value: "abc" }]);
+    expect(readSecretItems(write("whole.txt", "\ufeffabc\n"))).toEqual([{ name: "whole.txt", value: "\ufeffabc" }]);
   });
 });

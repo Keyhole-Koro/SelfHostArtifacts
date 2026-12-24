@@ -95,6 +95,9 @@ function collectionName(c: Context<AppEnv>): { ok: true; name: string } | { ok: 
   return parsed.success ? { ok: true, name: parsed.data } : { ok: false, res: apiError(c, 400, "bad_request", parsed.error.issues[0]?.message ?? "bad name") };
 }
 
+const keyRotated = (c: Context<AppEnv>, now: CollectionRow, then: string) =>
+  apiError(c, 409, "key_rotated", `The collection key is now version ${now.key_version}. Read the collection again and wrap ${then}.`, { key_version: now.key_version, public_key: now.public_key });
+
 async function loadCollection(c: Context<AppEnv>): Promise<{ ok: true; collection: CollectionRow } | { ok: false; res: Response }> {
   const name = collectionName(c);
   if (!name.ok) return name;
@@ -174,10 +177,10 @@ vault.put("/owner", async (c) => {
   const parsed = await readJson(c, vaultOwnerSetSchema);
   if (!parsed.ok) return parsed.res;
   const existing = await ownerMember(c.env.DB);
-  if (existing && existing.public_key !== parsed.value.public_key) {
-    return apiError(c, 409, "owner_exists", "The vault already has an owner key. New wraps (a new recovery key) must be for that same key.");
-  }
-  const { owner, created } = await setOwner(c.env.DB, parsed.value.public_key, parsed.value.wraps);
+  const other = existing && existing.public_key !== parsed.value.public_key;
+  const set = other ? null : await setOwner(c.env.DB, parsed.value.public_key, parsed.value.wraps);
+  if (!set) return apiError(c, 409, "owner_exists", "The vault already has an owner key. New wraps (a new recovery key) must be for that same key.");
+  const { owner, created } = set;
   await audit(c, "vault.owner_set", "vault_member", owner.id, { created, wraps: parsed.value.wraps.map((w) => w.wrapped_by).join(",") });
   return c.json(await ownerView(c.env.DB), created ? 201 : 200);
 });
@@ -191,8 +194,9 @@ vault.post("/collections", async (c) => {
   if (!caller) return apiError(c, 403, "no_key", NO_KEY);
   const bad = await checkGrantTargets(c, parsed.value.grants, caller);
   if (bad) return bad;
-  if (await collectionByName(c.env.DB, parsed.value.name)) return apiError(c, 409, "exists", `A collection named "${parsed.value.name}" already exists.`);
-  const collection = await createCollection(c.env.DB, { name: parsed.value.name, publicKey: parsed.value.public_key, createdBy: c.get("device").id, grants: parsed.value.grants });
+  const known = await collectionByName(c.env.DB, parsed.value.name);
+  const collection = known ? null : await createCollection(c.env.DB, { name: parsed.value.name, publicKey: parsed.value.public_key, createdBy: c.get("device").id, grants: parsed.value.grants });
+  if (!collection) return apiError(c, 409, "exists", `A collection named "${parsed.value.name}" already exists.`);
   await audit(c, "vault.collection_create", "vault_collection", collection.id, { name: collection.name, members: parsed.value.grants.length });
   return c.json<VaultCollectionDetail>(await summarize(c, collection, caller), 201);
 });
@@ -230,9 +234,7 @@ vault.post("/collections/:name/grants", async (c) => {
   const { collection } = loaded;
   const caller = await callerMember(c);
   if (!caller) return apiError(c, 403, "no_key", NO_KEY);
-  if (parsed.value.key_version !== collection.key_version) {
-    return apiError(c, 409, "key_rotated", `The collection key is now version ${collection.key_version}. Read the collection again and wrap that key.`);
-  }
+  if (parsed.value.key_version !== collection.key_version) return keyRotated(c, collection, "that key");
   const target = await getMember(c.env.DB, parsed.value.member_id);
   if (!target || target.revoked_at !== null) return apiError(c, 400, "unknown_member", `"${parsed.value.member_id}" is not a vault member. \`artifact vault devices\` lists them.`);
   // A device may add a grant for itself without holding one (that is how recovery re-admits a
@@ -242,7 +244,9 @@ vault.post("/collections/:name/grants", async (c) => {
     const readable = await readableBy(c, collection, caller);
     if (!readable.ok) return readable.res;
   }
-  await addGrant(c.env.DB, collection, target.id, parsed.value.envelope, c.get("device").id);
+  if (!(await addGrant(c.env.DB, collection, target.id, parsed.value.envelope, c.get("device").id))) {
+    return keyRotated(c, (await collectionByName(c.env.DB, collection.name))!, "that key");
+  }
   await audit(c, "vault.grant", "vault_collection", collection.id, { name: collection.name, member: target.id, self: target.id === caller.id });
   return c.json<VaultCollectionDetail>(await summarize(c, collection, caller), 201);
 });
@@ -253,7 +257,7 @@ async function rotationPlan(c: Context<AppEnv>, collection: CollectionRow): Prom
     key_version: collection.key_version,
     public_key: collection.public_key,
     members: members.map(memberView),
-    versions: versions.map((v) => ({ secret: v.secret, version: v.version, key_version: v.key_version, wrapped_dek: JSON.parse(v.wrapped_dek) as VaultEnvelope })),
+    versions: versions.map((v) => ({ secret: v.secret, secret_id: v.secret_id, version: v.version, key_version: v.key_version, wrapped_dek: JSON.parse(v.wrapped_dek) as VaultEnvelope })),
   };
 }
 
@@ -303,18 +307,35 @@ vault.post("/collections/:name/rotate", async (c) => {
   }
   const bad = await checkGrantTargets(c, parsed.value.grants, readable.member);
   if (bad) return bad;
-  // Every live version must be re-wrapped, or its value would be lost with the old key.
+  // Every live version must be re-wrapped, or its value would be lost with the old key. So would one that was deleted
+  // and put again since the plan was read: it has the same name and version, but another data key.
   const live = await liveVersions(c.env.DB, collection.id);
-  const given = new Map(parsed.value.versions.map((v) => [`${v.secret}\0${v.version}`, v.wrapped_dek]));
-  const missing = live.filter((v) => !given.has(`${v.secret}\0${v.version}`));
+  const given = new Map(parsed.value.versions.map((v) => [`${v.secret}\0${v.version}`, v]));
+  const missing = live.filter((v) => {
+    const g = given.get(`${v.secret}\0${v.version}`);
+    return !g || (g.secret_id !== undefined && g.secret_id !== v.secret_id);
+  });
   if (missing.length) {
     return apiError(c, 409, "versions_missing", `The rotation leaves out ${missing.length} live version(s): ${missing.slice(0, 5).map((v) => `${v.secret}@${v.version}`).join(", ")}. Read the rotation plan again.`);
   }
-  const versions = live.map((v) => ({ secret_id: v.secret_id, version: v.version, wrapped_dek: given.get(`${v.secret}\0${v.version}`)! }));
-  const done = await rotateCollection(c.env.DB, collection, { keyVersion: parsed.value.key_version, publicKey: parsed.value.public_key, grants: parsed.value.grants, versions, by: c.get("device").id });
-  if (!done) return apiError(c, 409, "key_rotated", "Another rotation finished first. Read the rotation plan again.");
-  await audit(c, "vault.rotate", "vault_collection", collection.id, { name: collection.name, key_version: parsed.value.key_version, members: parsed.value.grants.length, versions: versions.length });
+  const versions = live.map((v) => ({ secret_id: v.secret_id, version: v.version, wrapped_dek: given.get(`${v.secret}\0${v.version}`)!.wrapped_dek }));
+  // The new key goes to those who have the present one, no more and no fewer: a device that lost its
+  // grant or got one since the plan was read is right only in a new plan. The owner key may come new.
+  const owner = await ownerMember(c.env.DB);
+  const keep = parsed.value.grants.map((g) => g.member_id).filter((id) => id !== owner?.id);
+  const membersChanged = async () => {
+    const holding = (await grantedMembers(c.env.DB, collection)).map((m) => m.id);
+    return keep.some((id) => !holding.includes(id)) || holding.some((id) => !parsed.value.grants.some((g) => g.member_id === id));
+  };
+  const done = await rotateCollection(c.env.DB, collection, { keyVersion: parsed.value.key_version, publicKey: parsed.value.public_key, grants: parsed.value.grants, keep, versions, by: c.get("device").id });
   const fresh = (await collectionByName(c.env.DB, collection.name))!;
+  if (!done) {
+    if (fresh.key_version !== collection.key_version) return apiError(c, 409, "key_rotated", "Another rotation finished first. Read the rotation plan again.");
+    return (await membersChanged())
+      ? apiError(c, 409, "members_changed", "Who can read this collection changed while the key was replaced. Read the rotation plan again.")
+      : apiError(c, 409, "versions_missing", "A value was put while the key was replaced. Read the rotation plan again.");
+  }
+  await audit(c, "vault.rotate", "vault_collection", collection.id, { name: collection.name, key_version: parsed.value.key_version, members: parsed.value.grants.length, versions: versions.length });
   return c.json<VaultCollectionDetail>(await summarize(c, fresh, caller));
 });
 
@@ -343,12 +364,7 @@ vault.put("/collections/:name/secrets/:secret", async (c) => {
   const parsed = await readJson(c, vaultSecretPutSchema);
   if (!parsed.ok) return parsed.res;
   const { collection } = loaded;
-  if (parsed.value.key_version !== collection.key_version) {
-    return apiError(c, 409, "key_rotated", `The collection key is now version ${collection.key_version}. Read the collection again and wrap the data key for its current key.`, {
-      key_version: collection.key_version,
-      public_key: collection.public_key,
-    });
-  }
+  if (parsed.value.key_version !== collection.key_version) return keyRotated(c, collection, "the data key for its current key");
   const result = await putVersion(c.env.DB, {
     collectionId: collection.id,
     name: name.name,
@@ -360,6 +376,7 @@ vault.put("/collections/:name/secrets/:secret", async (c) => {
     ciphertext: parsed.value.ciphertext,
     createdBy: c.get("device").id,
   });
+  if (!result.ok && result.rotated) return keyRotated(c, (await collectionByName(c.env.DB, collection.name))!, "the data key for its current key");
   if (!result.ok) {
     return apiError(c, 409, "version_conflict", `"${name.name}" is at version ${result.current}; encrypt for version ${result.current + 1} and put again.`, { current_version: result.current });
   }

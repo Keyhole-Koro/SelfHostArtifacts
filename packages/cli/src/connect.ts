@@ -30,7 +30,7 @@ export interface ConnectOptions {
   repo?: string;
   /** Whose issues its pull requests move; the project named like the repository, if not given. */
   project?: string;
-  /** MED-12 becomes a link in what is written on GitHub. */
+  /** HAR-12 becomes a link in what is written on GitHub. */
   autolink?: boolean;
   /** Open the page where the owner says yes. */
   browser?: boolean;

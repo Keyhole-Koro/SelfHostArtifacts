@@ -1,0 +1,109 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { deliverEnvfile, vaultImport, vaultPush } from "../src/vault-push.ts";
+import { vaultPut, vaultUse } from "../src/vault.ts";
+import { runCli } from "./cli-fixture.ts";
+import { COLLECTION, vaultFixture, type Fixture } from "./vault-fixture.ts";
+
+/** Values that a detour through text would change: a byte order mark is dropped, and what is not UTF-8 becomes U+FFFD. */
+const VALUES: Record<string, Uint8Array> = {
+  "text with a byte order mark": new Uint8Array([0xef, 0xbb, 0xbf, 0x61, 0x62, 0x63]),
+  "bytes that are no text": new Uint8Array([0x30, 0x82, 0xff, 0xfe, 0x00, 0xc3, 0x28, 0x0d, 0x0a]),
+};
+const BINARY = VALUES["bytes that are no text"]!;
+
+let f: Fixture;
+const originalPath = process.env["PATH"];
+const cli = (args: string[], input?: Uint8Array) => runCli(args, { HOME: f.work, XDG_CONFIG_HOME: join(f.work, "config") }, input);
+/** What is in the vault now, as it comes out into a file. */
+async function stored(name: string): Promise<Uint8Array> {
+  const out = join(f.work, `${name}.out`);
+  await vaultUse(COLLECTION, name, { file: out });
+  return new Uint8Array(readFileSync(out));
+}
+
+beforeEach(async () => {
+  f = await vaultFixture();
+  process.env["PATH"] = `${f.bin}:${originalPath}`;
+});
+afterEach(async () => {
+  process.env["PATH"] = originalPath;
+  await f.close();
+});
+
+describe.each(Object.entries(VALUES))("%s", (_, value) => {
+  it("comes out of the vault as it was put in: into a file, and through --reveal and --stdin", async () => {
+    await f.put("KEY", value);
+    expect(await stored("KEY")).toEqual(value);
+    expect(new Uint8Array((await cli(["vault", "use", COLLECTION, "KEY", "--reveal"])).bytes)).toEqual(value);
+    expect(await cli(["vault", "put", COLLECTION, "PIPED", "--stdin"], value)).toMatchObject({ code: 0, stderr: "" });
+    expect(await stored("PIPED")).toEqual(value);
+    writeFileSync(join(f.work, "value"), value);
+    await vaultPut(COLLECTION, "FROM_FILE", { file: join(f.work, "value") });
+    expect(await stored("FROM_FILE")).toEqual(value);
+  });
+
+  it("is imported from Secret Manager as it is there", async () => {
+    // gcloud prints a value as text, unless it is asked for what the API answered.
+    writeFileSync(join(f.work, "as-text"), new TextDecoder("utf-8", { ignoreBOM: true }).decode(value));
+    f.fake(
+      "gcloud",
+      `case "$*" in
+"secrets versions describe "*) echo projects/1/secrets/x/versions/4;;
+"secrets versions access 4 --secret x --project proj-123456 --format=json[private](payload.data)") echo '{"payload": {"data": "${Buffer.from(value).toString("base64url")}"}}';;
+"secrets versions access "*) cat "${f.work}/as-text";;
+*) exit 2;;
+esac`,
+    );
+    expect(await vaultImport(COLLECTION, "TAKEN", "gcp://proj-123456/x")).toMatchObject({ version: 1, bytes: value.length });
+    expect(await stored("TAKEN")).toEqual(value);
+  });
+});
+
+describe("a value that is no text", () => {
+  it("is not imported when gcloud does not say it in base64", async () => {
+    f.fake("gcloud", 'if [ "$3" = describe ]; then echo projects/1/secrets/x/versions/4; else printf abcd1234; fi');
+    await expect(vaultImport(COLLECTION, "TAKEN", "gcp://proj-123456/x")).rejects.toThrow(/^gcloud did not give the value of x in the form asked for .* nothing was imported\.$/);
+    expect(f.requests.filter((r) => !r.startsWith("GET "))).toEqual([]);
+  });
+
+  it("is refused where only text can go, before anything is sent there", async () => {
+    await f.put("KEY", BINARY);
+    const sent = join(f.work, "sent");
+    for (const tool of ["wrangler", "circleci", "gh"]) f.fake(tool, `cat > "${sent}"; [ "$2" = list ] && echo '[]'; exit 0`);
+    const envFile = join(f.work, ".env");
+    f.serverTarget("KEY", "wrangler://site/KEY");
+    f.serverTarget("KEY", "circleci://0a1b2c3d-1111-4222-8333-444455556666/ctx/KEY");
+    process.env["CIRCLECI_TOKEN"] = "made-up";
+    process.env["CIRCLECI_API_BASE"] = "http://127.0.0.1:9";
+    try {
+      const { items } = await vaultPush(COLLECTION, { name: "KEY" });
+      expect(items.map((i) => [i.action, i.detail.split(".")[0]])).toEqual([
+        ["failed", "This value is not UTF-8 text, and wrangler takes only text"],
+        ["failed", "This value is not UTF-8 text, and CircleCI takes only text"],
+      ]);
+    } finally {
+      delete process.env["CIRCLECI_TOKEN"];
+      delete process.env["CIRCLECI_API_BASE"];
+    }
+    expect(() => deliverEnvfile({ kind: "envfile", path: envFile, key: "KEY" }, BINARY)).toThrow("an env file takes only text");
+    await expect(vaultUse(COLLECTION, "KEY", { command: ["wrangler", "secret", "put", "KEY", "--name", "site"] })).rejects.toThrow("wrangler takes only text. `artifact vault use <collection> <name> --out <file>` writes it as it is.");
+    expect(await cli(["vault", "use", COLLECTION, "KEY", "--reveal", "--json"])).toMatchObject({ code: 1, stdout: "" });
+    expect([sent, envFile].filter(existsSync)).toEqual([]);
+
+    await vaultUse(COLLECTION, "KEY", { command: ["gh", "secret", "set", "KEY", "--repo", "o/r"] });
+    expect(new Uint8Array(readFileSync(sent))).toEqual(BINARY);
+  });
+
+});
+
+describe("a text", () => {
+  it("is stored without the newline that an editor or echo puts at its end", async () => {
+    writeFileSync(join(f.work, "text"), "abc\r\n");
+    await vaultPut(COLLECTION, "TEXT", { file: join(f.work, "text") });
+    expect(new TextDecoder().decode(await stored("TEXT"))).toBe("abc");
+    await cli(["vault", "put", COLLECTION, "TEXT", "--stdin"], new TextEncoder().encode("abc\n"));
+    expect(new TextDecoder().decode(await stored("TEXT"))).toBe("abc");
+  });
+});

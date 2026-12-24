@@ -89,22 +89,20 @@ export async function searchPages(db: D1Database, query: string, limit = 50): Pr
       .all<SearchHit>();
     return results;
   }
-  // Short words: every word somewhere in the title, description or text.
-  const like = words.map(() => "(p.title like ? escape '\\' or p.description like ? escape '\\' or p.body like ? escape '\\')").join(" and ");
-  const patterns = words.flatMap((w) => {
-    const p = `%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    return [p, p, p];
-  });
+  // Short words: every word somewhere in the title, description or text. Not with LIKE: its patterns are at most
+  // 50 bytes in D1, and the words beside a short one can be longer. Like LIKE, lower() folds ASCII letters only.
+  // "cross" keeps the texts outside: with the pages there, SQLite reads every text again for each page.
+  const everyWord = words.map(() => "(instr(lower(p.title), lower(?)) or instr(lower(p.description), lower(?)) or instr(lower(p.body), lower(?)))").join(" and ");
   const first = words[0]!;
   const { results } = await db
     .prepare(
       `select a.id, a.title, a.description, a.project, a.updated_at,
               substr(p.body, max(instr(p.body, ?) - 60, 1), 160) as snippet
-       from page_text p join artifacts a on a.id = p.id
-       where ${like} and a.deleted_at is null
+       from page_text p cross join artifacts a on a.id = p.id
+       where ${everyWord} and a.deleted_at is null
        order by a.updated_at desc limit ?`,
     )
-    .bind(first, ...patterns, limit)
+    .bind(first, ...words.flatMap((w) => [w, w, w]), limit)
     .all<SearchHit>();
   return results.map((r) => ({ ...r, snippet: markAll(r.snippet ?? "", words) }));
 }
@@ -120,6 +118,7 @@ export function purgeStatements(db: D1Database, cutoff: string): D1PreparedState
   const purged = "select id from artifacts where deleted_at is not null and deleted_at <= ?";
   return [
     db.prepare(`delete from page_text where id in (${purged})`).bind(cutoff),
+    db.prepare(`delete from page_chunks where artifact_id in (${purged})`).bind(cutoff),
     db.prepare(`delete from links where from_id in (${purged}) or to_id in (${purged})`).bind(cutoff, cutoff),
   ];
 }

@@ -7,10 +7,11 @@ import { passkeyLabel, registrationOptions, takeCeremony, verifyRegistration } f
 import { requireSameOriginForm, requireSameOriginJson, requireViewer } from "../auth/session.ts";
 import { SANDBOX_FLAGS, mintContentToken, renewContentLease, signedContentClaims } from "../content.ts";
 import { EDITOR_PATH, frameSrc, markdownLinks } from "../doc.ts";
+import { START_AGAIN, START_FRAME, START_FRESH_FRAME, TAKE_LINE, freshName } from "../frame.ts";
 import { MAX_COMMENT_CHARS, MAX_QUOTE_CHARS, addComment, deleteComment, getComment, listComments, openThreadCounts, setResolved, threadPeople, threadsOf, type CommentRow, type Thread } from "../db/comments.ts";
 import { changeLabels, labelCounts, labeledSearch, labelsOf } from "../db/labels.ts";
 import { BEAT_SECONDS, beat, editing, leave } from "../db/presence.ts";
-import { hasConflictMarks, merge3 } from "../merge.ts";
+import { hasConflictMarks, merge3, sidesOf } from "../merge.ts";
 import { MAX_SOURCE_BYTES, SOURCE_PATH, editableFiles } from "../source.ts";
 import { BUILT_IN_TEMPLATES, TEMPLATE_LABEL, fromTemplatePage, markdownPages, type MarkdownPage } from "../templates.ts";
 import { DESIGN_TEMPLATE, designPages } from "../design.ts";
@@ -21,6 +22,7 @@ import { DESIGN_LABEL, MAX_TEXT_CHARS, STATE_NAMES, type IssueState, type Versio
 import { revokeMembersOfDevice } from "../db/vault.ts";
 import { z } from "zod";
 import { blobKey } from "./api.ts";
+import { attempt } from "../lib/attempt.ts";
 import { randomId, sha256Hex, utf8 } from "../lib/encoding.ts";
 import { listRecentAuditEvents, recordAuditEvent } from "../db/audit.ts";
 import {
@@ -76,8 +78,9 @@ import { pageSecurity } from "../ui/security.ts";
 import { Bell, CsrfField, Page, TOKENS, Time, formatTime } from "../ui/layout.tsx";
 import { PAPER_STYLES, PaperLayoutChoice, PaperParts } from "../ui/paper.tsx";
 import { LabelChips, PageTree, TREE_STYLES } from "../ui/tree.tsx";
-import { canEditProject, canSeeProject, getSpace, hiddenProjects, peopleWhoCanSee } from "../db/spaces.ts";
+import { canEditProject, canSeeProject, getSpace, hiddenProjects, peopleWhoCanSee, projectNamed, spellingStays } from "../db/spaces.ts";
 import { accessFor, canEditPage, canSeePage, instructsAgents, listAccess, pageAudience, restrictionsOn, setAccess, setRestriction, type Access, type PathRestriction } from "../db/access.ts";
+import { IDS } from "../db/ids.ts";
 import { issuesOfPage, openIssues, searchIssues } from "../db/issues.ts";
 import { MARK_END, MARK_START, linkedFrom, linksTo, type LinkedPage } from "../db/search.ts";
 import { INDEX_BATCH, hybridSearch, indexLater, indexPending, pendingPages, semanticOn } from "../db/semantic.ts";
@@ -91,12 +94,6 @@ export const pages = new Hono<AppEnv>();
 function jsonInScript(value: unknown): string {
   return JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
-
-/**
- * Runs right after the frame, before its first page has loaded: a #fragment in the address bar
- * (a link to a place in the page) goes to the page in the frame from its start.
- */
-const FRAGMENT_INTO_FRAME = `if (location.hash) { const f = document.getElementById("frame"); f.src = f.getAttribute("src") + location.hash; }`;
 
 const SECRET_STATUS_LABEL = {
   waiting: "Not opened",
@@ -1072,8 +1069,8 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
               </div>
             )}
             <div id="frame-area" class="frame-area" data-base={`/c/${token}/`} data-id={id} data-version={String(versionNumber)} data-csrf={viewer.csrf} data-title={artifact.title}>
-              <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={artifact.title} />
-              <script nonce={nonce}>{raw(FRAGMENT_INTO_FRAME)}</script>
+              <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={artifact.title} name={fillable ? freshName() : undefined} />
+              <script nonce={nonce}>{raw(fillable ? START_FRESH_FRAME : START_FRAME)}</script>
               <PaperParts />
             </div>
             {fillable && (
@@ -1095,7 +1092,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
         </div>
         <script nonce={nonce}>
           {raw(`
-const toggle = document.getElementById("side-toggle");
+${TAKE_LINE}${START_AGAIN}const toggle = document.getElementById("side-toggle");
 if (toggle) {
   const sync = () => toggle.setAttribute("aria-expanded", String(document.body.classList.contains("with-side")));
   sync();
@@ -1105,7 +1102,9 @@ if (toggle) {
     sync();
   });
 }
-const lease = { url: ${JSON.stringify(`/a/${id}/lease`)}, token: ${JSON.stringify(token)}, exp: ${exp} };
+const lease = { url: ${JSON.stringify(`/a/${id}/lease`)}, token: ${JSON.stringify(token)}, version: ${versionNumber}, exp: ${exp} };
+// The address this page gave its frame, and the version it names.
+const given = { token: lease.token, version: lease.version };
 const csrf = ${jsonInScript(viewer.csrf)};
 // Someone saving or editing this page meanwhile: say so, and offer the newer version.
 {
@@ -1151,11 +1150,17 @@ let selected = "";
 window.addEventListener("message", (e) => {
   if (e.source !== frame.contentWindow) return;
   const d = e.data || {};
-  if (d.type === "artifact:ready") frame.contentWindow.postMessage({ type: "artifact:highlight", quotes }, "*");
+  // The passages people commented on are told to this page alone, not to one that a link in it led to.
+  // An earlier address of this page is fine, with the reader's place in it, unless it shows another version than
+  // this page names, or a text that is filled in: that is saved from the address given to it alone.
+  if (d.type === "artifact:ready") versionIn(d.token).then((version) => {
+    if (version === given.version && (d.token === given.token || !${JSON.stringify(fillable)})) frame.contentWindow.postMessage({ type: "artifact:highlight", quotes }, "*");
+    else if (version) startAgain(frame);
+  });
   if (d.type === "artifact:selection" && typeof d.text === "string") { selected = d.text.slice(0, 500); selBtn.hidden = !selected || !document.getElementById("c-body"); }
-  if (d.type === "artifact:comment" && typeof d.id === "string") {
+  if (d.type === "artifact:comment" && quotes.some((q) => q.id === d.id)) {
     commentsOn(true);
-    const el = document.getElementById("c-" + d.id.replace(/[^0-9a-z]/g, ""));
+    const el = document.getElementById("c-" + d.id);
     if (el) { el.scrollIntoView({ block: "center" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1500); }
   }
 });
@@ -1177,7 +1182,8 @@ if (${JSON.stringify(fillable)}) {
   const SAVING = ${jsonInScript(t.fillSaving)}, SAVED = ${jsonInScript(t.fillSaved)}, PAUSE = 1500;
   // base: the version the page's text is from. text: that text with what is filled in, while it
   // waits to be saved. kept: the save on its way arrives even if the page is left (keepalive).
-  let base = ${versionNumber}, text = null, timer = 0, saving = false, kept = false, stopped = false, savedOnce = false, raced = 0;
+  // reopened: the page was opened in the frame once more and has no boxes now, so what waits is only here.
+  let base = ${versionNumber}, text = null, timer = 0, saving = false, kept = false, stopped = false, savedOnce = false, raced = 0, reopened = false;
   const show = (message, then) => {
     say.textContent = message;
     say.className = "fill-status" + (then ? " error" : "");
@@ -1186,12 +1192,12 @@ if (${JSON.stringify(fillable)}) {
     reload.hidden = then !== "reload";
   };
   const stop = (message) => { stopped = true; clearTimeout(timer); show(message, "reload"); };
-  const tell = (message) => frame.contentWindow.postMessage(message, "*");
+  const again = () => stop(${jsonInScript(t.fillAgain)});
   const later = (ms) => { clearTimeout(timer); timer = setTimeout(save, ms); };
   async function save() {
     clearTimeout(timer);
     if (saving || stopped || text === null) return;
-    const markdown = text, body = JSON.stringify({ base_version: base, title: ${jsonInScript(artifact.title)}, markdown, merge: true, autosave: true });
+    const markdown = text, body = JSON.stringify({ base_version: base, markdown, merge: true, autosave: true });
     text = null; saving = true; kept = new Blob([body]).size < 60000;
     show(SAVING);
     let res = null, out = {};
@@ -1204,8 +1210,15 @@ if (${JSON.stringify(fillable)}) {
     } catch {}
     saving = false;
     if (res && res.ok && Number.isInteger(out.version)) {
+      savedOnce = true; raced = 0;
+      if (reopened && text !== null) {
+        // Typed during this save, and it has all of it in. Someone else's changes it has not: those are merged.
+        if (typeof out.markdown !== "string") base = out.version;
+        return save();
+      }
       // What was typed meanwhile is against the old text: the page sends it again against the saved one.
-      base = out.version; text = null; savedOnce = true; raced = 0;
+      base = out.version; text = null;
+      if (reopened) return again();
       tell({ type: "artifact:fill-saved", version: base, markdown: typeof out.markdown === "string" ? out.markdown : markdown });
       show(SAVED);
       return;
@@ -1217,20 +1230,19 @@ if (${JSON.stringify(fillable)}) {
     if (res && res.type === "opaqueredirect") return stop(${jsonInScript(t.fillSignedOut)});
     show(out.error || ${jsonInScript(t.fillFailed)}, "retry");
   }
-  window.addEventListener("message", (e) => {
-    if (e.source !== frame.contentWindow) return;
-    const d = e.data || {};
-    // The frame shows the text of the version this page was opened at; filled in further, it starts over.
-    if (d.type === "artifact:ready") {
-      if (base === ${versionNumber}) tell({ type: "artifact:fill-on", version: base });
-      else stop(${jsonInScript(t.fillStale)});
-    }
+  // Heard through the page's own line (src/frame.ts): what another page in the frame says is not saved.
+  const tell = takeLine(frame, lease.token, (d) => {
     if (d.type === "artifact:fill-change" && d.version === base && typeof d.markdown === "string" && Number.isInteger(d.count) && !stopped) {
       if (d.count > 0) { text = d.markdown; show(SAVING); later(PAUSE); }
       else { text = null; clearTimeout(timer); if (!saving) show(savedOnce ? SAVED : ""); }
     }
     if (d.type === "artifact:fill-stale") { text = null; stop(${jsonInScript(t.fillStale)}); }
+  }, () => {
+    reopened = true;
+    if (text !== null) save();
+    else if (!saving && !stopped) again();
   });
+  tell({ type: "artifact:fill-on", version: base });
   retry.addEventListener("click", () => save());
   reload.addEventListener("click", () => location.reload());
   addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
@@ -1312,18 +1324,28 @@ window.addEventListener("hashchange", () => {
   placeLinks(location.hash);
 });
 // The frame's URL runs out ten minutes after it was made unless its lease is renewed: renew it
-// while this page is open, so the page in the frame keeps working and is never reloaded.
-async function refresh() {
-  if (Date.now() / 1000 < lease.exp - 120) return;
+// while this page is open, so the page in the frame keeps working and is never reloaded. Returns the
+// version of this page that is at the address with this token, or 0.
+async function renew(token) {
   try {
     const res = await fetch(lease.url, {
       method: "POST",
       credentials: "same-origin",
       headers: { "content-type": "application/json", "x-csrf": ${JSON.stringify(viewer.csrf)} },
-      body: JSON.stringify({ token: lease.token }),
+      body: JSON.stringify({ token }),
     });
-    if (res.ok) lease.exp = (await res.json()).exp;
-  } catch {}
+    if (!res.ok) return 0;
+    const { exp, version } = await res.json();
+    Object.assign(lease, { token, version, exp });
+    return version;
+  } catch { return 0; }
+}
+const refresh = () => { if (Date.now() / 1000 >= lease.exp - 120) void renew(lease.token); };
+// The version of this page that a document in the frame shows, by the token of its address; 0 for another page.
+// The Back button may have opened the frame at the address it had on an earlier visit: the server knows
+// that one too, and it is kept from then on.
+async function versionIn(token) {
+  return token === lease.token ? lease.version : typeof token === "string" ? renew(token) : 0;
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 window.addEventListener("focus", refresh);
@@ -1869,7 +1891,7 @@ pages.post("/a/:id/lease", requireViewer(), requireSameOriginJson(), async (c) =
   if (!claims?.l || claims.a !== id || claims.u !== viewer.userId || claims.s !== undefined) return c.json({ error: "That is not the lease of this page." }, 400);
   const artifact = await getArtifact(c.env.DB, id);
   if (!artifact || !(await canSeePage(c.env.DB, viewer, artifact))) return c.json({ error: "not found" }, 404);
-  return c.json({ exp: await renewContentLease(c.env.DB, claims.l) });
+  return c.json({ exp: await renewContentLease(c.env.DB, claims.l), version: claims.v });
 });
 
 /**
@@ -2120,8 +2142,9 @@ pages.post("/new", requireViewer("viewer", true), requireSameOriginForm(), async
   // "-" asks for the top of the project; no parent puts the page under the project's front page.
   const top = form["parent"] === "-";
   const named = typeof form["parent"] === "string" && form["parent"] && !top ? form["parent"] : undefined;
-  const chosenProject = typeof form["project"] === "string" && form["project"] ? form["project"] : null;
-  if (chosenProject !== null && !projectSchema.safeParse(chosenProject).success) return c.text("That is not a project name.", 400);
+  const asked = typeof form["project"] === "string" ? form["project"].trim() : "";
+  if (asked && !projectSchema.safeParse(asked).success) return c.text("That is not a project name.", 400);
+  const chosenProject = await projectNamed(c.env.DB, asked || null);
   const parentId = named ?? (top ? undefined : (await homeOf(c.env.DB, chosenProject))?.id);
   let parent = parentId ? await getArtifact(c.env.DB, parentId) : undefined;
   if (parentId && !parent) return c.text("The page to put it under no longer exists.", 400);
@@ -2167,8 +2190,10 @@ pages.post("/new", requireViewer("viewer", true), requireSameOriginForm(), async
   });
   await recordViewerAction(c, "artifact.create", "artifact", id, { version: 1, browser: true });
   indexLater(semanticEnv(c.env), c.executionCtx, id);
-  await record(c.env.DB, { artifactId: id, project, kind: "created", actor: { userId: viewer.userId, name: viewer.name }, version: 1 });
-  await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
+  await attempt("activity", async () => {
+    await record(c.env.DB, { artifactId: id, project, kind: "created", actor: { userId: viewer.userId, name: viewer.name }, version: 1 });
+    await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
+  });
   return c.redirect(`/a/${id}/edit`, 303);
 });
 
@@ -2184,6 +2209,10 @@ body { display: flex; flex-direction: column; background: var(--bg); color: var(
 .who { color: var(--accent); font-weight: 600; min-width: 0; }
 iframe { flex: 1; width: 100%; border: 0; background: #fff; }
 @media (prefers-color-scheme: dark) { iframe { background: #1c1c1b; } }
+`;
+
+/** For both editors: the title if the person changed it. Otherwise none is sent, and one given meanwhile stays. */
+const NEW_TITLE = `const newTitle = () => { const t = document.getElementById("title"); return t.value === t.defaultValue ? undefined : t.value; };
 `;
 
 /** Who may write a page in the browser: it is Markdown, and the viewer is the owner or an editor of its project. */
@@ -2222,7 +2251,7 @@ pages.get("/a/:id/edit", requireViewer("viewer", true), async (c) => {
       </head>
       <body>
         <div class="bar">
-          <input name="title" id="title" value={artifact.title} maxlength={200} aria-label="Title" />
+          <input name="title" id="title" value={artifact.title} maxlength={200} autocomplete="off" aria-label="Title" />
           {tree.length > 1 && (
             <select id="link" aria-label="Insert a link to a page">
               <option value="">Link to a page…</option>
@@ -2265,20 +2294,19 @@ pages.get("/a/:id/edit", requireViewer("viewer", true), async (c) => {
             Save
           </button>
         </div>
-        <iframe id="editor" src={`/c/${token}/${EDITOR_PATH}`} sandbox={SANDBOX_FLAGS} title="Editor" />
+        <iframe id="editor" src={`/c/${token}/${EDITOR_PATH}`} sandbox={SANDBOX_FLAGS} title="Editor" name={freshName()} />
+        <script nonce={nonce}>{raw(START_FRESH_FRAME)}</script>
         <script nonce={nonce}>
           {raw(`
-const frame = document.getElementById("editor"), status = document.getElementById("status");
+${TAKE_LINE}const frame = document.getElementById("editor"), status = document.getElementById("status");
 const titles = ${jsonInScript(Object.fromEntries(tree.map((r) => [r.id, r.title])))};
 let base = ${version.version}, waiting = null;
-window.addEventListener("message", (e) => {
-  if (e.source !== frame.contentWindow) return;
-  const d = e.data || {};
+const tell = takeLine(frame, ${JSON.stringify(token)}, (d) => {
   if (d.type === "artifact:markdown" && waiting && typeof d.markdown === "string") { waiting(d.markdown); waiting = null; }
 });
 const markdown = () => new Promise((ok, fail) => {
   waiting = ok;
-  frame.contentWindow.postMessage({ type: "artifact:get" }, "*");
+  tell({ type: "artifact:get" });
   setTimeout(() => { if (waiting) { waiting = null; fail(new Error("The editor did not answer.")); } }, 5000);
 });
 // A macro goes on a line of its own; the page fills it in when it is shown. A fill-in field goes
@@ -2287,17 +2315,17 @@ const insert = document.getElementById("insert");
 insert.addEventListener("change", () => {
   if (!insert.value) return;
   const text = insert.value === "{{field}}" ? insert.value : "\\n" + insert.value + "\\n";
-  frame.contentWindow.postMessage({ type: "artifact:insert", text }, "*");
+  tell({ type: "artifact:insert", text });
   insert.value = "";
 });
 const link = document.getElementById("link");
 if (link) link.addEventListener("change", () => {
   if (!link.value) return;
-  frame.contentWindow.postMessage({ type: "artifact:link", href: "/a/" + link.value, text: titles[link.value] }, "*");
+  tell({ type: "artifact:link", href: "/a/" + link.value, text: titles[link.value] });
   link.value = "";
 });
 const headers = { "content-type": "application/json", "x-csrf": ${JSON.stringify(viewer.csrf)} };
-const presence = ${JSON.stringify(`/a/${id}/presence`)};
+${NEW_TITLE}const presence = ${JSON.stringify(`/a/${id}/presence`)};
 // While this editor is open it says so, and hears who else edits and what was saved meanwhile.
 const who = document.getElementById("who");
 const beat = async () => {
@@ -2318,7 +2346,7 @@ addEventListener("pagehide", () => { fetch(presence, { method: "DELETE", credent
 document.getElementById("save").addEventListener("click", async () => {
   status.className = "status"; status.textContent = "Saving…";
   try {
-    const body = JSON.stringify({ base_version: base, title: document.getElementById("title").value, markdown: await markdown(), merge: true });
+    const body = JSON.stringify({ base_version: base, title: newTitle(), markdown: await markdown(), merge: true });
     const res = await fetch(location.pathname, { method: "POST", credentials: "same-origin", headers, body });
     const out = await res.json().catch(() => ({}));
     if (res.ok) { location.href = ${JSON.stringify(`/a/${id}`)}; return; }
@@ -2326,7 +2354,7 @@ document.getElementById("save").addEventListener("click", async () => {
     if (res.status === 409 && typeof out.merged === "string") {
       // Both changed the same lines: the merge, with both sides marked, goes into the editor.
       base = out.current_version;
-      frame.contentWindow.postMessage({ type: "artifact:set", markdown: out.merged, mode: "markdown" }, "*");
+      tell({ type: "artifact:set", markdown: out.merged, mode: "markdown" });
       status.textContent = (out.conflicts === 1 ? "1 part" : out.conflicts + " parts") + " changed both by you and in v" + out.current_version + " by " + out.by
         + ". Both are marked in the text: keep what should stay, delete the <<<<<<<, ======= and >>>>>>> lines, and save.";
       who.hidden = true;
@@ -2345,11 +2373,14 @@ document.getElementById("save").addEventListener("click", async () => {
 
 const saveSchema = z.object({
   base_version: z.number().int().positive(),
-  title: titleSchema,
+  /** Only when the person changed it: whatever the page is called by now stays otherwise. */
+  title: titleSchema.optional(),
   /** A Markdown page's text. */
   markdown: z.string().optional(),
   /** An HTML page's changed files, by path. */
   files: z.record(z.string(), z.string()).optional(),
+  /** The version a file's text is from, where that is not base_version: one merged after a conflict. */
+  file_bases: z.record(z.string(), z.number().int().positive()).optional(),
   merge: z.boolean().optional(),
   /** Saved by itself, as someone fills in the page's fields: the feed tells it once, not at each save. */
   autosave: z.boolean().optional(),
@@ -2370,6 +2401,12 @@ async function savedBy(c: Context<AppEnv>, id: string, version: number): Promise
   return (row?.name ?? "someone").replace(/ \(browser\)$/, "");
 }
 
+/**
+ * Whether a save changes nothing and makes no version. On design instructions it always does: agents
+ * follow what someone else wrote there once the owner has saved it (design.ts).
+ */
+const nothingNew = async (c: Context<AppEnv>, id: string, same: boolean) => same && !(await instructsAgents(c.env.DB, id));
+
 /** Saves a page written in the browser as a new version. */
 pages.post("/a/:id/edit", requireViewer("viewer", true), requireSameOriginJson(), async (c) => {
   const id = c.req.param("id");
@@ -2384,10 +2421,14 @@ pages.post("/a/:id/edit", requireViewer("viewer", true), requireSameOriginJson()
   }
   const parsed = saveSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: parsed.error.issues[0]!.message }, 400);
-  if (!version.entry.endsWith(".md")) return saveSource(c, found, parsed.data);
-  const { base_version, title } = parsed.data;
-  if (parsed.data.markdown === undefined) return c.json({ error: "No text to save." }, 400);
+  const { base_version } = parsed.data;
+  // Filling in a page never changes its title.
+  const title = (!parsed.data.autosave && parsed.data.title) || artifact.title;
+  // The page became HTML after it was opened, or Markdown: it has no place for what was written.
+  const outOfDate = async () => c.json({ error: "version_conflict", current_version: artifact.current_version, by: await savedBy(c, id, artifact.current_version) }, 409);
+  if (!version.entry.endsWith(".md")) return parsed.data.files ? saveSource(c, found, { ...parsed.data, title }) : outOfDate();
   let markdown = parsed.data.markdown;
+  if (markdown === undefined) return outOfDate();
   let base = base_version;
   let merged = false;
   if (new TextEncoder().encode(markdown).length > MAX_MARKDOWN_BYTES) return c.json({ error: "A page is at most 1 MB of text." }, 413);
@@ -2396,7 +2437,7 @@ pages.post("/a/:id/edit", requireViewer("viewer", true), requireSameOriginJson()
     const latest = artifact.current_version;
     const [was, now] = parsed.data.merge ? await Promise.all([markdownOf(c, id, base_version), markdownOf(c, id, latest)]) : [];
     const by = await savedBy(c, id, latest);
-    const result = was !== undefined && now !== undefined ? merge3(was, markdown, now, { mine: "your text", theirs: `v${latest} by ${by}` }) : undefined;
+    const result = was !== undefined && now !== undefined ? merge3(was, markdown, now, sidesOf(latest, by)) : undefined;
     if (!result || result.conflicts > 0) {
       return c.json({ error: "version_conflict", current_version: latest, by, ...(result ? { merged: result.text, conflicts: result.conflicts } : {}) }, 409);
     }
@@ -2404,12 +2445,18 @@ pages.post("/a/:id/edit", requireViewer("viewer", true), requireSameOriginJson()
     base = latest;
     merged = true;
   }
-  if (hasConflictMarks(markdown) && parsed.data.merge) return c.json({ error: "The text still has conflict marks (<<<<<<< and >>>>>>>). Keep what should stay and remove them." }, 400);
+  if (parsed.data.merge && hasConflictMarks(markdown) && !hasConflictMarks((await blobText(c, version.files[version.entry]!.sha256)) ?? "")) {
+    return c.json({ error: "The text still has conflict marks (<<<<<<< and >>>>>>>). Keep what should stay and remove them." }, 400);
+  }
+  const file = await storeMarkdown(c, markdown);
+  // Merged with a save made meanwhile: the text as saved, for the page being filled in to go on from.
+  const answer = (saved: number) => c.json({ version: saved, merged, ...(merged ? { markdown } : {}) });
+  if (await nothingNew(c, id, title === artifact.title && file.sha256 === version.files[version.entry]!.sha256)) return answer(version.version);
   const added = await addVersion(c.env.DB, id, base, {
     title,
     description: artifact.description ?? undefined,
     entry: version.entry,
-    files: { ...version.files, [version.entry]: await storeMarkdown(c, markdown) },
+    files: { ...version.files, [version.entry]: file },
     allowConnect: version.allow_connect,
     deviceId: await browserDevice(c),
     text: markdown.slice(0, MAX_TEXT_CHARS),
@@ -2419,14 +2466,15 @@ pages.post("/a/:id/edit", requireViewer("viewer", true), requireSameOriginJson()
   await recordViewerAction(c, "artifact.update", "artifact", id, { version: base + 1, browser: true, merged, ...(parsed.data.autosave ? { autosave: true } : {}) });
   indexLater(semanticEnv(c.env), c.executionCtx, id);
   const viewer = c.get("viewer");
-  // Filling in saves at every pause: the same person's "updated" of a moment ago is brought up to date.
-  if (!(parsed.data.autosave && (await refreshUpdate(c.env.DB, id, viewer.userId, base + 1)))) {
-    await record(c.env.DB, { artifactId: id, project: artifact.project, kind: "updated", actor: { userId: viewer.userId, name: viewer.name }, version: base + 1 });
-  }
-  await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
-  await leave(c.env.DB, id, viewer.userId);
-  // Merged with a save made meanwhile: the text as saved, for the page being filled in to go on from.
-  return c.json({ version: base + 1, merged, ...(merged ? { markdown } : {}) });
+  await attempt("activity", async () => {
+    // Filling in saves at every pause: the same person's "updated" of a moment ago is brought up to date.
+    if (!(parsed.data.autosave && (await refreshUpdate(c.env.DB, id, viewer.userId, base + 1)))) {
+      await record(c.env.DB, { artifactId: id, project: artifact.project, kind: "updated", actor: { userId: viewer.userId, name: viewer.name }, version: base + 1 });
+    }
+    await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
+    await leave(c.env.DB, id, viewer.userId);
+  });
+  return answer(base + 1);
 });
 
 
@@ -2447,7 +2495,7 @@ async function sourceEditor(c: Context<AppEnv>, artifact: ArtifactRow, version: 
       </head>
       <body>
         <div class="bar">
-          <input name="title" id="title" value={artifact.title} maxlength={200} aria-label="Title" />
+          <input name="title" id="title" value={artifact.title} maxlength={200} autocomplete="off" aria-label="Title" />
           {files.length > 1 && (
             <select id="file" aria-label="File to change">
               {files.map((f) => (
@@ -2469,31 +2517,33 @@ async function sourceEditor(c: Context<AppEnv>, artifact: ArtifactRow, version: 
             Save
           </button>
         </div>
-        <iframe id="editor" src={`/c/${token}/${SOURCE_PATH}`} sandbox={SANDBOX_FLAGS} title="Source" />
+        <iframe id="editor" src={`/c/${token}/${SOURCE_PATH}`} sandbox={SANDBOX_FLAGS} title="Source" name={freshName()} />
+        <script nonce={nonce}>{raw(START_FRESH_FRAME)}</script>
         <script nonce={nonce}>
           {raw(`
-const frame = document.getElementById("editor"), status = document.getElementById("status"), who = document.getElementById("who");
+${TAKE_LINE}const frame = document.getElementById("editor"), status = document.getElementById("status"), who = document.getElementById("who");
 const headers = { "content-type": "application/json", "x-csrf": ${JSON.stringify(viewer.csrf)} };
-const presence = ${JSON.stringify(`/a/${id}/presence`)}, tokenUrl = ${JSON.stringify(`/a/${id}/token?v=${version.version}`)};
-let base = ${version.version}, waiting = null;
+${NEW_TITLE}const presence = ${JSON.stringify(`/a/${id}/presence`)}, tokenUrl = ${JSON.stringify(`/a/${id}/token?v=${version.version}`)};
+// base: the version the files were read from. bases: the later one a file goes on from, after its merge.
+// newest: the last version this page has told of.
+const base = ${version.version}, bases = {};
+let newest = base, waiting = null;
 const pick = document.getElementById("file");
-window.addEventListener("message", (e) => {
-  if (e.source !== frame.contentWindow) return;
-  const d = e.data || {};
+const tell = takeLine(frame, ${JSON.stringify(token)}, (d) => {
   if (d.type === "artifact:files" && waiting) { waiting(d.files || {}); waiting = null; }
   if (d.type === "artifact:opened" && pick && typeof d.path === "string") pick.value = d.path;
 });
 const changed = () => new Promise((ok, fail) => {
   waiting = ok;
-  frame.contentWindow.postMessage({ type: "artifact:get-files" }, "*");
+  tell({ type: "artifact:get-files" });
   setTimeout(() => { if (waiting) { waiting = null; fail(new Error("The editor did not answer.")); } }, 5000);
 });
-if (pick) pick.addEventListener("change", () => frame.contentWindow.postMessage({ type: "artifact:open", path: pick.value }, "*"));
+if (pick) pick.addEventListener("change", () => tell({ type: "artifact:open", path: pick.value }));
 const toggle = document.getElementById("preview-toggle");
 toggle.addEventListener("click", () => {
   const on = toggle.getAttribute("aria-pressed") !== "true";
   toggle.setAttribute("aria-pressed", String(on));
-  frame.contentWindow.postMessage({ type: "artifact:preview", on }, "*");
+  tell({ type: "artifact:preview", on });
 });
 // The editor's link to the page's files lasts ten minutes: hand it a fresh one before then.
 setInterval(async () => {
@@ -2501,7 +2551,7 @@ setInterval(async () => {
     const res = await fetch(tokenUrl, { credentials: "same-origin" });
     if (!res.ok) return;
     const { src } = await res.json();
-    frame.contentWindow.postMessage({ type: "artifact:root", root: new URL(src.slice(0, src.indexOf("/", 3) + 1), location.href).href }, "*");
+    tell({ type: "artifact:root", root: new URL(src.slice(0, src.indexOf("/", 3) + 1), location.href).href });
   } catch {}
 }, 8 * 60 * 1000);
 const beat = async () => {
@@ -2511,7 +2561,7 @@ const beat = async () => {
     const s = await res.json();
     const parts = [];
     if (s.editing.length) parts.push(s.editing.join(", ") + (s.editing.length === 1 ? " is" : " are") + " editing too");
-    if (s.version > base) parts.push("v" + s.version + " was saved meanwhile: saving merges your changes into it");
+    if (s.version > newest) parts.push("v" + s.version + " was saved meanwhile: saving merges your changes into it");
     who.textContent = parts.join(" · ");
     who.hidden = parts.length === 0;
   } catch {}
@@ -2522,15 +2572,17 @@ addEventListener("pagehide", () => { fetch(presence, { method: "DELETE", credent
 document.getElementById("save").addEventListener("click", async () => {
   status.className = "status"; status.textContent = "Saving…";
   try {
-    const body = JSON.stringify({ base_version: base, title: document.getElementById("title").value, files: await changed(), merge: true });
+    const body = JSON.stringify({ base_version: base, file_bases: bases, title: newTitle(), files: await changed(), merge: true });
     const res = await fetch(location.pathname, { method: "POST", credentials: "same-origin", headers, body });
     const out = await res.json().catch(() => ({}));
     if (res.ok) { location.href = ${JSON.stringify(`/a/${id}`)}; return; }
     status.className = "status error";
     if (res.status === 409 && out.merged_files) {
-      // Both changed the same lines: the merged files, with both sides marked, go into the editor.
-      base = out.current_version;
-      frame.contentWindow.postMessage({ type: "artifact:set-files", files: out.merged_files }, "*");
+      // Both changed the same lines: the merged files, with both sides marked, go into the editor. The
+      // others stay as they were read, so what someone else changed in them is still merged later.
+      newest = out.current_version;
+      for (const p of Object.keys(out.merged_files)) bases[p] = newest;
+      tell({ type: "artifact:set-files", files: out.merged_files });
       status.textContent = (out.conflicts === 1 ? "1 part" : out.conflicts + " parts") + " changed both by you and in v" + out.current_version + " by " + out.by
         + ". Both are marked in the source: keep what should stay, delete the <<<<<<<, ======= and >>>>>>> lines, and save.";
       who.hidden = true;
@@ -2551,7 +2603,7 @@ document.getElementById("save").addEventListener("click", async () => {
  * Saves the changed files of an HTML page as a new version, merged into what was saved meanwhile
  * when asked; the text and links for search come from its HTML again, as the CLI reads them.
  */
-async function saveSource(c: Context<AppEnv>, found: { artifact: ArtifactRow; version: VersionRow }, data: z.infer<typeof saveSchema>) {
+async function saveSource(c: Context<AppEnv>, found: { artifact: ArtifactRow; version: VersionRow }, data: z.infer<typeof saveSchema> & { title: string }) {
   const { artifact, version } = found;
   const id = artifact.id;
   const allowed = new Set(editableFiles(version.files, version.entry));
@@ -2566,13 +2618,18 @@ async function saveSource(c: Context<AppEnv>, found: { artifact: ArtifactRow; ve
   if (base !== artifact.current_version) {
     const latest = artifact.current_version;
     const by = await savedBy(c, id, latest);
-    const was = data.merge ? await getVersion(c.env.DB, id, base) : undefined;
-    if (!was) return c.json({ error: "version_conflict", current_version: latest, by }, 409);
+    const versions = new Map<number, VersionRow | undefined>([[latest, version]]);
+    const versionAt = async (n: number) => {
+      if (!versions.has(n)) versions.set(n, await getVersion(c.env.DB, id, n));
+      return versions.get(n);
+    };
+    if (!data.merge || !(await versionAt(base))) return c.json({ error: "version_conflict", current_version: latest, by }, 409);
     const out: Record<string, string> = {};
     let conflicts = 0;
     for (const [path, text] of Object.entries(mine)) {
-      const [before, now] = await Promise.all([was.files[path] && blobText(c, was.files[path].sha256), version.files[path] && blobText(c, version.files[path].sha256)]);
-      const result = before !== undefined && now !== undefined ? merge3(before, text, now, { mine: "your text", theirs: `v${latest} by ${by}` }) : undefined;
+      const was = await versionAt(data.file_bases?.[path] ?? base);
+      const [before, now] = await Promise.all([was?.files[path] && blobText(c, was.files[path].sha256), version.files[path] && blobText(c, version.files[path].sha256)]);
+      const result = before !== undefined && now !== undefined ? merge3(before, text, now, sidesOf(latest, by)) : undefined;
       if (!result) return c.json({ error: "version_conflict", current_version: latest, by }, 409);
       out[path] = result.text;
       conflicts += result.conflicts;
@@ -2582,11 +2639,15 @@ async function saveSource(c: Context<AppEnv>, found: { artifact: ArtifactRow; ve
     base = latest;
     merged = true;
   }
-  if (data.merge && Object.values(changes).some(hasConflictMarks)) {
-    return c.json({ error: "The source still has conflict marks (<<<<<<< and >>>>>>>). Keep what should stay and remove them." }, 400);
-  }
   const files = { ...version.files };
-  for (const [path, text] of Object.entries(changes)) files[path] = await storeText(c, text, version.files[path]!.type);
+  for (const [path, text] of Object.entries(changes)) {
+    if (data.merge && hasConflictMarks(text) && !hasConflictMarks((await blobText(c, version.files[path]!.sha256)) ?? "")) {
+      return c.json({ error: "The source still has conflict marks (<<<<<<< and >>>>>>>). Keep what should stay and remove them." }, 400);
+    }
+    files[path] = await storeText(c, text, version.files[path]!.type);
+  }
+  const same = data.title === artifact.title && Object.keys(changes).every((p) => files[p]!.sha256 === version.files[p]!.sha256);
+  if (await nothingNew(c, id, same)) return c.json({ version: version.version, merged });
   // What the page says and links to, from its HTML files, the entry first.
   const pagesHtml = [version.entry, ...Object.keys(files).filter((p) => p !== version.entry && /\.html?$/i.test(p))];
   const htmls = await Promise.all(pagesHtml.map(async (p) => changes[p] ?? (await blobText(c, files[p]!.sha256)) ?? ""));
@@ -2605,9 +2666,11 @@ async function saveSource(c: Context<AppEnv>, found: { artifact: ArtifactRow; ve
   const viewer = c.get("viewer");
   await recordViewerAction(c, "artifact.update", "artifact", id, { version: base + 1, browser: true, merged, files: Object.keys(changes).length });
   indexLater(semanticEnv(c.env), c.executionCtx, id);
-  await record(c.env.DB, { artifactId: id, project: artifact.project, kind: "updated", actor: { userId: viewer.userId, name: viewer.name }, version: base + 1 });
-  await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
-  await leave(c.env.DB, id, viewer.userId);
+  await attempt("activity", async () => {
+    await record(c.env.DB, { artifactId: id, project: artifact.project, kind: "updated", actor: { userId: viewer.userId, name: viewer.name }, version: base + 1 });
+    await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
+    await leave(c.env.DB, id, viewer.userId);
+  });
   return c.json({ version: base + 1, merged });
 }
 
@@ -2671,16 +2734,18 @@ pages.post("/a/:id/comments", ...commentForm, async (c) => {
     author_user: viewer.userId, author_device: null, author_name: viewer.name, body, quote,
   });
   await recordViewerAction(c, "comment.create", "artifact", id, { comment: cid, reply: !!replyTo });
-  // Mentions come from the box's suggestions as user ids; only people still named in the text count.
-  const named = typeof form["mentions"] === "string" ? form["mentions"].split(",").filter(Boolean).slice(0, 20) : [];
-  const people = named.length ? (await c.env.DB.prepare(`select id, name from users where id in (${named.map(() => "?").join(", ")})`).bind(...named).all<{ id: string; name: string }>()).results : [];
-  const mentions = people.filter((u) => body.includes(`@${u.name}`)).map((u) => u.id);
-  await record(c.env.DB, {
-    artifactId: id, project: artifact.project, kind: replyTo ? "replied" : "commented",
-    actor: { userId: viewer.userId, name: viewer.name }, commentId: cid, mentions,
-    thread: replyTo ? await threadPeople(c.env.DB, replyTo) : [],
+  await attempt("activity", async () => {
+    // Mentions come from the box's suggestions as user ids; only people still named in the text count.
+    const named = typeof form["mentions"] === "string" ? form["mentions"].split(",").filter(Boolean).slice(0, 20) : [];
+    const { results: people } = await c.env.DB.prepare(`select id, name from users where id in ${IDS}`).bind(JSON.stringify(named)).all<{ id: string; name: string }>();
+    const mentions = people.filter((u) => body.includes(`@${u.name}`)).map((u) => u.id);
+    await record(c.env.DB, {
+      artifactId: id, project: artifact.project, kind: replyTo ? "replied" : "commented",
+      actor: { userId: viewer.userId, name: viewer.name }, commentId: cid, mentions,
+      thread: replyTo ? await threadPeople(c.env.DB, replyTo) : [],
+    });
+    await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
   });
-  await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
   return c.redirect(`/a/${id}?comments=1#c-${replyTo ?? cid}`, 303);
 });
 
@@ -2702,7 +2767,9 @@ pages.post("/a/:id/comments/:cid/resolve", ...commentForm, async (c) => {
   await setResolved(c.env.DB, comment.id, resolved);
   if (resolved) {
     const viewer = c.get("viewer");
-    await record(c.env.DB, { artifactId: id, project: artifact.project, kind: "resolved", actor: { userId: viewer.userId, name: viewer.name }, commentId: comment.id, thread: await threadPeople(c.env.DB, comment.id) });
+    await attempt("activity", async () =>
+      record(c.env.DB, { artifactId: id, project: artifact.project, kind: "resolved", actor: { userId: viewer.userId, name: viewer.name }, commentId: comment.id, thread: await threadPeople(c.env.DB, comment.id) }),
+    );
   }
   return c.redirect(`/a/${id}?comments=1#c-${comment.id}`, 303);
 });
@@ -2733,7 +2800,7 @@ const ACTIVITY_STYLES = `
 .feed .quote { order: 10; }
 `;
 
-/** "Kiho's agent (work-laptop) changed Handbook", linking to the page or its comment, with the comment's text. */
+/** "Sam's agent (work-laptop) changed Handbook", linking to the page or its comment, with the comment's text. */
 function ActivityLine(props: { a: ActivityRow; href?: string; project?: boolean }) {
   const { a } = props;
   const t = LIST;
@@ -2898,8 +2965,9 @@ async function shareAction(c: Context<AppEnv>, mode: "open" | "reset" | "off") {
   return c.redirect(`/a/${id}?share=1`, 303);
 }
 
-// Middleware per route, not `use` on a sub-app: mounted at "/", that would also guard /s/*.
-const ownerForm = [requireViewer("root", true), requireSameOriginForm()] as const;
+// Middleware per route, not `use` on a sub-app: mounted at "/", that would guard every address after it.
+const owner = requireViewer("root", true);
+const ownerForm = [owner, requireSameOriginForm()] as const;
 
 pages.post("/a/:id/project", ...ownerForm, async (c) => {
   const id = c.req.param("id");
@@ -2907,8 +2975,10 @@ pages.post("/a/:id/project", ...ownerForm, async (c) => {
   const name = typeof form["project"] === "string" ? form["project"].trim() : "";
   const parsed = name === "" ? { success: true as const, data: null } : projectSchema.safeParse(name);
   if (!parsed.success) return c.text("A project name is one line of at most 60 characters, without slashes.", 400);
-  if (!(await setProject(c.env.DB, id, parsed.data))) return c.notFound();
-  await recordViewerAction(c, "artifact.move", "artifact", id, { project: parsed.data });
+  const project = await projectNamed(c.env.DB, parsed.data);
+  if (project && project !== parsed.data && project === (await getArtifact(c.env.DB, id))?.project) return c.text(spellingStays(project), 409);
+  if (!(await setProject(c.env.DB, id, project))) return c.notFound();
+  await recordViewerAction(c, "artifact.move", "artifact", id, { project });
   return c.redirect(`/a/${id}?move=1`, 303);
 });
 // The owner, and the editors of the page's project, rearrange its pages.
@@ -3068,7 +3138,7 @@ pages.get("/s/:id/:key", async (c) => {
           </a>
         </div>
         <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={artifact.title} />
-        <script nonce={c.get("nonce")}>{raw(FRAGMENT_INTO_FRAME)}</script>
+        <script nonce={c.get("nonce")}>{raw(START_FRAME)}</script>
         <script nonce={c.get("nonce")}>
           {raw(`
 if (location.hash) document.getElementById("open").href += location.hash;
@@ -3124,11 +3194,10 @@ pages.get("/s/:id/:key/token", async (c) => {
 
 // --- Account (everyone): your passkeys ---
 
-const account = new Hono<AppEnv>();
 // A paired-device login may browse artifacts, but account changes require a passkey-backed session.
-account.use(requireViewer("viewer", true));
+const passkeyed = requireViewer("viewer", true);
 
-account.get("/account", async (c) => {
+pages.get("/account", passkeyed, async (c) => {
   const viewer = c.get("viewer");
   const passkeys = await listPasskeys(c.env.DB, viewer.userId);
   return c.html(
@@ -3224,12 +3293,12 @@ account.get("/account", async (c) => {
   );
 });
 
-account.post("/account/passkeys/options", requireSameOriginJson(), async (c) => {
+pages.post("/account/passkeys/options", passkeyed, requireSameOriginJson(), async (c) => {
   const viewer = c.get("viewer");
   return c.json(await registrationOptions(c, { id: viewer.userId, name: viewer.name }));
 });
 
-account.post("/account/passkeys/verify", requireSameOriginJson(), async (c) => {
+pages.post("/account/passkeys/verify", passkeyed, requireSameOriginJson(), async (c) => {
   const viewer = c.get("viewer");
   const ceremony = await takeCeremony(c);
   if (ceremony?.kind !== "register" || ceremony.userId !== viewer.userId || ceremony.inviteHash) {
@@ -3250,7 +3319,7 @@ account.post("/account/passkeys/verify", requireSameOriginJson(), async (c) => {
   return c.json({ next: "/account#passkeys" });
 });
 
-account.post("/account/phone-link", requireSameOriginForm(), async (c) => {
+pages.post("/account/phone-link", passkeyed, requireSameOriginForm(), async (c) => {
   const viewer = c.get("viewer");
   const token = await createLoginLink(c.env.DB, viewer.userId, "/account#passkeys", "full");
   await recordViewerAction(c, "auth.phone_link_create", "user", viewer.userId);
@@ -3277,7 +3346,7 @@ account.post("/account/phone-link", requireSameOriginForm(), async (c) => {
   );
 });
 
-account.post("/account/name", requireSameOriginForm(), async (c) => {
+pages.post("/account/name", passkeyed, requireSameOriginForm(), async (c) => {
   const name = String((await c.req.parseBody())["name"] ?? "").trim().replace(/\s+/g, " ");
   if (name.length < 1 || name.length > 64) return c.text("A name is 1 to 64 characters.", 400);
   await c.env.DB.prepare("update users set name = ? where id = ?").bind(name, c.get("viewer").userId).run();
@@ -3285,7 +3354,7 @@ account.post("/account/name", requireSameOriginForm(), async (c) => {
   return c.redirect("/account", 303);
 });
 
-account.post("/account/passkeys/:id/remove", requireSameOriginForm(), async (c) => {
+pages.post("/account/passkeys/:id/remove", passkeyed, requireSameOriginForm(), async (c) => {
   const viewer = c.get("viewer");
   const passkeys = await listPasskeys(c.env.DB, viewer.userId);
   if (passkeys.length <= 1) return c.text("Add another passkey before removing your last one.", 400);
@@ -3299,22 +3368,17 @@ account.post("/account/passkeys/:id/remove", requireSameOriginForm(), async (c) 
   return c.redirect("/account#passkeys", 303);
 });
 
-account.post("/account/sessions/revoke-others", requireSameOriginForm(), async (c) => {
+pages.post("/account/sessions/revoke-others", passkeyed, requireSameOriginForm(), async (c) => {
   const viewer = c.get("viewer");
   const revoked = await c.env.DB.prepare("delete from sessions where user_id = ? and id <> ?").bind(viewer.userId, viewer.sessionId).run();
   await recordViewerAction(c, "session.revoke_others", "user", viewer.userId, { count: revoked.meta.changes ?? 0 });
   return c.redirect("/account#sessions", 303);
 });
 
-pages.route("/", account);
-
 // --- Settings (root only) ---
 
-const root = new Hono<AppEnv>();
-// Owner operations require a passkey-backed session; a stolen publisher key is not enough.
-root.use(requireViewer("root", true));
-
-root.get("/settings", async (c) => {
+// Owner operations require a passkey-backed session (`owner`); a stolen publisher key is not enough.
+pages.get("/settings", owner, async (c) => {
   const viewer = c.get("viewer");
   const [users, invitesOpen, devices, connecting, trash, auditEvents, secrets, design, stats] = await Promise.all([
     listUsers(c.env.DB),
@@ -3633,7 +3697,7 @@ button.addEventListener("click", async () => {
 });
 
 /** Indexes the next pages for search by meaning; the settings page calls it until none are left. */
-root.post("/settings/search/index", requireSameOriginJson(), async (c) => {
+pages.post("/settings/search/index", owner, requireSameOriginJson(), async (c) => {
   const env = semanticEnv(c.env);
   if (!semanticOn(env)) return c.json({ error: "Search by meaning is off." }, 400);
   try {
@@ -3643,7 +3707,7 @@ root.post("/settings/search/index", requireSameOriginJson(), async (c) => {
   }
 });
 
-root.post("/settings/invites", requireSameOriginForm(), async (c) => {
+pages.post("/settings/invites", ...ownerForm, async (c) => {
   const viewer = c.get("viewer");
   const token = await createInvite(c.env.DB, "viewer", viewer.userId);
   await recordViewerAction(c, "invite.create", "invite", null, { role: "viewer" });
@@ -3663,13 +3727,13 @@ root.post("/settings/invites", requireSameOriginForm(), async (c) => {
   );
 });
 
-root.post("/settings/invites/revoke", requireSameOriginForm(), async (c) => {
+pages.post("/settings/invites/revoke", ...ownerForm, async (c) => {
   const revoked = await c.env.DB.prepare("delete from invites where used_at is null").run();
   await recordViewerAction(c, "invite.revoke_open", "invite", null, { count: revoked.meta.changes ?? 0 });
   return c.redirect("/settings#people", 303);
 });
 
-root.post("/settings/users/:id/remove", requireSameOriginForm(), async (c) => {
+pages.post("/settings/users/:id/remove", ...ownerForm, async (c) => {
   const id = c.req.param("id");
   if (id === c.get("viewer").userId) return c.text("You cannot remove yourself.", 400);
   const target = await getUser(c.env.DB, id);
@@ -3678,7 +3742,7 @@ root.post("/settings/users/:id/remove", requireSameOriginForm(), async (c) => {
   return c.redirect("/settings#people", 303);
 });
 
-root.post("/settings/devices/:id/revoke", requireSameOriginForm(), async (c) => {
+pages.post("/settings/devices/:id/revoke", ...ownerForm, async (c) => {
   const id = c.req.param("id");
   const device = await c.env.DB.prepare("select name from devices where id = ?").bind(id).first<{ name: string }>();
   await c.env.DB.prepare("update devices set revoked_at = ? where id = ?").bind(new Date().toISOString(), id).run();
@@ -3688,20 +3752,20 @@ root.post("/settings/devices/:id/revoke", requireSameOriginForm(), async (c) => 
   return c.redirect("/settings#devices", 303);
 });
 
-root.post("/settings/secrets/:id/delete", requireSameOriginForm(), async (c) => {
+pages.post("/settings/secrets/:id/delete", ...ownerForm, async (c) => {
   const id = c.req.param("id");
   if (await finishSecret(c.env.DB, id, "owner")) await recordViewerAction(c, "secret.delete", "secret", id);
   return c.redirect("/settings#secrets", 303);
 });
 
-root.post("/settings/connect/:id/revoke", requireSameOriginForm(), async (c) => {
+pages.post("/settings/connect/:id/revoke", ...ownerForm, async (c) => {
   const id = c.req.param("id");
   await revokeConnect(c.env.DB, id);
   await recordViewerAction(c, "artifact.external_access_revoke", "artifact", id);
   return c.redirect("/settings#external", 303);
 });
 
-root.post("/settings/trash/:id/restore", requireSameOriginForm(), async (c) => {
+pages.post("/settings/trash/:id/restore", ...ownerForm, async (c) => {
   const id = c.req.param("id");
   await restoreArtifact(c.env.DB, id);
   await recordViewerAction(c, "artifact.restore", "artifact", id);
@@ -3743,7 +3807,7 @@ function closedPairing(row: PairingRow | null): { title: string; body: Child } {
   return { title: "This login request has expired", body: <>Requests last 10 minutes. Run <code>artifact login</code> again.</> };
 }
 
-root.get("/pair/:code", async (c) => {
+pages.get("/pair/:code", owner, async (c) => {
   const viewer = c.get("viewer");
   const row = await findPairing(c, c.req.param("code"));
   if (!isPending(row)) {
@@ -3792,7 +3856,7 @@ root.get("/pair/:code", async (c) => {
   );
 });
 
-root.post("/pair/:code", requireSameOriginForm(), async (c) => {
+pages.post("/pair/:code", ...ownerForm, async (c) => {
   const viewer = c.get("viewer");
   const pairing = await pendingPairing(c, c.req.param("code"));
   if (!pairing) return c.redirect(`/pair/${c.req.param("code")}`, 303);
@@ -3832,4 +3896,5 @@ root.post("/pair/:code", requireSameOriginForm(), async (c) => {
   );
 });
 
-pages.route("/", root);
+// Whatever no page answers. Visitors sign in first, as for a page.
+pages.all("*", requireViewer(), (c) => c.notFound());

@@ -8,7 +8,7 @@ import { ORIGIN, createDevice, createTestUser, publish, signedFetch, signedJson,
 
 let device: TestDevice;
 let other: TestDevice;
-const PROJECT = "MediShare";
+const PROJECT = "Harbor";
 
 beforeAll(async () => {
   device = await createDevice("laptop");
@@ -19,9 +19,9 @@ async function call(method: string, path: string, json?: unknown, by = device): 
   const res = json === undefined ? await signedFetch(by, method, `/api/v1/issues${path}`) : await signedJson(by, method, `/api/v1/issues${path}`, json);
   return { status: res.status, body: await res.json() };
 }
-/** Creates an issue in MediShare (key MED) and returns it. */
+/** Creates an issue in Harbor (key HAR) and returns it. */
 async function make(title: string, more: object = {}): Promise<IssueSummary> {
-  const { status, body } = await call("POST", "", { project: PROJECT, key: "MED", title, ...more });
+  const { status, body } = await call("POST", "", { project: PROJECT, key: "HAR", title, ...more });
   if (status !== 201) throw new Error(JSON.stringify(body));
   return body.issue;
 }
@@ -36,15 +36,15 @@ const events = async (key: string) => {
 
 describe("a project's issues", () => {
   it("start with a key, which guards against a project's misspelt name", async () => {
-    const no = await call("POST", "", { project: "MediShare", title: "First" });
+    const no = await call("POST", "", { project: "Harbor", title: "First" });
     expect(no).toMatchObject({ status: 400, body: { error: { code: "no_tracker" } } });
     expect(no.body.error.message).toContain("name a key");
     const first = await make("First");
-    expect(first).toMatchObject({ key: "MED-1", url: `${ORIGIN}/issues/MED-1`, project: "MediShare", state: "todo", priority: 0, comments: 0 });
+    expect(first).toMatchObject({ key: "HAR-1", url: `${ORIGIN}/issues/HAR-1`, project: "Harbor", state: "todo", priority: 0, comments: 0 });
     // The name's case does not matter from then on, and the numbers go on.
-    expect((await call("POST", "", { project: "medishare", title: "Second" })).body.issue).toMatchObject({ key: "MED-2", project: "MediShare" });
-    expect((await call("POST", "", { project: "MediShare", key: "ABC", title: "x" })).status).toBe(409);
-    expect((await call("POST", "/trackers", { project: "Another", key: "med" })).body.error.message).toContain("is the key of the project MediShare");
+    expect((await call("POST", "", { project: "harbor", title: "Second" })).body.issue).toMatchObject({ key: "HAR-2", project: "Harbor" });
+    expect((await call("POST", "", { project: "Harbor", key: "ABC", title: "x" })).status).toBe(409);
+    expect((await call("POST", "/trackers", { project: "Another", key: "har" })).body.error.message).toContain("is the key of the project Harbor");
     expect((await call("POST", "/trackers", { project: "Another", key: "ano" })).body).toEqual({ project: "Another", key: "ANO" });
   });
 
@@ -54,9 +54,9 @@ describe("a project's issues", () => {
   });
 
   it("answer to a key in any case, and tell what there is when there is none", async () => {
-    expect((await call("GET", "/med-1")).body.title).toBe("First");
-    expect((await call("GET", "/MED-9999")).body.error.message).toContain("There is no issue MED-9999");
-    expect((await call("GET", "/NOPE-1")).body.error.message).toContain("MED (MediShare)");
+    expect((await call("GET", "/har-1")).body.title).toBe("First");
+    expect((await call("GET", "/HAR-9999")).body.error.message).toContain("There is no issue HAR-9999");
+    expect((await call("GET", "/NOPE-1")).body.error.message).toContain("HAR (Harbor)");
     expect((await call("GET", "/what")).status).toBe(400);
   });
 });
@@ -170,7 +170,7 @@ describe("an issue", () => {
     expect((await call("PATCH", `/${a.key}`, { parent: b.key })).body.error.code).toBe("bad_parent");
     expect((await call("PATCH", `/${a.key}`, { parent: a.key })).body.error.code).toBe("bad_parent");
     expect((await call("PATCH", `/${a.key}`, { blocks: [a.key] })).body.error.code).toBe("bad_link");
-    expect((await call("PATCH", `/${a.key}`, { blocks: ["MED-9999"] })).status).toBe(404);
+    expect((await call("PATCH", `/${a.key}`, { blocks: ["HAR-9999"] })).status).toBe(404);
     expect((await call("PATCH", `/${a.key}`, { milestone: "No such" })).body.error.message).toContain('There are: "Launch"');
     expect((await call("PATCH", `/${a.key}`, {})).body.error.message).toContain("nothing to change");
     expect((await call("PATCH", `/${a.key}`, { state: "someday" })).body.error.message).toContain('there is no state "someday"');
@@ -310,10 +310,10 @@ describe("the list", () => {
 
   it("tells each project's milestones and labels", async () => {
     const { body } = await call("GET", "/trackers");
-    const med = body.trackers.find((t: any) => t.key === "MED");
-    expect(med).toMatchObject({ project: "MediShare", milestones: [{ name: "Launch", due: "2027-01-31", closed: false }] });
-    expect(med.labels).toContain("Watch");
-    expect(med.open).toBeGreaterThan(5);
+    const harbor = body.trackers.find((t: any) => t.key === "HAR");
+    expect(harbor).toMatchObject({ project: "Harbor", milestones: [{ name: "Launch", due: "2027-01-31", closed: false }] });
+    expect(harbor.labels).toContain("Watch");
+    expect(harbor.open).toBeGreaterThan(5);
   });
 
   it("tells by one value whether anything changed since", async () => {
@@ -336,9 +336,9 @@ describe("the list", () => {
 });
 
 it("keeps to a project's own name, however it is written", async () => {
-  await env.DB.prepare("insert into spaces (name, access, created_at) values ('Harbor', 'members', ?)").bind(new Date().toISOString()).run();
-  expect((await call("POST", "", { project: "harbor", key: "HAR", title: "x" })).body.issue).toMatchObject({ key: "HAR-1", project: "Harbor" });
-  expect((await env.DB.prepare("select name, access from spaces where name = 'harbor' collate nocase").all()).results).toEqual([{ name: "Harbor", access: "members" }]);
+  await env.DB.prepare("insert into spaces (name, access, created_at) values ('Quarry', 'members', ?)").bind(new Date().toISOString()).run();
+  expect((await call("POST", "", { project: "quarry", key: "QUA", title: "x" })).body.issue).toMatchObject({ key: "QUA-1", project: "Quarry" });
+  expect((await env.DB.prepare("select name, access from spaces where name = 'quarry' collate nocase").all()).results).toEqual([{ name: "Quarry", access: "members" }]);
 });
 
 describe("milestones", () => {
@@ -361,7 +361,7 @@ describe("milestones", () => {
     for (const state of ["todo", "done", "done", "canceled", "in_review", "done"]) await make(`A ${state} one`, { milestone: "Counted", state });
     await env.DB.prepare("update issues set deleted_at = updated_at where number = (select max(number) from issues where project = ?) and project = ?").bind(PROJECT, PROJECT).run();
     const { trackers } = (await call("GET", "/trackers")).body;
-    const of = (name: string) => trackers.find((t: any) => t.key === "MED").milestones.find((m: any) => m.name === name);
+    const of = (name: string) => trackers.find((t: any) => t.key === "HAR").milestones.find((m: any) => m.name === name);
     expect([of("Counted"), of("Empty")]).toEqual([{ name: "Counted", due: null, closed: false, done: 2, total: 4 }, { name: "Empty", due: null, closed: false, done: 0, total: 0 }]);
   });
 });
@@ -446,5 +446,5 @@ it("forgets an issue some time after it was deleted, but not its number", async 
 it("lets nobody in who does not sign", async () => {
   const { SELF } = await import("cloudflare:test");
   expect((await SELF.fetch(`${ORIGIN}/api/v1/issues`)).status).toBe(401);
-  expect((await SELF.fetch(`${ORIGIN}/api/v1/issues/MED-1`)).status).toBe(401);
+  expect((await SELF.fetch(`${ORIGIN}/api/v1/issues/HAR-1`)).status).toBe(401);
 });
