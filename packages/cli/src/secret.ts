@@ -89,8 +89,8 @@ function unquote(rest: string): string | undefined {
   return /^["']/.test(v) ? undefined : rest.replace(/\s+#.*$/, "").trim();
 }
 
-/** KEY=VALUE lines; blank lines, comments and `export ` are ignored. */
-export function parseEnv(text: string): SecretItem[] {
+/** KEY=VALUE lines; blank lines, comments and `export ` are ignored. With `only`, a value of another key does not have to be readable. */
+export function parseEnv(text: string, only?: string[]): SecretItem[] {
   const items: SecretItem[] = [];
   for (const [i, line] of text.split(/\r?\n/).entries()) {
     const trimmed = line.trim();
@@ -98,7 +98,10 @@ export function parseEnv(text: string): SecretItem[] {
     const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=(.*)$/.exec(trimmed);
     if (!m) throw new ArtifactError(`Line ${i + 1} is not KEY=VALUE.`, "bad_secret_file");
     const value = unquote(m[2]!);
-    if (value === undefined) throw new ArtifactError(`Line ${i + 1}: the quotes around the value of ${m[1]} do not end on that line, or something other than a comment follows them.`, "bad_secret_file");
+    if (value === undefined) {
+      if (only && !only.includes(m[1]!)) continue;
+      throw new ArtifactError(`Line ${i + 1}: the quotes around the value of ${m[1]} do not end on that line, or something other than a comment follows them.`, "bad_secret_file");
+    }
     items.push({ name: m[1]!, value });
   }
   return items;
@@ -134,8 +137,13 @@ export function parseJson(text: string): SecretItem[] {
  */
 export type KeySelection = string[] | Record<string, string>;
 
+const selectedNames = (keys: KeySelection | undefined): string[] | undefined => {
+  const names = Array.isArray(keys) ? keys : Object.keys(keys ?? {});
+  return names.length ? names : undefined;
+};
+
 export function selectItems(items: SecretItem[], keys?: KeySelection): SecretItem[] {
-  if (!keys || (Array.isArray(keys) ? keys.length === 0 : Object.keys(keys).length === 0)) return items;
+  if (!keys || !selectedNames(keys)) return items;
   const pairs: [string, string][] = Array.isArray(keys) ? keys.map((k) => [k, k]) : Object.entries(keys);
   const byName = new Map(items.map((i) => [i.name, i.value]));
   const missing = pairs.map(([k]) => k).filter((k) => !byName.has(k));
@@ -171,7 +179,7 @@ export function readSecretItems(filePath: string, keys?: KeySelection): SecretIt
   const items = ext === ".json"
     ? parseJson(text.replace(/^\uFEFF/, "")) // a byte order mark is the editor's
     : ext === ".env" || name === ".env" || name.startsWith(".env.")
-      ? parseEnv(text)
+      ? parseEnv(text, selectedNames(keys))
       : [{ name, value: text.replace(/\r?\n$/, "") }];
   const selected = selectItems(items, keys);
   validateItems(selected);

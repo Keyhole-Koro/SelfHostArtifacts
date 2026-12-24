@@ -140,6 +140,17 @@ describe("reading values", () => {
     }
   });
 
+  it("a line that it cannot follow stops only who asks for its value, or for everything", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "artifact-secret-")), ".env");
+    writeFileSync(path, `DATA_DIR="$HOME"/data\nMAIL_API_KEY=${SECRET_VALUE}\n`);
+    const only = [{ name: "MAIL_API_KEY", value: SECRET_VALUE }];
+    expect(readSecretItems(path, ["MAIL_API_KEY"])).toEqual(only);
+    expect(readSecretItems(path, { MAIL_API_KEY: "mail" })).toEqual([{ ...only[0], name: "mail" }]);
+    for (const keys of [undefined, [], {}, ["DATA_DIR"], ["MAIL_API_KEY", "DATA_DIR"]]) {
+      expect(messageOf(() => readSecretItems(path, keys)), JSON.stringify(keys)).toMatch(/^Line 1: the quotes around the value of DATA_DIR do not end on that line/);
+    }
+  });
+
   it("parses both JSON shapes", () => {
     expect(parseJson('{"A":"1","B":2}')).toEqual([{ name: "A", value: "1" }, { name: "B", value: "2" }]);
     expect(parseJson('{"items":[{"name":"x","value":"y"}]}')).toEqual([{ name: "x", value: "y" }]);
