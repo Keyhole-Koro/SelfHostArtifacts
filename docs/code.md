@@ -71,12 +71,13 @@ export async function sealRequest(db: D1Database, id: string, ciphertext: string
    answers it in the form of whoever asked: JSON for an agent or a script, text for a person. An agent reads the message
    and goes by it, so it says what to do next. What a function returns is what happened, never an answer to send.
 2. **Rules take a `Work`** (`core/work.ts`): the database, the files, the settings, who does it, and `later()` for what may
-   go on after the answer. So they serve the API, the pages and the cleanup alike.
+   go on after the answer. So they serve the API, the pages and the cleanup alike. What only asks takes a `Reader`: the
+   database and who asks.
 3. **SQL is written with `` sql`…` ``** (`core/sql.ts`). A value in it is bound, never written into the text. A condition that
    more than one query needs is a named piece. D1 binds at most 100 values, so a list goes in with `among()`.
 4. **Who sees what is part of the query.** The condition comes from `access/access.ts`: `visibleTo(work.actor)` for the
-   pages of a query, `projectVisibleTo(work.actor, column)` for what belongs to a project. A filter after a `limit` makes
-   a list short for some readers, and a count tells them what they may not see.
+   pages of a query, `projectVisibleTo(work.actor, column)` for what belongs to a project; `pages/lists.ts` is full of
+   examples. A filter after a `limit` makes a list short for some readers, and a count tells them what they may not see.
 5. **A change says in its `where` what it was made for**, and everything that belongs to it is in one `batch()`. When
    nothing was changed, something else came first: that is a 409, and nothing was written.
 6. **What follows a change does not hold it up.** The feed, the watches and the search index come `later()` or in an
