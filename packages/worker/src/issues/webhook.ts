@@ -22,7 +22,9 @@ const MAX_BODY_BYTES = 5 * 1024 * 1024;
 const hmacKey = (secret: string) =>
   crypto.subtle.importKey("raw", utf8(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 
-/** The secret to give GitHub with a hook's address. Domain-separated from the other things SESSION_SECRET signs. */
+/** What GitHub is given for a hook: where to write to, and the secret to sign it with. */
+export const hookUrl = (origin: string, id: string): string => `${origin}/hooks/github/${id}`;
+/** Domain-separated from the other things SESSION_SECRET signs. */
 export async function hookSecret(sessionSecret: string, id: string): Promise<string> {
   return base64url(
     new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(sessionSecret), utf8(`github-hook\0${id}`))),

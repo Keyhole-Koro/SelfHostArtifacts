@@ -43,7 +43,7 @@ import { pictureResponse } from "./screens/files.ts";
 import { findComment, issueById } from "./store.ts";
 import { summaries } from "./summaries.ts";
 import { needTracker, startTracker, type Tracker, trackerOf, trackersInFull } from "./trackers.ts";
-import { hookSecret } from "./webhook.ts";
+import { hookSecret, hookUrl } from "./webhook.ts";
 
 type C = Context<AppEnv>;
 
@@ -154,7 +154,7 @@ const hookView = async (c: C, hook: HookRow): Promise<HookSummary> => {
     id,
     source,
     project,
-    url: `${origin}/hooks/github/${id}`,
+    url: hookUrl(origin, id),
     approve_url: approved_at ? null : `${origin}/issues/settings#github`,
     ...(approved_at && device_id === c.var.device.id && { secret: await hookSecret(c.env.SESSION_SECRET, id) }),
     last_at,
