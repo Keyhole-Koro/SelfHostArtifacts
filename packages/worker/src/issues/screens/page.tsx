@@ -1,7 +1,7 @@
 import { isClosed, issueRef, pageIdsIn } from "@artifact/shared";
 import { html, raw } from "hono/html";
 import type { Child } from "hono/jsx";
-import type { Access } from "../../access/access.ts";
+import type { Access } from "../../access/lists.ts";
 import { renderMarkdown } from "../../render/markdown.ts";
 import { Page } from "../../ui/layout.tsx";
 import { findIssues, keyOf } from "../store.ts";

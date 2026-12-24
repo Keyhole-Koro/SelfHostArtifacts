@@ -1,4 +1,4 @@
-import { purgeAccessStatements } from "./access/access.ts";
+import { purgeAccessStatements } from "./access/restrictions.ts";
 import { attempt } from "./core/attempt.ts";
 import { AUDIT_RETENTION_DAYS } from "./core/audit.ts";
 import { type Config, type Env, semanticEnv } from "./core/env.ts";

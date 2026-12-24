@@ -1,7 +1,7 @@
 import { projectSchema } from "@artifact/shared";
 import { Hono } from "hono";
 import { raw } from "hono/html";
-import { accessFor, canSeePage } from "../../access/access.ts";
+import { accessFor } from "../../access/lists.ts";
 import { fromForm, passkeyed, signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { canSeeProject } from "../../projects/spaces.ts";
@@ -18,6 +18,7 @@ import {
   setWatch,
 } from "../activity.ts";
 import { LIST } from "../list-words.tsx";
+import { pageToSee } from "../pages.ts";
 import { getArtifact, listProjectStats } from "../store.ts";
 import { actorLabel } from "../who.ts";
 import { PROJECT_STYLES, projectHref, visibleProjects } from "./home.tsx";
@@ -180,8 +181,7 @@ feedScreens.post("/watch", passkeyed, fromForm, async (c) => {
   const project = typeof form["project"] === "string" ? form["project"] : "";
   const on = form["on"] !== "0";
   if (page) {
-    const artifact = await getArtifact(c.env.DB, page);
-    if (!artifact || !(await canSeePage(c.env.DB, viewer, artifact))) return c.notFound();
+    await pageToSee(c.var.work, page);
     await setWatch(c.env.DB, viewer.userId, pageTarget(page), on);
     return c.redirect(`/a/${page}`, 303);
   }

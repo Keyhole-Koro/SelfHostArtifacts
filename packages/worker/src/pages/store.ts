@@ -1,5 +1,5 @@
 import type { ProjectCount, Source, VersionFile } from "@artifact/shared";
-import { takeOver } from "../access/access.ts";
+import { takeOver } from "../access/restrictions.ts";
 import { ensureSpace, projectNamed } from "../projects/spaces.ts";
 import { setLabelsStatements } from "./labels.ts";
 import { indexStatements, linkStatements } from "./search.ts";

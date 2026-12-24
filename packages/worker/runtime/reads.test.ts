@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from "@artifact/testing";
-import { accessFor } from "../src/access/access.ts";
+import { whoSees } from "../src/access/access.ts";
+import { accessFor } from "../src/access/lists.ts";
+import { all, sql } from "../src/core/sql.ts";
+import type { Work } from "../src/core/work.ts";
+import { findPage, mayChange } from "../src/pages/pages.ts";
 import { searchPages } from "../src/pages/search.ts";
 import { setProject, trashArtifact } from "../src/pages/store.ts";
 import { createTestUser } from "../test/support/helpers.ts";
@@ -89,8 +93,22 @@ describe("on a site with many pages, the rows that are read grow with the pages,
     const { db, rows } = counted();
     const access = await accessFor(db, { role: "viewer", userId: await createTestUser("viewer") });
     expect(access.hiddenPages.size).toBe(PAGES + 1);
-    expect(access.lockedPages.size).toBe(PAGES + 1);
     expect(rows() / PAGES).toBeLessThan(20);
+  });
+
+  it("when an invited person opens a page: only the restricted ones are read, and those under them", async () => {
+    await env.DB.batch([
+      env.DB.prepare("update artifacts set restriction = 'view' where id = 'page7'"),
+      env.DB.prepare("update artifacts set parent = 'page7' where id in ('page8', 'page9')"),
+    ]);
+    const { db, rows } = counted();
+    const id = await createTestUser("viewer");
+    const work = { db, actor: { type: "user", id, name: "Ann", role: "viewer" } } as Work;
+    expect((await findPage(work, "page6"))?.title).toBe("Page 6");
+    expect(await findPage(work, "page9")).toBe(undefined);
+    expect(await mayChange(work, "page6")).toBe(false);
+    expect(await all(db, sql`select u.name from users u where ${whoSees("page9")}`)).toEqual([]);
+    expect(rows()).toBeLessThan(60);
   });
 
   it("when a search has a short word", async () => {

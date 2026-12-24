@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@artifact/testing";
-import { pageAllows } from "../src/access/access.ts";
+import { changeableBy, visibleTo } from "../src/access/access.ts";
+import { first, sql } from "../src/core/sql.ts";
+import type { Actor } from "../src/core/work.ts";
 import type { MacroData } from "../src/render/macros.ts";
 import {
   browserGet,
@@ -189,12 +191,20 @@ describe("page restrictions", () => {
     });
     const [one, two, three] = [await under(child), await under(child), await under(child)];
     const allowed = (id: string) =>
-      Promise.all([editor, reader, other].map((who) => pageAllows(env.DB, { role: "viewer", userId: who.userId }, id)));
+      Promise.all(
+        [editor, reader, other].map(({ userId }) => {
+          const who: Actor = { type: "user", id: userId, name: "", role: "viewer" };
+          return first(
+            env.DB,
+            sql`select ${visibleTo(who)} as view, ${changeableBy(who)} as edit from artifacts a where a.id = ${id}`,
+          );
+        }),
+      );
     const before = await allowed(one);
     expect(before).toEqual([
-      { view: true, edit: true },
-      { view: true, edit: false },
-      { view: false, edit: false },
+      { view: 1, edit: 1 },
+      { view: 1, edit: 0 },
+      { view: 0, edit: 0 },
     ]);
     // The page it was under is in the trash: it comes back under the one above that.
     await trash(one, two, child);

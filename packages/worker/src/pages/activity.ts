@@ -5,9 +5,10 @@
  * Nobody is told about their own doing, and nobody about a page they may not see.
  */
 
-import { pageAudience } from "../access/access.ts";
+import { whoSees } from "../access/access.ts";
 import { randomId } from "../core/encoding.ts";
 import { IDS } from "../core/ids.ts";
+import { all, among, sql } from "../core/sql.ts";
 
 export type ActivityKind = "created" | "updated" | "commented" | "replied" | "resolved";
 export type Reason = "mentioned" | "thread" | "watching";
@@ -24,30 +25,15 @@ export const NOTIFICATION_DAYS = 90;
 export const pageTarget = (id: string) => `a:${id}`;
 export const projectTarget = (name: string) => `p:${name}`;
 
-/**
- * Users (not `except`) among `ids` who may see the page: the owner, or anyone in an open project
- * or among its members, whom the restrictions on the page and above it let in.
- */
-async function mayOpen(
-  db: D1Database,
-  ids: string[],
-  artifactId: string,
-  project: string | null,
-  except: string | undefined,
-): Promise<Set<string>> {
-  const wanted = [...new Set(ids)].filter((id) => id !== except);
+/** Those among `ids` who see the page, but not `except`. */
+async function mayOpen(db: D1Database, ids: string[], page: string, except: string | undefined): Promise<Set<string>> {
+  const wanted = ids.filter((id) => id !== except);
   if (wanted.length === 0) return new Set();
-  const { results } = await db
-    .prepare(
-      `select u.id, u.role from users u where u.id in ${IDS} and (
-         u.role = 'root' or ? is null
-         or not exists (select 1 from spaces s where s.name = ? and s.access = 'members')
-         or exists (select 1 from space_members m where m.space = ? and m.user_id = u.id))`,
-    )
-    .bind(JSON.stringify(wanted), project, project, project)
-    .all<{ id: string; role: string }>();
-  const audience = await pageAudience(db, artifactId);
-  return new Set(results.filter(audience).map((r) => r.id));
+  const people = await all<{ id: string }>(
+    db,
+    sql`select u.id from users u where u.id in ${among(wanted)} and ${whoSees(page)}`,
+  );
+  return new Set(people.map((person) => person.id));
 }
 
 export interface Happening {
@@ -76,7 +62,7 @@ export async function record(db: D1Database, h: Happening): Promise<string> {
   for (const w of watchers) reasons.set(w.user_id, "watching");
   for (const t of h.thread ?? []) reasons.set(t, "thread");
   for (const m of h.mentions ?? []) reasons.set(m, "mentioned");
-  const allowed = await mayOpen(db, [...reasons.keys()], h.artifactId, h.project, h.actor.userId);
+  const allowed = await mayOpen(db, [...reasons.keys()], h.artifactId, h.actor.userId);
   await db.batch([
     db
       .prepare(

@@ -1,6 +1,6 @@
 import { ISSUE_STATES, type IssueState, type IssueSummary, isClosed, STATE_NAMES, stateFrom } from "@artifact/shared";
 import { Hono } from "hono";
-import { accessFor } from "../../access/access.ts";
+import { accessFor } from "../../access/lists.ts";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { hiddenProjects } from "../../projects/spaces.ts";

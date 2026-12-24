@@ -1,7 +1,7 @@
 import { labelSchema } from "@artifact/shared";
 import { Hono } from "hono";
 import { raw } from "hono/html";
-import { type Access, accessFor } from "../../access/access.ts";
+import { type Access, accessFor } from "../../access/lists.ts";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { openIssues } from "../../issues/store.ts";

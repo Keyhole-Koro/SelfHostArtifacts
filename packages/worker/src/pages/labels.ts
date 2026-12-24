@@ -1,6 +1,6 @@
 /** Labels on pages. Setting a page's labels replaces them all. */
 import { labelSchema, MAX_LABELS } from "@artifact/shared";
-import type { Access } from "../access/access.ts";
+import type { Access } from "../access/lists.ts";
 import { IDS } from "../core/ids.ts";
 import { type HybridHit, hybridSearch, type SemanticEnv } from "./semantic.ts";
 

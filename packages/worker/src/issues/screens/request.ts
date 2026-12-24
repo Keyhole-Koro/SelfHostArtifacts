@@ -1,7 +1,7 @@
 import { issueRef } from "@artifact/shared";
 import type { Context } from "hono";
 import type { z } from "zod";
-import type { Access } from "../../access/access.ts";
+import type { Access } from "../../access/lists.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { canEditProject, editableProjects, hiddenProjects } from "../../projects/spaces.ts";
 import { findIssue, type IssueActor, IssueProblem, type IssueRow } from "../store.ts";

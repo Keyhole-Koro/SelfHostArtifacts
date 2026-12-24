@@ -1,6 +1,6 @@
 import { issueCommentBody, issueUpdateSchema } from "@artifact/shared";
 import { Hono } from "hono";
-import { accessFor } from "../../access/access.ts";
+import { accessFor } from "../../access/lists.ts";
 import { fromForm, onlyOwner, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { audit } from "../../core/audit.ts";

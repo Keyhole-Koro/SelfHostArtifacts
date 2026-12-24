@@ -2,7 +2,7 @@ import { ISSUE_STATES, type IssueCommentView, type IssueState, isClosed, STATE_N
 import { Hono } from "hono";
 import { raw } from "hono/html";
 import type { Child } from "hono/jsx";
-import { accessFor } from "../../access/access.ts";
+import { accessFor } from "../../access/lists.ts";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { commonLines } from "../../core/merge.ts";

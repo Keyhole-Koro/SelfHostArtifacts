@@ -1,7 +1,7 @@
 import { DESIGN_LABEL, MAX_TEXT_CHARS, projectSchema } from "@artifact/shared";
 import { type Context, Hono } from "hono";
 import { raw } from "hono/html";
-import { accessFor, canEditPage, canSeePage } from "../../access/access.ts";
+import { accessFor } from "../../access/lists.ts";
 import { fromForm, fromScript, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { attempt } from "../../core/attempt.ts";
@@ -19,6 +19,7 @@ import { pageTarget, record, refreshUpdate, setWatch } from "../activity.ts";
 import { blobKey } from "../blobs.ts";
 import { DESIGN_TEMPLATE } from "../design.ts";
 import { labelCounts, labelsOf } from "../labels.ts";
+import { findPage, mayChange, pageToChange } from "../pages.ts";
 import { BEAT_SECONDS, beat, editing, leave } from "../presence.ts";
 import { indexLater } from "../semantic.ts";
 import {
@@ -32,7 +33,6 @@ import {
   type VersionRow,
 } from "../store.ts";
 import { BUILT_IN_TEMPLATES, fromTemplatePage, markdownPages, TEMPLATE_LABEL } from "../templates.ts";
-import { editable } from "./allowed.ts";
 import { saveSource, sourceEditor } from "./edit-source.tsx";
 import {
   blobText,
@@ -65,24 +65,22 @@ editScreen.post("/new", passkeyed, fromForm, async (c) => {
   let parent = parentId ? await getArtifact(c.env.DB, parentId) : undefined;
   if (parentId && !parent) return c.text("The page to put it under no longer exists.", 400);
   // The front page may be closed to this writer; then the page starts at the top instead.
-  if (!named && parent && !(await canEditPage(c.env.DB, viewer, parent))) parent = undefined;
+  if (!named && parent && !(await mayChange(c.var.work, parent.id))) parent = undefined;
   const project = parent ? parent.project : chosenProject;
   if (!(await canSeeProject(c.env.DB, viewer, project)) || !(await canEditProject(c.env.DB, viewer, project))) {
     return c.text("Only the owner and this project's editors can add pages to it.", 403);
   }
   // A page under another one takes on its restrictions, so it needs a parent its writer may change.
-  if (parent && !(await canEditPage(c.env.DB, viewer, parent)))
+  if (parent && !(await mayChange(c.var.work, parent.id)))
     return c.text("Only the people who may change that page can add pages under it.", 403);
   // What it starts from: a built-in template, or a template page of the same project.
   const chosen = typeof form["template"] === "string" ? form["template"] : "blank";
   let markdown: string;
   let labels: string[];
   if (chosen.startsWith("page:")) {
-    const source = await getArtifact(c.env.DB, chosen.slice(5));
+    const source = await findPage(c.var.work, chosen.slice(5));
     const sourceVersion =
-      source && source.project === project && (await canSeePage(c.env.DB, viewer, source))
-        ? await getVersion(c.env.DB, source.id, source.current_version)
-        : null;
+      source?.project === project ? await getVersion(c.env.DB, source.id, source.current_version) : null;
     const file = sourceVersion?.entry.endsWith(".md") ? sourceVersion.files[sourceVersion.entry] : undefined;
     const text = file ? await (await c.env.BLOBS.get(blobKey(file.sha256)))?.text() : undefined;
     if (!source || text === undefined) return c.text("That template is not a Markdown page of this project.", 400);
@@ -146,8 +144,7 @@ async function writable(
   c: Context<AppEnv>,
   id: string,
 ): Promise<{ artifact: ArtifactRow; version: VersionRow } | Response> {
-  const artifact = await editable(c, id);
-  if (artifact instanceof Response) return artifact;
+  const artifact = await pageToChange(c.var.work, id);
   const version = await getVersion(c.env.DB, id, artifact.current_version);
   if (!version) return c.notFound();
   if (!/\.(md|html?)$/i.test(version.entry)) return c.text("This page cannot be changed in the browser.", 400);

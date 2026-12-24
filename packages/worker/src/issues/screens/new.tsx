@@ -10,7 +10,7 @@ import {
   type TrackerSummary,
 } from "@artifact/shared";
 import { Hono } from "hono";
-import { accessFor } from "../../access/access.ts";
+import { accessFor } from "../../access/lists.ts";
 import { fromForm, fromScript, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { sha256Hex } from "../../core/encoding.ts";

@@ -1,5 +1,4 @@
 import { type Context, Hono } from "hono";
-import { canEditPage, canSeePage } from "../../access/access.ts";
 import { fromForm, fromScript, passkeyed, signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { attempt } from "../../core/attempt.ts";
@@ -16,6 +15,7 @@ import {
   setResolved,
   threadPeople,
 } from "../comments.ts";
+import { mayChange, pageToSee } from "../pages.ts";
 import { type ArtifactRow, getArtifact } from "../store.ts";
 
 export const commentAnswers = new Hono<AppEnv>();
@@ -23,19 +23,16 @@ export const commentAnswers = new Hono<AppEnv>();
 /** A comment on a page, or a reply in one of its threads; a passage quoted from the page starts a thread on it. */
 /** The comments panel was opened: the notifications about this page's comments are answered. */
 commentAnswers.post("/a/:id/seen", signedIn, fromScript, async (c) => {
-  const id = c.req.param("id");
+  const { id } = await pageToSee(c.var.work, c.req.param("id"));
   const viewer = c.get("viewer");
-  const artifact = await getArtifact(c.env.DB, id);
-  if (!artifact || !(await canSeePage(c.env.DB, viewer, artifact))) return c.json({ error: "not found" }, 404);
   const marked = await markSeen(c.env.DB, viewer.userId, id, { comments: true });
   return c.json({ unread: Math.max(0, viewer.unread - marked) });
 });
 
 commentAnswers.post("/a/:id/comments", passkeyed, fromForm, async (c) => {
   const id = c.req.param("id");
-  const artifact = await getArtifact(c.env.DB, id);
+  const artifact = await pageToSee(c.var.work, id);
   const viewer = c.get("viewer");
-  if (!artifact || !(await canSeePage(c.env.DB, viewer, artifact))) return c.notFound();
   const form = await c.req.parseBody();
   const body = typeof form["body"] === "string" ? form["body"].trim() : "";
   if (!body || body.length > MAX_COMMENT_CHARS)
@@ -90,21 +87,14 @@ async function mayManage(
 ): Promise<boolean> {
   const viewer = c.get("viewer");
   if (viewer.role === "root" || comment.author_user === viewer.userId) return true;
-  return action === "settle" && (await canEditPage(c.env.DB, viewer, artifact));
+  return action === "settle" && (await mayChange(c.var.work, artifact.id));
 }
 
 commentAnswers.post("/a/:id/comments/:cid/resolve", passkeyed, fromForm, async (c) => {
   const id = c.req.param("id");
-  const artifact = await getArtifact(c.env.DB, id);
+  const artifact = await pageToSee(c.var.work, id);
   const comment = await getComment(c.env.DB, c.req.param("cid"));
-  if (
-    !artifact ||
-    !comment ||
-    comment.artifact_id !== id ||
-    comment.reply_to ||
-    !(await canSeePage(c.env.DB, c.get("viewer"), artifact))
-  )
-    return c.notFound();
+  if (comment?.artifact_id !== id || comment.reply_to) return c.notFound();
   if (!(await mayManage(c, artifact, comment, "settle")))
     return c.text("Only the owner, the project's editors and the thread's author can settle it.", 403);
   const form = await c.req.parseBody();
@@ -128,10 +118,9 @@ commentAnswers.post("/a/:id/comments/:cid/resolve", passkeyed, fromForm, async (
 
 commentAnswers.post("/a/:id/comments/:cid/delete", passkeyed, fromForm, async (c) => {
   const id = c.req.param("id");
-  const artifact = await getArtifact(c.env.DB, id);
+  const artifact = await pageToSee(c.var.work, id);
   const comment = await getComment(c.env.DB, c.req.param("cid"));
-  if (!artifact || !comment || comment.artifact_id !== id || !(await canSeePage(c.env.DB, c.get("viewer"), artifact)))
-    return c.notFound();
+  if (comment?.artifact_id !== id) return c.notFound();
   if (!(await mayManage(c, artifact, comment, "delete")))
     return c.text("Only the owner and the comment's author can delete it.", 403);
   await deleteComment(c.env.DB, comment.id);

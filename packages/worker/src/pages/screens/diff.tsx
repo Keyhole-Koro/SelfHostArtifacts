@@ -1,11 +1,11 @@
 import { Hono } from "hono";
 import { raw } from "hono/html";
-import { canSeePage } from "../../access/access.ts";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { DIFF_STYLES } from "../../ui/diff.ts";
 import { Page } from "../../ui/layout.tsx";
-import { getArtifact, listVersions } from "../store.ts";
+import { pageToSee } from "../pages.ts";
+import { listVersions } from "../store.ts";
 
 export const diffScreen = new Hono<AppEnv>();
 
@@ -15,9 +15,8 @@ export const diffScreen = new Hono<AppEnv>();
  */
 diffScreen.get("/a/:id/diff", signedIn, async (c) => {
   const id = c.req.param("id");
-  const artifact = await getArtifact(c.env.DB, id);
+  const artifact = await pageToSee(c.var.work, id);
   const viewer = c.get("viewer");
-  if (!artifact || !(await canSeePage(c.env.DB, viewer, artifact))) return c.notFound();
   const versions = await listVersions(c.env.DB, id);
   const pick = (q: string | undefined, fallback: number) =>
     versions.some((v) => v.version === Number(q)) ? Number(q) : fallback;

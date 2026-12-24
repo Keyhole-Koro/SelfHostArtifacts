@@ -1,10 +1,10 @@
 import type { VersionFile } from "@artifact/shared";
 import type { Context } from "hono";
 import { z } from "zod";
-import { instructsAgents } from "../../access/access.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { sha256Hex, utf8 } from "../../core/encoding.ts";
 import { blobKey } from "../blobs.ts";
+import { instructsAgents } from "../pages.ts";
 
 /** The device that browser edits are recorded under: one per person, revoked, so it can never sign a request. */
 export async function browserDevice(c: Context<AppEnv>): Promise<string> {

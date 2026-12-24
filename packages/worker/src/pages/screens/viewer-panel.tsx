@@ -1,5 +1,5 @@
 import { type IssueState, STATE_NAMES } from "@artifact/shared";
-import type { PathRestriction } from "../../access/access.ts";
+import type { PathRestriction } from "../../access/restrictions.ts";
 import { CsrfField, formatTime, Time } from "../../ui/layout.tsx";
 import type { CommentRow, Thread } from "../comments.ts";
 import type { LinkedPage } from "../search.ts";

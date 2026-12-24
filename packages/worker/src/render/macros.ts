@@ -13,7 +13,7 @@
  * A public link gets none of it.
  */
 import { labelSchema } from "@artifact/shared";
-import { accessFor } from "../access/access.ts";
+import { accessFor } from "../access/lists.ts";
 import type { Role } from "../core/app.ts";
 import {
   type ArtifactRow,

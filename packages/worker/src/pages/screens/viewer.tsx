@@ -1,9 +1,12 @@
 import { DESIGN_LABEL } from "@artifact/shared";
 import { type Context, Hono } from "hono";
 import { raw } from "hono/html";
-import { accessFor, canEditPage, canSeePage, listAccess, pageAudience, restrictionsOn } from "../../access/access.ts";
+import { whoSees } from "../../access/access.ts";
+import { accessFor } from "../../access/lists.ts";
+import { listAccess, restrictionsOn } from "../../access/restrictions.ts";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
+import { all, sql } from "../../core/sql.ts";
 import { issuesOfPage } from "../../issues/store.ts";
 import { getSpace, peopleWhoCanSee } from "../../projects/spaces.ts";
 import { mintContentToken, SANDBOX_FLAGS } from "../../render/content.ts";
@@ -17,6 +20,7 @@ import { markSeen, pageTarget, projectTarget, watching } from "../activity.ts";
 import { type CommentRow, listComments, type Thread, threadsOf } from "../comments.ts";
 import { designPages } from "../design.ts";
 import { labelCounts, labelsOf } from "../labels.ts";
+import { mayChange, versionToSee } from "../pages.ts";
 import { type LinkedPage, linkedFrom, linksTo } from "../search.ts";
 import { shareActive, shareKey, sharePath } from "../share.ts";
 import {
@@ -80,19 +84,13 @@ const PENCIL = (
 );
 
 async function viewerPage(c: Context<AppEnv>, id: string, requested: number | undefined) {
-  const artifact = await getArtifact(c.env.DB, id);
+  const { page: artifact, version } = await versionToSee(c.var.work, id, requested);
   const viewer = c.get("viewer");
   const t = VIEWER;
-  // A page in a space the viewer is not let into is answered like a page that does not exist.
-  if (!artifact || !(await canSeePage(c.env.DB, viewer, artifact))) return c.notFound();
-  const versionNumber = requested ?? artifact.current_version;
-  const version = await getVersion(c.env.DB, id, versionNumber);
-  if (!version) return c.notFound();
   const access = await accessFor(c.env.DB, viewer);
   const tree = (await listProjectPages(c.env.DB, artifact.project)).filter((r) => !access.hiddenPages.has(r.id));
   const trail = ancestorsOf(tree, id);
-  const editor =
-    viewer.role !== "root" && viewer.sessionKind === "full" && (await canEditPage(c.env.DB, viewer, artifact));
+  const editor = viewer.role !== "root" && viewer.sessionKind === "full" && (await mayChange(c.var.work, id));
   const visible = (rows: LinkedPage[]) => rows.filter((r) => access.sees(r));
   const [from, to, issues, comments, authors, homes, stats] = await Promise.all([
     linkedFrom(c.env.DB, id).then(visible),
@@ -104,22 +102,27 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
     listProjectStats(c.env.DB),
   ]);
   const threads = threadsOf(comments);
-  const [watched, projectPeople, labelMap, restrictions, audience, space] = await Promise.all([
+  const [watched, people, labelMap, restrictions, space] = await Promise.all([
     watching(c.env.DB, viewer.userId, [pageTarget(id), ...(artifact.project ? [projectTarget(artifact.project)] : [])]),
-    peopleWhoCanSee(c.env.DB, artifact.project),
+    // Those who can be named in the page's comments.
+    all<{ id: string; name: string }>(
+      c.env.DB,
+      sql`select u.id, u.name from users u where ${whoSees(id)} order by u.name`,
+    ),
     labelsOf(c.env.DB, [id]),
     restrictionsOn(c.env.DB, id),
-    pageAudience(c.env.DB, id),
     artifact.project ? getSpace(c.env.DB, artifact.project) : Promise.resolve(null),
   ]);
   const labels = labelMap.get(id) ?? [];
-  // Only the people who may see this page can be named in its comments.
-  const people = projectPeople.filter(audience).map((p) => ({ id: p.id, name: p.name }));
   const full = viewer.sessionKind === "full";
   const owner = viewer.role === "root";
   const canEdit = (owner || editor) && full;
   const mayRestrict = canEdit;
   const accessRows = mayRestrict ? await listAccess(c.env.DB, id) : [];
+  // Those whom a restricted page can let in: whoever sees its project. The owner is never kept out.
+  const letIn = mayRestrict
+    ? (await peopleWhoCanSee(c.env.DB, artifact.project)).filter((person) => person.role !== "root")
+    : [];
   const openThreads = threads.filter((x) => !x.first.resolved_at);
   const settles = (x: Thread) => full && (owner || editor || x.first.author_user === viewer.userId);
   const deletes = (x: CommentRow) => full && (owner || x.author_user === viewer.userId);
@@ -146,15 +149,15 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
   const { token, exp } = await mintContentToken(
     c.env.CONTENT_TOKEN_SECRET,
     id,
-    versionNumber,
+    version.version,
     undefined,
     viewer.userId,
     true,
   );
   const src = frameSrc(token, version.entry);
-  const openHref = `/a/${id}/open?v=${versionNumber}`;
+  const openHref = `/a/${id}/open?v=${version.version}`;
   const nonce = c.get("nonce");
-  const isLatest = versionNumber === artifact.current_version;
+  const isLatest = version.version === artifact.current_version;
   const markdown = version.entry.endsWith(".md");
   // The fields of a Markdown page are filled in where it is read, by the people who may edit it.
   const fillable = isLatest && canEdit && markdown;
@@ -164,7 +167,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
   const unread = Math.max(0, viewer.unread - (await markSeen(c.env.DB, viewer.userId, id, { comments: showComments })));
   const pageWatched = watched.has(pageTarget(id));
   const projectWatched = artifact.project ? watched.has(projectTarget(artifact.project)) : false;
-  const shown = authors.find((a) => a.version === versionNumber);
+  const shown = authors.find((a) => a.version === version.version);
   const author = authorLabel(shown);
   // The tree beside the page leaves out the project's front page: the project's name stands for it.
   const sideRows = home ? tree.filter((r) => r.id !== home.id) : tree;
@@ -244,7 +247,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
           </nav>
           {isLatest && (
             <span class="meta">
-              {versionNumber === 1
+              {version.version === 1
                 ? t.created(<Time iso={version.created_at} />, author)
                 : t.updated(<Time iso={version.created_at} />, author)}
             </span>
@@ -334,7 +337,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
               </summary>
               <div class="panel">
                 {authors.map((v) => (
-                  <div class={`row${v.version === versionNumber ? " current" : ""}`}>
+                  <div class={`row${v.version === version.version ? " current" : ""}`}>
                     <a class="v" href={v.version === artifact.current_version ? `/a/${id}` : `/a/${id}/v/${v.version}`}>
                       v{v.version}
                       {v.version === artifact.current_version && ` · ${t.latest}`}
@@ -425,7 +428,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                         csrf={viewer.csrf}
                         restrictions={restrictions}
                         rows={accessRows}
-                        people={projectPeople.filter((p) => p.role !== "root")}
+                        people={letIn}
                         me={viewer.userId}
                       />
                     </div>
@@ -533,7 +536,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
           <div class="frame-col">
             {!isLatest && (
               <div class="old-strip">
-                {t.oldVersion(versionNumber, artifact.current_version)} · <a href={`/a/${id}`}>{t.showLatest}</a>
+                {t.oldVersion(version.version, artifact.current_version)} · <a href={`/a/${id}`}>{t.showLatest}</a>
               </div>
             )}
             <div
@@ -541,7 +544,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
               class="frame-area"
               data-base={`/c/${token}/`}
               data-id={id}
-              data-version={String(versionNumber)}
+              data-version={String(version.version)}
               data-csrf={viewer.csrf}
               data-title={artifact.title}
             >
@@ -573,7 +576,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
           <CommentsPanel
             id={id}
             threads={threads}
-            shown={versionNumber}
+            shown={version.version}
             csrf={viewer.csrf}
             canWrite={full}
             canSettle={settles}
@@ -592,13 +595,13 @@ if (toggle) {
     sync();
   });
 }
-const lease = { url: ${JSON.stringify(`/a/${id}/lease`)}, token: ${JSON.stringify(token)}, version: ${versionNumber}, exp: ${exp} };
+const lease = { url: ${JSON.stringify(`/a/${id}/lease`)}, token: ${JSON.stringify(token)}, version: ${version.version}, exp: ${exp} };
 // The address this page gave its frame, and the version it names.
 const given = { token: lease.token, version: lease.version };
 const csrf = ${jsonInScript(viewer.csrf)};
 // Someone saving or editing this page meanwhile: say so, and offer the newer version.
 {
-  const shown = ${versionNumber}, latest = ${JSON.stringify(isLatest)};
+  const shown = ${version.version}, latest = ${JSON.stringify(isLatest)};
   const NEWER = ${jsonInScript(t.newer("{n}", "{by}"))}, EDITING = ${jsonInScript(t.editing("{names}"))};
   const newer = document.getElementById("newer"), editors = document.getElementById("editing");
   const poll = async () => {
@@ -673,7 +676,7 @@ if (${JSON.stringify(fillable)}) {
   // base: the version the page's text is from. text: that text with what is filled in, while it
   // waits to be saved. kept: the save on its way arrives even if the page is left (keepalive).
   // reopened: the page was opened in the frame once more and has no boxes now, so what waits is only here.
-  let base = ${versionNumber}, text = null, timer = 0, saving = false, kept = false, stopped = false, savedOnce = false, raced = 0, reopened = false;
+  let base = ${version.version}, text = null, timer = 0, saving = false, kept = false, stopped = false, savedOnce = false, raced = 0, reopened = false;
   const show = (message, then) => {
     say.textContent = message;
     say.className = "fill-status" + (then ? " error" : "");
