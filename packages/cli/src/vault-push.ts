@@ -25,7 +25,7 @@ import { openSecret, vaultCollections, vaultPut, type PutResult } from "./vault.
  * Delivery (`artifact vault push`): each secret's targets say where its value must go; this
  * device opens the value, hands it to the destination's own tool or API, and records what it
  * delivered. Values go only to a command's standard input, an HTTPS body or a 0600 file, never
- * to an argument, a log or a return value. Design: https://artifacts.keyhole.work/a/cq4gqx5824re9v4c
+ * to an argument, a log or a return value. Design: docs/design.md, "vault push".
  */
 
 const secretPath = (collection: string, name: string) => `/api/v1/vault/collections/${encodeURIComponent(collection)}/secrets/${encodeURIComponent(name)}`;

@@ -2766,7 +2766,7 @@ const ACTIVITY_STYLES = `
 .feed .quote { order: 10; }
 `;
 
-/** "Kiho's agent (work-laptop) changed Handbook", linking to the page or its comment, with the comment's text. */
+/** "Sam's agent (work-laptop) changed Handbook", linking to the page or its comment, with the comment's text. */
 function ActivityLine(props: { a: ActivityRow; href?: string; project?: boolean }) {
   const { a } = props;
   const t = LIST;

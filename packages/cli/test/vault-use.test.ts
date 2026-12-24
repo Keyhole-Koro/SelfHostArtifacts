@@ -54,7 +54,7 @@ describe("vault use: the documented uses still work", () => {
     recordingFakes();
     const uses: [string, string[]][] = [
       ["gcloud", ["secrets", "versions", "add", "log-ingest-url", "--data-file=-"]],
-      ["gcloud", ["secrets", "versions", "add", "resend-api-key", "--data-file=-", "--project", "my-project-123456", "--account", "me@example.com"]],
+      ["gcloud", ["secrets", "versions", "add", "mail-api-key", "--data-file=-", "--project", "my-project-123456", "--account", "me@example.com"]],
       ["gh", ["secret", "set", SECRET, "--repo", "my-org/my-app", "--env", "prod"]],
       ["wrangler", ["secret", "put", SECRET, "--name", "artifacts"]],
       ["circleci", ["context", "store-secret", "demo-prod", SECRET, "--org-id", "0a1b2c3d-1111-4222-8333-444455556666"]],

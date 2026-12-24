@@ -224,7 +224,7 @@ describe("vault collections and values", () => {
   it("creates a collection only with a grant for the owner, and lists who can read it", async () => {
     const m = await member();
     const o = await owner(m.device);
-    const name = unique("medishare-stg");
+    const name = unique("harbor-stg");
     const key = await keyPair();
     const noOwner = await signedJson(m.device, "POST", "/api/v1/vault/collections", {
       name,
@@ -251,33 +251,33 @@ describe("vault collections and values", () => {
     const name = unique("proj");
     const { detail } = await createCollection(m, o, name);
     const value = "sk_live_0123456789abcdef";
-    const first = await put(m.device, detail, "PAYJP_SECRET_KEY", 1, value, { description: "PAY.JP の秘密鍵", used_by: "Cloud Run medishare-web" });
+    const first = await put(m.device, detail, "PAYMENTS_KEY", 1, value, { description: "決済サービスの秘密鍵", used_by: "Cloud Run harbor-web" });
     expect(first.status).toBe(201);
-    expect(await json(first)).toMatchObject({ collection: name, name: "PAYJP_SECRET_KEY", version: 1 });
+    expect(await json(first)).toMatchObject({ collection: name, name: "PAYMENTS_KEY", version: 1 });
 
-    const opened = await read(m, name, "PAYJP_SECRET_KEY");
+    const opened = await read(m, name, "PAYMENTS_KEY");
     expect(opened.status).toBe(200);
     expect(opened.value).toBe(value);
 
     const rows = await env.DB.prepare("select * from vault_versions").all();
     expect(JSON.stringify(rows.results)).not.toContain(value);
     const secrets = await json(await signedFetch(m.device, "GET", `/api/v1/vault/collections/${name}/secrets`));
-    expect(secrets.secrets).toEqual([expect.objectContaining({ name: "PAYJP_SECRET_KEY", description: "PAY.JP の秘密鍵", used_by: "Cloud Run medishare-web", current_version: 1, live_versions: 1 })]);
+    expect(secrets.secrets).toEqual([expect.objectContaining({ name: "PAYMENTS_KEY", description: "決済サービスの秘密鍵", used_by: "Cloud Run harbor-web", current_version: 1, live_versions: 1 })]);
 
     // The next put must name version 2; a stale version number is refused, and so is a stale key version.
-    const stale = await put(m.device, detail, "PAYJP_SECRET_KEY", 1, "again");
+    const stale = await put(m.device, detail, "PAYMENTS_KEY", 1, "again");
     expect(stale.status).toBe(409);
     expect((await json(stale)).error.code).toBe("version_conflict");
-    const wrongKey = await put(m.device, { ...detail, key_version: 7 }, "PAYJP_SECRET_KEY", 2, "again");
+    const wrongKey = await put(m.device, { ...detail, key_version: 7 }, "PAYMENTS_KEY", 2, "again");
     expect(wrongKey.status).toBe(409);
     expect((await json(wrongKey)).error.code).toBe("key_rotated");
-    const second = await put(m.device, detail, "PAYJP_SECRET_KEY", 2, "sk_live_new");
+    const second = await put(m.device, detail, "PAYMENTS_KEY", 2, "sk_live_new");
     expect(second.status).toBe(201);
-    expect((await read(m, name, "PAYJP_SECRET_KEY")).value).toBe("sk_live_new");
-    expect((await read(m, name, "PAYJP_SECRET_KEY", 1)).value).toBe(value);
+    expect((await read(m, name, "PAYMENTS_KEY")).value).toBe("sk_live_new");
+    expect((await read(m, name, "PAYMENTS_KEY", 1)).value).toBe(value);
 
     const audit = await env.DB.prepare("select action, metadata from audit_events where action = 'vault.read' order by event_at desc limit 1").first<{ action: string; metadata: string }>();
-    expect(audit?.metadata).toContain("PAYJP_SECRET_KEY");
+    expect(audit?.metadata).toContain("PAYMENTS_KEY");
     expect(audit?.metadata).not.toContain(value);
   });
 

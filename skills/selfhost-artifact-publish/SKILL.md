@@ -106,7 +106,7 @@ having external access. Prefer saving the data into a file published with the pa
 
 ## Pages and issues
 
-The same site keeps the issues of the user's projects (`MED-12`; the `issue_…` tools, or `artifact issue`).
+The same site keeps the issues of the user's projects (`HAR-12`; the `issue_…` tools, or `artifact issue`).
 
 - When a page is about an issue, put the page's URL in the issue, in a comment (`issue_comment`) or
   its `links`: the issue then shows the page, and the page shows the issue under Links.
@@ -147,7 +147,7 @@ owner's recovery key) can open them. Values never pass through you.
   it is needed with `vault_use`). Never pass the value itself, and never ask the user to paste it
   into the conversation: ask them to save it to a file and give you the path.
 - To use a value: `vault_use({ collection, name, into: { command: ["gcloud", "secrets", "versions",
-  "add", "resend-api-key", "--data-file=-", "--project", "<project>"] } })` pipes it into the
+  "add", "mail-api-key", "--data-file=-", "--project", "<project>"] } })` pipes it into the
   command's standard input. Only commands that store a secret are allowed: `gcloud secrets versions
   add`, `gh secret set NAME --repo OWNER/REPO [--env ENV]`, `wrangler secret put NAME
   --name WORKER`, `circleci context store-secret`; the tool's description lists their flags, and a

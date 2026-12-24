@@ -22,7 +22,7 @@ describe("artifactIdFromUrl", () => {
 describe("originFor", () => {
   it("uses http only for localhost", () => {
     expect(originFor("localhost:8787")).toBe("http://localhost:8787");
-    expect(originFor("artifacts.keyhole.work")).toBe("https://artifacts.keyhole.work");
+    expect(originFor("artifacts.example.com")).toBe("https://artifacts.example.com");
   });
 });
 

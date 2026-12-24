@@ -138,7 +138,7 @@ describe("containsValue", () => {
   });
 
   it("does not see it in what tools normally say", () => {
-    expect(containsValue("Created version [3] of the secret [resend-api-key].", value)).toBe(false);
+    expect(containsValue("Created version [3] of the secret [mail-api-key].", value)).toBe(false);
     expect(containsValue("✓ Set Actions secret API_KEY for owner/repo", value)).toBe(false);
     expect(containsValue("", value)).toBe(false);
   });

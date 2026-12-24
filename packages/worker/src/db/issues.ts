@@ -228,7 +228,7 @@ export async function issueById(db: D1Database, id: string, trashed = false): Pr
 /** The issue a key names, or a problem that says there is none. */
 export async function needIssue(db: D1Database, key: string): Promise<IssueRow> {
   const ref = issueRef(key);
-  if (!ref) throw new IssueProblem(400, "bad_issue", `"${key.slice(0, 40)}" is not an issue; write one as MED-12.`);
+  if (!ref) throw new IssueProblem(400, "bad_issue", `"${key.slice(0, 40)}" is not an issue; write one as HAR-12.`);
   const row = await findIssue(db, ref);
   if (row) return row;
   const trackers = await listTrackers(db);
@@ -297,7 +297,7 @@ function condition(f: IssueFilter): { sql: string; binds: (string | number)[] } 
     const [says, word] = [...w].length >= 3 ? ["issue_text match ?", `"${w.replace(/"/g, '""')}"`] : ["text like ? escape '\\'", like(w)];
     const text = `i.id in (select issue_id from issue_text where ${says})`;
     const ref = issueRef(w);
-    // "MED-12" is an issue where a project has that key, and "UTF-8" is a word like any other.
+    // "HAR-12" is an issue where a project has that key, and "UTF-8" is a word like any other.
     if (ref) add(`((t.key = ? and i.number = ?) or (${text} and not exists (select 1 from issue_trackers where key = ? and project not in ${IDS})))`, ref.key, ref.number, word, ref.key, JSON.stringify([...(f.hidden ?? [])]));
     else if (/^#\d{1,7}$/.test(w)) add("i.number = ?", Number(w.slice(1)));
     else if (/^\d{1,2}$/.test(w)) add("(i.number = ? or i.title like ? escape '\\')", Number(w), like(w));

@@ -3,23 +3,23 @@ import { formatVaultTarget, parseVaultTarget, targetIsStale, type VaultTarget } 
 
 describe("delivery target addresses", () => {
   it("parses each kind and prints it back in canonical form", () => {
-    expect(parseVaultTarget("gcp://medishare-492402/medishare-resend-api-key")).toEqual({ kind: "gcp", project: "medishare-492402", secret: "medishare-resend-api-key" });
-    expect(parseVaultTarget("circleci://gh/Keyhole-Koro/medishare-stg/STG_SITE_PASSWORD?token=tools/CIRCLECI_API_TOKEN")).toEqual({
-      kind: "circleci", owner: { vcs: "gh", org: "Keyhole-Koro" }, context: "medishare-stg", variable: "STG_SITE_PASSWORD", tokenFrom: { collection: "tools", name: "CIRCLECI_API_TOKEN" },
+    expect(parseVaultTarget("gcp://harbor-123456/harbor-mail-api-key")).toEqual({ kind: "gcp", project: "harbor-123456", secret: "harbor-mail-api-key" });
+    expect(parseVaultTarget("circleci://gh/example/harbor-stg/SITE_PASSWORD?token=tools/CIRCLECI_API_TOKEN")).toEqual({
+      kind: "circleci", owner: { vcs: "gh", org: "example" }, context: "harbor-stg", variable: "SITE_PASSWORD", tokenFrom: { collection: "tools", name: "CIRCLECI_API_TOKEN" },
     });
-    expect(parseVaultTarget("circleci://6846e78b-2408-4dce-814f-04f444fde6ca/medishare-stg/STG_SITE_PASSWORD")).toEqual({
-      kind: "circleci", owner: { id: "6846e78b-2408-4dce-814f-04f444fde6ca" }, context: "medishare-stg", variable: "STG_SITE_PASSWORD",
+    expect(parseVaultTarget("circleci://0a1b2c3d-1111-4222-8333-444455556666/harbor-stg/SITE_PASSWORD")).toEqual({
+      kind: "circleci", owner: { id: "0a1b2c3d-1111-4222-8333-444455556666" }, context: "harbor-stg", variable: "SITE_PASSWORD",
     });
-    expect(parseVaultTarget("github://Keyhole-Koro/MediShare/SYNTHETIC_BOT_PASSWORD_STG?environment=stg")).toEqual({ kind: "github", owner: "Keyhole-Koro", repo: "MediShare", name: "SYNTHETIC_BOT_PASSWORD_STG", environment: "stg" });
+    expect(parseVaultTarget("github://example/Harbor/BOT_PASSWORD?environment=stg")).toEqual({ kind: "github", owner: "example", repo: "Harbor", name: "BOT_PASSWORD", environment: "stg" });
     expect(parseVaultTarget("wrangler://artifacts/SESSION_SECRET?config=wrangler.local.toml&cwd=packages%2Fworker")).toEqual({ kind: "wrangler", worker: "artifacts", name: "SESSION_SECRET", config: "wrangler.local.toml", cwd: "packages/worker" });
-    expect(parseVaultTarget("envfile:///home/me/app/.env.local#PAYJP_SECRET_KEY")).toEqual({ kind: "envfile", path: "/home/me/app/.env.local", key: "PAYJP_SECRET_KEY" });
+    expect(parseVaultTarget("envfile:///home/me/app/.env.local#PAYMENTS_KEY")).toEqual({ kind: "envfile", path: "/home/me/app/.env.local", key: "PAYMENTS_KEY" });
     for (const address of [
-      "gcp://medishare-492402/medishare-resend-api-key",
-      "circleci://gh/Keyhole-Koro/medishare-stg/STG_SITE_PASSWORD?token=tools/CIRCLECI_API_TOKEN",
-      "circleci://6846e78b-2408-4dce-814f-04f444fde6ca/medishare-stg/STG_SITE_PASSWORD",
-      "github://Keyhole-Koro/MediShare/SYNTHETIC_BOT_PASSWORD_STG?environment=stg",
+      "gcp://harbor-123456/harbor-mail-api-key",
+      "circleci://gh/example/harbor-stg/SITE_PASSWORD?token=tools/CIRCLECI_API_TOKEN",
+      "circleci://0a1b2c3d-1111-4222-8333-444455556666/harbor-stg/SITE_PASSWORD",
+      "github://example/Harbor/BOT_PASSWORD?environment=stg",
       "wrangler://artifacts/SESSION_SECRET?config=wrangler.local.toml&cwd=packages%2Fworker",
-      "envfile:///home/me/app/.env.local#PAYJP_SECRET_KEY",
+      "envfile:///home/me/app/.env.local#PAYMENTS_KEY",
     ]) expect(formatVaultTarget(parseVaultTarget(` ${address} `))).toBe(address);
   });
 
@@ -33,9 +33,9 @@ describe("delivery target addresses", () => {
       throw new Error(`expected ${address} to fail`);
     };
     expect(message("s3://bucket/key")).toMatch(/unknown kind "s3"/);
-    expect(message("gcp://Medishare/x")).toMatch(/not a GCP project id/);
-    expect(message("gcp://medishare-492402")).toMatch(/gcp:\/\/<project>\/<secret id>/);
-    expect(message("gcp://medishare-492402/x?foo=1")).toMatch(/unknown option "foo"/);
+    expect(message("gcp://Harbor/x")).toMatch(/not a GCP project id/);
+    expect(message("gcp://harbor-123456")).toMatch(/gcp:\/\/<project>\/<secret id>/);
+    expect(message("gcp://harbor-123456/x?foo=1")).toMatch(/unknown option "foo"/);
     expect(message("circleci://svn/org/ctx/VAR")).toMatch(/gh or bb/);
     expect(message("circleci://gh/org/ctx/VAR?token=nope")).toMatch(/token=<collection>\/<name>/);
     expect(message("github://owner/repo/GITHUB_TOKEN")).toMatch(/not an Actions secret name/);
@@ -43,7 +43,7 @@ describe("delivery target addresses", () => {
     expect(message("wrangler://My Worker/NAME")).toMatch(/not a Worker name/);
     expect(message("envfile://relative/.env#KEY")).toMatch(/absolute/);
     expect(message("envfile:///home/me/.env")).toMatch(/after #/);
-    expect(message(`gcp://medishare-492402/${"a".repeat(400)}`)).toMatch(/longer than 400/);
+    expect(message(`gcp://harbor-123456/${"a".repeat(400)}`)).toMatch(/longer than 400/);
   });
 
   it("knows when a target is behind", () => {

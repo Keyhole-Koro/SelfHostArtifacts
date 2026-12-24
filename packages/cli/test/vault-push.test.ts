@@ -120,7 +120,7 @@ exit 2`);
   });
 
   it("reads the version number out of gcloud's message", () => {
-    expect(gcloudVersionOf("Created version [12] of the secret [resend].")).toBe("12");
+    expect(gcloudVersionOf("Created version [12] of the secret [mail].")).toBe("12");
     expect(gcloudVersionOf("something else")).toBeUndefined();
   });
 });

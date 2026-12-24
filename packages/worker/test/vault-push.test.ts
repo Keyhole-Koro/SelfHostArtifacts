@@ -45,12 +45,12 @@ describe("delivery targets", () => {
   it("adds targets in canonical form, refuses bad addresses, and needs plaintext_ok for env files", async () => {
     const { device, collection, secret } = await setup();
     const base = `/api/v1/vault/collections/${collection}/secrets/${secret}/targets`;
-    const added = await signedJson(device, "POST", base, { address: " gcp://medishare-492402/medishare-api-key " });
+    const added = await signedJson(device, "POST", base, { address: " gcp://harbor-123456/harbor-api-key " });
     expect(added.status).toBe(201);
     const target = await json(added);
-    expect(target).toMatchObject({ kind: "gcp", address: "gcp://medishare-492402/medishare-api-key", plaintext_ok: false, latest: null, delivered: null });
+    expect(target).toMatchObject({ kind: "gcp", address: "gcp://harbor-123456/harbor-api-key", plaintext_ok: false, latest: null, delivered: null });
 
-    const again = await signedJson(device, "POST", base, { address: "gcp://medishare-492402/medishare-api-key" });
+    const again = await signedJson(device, "POST", base, { address: "gcp://harbor-123456/harbor-api-key" });
     expect(again.status).toBe(200);
     expect((await json(again)).id).toBe(target.id);
 
@@ -66,18 +66,18 @@ describe("delivery targets", () => {
     expect((await json(accepted)).plaintext_ok).toBe(true);
 
     const list = await json(await signedFetch(device, "GET", base));
-    expect(list.targets.map((t: any) => t.address)).toEqual(["gcp://medishare-492402/medishare-api-key", "envfile:///home/me/.env#API_KEY"]);
+    expect(list.targets.map((t: any) => t.address)).toEqual(["gcp://harbor-123456/harbor-api-key", "envfile:///home/me/.env#API_KEY"]);
 
     const stranger = await createDevice("stranger");
     await signedJson(stranger, "PUT", "/api/v1/vault/members/me", { public_key: await publicKey() });
     expect((await signedFetch(stranger, "GET", base)).status).toBe(403);
-    expect((await signedJson(stranger, "POST", base, { address: "gcp://medishare-492402/other" })).status).toBe(403);
+    expect((await signedJson(stranger, "POST", base, { address: "gcp://harbor-123456/other" })).status).toBe(403);
   });
 
   it("records deliveries, shows them in the status, and keeps records of a removed target", async () => {
     const { device, collection, secret } = await setup();
     const base = `/api/v1/vault/collections/${collection}/secrets/${secret}/targets`;
-    const target = await json(await signedJson(device, "POST", base, { address: "github://Keyhole-Koro/MediShare/API_KEY" }));
+    const target = await json(await signedJson(device, "POST", base, { address: "github://example/Harbor/API_KEY" }));
 
     const tooNew = await signedJson(device, "POST", `${base}/${target.id}/deliveries`, { version: 2, result: "delivered" });
     expect(tooNew.status).toBe(400);
@@ -86,7 +86,7 @@ describe("delivery targets", () => {
     let status = await json(await signedFetch(device, "GET", `/api/v1/vault/collections/${collection}/status`));
     expect(status).toMatchObject({ collection, key_version: 1 });
     expect(status.secrets[0]).toMatchObject({ name: secret, current_version: 1, used_by: "Cloud Run" });
-    expect(status.secrets[0].targets[0]).toMatchObject({ address: "github://Keyhole-Koro/MediShare/API_KEY", delivered: null });
+    expect(status.secrets[0].targets[0]).toMatchObject({ address: "github://example/Harbor/API_KEY", delivered: null });
     expect(status.secrets[0].targets[0].latest).toMatchObject({ version: 1, result: "failed", note: "gh exited with 1" });
 
     const delivered = await signedJson(device, "POST", `${base}/${target.id}/deliveries`, { version: 1, result: "delivered", remote_ref: "updated 2026-11-19T12:00:00Z", verified: true });
@@ -98,7 +98,7 @@ describe("delivery targets", () => {
 
     const audit = await env.DB.prepare("select metadata from audit_events where action = 'vault.push' order by event_at desc limit 1").first<{ metadata: string }>();
     expect(audit?.metadata).toContain('"result":"delivered"');
-    expect(audit?.metadata).toContain("github://Keyhole-Koro/MediShare/API_KEY");
+    expect(audit?.metadata).toContain("github://example/Harbor/API_KEY");
 
     const removed = await signedFetch(device, "DELETE", `${base}/${target.id}`);
     expect((await json(removed)).removed).toBe(true);
@@ -106,7 +106,7 @@ describe("delivery targets", () => {
     expect(status.secrets[0].targets).toEqual([]);
     const rows = await env.DB.prepare("select count(*) as c from vault_deliveries where target_id = ?").bind(target.id).first<{ c: number }>();
     expect(rows?.c).toBe(2);
-    const readded = await signedJson(device, "POST", base, { address: "github://Keyhole-Koro/MediShare/API_KEY" });
+    const readded = await signedJson(device, "POST", base, { address: "github://example/Harbor/API_KEY" });
     expect(readded.status).toBe(201);
     expect((await json(readded)).id).not.toBe(target.id);
   });

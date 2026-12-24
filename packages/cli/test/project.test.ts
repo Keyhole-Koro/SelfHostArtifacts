@@ -10,7 +10,7 @@ const NO_ENV = {};
 
 describe("project of a new page", () => {
   it("reads the repository name from the usual remote URLs", () => {
-    expect(repoNameFromRemote("git@github.com:Keyhole-Koro/MediShare.git")).toBe("MediShare");
+    expect(repoNameFromRemote("git@github.com:example/Harbor.git")).toBe("Harbor");
     expect(repoNameFromRemote("https://github.com/Keyhole-Koro/SelfHostArtifacts")).toBe("SelfHostArtifacts");
     expect(repoNameFromRemote("https://github.com/Owner/repo.git/")).toBe("repo");
     expect(repoNameFromRemote("ssh://git@host:2222/srv/git/tool.git")).toBe("tool");

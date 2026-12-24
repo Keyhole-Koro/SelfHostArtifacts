@@ -318,7 +318,7 @@ export function createServer(): McpServer {
         "The vault keeps secrets (API keys, passwords) encrypted so that only this computer's key and the owner's key can open them. " +
         "Without `collection`, lists the collections and whether this computer can read each. With it, lists that collection's " +
         "secrets: names, descriptions, what uses them, and versions. Values are never returned.",
-      inputSchema: { collection: z.string().optional().describe("A collection name, e.g. medishare-prod") },
+      inputSchema: { collection: z.string().optional().describe("A collection name, e.g. harbor-prod") },
       annotations: { readOnlyHint: true },
     },
     ({ collection }) =>
@@ -339,7 +339,7 @@ export function createServer(): McpServer {
     {
       title: "Create a vault collection",
       description: "Make a collection (a group of secrets with the same readers, e.g. one per project and environment). This computer and the owner key can open it.",
-      inputSchema: { name: z.string().describe("Letters, digits, - _ . — e.g. medishare-stg") },
+      inputSchema: { name: z.string().describe("Letters, digits, - _ . — e.g. harbor-stg") },
     },
     ({ name }) =>
       run(async () => {
@@ -358,12 +358,12 @@ export function createServer(): McpServer {
         "conversation. Say what uses it (`used_by`) so the ledger stays useful. Needs no read access to the collection.",
       inputSchema: {
         collection: z.string(),
-        name: z.string().describe("Letters, digits, - _ . — e.g. RESEND_API_KEY"),
+        name: z.string().describe("Letters, digits, - _ . — e.g. MAIL_API_KEY"),
         file_path: z.string().optional().describe("Absolute path of a file whose whole content is the value (a trailing newline is dropped)"),
         generate: z.boolean().optional().describe("Make a new random value here instead of reading a file"),
         bytes: z.number().int().min(16).max(128).optional().describe("How many random bytes to generate (32 by default)"),
         description: z.string().optional().describe("What it is, one line"),
-        used_by: z.string().optional().describe("What reads it, e.g. \"Cloud Run medishare-web (RESEND_API_KEY), CircleCI context medishare-prod\""),
+        used_by: z.string().optional().describe("What reads it, e.g. \"Cloud Run harbor-web (MAIL_API_KEY), CircleCI context harbor-prod\""),
       },
     },
     ({ collection, name, file_path, generate, bytes, description, used_by }) =>
@@ -397,7 +397,7 @@ export function createServer(): McpServer {
               command: z
                 .array(z.string())
                 .min(1)
-                .describe(`One of the allowed uses as words, e.g. ["gcloud", "secrets", "versions", "add", "resend-api-key", "--data-file=-", "--project", "my-project"]. First word: ${ALLOWED_COMMANDS.join(", ")}. The value goes to its standard input, never into an argument`),
+                .describe(`One of the allowed uses as words, e.g. ["gcloud", "secrets", "versions", "add", "mail-api-key", "--data-file=-", "--project", "my-project"]. First word: ${ALLOWED_COMMANDS.join(", ")}. The value goes to its standard input, never into an argument`),
             }),
             z.object({ file_path: z.string().describe("Not available to agents: refused, with what to ask the user instead") }),
           ])

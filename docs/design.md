@@ -22,7 +22,7 @@ v1 でやらないこと（後述のフェーズで検討）: 他人への共有
 [artifact（ローカルの npm パッケージ）] ── ローカルのファイルを読む・端末の秘密鍵で署名する
    │ HTTPS（署名付きリクエスト）
    ▼
-[Worker]  APP_HOST（例: artifacts.keyhole.work）── D1（メタデータ）・R2（ファイル）
+[Worker]  APP_HOST（例: artifacts.example.com）── D1（メタデータ）・R2（ファイル）
    ├ /api/v1/*        エージェント用 API（端末の鍵で認証）
    ├ /                一覧（パスキーでログイン）
    ├ /a/:id           閲覧の外枠
@@ -63,7 +63,7 @@ TRASH_DAYS = "30"                # 削除してから本当に消すまでの日
 - `wrangler.toml` では `APP_HOST` を Workers の Custom Domain にする（DNS と証明書は Cloudflare が用意する）
 - 個人の設定（実際のドメインやメールアドレス）は `wrangler.toml` に直接書かず、`wrangler.local.toml`（git 管理外）に分ける。リポジトリには例だけを置く
 
-keyhole.work なら `APP_HOST = "artifacts.keyhole.work"`。
+example.com なら `APP_HOST = "artifacts.example.com"`。
 
 ## パス
 
@@ -78,7 +78,7 @@ keyhole.work なら `APP_HOST = "artifacts.keyhole.work"`。
 | `/a/:id/share`, `/a/:id/share/reset`, `/a/:id/share/off` | 公開リンクを作る・延長する／作り直す／止める（POST） | root（パスキーのセッション） |
 | `/s/:id/:key` | 公開リンクの外枠（最新版だけ） | パスの中の鍵 |
 | `/c/:token/*` | ページ本体の配信 | パスの中の署名付きトークン |
-| `/issues`, `/issues/:key`, `/issues/new`, `/issues/settings` | 課題の一覧とボード、1 件（`/issues/MED-12`）、新しい課題、設定。下の「課題（Issues）」 | root・viewer（設定は root） |
+| `/issues`, `/issues/:key`, `/issues/new`, `/issues/settings` | 課題の一覧とボード、1 件（`/issues/HAR-12`）、新しい課題、設定。下の「課題（Issues）」 | root・viewer（設定は root） |
 | `/hooks/github/:id` | GitHub の webhook の受け口（POST） | GitHub の署名（HMAC） |
 | `/api/v1/*` | エージェント用 API | 端末の署名 |
 
@@ -169,7 +169,7 @@ keyhole.work なら `APP_HOST = "artifacts.keyhole.work"`。
 
 API トークンをコピーして貼る方式はやめる。`gh auth login` のように、ブラウザで承認したら端末の公開鍵が登録される方式にする。
 
-1. `artifact login --host artifacts.keyhole.work` を実行すると、Ed25519 の鍵ペアを作り、秘密鍵を `~/.config/artifact/key`（パーミッション 600）に保存する
+1. `artifact login --host artifacts.example.com` を実行すると、Ed25519 の鍵ペアを作り、秘密鍵を `~/.config/artifact/key`（パーミッション 600）に保存する
 2. CLI は公開鍵と端末名（`codex-laptop` など）を送り、短いコード（`ABCD-1234`）と承認 URL を受け取る
 3. ブラウザで承認 URL を開き、root でログインして、同じコードが表示されていることを確かめて承認する（viewer は端末を登録できない）
 4. サーバーは公開鍵を D1 に登録する。CLI はポーリングで承認を受け取る
@@ -516,7 +516,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 ## 金庫（vault）
 
-2026-11-19 に足した。API キーやパスワードを、持ち主の鍵と端末の鍵でしか開けない形で保管する。Worker に置くのは暗号文・公開鍵・包んだ鍵だけで、平文も秘密鍵も持たない。設計の合意は https://artifacts.keyhole.work/a/b243c7kyg2nm5pzt （既定の 6 項目で進めた）。
+2026-11-19 に足した。API キーやパスワードを、持ち主の鍵と端末の鍵でしか開けない形で保管する。Worker に置くのは暗号文・公開鍵・包んだ鍵だけで、平文も秘密鍵も持たない。
 
 受け渡し（上の節）は「外の人に 1 回渡す」もので、金庫は「自分の端末とエージェントが何度も使う」もの。エージェントは値を見ずに、決めたコマンドの標準入力か 600 のファイルへ流す。
 
@@ -539,7 +539,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 ### 流れ
 
 1. `artifact vault init`（持ち主が 1 回）: 端末の鍵を作ってキーリングへ、公開鍵を登録。持ち主の鍵を作り、非常用の鍵で包んで置き、非常用の鍵を表示する
-2. `artifact vault create <collection>`: コレクションの鍵を作り、この端末と持ち主の鍵に包んで置く。コレクションはプロジェクトと環境ごと（`medishare-prod`、`medishare-stg`）
+2. `artifact vault create <collection>`: コレクションの鍵を作り、この端末と持ち主の鍵に包んで置く。コレクションはプロジェクトと環境ごと（`harbor-prod`、`harbor-stg`）
 3. `vault put`: 値をファイルから読むか生成し、新しいデータ鍵で暗号化、データ鍵をコレクションの公開鍵へ包んで、次の版として置く。読む権限は要らない（公開鍵だけで入れられる）
 4. `vault use`: 端末の鍵で自分の grant を開き、コレクションの鍵でデータ鍵を開き、値を開く。流し先はファイル（600）か、下の「流せるコマンド」の標準入力。人が端末で `--reveal` を付けたときだけ表示する。MCP の `vault_use` はコマンドだけで、ファイルは書かない。読み出しは `audit_events`（`vault.read`）に残る
 5. `vault grant <collection> <device>`: 相手の端末が `artifact vault key` で作った鍵の指紋（公開鍵の SHA-256 の 12 桁）を、`vault devices` の表示と見比べてから包む
@@ -608,7 +608,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 ### 配達（vault push）
 
-2026-11-19 に足した。秘密ごとに「どこへ配るか」を `種類://住所` で台帳に登録し、`artifact vault push` が遅れている配達先にだけ今の版を配って、何が届いたかを記録する。設計: https://artifacts.keyhole.work/a/cq4gqx5824re9v4c 。Secret Manager の置き換えではない。Cloud Run の起動は Secret Manager から読むままにし、金庫は正本と配達の元になる。
+2026-11-19 に足した。秘密ごとに「どこへ配るか」を `種類://住所` で台帳に登録し、`artifact vault push` が遅れている配達先にだけ今の版を配って、何が届いたかを記録する。Secret Manager の置き換えではない。Cloud Run の起動は Secret Manager から読むままにし、金庫は正本と配達の元になる。
 
 | 種類 | 書き方 | 流し方 | 確かめ方・記録 |
 |---|---|---|---|
@@ -631,7 +631,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 ### 決まりごと
 
-- 課題はプロジェクト（`artifacts.project` と同じ名前）に属し、プロジェクトごとに 1 つのキーと番号を持つ（`MED-12`）。キーは最初の 1 件を作るときに名乗る（`--key MED`）。番号は欠番のまま再利用しない
+- 課題はプロジェクト（`artifacts.project` と同じ名前）に属し、プロジェクトごとに 1 つのキーと番号を持つ（`HAR-12`）。キーは最初の 1 件を作るときに名乗る（`--key HAR`）。番号は欠番のまま再利用しない
 - 状態は 6 つ: Backlog、Todo、In Progress、In Review、Done、Canceled。人が決めた流れを強制はしない（どこからどこへも動かせる）
 - ほかに持つもの: 優先度、ラベル（つづりはプロジェクトで 1 つにそろえる）、マイルストーン（目標と期日）、親と部品、ほかの課題とのつながり（blocks・related・duplicate）、作業中のブランチ、pull request・コミット・ページ・アドレスへのリンク、コメント、画像、履歴
 - **消えるものを作らない**: どの変更も履歴（`issue_events`）に残る。説明を書き換えると、前の文が履歴から読める。削除はゴミ箱へ入れるだけで、`TRASH_DAYS` 日後に本当に消える
@@ -648,15 +648,15 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 - リポジトリ（`my-org/app`）か持ち主（`my-org`）ごとに webhook の受け口を作る。秘密は `SESSION_SECRET` と受け口の id から作るので、D1 には無い。受け口ごとに、動かしてよいプロジェクトを 1 つに絞れる（絞らなければ全部）。フォークからの pull request は見ない（誰でも開けるため）
 - 受け口は外からの入口なので、開けるのは持ち主だけ。`artifact issue connect` は、端末が頼み（`POST /hooks`）、持ち主がブラウザで承認し（Issues → Settings）、頼んだ端末だけが秘密を受け取って、`gh` で GitHub に webhook を足す。承認までは何が届いても 404、1 日承認されなければ消える。秘密は `gh` に標準入力で渡し、画面にも引数にも出さない。手で作るときは、設定の画面で作って、番地と秘密を GitHub に貼る
-- `--autolink` を付けると、GitHub の自動リンクも足す（GitHub に書いた `MED-12` が課題へのリンクになる）。サイトは GitHub に何も書かない。書くのは、その人の `gh` だけ
+- `--autolink` を付けると、GitHub の自動リンクも足す（GitHub に書いた `HAR-12` が課題へのリンクになる）。サイトは GitHub に何も書かない。書くのは、その人の `gh` だけ
 - どの課題のものかは、ブランチの名前・題・説明から読む。Linear の書き方に合わせた:
 
 | 書き方 | つながり |
 |---|---|
-| ブランチか題に `MED-12`、説明に `Closes`・`Fixes`・`Resolves MED-12` | マージで課題が終わる |
-| 説明に `Part of`・`Refs`・`Contributes to MED-12` | 課題の一部。マージしても終わらない |
-| 説明に `Related to MED-12` | リンクするだけ。動かさない |
-| 説明に `Skip MED-12` | リンクしない |
+| ブランチか題に `HAR-12`、説明に `Closes`・`Fixes`・`Resolves HAR-12` | マージで課題が終わる |
+| 説明に `Part of`・`Refs`・`Contributes to HAR-12` | 課題の一部。マージしても終わらない |
+| 説明に `Related to HAR-12` | リンクするだけ。動かさない |
+| 説明に `Skip HAR-12` | リンクしない |
 
 - 状態は、その課題の pull request とコミットの全部から計算する（`standing`）。開いていれば In Review、下書きなら In Progress、終わらせるものが全部既定のブランチに入ったら Done。全部マージされずに閉じたら In Review から In Progress へ戻す
 - 動かすのは、計算の結果が**変わったとき**だけ。だから人が手で決めた状態は、次に何かが起きるまで残る。順番が前後して届いた古い知らせは、人が決めた後のものなら、つなぐだけで動かさない
@@ -691,7 +691,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 ### Linear から
 
-`artifact issue import linear --team MED` が、番号・状態・優先度・ラベル・親子・つながり・コメント・リンク・画像を移す。Linear の project はマイルストーンになる。Linear には読むだけで何も書かない。`--dry-run` は何が起きるかだけを出す。
+`artifact issue import linear --team HAR` が、番号・状態・優先度・ラベル・親子・つながり・コメント・リンク・画像を移す。Linear の project はマイルストーンになる。Linear には読むだけで何も書かない。`--dry-run` は何が起きるかだけを出す。
 
 - 何度でもやり直せる。前に取り込んだ課題は、こちらで変えていなければ更新し、変えていれば残して知らせる（`--force` で上書き）
 - 本文の中の Linear のアドレス（課題・コメント・画像）は、こちらのものに書き換える
@@ -792,7 +792,7 @@ npm で配る。パッケージは `@keyhole-koro/artifacts`、コマンドは `
 
 ```bash
 npm i -g @keyhole-koro/artifacts
-artifact setup --host artifacts.keyhole.work
+artifact setup --host artifacts.example.com
 ```
 
 - MCP の設定に `npx -y …` は書かない。起動のたびに最新版を取りに行って遅く、乗っ取られた版がそのまま動く。グローバルに入れた固定の版を使い、新しい版があれば `artifact` が知らせる
@@ -887,7 +887,7 @@ Claude の Artifact ツールに合わせる。エージェントにとって分
 3. `publish({ file_path: "/home/…/out/sales.html", title: "売上の推移" })` を呼ぶ
 4. 結果が返る:
    ```
-   公開しました: https://artifacts.keyhole.work/a/x7k2m9q4p1r8t3v6（版 1、非公開）
+   公開しました: https://artifacts.example.com/a/x7k2m9q4p1r8t3v6（版 1、非公開）
    ```
 5. AI は URL をユーザーに伝える
 
@@ -959,7 +959,7 @@ UI は英語。README と skills も英語にする（汎用の OSS として出
 2026-11-19 に足した。ページが増えて、別々の作業のページが 1 つの一覧に混ざったため。
 
 - 1 ページは 1 つのプロジェクトに入る（フォルダの形）。タグにしなかったのは、付け方がばらつくため
-- 新しいページは、CLI（MCP サーバー）が動いているフォルダの git リポジトリの名前のプロジェクトに入る。名前は `origin` の URL の最後（`git@github.com:Owner/MediShare.git` なら `MediShare`）。`origin` がなければ、元のチェックアウトのフォルダ名（worktree のフォルダ名は使わない）。git の外ならプロジェクトなし。`ARTIFACT_PROJECT` で上書きできる（空ならなし）
+- 新しいページは、CLI（MCP サーバー）が動いているフォルダの git リポジトリの名前のプロジェクトに入る。名前は `origin` の URL の最後（`git@github.com:example/Harbor.git` なら `Harbor`）。`origin` がなければ、元のチェックアウトのフォルダ名（worktree のフォルダ名は使わない）。git の外ならプロジェクトなし。`ARTIFACT_PROJECT` で上書きできる（空ならなし）
 - 更新はプロジェクトを変えない。`project` を渡したときだけ移す
 - 受け取ったプロジェクト名は、大文字と小文字を区別せずに今あるプロジェクトを探し、あればそのつづりを使う（`projectNamed`、`src/db/spaces.ts`。同じつづりのものが先。2026-12-25）。Members only の「Harbor」の横に、だれでも見られる「harbor」ができないように。公開・セット・移動・ブラウザの画面・課題のどれも同じ
 - `/` はプロジェクトの一覧（1 つずつカード。押すとそのプロジェクトの表紙、表紙が無ければ `/?project=<名前>`）と、最近変わったページ。すべてのページを新しい順に並べた一覧は `/?all=1`、ラベルのページは `/?label=<ラベル>`（`&project=` でプロジェクトの中だけ）
@@ -980,7 +980,7 @@ UI は英語。README と skills も英語にする（汎用の OSS として出
   - ページの画面の左の木は表紙を省く（プロジェクト名が表紙の代わり）。そのぶん木が 1 段浅くなる
 - `/?project=<名前>` は、そのプロジェクトを木で見せる（説明・未解決のコメントの数・ラベル・更新日時つき）。検索は、合ったページとその上のページを残す。「+ New page」で、置く場所（既定は表紙）とひな形を選んで書き始める
 - ページの画面:
-  - 上の帯は、パンくず（プロジェクト › … › 今のページ。間が長いと「…」に畳む）、誰がいつ変えたか（エージェントは「Kiho's agent (work-laptop)」）、読む人の道具（Markdown のページの Edit、Comments、Watch、History）、「⋯」、通知のベル
+  - 上の帯は、パンくず（プロジェクト › … › 今のページ。間が長いと「…」に畳む）、誰がいつ変えたか（エージェントは「Sam's agent (work-laptop)」）、読む人の道具（Markdown のページの Edit、Comments、Watch、History）、「⋯」、通知のベル
   - 「⋯」に、New page（このページの下か、同じ階層）、Labels、Move、Who can see and edit、Public link、Links、Edit HTML、Copy link、Open in a new tab をまとめる。`?labels=1`・`?move=1`・`?access=1`・`?share=1`・`?new=1` で、その項目を開いた状態で出る
   - History は版ごとに、誰が保存したかと、前の版との差分へのリンクを出す
   - 左は、サイトの一番上（Artifacts）・検索・ほかのプロジェクトへの切り替え・そのプロジェクトのページ一覧と最近の動き・木（今のページの上は開いておく）。「☰」で畳め、畳んだかどうかはブラウザに覚える（幅 900px 未満では最初から畳む）
@@ -1273,7 +1273,7 @@ npm に公開するのは `packages/cli` だけ（`@keyhole-koro/artifacts`）�
 
 - 名前: npm パッケージ `@keyhole-koro/artifacts`、コマンド `artifact`、リポジトリ `SelfHostArtifacts`
 - ライセンス: MIT（Keyhole-Koro）
-- ホスト: 1つ（keyhole.work では `artifacts.keyhole.work`）。パスで振り分ける。ページ本体は opaque origin で隔離する
+- ホスト: 1つ（example.com では `artifacts.example.com`）。パスで振り分ける。ページ本体は opaque origin で隔離する
 - 認証: 人はパスキー（招待リンクで登録）、エージェントは端末ごとの Ed25519 鍵
 - 配布: npm。`artifact setup` が各エージェントの公式コマンドで MCP を登録し、skills を配る
 - 言語: UI・README・skills は英語

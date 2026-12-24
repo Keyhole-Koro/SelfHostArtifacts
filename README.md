@@ -29,7 +29,7 @@ Agent ──stdio MCP──▶ artifact (CLI on your computer) ──signed HTTP
   this browser, for that page). In the "…" menu, pick how papers are arranged: simple (each keeps the
   size you give it) or [paper-in-paper](https://github.com/Keyhole-Koro/paper-in-paper) (the papers
   you use get more room, and the others fold into tabs).
-- **Issues** (`MED-12`) for what there is to do, beside the pages: agents find, start and finish them, pull
+- **Issues** (`HAR-12`) for what there is to do, beside the pages: agents find, start and finish them, pull
   requests move them, and what only you can decide waits at the top of your list ([Issues](#issues)).
 - **A vault** for API keys and passwords: values are encrypted on your computers (device keys in the
   OS keyring, plus a recovery key), opened only there, and piped straight into `gcloud`, `gh`,
@@ -86,15 +86,15 @@ A project can keep issues: what is wrong or wanted, how far it is, and what hang
 - **What only you can decide is asked there**, with choices to pick from. The issue waits at the top of your list, and a
   badge shows it on every page, until you answer.
 - **Pull requests move them.** One whose branch or title names an issue puts it In Review when it is opened, and Done when it
-  is merged into the default branch. `Part of MED-12` in its description leaves the issue open, `Related to MED-12` only
+  is merged into the default branch. `Part of HAR-12` in its description leaves the issue open, `Related to HAR-12` only
   links it. Run `artifact issue connect` in the repository and say yes in the browser: it sets up the webhook with `gh`,
-  and with `--autolink`, `MED-12` becomes a link on GitHub. A whole organization is connected by hand under **Issues →
+  and with `--autolink`, `HAR-12` becomes a link on GitHub. A whole organization is connected by hand under **Issues →
   Settings**. Without a webhook, `artifact issue sync` asks `gh`.
 - **They come over from Linear** with their numbers, states, labels, comments, links and pictures:
-  `artifact issue import linear --team MED --dry-run` says what would come, and without `--dry-run` it does. It only reads
+  `artifact issue import linear --team HAR --dry-run` says what would come, and without `--dry-run` it does. It only reads
   there. Run it again to take in what changed since; an issue that you changed here meanwhile is left as it is.
 
-To begin, ask an agent to "make an issue for this", or run `artifact issue new "Search is slow" --key MED` in a repository
+To begin, ask an agent to "make an issue for this", or run `artifact issue new "Search is slow" --key HAR` in a repository
 (the key is named once per project). There is a list, a board and a page for each issue at `/issues`; everything is in
 Markdown, and pictures can be pasted.
 
@@ -280,14 +280,14 @@ calls `publish` and gives you the link. Ask for a change and it republishes to t
 ```bash
 artifact publish ./report.html            # or a folder; prints the URL
 artifact publish ./site --allow-connect api.example.com
-artifact design [--project MediShare]     # your own design instructions, as agents get them
-artifact list [--project MediShare]       # pages are grouped by project
+artifact design [--project Harbor]        # your own design instructions, as agents get them
+artifact list [--project Harbor]          # pages are grouped by project
 artifact projects                         # projects and how many pages each has
 artifact search 要求の列 ring                # pages with every word, Japanese included
 artifact reindex                          # send older pages' text, so search finds them
 artifact comments https://artifacts.example.com/a/<id>   # open comment threads
 artifact comment https://artifacts.example.com/a/<id> "Done" --reply-to <thread> --resolve
-artifact move https://artifacts.example.com/a/<id> MediShare
+artifact move https://artifacts.example.com/a/<id> Harbor
 artifact publish ./setup.html --parent https://artifacts.example.com/a/<id>   # a page under another
 artifact publish ./build/atlas --url https://artifacts.example.com/a/<id>   # a folder with artifact-set.json: a set of pages
                                           # (the result ends with what the pages' bars say they were made from)
@@ -299,11 +299,11 @@ artifact status
 artifact status https://artifacts.example.com/a/<id>   # a page's version, and what its bar says it was made from
 artifact open [url]                       # open a view-only browser session with this computer's key
 artifact issue list                       # the open issues of this repository's project (--everywhere: of all)
-artifact issue MED-12                     # one issue with its comments
-artifact issue new "Search is slow" --label Bug --body-file ./notes.md   # --key MED for a project's first one
-artifact issue start MED-12               # In Progress, on the branch you are on
-artifact issue ask MED-12 "Which one?" --choice "This" --choice "That"   # it waits for your decision
-artifact issue answer MED-12 "That"       # your decision, in your name
+artifact issue HAR-12                     # one issue with its comments
+artifact issue new "Search is slow" --label Bug --body-file ./notes.md   # --key HAR for a project's first one
+artifact issue start HAR-12               # In Progress, on the branch you are on
+artifact issue ask HAR-12 "Which one?" --choice "This" --choice "That"   # it waits for your decision
+artifact issue answer HAR-12 "That"       # your decision, in your name
 artifact issue connect                    # from now on this repository's pull requests move the issues they name
 artifact issue sync                       # take in what gh says of the latest pull requests
 artifact issue --help                     # everything else about issues
@@ -313,21 +313,21 @@ artifact secret request --label "Mail passwords"        # prints the recipient's
 artifact secret status <id>                              # opened? key fingerprint
 artifact secret send <id> ./mail.env --key SMTP_PASSWORD=notify@example.com
 artifact vault init                       # this computer's key and the owner key; prints the recovery key once
-artifact vault create medishare-prod      # a collection: one per project and environment
-artifact vault put medishare-prod RESEND_API_KEY --from ./resend.key --used-by "Cloud Run medishare-web"
-artifact vault put medishare-prod SESSION_SECRET --generate   # a new random value, never shown
-artifact vault use medishare-prod RESEND_API_KEY --run -- gcloud secrets versions add resend-api-key --data-file=-
+artifact vault create harbor-prod         # a collection: one per project and environment
+artifact vault put harbor-prod MAIL_API_KEY --from ./mail.key --used-by "Cloud Run harbor-web"
+artifact vault put harbor-prod SESSION_SECRET --generate   # a new random value, never shown
+artifact vault use harbor-prod MAIL_API_KEY --run -- gcloud secrets versions add mail-api-key --data-file=-
                                           # --run takes only commands that store a secret: gcloud secrets versions add,
                                           # gh secret set, wrangler secret put, circleci context store-secret
-artifact vault use medishare-prod RESEND_API_KEY --out /tmp/resend.key   # a 0600 file
-artifact vault grant medishare-prod my-laptop   # after comparing `artifact vault key` fingerprints
-artifact vault revoke medishare-prod old-laptop # take it away and replace the collection key
+artifact vault use harbor-prod MAIL_API_KEY --out /tmp/mail.key   # a 0600 file
+artifact vault grant harbor-prod my-laptop   # after comparing `artifact vault key` fingerprints
+artifact vault revoke harbor-prod old-laptop # take it away and replace the collection key
 artifact vault recover --recovery-key-file ./recovery.txt   # a new computer, with the recovery key
-artifact vault target add medishare-prod RESEND_API_KEY gcp://medishare-492402/medishare-resend-api-key
-artifact vault target add medishare-prod RESEND_API_KEY "circleci://<organization id>/medishare-prod/RESEND_API_KEY_PROD?token=tools/CIRCLECI_API_TOKEN"
-artifact vault status medishare-prod      # which targets have the current version, which are stale
-artifact vault push medishare-prod --dry-run && artifact vault push medishare-prod   # deliver what is stale
-artifact vault import medishare-prod PAYJP_SECRET_KEY gcp://medishare-492402/medishare-payjp-secret-key   # take an existing value in
+artifact vault target add harbor-prod MAIL_API_KEY gcp://harbor-123456/harbor-mail-api-key
+artifact vault target add harbor-prod MAIL_API_KEY "circleci://<organization id>/harbor-prod/MAIL_API_KEY_PROD?token=tools/CIRCLECI_API_TOKEN"
+artifact vault status harbor-prod         # which targets have the current version, which are stale
+artifact vault push harbor-prod --dry-run && artifact vault push harbor-prod   # deliver what is stale
+artifact vault import harbor-prod PAYMENTS_KEY gcp://harbor-123456/harbor-payments-key   # take an existing value in
 artifact uninstall                        # remove the MCP registrations and skills
 ```
 

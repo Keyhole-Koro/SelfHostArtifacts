@@ -39,12 +39,12 @@ export const ISSUE_HELP = `Issues
                       [--milestone <m>|none] [--parent <key>] [--waiting] [--since <time>] [--limit n]
                                     The issues of this git repository's project; --waiting: those that wait for your decision
   artifact issue <key> [--all] [--pictures]
-                                    One issue whole, as MED-12 (or 12): description, links, pull requests, comments;
+                                    One issue whole, as HAR-12 (or 12): description, links, pull requests, comments;
                                     --all: all comments, however long; --pictures saves its pictures and says where
   artifact issue new <title…> [--body <text> | --body-file <file|->] [--project <name>] [--state <s>] [--priority <p>]
                       [--labels <a,b>] [--parent <key>] [--milestone <m>] [--branch <b>] [--blocks|--blocked-by|--related <key>]…
                       [--link <url>]… [--picture <file>]… [--ask <question> [--choice <c>]…] [--key <KEY>]
-                                    --key starts the issues of a project that has none: MED makes MED-1, MED-2, …
+                                    --key starts the issues of a project that has none: HAR makes HAR-1, HAR-2, …
   artifact issue edit <key> [--title <t>] [--body … | --body-file …] [--state <s>] [--priority <p>] [--labels <a,b>]
                       [--add-label <l>]… [--remove-label <l>]… [--parent <key>|none] [--milestone <m>|none] [--branch <b>|none]
                       [--check <box>]… [--uncheck <box>]… [--blocks|--blocked-by|--related|--unlink <key>]… [--duplicate-of <key>]
@@ -66,7 +66,7 @@ export const ISSUE_HELP = `Issues
   artifact issue milestone <name> [--project <name>] [--rename <n>] [--body …] [--due <2027-01-31>|none] [--closed | --reopen]
   artifact issue connect [--repo <owner/name>] [--project <name>] [--autolink] [--no-browser]
                                     From now on GitHub tells the site of a repository's pull requests by itself, and they move the
-                                    issues they name. You say yes to it in the browser. --autolink: MED-12 becomes a link on GitHub
+                                    issues they name. You say yes to it in the browser. --autolink: HAR-12 becomes a link on GitHub
   artifact issue sync [--repo <owner/name>] [--limit n]
                                     Take in what gh says about a repository's latest pull requests: for one that is not connected
   artifact issue import linear --team <KEY> [--project <name>] [--waiting-label <l>] [--dry-run] [--force]
@@ -291,7 +291,7 @@ export async function issueCommand(args: string[]): Promise<void> {
     case "projects": {
       if (rest.length) usage("projects");
       const all = await trackers();
-      out(all.map(formatTracker).join("\n") || "No project keeps issues yet. `artifact issue new <title…> --key MED` starts them.", { trackers: all, here: detectProject() ?? null });
+      out(all.map(formatTracker).join("\n") || "No project keeps issues yet. `artifact issue new <title…> --key HAR` starts them.", { trackers: all, here: detectProject() ?? null });
       return;
     }
 

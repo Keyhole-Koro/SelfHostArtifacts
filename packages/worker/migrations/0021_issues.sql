@@ -2,7 +2,7 @@
 -- pull requests move them (GitHub tells the site through a webhook).
 create table issue_trackers (      -- the projects that keep issues
   project text primary key,        -- the project's name, as in artifacts.project
-  key text not null unique,        -- "MED": its issues are MED-1, MED-2, …
+  key text not null unique,        -- "HAR": its issues are HAR-1, HAR-2, …
   next integer not null default 1, -- the number of the next issue
   created_at text not null
 );
@@ -11,7 +11,7 @@ create table issues (
   n integer primary key,               -- its row in the search: 2n in issue_text
   id text not null unique,
   project text not null,
-  number integer not null,             -- the 12 of MED-12
+  number integer not null,             -- the 12 of HAR-12
   title text not null,
   body text not null default '',       -- Markdown
   state text not null,                 -- backlog | todo | in_progress | in_review | done | canceled
