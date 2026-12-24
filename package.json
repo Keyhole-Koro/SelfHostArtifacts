@@ -7,7 +7,7 @@
     "node": ">=22.20"
   },
   "scripts": {
-    "check": "biome check",
+    "check": "biome check --error-on-warnings",
     "format": "biome check --write",
     "typecheck": "pnpm -r typecheck",
     "test": "node scripts/test.mjs",
