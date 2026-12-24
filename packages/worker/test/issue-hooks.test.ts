@@ -72,6 +72,11 @@ async function send(event: string, payload: object, opts: { id?: string; secret?
 }
 
 let clock = Date.parse("2027-01-01T00:00:00Z");
+function aMinuteLater(): string {
+  clock += 60_000;
+  return new Date(clock).toISOString();
+}
+
 /** A pull request as GitHub tells of it; each call is a minute later than the last. */
 function pull(
   number: number,
@@ -104,7 +109,7 @@ function pull(
         state: s === "merged" || s === "closed" ? "closed" : "open",
         merged: s === "merged",
         draft: s === "draft",
-        updated_at: p.at ?? new Date((clock += 60_000)).toISOString(),
+        updated_at: p.at ?? aMinuteLater(),
         head: { ref: p.branch ?? "work", repo: p.fork ? { full_name: "stranger/app" } : REPO },
         base: { ref: p.base ?? "main", repo: REPO },
       },
@@ -440,7 +445,7 @@ describe("a pull request", () => {
     await pull(9, { title: `${key}: x`, state: "open", at: late });
     expect(await read(key)).toMatchObject({ state: "done", pulls: [{ state: "merged" }] });
     // GitHub's times are of whole seconds: what comes after the merge with the same one does not undo it either.
-    const same = new Date((clock += 60_000)).toISOString();
+    const same = aMinuteLater();
     await pull(29, { title: `${key}: x`, state: "merged", at: same });
     await pull(29, { title: `${key}: x`, state: "open", at: same });
     expect((await read(key)).pulls[1]).toMatchObject({ state: "merged" });
@@ -458,7 +463,7 @@ describe("a pull request", () => {
       expect(await state(key)).toBe("done");
       // One delivery that comes several times is told once.
       const before = (await events(key)).length;
-      const at = new Date((clock += 60_000)).toISOString();
+      const at = aMinuteLater();
       await Promise.all(Array.from({ length: 4 }, () => pull(n + 2, { title: `${key}: three`, at })));
       expect((await events(key)).slice(before)).toEqual(["pull", "state"]);
     }
