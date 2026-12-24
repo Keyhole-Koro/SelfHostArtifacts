@@ -58,6 +58,7 @@ async function handedOver(site, alex, laptop) {
       body,
     });
   const claim = JSON.stringify({ public_key: KEY });
+  const talkative = { "user-agent": "Browser ".repeat(40) };
 
   // Asked for: whoever opens the link makes a key, and then the secret is sealed for it.
   const asked = await make({ label: "Mail <passwords>", expires_in_hours: 24 });
@@ -69,7 +70,7 @@ async function handedOver(site, alex, laptop) {
   await at(asked, "/claim", claim, { origin: "https://example.org" });
   for (const wrong of ["{", "{}", JSON.stringify({ public_key: "x" }), JSON.stringify({ public_key: "B".repeat(87) })])
     await at(asked, "/claim", wrong);
-  await at(asked, "/claim", claim);
+  await at(asked, "/claim", claim, talkative);
   await at(asked, "/claim", claim);
   await at(asked, "/state");
   await api("GET", `/${asked.id}`);
@@ -91,7 +92,7 @@ async function handedOver(site, alex, laptop) {
   await at(shared, "/state");
   await at(shared, "/sealed");
   await api("PUT", `/${shared.id}/sealed`, { envelope: FOR });
-  await at(shared, "/claim", claim, { "user-agent": "Browser ".repeat(40) });
+  await at(shared, "/claim", claim, talkative);
   await at(shared, "/claim", claim);
   await at(shared, "/sealed");
   const plain = await make({ label: "By a script", share: WITH });
@@ -191,11 +192,11 @@ async function vault(site, alex, sam, laptop) {
       ciphertext: WITH,
       ...more,
     });
-  await put("API_KEY", { description: "For the ferry", used_by: " timetable " });
+  await put("API_KEY", { description: "For the ferry", used_by: "timetable" });
   await put("API_KEY", { version: 1 });
   await put("API_KEY", { version: 2, key_version: 2 });
   await put("API_KEY", { version: 2 }, strange);
-  await put("TOKEN");
+  await put("TOKEN", { used_by: " timetable " });
   await put("a%20b");
   await put("LONG", { description: "x".repeat(201) });
   await api("PATCH", "/collections/prod/secrets/API_KEY", { description: " For all ", used_by: " nothing " });
