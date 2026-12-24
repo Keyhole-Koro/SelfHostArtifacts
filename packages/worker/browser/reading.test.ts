@@ -38,6 +38,25 @@ describe("reading a page", () => {
     await expect(page).toHaveURL(address);
   });
 
+  it("does nothing in the reader's name when a page asks for it by itself", async () => {
+    const pushy = await published(
+      "Pushy",
+      `<!doctype html><a href="${await published("Boat", "Red.")}">Boat</a><script>
+        addEventListener("load", () => {
+          document.querySelector("a").click();
+          parent.postMessage({ type: "artifact:fill-change", version: 1, count: 1, markdown: "Taken over" }, "*");
+          location.hash = "tried";
+        });
+      </script>`,
+    );
+    const page = await open(pushy, mika);
+    await expect(page).toHaveURL(`${pushy}#tried`); // what it did before that has arrived, too
+    await expect(page.getByRole("region", { name: "Boat" })).toHaveCount(0);
+    await expect(page.getByText("Saving…")).toBeHidden();
+    await inside(page, "Pushy").getByRole("link", { name: "Boat" }).click();
+    await expect(page.getByRole("region", { name: "Boat" })).toBeVisible();
+  });
+
   it("opens at a place in the page, and keeps the address in step with the place", async () => {
     const lines = "A line.\n\n".repeat(60);
     const guide = await published(
