@@ -54,16 +54,16 @@ export function Writer(props: {
   );
 }
 
-export const writerAnswers = new Hono<AppEnv>();
+export const writerRequests = new Hono<AppEnv>();
 
-writerAnswers.post("/preview", passkeyed, fromScript, async (c) => {
+writerRequests.post("/preview", passkeyed, fromScript, async (c) => {
   const { text } = (await c.req.json()) as { text?: unknown };
   const md = typeof text === "string" ? text.slice(0, 100_000) : "";
   const { render } = await namesIn(c, [md]);
   return c.json({ html: String(render(md)) });
 });
 
-writerAnswers.post("/files", passkeyed, fromScript, async (c) => {
+writerRequests.post("/files", passkeyed, fromScript, async (c) => {
   const { work, viewer } = c.var;
   const tracker = await trackerOf(work, checked(projectSchema, c.req.query("project")));
   if (!tracker) throw new Refusal(404, "not_found", "There is no such project.");

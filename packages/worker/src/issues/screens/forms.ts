@@ -1,0 +1,129 @@
+/** What the forms on the page of an issue do. */
+import { issueCommentBody, issueUpdateSchema } from "@artifact/shared";
+import { Hono } from "hono";
+import { fromForm, onlyOwner, passkeyed } from "../../accounts/session.ts";
+import type { AppEnv } from "../../core/app.ts";
+import { safeNext } from "../../core/internal-path.ts";
+import { Refusal } from "../../core/refusal.ts";
+import { checked, formFields } from "../../core/request.ts";
+import { setBoxAt } from "../boxes.ts";
+import { updateIssue } from "../changes.ts";
+import { addComment, answer, checkWriter, deleteComment, editComment } from "../comments.ts";
+import { checkOwner, nothingToDecide } from "../questions.ts";
+import { type CommentRow, type IssueRow, keyOf } from "../rows.ts";
+import { findComment } from "../store.ts";
+import { trashIssue } from "../trash.ts";
+import { ISSUES } from "../words.tsx";
+import { query } from "./page.tsx";
+import { type C, canChange, KEY, origin, theIssue } from "./request.ts";
+
+export const issueForms = new Hono<AppEnv>();
+
+const t = ISSUES;
+
+/** The issue that a form is about. */
+async function itsIssue(c: C): Promise<IssueRow> {
+  const issue = await theIssue(c);
+  if (issue) return issue;
+  throw new Refusal(404, "not_found", "There is no such issue (any more).");
+}
+
+/** The same, for a form that changes it and does not only add a comment. */
+async function issueToChange(c: C): Promise<IssueRow> {
+  const issue = await itsIssue(c);
+  if (await canChange(c, issue.project)) return issue;
+  throw new Refusal(403, "read_only", t.readOnly);
+}
+
+async function itsComment(c: C): Promise<{ issue: IssueRow; comment: CommentRow }> {
+  const issue = await itsIssue(c);
+  const comment = await findComment(c.var.work.db, issue.id, c.req.param("id")!);
+  if (comment) return { issue, comment };
+  throw new Refusal(404, "not_found", "There is no such comment (any more).");
+}
+
+/** Where a form goes back to: the page of the issues that it was sent from (`back`), or the issue's own. */
+function backTo(c: C, back: string | undefined, key: string): string {
+  const next = back ? safeNext(back, origin(c)) : "";
+  return next.startsWith("/issues") ? next : `/issues/${key}`;
+}
+
+/** Changes beside an issue or in its text: those fields that the form has. What was only shown in it, and left as it was, is no change. */
+issueForms.post(KEY, passkeyed, fromForm, async (c) => {
+  const issue = await issueToChange(c);
+  const f = await formFields(c);
+  const other = f.one("other")?.trim().split(/\s/)[0];
+  const kind = f.one("link_kind");
+  const link = f.one("link")?.trim();
+  const had = f.all("had");
+  const labels = f.one("set_labels") ? f.all("labels").filter((label) => label.trim()) : undefined;
+  const change: Record<string, unknown> = {
+    title: f.one("title") === f.one("title_was") ? undefined : f.one("title"),
+    body: f.one("body"),
+    base: f.one("base"),
+    state: f.one("state"),
+    priority: f.one("priority"),
+    milestone: f.one("milestone") === undefined ? undefined : f.one("milestone") || null,
+    add_labels: labels?.filter((label) => !had.includes(label)),
+    remove_labels: labels && had.filter((label) => !labels.includes(label)),
+    unlink: f.one("unlink") ? [f.one("unlink")] : undefined,
+    links: link ? [{ url: link, title: f.one("link_title") || undefined }] : undefined,
+    remove_links: f.one("remove_link") ? [f.one("remove_link")] : undefined,
+    waiting: f.one("waiting") ? true : undefined,
+  };
+  if (other && kind && kind in t.linkKinds)
+    change[kind] = kind === "parent" || kind === "duplicate_of" ? other : [other];
+  if (change["waiting"]) checkOwner(c.var.viewer.role);
+  const { row } = await updateIssue(c.var.work, issue, checked(issueUpdateSchema, change));
+  return c.redirect(backTo(c, f.one("back"), keyOf(row)), 303);
+});
+
+issueForms.post(`${KEY}/box`, passkeyed, fromForm, async (c) => {
+  const issue = await issueToChange(c);
+  const f = await formFields(c);
+  const box = { line: Number(f.one("line")), text: f.one("text") ?? "", done: f.one("done") === "1" };
+  await setBoxAt(c.var.work, issue, box);
+  return c.redirect(`/issues/${keyOf(issue)}`, 303);
+});
+
+issueForms.post(`${KEY}/delete`, onlyOwner, fromForm, async (c) => {
+  const issue = await issueToChange(c);
+  await trashIssue(c.var.work, issue);
+  return c.redirect(`/issues${query({ project: issue.project })}`, 303);
+});
+
+/** A comment, or (`decides`) what the owner decided: a choice, a word of their own, or that there is nothing to decide. */
+issueForms.post(`${KEY}/comments`, passkeyed, fromForm, async (c) => {
+  const { work, viewer } = c.var;
+  const issue = await itsIssue(c);
+  const f = await formFields(c);
+  const decides = f.one("decides") === "1";
+  if (decides) checkOwner(viewer.role);
+  const [replyTo, asOf] = [f.one("reply_to") || undefined, f.one("as_of") || undefined];
+  const back = f.one("back");
+  if (decides && f.one("settle")) {
+    await nothingToDecide(work, issue, { replyTo, asOf });
+    return c.redirect(backTo(c, back, keyOf(issue)), 303);
+  }
+  const text = [decides ? f.one("choice")?.trim() : "", f.one("body")?.trim()].filter(Boolean).join("\n\n");
+  if (!text && decides) throw new Refusal(400, "empty", "Pick a choice or write what you decided.");
+  const body = checked(issueCommentBody, text);
+  const id = decides
+    ? await answer(work, issue, { body, replyTo, asOf })
+    : await addComment(work, issue, { body, replyTo });
+  return c.redirect(back ? backTo(c, back, keyOf(issue)) : `/issues/${keyOf(issue)}#c-${id}`, 303);
+});
+
+issueForms.post(`${KEY}/comments/:id`, passkeyed, fromForm, async (c) => {
+  const { issue, comment } = await itsComment(c);
+  checkWriter(c.var.work, comment);
+  await editComment(c.var.work, issue, comment.id, checked(issueCommentBody, (await formFields(c)).one("body")));
+  return c.redirect(`/issues/${keyOf(issue)}#c-${comment.id}`, 303);
+});
+
+issueForms.post(`${KEY}/comments/:id/delete`, passkeyed, fromForm, async (c) => {
+  const { issue, comment } = await itsComment(c);
+  if (c.var.viewer.role !== "root") checkWriter(c.var.work, comment);
+  await deleteComment(c.var.work, issue, comment.id);
+  return c.redirect(`/issues/${keyOf(issue)}`, 303);
+});
