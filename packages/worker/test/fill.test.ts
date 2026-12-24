@@ -81,10 +81,11 @@ Text {{field}} end
   });
 
   it("round-trips values with every character the syntax uses", () => {
-    for (const v of ["{{field}}", "}}", "\\", "\\}", "|", "a\\|b", "{", "x}", "末尾\\", "  spaced  out  "]) {
-      const md = `| x | {{field}} |\nafter`;
-      const out = core.writeFillables(md, core.fillables(md), new Map([[0, v]]));
-      expect(fields(out), JSON.stringify(v)).toEqual([v.trim()]);
+    for (const v of ["{{field}}", "}}", "\\", "\\}", "|", "a\\|b", "{", "x}", "末尾\\", "  spaced  out  ", "run `npm test` first", "`", "``` a", "\\`"]) {
+      // Twice on a line: two values with a backtick each are no code span.
+      const md = `| {{field}} | {{field}} |\nafter`;
+      const out = core.writeFillables(md, core.fillables(md), new Map([[0, v], [1, v]]));
+      expect(fields(out), JSON.stringify(v)).toEqual([v.trim(), v.trim()]);
       expect(out.endsWith("|\nafter"), JSON.stringify(v)).toBe(true);
     }
   });

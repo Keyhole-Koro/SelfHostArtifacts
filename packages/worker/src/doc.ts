@@ -83,9 +83,10 @@ export function docHtml(entry: string, nav: boolean): string {
  * Markdown as a new version. These functions find them in the text and write values back. They run in the page
  * (DOC_JS) and in the tests, so they are plain JavaScript.
  *
- * A value is one line. `\`, `}` and `|` in it are escaped with a backslash (the `|` so that a
- * field can sit in a table cell); a field the rich editor saved with escaped braces
- * (`\{\{field\}\}`) is read too. Fields in fenced code blocks and code spans are left alone.
+ * A value is one line. `\`, `}`, `|` and backticks in it are escaped with a backslash (the `|` so that
+ * a field can sit in a table cell, a backtick so that two of them never make a code span); a field the rich
+ * editor saved with escaped braces (`\{\{field\}\}`) is read too. Fields in fenced code blocks and code spans
+ * are left alone.
  */
 export const FILL_CORE = String.raw`
 const FIELD_RE = /\{\{[ \t]*field(?:[ \t]*:((?:\\.|[^\\}\n])*?))?[ \t]*\}\}|\\\{\\\{[ \t]*field(?:[ \t]*:((?:\\.|[^\\}\n])*?))?[ \t]*\\\}\\\}/g;
@@ -101,10 +102,12 @@ function fillables(md) {
     } else {
       const task = /^((?:[ \t]*>)*[ \t]*(?:[*+-]|\d{1,9}[.)])[ \t]+)\[([ xX])\](?=[ \t])/.exec(line);
       if (task) out.push({ kind: "check", start: at + task[1].length, end: at + task[1].length + 3, checked: task[2] !== " " });
-      // Code spans keep their text: blanked out, at the same length, before looking for fields.
-      const bare = line.replace(/(\x60+)[^\x60]*?\1/g, (m) => " ".repeat(m.length));
+      // Code spans keep their text: blanked out, at the same length, before looking for fields. A value
+      // may have one in it, so it is read from the line itself.
+      const bare = line.replace(/\\.|(\x60+)[^\x60]*?\1/g, (m, ticks) => (ticks ? " ".repeat(m.length) : m));
       for (const m of bare.matchAll(FIELD_RE)) {
-        out.push({ kind: "field", start: at + m.index, end: at + m.index + m[0].length, value: (m[1] || m[2] || "").replace(/\\(.)/g, "$1").trim() });
+        const from = m.index + m[0].indexOf(":") + 1, value = line.slice(from, from + (m[1] || m[2] || "").length);
+        out.push({ kind: "field", start: at + m.index, end: at + m.index + m[0].length, value: value.replace(/\\(.)/g, "$1").trim() });
       }
     }
     at += line.length + 1;
@@ -113,7 +116,7 @@ function fillables(md) {
 }
 function fieldText(value) {
   const v = String(value).replace(/[\r\n]+/g, " ").trim();
-  return v ? "{{field: " + v.replace(/[\\}|]/g, "\\$&") + "}}" : "{{field}}";
+  return v ? "{{field: " + v.replace(/[\\}|\x60]/g, "\\$&") + "}}" : "{{field}}";
 }
 // The Markdown with the changed places rewritten (changes: index -> text or checked); the rest as it was.
 function writeFillables(md, fills, changes) {
