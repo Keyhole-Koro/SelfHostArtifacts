@@ -19,8 +19,13 @@ export async function getUser(db: D1Database, id: string): Promise<UserRow | nul
   return (await first<UserRow>(db, sql`select * from users where id = ${id}`)) ?? null;
 }
 
+export interface UserWithPasskeys extends UserRow {
+  /** How many they have. */
+  passkeys: number;
+}
+
 /** The owner first. */
-export const listUsers = (db: D1Database): Promise<(UserRow & { passkeys: number })[]> =>
+export const listUsers = (db: D1Database): Promise<UserWithPasskeys[]> =>
   all(
     db,
     sql`select u.*, (select count(*) from passkeys p where p.user_id = u.id) as passkeys
