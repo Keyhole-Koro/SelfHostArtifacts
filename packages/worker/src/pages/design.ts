@@ -7,8 +7,8 @@
  * is left out.
  */
 
-import type { VersionFile } from "@artifact/shared";
-import { DESIGN_LABEL } from "@artifact/shared";
+import { DESIGN_LABEL, type VersionFile } from "@artifact/shared";
+import { all, sql } from "../core/sql.ts";
 import { BROWSER_DEVICE_PREFIX } from "./store.ts";
 import type { Template } from "./templates.ts";
 
@@ -30,29 +30,29 @@ export interface DesignPage {
 
 /** The pages with the owner's instructions: those that count for a project (null: a page without one), or all. */
 export async function designPages(db: D1Database, scope?: { project: string | null }): Promise<DesignPage[]> {
-  const { results } = await db
-    .prepare(
-      `select a.id, a.title, a.project, a.updated_at, v.version, v.entry, v.files, v.created_by, u.role, coalesce(u.name, d.name) as name
-       from labels l join artifacts a on a.id = l.artifact_id
-       join versions v on v.artifact_id = a.id and v.version = a.current_version
-       left join devices d on d.id = v.created_by left join users u on u.id = d.user_id
-       where l.label = ? and a.deleted_at is null ${scope ? "and (a.project is null or a.project is ?)" : ""}
-       order by a.project is not null, a.project, a.position, a.title`,
-    )
-    .bind(DESIGN_LABEL, ...(scope ? [scope.project] : []))
-    .all<{
-      id: string;
-      title: string;
-      project: string | null;
-      updated_at: string;
-      version: number;
-      entry: string;
-      files: string;
-      created_by: string;
-      role: string | null;
-      name: string | null;
-    }>();
-  return results.map((r) => {
+  const rows = await all<{
+    id: string;
+    title: string;
+    project: string | null;
+    updated_at: string;
+    version: number;
+    entry: string;
+    files: string;
+    created_by: string;
+    role: string | null;
+    name: string | null;
+  }>(
+    db,
+    sql`select a.id, a.title, a.project, a.updated_at, v.version, v.entry, v.files, v.created_by, u.role,
+        coalesce(u.name, d.name) as name
+      from labels l join artifacts a on a.id = l.artifact_id
+      join versions v on v.artifact_id = a.id and v.version = a.current_version
+      left join devices d on d.id = v.created_by left join users u on u.id = d.user_id
+      where l.label = ${DESIGN_LABEL} and a.deleted_at is null
+        and ${scope ? sql`(a.project is null or a.project is ${scope.project})` : sql`true`}
+      order by a.project is not null, a.project, a.position, a.title`,
+  );
+  return rows.map((r) => {
     // Only the owner lets a computer publish, so what an agent saved is the owner's.
     const others = r.created_by.startsWith(BROWSER_DEVICE_PREFIX) && r.role !== "root";
     return {

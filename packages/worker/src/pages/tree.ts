@@ -1,10 +1,9 @@
 import { visibleTo } from "../access/access.ts";
-import { takeOver } from "../access/restrictions.ts";
-import { all, sql } from "../core/sql.ts";
+import { all, run, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
 import { ensureSpace } from "../projects/spaces.ts";
 import { homeOf } from "./lists.ts";
-import { getArtifact } from "./store.ts";
+import { getArtifact, takingOver, together } from "./store.ts";
 
 /**
  * Moves a page, with the pages under it, to another project (null: none). It goes under that
@@ -22,23 +21,19 @@ export async function setProject(
   if (page.project === project) return true;
   // The pages under these that are in the trash stay behind, under the page this one was under. The "+" keeps SQLite
   // to the index on parent: with the one on project it reads the whole project again for every page.
-  const moved = `moved(id) as (select ?1 union
-      select a.id from artifacts a join moved m on a.parent = m.id where +a.deleted_at is null and +a.project is (select project from artifacts where id = ?1))`;
-  const left = `with recursive ${moved}, up(page, id) as (
+  const moved = sql`moved(id) as (select ${id} union
+      select a.id from artifacts a join moved m on a.parent = m.id
+        where +a.deleted_at is null and +a.project is (select project from artifacts where id = ${id}))`;
+  const left = sql`with recursive ${moved}, up(page, id) as (
       select t.id, t.parent from artifacts t join moved m on t.parent = m.id where t.deleted_at is not null
-      union all select u.page, a.parent from up u join artifacts a on a.id = u.id where u.id != ?1
+      union all select u.page, a.parent from up u join artifacts a on a.id = u.id where u.id != ${id}
     ) select page, id from up`;
-  await db.batch([
+  await together(db, [
     ...(project ? [ensureSpace(db, project)] : []),
-    ...takeOver(db, left, id),
-    db
-      .prepare(
-        `with recursive ${moved} update artifacts set parent = (select parent from artifacts where id = ?1) where deleted_at is not null and parent in (select id from moved)`,
-      )
-      .bind(id),
-    db
-      .prepare(`with recursive ${moved} update artifacts set project = ?2 where id in (select id from moved)`)
-      .bind(id, project),
+    ...takingOver(db, left),
+    sql`with recursive ${moved} update artifacts set parent = (select parent from artifacts where id = ${id})
+      where deleted_at is not null and parent in (select id from moved)`,
+    sql`with recursive ${moved} update artifacts set project = ${project} where id in (select id from moved)`,
   ]);
   const home = opts.top ? undefined : await homeOf(db, project);
   await setParent(db, id, home && home.id !== id ? home.id : null);
@@ -119,13 +114,13 @@ export function siblingsOf(rows: TreeRow[], id: string): TreeRow[] {
  * `parent` is in the same project and not under `id`.
  */
 export async function setParent(db: D1Database, id: string, parent: string | null): Promise<void> {
-  await db
-    .prepare(
-      `update artifacts set parent = ?, position = (select coalesce(max(position), 0) + 1 from artifacts
-       where parent is ? and project is (select project from artifacts where id = ?) and deleted_at is null and id != ?) where id = ?`,
-    )
-    .bind(parent, parent, id, id, id)
-    .run();
+  await run(
+    db,
+    sql`update artifacts set parent = ${parent}, position = (select coalesce(max(position), 0) + 1 from artifacts
+        where parent is ${parent} and project is (select project from artifacts where id = ${id})
+          and deleted_at is null and id != ${id})
+      where id = ${id}`,
+  );
 }
 
 /** Puts `id` at `place` (from 1) among its siblings, and numbers them all again. */
@@ -135,6 +130,9 @@ export async function placeAmongSiblings(db: D1Database, rows: TreeRow[], id: st
   if (at < 0) return false;
   order.splice(at, 1);
   order.splice(Math.min(Math.max(place, 1), order.length + 1) - 1, 0, id);
-  await db.batch(order.map((sid, k) => db.prepare("update artifacts set position = ? where id = ?").bind(k + 1, sid)));
+  await run(
+    db,
+    sql`update artifacts set position = o.key + 1 from json_each(${JSON.stringify(order)}) o where o.value = artifacts.id`,
+  );
   return true;
 }
