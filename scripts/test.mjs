@@ -6,13 +6,13 @@
 //   pnpm test issues vault       the test files with one of these words in their path
 //   pnpm test --watch            again after every change, but only the files that the change reaches
 //   pnpm test --coverage         also says which lines of the sources no test has run
-//   pnpm test --browser          the tests in packages/*/browser instead, which use the site in a real browser:
-//                                Chromium, or with TEST_BROWSER=webkit that one
+//   pnpm test --browser          the tests in packages/*/browser instead, which use the site in Chromium
+//   pnpm test --browser --webkit the same in WebKit, the engine of Safari, in Playwright's container (Docker or Podman)
 //   pnpm test --runtime          the tests in packages/*/runtime instead, which need the real Workers runtime
 //
 // Every other option goes to node: --test-name-pattern="closes an issue", --test-concurrency=1, …
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import {
   existsSync,
@@ -29,13 +29,14 @@ import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { context } from "esbuild";
+import playwright from "playwright/package.json" with { type: "json" };
 import { coverageReport } from "./test-coverage.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const OWN_OPTIONS = ["--watch", "--coverage", "--browser", "--runtime"];
+const OWN_OPTIONS = ["--watch", "--coverage", "--browser", "--webkit", "--runtime"];
 
 const args = process.argv.slice(2).filter((arg) => arg !== "--");
-const [watch, coverage, browser, runtime] = OWN_OPTIONS.map((option) => args.includes(option));
+const [watch, coverage, browser, webkit, runtime] = OWN_OPTIONS.map((option) => args.includes(option));
 const nodeOptions = args.filter((arg) => arg.startsWith("--") && !OWN_OPTIONS.includes(arg));
 // ./test/issues.test.ts and /home/me/okiba/packages/… are paths, anything else is part of one.
 const words = args
@@ -119,6 +120,35 @@ function writeChanged(toRun) {
   };
 }
 
+/**
+ * The Node of the container that Playwright has for its browsers: WebKit needs libraries of Ubuntu that other systems
+ * lack. The container sees this folder and `temp` at the same paths, and works as the user who started the tests.
+ */
+function nodeInContainer(settings, temp) {
+  for (const engine of ["docker", "podman"]) {
+    const { status, stdout } = spawnSync(engine, ["version"], { encoding: "utf8" });
+    if (status !== 0) continue; // not here, or not running
+    const isPodman = /podman/i.test(stdout); // which also calls itself docker on some systems
+    const variables = { ...settings, HOME: "/tmp", TEST_BROWSER: "webkit" };
+    return [
+      engine,
+      "run",
+      "--rm",
+      "--init",
+      "--ipc=host",
+      "--security-opt=label=disable",
+      isPodman ? "--userns=keep-id" : `--user=${process.getuid()}:${process.getgid()}`,
+      `--volume=${ROOT}:${ROOT}`,
+      `--volume=${temp}:${temp}`,
+      `--workdir=${ROOT}`,
+      ...Object.entries(variables).map(([name, value]) => `--env=${name}=${value}`),
+      `mcr.microsoft.com/playwright:v${playwright.version}-noble`,
+      "node",
+    ];
+  }
+  throw new Error("--webkit needs Docker or Podman, for the container that Playwright has for its browsers.");
+}
+
 /** Runs the bundles with `node --test`. Gives its exit code. */
 async function run(bundles, temp) {
   const options = [
@@ -130,9 +160,7 @@ async function run(bundles, temp) {
     ...nodeOptions,
   ];
   const written = join(temp, "coverage");
-  const env = {
-    // The tests must not find what this computer has for the CLI, nor add to it.
-    ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("ARTIFACT_"))),
+  const settings = {
     ARTIFACT_KEYRING: "file",
     XDG_CONFIG_HOME: join(temp, "config"),
     TMPDIR: temp,
@@ -142,8 +170,12 @@ async function run(bundles, temp) {
     TEST_OUTPUT: words.length ? "all" : "failed",
     ...(coverage && { NODE_V8_COVERAGE: written }),
   };
+  // The tests must not find what this computer has for the CLI, nor add to it.
+  const others = Object.entries(process.env).filter(([name]) => !name.startsWith("ARTIFACT_"));
+  const env = { ...Object.fromEntries(others), ...settings };
+  const [program, ...first] = webkit ? nodeInContainer(settings, temp) : [process.execPath];
   rmSync(written, { recursive: true, force: true }); // from the run before, with --watch
-  const child = spawn(process.execPath, [...options, ...bundles], { cwd: ROOT, env, stdio: "inherit" });
+  const child = spawn(program, [...first, ...options, ...bundles], { cwd: ROOT, env, stdio: "inherit" });
   const stop = () => child.kill();
   process.on("exit", stop);
   const [code] = await once(child, "exit");

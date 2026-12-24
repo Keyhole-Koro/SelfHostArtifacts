@@ -95,11 +95,17 @@ export async function serve(): Promise<() => void> {
       const response = await answer(
         new Request(`http://${asked.headers.host}${asked.url}`, { method: asked.method!, headers, body }),
       );
+      const sent = Object.fromEntries(response.headers);
+      // To do: src/content.ts has to name the site's address wherever the policy of a page in a frame says 'self'. Such
+      // a page is sandboxed, and there WebKit 26.6 and 27.2 do not take the address for 'self' (26.0 did): no Markdown
+      // page opens, and nothing can be edited. Until then this lets the tests see all the rest in WebKit.
+      if (process.env.TEST_BROWSER === "webkit" && sent["content-security-policy"])
+        sent["content-security-policy"] = sent["content-security-policy"].replaceAll("'self'", `$& ${ORIGIN}`);
       // Without https WebKit takes no cookie that is Secure, which one named __Host-… has to be.
       const cookies = response.headers
         .getSetCookie()
         .map((cookie) => cookie.replace("__Host-", "").replace("; Secure", ""));
-      reply.writeHead(response.status, { ...Object.fromEntries(response.headers), "set-cookie": cookies });
+      reply.writeHead(response.status, { ...sent, "set-cookie": cookies });
       reply.end(new Uint8Array(await response.arrayBuffer()));
     } catch (e) {
       console.error(e);

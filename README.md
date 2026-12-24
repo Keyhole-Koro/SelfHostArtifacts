@@ -343,6 +343,7 @@ pnpm test                    # all tests, in about ten seconds
 pnpm test issues --watch     # those with "issues" in their path, again after every change
 pnpm test:runtime            # D1, R2 and some of the tests on the real Workers runtime
 pnpm test:browser            # the site in Chromium (once: npx playwright install chromium)
+pnpm test:browser --webkit   # the same in WebKit, Safari's engine (with Docker or Podman)
 pnpm typecheck
 pnpm check                   # lint, format and the order of imports, with Biome
 pnpm format                  # writes what Biome can put right by itself
