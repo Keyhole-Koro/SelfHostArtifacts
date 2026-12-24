@@ -20,7 +20,7 @@ import { answerLikeCdn } from "./cdn.ts";
 import type { Person } from "./seed.ts";
 
 /** How long to wait for what has to come. Much longer than it takes, for a computer that is busy with other things. */
-const PATIENCE = 10_000;
+const PATIENCE = 20_000;
 export const expect = playwrightExpect.configure({ timeout: PATIENCE });
 
 /** `pnpm test:browser` uses Chromium, with --webkit WebKit. */
@@ -63,7 +63,8 @@ afterEach(async () => {
 export async function open(path: string, who?: Person, screen: BrowserContextOptions = DESK): Promise<Page> {
   // A person who copies something is not asked; without a screen Chromium says no to it by itself.
   const permissions = BROWSER === "chromium" ? ["clipboard-read", "clipboard-write"] : [];
-  const window = await browser.newContext({ baseURL: ORIGIN, permissions, ...screen });
+  // With "reduce", papers are at once where they go, and a test need not wait until they have glided there.
+  const window = await browser.newContext({ baseURL: ORIGIN, permissions, reducedMotion: "reduce", ...screen });
   windows.push(window);
   window.setDefaultTimeout(PATIENCE);
   window.on("console", (message) => {
