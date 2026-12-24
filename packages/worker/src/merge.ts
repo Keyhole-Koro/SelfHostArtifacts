@@ -112,7 +112,10 @@ export function merge3(base: string, mine: string, theirs: string, labels: { min
   return { text: out.join("\n"), conflicts };
 }
 
-/** Whether a text still has conflict marks from a merge. */
+/** What the marks call the two sides when a save meets a version saved meanwhile. */
+export const sidesOf = (version: number, by: string) => ({ mine: "your text", theirs: `v${version} by ${by}` });
+
+/** Whether a text still has the marks of such a merge. Others are the page's own: it may be about git. */
 export function hasConflictMarks(text: string): boolean {
-  return /^(<<<<<<<|>>>>>>>) /m.test(text);
+  return /^(<<<<<<< your text|>>>>>>> v\d+ by .*)$/m.test(text);
 }

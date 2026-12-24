@@ -84,6 +84,9 @@ export class El {
   get form(): El | null {
     return this.closest("form");
   }
+  get defaultValue(): string {
+    return this.attrs["value"] ?? "";
+  }
   get className(): string {
     return this.attrs["class"] ?? "";
   }
@@ -292,7 +295,7 @@ export function openTab(html: string, url: string, fetch: (url: string, init?: R
   const run = (code: string) => new Function(...Object.keys(window), code)(...Object.values(window));
   // As long as a request is on its way, however slow the machine, and then for what its answer sets off.
   const settle = async () => { for (let k = 0; k < 20; k = asked ? 0 : k + 1) await new Promise<void>((ok) => setTimeout(ok, 0)); };
-  for (const s of root.querySelectorAll("script")) if (s.textContent && !s.attrs["src"]) run(s.textContent);
+  for (const s of root.querySelectorAll("script")) if (s.textContent && !s.attrs["src"] && s.attrs["type"] !== "importmap") run(s.textContent);
   return {
     root,
     get: (id) => get(id) ?? (() => { throw new Error(`no #${id} in the page`); })(),

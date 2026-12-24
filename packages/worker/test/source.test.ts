@@ -76,5 +76,7 @@ describe("changing an HTML page's source in the browser", () => {
     const body = (await clash.json()) as { merged_files: Record<string, string>; conflicts: number };
     expect(body.conflicts).toBe(1);
     expect(body.merged_files["index.html"]).toContain("<<<<<<< your text\n<p>Mine</p>\n=======\n<p>Theirs</p>\n>>>>>>> v4 by Owner");
+    // Saving the marks as they are is refused.
+    expect((await save(id, owner, { base_version: 4, files: body.merged_files, merge: true })).status).toBe(400);
   });
 });

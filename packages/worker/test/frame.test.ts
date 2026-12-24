@@ -1,6 +1,6 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { DOC_JS, docHtml } from "../src/doc.ts";
+import { DOC_JS, EDITOR_JS, docHtml, editorHtml } from "../src/doc.ts";
 import { Channel, openTab, type El, type Port, type Tab } from "./browser.ts";
 import { ORIGIN, browserGet, browserPost, createDevice, publish, sessionCookie, tokenOf } from "./helpers.ts";
 
@@ -95,7 +95,7 @@ describe("a page and the document in its frame", () => {
     tab.message({ type: "artifact:ready", token }, frame.contentWindow);
     page.postMessage({ ...change, markdown: "Secret passage\n\n{{field: Kim}}\n" });
     await tab.tick(5000);
-    expect(sent.map((s) => s.markdown)).toEqual(["Secret passage\n\n{{field: Kim}}\n"]);
+    expect(sent).toEqual([{ base_version: 1, markdown: "Secret passage\n\n{{field: Kim}}\n", merge: true, autosave: true }]); // and no title
     expect(heard.at(-1)).toMatchObject({ type: "artifact:fill-saved", version: 2 });
     expect(frame.contentWindow!.got.filter((m) => m.type === "artifact:highlight").map((m) => m.quotes[0].text)).toEqual(["Secret passage"]);
     // A file of the page, opened in the frame by a link, knows the token too, but the line is taken.
@@ -126,7 +126,42 @@ describe("a page and the document in its frame", () => {
       await tab.tick(1000);
       expect(told).toEqual([]);
       expect(sent.map((s) => JSON.stringify(s[key]))).toEqual([expect.stringContaining("From the editor")]);
+      // The title goes along when the person changed it, not as the page was called when they opened it.
+      expect(sent[0]).not.toHaveProperty("title");
+      tab.get("title").value = "Renamed";
+      tab.get("save").fire("click");
+      await tab.tick(1000);
+      expect(sent[1]).toMatchObject({ title: "Renamed" });
     }
+  });
+
+  it("gives back the text as it came when nobody changed it, though the editor writes Markdown its own way", async () => {
+    let ed: any;
+    class Editor {
+      text = "";
+      constructor(o: { initialValue: string }) {
+        ed = this;
+        this.setMarkdown(o.initialValue);
+      }
+      setMarkdown(text: string) { this.text = text.replace(/\n$/, "").replaceAll("* ", "- "); }
+      getMarkdown() { return this.text; }
+      isWysiwygMode() { return false; }
+    }
+    const told: { data: any; ports: Port[] }[] = [];
+    const tab = openTab(editorHtml("index.md"), `${ORIGIN}/c/the-token/!artifact/editor.html`, async () => new Response("* one\n* two\n"), {
+      parent: { postMessage: (data: any, _to: string, ports: Port[] = []) => told.push({ data, ports }) },
+      matchMedia: () => ({ matches: false }),
+      library: Promise.resolve({ default: Editor }),
+    });
+    await tab.run(`return (async () => { ${EDITOR_JS.replace(/import\("[^"]+"\)/, "library")} })()`);
+    const port = told.find((m) => m.data.type === "artifact:line")!.ports[0]!, heard = port.listen();
+    const text = () => (port.postMessage({ type: "artifact:get" }), heard.at(-1).markdown);
+    expect(text()).toBe("* one\n* two\n");
+    ed.text = "- one\n- two\n- three";
+    expect(text()).toBe("- one\n- two\n- three\n");
+    // The same for a merge that is put in for the person to look through.
+    port.postMessage({ type: "artifact:set", markdown: "* one\n* merged", mode: "markdown" });
+    expect(text()).toBe("* one\n* merged");
   });
 
   it("starts a frame whose text is saved at the page's own address, also on the way back to it", async () => {

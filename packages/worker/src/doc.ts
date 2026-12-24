@@ -424,7 +424,7 @@ export function editorHtml(entry: string): string {
 
 export const EDITOR_JS = `${OPEN_LINE}const host = document.getElementById("ed");
 const initial = await (await fetch(host.dataset.src)).text();
-let get, insert, set, link;
+let read, insert, set, link;
 try {
   const load = import(${JSON.stringify(EDITOR_MODULE)});
   const { default: Editor } = await Promise.race([load, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 15000))]);
@@ -432,7 +432,7 @@ try {
     el: host, height: "100%", initialEditType: "wysiwyg", previewStyle: "vertical", initialValue: initial,
     usageStatistics: false, autofocus: false, theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
   });
-  get = () => ed.getMarkdown();
+  read = () => ed.getMarkdown();
   insert = (text) => ed.insertText(text);
   // A link to another page is a real link in both modes; inserting "[title](url)" as text would be escaped in WYSIWYG.
   link = (href, text) => ed.exec("addLink", { linkUrl: href, linkText: text });
@@ -446,18 +446,25 @@ try {
   const area = document.createElement("textarea");
   area.id = "plain"; area.value = initial; area.spellcheck = true;
   host.replaceWith(area);
-  get = () => area.value;
+  read = () => area.value;
   insert = (text) => { area.setRangeText(text, area.selectionStart, area.selectionEnd, "end"); area.focus(); };
   link = (href, text) => insert("[" + text.replace(/[\\[\\]]/g, "") + "](" + href + ")");
   set = (md) => { area.value = md; };
 }
+// The editor writes Markdown its own way, and without the last line break. A text that nobody changed is given
+// back as it came, and a changed one with that line break: the merge would take it for a change at the end.
+let came = initial, shown = read();
+const get = () => {
+  const now = read();
+  return now === shown ? came : came.endsWith("\\n") && !now.endsWith("\\n") ? now + "\\n" : now;
+};
 const page = openLine();
 page.onmessage = (e) => {
   const d = e.data || {};
   if (d.type === "artifact:get") page.postMessage({ type: "artifact:markdown", markdown: get() });
   if (d.type === "artifact:insert" && typeof d.text === "string") insert(d.text);
   if (d.type === "artifact:link" && typeof d.href === "string" && typeof d.text === "string") link(d.href, d.text);
-  if (d.type === "artifact:set" && typeof d.markdown === "string") set(d.markdown, d.mode);
+  if (d.type === "artifact:set" && typeof d.markdown === "string") { set(d.markdown, d.mode); came = d.markdown; shown = read(); }
 };
 `;
 

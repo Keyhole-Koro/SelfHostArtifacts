@@ -11,7 +11,7 @@ import { START_FRAME, START_FRESH_FRAME, TAKE_LINE, freshName } from "../frame.t
 import { MAX_COMMENT_CHARS, MAX_QUOTE_CHARS, addComment, deleteComment, getComment, listComments, openThreadCounts, setResolved, threadPeople, threadsOf, type CommentRow, type Thread } from "../db/comments.ts";
 import { changeLabels, labelCounts, labeledSearch, labelsOf } from "../db/labels.ts";
 import { BEAT_SECONDS, beat, editing, leave } from "../db/presence.ts";
-import { hasConflictMarks, merge3 } from "../merge.ts";
+import { hasConflictMarks, merge3, sidesOf } from "../merge.ts";
 import { MAX_SOURCE_BYTES, SOURCE_PATH, editableFiles } from "../source.ts";
 import { BUILT_IN_TEMPLATES, TEMPLATE_LABEL, fromTemplatePage, markdownPages, type MarkdownPage } from "../templates.ts";
 import { DESIGN_TEMPLATE, designPages } from "../design.ts";
@@ -1188,7 +1188,7 @@ if (${JSON.stringify(fillable)}) {
   async function save() {
     clearTimeout(timer);
     if (saving || stopped || text === null) return;
-    const markdown = text, body = JSON.stringify({ base_version: base, title: ${jsonInScript(artifact.title)}, markdown, merge: true, autosave: true });
+    const markdown = text, body = JSON.stringify({ base_version: base, markdown, merge: true, autosave: true });
     text = null; saving = true; kept = new Blob([body]).size < 60000;
     show(SAVING);
     let res = null, out = {};
@@ -2189,6 +2189,10 @@ iframe { flex: 1; width: 100%; border: 0; background: #fff; }
 @media (prefers-color-scheme: dark) { iframe { background: #1c1c1b; } }
 `;
 
+/** For both editors: the title if the person changed it. Otherwise none is sent, and one given meanwhile stays. */
+const NEW_TITLE = `const newTitle = () => { const t = document.getElementById("title"); return t.value === t.defaultValue ? undefined : t.value; };
+`;
+
 /** Who may write a page in the browser: it is Markdown, and the viewer is the owner or an editor of its project. */
 async function writable(c: Context<AppEnv>, id: string): Promise<{ artifact: ArtifactRow; version: VersionRow } | Response> {
   const artifact = await editable(c, id);
@@ -2225,7 +2229,7 @@ pages.get("/a/:id/edit", requireViewer("viewer", true), async (c) => {
       </head>
       <body>
         <div class="bar">
-          <input name="title" id="title" value={artifact.title} maxlength={200} aria-label="Title" />
+          <input name="title" id="title" value={artifact.title} maxlength={200} autocomplete="off" aria-label="Title" />
           {tree.length > 1 && (
             <select id="link" aria-label="Insert a link to a page">
               <option value="">Link to a page…</option>
@@ -2299,7 +2303,7 @@ if (link) link.addEventListener("change", () => {
   link.value = "";
 });
 const headers = { "content-type": "application/json", "x-csrf": ${JSON.stringify(viewer.csrf)} };
-const presence = ${JSON.stringify(`/a/${id}/presence`)};
+${NEW_TITLE}const presence = ${JSON.stringify(`/a/${id}/presence`)};
 // While this editor is open it says so, and hears who else edits and what was saved meanwhile.
 const who = document.getElementById("who");
 const beat = async () => {
@@ -2320,7 +2324,7 @@ addEventListener("pagehide", () => { fetch(presence, { method: "DELETE", credent
 document.getElementById("save").addEventListener("click", async () => {
   status.className = "status"; status.textContent = "Saving…";
   try {
-    const body = JSON.stringify({ base_version: base, title: document.getElementById("title").value, markdown: await markdown(), merge: true });
+    const body = JSON.stringify({ base_version: base, title: newTitle(), markdown: await markdown(), merge: true });
     const res = await fetch(location.pathname, { method: "POST", credentials: "same-origin", headers, body });
     const out = await res.json().catch(() => ({}));
     if (res.ok) { location.href = ${JSON.stringify(`/a/${id}`)}; return; }
@@ -2347,7 +2351,8 @@ document.getElementById("save").addEventListener("click", async () => {
 
 const saveSchema = z.object({
   base_version: z.number().int().positive(),
-  title: titleSchema,
+  /** Only when the person changed it: whatever the page is called by now stays otherwise. */
+  title: titleSchema.optional(),
   /** A Markdown page's text. */
   markdown: z.string().optional(),
   /** An HTML page's changed files, by path. */
@@ -2372,6 +2377,12 @@ async function savedBy(c: Context<AppEnv>, id: string, version: number): Promise
   return (row?.name ?? "someone").replace(/ \(browser\)$/, "");
 }
 
+/**
+ * Whether a save changes nothing and makes no version. On design instructions it always does: agents
+ * follow what someone else wrote there once the owner has saved it (design.ts).
+ */
+const nothingNew = async (c: Context<AppEnv>, id: string, same: boolean) => same && !(await instructsAgents(c.env.DB, id));
+
 /** Saves a page written in the browser as a new version. */
 pages.post("/a/:id/edit", requireViewer("viewer", true), requireSameOriginJson(), async (c) => {
   const id = c.req.param("id");
@@ -2386,10 +2397,14 @@ pages.post("/a/:id/edit", requireViewer("viewer", true), requireSameOriginJson()
   }
   const parsed = saveSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: parsed.error.issues[0]!.message }, 400);
-  if (!version.entry.endsWith(".md")) return saveSource(c, found, parsed.data);
-  const { base_version, title } = parsed.data;
-  if (parsed.data.markdown === undefined) return c.json({ error: "No text to save." }, 400);
+  const { base_version } = parsed.data;
+  // Filling in a page never changes its title.
+  const title = (!parsed.data.autosave && parsed.data.title) || artifact.title;
+  // The page became HTML after it was opened, or Markdown: it has no place for what was written.
+  const outOfDate = async () => c.json({ error: "version_conflict", current_version: artifact.current_version, by: await savedBy(c, id, artifact.current_version) }, 409);
+  if (!version.entry.endsWith(".md")) return parsed.data.files ? saveSource(c, found, { ...parsed.data, title }) : outOfDate();
   let markdown = parsed.data.markdown;
+  if (markdown === undefined) return outOfDate();
   let base = base_version;
   let merged = false;
   if (new TextEncoder().encode(markdown).length > MAX_MARKDOWN_BYTES) return c.json({ error: "A page is at most 1 MB of text." }, 413);
@@ -2398,7 +2413,7 @@ pages.post("/a/:id/edit", requireViewer("viewer", true), requireSameOriginJson()
     const latest = artifact.current_version;
     const [was, now] = parsed.data.merge ? await Promise.all([markdownOf(c, id, base_version), markdownOf(c, id, latest)]) : [];
     const by = await savedBy(c, id, latest);
-    const result = was !== undefined && now !== undefined ? merge3(was, markdown, now, { mine: "your text", theirs: `v${latest} by ${by}` }) : undefined;
+    const result = was !== undefined && now !== undefined ? merge3(was, markdown, now, sidesOf(latest, by)) : undefined;
     if (!result || result.conflicts > 0) {
       return c.json({ error: "version_conflict", current_version: latest, by, ...(result ? { merged: result.text, conflicts: result.conflicts } : {}) }, 409);
     }
@@ -2406,12 +2421,18 @@ pages.post("/a/:id/edit", requireViewer("viewer", true), requireSameOriginJson()
     base = latest;
     merged = true;
   }
-  if (hasConflictMarks(markdown) && parsed.data.merge) return c.json({ error: "The text still has conflict marks (<<<<<<< and >>>>>>>). Keep what should stay and remove them." }, 400);
+  if (parsed.data.merge && hasConflictMarks(markdown) && !hasConflictMarks((await blobText(c, version.files[version.entry]!.sha256)) ?? "")) {
+    return c.json({ error: "The text still has conflict marks (<<<<<<< and >>>>>>>). Keep what should stay and remove them." }, 400);
+  }
+  const file = await storeMarkdown(c, markdown);
+  // Merged with a save made meanwhile: the text as saved, for the page being filled in to go on from.
+  const answer = (saved: number) => c.json({ version: saved, merged, ...(merged ? { markdown } : {}) });
+  if (await nothingNew(c, id, title === artifact.title && file.sha256 === version.files[version.entry]!.sha256)) return answer(version.version);
   const added = await addVersion(c.env.DB, id, base, {
     title,
     description: artifact.description ?? undefined,
     entry: version.entry,
-    files: { ...version.files, [version.entry]: await storeMarkdown(c, markdown) },
+    files: { ...version.files, [version.entry]: file },
     allowConnect: version.allow_connect,
     deviceId: await browserDevice(c),
     text: markdown.slice(0, MAX_TEXT_CHARS),
@@ -2429,8 +2450,7 @@ pages.post("/a/:id/edit", requireViewer("viewer", true), requireSameOriginJson()
     await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
     await leave(c.env.DB, id, viewer.userId);
   });
-  // Merged with a save made meanwhile: the text as saved, for the page being filled in to go on from.
-  return c.json({ version: base + 1, merged, ...(merged ? { markdown } : {}) });
+  return answer(base + 1);
 });
 
 
@@ -2451,7 +2471,7 @@ async function sourceEditor(c: Context<AppEnv>, artifact: ArtifactRow, version: 
       </head>
       <body>
         <div class="bar">
-          <input name="title" id="title" value={artifact.title} maxlength={200} aria-label="Title" />
+          <input name="title" id="title" value={artifact.title} maxlength={200} autocomplete="off" aria-label="Title" />
           {files.length > 1 && (
             <select id="file" aria-label="File to change">
               {files.map((f) => (
@@ -2479,7 +2499,7 @@ async function sourceEditor(c: Context<AppEnv>, artifact: ArtifactRow, version: 
           {raw(`
 ${TAKE_LINE}const frame = document.getElementById("editor"), status = document.getElementById("status"), who = document.getElementById("who");
 const headers = { "content-type": "application/json", "x-csrf": ${JSON.stringify(viewer.csrf)} };
-const presence = ${JSON.stringify(`/a/${id}/presence`)}, tokenUrl = ${JSON.stringify(`/a/${id}/token?v=${version.version}`)};
+${NEW_TITLE}const presence = ${JSON.stringify(`/a/${id}/presence`)}, tokenUrl = ${JSON.stringify(`/a/${id}/token?v=${version.version}`)};
 let base = ${version.version}, waiting = null;
 const pick = document.getElementById("file");
 const tell = takeLine(frame, ${JSON.stringify(token)}, (d) => {
@@ -2525,7 +2545,7 @@ addEventListener("pagehide", () => { fetch(presence, { method: "DELETE", credent
 document.getElementById("save").addEventListener("click", async () => {
   status.className = "status"; status.textContent = "Saving…";
   try {
-    const body = JSON.stringify({ base_version: base, title: document.getElementById("title").value, files: await changed(), merge: true });
+    const body = JSON.stringify({ base_version: base, title: newTitle(), files: await changed(), merge: true });
     const res = await fetch(location.pathname, { method: "POST", credentials: "same-origin", headers, body });
     const out = await res.json().catch(() => ({}));
     if (res.ok) { location.href = ${JSON.stringify(`/a/${id}`)}; return; }
@@ -2554,7 +2574,7 @@ document.getElementById("save").addEventListener("click", async () => {
  * Saves the changed files of an HTML page as a new version, merged into what was saved meanwhile
  * when asked; the text and links for search come from its HTML again, as the CLI reads them.
  */
-async function saveSource(c: Context<AppEnv>, found: { artifact: ArtifactRow; version: VersionRow }, data: z.infer<typeof saveSchema>) {
+async function saveSource(c: Context<AppEnv>, found: { artifact: ArtifactRow; version: VersionRow }, data: z.infer<typeof saveSchema> & { title: string }) {
   const { artifact, version } = found;
   const id = artifact.id;
   const allowed = new Set(editableFiles(version.files, version.entry));
@@ -2575,7 +2595,7 @@ async function saveSource(c: Context<AppEnv>, found: { artifact: ArtifactRow; ve
     let conflicts = 0;
     for (const [path, text] of Object.entries(mine)) {
       const [before, now] = await Promise.all([was.files[path] && blobText(c, was.files[path].sha256), version.files[path] && blobText(c, version.files[path].sha256)]);
-      const result = before !== undefined && now !== undefined ? merge3(before, text, now, { mine: "your text", theirs: `v${latest} by ${by}` }) : undefined;
+      const result = before !== undefined && now !== undefined ? merge3(before, text, now, sidesOf(latest, by)) : undefined;
       if (!result) return c.json({ error: "version_conflict", current_version: latest, by }, 409);
       out[path] = result.text;
       conflicts += result.conflicts;
@@ -2585,11 +2605,15 @@ async function saveSource(c: Context<AppEnv>, found: { artifact: ArtifactRow; ve
     base = latest;
     merged = true;
   }
-  if (data.merge && Object.values(changes).some(hasConflictMarks)) {
-    return c.json({ error: "The source still has conflict marks (<<<<<<< and >>>>>>>). Keep what should stay and remove them." }, 400);
-  }
   const files = { ...version.files };
-  for (const [path, text] of Object.entries(changes)) files[path] = await storeText(c, text, version.files[path]!.type);
+  for (const [path, text] of Object.entries(changes)) {
+    if (data.merge && hasConflictMarks(text) && !hasConflictMarks((await blobText(c, version.files[path]!.sha256)) ?? "")) {
+      return c.json({ error: "The source still has conflict marks (<<<<<<< and >>>>>>>). Keep what should stay and remove them." }, 400);
+    }
+    files[path] = await storeText(c, text, version.files[path]!.type);
+  }
+  const same = data.title === artifact.title && Object.keys(changes).every((p) => files[p]!.sha256 === version.files[p]!.sha256);
+  if (await nothingNew(c, id, same)) return c.json({ version: version.version, merged });
   // What the page says and links to, from its HTML files, the entry first.
   const pagesHtml = [version.entry, ...Object.keys(files).filter((p) => p !== version.entry && /\.html?$/i.test(p))];
   const htmls = await Promise.all(pagesHtml.map(async (p) => changes[p] ?? (await blobText(c, files[p]!.sha256)) ?? ""));
