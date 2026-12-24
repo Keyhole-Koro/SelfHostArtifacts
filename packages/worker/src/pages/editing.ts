@@ -75,7 +75,7 @@ export async function startPage(work: Work, asked: NewPage): Promise<Made> {
     throw new Refusal(403, "read_only", "Only the people who may change that page can add pages under it.");
   const { markdown, labels } = await startingFrom(work, asked.template ?? "blank", title, project);
   const files = { "index.md": await storeText(work.blobs, markdown, MARKDOWN) };
-  const version = { title, entry: "index.md", files, labels, ...saidInMarkdown(work, markdown), text: markdown };
+  const version = { title, entry: "index.md", files, labels, ...saidInMarkdown(work, markdown) };
   return createPage(work, version, { project, parent: parent?.id ?? null });
 }
 

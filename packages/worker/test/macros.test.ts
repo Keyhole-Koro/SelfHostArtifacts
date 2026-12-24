@@ -1,3 +1,4 @@
+import { MAX_TEXT_CHARS } from "@artifact/shared";
 import { describe, expect, it } from "@artifact/testing";
 import { fromTemplatePage } from "../src/pages/templates.ts";
 import { includedId, type MacroData, macrosIn } from "../src/render/macros.ts";
@@ -11,7 +12,7 @@ import {
   sessionCookie,
   signedFetch,
 } from "./support/helpers.ts";
-import { SELF } from "./support/runtime.ts";
+import { env, SELF } from "./support/runtime.ts";
 
 const md = (text: string) => ({ "index.md": text });
 
@@ -149,6 +150,24 @@ describe("macros", () => {
     });
     expect(away.status).toBe(400);
     expect(fromTemplatePage("Intro without heading\n", "New")).toBe("# New\n\nIntro without heading\n");
+  });
+
+  it("give a page from a long template no more text to search in than any other page", async () => {
+    const owner = await sessionCookie("root");
+    const log = md(`# Log\n\n${"- one more line\n".repeat(MAX_TEXT_CHARS / 10)}`);
+    const said = { entry: "index.md", project: "Templated", title: "Log", labels: ["template"] };
+    const template = await publish(await createDevice(), log, said);
+    const made = await browserPost("/new", owner.cookie, {
+      csrf: owner.csrf,
+      project: "Templated",
+      title: "Log of the harbour",
+      template: `page:${template.body.id}`,
+    });
+    const id = /\/a\/([0-9a-z]{16})\/edit$/.exec(made.headers.get("location") ?? "")![1]!;
+    const row = await env.DB.prepare("select length(text) as length from versions where artifact_id = ?")
+      .bind(id)
+      .first();
+    expect(row).toEqual({ length: MAX_TEXT_CHARS });
   });
 
   it("can be inserted from the editor's menu", async () => {
