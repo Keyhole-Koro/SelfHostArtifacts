@@ -5,7 +5,7 @@ import { attempt } from "../../core/attempt.ts";
 import { audit } from "../../core/audit.ts";
 import { IDS } from "../../core/ids.ts";
 import { formFields } from "../../core/request.ts";
-import { markSeen, pageTarget, record, setWatch } from "../activity.ts";
+import { record } from "../activity.ts";
 import {
   addComment,
   type CommentRow,
@@ -16,8 +16,10 @@ import {
   setResolved,
   threadPeople,
 } from "../comments.ts";
+import { markSeen } from "../notifications.ts";
 import { mayChange, pageToSee } from "../pages.ts";
 import type { ArtifactRow } from "../store.ts";
+import { pageTarget, setWatch } from "../watches.ts";
 
 export const commentAnswers = new Hono<AppEnv>();
 

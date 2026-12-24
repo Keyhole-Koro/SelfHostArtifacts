@@ -8,7 +8,7 @@ import { mayChangeProject, maySeeProject } from "../../projects/projects.ts";
 import { projectByName, projectDescriptions } from "../../projects/store.ts";
 import { CsrfField, formatTime, Page, Time } from "../../ui/layout.tsx";
 import { PageTree, TREE_STYLES } from "../../ui/tree.tsx";
-import { type ActivityRow, listActivity, projectTarget, watching } from "../activity.ts";
+import { type ActivityRow, listActivity } from "../activity.ts";
 import { openThreadCounts } from "../comments.ts";
 import { labelsOf } from "../labels.ts";
 import { LIST } from "../list-words.tsx";
@@ -18,6 +18,7 @@ import type { ArtifactRow } from "../store.ts";
 import { TEMPLATE_LABEL } from "../templates.ts";
 import { treeFor } from "../tree.ts";
 import { PANELS } from "../viewer-words.tsx";
+import { projectTarget, watching } from "../watches.ts";
 import { parentChoices, TemplateChoice } from "./choices.tsx";
 import { ACTIVITY_STYLES, ActivityLine } from "./feed.tsx";
 

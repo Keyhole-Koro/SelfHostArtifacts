@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { batch, sql } from "../src/core/sql.ts";
 import type { Actor, Reader } from "../src/core/work.ts";
-import { listActivity, listNotifications } from "../src/pages/activity.ts";
+import { listActivity } from "../src/pages/activity.ts";
 import { labeledSearch } from "../src/pages/labels.ts";
 import { homePages, listArtifacts, listLabels, listMarkdownPages, listProjects } from "../src/pages/lists.ts";
+import { listNotifications } from "../src/pages/notifications.ts";
 import { linkedFrom, linksTo } from "../src/pages/search.ts";
 import { treeFor, wholeTree } from "../src/pages/tree.ts";
 import { env } from "./support/runtime.ts";

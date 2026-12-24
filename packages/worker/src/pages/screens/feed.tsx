@@ -7,19 +7,12 @@ import { formFields } from "../../core/request.ts";
 import { maySeeProject } from "../../projects/projects.ts";
 import { CsrfField, Page, Time } from "../../ui/layout.tsx";
 import { TREE_STYLES } from "../../ui/tree.tsx";
-import {
-  type ActivityRow,
-  activityHref,
-  listActivity,
-  listNotifications,
-  markRead,
-  pageTarget,
-  projectTarget,
-  setWatch,
-} from "../activity.ts";
+import { type ActivityRow, listActivity } from "../activity.ts";
 import { LIST } from "../list-words.tsx";
 import { listProjects } from "../lists.ts";
+import { findNotification, listNotifications, markRead } from "../notifications.ts";
 import { pageToSee } from "../pages.ts";
+import { pageTarget, projectTarget, setWatch } from "../watches.ts";
 import { actorLabel } from "../who.ts";
 import { PROJECT_STYLES, projectHref } from "./home.tsx";
 
@@ -36,6 +29,12 @@ export const ACTIVITY_STYLES = `
 .feed li.unread .quote { color: var(--text); }
 .feed .quote { order: 10; }
 `;
+
+/** Where it happened: the page, at its comment when it is about one. */
+function activityHref(a: ActivityRow): string {
+  const thread = a.thread_id ?? a.comment_id;
+  return thread ? `/a/${a.artifact_id}?comments=1#c-${thread}` : `/a/${a.artifact_id}`;
+}
 
 /** "Sam's agent (work-laptop) changed Handbook", linking to the page or its comment, with the comment's text. */
 export function ActivityLine(props: { a: ActivityRow; href?: string; project?: boolean }) {
@@ -67,7 +66,7 @@ export function ActivityLine(props: { a: ActivityRow; href?: string; project?: b
 feedScreens.get("/notifications", signedIn, async (c) => {
   const viewer = c.get("viewer");
   const t = LIST;
-  const rows = await listNotifications(c.var.work, viewer.userId);
+  const rows = await listNotifications(c.var.work, viewer.userId, 100);
   return c.html(
     <Page title={t.notificationsTitle} viewer={viewer}>
       <style>{raw(ACTIVITY_STYLES)}</style>
@@ -105,9 +104,7 @@ feedScreens.get("/notifications", signedIn, async (c) => {
 /** Opens what a notification is about and marks it read. */
 feedScreens.get("/notifications/:nid/open", signedIn, async (c) => {
   const viewer = c.get("viewer");
-  const row = (await listNotifications(c.var.work, viewer.userId, 500)).find(
-    (n) => n.notification_id === c.req.param("nid"),
-  );
+  const row = await findNotification(c.var.work, viewer.userId, c.req.param("nid"));
   if (!row) return c.redirect("/notifications", 303);
   // Reading changes nothing else, so a view-only session may mark it too.
   await markRead(c.env.DB, viewer.userId, row.notification_id);
