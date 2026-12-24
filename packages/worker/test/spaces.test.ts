@@ -402,8 +402,10 @@ describe("who sees a project", () => {
       const html = await (await browserGet(path + project, stranger.cookie)).text();
       return html.replace(/ nonce="[^"]+"/g, "").replaceAll(project, "it");
     };
-    for (const path of ["/?project=", "/?label=plan&project="])
+    for (const path of ["/?project=", "/?label=plan&project=", "/activity?project="])
       expect(await shown(path, "Boathouse")).toBe(await shown(path, "Nowhere"));
+    for (const project of ["Boathouse", "Nowhere"])
+      expect((await browserPost("/watch", stranger.cookie, { csrf: stranger.csrf, project })).status).toBe(404);
   });
 
   it("lets only the owner change a project's settings", async () => {

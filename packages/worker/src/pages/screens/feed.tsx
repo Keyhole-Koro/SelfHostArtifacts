@@ -4,7 +4,6 @@ import { raw } from "hono/html";
 import { fromForm, passkeyed, signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { formFields } from "../../core/request.ts";
-import { maySeeProject } from "../../projects/projects.ts";
 import { CsrfField, Page, Time } from "../../ui/layout.tsx";
 import { TREE_STYLES } from "../../ui/tree.tsx";
 import { type ActivityRow, listActivity } from "../activity.ts";
@@ -119,8 +118,7 @@ feedScreens.post("/notifications/read", passkeyed, fromForm, async (c) => {
 feedScreens.get("/activity", signedIn, async (c) => {
   const viewer = c.get("viewer");
   const t = LIST;
-  const wanted = projectSchema.safeParse(c.req.query("project")?.trim() ?? "");
-  const project = wanted.success && (await maySeeProject(c.var.work, wanted.data)) ? wanted.data : undefined;
+  const project = projectSchema.safeParse(c.req.query("project")?.trim()).data;
   const before = c.req.query("before");
   const at = before && !Number.isNaN(Date.parse(before)) ? new Date(before).toISOString() : undefined;
   const LIMIT = 100;
@@ -164,20 +162,20 @@ feedScreens.get("/activity", signedIn, async (c) => {
   );
 });
 
-/** Starts or stops watching a page or a project. */
+/** Starts or stops watching a page or a project, of those that they see. */
 feedScreens.post("/watch", passkeyed, fromForm, async (c) => {
-  const viewer = c.get("viewer");
+  const { work, viewer } = c.var;
   const form = await formFields(c);
-  const page = form.one("page") ?? "";
-  const project = form.one("project") ?? "";
   const on = form.one("on") !== "0";
+  const page = form.one("page");
   if (page) {
-    await pageToSee(c.var.work, page);
-    await setWatch(c.env.DB, viewer.userId, pageTarget(page), on);
+    await pageToSee(work, page);
+    await setWatch(work.db, viewer.userId, pageTarget(page), on);
     return c.redirect(`/a/${page}`, 303);
   }
-  if (!project || !projectSchema.safeParse(project).success || !(await maySeeProject(c.var.work, project)))
-    return c.notFound();
-  await setWatch(c.env.DB, viewer.userId, projectTarget(project), on);
-  return c.redirect(projectHref(project), 303);
+  const wanted = form.one("project");
+  const seen = byName(await listProjects(work)).find(({ project }) => project === wanted);
+  if (!seen) return c.notFound();
+  await setWatch(work.db, viewer.userId, projectTarget(seen.project), on);
+  return c.redirect(projectHref(seen.project), 303);
 });

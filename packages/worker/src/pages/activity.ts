@@ -1,4 +1,4 @@
-import { visibleTo, whoSees } from "../access/access.ts";
+import { projectVisibleTo, visibleTo, whoSees } from "../access/access.ts";
 import { randomId } from "../core/encoding.ts";
 import { all, among, batch, first, sql, statement } from "../core/sql.ts";
 import type { Actor, Reader } from "../core/work.ts";
@@ -133,12 +133,16 @@ export const LINE = {
     left join comments cm on cm.id = v.comment_id`,
 };
 
-/** The feed, the newest first: of one page or one project if given, and with `before` only what is older. */
+/**
+ * The feed, the newest first: of one page or one project if given, and with `before` only what is older. A page that
+ * they see may have come from a project that they do not: what happened there is not listed under its name.
+ */
 export function listActivity(
   { db, actor }: Reader,
   { project, artifactId, before, limit }: { project?: string; artifactId?: string; before?: string; limit: number },
 ): Promise<ActivityRow[]> {
-  const about = artifactId ? sql`v.artifact_id = ${artifactId}` : project ? sql`v.project = ${project}` : sql`true`;
+  const inProject = sql`v.project = ${project ?? null} and ${projectVisibleTo(actor, sql`v.project`)}`;
+  const about = artifactId ? sql`v.artifact_id = ${artifactId}` : project ? inProject : sql`true`;
   return all(
     db,
     sql`select ${LINE.columns} from activity v ${LINE.joins}
