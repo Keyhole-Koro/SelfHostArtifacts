@@ -1,24 +1,17 @@
-import { MAX_TEXT_CHARS, pageLinks, pageText } from "@artifact/shared";
 import type { Context } from "hono";
 import { raw } from "hono/html";
-import type { z } from "zod";
 import type { AppEnv } from "../../core/app.ts";
-import { utf8 } from "../../core/encoding.ts";
-import { hasConflictMarks, merge3, sidesOf } from "../../core/merge.ts";
 import { mintContentToken, SANDBOX_FLAGS } from "../../render/content.ts";
 import { freshName, START_FRESH_FRAME, TAKE_LINE } from "../../render/frame.ts";
 import { TOKENS } from "../../ui/layout.tsx";
-import { readText, storeText } from "../blobs.ts";
 import { BEAT_SECONDS } from "../presence.ts";
-import { saveVersion } from "../publish.ts";
-import { editableFiles, MAX_SOURCE_BYTES, SOURCE_PATH } from "../source.ts";
-import { type ArtifactRow, getVersion, savedBy, type VersionRow } from "../store.ts";
-import { EDIT_STYLES } from "./edit.tsx";
-import { NEW_TITLE, nothingNew, type saveSchema } from "./saving.ts";
+import { editableFiles, SOURCE_PATH } from "../source.ts";
+import type { ArtifactRow, VersionRow } from "../store.ts";
+import { EDIT_STYLES, NEW_TITLE } from "./editor.ts";
 
 /** An HTML page's source, in the sandbox, with the files to choose from and a preview. */
-export async function sourceEditor(c: Context<AppEnv>, artifact: ArtifactRow, version: VersionRow) {
-  const id = artifact.id;
+export async function sourceEditor(c: Context<AppEnv>, page: ArtifactRow, version: VersionRow) {
+  const id = page.id;
   const viewer = c.get("viewer");
   const files = editableFiles(version.files, version.entry);
   const { token } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, id, version.version, undefined, viewer.userId);
@@ -28,12 +21,12 @@ export async function sourceEditor(c: Context<AppEnv>, artifact: ArtifactRow, ve
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>{`Editing ${artifact.title}`}</title>
+        <title>{`Editing ${page.title}`}</title>
         <style>{raw(TOKENS + EDIT_STYLES)}</style>
       </head>
       <body>
         <div class="bar">
-          <input name="title" id="title" value={artifact.title} maxlength={200} autocomplete="off" aria-label="Title" />
+          <input name="title" id="title" value={page.title} maxlength={200} autocomplete="off" aria-label="Title" />
           {files.length > 1 && (
             <select id="file" aria-label="File to change">
               {files.map((f) => (
@@ -141,93 +134,4 @@ document.getElementById("save").addEventListener("click", async () => {
       </body>
     </html>,
   );
-}
-
-/**
- * Saves the changed files of an HTML page as a new version, merged into what was saved meanwhile
- * when asked; the text and links for search come from its HTML again, as the CLI reads them.
- */
-export async function saveSource(
-  c: Context<AppEnv>,
-  found: { artifact: ArtifactRow; version: VersionRow },
-  data: z.infer<typeof saveSchema> & { title: string },
-) {
-  const { artifact, version } = found;
-  const id = artifact.id;
-  const allowed = new Set(editableFiles(version.files, version.entry));
-  const mine = data.files ?? {};
-  for (const [path, text] of Object.entries(mine)) {
-    if (!allowed.has(path)) return c.json({ error: `${path} cannot be changed here.` }, 400);
-    if (utf8(text).length > MAX_SOURCE_BYTES) return c.json({ error: `${path} is over 1 MB.` }, 413);
-  }
-  const base = data.base_version;
-  let changes = mine;
-  let merged = false;
-  if (base !== artifact.current_version) {
-    const latest = artifact.current_version;
-    const by = await savedBy(c.env.DB, id, latest);
-    const versions = new Map<number, VersionRow | undefined>([[latest, version]]);
-    const versionAt = async (n: number) => {
-      if (!versions.has(n)) versions.set(n, await getVersion(c.env.DB, id, n));
-      return versions.get(n);
-    };
-    if (!data.merge || !(await versionAt(base)))
-      return c.json({ error: "version_conflict", current_version: latest, by }, 409);
-    const out: Record<string, string> = {};
-    let conflicts = 0;
-    for (const [path, text] of Object.entries(mine)) {
-      const was = await versionAt(data.file_bases?.[path] ?? base);
-      const [before, now] = await Promise.all([
-        was?.files[path] && readText(c.env.BLOBS, was.files[path]),
-        version.files[path] && readText(c.env.BLOBS, version.files[path]),
-      ]);
-      const result =
-        before !== undefined && now !== undefined ? merge3(before, text, now, sidesOf(latest, by)) : undefined;
-      if (!result) return c.json({ error: "version_conflict", current_version: latest, by }, 409);
-      out[path] = result.text;
-      conflicts += result.conflicts;
-    }
-    if (conflicts > 0)
-      return c.json({ error: "version_conflict", current_version: latest, by, merged_files: out, conflicts }, 409);
-    changes = out;
-    merged = true;
-  }
-  const files = { ...version.files };
-  for (const [path, text] of Object.entries(changes)) {
-    if (
-      data.merge &&
-      hasConflictMarks(text) &&
-      !hasConflictMarks((await readText(c.env.BLOBS, version.files[path]!)) ?? "")
-    ) {
-      return c.json(
-        { error: "The source still has conflict marks (<<<<<<< and >>>>>>>). Keep what should stay and remove them." },
-        400,
-      );
-    }
-    files[path] = await storeText(c.env.BLOBS, text, version.files[path]!.type);
-  }
-  const same =
-    data.title === artifact.title && Object.keys(changes).every((p) => files[p]!.sha256 === version.files[p]!.sha256);
-  if (await nothingNew(c, id, same)) return c.json({ version: version.version, merged });
-  // What the page says and links to, from its HTML files, the entry first.
-  const pagesHtml = [version.entry, ...Object.keys(files).filter((p) => p !== version.entry && /\.html?$/i.test(p))];
-  const htmls = await Promise.all(
-    pagesHtml.map(async (p) => changes[p] ?? (await readText(c.env.BLOBS, files[p]!)) ?? ""),
-  );
-  const origin = c.get("config").origin;
-  const saved = await saveVersion(
-    c.var.work,
-    artifact,
-    {
-      title: data.title,
-      description: artifact.description ?? undefined,
-      entry: version.entry,
-      files,
-      allow_connect: version.allow_connect,
-      text: htmls.map(pageText).join("\n").slice(0, MAX_TEXT_CHARS),
-      links: [...new Set(htmls.flatMap((h) => pageLinks(h, origin)))].slice(0, 1000),
-    },
-    { notes: { merged, files: Object.keys(changes).length } },
-  );
-  return c.json({ version: saved.version, merged });
 }

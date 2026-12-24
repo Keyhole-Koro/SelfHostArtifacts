@@ -25,7 +25,7 @@ export interface Made {
   project: string | null;
 }
 
-interface How {
+export interface How {
   /** More for the audit log. */
   notes?: AuditMetadata;
   /** The page saved by itself, while somebody filled in its fields. */
