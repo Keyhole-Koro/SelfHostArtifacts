@@ -75,35 +75,49 @@ export const artifactIdSchema = z
   .string()
   .regex(/^[0-9a-hjkmnp-tv-z]{16}$/, "an artifact id is the 16 characters after /a/ in its URL");
 
+const titleSchema = z.string().trim().min(1).max(200);
+const descriptionSchema = z.string().trim().max(1000);
+const textSchema = z.string().max(MAX_TEXT_CHARS);
+const linksSchema = z.array(artifactIdSchema).max(1000);
+
+/** The files of a version: the hash of each one's bytes, by path. */
+const filesSchema = z.record(
+  z.string(),
+  z.string().regex(/^sha256:[0-9a-f]{64}$/, "file hashes look like sha256:<64 hex>"),
+);
+
+function checkFiles(files: z.infer<typeof filesSchema>, ctx: z.RefinementCtx): void {
+  const paths = Object.keys(files);
+  if (paths.length === 0) ctx.addIssue({ code: "custom", message: "files is empty", path: ["files"] });
+  if (paths.length > MAX_FILES_PER_VERSION)
+    ctx.addIssue({ code: "custom", message: `at most ${MAX_FILES_PER_VERSION} files per version`, path: ["files"] });
+  for (const path of paths) {
+    const reason = invalidPathReason(path);
+    if (reason) ctx.addIssue({ code: "custom", message: `${path}: ${reason}`, path: ["files", path] });
+  }
+}
+
 export const manifestSchema = z
   .object({
-    title: z.string().trim().min(1).max(200),
-    description: z.string().trim().max(1000).optional(),
+    title: titleSchema,
+    description: descriptionSchema.optional(),
     /** On create, the page's project. On update, only sent to move the page; leaving it out keeps the project. */
     project: projectSchema.optional(),
     /** The page this one goes under, in the same project. On update, only sent to move the page. */
     parent: artifactIdSchema.optional(),
     /** The page's text, as the CLI read it from its HTML: what search finds and what versions are compared by. */
-    text: z.string().max(MAX_TEXT_CHARS).optional(),
+    text: textSchema.optional(),
     /** Labels. On update, sending them replaces the page's labels; leaving them out keeps them. */
     labels: labelsSchema.optional(),
     /** The pages it links to (their ids), so each page can show what links to it. */
-    links: z.array(artifactIdSchema).max(1000).optional(),
+    links: linksSchema.optional(),
     entry: z.string(),
-    files: z.record(z.string(), z.string().regex(/^sha256:[0-9a-f]{64}$/, "file hashes look like sha256:<64 hex>")),
+    files: filesSchema,
     allow_connect: allowConnectSchema.optional(),
     base_version: z.number().int().positive().optional(),
   })
   .superRefine((m, ctx) => {
-    const paths = Object.keys(m.files);
-    if (paths.length === 0) ctx.addIssue({ code: "custom", message: "files is empty", path: ["files"] });
-    if (paths.length > MAX_FILES_PER_VERSION) {
-      ctx.addIssue({ code: "custom", message: `at most ${MAX_FILES_PER_VERSION} files per version`, path: ["files"] });
-    }
-    for (const p of paths) {
-      const reason = invalidPathReason(p);
-      if (reason) ctx.addIssue({ code: "custom", message: `${p}: ${reason}`, path: ["files", p] });
-    }
+    checkFiles(m.files, ctx);
     // An .md entry is a page written in Markdown (in the browser, or by an agent updating one).
     if (extensionOf(m.entry) !== "html" && extensionOf(m.entry) !== "md") {
       ctx.addIssue({ code: "custom", message: "entry must be an .html (or .md) file", path: ["entry"] });
@@ -159,14 +173,14 @@ export const sourceText = (s: Source | null | undefined): string => {
 
 const setPageFields = {
   key: setKeySchema,
-  title: z.string().trim().min(1).max(200),
-  description: z.string().trim().max(1000).optional(),
+  title: titleSchema,
+  description: descriptionSchema.optional(),
   /** The page's file among the set's files: what /a/<id> opens. */
   entry: z.string(),
   /** Another page of the set that this one goes under; without it the page is at the set's top. */
   parent: setKeySchema.optional(),
   /** What search finds, when the build knows better than the HTML (pages drawn by script). */
-  text: z.string().max(MAX_TEXT_CHARS).optional(),
+  text: textSchema.optional(),
   labels: labelsSchema.optional(),
 };
 
@@ -224,7 +238,7 @@ export const setFileSchema = z
   .object({
     /** The set's name in its project. Publishing the same name again updates its pages, at the same URLs. */
     set: setKeySchema,
-    title: z.string().trim().min(1).max(200).optional(),
+    title: titleSchema.optional(),
     source: sourceSchema.optional(),
     pages: z.array(z.object(setPageFields).strict()).min(1, "a set has at least one page").max(MAX_SET_PAGES),
   })
@@ -237,7 +251,7 @@ export type SetFile = z.infer<typeof setFileSchema>;
 export const setRequestSchema = z
   .object({
     key: setKeySchema,
-    title: z.string().trim().min(1).max(200).optional(),
+    title: titleSchema.optional(),
     /** The project of a new set. A set is found by its project and key. */
     project: projectSchema.optional(),
     /** Where the set's top pages go: on create, and to move them. */
@@ -245,23 +259,16 @@ export const setRequestSchema = z
     /** Pages that exist already and become these keys, keeping their URLs. */
     adopt: z.record(setKeySchema, artifactIdSchema).optional(),
     source: sourceSchema.optional(),
-    files: z.record(z.string(), z.string().regex(/^sha256:[0-9a-f]{64}$/, "file hashes look like sha256:<64 hex>")),
+    files: filesSchema,
     allow_connect: allowConnectSchema.optional(),
     pages: z
-      .array(z.object({ ...setPageFields, links: z.array(artifactIdSchema).max(1000).optional() }).strict())
+      .array(z.object({ ...setPageFields, links: linksSchema.optional() }).strict())
       .min(1, "a set has at least one page")
       .max(MAX_SET_PAGES),
   })
   .superRefine((s, ctx) => {
-    const paths = Object.keys(s.files);
-    if (paths.length === 0) ctx.addIssue({ code: "custom", message: "files is empty", path: ["files"] });
-    if (paths.length > MAX_FILES_PER_VERSION)
-      ctx.addIssue({ code: "custom", message: `at most ${MAX_FILES_PER_VERSION} files per version`, path: ["files"] });
-    for (const p of paths) {
-      const reason = invalidPathReason(p);
-      if (reason) ctx.addIssue({ code: "custom", message: `${p}: ${reason}`, path: ["files", p] });
-    }
-    checkPages(s.pages, paths, ctx);
+    checkFiles(s.files, ctx);
+    checkPages(s.pages, Object.keys(s.files), ctx);
     for (const key of Object.keys(s.adopt ?? {})) {
       if (!s.pages.some((p) => p.key === key))
         ctx.addIssue({ code: "custom", message: `adopt: ${key} is not a page of the set`, path: ["adopt", key] });
