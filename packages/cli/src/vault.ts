@@ -16,29 +16,26 @@ import {
   type VaultVersionResponse,
   vaultContext,
 } from "@artifact/shared";
+import { fromUtf8, textOf, utf8 } from "./bytes.ts";
 import { ArtifactError, type Session, session, signedJson } from "./client.ts";
-import { type KeyStore, keyringOff, loadVaultKeys, saveVaultKeyJson, vaultKeyFile } from "./keystore.ts";
-import { loadConfig, saveConfig, writePrivateFile } from "./profile.ts";
-import { fingerprint } from "./secret.ts";
-import { checkCommand, pipeValue } from "./vault-command.ts";
 import {
-  fromUtf8,
+  deriveKey,
+  fingerprint,
   generateKeyPair,
   importPrivateKey,
-  newDataKey,
-  newRecoverySecret,
   open,
   parsePrivateJwk,
-  parseRecoverySecret,
   publicKeyOfJwk,
-  recoveryKeyBytes,
+  randomKey,
   seal,
-  textOf,
   unwrapWith,
-  utf8,
-  valueAsText,
   wrapTo,
-} from "./vault-crypto.ts";
+} from "./crypto.ts";
+import { type KeyStore, keyringOff, loadVaultKeys, saveVaultKeyJson, vaultKeyFile } from "./keystore.ts";
+import { loadConfig, saveConfig, writePrivateFile } from "./profile.ts";
+import { newRecoveryKey, parseRecoveryKey } from "./vault/recovery-key.ts";
+import { valueAsText } from "./vault/value.ts";
+import { checkCommand, pipeValue } from "./vault-command.ts";
 
 /**
  * The vault, from the device's side (docs/design.md, "金庫"). Values are encrypted and decrypted
@@ -160,6 +157,9 @@ export async function vaultKey({ replace = false } = {}): Promise<DeviceKeyInfo>
 
 // ---- the owner key and the recovery secret ----
 
+/** What the owner key under the recovery key is bound to. */
+const OWNER_KEY = vaultContext.ownerKey("recovery");
+
 export interface InitResult {
   device: DeviceKeyInfo;
   /** Set only when the owner key was made now: the recovery secret, shown once. */
@@ -184,17 +184,17 @@ export async function vaultInit(): Promise<InitResult> {
   const existing = await ownerOrNull(s);
   if (existing) return { device, owner_existed: true };
   const owner = await generateKeyPair();
-  const recovery = newRecoverySecret();
+  const recovery = newRecoveryKey();
   const envelope = await seal(
-    await recoveryKeyBytes(recovery.bytes),
-    vaultContext.ownerKey("recovery"),
+    await deriveKey(recovery.bytes, OWNER_KEY),
+    OWNER_KEY,
     utf8(JSON.stringify(owner.privateJwk)),
   );
   await signedJson(s, "PUT", "/api/v1/vault/owner", {
     public_key: owner.publicKey,
     wraps: [{ wrapped_by: "recovery", envelope }],
   });
-  return { device, recovery_key: recovery.display, owner_existed: false };
+  return { device, recovery_key: recovery.text, owner_existed: false };
 }
 
 async function ownerOrNull(s: Session): Promise<VaultOwner | null> {
@@ -217,13 +217,13 @@ async function requireOwner(s: Session): Promise<VaultOwner> {
 }
 
 /** Opens the owner's private key with the recovery secret. */
-async function ownerPrivateKey(owner: VaultOwner, recoveryDisplay: string): Promise<webcrypto.CryptoKey> {
+async function ownerPrivateKey(owner: VaultOwner, recoveryKey: string): Promise<webcrypto.CryptoKey> {
   const wrap = owner.wraps.find((w) => w.wrapped_by === "recovery");
   if (!wrap) throw new ArtifactError("The owner key has no recovery wrap.", "no_recovery");
-  const keyBytes = await recoveryKeyBytes(parseRecoverySecret(recoveryDisplay));
+  const key = await deriveKey(parseRecoveryKey(recoveryKey), OWNER_KEY);
   let json: string;
   try {
-    json = fromUtf8(await open(keyBytes, vaultContext.ownerKey("recovery"), wrap.envelope));
+    json = fromUtf8(await open(key, OWNER_KEY, wrap.envelope));
   } catch {
     throw new ArtifactError(
       "The recovery key does not open the owner key. Check the characters (0 and O, 1 and l are the same).",
@@ -387,7 +387,7 @@ export async function vaultPut(
   for (let attempt = 0; attempt < 3; attempt++) {
     const detail = await collection(s, cname);
     const version = (answered ?? (await currentVersion(s, cname, sname))) + 1;
-    const dek = newDataKey();
+    const dek = randomKey();
     const ciphertext = await seal(dek, vaultContext.value(cname, sname, version), bytes);
     const wrappedDek = await wrapTo(detail.public_key, vaultContext.dataKey(cname, sname, version), dek);
     try {
@@ -712,11 +712,11 @@ export interface RecoverResult {
  * With the recovery key, opens the owner key and gives this device a grant on every collection.
  * For when every device that could read was lost or replaced.
  */
-export async function vaultRecover(recoveryDisplay: string): Promise<RecoverResult> {
+export async function vaultRecover(recoveryKey: string): Promise<RecoverResult> {
   const s = session();
   const key = await deviceKey(s);
   const owner = await requireOwner(s);
-  const ownerKey = await ownerPrivateKey(owner, recoveryDisplay);
+  const ownerKey = await ownerPrivateKey(owner, recoveryKey);
   const { collections } = await vaultCollections();
   const granted: string[] = [];
   for (const c of collections) {

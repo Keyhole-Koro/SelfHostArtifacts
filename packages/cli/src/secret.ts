@@ -1,4 +1,3 @@
-import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { basename, extname, resolve } from "node:path";
 import {
@@ -13,8 +12,11 @@ import {
   type SecretPlaintext,
   type SecretShareEnvelope,
 } from "@artifact/shared";
-import { ArtifactError } from "./client.ts";
-import { textOf } from "./vault-crypto.ts";
+import { textOf, utf8 } from "./bytes.ts";
+import { deriveKey, randomKey, seal, wrapTo } from "./crypto.ts";
+import { ArtifactError } from "./error.ts";
+
+export { fingerprint } from "./crypto.ts";
 
 /**
  * The sender's side of a secret handoff. Values are read from a local file and encrypted here, so
@@ -22,22 +24,8 @@ import { textOf } from "./vault-crypto.ts";
  * name keys but never include a value.
  */
 
-const subtle = webcrypto.subtle;
-const P256 = { name: "ECDH", namedCurve: "P-256" } as const;
-
-const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url");
-
-/** 12 digits from SHA-256 of the raw public key, the same as the recipient's page shows. */
-export async function fingerprint(publicKey: string): Promise<string> {
-  const d = new Uint8Array(await subtle.digest("SHA-256", Buffer.from(publicKey, "base64url")));
-  let n = 0n;
-  for (let i = 0; i < 8; i++) n = (n << 8n) | BigInt(d[i]!);
-  const s = (n % 1_000_000_000_000n).toString().padStart(12, "0");
-  return `${s.slice(0, 4)} ${s.slice(4, 8)} ${s.slice(8)}`;
-}
-
 function encodePlaintext(plaintext: SecretPlaintext): Uint8Array {
-  const data = new TextEncoder().encode(JSON.stringify(plaintext));
+  const data = utf8(JSON.stringify(plaintext));
   if (data.length > MAX_SECRET_PLAINTEXT_BYTES) {
     throw new ArtifactError(
       `The secret is ${data.length} bytes; at most ${MAX_SECRET_PLAINTEXT_BYTES} can be sent.`,
@@ -47,56 +35,23 @@ function encodePlaintext(plaintext: SecretPlaintext): Uint8Array {
   return data;
 }
 
-/** Envelope v1 (see @artifact/shared secret.ts): one-time ECDH P-256 → HKDF-SHA256 → AES-256-GCM. */
+/** Request mode (see @artifact/shared secret.ts): only the browser that opened the link can read it, and only as this request. */
 export async function encryptForRecipient(
   id: string,
   recipientPublicKey: string,
   plaintext: SecretPlaintext,
 ): Promise<SecretEnvelope> {
-  const data = encodePlaintext(plaintext);
-  const rpk = new Uint8Array(Buffer.from(recipientPublicKey, "base64url"));
-  const recipient = await subtle.importKey("raw", rpk, P256, false, []);
-  const sender = (await subtle.generateKey(P256, true, ["deriveBits"])) as webcrypto.CryptoKeyPair;
-  const epk = new Uint8Array(await subtle.exportKey("raw", sender.publicKey));
-  const bits = await subtle.deriveBits({ name: "ECDH", public: recipient }, sender.privateKey, 256);
-  const ikm = await subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
-  const salt = new Uint8Array(epk.length + rpk.length);
-  salt.set(epk);
-  salt.set(rpk, epk.length);
-  const context = new TextEncoder().encode(`${SECRET_INFO}\0${id}`);
-  const key = await subtle.deriveKey(
-    { name: "HKDF", hash: "SHA-256", salt, info: context },
-    ikm,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt"],
-  );
-  const iv = webcrypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await subtle.encrypt({ name: "AES-GCM", iv, additionalData: context }, key, data));
-  return { v: 1, epk: b64(epk), iv: b64(iv), ct: b64(ct) };
+  return wrapTo(recipientPublicKey, `${SECRET_INFO}\0${id}`, encodePlaintext(plaintext));
 }
 
-/**
- * Share mode (see @artifact/shared secret.ts): a fresh 32-byte link secret → HKDF-SHA256 → AES-256-GCM.
- * The link secret goes after the # of the recipient's link and never to the server.
- */
+/** Share mode: the link secret goes after the # of the recipient's link and never to the server. */
 export async function encryptForLink(
   plaintext: SecretPlaintext,
 ): Promise<{ linkSecret: string; envelope: SecretShareEnvelope }> {
   const data = encodePlaintext(plaintext);
-  const secret = webcrypto.getRandomValues(new Uint8Array(32));
-  const info = new TextEncoder().encode(SECRET_SHARE_INFO);
-  const ikm = await subtle.importKey("raw", secret, "HKDF", false, ["deriveKey"]);
-  const key = await subtle.deriveKey(
-    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info },
-    ikm,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt"],
-  );
-  const iv = webcrypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await subtle.encrypt({ name: "AES-GCM", iv, additionalData: info }, key, data));
-  return { linkSecret: b64(secret), envelope: { v: 1, iv: b64(iv), ct: b64(ct) } };
+  const secret = randomKey();
+  const envelope = await seal(await deriveKey(secret, SECRET_SHARE_INFO), SECRET_SHARE_INFO, data);
+  return { linkSecret: Buffer.from(secret).toString("base64url"), envelope };
 }
 
 /** What a line gives after its "=": the text in quotes, or all of it, without a comment after it. Undefined when quotes do not end there. */

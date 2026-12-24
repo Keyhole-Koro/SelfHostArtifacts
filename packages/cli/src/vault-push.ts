@@ -15,11 +15,12 @@ import {
   type VaultTargetKind,
   type VaultTargetSpec,
 } from "@artifact/shared";
+import { fromUtf8, utf8 } from "./bytes.ts";
 import { ArtifactError, type Session, session, signedJson } from "./client.ts";
 import { profileDir, writePrivateFile } from "./profile.ts";
+import { valueAsText } from "./vault/value.ts";
 import { openSecret, type PutResult, vaultCollections, vaultPut } from "./vault.ts";
 import { containsValue, shellQuote, WITHHELD } from "./vault-command.ts";
-import { fromUtf8, utf8, valueAsText } from "./vault-crypto.ts";
 
 /**
  * Delivery (`artifact vault push`): each secret's targets say where its value must go; this

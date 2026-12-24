@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { VaultTarget } from "@artifact/shared";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
+import { utf8 } from "../src/bytes.ts";
 import { ArtifactError } from "../src/client.ts";
-import { utf8 } from "../src/vault-crypto.ts";
 import {
   deliverEnvfile,
   deliverGcp,

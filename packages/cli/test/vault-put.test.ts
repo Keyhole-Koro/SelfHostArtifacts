@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
+import { generateKeyPair } from "../src/crypto.ts";
 import { vaultPut } from "../src/vault.ts";
-import { generateKeyPair } from "../src/vault-crypto.ts";
 import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 /** A collection that this computer may put values into, but not read: the site tells it nothing but where a put stands. */

@@ -1,9 +1,9 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
+import { generateKeyPair } from "../src/crypto.ts";
 import { keyringLibrary } from "../src/keystore.ts";
 import { vaultCreate, vaultKey, vaultUse } from "../src/vault.ts";
-import { generateKeyPair } from "../src/vault-crypto.ts";
 import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 /**

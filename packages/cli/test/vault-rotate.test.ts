@@ -2,8 +2,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type VaultRotationPlan, vaultContext } from "@artifact/shared";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
+import { utf8 } from "../src/bytes.ts";
+import { generateKeyPair, importPrivateKey, randomKey, unwrapWith, wrapTo } from "../src/crypto.ts";
 import { vaultRevoke, vaultRotate } from "../src/vault.ts";
-import { generateKeyPair, importPrivateKey, newDataKey, unwrapWith, utf8, wrapTo } from "../src/vault-crypto.ts";
 import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 /** One collection, as the site keeps it. What another computer does in between is played through `beforeRotate`. */
@@ -28,7 +29,7 @@ let collectionKey: Awaited<ReturnType<typeof generateKeyPair>>;
 
 const deks = new Map<string, Uint8Array>();
 async function value(secret: string, version: number) {
-  const dek = newDataKey();
+  const dek = randomKey();
   deks.set(`${secret}@${version}`, dek);
   return {
     secret,
