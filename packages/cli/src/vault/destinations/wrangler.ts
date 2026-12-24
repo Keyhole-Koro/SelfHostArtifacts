@@ -45,6 +45,9 @@ function refuseOtherWorker(spec: SpecOf<"wrangler">): void {
   );
 }
 
+/** Whether wrangler would shorten a value: it leaves out white space at the end. */
+export const cutByWrangler = (text: string): boolean => text !== text.trimEnd();
+
 export const wrangler = {
   check: refuseOtherWorker,
 
@@ -52,7 +55,7 @@ export const wrangler = {
     refuseOtherWorker(spec);
     const { worker, name, config, cwd: folder } = spec;
     const text = valueAsText(value, "wrangler");
-    const cut = text !== text.trimEnd() ? cutBy("wrangler", "white space") : undefined;
+    const cut = cutByWrangler(text) ? cutBy("wrangler", "white space") : undefined;
     // wrangler loads .env and .env.local from where it runs into its own environment, and a
     // CLOUDFLARE_API_BASE_URL there would send the value and the login to another host. An explicit
     // --env-file replaces that list, so nothing is read from the working directory.

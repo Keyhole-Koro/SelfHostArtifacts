@@ -3,6 +3,7 @@ import { session } from "../client.ts";
 import { ArtifactError } from "../error.ts";
 import { writePrivateFile } from "../profile.ts";
 import { type CommandPlan, checkCommand, type PipeResult, pipeValue } from "../vault-command.ts";
+import { cutByWrangler } from "./destinations/wrangler.ts";
 import { checkName } from "./names.ts";
 import { openSecret } from "./secrets.ts";
 import { valueAsText } from "./value.ts";
@@ -44,7 +45,12 @@ export async function vaultUse(
 
 /** What the command printed comes back only where it does not hold the value. */
 async function pipeInto(plan: CommandPlan, value: Uint8Array): Promise<{ command: string } & PipeResult> {
-  if (plan.tool === "wrangler" || plan.tool === "circleci") valueAsText(value, plan.tool);
+  if (plan.tool === "circleci") valueAsText(value, "circleci");
+  if (plan.tool === "wrangler" && cutByWrangler(valueAsText(value, "wrangler")))
+    throw new ArtifactError(
+      "This value ends with white space, and wrangler leaves that out. Put a version without it into the vault first: `artifact vault put <collection> <name>`.",
+      "bad_value",
+    );
   const result = await pipeValue(plan, value);
   if (result.exit_code !== 0)
     throw new ArtifactError(
