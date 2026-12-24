@@ -11,9 +11,9 @@ import { Refusal, refuse } from "./core/refusal.ts";
 import { pageSecurity } from "./core/security.ts";
 import { workOf } from "./core/work.ts";
 import { cleanup } from "./cron.ts";
-import { ISSUES_JS } from "./issues/client.ts";
 import { issueFiles } from "./issues/screens/files.ts";
 import { issuePages } from "./issues/screens/index.ts";
+import issues from "./issues/script/issues.browser.ts?script";
 import { hooks } from "./issues/webhook.ts";
 import { commentAnswers } from "./pages/screens/comments.tsx";
 import { diffScreen } from "./pages/screens/diff.tsx";
@@ -71,7 +71,7 @@ const scripts = {
   "passkey.js": passkey,
   "secret.js": secret,
   "ui.js": ui,
-  "issues.js": ISSUES_JS,
+  "issues.js": issues,
   "paper.js": PAPER_JS,
   // paper-in-paper's layout for the papers, loaded only by readers who pick it (ui/paper-client.ts).
   "paper-pip.js": PAPER_PIP_JS,
