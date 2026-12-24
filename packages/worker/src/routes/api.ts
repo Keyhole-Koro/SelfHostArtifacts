@@ -509,8 +509,11 @@ signed.get("/artifacts", async (c) => {
   const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 25) || 25, 1), 200);
   const named = c.req.query("project")?.trim();
   const project = named === undefined ? undefined : (await projectNamed(c.env.DB, named)) || null;
-  const label = labelSchema.safeParse(c.req.query("label") ?? "");
-  const rows = await listArtifacts(c.env.DB, limit, project, label.success ? label.data : undefined);
+  const asked = c.req.query("label");
+  const label = asked ? labelSchema.safeParse(asked) : undefined;
+  // What cannot be a label, no page has; without this, the list would be of all pages.
+  if (label && !label.success) return c.json<ListResponse>({ artifacts: [] });
+  const rows = await listArtifacts(c.env.DB, limit, project, label?.data);
   const labels = await labelsOf(c.env.DB, rows.map((a) => a.id));
   return c.json<ListResponse>({ artifacts: rows.map((a) => summary(c, a, a.allow_connect, labels.get(a.id) ?? [])) });
 });
