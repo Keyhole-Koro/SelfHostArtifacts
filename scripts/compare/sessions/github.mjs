@@ -121,7 +121,7 @@ export default async function github(open) {
   await tell(undefined, '"text"');
   await tell(undefined, { repository: APP });
   await tell("push", { ref: "refs/heads/main" });
-  const short = pull(8, "x", { title: "LAN-5" }, { ...APP, default_branch: undefined });
+  const short = pull(8, "x", { title: "LAN-5", ...merged() }, { ...APP, default_branch: undefined });
   await tell("pull_request", { ...short, sender: undefined });
   await tell("ping", "zen=Keep+it+simple");
   await tell("ping", `"${"x".repeat(5 * 1024 * 1024)}"`);
@@ -195,6 +195,7 @@ export default async function github(open) {
     milestones: [
       { id: "m1", name: "Launch", body: "Go", due: "2027-05-01", created_at: at(1) },
       { id: "m2", name: "Past", closed_at: at(3), created_at: at(1) },
+      { id: "m4", name: "Some day", created_at: at(1) },
     ],
     issues: [
       issue(7, {

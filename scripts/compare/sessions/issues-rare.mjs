@@ -23,7 +23,7 @@ export default async function rareIssues(open) {
   const news = { url: "https://github.com/my-org/app/pull/1", title: "LAN-1", branch: "x", state: "open" };
   await api("POST", "/pulls", { pulls: [news] });
   // For each the settings suggest a key.
-  for (const project of ["The old harbor", "灯台", "Harbor", "Go", "X", "HTTPServer", "a b c d e f g h i j k l"])
+  for (const project of ["The old harbor", "灯台", "Harbor", "Go", "X", "HTTPServerLog", "a b c d e f g h i j k l"])
     await laptop.publish("A page", { "index.html": "<title>A page</title>" }, { project });
   await alex.post("/issues/settings/tracker", { project: "Lantern", key: "LAN" });
   const first = await it.make({ title: "Put up a lamp" });
