@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AppEnv, Role, SessionKind, Viewer } from "../app-env.ts";
+import { DECIDING } from "../db/issues.ts";
 import { randomToken } from "../lib/encoding.ts";
 
 export const SESSION_COOKIE = "__Host-artifact_session";
@@ -34,13 +35,14 @@ export async function currentViewer(c: Context<AppEnv>): Promise<Viewer | undefi
   if (!id) return undefined;
   const row = await c.env.DB.prepare(
     `select s.csrf, s.expires_at, s.session_kind, u.id as user_id, u.name, u.role,
-            (select count(*) from notifications n where n.user_id = u.id and n.read_at is null) as unread
+            (select count(*) from notifications n where n.user_id = u.id and n.read_at is null) as unread,
+            case when u.role = 'root' then (${DECIDING}) else 0 end as deciding
      from sessions s join users u on u.id = s.user_id where s.id = ?`,
   )
     .bind(id)
-    .first<{ csrf: string; expires_at: string; session_kind: SessionKind; user_id: string; name: string; role: Role; unread: number }>();
+    .first<{ csrf: string; expires_at: string; session_kind: SessionKind; user_id: string; name: string; role: Role; unread: number; deciding: number }>();
   if (!row || Date.parse(row.expires_at) <= Date.now()) return undefined;
-  return { userId: row.user_id, name: row.name, role: row.role, sessionId: id, sessionKind: row.session_kind, csrf: row.csrf, unread: row.unread };
+  return { userId: row.user_id, name: row.name, role: row.role, sessionId: id, sessionKind: row.session_kind, csrf: row.csrf, unread: row.unread, deciding: row.deciding };
 }
 
 function loginRedirect(c: Context<AppEnv>) {

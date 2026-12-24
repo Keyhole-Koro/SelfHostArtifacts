@@ -13,6 +13,8 @@ export interface Viewer {
   csrf: string;
   /** Notifications not read yet. */
   unread: number;
+  /** For the owner: how many issues wait for a decision. */
+  deciding: number;
 }
 
 export interface Device {

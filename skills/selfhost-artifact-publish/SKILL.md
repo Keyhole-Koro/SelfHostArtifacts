@@ -104,6 +104,17 @@ having external access. Prefer saving the data into a file published with the pa
 - `delete({ url })` moves a page to the trash (restorable for 30 days). Only when the user
   asked for that page to be deleted.
 
+## Pages and issues
+
+The same site keeps the issues of the user's projects (`MED-12`; the `issue_…` tools, or `artifact issue`).
+
+- When a page is about an issue, put the page's URL in the issue, in a comment (`issue_comment`) or
+  its `links`: the issue then shows the page, and the page shows the issue under Links.
+- Things to do are issues, not a page with a list: make them with `issue_create`, after a look with
+  `issue_list`. A page is for what is read or compared, such as the options behind a decision.
+- Pull requests move the issues they name once the repository is connected: `artifact issue connect`,
+  run in it, when the user wants that. It waits for their yes in the browser; give them the address it prints.
+
 ## Handing over a secret
 
 Never put a password, key or token in a page. To give one to a person, use the secret tools.

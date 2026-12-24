@@ -156,7 +156,7 @@ function titleFrom(html: string, fallback: string): string {
   return title || fallback;
 }
 
-async function uploadMissing(s: Session, files: LocalFile[]): Promise<number> {
+export async function uploadMissing(s: Session, files: { sha256: string; bytes: Uint8Array }[]): Promise<number> {
   const unique = new Map(files.map((f) => [f.sha256, f]));
   const { missing } = await signedJson<BlobCheckResponse>(s, "POST", "/api/v1/blobs/check", { hashes: [...unique.keys()] });
   for (const hash of missing) {
