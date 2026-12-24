@@ -16,7 +16,8 @@ export function report(sessions, { old, new: now }, { name, only, temp }) {
   for (const session of sessions)
     if (old[session].stopped)
       throw new Error(`The session ${session} does not fit ${name}. It stopped there:\n${old[session].stopped}`);
-  const wanted = (it) => `${it.group} ${it.about}`.toLowerCase().includes(only.toLowerCase());
+  // Where a session ends early, nothing is known of what comes after, so that is always said.
+  const wanted = (it) => it.ends || `${it.group} ${it.about}`.toLowerCase().includes(only.toLowerCase());
   const answers = sessions.flatMap((it) => now[it].answers).filter(wanted);
   if (!answers.length) throw new Error(`No answer has "${only}" in its route, command, tool or title.`);
   const differing = sessions.flatMap((it) => differences(it, old[it], now[it])).filter(wanted);
@@ -57,7 +58,7 @@ export function report(sessions, { old, new: now }, { name, only, temp }) {
 function differences(session, old, now) {
   const found = [];
   const add = (it, was, is) =>
-    found.push({ session, number: it.number, group: it.group, about: it.about, old: was, new: is });
+    found.push({ session, number: it.number, group: it.group, about: it.about, ends: it.ends, old: was, new: is });
   const [asked, state] = [(it) => it.number, (it) => !it.number];
   const [was, is] = [old.answers.filter(asked), now.answers.filter(asked)];
   for (let n = 0; n < Math.max(was.length, is.length); n++) {
@@ -68,7 +69,8 @@ function differences(session, old, now) {
     // From here on the answers belong to other questions, so comparing them says nothing.
     const next = (it, stopped) => it?.about ?? stopped ?? "Nothing more";
     const about = "goes on in another way, and is not compared any further";
-    add({ ...(is[n] ?? was[n]), group: `the session ${session}`, about }, next(was[n]), next(is[n], now.stopped));
+    const end = { number: n + 1, group: `the session ${session}`, about, ends: true };
+    add(end, next(was[n]), next(is[n], now.stopped));
     return found;
   }
   const states = new Map(now.answers.filter(state).map((it) => [`${it.group} ${it.about}`, it]));
