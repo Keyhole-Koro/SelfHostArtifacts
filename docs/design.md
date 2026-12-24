@@ -555,7 +555,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 | `GET` / `PUT` | `/owner` | 持ち主の鍵と包み。鍵は 1 つだけで、包みは足せる |
 | `POST` / `GET` | `/collections`、`/collections/:name` | 作る（自分と持ち主の grant が必須）、一覧（この端末が読めるか付き）、詳細（自分の grant 付き） |
 | `POST` / `DELETE` | `/collections/:name/grants`、`…/grants/:member` | grant を足す（他人には自分の grant が要る。自分には要らない）、消す（持ち主は消せない。応答に rotate の材料） |
-| `GET` / `POST` | `/collections/:name/rotation`、`…/rotate` | rotate の材料（残るメンバーと生きている版）、鍵の入れ替え（生きている版を全部包み直さないと 409。ほかの入れ替え、値の追加、メンバーの取り消しと同時なら、後のほうが何も書かずに 409 で、CLI は材料を読み直してやり直す） |
+| `GET` / `POST` | `/collections/:name/rotation`、`…/rotate` | rotate の材料（残るメンバーと生きている版）、鍵の入れ替え（生きている版を全部包み直さないと 409。ほかの入れ替え、値の追加や入れ直し、読める相手の増減と同時なら、後のほうが何も書かずに 409 で、CLI は材料を読み直してやり直す。消して入れ直した秘密は名前も版も同じになるので、材料の `secret_id` で見分ける） |
 | `GET` | `/collections/:name/owner-grant` | 持ち主向けの grant（復旧で使う。持ち主の鍵が無ければ開けない） |
 | `GET` / `PUT` / `PATCH` / `DELETE` | `/collections/:name/secrets`、`…/secrets/:secret` | 一覧、新しい版（`version` は今の版 + 1。違えば 409）、台帳（説明・使っているもの）、秘密ごと削除 |
 | `GET` / `DELETE` | `…/secrets/:secret/versions/:version` | 開くための材料（暗号文・包んだデータ鍵・自分の grant・コレクションの公開鍵。`latest` 可）、版の破棄 |
@@ -612,13 +612,14 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 | 種類 | 書き方 | 流し方 | 確かめ方・記録 |
 |---|---|---|---|
-| Secret Manager | `gcp://<project>/<secret id>` | `gcloud secrets versions add … --data-file=-`（`ARTIFACT_GCLOUD` で wrapper を指定できる） | 作られた版番号。`--no-verify` を付けなければ `versions access` で読み戻し、SHA-256 を比べて捨てる |
-| CircleCI の context | `circleci://<gh\|bb>/<org>/<context>/<VARIABLE>[?token=<collection>/<name>]`。GitHub App でつないだ組織は slug が無いので `circleci://<組織の id>/<context>/<VARIABLE>` | v2 API の `PUT /context/{id}/environment-variable/{name}`。token は金庫の秘密から読む（無ければ `CIRCLECI_TOKEN`） | 読み戻せない。一覧の `updated_at` を記録 |
+| Secret Manager | `gcp://<project>/<secret id>` | `gcloud secrets versions add … --data-file=-`（`ARTIFACT_GCLOUD` で wrapper を指定できる） | 作られた版番号。`--no-verify` を付けなければ `versions access` で読み戻し、SHA-256 を比べて捨てる。`--format` に `[private]` を付ける（付けないと gcloud が読んだ値を自分のログに残す） |
+| CircleCI の context | `circleci://<gh\|bb>/<org>/<context>/<VARIABLE>[?token=<collection>/<name>]`。GitHub App でつないだ組織は slug が無いので `circleci://<組織の id>/<context>/<VARIABLE>` | v2 API の `PUT /context/{id}/environment-variable/{name}`。token は金庫の秘密から読む（無ければ `CIRCLECI_TOKEN`）。どの秘密でも名指しできるので、CircleCI の token の形でないものは送らない | 読み戻せない。一覧の `updated_at` を記録 |
 | GitHub Actions の secret | `github://<owner>/<repo>/<NAME>[?environment=…]` | `gh secret set NAME`（標準入力） | 読み戻せない。`gh secret list` の `updatedAt` を記録 |
 | Cloudflare Worker | `wrangler://<worker>/<NAME>[?config=…&cwd=…]` | `wrangler secret put NAME`（標準入力）。Worker の新しいバージョンが出る。`--env-file` に空のファイルを渡し、作業ディレクトリの `.env` を読ませない（`CLOUDFLARE_API_BASE_URL` で行き先を変えられるため） | `wrangler secret list` に名前があるか |
 | 手元のファイル | `envfile:///絶対パス#KEY` | 600 のファイルの `KEY=` の行を書き換える | 読み戻して比べる（値のハッシュは記録しない）。平文が残る唯一の口なので、登録に `--plaintext-ok` が要り、一覧に印が付く。書くのは、その端末で人が `artifact vault target add … --plaintext-ok` で足したものだけ（プロファイルの `vault-plaintext-targets.json` に控える）。シンボリックリンクには書かない。サーバーにしかないもの（別の端末で足した、または乗っ取られた Worker が足した）は書かずに `failed` にする。MCP の `vault_target` では足せない |
 
 - 値が端末の外へ出るのは配達先への入力（標準入力か TLS の本文）だけ。引数・ログ・MCP の結果には出ない。ツールのメッセージに値（の続いた 16 文字）が入っていれば、結果にも配達の記録にも載せない。メッセージを短くする前に確かめる。配達先の認証情報は Worker に置かず、gcloud・gh・wrangler はその端末のログインを使う
+- `gh` は値の終わりの改行を、`wrangler` は終わりの空白を落とす。そのときは届いたと記録するが、確かめたとはせず、落ちたことを書く
 - 配達先と配達の記録は D1（`vault_targets`・`vault_deliveries`、0017）に置き、どの端末からも同じ台帳が見える。配達先の住所は秘密ではないが、どこに何があるかは分かるので、grant のある端末にだけ返す
 - push は配達先ごとに「記録の版」と「今の版」を比べ、遅れているものだけ配る（`--force` で全部）。`--dry-run` は値を開かずに予定だけ出す。失敗は結果に残して次へ進み、`failed` として記録する。MCP の `vault_push` は既定で dry-run で、`apply: true` のときだけ配る
 - `artifact vault import <collection> <name> gcp://…` は Secret Manager の最新の版を読んで金庫の版にし、配達先を登録して「届いた」と記録する。CircleCI と GitHub は値を読み戻せないので取り込めない
