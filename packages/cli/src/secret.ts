@@ -108,12 +108,19 @@ export function parseJson(text: string): SecretItem[] {
       "bad_secret_file",
     );
   }
+  const written = numbersAsWritten(text) as Record<string, unknown>;
   return Object.entries(data as Record<string, unknown>).map(([name, value]) => {
     if (typeof value !== "string" && typeof value !== "number")
       throw new ArtifactError(`${name} is not a string.`, "bad_secret_file");
-    return { name, value: String(value) };
+    return { name, value: String(written[name]) };
   });
 }
+
+/** What JSON says, with its numbers as text: as numbers, long ones would lose digits. Node 20 does not say how one was written. */
+const numbersAsWritten = (json: string): unknown =>
+  JSON.parse(json, (_key, value: unknown, context?: { source?: string }) =>
+    typeof value === "number" ? (context?.source ?? value) : value,
+  );
 
 /**
  * Which items to send, and the name to show for each: an array keeps the names, an object
