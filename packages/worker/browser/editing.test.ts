@@ -1,7 +1,7 @@
 /** Editing a page in the browser: Markdown as it looks, HTML as its source, and two people at the same time. */
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Page } from "playwright";
-import { expect, inside, mayLog, open } from "./browser.ts";
+import { comeBack, expect, inside, mayLog, open } from "./browser.ts";
 import { type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -62,10 +62,13 @@ describe("editing a page written in Markdown", () => {
 
   it("tells who else is editing, and puts the changes of both together", async () => {
     const plan = await published("Plan", "Take bread.\n\nWatch the wind.\n\nSail on Monday.");
-    const hers = await open(`${plan}/edit`, mika);
     const his = await open("about:blank", noa);
     await his.clock.install(); // the page asks for news every 20 seconds
-    await his.goto(`${plan}/edit`);
+    await his.goto(plan);
+    const hers = await open(`${plan}/edit`, mika);
+    await comeBack(his);
+    await expect(his.getByText("Mika editing")).toBeVisible();
+    await his.getByRole("link", { name: "Edit" }).click();
     await expect(his.getByText("Mika is editing too")).toBeVisible();
     await writeAfter(hers, "Take bread.", " And salt.");
     await save(hers);
@@ -136,5 +139,22 @@ describe("editing a page written in HTML", () => {
     await save(page);
     await expect(page).toHaveURL(boat);
     await expect(inside(page, "Boat").getByRole("heading", { name: "Ship" })).toHaveCSS("color", "rgb(0, 0, 255)");
+  });
+
+  it("shows both changes when two people changed the same place", async () => {
+    mayLog(/409|focus-without-user-activation/);
+    const boat = await published("Boat", "<h1>Boat</h1>\n<p>Red</p>\n");
+    const [hers, his] = [await open(`${boat}/edit`, mika), await open(`${boat}/edit`, noa)];
+    const paint = async (page: Page, colour: string) => {
+      await inside(page, "Source").getByText("Red").dblclick(); // which selects the word
+      await page.keyboard.type(colour);
+      await save(page);
+    };
+    await paint(hers, "Blue");
+    await expect(hers).toHaveURL(boat);
+    await paint(his, "Green");
+    await expect(his.getByText(/^1 part changed both by you and in v2 by Mika/)).toBeVisible();
+    await expect(inside(his, "Source").getByText("Blue")).toBeVisible();
+    await expect(inside(his, "Source").getByText("Green")).toBeVisible();
   });
 });

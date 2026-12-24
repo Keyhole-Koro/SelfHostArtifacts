@@ -20,8 +20,11 @@ describe("filling in a page", () => {
   it("saves by itself, and what was filled in is there the next time", async () => {
     const page = await open(await list(), mika);
     const trip = inside(page, "Trip");
-    await trip.getByRole("textbox", { name: "Bread" }).fill("Noa");
+    await trip.getByRole("textbox", { name: "Bread" }).fill("Noah");
     await trip.getByRole("listitem").filter({ hasText: "Lamp" }).getByRole("checkbox").check();
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await trip.getByRole("textbox", { name: "Bread" }).fill("Noa");
+    await expect(page.getByText("Saving…")).toBeVisible();
     await expect(page.getByText("Saved", { exact: true })).toBeVisible();
     await page.reload();
     await expect(trip.getByRole("textbox", { name: "Bread" })).toHaveValue("Noa");
@@ -46,6 +49,22 @@ describe("filling in a page", () => {
     await page.goto("/");
     const again = await open(address, mika);
     await expect(inside(again, "Trip").getByRole("textbox", { name: "Salt" })).toHaveValue("Mika");
+  });
+
+  it("saves at once when the person turns to another app, after which a tablet may forget the page", async () => {
+    const page = await open("about:blank", mika);
+    await page.clock.install();
+    await page.goto(await list());
+    const bread = inside(page, "Trip").getByRole("textbox", { name: "Bread" });
+    await expect(bread).toBeVisible();
+    await page.clock.pauseAt(Date.now() + 60_000); // from here on nothing happens because time has passed
+    await bread.fill("Mika");
+    await expect(page.getByText("Saving…")).toBeVisible();
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { value: "hidden" });
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    });
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   });
 
   it("puts together what two people fill in at once", async () => {

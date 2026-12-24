@@ -1,7 +1,8 @@
 /** Comments beside a page: about a passage of it, in threads, and to somebody by name. */
 import { beforeAll, describe, it } from "@artifact/testing";
+import { browserPost, signedJson } from "../test/support/helpers.ts";
 import { expect, inside, open } from "./browser.ts";
-import { type Person, person, published } from "./seed.ts";
+import { agent, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
 beforeAll(async () => {
@@ -82,5 +83,18 @@ describe("comments", () => {
     await expect(hers.getByRole("article")).toContainText("@Noa with bread?");
     await hers.goto("/");
     await expect(hers.getByRole("link", { name: "Notifications", exact: true })).toBeVisible();
+  });
+
+  it("are no news any more once they have been opened beside the page", async () => {
+    const boat = await published("Boat", "Red.");
+    const id = boat.slice("/a/".length);
+    await browserPost("/watch", mika.cookie, { csrf: mika.csrf, page: id });
+    await signedJson(await agent(), "POST", `/api/v1/artifacts/${id}/comments`, { body: "Why not blue?" });
+    const page = await open(boat, mika);
+    const bell = page.getByRole("link", { name: /^Notifications/ });
+    await expect(bell).toHaveText("1");
+    await page.getByRole("button", { name: "Comments" }).click();
+    await expect(page.getByRole("article")).toContainText("Why not blue?");
+    await expect(bell).toHaveText("");
   });
 });

@@ -86,6 +86,8 @@ describe("a passkey", () => {
     await page.goto("/account");
     const passkeys = page.getByRole("button", { name: "Remove" });
     await expect(passkeys).toHaveCount(0);
+    await page.getByRole("button", { name: "Add a passkey" }).click();
+    await expect(page.getByRole("alert")).toContainText("already holds a passkey for you");
     await passkeysOn(page, { transport: "usb" });
     await page.getByRole("button", { name: "Add a passkey" }).click();
     await expect(passkeys).toHaveCount(2);

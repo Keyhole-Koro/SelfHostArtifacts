@@ -57,6 +57,10 @@ describe("the list of issues", () => {
     await state(page, "Mend the sail").click();
     await page.getByRole("menuitemradio", { name: "In Progress" }).click();
     await expect(state(page, "Mend the sail")).toHaveAccessibleName(/In Progress/);
+    await state(page, "Mend the sail").click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    await state(page, "Mend the sail").click();
+    await expect(page.getByRole("menu")).toHaveCount(0);
 
     await state(page, "Mend the sail").focus();
     await page.keyboard.press("Enter");
@@ -71,9 +75,14 @@ describe("the list of issues", () => {
   });
 
   it("asks the owner for decisions, and takes them", async () => {
-    await issue("Paint the boat", { decision: "Red or blue?", choices: ["Red", "Blue"] });
+    await issue("Sell the anchor", { decision: "Shall I ask around?" });
     const page = await open("/", mika);
     await page.getByRole("link", { name: "Issues, 1 need your decision" }).click();
+    await page.getByRole("button", { name: "Nothing to decide" }).click();
+    await expect(page.getByText("Shall I ask around?")).toHaveCount(0);
+
+    await issue("Paint the boat", { decision: "Red or blue?", choices: ["Red", "Blue"] });
+    await comeBack(page);
     await page.getByRole("radio", { name: "Blue" }).check();
     await page.getByRole("textbox", { name: "Your decision" }).fill("Like the sky.");
     await page.getByRole("button", { name: "Decide", exact: true }).click();

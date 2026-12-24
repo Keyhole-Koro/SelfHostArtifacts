@@ -43,6 +43,8 @@ describe("a secret", () => {
     await phone.reload();
     await phone.getByRole("button", { name: /delete it from the server$/ }).click();
     await expect(phone.getByText("Deleted. You can close this page.")).toBeVisible();
+    const left = JSON.stringify(await phone.context().storageState({ indexedDB: true }));
+    expect(left).toContain('"records":[]'); // the browser has thrown its key away
   });
 
   it("that is asked for arrives by itself in the browser that waits for it", async () => {

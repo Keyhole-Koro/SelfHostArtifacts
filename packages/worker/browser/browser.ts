@@ -93,5 +93,5 @@ export function inside(where: Page | Locator, title: string): FrameLocator {
 
 /** The person looks at this window again after another one: the page asks at once for what is new. */
 export async function comeBack(page: Page): Promise<void> {
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
 }

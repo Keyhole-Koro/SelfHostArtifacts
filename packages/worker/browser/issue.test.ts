@@ -46,6 +46,11 @@ describe("an issue", () => {
     await comeBack(his);
     await expect(box(his, "lamp")).toBeChecked();
     await expect(box(his, "rope")).not.toBeChecked();
+
+    await page.context().clearCookies(); // signed out, so that it cannot be ticked
+    await box(page, "rope").click();
+    await expect(page.getByText(/^You are signed out/)).toBeVisible();
+    await expect(box(page, "rope")).not.toBeChecked();
   });
 
   it("takes another state or priority as soon as it is chosen", async () => {
@@ -124,6 +129,29 @@ describe("an issue", () => {
     await page.getByRole("button", { name: "Comment", exact: true }).click();
     await expect(page.getByRole("img", { name: "sketch" })).toHaveJSProperty("naturalWidth", 1);
     await expect(page.getByRole("img", { name: "photo" })).toBeVisible();
+  });
+
+  it("sends a comment once, and when its picture has arrived, however fast the person is", async () => {
+    const page = await see("Draw the harbor");
+    let goOn = () => {};
+    const pressed = new Promise<void>((done) => (goOn = done));
+    await page.route(/\/issues\/files\?/, (route) => pressed.then(() => route.continue()));
+    await comment(page).drop({ files: { name: "map.png", mimeType: "image/png", buffer: PICTURE } });
+    await page.getByRole("button", { name: "Comment", exact: true }).dblclick();
+    goOn();
+    await expect(page.getByRole("img", { name: "map" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("article")).toHaveCount(1);
+  });
+
+  it("leaves open what the person has opened when an agent changes something there", async () => {
+    const [rope, key] = [await issue("Buy a rope"), await issue("Get ready")];
+    const page = await open(`/issues/${key}`, mika);
+    await page.getByText("+ Link an issue").click();
+    await signedJson(await agent(), "PATCH", `/api/v1/issues/${key}`, { blocked_by: [rope] });
+    await comeBack(page);
+    await expect(page.getByRole("link", { name: /Buy a rope/ }).first()).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Link an issue" })).toBeVisible();
   });
 
   it("shows what somebody else wrote into the description meanwhile, before it is replaced", async () => {

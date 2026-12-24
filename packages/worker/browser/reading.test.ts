@@ -1,6 +1,6 @@
 /** Reading a page: in its frame, beside the list of its project, and through its versions. */
 import { afterEach, beforeAll, describe, it, mock } from "@artifact/testing";
-import { comeBack, expect, inside, mayLog, open } from "./browser.ts";
+import { comeBack, DESK, expect, inside, mayLog, open } from "./browser.ts";
 import { type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -57,12 +57,42 @@ describe("reading a page", () => {
     await expect(page.getByRole("region", { name: "Boat" })).toBeVisible();
   });
 
+  it("shows the contents, lists of pages and another whole page where the page asks for them", async () => {
+    const more = { project: "Harbor" };
+    const tides = await published("Tides", "High at noon.", more);
+    const words = `{{toc}}\n\n{{children}}\n\n{{include ${tides}}}\n\n## Ropes\n\n[Weather](https://example.com/)`;
+    const guide = await published("Guide", words, more);
+    await published("Knots", "Three of them.", { ...more, parent: guide.slice("/a/".length) });
+    const page = await open(guide, mika);
+    const text = inside(page, "Guide");
+    await expect(text.getByRole("navigation", { name: "Contents" }).getByRole("link", { name: "Ropes" })).toBeVisible();
+    await expect(text.getByRole("listitem").getByRole("link", { name: "Knots" })).toBeVisible();
+    await expect(text.getByText("High at noon.")).toBeVisible();
+    // Other sites open in a tab of their own.
+    await expect(text.getByRole("link", { name: "Weather" })).toHaveAttribute("target", "_blank");
+  });
+
+  it("shows Markdown as it was written when its renderer does not load", async () => {
+    mayLog(/Failed to load resource/);
+    const page = await open("/", mika);
+    await page.route(/marked/, (route) => route.abort());
+    await page.goto(await published("Boat", "The boat is **red**."));
+    await expect(inside(page, "Boat").getByText("The boat is **red**.")).toBeVisible();
+  });
+
+  it("tells times by the reader's own clock", async () => {
+    mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-03-01T23:30:00Z") });
+    const boat = await published("Boat", "Red.");
+    const tokyo = { ...DESK, timezoneId: "Asia/Tokyo", locale: "en-US" };
+    const page = await open(boat, await person("Ria", "root"), tokyo);
+    await expect(page.getByTitle(/^Mar 2, 2027, 8:30\sAM$/).first()).toBeVisible();
+  });
+
   it("opens at a place in the page, and keeps the address in step with the place", async () => {
     const lines = "A line.\n\n".repeat(60);
-    const guide = await published(
-      "Guide",
-      `[Go on](#later)\n\n${lines}## Later\n\nHalfway.\n\n${lines}## End\n\nDone.\n`,
-    );
+    const guide = await published("Guide", "To be written.");
+    const words = `[Go on](#later) or [to the end](${guide}#end)\n\n${lines}## Later\n\nHalfway.\n\n${lines}## End\n\nDone.`;
+    await published("Guide", words, { over: guide, base_version: 1 });
     const page = await open(`${guide}#end`, mika);
     await expect(inside(page, "Guide").getByText("Done.")).toBeInViewport();
 
@@ -74,8 +104,11 @@ describe("reading a page", () => {
     await page.evaluate(() => history.back());
     await expect(link).toBeInViewport();
     await expect(page).toHaveURL(guide);
-    await page.goto(`${guide}#end`); // as when the person changes the address of the open page
+    await inside(page, "Guide").getByRole("link", { name: "to the end" }).click();
     await expect(inside(page, "Guide").getByText("Done.")).toBeInViewport();
+    await expect(page.getByRole("region")).toHaveCount(0); // no paper with the page in itself
+    await page.goto(`${guide}#later`); // as when the person changes the address of the open page
+    await expect(inside(page, "Guide").getByText("Halfway.")).toBeInViewport();
   });
 
   it("goes on after an hour in which nobody looked at the page", async () => {
