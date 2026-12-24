@@ -36,7 +36,6 @@ import { recordAuditEvent } from "../core/audit.ts";
 import { sha256Hex } from "../core/encoding.ts";
 import { safeNext } from "../core/internal-path.ts";
 import { commonLines } from "../core/merge.ts";
-import { pageSecurity } from "../core/security.ts";
 import { listProjects } from "../pages/store.ts";
 import { canEditProject, editableProjects, hiddenProjects } from "../projects/spaces.ts";
 import { firstLine, renderMarkdown } from "../render/markdown.ts";
@@ -99,10 +98,10 @@ import {
 import { hookSecret } from "./webhook.ts";
 import { happened, ISSUES } from "./words.tsx";
 
-export const issuePages = new Hono<AppEnv>();
+/** The pictures in issues, at /issues/files. They bring headers of their own, not those of the pages. */
+export const issueFiles = new Hono<AppEnv>();
 
-/** A picture brings headers of its own, so it comes before those of the pages. */
-issuePages.get("/files/:name{[0-9a-f]{64}\\.[a-z]+}", requireViewer(), async (c) => {
+issueFiles.get("/:name{[0-9a-f]{64}\\.[a-z]+}", requireViewer(), async (c) => {
   const name = c.req.param("name");
   const sha256 = name.slice(0, 64);
   const [projects, hidden] = await Promise.all([
@@ -113,7 +112,8 @@ issuePages.get("/files/:name{[0-9a-f]{64}\\.[a-z]+}", requireViewer(), async (c)
   return object ? pictureResponse(object, name) : c.notFound();
 });
 
-issuePages.use(pageSecurity);
+export const issuePages = new Hono<AppEnv>();
+
 issuePages.onError((e, c) => {
   if (e instanceof IssueProblem) return c.text(t.problems[e.code] ?? e.message, e.status);
   throw e;

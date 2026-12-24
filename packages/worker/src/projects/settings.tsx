@@ -4,7 +4,6 @@ import { requireSameOriginForm, requireViewer } from "../accounts/session.ts";
 import { listUsers } from "../accounts/users.ts";
 import type { AppEnv } from "../core/app.ts";
 import { recordAuditEvent } from "../core/audit.ts";
-import { pageSecurity } from "../core/security.ts";
 import { designPages } from "../pages/design.ts";
 import { listProjectPages } from "../pages/store.ts";
 import { DesignRows, WriteDesign } from "../ui/design.tsx";
@@ -26,7 +25,6 @@ import {
  * change the project's pages from the browser.
  */
 export const projectPages = new Hono<AppEnv>();
-projectPages.use(pageSecurity);
 
 const owner = [requireViewer("root", true)] as const;
 const ownerForm = [requireViewer("root", true), requireSameOriginForm()] as const;

@@ -1,0 +1,92 @@
+# How the code is laid out
+
+For whoever changes it, a person or an agent. What the site does and why is in [design.md](design.md) (Japanese).
+
+## Where things are
+
+`packages/worker/src` has a folder for each thing that the site keeps. All that belongs to the thing is in it: its SQL,
+its rules, what the API and the pages answer, its words, and what the daily cleanup does with it.
+
+| Folder | What is in it |
+|---|---|
+| `accounts/` | People, their passkeys and sessions, invites, paired devices |
+| `access/` | Who may see and change what |
+| `projects/` | Projects and their members |
+| `pages/` | Pages, their versions and their tree, comments, labels, activity, search |
+| `render/` | What the frame of a page shows: Markdown, macros, PDF files, and `/c/…`, which serves it |
+| `issues/` | Issues, what GitHub tells about them, the import from Linear |
+| `vault/` | The vault |
+| `secrets/` | Secrets handed over by a link |
+| `ui/` | What all our own pages share |
+| `core/` | Tools that know nothing of the folders above |
+| `index.ts` | Which address leads where, and the headers for each kind of answer |
+| `cron.ts` | The daily cleanup |
+
+## Inside a folder
+
+`secrets/` is the smallest one, and the example for the others:
+
+- `store.ts` is SQL and nothing else: a function for each question and each change.
+- `secrets.ts`, named after the thing, has the rules: what is allowed, what is checked first, what the audit log is told.
+  It takes a `Work` (below) and knows neither Hono nor the form of the answer.
+- `api.ts` answers agents, `page.tsx` and `settings.tsx` answer people. They read the request, ask the rules and put the
+  result into an answer.
+- `words.ts` is what people read.
+- `client.ts` is what runs in the browser.
+
+One request goes through three of them:
+
+```ts
+// api.ts
+secretsApi.put("/:id/sealed", async (c) => {
+  const row = await claimedRequest(c.var.work, c.req.param("id"));
+  const { envelope } = await jsonBody(c, secretSealSchema);
+  await sendSecret(c.var.work, row, envelope);
+  return c.json({ status: "sealed" });
+});
+
+// secrets.ts
+export async function sendSecret(work: Work, row: SecretRow, envelope: SecretEnvelope): Promise<void> {
+  if (!(await sealRequest(work.db, row.id, JSON.stringify(envelope), new Date().toISOString())))
+    throw new Refusal(409, "not_sealed", "The request changed while sending. Check its status and try again.");
+  await audit(work, "secret.seal", target(row));
+}
+
+// store.ts
+export async function sealRequest(db: D1Database, id: string, ciphertext: string, now: string): Promise<boolean> {
+  const changed = await run(
+    db,
+    sql`update secrets set sealed_at = ${now}, ciphertext = ${ciphertext}
+      where id = ${id} and mode = 'request' and claimed_at is not null and sealed_at is null and ${inLife(now)}`,
+  );
+  return changed > 0;
+}
+```
+
+## Rules
+
+1. **What is not allowed is thrown.** `throw new Refusal(status, code, message)`, where the reason is found. `index.ts`
+   answers it in the form of whoever asked: JSON for an agent or a script, text for a person. An agent reads the message
+   and goes by it, so it says what to do next. What a function returns is what happened, never an answer to send.
+2. **Rules take a `Work`** (`core/work.ts`): the database, the files, the settings, who does it, and `later()` for what may
+   go on after the answer. So they serve the API, the pages and the cleanup alike.
+3. **SQL is written with `` sql`…` ``** (`core/sql.ts`). A value in it is bound, never written into the text. A condition that
+   more than one query needs is a named piece. D1 binds at most 100 values, so a list goes in with `among()`.
+4. **Who sees what is part of the query.** The condition comes from `access/`. A filter after a `limit` makes a list short
+   for some readers, and a count tells them what they may not see.
+5. **A change says in its `where` what it was made for**, and everything that belongs to it is in one `batch()`. When
+   nothing was changed, something else came first: that is a 409, and nothing was written.
+6. **What follows a change does not hold it up.** The feed, the watches and the search index come `later()` or in an
+   `attempt()`, and their failure goes to the log. What is stored is stored.
+7. **There is one way to do a thing.** When a second place needs it, it moves to where both can use it.
+8. **Comments say why.** What the code does, its names say. A thing has the same name everywhere.
+
+## Tests
+
+A test file is about one thing, in `packages/*/test`. Most ask the site over HTTP, as an agent or a browser does, and look
+at the answer: they stay as they are when the code behind the answer is rewritten. Tools, and what is hard to reach from
+outside, have tests of their own. How to run them, and those in a real browser and on the real runtime, is in the
+[README](../README.md#development).
+
+Before and after a change that should not be seen from outside, `pnpm compare` asks both versions the same few thousand
+questions and shows every answer that differs.

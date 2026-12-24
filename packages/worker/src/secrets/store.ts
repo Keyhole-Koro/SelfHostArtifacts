@@ -1,5 +1,7 @@
-import type { SecretMode, SecretStatus, SecretSummary } from "@artifact/shared";
+import type { SecretMode } from "@artifact/shared";
+import { all, first, run, type Sql, sql } from "../core/sql.ts";
 
+/** A row of `secrets`. The link's token is not in it, only its hash. */
 export interface SecretRow {
   id: string;
   mode: SecretMode;
@@ -13,174 +15,110 @@ export interface SecretRow {
   claim_user_agent: string | null;
   public_key: string | null;
   sealed_at: string | null;
+  /** In share mode, until a browser claims it: the envelope that only the link's own key opens. */
   ciphertext: string | null;
   opened_at: string | null;
   finished_at: string | null;
   finished_by: "recipient" | "owner" | "device" | "expiry" | null;
 }
 
-export type SecretFinisher = "recipient" | "owner" | "device";
+export type NewSecret = Pick<
+  SecretRow,
+  "id" | "mode" | "token_hash" | "label" | "created_by" | "created_at" | "expires_at" | "ciphertext"
+>;
 
-/** Finished and expired requests stay listed (without any key material) for this long. */
-export const SECRET_HISTORY_DAYS = 30;
-
-export function secretStatus(row: SecretRow, now = Date.now()): SecretStatus {
-  if (row.finished_by === "recipient") return "received";
-  if (row.finished_by === "owner" || row.finished_by === "device") return "deleted";
-  if (row.finished_by === "expiry" || Date.parse(row.expires_at) <= now) return "expired";
-  if (row.sealed_at) return "sealed";
-  if (row.claimed_at) return "claimed";
-  return "waiting";
+/** The browser that opened the link first. */
+export interface Claimant {
+  publicKey: string;
+  ip: string | null;
+  userAgent: string | null;
 }
 
-/** True while the link still works: not finished and not expired. */
-export function secretOpen(row: SecretRow, now = Date.now()): boolean {
-  return row.finished_at === null && Date.parse(row.expires_at) > now;
+export async function insertSecret(db: D1Database, s: NewSecret): Promise<void> {
+  await run(
+    db,
+    sql`insert into secrets (id, mode, token_hash, label, created_by, created_at, expires_at, ciphertext)
+      values (${s.id}, ${s.mode}, ${s.token_hash}, ${s.label}, ${s.created_by}, ${s.created_at}, ${s.expires_at}, ${s.ciphertext})`,
+  );
 }
 
-export function secretSummary(row: SecretRow, now = Date.now()): SecretSummary {
-  return {
-    id: row.id,
-    mode: row.mode,
-    label: row.label,
-    status: secretStatus(row, now),
-    created_at: row.created_at,
-    expires_at: row.expires_at,
-    claimed_at: row.claimed_at,
-    claim_ip: row.claim_ip,
-    claim_user_agent: row.claim_user_agent,
-    public_key: row.public_key,
-    sealed_at: row.sealed_at,
-    opened_at: row.opened_at,
-    finished_at: row.finished_at,
-  };
+export const secretById = (db: D1Database, id: string): Promise<SecretRow | undefined> =>
+  first(db, sql`select * from secrets where id = ${id}`);
+
+export const secretByTokenHash = (db: D1Database, hash: string): Promise<SecretRow | undefined> =>
+  first(db, sql`select * from secrets where token_hash = ${hash}`);
+
+export const newestSecrets = (db: D1Database, limit: number): Promise<SecretRow[]> =>
+  all(db, sql`select * from secrets order by created_at desc limit ${limit}`);
+
+// Each step of a secret's life changes its row only from the step before, so that of two at once one wins. They answer
+// whether this one did.
+
+const inLife = (now: string): Sql => sql`finished_at is null and expires_at > ${now}`;
+
+const claimedBy = (by: Claimant, now: string): Sql =>
+  sql`claimed_at = ${now}, public_key = ${by.publicKey}, claim_ip = ${by.ip},
+    claim_user_agent = ${by.userAgent?.slice(0, 256) ?? null}`;
+
+export async function claimRequest(db: D1Database, id: string, by: Claimant, now: string): Promise<boolean> {
+  const changed = await run(
+    db,
+    sql`update secrets set ${claimedBy(by, now)}
+      where id = ${id} and mode = 'request' and claimed_at is null and ${inLife(now)}`,
+  );
+  return changed > 0;
 }
 
-/** In share mode, `ciphertext` is the inner envelope that only the link's secret opens. */
-export async function createSecret(
-  db: D1Database,
-  input: {
-    id: string;
-    tokenHash: string;
-    label: string;
-    deviceId: string;
-    expiresAt: string;
-    mode?: SecretMode;
-    ciphertext?: string;
-  },
-): Promise<void> {
-  await db
-    .prepare(
-      "insert into secrets (id, mode, token_hash, label, created_by, created_at, expires_at, ciphertext) values (?, ?, ?, ?, ?, ?, ?, ?)",
-    )
-    .bind(
-      input.id,
-      input.mode ?? "request",
-      input.tokenHash,
-      input.label,
-      input.deviceId,
-      new Date().toISOString(),
-      input.expiresAt,
-      input.ciphertext ?? null,
-    )
-    .run();
-}
-
-export function getSecret(db: D1Database, id: string): Promise<SecretRow | null> {
-  return db.prepare("select * from secrets where id = ?").bind(id).first<SecretRow>();
-}
-
-export function secretByTokenHash(db: D1Database, tokenHash: string): Promise<SecretRow | null> {
-  return db.prepare("select * from secrets where token_hash = ?").bind(tokenHash).first<SecretRow>();
-}
-
-export async function listSecrets(db: D1Database, limit = 50): Promise<SecretRow[]> {
-  const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 200);
-  const { results } = await db
-    .prepare("select * from secrets order by created_at desc limit ?")
-    .bind(safeLimit)
-    .all<SecretRow>();
-  return results;
-}
-
-/** Request mode: records the recipient's public key. Only the first browser wins; false when it was too late. */
-export async function claimSecret(
-  db: D1Database,
-  id: string,
-  publicKey: string,
-  ip: string | null,
-  userAgent: string | null,
-): Promise<boolean> {
-  const now = new Date().toISOString();
-  const r = await db
-    .prepare(
-      `update secrets set claimed_at = ?, public_key = ?, claim_ip = ?, claim_user_agent = ?
-       where id = ? and mode = 'request' and claimed_at is null and finished_at is null and expires_at > ?`,
-    )
-    .bind(now, publicKey, ip, userAgent?.slice(0, 256) ?? null, id, now)
-    .run();
-  return (r.meta.changes ?? 0) > 0;
-}
-
-/**
- * Share mode: records the first browser and, in the same update, replaces the inner envelope with
- * `wrapped` (the inner envelope encrypted for that browser). The update only applies while the row
- * still holds exactly `inner`, so two browsers cannot both win. False when it was too late.
- */
+/** `inner` is the envelope the row holds, and `wrapped` the same one encrypted for the claimant, which replaces it. */
 export async function claimShare(
   db: D1Database,
-  input: { id: string; inner: string; wrapped: string; publicKey: string; ip: string | null; userAgent: string | null },
+  id: string,
+  by: Claimant,
+  { inner, wrapped }: { inner: string; wrapped: string },
+  now: string,
 ): Promise<boolean> {
-  const now = new Date().toISOString();
-  const r = await db
-    .prepare(
-      `update secrets set claimed_at = ?, sealed_at = ?, public_key = ?, claim_ip = ?, claim_user_agent = ?, ciphertext = ?
-       where id = ? and mode = 'share' and claimed_at is null and finished_at is null and expires_at > ? and ciphertext = ?`,
-    )
-    .bind(
-      now,
-      now,
-      input.publicKey,
-      input.ip,
-      input.userAgent?.slice(0, 256) ?? null,
-      input.wrapped,
-      input.id,
-      now,
-      input.inner,
-    )
-    .run();
-  return (r.meta.changes ?? 0) > 0;
+  const changed = await run(
+    db,
+    sql`update secrets set ${claimedBy(by, now)}, sealed_at = ${now}, ciphertext = ${wrapped}
+      where id = ${id} and mode = 'share' and claimed_at is null and ciphertext = ${inner} and ${inLife(now)}`,
+  );
+  return changed > 0;
 }
 
-/** Stores the ciphertext once, after a claim. False when it is not claimed, already sealed, finished or expired. */
-export async function sealSecret(db: D1Database, id: string, ciphertext: string): Promise<boolean> {
-  const now = new Date().toISOString();
-  const r = await db
-    .prepare(
-      `update secrets set sealed_at = ?, ciphertext = ?
-       where id = ? and mode = 'request' and claimed_at is not null and sealed_at is null and finished_at is null and expires_at > ?`,
-    )
-    .bind(now, ciphertext, id, now)
-    .run();
-  return (r.meta.changes ?? 0) > 0;
+export async function sealRequest(db: D1Database, id: string, ciphertext: string, now: string): Promise<boolean> {
+  const changed = await run(
+    db,
+    sql`update secrets set sealed_at = ${now}, ciphertext = ${ciphertext}
+      where id = ${id} and mode = 'request' and claimed_at is not null and sealed_at is null and ${inLife(now)}`,
+  );
+  return changed > 0;
 }
 
-/** Notes the first time the recipient fetched the ciphertext. True only the first time. */
-export async function markSecretOpened(db: D1Database, id: string): Promise<boolean> {
-  const r = await db
-    .prepare("update secrets set opened_at = ? where id = ? and opened_at is null")
-    .bind(new Date().toISOString(), id)
-    .run();
-  return (r.meta.changes ?? 0) > 0;
+export async function markOpened(db: D1Database, id: string, now: string): Promise<boolean> {
+  return (await run(db, sql`update secrets set opened_at = ${now} where id = ${id} and opened_at is null`)) > 0;
 }
 
-/** Ends the request and drops the ciphertext. False when it had already ended. */
-export async function finishSecret(db: D1Database, id: string, by: SecretFinisher): Promise<boolean> {
-  const r = await db
-    .prepare(
-      "update secrets set ciphertext = null, finished_at = ?, finished_by = ? where id = ? and finished_at is null",
-    )
-    .bind(new Date().toISOString(), by, id)
-    .run();
-  return (r.meta.changes ?? 0) > 0;
+/** Ends it, and drops the ciphertext. */
+export async function finishSecret(
+  db: D1Database,
+  id: string,
+  by: "recipient" | "owner" | "device",
+  now: string,
+): Promise<boolean> {
+  const changed = await run(
+    db,
+    sql`update secrets set ciphertext = null, finished_at = ${now}, finished_by = ${by}
+      where id = ${id} and finished_at is null`,
+  );
+  return changed > 0;
 }
+
+/** Ended ones stay listed for this long, without the ciphertext. */
+const HISTORY_DAYS = 30;
+
+/** For the daily cleanup: drops the ciphertext of what has expired, and forgets what ended long ago. */
+export const expireSecrets = (now: Date): Sql[] => [
+  sql`update secrets set ciphertext = null, finished_at = ${now.toISOString()}, finished_by = 'expiry'
+    where finished_at is null and expires_at <= ${now.toISOString()}`,
+  sql`delete from secrets where finished_at <= ${new Date(now.getTime() - HISTORY_DAYS * 864e5).toISOString()}`,
+];

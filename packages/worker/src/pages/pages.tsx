@@ -50,7 +50,6 @@ import { randomId, sha256Hex, utf8 } from "../core/encoding.ts";
 import { semanticEnv } from "../core/env.ts";
 import { IDS } from "../core/ids.ts";
 import { hasConflictMarks, merge3, sidesOf } from "../core/merge.ts";
-import { pageSecurity } from "../core/security.ts";
 import { issuesOfPage, openIssues, searchIssues } from "../issues/store.ts";
 import {
   canEditProject,
@@ -64,7 +63,8 @@ import {
 import { mintContentToken, renewContentLease, SANDBOX_FLAGS, signedContentClaims } from "../render/content.ts";
 import { EDITOR_PATH, frameSrc, markdownLinks } from "../render/doc.ts";
 import { freshName, START_AGAIN, START_FRAME, START_FRESH_FRAME, TAKE_LINE } from "../render/frame.ts";
-import { finishSecret, listSecrets, secretOpen, secretStatus } from "../secrets/store.ts";
+import { SecretsSection } from "../secrets/settings.tsx";
+import { newestSecrets } from "../secrets/store.ts";
 import { DesignRows, WriteDesign } from "../ui/design.tsx";
 import { DIFF_STYLES } from "../ui/diff.ts";
 import { Bell, CsrfField, formatTime, Page, Time, TOKENS } from "../ui/layout.tsx";
@@ -154,17 +154,6 @@ function jsonInScript(value: unknown): string {
     (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
 }
-
-const SECRET_STATUS_LABEL = {
-  waiting: "Not opened",
-  claimed: "Opened",
-  sealed: "Sent",
-  received: "Received",
-  deleted: "Deleted",
-  expired: "Expired",
-} as const;
-
-pages.use(pageSecurity);
 
 function recordViewerAction(
   c: Context<AppEnv>,
@@ -4033,7 +4022,7 @@ pages.get("/settings", owner, async (c) => {
     listConnecting(c.env.DB),
     listTrash(c.env.DB),
     listRecentAuditEvents(c.env.DB, 50),
-    listSecrets(c.env.DB, 50),
+    newestSecrets(c.env.DB, 50),
     designPages(c.env.DB),
     listProjectStats(c.env.DB),
   ]);
@@ -4165,58 +4154,7 @@ pages.get("/settings", owner, async (c) => {
         />
       </section>
 
-      <section class="section" id="secrets">
-        <div class="section-head">
-          <div>
-            <h2>Secrets</h2>
-            <p>
-              Links made with <code>artifact secret request</code> or <code>artifact secret share</code>. Only the
-              recipient's browser can decrypt; this list shows who opened each link. Ended ones are kept here for 30
-              days without their contents.
-            </p>
-          </div>
-        </div>
-        <ul class="rows">
-          {secrets.length === 0 && <li class="empty">No secret requests yet.</li>}
-          {secrets.map((r) => {
-            const status = secretStatus(r);
-            return (
-              <li>
-                <div class="main">
-                  <div class="title">
-                    {r.label}{" "}
-                    <span class={`badge ${status === "sealed" || status === "claimed" ? "accent" : ""}`}>
-                      {r.mode === "share" && status === "sealed" ? "Opened" : SECRET_STATUS_LABEL[status]}
-                    </span>
-                    {r.mode === "share" && <span class="badge">Share link</span>}
-                  </div>
-                  <div class="desc">
-                    Created <Time iso={r.created_at} />
-                    {r.claimed_at && (
-                      <>
-                        {" · opened "}
-                        <Time iso={r.claimed_at} />
-                        {r.claim_ip ? ` from ${r.claim_ip}` : ""}
-                      </>
-                    )}
-                    {secretOpen(r) ? ` · expires ${formatTime(r.expires_at)}` : ""}
-                  </div>
-                </div>
-                <div class="side">
-                  {secretOpen(r) && (
-                    <form class="inline" method="post" action={`/settings/secrets/${r.id}/delete`}>
-                      <CsrfField token={viewer.csrf} />
-                      <button class="danger" type="submit">
-                        Delete
-                      </button>
-                    </form>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      <SecretsSection secrets={secrets} csrf={viewer.csrf} />
 
       <section class="section" id="external">
         <div class="section-head">
@@ -4418,12 +4356,6 @@ pages.post("/settings/devices/:id/revoke", ...ownerForm, async (c) => {
   await revokeMembersOfDevice(c.env.DB, id);
   await recordViewerAction(c, "device.revoke", "device", id, { name: device?.name ?? "unknown" });
   return c.redirect("/settings#devices", 303);
-});
-
-pages.post("/settings/secrets/:id/delete", ...ownerForm, async (c) => {
-  const id = c.req.param("id");
-  if (await finishSecret(c.env.DB, id, "owner")) await recordViewerAction(c, "secret.delete", "secret", id);
-  return c.redirect("/settings#secrets", 303);
 });
 
 pages.post("/settings/connect/:id/revoke", ...ownerForm, async (c) => {

@@ -2,6 +2,8 @@ import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AppEnv, Role, SessionKind, Viewer } from "../core/app.ts";
 import { randomToken } from "../core/encoding.ts";
+import { Refusal } from "../core/refusal.ts";
+import { actAs } from "../core/work.ts";
 import { DECIDING } from "../issues/store.ts";
 
 export const SESSION_COOKIE = "__Host-artifact_session";
@@ -76,30 +78,38 @@ export function requireViewer(minimum: Role = "viewer", fullSession = false): Mi
     if (minimum === "root" && viewer.role !== "root") return c.text("Only the owner can open this page.", 403);
     if (fullSession && viewer.sessionKind !== "full") return loginRedirect(c);
     c.set("viewer", viewer);
+    actAs(c, { type: "user", id: viewer.userId, name: viewer.name, role: viewer.role });
     await next();
   };
 }
 
-/**
- * Checks a form POST from our own pages: the Origin must be this host (a sandboxed artifact
- * sends "null") and the CSRF token must match the session.
- */
+/** Refuses what no page of this site sent. A page that somebody published sends the origin "null": it is sandboxed. */
+export const requireSameOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (c.req.header("origin") !== c.var.config.origin)
+    throw new Refusal(403, "cross_origin", "Cross-origin request refused.");
+  await next();
+};
+
+/** The same for a form of somebody signed in, which also brings the token of their session. */
 export function requireSameOriginForm(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    if (c.req.header("origin") !== c.get("config").origin) return c.text("Cross-origin form submission refused.", 403);
+    if (c.req.header("origin") !== c.var.config.origin)
+      throw new Refusal(403, "cross_origin", "Cross-origin form submission refused.");
     const body = await c.req.parseBody();
-    if (body["csrf"] !== c.get("viewer").csrf) return c.text("The form expired. Go back and reload the page.", 403);
+    if (body["csrf"] !== c.var.viewer.csrf)
+      throw new Refusal(403, "stale_page", "The form expired. Go back and reload the page.");
     await next();
   };
 }
 
-/** The same check for JSON requests sent by our pages' scripts (CSRF token in a header). */
+/** The same for what a script of our pages sends, with the token in a header. It gets every refusal as JSON. */
 export function requireSameOriginJson(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    if (c.req.header("origin") !== c.get("config").origin)
-      return c.json({ error: "Cross-origin request refused." }, 403);
-    if (c.req.header("x-csrf") !== c.get("viewer").csrf)
-      return c.json({ error: "Reload the page and try again." }, 403);
+    c.set("forScript", true);
+    if (c.req.header("origin") !== c.var.config.origin)
+      throw new Refusal(403, "cross_origin", "Cross-origin request refused.");
+    if (c.req.header("x-csrf") !== c.var.viewer.csrf)
+      throw new Refusal(403, "stale_page", "Reload the page and try again.");
     await next();
   };
 }

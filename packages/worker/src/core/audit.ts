@@ -1,6 +1,8 @@
 import type { Context } from "hono";
 import type { AppEnv } from "./app.ts";
 import { randomId } from "./encoding.ts";
+import { all, run, sql } from "./sql.ts";
+import type { Actor, Work } from "./work.ts";
 
 export type AuditActorType = "user" | "device" | "anonymous" | "system";
 export type AuditResult = "success" | "denied" | "error";
@@ -21,6 +23,9 @@ export interface AuditEventRow {
   metadata: string | null;
 }
 
+/** Non-secret context only. Tokens, codes, cookies and request bodies must never be included. */
+export type AuditMetadata = Record<string, string | number | boolean | null>;
+
 export interface AuditEventInput {
   actorType: AuditActorType;
   actorId?: string | null;
@@ -29,8 +34,7 @@ export interface AuditEventInput {
   targetType: string;
   targetId?: string | null;
   result?: AuditResult;
-  /** Non-secret context only. Tokens, codes, cookies and request bodies must never be included. */
-  metadata?: Record<string, string | number | boolean | null>;
+  metadata?: AuditMetadata;
 }
 
 const MAX_LABEL_LENGTH = 128;
@@ -38,54 +42,49 @@ const MAX_USER_AGENT_LENGTH = 256;
 const MAX_METADATA_LENGTH = 4096;
 export const AUDIT_RETENTION_DAYS = 180;
 
-function limited(value: string | undefined | null, max: number): string | null {
-  return value ? value.slice(0, max) : null;
-}
+const limited = (value: string | null | undefined, max: number): string | null => value?.slice(0, max) || null;
 
-/**
- * Appends a security audit event. Logging is best-effort so a temporary audit write failure never
- * repeats an action that already succeeded; the failure is still sent to the Worker log.
- */
-export async function recordAuditEvent(c: Context<AppEnv>, input: AuditEventInput): Promise<void> {
-  const serializedMetadata = input.metadata ? JSON.stringify(input.metadata) : null;
-  const metadata =
-    serializedMetadata && serializedMetadata.length <= MAX_METADATA_LENGTH
-      ? serializedMetadata
-      : serializedMetadata
-        ? JSON.stringify({ truncated: true })
-        : null;
+/** Appends to the audit log what `work.actor` did to `target`. */
+export async function audit(
+  work: Work,
+  action: string,
+  target: { type: string; id?: string | null },
+  { result = "success", metadata }: { result?: AuditResult; metadata?: AuditMetadata } = {},
+): Promise<void> {
+  const { actor, request } = work;
+  const [id, name] = "id" in actor ? [actor.id, actor.name] : [null, null];
+  const details = metadata ? JSON.stringify(metadata) : null;
   try {
-    await c.env.DB.prepare(
-      `insert into audit_events
-       (id, event_at, request_id, actor_type, actor_id, actor_label, action, target_type, target_id, result, ip_address, user_agent, metadata)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-      .bind(
-        randomId(),
-        new Date().toISOString(),
-        limited(c.req.header("cf-ray"), MAX_LABEL_LENGTH) ?? randomId(),
-        input.actorType,
-        limited(input.actorId, MAX_LABEL_LENGTH),
-        limited(input.actorLabel, MAX_LABEL_LENGTH),
-        input.action,
-        input.targetType,
-        limited(input.targetId, MAX_LABEL_LENGTH),
-        input.result ?? "success",
-        limited(c.req.header("cf-connecting-ip"), MAX_LABEL_LENGTH),
-        limited(c.req.header("user-agent"), MAX_USER_AGENT_LENGTH),
-        metadata,
-      )
-      .run();
+    await run(
+      work.db,
+      sql`insert into audit_events (id, event_at, request_id, actor_type, actor_id, actor_label, action, target_type,
+          target_id, result, ip_address, user_agent, metadata)
+        values (${randomId()}, ${new Date().toISOString()}, ${limited(request.id ?? randomId(), MAX_LABEL_LENGTH)}, ${actor.type},
+          ${limited(id, MAX_LABEL_LENGTH)}, ${limited(name, MAX_LABEL_LENGTH)}, ${action}, ${target.type},
+          ${limited(target.id, MAX_LABEL_LENGTH)}, ${result}, ${limited(request.ip, MAX_LABEL_LENGTH)},
+          ${limited(request.userAgent, MAX_USER_AGENT_LENGTH)},
+          ${details && details.length > MAX_METADATA_LENGTH ? JSON.stringify({ truncated: true }) : details})`,
+    );
   } catch (error) {
-    console.error("audit.write_failed", input.action, error instanceof Error ? error.message : String(error));
+    // What it tells of is done already, and must not be done again because the log could not be written.
+    console.error("audit.write_failed", action, error instanceof Error ? error.message : String(error));
   }
 }
 
-export async function listRecentAuditEvents(db: D1Database, limit = 50): Promise<AuditEventRow[]> {
-  const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 200);
-  const { results } = await db
-    .prepare("select * from audit_events order by event_at desc limit ?")
-    .bind(safeLimit)
-    .all<AuditEventRow>();
-  return results;
+/** The same for code that names the actor itself. To do: goes once all of it has a Work. */
+export function recordAuditEvent(c: Context<AppEnv>, input: AuditEventInput): Promise<void> {
+  const actor = { type: input.actorType, id: input.actorId ?? null, name: input.actorLabel ?? null } as Actor;
+  const { result, metadata } = input;
+  return audit(
+    { ...c.get("work"), actor },
+    input.action,
+    { type: input.targetType, id: input.targetId },
+    { result, metadata },
+  );
 }
+
+export const listRecentAuditEvents = (db: D1Database, limit = 50): Promise<AuditEventRow[]> =>
+  all(
+    db,
+    sql`select * from audit_events order by event_at desc limit ${Math.min(Math.max(Math.trunc(limit), 1), 200)}`,
+  );

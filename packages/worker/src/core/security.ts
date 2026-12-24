@@ -3,7 +3,7 @@ import type { AppEnv } from "./app.ts";
 import { randomToken } from "./encoding.ts";
 
 /**
- * Headers for our own pages (everything except /c/*): no framing by others, scripts only from
+ * Headers for our own pages (index.ts says which those are): no framing by others, scripts only from
  * this origin (/assets/*) or inline with this response's nonce.
  */
 export const pageSecurity: MiddlewareHandler<AppEnv> = async (c, next) => {

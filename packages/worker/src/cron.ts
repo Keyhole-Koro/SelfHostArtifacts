@@ -2,6 +2,7 @@ import { purgeAccessStatements } from "./access/access.ts";
 import { attempt } from "./core/attempt.ts";
 import { AUDIT_RETENTION_DAYS } from "./core/audit.ts";
 import { type Config, type Env, semanticEnv } from "./core/env.ts";
+import { statement } from "./core/sql.ts";
 import { purgeIssueStatements } from "./issues/changes.ts";
 import { unusedFilesStatement } from "./issues/files.ts";
 import { hookCleanup } from "./issues/hooks.ts";
@@ -13,7 +14,7 @@ import { leaseCleanup } from "./pages/leases.ts";
 import { presenceCleanup } from "./pages/presence.ts";
 import { purgeStatements } from "./pages/search.ts";
 import { forgetPages, indexPending, semanticOn } from "./pages/semantic.ts";
-import { SECRET_HISTORY_DAYS } from "./secrets/store.ts";
+import { expireSecrets } from "./secrets/store.ts";
 
 /** Blobs younger than this are kept even when unreferenced: their publish may still be running. */
 const BLOB_GRACE_MS = 24 * 60 * 60 * 1000;
@@ -43,15 +44,7 @@ export async function cleanup(env: Env, config: Config, now = new Date()): Promi
       db
         .prepare("delete from audit_events where event_at <= ?")
         .bind(new Date(now.getTime() - AUDIT_RETENTION_DAYS * 864e5).toISOString()),
-      // Secret requests: drop the ciphertext of expired ones, then forget old ones entirely.
-      db
-        .prepare(
-          "update secrets set ciphertext = null, finished_at = ?, finished_by = 'expiry' where finished_at is null and expires_at <= ?",
-        )
-        .bind(iso, iso),
-      db
-        .prepare("delete from secrets where finished_at <= ?")
-        .bind(new Date(now.getTime() - SECRET_HISTORY_DAYS * 864e5).toISOString()),
+      ...expireSecrets(now).map((query) => statement(db, query)),
       ...activityCleanup(db, now),
       presenceCleanup(db, now),
       leaseCleanup(db, now),

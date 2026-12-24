@@ -4,7 +4,6 @@ import type { AppEnv } from "../core/app.ts";
 import { recordAuditEvent } from "../core/audit.ts";
 import type { Config } from "../core/env.ts";
 import { safeNext } from "../core/internal-path.ts";
-import { pageSecurity } from "../core/security.ts";
 import { Page } from "../ui/layout.tsx";
 import {
   authenticationOptions,
@@ -27,7 +26,6 @@ import {
 } from "./users.ts";
 
 export const auth = new Hono<AppEnv>();
-auth.use(pageSecurity);
 
 function message(c: Context<AppEnv>, title: string, body: string, status: 400 | 403 | 404 | 500) {
   return c.html(
@@ -194,7 +192,6 @@ auth.post("/logout", requireViewer(), requireSameOriginForm(), async (c) => {
 // --- Invites: create a user and their first passkey ---
 
 export const invites = new Hono<AppEnv>();
-invites.use(pageSecurity);
 
 invites.get("/:token", async (c) => {
   const token = c.req.param("token");

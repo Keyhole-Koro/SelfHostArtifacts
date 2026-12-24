@@ -10,6 +10,7 @@ import type { MiddlewareHandler } from "hono";
 import { apiError } from "../core/api-error.ts";
 import type { AppEnv } from "../core/app.ts";
 import { fromBase64url, sha256Hex, utf8 } from "../core/encoding.ts";
+import { actAs } from "../core/work.ts";
 
 const MAX_JSON_BODY_BYTES = 1024 * 1024;
 
@@ -94,6 +95,7 @@ export function requireDevice(): MiddlewareHandler<AppEnv> {
         .run(),
     );
     c.set("device", { id: device.id, name: device.name, userId: device.user_id });
+    actAs(c, { type: "device", id: device.id, name: device.name });
     await next();
   };
 }

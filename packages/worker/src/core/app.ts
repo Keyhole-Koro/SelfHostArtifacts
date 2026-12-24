@@ -1,4 +1,5 @@
 import type { Config, Env } from "./env.ts";
+import type { Work } from "./work.ts";
 
 export type Role = "root" | "viewer";
 export type SessionKind = "full" | "device";
@@ -30,7 +31,10 @@ export interface AppEnv {
     config: Config;
     viewer: Viewer;
     device: Device;
+    work: Work;
     /** CSP nonce for inline scripts on our own pages. */
     nonce: string;
+    /** Set where a script of our pages asks, which a refusal answers with JSON (core/refusal.ts). */
+    forScript?: boolean;
   };
 }
