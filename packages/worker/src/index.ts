@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { accountScreen } from "./accounts/account.tsx";
 import { pairingScreen } from "./accounts/pairing.tsx";
-import { PASSKEY_CLIENT_JS } from "./accounts/passkey-client.ts";
+import passkey from "./accounts/passkey.browser.ts?script";
 import { signedIn } from "./accounts/session.ts";
 import { auth, invites } from "./accounts/sign-in.tsx";
 import { api } from "./api.ts";
@@ -68,7 +68,7 @@ app.route("/c", content);
 app.route("/hooks", hooks);
 app.route("/issues/files", issueFiles);
 const scripts = {
-  "passkey.js": PASSKEY_CLIENT_JS,
+  "passkey.js": passkey,
   "secret.js": secret,
   "ui.js": ui,
   "issues.js": ISSUES_JS,
