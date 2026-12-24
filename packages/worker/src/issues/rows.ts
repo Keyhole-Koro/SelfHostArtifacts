@@ -1,9 +1,9 @@
 /**
  * What the tables of 0021_issues.sql hold, and the pieces of SQL that several queries share. In all of these an issue is
- * `i`, its tracker `t` and a comment `c`.
+ * `i`, its tracker `t`, a comment `c` and a milestone `m`.
  */
 import type { IssuePull, IssueRef, IssueState, PullRelation } from "@artifact/shared";
-import { type Sql, sql, statement } from "../core/sql.ts";
+import { Sql, sql, statement } from "../core/sql.ts";
 
 /** A project that keeps issues. */
 export interface TrackerRow {
@@ -113,8 +113,14 @@ export interface MilestoneRow {
 /** `select ${ISSUE} from ${ISSUES_BY_KEY}` gives an IssueRow. */
 export const ISSUE = sql`i.*, t.key as tracker_key`;
 export const ISSUES_BY_KEY = sql`issues i join issue_trackers t on t.project = i.project`;
+/** The same for the issues that these keys and numbers name. */
+export const issuesNamed = (refs: readonly IssueRef[]): Sql => sql`json_each(${JSON.stringify(refs)}) j
+  join issue_trackers t on t.key = json_extract(j.value, '$.key')
+  join issues i on i.project = t.project and i.number = json_extract(j.value, '$.number')`;
 /** The states of an issue on which nobody works any more, as isClosed() has them. */
 export const CLOSED = sql`('done', 'canceled')`;
+/** The order of milestones: the open ones first, and of those the one that is due first. */
+export const BY_DUE = sql`m.closed_at is not null, m.due is null, m.due, m.created_at`;
 /** The comment asks something that is not settled. */
 export const OPEN_QUESTION = sql`c.asks = 1 and c.settled_at is null`;
 
@@ -128,6 +134,13 @@ export const issueUrl = (origin: string, key: string): string => `${origin}/issu
 export const asOf = (question: Pick<CommentRow, "created_at" | "edited_at">): string =>
   question.edited_at ?? question.created_at;
 export const choicesOf = ({ choices }: Pick<CommentRow, "choices">): string[] => (choices ? JSON.parse(choices) : []);
+
+/** Pieces of SQL as one, with `between` between them. */
+export const joined = (pieces: readonly Sql[], between: string): Sql =>
+  new Sql(
+    pieces.map((piece) => piece.text).join(between),
+    pieces.flatMap((piece) => piece.values),
+  );
 
 /** The rows that each of some queries finds. They go as one batch, which D1 counts as one question. */
 export async function rowsOf<Rows extends unknown[]>(

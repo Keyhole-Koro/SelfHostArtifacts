@@ -1,8 +1,13 @@
 /**
- * Whom the site listens to about pull requests (issues/webhook.ts). The owner makes a hook in the settings, or a computer
- * asks for one with `artifact issue connect` and the owner says yes: until then nothing that is sent there counts.
+ * Whom the site listens to about pull requests (webhook.ts). The owner makes a hook in the settings, or a computer asks for
+ * one with `artifact issue connect` and the owner says yes: until then nothing that is sent there counts.
  */
+import { audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";
+import { Refusal } from "../core/refusal.ts";
+import { all, first, run, sql, statement } from "../core/sql.ts";
+import type { Work } from "../core/work.ts";
+import { authorOf } from "./history.ts";
 
 export interface HookRow {
   id: string;
@@ -19,53 +24,81 @@ export interface HookRow {
   last_result: string | null;
 }
 
+const HOOKS = sql`select h.*, d.name as device_name from issue_hooks h left join devices d on d.id = h.device_id`;
+
+/** What waits for the owner first. */
+export const listHooks = (db: D1Database): Promise<HookRow[]> =>
+  all(db, sql`${HOOKS} order by h.approved_at is not null, h.created_at`);
+
+/** The one that GitHub writes to, if the owner has said yes to it. */
+export const approvedHook = (db: D1Database, id: string): Promise<HookRow | undefined> =>
+  first(db, sql`${HOOKS} where h.id = ${id} and h.approved_at is not null`);
+
+/** The owner makes one: it counts at once. */
+export async function makeHook(work: Work, source: string, project: string | null): Promise<void> {
+  const [id, now] = [randomId(), new Date().toISOString()];
+  await run(
+    work.db,
+    sql`insert into issue_hooks (id, source, project, created_at, approved_at)
+      values (${id}, ${source}, ${project}, ${now}, ${now})`,
+  );
+  await audit(work, "issue.hook_create", { type: "hook", id }, { metadata: { source, project } });
+}
+
+/** A computer asks for one. Asked again, it is the same request, or the hook that the owner has said yes to. */
+export async function askForHook(
+  work: Work,
+  source: string,
+  project: string,
+): Promise<{ hook: HookRow; asked: boolean }> {
+  const { db } = work;
+  const { deviceId } = authorOf(work);
+  const before = await first<HookRow>(
+    db,
+    sql`${HOOKS} where h.device_id = ${deviceId} and lower(h.source) = lower(${source}) and h.project = ${project}
+      order by h.approved_at is null, h.created_at limit 1`,
+  );
+  if (before) return { hook: before, asked: false };
+  const [id, now] = [randomId(), new Date().toISOString()];
+  await run(
+    db,
+    sql`insert into issue_hooks (id, source, project, created_at, device_id)
+      values (${id}, ${source}, ${project}, ${now}, ${deviceId})`,
+  );
+  await audit(work, "issue.hook_ask", { type: "hook", id }, { metadata: { source, project } });
+  return { hook: (await first<HookRow>(db, sql`${HOOKS} where h.id = ${id}`))!, asked: true };
+}
+
+/** The owner says yes. */
+export async function approveHook(work: Work, id: string): Promise<void> {
+  const hook = await first<Pick<HookRow, "source" | "project">>(
+    work.db,
+    sql`update issue_hooks set approved_at = ${new Date().toISOString()} where id = ${id} and approved_at is null
+      returning source, project`,
+  );
+  if (!hook) throw new Refusal(404, "not_found", "Nobody asks for that any more.");
+  await audit(work, "issue.hook_create", { type: "hook", id }, { metadata: { ...hook } });
+}
+
+export async function removeHook(work: Work, id: string): Promise<void> {
+  await run(work.db, sql`delete from issue_hooks where id = ${id}`);
+  await audit(work, "issue.hook_delete", { type: "hook", id });
+}
+
+/** Keeps what GitHub told last, and what came of it, for the settings. */
+export const heard = (db: D1Database, id: string, result: string): Promise<number> =>
+  run(
+    db,
+    sql`update issue_hooks set last_at = ${new Date().toISOString()}, last_result = ${result.slice(0, 500)}
+      where id = ${id}`,
+  );
+
 /** How long a request waits for the owner before it is forgotten. */
 const REQUEST_MS = 864e5;
 
-const SELECT = "select h.*, d.name as device_name from issue_hooks h left join devices d on d.id = h.device_id";
-
-/** What waits for the owner first. */
-export async function listHooks(db: D1Database): Promise<HookRow[]> {
-  return (await db.prepare(`${SELECT} order by h.approved_at is not null, h.created_at`).all<HookRow>()).results;
-}
-
-/** Without a computer it is the owner's own, and counts at once. */
-export async function addHook(
-  db: D1Database,
-  source: string,
-  project: string | null,
-  deviceId: string | null,
-): Promise<HookRow> {
-  const [id, now] = [randomId(), new Date().toISOString()];
-  await db
-    .prepare(
-      "insert into issue_hooks (id, source, project, created_at, device_id, approved_at) values (?, ?, ?, ?, ?, ?)",
-    )
-    .bind(id, source, project, now, deviceId, deviceId ? null : now)
-    .run();
-  return (await db.prepare(`${SELECT} where h.id = ?`).bind(id).first<HookRow>())!;
-}
-
-/** The hook that a computer has for this already, or asked for. */
-export const hookOf = (db: D1Database, source: string, project: string, deviceId: string): Promise<HookRow | null> =>
-  db
-    .prepare(
-      `${SELECT} where h.device_id = ? and lower(h.source) = lower(?) and h.project = ? order by h.approved_at is null, h.created_at limit 1`,
-    )
-    .bind(deviceId, source, project)
-    .first<HookRow>();
-
-/** The owner says yes. Null: nobody asks for that any more. */
-export const approveHook = (db: D1Database, id: string): Promise<Pick<HookRow, "source" | "project"> | null> =>
-  db
-    .prepare("update issue_hooks set approved_at = ? where id = ? and approved_at is null returning source, project")
-    .bind(new Date().toISOString(), id)
-    .first();
-
-export const removeHook = (db: D1Database, id: string) =>
-  db.prepare("delete from issue_hooks where id = ?").bind(id).run();
-
-export const hookCleanup = (db: D1Database, now: Date) =>
-  db
-    .prepare("delete from issue_hooks where approved_at is null and created_at <= ?")
-    .bind(new Date(now.getTime() - REQUEST_MS).toISOString());
+export const hookCleanup = (db: D1Database, now: Date): D1PreparedStatement =>
+  statement(
+    db,
+    sql`delete from issue_hooks where approved_at is null
+      and created_at <= ${new Date(now.getTime() - REQUEST_MS).toISOString()}`,
+  );

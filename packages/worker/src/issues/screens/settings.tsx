@@ -2,16 +2,16 @@ import { hookSourceSchema, milestoneSchema, projectSchema, trackerKeySchema } fr
 import { Hono } from "hono";
 import { fromForm, onlyOwner } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
-import { audit } from "../../core/audit.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { checked, formFields } from "../../core/request.ts";
 import { listProjects } from "../../pages/lists.ts";
 import { CsrfField, Time } from "../../ui/layout.tsx";
-import { deleteMilestone, listMilestones, restoreIssue, saveMilestone } from "../changes.ts";
-import { addHook, approveHook, listHooks, removeHook } from "../hooks.ts";
+import { approveHook, listHooks, makeHook, removeHook } from "../hooks.ts";
+import { deleteMilestone, listMilestones, saveMilestone } from "../milestones.ts";
 import { keyOf } from "../rows.ts";
-import { issueEvenDeleted, trackerSummaries, trashedIssues } from "../store.ts";
+import { issueEvenDeleted, trackerSummaries } from "../store.ts";
 import { startTracker, trackerCalled } from "../trackers.ts";
+import { restoreIssue, trashedIssues } from "../trash.ts";
 import { hookSecret } from "../webhook.ts";
 import { ISSUES } from "../words.tsx";
 import { IssuePage, query, send } from "./page.tsx";
@@ -351,30 +351,23 @@ settingsScreen.post("/settings/hook", onlyOwner, fromForm, async (c) => {
   const project = f.one("project") || null;
   if (project && !(await trackerCalled(c.var.work, project)))
     throw new Refusal(404, "not_found", "There is no such project.");
-  const { id } = await addHook(c.env.DB, source, project, null);
-  await audit(c.var.work, "issue.hook_create", { type: "hook", id: id }, { metadata: { source, project } });
+  await makeHook(c.var.work, source, project);
   return c.redirect("/issues/settings", 303);
 });
 
 settingsScreen.post("/settings/hook/approve", onlyOwner, fromForm, async (c) => {
-  const id = (await formFields(c)).one("id") ?? "";
-  const hook = await approveHook(c.env.DB, id);
-  if (!hook) throw new Refusal(404, "not_found", "Nobody asks for that any more.");
-  await audit(c.var.work, "issue.hook_create", { type: "hook", id: id }, { metadata: { ...hook } });
+  await approveHook(c.var.work, (await formFields(c)).one("id") ?? "");
   return c.redirect("/issues/settings", 303);
 });
 
 settingsScreen.post("/settings/hook/delete", onlyOwner, fromForm, async (c) => {
-  const id = (await formFields(c)).one("id") ?? "";
-  await removeHook(c.env.DB, id);
-  await audit(c.var.work, "issue.hook_delete", { type: "hook", id: id });
+  await removeHook(c.var.work, (await formFields(c)).one("id") ?? "");
   return c.redirect("/issues/settings", 303);
 });
 
 settingsScreen.post("/settings/restore", onlyOwner, fromForm, async (c) => {
   const row = await issueEvenDeleted(c.env.DB, (await formFields(c)).one("id") ?? "");
   if (!row) throw new Refusal(404, "not_found", "There is no such issue any more.");
-  await restoreIssue(c.env.DB, row.id);
-  await audit(c.var.work, "issue.restore", { type: "issue", id: keyOf(row) });
+  await restoreIssue(c.var.work, row);
   return c.redirect(`/issues/${keyOf(row)}`, 303);
 });

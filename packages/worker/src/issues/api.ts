@@ -23,28 +23,19 @@ import {
 } from "@artifact/shared";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
-import { getUser } from "../accounts/users.ts";
 import type { AppEnv } from "../core/app.ts";
-import { audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
 import { jsonBody } from "../core/request.ts";
-import { addIssueComment, createIssue, editIssueComment, saveMilestone, updateIssue } from "./changes.ts";
+import { createIssue, updateIssue } from "./changes.ts";
+import { checkWriter, commentFromComputer, editComment } from "./comments.ts";
 import { addIssueFile, pictureResponse } from "./files.ts";
-import type { Author } from "./history.ts";
-import { addHook, type HookRow, hookOf, listHooks } from "./hooks.ts";
+import { askForHook, type HookRow, listHooks } from "./hooks.ts";
 import { importIssues } from "./import.ts";
+import { needIssue } from "./issues.ts";
+import { saveMilestone } from "./milestones.ts";
 import { applyPulls } from "./pulls.ts";
 import { type IssueRow, issueUrl, keyOf } from "./rows.ts";
-import {
-  findComment,
-  issueById,
-  issueDetail,
-  listIssues,
-  needIssue,
-  pulse,
-  summaries,
-  trackerSummaries,
-} from "./store.ts";
+import { findComment, issueById, issueDetail, listIssues, pulse, summaries, trackerSummaries } from "./store.ts";
 import { needTracker, startTracker, trackerOf } from "./trackers.ts";
 import { hookSecret } from "./webhook.ts";
 
@@ -128,11 +119,7 @@ issuesApi.post("/milestones", async (c) => {
 
 issuesApi.post("/pulls", async (c) => {
   const { pulls } = await jsonBody(c, z.object({ pulls: z.array(pullSchema).min(1).max(100) }));
-  const issues = await applyPulls(c.env.DB, pulls, (pull) => ({
-    userId: null,
-    deviceId: c.get("device").id,
-    name: pull.by ?? "GitHub",
-  }));
+  const issues = await applyPulls(c.var.work, pulls);
   return c.json({ pulls: pulls.map((pull, k) => ({ url: pull.url, issues: issues[k]! })) });
 });
 
@@ -153,21 +140,11 @@ issuesApi.get("/hooks", async (c) =>
   c.json({ hooks: await Promise.all((await listHooks(c.env.DB)).map((h) => hookView(c, h))) }),
 );
 
-/** A computer asks that GitHub may tell of a repository. Asked again, it is the same request, or what the owner said yes to. */
 issuesApi.post("/hooks", async (c) => {
   const input = await jsonBody(c, z.object({ source: hookSourceSchema, project: projectSchema }));
   const { project } = await needTracker(c.var.work, input.project);
-  const device = c.get("device");
-  const before = await hookOf(c.env.DB, input.source, project, device.id);
-  if (before) return c.json(await hookView(c, before));
-  const hook = await addHook(c.env.DB, input.source, project, device.id);
-  await audit(
-    c.var.work,
-    "issue.hook_ask",
-    { type: "hook", id: hook.id },
-    { metadata: { source: hook.source, project } },
-  );
-  return c.json(await hookView(c, hook), 201);
+  const { hook, asked } = await askForHook(c.var.work, input.source, project);
+  return c.json(await hookView(c, hook), asked ? 201 : 200);
 });
 
 issuesApi.post("/files", async (c) => {
@@ -189,14 +166,7 @@ issuesApi.get("/files/:name{[0-9a-f]{64}\\.[a-z]+}", async (c) => {
 
 issuesApi.post("/import", async (c) => {
   const input = await jsonBody(c, issueImportSchema);
-  const report = await importIssues(c.var.work, input, c.req.query("force") === "1");
-  await audit(
-    c.var.work,
-    "issue.import",
-    { type: "project", id: input.project },
-    { metadata: { from: input.from, issues: report.issues, comments: report.comments } },
-  );
-  return c.json(report);
+  return c.json(await importIssues(c.var.work, input, c.req.query("force") === "1"));
 });
 
 issuesApi.get("/:key", async (c) => {
@@ -219,39 +189,7 @@ issuesApi.patch("/:key", async (c) => {
 issuesApi.post("/:key/comments", async (c) => {
   const issue = await needIssue(c.var.work, c.req.param("key"));
   const input = await jsonBody(c, issueCommentSchema);
-  let author: Author | undefined;
-  if (input.ask && input.settles) throw new Refusal(400, "bad_request", "A comment asks or settles, not both.");
-  if (input.decides && !input.as_me)
-    throw new Refusal(
-      400,
-      "bad_request",
-      "Only the owner decides. To record what they decided elsewhere, send settles.",
-    );
-  if (input.as_me) {
-    const device = c.get("device");
-    const user = device.userId ? await getUser(c.env.DB, device.userId) : null;
-    if (!user)
-      throw new Refusal(
-        400,
-        "nobody",
-        "This computer belongs to nobody, so nobody can write through it. Pair it again.",
-      );
-    if (input.ask)
-      throw new Refusal(400, "bad_request", "A question for the owner is asked by an agent, not by a person.");
-    if (input.decides && user.role !== "root") throw new Refusal(403, "not_owner", "Only the owner decides.");
-    author = { userId: user.id, deviceId: device.id, name: user.name };
-  }
-  const settles = input.decides ? "decided" : input.settles ? "told" : undefined;
-  const id = await addIssueComment(
-    c.var.work,
-    issue,
-    { body: input.body, replyTo: input.reply_to, asks: input.ask, choices: input.choices, settles, asOf: input.as_of },
-    author,
-  );
-  // Through a computer one cannot tell the person from an agent on it for sure, so the log keeps who it came from.
-  if (input.decides) {
-    await audit(c.var.work, "issue.decide", { type: "issue", id: keyOf(issue) });
-  }
+  const id = await commentFromComputer(c.var.work, issue, input);
   const [summary] = await summaries(c.env.DB, origin(c), [(await issueById(c.env.DB, issue.id))!]);
   return c.json({ id, url: `${issueUrl(origin(c), keyOf(issue))}#c-${id}`, issue: summary! }, 201);
 });
@@ -262,8 +200,7 @@ issuesApi.patch("/:key/comments/:id", async (c) => {
   const { body } = await jsonBody(c, z.object({ body: issueCommentBody }));
   const comment = await findComment(c.env.DB, issue.id, c.req.param("id"));
   if (!comment) throw new Refusal(404, "not_found", `${keyOf(issue)} has no such comment.`);
-  if (comment.author_user !== null || comment.author_device !== c.get("device").id)
-    throw new Refusal(403, "not_yours", "Only who wrote a comment can change it.");
-  await editIssueComment(c.var.work, issue, comment.id, body);
+  checkWriter(c.var.work, comment);
+  await editComment(c.var.work, issue, comment.id, body);
   return changed(c, (await issueById(c.env.DB, issue.id))!);
 });

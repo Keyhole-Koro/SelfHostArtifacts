@@ -19,7 +19,6 @@ import {
 } from "@artifact/shared";
 import { projectVisibleTo } from "../access/access.ts";
 import { IDS } from "../core/ids.ts";
-import { Refusal } from "../core/refusal.ts";
 import { all, first, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
 import { MARK_END, MARK_START } from "../pages/search.ts";
@@ -33,15 +32,14 @@ import {
   ISSUE,
   ISSUES_BY_KEY,
   type IssueRow,
+  issuesNamed,
   issueUrl,
   keyOf,
   type MilestoneRow,
   OPEN_QUESTION,
   type RefRow,
-  refKey,
   type TrackerRow,
 } from "./rows.ts";
-import { listTrackers } from "./trackers.ts";
 
 /** The columns of a list, where only the rows of `which` bring their text along: reading them all is what makes a list slow. */
 const listed = (which: string) =>
@@ -112,15 +110,9 @@ export async function findIssues({ db, actor }: Reader, refs: IssueRef[]): Promi
   if (!refs.length) return [];
   return all(
     db,
-    sql`select distinct ${ISSUE} from json_each(${JSON.stringify(refs)}) j
-      join issue_trackers t on t.key = json_extract(j.value, '$.key')
-      join issues i on i.project = t.project and i.number = json_extract(j.value, '$.number')
-      where i.deleted_at is null and ${projectVisibleTo(actor, sql`i.project`)}`,
+    sql`select distinct ${ISSUE} from ${issuesNamed(refs)} where i.deleted_at is null and ${projectVisibleTo(actor, sql`i.project`)}`,
   );
 }
-
-export const findIssue = async (reader: Reader, ref: IssueRef): Promise<IssueRow | undefined> =>
-  (await findIssues(reader, [ref]))[0];
 
 export const issueById = (db: D1Database, id: string): Promise<IssueRow | undefined> =>
   first(db, sql`select ${ISSUE} from ${ISSUES_BY_KEY} where i.id = ${id} and i.deleted_at is null`);
@@ -128,31 +120,6 @@ export const issueById = (db: D1Database, id: string): Promise<IssueRow | undefi
 /** The same, but also one that is in the trash. */
 export const issueEvenDeleted = (db: D1Database, id: string): Promise<IssueRow | undefined> =>
   first(db, sql`select ${ISSUE} from ${ISSUES_BY_KEY} where i.id = ${id}`);
-
-/** The issue that an agent names. When there is none, it is told which there are. */
-export async function needIssue(reader: Reader, key: string): Promise<IssueRow> {
-  const ref = issueRef(key);
-  if (!ref) throw new Refusal(400, "bad_issue", `"${key.slice(0, 40)}" is not an issue; write one as HAR-12.`);
-  const issue = await findIssue(reader, ref);
-  if (issue) return issue;
-  const trackers = await listTrackers(reader);
-  const known = trackers.find((t) => t.key === ref.key);
-  throw new Refusal(
-    404,
-    "not_found",
-    known
-      ? `There is no issue ${refKey(ref)} (or it was deleted); the newest of ${known.project} is ${known.key}-${known.next - 1}.`
-      : `No project has the key ${ref.key}.${trackers.length ? ` There are: ${trackers.map((t) => `${t.key} (${t.project})`).join(", ")}.` : ""}`,
-  );
-}
-
-/** A way to look up these issues, each of which has to be there. */
-export async function needIssues(reader: Reader, refs: IssueRef[]): Promise<(ref: IssueRef) => IssueRow> {
-  const issues = new Map((await findIssues(reader, refs)).map((issue) => [keyOf(issue), issue]));
-  const missing = refs.map(refKey).filter((key) => !issues.has(key));
-  if (missing.length) throw new Refusal(404, "not_found", `There is no issue ${missing.join(", ")}.`);
-  return (ref) => issues.get(refKey(ref))!;
-}
 
 /** One of an issue's comments. */
 export const findComment = (db: D1Database, issueId: string, id: string): Promise<CommentRow | undefined> =>
@@ -587,13 +554,3 @@ export const issuesOfPage = ({ db, actor }: Reader, pageId: string) =>
         and ${projectVisibleTo(actor, sql`i.project`)}
       order by ${BY_STATE}`,
   );
-
-export async function trashedIssues(db: D1Database): Promise<IssueRow[]> {
-  return (
-    await db
-      .prepare(
-        `select ${ISSUE.text} from ${ISSUES_BY_KEY.text} where i.deleted_at is not null order by i.deleted_at desc`,
-      )
-      .all<IssueRow>()
-  ).results;
-}

@@ -2,21 +2,16 @@ import { issueCommentBody, issueUpdateSchema } from "@artifact/shared";
 import { Hono } from "hono";
 import { fromForm, onlyOwner, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
-import { audit } from "../../core/audit.ts";
 import { safeNext } from "../../core/internal-path.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { checked, formFields } from "../../core/request.ts";
-import {
-  addIssueComment,
-  deleteIssueComment,
-  editIssueComment,
-  nothingToDecide,
-  setBoxAt,
-  trashIssue,
-  updateIssue,
-} from "../changes.ts";
+import { setBoxAt } from "../boxes.ts";
+import { updateIssue } from "../changes.ts";
+import { addComment, answer, checkWriter, deleteComment, editComment } from "../comments.ts";
+import { checkOwner, nothingToDecide } from "../questions.ts";
 import { type IssueRow, keyOf } from "../rows.ts";
 import { findComment } from "../store.ts";
+import { trashIssue } from "../trash.ts";
 import { ISSUES } from "../words.tsx";
 import { query } from "./page.tsx";
 import { type C, canChange, KEY, origin, theIssue } from "./request.ts";
@@ -58,8 +53,7 @@ issueAnswers.post(KEY, passkeyed, fromForm, async (c) => {
   };
   if (other && kind && kind in t.linkKinds)
     change[kind] = kind === "parent" || kind === "duplicate_of" ? other : [other];
-  if (change["waiting"] && c.get("viewer").role !== "root")
-    throw new Refusal(403, "not_owner", "Only the owner decides.");
+  if (change["waiting"]) checkOwner(c.get("viewer").role);
   const { row } = await updateIssue(c.var.work, issue, checked(issueUpdateSchema, change));
   return c.redirect(back(c, f.one("back"), keyOf(row)), 303);
 });
@@ -74,8 +68,7 @@ issueAnswers.post(`${KEY}/box`, passkeyed, fromForm, async (c) => {
   const issue = await issueToChange(c);
   const f = await formFields(c);
   const box = { line: Number(f.one("line")), text: f.one("text") ?? "", done: f.one("done") === "1" };
-  if (!(await setBoxAt(c.var.work, issue, box)))
-    throw new Refusal(409, "no_box", "The description changed meanwhile. The page shows it as it is now.");
+  await setBoxAt(c.var.work, issue, box);
   return c.redirect(`/issues/${keyOf(issue)}`, 303);
 });
 
@@ -83,21 +76,19 @@ issueAnswers.post(`${KEY}/comments`, passkeyed, fromForm, async (c) => {
   const issue = await issueToChange(c, false);
   const f = await formFields(c);
   const decides = f.one("decides") === "1";
-  if (decides && c.get("viewer").role !== "root") throw new Refusal(403, "not_owner", "Only the owner decides.");
+  if (decides) checkOwner(c.get("viewer").role);
   const key = keyOf(issue);
   const [replyTo, asOf] = [f.one("reply_to") || undefined, f.one("as_of") || undefined];
   if (decides && f.one("settle")) {
-    await nothingToDecide(c.var.work, issue, replyTo, asOf);
+    await nothingToDecide(c.var.work, issue, { replyTo, asOf });
     return c.redirect(back(c, f.one("back"), key), 303);
   }
   const text = [decides ? f.one("choice")?.trim() : "", f.one("body")?.trim()].filter(Boolean).join("\n\n");
   if (!text && decides) throw new Refusal(400, "empty", "Pick a choice or write what you decided.");
-  const id = await addIssueComment(c.var.work, issue, {
-    body: checked(issueCommentBody, text),
-    replyTo,
-    settles: decides ? "decided" : undefined,
-    asOf,
-  });
+  const body = checked(issueCommentBody, text);
+  const id = decides
+    ? await answer(c.var.work, issue, { body, replyTo, asOf })
+    : await addComment(c.var.work, issue, { body, replyTo });
   return c.redirect(f.one("back") ? back(c, f.one("back"), key) : `/issues/${key}#c-${id}`, 303);
 });
 
@@ -105,28 +96,25 @@ issueAnswers.post(`${KEY}/comments`, passkeyed, fromForm, async (c) => {
 async function commentToChange(c: C, owner: boolean): Promise<{ issue: IssueRow; id: string }> {
   const issue = await issueToChange(c, false);
   const comment = await findComment(c.env.DB, issue.id, c.req.param("id")!);
-  const viewer = c.get("viewer");
   if (!comment) throw new Refusal(404, "not_found", "There is no such comment (any more).");
-  if (comment.author_user !== viewer.userId && !(owner && viewer.role === "root"))
-    throw new Refusal(403, "not_yours", "Only who wrote a comment can change it.");
+  if (!owner || c.get("viewer").role !== "root") checkWriter(c.var.work, comment);
   return { issue, id: comment.id };
 }
 
 issueAnswers.post(`${KEY}/comments/:id`, passkeyed, fromForm, async (c) => {
   const { issue, id } = await commentToChange(c, false);
-  await editIssueComment(c.var.work, issue, id, checked(issueCommentBody, (await formFields(c)).one("body")));
+  await editComment(c.var.work, issue, id, checked(issueCommentBody, (await formFields(c)).one("body")));
   return c.redirect(`/issues/${keyOf(issue)}#c-${id}`, 303);
 });
 
 issueAnswers.post(`${KEY}/comments/:id/delete`, passkeyed, fromForm, async (c) => {
   const { issue, id } = await commentToChange(c, true);
-  await deleteIssueComment(c.var.work, issue, id);
+  await deleteComment(c.var.work, issue, id);
   return c.redirect(`/issues/${keyOf(issue)}`, 303);
 });
 
 issueAnswers.post(`${KEY}/delete`, onlyOwner, fromForm, async (c) => {
   const issue = await issueToChange(c);
-  await trashIssue(c.env.DB, issue.id);
-  await audit(c.var.work, "issue.trash", { type: "issue", id: keyOf(issue) });
+  await trashIssue(c.var.work, issue);
   return c.redirect(`/issues${query({ project: issue.project })}`, 303);
 });

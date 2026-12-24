@@ -2,8 +2,8 @@ import { issueRef } from "@artifact/shared";
 import type { Context } from "hono";
 import type { AppEnv } from "../../core/app.ts";
 import { canEditProject, editableProjects } from "../../projects/spaces.ts";
+import { findIssue } from "../issues.ts";
 import type { IssueRow } from "../rows.ts";
-import { findIssue } from "../store.ts";
 
 export const KEY = "/:key{[A-Za-z][A-Za-z0-9]{1,9}-[0-9]{1,7}}";
 

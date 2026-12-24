@@ -1,0 +1,86 @@
+/** Milestones: goals that several issues of a project lead to. A project has each name once, however it is written. */
+import type { MilestoneInput } from "@artifact/shared";
+import { randomId } from "../core/encoding.ts";
+import { Refusal } from "../core/refusal.ts";
+import { all, batch, first, sql } from "../core/sql.ts";
+import type { Work } from "../core/work.ts";
+import { authorOf } from "./history.ts";
+import { BY_DUE, type MilestoneRow } from "./rows.ts";
+import { type Change, tell, untilWritten } from "./writing.ts";
+
+export const listMilestones = (db: D1Database, project: string): Promise<MilestoneRow[]> =>
+  all(db, sql`select m.* from issue_milestones m where m.project = ${project} order by ${BY_DUE}`);
+
+export const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+export async function needMilestone(db: D1Database, project: string, name: string): Promise<MilestoneRow> {
+  const known = await listMilestones(db, project);
+  const found = known.find((one) => sameName(one.name, name.replace(/\s+/g, " ").trim()));
+  if (found) return found;
+  throw new Refusal(
+    400,
+    "no_milestone",
+    `${project} has no milestone "${name}".${known.length ? ` There are: ${known.map((one) => `"${one.name}"`).join(", ")}.` : ""} Make it first (issue_milestone, or: artifact issue milestone "${name}").`,
+  );
+}
+
+/** Makes a milestone, or changes the one of that name. */
+export function saveMilestone(
+  db: D1Database,
+  { project, name, rename, body, due, closed }: MilestoneInput,
+): Promise<{ row: MilestoneRow; created: boolean }> {
+  // Two can save one at the same moment. Each statement asks for itself whether the name is free, and writes only then.
+  return untilWritten(async () => {
+    const known = await listMilestones(db, project);
+    const found = known.find((one) => sameName(one.name, name));
+    if (rename && !found) throw new Refusal(404, "not_found", `${project} has no milestone "${name}".`);
+    if (rename && known.some((one) => one !== found && sameName(one.name, rename)))
+      throw new Refusal(409, "milestone_exists", `${project} already has a milestone "${rename}".`);
+    const now = new Date().toISOString();
+    const is = {
+      id: found?.id ?? randomId(),
+      name: rename ?? found?.name ?? name,
+      body: body ?? found?.body ?? "",
+      due: due === undefined ? (found?.due ?? null) : due,
+      closed_at: (closed ?? !!found?.closed_at) ? (found?.closed_at ?? now) : null,
+    };
+    const free = sql`not exists (select 1 from issue_milestones
+      where project = ${project} and name = ${is.name} collate nocase and id <> ${is.id})`;
+    const row = await first<MilestoneRow>(
+      db,
+      found
+        ? sql`update issue_milestones set name = ${is.name}, body = ${is.body}, due = ${is.due},
+            closed_at = ${is.closed_at}, changed_at = ${now} where id = ${is.id} and ${free} returning *`
+        : sql`insert into issue_milestones (id, project, name, body, due, closed_at, created_at, changed_at)
+            select ${is.id}, ${project}, ${is.name}, ${is.body}, ${is.due}, ${is.closed_at}, ${now}, ${now}
+            where ${free} returning *`,
+    );
+    return row && { result: { row, created: !found } };
+  }, `The milestones of ${project} are being changed all the time. Try again.`);
+}
+
+/** Puts an issue under a milestone, or under none (null). */
+export async function changeMilestone(db: D1Database, change: Change, name: string | null): Promise<void> {
+  const { issue, fields } = change;
+  const to = name === null ? undefined : await needMilestone(db, issue.project, name);
+  if ((to?.id ?? null) === issue.milestone) return;
+  fields.milestone = to?.id ?? null;
+  const from = issue.milestone
+    ? await first<MilestoneRow>(db, sql`select * from issue_milestones where id = ${issue.milestone}`)
+    : undefined;
+  tell(change, "milestone", { from: from?.name ?? null, to: to?.name ?? null });
+}
+
+/** Its issues stay, and their histories tell that they were in it. */
+export async function deleteMilestone(work: Work, id: string): Promise<void> {
+  const { userId, deviceId, name } = authorOf(work);
+  const now = new Date().toISOString();
+  await batch(work.db, [
+    sql`insert into issue_events (id, issue_id, at, actor_user, actor_device, actor_name, kind, detail)
+      select lower(hex(randomblob(8))), i.id, ${now}, ${userId}, ${deviceId}, ${name}, 'milestone',
+        json_object('from', m.name, 'to', null)
+      from issues i join issue_milestones m on m.id = i.milestone where m.id = ${id}`,
+    sql`update issues set milestone = null, updated_at = ${now}, version = version + 1 where milestone = ${id}`,
+    sql`delete from issue_milestones where id = ${id}`,
+  ]);
+}

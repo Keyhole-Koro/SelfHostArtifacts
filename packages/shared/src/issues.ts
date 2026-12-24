@@ -278,6 +278,7 @@ export const issueCommentSchema = z
     settles: z.boolean().optional(),
   })
   .refine((c) => !c.choices?.length || c.ask === true, NO_QUESTION);
+export type IssueCommentInput = z.infer<typeof issueCommentSchema>;
 
 export const issueFileSchema = z.object({
   project: projectSchema,
@@ -296,6 +297,7 @@ export const milestoneSchema = z.object({
   due: day.nullable().optional(),
   closed: z.boolean().optional(),
 });
+export type MilestoneInput = z.infer<typeof milestoneSchema>;
 
 /** What a webhook of GitHub's listens to: a repository ("my-org/app", or its address), or all those of an owner ("my-org"). */
 export const hookSourceSchema = z
