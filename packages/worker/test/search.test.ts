@@ -23,6 +23,17 @@ describe("search", () => {
     expect((await search("thirty-two nowhere-else")).map((h) => h.id)).not.toContain(page.body.id);
   });
 
+  it("finds a long word beside a short one, whatever their bytes, letters' case or signs", async () => {
+    const device = await createDevice();
+    const long = "東京都交通局大江戸線環状部運行管理要領改訂版";
+    const page = await publish(device, PAGE, { title: `${long}の案`, description: "Up to 100%_done \\o/", text: "v2 of the Harbour plan" });
+    const found = async (q: string) => (await search(q)).map((h) => h.id);
+    expect(await found(`${long} v2`)).toContain(page.body.id);
+    expect(await found(`${"harbour ".repeat(6)} V2`)).toContain(page.body.id);
+    expect(await found("100%_DONE \\o/ v2")).toContain(page.body.id);
+    for (const other of [`${long}版 v2`, "100%xdone v2", "1%0 v2", "v3 harbour"]) expect(await found(other)).not.toContain(page.body.id);
+  });
+
   it("follows the current version, keeps the text when an older CLI sends none, and drops pages in the trash", async () => {
     const device = await createDevice();
     const page = await publish(device, PAGE, { title: "Changing", text: "first wording" });
