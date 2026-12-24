@@ -1,5 +1,15 @@
 import { execFileSync } from "node:child_process";
-import fs, { chmodSync, closeSync, constants, mkdtempSync, openSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
+import fs, {
+  chmodSync,
+  closeSync,
+  constants,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

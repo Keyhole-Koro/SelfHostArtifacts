@@ -21,7 +21,13 @@ export type VaultTargetKind = (typeof VAULT_TARGET_KINDS)[number];
 
 export type VaultTargetSpec =
   | { kind: "gcp"; project: string; secret: string }
-  | { kind: "circleci"; owner: { vcs: "gh" | "bb"; org: string } | { id: string }; context: string; variable: string; tokenFrom?: { collection: string; name: string } }
+  | {
+      kind: "circleci";
+      owner: { vcs: "gh" | "bb"; org: string } | { id: string };
+      context: string;
+      variable: string;
+      tokenFrom?: { collection: string; name: string };
+    }
   | { kind: "github"; owner: string; repo: string; name: string; environment?: string }
   | { kind: "wrangler"; worker: string; name: string; config?: string; cwd?: string }
   | { kind: "envfile"; path: string; key: string };
@@ -58,7 +64,13 @@ export function parseVaultTarget(address: string): VaultTargetSpec {
   if (trimmed.length > MAX_VAULT_TARGET_ADDRESS) fail(address, `longer than ${MAX_VAULT_TARGET_ADDRESS} characters`);
   const m = /^([a-z0-9]+):\/\/([^?#]*)(?:\?([^#]*))?(?:#(.*))?$/.exec(trimmed);
   if (!m) fail(address, `write it as <kind>://<address>, with one of ${VAULT_TARGET_KINDS.join(", ")}`);
-  const [, kind, path, query, fragment] = m as unknown as [string, string, string, string | undefined, string | undefined];
+  const [, kind, path, query, fragment] = m as unknown as [
+    string,
+    string,
+    string,
+    string | undefined,
+    string | undefined,
+  ];
   const parts = path.split("/");
   switch (kind) {
     case "gcp": {
@@ -79,8 +91,16 @@ export function parseVaultTarget(address: string): VaultTargetSpec {
         [, context, variable] = parts;
       } else {
         const [vcs, org, ctx, name, ...rest] = parts;
-        if (!vcs || !org || !ctx || !name || rest.length) fail(address, "write circleci://<gh|bb>/<org>/<context>/<VARIABLE>, or circleci://<organization id>/<context>/<VARIABLE>");
-        if (vcs !== "gh" && vcs !== "bb") fail(address, `the VCS is gh or bb, not "${vcs}" (an organization connected through the GitHub App is named by its id instead)`);
+        if (!vcs || !org || !ctx || !name || rest.length)
+          fail(
+            address,
+            "write circleci://<gh|bb>/<org>/<context>/<VARIABLE>, or circleci://<organization id>/<context>/<VARIABLE>",
+          );
+        if (vcs !== "gh" && vcs !== "bb")
+          fail(
+            address,
+            `the VCS is gh or bb, not "${vcs}" (an organization connected through the GitHub App is named by its id instead)`,
+          );
         if (!SLUG.test(org)) fail(address, "the org uses letters, digits, - _ .");
         owner = { vcs, org };
         context = ctx;
@@ -92,19 +112,22 @@ export function parseVaultTarget(address: string): VaultTargetSpec {
       let tokenFrom: { collection: string; name: string } | undefined;
       if (options["token"] !== undefined) {
         const [collection, name, ...more] = options["token"].split("/");
-        if (!collection || !name || more.length || !VAULT_NAME.test(collection) || !VAULT_NAME.test(name)) fail(address, "token=<collection>/<name> names a vault secret that holds the CircleCI API token");
+        if (!collection || !name || more.length || !VAULT_NAME.test(collection) || !VAULT_NAME.test(name))
+          fail(address, "token=<collection>/<name> names a vault secret that holds the CircleCI API token");
         tokenFrom = { collection, name };
       }
       return { kind, owner, context, variable, ...(tokenFrom ? { tokenFrom } : {}) };
     }
     case "github": {
       const [owner, repo, name, ...rest] = parts;
-      if (!owner || !repo || !name || rest.length) fail(address, "write github://<owner>/<repo>/<NAME>[?environment=<env>]");
+      if (!owner || !repo || !name || rest.length)
+        fail(address, "write github://<owner>/<repo>/<NAME>[?environment=<env>]");
       if (!SLUG.test(owner) || !SLUG.test(repo)) fail(address, "owner and repo use letters, digits, - _ .");
       if (!ENV_NAME.test(name) || /^GITHUB_/i.test(name)) fail(address, `"${name}" is not an Actions secret name`);
       const options = params(query, address, ["environment"]);
       const environment = options["environment"];
-      if (environment !== undefined && !/^[A-Za-z0-9_. -]{1,100}$/.test(environment)) fail(address, "the environment name is 1 to 100 letters, digits, - _ . or spaces");
+      if (environment !== undefined && !/^[A-Za-z0-9_. -]{1,100}$/.test(environment))
+        fail(address, "the environment name is 1 to 100 letters, digits, - _ . or spaces");
       return { kind, owner, repo, name, ...(environment ? { environment } : {}) };
     }
     case "wrangler": {
@@ -113,11 +136,18 @@ export function parseVaultTarget(address: string): VaultTargetSpec {
       if (!WORKER.test(worker)) fail(address, `"${worker}" is not a Worker name`);
       if (!ENV_NAME.test(name)) fail(address, `"${name}" is not a secret name`);
       const options = params(query, address, ["config", "cwd"]);
-      return { kind, worker, name, ...(options["config"] ? { config: options["config"] } : {}), ...(options["cwd"] ? { cwd: options["cwd"] } : {}) };
+      return {
+        kind,
+        worker,
+        name,
+        ...(options["config"] ? { config: options["config"] } : {}),
+        ...(options["cwd"] ? { cwd: options["cwd"] } : {}),
+      };
     }
     case "envfile": {
       if (!path.startsWith("/")) fail(address, "write envfile:///absolute/path/.env#KEY");
-      if (!fragment || !ENV_NAME.test(fragment)) fail(address, "put the variable name after #, e.g. envfile:///home/me/app/.env.local#API_KEY");
+      if (!fragment || !ENV_NAME.test(fragment))
+        fail(address, "put the variable name after #, e.g. envfile:///home/me/app/.env.local#API_KEY");
       params(query, address, []);
       return { kind, path, key: fragment };
     }
@@ -136,7 +166,12 @@ export function formatVaultTarget(spec: VaultTargetSpec): string {
     case "github":
       return `github://${spec.owner}/${spec.repo}/${spec.name}${spec.environment ? `?environment=${encodeURIComponent(spec.environment)}` : ""}`;
     case "wrangler": {
-      const q = [spec.config ? `config=${encodeURIComponent(spec.config)}` : "", spec.cwd ? `cwd=${encodeURIComponent(spec.cwd)}` : ""].filter(Boolean).join("&");
+      const q = [
+        spec.config ? `config=${encodeURIComponent(spec.config)}` : "",
+        spec.cwd ? `cwd=${encodeURIComponent(spec.cwd)}` : "",
+      ]
+        .filter(Boolean)
+        .join("&");
       return `wrangler://${spec.worker}/${spec.name}${q ? `?${q}` : ""}`;
     }
     case "envfile":

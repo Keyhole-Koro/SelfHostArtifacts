@@ -1,18 +1,33 @@
 import { describe, expect, it } from "@artifact/testing";
-import { loadConfig, type Env } from "../src/env.ts";
+import { type Env, loadConfig } from "../src/env.ts";
 
-type Vars = { [K in "APP_HOST" | "DEV_LOGIN" | "KEEP_VERSIONS" | "TRASH_DAYS" | "SESSION_SECRET" | "CONTENT_TOKEN_SECRET"]?: string | undefined };
+type Vars = {
+  [K in "APP_HOST" | "DEV_LOGIN" | "KEEP_VERSIONS" | "TRASH_DAYS" | "SESSION_SECRET" | "CONTENT_TOKEN_SECRET"]?:
+    | string
+    | undefined;
+};
 
 /** loadConfig over a valid deployment's variables, with some replaced. It never reads the bindings (DB, BLOBS). */
 function config(vars: Vars = {}) {
-  const base = { APP_HOST: "artifacts.example.com", SESSION_SECRET: "session-secret", CONTENT_TOKEN_SECRET: "content-secret" };
+  const base = {
+    APP_HOST: "artifacts.example.com",
+    SESSION_SECRET: "session-secret",
+    CONTENT_TOKEN_SECRET: "content-secret",
+  };
   return loadConfig({ ...base, ...vars } as unknown as Env);
 }
 
 describe("loadConfig", () => {
   it("refuses DEV_LOGIN on any host but this computer, however it is written", () => {
-    for (const host of ["artifacts.example.com", "localhost.example.com", "127.0.0.1.nip.io", "artifacts.example.com:8787"]) {
-      expect(() => config({ APP_HOST: host, DEV_LOGIN: "true" }), host).toThrow("DEV_LOGIN is only allowed when APP_HOST is localhost");
+    for (const host of [
+      "artifacts.example.com",
+      "localhost.example.com",
+      "127.0.0.1.nip.io",
+      "artifacts.example.com:8787",
+    ]) {
+      expect(() => config({ APP_HOST: host, DEV_LOGIN: "true" }), host).toThrow(
+        "DEV_LOGIN is only allowed when APP_HOST is localhost",
+      );
     }
     expect(() => config({ DEV_LOGIN: " TRUE " })).toThrow("DEV_LOGIN is only allowed when APP_HOST is localhost");
   });
@@ -65,8 +80,12 @@ describe("loadConfig", () => {
     expect(config({ KEEP_VERSIONS: "5", TRASH_DAYS: "0" })).toMatchObject({ keepVersions: 5, trashDays: 0 });
     expect(config({ KEEP_VERSIONS: "", TRASH_DAYS: "" })).toMatchObject({ keepVersions: 0, trashDays: 30 });
     for (const value of ["-1", "1.5", "x"]) {
-      expect(() => config({ KEEP_VERSIONS: value }), value).toThrow(`KEEP_VERSIONS must be a non-negative integer, got "${value}"`);
-      expect(() => config({ TRASH_DAYS: value }), value).toThrow(`TRASH_DAYS must be a non-negative integer, got "${value}"`);
+      expect(() => config({ KEEP_VERSIONS: value }), value).toThrow(
+        `KEEP_VERSIONS must be a non-negative integer, got "${value}"`,
+      );
+      expect(() => config({ TRASH_DAYS: value }), value).toThrow(
+        `TRASH_DAYS must be a non-negative integer, got "${value}"`,
+      );
     }
   });
 });

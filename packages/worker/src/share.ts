@@ -30,7 +30,10 @@ export function shareExpiry(now = Date.now()): string {
 }
 
 /** True when the artifact has a public link that has not expired. */
-export function shareActive(a: Shareable, now = Date.now()): a is Shareable & { share_nonce: string; share_expires_at: string } {
+export function shareActive(
+  a: Shareable,
+  now = Date.now(),
+): a is Shareable & { share_nonce: string; share_expires_at: string } {
   return a.share_nonce !== null && a.share_expires_at !== null && Date.parse(a.share_expires_at) > now;
 }
 

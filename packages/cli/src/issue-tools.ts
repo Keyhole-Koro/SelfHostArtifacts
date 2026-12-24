@@ -1,8 +1,9 @@
 /** The MCP tools for the user's issues. */
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ArtifactError } from "./client.ts";
 import {
@@ -42,7 +43,9 @@ const links = z.array(z.object({ url: z.string(), title: z.string().optional() }
 const pictures = z
   .array(z.string())
   .optional()
-  .describe("Absolute paths of local PNG, JPEG, WebP or GIF files to show in the text: write ![what it shows](file name) where each goes, or it goes to the end");
+  .describe(
+    "Absolute paths of local PNG, JPEG, WebP or GIF files to show in the text: write ![what it shows](file name) where each goes, or it goes to the end",
+  );
 const state = z.string().optional();
 const priority = z.enum(["none", "urgent", "high", "medium", "low"]).optional();
 const choices = z.array(z.string()).max(8).optional();
@@ -62,7 +65,9 @@ export function registerIssueTools(server: McpServer, run: Run): void {
         "then the project's milestones and labels. Look here for what to do next, and with query before you make an issue.",
       inputSchema: {
         project: z.string().optional().describe('Another project\'s name, or "all"'),
-        state: state.describe('"open" (the default), "closed", "all", or some of backlog, todo, in_progress, in_review, done, canceled: "todo,in_progress"'),
+        state: state.describe(
+          '"open" (the default), "closed", "all", or some of backlog, todo, in_progress, in_review, done, canceled: "todo,in_progress"',
+        ),
         query: z.string().optional().describe("Words of its title, description or comments"),
         labels: z.array(z.string()).optional().describe("Those that have all of these"),
         milestone: z.string().optional().describe('"none" for those in none'),
@@ -74,11 +79,19 @@ export function registerIssueTools(server: McpServer, run: Run): void {
     },
     ({ project, query, waiting, labels, ...q }) =>
       run(async () => {
-        const [r, all] = await Promise.all([issues({ ...q, labels, project: project === "all" ? null : project, text: query, deciding: waiting }), trackers()]);
+        const [r, all] = await Promise.all([
+          issues({ ...q, labels, project: project === "all" ? null : project, text: query, deciding: waiting }),
+          trackers(),
+        ]);
         const none = r.project !== null && noIssuesIn(r.project, all);
         if (none) return none;
         const of = all.find((t) => t.project.toLowerCase() === r.project?.toLowerCase());
-        return [formatIssues(r, USER) || "No issue matches.", "", `In all: ${formatCounts(r.counts)}.`, ...(of ? [formatTracker(of)] : all.map((t) => `${t.project} (${t.key}): ${t.open} open`))].join("\n");
+        return [
+          formatIssues(r, USER) || "No issue matches.",
+          "",
+          `In all: ${formatCounts(r.counts)}.`,
+          ...(of ? [formatTracker(of)] : all.map((t) => `${t.project} (${t.key}): ${t.open} open`)),
+        ].join("\n");
       }),
   );
 
@@ -86,8 +99,12 @@ export function registerIssueTools(server: McpServer, run: Run): void {
     "issue_read",
     {
       title: "Read an issue",
-      description: "An issue whole: its description, what it hangs together with, pull requests and comments. Read it before you work on it or rewrite its description.",
-      inputSchema: { issue: key, all_comments: z.boolean().optional().describe("Also the oldest ones, when there are very many") },
+      description:
+        "An issue whole: its description, what it hangs together with, pull requests and comments. Read it before you work on it or rewrite its description.",
+      inputSchema: {
+        issue: key,
+        all_comments: z.boolean().optional().describe("Also the oldest ones, when there are very many"),
+      },
       annotations: { readOnlyHint: true },
     },
     (input) =>
@@ -112,7 +129,12 @@ export function registerIssueTools(server: McpServer, run: Run): void {
         title: z.string(),
         body: z.string().optional().describe("The description"),
         project: z.string().optional().describe("When it is not the current git repository's"),
-        key: z.string().optional().describe("Only to start the issues of a project that keeps none, once the user agreed: HAR makes HAR-1, HAR-2, …"),
+        key: z
+          .string()
+          .optional()
+          .describe(
+            "Only to start the issues of a project that keeps none, once the user agreed: HAR makes HAR-1, HAR-2, …",
+          ),
         state: state.describe("todo unless given; backlog for what nobody is to start on yet"),
         priority,
         labels: z.array(z.string()).optional().describe("Those the project uses already, where they fit"),
@@ -146,10 +168,16 @@ export function registerIssueTools(server: McpServer, run: Run): void {
         issue: key,
         state: state.describe("backlog, todo, in_progress, in_review, done or canceled"),
         branch: z.string().nullable().optional().describe("The branch you work on; give it when you start"),
-        take: z.boolean().optional().describe("Start it although it is in progress on another branch. Only when the user says so"),
+        take: z
+          .boolean()
+          .optional()
+          .describe("Start it although it is in progress on another branch. Only when the user says so"),
         title: z.string().optional(),
         body: z.string().optional().describe("The whole new description, after you read the issue"),
-        edits: z.array(z.object({ old: z.string(), new: z.string() })).optional().describe("Parts of the description to replace; each old text must stand in it exactly once"),
+        edits: z
+          .array(z.object({ old: z.string(), new: z.string() }))
+          .optional()
+          .describe("Parts of the description to replace; each old text must stand in it exactly once"),
         check: keys.describe("Task boxes to tick, by their text or a part of it"),
         uncheck: keys,
         priority,
@@ -180,7 +208,11 @@ export function registerIssueTools(server: McpServer, run: Run): void {
           base = known.get(k);
           if (base === undefined) {
             base = (await issue(k)).body;
-            if (base.trim()) throw new ArtifactError(`Read ${k} first (issue_read), or change parts of its description with edits: you would replace a description that you have not seen.`, "unread");
+            if (base.trim())
+              throw new ArtifactError(
+                `Read ${k} first (issue_read), or change parts of its description with edits: you would replace a description that you have not seen.`,
+                "unread",
+              );
           }
         }
         const r = await changeIssue(k, { ...change, ...(body !== undefined ? { body, base } : {}) });
@@ -207,7 +239,9 @@ export function registerIssueTools(server: McpServer, run: Run): void {
         "with the choices as buttons. With settles, it records what the user decided in this conversation: the question in reply_to, or all that is asked, waits no more.",
       inputSchema: {
         issue: key,
-        body: z.string().describe("Markdown. For a question: what is to be decided, what it depends on, and what you would do"),
+        body: z
+          .string()
+          .describe("Markdown. For a question: what is to be decided, what it depends on, and what you would do"),
         reply_to: z.string().optional().describe("The id of the comment it answers"),
         ask: z.boolean().optional(),
         choices: choices.describe("With ask: what the user can pick from, the one you would take first"),
@@ -219,8 +253,16 @@ export function registerIssueTools(server: McpServer, run: Run): void {
     ({ issue: named, edit, ...input }) =>
       run(async () => {
         if (edit) {
-          if (input.ask || input.choices?.length || input.reply_to || input.settles) throw new ArtifactError("An edit only replaces the comment's text: leave ask, choices, reply_to and settles out.", "bad_args");
-          return formatChange(await editIssueComment(named, edit, input.body, input.pictures), "Changed the comment on", USER);
+          if (input.ask || input.choices?.length || input.reply_to || input.settles)
+            throw new ArtifactError(
+              "An edit only replaces the comment's text: leave ask, choices, reply_to and settles out.",
+              "bad_args",
+            );
+          return formatChange(
+            await editIssueComment(named, edit, input.body, input.pictures),
+            "Changed the comment on",
+            USER,
+          );
         }
         const r = await commentOnIssue(named, input);
         return `Commented: ${r.url}\n${issueLine(r.issue, USER)}`;
@@ -231,7 +273,8 @@ export function registerIssueTools(server: McpServer, run: Run): void {
     "issue_milestone",
     {
       title: "Make or change a milestone",
-      description: "A milestone groups a project's issues under an aim, and perhaps a day. Make one before you put issues in it; closed when it is reached or given up.",
+      description:
+        "A milestone groups a project's issues under an aim, and perhaps a day. Make one before you put issues in it; closed when it is reached or given up.",
       inputSchema: {
         name: z.string(),
         project: z.string().optional().describe("When it is not the current git repository's"),

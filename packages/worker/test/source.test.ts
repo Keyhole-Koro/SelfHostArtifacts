@@ -1,7 +1,16 @@
-import { SELF } from "./support/runtime.ts";
 import { describe, expect, it } from "@artifact/testing";
 import { Channel, openTab } from "./browser.ts";
-import { ORIGIN, browserGet, contentSrc, createDevice, publish, sessionCookie, signedFetch, tokenOf } from "./support/helpers.ts";
+import {
+  browserGet,
+  contentSrc,
+  createDevice,
+  ORIGIN,
+  publish,
+  sessionCookie,
+  signedFetch,
+  tokenOf,
+} from "./support/helpers.ts";
+import { SELF } from "./support/runtime.ts";
 
 type Who = { cookie: string; csrf: string; userId: string };
 
@@ -12,13 +21,19 @@ const save = (id: string, who: Who, body: unknown) =>
     body: JSON.stringify(body),
   });
 
-const HTML = '<!doctype html><html><head><title>Status</title><link rel="stylesheet" href="style.css"></head><body><h1>Status</h1>\n<p>All good</p>\n<p>Footer</p>\n</body></html>';
+const HTML =
+  '<!doctype html><html><head><title>Status</title><link rel="stylesheet" href="style.css"></head><body><h1>Status</h1>\n<p>All good</p>\n<p>Footer</p>\n</body></html>';
 
 async function page() {
   const device = await createDevice();
   const other = await publish(device, { "index.html": "<p>x</p>" }, { title: "Other" });
-  const made = await publish(device, { "index.html": HTML, "style.css": "h1 { color: red; }", "logo.png": "PNG" }, { title: "Status" });
-  const read = async (path: string) => (await signedFetch(device, "GET", `/api/v1/artifacts/${made.body.id}/files/${path}`)).text();
+  const made = await publish(
+    device,
+    { "index.html": HTML, "style.css": "h1 { color: red; }", "logo.png": "PNG" },
+    { title: "Status" },
+  );
+  const read = async (path: string) =>
+    (await signedFetch(device, "GET", `/api/v1/artifacts/${made.body.id}/files/${path}`)).text();
   return { device, id: made.body.id as string, other: other.body.id as string, read };
 }
 
@@ -45,7 +60,12 @@ describe("changing an HTML page's source in the browser", () => {
     const { id, other, read } = await page();
     const owner = await sessionCookie("root");
     const changed = HTML.replace("All good", `Degraded, see <a href="/a/${other}">the other page</a>`);
-    const res = await save(id, owner, { base_version: 1, title: "Status now", files: { "index.html": changed }, merge: true });
+    const res = await save(id, owner, {
+      base_version: 1,
+      title: "Status now",
+      files: { "index.html": changed },
+      merge: true,
+    });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ version: 2, merged: false });
     expect(await read("index.html")).toBe(changed);
@@ -53,30 +73,56 @@ describe("changing an HTML page's source in the browser", () => {
     expect(await read("logo.png")).toBe("PNG");
     const text = (await (await browserGet(`/a/${id}/text?v=2`, owner.cookie)).json()) as { text: string };
     expect(text.text).toContain("Degraded, see the other page");
-    const links = (await (await signedFetch(await createDevice(), "GET", `/api/v1/artifacts/${other}`)).json()) as { linked_from: { id: string }[] };
+    const links = (await (await signedFetch(await createDevice(), "GET", `/api/v1/artifacts/${other}`)).json()) as {
+      linked_from: { id: string }[];
+    };
     expect(links.linked_from.map((l) => l.id)).toContain(id);
     // Only its text files can be changed, and only by those who may change the page.
     expect((await save(id, owner, { base_version: 2, title: "x", files: { "logo.png": "GIF" } })).status).toBe(400);
     const reader = await sessionCookie("viewer");
-    expect((await save(id, reader, { base_version: 2, title: "x", files: { "index.html": "<p>mine</p>" } })).status).toBe(403);
+    expect(
+      (await save(id, reader, { base_version: 2, title: "x", files: { "index.html": "<p>mine</p>" } })).status,
+    ).toBe(403);
   });
 
   it("merges changes saved meanwhile, and marks the lines both changed", async () => {
     const { id, read } = await page();
     const owner = await sessionCookie("root");
     // One saves the style, the other (from v1) the page: both kept.
-    await save(id, owner, { base_version: 1, title: "Status", files: { "style.css": "h1 { color: blue; }" }, merge: true });
-    const clean = await save(id, owner, { base_version: 1, title: "Status", files: { "index.html": HTML.replace("Footer", "Footer, v2") }, merge: true });
+    await save(id, owner, {
+      base_version: 1,
+      title: "Status",
+      files: { "style.css": "h1 { color: blue; }" },
+      merge: true,
+    });
+    const clean = await save(id, owner, {
+      base_version: 1,
+      title: "Status",
+      files: { "index.html": HTML.replace("Footer", "Footer, v2") },
+      merge: true,
+    });
     expect(await clean.json()).toEqual({ version: 3, merged: true });
     expect(await read("style.css")).toBe("h1 { color: blue; }");
     expect(await read("index.html")).toContain("Footer, v2");
     // Both change the same line of the page.
-    await save(id, owner, { base_version: 3, title: "Status", files: { "index.html": (await read("index.html")).replace("All good", "Theirs") }, merge: true });
-    const clash = await save(id, owner, { base_version: 3, title: "Status", files: { "index.html": HTML.replace("Footer", "Footer, v2").replace("All good", "Mine") }, merge: true });
+    await save(id, owner, {
+      base_version: 3,
+      title: "Status",
+      files: { "index.html": (await read("index.html")).replace("All good", "Theirs") },
+      merge: true,
+    });
+    const clash = await save(id, owner, {
+      base_version: 3,
+      title: "Status",
+      files: { "index.html": HTML.replace("Footer", "Footer, v2").replace("All good", "Mine") },
+      merge: true,
+    });
     expect(clash.status).toBe(409);
     const body = (await clash.json()) as { merged_files: Record<string, string>; conflicts: number };
     expect(body.conflicts).toBe(1);
-    expect(body.merged_files["index.html"]).toContain("<<<<<<< your text\n<p>Mine</p>\n=======\n<p>Theirs</p>\n>>>>>>> v4 by Owner");
+    expect(body.merged_files["index.html"]).toContain(
+      "<<<<<<< your text\n<p>Mine</p>\n=======\n<p>Theirs</p>\n>>>>>>> v4 by Owner",
+    );
     // Saving the marks as they are is refused.
     expect((await save(id, owner, { base_version: 4, files: body.merged_files, merge: true })).status).toBe(400);
   });
@@ -88,18 +134,27 @@ describe("changing an HTML page's source in the browser", () => {
     const sent: any[] = [];
     const tab = openTab(html, `${ORIGIN}/a/${id}/edit`, async (url, init) => {
       if (init?.method === "POST" && url.endsWith("/edit")) sent.push(JSON.parse(String(init.body)));
-      return SELF.fetch(new URL(url, ORIGIN).href, { method: init?.method, body: init?.body, headers: { ...(init?.headers as Record<string, string>), cookie: owner.cookie, origin: ORIGIN } });
+      return SELF.fetch(new URL(url, ORIGIN).href, {
+        method: init?.method,
+        body: init?.body,
+        headers: { ...(init?.headers as Record<string, string>), cookie: owner.cookie, origin: ORIGIN },
+      });
     });
     // The editor in the frame, with what the person changed so far.
     let mine: Record<string, string> = { "index.html": HTML.replace("All good", "Mine") };
-    const { port1, port2 } = new Channel(), frame = tab.root.querySelector("iframe")!;
+    const { port1, port2 } = new Channel(),
+      frame = tab.root.querySelector("iframe")!;
     tab.message({ type: "artifact:line", token: tokenOf(frame.getAttribute("src")!) }, frame.contentWindow, [port2]);
     port1.onmessage = ({ data }) => {
       if (data.type === "artifact:get-files") port1.postMessage({ type: "artifact:files", files: mine });
       if (data.type === "artifact:set-files") mine = data.files;
     };
     // Someone else changes the same line of the page, and the colour in its styles.
-    const theirs = { "index.html": HTML.replace("All good", "Theirs"), "style.css": "h1 { color: green; }", "logo.png": "PNG" };
+    const theirs = {
+      "index.html": HTML.replace("All good", "Theirs"),
+      "style.css": "h1 { color: green; }",
+      "logo.png": "PNG",
+    };
     await publish(device, theirs, { id, title: "Status", base_version: 1 });
     tab.get("save").fire("click");
     await tab.tick(100);
@@ -111,7 +166,9 @@ describe("changing an HTML page's source in the browser", () => {
     await tab.tick(100);
     expect(sent.at(-1)).toMatchObject({ base_version: 1, file_bases: { "index.html": 2 } });
     expect(tab.get("status").textContent).toMatch(/^1 part changed both by you and in v2/);
-    expect(mine["style.css"]).toContain("<<<<<<< your text\nh1 { color: blue; }\n=======\nh1 { color: green; }\n>>>>>>> v2");
+    expect(mine["style.css"]).toContain(
+      "<<<<<<< your text\nh1 { color: blue; }\n=======\nh1 { color: green; }\n>>>>>>> v2",
+    );
     expect(mine["index.html"]).toBe(HTML.replace("All good", "Both"));
     expect(await read("style.css")).toBe("h1 { color: green; }");
     // Both settled: saved as they are.
@@ -121,7 +178,12 @@ describe("changing an HTML page's source in the browser", () => {
     expect(await read("style.css")).toBe("h1 { color: teal; }");
     expect(await read("index.html")).toBe(HTML.replace("All good", "Both"));
     // A version that the page never had is not merged from.
-    const wrong = await save(id, owner, { base_version: 1, file_bases: { "style.css": 99 }, files: { "style.css": "h1 {}" }, merge: true });
+    const wrong = await save(id, owner, {
+      base_version: 1,
+      file_bases: { "style.css": 99 },
+      files: { "style.css": "h1 {}" },
+      merge: true,
+    });
     expect(wrong.status).toBe(409);
     expect(Object.keys((await wrong.json()) as object)).not.toContain("merged_files");
   });

@@ -40,9 +40,27 @@ export async function currentViewer(c: Context<AppEnv>): Promise<Viewer | undefi
      from sessions s join users u on u.id = s.user_id where s.id = ?`,
   )
     .bind(id)
-    .first<{ csrf: string; expires_at: string; session_kind: SessionKind; user_id: string; name: string; role: Role; unread: number; deciding: number }>();
+    .first<{
+      csrf: string;
+      expires_at: string;
+      session_kind: SessionKind;
+      user_id: string;
+      name: string;
+      role: Role;
+      unread: number;
+      deciding: number;
+    }>();
   if (!row || Date.parse(row.expires_at) <= Date.now()) return undefined;
-  return { userId: row.user_id, name: row.name, role: row.role, sessionId: id, sessionKind: row.session_kind, csrf: row.csrf, unread: row.unread, deciding: row.deciding };
+  return {
+    userId: row.user_id,
+    name: row.name,
+    role: row.role,
+    sessionId: id,
+    sessionKind: row.session_kind,
+    csrf: row.csrf,
+    unread: row.unread,
+    deciding: row.deciding,
+  };
 }
 
 function loginRedirect(c: Context<AppEnv>) {
@@ -78,8 +96,10 @@ export function requireSameOriginForm(): MiddlewareHandler<AppEnv> {
 /** The same check for JSON requests sent by our pages' scripts (CSRF token in a header). */
 export function requireSameOriginJson(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    if (c.req.header("origin") !== c.get("config").origin) return c.json({ error: "Cross-origin request refused." }, 403);
-    if (c.req.header("x-csrf") !== c.get("viewer").csrf) return c.json({ error: "Reload the page and try again." }, 403);
+    if (c.req.header("origin") !== c.get("config").origin)
+      return c.json({ error: "Cross-origin request refused." }, 403);
+    if (c.req.header("x-csrf") !== c.get("viewer").csrf)
+      return c.json({ error: "Reload the page and try again." }, 403);
     await next();
   };
 }

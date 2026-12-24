@@ -23,13 +23,33 @@ export function PaperParts() {
               <span class="pp-title" />
             </span>
             <a class="pp-tool pp-open" title={t.paperOpen} hidden>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
                 <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
               </svg>
               <span class="pp-tool-text">{t.paperOpenShort}</span>
             </a>
             <a class="pp-tool pp-download" title={t.paperDownload} download hidden>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
                 <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
               </svg>
               <span class="pp-tool-text">{t.paperDownload}</span>
@@ -44,14 +64,32 @@ export function PaperParts() {
               data-on={t.paperPutBack}
               data-on-title={t.paperPutBackTitle}
             >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
                 <rect x="3" y="7" width="14" height="13" rx="2" />
                 <path d="M8 7V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" />
               </svg>
               <span class="pp-tool-text">{t.paperFloat}</span>
             </button>
             <button type="button" class="pp-tool pp-close" title={t.paperCloseTitle}>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
                 <path d="M6 6l12 12M18 6L6 18" />
               </svg>
               <span class="pp-tool-text">{t.paperClose}</span>
@@ -63,7 +101,14 @@ export function PaperParts() {
       </template>
       <div id="paper-ghost" class="paper-ghost" aria-hidden="true" hidden />
       <div id="paper-zone" class="paper-zone" aria-hidden="true" hidden />
-      <div id="paper-marker" class="paper-marker" aria-hidden="true" data-open={t.paperOpensHere} data-move={t.paperMovesHere} hidden>
+      <div
+        id="paper-marker"
+        class="paper-marker"
+        aria-hidden="true"
+        data-open={t.paperOpensHere}
+        data-move={t.paperMovesHere}
+        hidden
+      >
         <span class="paper-marker-text" />
       </div>
       <div id="paper-tip" class="paper-tip" role="status" hidden>

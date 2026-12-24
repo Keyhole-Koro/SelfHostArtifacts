@@ -1,3 +1,6 @@
+import { webcrypto } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { basename, extname, resolve } from "node:path";
 import {
   MAX_SECRET_ITEMS,
   MAX_SECRET_NAME,
@@ -6,13 +9,10 @@ import {
   SECRET_INFO,
   SECRET_SHARE_INFO,
   type SecretEnvelope,
-  type SecretShareEnvelope,
   type SecretItem,
   type SecretPlaintext,
+  type SecretShareEnvelope,
 } from "@artifact/shared";
-import { webcrypto } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { basename, extname, resolve } from "node:path";
 import { ArtifactError } from "./client.ts";
 import { textOf } from "./vault-crypto.ts";
 
@@ -39,13 +39,20 @@ export async function fingerprint(publicKey: string): Promise<string> {
 function encodePlaintext(plaintext: SecretPlaintext): Uint8Array {
   const data = new TextEncoder().encode(JSON.stringify(plaintext));
   if (data.length > MAX_SECRET_PLAINTEXT_BYTES) {
-    throw new ArtifactError(`The secret is ${data.length} bytes; at most ${MAX_SECRET_PLAINTEXT_BYTES} can be sent.`, "too_large");
+    throw new ArtifactError(
+      `The secret is ${data.length} bytes; at most ${MAX_SECRET_PLAINTEXT_BYTES} can be sent.`,
+      "too_large",
+    );
   }
   return data;
 }
 
 /** Envelope v1 (see @artifact/shared secret.ts): one-time ECDH P-256 → HKDF-SHA256 → AES-256-GCM. */
-export async function encryptForRecipient(id: string, recipientPublicKey: string, plaintext: SecretPlaintext): Promise<SecretEnvelope> {
+export async function encryptForRecipient(
+  id: string,
+  recipientPublicKey: string,
+  plaintext: SecretPlaintext,
+): Promise<SecretEnvelope> {
   const data = encodePlaintext(plaintext);
   const rpk = new Uint8Array(Buffer.from(recipientPublicKey, "base64url"));
   const recipient = await subtle.importKey("raw", rpk, P256, false, []);
@@ -57,7 +64,13 @@ export async function encryptForRecipient(id: string, recipientPublicKey: string
   salt.set(epk);
   salt.set(rpk, epk.length);
   const context = new TextEncoder().encode(`${SECRET_INFO}\0${id}`);
-  const key = await subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt, info: context }, ikm, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+  const key = await subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt, info: context },
+    ikm,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt"],
+  );
   const iv = webcrypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await subtle.encrypt({ name: "AES-GCM", iv, additionalData: context }, key, data));
   return { v: 1, epk: b64(epk), iv: b64(iv), ct: b64(ct) };
@@ -67,12 +80,20 @@ export async function encryptForRecipient(id: string, recipientPublicKey: string
  * Share mode (see @artifact/shared secret.ts): a fresh 32-byte link secret → HKDF-SHA256 → AES-256-GCM.
  * The link secret goes after the # of the recipient's link and never to the server.
  */
-export async function encryptForLink(plaintext: SecretPlaintext): Promise<{ linkSecret: string; envelope: SecretShareEnvelope }> {
+export async function encryptForLink(
+  plaintext: SecretPlaintext,
+): Promise<{ linkSecret: string; envelope: SecretShareEnvelope }> {
   const data = encodePlaintext(plaintext);
   const secret = webcrypto.getRandomValues(new Uint8Array(32));
   const info = new TextEncoder().encode(SECRET_SHARE_INFO);
   const ikm = await subtle.importKey("raw", secret, "HKDF", false, ["deriveKey"]);
-  const key = await subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info }, ikm, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+  const key = await subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info },
+    ikm,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt"],
+  );
   const iv = webcrypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await subtle.encrypt({ name: "AES-GCM", iv, additionalData: info }, key, data));
   return { linkSecret: b64(secret), envelope: { v: 1, iv: b64(iv), ct: b64(ct) } };
@@ -100,7 +121,10 @@ export function parseEnv(text: string, only?: string[]): SecretItem[] {
     const value = unquote(m[2]!);
     if (value === undefined) {
       if (only && !only.includes(m[1]!)) continue;
-      throw new ArtifactError(`Line ${i + 1}: the quotes around the value of ${m[1]} do not end on that line, or something other than a comment follows them.`, "bad_secret_file");
+      throw new ArtifactError(
+        `Line ${i + 1}: the quotes around the value of ${m[1]} do not end on that line, or something other than a comment follows them.`,
+        "bad_secret_file",
+      );
     }
     items.push({ name: m[1]!, value });
   }
@@ -116,17 +140,22 @@ export function parseJson(text: string): SecretItem[] {
     throw new ArtifactError("The file is not valid JSON.", "bad_secret_file");
   }
   if (data && typeof data === "object" && Array.isArray((data as { items?: unknown }).items)) {
-    return ((data as { items: unknown[] }).items).map((item, i) => {
+    return (data as { items: unknown[] }).items.map((item, i) => {
       const { name, value } = (item ?? {}) as { name?: unknown; value?: unknown };
-      if (typeof name !== "string" || typeof value !== "string") throw new ArtifactError(`items[${i}] needs a string name and value.`, "bad_secret_file");
+      if (typeof name !== "string" || typeof value !== "string")
+        throw new ArtifactError(`items[${i}] needs a string name and value.`, "bad_secret_file");
       return { name, value };
     });
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) {
-    throw new ArtifactError('Use { "NAME": "value", … } or { "items": [{ "name": …, "value": … }] }.', "bad_secret_file");
+    throw new ArtifactError(
+      'Use { "NAME": "value", … } or { "items": [{ "name": …, "value": … }] }.',
+      "bad_secret_file",
+    );
   }
   return Object.entries(data as Record<string, unknown>).map(([name, value]) => {
-    if (typeof value !== "string" && typeof value !== "number") throw new ArtifactError(`${name} is not a string.`, "bad_secret_file");
+    if (typeof value !== "string" && typeof value !== "number")
+      throw new ArtifactError(`${name} is not a string.`, "bad_secret_file");
     return { name, value: String(value) };
   });
 }
@@ -148,18 +177,24 @@ export function selectItems(items: SecretItem[], keys?: KeySelection): SecretIte
   const byName = new Map(items.map((i) => [i.name, i.value]));
   const missing = pairs.map(([k]) => k).filter((k) => !byName.has(k));
   if (missing.length) {
-    throw new ArtifactError(`The file has no ${missing.join(", ")}. It has: ${[...byName.keys()].join(", ") || "(nothing)"}.`, "missing_key");
+    throw new ArtifactError(
+      `The file has no ${missing.join(", ")}. It has: ${[...byName.keys()].join(", ") || "(nothing)"}.`,
+      "missing_key",
+    );
   }
   return pairs.map(([k, label]) => ({ name: label, value: byName.get(k)! }));
 }
 
 export function validateItems(items: SecretItem[]): void {
   if (items.length === 0) throw new ArtifactError("There is nothing to send.", "empty");
-  if (items.length > MAX_SECRET_ITEMS) throw new ArtifactError(`At most ${MAX_SECRET_ITEMS} items can be sent at once.`, "too_many");
+  if (items.length > MAX_SECRET_ITEMS)
+    throw new ArtifactError(`At most ${MAX_SECRET_ITEMS} items can be sent at once.`, "too_many");
   for (const item of items) {
-    if (!item.name.trim() || item.name.length > MAX_SECRET_NAME) throw new ArtifactError(`Each name must be 1 to ${MAX_SECRET_NAME} characters.`, "bad_name");
+    if (!item.name.trim() || item.name.length > MAX_SECRET_NAME)
+      throw new ArtifactError(`Each name must be 1 to ${MAX_SECRET_NAME} characters.`, "bad_name");
     if (item.value === "") throw new ArtifactError(`${item.name} is empty.`, "empty_value");
-    if (item.value.length > MAX_SECRET_VALUE) throw new ArtifactError(`${item.name} is longer than ${MAX_SECRET_VALUE} characters.`, "too_large");
+    if (item.value.length > MAX_SECRET_VALUE)
+      throw new ArtifactError(`${item.name} is longer than ${MAX_SECRET_VALUE} characters.`, "too_large");
   }
 }
 
@@ -173,14 +208,19 @@ export function readSecretItems(filePath: string, keys?: KeySelection): SecretIt
     throw new ArtifactError(`${path} cannot be read.`, "file_not_found");
   }
   const text = textOf(bytes);
-  if (text === undefined) throw new ArtifactError(`${path} is not UTF-8 text, and only text can be sent. Save it as UTF-8, or send it in base64.`, "not_text");
+  if (text === undefined)
+    throw new ArtifactError(
+      `${path} is not UTF-8 text, and only text can be sent. Save it as UTF-8, or send it in base64.`,
+      "not_text",
+    );
   const name = basename(path);
   const ext = extname(name).toLowerCase();
-  const items = ext === ".json"
-    ? parseJson(text.replace(/^\uFEFF/, "")) // a byte order mark is the editor's
-    : ext === ".env" || name === ".env" || name.startsWith(".env.")
-      ? parseEnv(text, selectedNames(keys))
-      : [{ name, value: text.replace(/\r?\n$/, "") }];
+  const items =
+    ext === ".json"
+      ? parseJson(text.replace(/^\uFEFF/, "")) // a byte order mark is the editor's
+      : ext === ".env" || name === ".env" || name.startsWith(".env.")
+        ? parseEnv(text, selectedNames(keys))
+        : [{ name, value: text.replace(/\r?\n$/, "") }];
   const selected = selectItems(items, keys);
   validateItems(selected);
   return selected;

@@ -1,5 +1,5 @@
 import type { Child } from "hono/jsx";
-import { HOME_LABEL, childrenOf, type TreeRow } from "../db/artifacts.ts";
+import { childrenOf, HOME_LABEL, type TreeRow } from "../db/artifacts.ts";
 import { Time } from "./layout.tsx";
 
 /** The pages of a project as a tree: in the list (with versions and times) and beside a page. */
@@ -68,7 +68,10 @@ export function PageTree(props: {
     const threads = props.threads?.get(r.id) ?? 0;
     const desc = props.meta && r.description ? r.description : "";
     const row = (
-      <span class={`node${r.id === props.current ? " current" : ""}${desc ? " wrap" : ""}`} data-text={`${r.title} ${r.description ?? ""}`.toLowerCase()}>
+      <span
+        class={`node${r.id === props.current ? " current" : ""}${desc ? " wrap" : ""}`}
+        data-text={`${r.title} ${r.description ?? ""}`.toLowerCase()}
+      >
         <span class="twist" aria-hidden="true">
           {under.length ? "▶" : ""}
         </span>
@@ -76,13 +79,43 @@ export function PageTree(props: {
           {r.title}
         </a>
         {r.restriction && (
-          <span class="lock" title={r.restriction === "view" ? "Only some people can view this page" : "Only some people can edit this page"}>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+          <span
+            class="lock"
+            title={
+              r.restriction === "view" ? "Only some people can view this page" : "Only some people can edit this page"
+            }
+          >
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="4" y="11" width="16" height="10" rx="2" />
+              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
           </span>
         )}
         {threads > 0 && (
           <span class="threads" title={`${threads} open comment ${threads === 1 ? "thread" : "threads"}`}>
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+            <svg
+              width="11"
+              height="11"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.4"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
             {threads}
           </span>
         )}

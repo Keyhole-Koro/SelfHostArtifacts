@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { HELP, helpFor } from "../src/help.ts";
-import { cliFixture, type CliFixture } from "./cli-fixture.ts";
+import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 let f: CliFixture;
 beforeEach(async () => {
@@ -16,7 +16,10 @@ describe("asking a command for help", () => {
       [["delete", "-h", url], "  artifact delete <url> "],
       [["--help", "--profile", "default", "delete", url], "  artifact delete <url> "],
       [["vault", "destroy", "demo-prod", "API_KEY", "--help"], "  artifact vault destroy <collection> <name> "],
-      [["vault", "destroy", "demo-prod", "API_KEY", "--version", "--help"], "  artifact vault destroy <collection> <name> "],
+      [
+        ["vault", "destroy", "demo-prod", "API_KEY", "--version", "--help"],
+        "  artifact vault destroy <collection> <name> ",
+      ],
       [["vault", "push", "demo-prod", "-h"], "  artifact vault push <collection> "],
       [["secret", "delete", "x7k2m9q4p1r8t3v6", "--help"], "  artifact secret delete <id> "],
       [["issue", "close", "APP-1", "--help"], "  artifact issue done <key> "],
@@ -34,7 +37,21 @@ describe("asking a command for help", () => {
   });
 
   it("leaves what stands after -- to the command that gets it", async () => {
-    const r = await f.run(["vault", "use", "demo-prod", "API_KEY", "--run", "--", "gh", "secret", "set", "API_KEY", "--repo", "owner/repo", "--help"]);
+    const r = await f.run([
+      "vault",
+      "use",
+      "demo-prod",
+      "API_KEY",
+      "--run",
+      "--",
+      "gh",
+      "secret",
+      "set",
+      "API_KEY",
+      "--repo",
+      "owner/repo",
+      "--help",
+    ]);
     expect(r.code).toBe(1);
     expect(r.stderr).toContain('--help is not allowed in "gh secret set"');
   });
@@ -44,9 +61,17 @@ describe("the part of the help about a command", () => {
   const commands = (text: string) => text.split("\n").flatMap((l) => /^ {2}artifact (.*?)( {2,}|$)/.exec(l)?.[1] ?? []);
 
   it("is all of its lines, by every name that it has", () => {
-    expect(commands(helpFor(["move"]))).toEqual(["move <url> <project>", "move <url> --parent <url|top> [--position n]"]);
-    expect(commands(helpFor(["status", "https://artifacts.example.com/a/x7k2m9q4p1r8t3v6"]))).toEqual(["status", "status <url>"]);
-    expect(commands(helpFor(["vault", "target", "list", "demo-prod"]))).toEqual(["vault target remove|list <collection> <name> [<address|id>]"]);
+    expect(commands(helpFor(["move"]))).toEqual([
+      "move <url> <project>",
+      "move <url> --parent <url|top> [--position n]",
+    ]);
+    expect(commands(helpFor(["status", "https://artifacts.example.com/a/x7k2m9q4p1r8t3v6"]))).toEqual([
+      "status",
+      "status <url>",
+    ]);
+    expect(commands(helpFor(["vault", "target", "list", "demo-prod"]))).toEqual([
+      "vault target remove|list <collection> <name> [<address|id>]",
+    ]);
     expect(commands(helpFor(["issues", "ls"]))).toEqual(commands(helpFor(["issue", "list"])));
     expect(commands(helpFor(["issue", "APP-12"]))).toEqual(["issue <key> [--all] [--pictures]"]);
     expect(helpFor(["publish"])).toContain("--prune                       For a set:");

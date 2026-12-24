@@ -1,5 +1,5 @@
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
-import { Hono, type Context, type MiddlewareHandler } from "hono";
+import { type Context, Hono, type MiddlewareHandler } from "hono";
 import type { AppEnv } from "../app-env.ts";
 import {
   authenticationOptions,
@@ -10,7 +10,7 @@ import {
   verifyRegistration,
 } from "../auth/passkeys.ts";
 import { endSession, requireSameOriginForm, requireViewer, startSession } from "../auth/session.ts";
-import type { Config } from "../env.ts";
+import { recordAuditEvent } from "../db/audit.ts";
 import {
   consumeLoginLink,
   createUser,
@@ -18,13 +18,13 @@ import {
   insertPasskey,
   newUserId,
   openInvite,
-  useInvite,
   type UserRow,
+  useInvite,
 } from "../db/users.ts";
+import type { Config } from "../env.ts";
+import { safeNext } from "../lib/internal-path.ts";
 import { Page } from "../ui/layout.tsx";
 import { pageSecurity } from "../ui/security.ts";
-import { safeNext } from "../lib/internal-path.ts";
-import { recordAuditEvent } from "../db/audit.ts";
 
 export const auth = new Hono<AppEnv>();
 auth.use(pageSecurity);
@@ -84,8 +84,12 @@ auth.get("/login", async (c) => {
     const user = await devUser(c.env.DB, config);
     await startSession(c, user.id, "full");
     await recordAuditEvent(c, {
-      actorType: "user", actorId: user.id, actorLabel: user.name,
-      action: "auth.login", targetType: "session", metadata: { method: "development" },
+      actorType: "user",
+      actorId: user.id,
+      actorLabel: user.name,
+      action: "auth.login",
+      targetType: "session",
+      metadata: { method: "development" },
     });
     return c.redirect(next);
   }
@@ -126,10 +130,16 @@ auth.post("/passkey/login/verify", sameOrigin, async (c) => {
   const passkey = await verifyAuthentication(c, ceremony, response);
   if (!passkey) return c.json({ error: "This passkey is not registered here, or it was removed." }, 403);
   await startSession(c, passkey.user_id, "full");
-  const user = await c.env.DB.prepare("select name from users where id = ?").bind(passkey.user_id).first<{ name: string }>();
+  const user = await c.env.DB.prepare("select name from users where id = ?")
+    .bind(passkey.user_id)
+    .first<{ name: string }>();
   await recordAuditEvent(c, {
-    actorType: "user", actorId: passkey.user_id, actorLabel: user?.name,
-    action: "auth.login", targetType: "session", metadata: { method: "passkey" },
+    actorType: "user",
+    actorId: passkey.user_id,
+    actorLabel: user?.name,
+    action: "auth.login",
+    targetType: "session",
+    metadata: { method: "passkey" },
   });
   return c.json({ next: safeNext(c.req.query("next"), c.get("config").origin) });
 });
@@ -138,12 +148,24 @@ auth.post("/passkey/login/verify", sameOrigin, async (c) => {
 
 auth.get("/link/:token", async (c) => {
   const link = await consumeLoginLink(c.env.DB, c.req.param("token"));
-  if (!link) return message(c, "This sign-in link has expired", "Links work once, for two minutes. Run artifact open again.", 403);
+  if (!link)
+    return message(
+      c,
+      "This sign-in link has expired",
+      "Links work once, for two minutes. Run artifact open again.",
+      403,
+    );
   await startSession(c, link.userId, link.sessionKind);
-  const user = await c.env.DB.prepare("select name from users where id = ?").bind(link.userId).first<{ name: string }>();
+  const user = await c.env.DB.prepare("select name from users where id = ?")
+    .bind(link.userId)
+    .first<{ name: string }>();
   await recordAuditEvent(c, {
-    actorType: "user", actorId: link.userId, actorLabel: user?.name,
-    action: "auth.login", targetType: "session", metadata: { method: link.sessionKind === "device" ? "device_link" : "phone_link" },
+    actorType: "user",
+    actorId: link.userId,
+    actorLabel: user?.name,
+    action: "auth.login",
+    targetType: "session",
+    metadata: { method: link.sessionKind === "device" ? "device_link" : "phone_link" },
   });
   return continueTo(c, safeNext(link.next, c.get("config").origin));
 });
@@ -152,8 +174,12 @@ auth.post("/logout", requireViewer(), requireSameOriginForm(), async (c) => {
   const viewer = c.get("viewer");
   await endSession(c);
   await recordAuditEvent(c, {
-    actorType: "user", actorId: viewer.userId, actorLabel: viewer.name,
-    action: "auth.logout", targetType: "session", targetId: viewer.sessionId,
+    actorType: "user",
+    actorId: viewer.userId,
+    actorLabel: viewer.name,
+    action: "auth.logout",
+    targetType: "session",
+    targetId: viewer.sessionId,
   });
   return c.html(
     <Page title="Signed out" narrow>
@@ -173,7 +199,13 @@ invites.use(pageSecurity);
 invites.get("/:token", async (c) => {
   const token = c.req.param("token");
   const invite = await openInvite(c.env.DB, token);
-  if (!invite) return message(c, "This invite link has expired", "Invite links work once and expire after 7 days. Ask for a new one.", 404);
+  if (!invite)
+    return message(
+      c,
+      "This invite link has expired",
+      "Invite links work once and expire after 7 days. Ask for a new one.",
+      404,
+    );
   const owner = invite.role === "root";
   return c.html(
     <Page title="Create your passkey" passkeys narrow>
@@ -186,7 +218,14 @@ invites.get("/:token", async (c) => {
       <div class="stack">
         <label for="name">Your name</label>
         <input id="name" type="text" maxlength={64} required placeholder="e.g. Sam" autocomplete="name" />
-        <button class="primary" type="button" data-passkey="register" data-name-input="#name" data-options={`/invite/${token}/options`} data-verify={`/invite/${token}/verify`}>
+        <button
+          class="primary"
+          type="button"
+          data-passkey="register"
+          data-name-input="#name"
+          data-options={`/invite/${token}/options`}
+          data-verify={`/invite/${token}/verify`}
+        >
           Create passkey
         </button>
       </div>
@@ -245,8 +284,12 @@ invites.post("/:token/verify", sameOrigin, async (c) => {
   }
   await startSession(c, ceremony.userId, "full");
   await recordAuditEvent(c, {
-    actorType: "user", actorId: ceremony.userId, actorLabel: ceremony.name,
-    action: "user.invite_accept", targetType: "user", targetId: ceremony.userId,
+    actorType: "user",
+    actorId: ceremony.userId,
+    actorLabel: ceremony.name,
+    action: "user.invite_accept",
+    targetType: "user",
+    targetId: ceremony.userId,
     metadata: { role: invite.role },
   });
   return c.json({ next: "/" });

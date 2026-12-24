@@ -74,7 +74,12 @@ export interface Merged {
 }
 
 /** Merges `mine` and `theirs`, both changed from `base`. Undefined when they cannot be lined up. */
-export function merge3(base: string, mine: string, theirs: string, labels: { mine: string; theirs: string }): Merged | undefined {
+export function merge3(
+  base: string,
+  mine: string,
+  theirs: string,
+  labels: { mine: string; theirs: string },
+): Merged | undefined {
   const O = base.split("\n");
   const A = mine.split("\n");
   const B = theirs.split("\n");

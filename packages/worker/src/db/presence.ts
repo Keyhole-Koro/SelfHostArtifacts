@@ -4,7 +4,9 @@ const FRESH_SECONDS = 60;
 
 export async function beat(db: D1Database, artifactId: string, user: { userId: string; name: string }): Promise<void> {
   await db
-    .prepare("insert into presence (artifact_id, user_id, name, at) values (?, ?, ?, ?) on conflict (artifact_id, user_id) do update set name = excluded.name, at = excluded.at")
+    .prepare(
+      "insert into presence (artifact_id, user_id, name, at) values (?, ?, ?, ?) on conflict (artifact_id, user_id) do update set name = excluded.name, at = excluded.at",
+    )
     .bind(artifactId, user.userId, user.name, new Date().toISOString())
     .run();
 }

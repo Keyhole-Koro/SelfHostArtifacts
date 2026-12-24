@@ -1,7 +1,15 @@
-import { env } from "./support/runtime.ts";
 import { describe, expect, it } from "@artifact/testing";
-import { chunksOf, forgetPages, hybridSearch, indexPage, indexPending, type Embedder, type VectorStore } from "../src/db/semantic.ts";
+import {
+  chunksOf,
+  type Embedder,
+  forgetPages,
+  hybridSearch,
+  indexPage,
+  indexPending,
+  type VectorStore,
+} from "../src/db/semantic.ts";
 import { createDevice, publish, signedFetch } from "./support/helpers.ts";
+import { env } from "./support/runtime.ts";
 
 // Stand-ins: words that mean the same thing point the same way, so meaning differs from wording.
 const CONCEPTS = [
@@ -11,7 +19,9 @@ const CONCEPTS = [
   ["banana", "バナナ"],
 ];
 function embed(text: string): number[] {
-  const v = CONCEPTS.map((words) => words.reduce((n, w) => n + text.toLowerCase().split(w.toLowerCase()).length - 1, 0));
+  const v = CONCEPTS.map((words) =>
+    words.reduce((n, w) => n + text.toLowerCase().split(w.toLowerCase()).length - 1, 0),
+  );
   const norm = Math.hypot(...v) || 1;
   return v.map((x) => x / norm);
 }
@@ -29,11 +39,20 @@ function fakeIndex(): VectorStore & { vectors: Map<string, number[]> } {
   const vectors = new Map<string, number[]>();
   return {
     vectors,
-    async upsert(vs) { for (const v of vs) vectors.set(v.id, v.values); },
-    async deleteByIds(ids) { for (const id of ids) vectors.delete(id); },
+    async upsert(vs) {
+      for (const v of vs) vectors.set(v.id, v.values);
+    },
+    async deleteByIds(ids) {
+      for (const id of ids) vectors.delete(id);
+    },
     async query(q, { topK }) {
       const dot = (a: number[]) => a.reduce((n, x, k) => n + x * q[k]!, 0);
-      return { matches: [...vectors].map(([id, v]) => ({ id, score: dot(v) })).sort((a, b) => b.score - a.score).slice(0, topK) };
+      return {
+        matches: [...vectors]
+          .map(([id, v]) => ({ id, score: dot(v) }))
+          .sort((a, b) => b.score - a.score)
+          .slice(0, topK),
+      };
     },
   };
 }
@@ -50,9 +69,14 @@ describe("search by meaning", () => {
 
   it("indexes a page once per version and forgets passages a shorter version no longer has", async () => {
     const device = await createDevice();
-    const AI = fakeAI(), VECTORS = fakeIndex();
+    const AI = fakeAI(),
+      VECTORS = fakeIndex();
     const sem = { DB: env.DB, AI, VECTORS };
-    const page = await publish(device, { "index.html": "<p>x</p>" }, { title: "Long page", text: Array.from({ length: 3 }, (_, k) => `paragraph ${k} `.repeat(70)).join("\n") });
+    const page = await publish(
+      device,
+      { "index.html": "<p>x</p>" },
+      { title: "Long page", text: Array.from({ length: 3 }, (_, k) => `paragraph ${k} `.repeat(70)).join("\n") },
+    );
     expect(await indexPage(sem, page.body.id)).toBe(true);
     const first = [...VECTORS.vectors.keys()].filter((k) => k.startsWith(page.body.id));
     expect(first.length).toBeGreaterThan(1);
@@ -66,10 +90,19 @@ describe("search by meaning", () => {
 
   it("finds a page that says the same thing in other words, merged with the pages that have the words", async () => {
     const device = await createDevice();
-    const AI = fakeAI(), VECTORS = fakeIndex();
+    const AI = fakeAI(),
+      VECTORS = fakeIndex();
     const sem = { DB: env.DB, AI, VECTORS };
-    const worded = await publish(device, { "index.html": "<p>x</p>" }, { title: "Passkey setup", text: "Register a passkey on each laptop" });
-    const reworded = await publish(device, { "index.html": "<p>x</p>" }, { title: "Adding a device", text: "ログインの鍵をもう 1 つ足す手順" });
+    const worded = await publish(
+      device,
+      { "index.html": "<p>x</p>" },
+      { title: "Passkey setup", text: "Register a passkey on each laptop" },
+    );
+    const reworded = await publish(
+      device,
+      { "index.html": "<p>x</p>" },
+      { title: "Adding a device", text: "ログインの鍵をもう 1 つ足す手順" },
+    );
     const unrelated = await publish(device, { "index.html": "<p>x</p>" }, { title: "Fruit", text: "バナナは黄色い" });
     for (const p of [worded, reworded, unrelated]) await indexPage(sem, p.body.id);
     const hits = await hybridSearch(sem, "passkey", 20);

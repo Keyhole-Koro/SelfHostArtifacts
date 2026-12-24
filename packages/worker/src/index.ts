@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { AppEnv } from "./app-env.ts";
 import { cleanup } from "./cron.ts";
-import { loadConfig, type Env } from "./env.ts";
+import { type Env, loadConfig } from "./env.ts";
 import { api } from "./routes/api.ts";
 import { auth, invites } from "./routes/auth.tsx";
 import { content } from "./routes/content.ts";
@@ -11,11 +11,11 @@ import { pages } from "./routes/pages.tsx";
 import { projectPages } from "./routes/projects.tsx";
 import { secretPages } from "./routes/secret.tsx";
 import { ISSUES_JS } from "./ui/issues-client.ts";
+import { PAPER_JS } from "./ui/paper-client.ts";
+import { PAPER_PIP_JS } from "./ui/paper-pip.generated.ts";
 import { PASSKEY_CLIENT_JS } from "./ui/passkey-client.ts";
 import { SECRET_CLIENT_JS } from "./ui/secret-client.ts";
 import { UI_JS } from "./ui/ui-client.ts";
-import { PAPER_JS } from "./ui/paper-client.ts";
-import { PAPER_PIP_JS } from "./ui/paper-pip.generated.ts";
 
 export const app = new Hono<AppEnv>();
 
@@ -36,7 +36,15 @@ app.use("*", async (c, next) => {
 app.onError((err, c) => {
   console.error("unhandled", err);
   if (c.req.path.startsWith("/api/")) {
-    return c.json({ error: { code: "internal", message: "The server failed. Try again; if it keeps failing, check the Worker logs." } }, 500);
+    return c.json(
+      {
+        error: {
+          code: "internal",
+          message: "The server failed. Try again; if it keeps failing, check the Worker logs.",
+        },
+      },
+      500,
+    );
   }
   return c.text("Something went wrong.", 500);
 });
@@ -46,10 +54,16 @@ app.route("/api/v1", api);
 app.route("/c", content);
 app.route("/hooks", hooks);
 app.get("/assets/passkey.js", (c) =>
-  c.body(PASSKEY_CLIENT_JS, 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" }),
+  c.body(PASSKEY_CLIENT_JS, 200, {
+    "content-type": "text/javascript; charset=utf-8",
+    "cache-control": "public, max-age=300",
+  }),
 );
 app.get("/assets/secret.js", (c) =>
-  c.body(SECRET_CLIENT_JS, 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" }),
+  c.body(SECRET_CLIENT_JS, 200, {
+    "content-type": "text/javascript; charset=utf-8",
+    "cache-control": "public, max-age=300",
+  }),
 );
 app.get("/assets/ui.js", (c) =>
   c.body(UI_JS, 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" }),
@@ -62,7 +76,10 @@ app.get("/assets/paper.js", (c) =>
 );
 // paper-in-paper's layout for the papers, loaded only by readers who pick it (ui/paper-client.ts).
 app.get("/assets/paper-pip.js", (c) =>
-  c.body(PAPER_PIP_JS, 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" }),
+  c.body(PAPER_PIP_JS, 200, {
+    "content-type": "text/javascript; charset=utf-8",
+    "cache-control": "public, max-age=300",
+  }),
 );
 app.route("/auth", auth);
 app.route("/invite", invites);
@@ -74,8 +91,6 @@ app.route("/", pages);
 export default {
   fetch: app.fetch,
   async scheduled(_event, env, ctx) {
-    ctx.waitUntil(
-      cleanup(env, loadConfig(env)).then((report) => console.log("cleanup", JSON.stringify(report))),
-    );
+    ctx.waitUntil(cleanup(env, loadConfig(env)).then((report) => console.log("cleanup", JSON.stringify(report))));
   },
 } satisfies ExportedHandler<Env>;

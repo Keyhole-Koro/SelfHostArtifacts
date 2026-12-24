@@ -1,6 +1,19 @@
 import {
+  formatVaultTarget,
+  leavesPlaintext,
+  parseVaultTarget,
+  type VaultCollectionDetail,
+  type VaultCollectionSummary,
+  type VaultEnvelope,
+  type VaultMember,
+  type VaultRotationPlan,
+  type VaultSealed,
+  type VaultStatusResponse,
+  type VaultTarget,
+  type VaultVersionResponse,
   vaultCollectionCreateSchema,
   vaultCollectionName,
+  vaultDeliveryCreateSchema,
   vaultGrantCreateSchema,
   vaultMemberRegisterSchema,
   vaultOwnerSetSchema,
@@ -8,27 +21,24 @@ import {
   vaultSecretName,
   vaultSecretPatchSchema,
   vaultSecretPutSchema,
-  type VaultCollectionDetail,
-  type VaultCollectionSummary,
-  type VaultEnvelope,
-  type VaultMember,
-  type VaultRotationPlan,
-  type VaultSealed,
-  type VaultVersionResponse,
+  vaultTargetCreateSchema,
 } from "@artifact/shared";
-import { formatVaultTarget, leavesPlaintext, parseVaultTarget, vaultDeliveryCreateSchema, vaultTargetCreateSchema, type VaultStatusResponse, type VaultTarget } from "@artifact/shared";
-import { Hono, type Context } from "hono";
+import { type Context, Hono } from "hono";
 import type { z } from "zod";
 import type { AppEnv } from "../app-env.ts";
 import { recordAuditEvent } from "../db/audit.ts";
 import {
   addGrant,
+  addTarget,
+  type CollectionRow,
   collectionByName,
   createCollection,
   deleteSecret,
+  deliverySummaries,
   destroyVersion,
   getGrant,
   getMember,
+  getTarget,
   getVersion,
   grantedMembers,
   listCollections,
@@ -36,29 +46,25 @@ import {
   listSecrets,
   listVersions,
   liveVersions,
+  type MemberRow,
   memberByDevice,
   memberView,
   ownerMember,
   ownerView,
   putVersion,
+  recordDelivery,
   removeGrants,
+  removeTarget,
   rotateCollection,
   secretByName,
   secretSummary,
   setOwner,
-  updateSecretLedger,
-  upsertDeviceMember,
-  addTarget,
-  deliverySummaries,
-  getTarget,
-  recordDelivery,
-  removeTarget,
-  targetView,
+  type TargetRow,
   targetsOfCollection,
   targetsOfSecret,
-  type CollectionRow,
-  type MemberRow,
-  type TargetRow,
+  targetView,
+  updateSecretLedger,
+  upsertDeviceMember,
 } from "../db/vault.ts";
 import { apiError } from "../lib/api-error.ts";
 
@@ -69,7 +75,10 @@ import { apiError } from "../lib/api-error.ts";
  */
 export const vault = new Hono<AppEnv>();
 
-async function readJson<T>(c: Context<AppEnv>, schema: z.ZodType<T>): Promise<{ ok: true; value: T } | { ok: false; res: Response }> {
+async function readJson<T>(
+  c: Context<AppEnv>,
+  schema: z.ZodType<T>,
+): Promise<{ ok: true; value: T } | { ok: false; res: Response }> {
   let body: unknown;
   try {
     body = await c.req.json();
@@ -77,7 +86,8 @@ async function readJson<T>(c: Context<AppEnv>, schema: z.ZodType<T>): Promise<{ 
     return { ok: false, res: apiError(c, 400, "bad_request", "The body must be JSON.") };
   }
   const parsed = schema.safeParse(body);
-  if (!parsed.success) return { ok: false, res: apiError(c, 400, "bad_request", parsed.error.issues.map((i) => i.message).join("; ")) };
+  if (!parsed.success)
+    return { ok: false, res: apiError(c, 400, "bad_request", parsed.error.issues.map((i) => i.message).join("; ")) };
   return { ok: true, value: parsed.data };
 }
 
@@ -92,34 +102,75 @@ async function callerMember(c: Context<AppEnv>): Promise<MemberRow | null> {
 
 function collectionName(c: Context<AppEnv>): { ok: true; name: string } | { ok: false; res: Response } {
   const parsed = vaultCollectionName.safeParse(c.req.param("name"));
-  return parsed.success ? { ok: true, name: parsed.data } : { ok: false, res: apiError(c, 400, "bad_request", parsed.error.issues[0]?.message ?? "bad name") };
+  return parsed.success
+    ? { ok: true, name: parsed.data }
+    : { ok: false, res: apiError(c, 400, "bad_request", parsed.error.issues[0]?.message ?? "bad name") };
 }
 
 const keyRotated = (c: Context<AppEnv>, now: CollectionRow, then: string) =>
-  apiError(c, 409, "key_rotated", `The collection key is now version ${now.key_version}. Read the collection again and wrap ${then}.`, { key_version: now.key_version, public_key: now.public_key });
+  apiError(
+    c,
+    409,
+    "key_rotated",
+    `The collection key is now version ${now.key_version}. Read the collection again and wrap ${then}.`,
+    { key_version: now.key_version, public_key: now.public_key },
+  );
 
-async function loadCollection(c: Context<AppEnv>): Promise<{ ok: true; collection: CollectionRow } | { ok: false; res: Response }> {
+async function loadCollection(
+  c: Context<AppEnv>,
+): Promise<{ ok: true; collection: CollectionRow } | { ok: false; res: Response }> {
   const name = collectionName(c);
   if (!name.ok) return name;
   const collection = await collectionByName(c.env.DB, name.name);
-  if (!collection) return { ok: false, res: apiError(c, 404, "not_found", `No collection is named "${name.name}". \`artifact vault list\` shows them; \`artifact vault create ${name.name}\` makes it.`) };
+  if (!collection)
+    return {
+      ok: false,
+      res: apiError(
+        c,
+        404,
+        "not_found",
+        `No collection is named "${name.name}". \`artifact vault list\` shows them; \`artifact vault create ${name.name}\` makes it.`,
+      ),
+    };
   return { ok: true, collection };
 }
 
 /** The caller's grant for the collection's current key, or the 403 to return. */
-async function readableBy(c: Context<AppEnv>, collection: CollectionRow, member: MemberRow | null): Promise<{ ok: true; member: MemberRow; envelope: VaultEnvelope } | { ok: false; res: Response }> {
+async function readableBy(
+  c: Context<AppEnv>,
+  collection: CollectionRow,
+  member: MemberRow | null,
+): Promise<{ ok: true; member: MemberRow; envelope: VaultEnvelope } | { ok: false; res: Response }> {
   if (!member) return { ok: false, res: apiError(c, 403, "no_key", NO_KEY) };
   const grant = await getGrant(c.env.DB, collection.id, member.id, collection.key_version);
   if (!grant) return { ok: false, res: apiError(c, 403, "no_grant", NOT_READABLE(collection.name)) };
   return { ok: true, member, envelope: JSON.parse(grant.envelope) as VaultEnvelope };
 }
 
-function audit(c: Context<AppEnv>, action: string, targetType: string, targetId: string | null, metadata?: Record<string, string | number | boolean | null>) {
+function audit(
+  c: Context<AppEnv>,
+  action: string,
+  targetType: string,
+  targetId: string | null,
+  metadata?: Record<string, string | number | boolean | null>,
+) {
   const device = c.get("device");
-  return recordAuditEvent(c, { actorType: "device", actorId: device.id, actorLabel: device.name, action, targetType, targetId, ...(metadata ? { metadata } : {}) });
+  return recordAuditEvent(c, {
+    actorType: "device",
+    actorId: device.id,
+    actorLabel: device.name,
+    action,
+    targetType,
+    targetId,
+    ...(metadata ? { metadata } : {}),
+  });
 }
 
-async function summarize(c: Context<AppEnv>, collection: CollectionRow, member: MemberRow | null): Promise<VaultCollectionDetail> {
+async function summarize(
+  c: Context<AppEnv>,
+  collection: CollectionRow,
+  member: MemberRow | null,
+): Promise<VaultCollectionDetail> {
   const [grants, secrets, myGrant] = await Promise.all([
     grantedMembers(c.env.DB, collection),
     listSecrets(c.env.DB, collection.id),
@@ -140,14 +191,31 @@ async function summarize(c: Context<AppEnv>, collection: CollectionRow, member: 
 }
 
 /** Grants must name the caller and the owner (when there is one); every member must exist and be live. */
-async function checkGrantTargets(c: Context<AppEnv>, grants: { member_id: string }[], caller: MemberRow): Promise<Response | null> {
+async function checkGrantTargets(
+  c: Context<AppEnv>,
+  grants: { member_id: string }[],
+  caller: MemberRow,
+): Promise<Response | null> {
   const ids = new Set(grants.map((g) => g.member_id));
-  if (!ids.has(caller.id)) return apiError(c, 400, "bad_request", "The grants must include this device's own member id.");
+  if (!ids.has(caller.id))
+    return apiError(c, 400, "bad_request", "The grants must include this device's own member id.");
   const owner = await ownerMember(c.env.DB);
-  if (owner && !ids.has(owner.id)) return apiError(c, 400, "owner_required", "The grants must include the owner key, so the recovery key can open the collection.");
+  if (owner && !ids.has(owner.id))
+    return apiError(
+      c,
+      400,
+      "owner_required",
+      "The grants must include the owner key, so the recovery key can open the collection.",
+    );
   for (const id of ids) {
     const member = await getMember(c.env.DB, id);
-    if (!member || member.revoked_at !== null) return apiError(c, 400, "unknown_member", `"${id}" is not a vault member. \`artifact vault devices\` lists them.`);
+    if (!member || member.revoked_at !== null)
+      return apiError(
+        c,
+        400,
+        "unknown_member",
+        `"${id}" is not a vault member. \`artifact vault devices\` lists them.`,
+      );
   }
   return null;
 }
@@ -157,9 +225,17 @@ async function checkGrantTargets(c: Context<AppEnv>, grants: { member_id: string
 vault.put("/members/me", async (c) => {
   const parsed = await readJson(c, vaultMemberRegisterSchema);
   if (!parsed.ok) return parsed.res;
-  const { member, created, keyChanged } = await upsertDeviceMember(c.env.DB, c.get("device").id, parsed.value.public_key);
-  if (created || keyChanged) await audit(c, "vault.member_register", "vault_member", member.id, { key_changed: keyChanged });
-  return c.json<VaultMember & { key_changed: boolean }>({ ...memberView(member), key_changed: keyChanged }, created ? 201 : 200);
+  const { member, created, keyChanged } = await upsertDeviceMember(
+    c.env.DB,
+    c.get("device").id,
+    parsed.value.public_key,
+  );
+  if (created || keyChanged)
+    await audit(c, "vault.member_register", "vault_member", member.id, { key_changed: keyChanged });
+  return c.json<VaultMember & { key_changed: boolean }>(
+    { ...memberView(member), key_changed: keyChanged },
+    created ? 201 : 200,
+  );
 });
 
 vault.get("/members", async (c) => {
@@ -179,9 +255,18 @@ vault.put("/owner", async (c) => {
   const existing = await ownerMember(c.env.DB);
   const other = existing && existing.public_key !== parsed.value.public_key;
   const set = other ? null : await setOwner(c.env.DB, parsed.value.public_key, parsed.value.wraps);
-  if (!set) return apiError(c, 409, "owner_exists", "The vault already has an owner key. New wraps (a new recovery key) must be for that same key.");
+  if (!set)
+    return apiError(
+      c,
+      409,
+      "owner_exists",
+      "The vault already has an owner key. New wraps (a new recovery key) must be for that same key.",
+    );
   const { owner, created } = set;
-  await audit(c, "vault.owner_set", "vault_member", owner.id, { created, wraps: parsed.value.wraps.map((w) => w.wrapped_by).join(",") });
+  await audit(c, "vault.owner_set", "vault_member", owner.id, {
+    created,
+    wraps: parsed.value.wraps.map((w) => w.wrapped_by).join(","),
+  });
   return c.json(await ownerView(c.env.DB), created ? 201 : 200);
 });
 
@@ -195,9 +280,19 @@ vault.post("/collections", async (c) => {
   const bad = await checkGrantTargets(c, parsed.value.grants, caller);
   if (bad) return bad;
   const known = await collectionByName(c.env.DB, parsed.value.name);
-  const collection = known ? null : await createCollection(c.env.DB, { name: parsed.value.name, publicKey: parsed.value.public_key, createdBy: c.get("device").id, grants: parsed.value.grants });
+  const collection = known
+    ? null
+    : await createCollection(c.env.DB, {
+        name: parsed.value.name,
+        publicKey: parsed.value.public_key,
+        createdBy: c.get("device").id,
+        grants: parsed.value.grants,
+      });
   if (!collection) return apiError(c, 409, "exists", `A collection named "${parsed.value.name}" already exists.`);
-  await audit(c, "vault.collection_create", "vault_collection", collection.id, { name: collection.name, members: parsed.value.grants.length });
+  await audit(c, "vault.collection_create", "vault_collection", collection.id, {
+    name: collection.name,
+    members: parsed.value.grants.length,
+  });
   return c.json<VaultCollectionDetail>(await summarize(c, collection, caller), 201);
 });
 
@@ -236,7 +331,13 @@ vault.post("/collections/:name/grants", async (c) => {
   if (!caller) return apiError(c, 403, "no_key", NO_KEY);
   if (parsed.value.key_version !== collection.key_version) return keyRotated(c, collection, "that key");
   const target = await getMember(c.env.DB, parsed.value.member_id);
-  if (!target || target.revoked_at !== null) return apiError(c, 400, "unknown_member", `"${parsed.value.member_id}" is not a vault member. \`artifact vault devices\` lists them.`);
+  if (!target || target.revoked_at !== null)
+    return apiError(
+      c,
+      400,
+      "unknown_member",
+      `"${parsed.value.member_id}" is not a vault member. \`artifact vault devices\` lists them.`,
+    );
   // A device may add a grant for itself without holding one (that is how recovery re-admits a
   // device: only a real collection key, opened with the recovery key, makes a grant that works).
   // Granting anyone else needs a grant of one's own.
@@ -247,17 +348,30 @@ vault.post("/collections/:name/grants", async (c) => {
   if (!(await addGrant(c.env.DB, collection, target.id, parsed.value.envelope, c.get("device").id))) {
     return keyRotated(c, (await collectionByName(c.env.DB, collection.name))!, "that key");
   }
-  await audit(c, "vault.grant", "vault_collection", collection.id, { name: collection.name, member: target.id, self: target.id === caller.id });
+  await audit(c, "vault.grant", "vault_collection", collection.id, {
+    name: collection.name,
+    member: target.id,
+    self: target.id === caller.id,
+  });
   return c.json<VaultCollectionDetail>(await summarize(c, collection, caller), 201);
 });
 
 async function rotationPlan(c: Context<AppEnv>, collection: CollectionRow): Promise<VaultRotationPlan> {
-  const [members, versions] = await Promise.all([grantedMembers(c.env.DB, collection), liveVersions(c.env.DB, collection.id)]);
+  const [members, versions] = await Promise.all([
+    grantedMembers(c.env.DB, collection),
+    liveVersions(c.env.DB, collection.id),
+  ]);
   return {
     key_version: collection.key_version,
     public_key: collection.public_key,
     members: members.map(memberView),
-    versions: versions.map((v) => ({ secret: v.secret, secret_id: v.secret_id, version: v.version, key_version: v.key_version, wrapped_dek: JSON.parse(v.wrapped_dek) as VaultEnvelope })),
+    versions: versions.map((v) => ({
+      secret: v.secret,
+      secret_id: v.secret_id,
+      version: v.version,
+      key_version: v.key_version,
+      wrapped_dek: JSON.parse(v.wrapped_dek) as VaultEnvelope,
+    })),
   };
 }
 
@@ -269,11 +383,21 @@ vault.delete("/collections/:name/grants/:member", async (c) => {
   if (!readable.ok) return readable.res;
   const target = await getMember(c.env.DB, c.req.param("member"));
   if (!target) return apiError(c, 404, "unknown_member", "No vault member has this id.");
-  if (target.kind === "owner") return apiError(c, 400, "owner_required", "The owner key keeps its grant, so the recovery key can always open the collection.");
+  if (target.kind === "owner")
+    return apiError(
+      c,
+      400,
+      "owner_required",
+      "The owner key keeps its grant, so the recovery key can always open the collection.",
+    );
   const removed = await removeGrants(c.env.DB, collection.id, target.id);
-  if (removed) await audit(c, "vault.revoke", "vault_collection", collection.id, { name: collection.name, member: target.id });
+  if (removed)
+    await audit(c, "vault.revoke", "vault_collection", collection.id, { name: collection.name, member: target.id });
   // The revoked device may have copied the collection key: the caller rotates it next.
-  return c.json<{ removed: boolean; rotation: VaultRotationPlan }>({ removed, rotation: await rotationPlan(c, collection) });
+  return c.json<{ removed: boolean; rotation: VaultRotationPlan }>({
+    removed,
+    rotation: await rotationPlan(c, collection),
+  });
 });
 
 /** The collection key wrapped for the owner: only the owner key (opened with the recovery key) can use it. */
@@ -282,7 +406,10 @@ vault.get("/collections/:name/owner-grant", async (c) => {
   if (!loaded.ok) return loaded.res;
   const owner = await ownerMember(c.env.DB);
   const grant = owner ? await getGrant(c.env.DB, loaded.collection.id, owner.id, loaded.collection.key_version) : null;
-  return c.json<{ key_version: number; grant: VaultEnvelope | null }>({ key_version: loaded.collection.key_version, grant: grant ? (JSON.parse(grant.envelope) as VaultEnvelope) : null });
+  return c.json<{ key_version: number; grant: VaultEnvelope | null }>({
+    key_version: loaded.collection.key_version,
+    grant: grant ? (JSON.parse(grant.envelope) as VaultEnvelope) : null,
+  });
 });
 
 vault.get("/collections/:name/rotation", async (c) => {
@@ -303,7 +430,12 @@ vault.post("/collections/:name/rotate", async (c) => {
   const parsed = await readJson(c, vaultRotateSchema);
   if (!parsed.ok) return parsed.res;
   if (parsed.value.key_version !== collection.key_version + 1) {
-    return apiError(c, 409, "key_rotated", `The collection key is at version ${collection.key_version}; a rotation must bring version ${collection.key_version + 1}. Read the rotation plan again.`);
+    return apiError(
+      c,
+      409,
+      "key_rotated",
+      `The collection key is at version ${collection.key_version}; a rotation must bring version ${collection.key_version + 1}. Read the rotation plan again.`,
+    );
   }
   const bad = await checkGrantTargets(c, parsed.value.grants, readable.member);
   if (bad) return bad;
@@ -316,26 +448,64 @@ vault.post("/collections/:name/rotate", async (c) => {
     return !g || (g.secret_id !== undefined && g.secret_id !== v.secret_id);
   });
   if (missing.length) {
-    return apiError(c, 409, "versions_missing", `The rotation leaves out ${missing.length} live version(s): ${missing.slice(0, 5).map((v) => `${v.secret}@${v.version}`).join(", ")}. Read the rotation plan again.`);
+    return apiError(
+      c,
+      409,
+      "versions_missing",
+      `The rotation leaves out ${missing.length} live version(s): ${missing
+        .slice(0, 5)
+        .map((v) => `${v.secret}@${v.version}`)
+        .join(", ")}. Read the rotation plan again.`,
+    );
   }
-  const versions = live.map((v) => ({ secret_id: v.secret_id, version: v.version, wrapped_dek: given.get(`${v.secret}\0${v.version}`)!.wrapped_dek }));
+  const versions = live.map((v) => ({
+    secret_id: v.secret_id,
+    version: v.version,
+    wrapped_dek: given.get(`${v.secret}\0${v.version}`)!.wrapped_dek,
+  }));
   // The new key goes to those who have the present one, no more and no fewer: a device that lost its
   // grant or got one since the plan was read is right only in a new plan. The owner key may come new.
   const owner = await ownerMember(c.env.DB);
   const keep = parsed.value.grants.map((g) => g.member_id).filter((id) => id !== owner?.id);
   const membersChanged = async () => {
     const holding = (await grantedMembers(c.env.DB, collection)).map((m) => m.id);
-    return keep.some((id) => !holding.includes(id)) || holding.some((id) => !parsed.value.grants.some((g) => g.member_id === id));
+    return (
+      keep.some((id) => !holding.includes(id)) ||
+      holding.some((id) => !parsed.value.grants.some((g) => g.member_id === id))
+    );
   };
-  const done = await rotateCollection(c.env.DB, collection, { keyVersion: parsed.value.key_version, publicKey: parsed.value.public_key, grants: parsed.value.grants, keep, versions, by: c.get("device").id });
+  const done = await rotateCollection(c.env.DB, collection, {
+    keyVersion: parsed.value.key_version,
+    publicKey: parsed.value.public_key,
+    grants: parsed.value.grants,
+    keep,
+    versions,
+    by: c.get("device").id,
+  });
   const fresh = (await collectionByName(c.env.DB, collection.name))!;
   if (!done) {
-    if (fresh.key_version !== collection.key_version) return apiError(c, 409, "key_rotated", "Another rotation finished first. Read the rotation plan again.");
+    if (fresh.key_version !== collection.key_version)
+      return apiError(c, 409, "key_rotated", "Another rotation finished first. Read the rotation plan again.");
     return (await membersChanged())
-      ? apiError(c, 409, "members_changed", "Who can read this collection changed while the key was replaced. Read the rotation plan again.")
-      : apiError(c, 409, "versions_missing", "A value was put while the key was replaced. Read the rotation plan again.");
+      ? apiError(
+          c,
+          409,
+          "members_changed",
+          "Who can read this collection changed while the key was replaced. Read the rotation plan again.",
+        )
+      : apiError(
+          c,
+          409,
+          "versions_missing",
+          "A value was put while the key was replaced. Read the rotation plan again.",
+        );
   }
-  await audit(c, "vault.rotate", "vault_collection", collection.id, { name: collection.name, key_version: parsed.value.key_version, members: parsed.value.grants.length, versions: versions.length });
+  await audit(c, "vault.rotate", "vault_collection", collection.id, {
+    name: collection.name,
+    key_version: parsed.value.key_version,
+    members: parsed.value.grants.length,
+    versions: versions.length,
+  });
   return c.json<VaultCollectionDetail>(await summarize(c, fresh, caller));
 });
 
@@ -343,7 +513,9 @@ vault.post("/collections/:name/rotate", async (c) => {
 
 function secretName(c: Context<AppEnv>): { ok: true; name: string } | { ok: false; res: Response } {
   const parsed = vaultSecretName.safeParse(c.req.param("secret"));
-  return parsed.success ? { ok: true, name: parsed.data } : { ok: false, res: apiError(c, 400, "bad_request", parsed.error.issues[0]?.message ?? "bad name") };
+  return parsed.success
+    ? { ok: true, name: parsed.data }
+    : { ok: false, res: apiError(c, 400, "bad_request", parsed.error.issues[0]?.message ?? "bad name") };
 }
 
 vault.get("/collections/:name/secrets", async (c) => {
@@ -364,7 +536,8 @@ vault.put("/collections/:name/secrets/:secret", async (c) => {
   const parsed = await readJson(c, vaultSecretPutSchema);
   if (!parsed.ok) return parsed.res;
   const { collection } = loaded;
-  if (parsed.value.key_version !== collection.key_version) return keyRotated(c, collection, "the data key for its current key");
+  if (parsed.value.key_version !== collection.key_version)
+    return keyRotated(c, collection, "the data key for its current key");
   const result = await putVersion(c.env.DB, {
     collectionId: collection.id,
     name: name.name,
@@ -376,12 +549,31 @@ vault.put("/collections/:name/secrets/:secret", async (c) => {
     ciphertext: parsed.value.ciphertext,
     createdBy: c.get("device").id,
   });
-  if (!result.ok && result.rotated) return keyRotated(c, (await collectionByName(c.env.DB, collection.name))!, "the data key for its current key");
+  if (!result.ok && result.rotated)
+    return keyRotated(c, (await collectionByName(c.env.DB, collection.name))!, "the data key for its current key");
   if (!result.ok) {
-    return apiError(c, 409, "version_conflict", `"${name.name}" is at version ${result.current}; encrypt for version ${result.current + 1} and put again.`, { current_version: result.current });
+    return apiError(
+      c,
+      409,
+      "version_conflict",
+      `"${name.name}" is at version ${result.current}; encrypt for version ${result.current + 1} and put again.`,
+      { current_version: result.current },
+    );
   }
-  await audit(c, "vault.put", "vault_secret", result.secret.id, { collection: collection.name, name: name.name, version: parsed.value.version });
-  return c.json({ collection: collection.name, name: name.name, version: parsed.value.version, created_at: result.secret.updated_at }, 201);
+  await audit(c, "vault.put", "vault_secret", result.secret.id, {
+    collection: collection.name,
+    name: name.name,
+    version: parsed.value.version,
+  });
+  return c.json(
+    {
+      collection: collection.name,
+      name: name.name,
+      version: parsed.value.version,
+      created_at: result.secret.updated_at,
+    },
+    201,
+  );
 });
 
 vault.patch("/collections/:name/secrets/:secret", async (c) => {
@@ -395,7 +587,10 @@ vault.patch("/collections/:name/secrets/:secret", async (c) => {
   if (!parsed.ok) return parsed.res;
   const secret = await secretByName(c.env.DB, loaded.collection.id, name.name);
   if (!secret) return apiError(c, 404, "not_found", `"${name.name}" is not in "${loaded.collection.name}".`);
-  await updateSecretLedger(c.env.DB, secret.id, { description: parsed.value.description, usedBy: parsed.value.used_by });
+  await updateSecretLedger(c.env.DB, secret.id, {
+    description: parsed.value.description,
+    usedBy: parsed.value.used_by,
+  });
   await audit(c, "vault.ledger", "vault_secret", secret.id, { collection: loaded.collection.name, name: name.name });
   const rows = await listSecrets(c.env.DB, loaded.collection.id);
   return c.json(secretSummary(rows.find((r) => r.id === secret.id)!));
@@ -411,7 +606,11 @@ vault.get("/collections/:name/secrets/:secret", async (c) => {
   const secret = await secretByName(c.env.DB, loaded.collection.id, name.name);
   if (!secret) return apiError(c, 404, "not_found", `"${name.name}" is not in "${loaded.collection.name}".`);
   const rows = await listSecrets(c.env.DB, loaded.collection.id);
-  return c.json({ ...secretSummary(rows.find((r) => r.id === secret.id)!), collection: loaded.collection.name, versions: await listVersions(c.env.DB, secret.id) });
+  return c.json({
+    ...secretSummary(rows.find((r) => r.id === secret.id)!),
+    collection: loaded.collection.name,
+    versions: await listVersions(c.env.DB, secret.id),
+  });
 });
 
 /** One version, with everything the device needs to open it. Each read goes into the audit log. */
@@ -426,14 +625,36 @@ vault.get("/collections/:name/secrets/:secret/versions/:version", async (c) => {
   const secret = await secretByName(c.env.DB, collection.id, name.name);
   if (!secret) return apiError(c, 404, "not_found", `"${name.name}" is not in "${collection.name}".`);
   const wanted = c.req.param("version") === "latest" ? secret.current_version : Number(c.req.param("version"));
-  if (!Number.isInteger(wanted) || wanted < 1) return apiError(c, 400, "bad_request", "The version is a number from 1, or `latest`.");
+  if (!Number.isInteger(wanted) || wanted < 1)
+    return apiError(c, 400, "bad_request", "The version is a number from 1, or `latest`.");
   const version = await getVersion(c.env.DB, secret.id, wanted);
-  if (!version) return apiError(c, 404, "not_found", `"${name.name}" has no version ${wanted}; the latest is ${secret.current_version}.`);
-  if (version.destroyed_at) return apiError(c, 410, "destroyed", `Version ${wanted} of "${name.name}" was destroyed on ${version.destroyed_at}.`);
+  if (!version)
+    return apiError(
+      c,
+      404,
+      "not_found",
+      `"${name.name}" has no version ${wanted}; the latest is ${secret.current_version}.`,
+    );
+  if (version.destroyed_at)
+    return apiError(
+      c,
+      410,
+      "destroyed",
+      `Version ${wanted} of "${name.name}" was destroyed on ${version.destroyed_at}.`,
+    );
   if (version.key_version !== collection.key_version) {
-    return apiError(c, 409, "key_rotated", `Version ${wanted} is still wrapped for key version ${version.key_version}; finish the rotation (\`artifact vault rotate ${collection.name}\`).`);
+    return apiError(
+      c,
+      409,
+      "key_rotated",
+      `Version ${wanted} is still wrapped for key version ${version.key_version}; finish the rotation (\`artifact vault rotate ${collection.name}\`).`,
+    );
   }
-  await audit(c, "vault.read", "vault_secret", secret.id, { collection: collection.name, name: name.name, version: wanted });
+  await audit(c, "vault.read", "vault_secret", secret.id, {
+    collection: collection.name,
+    name: name.name,
+    version: wanted,
+  });
   return c.json<VaultVersionResponse>({
     collection: collection.name,
     secret: name.name,
@@ -456,9 +677,15 @@ vault.delete("/collections/:name/secrets/:secret/versions/:version", async (c) =
   const secret = await secretByName(c.env.DB, loaded.collection.id, name.name);
   if (!secret) return apiError(c, 404, "not_found", `"${name.name}" is not in "${loaded.collection.name}".`);
   const wanted = Number(c.req.param("version"));
-  if (!Number.isInteger(wanted) || wanted < 1) return apiError(c, 400, "bad_request", "The version is a number from 1.");
+  if (!Number.isInteger(wanted) || wanted < 1)
+    return apiError(c, 400, "bad_request", "The version is a number from 1.");
   const destroyed = await destroyVersion(c.env.DB, secret.id, wanted);
-  if (destroyed) await audit(c, "vault.destroy", "vault_secret", secret.id, { collection: loaded.collection.name, name: name.name, version: wanted });
+  if (destroyed)
+    await audit(c, "vault.destroy", "vault_secret", secret.id, {
+      collection: loaded.collection.name,
+      name: name.name,
+      version: wanted,
+    });
   return c.json({ destroyed, version: wanted });
 });
 
@@ -472,14 +699,21 @@ vault.delete("/collections/:name/secrets/:secret", async (c) => {
   const secret = await secretByName(c.env.DB, loaded.collection.id, name.name);
   if (!secret) return apiError(c, 404, "not_found", `"${name.name}" is not in "${loaded.collection.name}".`);
   await deleteSecret(c.env.DB, secret.id);
-  await audit(c, "vault.secret_delete", "vault_secret", secret.id, { collection: loaded.collection.name, name: name.name, versions: secret.current_version });
+  await audit(c, "vault.secret_delete", "vault_secret", secret.id, {
+    collection: loaded.collection.name,
+    name: name.name,
+    versions: secret.current_version,
+  });
   return c.json({ deleted: true });
 });
 
 // ---- delivery: where each value goes, and what was delivered (vault push) ----
 
 async function viewTargets(c: Context<AppEnv>, rows: TargetRow[]): Promise<VaultTarget[]> {
-  const summaries = await deliverySummaries(c.env.DB, rows.map((t) => t.id));
+  const summaries = await deliverySummaries(
+    c.env.DB,
+    rows.map((t) => t.id),
+  );
   return rows.map((t) => targetView(t, summaries.get(t.id)));
 }
 
@@ -489,7 +723,10 @@ vault.get("/collections/:name/status", async (c) => {
   if (!loaded.ok) return loaded.res;
   const readable = await readableBy(c, loaded.collection, await callerMember(c));
   if (!readable.ok) return readable.res;
-  const [secrets, targets] = await Promise.all([listSecrets(c.env.DB, loaded.collection.id), targetsOfCollection(c.env.DB, loaded.collection.id)]);
+  const [secrets, targets] = await Promise.all([
+    listSecrets(c.env.DB, loaded.collection.id),
+    targetsOfCollection(c.env.DB, loaded.collection.id),
+  ]);
   const views = await viewTargets(c, targets);
   const byId = new Map(views.map((v) => [v.id, v]));
   return c.json<VaultStatusResponse>({
@@ -528,7 +765,8 @@ vault.post("/collections/:name/secrets/:secret/targets", async (c) => {
   const parsed = await readJson(c, vaultTargetCreateSchema);
   if (!parsed.ok) return parsed.res;
   const secret = await secretByName(c.env.DB, loaded.collection.id, name.name);
-  if (!secret) return apiError(c, 404, "not_found", `"${name.name}" is not in "${loaded.collection.name}". Put a value first.`);
+  if (!secret)
+    return apiError(c, 404, "not_found", `"${name.name}" is not in "${loaded.collection.name}". Put a value first.`);
   let spec;
   try {
     spec = parseVaultTarget(parsed.value.address);
@@ -536,14 +774,36 @@ vault.post("/collections/:name/secrets/:secret/targets", async (c) => {
     return apiError(c, 400, "bad_target", (e as Error).message);
   }
   if (leavesPlaintext(spec) && !parsed.value.plaintext_ok) {
-    return apiError(c, 400, "plaintext_required", "An envfile target leaves a plaintext copy on the device. Add it with --plaintext-ok if that is intended.");
+    return apiError(
+      c,
+      400,
+      "plaintext_required",
+      "An envfile target leaves a plaintext copy on the device. Add it with --plaintext-ok if that is intended.",
+    );
   }
-  const { target, created } = await addTarget(c.env.DB, { secretId: secret.id, kind: spec.kind, address: formatVaultTarget(spec), plaintextOk: Boolean(parsed.value.plaintext_ok), addedBy: c.get("device").id });
-  if (created) await audit(c, "vault.target_add", "vault_secret", secret.id, { collection: loaded.collection.name, name: name.name, kind: spec.kind, address: target.address });
+  const { target, created } = await addTarget(c.env.DB, {
+    secretId: secret.id,
+    kind: spec.kind,
+    address: formatVaultTarget(spec),
+    plaintextOk: Boolean(parsed.value.plaintext_ok),
+    addedBy: c.get("device").id,
+  });
+  if (created)
+    await audit(c, "vault.target_add", "vault_secret", secret.id, {
+      collection: loaded.collection.name,
+      name: name.name,
+      kind: spec.kind,
+      address: target.address,
+    });
   return c.json<VaultTarget>((await viewTargets(c, [target]))[0]!, created ? 201 : 200);
 });
 
-async function loadTarget(c: Context<AppEnv>): Promise<{ ok: true; collection: CollectionRow; secretId: string; secretName: string; target: TargetRow } | { ok: false; res: Response }> {
+async function loadTarget(
+  c: Context<AppEnv>,
+): Promise<
+  | { ok: true; collection: CollectionRow; secretId: string; secretName: string; target: TargetRow }
+  | { ok: false; res: Response }
+> {
   const loaded = await loadCollection(c);
   if (!loaded.ok) return loaded;
   const name = secretName(c);
@@ -551,9 +811,11 @@ async function loadTarget(c: Context<AppEnv>): Promise<{ ok: true; collection: C
   const readable = await readableBy(c, loaded.collection, await callerMember(c));
   if (!readable.ok) return readable;
   const secret = await secretByName(c.env.DB, loaded.collection.id, name.name);
-  if (!secret) return { ok: false, res: apiError(c, 404, "not_found", `"${name.name}" is not in "${loaded.collection.name}".`) };
+  if (!secret)
+    return { ok: false, res: apiError(c, 404, "not_found", `"${name.name}" is not in "${loaded.collection.name}".`) };
   const target = await getTarget(c.env.DB, c.req.param("target") ?? "");
-  if (!target || target.secret_id !== secret.id) return { ok: false, res: apiError(c, 404, "not_found", "No delivery target has this id on this secret.") };
+  if (!target || target.secret_id !== secret.id)
+    return { ok: false, res: apiError(c, 404, "not_found", "No delivery target has this id on this secret.") };
   return { ok: true, collection: loaded.collection, secretId: secret.id, secretName: name.name, target };
 }
 
@@ -561,7 +823,12 @@ vault.delete("/collections/:name/secrets/:secret/targets/:target", async (c) => 
   const loaded = await loadTarget(c);
   if (!loaded.ok) return loaded.res;
   const removed = await removeTarget(c.env.DB, loaded.target.id);
-  if (removed) await audit(c, "vault.target_remove", "vault_secret", loaded.secretId, { collection: loaded.collection.name, name: loaded.secretName, address: loaded.target.address });
+  if (removed)
+    await audit(c, "vault.target_remove", "vault_secret", loaded.secretId, {
+      collection: loaded.collection.name,
+      name: loaded.secretName,
+      address: loaded.target.address,
+    });
   return c.json({ removed });
 });
 
@@ -572,7 +839,8 @@ vault.post("/collections/:name/secrets/:secret/targets/:target/deliveries", asyn
   const parsed = await readJson(c, vaultDeliveryCreateSchema);
   if (!parsed.ok) return parsed.res;
   const version = await getVersion(c.env.DB, loaded.secretId, parsed.value.version);
-  if (!version) return apiError(c, 400, "bad_request", `"${loaded.secretName}" has no version ${parsed.value.version}.`);
+  if (!version)
+    return apiError(c, 400, "bad_request", `"${loaded.secretName}" has no version ${parsed.value.version}.`);
   const row = await recordDelivery(c.env.DB, {
     targetId: loaded.target.id,
     version: parsed.value.version,
@@ -583,8 +851,13 @@ vault.post("/collections/:name/secrets/:secret/targets/:target/deliveries", asyn
     deliveredBy: c.get("device").id,
   });
   await audit(c, "vault.push", "vault_secret", loaded.secretId, {
-    collection: loaded.collection.name, name: loaded.secretName, kind: loaded.target.kind, address: loaded.target.address,
-    version: parsed.value.version, result: parsed.value.result, verified: Boolean(parsed.value.verified),
+    collection: loaded.collection.name,
+    name: loaded.secretName,
+    kind: loaded.target.kind,
+    address: loaded.target.address,
+    version: parsed.value.version,
+    result: parsed.value.result,
+    verified: Boolean(parsed.value.verified),
   });
   return c.json((await viewTargets(c, [loaded.target]))[0]!, 201);
 });

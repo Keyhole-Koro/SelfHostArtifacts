@@ -1,16 +1,15 @@
 import { type Context, Hono } from "hono";
-import type { AppEnv } from "../app-env.ts";
+import type { AppEnv, Role } from "../app-env.ts";
 import { contentHeaders, readContentToken } from "../content.ts";
 import { getArtifact, getVersion } from "../db/artifacts.ts";
 import { setPages } from "../db/sets.ts";
+import { DOC_CSS, DOC_JS, DOC_PATH, docHtml, EDITOR_JS, EDITOR_PATH, editorHtml } from "../doc.ts";
 import { RAN_OUT } from "../frame.ts";
-import { blobKey } from "./api.ts";
-import { shareActive } from "../share.ts";
-import { DOC_CSS, DOC_JS, DOC_PATH, EDITOR_JS, EDITOR_PATH, docHtml, editorHtml } from "../doc.ts";
-import { MACROS_PATH, macroData, type MacroData } from "../macros.ts";
+import { MACROS_PATH, type MacroData, macroData } from "../macros.ts";
 import { PDF_CONNECT, PDF_CSS, PDF_CSS_PATH, PDF_FILE_CORE, PDF_JS, PDF_JS_PATH, PDF_PATH, pdfHtml } from "../pdf.ts";
-import { RAW_PREFIX, SOURCE_JS, SOURCE_JS_PATH, SOURCE_PATH, editableFiles, sourceHtml } from "../source.ts";
-import type { Role } from "../app-env.ts";
+import { shareActive } from "../share.ts";
+import { editableFiles, RAW_PREFIX, SOURCE_JS, SOURCE_JS_PATH, SOURCE_PATH, sourceHtml } from "../source.ts";
+import { blobKey } from "./api.ts";
 
 /**
  * Serves an artifact's files at /c/:token/<path>. The token (from the viewer page) says which
@@ -262,7 +261,10 @@ function ranOut(c: Context<AppEnv>) {
   const text = "This link has expired. Reopen the artifact from its page.";
   if (c.req.header("sec-fetch-dest") !== "iframe") return plain(c, 403, text);
   const headers = contentHeaders(c.get("config").origin, "text/html; charset=utf-8", []);
-  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Expired</title><p>${text}</p><script>${RAN_OUT}</script></html>`, { status: 403, headers });
+  return new Response(
+    `<!doctype html><html lang="en"><meta charset="utf-8"><title>Expired</title><p>${text}</p><script>${RAN_OUT}</script></html>`,
+    { status: 403, headers },
+  );
 }
 
 content.on(["GET", "HEAD"], "/:token/*", async (c) => {
@@ -290,18 +292,27 @@ content.on(["GET", "HEAD"], "/:token/*", async (c) => {
   // The set's other pages, by the file each opens: what nav.js turns links to into the pages themselves.
   const otherPages: Record<string, string> = {};
   if (viewerFrame && path === NAV_PATH && artifact.set_id) {
-    for (const p of await setPages(c.env.DB, artifact.set_id)) if (p.id !== artifact.id && p.entry in version.files) otherPages[p.entry] = p.id;
+    for (const p of await setPages(c.env.DB, artifact.set_id))
+      if (p.id !== artifact.id && p.entry in version.files) otherPages[p.entry] = p.id;
   }
   // The files that come with every page: the link script, and for a Markdown page its renderer
   // (also on public links) and its editor (only for the viewer).
   const builtIn: Record<string, [string, () => string] | undefined> = {
     [NAV_PATH]: viewerFrame ? ["text/javascript; charset=utf-8", () => navJs(otherPages)] : undefined,
-    [DOC_PATH]: version.entry.endsWith(".md") ? ["text/html; charset=utf-8", () => docHtml(version.entry, viewerFrame)] : undefined,
+    [DOC_PATH]: version.entry.endsWith(".md")
+      ? ["text/html; charset=utf-8", () => docHtml(version.entry, viewerFrame)]
+      : undefined,
     "!artifact/doc.js": ["text/javascript; charset=utf-8", () => DOC_JS],
     "!artifact/doc.css": ["text/css; charset=utf-8", () => DOC_CSS],
-    [EDITOR_PATH]: viewerFrame && version.entry.endsWith(".md") ? ["text/html; charset=utf-8", () => editorHtml(version.entry)] : undefined,
+    [EDITOR_PATH]:
+      viewerFrame && version.entry.endsWith(".md")
+        ? ["text/html; charset=utf-8", () => editorHtml(version.entry)]
+        : undefined,
     "!artifact/editor.js": viewerFrame ? ["text/javascript; charset=utf-8", () => EDITOR_JS] : undefined,
-    [SOURCE_PATH]: viewerFrame && !version.entry.endsWith(".md") ? ["text/html; charset=utf-8", () => sourceHtml(editableFiles(version.files, version.entry), version.entry)] : undefined,
+    [SOURCE_PATH]:
+      viewerFrame && !version.entry.endsWith(".md")
+        ? ["text/html; charset=utf-8", () => sourceHtml(editableFiles(version.files, version.entry), version.entry)]
+        : undefined,
     [SOURCE_JS_PATH]: viewerFrame ? ["text/javascript; charset=utf-8", () => SOURCE_JS] : undefined,
     // The PDF screen, for any of the artifact's PDFs (see pdf.ts).
     [PDF_PATH]: ["text/html; charset=utf-8", pdfHtml],
@@ -324,7 +335,12 @@ content.on(["GET", "HEAD"], "/:token/*", async (c) => {
     headers.set("cache-control", "no-store");
     if (c.req.method === "HEAD") return new Response(null, { headers });
     let data: MacroData = { public: true };
-    const user = viewerFrame && claims.u ? await c.env.DB.prepare("select id, role from users where id = ?").bind(claims.u).first<{ id: string; role: Role }>() : null;
+    const user =
+      viewerFrame && claims.u
+        ? await c.env.DB.prepare("select id, role from users where id = ?")
+            .bind(claims.u)
+            .first<{ id: string; role: Role }>()
+        : null;
     if (viewerFrame) data = {};
     const entry = version.files[version.entry];
     if (user && entry) {
@@ -346,7 +362,10 @@ content.on(["GET", "HEAD"], "/:token/*", async (c) => {
   const headers = contentHeaders(origin, file.type, version.allow_connect);
   // An HTML page opened in the viewer gets the link script after its last byte: no parsing, so
   // no CPU time to speak of. Content after </html> still runs, in the body.
-  const tail = viewerFrame && file.type.startsWith("text/html") ? new TextEncoder().encode(`\n<script src="/c/${token}/${NAV_PATH}"></script>\n`) : undefined;
+  const tail =
+    viewerFrame && file.type.startsWith("text/html")
+      ? new TextEncoder().encode(`\n<script src="/c/${token}/${NAV_PATH}"></script>\n`)
+      : undefined;
   headers.set("content-length", String(file.size + (tail?.length ?? 0)));
   if (c.req.method === "HEAD") return new Response(null, { headers });
   const object = await c.env.BLOBS.get(blobKey(file.sha256));

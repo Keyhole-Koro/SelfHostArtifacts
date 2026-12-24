@@ -1,12 +1,24 @@
-import { SELF, env } from "./support/runtime.ts";
 import { describe, expect, it } from "@artifact/testing";
 import { cleanup } from "../src/cron.ts";
 import { loadConfig } from "../src/env.ts";
 import { base64url, sha256Hex } from "../src/lib/encoding.ts";
-import { ORIGIN, ROOT, browserGet, browserPost, createDevice, sessionCookie, signedFetch, signedJson, type TestDevice } from "./support/helpers.ts";
+import {
+  browserGet,
+  browserPost,
+  createDevice,
+  ORIGIN,
+  ROOT,
+  sessionCookie,
+  signedFetch,
+  signedJson,
+  type TestDevice,
+} from "./support/helpers.ts";
+import { env, SELF } from "./support/runtime.ts";
 
 async function publicKey(): Promise<string> {
-  const pair = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;
+  const pair = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, [
+    "deriveBits",
+  ])) as CryptoKeyPair;
   return base64url(new Uint8Array((await crypto.subtle.exportKey("raw", pair.publicKey)) as ArrayBuffer));
 }
 
@@ -27,7 +39,9 @@ function claim(path: string, public_key: string, origin: string | null = ORIGIN)
 }
 
 async function seal(device: TestDevice, id: string) {
-  return signedJson(device, "PUT", `/api/v1/secrets/${id}/sealed`, { envelope: { ...ENVELOPE, epk: await publicKey() } });
+  return signedJson(device, "PUT", `/api/v1/secrets/${id}/sealed`, {
+    envelope: { ...ENVELOPE, epk: await publicKey() },
+  });
 }
 
 async function status(device: TestDevice, id: string): Promise<Record<string, unknown>> {
@@ -48,7 +62,11 @@ describe("secret requests", () => {
   });
 
   it("refuses an unsigned request and a request longer than 7 days", async () => {
-    const unsigned = await SELF.fetch(`${ORIGIN}/api/v1/secrets`, { method: "POST", body: "{}", headers: { "content-type": "application/json" } });
+    const unsigned = await SELF.fetch(`${ORIGIN}/api/v1/secrets`, {
+      method: "POST",
+      body: "{}",
+      headers: { "content-type": "application/json" },
+    });
     expect(unsigned.status).toBe(401);
     const device = await createDevice();
     const tooLong = await signedJson(device, "POST", "/api/v1/secrets", { label: "x", expires_in_hours: 169 });
@@ -58,14 +76,20 @@ describe("secret requests", () => {
   it("goes from waiting to claimed, sealed and received", async () => {
     const device = await createDevice();
     const { id, path } = await request(device);
-    expect((await (await browserGet(`${path}/state`)).json()) as object).toEqual({ status: "waiting", public_key: null });
+    expect((await (await browserGet(`${path}/state`)).json()) as object).toEqual({
+      status: "waiting",
+      public_key: null,
+    });
 
     // Sealing before anyone opened the link is refused.
     expect((await seal(device, id)).status).toBe(409);
 
     const key = await publicKey();
     expect((await claim(path, key)).status).toBe(200);
-    expect((await (await browserGet(`${path}/state`)).json()) as object).toEqual({ status: "claimed", public_key: key });
+    expect((await (await browserGet(`${path}/state`)).json()) as object).toEqual({
+      status: "claimed",
+      public_key: key,
+    });
     const claimed = await status(device, id);
     expect(claimed["status"]).toBe("claimed");
     expect(claimed["public_key"]).toBe(key);
@@ -80,13 +104,23 @@ describe("secret requests", () => {
     expect(envelope.v).toBe(1);
     expect(envelope.iv).toBe(ENVELOPE.iv);
     await browserGet(`${path}/sealed`);
-    const opens = await env.DB.prepare("select count(*) as n from audit_events where action = 'secret.open' and target_id = ?").bind(id).first<{ n: number }>();
+    const opens = await env.DB.prepare(
+      "select count(*) as n from audit_events where action = 'secret.open' and target_id = ?",
+    )
+      .bind(id)
+      .first<{ n: number }>();
     expect(opens!.n).toBe(1);
 
-    const done = await SELF.fetch(`${ORIGIN}${path}/received`, { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json" }, body: "{}" });
+    const done = await SELF.fetch(`${ORIGIN}${path}/received`, {
+      method: "POST",
+      headers: { origin: ORIGIN, "content-type": "application/json" },
+      body: "{}",
+    });
     expect(done.status).toBe(200);
     expect((await status(device, id))["status"]).toBe("received");
-    const row = await env.DB.prepare("select ciphertext from secrets where id = ?").bind(id).first<{ ciphertext: string | null }>();
+    const row = await env.DB.prepare("select ciphertext from secrets where id = ?")
+      .bind(id)
+      .first<{ ciphertext: string | null }>();
     expect(row!.ciphertext).toBeNull();
     expect((await browserGet(path)).status).toBe(404);
     expect((await browserGet(`${path}/sealed`)).status).toBe(404);
@@ -146,7 +180,9 @@ describe("secret requests", () => {
     expect((await status(device, b.id))["status"]).toBe("deleted");
     // A viewer cannot.
     const viewer = await sessionCookie("viewer");
-    expect((await browserPost(`/settings/secrets/${b.id}/delete`, viewer.cookie, { csrf: viewer.csrf })).status).toBe(403);
+    expect((await browserPost(`/settings/secrets/${b.id}/delete`, viewer.cookie, { csrf: viewer.csrf })).status).toBe(
+      403,
+    );
   });
 
   it("expires: the link stops working and the daily job drops the ciphertext, then the record", async () => {
@@ -154,14 +190,18 @@ describe("secret requests", () => {
     const { id, path } = await request(device);
     await claim(path, await publicKey());
     expect((await seal(device, id)).status).toBe(200);
-    await env.DB.prepare("update secrets set expires_at = ? where id = ?").bind(new Date(Date.now() - 1000).toISOString(), id).run();
+    await env.DB.prepare("update secrets set expires_at = ? where id = ?")
+      .bind(new Date(Date.now() - 1000).toISOString(), id)
+      .run();
     expect((await browserGet(path)).status).toBe(404);
     expect((await browserGet(`${path}/sealed`)).status).toBe(404);
     expect((await status(device, id))["status"]).toBe("expired");
 
     const config = loadConfig(env);
     await cleanup(env, config);
-    const row = await env.DB.prepare("select ciphertext, finished_by from secrets where id = ?").bind(id).first<{ ciphertext: string | null; finished_by: string }>();
+    const row = await env.DB.prepare("select ciphertext, finished_by from secrets where id = ?")
+      .bind(id)
+      .first<{ ciphertext: string | null; finished_by: string }>();
     expect(row).toEqual({ ciphertext: null, finished_by: "expiry" });
 
     await cleanup(env, config, new Date(Date.now() + 31 * 864e5));
@@ -175,7 +215,13 @@ const SHARE_INFO = new TextEncoder().encode("artifact-secret share v1");
 
 async function linkKey(secret: Uint8Array<ArrayBuffer>, usage: "encrypt" | "decrypt"): Promise<CryptoKey> {
   const ikm = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: SHARE_INFO }, ikm, { name: "AES-GCM", length: 256 }, false, [usage]);
+  return crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: SHARE_INFO },
+    ikm,
+    { name: "AES-GCM", length: 256 },
+    false,
+    [usage],
+  );
 }
 
 /** What `artifact secret share` does: a fresh link secret and the inner envelope. */
@@ -183,19 +229,32 @@ async function shareEnvelope(items: { name: string; value: string }[]) {
   const secret = crypto.getRandomValues(new Uint8Array(32));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const data = new TextEncoder().encode(JSON.stringify({ items }));
-  const ct = new Uint8Array((await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: SHARE_INFO }, await linkKey(secret, "encrypt"), data)) as ArrayBuffer);
+  const ct = new Uint8Array(
+    (await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv, additionalData: SHARE_INFO },
+      await linkKey(secret, "encrypt"),
+      data,
+    )) as ArrayBuffer,
+  );
   return { secret, envelope: { v: 1, iv: base64url(iv), ct: base64url(ct) } };
 }
 
 /** The recipient's browser: an ECDH key pair. */
 async function browserKeys() {
-  const pair = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"])) as CryptoKeyPair;
+  const pair = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, [
+    "deriveBits",
+  ])) as CryptoKeyPair;
   const publicKey = base64url(new Uint8Array((await crypto.subtle.exportKey("raw", pair.publicKey)) as ArrayBuffer));
   return { privateKey: pair.privateKey, publicKey };
 }
 
 /** The browser's decrypt() of envelope v1 (SECRET_CRYPTO_JS), then openShare(). */
-async function readShare(keys: { privateKey: CryptoKey; publicKey: string }, id: string, envelope: { epk: string; iv: string; ct: string }, secret: Uint8Array<ArrayBuffer>) {
+async function readShare(
+  keys: { privateKey: CryptoKey; publicKey: string },
+  id: string,
+  envelope: { epk: string; iv: string; ct: string },
+  secret: Uint8Array<ArrayBuffer>,
+) {
   const epk = fromB64(envelope.epk);
   const rpk = fromB64(keys.publicKey);
   const sender = await crypto.subtle.importKey("raw", epk, { name: "ECDH", namedCurve: "P-256" }, false, []);
@@ -206,10 +265,24 @@ async function readShare(keys: { privateKey: CryptoKey; publicKey: string }, id:
   salt.set(epk);
   salt.set(rpk, epk.length);
   const context = new TextEncoder().encode(`artifact-secret v1\0${id}`);
-  const key = await crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt, info: context }, ikm, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
-  const outer = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(envelope.iv), additionalData: context }, key, fromB64(envelope.ct));
+  const key = await crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt, info: context },
+    ikm,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["decrypt"],
+  );
+  const outer = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: fromB64(envelope.iv), additionalData: context },
+    key,
+    fromB64(envelope.ct),
+  );
   const inner = JSON.parse(new TextDecoder().decode(outer)) as { iv: string; ct: string };
-  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(inner.iv), additionalData: SHARE_INFO }, await linkKey(secret, "decrypt"), fromB64(inner.ct));
+  const plain = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: fromB64(inner.iv), additionalData: SHARE_INFO },
+    await linkKey(secret, "decrypt"),
+    fromB64(inner.ct),
+  );
   return JSON.parse(new TextDecoder().decode(plain)) as { items: { name: string; value: string }[] };
 }
 
@@ -229,7 +302,9 @@ describe("share links", () => {
     const device = await createDevice();
     const { id, path, envelope, url } = await share(device);
     expect(url).toMatch(/^http:\/\/localhost:8787\/secret\/[A-Za-z0-9_-]{43}$/); // the CLI appends #<link secret>
-    const row = await env.DB.prepare("select mode, ciphertext, sealed_at from secrets where id = ?").bind(id).first<Record<string, string | null>>();
+    const row = await env.DB.prepare("select mode, ciphertext, sealed_at from secrets where id = ?")
+      .bind(id)
+      .first<Record<string, string | null>>();
     expect(row).toEqual({ mode: "share", ciphertext: JSON.stringify(envelope), sealed_at: null });
     const summary = await status(device, id);
     expect(summary["status"]).toBe("waiting");
@@ -245,7 +320,10 @@ describe("share links", () => {
 
   it("wraps the ciphertext for the first browser, which reads it with the link; another browser cannot", async () => {
     const device = await createDevice();
-    const items = [{ name: "notify@example.com", value: "s3cr3t-value" }, { name: "日本語", value: "値 ✓" }];
+    const items = [
+      { name: "notify@example.com", value: "s3cr3t-value" },
+      { name: "日本語", value: "値 ✓" },
+    ];
     const { id, path, secret, envelope } = await share(device, items);
     const first = await browserKeys();
     const res = await claim(path, first.publicKey);
@@ -253,13 +331,17 @@ describe("share links", () => {
     expect(await res.json()).toEqual({ status: "sealed" });
 
     // The row no longer holds the inner envelope: only the wrapped one.
-    const row = await env.DB.prepare("select ciphertext, public_key, claimed_at, sealed_at from secrets where id = ?").bind(id).first<Record<string, string>>();
+    const row = await env.DB.prepare("select ciphertext, public_key, claimed_at, sealed_at from secrets where id = ?")
+      .bind(id)
+      .first<Record<string, string>>();
     expect(row!["ciphertext"]).not.toContain(envelope.ct);
     expect(row!["public_key"]).toBe(first.publicKey);
     expect(row!["claimed_at"]).toBe(row!["sealed_at"]);
     expect((await status(device, id))["status"]).toBe("sealed");
 
-    const sealed = (await (await browserGet(`${path}/sealed`)).json()) as { envelope: { epk: string; iv: string; ct: string } };
+    const sealed = (await (await browserGet(`${path}/sealed`)).json()) as {
+      envelope: { epk: string; iv: string; ct: string };
+    };
     expect(await readShare(first, id, sealed.envelope, secret)).toEqual({ items });
 
     // A second browser with the whole link is refused, and its key cannot open the wrapped envelope.
@@ -269,7 +351,11 @@ describe("share links", () => {
     // The first browser without the link secret cannot read it either.
     await expect(readShare(first, id, sealed.envelope, crypto.getRandomValues(new Uint8Array(32)))).rejects.toThrow();
 
-    const done = await SELF.fetch(`${ORIGIN}${path}/received`, { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json" }, body: "{}" });
+    const done = await SELF.fetch(`${ORIGIN}${path}/received`, {
+      method: "POST",
+      headers: { origin: ORIGIN, "content-type": "application/json" },
+      body: "{}",
+    });
     expect(done.status).toBe(200);
     expect((await status(device, id))["status"]).toBe("received");
     expect((await browserGet(`${path}/sealed`)).status).toBe(404);
@@ -282,24 +368,36 @@ describe("share links", () => {
     const results = await Promise.all(keys.map((k) => claim(path, k.publicKey)));
     expect(results.map((r) => r.status).sort()).toEqual([200, 409, 409]);
     const winner = keys[results.findIndex((r) => r.status === 200)]!;
-    expect(((await (await browserGet(`${path}/state`)).json()) as { public_key: string }).public_key).toBe(winner.publicKey);
+    expect(((await (await browserGet(`${path}/state`)).json()) as { public_key: string }).public_key).toBe(
+      winner.publicKey,
+    );
   });
 
   it("refuses a malformed or too large inner envelope", async () => {
     const device = await createDevice();
-    const bad = await signedJson(device, "POST", "/api/v1/secrets", { label: "x", share: { v: 1, iv: "short", ct: "abc" } });
+    const bad = await signedJson(device, "POST", "/api/v1/secrets", {
+      label: "x",
+      share: { v: 1, iv: "short", ct: "abc" },
+    });
     expect(bad.status).toBe(400);
-    const big = await signedJson(device, "POST", "/api/v1/secrets", { label: "x", share: { v: 1, iv: base64url(new Uint8Array(12)), ct: "A".repeat(30000) } });
+    const big = await signedJson(device, "POST", "/api/v1/secrets", {
+      label: "x",
+      share: { v: 1, iv: base64url(new Uint8Array(12)), ct: "A".repeat(30000) },
+    });
     expect(big.status).toBe(400);
   });
 
   it("expires like a request: the daily job drops the ciphertext", async () => {
     const device = await createDevice();
     const { id, path } = await share(device);
-    await env.DB.prepare("update secrets set expires_at = ? where id = ?").bind(new Date(Date.now() - 1000).toISOString(), id).run();
+    await env.DB.prepare("update secrets set expires_at = ? where id = ?")
+      .bind(new Date(Date.now() - 1000).toISOString(), id)
+      .run();
     expect((await claim(path, (await browserKeys()).publicKey)).status).toBe(404);
     await cleanup(env, loadConfig(env));
-    const row = await env.DB.prepare("select ciphertext, finished_by from secrets where id = ?").bind(id).first<{ ciphertext: string | null; finished_by: string }>();
+    const row = await env.DB.prepare("select ciphertext, finished_by from secrets where id = ?")
+      .bind(id)
+      .first<{ ciphertext: string | null; finished_by: string }>();
     expect(row).toEqual({ ciphertext: null, finished_by: "expiry" });
   });
 

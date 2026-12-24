@@ -12,21 +12,46 @@ afterEach(() => {
 
 describe("checkCommand", () => {
   it("rebuilds an allowed command from its checked parts, in one spelling", () => {
-    expect(checkCommand(["gcloud", "secrets", "versions", "add", "api-key", "--project=proj-123456", "--data-file", "-", "-q"]).args).toEqual([
-      "secrets", "versions", "add", "api-key", "--data-file=-", "--project", "proj-123456", "--quiet",
-    ]);
+    expect(
+      checkCommand([
+        "gcloud",
+        "secrets",
+        "versions",
+        "add",
+        "api-key",
+        "--project=proj-123456",
+        "--data-file",
+        "-",
+        "-q",
+      ]).args,
+    ).toEqual(["secrets", "versions", "add", "api-key", "--data-file=-", "--project", "proj-123456", "--quiet"]);
     expect(checkCommand(["gh", "secret", "set", "API_KEY", "-R", "owner/repo", "-e", "prod env"]).args).toEqual([
-      "secret", "set", "API_KEY", "--repo", "owner/repo", "--env", "prod env",
+      "secret",
+      "set",
+      "API_KEY",
+      "--repo",
+      "owner/repo",
+      "--env",
+      "prod env",
     ]);
     expect(checkCommand(["gh", "secret", "set", "API_KEY", "--env=prod env", "--repo=owner/repo"]).display).toBe(
       "gh secret set API_KEY --env 'prod env' --repo owner/repo",
     );
-    expect(checkCommand(["wrangler", "secret", "put", "API_KEY", "--config", "/home/me/app/wrangler.jsonc", "--env", "staging"]).args).toEqual([
-      "secret", "put", "API_KEY", "--config", "/home/me/app/wrangler.jsonc", "--env", "staging",
-    ]);
-    expect(checkCommand(["circleci", "context", "store-secret", "github", "my-org", "my-context", "API_KEY"]).args).toEqual([
-      "context", "store-secret", "github", "my-org", "my-context", "API_KEY",
-    ]);
+    expect(
+      checkCommand([
+        "wrangler",
+        "secret",
+        "put",
+        "API_KEY",
+        "--config",
+        "/home/me/app/wrangler.jsonc",
+        "--env",
+        "staging",
+      ]).args,
+    ).toEqual(["secret", "put", "API_KEY", "--config", "/home/me/app/wrangler.jsonc", "--env", "staging"]);
+    expect(
+      checkCommand(["circleci", "context", "store-secret", "github", "my-org", "my-context", "API_KEY"]).args,
+    ).toEqual(["context", "store-secret", "github", "my-org", "my-context", "API_KEY"]);
   });
 
   it("runs gcloud itself, not the ARTIFACT_GCLOUD wrapper that vault push takes", () => {
@@ -54,8 +79,27 @@ describe("checkCommand", () => {
       ["gh", "secret", "set", "API_KEY", "--repo", "owner/repo", "--app", "agents"], // Copilot sessions
       ["gh", "secret", "set", "API_KEY", "--repo", "owner/repo", "--visibility", "all"],
       ["wrangler", "secret", "put", "API_KEY", "--name", "w", "--envFile", "/tmp/x.env"], // yargs reads camelCase too
-      ["circleci", "context", "store-secret", "--org-id", "0a1b2c3d-1111-4222-8333-444455556666", "github", "org", "ctx", "API_KEY"], // both forms
-      ["gcloud", "secrets", "versions", "add", "api-key", "--data-file=-", "--account", `${"a.".repeat(5000)}@example.com`], // too long to check quickly
+      [
+        "circleci",
+        "context",
+        "store-secret",
+        "--org-id",
+        "0a1b2c3d-1111-4222-8333-444455556666",
+        "github",
+        "org",
+        "ctx",
+        "API_KEY",
+      ], // both forms
+      [
+        "gcloud",
+        "secrets",
+        "versions",
+        "add",
+        "api-key",
+        "--data-file=-",
+        "--account",
+        `${"a.".repeat(5000)}@example.com`,
+      ], // too long to check quickly
       ["sh", "-c", "cat"],
       ["/usr/bin/gh", "secret", "set", "API_KEY", "--repo", "owner/repo"], // another program by path
       [],
@@ -81,7 +125,16 @@ describe("checkCommand", () => {
 describe("shellQuote", () => {
   it("quotes a word so that a shell reads it back as it was, running nothing", () => {
     const dir = mkdtempSync(join(tmpdir(), "artifact-quote-test-"));
-    const words = [`envfile:///tmp/a'$(touch ${dir}/ran)'/.env#KEY`, "prod env", "#not-a-comment", "=ls", "~root", "`touch x`", "", "plain-word_1.2"];
+    const words = [
+      `envfile:///tmp/a'$(touch ${dir}/ran)'/.env#KEY`,
+      "prod env",
+      "#not-a-comment",
+      "=ls",
+      "~root",
+      "`touch x`",
+      "",
+      "plain-word_1.2",
+    ];
     for (const word of words) {
       const back = execFileSync("sh", ["-c", `printf '%s' ${shellQuote(word)}`], { encoding: "utf8" });
       expect(back).toBe(word);
@@ -100,7 +153,7 @@ describe("containsValue", () => {
       `  ${text}\n`,
       value.toString("base64"),
       value.toString("base64url"),
-      Buffer.concat([Buffer.from("{\"k\":\""), value]).toString("base64"),
+      Buffer.concat([Buffer.from('{"k":"'), value]).toString("base64"),
       Buffer.concat([Buffer.from("a"), value]).toString("base64"),
       Buffer.concat([Buffer.from("ab"), value, Buffer.from("cd")]).toString("base64"),
       value.toString("hex").toUpperCase(),
@@ -112,7 +165,9 @@ describe("containsValue", () => {
   });
 
   it("finds a long line of a value with several lines", () => {
-    const pem = Buffer.from("-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----\n");
+    const pem = Buffer.from(
+      "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----\n",
+    );
     expect(containsValue("key: MIIEvQIBADANBgkqhkiG9w0BAQEFAASC", pem)).toBe(true);
   });
 
@@ -132,7 +187,8 @@ describe("containsValue", () => {
   });
 
   it("finds a short value too", () => {
-    for (const short of ["4", "417", "a b"]) expect(containsValue(`could not store ${short}: refused`, Buffer.from(short)), short).toBe(true);
+    for (const short of ["4", "417", "a b"])
+      expect(containsValue(`could not store ${short}: refused`, Buffer.from(short)), short).toBe(true);
     expect(containsValue(`Authorization: ${Buffer.from("x417").toString("base64")}`, Buffer.from("x417"))).toBe(true);
     expect(containsValue("Created version [3] of the secret [pin].", Buffer.from("417"))).toBe(false);
   });
@@ -149,7 +205,10 @@ describe("pipeValue", () => {
     const dir = mkdtempSync(join(tmpdir(), "artifact-pipe-test-"));
     const bin = join(dir, "split");
     // Fifteen characters on each output: neither holds 16 in a row, the two together do.
-    writeFileSync(bin, `#!/bin/sh\nnode -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{process.stdout.write(s.slice(0,15));process.stderr.write(s.slice(15))})'\n`);
+    writeFileSync(
+      bin,
+      `#!/bin/sh\nnode -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{process.stdout.write(s.slice(0,15));process.stderr.write(s.slice(15))})'\n`,
+    );
     chmodSync(bin, 0o755);
     const value = Buffer.from("fake-split-0123456789abcdefghi");
     const r = await pipeValue({ tool: "gh", bin, args: [], display: "gh" }, value);

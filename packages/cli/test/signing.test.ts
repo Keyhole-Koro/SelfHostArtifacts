@@ -1,15 +1,16 @@
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import { activity, design, list, read, search } from "../src/operations.ts";
 import { issues } from "../src/issues.ts";
-import { cliFixture, type CliFixture } from "./cli-fixture.ts";
+import { activity, design, list, read, search } from "../src/operations.ts";
+import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 /** The server refuses a request whose signature is not over the address that arrived, as the Worker does. */
 let f: CliFixture;
 beforeEach(async () => {
   f = await cliFixture((_, url) => {
     if (url.includes("/files/")) return { text: "<h1>Hi</h1>" };
-    if (url.startsWith("/api/v1/artifacts/")) return { json: { version: 1, versions: [{ version: 1, entry: "index.html", files: {} }] } };
+    if (url.startsWith("/api/v1/artifacts/"))
+      return { json: { version: 1, versions: [{ version: 1, entry: "index.html", files: {} }] } };
     return { json: { results: [], artifacts: [], items: [], pages: [], issues: [] } };
   });
   process.env["XDG_CONFIG_HOME"] = join(f.work, "config");
@@ -20,7 +21,7 @@ afterEach(() => f.close());
 
 describe("a signed request", () => {
   it("is signed as it is sent, whatever stands in its address", async () => {
-    for (const words of ["don't", "a+b & c?d#e", "(x)*!~", "100%", "日本語 \"q\"", "<b>|^`{}\\"]) {
+    for (const words of ["don't", "a+b & c?d#e", "(x)*!~", "100%", '日本語 "q"', "<b>|^`{}\\"]) {
       await search(words);
       const sent = new URL(f.requests.at(-1)!.split(" ")[1]!, f.origin);
       expect(sent.searchParams.get("q")).toBe(words);

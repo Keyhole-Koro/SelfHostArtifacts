@@ -30,7 +30,8 @@ export type Agent = "codex" | "gemini" | "claude";
 export const AGENTS: Agent[] = ["codex", "gemini", "claude"];
 
 function onPath(command: string): boolean {
-  const probe = process.platform === "win32" ? spawnSync("where", [command]) : spawnSync("sh", ["-c", `command -v ${command}`]);
+  const probe =
+    process.platform === "win32" ? spawnSync("where", [command]) : spawnSync("sh", ["-c", `command -v ${command}`]);
   return probe.status === 0;
 }
 
@@ -88,14 +89,19 @@ export function unregisterMcp(agent: Agent): { ok: boolean; output: string } {
 /** Codex and Gemini CLI both read ~/.agents/skills; Claude Code reads ~/.claude/skills. */
 export function skillDirsFor(agents: Agent[]): string[] {
   const dirs = new Set<string>();
-  for (const agent of agents) dirs.add(agent === "claude" ? join(homedir(), ".claude", "skills") : join(homedir(), ".agents", "skills"));
+  for (const agent of agents)
+    dirs.add(agent === "claude" ? join(homedir(), ".claude", "skills") : join(homedir(), ".agents", "skills"));
   return [...dirs];
 }
 
 /** The skills shipped with this package (dist/../skills), or the repo's skills/ in development. */
 export function bundledSkillsDir(): string {
   const here = dirname(fileURLToPath(import.meta.url));
-  for (const candidate of [join(here, "..", "skills"), join(here, "..", "..", "..", "skills"), join(here, "..", "..", "..", "..", "skills")]) {
+  for (const candidate of [
+    join(here, "..", "skills"),
+    join(here, "..", "..", "..", "skills"),
+    join(here, "..", "..", "..", "..", "skills"),
+  ]) {
     if (existsSync(join(candidate, "selfhost-artifact-design", "SKILL.md"))) return candidate;
   }
   throw new Error("The bundled skills are missing from this installation.");
@@ -111,7 +117,12 @@ export interface SkillInstall {
 
 export function installSkills(targetDir: string): SkillInstall {
   const source = bundledSkillsDir();
-  const result: SkillInstall = { dir: targetDir, installed: [], skipped: [], removedLegacy: removeOwn(targetDir, LEGACY_SKILLS) };
+  const result: SkillInstall = {
+    dir: targetDir,
+    installed: [],
+    skipped: [],
+    removedLegacy: removeOwn(targetDir, LEGACY_SKILLS),
+  };
   mkdirSync(targetDir, { recursive: true });
   for (const skill of readdirSync(source)) {
     const dest = join(targetDir, skill);
@@ -121,7 +132,10 @@ export function installSkills(targetDir: string): SkillInstall {
     }
     rmSync(dest, { recursive: true, force: true });
     cpSync(join(source, skill), dest, { recursive: true });
-    writeFileSync(join(dest, MARKER), "Installed by `artifact install-skills`. Reinstalled on update; removed by `artifact uninstall`.\n");
+    writeFileSync(
+      join(dest, MARKER),
+      "Installed by `artifact install-skills`. Reinstalled on update; removed by `artifact uninstall`.\n",
+    );
     result.installed.push(skill);
   }
   return result;

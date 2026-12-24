@@ -4,14 +4,18 @@ import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { keyringLibrary } from "../src/keystore.ts";
 import { vaultCreate, vaultKey, vaultUse } from "../src/vault.ts";
 import { generateKeyPair } from "../src/vault-crypto.ts";
-import { cliFixture, type CliFixture } from "./cli-fixture.ts";
+import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 /**
  * A keyring library that behaves as @napi-rs/keyring does on Linux: a keyring service that may be gone
  * (no message bus, over SSH) or locked, and the kernel's keyring, which it takes silently instead of a
  * service that is gone, unless it is told which one is meant. A restart empties the kernel's.
  */
-const keyring = { service: new Map<string, string>(), kernel: new Map<string, string>(), state: "open" as "open" | "locked" | "gone" };
+const keyring = {
+  service: new Map<string, string>(),
+  kernel: new Map<string, string>(),
+  state: "open" as "open" | "locked" | "gone",
+};
 // Before any test: never the keyring of whoever runs this.
 keyringLibrary.load = async () => ({
   Entry: class {
@@ -19,12 +23,14 @@ keyringLibrary.load = async () => ({
     private readonly name: string;
     constructor(service: string, user: string, options?: { linux?: { store?: string } }) {
       const store = options?.linux?.store;
-      if (keyring.state === "gone" && store === "secret-service") throw new Error("Platform failure: DBus error: Failed to connect to socket\n");
+      if (keyring.state === "gone" && store === "secret-service")
+        throw new Error("Platform failure: DBus error: Failed to connect to socket\n");
       this.keys = store === "keyutils" || keyring.state === "gone" ? keyring.kernel : keyring.service;
       this.name = `${service}/${user}`;
     }
     private open() {
-      if (keyring.state === "locked" && this.keys === keyring.service) throw new Error("Couldn't access platform storage: Secret Service: unlock prompt was dismissed");
+      if (keyring.state === "locked" && this.keys === keyring.service)
+        throw new Error("Couldn't access platform storage: Secret Service: unlock prompt was dismissed");
       return this.keys;
     }
     getPassword = () => this.open().get(this.name) ?? null;
@@ -48,7 +54,11 @@ async function computerWithKey(config = true) {
   keyring.service.set(PLACE, JSON.stringify(pair.privateJwk));
   site = { id: "member1", public_key: pair.publicKey };
   const settings = JSON.parse(readFileSync(join(dir, "config.json"), "utf8")) as object;
-  if (config) writeFileSync(join(dir, "config.json"), JSON.stringify({ ...settings, vault_member_id: "member1", vault_public_key: pair.publicKey }));
+  if (config)
+    writeFileSync(
+      join(dir, "config.json"),
+      JSON.stringify({ ...settings, vault_member_id: "member1", vault_public_key: pair.publicKey }),
+    );
   return pair;
 }
 
@@ -59,7 +69,15 @@ beforeEach(async () => {
   site = undefined;
   f = await cliFixture((method, url, body) => {
     const view = () => ({ ...site, kind: "device", device_id: "dev1", device_name: "laptop", revoked_at: null });
-    if (url === "/api/v1/vault/members") return { json: { members: [{ id: "owner", kind: "owner", device_id: null, public_key: "x", revoked_at: null }, ...(site ? [view()] : [])] } };
+    if (url === "/api/v1/vault/members")
+      return {
+        json: {
+          members: [
+            { id: "owner", kind: "owner", device_id: null, public_key: "x", revoked_at: null },
+            ...(site ? [view()] : []),
+          ],
+        },
+      };
     if (method === "PUT" && url === "/api/v1/vault/members/me") {
       site = { id: site?.id ?? "member1", public_key: (JSON.parse(body) as { public_key: string }).public_key };
       return { json: view() };
@@ -80,15 +98,28 @@ afterEach(async () => {
 
 describe("a vault key that is registered but cannot be read", () => {
   it("is not replaced, and the message says how to read it and what a new one costs", async () => {
-    for (const [state, config, why] of [["locked", true, "unlock prompt was dismissed"], ["gone", true, "Failed to connect to socket"], ["gone", false, "Failed to connect"]] as const) {
+    for (const [state, config, why] of [
+      ["locked", true, "unlock prompt was dismissed"],
+      ["gone", true, "Failed to connect to socket"],
+      ["gone", false, "Failed to connect"],
+    ] as const) {
       const pair = await computerWithKey(config);
       keyring.state = state;
-      for (const attempt of [() => vaultKey(), () => vaultCreate("demo"), () => vaultUse("demo", "API_KEY", { command: ["gh", "secret", "set", "X", "--repo", "o/r"] })]) {
-        const said = await attempt().then(() => "it went through", (e: Error) => e.message);
+      for (const attempt of [
+        () => vaultKey(),
+        () => vaultCreate("demo"),
+        () => vaultUse("demo", "API_KEY", { command: ["gh", "secret", "set", "X", "--repo", "o/r"] }),
+      ]) {
+        const said = await attempt().then(
+          () => "it went through",
+          (e: Error) => e.message,
+        );
         expect(said).toContain("it cannot be read now. Nothing was changed.");
         expect(said).toContain(why);
         expect(said).toMatch(/log in at the computer's own screen, or unlock the keyring/);
-        expect(said).toMatch(/`artifact vault key --replace` makes a new one: this computer can then open no collection until .*`artifact vault grant`.*`artifact vault recover`/);
+        expect(said).toMatch(
+          /`artifact vault key --replace` makes a new one: this computer can then open no collection until .*`artifact vault grant`.*`artifact vault recover`/,
+        );
       }
       expect(changes()).toEqual([]);
       expect(existsSync(file())).toBe(false);
@@ -135,7 +166,9 @@ describe("a computer without a keyring service", () => {
     expect(changes()).toEqual(["PUT /api/v1/vault/members/me"]);
   });
 
-  it("puts a key into the file that an earlier version left in the kernel's memory", { skip: process.platform !== "linux" }, async () => {
+  it("puts a key into the file that an earlier version left in the kernel's memory", {
+    skip: process.platform !== "linux",
+  }, async () => {
     await computerWithKey();
     keyring.kernel.set(PLACE, keyring.service.get(PLACE)!);
     keyring.service.clear();

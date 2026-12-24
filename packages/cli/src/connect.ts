@@ -3,7 +3,7 @@
  * the owner says yes to that in the browser, and gh gives GitHub the webhook.
  */
 import type { HookSummary } from "@artifact/shared";
-import { ArtifactError, session, signedJson, type Session } from "./client.ts";
+import { ArtifactError, type Session, session, signedJson } from "./client.ts";
 import { openBrowser } from "./commands/login.ts";
 import { gh, minute, noIssuesIn, same, trackers } from "./issues.ts";
 import { detectProject } from "./project.ts";
@@ -49,7 +49,13 @@ const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const hooksOf = async (s: Session) => (await signedJson<{ hooks: HookSummary[] }>(s, "GET", API)).hooks;
 
 /** Asks the site about a hook until it is as wanted, or for `ms`: what the site says of it then. Undefined: it is gone. */
-async function until(s: Session, hook: HookSummary, wanted: (h: HookSummary) => boolean, ms: number, pollMs: number): Promise<HookSummary | undefined> {
+async function until(
+  s: Session,
+  hook: HookSummary,
+  wanted: (h: HookSummary) => boolean,
+  ms: number,
+  pollMs: number,
+): Promise<HookSummary | undefined> {
   let last = hook;
   for (const end = Date.now() + ms; !wanted(last) && Date.now() < end; ) {
     await pause(pollMs);
@@ -67,8 +73,14 @@ async function until(s: Session, hook: HookSummary, wanted: (h: HookSummary) => 
 
 export async function connectRepository(o: ConnectOptions, say: (line: string) => void): Promise<Connected> {
   const pollMs = o.pollMs ?? 2000;
-  const { nameWithOwner: repo, viewerPermission } = JSON.parse(gh(["repo", "view", ...(o.repo ? [o.repo] : []), "--json", "nameWithOwner,viewerPermission"])) as { nameWithOwner: string; viewerPermission: string };
-  if (viewerPermission !== "ADMIN") throw new ArtifactError(`Only an admin of ${repo} can connect it, and gh is signed in as somebody who is not.`, "not_admin");
+  const { nameWithOwner: repo, viewerPermission } = JSON.parse(
+    gh(["repo", "view", ...(o.repo ? [o.repo] : []), "--json", "nameWithOwner,viewerPermission"]),
+  ) as { nameWithOwner: string; viewerPermission: string };
+  if (viewerPermission !== "ADMIN")
+    throw new ArtifactError(
+      `Only an admin of ${repo} can connect it, and gh is signed in as somebody who is not.`,
+      "not_admin",
+    );
 
   const s = session();
   const name = o.project ?? (o.repo ? undefined : detectProject()) ?? repo.split("/")[1]!;
@@ -78,15 +90,21 @@ export async function connectRepository(o: ConnectOptions, say: (line: string) =
   const { project } = tracker;
 
   const notes: string[] = [];
-  const onGithub = (JSON.parse(gh(["api", `repos/${repo}/hooks?per_page=100`])) as GhHook[]).filter((h) => h.config?.url?.startsWith(`${s.origin}/hooks/github/`));
+  const onGithub = (JSON.parse(gh(["api", `repos/${repo}/hooks?per_page=100`])) as GhHook[]).filter((h) =>
+    h.config?.url?.startsWith(`${s.origin}/hooks/github/`),
+  );
   const onSite = (await hooksOf(s)).filter((h) => !h.approve_url);
   let hook: HookSummary | undefined;
   for (const there of onGithub) {
     const here = onSite.find((h) => h.url === there.config!.url);
-    if (!here) notes.push(`GitHub also has a webhook that this site no longer listens to; you can delete it: https://github.com/${repo}/settings/hooks/${there.id}`);
+    if (!here)
+      notes.push(
+        `GitHub also has a webhook that this site no longer listens to; you can delete it: https://github.com/${repo}/settings/hooks/${there.id}`,
+      );
     else if (here.project === null || same(here.project, project)) {
       hook = here;
-      if (!there.active) notes.push(`It is switched off on GitHub: https://github.com/${repo}/settings/hooks/${there.id}`);
+      if (!there.active)
+        notes.push(`It is switched off on GitHub: https://github.com/${repo}/settings/hooks/${there.id}`);
     }
   }
   const made = !hook;
@@ -94,30 +112,60 @@ export async function connectRepository(o: ConnectOptions, say: (line: string) =
   if (!hook) {
     hook = await signedJson<HookSummary>(s, "POST", API, { source: repo, project });
     if (hook.approve_url) {
-      say(`${repo} is to be connected with the issues of ${project}. The owner says yes to that here:\n\n  ${hook.approve_url}\n\nWaiting… (Once that is done, the same command goes on from there, should this one be stopped.)`);
+      say(
+        `${repo} is to be connected with the issues of ${project}. The owner says yes to that here:\n\n  ${hook.approve_url}\n\nWaiting… (Once that is done, the same command goes on from there, should this one be stopped.)`,
+      );
       if (o.browser !== false) openBrowser(hook.approve_url);
       hook = await until(s, hook, (h) => !h.approve_url, o.patienceMs ?? PATIENCE_MS, pollMs);
       if (!hook) throw new ArtifactError("The owner said no.", "denied");
-      if (hook.approve_url) throw new ArtifactError(`The owner has not said yes yet. Run the same command again once they have: ${hook.approve_url}`, "waiting");
+      if (hook.approve_url)
+        throw new ArtifactError(
+          `The owner has not said yes yet. Run the same command again once they have: ${hook.approve_url}`,
+          "waiting",
+        );
     }
     const { url, secret, last_at: before } = hook;
-    gh(["api", `repos/${repo}/hooks`, "--method", "POST", "--input", "-"], JSON.stringify({ name: "web", active: true, events: ["pull_request", "push"], config: { url, content_type: "json", insecure_ssl: "0", secret } }));
+    gh(
+      ["api", `repos/${repo}/hooks`, "--method", "POST", "--input", "-"],
+      JSON.stringify({
+        name: "web",
+        active: true,
+        events: ["pull_request", "push"],
+        config: { url, content_type: "json", insecure_ssl: "0", secret },
+      }),
+    );
     hook = (await until(s, hook, (h) => h.last_at !== before, o.helloMs ?? HELLO_MS, pollMs)) ?? hook;
-    if (hook.last_at === before) notes.push(`GitHub has the webhook, but nothing it sent has arrived yet. What it tried: https://github.com/${repo}/settings/hooks`);
-    notes.push(`Pull requests from before today: \`artifact issue sync${o.repo ? ` --repo ${repo}` : ""}\` takes them in.`);
+    if (hook.last_at === before)
+      notes.push(
+        `GitHub has the webhook, but nothing it sent has arrived yet. What it tried: https://github.com/${repo}/settings/hooks`,
+      );
+    notes.push(
+      `Pull requests from before today: \`artifact issue sync${o.repo ? ` --repo ${repo}` : ""}\` takes them in.`,
+    );
   }
 
   if (o.autolink) {
     const [prefix, to] = [`${tracker.key}-`, `${s.origin}/issues/${tracker.key}-<num>`];
-    const there = (JSON.parse(gh(["api", `repos/${repo}/autolinks`])) as { key_prefix: string; url_template: string }[]).find((l) => same(l.key_prefix, prefix));
+    const there = (
+      JSON.parse(gh(["api", `repos/${repo}/autolinks`])) as { key_prefix: string; url_template: string }[]
+    ).find((l) => same(l.key_prefix, prefix));
     if (!there) {
-      gh(["api", `repos/${repo}/autolinks`, "--method", "POST", "--input", "-"], JSON.stringify({ key_prefix: prefix, url_template: to, is_alphanumeric: false }));
+      gh(
+        ["api", `repos/${repo}/autolinks`, "--method", "POST", "--input", "-"],
+        JSON.stringify({ key_prefix: prefix, url_template: to, is_alphanumeric: false }),
+      );
       notes.push(`${prefix}12 is now a link on GitHub.`);
-    } else if (there.url_template !== to) notes.push(`On GitHub ${prefix}12 leads to ${there.url_template}; change that here: https://github.com/${repo}/settings/key_links`);
+    } else if (there.url_template !== to)
+      notes.push(
+        `On GitHub ${prefix}12 leads to ${there.url_template}; change that here: https://github.com/${repo}/settings/key_links`,
+      );
   }
   return { repo, project, made, last_at: hook.last_at, last_result: hook.last_result, notes };
 }
 
 export function formatConnected(r: Connected): string {
-  return [`${r.made ? "Connected" : "Connected already"}: pull requests of ${r.repo} move the issues of ${r.project}.${r.last_at ? ` Last heard from GitHub ${minute(r.last_at)}: ${r.last_result}.` : ""}`, ...r.notes].join("\n");
+  return [
+    `${r.made ? "Connected" : "Connected already"}: pull requests of ${r.repo} move the issues of ${r.project}.${r.last_at ? ` Last heard from GitHub ${minute(r.last_at)}: ${r.last_result}.` : ""}`,
+    ...r.notes,
+  ].join("\n");
 }

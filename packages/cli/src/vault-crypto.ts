@@ -1,5 +1,5 @@
-import { vaultContext, type VaultEnvelope, type VaultSealed } from "@artifact/shared";
 import { webcrypto } from "node:crypto";
+import { type VaultEnvelope, type VaultSealed, vaultContext } from "@artifact/shared";
 import { ArtifactError } from "./client.ts";
 
 /**
@@ -36,7 +36,8 @@ export async function generateKeyPair(): Promise<VaultKeyPair> {
 
 /** The raw public key that a private JWK belongs to (0x04 || x || y). */
 export function publicKeyOfJwk(jwk: webcrypto.JsonWebKey): string {
-  if (jwk.kty !== "EC" || jwk.crv !== "P-256" || !jwk.x || !jwk.y) throw new ArtifactError("The stored key is not a P-256 key.", "bad_key");
+  if (jwk.kty !== "EC" || jwk.crv !== "P-256" || !jwk.x || !jwk.y)
+    throw new ArtifactError("The stored key is not a P-256 key.", "bad_key");
   const x = unb64(jwk.x);
   const y = unb64(jwk.y);
   const raw = new Uint8Array(1 + x.length + y.length);
@@ -58,13 +59,25 @@ export function parsePrivateJwk(json: string): webcrypto.JsonWebKey {
     throw new ArtifactError("The stored key is not valid JSON.", "bad_key");
   }
   const k = jwk as webcrypto.JsonWebKey;
-  if (!k || k.kty !== "EC" || k.crv !== "P-256" || typeof k.d !== "string") throw new ArtifactError("The stored key is not a P-256 private key.", "bad_key");
+  if (!k || k.kty !== "EC" || k.crv !== "P-256" || typeof k.d !== "string")
+    throw new ArtifactError("The stored key is not a P-256 private key.", "bad_key");
   return k;
 }
 
-async function deriveWrapKey(bits: ArrayBuffer, salt: Uint8Array, context: string, usage: "encrypt" | "decrypt"): Promise<webcrypto.CryptoKey> {
+async function deriveWrapKey(
+  bits: ArrayBuffer,
+  salt: Uint8Array,
+  context: string,
+  usage: "encrypt" | "decrypt",
+): Promise<webcrypto.CryptoKey> {
   const ikm = await subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
-  return subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt, info: encoder.encode(context) }, ikm, { name: "AES-GCM", length: 256 }, false, [usage]);
+  return subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt, info: encoder.encode(context) },
+    ikm,
+    { name: "AES-GCM", length: 256 },
+    false,
+    [usage],
+  );
 }
 
 /** Envelope v1 for `publicKey`: the HKDF info and the additional data are `context` (see vaultContext). */
@@ -79,12 +92,19 @@ export async function wrapTo(publicKey: string, context: string, plaintext: Uint
   salt.set(rpk, epk.length);
   const key = await deriveWrapKey(bits, salt, context, "encrypt");
   const iv = webcrypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await subtle.encrypt({ name: "AES-GCM", iv, additionalData: encoder.encode(context) }, key, plaintext));
+  const ct = new Uint8Array(
+    await subtle.encrypt({ name: "AES-GCM", iv, additionalData: encoder.encode(context) }, key, plaintext),
+  );
   return { v: 1, epk: b64(epk), iv: b64(iv), ct: b64(ct) };
 }
 
 /** Opens an envelope made by wrapTo for `publicKey`, with its private key. */
-export async function unwrapWith(privateKey: webcrypto.CryptoKey, publicKey: string, context: string, envelope: VaultEnvelope): Promise<Uint8Array> {
+export async function unwrapWith(
+  privateKey: webcrypto.CryptoKey,
+  publicKey: string,
+  context: string,
+  envelope: VaultEnvelope,
+): Promise<Uint8Array> {
   if (envelope.v !== 1) throw new ArtifactError("Unsupported envelope.", "bad_envelope");
   const epk = unb64(envelope.epk);
   const rpk = unb64(publicKey);
@@ -95,7 +115,13 @@ export async function unwrapWith(privateKey: webcrypto.CryptoKey, publicKey: str
   salt.set(rpk, epk.length);
   const key = await deriveWrapKey(bits, salt, context, "decrypt");
   try {
-    return new Uint8Array(await subtle.decrypt({ name: "AES-GCM", iv: unb64(envelope.iv), additionalData: encoder.encode(context) }, key, unb64(envelope.ct)));
+    return new Uint8Array(
+      await subtle.decrypt(
+        { name: "AES-GCM", iv: unb64(envelope.iv), additionalData: encoder.encode(context) },
+        key,
+        unb64(envelope.ct),
+      ),
+    );
   } catch {
     throw new ArtifactError("The wrapped key could not be opened with this device's key.", "cannot_open");
   }
@@ -114,7 +140,9 @@ async function aesKey(keyBytes: Uint8Array, usage: "encrypt" | "decrypt"): Promi
 export async function seal(keyBytes: Uint8Array, context: string, plaintext: Uint8Array): Promise<VaultSealed> {
   const key = await aesKey(keyBytes, "encrypt");
   const iv = webcrypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await subtle.encrypt({ name: "AES-GCM", iv, additionalData: encoder.encode(context) }, key, plaintext));
+  const ct = new Uint8Array(
+    await subtle.encrypt({ name: "AES-GCM", iv, additionalData: encoder.encode(context) }, key, plaintext),
+  );
   return { v: 1, iv: b64(iv), ct: b64(ct) };
 }
 
@@ -122,9 +150,18 @@ export async function open(keyBytes: Uint8Array, context: string, sealed: VaultS
   if (sealed.v !== 1) throw new ArtifactError("Unsupported envelope.", "bad_envelope");
   const key = await aesKey(keyBytes, "decrypt");
   try {
-    return new Uint8Array(await subtle.decrypt({ name: "AES-GCM", iv: unb64(sealed.iv), additionalData: encoder.encode(context) }, key, unb64(sealed.ct)));
+    return new Uint8Array(
+      await subtle.decrypt(
+        { name: "AES-GCM", iv: unb64(sealed.iv), additionalData: encoder.encode(context) },
+        key,
+        unb64(sealed.ct),
+      ),
+    );
   } catch {
-    throw new ArtifactError("The value could not be opened: wrong key, or the ciphertext was moved or damaged.", "cannot_open");
+    throw new ArtifactError(
+      "The value could not be opened: wrong key, or the ciphertext was moved or damaged.",
+      "cannot_open",
+    );
   }
 }
 
@@ -156,7 +193,8 @@ function base32Decode(text: string, bytes: number): Uint8Array {
   const out: number[] = [];
   for (const ch of normalized) {
     const index = BASE32.indexOf(ch);
-    if (index < 0) throw new ArtifactError(`The recovery key has a character that is not part of it: "${ch}".`, "bad_recovery_key");
+    if (index < 0)
+      throw new ArtifactError(`The recovery key has a character that is not part of it: "${ch}".`, "bad_recovery_key");
     value = (value << 5) | index;
     bits += 5;
     if (bits >= 8) {
@@ -164,7 +202,11 @@ function base32Decode(text: string, bytes: number): Uint8Array {
       bits -= 8;
     }
   }
-  if (out.length !== bytes) throw new ArtifactError(`The recovery key should have ${Math.ceil((bytes * 8) / 5)} characters without the dashes.`, "bad_recovery_key");
+  if (out.length !== bytes)
+    throw new ArtifactError(
+      `The recovery key should have ${Math.ceil((bytes * 8) / 5)} characters without the dashes.`,
+      "bad_recovery_key",
+    );
   return Uint8Array.from(out);
 }
 
@@ -190,7 +232,11 @@ export function parseRecoverySecret(display: string): Uint8Array {
 /** The AES key of the recovery secret: HKDF-SHA256 with no salt and the owner-key context as info. */
 export async function recoveryKeyBytes(secret: Uint8Array, wrappedBy = "recovery"): Promise<Uint8Array> {
   const ikm = await subtle.importKey("raw", secret, "HKDF", false, ["deriveBits"]);
-  const bits = await subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: encoder.encode(vaultContext.ownerKey(wrappedBy)) }, ikm, 256);
+  const bits = await subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: encoder.encode(vaultContext.ownerKey(wrappedBy)) },
+    ikm,
+    256,
+  );
   return new Uint8Array(bits);
 }
 
@@ -211,7 +257,10 @@ export function textOf(bytes: Uint8Array): string | undefined {
 export function valueAsText(value: Uint8Array, taker: string): string {
   const text = textOf(value);
   if (text === undefined) {
-    throw new ArtifactError(`This value is not UTF-8 text, and ${taker} takes only text. \`artifact vault use <collection> <name> --out <file>\` writes it as it is.`, "not_text");
+    throw new ArtifactError(
+      `This value is not UTF-8 text, and ${taker} takes only text. \`artifact vault use <collection> <name> --out <file>\` writes it as it is.`,
+      "not_text",
+    );
   }
   return text;
 }

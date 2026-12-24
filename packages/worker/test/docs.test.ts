@@ -1,8 +1,21 @@
-import { SELF } from "./support/runtime.ts";
 import { describe, expect, it } from "@artifact/testing";
-import { ORIGIN, browserGet, browserPost, contentSrc, createDevice, publish, sessionCookie, signedFetch } from "./support/helpers.ts";
+import {
+  browserGet,
+  browserPost,
+  contentSrc,
+  createDevice,
+  ORIGIN,
+  publish,
+  sessionCookie,
+  signedFetch,
+} from "./support/helpers.ts";
+import { SELF } from "./support/runtime.ts";
 
-async function newPage(cookie: string, csrf: string, fields: Record<string, string>): Promise<{ status: number; id?: string }> {
+async function newPage(
+  cookie: string,
+  csrf: string,
+  fields: Record<string, string>,
+): Promise<{ status: number; id?: string }> {
   const res = await browserPost("/new", cookie, { csrf, ...fields });
   const id = /\/a\/([0-9a-z]{16})\/edit$/.exec(res.headers.get("location") ?? "")?.[1];
   return { status: res.status, id };
@@ -36,9 +49,13 @@ describe("pages written in the browser", () => {
     expect(saved.status).toBe(200);
     expect(await saved.json()).toEqual({ version: 2, merged: false });
     expect(await file(created.id!, "index.md")).toBe(md);
-    const detail = (await (await signedFetch(device, "GET", `/api/v1/artifacts/${other.body.id}`)).json()) as { linked_from: { id: string }[] };
+    const detail = (await (await signedFetch(device, "GET", `/api/v1/artifacts/${other.body.id}`)).json()) as {
+      linked_from: { id: string }[];
+    };
     expect(detail.linked_from.map((l) => l.id)).toContain(created.id);
-    const found = (await (await signedFetch(device, "GET", `/api/v1/search?q=${encodeURIComponent("枠 count")}`)).json()) as { results: { id: string }[] };
+    const found = (await (
+      await signedFetch(device, "GET", `/api/v1/search?q=${encodeURIComponent("枠 count")}`)
+    ).json()) as { results: { id: string }[] };
     expect(found.results.map((r) => r.id)).toContain(created.id);
     // Saving on top of an old version is refused, with the latest number.
     const stale = await save(created.id!, owner, { base_version: 1, title: "Meeting notes", markdown: "lost" });
@@ -51,7 +68,10 @@ describe("pages written in the browser", () => {
     const top = await publish(device, { "index.html": "<p>x</p>" }, { project: "WrittenTree" });
     const owner = await sessionCookie("root");
     const child = await newPage(owner.cookie, owner.csrf, { parent: top.body.id, title: "Child" });
-    const detail = (await (await signedFetch(device, "GET", `/api/v1/artifacts/${child.id}`)).json()) as { project: string; parent: string };
+    const detail = (await (await signedFetch(device, "GET", `/api/v1/artifacts/${child.id}`)).json()) as {
+      project: string;
+      parent: string;
+    };
     expect(detail).toMatchObject({ project: "WrittenTree", parent: top.body.id });
   });
 
@@ -61,19 +81,37 @@ describe("pages written in the browser", () => {
     const owner = await sessionCookie("root");
     const editor = await sessionCookie("viewer");
     const reader = await sessionCookie("viewer");
-    await browserPost("/projects/WrittenAccess/members", owner.cookie, { csrf: owner.csrf, user: editor.userId, role: "editor" });
+    await browserPost("/projects/WrittenAccess/members", owner.cookie, {
+      csrf: owner.csrf,
+      user: editor.userId,
+      role: "editor",
+    });
     expect((await newPage(reader.cookie, reader.csrf, { project: "WrittenAccess", title: "No" })).status).toBe(403);
     const mine = await newPage(editor.cookie, editor.csrf, { project: "WrittenAccess", title: "Yes" });
     expect(mine.status).toBe(303);
     expect((await browserGet(`/a/${mine.id}/edit`, reader.cookie)).status).toBe(403);
     expect((await save(mine.id!, reader, { base_version: 1, title: "x", markdown: "x" })).status).toBe(403);
-    expect((await save(mine.id!, editor, { base_version: 1, title: "x", markdown: "x" }, "https://evil.example")).status).toBe(403);
-    expect((await save(mine.id!, { cookie: editor.cookie, csrf: "wrong" }, { base_version: 1, title: "x", markdown: "x" })).status).toBe(403);
+    expect(
+      (await save(mine.id!, editor, { base_version: 1, title: "x", markdown: "x" }, "https://evil.example")).status,
+    ).toBe(403);
+    expect(
+      (await save(mine.id!, { cookie: editor.cookie, csrf: "wrong" }, { base_version: 1, title: "x", markdown: "x" }))
+        .status,
+    ).toBe(403);
     expect((await save(mine.id!, editor, { base_version: 1, title: "Yes", markdown: "# Yes\n\nok" })).status).toBe(200);
     // An agent's HTML page opens in the source editor, for those who may change it.
     expect((await browserGet(`/a/${html.body.id}/edit`, editor.cookie)).status).toBe(200);
     expect((await browserGet(`/a/${html.body.id}/edit`, reader.cookie)).status).toBe(403);
-    expect((await save(html.body.id, editor, { base_version: 1, title: "x", files: { "index.html": "<p>y</p>" } }, "https://evil.example")).status).toBe(403);
+    expect(
+      (
+        await save(
+          html.body.id,
+          editor,
+          { base_version: 1, title: "x", files: { "index.html": "<p>y</p>" } },
+          "https://evil.example",
+        )
+      ).status,
+    ).toBe(403);
   });
 
   it("shows a Markdown page through the renderer in the sandbox, and offers the editor only in the viewer", async () => {
@@ -103,9 +141,19 @@ describe("pages written in the browser", () => {
     const at = html.indexOf('<script type="importmap">');
     expect(at).toBeGreaterThan(-1);
     expect(at).toBeLessThan(html.indexOf('<script type="module"'));
-    const map = JSON.parse(/<script type="importmap">(.*?)<\/script>/s.exec(html)![1]!) as { imports: Record<string, string>; integrity: Record<string, string> };
+    const map = JSON.parse(/<script type="importmap">(.*?)<\/script>/s.exec(html)![1]!) as {
+      imports: Record<string, string>;
+      integrity: Record<string, string>;
+    };
     const names = Object.keys(map.imports);
-    for (const name of ["@toast-ui/editor", "prosemirror-model", "prosemirror-state", "prosemirror-transform", "prosemirror-view"]) expect(names).toContain(name);
+    for (const name of [
+      "@toast-ui/editor",
+      "prosemirror-model",
+      "prosemirror-state",
+      "prosemirror-transform",
+      "prosemirror-view",
+    ])
+      expect(names).toContain(name);
     for (const [name, url] of Object.entries(map.imports)) {
       // An exact version in every URL; ProseMirror and the editor as the files themselves, with their hash.
       expect(url, name).toMatch(/^https:\/\/cdn\.jsdelivr\.net\/npm\/(@[a-z0-9-]+\/)?[a-z0-9-]+@\d+\.\d+\.\d+\//);

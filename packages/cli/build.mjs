@@ -1,6 +1,7 @@
 // Bundles the CLI (with @artifact/shared inlined) into dist/cli.js and copies the skills next to it.
-import { build } from "esbuild";
+
 import { cpSync, readFileSync, rmSync } from "node:fs";
+import { build } from "esbuild";
 
 const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 

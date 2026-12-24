@@ -5,7 +5,11 @@
  */
 
 /** Statements that make the index describe a page's current version. `text` undefined keeps the old text. */
-export function indexStatements(db: D1Database, id: string, page: { title: string; description: string | null; text?: string }): D1PreparedStatement[] {
+export function indexStatements(
+  db: D1Database,
+  id: string,
+  page: { title: string; description: string | null; text?: string },
+): D1PreparedStatement[] {
   if (page.text === undefined) {
     return [
       db
@@ -14,12 +18,16 @@ export function indexStatements(db: D1Database, id: string, page: { title: strin
            select ?, ?, ?, coalesce((select body from page_text where id = ?), '')`,
         )
         .bind(id, page.title, page.description ?? "", id),
-      db.prepare("delete from page_text where id = ? and rowid != (select max(rowid) from page_text where id = ?)").bind(id, id),
+      db
+        .prepare("delete from page_text where id = ? and rowid != (select max(rowid) from page_text where id = ?)")
+        .bind(id, id),
     ];
   }
   return [
     db.prepare("delete from page_text where id = ?").bind(id),
-    db.prepare("insert into page_text (id, title, description, body) values (?, ?, ?, ?)").bind(id, page.title, page.description ?? "", page.text),
+    db
+      .prepare("insert into page_text (id, title, description, body) values (?, ?, ?, ?)")
+      .bind(id, page.title, page.description ?? "", page.text),
   ];
 }
 
@@ -27,7 +35,9 @@ export function linkStatements(db: D1Database, from: string, to: string[] | unde
   if (to === undefined) return [];
   return [
     db.prepare("delete from links where from_id = ?").bind(from),
-    ...[...new Set(to)].filter((t) => t !== from).map((t) => db.prepare("insert or ignore into links (from_id, to_id) values (?, ?)").bind(from, t)),
+    ...[...new Set(to)]
+      .filter((t) => t !== from)
+      .map((t) => db.prepare("insert or ignore into links (from_id, to_id) values (?, ?)").bind(from, t)),
   ];
 }
 
@@ -40,7 +50,9 @@ export interface LinkedPage {
 /** Pages (not in the trash) that link to `id`. */
 export async function linkedFrom(db: D1Database, id: string): Promise<LinkedPage[]> {
   const { results } = await db
-    .prepare("select a.id, a.title, a.project from links l join artifacts a on a.id = l.from_id where l.to_id = ? and a.deleted_at is null order by a.title")
+    .prepare(
+      "select a.id, a.title, a.project from links l join artifacts a on a.id = l.from_id where l.to_id = ? and a.deleted_at is null order by a.title",
+    )
     .bind(id)
     .all<LinkedPage>();
   return results;
@@ -49,7 +61,9 @@ export async function linkedFrom(db: D1Database, id: string): Promise<LinkedPage
 /** Pages (not in the trash) that `id` links to. */
 export async function linksTo(db: D1Database, id: string): Promise<LinkedPage[]> {
   const { results } = await db
-    .prepare("select a.id, a.title, a.project from links l join artifacts a on a.id = l.to_id where l.from_id = ? and a.deleted_at is null order by a.title")
+    .prepare(
+      "select a.id, a.title, a.project from links l join artifacts a on a.id = l.to_id where l.from_id = ? and a.deleted_at is null order by a.title",
+    )
     .bind(id)
     .all<LinkedPage>();
   return results;
@@ -92,7 +106,12 @@ export async function searchPages(db: D1Database, query: string, limit = 50): Pr
   // Short words: every word somewhere in the title, description or text. Not with LIKE: its patterns are at most
   // 50 bytes in D1, and the words beside a short one can be longer. Like LIKE, lower() folds ASCII letters only.
   // "cross" keeps the texts outside: with the pages there, SQLite reads every text again for each page.
-  const everyWord = words.map(() => "(instr(lower(p.title), lower(?)) or instr(lower(p.description), lower(?)) or instr(lower(p.body), lower(?)))").join(" and ");
+  const everyWord = words
+    .map(
+      () =>
+        "(instr(lower(p.title), lower(?)) or instr(lower(p.description), lower(?)) or instr(lower(p.body), lower(?)))",
+    )
+    .join(" and ");
   const first = words[0]!;
   const { results } = await db
     .prepare(

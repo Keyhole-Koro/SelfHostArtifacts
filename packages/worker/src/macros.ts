@@ -14,8 +14,15 @@
  */
 import { labelSchema } from "@artifact/shared";
 import type { Role } from "./app-env.ts";
-import { childrenOf, getArtifact, getVersion, listArtifacts, listProjectPages, type ArtifactRow } from "./db/artifacts.ts";
 import { accessFor } from "./db/access.ts";
+import {
+  type ArtifactRow,
+  childrenOf,
+  getArtifact,
+  getVersion,
+  listArtifacts,
+  listProjectPages,
+} from "./db/artifacts.ts";
 
 export const MACROS_PATH = "!artifact/macros.json";
 const MAX_LABEL_MACROS = 5;
@@ -124,7 +131,10 @@ export async function macroData(
         continue;
       }
       const text = file.size <= MAX_INCLUDE_BYTES ? await readText(file.sha256) : null;
-      out.include[arg] = text === null ? { error: "That page is too large to embed." } : { title: target.title, href: href(target.id), markdown: text };
+      out.include[arg] =
+        text === null
+          ? { error: "That page is too large to embed." }
+          : { title: target.title, href: href(target.id), markdown: text };
     }
   }
   return out;

@@ -1,86 +1,111 @@
 import {
-  MAX_FILE_BYTES,
-  MAX_FILES_PER_VERSION,
-  MAX_VERSION_BYTES,
-  SHA256_HEX,
-  contentTypeFor,
-  hashOf,
-  artifactIdSchema,
-  MAX_TEXT_CHARS,
-  manifestSchema,
-  projectSchema,
-  setRequestSchema,
-  type SetPageResult,
-  type SetPublishResponse,
-  type SetRequest,
-  type MoveResponse,
+  type ActivityResponse,
   type ArtifactDetail,
   type ArtifactSummary,
+  artifactIdSchema,
   type BlobCheckResponse,
-  type ListResponse,
-  type ProjectListResponse,
-  type SearchResponse,
   type CommentListResponse,
-  type ActivityResponse,
-  type LabelResponse,
+  contentTypeFor,
   type DesignResponse,
+  hashOf,
+  type LabelResponse,
+  type ListResponse,
   labelSchema,
   labelsSchema,
+  MAX_FILE_BYTES,
+  MAX_FILES_PER_VERSION,
+  MAX_TEXT_CHARS,
+  MAX_VERSION_BYTES,
   type Manifest,
+  type MoveResponse,
+  manifestSchema,
   type PairPollResponse,
   type PairStartResponse,
+  type ProjectListResponse,
   type PublishResponse,
-  type VersionFile,
+  projectSchema,
   SECRET_DEFAULT_HOURS,
-  secretCreateSchema,
-  secretSealSchema,
+  type SearchResponse,
   type SecretCreateResponse,
   type SecretListResponse,
   type SecretSummary,
+  type SetPageResult,
+  type SetPublishResponse,
+  type SetRequest,
+  SHA256_HEX,
+  secretCreateSchema,
+  secretSealSchema,
+  setRequestSchema,
+  type VersionFile,
 } from "@artifact/shared";
-import { Hono, type Context } from "hono";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app-env.ts";
 import { requireDevice } from "../auth/device.ts";
-import { issuesApi } from "./issues-api.ts";
-import { vault } from "./vault.ts";
+import { listActivity, record } from "../db/activity.ts";
 import {
+  type ArtifactRow,
   addVersion,
   createArtifact,
   getArtifact,
   getVersion,
+  homeOf,
   listArtifacts,
   listProjectPages,
   listProjects,
   listVersions,
+  type NewVersion,
   placeAmongSiblings,
   restoreArtifact,
   setParent,
   setProject,
   setVersionSource,
-  homeOf,
   subtreeOf,
   trashArtifact,
   versionText,
-  type ArtifactRow,
-  type NewVersion,
 } from "../db/artifacts.ts";
-import { createSet, findSet, joinSet, leaveSet, setPageSources, setPages, touchSet, trashedSetPage } from "../db/sets.ts";
+import { recordAuditEvent } from "../db/audit.ts";
+import {
+  addComment,
+  getComment,
+  listComments,
+  MAX_COMMENT_CHARS,
+  MAX_QUOTE_CHARS,
+  setResolved,
+  threadPeople,
+} from "../db/comments.ts";
+import { changeLabels, labeledSearch, labelsOf } from "../db/labels.ts";
+import { indexStatements, linkedFrom, linkStatements, linksTo, MARK_END, MARK_START } from "../db/search.ts";
+import {
+  createSecret,
+  finishSecret,
+  getSecret,
+  listSecrets,
+  sealSecret,
+  secretStatus,
+  secretSummary,
+} from "../db/secrets.ts";
+import { indexLater } from "../db/semantic.ts";
+import {
+  createSet,
+  findSet,
+  joinSet,
+  leaveSet,
+  setPageSources,
+  setPages,
+  touchSet,
+  trashedSetPage,
+} from "../db/sets.ts";
+import { projectNamed, spellingStays } from "../db/spaces.ts";
 import { createLoginLink, createUser, firstRoot, getUser, LOGIN_LINK_SECONDS } from "../db/users.ts";
+import { designPages, MAX_DESIGN_CHARS } from "../design.ts";
+import { semanticEnv } from "../env.ts";
 import { apiError } from "../lib/api-error.ts";
 import { attempt } from "../lib/attempt.ts";
 import { pairingCode, randomId, randomToken, sha256Hex } from "../lib/encoding.ts";
-import { createSecret, finishSecret, getSecret, listSecrets, sealSecret, secretStatus, secretSummary } from "../db/secrets.ts";
 import { safeNext } from "../lib/internal-path.ts";
-import { recordAuditEvent } from "../db/audit.ts";
-import { MARK_END, MARK_START, indexStatements, linkStatements, linkedFrom, linksTo } from "../db/search.ts";
-import { indexLater } from "../db/semantic.ts";
-import { listActivity, record } from "../db/activity.ts";
-import { changeLabels, labeledSearch, labelsOf } from "../db/labels.ts";
-import { projectNamed, spellingStays } from "../db/spaces.ts";
-import { MAX_DESIGN_CHARS, designPages } from "../design.ts";
-import { semanticEnv } from "../env.ts";
-import { MAX_COMMENT_CHARS, MAX_QUOTE_CHARS, addComment, getComment, listComments, setResolved, threadPeople } from "../db/comments.ts";
+import { issuesApi } from "./issues-api.ts";
+import { vault } from "./vault.ts";
 
 export const blobKey = (sha256: string) => `blobs/${sha256}`;
 
@@ -110,7 +135,10 @@ function summary(c: Context<AppEnv>, a: ArtifactRow, allowConnect: string[], lab
   };
 }
 
-async function readJson<T>(c: Context<AppEnv>, schema: z.ZodType<T>): Promise<{ ok: true; value: T } | { ok: false; res: Response }> {
+async function readJson<T>(
+  c: Context<AppEnv>,
+  schema: z.ZodType<T>,
+): Promise<{ ok: true; value: T } | { ok: false; res: Response }> {
   let body: unknown;
   try {
     body = await c.req.json();
@@ -148,11 +176,21 @@ async function resolveFiles(
   if (missing.length) {
     return {
       ok: false,
-      res: apiError(c, 400, "missing_blobs", `These files were not uploaded: ${missing.sort().join(", ")}`, { missing }),
+      res: apiError(c, 400, "missing_blobs", `These files were not uploaded: ${missing.sort().join(", ")}`, {
+        missing,
+      }),
     };
   }
   if (total > MAX_VERSION_BYTES) {
-    return { ok: false, res: apiError(c, 413, "too_large", `A version may hold at most 100MB; this one is ${Math.ceil(total / 1048576)}MB.`) };
+    return {
+      ok: false,
+      res: apiError(
+        c,
+        413,
+        "too_large",
+        `A version may hold at most 100MB; this one is ${Math.ceil(total / 1048576)}MB.`,
+      ),
+    };
   }
   return { ok: true, files };
 }
@@ -179,14 +217,24 @@ api.post("/devices/pair", async (c) => {
     .bind(now.toISOString(), ip)
     .first<{ n: number }>();
   if ((pending?.n ?? 0) >= MAX_PENDING_PAIRINGS_PER_IP) {
-    return apiError(c, 429, "rate_limited", "Too many logins from this address are waiting for approval. Approve or let them expire first.");
+    return apiError(
+      c,
+      429,
+      "rate_limited",
+      "Too many logins from this address are waiting for approval. Approve or let them expire first.",
+    );
   }
   const code = pairingCode();
   const expires = new Date(now.getTime() + PAIRING_MINUTES * 60_000).toISOString();
-  await c.env.DB.prepare("insert into pairings (code, name, public_key, requested_ip, expires_at) values (?, ?, ?, ?, ?)")
+  await c.env.DB.prepare(
+    "insert into pairings (code, name, public_key, requested_ip, expires_at) values (?, ?, ?, ?, ?)",
+  )
     .bind(code, parsed.value.name, parsed.value.public_key, ip, expires)
     .run();
-  return c.json<PairStartResponse>({ code, approve_url: `${c.get("config").origin}/pair/${code}`, expires_at: expires }, 201);
+  return c.json<PairStartResponse>(
+    { code, approve_url: `${c.get("config").origin}/pair/${code}`, expires_at: expires },
+    201,
+  );
 });
 
 api.get("/devices/pair/:code", async (c) => {
@@ -194,7 +242,8 @@ api.get("/devices/pair/:code", async (c) => {
     .bind(c.req.param("code"))
     .first<{ status: string; device_id: string | null; expires_at: string }>();
   if (!row) return c.json<PairPollResponse>({ status: "expired" });
-  if (row.status === "approved" && row.device_id) return c.json<PairPollResponse>({ status: "approved", device_id: row.device_id });
+  if (row.status === "approved" && row.device_id)
+    return c.json<PairPollResponse>({ status: "approved", device_id: row.device_id });
   if (row.status === "denied") return c.json<PairPollResponse>({ status: "denied" });
   if (Date.parse(row.expires_at) <= Date.now()) return c.json<PairPollResponse>({ status: "expired" });
   return c.json<PairPollResponse>({ status: "pending" });
@@ -238,11 +287,21 @@ signed.put("/blobs/:sha256{[0-9a-f]{64}}", async (c) => {
  * Checks that `parentId` can hold `page` (undefined: a new page) in `project`: it exists, is in that
  * project and is not the page or under it. Returns the error response, or undefined.
  */
-async function parentProblem(c: Context<AppEnv>, parentId: string, project: string | null, page?: ArtifactRow): Promise<Response | undefined> {
+async function parentProblem(
+  c: Context<AppEnv>,
+  parentId: string,
+  project: string | null,
+  page?: ArtifactRow,
+): Promise<Response | undefined> {
   const parent = await getArtifact(c.env.DB, parentId);
   if (!parent) return apiError(c, 400, "bad_parent", "The parent page does not exist (or it is in the trash).");
   if (parent.project !== project) {
-    return apiError(c, 400, "bad_parent", `The parent page is in ${parent.project ? `the project ${parent.project}` : "no project"}; a page and its parent share one.`);
+    return apiError(
+      c,
+      400,
+      "bad_parent",
+      `The parent page is in ${parent.project ? `the project ${parent.project}` : "no project"}; a page and its parent share one.`,
+    );
   }
   if (page && subtreeOf(await listProjectPages(c.env.DB, project), page.id).has(parentId)) {
     return apiError(c, 400, "bad_parent", "A page cannot go under itself or a page below it.");
@@ -282,12 +341,24 @@ signed.post("/artifacts", async (c) => {
   });
   const device = c.get("device");
   await recordAuditEvent(c, {
-    actorType: "device", actorId: device.id, actorLabel: device.name,
-    action: "artifact.create", targetType: "artifact", targetId: id,
+    actorType: "device",
+    actorId: device.id,
+    actorLabel: device.name,
+    action: "artifact.create",
+    targetType: "artifact",
+    targetId: id,
     metadata: { version: 1, externalHosts: manifest.allow_connect?.length ?? 0 },
   });
   indexLater(semanticEnv(c.env), c.executionCtx, id);
-  await attempt("activity", () => record(c.env.DB, { artifactId: id, project: project ?? null, kind: "created", actor: { deviceId: device.id, name: device.name }, version: 1 }));
+  await attempt("activity", () =>
+    record(c.env.DB, {
+      artifactId: id,
+      project: project ?? null,
+      kind: "created",
+      actor: { deviceId: device.id, name: device.name },
+      version: 1,
+    }),
+  );
   return c.json<PublishResponse>({ id, url: artifactUrl(c, id), version: 1, project: project ?? null }, 201);
 });
 
@@ -335,12 +406,24 @@ signed.put("/artifacts/:id", async (c) => {
   if (manifest.parent && manifest.parent !== artifact.parent) await setParent(c.env.DB, artifact.id, manifest.parent);
   const device = c.get("device");
   await recordAuditEvent(c, {
-    actorType: "device", actorId: device.id, actorLabel: device.name,
-    action: "artifact.update", targetType: "artifact", targetId: artifact.id,
+    actorType: "device",
+    actorId: device.id,
+    actorLabel: device.name,
+    action: "artifact.update",
+    targetType: "artifact",
+    targetId: artifact.id,
     metadata: { version: base + 1, externalHosts: manifest.allow_connect?.length ?? 0 },
   });
   indexLater(semanticEnv(c.env), c.executionCtx, artifact.id);
-  await attempt("activity", () => record(c.env.DB, { artifactId: artifact.id, project, kind: "updated", actor: { deviceId: device.id, name: device.name }, version: base + 1 }));
+  await attempt("activity", () =>
+    record(c.env.DB, {
+      artifactId: artifact.id,
+      project,
+      kind: "updated",
+      actor: { deviceId: device.id, name: device.name },
+      version: base + 1,
+    }),
+  );
   return c.json<PublishResponse>({ id: artifact.id, url: artifactUrl(c, artifact.id), version: base + 1, project });
 });
 
@@ -384,20 +467,38 @@ signed.post("/sets", async (c) => {
     adopted.set(key, page);
   }
   const top = req.parent ? await getArtifact(db, req.parent) : undefined;
-  if (req.parent && !top) return apiError(c, 400, "bad_parent", "The parent page does not exist (or it is in the trash).");
+  if (req.parent && !top)
+    return apiError(c, 400, "bad_parent", "The parent page does not exist (or it is in the trash).");
   // The set's project: as asked; otherwise an adopted page's, or the parent's.
   const project = (await projectNamed(db, req.project)) ?? [...adopted.values()][0]?.project ?? top?.project ?? null;
   const where = (p: string | null) => (p ? `the project ${p}` : "no project");
-  if (top && top.project !== project) return apiError(c, 400, "bad_parent", `The parent page is in ${where(top.project)}; the set's pages are in ${where(project)}.`);
+  if (top && top.project !== project)
+    return apiError(
+      c,
+      400,
+      "bad_parent",
+      `The parent page is in ${where(top.project)}; the set's pages are in ${where(project)}.`,
+    );
   for (const [key, page] of adopted) {
-    if (page.project !== project) return apiError(c, 400, "bad_adopt", `adopt: ${key} is in ${where(page.project)}; the set's pages are in ${where(project)}.`);
+    if (page.project !== project)
+      return apiError(
+        c,
+        400,
+        "bad_adopt",
+        `adopt: ${key} is in ${where(page.project)}; the set's pages are in ${where(project)}.`,
+      );
   }
   const resolved = await resolveFiles(c, req);
   if (!resolved.ok) return resolved.res;
   let set = await findSet(db, project, req.key);
   for (const [key, page] of adopted) {
     if (page.set_id && (page.set_id !== set?.id || page.set_key !== key)) {
-      return apiError(c, 400, "bad_adopt", `adopt: ${key} is already ${page.set_id === set?.id ? `the page ${page.set_key} of this set` : "a page of another set"}.`);
+      return apiError(
+        c,
+        400,
+        "bad_adopt",
+        `adopt: ${key} is already ${page.set_id === set?.id ? `the page ${page.set_key} of this set` : "a page of another set"}.`,
+      );
     }
   }
   if (set) await touchSet(db, set.id, req.title ?? null);
@@ -414,12 +515,18 @@ signed.post("/sets", async (c) => {
   const done = new Map<string, SetPageResult>();
   const happened = async (id: string, kind: "created" | "updated", version: number) => {
     await recordAuditEvent(c, {
-      actorType: "device", actorId: device.id, actorLabel: device.name,
-      action: kind === "created" ? "artifact.create" : "artifact.update", targetType: "artifact", targetId: id,
+      actorType: "device",
+      actorId: device.id,
+      actorLabel: device.name,
+      action: kind === "created" ? "artifact.create" : "artifact.update",
+      targetType: "artifact",
+      targetId: id,
       metadata: { version, externalHosts: allowConnect.length, set: req.key },
     });
     indexLater(semanticEnv(c.env), c.executionCtx, id);
-    await attempt("activity", () => record(db, { artifactId: id, project, kind, actor: { deviceId: device.id, name: device.name }, version }));
+    await attempt("activity", () =>
+      record(db, { artifactId: id, project, kind, actor: { deviceId: device.id, name: device.name }, version }),
+    );
   };
   for (const page of parentsFirst(req.pages)) {
     const v: NewVersion = {
@@ -448,8 +555,13 @@ signed.post("/sets", async (c) => {
       if (problem) return problem;
       await restoreArtifact(db, trashed, parent);
       await recordAuditEvent(c, {
-        actorType: "device", actorId: device.id, actorLabel: device.name,
-        action: "artifact.restore", targetType: "artifact", targetId: trashed, metadata: { set: req.key },
+        actorType: "device",
+        actorId: device.id,
+        actorLabel: device.name,
+        action: "artifact.restore",
+        targetType: "artifact",
+        targetId: trashed,
+        metadata: { set: req.key },
       });
       memberId = trashed;
       restored = true;
@@ -457,7 +569,11 @@ signed.post("/sets", async (c) => {
     const current = memberId ? await getArtifact(db, memberId) : undefined;
     if (!current) {
       const id = randomId();
-      await createArtifact(db, id, { ...v, project: project ?? undefined, parent: parent ?? (await homeOf(db, project))?.id });
+      await createArtifact(db, id, {
+        ...v,
+        project: project ?? undefined,
+        parent: parent ?? (await homeOf(db, project))?.id,
+      });
       await joinSet(db, id, set.id, page.key);
       ids.set(page.key, id);
       done.set(page.key, { key: page.key, id, url: artifactUrl(c, id), version: 1, status: "created" });
@@ -484,18 +600,33 @@ signed.post("/sets", async (c) => {
       (page.text === undefined || (await versionText(db, current.id, current.current_version)) === page.text);
     if (same) {
       // The same files from this build: the version says what this build was made from.
-      if (v.source !== undefined && JSON.stringify(now.source) !== v.source) await setVersionSource(db, current.id, current.current_version, v.source);
-      done.set(page.key, { key: page.key, id: current.id, url: artifactUrl(c, current.id), version: current.current_version, status: restored ? "restored" : "unchanged" });
+      if (v.source !== undefined && JSON.stringify(now.source) !== v.source)
+        await setVersionSource(db, current.id, current.current_version, v.source);
+      done.set(page.key, {
+        key: page.key,
+        id: current.id,
+        url: artifactUrl(c, current.id),
+        version: current.current_version,
+        status: restored ? "restored" : "unchanged",
+      });
       continue;
     }
     if (!(await addVersion(db, current.id, current.current_version, v))) {
       const latest = await getArtifact(db, current.id);
       return conflict(c, latest?.current_version ?? current.current_version + 1);
     }
-    done.set(page.key, { key: page.key, id: current.id, url: artifactUrl(c, current.id), version: current.current_version + 1, status: restored ? "restored" : "updated" });
+    done.set(page.key, {
+      key: page.key,
+      id: current.id,
+      url: artifactUrl(c, current.id),
+      version: current.current_version + 1,
+      status: restored ? "restored" : "updated",
+    });
     await happened(current.id, "updated", current.current_version + 1);
   }
-  const left = [...members.values()].filter((m) => !done.has(m.set_key)).map((m) => ({ key: m.set_key, id: m.id, url: artifactUrl(c, m.id) }));
+  const left = [...members.values()]
+    .filter((m) => !done.has(m.set_key))
+    .map((m) => ({ key: m.set_key, id: m.id, url: artifactUrl(c, m.id) }));
   const shown = await setPageSources(db, set.id);
   const pages = req.pages.map((p) => {
     const page = done.get(p.key)!;
@@ -514,7 +645,10 @@ signed.get("/artifacts", async (c) => {
   // What cannot be a label, no page has; without this, the list would be of all pages.
   if (label && !label.success) return c.json<ListResponse>({ artifacts: [] });
   const rows = await listArtifacts(c.env.DB, limit, project, label?.data);
-  const labels = await labelsOf(c.env.DB, rows.map((a) => a.id));
+  const labels = await labelsOf(
+    c.env.DB,
+    rows.map((a) => a.id),
+  );
   return c.json<ListResponse>({ artifacts: rows.map((a) => summary(c, a, a.allow_connect, labels.get(a.id) ?? [])) });
 });
 
@@ -554,7 +688,11 @@ signed.put("/artifacts/:id/text", async (c) => {
   const { version, text, links } = parsed.value;
   if (version !== artifact.current_version) return conflict(c, artifact.current_version);
   await c.env.DB.batch([
-    c.env.DB.prepare("update versions set text = ? where artifact_id = ? and version = ?").bind(text, artifact.id, version),
+    c.env.DB.prepare("update versions set text = ? where artifact_id = ? and version = ?").bind(
+      text,
+      artifact.id,
+      version,
+    ),
     ...indexStatements(c.env.DB, artifact.id, { title: artifact.title, description: artifact.description, text }),
     ...linkStatements(c.env.DB, artifact.id, links),
   ]);
@@ -571,8 +709,15 @@ signed.get("/artifacts/:id/comments", async (c) => {
   const rows = await listComments(c.env.DB, artifact.id);
   return c.json<CommentListResponse>({
     comments: rows.map((r) => ({
-      id: r.id, reply_to: r.reply_to, author: r.author_name, by_agent: r.author_device !== null, body: r.body,
-      quote: r.quote, version: r.version, resolved: r.resolved_at !== null, created_at: r.created_at,
+      id: r.id,
+      reply_to: r.reply_to,
+      author: r.author_name,
+      by_agent: r.author_device !== null,
+      body: r.body,
+      quote: r.quote,
+      version: r.version,
+      resolved: r.resolved_at !== null,
+      created_at: r.created_at,
     })),
   });
 });
@@ -593,25 +738,57 @@ signed.post("/artifacts/:id/comments", async (c) => {
   const req = parsed.value;
   if (req.reply_to) {
     const first = await getComment(c.env.DB, req.reply_to);
-    if (!first || first.artifact_id !== artifact.id || first.reply_to) return apiError(c, 400, "bad_thread", "reply_to is not a thread on this page (use the id of a thread's first comment).");
+    if (!first || first.artifact_id !== artifact.id || first.reply_to)
+      return apiError(
+        c,
+        400,
+        "bad_thread",
+        "reply_to is not a thread on this page (use the id of a thread's first comment).",
+      );
   } else if (req.resolve) {
     return apiError(c, 400, "bad_request", "resolve settles the thread you reply in; send it with reply_to.");
   }
   const device = c.get("device");
   const id = await addComment(c.env.DB, {
-    artifact_id: artifact.id, version: artifact.current_version, reply_to: req.reply_to ?? null,
-    author_user: null, author_device: device.id, author_name: device.name, body: req.body, quote: req.reply_to ? null : (req.quote || null),
+    artifact_id: artifact.id,
+    version: artifact.current_version,
+    reply_to: req.reply_to ?? null,
+    author_user: null,
+    author_device: device.id,
+    author_name: device.name,
+    body: req.body,
+    quote: req.reply_to ? null : req.quote || null,
   });
   if (req.reply_to && req.resolve) await setResolved(c.env.DB, req.reply_to, true);
   await attempt("activity", async () => {
     const thread = req.reply_to ? await threadPeople(c.env.DB, req.reply_to) : [];
     const actor = { deviceId: device.id, name: device.name };
-    await record(c.env.DB, { artifactId: artifact.id, project: artifact.project, kind: req.reply_to ? "replied" : "commented", actor, commentId: id, thread });
-    if (req.reply_to && req.resolve) await record(c.env.DB, { artifactId: artifact.id, project: artifact.project, kind: "resolved", actor, commentId: req.reply_to, thread });
+    await record(c.env.DB, {
+      artifactId: artifact.id,
+      project: artifact.project,
+      kind: req.reply_to ? "replied" : "commented",
+      actor,
+      commentId: id,
+      thread,
+    });
+    if (req.reply_to && req.resolve)
+      await record(c.env.DB, {
+        artifactId: artifact.id,
+        project: artifact.project,
+        kind: "resolved",
+        actor,
+        commentId: req.reply_to,
+        thread,
+      });
   });
   await recordAuditEvent(c, {
-    actorType: "device", actorId: device.id, actorLabel: device.name,
-    action: "comment.create", targetType: "artifact", targetId: artifact.id, metadata: { comment: id, reply: !!req.reply_to },
+    actorType: "device",
+    actorId: device.id,
+    actorLabel: device.name,
+    action: "comment.create",
+    targetType: "artifact",
+    targetId: artifact.id,
+    metadata: { comment: id, reply: !!req.reply_to },
   });
   return c.json({ id, url: `${artifactUrl(c, artifact.id)}?comments=1#c-${req.reply_to ?? id}` }, 201);
 });
@@ -619,27 +796,45 @@ signed.post("/artifacts/:id/comments", async (c) => {
 /** What changed lately: everywhere, in one project (?project=) or on one page (?page=). */
 signed.get("/activity", async (c) => {
   const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 30) || 30, 1), 200);
-  const rows = await listActivity(c.env.DB, { project: (await projectNamed(c.env.DB, c.req.query("project"))) || undefined, artifactId: c.req.query("page") || undefined, limit });
+  const rows = await listActivity(c.env.DB, {
+    project: (await projectNamed(c.env.DB, c.req.query("project"))) || undefined,
+    artifactId: c.req.query("page") || undefined,
+    limit,
+  });
   return c.json<ActivityResponse>({
     activity: rows.map((a) => ({
-      at: a.at, kind: a.kind, actor: a.actor_name, by_agent: a.actor_device !== null,
+      at: a.at,
+      kind: a.kind,
+      actor: a.actor_name,
+      by_agent: a.actor_device !== null,
       page: { id: a.artifact_id, url: artifactUrl(c, a.artifact_id), title: a.title, project: a.project },
-      version: a.version, comment_id: a.comment_id,
+      version: a.version,
+      comment_id: a.comment_id,
     })),
   });
 });
 
 /** The owner's own design instructions: for every page, and for the pages of ?project=. */
 signed.get("/design", async (c) => {
-  const found = await designPages(c.env.DB, { project: (await projectNamed(c.env.DB, c.req.query("project")?.trim())) || null });
+  const found = await designPages(c.env.DB, {
+    project: (await projectNamed(c.env.DB, c.req.query("project")?.trim())) || null,
+  });
   const pages = await Promise.all(
-    found.filter((p) => !p.unused).map(async (p) => {
-      const text = (await (await c.env.BLOBS.get(blobKey(p.file.sha256)))?.text()) ?? "";
-      return {
-        id: p.id, url: artifactUrl(c, p.id), title: p.title, project: p.project, version: p.version, updated_at: p.updated_at,
-        text: text.slice(0, MAX_DESIGN_CHARS), ...(text.length > MAX_DESIGN_CHARS ? { cut: true as const } : {}),
-      };
-    }),
+    found
+      .filter((p) => !p.unused)
+      .map(async (p) => {
+        const text = (await (await c.env.BLOBS.get(blobKey(p.file.sha256)))?.text()) ?? "";
+        return {
+          id: p.id,
+          url: artifactUrl(c, p.id),
+          title: p.title,
+          project: p.project,
+          version: p.version,
+          updated_at: p.updated_at,
+          text: text.slice(0, MAX_DESIGN_CHARS),
+          ...(text.length > MAX_DESIGN_CHARS ? { cut: true as const } : {}),
+        };
+      }),
   );
   return c.json<DesignResponse>({
     pages,
@@ -657,7 +852,10 @@ const moveSchema = z
     parent: artifactIdSchema.nullable().optional(),
     position: z.number().int().positive().optional(),
   })
-  .refine((m) => m.project !== undefined || m.parent !== undefined || m.position !== undefined, "send project, parent or position");
+  .refine(
+    (m) => m.project !== undefined || m.parent !== undefined || m.position !== undefined,
+    "send project, parent or position",
+  );
 
 /**
  * Moves a page without a new version: to another project (with the pages under it, to its top;
@@ -670,7 +868,13 @@ signed.patch("/artifacts/:id", async (c) => {
   if (!parsed.ok) return parsed.res;
   const move = parsed.value;
   const project = move.project === undefined ? artifact.project : await projectNamed(c.env.DB, move.project);
-  if (move.project && move.project !== project && project === artifact.project && move.parent === undefined && move.position === undefined) {
+  if (
+    move.project &&
+    move.project !== project &&
+    project === artifact.project &&
+    move.parent === undefined &&
+    move.position === undefined
+  ) {
     return apiError(c, 409, "same_project", spellingStays(project!));
   }
   if (move.parent) {
@@ -678,23 +882,33 @@ signed.patch("/artifacts/:id", async (c) => {
     if (problem) return problem;
   }
   // Into another project: under its front page, unless the move names the parent (or the top).
-  if (project !== artifact.project) await setProject(c.env.DB, artifact.id, project, { top: move.parent !== undefined });
+  if (project !== artifact.project)
+    await setProject(c.env.DB, artifact.id, project, { top: move.parent !== undefined });
   if (move.parent !== undefined && move.parent !== (project !== artifact.project ? null : artifact.parent)) {
     await setParent(c.env.DB, artifact.id, move.parent);
   }
-  if (move.position !== undefined) await placeAmongSiblings(c.env.DB, await listProjectPages(c.env.DB, project), artifact.id, move.position);
+  if (move.position !== undefined)
+    await placeAmongSiblings(c.env.DB, await listProjectPages(c.env.DB, project), artifact.id, move.position);
   const moved = (await getArtifact(c.env.DB, artifact.id))!;
   const device = c.get("device");
   await recordAuditEvent(c, {
-    actorType: "device", actorId: device.id, actorLabel: device.name,
-    action: "artifact.move", targetType: "artifact", targetId: artifact.id,
+    actorType: "device",
+    actorId: device.id,
+    actorLabel: device.name,
+    action: "artifact.move",
+    targetType: "artifact",
+    targetId: artifact.id,
     metadata: { project: moved.project, parent: moved.parent, position: moved.position },
   });
   return c.json<MoveResponse>({ id: moved.id, project: moved.project, parent: moved.parent, position: moved.position });
 });
 
 const labelChangeSchema = z
-  .object({ set: labelsSchema.optional(), add: labelsSchema.optional(), remove: z.array(labelSchema).max(100).optional() })
+  .object({
+    set: labelsSchema.optional(),
+    add: labelsSchema.optional(),
+    remove: z.array(labelSchema).max(100).optional(),
+  })
   .refine((r) => r.set || r.add || r.remove, "Give set, add or remove.");
 
 /** Changes a page's labels, without a new version. */
@@ -706,8 +920,12 @@ signed.post("/artifacts/:id/labels", async (c) => {
   const labels = await changeLabels(c.env.DB, artifact.id, parsed.value);
   const device = c.get("device");
   await recordAuditEvent(c, {
-    actorType: "device", actorId: device.id, actorLabel: device.name,
-    action: "artifact.labels", targetType: "artifact", targetId: artifact.id,
+    actorType: "device",
+    actorId: device.id,
+    actorLabel: device.name,
+    action: "artifact.labels",
+    targetType: "artifact",
+    targetId: artifact.id,
     metadata: { labels: labels.length },
   });
   return c.json<LabelResponse>({ id: artifact.id, labels });
@@ -756,7 +974,9 @@ signed.get("/artifacts/:id/files/*", async (c) => {
   if (!file) return apiError(c, 404, "not_found", `Version ${requested} has no file ${path}.`);
   const object = await c.env.BLOBS.get(blobKey(file.sha256));
   if (!object) return apiError(c, 500, "blob_missing", `The stored bytes of ${path} are missing.`);
-  return new Response(object.body, { headers: { "content-type": file.type, "x-artifact-version": String(version.version) } });
+  return new Response(object.body, {
+    headers: { "content-type": file.type, "x-artifact-version": String(version.version) },
+  });
 });
 
 signed.delete("/artifacts/:id", async (c) => {
@@ -766,8 +986,12 @@ signed.delete("/artifacts/:id", async (c) => {
   if (!trashed) return apiError(c, 404, "not_found", "No artifact has this id (or it is already in the trash).");
   const device = c.get("device");
   await recordAuditEvent(c, {
-    actorType: "device", actorId: device.id, actorLabel: device.name,
-    action: "artifact.trash", targetType: "artifact", targetId: id,
+    actorType: "device",
+    actorId: device.id,
+    actorLabel: device.name,
+    action: "artifact.trash",
+    targetType: "artifact",
+    targetId: id,
   });
   return c.json({ trashed: true, restore: `${c.get("config").origin}/settings#trash` });
 });
@@ -789,7 +1013,12 @@ signed.post("/login-links", async (c) => {
     await c.env.DB.prepare("update devices set revoked_at = coalesce(revoked_at, ?) where id = ?")
       .bind(new Date().toISOString(), device.id)
       .run();
-    return apiError(c, 403, "device_owner_missing", "The person who approved this device no longer exists. Pair it again.");
+    return apiError(
+      c,
+      403,
+      "device_owner_missing",
+      "The person who approved this device no longer exists. Pair it again.",
+    );
   }
   if (!user) {
     const root = await firstRoot(c.env.DB);
@@ -802,13 +1031,19 @@ signed.post("/login-links", async (c) => {
       return apiError(c, 403, "device_owner_missing", "This device is not associated with an account. Pair it again.");
     }
     user = await createUser(c.env.DB, { name: "Owner", role: "root" });
-    await c.env.DB.prepare("update devices set user_id = ? where id = ? and user_id is null").bind(user.id, device.id).run();
+    await c.env.DB.prepare("update devices set user_id = ? where id = ? and user_id is null")
+      .bind(user.id, device.id)
+      .run();
   }
   const next = safeNext(parsed.value.next, c.get("config").origin);
   const token = await createLoginLink(c.env.DB, user.id, next, "device");
   await recordAuditEvent(c, {
-    actorType: "device", actorId: device.id, actorLabel: device.name,
-    action: "auth.device_link_create", targetType: "user", targetId: user.id,
+    actorType: "device",
+    actorId: device.id,
+    actorLabel: device.name,
+    action: "auth.device_link_create",
+    targetType: "user",
+    targetId: user.id,
   });
   return c.json({ url: `${c.get("config").origin}/auth/link/${token}`, expires_in: LOGIN_LINK_SECONDS }, 201);
 });
@@ -825,16 +1060,28 @@ signed.post("/secrets", async (c) => {
   const expiresAt = new Date(Date.now() + (expires_in_hours ?? SECRET_DEFAULT_HOURS) * 3600e3).toISOString();
   const device = c.get("device");
   await createSecret(c.env.DB, {
-    id, mode, tokenHash: await sha256Hex(token), label, deviceId: device.id, expiresAt,
+    id,
+    mode,
+    tokenHash: await sha256Hex(token),
+    label,
+    deviceId: device.id,
+    expiresAt,
     // Share mode: the inner envelope; its key is in the part of the link the server never sees.
     ...(share ? { ciphertext: JSON.stringify(share) } : {}),
   });
   await recordAuditEvent(c, {
-    actorType: "device", actorId: device.id, actorLabel: device.name,
-    action: "secret.create", targetType: "secret", targetId: id,
+    actorType: "device",
+    actorId: device.id,
+    actorLabel: device.name,
+    action: "secret.create",
+    targetType: "secret",
+    targetId: id,
     metadata: { hours: expires_in_hours ?? SECRET_DEFAULT_HOURS, mode },
   });
-  return c.json<SecretCreateResponse>({ id, mode, url: `${c.get("config").origin}/secret/${token}`, label, expires_at: expiresAt }, 201);
+  return c.json<SecretCreateResponse>(
+    { id, mode, url: `${c.get("config").origin}/secret/${token}`, label, expires_at: expiresAt },
+    201,
+  );
 });
 
 signed.get("/secrets", async (c) => {
@@ -855,13 +1102,29 @@ signed.put("/secrets/:id/sealed", async (c) => {
   const row = await getSecret(c.env.DB, c.req.param("id"));
   if (!row) return apiError(c, 404, "not_found", SECRET_NOT_FOUND);
   if (row.mode === "share") {
-    return apiError(c, 409, "share_mode", "This is a share link: its ciphertext was put when it was made, and the first browser that opens it reads it.");
+    return apiError(
+      c,
+      409,
+      "share_mode",
+      "This is a share link: its ciphertext was put when it was made, and the first browser that opens it reads it.",
+    );
   }
   const status = secretStatus(row);
   if (status === "waiting") {
-    return apiError(c, 409, "not_claimed", "Nobody has opened the link yet. Send it to the recipient, then wait until the status is claimed.");
+    return apiError(
+      c,
+      409,
+      "not_claimed",
+      "Nobody has opened the link yet. Send it to the recipient, then wait until the status is claimed.",
+    );
   }
-  if (status === "sealed") return apiError(c, 409, "already_sealed", "This request already holds a secret. Delete it and make a new request to send another.");
+  if (status === "sealed")
+    return apiError(
+      c,
+      409,
+      "already_sealed",
+      "This request already holds a secret. Delete it and make a new request to send another.",
+    );
   if (status !== "claimed") return apiError(c, 410, "gone", `This request has ended (${status}). Make a new request.`);
   const parsed = await readJson(c, secretSealSchema);
   if (!parsed.ok) return parsed.res;
@@ -870,8 +1133,12 @@ signed.put("/secrets/:id/sealed", async (c) => {
   }
   const device = c.get("device");
   await recordAuditEvent(c, {
-    actorType: "device", actorId: device.id, actorLabel: device.name,
-    action: "secret.seal", targetType: "secret", targetId: row.id,
+    actorType: "device",
+    actorId: device.id,
+    actorLabel: device.name,
+    action: "secret.seal",
+    targetType: "secret",
+    targetId: row.id,
   });
   return c.json({ status: "sealed" });
 });
@@ -883,8 +1150,12 @@ signed.delete("/secrets/:id", async (c) => {
   if (finished) {
     const device = c.get("device");
     await recordAuditEvent(c, {
-      actorType: "device", actorId: device.id, actorLabel: device.name,
-      action: "secret.delete", targetType: "secret", targetId: row.id,
+      actorType: "device",
+      actorId: device.id,
+      actorLabel: device.name,
+      action: "secret.delete",
+      targetType: "secret",
+      targetId: row.id,
     });
   }
   return c.json({ deleted: true, status: finished ? "deleted" : secretStatus(row) });

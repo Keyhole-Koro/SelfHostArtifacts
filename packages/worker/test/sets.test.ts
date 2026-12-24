@@ -1,6 +1,18 @@
-import { SELF, env } from "./support/runtime.ts";
 import { describe, expect, it } from "@artifact/testing";
-import { ORIGIN, browserGet, browserPost, contentSrc, createDevice, publish, sessionCookie, signedFetch, signedJson, uploadBlob, type TestDevice } from "./support/helpers.ts";
+import {
+  browserGet,
+  browserPost,
+  contentSrc,
+  createDevice,
+  ORIGIN,
+  publish,
+  sessionCookie,
+  signedFetch,
+  signedJson,
+  type TestDevice,
+  uploadBlob,
+} from "./support/helpers.ts";
+import { env, SELF } from "./support/runtime.ts";
 
 /** A build: a map with a film of one flow under it, and a script they share. */
 const BUILD: Record<string, string> = {
@@ -13,10 +25,20 @@ const PAGES = [
   { key: "film/key", title: "Typing a key", entry: "film/key.html", parent: "map", text: "the film" },
 ];
 
-async function publishSet(device: TestDevice, files: Record<string, string>, body: Record<string, unknown> = {}): Promise<{ status: number; body: any }> {
+async function publishSet(
+  device: TestDevice,
+  files: Record<string, string>,
+  body: Record<string, unknown> = {},
+): Promise<{ status: number; body: any }> {
   const refs: Record<string, string> = {};
   for (const [path, text] of Object.entries(files)) refs[path] = `sha256:${await uploadBlob(device, text)}`;
-  const res = await signedJson(device, "POST", "/api/v1/sets", { key: "atlas", project: "Sets", files: refs, pages: PAGES, ...body });
+  const res = await signedJson(device, "POST", "/api/v1/sets", {
+    key: "atlas",
+    project: "Sets",
+    files: refs,
+    pages: PAGES,
+    ...body,
+  });
   return { status: res.status, body: await res.json() };
 }
 
@@ -32,7 +54,10 @@ describe("page sets", () => {
     const source = { repo: "MyComputer", commit: "4a9a5f5", generator: "MyAtlas 3974836" };
     const { status, body } = await publishSet(device, BUILD, { source });
     expect(status).toBe(200);
-    expect(body.pages.map((p: any) => [p.key, p.status, p.version])).toEqual([["map", "created", 1], ["film/key", "created", 1]]);
+    expect(body.pages.map((p: any) => [p.key, p.status, p.version])).toEqual([
+      ["map", "created", 1],
+      ["film/key", "created", 1],
+    ]);
     // What each page's bar says now, read back, and what the page's versions say.
     expect(body.pages.map((p: any) => p.source)).toEqual([source, source]);
     expect(body.left).toEqual([]);
@@ -51,17 +76,38 @@ describe("page sets", () => {
     const device = await createDevice();
     const first = await publishSet(device, BUILD, { key: "again" });
     const same = await publishSet(device, BUILD, { key: "again" });
-    expect(same.body.pages.map((p: any) => [p.key, p.status, p.version])).toEqual([["map", "unchanged", 1], ["film/key", "unchanged", 1]]);
+    expect(same.body.pages.map((p: any) => [p.key, p.status, p.version])).toEqual([
+      ["map", "unchanged", 1],
+      ["film/key", "unchanged", 1],
+    ]);
     expect(same.body.pages.map((p: any) => p.source)).toEqual([null, null]); // a build that names no source: the bars say nothing
     expect(same.body.pages.map((p: any) => p.id)).toEqual(first.body.pages.map((p: any) => p.id));
-    const filmChanged = await publishSet(device, { ...BUILD, "film/key.html": "<h1>Key, again</h1>" }, { key: "again" });
-    expect(filmChanged.body.pages.map((p: any) => [p.key, p.status, p.version])).toEqual([["map", "unchanged", 1], ["film/key", "updated", 2]]);
-    const sharedChanged = await publishSet(device, { ...BUILD, "film/key.html": "<h1>Key, again</h1>", "shared.js": "console.log(2)" }, { key: "again" });
-    expect(sharedChanged.body.pages.map((p: any) => [p.key, p.status, p.version])).toEqual([["map", "updated", 2], ["film/key", "updated", 3]]);
-    const retitled = await publishSet(device, { ...BUILD, "film/key.html": "<h1>Key, again</h1>", "shared.js": "console.log(2)" }, {
-      key: "again",
-      pages: [PAGES[0], { ...PAGES[1], title: "Typing x" }],
-    });
+    const filmChanged = await publishSet(
+      device,
+      { ...BUILD, "film/key.html": "<h1>Key, again</h1>" },
+      { key: "again" },
+    );
+    expect(filmChanged.body.pages.map((p: any) => [p.key, p.status, p.version])).toEqual([
+      ["map", "unchanged", 1],
+      ["film/key", "updated", 2],
+    ]);
+    const sharedChanged = await publishSet(
+      device,
+      { ...BUILD, "film/key.html": "<h1>Key, again</h1>", "shared.js": "console.log(2)" },
+      { key: "again" },
+    );
+    expect(sharedChanged.body.pages.map((p: any) => [p.key, p.status, p.version])).toEqual([
+      ["map", "updated", 2],
+      ["film/key", "updated", 3],
+    ]);
+    const retitled = await publishSet(
+      device,
+      { ...BUILD, "film/key.html": "<h1>Key, again</h1>", "shared.js": "console.log(2)" },
+      {
+        key: "again",
+        pages: [PAGES[0], { ...PAGES[1], title: "Typing x" }],
+      },
+    );
     expect(retitled.body.pages.map((p: any) => p.status)).toEqual(["unchanged", "updated"]);
     expect((await detail(device, byKey(retitled.body, "film/key").id)).title).toBe("Typing x");
   });
@@ -69,7 +115,11 @@ describe("page sets", () => {
   it("takes a page that exists into the set, keeping its URL", async () => {
     const device = await createDevice();
     const old = await publish(device, { "index.html": "<h1>Old map</h1>" }, { title: "Old map", project: "Sets" });
-    const { status, body } = await publishSet(device, BUILD, { key: "adopted", project: undefined, adopt: { map: old.body.id } });
+    const { status, body } = await publishSet(device, BUILD, {
+      key: "adopted",
+      project: undefined,
+      adopt: { map: old.body.id },
+    });
     expect(status).toBe(200);
     expect(byKey(body, "map")).toMatchObject({ id: old.body.id, status: "updated", version: 2 });
     const film = await detail(device, byKey(body, "film/key").id);
@@ -109,7 +159,11 @@ describe("page sets", () => {
     expect((await detail(device, cpu.id)).parent).toBe(byKey(first.body, "map").id);
     // Changed while it was away: it comes back with a new version.
     expect((await signedFetch(device, "DELETE", `/api/v1/artifacts/${cpu.id}`)).status).toBe(200);
-    const changed = await publishSet(device, { ...files, "film/cpu.html": "<h1>CPU, again</h1>" }, { key: "returns", pages });
+    const changed = await publishSet(
+      device,
+      { ...files, "film/cpu.html": "<h1>CPU, again</h1>" },
+      { key: "returns", pages },
+    );
     expect(byKey(changed.body, "film/cpu")).toMatchObject({ id: cpu.id, status: "restored", version: 2 });
     expect(changed.body.left).toEqual([]);
     // Moved to another project by hand before it went to the trash: it comes back into its parent's.
@@ -124,7 +178,10 @@ describe("page sets", () => {
     const device = await createDevice();
     const [owner, other] = [await sessionCookie("root"), await sessionCookie("viewer")];
     const files = { ...BUILD, "film/cpu.html": "<h1>CPU</h1>" };
-    const pages = (parent: string) => [...PAGES, { key: "film/cpu", title: "CPU time", entry: "film/cpu.html", parent }];
+    const pages = (parent: string) => [
+      ...PAGES,
+      { key: "film/cpu", title: "CPU time", entry: "film/cpu.html", parent },
+    ];
     const first = await publishSet(device, files, { key: "hidden", pages: pages("film/key") });
     const [key, cpu] = [byKey(first.body, "film/key"), byKey(first.body, "film/cpu")];
     await browserPost(`/a/${key.id}/access`, owner.cookie, { csrf: owner.csrf, restriction: "view" });
@@ -141,22 +198,37 @@ describe("page sets", () => {
     const first = await publishSet(device, BUILD, { key: "replaced" });
     const film = byKey(first.body, "film/key");
     expect((await signedFetch(device, "DELETE", `/api/v1/artifacts/${film.id}`)).status).toBe(200);
-    const other = await publish(device, { "index.html": "<h1>Another film</h1>" }, { title: "Another film", project: "Sets" });
+    const other = await publish(
+      device,
+      { "index.html": "<h1>Another film</h1>" },
+      { title: "Another film", project: "Sets" },
+    );
     const again = await publishSet(device, BUILD, { key: "replaced", adopt: { "film/key": other.body.id } });
     expect(again.status).toBe(200);
     expect(byKey(again.body, "film/key")).toMatchObject({ id: other.body.id, status: "updated", version: 2 });
-    const row = await env.DB.prepare("select set_id, deleted_at from artifacts where id = ?").bind(film.id).first<{ set_id: string | null; deleted_at: string | null }>();
+    const row = await env.DB.prepare("select set_id, deleted_at from artifacts where id = ?")
+      .bind(film.id)
+      .first<{ set_id: string | null; deleted_at: string | null }>();
     expect(row).toMatchObject({ set_id: null });
     expect(row?.deleted_at).not.toBeNull();
   });
 
   it("a page that keeps its version takes the source of the build that made the same files again", async () => {
     const device = await createDevice();
-    const first = await publishSet(device, BUILD, { key: "resourced", source: { repo: "MyComputer", commit: "a719efe", dirty: true } });
-    expect(first.body.pages.map((p: any) => p.source)).toEqual([{ repo: "MyComputer", commit: "a719efe", dirty: true }, { repo: "MyComputer", commit: "a719efe", dirty: true }]);
+    const first = await publishSet(device, BUILD, {
+      key: "resourced",
+      source: { repo: "MyComputer", commit: "a719efe", dirty: true },
+    });
+    expect(first.body.pages.map((p: any) => p.source)).toEqual([
+      { repo: "MyComputer", commit: "a719efe", dirty: true },
+      { repo: "MyComputer", commit: "a719efe", dirty: true },
+    ]);
     const source = { repo: "MyComputer", commit: "28adebb", generator: "MyAtlas e051dab" };
     const again = await publishSet(device, BUILD, { key: "resourced", source });
-    expect(again.body.pages.map((p: any) => [p.status, p.version])).toEqual([["unchanged", 1], ["unchanged", 1]]);
+    expect(again.body.pages.map((p: any) => [p.status, p.version])).toEqual([
+      ["unchanged", 1],
+      ["unchanged", 1],
+    ]);
     expect(again.body.pages.map((p: any) => p.source)).toEqual([source, source]);
     const { cookie } = await sessionCookie("root");
     const html = await (await browserGet(`/a/${byKey(again.body, "film/key").id}`, cookie)).text();
@@ -165,18 +237,23 @@ describe("page sets", () => {
     // A build that says nothing of its source leaves what the version says, and the answer says what is there.
     const silent = await publishSet(device, BUILD, { key: "resourced" });
     expect(silent.body.pages.map((p: any) => p.source)).toEqual([source, source]);
-    expect(await (await browserGet(`/a/${byKey(again.body, "film/key").id}`, cookie)).text()).toContain("from MyComputer 28adebb");
+    expect(await (await browserGet(`/a/${byKey(again.body, "film/key").id}`, cookie)).text()).toContain(
+      "from MyComputer 28adebb",
+    );
     expect((await detail(device, byKey(again.body, "film/key").id)).versions[0].source).toEqual(source);
   });
 
   it("in the viewer, a link to another page's file opens that page", async () => {
     const device = await createDevice();
     const { body } = await publishSet(device, BUILD, { key: "linked" });
-    const map = byKey(body, "map").id, film = byKey(body, "film/key").id;
+    const map = byKey(body, "map").id,
+      film = byKey(body, "film/key").id;
     const { cookie } = await sessionCookie("root");
     const navOf = async (id: string) => {
       const src = await contentSrc(id, cookie);
-      return (await SELF.fetch(`${ORIGIN}${src.slice(0, src.lastIndexOf("/c/") + 3)}${src.split("/")[2]}/!artifact/nav.js`)).text();
+      return (
+        await SELF.fetch(`${ORIGIN}${src.slice(0, src.lastIndexOf("/c/") + 3)}${src.split("/")[2]}/!artifact/nav.js`)
+      ).text();
     };
     expect(await navOf(map)).toContain(`const PAGES = {"film/key.html":"${film}"};`);
     expect(await navOf(film)).toContain(`const PAGES = {"index.html":"${map}"};`);
@@ -187,7 +264,10 @@ describe("page sets", () => {
 
   it("says in the page's bar what the version was made from", async () => {
     const device = await createDevice();
-    const { body } = await publishSet(device, BUILD, { key: "sourced", source: { repo: "MyComputer", commit: "4a9a5f5", generator: "MyAtlas 3974836", dirty: true } });
+    const { body } = await publishSet(device, BUILD, {
+      key: "sourced",
+      source: { repo: "MyComputer", commit: "4a9a5f5", generator: "MyAtlas 3974836", dirty: true },
+    });
     const { cookie } = await sessionCookie("root");
     const html = await (await browserGet(`/a/${byKey(body, "map").id}`, cookie)).text();
     expect(html).toContain("from MyComputer 4a9a5f5 + changes");

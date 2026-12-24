@@ -5,14 +5,17 @@ import { CsrfField, Time } from "./layout.tsx";
 export function DesignRows(props: { pages: DesignPage[] }) {
   return (
     <ul class="rows">
-      {props.pages.length === 0 && <li class="empty">None yet: agents follow the design skill that comes with artifact.</li>}
+      {props.pages.length === 0 && (
+        <li class="empty">None yet: agents follow the design skill that comes with artifact.</li>
+      )}
       {props.pages.map((p) => (
         <li>
           <div class="main">
             <a class="title" href={`/a/${p.id}`}>
               {p.title}
             </a>{" "}
-            <span class="badge">{p.project ?? "Every page"}</span> {p.unused && <span class="badge warn">Not followed</span>}
+            <span class="badge">{p.project ?? "Every page"}</span>{" "}
+            {p.unused && <span class="badge warn">Not followed</span>}
             <div class="desc">
               {p.unused === "format" ? (
                 "Agents follow Markdown pages only. Write it as one."
@@ -56,7 +59,13 @@ export function WriteDesign(props: { csrf: string; projects: (string | null)[] }
           ))}
         </select>
       )}
-      <button type="submit">{projects.length > 1 ? "Write instructions" : only ? `Write instructions for ${only}` : "Write instructions for every page"}</button>
+      <button type="submit">
+        {projects.length > 1
+          ? "Write instructions"
+          : only
+            ? `Write instructions for ${only}`
+            : "Write instructions for every page"}
+      </button>
     </form>
   );
 }

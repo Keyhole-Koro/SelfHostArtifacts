@@ -1,11 +1,5 @@
 import { z } from "zod";
-import {
-  CONTENT_TYPES,
-  MAX_ALLOW_CONNECT,
-  MAX_FILES_PER_VERSION,
-  MAX_PATH_LENGTH,
-  extensionOf,
-} from "./limits.ts";
+import { CONTENT_TYPES, extensionOf, MAX_ALLOW_CONNECT, MAX_FILES_PER_VERSION, MAX_PATH_LENGTH } from "./limits.ts";
 
 export const SHA256_HEX = /^[0-9a-f]{64}$/;
 
@@ -60,15 +54,26 @@ export const MAX_LABELS = 20;
 export const labelSchema = z
   .string()
   .transform((l) => l.trim().toLowerCase().replace(/\s+/g, "-"))
-  .pipe(z.string().min(1, "a label is empty").max(30, "a label is at most 30 characters").regex(/^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u, "a label is letters, digits, - and _"));
+  .pipe(
+    z
+      .string()
+      .min(1, "a label is empty")
+      .max(30, "a label is at most 30 characters")
+      .regex(/^[\p{L}\p{N}][\p{L}\p{N}_-]*$/u, "a label is letters, digits, - and _"),
+  );
 
-export const labelsSchema = z.array(labelSchema).max(MAX_LABELS, `at most ${MAX_LABELS} labels`).transform((ls) => [...new Set(ls)]);
+export const labelsSchema = z
+  .array(labelSchema)
+  .max(MAX_LABELS, `at most ${MAX_LABELS} labels`)
+  .transform((ls) => [...new Set(ls)]);
 
 /** Marks the Markdown pages with the owner's own design instructions, which agents get before they write a page. */
 export const DESIGN_LABEL = "design-instructions";
 
 /** An artifact's id, as in /a/<id>. */
-export const artifactIdSchema = z.string().regex(/^[0-9a-hjkmnp-tv-z]{16}$/, "an artifact id is the 16 characters after /a/ in its URL");
+export const artifactIdSchema = z
+  .string()
+  .regex(/^[0-9a-hjkmnp-tv-z]{16}$/, "an artifact id is the 16 characters after /a/ in its URL");
 
 export const manifestSchema = z
   .object({
@@ -125,7 +130,7 @@ export const setKeySchema = z
   .trim()
   .min(1, "a key is empty")
   .max(100, "a key is at most 100 characters")
-  .regex(/^[A-Za-z0-9][A-Za-z0-9._\/-]*$/, "a key is letters, digits and . _ / -, starting with a letter or digit");
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/, "a key is letters, digits and . _ / -, starting with a letter or digit");
 
 /** What a version was built from, as the build says: shown on the page, not checked. */
 export const sourceSchema = z
@@ -172,25 +177,41 @@ function checkPages(
 ): void {
   const keys = new Set<string>();
   for (const [i, p] of pages.entries()) {
-    if (keys.has(p.key)) ctx.addIssue({ code: "custom", message: `two pages have the key ${p.key}`, path: ["pages", i, "key"] });
+    if (keys.has(p.key))
+      ctx.addIssue({ code: "custom", message: `two pages have the key ${p.key}`, path: ["pages", i, "key"] });
     keys.add(p.key);
-    if (extensionOf(p.entry) !== "html") ctx.addIssue({ code: "custom", message: `${p.key}: entry must be an .html file`, path: ["pages", i, "entry"] });
-    else if (files && !files.includes(p.entry)) ctx.addIssue({ code: "custom", message: `${p.key}: entry ${p.entry} is not in files`, path: ["pages", i, "entry"] });
+    if (extensionOf(p.entry) !== "html")
+      ctx.addIssue({ code: "custom", message: `${p.key}: entry must be an .html file`, path: ["pages", i, "entry"] });
+    else if (files && !files.includes(p.entry))
+      ctx.addIssue({
+        code: "custom",
+        message: `${p.key}: entry ${p.entry} is not in files`,
+        path: ["pages", i, "entry"],
+      });
   }
   const entries = pages.map((p) => p.entry);
-  if (new Set(entries).size !== entries.length) ctx.addIssue({ code: "custom", message: "two pages have the same entry", path: ["pages"] });
+  if (new Set(entries).size !== entries.length)
+    ctx.addIssue({ code: "custom", message: "two pages have the same entry", path: ["pages"] });
   const parentOf = new Map(pages.map((p) => [p.key, p.parent]));
   for (const [i, p] of pages.entries()) {
     if (p.parent === undefined) continue;
     if (!keys.has(p.parent)) {
-      ctx.addIssue({ code: "custom", message: `${p.key}: its parent ${p.parent} is not a page of the set`, path: ["pages", i, "parent"] });
+      ctx.addIssue({
+        code: "custom",
+        message: `${p.key}: its parent ${p.parent} is not a page of the set`,
+        path: ["pages", i, "parent"],
+      });
       continue;
     }
     // Following parents from a page has to reach the top, not come back round.
     const seen = new Set([p.key]);
     for (let up: string | undefined = p.parent; up !== undefined; up = parentOf.get(up)) {
       if (seen.has(up)) {
-        ctx.addIssue({ code: "custom", message: `${p.key}: its parents go round in a circle`, path: ["pages", i, "parent"] });
+        ctx.addIssue({
+          code: "custom",
+          message: `${p.key}: its parents go round in a circle`,
+          path: ["pages", i, "parent"],
+        });
         break;
       }
       seen.add(up);
@@ -234,14 +255,16 @@ export const setRequestSchema = z
   .superRefine((s, ctx) => {
     const paths = Object.keys(s.files);
     if (paths.length === 0) ctx.addIssue({ code: "custom", message: "files is empty", path: ["files"] });
-    if (paths.length > MAX_FILES_PER_VERSION) ctx.addIssue({ code: "custom", message: `at most ${MAX_FILES_PER_VERSION} files per version`, path: ["files"] });
+    if (paths.length > MAX_FILES_PER_VERSION)
+      ctx.addIssue({ code: "custom", message: `at most ${MAX_FILES_PER_VERSION} files per version`, path: ["files"] });
     for (const p of paths) {
       const reason = invalidPathReason(p);
       if (reason) ctx.addIssue({ code: "custom", message: `${p}: ${reason}`, path: ["files", p] });
     }
     checkPages(s.pages, paths, ctx);
     for (const key of Object.keys(s.adopt ?? {})) {
-      if (!s.pages.some((p) => p.key === key)) ctx.addIssue({ code: "custom", message: `adopt: ${key} is not a page of the set`, path: ["adopt", key] });
+      if (!s.pages.some((p) => p.key === key))
+        ctx.addIssue({ code: "custom", message: `adopt: ${key} is not a page of the set`, path: ["adopt", key] });
     }
   });
 

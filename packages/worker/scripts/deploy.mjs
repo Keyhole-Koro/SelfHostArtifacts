@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
-import { LOCAL, renderConfig, VECTOR_INDEX, VECTOR_DIMENSIONS, withSecretsFile } from "./config.mjs";
+import { LOCAL, renderConfig, VECTOR_DIMENSIONS, VECTOR_INDEX, withSecretsFile } from "./config.mjs";
 
 const DRY_RUN = process.argv.includes("--dry-run");
 const OWNER_LINK = process.argv.includes("--owner-link");
@@ -30,7 +30,11 @@ async function ask(question, fallback) {
 }
 
 function wrangler(args, opts = {}) {
-  return execFileSync("npx", ["wrangler", ...args], { encoding: "utf8", stdio: opts.inherit ? "inherit" : "pipe", input: opts.input });
+  return execFileSync("npx", ["wrangler", ...args], {
+    encoding: "utf8",
+    stdio: opts.inherit ? "inherit" : "pipe",
+    input: opts.input,
+  });
 }
 
 function previous() {
@@ -46,14 +50,30 @@ function previous() {
  */
 function ownerInvite(host) {
   const count = JSON.parse(
-    wrangler(["d1", "execute", DB_NAME, "--remote", "-c", LOCAL, "--json", "--command", "select count(*) as n from users where role = 'root'"]),
+    wrangler([
+      "d1",
+      "execute",
+      DB_NAME,
+      "--remote",
+      "-c",
+      LOCAL,
+      "--json",
+      "--command",
+      "select count(*) as n from users where role = 'root'",
+    ]),
   )[0].results[0].n;
   if (count > 0 && !OWNER_LINK) return undefined;
   const token = randomBytes(32).toString("base64url");
   const hash = createHash("sha256").update(token).digest("hex");
   const expires = new Date(Date.now() + OWNER_LINK_DAYS * 864e5).toISOString();
   wrangler([
-    "d1", "execute", DB_NAME, "--remote", "-c", LOCAL, "--command",
+    "d1",
+    "execute",
+    DB_NAME,
+    "--remote",
+    "-c",
+    LOCAL,
+    "--command",
     `insert into invites (token_hash, role, created_by, expires_at) values ('${hash}', 'root', null, '${expires}')`,
   ]);
   return `https://${host}/invite/${token}`;
@@ -65,7 +85,11 @@ async function main() {
 
   if (!DRY_RUN) {
     try {
-      console.log(wrangler(["whoami"]).split("\n").find((l) => l.includes("associated with")) ?? "Logged in to Cloudflare.");
+      console.log(
+        wrangler(["whoami"])
+          .split("\n")
+          .find((l) => l.includes("associated with")) ?? "Logged in to Cloudflare.",
+      );
     } catch {
       console.error("Log in first: npx wrangler login");
       process.exit(1);
@@ -103,7 +127,9 @@ async function main() {
 
   // The index that search by meaning keeps its vectors in.
   if (!wrangler(["vectorize", "list"]).includes(VECTOR_INDEX)) {
-    wrangler(["vectorize", "create", VECTOR_INDEX, `--dimensions=${VECTOR_DIMENSIONS}`, "--metric=cosine"], { inherit: true });
+    wrangler(["vectorize", "create", VECTOR_INDEX, `--dimensions=${VECTOR_DIMENSIONS}`, "--metric=cosine"], {
+      inherit: true,
+    });
   }
 
   wrangler(["d1", "migrations", "apply", DB_NAME, "--remote", "-c", LOCAL], { inherit: true });

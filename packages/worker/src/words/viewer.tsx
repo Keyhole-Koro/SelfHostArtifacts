@@ -1,5 +1,5 @@
+import { madeFrom, type Source, sourceText } from "@artifact/shared";
 import type { Child } from "hono/jsx";
-import { madeFrom, sourceText, type Source } from "@artifact/shared";
 
 /** The words of the page screen (its bar, side panel and menus), kept in one place. */
 export const VIEWER = {
@@ -39,10 +39,13 @@ export const VIEWER = {
   restrictedView: "Only some people can view this page",
   restrictedEdit: "Only some people can edit this page",
   instructs: "agents follow this",
-  instructsTitle: (p: string | null) => `Agents read this page before they make ${p ? `a page in ${p}` : "any page"}, and follow it`,
+  instructsTitle: (p: string | null) =>
+    `Agents read this page before they make ${p ? `a page in ${p}` : "any page"}, and follow it`,
   instructsNot: "agents do not follow this",
   instructsNotTitle: (why: "format" | "author", by?: string) =>
-    why === "format" ? "Agents follow design instructions in Markdown pages only" : `${by} saved it last: agents follow it once you save it yourself`,
+    why === "format"
+      ? "Agents follow design instructions in Markdown pages only"
+      : `${by} saved it last: agents follow it once you save it yourself`,
   edit: "Edit",
   editTitle: "Edit this page",
   editSource: "Edit HTML",
@@ -93,7 +96,8 @@ export const VIEWER = {
   paperCloseTitle: "Close this paper",
   paperOpensHere: "Opens here",
   paperMovesHere: "Moves here",
-  paperTip: "Links open here, inside the page. Drag a paper's bar to move it, or drag a link to open it where you let go.",
+  paperTip:
+    "Links open here, inside the page. Drag a paper's bar to move it, or drag a link to open it where you let go.",
   paperTipOk: "Got it",
   paperLayout: "How papers are arranged",
   layoutSimple: "Simple",
@@ -108,7 +112,8 @@ export const VIEWER = {
   fillConflict: (n: number | string, by: string) =>
     `Not saved: ${by} changed the same lines in version ${n}. Copy what you filled in, reload the page and fill it in again.`,
   fillAgain: "The page was opened again here. Reload to go on filling it in.",
-  fillStale: "Someone else changed this page while you filled it in. What you filled in is saved: reload the page to go on.",
+  fillStale:
+    "Someone else changed this page while you filled it in. What you filled in is saved: reload the page to go on.",
   fillSignedOut: "Not saved: you are signed out. Copy what you filled in, then reload the page and sign in.",
   fillFailed: "Not saved yet: the site could not be reached. It tries again when you type.",
 };
@@ -154,7 +159,8 @@ export const PANELS = {
   extend: (n: number) => `Extend ${n} days`,
   newLink: "New link",
   turnOff: "Turn off",
-  shareOff: (n: number) => `Make a link that anyone can open without signing in, for ${n} days. They see only the latest version, not the list or older versions.`,
+  shareOff: (n: number) =>
+    `Make a link that anyone can open without signing in, for ${n} days. They see only the latest version, not the list or older versions.`,
   create: "Create public link",
   publicLinkLabel: "Public link",
   // Who can see and edit

@@ -56,8 +56,15 @@ export async function accessFor(db: D1Database, who: Who): Promise<Access> {
   const hiddenPages = new Set<string>();
   const hiddenPerProject = new Map<string | null, number>();
   const lockedPages = new Set<string>();
-  if (await db.prepare("select 1 as x from artifacts where restriction is not null and deleted_at is null limit 1").first()) {
-    const [h, l] = await db.batch<{ id: string; project?: string | null }>([db.prepare(HIDDEN).bind(who.userId), db.prepare(LOCKED).bind(who.userId)]);
+  if (
+    await db
+      .prepare("select 1 as x from artifacts where restriction is not null and deleted_at is null limit 1")
+      .first()
+  ) {
+    const [h, l] = await db.batch<{ id: string; project?: string | null }>([
+      db.prepare(HIDDEN).bind(who.userId),
+      db.prepare(LOCKED).bind(who.userId),
+    ]);
     for (const r of h!.results) {
       hiddenPages.add(r.id);
       hiddenPerProject.set(r.project ?? null, (hiddenPerProject.get(r.project ?? null) ?? 0) + 1);
@@ -110,24 +117,42 @@ export async function pageAllows(db: D1Database, who: Who, id: string): Promise<
   return { view, edit: view && path.every((p) => can.get(p.id) === "edit") };
 }
 
-export async function canSeePage(db: D1Database, who: Who, page: { id: string; project: string | null }): Promise<boolean> {
+export async function canSeePage(
+  db: D1Database,
+  who: Who,
+  page: { id: string; project: string | null },
+): Promise<boolean> {
   return (await canSeeProject(db, who, page.project)) && (await pageAllows(db, who, page.id)).view;
 }
 
-export async function canEditPage(db: D1Database, who: Who, page: { id: string; project: string | null }): Promise<boolean> {
-  return (await canEditProject(db, who, page.project)) && (await pageAllows(db, who, page.id)).edit && (who.role === "root" || !(await instructsAgents(db, page.id)));
+export async function canEditPage(
+  db: D1Database,
+  who: Who,
+  page: { id: string; project: string | null },
+): Promise<boolean> {
+  return (
+    (await canEditProject(db, who, page.project)) &&
+    (await pageAllows(db, who, page.id)).edit &&
+    (who.role === "root" || !(await instructsAgents(db, page.id)))
+  );
 }
 
 /** Whether a page holds the owner's design instructions (design.ts): agents follow it, so only the owner changes it. */
 export async function instructsAgents(db: D1Database, id: string): Promise<boolean> {
-  return !!(await db.prepare("select 1 as x from labels where artifact_id = ? and label = ?").bind(id, DESIGN_LABEL).first());
+  return !!(await db
+    .prepare("select 1 as x from labels where artifact_id = ? and label = ?")
+    .bind(id, DESIGN_LABEL)
+    .first());
 }
 
 /**
  * Of the people who may see a page's project, a test for those the page's restrictions let see
  * it too (the owner always). For telling people about a page, and for naming them in it.
  */
-export async function pageAudience(db: D1Database, id: string): Promise<(user: { id: string; role: string }) => boolean> {
+export async function pageAudience(
+  db: D1Database,
+  id: string,
+): Promise<(user: { id: string; role: string }) => boolean> {
   const path = (await restrictionsOn(db, id)).filter((p) => p.restriction === "view");
   if (path.length === 0) return () => true;
   const ids = path.map((p) => p.id);
@@ -151,25 +176,42 @@ export interface AccessRow {
 
 export async function listAccess(db: D1Database, id: string): Promise<AccessRow[]> {
   const { results } = await db
-    .prepare("select p.user_id, u.name, p.can from page_access p join users u on u.id = p.user_id where p.artifact_id = ? order by u.name")
+    .prepare(
+      "select p.user_id, u.name, p.can from page_access p join users u on u.id = p.user_id where p.artifact_id = ? order by u.name",
+    )
     .bind(id)
     .all<AccessRow>();
   return results;
 }
 
 /** Sets how a page is restricted; whoever restricts it (unless the owner) stays able to change it. */
-export async function setRestriction(db: D1Database, id: string, restriction: Restriction | null, by: Who): Promise<void> {
+export async function setRestriction(
+  db: D1Database,
+  id: string,
+  restriction: Restriction | null,
+  by: Who,
+): Promise<void> {
   await db.batch([
     db.prepare("update artifacts set restriction = ? where id = ?").bind(restriction, id),
     ...(restriction && by.role !== "root"
-      ? [db.prepare("insert into page_access (artifact_id, user_id, can) values (?, ?, 'edit') on conflict (artifact_id, user_id) do update set can = 'edit'").bind(id, by.userId)]
+      ? [
+          db
+            .prepare(
+              "insert into page_access (artifact_id, user_id, can) values (?, ?, 'edit') on conflict (artifact_id, user_id) do update set can = 'edit'",
+            )
+            .bind(id, by.userId),
+        ]
       : []),
   ]);
 }
 
 export async function setAccess(db: D1Database, id: string, userId: string, can: Can | null): Promise<void> {
   await (can
-    ? db.prepare("insert into page_access (artifact_id, user_id, can) values (?, ?, ?) on conflict (artifact_id, user_id) do update set can = excluded.can").bind(id, userId, can)
+    ? db
+        .prepare(
+          "insert into page_access (artifact_id, user_id, can) values (?, ?, ?) on conflict (artifact_id, user_id) do update set can = excluded.can",
+        )
+        .bind(id, userId, can)
     : db.prepare("delete from page_access where artifact_id = ? and user_id = ?").bind(id, userId)
   ).run();
 }
@@ -203,5 +245,11 @@ export function takeOver(db: D1Database, gone: string, ...binds: (string | null)
 }
 
 export function purgeAccessStatements(db: D1Database, cutoff: string): D1PreparedStatement[] {
-  return [db.prepare("delete from page_access where artifact_id in (select id from artifacts where deleted_at is not null and deleted_at <= ?)").bind(cutoff)];
+  return [
+    db
+      .prepare(
+        "delete from page_access where artifact_id in (select id from artifacts where deleted_at is not null and deleted_at <= ?)",
+      )
+      .bind(cutoff),
+  ];
 }

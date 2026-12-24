@@ -1,4 +1,16 @@
-import { closeSync, constants, existsSync, fchmodSync, fstatSync, ftruncateSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  existsSync,
+  fchmodSync,
+  fstatSync,
+  ftruncateSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { ArtifactError } from "./error.ts";
@@ -42,7 +54,8 @@ export function profileName(): string {
 }
 
 export function profileDir(profile = profileName()): string {
-  if (!/^[A-Za-z0-9_-]{1,40}$/.test(profile)) throw new ArtifactError(`Profile names use letters, digits, - and _ only: "${profile}"`, "bad_profile");
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(profile))
+    throw new ArtifactError(`Profile names use letters, digits, - and _ only: "${profile}"`, "bad_profile");
   return join(configRoot(), profile);
 }
 

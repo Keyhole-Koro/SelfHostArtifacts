@@ -5,20 +5,25 @@
 //
 // The library comes from node_modules. To build against a local checkout of paper-in-paper
 // instead (after `npm run build` there), set PAPER_IN_PAPER to the checkout's folder.
-import { build } from "esbuild";
+
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const worker = join(here, "..");
 const local = process.env.PAPER_IN_PAPER;
 // The package exports only its entries, so find its folder from the core entry (<package>/dist/core.mjs).
-const pkgDir = local ? local : join(dirname(fileURLToPath(import.meta.resolve("@keyhole-koro/paper-in-paper/core"))), "..");
+const pkgDir = local
+  ? local
+  : join(dirname(fileURLToPath(import.meta.resolve("@keyhole-koro/paper-in-paper/core"))), "..");
 const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8"));
 // A local checkout says which commit it was, since its version may not be on npm yet.
-const from = local ? `${pkg.version} (local ${execFileSync("git", ["-C", local, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim()})` : pkg.version;
+const from = local
+  ? `${pkg.version} (local ${execFileSync("git", ["-C", local, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim()})`
+  : pkg.version;
 
 const result = await build({
   entryPoints: [join(here, "paper-pip", "engine.mjs")],

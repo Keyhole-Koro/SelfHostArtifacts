@@ -1,21 +1,21 @@
-import { SELF, env } from "./support/runtime.ts";
 import { describe, expect, it } from "@artifact/testing";
 import { CONTENT_TOKEN_SECONDS, mintContentToken } from "../src/content.ts";
 import { sign } from "../src/lib/signed.ts";
 import {
-  ORIGIN,
-  ROOT,
   browserGet,
   claimsOf,
   contentSrc,
   createDevice,
   frameSrcOf,
+  ORIGIN,
   publish,
+  ROOT,
   ranOut,
   sessionCookie,
   signedFetch,
   tokenOf,
 } from "./support/helpers.ts";
+import { env, SELF } from "./support/runtime.ts";
 
 /** A page's own bytes: the HTML the viewer gets ends with the link script. */
 function withoutNav(body: string): string {
@@ -27,7 +27,10 @@ function withoutNav(body: string): string {
 
 const SECRET = "test-content-secret";
 
-async function published(files: Record<string, string> = { "index.html": "<h1>hi</h1>", "css/site.css": "h1{}" }, extra = {}) {
+async function published(
+  files: Record<string, string> = { "index.html": "<h1>hi</h1>", "css/site.css": "h1{}" },
+  extra = {},
+) {
   const device = await createDevice();
   const { body } = await publish(device, files, extra);
   const { cookie } = await sessionCookie(ROOT);
@@ -58,7 +61,9 @@ describe("artifact content", () => {
     const { id, cookie } = await published();
     const res = await SELF.fetch(`${ORIGIN}${await contentSrc(id, cookie)}`);
     const csp = res.headers.get("content-security-policy")!;
-    expect(csp).toMatch(/^sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals;/);
+    expect(csp).toMatch(
+      /^sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals;/,
+    );
     expect(csp).not.toContain("allow-same-origin");
     // The site by name too: Safari's engine no longer takes 'self' for the page's own files in the sandbox.
     expect(csp).toContain(`connect-src 'self' ${ORIGIN};`);
@@ -71,7 +76,9 @@ describe("artifact content", () => {
   it("adds allowed hosts to connect-src", async () => {
     const { id, cookie } = await published({ "index.html": "x" }, { allow_connect: ["api.example.com"] });
     const res = await SELF.fetch(`${ORIGIN}${await contentSrc(id, cookie)}`);
-    expect(res.headers.get("content-security-policy")).toContain(`connect-src 'self' ${ORIGIN} https://api.example.com;`);
+    expect(res.headers.get("content-security-policy")).toContain(
+      `connect-src 'self' ${ORIGIN} https://api.example.com;`,
+    );
   });
 
   it("does not need the session cookie, and does not accept it in place of a token", async () => {
@@ -125,7 +132,9 @@ describe("viewer page", () => {
     const { id, cookie } = await published();
     const res = await browserGet(`/a/${id}`, cookie);
     const html = await res.text();
-    expect(html).toMatch(/<iframe id="frame" src="\/c\/[^"]+\/index.html" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals"/);
+    expect(html).toMatch(
+      /<iframe id="frame" src="\/c\/[^"]+\/index.html" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals"/,
+    );
     expect(html).not.toContain("allow-same-origin");
     expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
   });
@@ -177,7 +186,9 @@ describe("frame leases", () => {
     expect((await SELF.fetch(new URL("css/site.css", `${ORIGIN}${late}`))).status).toBe(200);
 
     // A lease that was not renewed in time has ended.
-    await env.DB.prepare("update content_leases set expires_at = ? where id = ?").bind(new Date(Date.now() - 1000).toISOString(), claimsOf(src).l).run();
+    await env.DB.prepare("update content_leases set expires_at = ? where id = ?")
+      .bind(new Date(Date.now() - 1000).toISOString(), claimsOf(src).l)
+      .run();
     expect((await SELF.fetch(`${ORIGIN}${late}`)).status).toBe(403);
   });
 

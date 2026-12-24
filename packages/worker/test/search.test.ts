@@ -1,6 +1,16 @@
-import { SELF } from "./support/runtime.ts";
 import { describe, expect, it } from "@artifact/testing";
-import { ORIGIN, browserGet, browserPost, contentSrc, createDevice, publish, sessionCookie, signedFetch, signedJson } from "./support/helpers.ts";
+import {
+  browserGet,
+  browserPost,
+  contentSrc,
+  createDevice,
+  ORIGIN,
+  publish,
+  sessionCookie,
+  signedFetch,
+  signedJson,
+} from "./support/helpers.ts";
+import { SELF } from "./support/runtime.ts";
 
 const PAGE = { "index.html": "<p>hi</p>" };
 
@@ -12,7 +22,10 @@ async function search(q: string): Promise<{ id: string; title: string; snippet: 
 describe("search", () => {
   it("finds a page by any part of its text, Japanese included, and marks the match", async () => {
     const device = await createDevice();
-    const page = await publish(device, PAGE, { title: "IPC notes", text: "要求の列は 1 本だけ\nThe ring holds thirty-two slots" });
+    const page = await publish(device, PAGE, {
+      title: "IPC notes",
+      text: "要求の列は 1 本だけ\nThe ring holds thirty-two slots",
+    });
     expect((await search("thirty-two")).map((h) => h.id)).toContain(page.body.id);
     const ja = await search("要求の列");
     expect(ja.map((h) => h.id)).toContain(page.body.id);
@@ -26,12 +39,17 @@ describe("search", () => {
   it("finds a long word beside a short one, whatever their bytes, letters' case or signs", async () => {
     const device = await createDevice();
     const long = "東京都交通局大江戸線環状部運行管理要領改訂版";
-    const page = await publish(device, PAGE, { title: `${long}の案`, description: "Up to 100%_done \\o/", text: "v2 of the Harbour plan" });
+    const page = await publish(device, PAGE, {
+      title: `${long}の案`,
+      description: "Up to 100%_done \\o/",
+      text: "v2 of the Harbour plan",
+    });
     const found = async (q: string) => (await search(q)).map((h) => h.id);
     expect(await found(`${long} v2`)).toContain(page.body.id);
     expect(await found(`${"harbour ".repeat(6)} V2`)).toContain(page.body.id);
     expect(await found("100%_DONE \\o/ v2")).toContain(page.body.id);
-    for (const other of [`${long}版 v2`, "100%xdone v2", "1%0 v2", "v3 harbour"]) expect(await found(other)).not.toContain(page.body.id);
+    for (const other of [`${long}版 v2`, "100%xdone v2", "1%0 v2", "v3 harbour"])
+      expect(await found(other)).not.toContain(page.body.id);
   });
 
   it("follows the current version, keeps the text when an older CLI sends none, and drops pages in the trash", async () => {
@@ -67,14 +85,24 @@ describe("text sent after publishing", () => {
     const device = await createDevice();
     const target = await publish(device, PAGE, { title: "Linked later" });
     const page = await publish(device, PAGE, { title: "Old page" });
-    const put = await signedJson(device, "PUT", `/api/v1/artifacts/${page.body.id}/text`, { version: 1, text: "recovered wording", links: [target.body.id] });
+    const put = await signedJson(device, "PUT", `/api/v1/artifacts/${page.body.id}/text`, {
+      version: 1,
+      text: "recovered wording",
+      links: [target.body.id],
+    });
     expect(put.status).toBe(200);
     expect((await search("recovered wording")).map((h) => h.id)).toContain(page.body.id);
-    const detail = (await (await signedFetch(device, "GET", `/api/v1/artifacts/${page.body.id}`)).json()) as { version: number; links_to: { id: string }[] };
+    const detail = (await (await signedFetch(device, "GET", `/api/v1/artifacts/${page.body.id}`)).json()) as {
+      version: number;
+      links_to: { id: string }[];
+    };
     expect(detail.version).toBe(1);
     expect(detail.links_to.map((l) => l.id)).toEqual([target.body.id]);
     await publish(device, PAGE, { id: page.body.id, title: "Old page" });
-    expect((await signedJson(device, "PUT", `/api/v1/artifacts/${page.body.id}/text`, { version: 1, text: "x", links: [] })).status).toBe(409);
+    expect(
+      (await signedJson(device, "PUT", `/api/v1/artifacts/${page.body.id}/text`, { version: 1, text: "x", links: [] }))
+        .status,
+    ).toBe(409);
   });
 });
 
@@ -83,7 +111,9 @@ describe("links between pages", () => {
     const device = await createDevice();
     const target = await publish(device, PAGE, { title: "Target" });
     const source = await publish(device, PAGE, { title: "Source", links: [target.body.id] });
-    const detail = (await (await signedFetch(device, "GET", `/api/v1/artifacts/${target.body.id}`)).json()) as { linked_from: { id: string; title: string }[] };
+    const detail = (await (await signedFetch(device, "GET", `/api/v1/artifacts/${target.body.id}`)).json()) as {
+      linked_from: { id: string; title: string }[];
+    };
     expect(detail.linked_from).toEqual([expect.objectContaining({ id: source.body.id, title: "Source" })]);
     const { cookie } = await sessionCookie("viewer");
     const html = await (await browserGet(`/a/${target.body.id}`, cookie)).text();
@@ -91,7 +121,9 @@ describe("links between pages", () => {
     expect(html).toContain(`href="/a/${source.body.id}"`);
     // A new version that no longer links there takes the link away.
     await publish(device, PAGE, { id: source.body.id, title: "Source", links: [] });
-    const after = (await (await signedFetch(device, "GET", `/api/v1/artifacts/${target.body.id}`)).json()) as { linked_from: unknown[] };
+    const after = (await (await signedFetch(device, "GET", `/api/v1/artifacts/${target.body.id}`)).json()) as {
+      linked_from: unknown[];
+    };
     expect(after.linked_from).toEqual([]);
   });
 
@@ -122,7 +154,10 @@ describe("comparing versions", () => {
     const page = await publish(device, PAGE, { title: "Versions", project: "CompareShut", text: "one\ntwo" });
     await publish(device, PAGE, { id: page.body.id, title: "Versions", text: "one\nthree" });
     const owner = await sessionCookie("root");
-    expect(await (await browserGet(`/a/${page.body.id}/text?v=1`, owner.cookie)).json()).toEqual({ version: 1, text: "one\ntwo" });
+    expect(await (await browserGet(`/a/${page.body.id}/text?v=1`, owner.cookie)).json()).toEqual({
+      version: 1,
+      text: "one\ntwo",
+    });
     expect((await browserGet(`/a/${page.body.id}/diff?from=1&to=2`, owner.cookie)).status).toBe(200);
     await browserPost("/projects/CompareShut", owner.cookie, { csrf: owner.csrf, access: "members" });
     const stranger = await sessionCookie("viewer");

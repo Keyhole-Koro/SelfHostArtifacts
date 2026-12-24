@@ -16,7 +16,11 @@ export async function sign(payload: object, secret: string): Promise<string> {
 }
 
 /** The payload when the signature is valid and `exp` (unix seconds) has not passed. */
-export async function verify<T extends { exp: number }>(token: string, secret: string, now = Date.now()): Promise<T | undefined> {
+export async function verify<T extends { exp: number }>(
+  token: string,
+  secret: string,
+  now = Date.now(),
+): Promise<T | undefined> {
   const dot = token.indexOf(".");
   if (dot <= 0) return undefined;
   const body = token.slice(0, dot);

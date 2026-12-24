@@ -27,7 +27,13 @@ export const projectTarget = (name: string) => `p:${name}`;
  * Users (not `except`) among `ids` who may see the page: the owner, or anyone in an open project
  * or among its members, whom the restrictions on the page and above it let in.
  */
-async function mayOpen(db: D1Database, ids: string[], artifactId: string, project: string | null, except: string | undefined): Promise<Set<string>> {
+async function mayOpen(
+  db: D1Database,
+  ids: string[],
+  artifactId: string,
+  project: string | null,
+  except: string | undefined,
+): Promise<Set<string>> {
   const wanted = [...new Set(ids)].filter((id) => id !== except);
   if (wanted.length === 0) return new Set();
   const { results } = await db
@@ -76,11 +82,24 @@ export async function record(db: D1Database, h: Happening): Promise<string> {
         `insert into activity (id, at, artifact_id, project, kind, actor_user, actor_device, actor_name, version, comment_id)
          values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(id, now, h.artifactId, h.project, h.kind, h.actor.userId ?? null, h.actor.deviceId ?? null, h.actor.name, h.version ?? null, h.commentId ?? null),
+      .bind(
+        id,
+        now,
+        h.artifactId,
+        h.project,
+        h.kind,
+        h.actor.userId ?? null,
+        h.actor.deviceId ?? null,
+        h.actor.name,
+        h.version ?? null,
+        h.commentId ?? null,
+      ),
     ...[...reasons]
       .filter(([user]) => allowed.has(user))
       .map(([user, reason]) =>
-        db.prepare("insert into notifications (id, user_id, activity_id, reason, created_at) values (?, ?, ?, ?, ?)").bind(randomId(), user, id, reason, now),
+        db
+          .prepare("insert into notifications (id, user_id, activity_id, reason, created_at) values (?, ?, ?, ?, ?)")
+          .bind(randomId(), user, id, reason, now),
       ),
   ]);
   return id;
@@ -95,9 +114,16 @@ export const SITTING_MS = 30 * 60 * 1000;
  * by field is one line in the feed, and one notification, which comes up again while it is unread.
  * False when there is no such line, for the caller to record a new one.
  */
-export async function refreshUpdate(db: D1Database, artifactId: string, userId: string, version: number): Promise<boolean> {
+export async function refreshUpdate(
+  db: D1Database,
+  artifactId: string,
+  userId: string,
+  version: number,
+): Promise<boolean> {
   const last = await db
-    .prepare("select id, kind, actor_user, actor_device, at from activity where artifact_id = ? order by at desc limit 1")
+    .prepare(
+      "select id, kind, actor_user, actor_device, at from activity where artifact_id = ? order by at desc limit 1",
+    )
     .bind(artifactId)
     .first<{ id: string; kind: ActivityKind; actor_user: string | null; actor_device: string | null; at: string }>();
   if (!last || last.kind !== "updated" || last.actor_user !== userId || last.actor_device !== null) return false;
@@ -112,7 +138,9 @@ export async function refreshUpdate(db: D1Database, artifactId: string, userId: 
 
 export async function setWatch(db: D1Database, userId: string, target: string, on: boolean): Promise<void> {
   await (on
-    ? db.prepare("insert or ignore into watches (user_id, target, created_at) values (?, ?, ?)").bind(userId, target, new Date().toISOString())
+    ? db
+        .prepare("insert or ignore into watches (user_id, target, created_at) values (?, ?, ?)")
+        .bind(userId, target, new Date().toISOString())
     : db.prepare("delete from watches where user_id = ? and target = ?").bind(userId, target)
   ).run();
 }
@@ -153,11 +181,20 @@ const FEED_JOINS = `join artifacts a on a.id = v.artifact_id
 const FEED_COLUMNS = `v.*, a.title, a.project as page_project, du.name as agent_of, cm.body as comment_body, coalesce(cm.reply_to, cm.id) as thread_id`;
 
 /** The newest activity, of one project or one page if given, on pages not in the trash; `before` pages back. */
-export async function listActivity(db: D1Database, opts: { project?: string; artifactId?: string; limit?: number; before?: string } = {}): Promise<ActivityRow[]> {
+export async function listActivity(
+  db: D1Database,
+  opts: { project?: string; artifactId?: string; limit?: number; before?: string } = {},
+): Promise<ActivityRow[]> {
   const where = opts.artifactId ? "and v.artifact_id = ?" : opts.project ? "and v.project = ?" : "";
   const { results } = await db
-    .prepare(`select ${FEED_COLUMNS} from activity v ${FEED_JOINS} where a.deleted_at is null ${where} ${opts.before ? "and v.at < ?" : ""} order by v.at desc limit ?`)
-    .bind(...(opts.artifactId ? [opts.artifactId] : opts.project ? [opts.project] : []), ...(opts.before ? [opts.before] : []), opts.limit ?? 50)
+    .prepare(
+      `select ${FEED_COLUMNS} from activity v ${FEED_JOINS} where a.deleted_at is null ${where} ${opts.before ? "and v.at < ?" : ""} order by v.at desc limit ?`,
+    )
+    .bind(
+      ...(opts.artifactId ? [opts.artifactId] : opts.project ? [opts.project] : []),
+      ...(opts.before ? [opts.before] : []),
+      opts.limit ?? 50,
+    )
     .all<ActivityRow>();
   return results;
 }
@@ -183,7 +220,9 @@ export async function listNotifications(db: D1Database, userId: string, limit = 
 export async function markRead(db: D1Database, userId: string, id?: string): Promise<void> {
   const now = new Date().toISOString();
   await (id
-    ? db.prepare("update notifications set read_at = coalesce(read_at, ?) where user_id = ? and id = ?").bind(now, userId, id)
+    ? db
+        .prepare("update notifications set read_at = coalesce(read_at, ?) where user_id = ? and id = ?")
+        .bind(now, userId, id)
     : db.prepare("update notifications set read_at = ? where user_id = ? and read_at is null").bind(now, userId)
   ).run();
 }
@@ -192,7 +231,12 @@ export async function markRead(db: D1Database, userId: string, id?: string): Pro
  * Marks read what a person has now seen of a page: its changes, plus its comments when
  * `comments` is set. Returns how many notifications that was.
  */
-export async function markSeen(db: D1Database, userId: string, artifactId: string, opts: { comments?: boolean } = {}): Promise<number> {
+export async function markSeen(
+  db: D1Database,
+  userId: string,
+  artifactId: string,
+  opts: { comments?: boolean } = {},
+): Promise<number> {
   const which = opts.comments ? "" : "and comment_id is null";
   const result = await db
     .prepare(
@@ -222,8 +266,16 @@ export function cleanupStatements(db: D1Database, now: Date): D1PreparedStatemen
 export function purgeActivityStatements(db: D1Database, cutoff: string): D1PreparedStatement[] {
   const purged = "select id from artifacts where deleted_at is not null and deleted_at <= ?";
   return [
-    db.prepare(`delete from notifications where activity_id in (select id from activity where artifact_id in (${purged}))`).bind(cutoff),
+    db
+      .prepare(
+        `delete from notifications where activity_id in (select id from activity where artifact_id in (${purged}))`,
+      )
+      .bind(cutoff),
     db.prepare(`delete from activity where artifact_id in (${purged})`).bind(cutoff),
-    db.prepare(`delete from watches where target in (select 'a:' || id from artifacts where deleted_at is not null and deleted_at <= ?)`).bind(cutoff),
+    db
+      .prepare(
+        `delete from watches where target in (select 'a:' || id from artifacts where deleted_at is not null and deleted_at <= ?)`,
+      )
+      .bind(cutoff),
   ];
 }

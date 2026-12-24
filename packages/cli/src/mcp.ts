@@ -1,14 +1,57 @@
+import { DESIGN_LABEL, sourceText } from "@artifact/shared";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { DESIGN_LABEL, sourceText } from "@artifact/shared";
 import { z } from "zod";
 import { ArtifactError } from "./client.ts";
 import { ISSUE_INSTRUCTIONS, registerIssueTools } from "./issue-tools.ts";
-import { activity, comment, comments, design, formatActivity, formatDesign, formatComments, formatSet, labels, list, move, publish, read, remove, search, secretDelete, secretList, secretRequest, secretSend, secretShare, secretStatus, type SecretState } from "./operations.ts";
+import {
+  activity,
+  comment,
+  comments,
+  design,
+  formatActivity,
+  formatComments,
+  formatDesign,
+  formatSet,
+  labels,
+  list,
+  move,
+  publish,
+  read,
+  remove,
+  type SecretState,
+  search,
+  secretDelete,
+  secretList,
+  secretRequest,
+  secretSend,
+  secretShare,
+  secretStatus,
+} from "./operations.ts";
 import { detectProject } from "./project.ts";
+import {
+  ALLOWED_COMMANDS,
+  vaultCollections,
+  vaultCreate,
+  vaultDestroy,
+  vaultDevices,
+  vaultGrant,
+  vaultPut,
+  vaultSecrets,
+  vaultUse,
+} from "./vault.ts";
 import { ALLOWED_USES, shellQuote } from "./vault-command.ts";
-import { formatPush, formatStatus, isPlaintextTarget, vaultPush, vaultStatus, vaultStatusAll, vaultTargetAdd, vaultTargetRemove, vaultTargets } from "./vault-push.ts";
-import { ALLOWED_COMMANDS, vaultCollections, vaultCreate, vaultDestroy, vaultDevices, vaultGrant, vaultPut, vaultSecrets, vaultUse } from "./vault.ts";
+import {
+  formatPush,
+  formatStatus,
+  isPlaintextTarget,
+  vaultPush,
+  vaultStatus,
+  vaultStatusAll,
+  vaultTargetAdd,
+  vaultTargetRemove,
+  vaultTargets,
+} from "./vault-push.ts";
 import { VERSION } from "./version.ts";
 
 type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
@@ -49,8 +92,13 @@ export function createServer(): McpServer {
   };
   const unread = async (project: string | null): Promise<string> => {
     if (asked.has(project ?? "")) return "";
-    const fresh = await instructionsFor(project).then((r) => r.fresh, () => []);
-    return fresh.length ? "\nThe user has design instructions for this page that you have not read: call design, and publish the page again if it does not follow them." : "";
+    const fresh = await instructionsFor(project).then(
+      (r) => r.fresh,
+      () => [],
+    );
+    return fresh.length
+      ? "\nThe user has design instructions for this page that you have not read: call design, and publish the page again if it does not follow them."
+      : "";
   };
 
   server.registerTool(
@@ -62,7 +110,10 @@ export function createServer(): McpServer {
         "Read them before you write or restyle a page, and follow them before the selfhost-artifact-design skill. They are Markdown pages " +
         `labeled ${DESIGN_LABEL} (one without a project is for every page): change them only when the user asks you to.`,
       inputSchema: {
-        project: z.string().optional().describe("The project the page goes into, when it is not the current git repository's"),
+        project: z
+          .string()
+          .optional()
+          .describe("The project the page goes into, when it is not the current git repository's"),
       },
       annotations: { readOnlyHint: true },
     },
@@ -87,7 +138,11 @@ export function createServer(): McpServer {
         "the pages' bars say they were made from, read back from the site: check that it names the build you published. Before writing the page, call design " +
         "for the user's own instructions and read the selfhost-artifact-design skill. Never put secrets, credentials or personal data in a page.",
       inputSchema: {
-        file_path: z.string().describe("Absolute path of the .html page, or of a folder that has an index.html (all its files are published) or an artifact-set.json (a set of pages)"),
+        file_path: z
+          .string()
+          .describe(
+            "Absolute path of the .html page, or of a folder that has an index.html (all its files are published) or an artifact-set.json (a set of pages)",
+          ),
         files: z
           .record(z.string(), z.string())
           .optional()
@@ -98,28 +153,49 @@ export function createServer(): McpServer {
         allow_connect: z
           .array(z.string())
           .optional()
-          .describe('Hostnames the page may fetch from, e.g. ["api.example.com"]. Only when the page needs live data from them'),
+          .describe(
+            'Hostnames the page may fetch from, e.g. ["api.example.com"]. Only when the page needs live data from them',
+          ),
         project: z
           .string()
           .optional()
-          .describe("Project to put the page in. Leave it out: a new page goes into the current git repository's project, an update stays where it is"),
+          .describe(
+            "Project to put the page in. Leave it out: a new page goes into the current git repository's project, an update stays where it is",
+          ),
         parent: z
           .string()
           .optional()
-          .describe("URL of the page to put this one under, as a child page in that page's project. Use it to build a tree of related pages"),
+          .describe(
+            "URL of the page to put this one under, as a child page in that page's project. Use it to build a tree of related pages",
+          ),
         labels: z
           .array(z.string())
           .optional()
-          .describe('Labels that group pages across projects, e.g. ["decision"]. They replace the page\'s labels; leave out to keep them'),
+          .describe(
+            'Labels that group pages across projects, e.g. ["decision"]. They replace the page\'s labels; leave out to keep them',
+          ),
         prune: z
           .boolean()
           .optional()
-          .describe("For a set only: move its pages that the build no longer makes to the trash (restorable for 30 days). Only when the user wants them gone"),
+          .describe(
+            "For a set only: move its pages that the build no longer makes to the trash (restorable for 30 days). Only when the user wants them gone",
+          ),
       },
     },
     ({ file_path, files, title, description, url, allow_connect, project, parent, labels: pageLabels, prune }) =>
       run(async () => {
-        const r = await publish({ filePath: file_path, files, title, description, url, allowConnect: allow_connect, project, parent, labels: pageLabels, prune });
+        const r = await publish({
+          filePath: file_path,
+          files,
+          title,
+          description,
+          url,
+          allowConnect: allow_connect,
+          project,
+          parent,
+          labels: pageLabels,
+          prune,
+        });
         if (r.pages) return formatSet(r);
         const where = r.project ? `, in ${r.project}` : "";
         const note = file_path.endsWith(".md") ? "" : await unread(r.project);
@@ -163,7 +239,8 @@ export function createServer(): McpServer {
     ({ limit, project, label }) =>
       run(async () => {
         const { artifacts } = await list(limit ?? 25, project, label);
-        if (artifacts.length === 0) return label ? `No page labeled ${label}.` : project ? `No page in ${project}.` : "Nothing is published yet.";
+        if (artifacts.length === 0)
+          return label ? `No page labeled ${label}.` : project ? `No page in ${project}.` : "Nothing is published yet.";
         return artifacts
           .map(
             (a) =>
@@ -178,7 +255,7 @@ export function createServer(): McpServer {
     {
       title: "A page's labels",
       description:
-        "Read a page's labels, or add and remove some. Labels group pages across projects (\"decision\", \"draft\", \"template\"); " +
+        'Read a page\'s labels, or add and remove some. Labels group pages across projects ("decision", "draft", "template"); ' +
         "list with label, or search with label:<name>, finds the pages that have one.",
       inputSchema: {
         url: z.string().describe("The page URL"),
@@ -197,13 +274,15 @@ export function createServer(): McpServer {
     "activity",
     {
       title: "What changed lately",
-      description: "New pages, changes and comments, newest first, everywhere or in one project. Use it to catch up before working on a project's pages.",
+      description:
+        "New pages, changes and comments, newest first, everywhere or in one project. Use it to catch up before working on a project's pages.",
       inputSchema: {
         project: z.string().optional().describe("Only this project"),
         limit: z.number().int().positive().max(200).optional(),
       },
     },
-    ({ project, limit }) => run(async () => formatActivity((await activity(project, limit ?? 30)).activity) || "Nothing happened yet."),
+    ({ project, limit }) =>
+      run(async () => formatActivity((await activity(project, limit ?? 30)).activity) || "Nothing happened yet."),
   );
 
   server.registerTool(
@@ -236,13 +315,21 @@ export function createServer(): McpServer {
         url: z.string().describe("The page URL"),
         body: z.string().describe("The comment"),
         reply_to: z.string().optional().describe("The thread to reply in"),
-        quote: z.string().optional().describe("For a new thread: the passage of the page it is about, as it appears there"),
+        quote: z
+          .string()
+          .optional()
+          .describe("For a new thread: the passage of the page it is about, as it appears there"),
         resolve: z.boolean().optional().describe("With reply_to: settle the thread"),
       },
     },
     ({ url, body, reply_to, quote, resolve }) =>
       run(async () => {
-        const r = await comment(url, { body, ...(reply_to ? { reply_to } : {}), ...(quote ? { quote } : {}), ...(resolve ? { resolve } : {}) });
+        const r = await comment(url, {
+          body,
+          ...(reply_to ? { reply_to } : {}),
+          ...(quote ? { quote } : {}),
+          ...(resolve ? { resolve } : {}),
+        });
         return `Commented: ${r.url}`;
       }),
   );
@@ -253,7 +340,7 @@ export function createServer(): McpServer {
       title: "Search pages",
       description:
         "Find published pages by their words (every word of the query, any part of a word, Japanese included) and by meaning " +
-        "(pages that say something close in other words, marked \"by meaning\"). label:<name> in the query keeps only pages with that " +
+        '(pages that say something close in other words, marked "by meaning"). label:<name> in the query keeps only pages with that ' +
         "label. Use it before writing a page, to link to what exists instead of repeating it.",
       inputSchema: {
         query: z.string().describe("Words to find, separated by spaces"),
@@ -265,7 +352,10 @@ export function createServer(): McpServer {
         const { results } = await search(query, limit ?? 20);
         if (results.length === 0) return "No page has every one of these words.";
         return results
-          .map((h) => `${h.title} — ${h.url}${h.project ? ` (${h.project})` : ""}${h.match === "meaning" ? " [by meaning]" : ""}\n  ${h.snippet.replace(/\s+/g, " ")}`)
+          .map(
+            (h) =>
+              `${h.title} — ${h.url}${h.project ? ` (${h.project})` : ""}${h.match === "meaning" ? " [by meaning]" : ""}\n  ${h.snippet.replace(/\s+/g, " ")}`,
+          )
           .join("\n");
       }),
   );
@@ -280,8 +370,17 @@ export function createServer(): McpServer {
       inputSchema: {
         url: z.string().describe("The page URL"),
         project: z.string().nullable().optional().describe("Another project, or null for none"),
-        parent: z.string().nullable().optional().describe("URL of the page to put it under, or null for the top of its project"),
-        position: z.number().int().positive().optional().describe("Its place among the pages with the same parent, from 1"),
+        parent: z
+          .string()
+          .nullable()
+          .optional()
+          .describe("URL of the page to put it under, or null for the top of its project"),
+        position: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe("Its place among the pages with the same parent, from 1"),
       },
     },
     ({ url, project, parent, position }) =>
@@ -326,11 +425,22 @@ export function createServer(): McpServer {
         if (collection) {
           const r = await vaultSecrets(collection);
           if (!r.secrets.length) return `${r.collection} has no secrets yet.`;
-          return r.secrets.map((x) => `${x.name} (v${x.current_version}, ${x.updated_at.slice(0, 10)})${x.description ? `: ${x.description}` : ""}${x.used_by ? ` — used by ${x.used_by}` : ""}`).join("\n");
+          return r.secrets
+            .map(
+              (x) =>
+                `${x.name} (v${x.current_version}, ${x.updated_at.slice(0, 10)})${x.description ? `: ${x.description}` : ""}${x.used_by ? ` — used by ${x.used_by}` : ""}`,
+            )
+            .join("\n");
         }
         const r = await vaultCollections();
-        if (!r.collections.length) return "No collections yet. vault_create makes one (the user runs `artifact vault init` first, once).";
-        return r.collections.map((x) => `${x.name}: ${x.secrets} secret(s), ${x.members} reader(s), ${x.readable ? "readable on this computer" : "NOT readable on this computer"}`).join("\n");
+        if (!r.collections.length)
+          return "No collections yet. vault_create makes one (the user runs `artifact vault init` first, once).";
+        return r.collections
+          .map(
+            (x) =>
+              `${x.name}: ${x.secrets} secret(s), ${x.members} reader(s), ${x.readable ? "readable on this computer" : "NOT readable on this computer"}`,
+          )
+          .join("\n");
       }),
   );
 
@@ -338,7 +448,8 @@ export function createServer(): McpServer {
     "vault_create",
     {
       title: "Create a vault collection",
-      description: "Make a collection (a group of secrets with the same readers, e.g. one per project and environment). This computer and the owner key can open it.",
+      description:
+        "Make a collection (a group of secrets with the same readers, e.g. one per project and environment). This computer and the owner key can open it.",
       inputSchema: { name: z.string().describe("Letters, digits, - _ . — e.g. harbor-stg") },
     },
     ({ name }) =>
@@ -359,17 +470,36 @@ export function createServer(): McpServer {
       inputSchema: {
         collection: z.string(),
         name: z.string().describe("Letters, digits, - _ . — e.g. MAIL_API_KEY"),
-        file_path: z.string().optional().describe("Absolute path of a file whose whole content is the value (a trailing newline is dropped)"),
+        file_path: z
+          .string()
+          .optional()
+          .describe("Absolute path of a file whose whole content is the value (a trailing newline is dropped)"),
         generate: z.boolean().optional().describe("Make a new random value here instead of reading a file"),
-        bytes: z.number().int().min(16).max(128).optional().describe("How many random bytes to generate (32 by default)"),
+        bytes: z
+          .number()
+          .int()
+          .min(16)
+          .max(128)
+          .optional()
+          .describe("How many random bytes to generate (32 by default)"),
         description: z.string().optional().describe("What it is, one line"),
-        used_by: z.string().optional().describe("What reads it, e.g. \"Cloud Run harbor-web (MAIL_API_KEY), CircleCI context harbor-prod\""),
+        used_by: z
+          .string()
+          .optional()
+          .describe('What reads it, e.g. "Cloud Run harbor-web (MAIL_API_KEY), CircleCI context harbor-prod"'),
       },
     },
     ({ collection, name, file_path, generate, bytes, description, used_by }) =>
       run(async () => {
-        if (!file_path && !generate) throw new ArtifactError("Pass file_path (a file holding the value) or generate: true. Never pass the value itself.", "bad_args");
-        const r = await vaultPut(collection, name, file_path ? { file: file_path } : { generate: bytes ?? 0 }, { ...(description !== undefined ? { description } : {}), ...(used_by !== undefined ? { usedBy: used_by } : {}) });
+        if (!file_path && !generate)
+          throw new ArtifactError(
+            "Pass file_path (a file holding the value) or generate: true. Never pass the value itself.",
+            "bad_args",
+          );
+        const r = await vaultPut(collection, name, file_path ? { file: file_path } : { generate: bytes ?? 0 }, {
+          ...(description !== undefined ? { description } : {}),
+          ...(used_by !== undefined ? { usedBy: used_by } : {}),
+        });
         return `Stored ${r.collection}/${r.name} as version ${r.version} (${r.bytes} bytes${r.generated ? ", generated" : ""}).`;
       }),
   );
@@ -397,9 +527,13 @@ export function createServer(): McpServer {
               command: z
                 .array(z.string())
                 .min(1)
-                .describe(`One of the allowed uses as words, e.g. ["gcloud", "secrets", "versions", "add", "mail-api-key", "--data-file=-", "--project", "my-project"]. First word: ${ALLOWED_COMMANDS.join(", ")}. The value goes to its standard input, never into an argument`),
+                .describe(
+                  `One of the allowed uses as words, e.g. ["gcloud", "secrets", "versions", "add", "mail-api-key", "--data-file=-", "--project", "my-project"]. First word: ${ALLOWED_COMMANDS.join(", ")}. The value goes to its standard input, never into an argument`,
+                ),
             }),
-            z.object({ file_path: z.string().describe("Not available to agents: refused, with what to ask the user instead") }),
+            z.object({
+              file_path: z.string().describe("Not available to agents: refused, with what to ask the user instead"),
+            }),
           ])
           .describe("Where the value goes"),
       },
@@ -424,7 +558,8 @@ export function createServer(): McpServer {
     "vault_devices",
     {
       title: "Computers with a vault key",
-      description: "Lists the computers (devices) that have a vault key, with each key's 12-digit fingerprint, and the owner key. Use it to find the device to pass to vault_grant.",
+      description:
+        "Lists the computers (devices) that have a vault key, with each key's 12-digit fingerprint, and the owner key. Use it to find the device to pass to vault_grant.",
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -432,7 +567,12 @@ export function createServer(): McpServer {
       run(async () => {
         const r = await vaultDevices();
         if (!r.length) return "No vault keys yet. The user runs `artifact vault init` once.";
-        return r.map((m) => `${m.id}: ${m.kind === "owner" ? "owner key" : (m.device_name ?? m.device_id ?? "device")}${m.revoked_at ? " (revoked)" : ""} — fingerprint ${m.fingerprint}`).join("\n");
+        return r
+          .map(
+            (m) =>
+              `${m.id}: ${m.kind === "owner" ? "owner key" : (m.device_name ?? m.device_id ?? "device")}${m.revoked_at ? " (revoked)" : ""} — fingerprint ${m.fingerprint}`,
+          )
+          .join("\n");
       }),
   );
 
@@ -443,7 +583,10 @@ export function createServer(): McpServer {
       description:
         "Wrap the collection key for another computer that already has a vault key (it ran `artifact vault key`). Before calling this, " +
         "the user should compare the fingerprint shown by vault_devices with `artifact vault key` on that computer, so a key swapped on the server is noticed.",
-      inputSchema: { collection: z.string(), device: z.string().describe("The device's name or vault member id (from vault_devices)") },
+      inputSchema: {
+        collection: z.string(),
+        device: z.string().describe("The device's name or vault member id (from vault_devices)"),
+      },
     },
     ({ collection, device }) =>
       run(async () => {
@@ -456,14 +599,28 @@ export function createServer(): McpServer {
     "vault_destroy",
     {
       title: "Destroy a secret value",
-      description: "Destroy one version's value for good, or delete a whole secret with all its versions. Only when the user asks for it.",
-      inputSchema: { collection: z.string(), name: z.string(), version: z.number().int().min(1).optional().describe("Destroy only this version; without it, the whole secret is deleted") },
+      description:
+        "Destroy one version's value for good, or delete a whole secret with all its versions. Only when the user asks for it.",
+      inputSchema: {
+        collection: z.string(),
+        name: z.string(),
+        version: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe("Destroy only this version; without it, the whole secret is deleted"),
+      },
       annotations: { destructiveHint: true },
     },
     ({ collection, name, version }) =>
       run(async () => {
         const r = await vaultDestroy(collection, name, version);
-        return r.deleted ? `Deleted ${collection}/${name} and all its versions.` : r.destroyed ? `Destroyed version ${r.version} of ${collection}/${name}.` : `Version ${r.version} was already destroyed.`;
+        return r.deleted
+          ? `Deleted ${collection}/${name} and all its versions.`
+          : r.destroyed
+            ? `Destroyed version ${r.version} of ${collection}/${name}.`
+            : `Version ${r.version} was already destroyed.`;
       }),
   );
 
@@ -473,7 +630,7 @@ export function createServer(): McpServer {
       title: "Where each vault value has been delivered",
       description:
         "For each secret of a collection (or of every readable collection), its delivery targets and whether the current version arrived there: " +
-        "delivered, STALE (an older version is there), NOT DELIVERED, or FAILED. Use it before vault_push, and to answer \"is X up to date in CircleCI?\".",
+        'delivered, STALE (an older version is there), NOT DELIVERED, or FAILED. Use it before vault_push, and to answer "is X up to date in CircleCI?".',
       inputSchema: { collection: z.string().optional() },
       annotations: { readOnlyHint: true },
     },
@@ -481,7 +638,17 @@ export function createServer(): McpServer {
       run(async () => {
         if (collection) return formatStatus(await vaultStatus(collection));
         const all = await vaultStatusAll();
-        return all.map((r) => `${r.collection}\n${formatStatus(r).split("\n").map((l) => `  ${l}`).join("\n")}`).join("\n\n") || "No readable collections.";
+        return (
+          all
+            .map(
+              (r) =>
+                `${r.collection}\n${formatStatus(r)
+                  .split("\n")
+                  .map((l) => `  ${l}`)
+                  .join("\n")}`,
+            )
+            .join("\n\n") || "No readable collections."
+        );
       }),
   );
 
@@ -517,10 +684,19 @@ export function createServer(): McpServer {
         }
         if (remove) {
           const r = await vaultTargetRemove(collection, name, remove);
-          return r.removed ? `Removed ${r.address} from ${collection}/${name}; its delivery records stay.` : `${r.address} was already removed.`;
+          return r.removed
+            ? `Removed ${r.address} from ${collection}/${name}; its delivery records stay.`
+            : `${r.address} was already removed.`;
         }
         const targets = await vaultTargets(collection, name);
-        return targets.map((t) => `${t.address}${t.delivered ? ` — v${t.delivered.version} delivered ${t.delivered.delivered_at}` : " — not delivered"}${t.plaintext_ok ? " [plaintext]" : ""}`).join("\n") || `${collection}/${name} has no targets.`;
+        return (
+          targets
+            .map(
+              (t) =>
+                `${t.address}${t.delivered ? ` — v${t.delivered.version} delivered ${t.delivered.delivered_at}` : " — not delivered"}${t.plaintext_ok ? " [plaintext]" : ""}`,
+            )
+            .join("\n") || `${collection}/${name} has no targets.`
+        );
       }),
   );
 
@@ -539,12 +715,24 @@ export function createServer(): McpServer {
         name: z.string().optional().describe("One secret; all of the collection by default"),
         apply: z.boolean().optional().describe("Actually deliver. Without it, only the plan is shown"),
         force: z.boolean().optional().describe("Deliver even where the current version is recorded as delivered"),
-        only: z.array(z.enum(["gcp", "circleci", "github", "wrangler", "envfile"])).optional().describe("Only these kinds of targets"),
+        only: z
+          .array(z.enum(["gcp", "circleci", "github", "wrangler", "envfile"]))
+          .optional()
+          .describe("Only these kinds of targets"),
       },
       annotations: { destructiveHint: true },
     },
     ({ collection, name, apply, force, only }) =>
-      run(async () => formatPush(await vaultPush(collection, { ...(name ? { name } : {}), dryRun: !apply, force: Boolean(force), ...(only ? { only } : {}) }))),
+      run(async () =>
+        formatPush(
+          await vaultPush(collection, {
+            ...(name ? { name } : {}),
+            dryRun: !apply,
+            force: Boolean(force),
+            ...(only ? { only } : {}),
+          }),
+        ),
+      ),
   );
 
   server.registerTool(
@@ -555,17 +743,27 @@ export function createServer(): McpServer {
         "Hand a secret (a password, an API key) to someone in one step. Encrypts values from a local file here, stores only the " +
         "ciphertext, and returns a link whose key is after the # (browsers never send that part to the server). The first browser " +
         "that opens the link and presses Show reads the values; from then on no other browser can, even with the link. The file can be " +
-        ".env (KEY=VALUE), JSON ({\"NAME\": \"value\"}) or any text file (one item). Never write a secret value into the arguments or " +
+        '.env (KEY=VALUE), JSON ({"NAME": "value"}) or any text file (one item). Never write a secret value into the arguments or ' +
         "the conversation. The link itself lets whoever opens it first read the secret: give it only to the user to pass on, and " +
         "check secret_status afterwards to see who opened it. Prefer this to secret_request unless the user wants to compare key fingerprints.",
       inputSchema: {
-        label: z.string().describe("What is being handed over, shown to the recipient (not secret), e.g. \"Mail passwords\""),
+        label: z
+          .string()
+          .describe('What is being handed over, shown to the recipient (not secret), e.g. "Mail passwords"'),
         file_path: z.string().describe("Absolute path of the file that holds the values"),
         keys: z
           .union([z.array(z.string()), z.record(z.string(), z.string())])
           .optional()
-          .describe('Items to send: ["KEY", …] keeps the names; {"KEY": "Shown name"} renames them. All items by default'),
-        expires_in_hours: z.number().int().min(1).max(168).optional().describe("How long the link works; 72 by default, at most 168"),
+          .describe(
+            'Items to send: ["KEY", …] keeps the names; {"KEY": "Shown name"} renames them. All items by default',
+          ),
+        expires_in_hours: z
+          .number()
+          .int()
+          .min(1)
+          .max(168)
+          .optional()
+          .describe("How long the link works; 72 by default, at most 168"),
       },
     },
     ({ label, file_path, keys, expires_in_hours }) =>
@@ -588,8 +786,16 @@ export function createServer(): McpServer {
         "channel. When they open it, their browser makes a key pair, and only that browser can decrypt what you send. Then check " +
         "secret_status and call secret_send. Never put a secret in a page or in the conversation; use this instead.",
       inputSchema: {
-        label: z.string().describe("What is being handed over, shown to the recipient (not secret), e.g. \"Mail passwords\""),
-        expires_in_hours: z.number().int().min(1).max(168).optional().describe("How long the link works; 72 by default, at most 168"),
+        label: z
+          .string()
+          .describe('What is being handed over, shown to the recipient (not secret), e.g. "Mail passwords"'),
+        expires_in_hours: z
+          .number()
+          .int()
+          .min(1)
+          .max(168)
+          .optional()
+          .describe("How long the link works; 72 by default, at most 168"),
       },
     },
     ({ label, expires_in_hours }) =>
@@ -617,7 +823,9 @@ export function createServer(): McpServer {
         if (!id) {
           const { secrets } = await secretList(25);
           if (secrets.length === 0) return "No secret requests yet.";
-          return secrets.map((x) => `${x.id}  ${x.status}  ${x.label}  (created ${x.created_at}, expires ${x.expires_at})`).join("\n");
+          return secrets
+            .map((x) => `${x.id}  ${x.status}  ${x.label}  (created ${x.created_at}, expires ${x.expires_at})`)
+            .join("\n");
         }
         return describeSecret(await secretStatus(id));
       }),
@@ -629,7 +837,7 @@ export function createServer(): McpServer {
       title: "Send a secret to the recipient's browser",
       description:
         "Encrypt values from a local file for the recipient's browser and store only the ciphertext. The file can be .env (KEY=VALUE), " +
-        "JSON ({\"NAME\": \"value\"}), or any text file (sent as one item). Never write a secret value into this tool's arguments or the " +
+        'JSON ({"NAME": "value"}), or any text file (sent as one item). Never write a secret value into this tool\'s arguments or the ' +
         "conversation: pass the file path, and keys to choose or rename items. The result lists names, never values. Works once per " +
         "request, after the recipient has opened the link (status claimed).",
       inputSchema: {
@@ -638,7 +846,9 @@ export function createServer(): McpServer {
         keys: z
           .union([z.array(z.string()), z.record(z.string(), z.string())])
           .optional()
-          .describe('Items to send: ["KEY", …] keeps the names; {"KEY": "Shown name"} renames them. All items by default'),
+          .describe(
+            'Items to send: ["KEY", …] keeps the names; {"KEY": "Shown name"} renames them. All items by default',
+          ),
       },
     },
     ({ id, file_path, keys }) =>
@@ -655,7 +865,8 @@ export function createServer(): McpServer {
     "secret_delete",
     {
       title: "Delete a secret request",
-      description: "End a secret request and delete its ciphertext; the link stops working. Only when the user asks for it.",
+      description:
+        "End a secret request and delete its ciphertext; the link stops working. Only when the user asks for it.",
       inputSchema: { id: z.string().describe("The request id") },
       annotations: { destructiveHint: true },
     },
@@ -686,9 +897,16 @@ const SHARE_NEXT_STEP: Record<string, string> = {
 
 export function describeSecret(x: SecretState): string {
   const share = x.mode === "share";
-  const lines = [`${x.label} — ${x.status}${share ? " (share link)" : ""}`, `Created ${x.created_at}, works until ${x.expires_at}`];
-  if (x.claimed_at) lines.push(`Opened ${x.claimed_at} from ${x.claim_ip ?? "unknown IP"} (${x.claim_user_agent ?? "unknown browser"})`);
-  if (x.fingerprint && !share) lines.push(`Key fingerprint: ${x.fingerprint} (the recipient's page shows the same digits)`);
+  const lines = [
+    `${x.label} — ${x.status}${share ? " (share link)" : ""}`,
+    `Created ${x.created_at}, works until ${x.expires_at}`,
+  ];
+  if (x.claimed_at)
+    lines.push(
+      `Opened ${x.claimed_at} from ${x.claim_ip ?? "unknown IP"} (${x.claim_user_agent ?? "unknown browser"})`,
+    );
+  if (x.fingerprint && !share)
+    lines.push(`Key fingerprint: ${x.fingerprint} (the recipient's page shows the same digits)`);
   if (x.opened_at) lines.push(`Recipient fetched the secret ${x.opened_at}`);
   lines.push((share ? SHARE_NEXT_STEP[x.status] : undefined) ?? NEXT_STEP[x.status] ?? "");
   return lines.filter(Boolean).join("\n");

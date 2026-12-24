@@ -1,10 +1,10 @@
-import type { PairPollResponse, PairStartResponse } from "@artifact/shared";
 import { spawn, spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
 import { existsSync } from "node:fs";
 import { hostname } from "node:os";
+import type { PairPollResponse, PairStartResponse } from "@artifact/shared";
 import { ArtifactError, session, signedJson } from "../client.ts";
-import { loadConfig, originFor, paths, saveConfig, writePrivateFile, type ProfileConfig } from "../profile.ts";
+import { loadConfig, originFor, type ProfileConfig, paths, saveConfig, writePrivateFile } from "../profile.ts";
 
 const POLL_MS = 2000;
 
@@ -14,7 +14,14 @@ const POLL_MS = 2000;
  */
 const BROWSER_ALIASES: Record<string, { linux?: string[][]; darwin?: string[]; win32?: string[] }> = {
   chrome: {
-    linux: [["google-chrome"], ["google-chrome-stable"], ["chromium"], ["chromium-browser"], ["flatpak", "run", "com.google.Chrome"], ["flatpak", "run", "org.chromium.Chromium"]],
+    linux: [
+      ["google-chrome"],
+      ["google-chrome-stable"],
+      ["chromium"],
+      ["chromium-browser"],
+      ["flatpak", "run", "com.google.Chrome"],
+      ["flatpak", "run", "org.chromium.Chromium"],
+    ],
     darwin: ["open", "-a", "Google Chrome"],
     win32: ["cmd", "/c", "start", "", "chrome"],
   },
@@ -61,7 +68,9 @@ export function openBrowser(url: string, choice?: string): void {
   if (chosen && /^(none|false|0|off)$/i.test(chosen)) return; // only print the URL
   const [command, ...args] = browserCommand(chosen);
   try {
-    spawn(command!, [...args, url], { stdio: "ignore", detached: true }).on("error", () => {}).unref();
+    spawn(command!, [...args, url], { stdio: "ignore", detached: true })
+      .on("error", () => {})
+      .unref();
   } catch {
     // The URL is printed as well.
   }

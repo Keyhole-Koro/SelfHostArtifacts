@@ -37,7 +37,8 @@ function counted(): { db: D1Database; rows: () => number } {
   };
   const db = {
     prepare: (sql: string) => wrap(env.DB.prepare(sql)),
-    batch: async (statements: D1PreparedStatement[]) => (await env.DB.batch(statements.map((s) => inner.get(s)!))).map(add),
+    batch: async (statements: D1PreparedStatement[]) =>
+      (await env.DB.batch(statements.map((s) => inner.get(s)!))).map(add),
   } as unknown as D1Database;
   return { db, rows: () => rows };
 }
@@ -49,9 +50,15 @@ beforeEach(async () => {
   await env.DB.batch([
     ...["artifacts", "page_text", "spaces"].map((table) => env.DB.prepare(`delete from ${table}`)),
     env.DB.prepare("insert into spaces (name, created_at) values ('Harbor', ?1), ('Ferry', ?1)").bind(at),
-    env.DB.prepare("insert into artifacts (id, title, project, position, current_version, created_at, updated_at) values (?, 'Front', 'Harbor', 1, 1, ?, ?)").bind(FRONT, at, at),
-    env.DB.prepare(`${numbers} insert into artifacts (id, title, project, parent, position, current_version, created_at, updated_at) select 'page' || i, 'Page ' || i, 'Harbor', ?1, i, 1, ?2, ?2 from n`).bind(FRONT, at),
-    env.DB.prepare(`${numbers} insert into page_text (id, title, description, body) select 'page' || i, 'Page ' || i, '', 'Low tide at six' from n`),
+    env.DB.prepare(
+      "insert into artifacts (id, title, project, position, current_version, created_at, updated_at) values (?, 'Front', 'Harbor', 1, 1, ?, ?)",
+    ).bind(FRONT, at, at),
+    env.DB.prepare(
+      `${numbers} insert into artifacts (id, title, project, parent, position, current_version, created_at, updated_at) select 'page' || i, 'Page ' || i, 'Harbor', ?1, i, 1, ?2, ?2 from n`,
+    ).bind(FRONT, at),
+    env.DB.prepare(
+      `${numbers} insert into page_text (id, title, description, body) select 'page' || i, 'Page ' || i, '', 'Low tide at six' from n`,
+    ),
   ]);
 });
 
@@ -59,7 +66,9 @@ describe("on a site with many pages, the rows that are read grow with the pages,
   it("when a page with many under it moves to another project", async () => {
     const { db, rows } = counted();
     await setProject(db, FRONT, "Ferry");
-    expect(await env.DB.prepare("select count(*) as n from artifacts where project = 'Ferry'").first()).toEqual({ n: PAGES + 1 });
+    expect(await env.DB.prepare("select count(*) as n from artifacts where project = 'Ferry'").first()).toEqual({
+      n: PAGES + 1,
+    });
     expect(rows() / PAGES).toBeLessThan(100);
   });
 
@@ -67,7 +76,11 @@ describe("on a site with many pages, the rows that are read grow with the pages,
     await env.DB.prepare("update artifacts set restriction = 'view' where id = ?").bind(FRONT).run();
     const { db, rows } = counted();
     await trashArtifact(db, FRONT);
-    expect(await env.DB.prepare("select count(*) as n from artifacts where restriction = 'view' and deleted_at is null").first()).toEqual({ n: PAGES });
+    expect(
+      await env.DB.prepare(
+        "select count(*) as n from artifacts where restriction = 'view' and deleted_at is null",
+      ).first(),
+    ).toEqual({ n: PAGES });
     expect(rows() / PAGES).toBeLessThan(250);
   });
 

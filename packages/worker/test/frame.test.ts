@@ -1,8 +1,17 @@
-import { SELF } from "./support/runtime.ts";
 import { describe, expect, it } from "@artifact/testing";
-import { DOC_JS, EDITOR_JS, docHtml, editorHtml } from "../src/doc.ts";
-import { Channel, openTab, parse, type El, type Port, type Tab } from "./browser.ts";
-import { ORIGIN, browserGet, browserPost, createDevice, publish, sessionCookie, signedFetch, tokenOf } from "./support/helpers.ts";
+import { DOC_JS, docHtml, EDITOR_JS, editorHtml } from "../src/doc.ts";
+import { Channel, type El, openTab, type Port, parse, type Tab } from "./browser.ts";
+import {
+  browserGet,
+  browserPost,
+  createDevice,
+  ORIGIN,
+  publish,
+  sessionCookie,
+  signedFetch,
+  tokenOf,
+} from "./support/helpers.ts";
+import { SELF } from "./support/runtime.ts";
 
 type Who = { cookie: string; csrf: string; userId: string };
 
@@ -10,7 +19,12 @@ type Who = { cookie: string; csrf: string; userId: string };
  * Opens one of our pages as `who`; what its scripts send to `watch` is kept, with the answers of the site.
  * before: called for each of those, and may answer in place of the site.
  */
-async function open(path: string, who: Who, watch: string, before?: () => Response | undefined): Promise<{ tab: Tab; frame: El; token: string; sent: any[] }> {
+async function open(
+  path: string,
+  who: Who,
+  watch: string,
+  before?: () => Response | undefined,
+): Promise<{ tab: Tab; frame: El; token: string; sent: any[] }> {
   const sent: any[] = [];
   const html = await (await browserGet(path, who.cookie)).text();
   const tab = openTab(html, `${ORIGIN}${path}`, async (url, init) => {
@@ -19,7 +33,11 @@ async function open(path: string, who: Who, watch: string, before?: () => Respon
       const instead = before?.();
       if (instead) return instead;
     }
-    return SELF.fetch(new URL(url, `${ORIGIN}${path}`).href, { method: init?.method, body: init?.body, headers: { ...(init?.headers as Record<string, string>), cookie: who.cookie, origin: ORIGIN } });
+    return SELF.fetch(new URL(url, `${ORIGIN}${path}`).href, {
+      method: init?.method,
+      body: init?.body,
+      headers: { ...(init?.headers as Record<string, string>), cookie: who.cookie, origin: ORIGIN },
+    });
   });
   const frame = tab.root.querySelector("iframe")!;
   return { tab, frame, token: tokenOf(frame.getAttribute("src")!), sent };
@@ -48,22 +66,39 @@ describe("a page and the document in its frame", () => {
     const marked = {
       use: (o: any) => (macro = o.extensions[0]),
       parse: (text: string) =>
-        text.split("\n").map((l) => {
-          const task = /^- \[([ x])\] (.*)$/.exec(l), m = macro.tokenizer(l);
-          return m ? macro.renderer(m) : task ? `<ul><li><input ${task[1] === "x" ? 'checked="" ' : ""}disabled="" type="checkbox"> ${task[2]}</li></ul>` : `<p>${l}</p>`;
-        }).join("\n"),
+        text
+          .split("\n")
+          .map((l) => {
+            const task = /^- \[([ x])\] (.*)$/.exec(l),
+              m = macro.tokenizer(l);
+            return m
+              ? macro.renderer(m)
+              : task
+                ? `<ul><li><input ${task[1] === "x" ? 'checked="" ' : ""}disabled="" type="checkbox"> ${task[2]}</li></ul>`
+                : `<p>${l}</p>`;
+          })
+          .join("\n"),
     };
     const told: { data: any; ports: Port[] }[] = [];
     const parent = { postMessage: (data: any, _to: string, ports: Port[] = []) => told.push({ data, ports }) };
-    const tab = openTab(docHtml("index.md", true), `${ORIGIN}/c/the-token/!artifact/doc.html`, async (url) =>
-      url.endsWith("macros.json") ? Response.json({ include: { "/a/0123456789abcdef": { title: "Theirs", href: "/a/0123456789abcdef", markdown: inc } } }) : new Response(md),
-    { parent, marked, DOMPurify: { sanitize: (html: string) => html } });
+    const tab = openTab(
+      docHtml("index.md", true),
+      `${ORIGIN}/c/the-token/!artifact/doc.html`,
+      async (url) =>
+        url.endsWith("macros.json")
+          ? Response.json({
+              include: { "/a/0123456789abcdef": { title: "Theirs", href: "/a/0123456789abcdef", markdown: inc } },
+            })
+          : new Response(md),
+      { parent, marked, DOMPurify: { sanitize: (html: string) => html } },
+    );
     const done = tab.run(`return ${DOC_JS}`) as Promise<void>;
     // The line is opened before anything of the page is shown, so before a link in it can be clicked.
     expect(told.map((m) => m.data)).toEqual([{ type: "artifact:line", token: "the-token" }]);
     expect(tab.root.querySelectorAll("input")).toEqual([]);
     await done;
-    const port = told[0]!.ports[0]!, heard = port.listen();
+    const port = told[0]!.ports[0]!,
+      heard = port.listen();
     port.postMessage({ type: "artifact:fill-on", version: 1 });
     const boxes = tab.root.querySelectorAll('input[type="checkbox"]');
     expect(boxes.map((b) => !b.disabled)).toEqual([true, true, true, false, true]); // the page's, one of its text, the embedded page's and one of its text
@@ -71,7 +106,12 @@ describe("a page and the document in its frame", () => {
     // The owner ticks "water the plants": nothing else changes, whatever the text put on the page.
     boxes[1]!.checked = true;
     boxes[1]!.fire("change");
-    expect(heard.at(-1)).toEqual({ type: "artifact:fill-change", version: 1, count: 1, markdown: md.replace("- [ ] water", "- [x] water") });
+    expect(heard.at(-1)).toEqual({
+      type: "artifact:fill-change",
+      version: 1,
+      count: 1,
+      markdown: md.replace("- [ ] water", "- [x] water"),
+    });
     // Boxes that the text or the embedded page made do not count, ticked or not.
     for (const b of boxes.slice(2)) {
       b.checked = !b.checked;
@@ -83,30 +123,45 @@ describe("a page and the document in its frame", () => {
   it("saves what the page it opened says, and nothing from another one in the same frame", async () => {
     const device = await createDevice();
     const owner = await sessionCookie("root");
-    const { body } = await publish(device, { "index.md": "Secret passage\n\n{{field}}\n" }, { title: "Form", entry: "index.md" });
-    await browserPost(`/a/${body.id}/comments`, owner.cookie, { csrf: owner.csrf, body: "hm", quote: "Secret passage" });
+    const { body } = await publish(
+      device,
+      { "index.md": "Secret passage\n\n{{field}}\n" },
+      { title: "Form", entry: "index.md" },
+    );
+    await browserPost(`/a/${body.id}/comments`, owner.cookie, {
+      csrf: owner.csrf,
+      body: "hm",
+      quote: "Secret passage",
+    });
     const { tab, frame, token, sent } = await open(`/a/${body.id}`, owner, "/edit");
     const change = { type: "artifact:fill-change", version: 1, count: 1, markdown: "Written by someone else\n" };
     // Another page in the frame has the same window, and does not know the token.
     tab.message({ type: "artifact:ready" }, frame.contentWindow);
     tab.message(change, frame.contentWindow);
-    const stranger = line(tab, frame, "another-token"), told = stranger.listen();
+    const stranger = line(tab, frame, "another-token"),
+      told = stranger.listen();
     stranger.postMessage(change);
     await tab.tick(5000);
     expect(sent).toEqual([]);
     expect(told).toEqual([]);
     expect(frame.contentWindow!.got.filter((m) => m.type === "artifact:highlight")).toEqual([]);
     // The page itself does: it may be filled in, what it says is saved, and it hears of the comments.
-    const page = line(tab, frame, token), heard = page.listen();
+    const page = line(tab, frame, token),
+      heard = page.listen();
     expect(heard).toEqual([{ type: "artifact:fill-on", version: 1 }]);
     tab.message({ type: "artifact:ready", token }, frame.contentWindow);
     page.postMessage({ ...change, markdown: "Secret passage\n\n{{field: Kim}}\n" });
     await tab.tick(5000);
-    expect(sent).toEqual([{ base_version: 1, markdown: "Secret passage\n\n{{field: Kim}}\n", merge: true, autosave: true }]); // and no title
+    expect(sent).toEqual([
+      { base_version: 1, markdown: "Secret passage\n\n{{field: Kim}}\n", merge: true, autosave: true },
+    ]); // and no title
     expect(heard.at(-1)).toMatchObject({ type: "artifact:fill-saved", version: 2 });
-    expect(frame.contentWindow!.got.filter((m) => m.type === "artifact:highlight").map((m) => m.quotes[0].text)).toEqual(["Secret passage"]);
+    expect(
+      frame.contentWindow!.got.filter((m) => m.type === "artifact:highlight").map((m) => m.quotes[0].text),
+    ).toEqual(["Secret passage"]);
     // A file of the page, opened in the frame by a link, knows the token too, but the line is taken.
-    const file = line(tab, frame, token), late = file.listen();
+    const file = line(tab, frame, token),
+      late = file.listen();
     file.postMessage({ ...change, version: 2 });
     await tab.tick(5000);
     expect(late).toEqual([]);
@@ -118,12 +173,33 @@ describe("a page and the document in its frame", () => {
     /** A page with these boxes, of which the reader ticks one; then it hears what was saved. */
     const after = async (md: string, tick: number, saved: string) => {
       const told: { data: any; ports: Port[] }[] = [];
-      const marked = { use() {}, parse: (text: string) => text.split("\n").map((l) => l.replace(/^- \[([ x])\] (.*)$/, (_, x, rest) => `<ul><li><input ${x === "x" ? 'checked="" ' : ""}type="checkbox"> ${rest}</li></ul>`)).join("\n") };
-      const tab = openTab(docHtml("index.md", true), `${ORIGIN}/c/the-token/!artifact/doc.html`, async () => new Response(md), {
-        parent: { postMessage: (data: any, _to: string, ports: Port[] = []) => told.push({ data, ports }) }, marked, DOMPurify: { sanitize: (html: string) => html },
-      });
+      const marked = {
+        use() {},
+        parse: (text: string) =>
+          text
+            .split("\n")
+            .map((l) =>
+              l.replace(
+                /^- \[([ x])\] (.*)$/,
+                (_, x, rest) => `<ul><li><input ${x === "x" ? 'checked="" ' : ""}type="checkbox"> ${rest}</li></ul>`,
+              ),
+            )
+            .join("\n"),
+      };
+      const tab = openTab(
+        docHtml("index.md", true),
+        `${ORIGIN}/c/the-token/!artifact/doc.html`,
+        async () => new Response(md),
+        {
+          parent: { postMessage: (data: any, _to: string, ports: Port[] = []) => told.push({ data, ports }) },
+          marked,
+          DOMPurify: { sanitize: (html: string) => html },
+        },
+      );
       await tab.run(`return ${DOC_JS}`);
-      const port = told[0]!.ports[0]!, heard = port.listen(), boxes = tab.root.querySelectorAll('input[type="checkbox"]');
+      const port = told[0]!.ports[0]!,
+        heard = port.listen(),
+        boxes = tab.root.querySelectorAll('input[type="checkbox"]');
       port.postMessage({ type: "artifact:fill-on", version: 1 });
       boxes[tick]!.checked = true;
       boxes[tick]!.fire("change");
@@ -133,23 +209,41 @@ describe("a page and the document in its frame", () => {
     const list = "- [ ] milk\n- [ ] eggs\n- [ ] tea\n";
     // Someone else ticked "tea": it shows here, and nothing is left to save.
     const both = list.replace("[ ] eggs", "[x] eggs").replace("[ ] tea", "[x] tea");
-    expect(await after(list, 1, both)).toEqual({ said: { type: "artifact:fill-change", version: 3, count: 0, markdown: both }, ticked: [false, true, true] });
+    expect(await after(list, 1, both)).toEqual({
+      said: { type: "artifact:fill-change", version: 3, count: 0, markdown: both },
+      ticked: [false, true, true],
+    });
     // Someone else put "bread" first and took "tea" out: the second box is "milk" by now, which nobody ticked.
-    expect((await after(list, 1, "- [ ] bread\n- [ ] milk\n- [x] eggs\n")).said).toEqual({ type: "artifact:fill-stale" });
+    expect((await after(list, 1, "- [ ] bread\n- [ ] milk\n- [x] eggs\n")).said).toEqual({
+      type: "artifact:fill-stale",
+    });
   });
 
   it("goes on saving what was filled in when the page opens in its frame once more, and asks for the reload after that", async () => {
     const device = await createDevice();
     const owner = await sessionCookie("root");
-    const form = (name: string, city: string) => `Name: {{field${name && `: ${name}`}}}\n\nCity: {{field${city && `: ${city}`}}}\n`;
-    const made = async () => (await publish(device, { "index.md": form("", "") }, { title: "Form", entry: "index.md" })).body.id as string;
-    const saved = async (id: string) => (await signedFetch(device, "GET", `/api/v1/artifacts/${id}/files/index.md`)).text();
-    const change = (version: number, name: string, city = "") => ({ type: "artifact:fill-change", version, count: 1, markdown: form(name, city) });
-    const bar = (tab: Tab) => [tab.get("fill-status").textContent, !tab.get("fill-retry").hidden, !tab.get("fill-reload").hidden];
+    const form = (name: string, city: string) =>
+      `Name: {{field${name && `: ${name}`}}}\n\nCity: {{field${city && `: ${city}`}}}\n`;
+    const made = async () =>
+      (await publish(device, { "index.md": form("", "") }, { title: "Form", entry: "index.md" })).body.id as string;
+    const saved = async (id: string) =>
+      (await signedFetch(device, "GET", `/api/v1/artifacts/${id}/files/index.md`)).text();
+    const change = (version: number, name: string, city = "") => ({
+      type: "artifact:fill-change",
+      version,
+      count: 1,
+      markdown: form(name, city),
+    });
+    const bar = (tab: Tab) => [
+      tab.get("fill-status").textContent,
+      !tab.get("fill-retry").hidden,
+      !tab.get("fill-reload").hidden,
+    ];
     const AGAIN = ["The page was opened again here. Reload to go on filling it in.", false, true];
 
     // The site is down, and a link in the page and the Back button open the page in the frame once more.
-    let id = await made(), before: (() => Response | undefined) | undefined = () => new Response("down", { status: 500 });
+    let id = await made(),
+      before: (() => Response | undefined) | undefined = () => new Response("down", { status: 500 });
     let { tab, frame, token, sent } = await open(`/a/${id}`, owner, "/edit", () => before?.());
     line(tab, frame, token).postMessage(change(1, "Kim"));
     await tab.tick(5000);
@@ -176,7 +270,10 @@ describe("a page and the document in its frame", () => {
     let page = line(tab, frame, token);
     page.postMessage(change(1, "Kim"));
     await tab.tick(5000);
-    expect(sent.map((s) => [s.base_version, s.markdown])).toEqual([[1, form("Kim", "")], [2, form("Kim Lee", "")]]);
+    expect(sent.map((s) => [s.base_version, s.markdown])).toEqual([
+      [1, form("Kim", "")],
+      [2, form("Kim Lee", "")],
+    ]);
     expect(await saved(id)).toBe(form("Kim Lee", ""));
     expect(bar(tab)).toEqual(AGAIN);
 
@@ -202,7 +299,10 @@ describe("a page and the document in its frame", () => {
       const say = async (from: string) => {
         tab.message({ type: "artifact:ready", token: from }, frame.contentWindow);
         await tab.tick(0);
-        return { sentTo: frame.contentWindow!.went.splice(0), marked: frame.contentWindow!.got.splice(0).filter((m) => m.type === "artifact:highlight").length };
+        return {
+          sentTo: frame.contentWindow!.went.splice(0),
+          marked: frame.contentWindow!.got.splice(0).filter((m) => m.type === "artifact:highlight").length,
+        };
       };
       return { say, token, its: `${ORIGIN}${frame.getAttribute("src")}` };
     };
@@ -227,7 +327,8 @@ describe("a page and the document in its frame", () => {
     now = await visit(`/a/${html}/v/1`);
     expect(await now.say(htmlFirst.token)).toEqual({ sentTo: [], marked: 1 });
     // Another page in the frame, or one of nobody's, is left alone: the reader followed a link to it.
-    for (const other of [mdFirst.token, "another-token"]) expect(await now.say(other)).toEqual({ sentTo: [], marked: 0 });
+    for (const other of [mdFirst.token, "another-token"])
+      expect(await now.say(other)).toEqual({ sentTo: [], marked: 0 });
   });
 
   it("shows its own address again when the Back button opened the frame at one that has run out", async () => {
@@ -250,7 +351,9 @@ describe("a page and the document in its frame", () => {
     const { token } = await open(`/a/${body.id}`, owner, "/lease");
     const address = `${ORIGIN}/c/${token}/!artifact/nav.js`;
     const told: any[] = [];
-    const tab = openTab("<html><head></head><body></body></html>", `${ORIGIN}/overview`, async () => new Response(), { parent: { postMessage: (data: any) => told.push(data) } });
+    const tab = openTab("<html><head></head><body></body></html>", `${ORIGIN}/overview`, async () => new Response(), {
+      parent: { postMessage: (data: any) => told.push(data) },
+    });
     tab.run(`document.currentScript = { src: ${JSON.stringify(address)} }; document.readyState = "complete";`);
     tab.run(await (await SELF.fetch(address)).text());
     expect(told).toEqual([{ type: "artifact:ready", token }]);
@@ -263,12 +366,20 @@ describe("a page and the document in its frame", () => {
     const html = await publish(device, { "index.html": "<p>Before</p>" }, { title: "Source" });
     for (const [id, asked, answer, key] of [
       [md.body.id, "artifact:get", (text: string) => ({ type: "artifact:markdown", markdown: text }), "markdown"],
-      [html.body.id, "artifact:get-files", (text: string) => ({ type: "artifact:files", files: { "index.html": text } }), "files"],
+      [
+        html.body.id,
+        "artifact:get-files",
+        (text: string) => ({ type: "artifact:files", files: { "index.html": text } }),
+        "files",
+      ],
     ] as const) {
       const { tab, frame, token, sent } = await open(`/a/${id}/edit`, owner, "/edit");
-      const stranger = line(tab, frame, "another-token"), told = stranger.listen();
+      const stranger = line(tab, frame, "another-token"),
+        told = stranger.listen();
       const editor = line(tab, frame, token);
-      editor.onmessage = ({ data }) => { if (data.type === asked) editor.postMessage(answer("From the editor")); };
+      editor.onmessage = ({ data }) => {
+        if (data.type === asked) editor.postMessage(answer("From the editor"));
+      };
       tab.get("save").fire("click");
       tab.message(answer("From another page"), frame.contentWindow);
       stranger.postMessage(answer("From another page"));
@@ -292,18 +403,30 @@ describe("a page and the document in its frame", () => {
         ed = this;
         this.setMarkdown(o.initialValue);
       }
-      setMarkdown(text: string) { this.text = text.replace(/\n$/, "").replaceAll("* ", "- "); }
-      getMarkdown() { return this.text; }
-      isWysiwygMode() { return false; }
+      setMarkdown(text: string) {
+        this.text = text.replace(/\n$/, "").replaceAll("* ", "- ");
+      }
+      getMarkdown() {
+        return this.text;
+      }
+      isWysiwygMode() {
+        return false;
+      }
     }
     const told: { data: any; ports: Port[] }[] = [];
-    const tab = openTab(editorHtml("index.md"), `${ORIGIN}/c/the-token/!artifact/editor.html`, async () => new Response("* one\n* two\n"), {
-      parent: { postMessage: (data: any, _to: string, ports: Port[] = []) => told.push({ data, ports }) },
-      matchMedia: () => ({ matches: false }),
-      library: Promise.resolve({ default: Editor }),
-    });
+    const tab = openTab(
+      editorHtml("index.md"),
+      `${ORIGIN}/c/the-token/!artifact/editor.html`,
+      async () => new Response("* one\n* two\n"),
+      {
+        parent: { postMessage: (data: any, _to: string, ports: Port[] = []) => told.push({ data, ports }) },
+        matchMedia: () => ({ matches: false }),
+        library: Promise.resolve({ default: Editor }),
+      },
+    );
     await tab.run(`return (async () => { ${EDITOR_JS.replace(/import\("[^"]+"\)/, "library")} })()`);
-    const port = told.find((m) => m.data.type === "artifact:line")!.ports[0]!, heard = port.listen();
+    const port = told.find((m) => m.data.type === "artifact:line")!.ports[0]!,
+      heard = port.listen();
     const text = () => (port.postMessage({ type: "artifact:get" }), heard.at(-1).markdown);
     expect(text()).toBe("* one\n* two\n");
     ed.text = "- one\n- two\n- three";
@@ -319,10 +442,16 @@ describe("a page and the document in its frame", () => {
     const md = await publish(device, { "index.md": "{{field}}\n" }, { title: "Form", entry: "index.md" });
     const html = await publish(device, { "index.html": "<p>x</p>" }, { title: "Plain" });
     const read = async (path: string) => (await browserGet(path, owner.cookie)).text();
-    const nameOf = (page: string) => openTab(page, ORIGIN, async () => new Response("{}")).root.querySelector("iframe")!.getAttribute("name");
+    const nameOf = (page: string) =>
+      openTab(page, ORIGIN, async () => new Response("{}"))
+        .root.querySelector("iframe")!
+        .getAttribute("name");
     /** What a page's scripts tell its frame to show when the browser opens the page this way. */
     const told = (page: string, way: string, hash = "", userAgent = "") => {
-      const tab = openTab(page, `${ORIGIN}/${hash}`, async () => new Response("{}"), { performance: { getEntriesByType: () => [{ type: way }] }, navigator: { userAgent } });
+      const tab = openTab(page, `${ORIGIN}/${hash}`, async () => new Response("{}"), {
+        performance: { getEntriesByType: () => [{ type: way }] },
+        navigator: { userAgent },
+      });
       const frame = tab.root.querySelector("iframe") as El & { src?: string };
       return frame.src?.replace(frame.getAttribute("src")!, "its address");
     };
@@ -337,15 +466,23 @@ describe("a page and the document in its frame", () => {
     }
     // Where nothing is saved, the browser may put the reader back at the place they were. After a
     // reload they see the page as it is now, which Firefox has to be told.
-    const plain = await read(`/a/${html.body.id}`), firefox = "Gecko/20100101 Firefox/145.0";
+    const plain = await read(`/a/${html.body.id}`),
+      firefox = "Gecko/20100101 Firefox/145.0";
     expect(nameOf(plain)).toBeNull();
     expect(told(plain, "back_forward", "", firefox)).toBeUndefined();
     expect(told(plain, "reload", "", firefox)).toBe("its address");
     expect(told(plain, "reload")).toBeUndefined();
     // So it is with a Markdown page that this reader cannot fill in, and with an old version of one.
     const reader = await sessionCookie("viewer");
-    await publish(device, { "index.md": "{{field: x}}\n" }, { id: md.body.id, title: "Form", entry: "index.md", base_version: 1 });
-    for (const page of [await (await browserGet(`/a/${md.body.id}`, reader.cookie)).text(), await read(`/a/${md.body.id}/v/1`)]) {
+    await publish(
+      device,
+      { "index.md": "{{field: x}}\n" },
+      { id: md.body.id, title: "Form", entry: "index.md", base_version: 1 },
+    );
+    for (const page of [
+      await (await browserGet(`/a/${md.body.id}`, reader.cookie)).text(),
+      await read(`/a/${md.body.id}/v/1`),
+    ]) {
       expect(nameOf(page)).toBeNull();
       expect(told(page, "back_forward", "", firefox)).toBeUndefined();
     }
@@ -353,20 +490,40 @@ describe("a page and the document in its frame", () => {
 
   it("opens the links of the editor's preview in a tab, but not those to a section of the text itself", async () => {
     class Editor {
-      getMarkdown() { return ""; }
-      isWysiwygMode() { return false; }
+      getMarkdown() {
+        return "";
+      }
+      isWysiwygMode() {
+        return false;
+      }
     }
-    const tab = openTab(editorHtml("index.md"), `${ORIGIN}/c/the-token/!artifact/editor.html`, async () => new Response("x\n"), {
-      parent: { postMessage() {} }, matchMedia: () => ({ matches: false }), library: Promise.resolve({ default: Editor }),
-    });
+    const tab = openTab(
+      editorHtml("index.md"),
+      `${ORIGIN}/c/the-token/!artifact/editor.html`,
+      async () => new Response("x\n"),
+      {
+        parent: { postMessage() {} },
+        matchMedia: () => ({ matches: false }),
+        library: Promise.resolve({ default: Editor }),
+      },
+    );
     await tab.run(`return (async () => { ${EDITOR_JS.replace(/import\("[^"]+"\)/, "library")} })()`);
-    const shown = parse('<div class="toastui-editor-md-preview"><a href="#details">Details</a><a href="files/plan.csv">Plan</a><a href="https://example.com/">Site</a></div>');
+    const shown = parse(
+      '<div class="toastui-editor-md-preview"><a href="#details">Details</a><a href="files/plan.csv">Plan</a><a href="https://example.com/">Site</a></div>',
+    );
     tab.get("ed").append(...shown.childNodes);
-    const done = tab.get("ed").querySelectorAll("a").map((a) => {
-      let stopped = false;
-      a.fire("click", { preventDefault: () => { stopped = true; } });
-      return stopped ? "nothing" : (a as El & { target?: string }).target;
-    });
+    const done = tab
+      .get("ed")
+      .querySelectorAll("a")
+      .map((a) => {
+        let stopped = false;
+        a.fire("click", {
+          preventDefault: () => {
+            stopped = true;
+          },
+        });
+        return stopped ? "nothing" : (a as El & { target?: string }).target;
+      });
     expect(done).toEqual(["nothing", "_blank", "_blank"]);
   });
 });

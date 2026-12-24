@@ -54,7 +54,8 @@ export const vaultSealedSchema = z.object({
 });
 export type VaultSealed = z.infer<typeof vaultSealedSchema>;
 
-const nameSchema = (what: string) => z.string().regex(VAULT_NAME, `${what} names use letters, digits, - _ . and are at most ${MAX_VAULT_NAME} characters`);
+const nameSchema = (what: string) =>
+  z.string().regex(VAULT_NAME, `${what} names use letters, digits, - _ . and are at most ${MAX_VAULT_NAME} characters`);
 export const vaultCollectionName = nameSchema("Collection");
 export const vaultSecretName = nameSchema("Secret");
 
@@ -64,11 +65,14 @@ export const vaultSecretName = nameSchema("Secret");
  */
 export const vaultContext = {
   /** A collection's private key, wrapped for one member. */
-  collectionKey: (collection: string, keyVersion: number, memberId: string) => `${VAULT_INFO}\0collection-key\0${collection}\0${keyVersion}\0${memberId}`,
+  collectionKey: (collection: string, keyVersion: number, memberId: string) =>
+    `${VAULT_INFO}\0collection-key\0${collection}\0${keyVersion}\0${memberId}`,
   /** A secret version's data key, wrapped for the collection key. */
-  dataKey: (collection: string, secret: string, version: number) => `${VAULT_INFO}\0data-key\0${collection}\0${secret}\0${version}`,
+  dataKey: (collection: string, secret: string, version: number) =>
+    `${VAULT_INFO}\0data-key\0${collection}\0${secret}\0${version}`,
   /** A secret version's value, under its data key. */
-  value: (collection: string, secret: string, version: number) => `${VAULT_INFO}\0value\0${collection}\0${secret}\0${version}`,
+  value: (collection: string, secret: string, version: number) =>
+    `${VAULT_INFO}\0value\0${collection}\0${secret}\0${version}`,
   /** The owner's private key, under the recovery key. */
   ownerKey: (wrappedBy: string) => `${VAULT_INFO}\0owner-key\0${wrappedBy}`,
 };
@@ -86,7 +90,10 @@ export const vaultMemberRegisterSchema = z.object({
 /** PUT /api/v1/vault/owner — the owner key, made once by `artifact vault init`. */
 export const vaultOwnerSetSchema = z.object({
   public_key: z.string().regex(P256_PUBLIC_KEY, "public_key must be a P-256 public key"),
-  wraps: z.array(z.object({ wrapped_by: vaultWrappedBySchema, envelope: vaultSealedSchema })).min(1).max(10),
+  wraps: z
+    .array(z.object({ wrapped_by: vaultWrappedBySchema, envelope: vaultSealedSchema }))
+    .min(1)
+    .max(10),
 });
 
 export const vaultGrantInputSchema = z.object({

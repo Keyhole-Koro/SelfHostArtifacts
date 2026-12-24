@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { detectProject, repoNameFromRemote } from "../src/project.ts";
-import { cliFixture, type CliFixture } from "./cli-fixture.ts";
+import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { stdio: "ignore" });
 const NO_ENV = {};
@@ -73,7 +73,8 @@ describe("the project that a publish names", () => {
     writeFileSync(file, "<title>Tides</title>");
   });
   afterEach(() => f.close());
-  const said = async (...args: string[]) => /private(.*)\)$/.exec((await f.run(["publish", file, ...args])).stdout.trim())?.[1];
+  const said = async (...args: string[]) =>
+    /private(.*)\)$/.exec((await f.run(["publish", file, ...args])).stdout.trim())?.[1];
 
   it("is the one the page is in, as the site spells it, whatever was asked for", async () => {
     answered = { project: "Harbor" };

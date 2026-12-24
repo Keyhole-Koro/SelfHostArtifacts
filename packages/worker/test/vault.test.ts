@@ -1,10 +1,25 @@
 import { vaultContext } from "@artifact/shared";
-import { createExecutionContext, env, waitOnExecutionContext } from "./support/runtime.ts";
 import { describe, expect, it } from "@artifact/testing";
-import { addGrant, collectionByName, createCollection as insertCollection, ownerMember, setOwner } from "../src/db/vault.ts";
+import {
+  addGrant,
+  collectionByName,
+  createCollection as insertCollection,
+  ownerMember,
+  setOwner,
+} from "../src/db/vault.ts";
 import { app } from "../src/index.ts";
 import { base64url, fromBase64url, utf8 } from "../src/lib/encoding.ts";
-import { ORIGIN, browserPost, createDevice, sessionCookie, signedFetch, signedJson, signedRequest, type TestDevice } from "./support/helpers.ts";
+import {
+  browserPost,
+  createDevice,
+  ORIGIN,
+  sessionCookie,
+  signedFetch,
+  signedJson,
+  signedRequest,
+  type TestDevice,
+} from "./support/helpers.ts";
+import { createExecutionContext, env, waitOnExecutionContext } from "./support/runtime.ts";
 
 /**
  * The device's side of the vault, as the CLI does it (packages/cli/src/vault-crypto.ts), in Web
@@ -21,16 +36,31 @@ interface KeyPair {
 async function keyPair(): Promise<KeyPair> {
   const pair = (await crypto.subtle.generateKey(P256, true, ["deriveBits"])) as CryptoKeyPair;
   const raw = new Uint8Array((await crypto.subtle.exportKey("raw", pair.publicKey)) as ArrayBuffer);
-  return { publicKey: base64url(raw), privateKey: pair.privateKey, jwk: JSON.stringify(await crypto.subtle.exportKey("jwk", pair.privateKey)) };
+  return {
+    publicKey: base64url(raw),
+    privateKey: pair.privateKey,
+    jwk: JSON.stringify(await crypto.subtle.exportKey("jwk", pair.privateKey)),
+  };
 }
 
 async function importJwk(jwk: string): Promise<CryptoKey> {
   return crypto.subtle.importKey("jwk", JSON.parse(jwk), P256, true, ["deriveBits"]);
 }
 
-async function hkdf(bits: ArrayBuffer, salt: Uint8Array, context: string, usage: "encrypt" | "decrypt"): Promise<CryptoKey> {
+async function hkdf(
+  bits: ArrayBuffer,
+  salt: Uint8Array,
+  context: string,
+  usage: "encrypt" | "decrypt",
+): Promise<CryptoKey> {
   const ikm = await crypto.subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt, info: utf8(context) }, ikm, { name: "AES-GCM", length: 256 }, false, [usage]);
+  return crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt, info: utf8(context) },
+    ikm,
+    { name: "AES-GCM", length: 256 },
+    false,
+    [usage],
+  );
 }
 
 async function wrapTo(publicKey: string, context: string, plaintext: Uint8Array) {
@@ -38,38 +68,71 @@ async function wrapTo(publicKey: string, context: string, plaintext: Uint8Array)
   const recipient = await crypto.subtle.importKey("raw", rpk, P256, false, []);
   const sender = (await crypto.subtle.generateKey(P256, true, ["deriveBits"])) as CryptoKeyPair;
   const epk = new Uint8Array((await crypto.subtle.exportKey("raw", sender.publicKey)) as ArrayBuffer);
-  const bits = await crypto.subtle.deriveBits({ name: "ECDH", public: recipient } as unknown as SubtleCryptoDeriveKeyAlgorithm, sender.privateKey, 256);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "ECDH", public: recipient } as unknown as SubtleCryptoDeriveKeyAlgorithm,
+    sender.privateKey,
+    256,
+  );
   const salt = new Uint8Array(epk.length + rpk.length);
   salt.set(epk);
   salt.set(rpk, epk.length);
   const key = await hkdf(bits, salt, context, "encrypt");
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: utf8(context) }, key, plaintext));
+  const ct = new Uint8Array(
+    await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: utf8(context) }, key, plaintext),
+  );
   return { v: 1 as const, epk: base64url(epk), iv: base64url(iv), ct: base64url(ct) };
 }
 
-async function unwrapWith(privateKey: CryptoKey, publicKey: string, context: string, envelope: { epk: string; iv: string; ct: string }): Promise<Uint8Array> {
+async function unwrapWith(
+  privateKey: CryptoKey,
+  publicKey: string,
+  context: string,
+  envelope: { epk: string; iv: string; ct: string },
+): Promise<Uint8Array> {
   const epk = fromBase64url(envelope.epk);
   const rpk = fromBase64url(publicKey);
   const sender = await crypto.subtle.importKey("raw", epk, P256, false, []);
-  const bits = await crypto.subtle.deriveBits({ name: "ECDH", public: sender } as unknown as SubtleCryptoDeriveKeyAlgorithm, privateKey, 256);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "ECDH", public: sender } as unknown as SubtleCryptoDeriveKeyAlgorithm,
+    privateKey,
+    256,
+  );
   const salt = new Uint8Array(epk.length + rpk.length);
   salt.set(epk);
   salt.set(rpk, epk.length);
   const key = await hkdf(bits, salt, context, "decrypt");
-  return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromBase64url(envelope.iv), additionalData: utf8(context) }, key, fromBase64url(envelope.ct)));
+  return new Uint8Array(
+    await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: fromBase64url(envelope.iv), additionalData: utf8(context) },
+      key,
+      fromBase64url(envelope.ct),
+    ),
+  );
 }
 
 async function seal(dek: Uint8Array<ArrayBuffer>, context: string, plaintext: Uint8Array) {
   const key = await crypto.subtle.importKey("raw", dek, { name: "AES-GCM" }, false, ["encrypt"]);
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: utf8(context) }, key, plaintext));
+  const ct = new Uint8Array(
+    await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: utf8(context) }, key, plaintext),
+  );
   return { v: 1 as const, iv: base64url(iv), ct: base64url(ct) };
 }
 
-async function open(dek: Uint8Array<ArrayBuffer>, context: string, sealed: { iv: string; ct: string }): Promise<string> {
+async function open(
+  dek: Uint8Array<ArrayBuffer>,
+  context: string,
+  sealed: { iv: string; ct: string },
+): Promise<string> {
   const key = await crypto.subtle.importKey("raw", dek, { name: "AES-GCM" }, false, ["decrypt"]);
-  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromBase64url(sealed.iv), additionalData: utf8(context) }, key, fromBase64url(sealed.ct)));
+  return new TextDecoder().decode(
+    await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: fromBase64url(sealed.iv), additionalData: utf8(context) },
+      key,
+      fromBase64url(sealed.ct),
+    ),
+  );
 }
 
 // ---- a device with a vault key, as `artifact vault key` leaves it ----
@@ -106,7 +169,10 @@ async function owner(by: TestDevice): Promise<{ key: { publicKey: string }; memb
   const key = await keyPair();
   const dek = crypto.getRandomValues(new Uint8Array(32));
   const envelope = await seal(dek, vaultContext.ownerKey("recovery"), utf8(key.jwk));
-  const res = await signedJson(by, "PUT", "/api/v1/vault/owner", { public_key: key.publicKey, wraps: [{ wrapped_by: "recovery", envelope }] });
+  const res = await signedJson(by, "PUT", "/api/v1/vault/owner", {
+    public_key: key.publicKey,
+    wraps: [{ wrapped_by: "recovery", envelope }],
+  });
   expect(res.status).toBe(201);
   return { key, memberId: (await json(res)).member_id };
 }
@@ -115,70 +181,157 @@ async function owner(by: TestDevice): Promise<{ key: { publicKey: string }; memb
 async function createCollection(m: Member, ownerKey: { key: { publicKey: string }; memberId: string }, name: string) {
   const key = await keyPair();
   const grants = [
-    { member_id: m.memberId, envelope: await wrapTo(m.key.publicKey, vaultContext.collectionKey(name, 1, m.memberId), utf8(key.jwk)) },
-    { member_id: ownerKey.memberId, envelope: await wrapTo(ownerKey.key.publicKey, vaultContext.collectionKey(name, 1, ownerKey.memberId), utf8(key.jwk)) },
+    {
+      member_id: m.memberId,
+      envelope: await wrapTo(m.key.publicKey, vaultContext.collectionKey(name, 1, m.memberId), utf8(key.jwk)),
+    },
+    {
+      member_id: ownerKey.memberId,
+      envelope: await wrapTo(
+        ownerKey.key.publicKey,
+        vaultContext.collectionKey(name, 1, ownerKey.memberId),
+        utf8(key.jwk),
+      ),
+    },
   ];
-  const res = await signedJson(m.device, "POST", "/api/v1/vault/collections", { name, public_key: key.publicKey, grants });
+  const res = await signedJson(m.device, "POST", "/api/v1/vault/collections", {
+    name,
+    public_key: key.publicKey,
+    grants,
+  });
   expect(res.status).toBe(201);
   return { key, detail: await json(res) };
 }
 
 /** `artifact vault put`: a fresh data key wraps the value; the collection's public key wraps the data key. */
-async function put(by: TestDevice, collection: { name: string; public_key: string; key_version: number }, name: string, version: number, value: string, extra: object = {}, send: typeof signedJson = signedJson) {
+async function put(
+  by: TestDevice,
+  collection: { name: string; public_key: string; key_version: number },
+  name: string,
+  version: number,
+  value: string,
+  extra: object = {},
+  send: typeof signedJson = signedJson,
+) {
   const dek = crypto.getRandomValues(new Uint8Array(32));
   const ciphertext = await seal(dek, vaultContext.value(collection.name, name, version), utf8(value));
   const wrapped_dek = await wrapTo(collection.public_key, vaultContext.dataKey(collection.name, name, version), dek);
-  return send(by, "PUT", `/api/v1/vault/collections/${collection.name}/secrets/${name}`, { version, key_version: collection.key_version, wrapped_dek, ciphertext, ...extra });
+  return send(by, "PUT", `/api/v1/vault/collections/${collection.name}/secrets/${name}`, {
+    version,
+    key_version: collection.key_version,
+    wrapped_dek,
+    ciphertext,
+    ...extra,
+  });
 }
 
 /** What `artifact vault rotate` sends: a new key for those who can read, every live data key wrapped for it. */
 async function rotation(m: Member, name: string, old: KeyPair) {
   const plan = await json(await signedFetch(m.device, "GET", `/api/v1/vault/collections/${name}/rotation`));
-  const next = await keyPair(), key_version = plan.key_version + 1;
+  const next = await keyPair(),
+    key_version = plan.key_version + 1;
   const grants = [];
-  for (const mem of plan.members) grants.push({ member_id: mem.id, envelope: await wrapTo(mem.public_key, vaultContext.collectionKey(name, key_version, mem.id), utf8(next.jwk)) });
+  for (const mem of plan.members)
+    grants.push({
+      member_id: mem.id,
+      envelope: await wrapTo(mem.public_key, vaultContext.collectionKey(name, key_version, mem.id), utf8(next.jwk)),
+    });
   const versions = [];
   for (const v of plan.versions) {
-    const dek = await unwrapWith(old.privateKey, plan.public_key, vaultContext.dataKey(name, v.secret, v.version), v.wrapped_dek);
-    versions.push({ secret: v.secret, secret_id: v.secret_id, version: v.version, wrapped_dek: await wrapTo(next.publicKey, vaultContext.dataKey(name, v.secret, v.version), dek) });
+    const dek = await unwrapWith(
+      old.privateKey,
+      plan.public_key,
+      vaultContext.dataKey(name, v.secret, v.version),
+      v.wrapped_dek,
+    );
+    versions.push({
+      secret: v.secret,
+      secret_id: v.secret_id,
+      version: v.version,
+      wrapped_dek: await wrapTo(next.publicKey, vaultContext.dataKey(name, v.secret, v.version), dek),
+    });
   }
   return { next, body: { key_version, public_key: next.publicKey, grants, versions } };
 }
 
 /** `artifact vault grant`: `by` hands the collection key of this version to `to`. */
 async function admit(by: Member, to: Member, name: string, key: KeyPair, key_version = 1): Promise<void> {
-  const envelope = await wrapTo(to.key.publicKey, vaultContext.collectionKey(name, key_version, to.memberId), utf8(key.jwk));
-  expect((await signedJson(by.device, "POST", `/api/v1/vault/collections/${name}/grants`, { member_id: to.memberId, key_version, envelope })).status).toBe(201);
+  const envelope = await wrapTo(
+    to.key.publicKey,
+    vaultContext.collectionKey(name, key_version, to.memberId),
+    utf8(key.jwk),
+  );
+  expect(
+    (
+      await signedJson(by.device, "POST", `/api/v1/vault/collections/${name}/grants`, {
+        member_id: to.memberId,
+        key_version,
+        envelope,
+      })
+    ).status,
+  ).toBe(201);
 }
 
 /** Sends a change of the vault that is overtaken: `first` happens after it has read what it needs, before it writes. */
-const overtakenBy = (first: () => Promise<unknown>): typeof signedJson => async (by, method, path, body) => {
-  let held = false;
-  const db = {
-    prepare: (sql: string) => {
-      if (/vault_\w+/.test(sql) && !/^\s*select/.test(sql)) held = true;
-      return env.DB.prepare(sql);
-    },
-    batch: async (list: D1PreparedStatement[]) => {
-      if (held) { held = false; await first(); }
-      return env.DB.batch(list);
-    },
+const overtakenBy =
+  (first: () => Promise<unknown>): typeof signedJson =>
+  async (by, method, path, body) => {
+    let held = false;
+    const db = {
+      prepare: (sql: string) => {
+        if (/vault_\w+/.test(sql) && !/^\s*select/.test(sql)) held = true;
+        return env.DB.prepare(sql);
+      },
+      batch: async (list: D1PreparedStatement[]) => {
+        if (held) {
+          held = false;
+          await first();
+        }
+        return env.DB.batch(list);
+      },
+    };
+    const ctx = createExecutionContext();
+    const res = await app.fetch(
+      await signedRequest(by, method, path, { body: JSON.stringify(body) }),
+      { ...env, DB: db as unknown as D1Database },
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    return res;
   };
-  const ctx = createExecutionContext();
-  const res = await app.fetch(await signedRequest(by, method, path, { body: JSON.stringify(body) }), { ...env, DB: db as unknown as D1Database }, ctx);
-  await waitOnExecutionContext(ctx);
-  return res;
-};
 
 /** `artifact vault use`: grant → collection key → data key → value. */
-async function read(m: Member, collection: string, name: string, version: number | "latest" = "latest"): Promise<{ status: number; value?: string; body: any }> {
-  const res = await signedFetch(m.device, "GET", `/api/v1/vault/collections/${collection}/secrets/${name}/versions/${version}`);
+async function read(
+  m: Member,
+  collection: string,
+  name: string,
+  version: number | "latest" = "latest",
+): Promise<{ status: number; value?: string; body: any }> {
+  const res = await signedFetch(
+    m.device,
+    "GET",
+    `/api/v1/vault/collections/${collection}/secrets/${name}/versions/${version}`,
+  );
   const body = await json(res);
   if (res.status !== 200) return { status: res.status, body };
-  const jwk = await unwrapWith(m.key.privateKey, m.key.publicKey, vaultContext.collectionKey(collection, body.key_version, m.memberId), body.grant);
+  const jwk = await unwrapWith(
+    m.key.privateKey,
+    m.key.publicKey,
+    vaultContext.collectionKey(collection, body.key_version, m.memberId),
+    body.grant,
+  );
   const collectionKey = await importJwk(new TextDecoder().decode(jwk));
-  const dek = (await unwrapWith(collectionKey, body.collection_public_key, vaultContext.dataKey(collection, name, body.version), body.wrapped_dek)) as Uint8Array<ArrayBuffer>;
-  return { status: 200, value: await open(dek, vaultContext.value(collection, name, body.version), body.ciphertext), body };
+  const dek = (await unwrapWith(
+    collectionKey,
+    body.collection_public_key,
+    vaultContext.dataKey(collection, name, body.version),
+    body.wrapped_dek,
+  )) as Uint8Array<ArrayBuffer>;
+  return {
+    status: 200,
+    value: await open(dek, vaultContext.value(collection, name, body.version), body.ciphertext),
+    body,
+  };
 }
 
 let n = 0;
@@ -193,7 +346,9 @@ describe("vault keys", () => {
     const o = await owner(m.device);
     const name = unique("proj");
     await createCollection(m, o, name);
-    const replaced = await signedJson(m.device, "PUT", "/api/v1/vault/members/me", { public_key: (await keyPair()).publicKey });
+    const replaced = await signedJson(m.device, "PUT", "/api/v1/vault/members/me", {
+      public_key: (await keyPair()).publicKey,
+    });
     expect(replaced.status).toBe(200);
     expect((await json(replaced)).key_changed).toBe(true);
     const detail = await json(await signedFetch(m.device, "GET", `/api/v1/vault/collections/${name}`));
@@ -205,7 +360,12 @@ describe("vault keys", () => {
     const m = await member();
     const o = await owner(m.device);
     const other = await keyPair();
-    const res = await signedJson(m.device, "PUT", "/api/v1/vault/owner", { public_key: other.publicKey, wraps: [{ wrapped_by: "recovery", envelope: await seal(crypto.getRandomValues(new Uint8Array(32)), "x", utf8("y")) }] });
+    const res = await signedJson(m.device, "PUT", "/api/v1/vault/owner", {
+      public_key: other.publicKey,
+      wraps: [
+        { wrapped_by: "recovery", envelope: await seal(crypto.getRandomValues(new Uint8Array(32)), "x", utf8("y")) },
+      ],
+    });
     expect(res.status).toBe(409);
     const view = await json(await signedFetch(m.device, "GET", "/api/v1/vault/owner"));
     expect(view.member_id).toBe(o.memberId);
@@ -213,14 +373,23 @@ describe("vault keys", () => {
 
     // Two computers at the vault's first moment: the second is not an owner beside the first.
     const envelope = await seal(crypto.getRandomValues(new Uint8Array(32)), "x", utf8("y"));
-    const early = { prepare: (sql: string) => env.DB.prepare(/^select .* where m\.kind = 'owner'/.test(sql) ? `${sql} and 0` : sql), batch: (list: D1PreparedStatement[]) => env.DB.batch(list) } as unknown as D1Database;
+    const early = {
+      prepare: (sql: string) => env.DB.prepare(/^select .* where m\.kind = 'owner'/.test(sql) ? `${sql} and 0` : sql),
+      batch: (list: D1PreparedStatement[]) => env.DB.batch(list),
+    } as unknown as D1Database;
     expect(await ownerMember(early)).toBeNull();
     expect(await setOwner(early, other.publicKey, [{ wrapped_by: "recovery", envelope }])).toBeNull();
-    const owners = await env.DB.prepare("select (select count(*) from vault_members where kind = 'owner') as members, (select count(*) from vault_owner_key_wraps) as wraps").first();
+    const owners = await env.DB.prepare(
+      "select (select count(*) from vault_members where kind = 'owner') as members, (select count(*) from vault_owner_key_wraps) as wraps",
+    ).first();
     expect(owners).toEqual({ members: 1, wraps: 1 });
 
     const keyless = await createDevice("no-key");
-    const create = await signedJson(keyless, "POST", "/api/v1/vault/collections", { name: unique("x"), public_key: other.publicKey, grants: [{ member_id: "nobody", envelope: await wrapTo(other.publicKey, "c", utf8("k")) }] });
+    const create = await signedJson(keyless, "POST", "/api/v1/vault/collections", {
+      name: unique("x"),
+      public_key: other.publicKey,
+      grants: [{ member_id: "nobody", envelope: await wrapTo(other.publicKey, "c", utf8("k")) }],
+    });
     expect(create.status).toBe(403);
     expect((await json(create)).error.code).toBe("no_key");
   });
@@ -235,7 +404,12 @@ describe("vault collections and values", () => {
     const noOwner = await signedJson(m.device, "POST", "/api/v1/vault/collections", {
       name,
       public_key: key.publicKey,
-      grants: [{ member_id: m.memberId, envelope: await wrapTo(m.key.publicKey, vaultContext.collectionKey(name, 1, m.memberId), utf8(key.jwk)) }],
+      grants: [
+        {
+          member_id: m.memberId,
+          envelope: await wrapTo(m.key.publicKey, vaultContext.collectionKey(name, 1, m.memberId), utf8(key.jwk)),
+        },
+      ],
     });
     expect(noOwner.status).toBe(400);
     expect((await json(noOwner)).error.code).toBe("owner_required");
@@ -247,7 +421,14 @@ describe("vault collections and values", () => {
     const stranger = await member("other");
     const list = await json(await signedFetch(stranger.device, "GET", "/api/v1/vault/collections"));
     expect(list.collections.find((c: any) => c.name === name)).toMatchObject({ readable: false, members: 2 });
-    const dup = await signedJson(m.device, "POST", "/api/v1/vault/collections", { name, public_key: key.publicKey, grants: detail.grants.map((g: any) => ({ member_id: g.id, envelope: { v: 1, epk: key.publicKey, iv: base64url(new Uint8Array(12)), ct: base64url(new Uint8Array(32)) } })) });
+    const dup = await signedJson(m.device, "POST", "/api/v1/vault/collections", {
+      name,
+      public_key: key.publicKey,
+      grants: detail.grants.map((g: any) => ({
+        member_id: g.id,
+        envelope: { v: 1, epk: key.publicKey, iv: base64url(new Uint8Array(12)), ct: base64url(new Uint8Array(32)) },
+      })),
+    });
     expect(dup.status).toBe(409);
   });
 
@@ -257,7 +438,10 @@ describe("vault collections and values", () => {
     const name = unique("proj");
     const { detail } = await createCollection(m, o, name);
     const value = "sk_live_0123456789abcdef";
-    const first = await put(m.device, detail, "PAYMENTS_KEY", 1, value, { description: "決済サービスの秘密鍵", used_by: "Cloud Run harbor-web" });
+    const first = await put(m.device, detail, "PAYMENTS_KEY", 1, value, {
+      description: "決済サービスの秘密鍵",
+      used_by: "Cloud Run harbor-web",
+    });
     expect(first.status).toBe(201);
     expect(await json(first)).toMatchObject({ collection: name, name: "PAYMENTS_KEY", version: 1 });
 
@@ -268,7 +452,15 @@ describe("vault collections and values", () => {
     const rows = await env.DB.prepare("select * from vault_versions").all();
     expect(JSON.stringify(rows.results)).not.toContain(value);
     const secrets = await json(await signedFetch(m.device, "GET", `/api/v1/vault/collections/${name}/secrets`));
-    expect(secrets.secrets).toEqual([expect.objectContaining({ name: "PAYMENTS_KEY", description: "決済サービスの秘密鍵", used_by: "Cloud Run harbor-web", current_version: 1, live_versions: 1 })]);
+    expect(secrets.secrets).toEqual([
+      expect.objectContaining({
+        name: "PAYMENTS_KEY",
+        description: "決済サービスの秘密鍵",
+        used_by: "Cloud Run harbor-web",
+        current_version: 1,
+        live_versions: 1,
+      }),
+    ]);
 
     // The next put must name version 2; a stale version number is refused, and so is a stale key version.
     const stale = await put(m.device, detail, "PAYMENTS_KEY", 1, "again");
@@ -282,7 +474,9 @@ describe("vault collections and values", () => {
     expect((await read(m, name, "PAYMENTS_KEY")).value).toBe("sk_live_new");
     expect((await read(m, name, "PAYMENTS_KEY", 1)).value).toBe(value);
 
-    const audit = await env.DB.prepare("select action, metadata from audit_events where action = 'vault.read' order by event_at desc limit 1").first<{ action: string; metadata: string }>();
+    const audit = await env.DB.prepare(
+      "select action, metadata from audit_events where action = 'vault.read' order by event_at desc limit 1",
+    ).first<{ action: string; metadata: string }>();
     expect(audit?.metadata).toContain("PAYMENTS_KEY");
     expect(audit?.metadata).not.toContain(value);
   });
@@ -303,13 +497,30 @@ describe("vault collections and values", () => {
 
     // Granting a third device needs a grant of one's own; a device may always add a grant for itself (recovery does that).
     const third = await member("desk");
-    const bogus = { v: 1, epk: third.key.publicKey, iv: base64url(new Uint8Array(12)), ct: base64url(new Uint8Array(40)) };
-    const forThird = await signedJson(stranger.device, "POST", `/api/v1/vault/collections/${name}/grants`, { member_id: third.memberId, key_version: 1, envelope: bogus });
+    const bogus = {
+      v: 1,
+      epk: third.key.publicKey,
+      iv: base64url(new Uint8Array(12)),
+      ct: base64url(new Uint8Array(40)),
+    };
+    const forThird = await signedJson(stranger.device, "POST", `/api/v1/vault/collections/${name}/grants`, {
+      member_id: third.memberId,
+      key_version: 1,
+      envelope: bogus,
+    });
     expect(forThird.status).toBe(403);
-    const forSelf = await signedJson(stranger.device, "POST", `/api/v1/vault/collections/${name}/grants`, { member_id: stranger.memberId, key_version: 1, envelope: bogus });
+    const forSelf = await signedJson(stranger.device, "POST", `/api/v1/vault/collections/${name}/grants`, {
+      member_id: stranger.memberId,
+      key_version: 1,
+      envelope: bogus,
+    });
     expect(forSelf.status).toBe(201);
     // A bogus self-grant opens nothing: reading still fails at the device, not at the server.
-    const res = await signedFetch(stranger.device, "GET", `/api/v1/vault/collections/${name}/secrets/DROPPED/versions/latest`);
+    const res = await signedFetch(
+      stranger.device,
+      "GET",
+      `/api/v1/vault/collections/${name}/secrets/DROPPED/versions/latest`,
+    );
     expect(res.status).toBe(200);
     await expect(read(stranger, name, "DROPPED")).rejects.toThrow();
   });
@@ -322,7 +533,9 @@ describe("vault collections and values", () => {
     await put(m.device, detail, "A", 1, "a1");
     await put(m.device, detail, "A", 2, "a2");
     await put(m.device, detail, "B", 1, "b1");
-    expect((await signedFetch(m.device, "DELETE", `/api/v1/vault/collections/${name}/secrets/B/versions/1`)).status).toBe(200);
+    expect(
+      (await signedFetch(m.device, "DELETE", `/api/v1/vault/collections/${name}/secrets/B/versions/1`)).status,
+    ).toBe(200);
 
     const phone = await member("phone");
     const grant = await signedJson(m.device, "POST", `/api/v1/vault/collections/${name}/grants`, {
@@ -348,16 +561,39 @@ describe("vault collections and values", () => {
     const next = await keyPair();
     const oldKey = await importJwk(key.jwk);
     const grants = [];
-    for (const mem of rotation.members) grants.push({ member_id: mem.id, envelope: await wrapTo(mem.public_key, vaultContext.collectionKey(name, 2, mem.id), utf8(next.jwk)) });
+    for (const mem of rotation.members)
+      grants.push({
+        member_id: mem.id,
+        envelope: await wrapTo(mem.public_key, vaultContext.collectionKey(name, 2, mem.id), utf8(next.jwk)),
+      });
     const versions = [];
     for (const v of rotation.versions) {
-      const dek = await unwrapWith(oldKey, rotation.public_key, vaultContext.dataKey(name, v.secret, v.version), v.wrapped_dek);
-      versions.push({ secret: v.secret, version: v.version, wrapped_dek: await wrapTo(next.publicKey, vaultContext.dataKey(name, v.secret, v.version), dek) });
+      const dek = await unwrapWith(
+        oldKey,
+        rotation.public_key,
+        vaultContext.dataKey(name, v.secret, v.version),
+        v.wrapped_dek,
+      );
+      versions.push({
+        secret: v.secret,
+        version: v.version,
+        wrapped_dek: await wrapTo(next.publicKey, vaultContext.dataKey(name, v.secret, v.version), dek),
+      });
     }
-    const incomplete = await signedJson(m.device, "POST", `/api/v1/vault/collections/${name}/rotate`, { key_version: 2, public_key: next.publicKey, grants, versions: versions.slice(1) });
+    const incomplete = await signedJson(m.device, "POST", `/api/v1/vault/collections/${name}/rotate`, {
+      key_version: 2,
+      public_key: next.publicKey,
+      grants,
+      versions: versions.slice(1),
+    });
     expect(incomplete.status).toBe(409);
     expect((await json(incomplete)).error.code).toBe("versions_missing");
-    const rotated = await signedJson(m.device, "POST", `/api/v1/vault/collections/${name}/rotate`, { key_version: 2, public_key: next.publicKey, grants, versions });
+    const rotated = await signedJson(m.device, "POST", `/api/v1/vault/collections/${name}/rotate`, {
+      key_version: 2,
+      public_key: next.publicKey,
+      grants,
+      versions,
+    });
     expect(rotated.status).toBe(200);
     expect((await json(rotated)).key_version).toBe(2);
 
@@ -369,7 +605,9 @@ describe("vault collections and values", () => {
     const fresh = await json(await signedFetch(m.device, "GET", `/api/v1/vault/collections/${name}`));
     expect((await put(m.device, fresh, "A", 3, "a3")).status).toBe(201);
     expect((await read(m, name, "A")).value).toBe("a3");
-    const ownerGrantAfter = await json(await signedFetch(phone.device, "GET", `/api/v1/vault/collections/${name}/owner-grant`));
+    const ownerGrantAfter = await json(
+      await signedFetch(phone.device, "GET", `/api/v1/vault/collections/${name}/owner-grant`),
+    );
     expect(ownerGrantAfter.key_version).toBe(2);
     expect(ownerGrantAfter.grant).toBeTruthy();
   });
@@ -382,9 +620,13 @@ describe("vault collections and values", () => {
     await put(m.device, detail, "A", 1, "the value");
     const [slow, fast] = [await rotation(m, name, key), await rotation(m, name, key)];
     const path = `/api/v1/vault/collections/${name}/rotate`;
-    const answer = await overtakenBy(async () => expect((await signedJson(m.device, "POST", path, fast.body)).status).toBe(200))(m.device, "POST", path, slow.body);
+    const answer = await overtakenBy(async () =>
+      expect((await signedJson(m.device, "POST", path, fast.body)).status).toBe(200),
+    )(m.device, "POST", path, slow.body);
     expect([answer.status, (await json(answer)).error.code]).toEqual([409, "key_rotated"]);
-    expect((await json(await signedFetch(m.device, "GET", `/api/v1/vault/collections/${name}`))).public_key).toBe(fast.next.publicKey);
+    expect((await json(await signedFetch(m.device, "GET", `/api/v1/vault/collections/${name}`))).public_key).toBe(
+      fast.next.publicKey,
+    );
     expect(await read(m, name, "A")).toMatchObject({ status: 200, value: "the value" });
   });
 
@@ -398,10 +640,13 @@ describe("vault collections and values", () => {
     // Each way to lose a grant: taken away for this collection, a new key of the device's own, and the device revoked altogether.
     const ways: ((phone: Member) => Promise<unknown>)[] = [
       (phone) => signedFetch(m.device, "DELETE", `${path}/grants/${phone.memberId}`),
-      async (phone) => signedJson(phone.device, "PUT", "/api/v1/vault/members/me", { public_key: (await keyPair()).publicKey }),
-      (phone) => env.DB.prepare("update vault_members set revoked_at = '2026-01-01' where id = ?").bind(phone.memberId).run(),
+      async (phone) =>
+        signedJson(phone.device, "PUT", "/api/v1/vault/members/me", { public_key: (await keyPair()).publicKey }),
+      (phone) =>
+        env.DB.prepare("update vault_members set revoked_at = '2026-01-01' where id = ?").bind(phone.memberId).run(),
     ];
-    let current = key, version = 1;
+    let current = key,
+      version = 1;
     for (const lose of ways) {
       const phone = await member("phone");
       await admit(m, phone, name, current, version);
@@ -460,7 +705,9 @@ describe("vault collections and values", () => {
     const again = await rotation(m, name, key);
     const second = await overtakenBy(replace("last"))(m.device, "POST", `${path}/rotate`, again.body);
     expect([second.status, (await json(second)).error.code]).toEqual([409, "versions_missing"]);
-    expect((await signedJson(m.device, "POST", `${path}/rotate`, (await rotation(m, name, key)).body)).status).toBe(200);
+    expect((await signedJson(m.device, "POST", `${path}/rotate`, (await rotation(m, name, key)).body)).status).toBe(
+      200,
+    );
     expect((await read(m, name, "A")).value).toBe("last");
   });
 
@@ -468,8 +715,17 @@ describe("vault collections and values", () => {
     const m = await member("laptop");
     const o = await owner(m.device);
     const { detail } = await createCollection(m, o, unique("twice"));
-    expect(await insertCollection(env.DB, { name: detail.name, publicKey: detail.public_key, createdBy: m.device.id, grants: [] })).toBeNull();
-    expect((await json(await signedFetch(m.device, "GET", `/api/v1/vault/collections/${detail.name}`))).grants).toHaveLength(2);
+    expect(
+      await insertCollection(env.DB, {
+        name: detail.name,
+        publicKey: detail.public_key,
+        createdBy: m.device.id,
+        grants: [],
+      }),
+    ).toBeNull();
+    expect(
+      (await json(await signedFetch(m.device, "GET", `/api/v1/vault/collections/${detail.name}`))).grants,
+    ).toHaveLength(2);
   });
 
   it("a value and a new key at once: whichever comes second is told, and no value is left with the old key", async () => {
@@ -481,22 +737,43 @@ describe("vault collections and values", () => {
     const path = `/api/v1/vault/collections/${name}/rotate`;
     // The value was first: the rotation knows nothing of it, so none of it is written.
     const early = await rotation(m, name, key);
-    const late = await overtakenBy(async () => expect((await put(m.device, detail, "A", 2, "a2")).status).toBe(201))(m.device, "POST", path, early.body);
+    const late = await overtakenBy(async () => expect((await put(m.device, detail, "A", 2, "a2")).status).toBe(201))(
+      m.device,
+      "POST",
+      path,
+      early.body,
+    );
     expect([late.status, (await json(late)).error.code]).toEqual([409, "versions_missing"]);
     expect((await read(m, name, "A")).value).toBe("a2");
     // The key was first: the value is not stored, and the answer says for which key to wrap it.
     const { next, body } = await rotation(m, name, key);
-    const stale = await put(m.device, detail, "A", 3, "a3", {}, overtakenBy(async () => expect((await signedJson(m.device, "POST", path, body)).status).toBe(200)));
+    const stale = await put(
+      m.device,
+      detail,
+      "A",
+      3,
+      "a3",
+      {},
+      overtakenBy(async () => expect((await signedJson(m.device, "POST", path, body)).status).toBe(200)),
+    );
     expect(stale.status).toBe(409);
-    expect(await json(stale)).toMatchObject({ error: { code: "key_rotated" }, key_version: 2, public_key: next.publicKey });
+    expect(await json(stale)).toMatchObject({
+      error: { code: "key_rotated" },
+      key_version: 2,
+      public_key: next.publicKey,
+    });
     expect((await read(m, name, "A")).value).toBe("a2");
-    expect((await put(m.device, { ...detail, key_version: 2, public_key: next.publicKey }, "A", 3, "a3")).status).toBe(201);
+    expect((await put(m.device, { ...detail, key_version: 2, public_key: next.publicKey }, "A", 3, "a3")).status).toBe(
+      201,
+    );
     expect((await read(m, name, "A")).value).toBe("a3");
     // Nor is a grant of the old key: the device would hold one that opens nothing.
     const before = (await collectionByName(env.DB, name))!;
     const again = await rotation(m, name, next);
     expect((await signedJson(m.device, "POST", path, again.body)).status).toBe(200);
-    expect(await addGrant(env.DB, before, m.memberId, await wrapTo(m.key.publicKey, "x", utf8("y")), m.device.id)).toBe(false);
+    expect(await addGrant(env.DB, before, m.memberId, await wrapTo(m.key.publicKey, "x", utf8("y")), m.device.id)).toBe(
+      false,
+    );
     expect((await read(m, name, "A")).value).toBe("a3");
   });
 
@@ -505,13 +782,29 @@ describe("vault collections and values", () => {
     const o = await owner(m.device);
     const { detail } = await createCollection(m, o, unique("race"));
     for (const version of [1, 2]) {
-      const answer = await put(m.device, detail, "A", version, "mine", {}, overtakenBy(() => put(m.device, detail, "A", version, `theirs ${version}`)));
+      const answer = await put(
+        m.device,
+        detail,
+        "A",
+        version,
+        "mine",
+        {},
+        overtakenBy(() => put(m.device, detail, "A", version, `theirs ${version}`)),
+      );
       expect(answer.status).toBe(409);
       expect(await json(answer)).toMatchObject({ error: { code: "version_conflict" }, current_version: version });
       expect((await read(m, detail.name, "A")).value).toBe(`theirs ${version}`);
     }
     // Deleted meanwhile: it starts again from version 1.
-    const gone = await put(m.device, detail, "A", 3, "mine", {}, overtakenBy(() => signedFetch(m.device, "DELETE", `/api/v1/vault/collections/${detail.name}/secrets/A`)));
+    const gone = await put(
+      m.device,
+      detail,
+      "A",
+      3,
+      "mine",
+      {},
+      overtakenBy(() => signedFetch(m.device, "DELETE", `/api/v1/vault/collections/${detail.name}/secrets/A`)),
+    );
     expect(gone.status).toBe(409);
     expect(await json(gone)).toMatchObject({ error: { code: "version_conflict" }, current_version: 0 });
     expect((await put(m.device, detail, "A", 1, "anew")).status).toBe(201);
@@ -524,19 +817,26 @@ describe("vault collections and values", () => {
     const { detail } = await createCollection(m, o, name);
     await put(m.device, detail, "K", 1, "k1");
     await put(m.device, detail, "K", 2, "k2");
-    expect((await signedFetch(m.device, "DELETE", `/api/v1/vault/collections/${name}/secrets/K/versions/1`)).status).toBe(200);
+    expect(
+      (await signedFetch(m.device, "DELETE", `/api/v1/vault/collections/${name}/secrets/K/versions/1`)).status,
+    ).toBe(200);
     expect((await read(m, name, "K", 1)).status).toBe(410);
     expect((await read(m, name, "K")).value).toBe("k2");
     const row = await env.DB.prepare(
       `select v.ciphertext, v.wrapped_dek, v.destroyed_at from vault_versions v
        join vault_secrets s on s.id = v.secret_id join vault_collections c on c.id = s.collection_id
        where c.name = ? and s.name = 'K' and v.version = 1`,
-    ).bind(name).first<{ ciphertext: string; wrapped_dek: string; destroyed_at: string }>();
+    )
+      .bind(name)
+      .first<{ ciphertext: string; wrapped_dek: string; destroyed_at: string }>();
     expect(row).toMatchObject({ ciphertext: "", wrapped_dek: "" });
     expect(row?.destroyed_at).toBeTruthy();
     const shown = await json(await signedFetch(m.device, "GET", `/api/v1/vault/collections/${name}/secrets/K`));
     expect(shown.live_versions).toBe(1);
-    expect(shown.versions.map((v: any) => [v.version, Boolean(v.destroyed_at)])).toEqual([[2, false], [1, true]]);
+    expect(shown.versions.map((v: any) => [v.version, Boolean(v.destroyed_at)])).toEqual([
+      [2, false],
+      [1, true],
+    ]);
     expect((await signedFetch(m.device, "DELETE", `/api/v1/vault/collections/${name}/secrets/K`)).status).toBe(200);
     expect((await read(m, name, "K")).status).toBe(404);
   });
@@ -549,7 +849,9 @@ describe("vault collections and values", () => {
     const { cookie, csrf } = await sessionCookie("root");
     const res = await browserPost(`/settings/devices/${m.device.id}/revoke`, cookie, { csrf });
     expect([302, 303]).toContain(res.status);
-    const row = await env.DB.prepare("select revoked_at from vault_members where id = ?").bind(m.memberId).first<{ revoked_at: string | null }>();
+    const row = await env.DB.prepare("select revoked_at from vault_members where id = ?")
+      .bind(m.memberId)
+      .first<{ revoked_at: string | null }>();
     expect(row?.revoked_at).toBeTruthy();
     const members = await json(await signedFetch((await member("new")).device, "GET", "/api/v1/vault/members"));
     expect(members.members.find((x: any) => x.id === m.memberId).revoked_at).toBeTruthy();

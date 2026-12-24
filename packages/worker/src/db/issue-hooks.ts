@@ -30,21 +30,42 @@ export async function listHooks(db: D1Database): Promise<HookRow[]> {
 }
 
 /** Without a computer it is the owner's own, and counts at once. */
-export async function addHook(db: D1Database, source: string, project: string | null, deviceId: string | null): Promise<HookRow> {
+export async function addHook(
+  db: D1Database,
+  source: string,
+  project: string | null,
+  deviceId: string | null,
+): Promise<HookRow> {
   const [id, now] = [randomId(), new Date().toISOString()];
-  await db.prepare("insert into issue_hooks (id, source, project, created_at, device_id, approved_at) values (?, ?, ?, ?, ?, ?)").bind(id, source, project, now, deviceId, deviceId ? null : now).run();
+  await db
+    .prepare(
+      "insert into issue_hooks (id, source, project, created_at, device_id, approved_at) values (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(id, source, project, now, deviceId, deviceId ? null : now)
+    .run();
   return (await db.prepare(`${SELECT} where h.id = ?`).bind(id).first<HookRow>())!;
 }
 
 /** The hook that a computer has for this already, or asked for. */
 export const hookOf = (db: D1Database, source: string, project: string, deviceId: string): Promise<HookRow | null> =>
-  db.prepare(`${SELECT} where h.device_id = ? and lower(h.source) = lower(?) and h.project = ? order by h.approved_at is null, h.created_at limit 1`).bind(deviceId, source, project).first<HookRow>();
+  db
+    .prepare(
+      `${SELECT} where h.device_id = ? and lower(h.source) = lower(?) and h.project = ? order by h.approved_at is null, h.created_at limit 1`,
+    )
+    .bind(deviceId, source, project)
+    .first<HookRow>();
 
 /** The owner says yes. Null: nobody asks for that any more. */
 export const approveHook = (db: D1Database, id: string): Promise<Pick<HookRow, "source" | "project"> | null> =>
-  db.prepare("update issue_hooks set approved_at = ? where id = ? and approved_at is null returning source, project").bind(new Date().toISOString(), id).first();
+  db
+    .prepare("update issue_hooks set approved_at = ? where id = ? and approved_at is null returning source, project")
+    .bind(new Date().toISOString(), id)
+    .first();
 
-export const removeHook = (db: D1Database, id: string) => db.prepare("delete from issue_hooks where id = ?").bind(id).run();
+export const removeHook = (db: D1Database, id: string) =>
+  db.prepare("delete from issue_hooks where id = ?").bind(id).run();
 
 export const hookCleanup = (db: D1Database, now: Date) =>
-  db.prepare("delete from issue_hooks where approved_at is null and created_at <= ?").bind(new Date(now.getTime() - REQUEST_MS).toISOString());
+  db
+    .prepare("delete from issue_hooks where approved_at is null and created_at <= ?")
+    .bind(new Date(now.getTime() - REQUEST_MS).toISOString());

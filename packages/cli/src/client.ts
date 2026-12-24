@@ -1,8 +1,8 @@
-import { CONTENT_HASH_HEADER, canonicalRequest, formatSignatureHeader } from "@artifact/shared";
-import { createHash, createPrivateKey, randomBytes, sign, type KeyObject } from "node:crypto";
+import { createHash, createPrivateKey, type KeyObject, randomBytes, sign } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
+import { CONTENT_HASH_HEADER, canonicalRequest, formatSignatureHeader } from "@artifact/shared";
 import { ArtifactError } from "./error.ts";
-import { loadConfig, originFor, paths, type ProfileConfig } from "./profile.ts";
+import { loadConfig, originFor, type ProfileConfig, paths } from "./profile.ts";
 
 export { ArtifactError };
 
@@ -19,14 +19,20 @@ export interface Session {
 export function session(): Session {
   const config = loadConfig();
   if (!config?.device_id || !existsSync(paths.key())) {
-    throw new ArtifactError("Not logged in. Ask the user to run `artifact login` (or `artifact setup`) in a terminal.", "not_logged_in");
+    throw new ArtifactError(
+      "Not logged in. Ask the user to run `artifact login` (or `artifact setup`) in a terminal.",
+      "not_logged_in",
+    );
   }
   const pem = readFileSync(paths.key());
   let key: KeyObject;
   try {
     key = createPrivateKey(pem);
   } catch {
-    throw new ArtifactError(`${paths.key()} is damaged: it is no private key. Put it back from a backup, or run \`artifact login\`, which pairs this computer again, as a new device.`, "damaged_key");
+    throw new ArtifactError(
+      `${paths.key()} is damaged: it is no private key. Put it back from a backup, or run \`artifact login\`, which pairs this computer again, as a new device.`,
+      "damaged_key",
+    );
   }
   return { config: config as Session["config"], origin: originFor(config.host), key };
 }
@@ -38,7 +44,12 @@ export interface RequestOptions {
   contentHash?: string;
 }
 
-export async function signedFetch(s: Session, method: string, pathWithQuery: string, opts: RequestOptions = {}): Promise<Response> {
+export async function signedFetch(
+  s: Session,
+  method: string,
+  pathWithQuery: string,
+  opts: RequestOptions = {},
+): Promise<Response> {
   // fetch writes an address in its own way (' becomes %27, a/../b becomes b): what is signed is what it will send.
   const { origin, pathname, search } = new URL(`${s.origin}${pathWithQuery}`);
   const sent = `${pathname}${search}`;
@@ -46,7 +57,9 @@ export async function signedFetch(s: Session, method: string, pathWithQuery: str
   const contentHash = opts.contentHash ?? sha256Hex(body ?? new Uint8Array());
   const ts = Math.floor(Date.now() / 1000);
   const nonce = randomBytes(18).toString("base64url");
-  const sig = sign(null, Buffer.from(canonicalRequest(method, sent, ts, nonce, contentHash)), s.key).toString("base64url");
+  const sig = sign(null, Buffer.from(canonicalRequest(method, sent, ts, nonce, contentHash)), s.key).toString(
+    "base64url",
+  );
   const headers: Record<string, string> = {
     authorization: formatSignatureHeader({ key: s.config.device_id, ts, nonce, sig }),
     [CONTENT_HASH_HEADER]: contentHash,

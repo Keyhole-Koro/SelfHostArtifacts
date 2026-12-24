@@ -59,11 +59,30 @@ export function secretSummary(row: SecretRow, now = Date.now()): SecretSummary {
 /** In share mode, `ciphertext` is the inner envelope that only the link's secret opens. */
 export async function createSecret(
   db: D1Database,
-  input: { id: string; tokenHash: string; label: string; deviceId: string; expiresAt: string; mode?: SecretMode; ciphertext?: string },
+  input: {
+    id: string;
+    tokenHash: string;
+    label: string;
+    deviceId: string;
+    expiresAt: string;
+    mode?: SecretMode;
+    ciphertext?: string;
+  },
 ): Promise<void> {
   await db
-    .prepare("insert into secrets (id, mode, token_hash, label, created_by, created_at, expires_at, ciphertext) values (?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(input.id, input.mode ?? "request", input.tokenHash, input.label, input.deviceId, new Date().toISOString(), input.expiresAt, input.ciphertext ?? null)
+    .prepare(
+      "insert into secrets (id, mode, token_hash, label, created_by, created_at, expires_at, ciphertext) values (?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(
+      input.id,
+      input.mode ?? "request",
+      input.tokenHash,
+      input.label,
+      input.deviceId,
+      new Date().toISOString(),
+      input.expiresAt,
+      input.ciphertext ?? null,
+    )
     .run();
 }
 
@@ -77,12 +96,21 @@ export function secretByTokenHash(db: D1Database, tokenHash: string): Promise<Se
 
 export async function listSecrets(db: D1Database, limit = 50): Promise<SecretRow[]> {
   const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 200);
-  const { results } = await db.prepare("select * from secrets order by created_at desc limit ?").bind(safeLimit).all<SecretRow>();
+  const { results } = await db
+    .prepare("select * from secrets order by created_at desc limit ?")
+    .bind(safeLimit)
+    .all<SecretRow>();
   return results;
 }
 
 /** Request mode: records the recipient's public key. Only the first browser wins; false when it was too late. */
-export async function claimSecret(db: D1Database, id: string, publicKey: string, ip: string | null, userAgent: string | null): Promise<boolean> {
+export async function claimSecret(
+  db: D1Database,
+  id: string,
+  publicKey: string,
+  ip: string | null,
+  userAgent: string | null,
+): Promise<boolean> {
   const now = new Date().toISOString();
   const r = await db
     .prepare(
@@ -109,7 +137,17 @@ export async function claimShare(
       `update secrets set claimed_at = ?, sealed_at = ?, public_key = ?, claim_ip = ?, claim_user_agent = ?, ciphertext = ?
        where id = ? and mode = 'share' and claimed_at is null and finished_at is null and expires_at > ? and ciphertext = ?`,
     )
-    .bind(now, now, input.publicKey, input.ip, input.userAgent?.slice(0, 256) ?? null, input.wrapped, input.id, now, input.inner)
+    .bind(
+      now,
+      now,
+      input.publicKey,
+      input.ip,
+      input.userAgent?.slice(0, 256) ?? null,
+      input.wrapped,
+      input.id,
+      now,
+      input.inner,
+    )
     .run();
   return (r.meta.changes ?? 0) > 0;
 }
@@ -129,14 +167,19 @@ export async function sealSecret(db: D1Database, id: string, ciphertext: string)
 
 /** Notes the first time the recipient fetched the ciphertext. True only the first time. */
 export async function markSecretOpened(db: D1Database, id: string): Promise<boolean> {
-  const r = await db.prepare("update secrets set opened_at = ? where id = ? and opened_at is null").bind(new Date().toISOString(), id).run();
+  const r = await db
+    .prepare("update secrets set opened_at = ? where id = ? and opened_at is null")
+    .bind(new Date().toISOString(), id)
+    .run();
   return (r.meta.changes ?? 0) > 0;
 }
 
 /** Ends the request and drops the ciphertext. False when it had already ended. */
 export async function finishSecret(db: D1Database, id: string, by: SecretFinisher): Promise<boolean> {
   const r = await db
-    .prepare("update secrets set ciphertext = null, finished_at = ?, finished_by = ? where id = ? and finished_at is null")
+    .prepare(
+      "update secrets set ciphertext = null, finished_at = ?, finished_by = ? where id = ? and finished_at is null",
+    )
     .bind(new Date().toISOString(), by, id)
     .run();
   return (r.meta.changes ?? 0) > 0;

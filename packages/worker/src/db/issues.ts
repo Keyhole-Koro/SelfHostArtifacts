@@ -4,8 +4,6 @@
  */
 import {
   ISSUE_STATES,
-  isClosed,
-  issueRef,
   type IssueCommentView,
   type IssueDetail,
   type IssueLinked,
@@ -15,6 +13,8 @@ import {
   type IssueRef,
   type IssueState,
   type IssueSummary,
+  isClosed,
+  issueRef,
   type PullRelation,
   type TrackerSummary,
 } from "@artifact/shared";
@@ -141,31 +141,51 @@ export async function listTrackers(db: D1Database): Promise<TrackerRow[]> {
 
 /** The tracker of the project that a name coming in means (see projectNamed). */
 export async function trackerOf(db: D1Database, project: string): Promise<TrackerRow | null> {
-  return db.prepare("select * from issue_trackers where project = ?").bind(await projectNamed(db, project)).first<TrackerRow>();
+  return db
+    .prepare("select * from issue_trackers where project = ?")
+    .bind(await projectNamed(db, project))
+    .first<TrackerRow>();
 }
 
 /** Starts the issues of a project, numbered from 1 as KEY-1. */
 export async function createTracker(db: D1Database, project: string, key: string): Promise<TrackerRow> {
   const started = async () => {
     const has = await trackerOf(db, project);
-    if (has && has.key !== key) throw new IssueProblem(409, "tracker_exists", `The project ${has.project} keeps its issues as ${has.key}-1, ${has.key}-2, …`);
+    if (has && has.key !== key)
+      throw new IssueProblem(
+        409,
+        "tracker_exists",
+        `The project ${has.project} keeps its issues as ${has.key}-1, ${has.key}-2, …`,
+      );
     return has;
   };
   const has = await started();
   if (has) return has;
   const name = await projectNamed(db, project);
   const now = new Date().toISOString();
-  await db.batch([ensureSpace(db, name, now), db.prepare("insert or ignore into issue_trackers (project, key, created_at) values (?, ?, ?)").bind(name, key, now)]);
+  await db.batch([
+    ensureSpace(db, name, now),
+    db.prepare("insert or ignore into issue_trackers (project, key, created_at) values (?, ?, ?)").bind(name, key, now),
+  ]);
   const tracker = await started();
   if (tracker) return tracker;
-  const other = await db.prepare("select project from issue_trackers where key = ?").bind(key).first<{ project: string }>();
+  const other = await db
+    .prepare("select project from issue_trackers where key = ?")
+    .bind(key)
+    .first<{ project: string }>();
   throw new IssueProblem(409, "key_taken", `${key} is the key of the project ${other?.project}. Pick another.`);
 }
 
-export async function trackerSummaries(db: D1Database, origin: string, hidden: ReadonlySet<string> = NONE): Promise<TrackerSummary[]> {
+export async function trackerSummaries(
+  db: D1Database,
+  origin: string,
+  hidden: ReadonlySet<string> = NONE,
+): Promise<TrackerSummary[]> {
   const [trackers, counts, milestones, labels] = (await db.batch([
     db.prepare("select * from issue_trackers order by project collate nocase"),
-    db.prepare(`select project, count(*) as open, count(decision_at) as deciding from issues where deleted_at is null and state not in ${CLOSED} group by project`),
+    db.prepare(
+      `select project, count(*) as open, count(decision_at) as deciding from issues where deleted_at is null and state not in ${CLOSED} group by project`,
+    ),
     db.prepare(
       `select m.*, coalesce(n.total, 0) as total, coalesce(n.done, 0) as done from issue_milestones m
        left join (select milestone, count(*) as total, sum(state = 'done') as done from issues where milestone is not null and deleted_at is null and state <> 'canceled' group by milestone) n on n.milestone = m.id
@@ -175,7 +195,12 @@ export async function trackerSummaries(db: D1Database, origin: string, hidden: R
       `select i.project, l.label, count(*) as n from issue_labels l join issues i on i.id = l.issue_id where i.deleted_at is null
        group by i.project, l.label order by n desc, l.label`,
     ),
-  ])) as [D1Result<TrackerRow>, D1Result<{ project: string; open: number; deciding: number }>, D1Result<MilestoneRow & { done: number; total: number }>, D1Result<{ project: string; label: string }>];
+  ])) as [
+    D1Result<TrackerRow>,
+    D1Result<{ project: string; open: number; deciding: number }>,
+    D1Result<MilestoneRow & { done: number; total: number }>,
+    D1Result<{ project: string; label: string }>,
+  ];
   return trackers.results
     .filter((t) => !hidden.has(t.project))
     .map((t) => {
@@ -186,7 +211,9 @@ export async function trackerSummaries(db: D1Database, origin: string, hidden: R
         url: `${origin}/issues?project=${encodeURIComponent(t.project)}`,
         open: n?.open ?? 0,
         deciding: n?.deciding ?? 0,
-        milestones: milestones.results.filter((m) => m.project === t.project).map((m) => ({ name: m.name, due: m.due, closed: m.closed_at !== null, done: m.done, total: m.total })),
+        milestones: milestones.results
+          .filter((m) => m.project === t.project)
+          .map((m) => ({ name: m.name, due: m.due, closed: m.closed_at !== null, done: m.done, total: m.total })),
         labels: labels.results.filter((l) => l.project === t.project).map((l) => l.label),
       };
     });
@@ -194,7 +221,11 @@ export async function trackerSummaries(db: D1Database, origin: string, hidden: R
 
 /** How many issues are open in each project. */
 export async function openIssues(db: D1Database): Promise<Map<string, number>> {
-  const { results } = await db.prepare(`select project, count(*) as n from issues where deleted_at is null and state not in ${CLOSED} group by project`).all<{ project: string; n: number }>();
+  const { results } = await db
+    .prepare(
+      `select project, count(*) as n from issues where deleted_at is null and state not in ${CLOSED} group by project`,
+    )
+    .all<{ project: string; n: number }>();
   return new Map(results.map((r) => [r.project, r.n]));
 }
 
@@ -222,7 +253,10 @@ export async function findIssue(db: D1Database, ref: IssueRef): Promise<IssueRow
 }
 
 export async function issueById(db: D1Database, id: string, trashed = false): Promise<IssueRow | null> {
-  return db.prepare(`select ${COLUMNS} from ${FROM} where i.id = ? ${trashed ? "" : "and i.deleted_at is null"}`).bind(id).first<IssueRow>();
+  return db
+    .prepare(`select ${COLUMNS} from ${FROM} where i.id = ? ${trashed ? "" : "and i.deleted_at is null"}`)
+    .bind(id)
+    .first<IssueRow>();
 }
 
 /** The issue a key names, or a problem that says there is none. */
@@ -236,12 +270,18 @@ export async function needIssue(db: D1Database, key: string): Promise<IssueRow> 
   throw new IssueProblem(
     404,
     "not_found",
-    known ? `There is no issue ${refKey(ref)} (or it was deleted); the newest of ${known.project} is ${known.key}-${known.next - 1}.` : `No project has the key ${ref.key}.${trackers.length ? ` There are: ${trackers.map((t) => `${t.key} (${t.project})`).join(", ")}.` : ""}`,
+    known
+      ? `There is no issue ${refKey(ref)} (or it was deleted); the newest of ${known.project} is ${known.key}-${known.next - 1}.`
+      : `No project has the key ${ref.key}.${trackers.length ? ` There are: ${trackers.map((t) => `${t.key} (${t.project})`).join(", ")}.` : ""}`,
   );
 }
 
 /** The issues of these keys, each of which has to exist; one in a project of `hidden` does not. */
-export async function needIssues(db: D1Database, refs: IssueRef[], hidden: ReadonlySet<string> = NONE): Promise<Map<string, IssueRow>> {
+export async function needIssues(
+  db: D1Database,
+  refs: IssueRef[],
+  hidden: ReadonlySet<string> = NONE,
+): Promise<Map<string, IssueRow>> {
   const rows = new Map((await findIssues(db, refs)).filter((r) => !hidden.has(r.project)).map((r) => [keyOf(r), r]));
   const missing = refs.map(refKey).filter((k) => !rows.has(k));
   if (missing.length) throw new IssueProblem(404, "not_found", `There is no issue ${missing.join(", ")}.`);
@@ -286,19 +326,30 @@ function condition(f: IssueFilter): { sql: string; binds: (string | number)[] } 
   };
   if (f.project !== undefined) add("i.project = ?", f.project);
   if (f.hidden?.size) add(`i.project not in ${IDS}`, JSON.stringify([...f.hidden]));
-  for (const l of f.labels ?? []) add("exists (select 1 from issue_labels l where l.issue_id = i.id and l.label = ? collate nocase)", l);
+  for (const l of f.labels ?? [])
+    add("exists (select 1 from issue_labels l where l.issue_id = i.id and l.label = ? collate nocase)", l);
   if (f.milestone === null) add("i.milestone is null");
-  else if (f.milestone !== undefined) add("i.milestone in (select id from issue_milestones where name = ? collate nocase)", f.milestone);
+  else if (f.milestone !== undefined)
+    add("i.milestone in (select id from issue_milestones where name = ? collate nocase)", f.milestone);
   if (f.parent !== undefined) add("i.parent = ?", f.parent);
   if (f.deciding) add("i.decision_at is not null");
   if (f.since) add("i.updated_at >= ?", f.since);
   for (const w of (f.text ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 8)) {
     // A word under 3 characters cannot use the trigram index; see searchPages.
-    const [says, word] = [...w].length >= 3 ? ["issue_text match ?", `"${w.replace(/"/g, '""')}"`] : ["text like ? escape '\\'", like(w)];
+    const [says, word] =
+      [...w].length >= 3 ? ["issue_text match ?", `"${w.replace(/"/g, '""')}"`] : ["text like ? escape '\\'", like(w)];
     const text = `i.id in (select issue_id from issue_text where ${says})`;
     const ref = issueRef(w);
     // "HAR-12" is an issue where a project has that key, and "UTF-8" is a word like any other.
-    if (ref) add(`((t.key = ? and i.number = ?) or (${text} and not exists (select 1 from issue_trackers where key = ? and project not in ${IDS})))`, ref.key, ref.number, word, ref.key, JSON.stringify([...(f.hidden ?? [])]));
+    if (ref)
+      add(
+        `((t.key = ? and i.number = ?) or (${text} and not exists (select 1 from issue_trackers where key = ? and project not in ${IDS})))`,
+        ref.key,
+        ref.number,
+        word,
+        ref.key,
+        JSON.stringify([...(f.hidden ?? [])]),
+      );
     else if (/^#\d{1,7}$/.test(w)) add("i.number = ?", Number(w.slice(1)));
     else if (/^\d{1,2}$/.test(w)) add("(i.number = ? or i.title like ? escape '\\')", Number(w), like(w));
     else if (/^\d{3,7}$/.test(w)) add(`(i.number = ? or ${text})`, Number(w), word);
@@ -323,7 +374,9 @@ function rowsOf(db: D1Database, f: IssueFilter): D1PreparedStatement {
   const order = f.order === "closed" ? LATELY_CLOSED : f.order === "waiting" ? TO_DECIDE : ORDER;
   const columns = listed(f.texts === "all" ? "1" : f.texts === "waiting" ? "i.decision_at is not null" : "0");
   return db
-    .prepare(`select ${columns} from ${FROM} where ${sql} ${f.states ? `and i.state in ${IDS}` : ""} order by ${order} limit ? offset ?`)
+    .prepare(
+      `select ${columns} from ${FROM} where ${sql} ${f.states ? `and i.state in ${IDS}` : ""} order by ${order} limit ? offset ?`,
+    )
     .bind(...binds, ...(f.states ? [JSON.stringify(f.states)] : []), f.limit + 1, f.skip ?? 0);
 }
 
@@ -343,7 +396,10 @@ const byState = (counts: D1Result): Counts => {
 
 const openOf = (counts: Counts): number => ISSUE_STATES.filter((s) => !isClosed(s)).reduce((n, s) => n + counts[s], 0);
 
-export async function listIssueRows(db: D1Database, f: IssueFilter): Promise<{ rows: IssueRow[]; counts: Counts; more: boolean }> {
+export async function listIssueRows(
+  db: D1Database,
+  f: IssueFilter,
+): Promise<{ rows: IssueRow[]; counts: Counts; more: boolean }> {
   const [rows, counts] = (await db.batch([rowsOf(db, f), countsOf(db, f)])) as [D1Result<IssueRow>, D1Result];
   return { rows: rows.results.slice(0, f.limit), counts: byState(counts), more: rows.results.length > f.limit };
 }
@@ -361,7 +417,11 @@ export interface Overview {
  * The first look at a list. The backlog and what is closed only grow, so of those come the first few: the page has to be
  * made within the 10 ms that Cloudflare's free plan gives a request.
  */
-export async function overview(db: D1Database, f: Omit<IssueFilter, "limit">, limits: { active: number; backlog: number; closed: number; waiting: number }): Promise<Overview> {
+export async function overview(
+  db: D1Database,
+  f: Omit<IssueFilter, "limit">,
+  limits: { active: number; backlog: number; closed: number; waiting: number },
+): Promise<Overview> {
   const deciding = { ...f, deciding: true, states: ISSUE_STATES.filter((s) => !isClosed(s)) };
   const [active, backlog, closed, waiting, counts, waits] = (await db.batch([
     rowsOf(db, { ...f, states: ["in_progress", "in_review", "todo"], limit: limits.active }),
@@ -372,7 +432,11 @@ export async function overview(db: D1Database, f: Omit<IssueFilter, "limit">, li
     countsOf(db, deciding),
   ])) as [D1Result<IssueRow>, D1Result<IssueRow>, D1Result<IssueRow>, D1Result<IssueRow>, D1Result, D1Result];
   return {
-    rows: [...active.results.slice(0, limits.active), ...backlog.results.slice(0, limits.backlog), ...closed.results.slice(0, limits.closed)],
+    rows: [
+      ...active.results.slice(0, limits.active),
+      ...backlog.results.slice(0, limits.backlog),
+      ...closed.results.slice(0, limits.closed),
+    ],
     counts: byState(counts),
     waiting: waiting.results.slice(0, limits.waiting),
     waits: openOf(byState(waits)),
@@ -384,7 +448,9 @@ export async function overview(db: D1Database, f: Omit<IssueFilter, "limit">, li
  * when to read them again: it costs one row, a list thousands, and Cloudflare's free plan has 5 million a day.
  */
 export async function pulse(db: D1Database, hidden: ReadonlySet<string> = NONE): Promise<string> {
-  const newest = db.prepare(`select updated_at as v from issues where project not in ${IDS} order by updated_at desc limit 1`).bind(JSON.stringify([...hidden]));
+  const newest = db
+    .prepare(`select updated_at as v from issues where project not in ${IDS} order by updated_at desc limit 1`)
+    .bind(JSON.stringify([...hidden]));
   return (await newest.first<string>("v")) ?? "0";
 }
 
@@ -401,7 +467,12 @@ interface Named {
 }
 
 /** Issues as lists show them, with what hangs on each. */
-export async function summaries(db: D1Database, origin: string, rows: IssueRow[], hidden: ReadonlySet<string> = NONE): Promise<IssueSummary[]> {
+export async function summaries(
+  db: D1Database,
+  origin: string,
+  rows: IssueRow[],
+  hidden: ReadonlySet<string> = NONE,
+): Promise<IssueSummary[]> {
   if (!rows.length) return [];
   const those = (of: (r: IssueRow) => string | null) => JSON.stringify([...new Set(rows.flatMap((r) => of(r) ?? []))]);
   const ids = those((r) => r.id);
@@ -413,12 +484,30 @@ export async function summaries(db: D1Database, origin: string, rows: IssueRow[]
          where l.kind = 'blocks' and l.to_id in ${IDS} and i.deleted_at is null and i.state not in ${CLOSED} order by t.key, i.number`,
       )
       .bind(ids),
-    db.prepare(`select issue_id, url, title, state, relation from issue_refs where kind = 'pull' and unlinked = 0 and issue_id in ${IDS} order by created_at, url`).bind(ids),
-    db.prepare(`select parent as issue_id, count(*) as total, sum(state = 'done') as done from issues where parent in ${IDS} and deleted_at is null and state <> 'canceled' group by parent`).bind(ids),
-    db.prepare(`select issue_id, count(*) as n from issue_comments where issue_id in ${IDS} group by issue_id`).bind(ids),
-    db.prepare(`select i.id as issue_id, t.key, i.number, i.project from ${FROM} where i.id in ${IDS} and i.deleted_at is null`).bind(those((r) => r.parent)),
+    db
+      .prepare(
+        `select issue_id, url, title, state, relation from issue_refs where kind = 'pull' and unlinked = 0 and issue_id in ${IDS} order by created_at, url`,
+      )
+      .bind(ids),
+    db
+      .prepare(
+        `select parent as issue_id, count(*) as total, sum(state = 'done') as done from issues where parent in ${IDS} and deleted_at is null and state <> 'canceled' group by parent`,
+      )
+      .bind(ids),
+    db
+      .prepare(`select issue_id, count(*) as n from issue_comments where issue_id in ${IDS} group by issue_id`)
+      .bind(ids),
+    db
+      .prepare(
+        `select i.id as issue_id, t.key, i.number, i.project from ${FROM} where i.id in ${IDS} and i.deleted_at is null`,
+      )
+      .bind(those((r) => r.parent)),
     db.prepare(`select id, name from issue_milestones where id in ${IDS}`).bind(those((r) => r.milestone)),
-    db.prepare(`select c.* from issue_comments c where ${OPEN_QUESTION} and c.issue_id in ${IDS} order by c.created_at, c.n`).bind(those((r) => r.decision_at && r.id)),
+    db
+      .prepare(
+        `select c.* from issue_comments c where ${OPEN_QUESTION} and c.issue_id in ${IDS} order by c.created_at, c.n`,
+      )
+      .bind(those((r) => r.decision_at && r.id)),
   ])) as [
     D1Result<{ issue_id: string; label: string }>,
     D1Result<Named>,
@@ -458,7 +547,12 @@ export async function summaries(db: D1Database, origin: string, rows: IssueRow[]
       parent: (r.parent && parentsBy.get(r.parent)) ?? null,
       branch: r.branch,
       blocked_by: (blockersBy.get(r.id) ?? []).map((b) => `${b.key}-${b.number}`),
-      pulls: (pullsBy.get(r.id) ?? []).map((p) => ({ url: p.url, title: p.title, state: p.state, closes: p.relation === "closes" })),
+      pulls: (pullsBy.get(r.id) ?? []).map((p) => ({
+        url: p.url,
+        title: p.title,
+        state: p.state,
+        closes: p.relation === "closes",
+      })),
       boxes: r.boxes ? { done: r.boxes_done, total: r.boxes } : null,
       parts: part ? { done: part.done, total: part.total } : null,
       comments: commentsBy.get(r.id) ?? 0,
@@ -495,10 +589,22 @@ const choicesOf = (json: string | null): string[] => (json ? (JSON.parse(json) a
 /** Changes with the text of a question, so that an answer can tell which text it is to. */
 export const asOf = (c: Pick<CommentRow, "created_at" | "edited_at">): string => c.edited_at ?? c.created_at;
 
-const questionView = (c: CommentRow): IssueQuestion => ({ id: c.id, body: c.body, choices: choicesOf(c.choices), author: c.author_name, asked_at: c.created_at, as_of: asOf(c) });
+const questionView = (c: CommentRow): IssueQuestion => ({
+  id: c.id,
+  body: c.body,
+  choices: choicesOf(c.choices),
+  author: c.author_name,
+  asked_at: c.created_at,
+  as_of: asOf(c),
+});
 
 /** Everything about an issue; for its page also its history, and what it is linked with and its comments as they are kept. */
-export async function issueDetail(db: D1Database, origin: string, row: IssueRow, hidden: ReadonlySet<string> = NONE): Promise<IssueDetail & { events: IssueEventRow[]; refs: IssueRefRow[]; comments_raw: CommentRow[] }> {
+export async function issueDetail(
+  db: D1Database,
+  origin: string,
+  row: IssueRow,
+  hidden: ReadonlySet<string> = NONE,
+): Promise<IssueDetail & { events: IssueEventRow[]; refs: IssueRefRow[]; comments_raw: CommentRow[] }> {
   const [summary] = await summaries(db, origin, [row], hidden);
   const [near, refs, comments, events] = (await db.batch([
     db
@@ -540,13 +646,18 @@ export async function issueDetail(db: D1Database, origin: string, row: IssueRow,
     by_agent: row.author_device !== null && row.author_user === null,
     started_at: row.started_at,
     parent_issue: linked("parent")[0] ?? null,
-    parts_list: near.results.filter((n) => n.how === "part").sort((a, b) => a.number - b.number).map((n) => ({ key: keyOf(n), url: issueUrl(origin, keyOf(n)), title: n.title, state: n.state })),
+    parts_list: near.results
+      .filter((n) => n.how === "part")
+      .sort((a, b) => a.number - b.number)
+      .map((n) => ({ key: keyOf(n), url: issueUrl(origin, keyOf(n)), title: n.title, state: n.state })),
     blocks: linked("to:blocks"),
     blocked_by_list: linked("from:blocks"),
     related: [...linked("to:related"), ...linked("from:related")],
     duplicate_of: linked("to:duplicate"),
     duplicates: linked("from:duplicate"),
-    links: refs.results.filter((r) => r.kind !== "pull").map((r) => ({ url: r.url, title: r.title, kind: r.kind as "commit" | "page" | "link" })),
+    links: refs.results
+      .filter((r) => r.kind !== "pull")
+      .map((r) => ({ url: r.url, title: r.title, kind: r.kind as "commit" | "page" | "link" })),
     comment_list: comments.results.map(commentView),
     events: events.results,
     refs: refs.results,
@@ -595,7 +706,12 @@ export interface IssueHit {
 }
 
 /** Issues that say every word, the best match first; those that are closed after the open ones. */
-export async function searchIssues(db: D1Database, query: string, limit: number, hidden: ReadonlySet<string> = NONE): Promise<IssueHit[]> {
+export async function searchIssues(
+  db: D1Database,
+  query: string,
+  limit: number,
+  hidden: ReadonlySet<string> = NONE,
+): Promise<IssueHit[]> {
   const words = query.trim().split(/\s+/).filter(Boolean).slice(0, 8);
   if (!words.length) return [];
   const { rows } = await listIssueRows(db, { text: query, hidden, texts: "all", limit });
@@ -604,17 +720,34 @@ export async function searchIssues(db: D1Database, query: string, limit: number,
     const at = Math.max(0, ...words.map((w) => text.toLowerCase().indexOf(w.toLowerCase())));
     const from = Math.max(0, at - 50);
     let snippet = `${from ? "…" : ""}${text.slice(from, from + 160)}${from + 160 < text.length ? "…" : ""}`;
-    for (const w of words) snippet = snippet.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), (m) => `${MARK_START}${m}${MARK_END}`);
+    for (const w of words)
+      snippet = snippet.replace(
+        new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"),
+        (m) => `${MARK_START}${m}${MARK_END}`,
+      );
     return { key: keyOf(r), project: r.project, title: r.title, state: r.state, updated_at: r.updated_at, snippet };
   });
 }
 
 /** The issues that a page belongs to: they link to it, or their texts do. */
-export async function issuesOfPage(db: D1Database, pageId: string, hidden: ReadonlySet<string> = NONE): Promise<{ key: string; title: string; state: IssueState }[]> {
-  const { results } = await db.prepare(`select ${COLUMNS} from ${FROM} where i.id in (select issue_id from issue_refs where page_id = ?) and i.deleted_at is null order by ${ORDER}`).bind(pageId).all<IssueRow>();
+export async function issuesOfPage(
+  db: D1Database,
+  pageId: string,
+  hidden: ReadonlySet<string> = NONE,
+): Promise<{ key: string; title: string; state: IssueState }[]> {
+  const { results } = await db
+    .prepare(
+      `select ${COLUMNS} from ${FROM} where i.id in (select issue_id from issue_refs where page_id = ?) and i.deleted_at is null order by ${ORDER}`,
+    )
+    .bind(pageId)
+    .all<IssueRow>();
   return results.filter((r) => !hidden.has(r.project)).map((r) => ({ key: keyOf(r), title: r.title, state: r.state }));
 }
 
 export async function trashedIssues(db: D1Database): Promise<IssueRow[]> {
-  return (await db.prepare(`select ${COLUMNS} from ${FROM} where i.deleted_at is not null order by i.deleted_at desc`).all<IssueRow>()).results;
+  return (
+    await db
+      .prepare(`select ${COLUMNS} from ${FROM} where i.deleted_at is not null order by i.deleted_at desc`)
+      .all<IssueRow>()
+  ).results;
 }

@@ -4,7 +4,9 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
 const client = new Client({ name: "smoke", version: "0" });
-await client.connect(new StdioClientTransport({ command: process.execPath, args: ["src/cli.ts", "mcp"], env: process.env }));
+await client.connect(
+  new StdioClientTransport({ command: process.execPath, args: ["src/cli.ts", "mcp"], env: process.env }),
+);
 const { tools } = await client.listTools();
 console.log("tools:", tools.map((t) => t.name).join(", "));
 const call = async (name, args) => {

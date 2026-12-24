@@ -1,7 +1,7 @@
-import { vaultContext, vaultEnvelopeSchema, vaultSealedSchema } from "@artifact/shared";
 import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { vaultContext, vaultEnvelopeSchema, vaultSealedSchema } from "@artifact/shared";
 import { beforeEach, describe, expect, it } from "@artifact/testing";
 import { ArtifactError } from "../src/client.ts";
 import { deleteVaultKey, loadVaultKeys, saveVaultKeyJson } from "../src/keystore.ts";
@@ -34,7 +34,9 @@ describe("vault crypto", () => {
     const opened = parsePrivateJwk(fromUtf8(await unwrapWith(privateKey, device.publicKey, context, envelope)));
     expect(opened.d).toBe(collection.privateJwk.d);
 
-    await expect(unwrapWith(privateKey, device.publicKey, vaultContext.collectionKey("harbor-prod", 1, "member2"), envelope)).rejects.toThrow(ArtifactError);
+    await expect(
+      unwrapWith(privateKey, device.publicKey, vaultContext.collectionKey("harbor-prod", 1, "member2"), envelope),
+    ).rejects.toThrow(ArtifactError);
     const other = await importPrivateKey((await generateKeyPair()).privateJwk);
     await expect(unwrapWith(other, device.publicKey, context, envelope)).rejects.toThrow(ArtifactError);
   });
@@ -45,7 +47,9 @@ describe("vault crypto", () => {
     const sealed = await seal(dek, context, utf8("re_123"));
     expect(vaultSealedSchema.safeParse(sealed).success).toBe(true);
     expect(fromUtf8(await open(dek, context, sealed))).toBe("re_123");
-    await expect(open(dek, vaultContext.value("harbor-prod", "MAIL_API_KEY", 4), sealed)).rejects.toThrow("could not be opened");
+    await expect(open(dek, vaultContext.value("harbor-prod", "MAIL_API_KEY", 4), sealed)).rejects.toThrow(
+      "could not be opened",
+    );
     await expect(open(newDataKey(), context, sealed)).rejects.toThrow(ArtifactError);
   });
 
@@ -70,7 +74,9 @@ describe("vault crypto", () => {
     expect(key1.length).toBe(32);
     const owner = await generateKeyPair();
     const wrapped = await seal(key1, vaultContext.ownerKey("recovery"), utf8(JSON.stringify(owner.privateJwk)));
-    expect(parsePrivateJwk(fromUtf8(await open(key2, vaultContext.ownerKey("recovery"), wrapped))).d).toBe(owner.privateJwk.d);
+    expect(parsePrivateJwk(fromUtf8(await open(key2, vaultContext.ownerKey("recovery"), wrapped))).d).toBe(
+      owner.privateJwk.d,
+    );
   });
 });
 

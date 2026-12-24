@@ -1,4 +1,3 @@
-import { CONTENT_HASH_HEADER, canonicalRequest, parseSignatureHeader } from "@artifact/shared";
 import { spawn } from "node:child_process";
 import { generateKeyPairSync, verify } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -7,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CONTENT_HASH_HEADER, canonicalRequest, parseSignatureHeader } from "@artifact/shared";
 
 /**
  * The command itself, run as a person runs it, in a throwaway profile and against a server on this
@@ -37,7 +37,11 @@ export interface CliFixture {
 }
 
 /** What the server answers; nothing: 200 and an empty object. */
-export type Answer = (method: string, url: string, body: string) => { status?: number; json?: unknown; text?: string } | undefined;
+export type Answer = (
+  method: string,
+  url: string,
+  body: string,
+) => { status?: number; json?: unknown; text?: string } | undefined;
 
 const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 
@@ -46,7 +50,14 @@ export function runCli(args: string[], env: Record<string, string>, input?: stri
   return new Promise((done, reject) => {
     const child = spawn(process.execPath, [CLI, ...args], {
       cwd: env["HOME"],
-      env: { PATH: "/usr/bin:/bin", TMPDIR: tmpdir(), ARTIFACT_KEYRING: "file", ARTIFACT_BROWSER: "none", NODE_NO_WARNINGS: "1", ...env },
+      env: {
+        PATH: "/usr/bin:/bin",
+        TMPDIR: tmpdir(),
+        ARTIFACT_KEYRING: "file",
+        ARTIFACT_BROWSER: "none",
+        NODE_NO_WARNINGS: "1",
+        ...env,
+      },
       stdio: ["pipe", "pipe", "pipe"],
     });
     const out: Buffer[] = [];
@@ -81,15 +92,32 @@ export async function cliFixture(answer: Answer = () => undefined): Promise<CliF
       if (body) bodies.push(body);
       const p = parseSignatureHeader(req.headers.authorization);
       const pairing = url.startsWith("/api/v1/devices/pair"); // what a computer asks before the site knows its key
-      const signed = pairing || p && verify(null, Buffer.from(canonicalRequest(method, url, p.ts, p.nonce, String(req.headers[CONTENT_HASH_HEADER]))), publicKey, Buffer.from(p.sig, "base64url"));
-      const r = signed ? (answer(method, url, body) ?? { json: {} }) : { status: 401, json: { error: { code: "bad_signature", message: "The signature does not match this request." } } };
-      res.writeHead(r.status ?? 200, { "content-type": r.text === undefined ? "application/json" : "text/html; charset=utf-8" });
+      const signed =
+        pairing ||
+        (p &&
+          verify(
+            null,
+            Buffer.from(canonicalRequest(method, url, p.ts, p.nonce, String(req.headers[CONTENT_HASH_HEADER]))),
+            publicKey,
+            Buffer.from(p.sig, "base64url"),
+          ));
+      const r = signed
+        ? (answer(method, url, body) ?? { json: {} })
+        : {
+            status: 401,
+            json: { error: { code: "bad_signature", message: "The signature does not match this request." } },
+          };
+      res.writeHead(r.status ?? 200, {
+        "content-type": r.text === undefined ? "application/json" : "text/html; charset=utf-8",
+      });
       res.end(r.text ?? JSON.stringify(r.json));
     });
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
-  writeFileSync(join(profile, "config.json"), JSON.stringify({ host, device_id: "dev1", device_name: "laptop" }), { mode: 0o600 });
+  writeFileSync(join(profile, "config.json"), JSON.stringify({ host, device_id: "dev1", device_name: "laptop" }), {
+    mode: 0o600,
+  });
 
   return {
     work,
@@ -97,7 +125,8 @@ export async function cliFixture(answer: Answer = () => undefined): Promise<CliF
     origin: `http://${host}`,
     requests,
     bodies,
-    run: (args, { input, env } = {}) => runCli(args, { HOME: work, XDG_CONFIG_HOME: join(work, "config"), ...env }, input),
+    run: (args, { input, env } = {}) =>
+      runCli(args, { HOME: work, XDG_CONFIG_HOME: join(work, "config"), ...env }, input),
     close: () => new Promise<void>((done) => server.close(() => done())),
   };
 }

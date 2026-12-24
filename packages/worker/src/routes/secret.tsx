@@ -1,12 +1,21 @@
-import { secretClaimSchema, type SecretEnvelope } from "@artifact/shared";
-import { Hono, type Context } from "hono";
+import { type SecretEnvelope, secretClaimSchema } from "@artifact/shared";
+import { type Context, Hono } from "hono";
 import { raw } from "hono/html";
 import type { AppEnv } from "../app-env.ts";
 import { recordAuditEvent } from "../db/audit.ts";
-import { claimSecret, claimShare, finishSecret, markSecretOpened, secretByTokenHash, secretOpen, secretStatus, type SecretRow } from "../db/secrets.ts";
+import {
+  claimSecret,
+  claimShare,
+  finishSecret,
+  markSecretOpened,
+  type SecretRow,
+  secretByTokenHash,
+  secretOpen,
+  secretStatus,
+} from "../db/secrets.ts";
 import { fromBase64url, sha256Hex, utf8 } from "../lib/encoding.ts";
 import { sealForRecipient } from "../lib/secret-seal.ts";
-import { Page, formatTime } from "../ui/layout.tsx";
+import { formatTime, Page } from "../ui/layout.tsx";
 import { pageSecurity } from "../ui/security.ts";
 
 /**
@@ -33,12 +42,15 @@ const STRINGS = {
     expires: "Link expires",
     loading: "Loading…",
     noscript: "Turn on JavaScript to receive the secret.",
-    about: "The secret is encrypted for this browser only. The server keeps only the encrypted copy and deletes it when you are done.",
+    about:
+      "The secret is encrypted for this browser only. The server keeps only the encrypted copy and deletes it when you are done.",
     preparing: "Preparing a key in this browser…",
-    waiting: "This browser is ready. Waiting for the sender to put the secret. Keep this page open, or open this link again later in the same browser.",
+    waiting:
+      "This browser is ready. Waiting for the sender to put the secret. Keep this page open, or open this link again later in the same browser.",
     fingerprint: "Key fingerprint",
     fingerprintHint: "If the sender asks, read these digits to them.",
-    otherBrowser: "This link was opened in another browser, and only that browser can show the secret. If that was not you, tell the person who sent it.",
+    otherBrowser:
+      "This link was opened in another browser, and only that browser can show the secret. If that was not you, tell the person who sent it.",
     ready: "Here is the secret. Save what you need, then delete it from the server.",
     show: "Show",
     hide: "Hide",
@@ -47,10 +59,12 @@ const STRINGS = {
     done: "Saved — delete it from the server",
     finished: "Deleted. You can close this page.",
     gone: "This link has expired or was already used. Ask the person who sent it for a new one.",
-    storage: "This browser cannot keep the key (private browsing, or site data is blocked). Open the link in a normal window.",
+    storage:
+      "This browser cannot keep the key (private browsing, or site data is blocked). Open the link in a normal window.",
     decryptFailed: "This browser could not decrypt the secret. Ask the sender for a new link.",
     error: "Something went wrong. Reload the page.",
-    shareIntro: "Press Show to read it. From then on, only this browser can show it: the link does not work in any other browser.",
+    shareIntro:
+      "Press Show to read it. From then on, only this browser can show it: the link does not work in any other browser.",
     open: "Show",
     linkBroken: "The link is incomplete. Open the whole link you received, including the part after #.",
   },
@@ -59,12 +73,15 @@ const STRINGS = {
     expires: "リンクの期限",
     loading: "読み込んでいます…",
     noscript: "受け取るには JavaScript を有効にしてください。",
-    about: "秘密は、このブラウザだけが読めるように暗号化されています。サーバーには暗号化したものだけが置かれ、受け取りが終わると消えます。",
+    about:
+      "秘密は、このブラウザだけが読めるように暗号化されています。サーバーには暗号化したものだけが置かれ、受け取りが終わると消えます。",
     preparing: "このブラウザで鍵を用意しています…",
-    waiting: "準備ができました。送る人が秘密を置くのを待っています。このページを開いたままにするか、あとで同じブラウザでこのリンクを開いてください。",
+    waiting:
+      "準備ができました。送る人が秘密を置くのを待っています。このページを開いたままにするか、あとで同じブラウザでこのリンクを開いてください。",
     fingerprint: "鍵の指紋",
     fingerprintHint: "送る人に聞かれたら、この数字を読み上げてください。",
-    otherBrowser: "このリンクは別のブラウザで開かれていて、秘密を表示できるのはそのブラウザだけです。心当たりがなければ、送った人に知らせてください。",
+    otherBrowser:
+      "このリンクは別のブラウザで開かれていて、秘密を表示できるのはそのブラウザだけです。心当たりがなければ、送った人に知らせてください。",
     ready: "秘密が届きました。必要なものを保存してから、サーバーから消してください。",
     show: "表示",
     hide: "隠す",
@@ -73,10 +90,12 @@ const STRINGS = {
     done: "保存した（サーバーから消す）",
     finished: "消しました。このページは閉じてかまいません。",
     gone: "このリンクは期限が切れたか、すでに使われています。送った人に新しいリンクを頼んでください。",
-    storage: "このブラウザでは鍵を保存できません（プライベートブラウズか、サイトのデータがブロックされています）。通常のウィンドウで開いてください。",
+    storage:
+      "このブラウザでは鍵を保存できません（プライベートブラウズか、サイトのデータがブロックされています）。通常のウィンドウで開いてください。",
     decryptFailed: "このブラウザでは復号できませんでした。送った人に新しいリンクを頼んでください。",
     error: "うまくいきませんでした。ページを読み込み直してください。",
-    shareIntro: "「表示する」を押すと表示されます。そのあとは、このブラウザだけが表示できます。ほかのブラウザでこのリンクを開いても表示されません。",
+    shareIntro:
+      "「表示する」を押すと表示されます。そのあとは、このブラウザだけが表示できます。ほかのブラウザでこのリンクを開いても表示されません。",
     open: "表示する",
     linkBroken: "リンクが途中で切れています。届いたリンクを、# から後ろも含めてそのまま開いてください。",
   },
@@ -144,7 +163,9 @@ secretPages.get("/:token", async (c) => {
           <p class="muted">{t.loading}</p>
         </div>
       </div>
-      <p class="muted small" style="margin-top:var(--space-4)">{t.about}</p>
+      <p class="muted small" style="margin-top:var(--space-4)">
+        {t.about}
+      </p>
       <script src="/assets/secret.js" defer></script>
     </Page>,
   );
@@ -170,7 +191,13 @@ secretPages.post("/:token/claim", async (c) => {
   if (!parsed.success) return c.json({ error: "public_key must be a P-256 public key." }, 400);
   try {
     // Rejects bytes that are not a point on the curve.
-    await crypto.subtle.importKey("raw", fromBase64url(parsed.data.public_key), { name: "ECDH", namedCurve: "P-256" }, true, []);
+    await crypto.subtle.importKey(
+      "raw",
+      fromBase64url(parsed.data.public_key),
+      { name: "ECDH", namedCurve: "P-256" },
+      true,
+      [],
+    );
   } catch {
     return c.json({ error: "public_key must be a P-256 public key." }, 400);
   }
@@ -180,7 +207,14 @@ secretPages.post("/:token/claim", async (c) => {
     if (row.claimed_at || !row.ciphertext) return c.json({ status: secretStatus(row) }, 409);
     // The Worker cannot read the inner envelope (its key is after the #); it only wraps it for this browser.
     const wrapped = await sealForRecipient(row.id, parsed.data.public_key, utf8(row.ciphertext));
-    const claimed = await claimShare(c.env.DB, { id: row.id, inner: row.ciphertext, wrapped: JSON.stringify(wrapped), publicKey: parsed.data.public_key, ip, userAgent });
+    const claimed = await claimShare(c.env.DB, {
+      id: row.id,
+      inner: row.ciphertext,
+      wrapped: JSON.stringify(wrapped),
+      publicKey: parsed.data.public_key,
+      ip,
+      userAgent,
+    });
     if (!claimed) return c.json({ status: "sealed" }, 409);
     await anonymousAudit(c, "secret.claim", row.id);
     return c.json({ status: "sealed" });

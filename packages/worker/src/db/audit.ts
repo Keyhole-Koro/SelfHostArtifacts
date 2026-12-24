@@ -48,11 +48,12 @@ function limited(value: string | undefined | null, max: number): string | null {
  */
 export async function recordAuditEvent(c: Context<AppEnv>, input: AuditEventInput): Promise<void> {
   const serializedMetadata = input.metadata ? JSON.stringify(input.metadata) : null;
-  const metadata = serializedMetadata && serializedMetadata.length <= MAX_METADATA_LENGTH
-    ? serializedMetadata
-    : serializedMetadata
-      ? JSON.stringify({ truncated: true })
-      : null;
+  const metadata =
+    serializedMetadata && serializedMetadata.length <= MAX_METADATA_LENGTH
+      ? serializedMetadata
+      : serializedMetadata
+        ? JSON.stringify({ truncated: true })
+        : null;
   try {
     await c.env.DB.prepare(
       `insert into audit_events
@@ -82,6 +83,9 @@ export async function recordAuditEvent(c: Context<AppEnv>, input: AuditEventInpu
 
 export async function listRecentAuditEvents(db: D1Database, limit = 50): Promise<AuditEventRow[]> {
   const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 200);
-  const { results } = await db.prepare("select * from audit_events order by event_at desc limit ?").bind(safeLimit).all<AuditEventRow>();
+  const { results } = await db
+    .prepare("select * from audit_events order by event_at desc limit ?")
+    .bind(safeLimit)
+    .all<AuditEventRow>();
   return results;
 }

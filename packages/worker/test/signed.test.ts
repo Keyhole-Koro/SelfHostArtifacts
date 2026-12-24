@@ -62,7 +62,8 @@ describe("sign and verify", () => {
 
   it("refuse a token without a body before its dot", async () => {
     const [, mac] = parts(await sign({ a: "x", v: 1, exp: EXP }, SECRET));
-    for (const token of ["", "no-dot-at-all", `.${mac}`]) expect(await verify(token, SECRET, NOW), token).toBeUndefined();
+    for (const token of ["", "no-dot-at-all", `.${mac}`])
+      expect(await verify(token, SECRET, NOW), token).toBeUndefined();
   });
 
   it("refuse a MAC or a body that is not base64url, or a body that is not JSON, without throwing", async () => {

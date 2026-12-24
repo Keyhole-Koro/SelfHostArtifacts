@@ -2,14 +2,23 @@ import { Hono } from "hono";
 import { raw } from "hono/html";
 import type { AppEnv } from "../app-env.ts";
 import { requireSameOriginForm, requireViewer } from "../auth/session.ts";
-import { recordAuditEvent } from "../db/audit.ts";
 import { listProjectPages } from "../db/artifacts.ts";
-import { getSpace, listMembers, projectNamed, removeMember, setMember, updateSpace, type SpaceAccess, type SpaceRole } from "../db/spaces.ts";
+import { recordAuditEvent } from "../db/audit.ts";
+import {
+  getSpace,
+  listMembers,
+  projectNamed,
+  removeMember,
+  type SpaceAccess,
+  type SpaceRole,
+  setMember,
+  updateSpace,
+} from "../db/spaces.ts";
 import { listUsers } from "../db/users.ts";
 import { designPages } from "../design.ts";
 import { DesignRows, WriteDesign } from "../ui/design.tsx";
-import { pageSecurity } from "../ui/security.ts";
 import { CsrfField, Page } from "../ui/layout.tsx";
+import { pageSecurity } from "../ui/security.ts";
 
 /**
  * A project's settings, for the owner: what it is about, and who may see it. "Everyone" is every
@@ -53,7 +62,8 @@ projectPages.get("/:name", ...owner, async (c) => {
         <div>
           <h1>{name}</h1>
           <p class="lead">
-            {pages.length} {pages.length === 1 ? "page" : "pages"} · <a href={`/?project=${encodeURIComponent(name)}`}>Open the project</a>
+            {pages.length} {pages.length === 1 ? "page" : "pages"} ·{" "}
+            <a href={`/?project=${encodeURIComponent(name)}`}>Open the project</a>
           </p>
         </div>
       </div>
@@ -69,10 +79,12 @@ projectPages.get("/:name", ...owner, async (c) => {
           </textarea>
           <div class="access" role="radiogroup" aria-label="Who may see it">
             <label>
-              <input type="radio" name="access" value="everyone" checked={access === "everyone"} /> Everyone: every viewer sees its pages
+              <input type="radio" name="access" value="everyone" checked={access === "everyone"} /> Everyone: every
+              viewer sees its pages
             </label>
             <label>
-              <input type="radio" name="access" value="members" checked={access === "members"} /> Members only: you and the members below
+              <input type="radio" name="access" value="members" checked={access === "members"} /> Members only: you and
+              the members below
             </label>
           </div>
           <div>
@@ -87,7 +99,8 @@ projectPages.get("/:name", ...owner, async (c) => {
           <div>
             <h2>Design instructions</h2>
             <p class="muted small" style="margin:0">
-              How this project's pages should look and read. Agents get them together with those for every page; where they differ, these count.
+              How this project's pages should look and read. Agents get them together with those for every page; where
+              they differ, these count.
             </p>
           </div>
         </div>
@@ -166,8 +179,13 @@ projectPages.post("/:name", ...ownerForm, async (c) => {
   await updateSpace(c.env.DB, name, { description: description || null, access });
   const viewer = c.get("viewer");
   await recordAuditEvent(c, {
-    actorType: "user", actorId: viewer.userId, actorLabel: viewer.name,
-    action: "project.update", targetType: "project", targetId: name, metadata: { access },
+    actorType: "user",
+    actorId: viewer.userId,
+    actorLabel: viewer.name,
+    action: "project.update",
+    targetType: "project",
+    targetId: name,
+    metadata: { access },
   });
   return c.redirect(`/projects/${encodeURIComponent(name)}`, 303);
 });
@@ -183,8 +201,13 @@ projectPages.post("/:name/members", ...ownerForm, async (c) => {
   await setMember(c.env.DB, name, userId, role);
   const viewer = c.get("viewer");
   await recordAuditEvent(c, {
-    actorType: "user", actorId: viewer.userId, actorLabel: viewer.name,
-    action: "project.member", targetType: "project", targetId: name, metadata: { user: userId, role },
+    actorType: "user",
+    actorId: viewer.userId,
+    actorLabel: viewer.name,
+    action: "project.member",
+    targetType: "project",
+    targetId: name,
+    metadata: { user: userId, role },
   });
   return c.redirect(`/projects/${encodeURIComponent(name)}`, 303);
 });
@@ -196,8 +219,13 @@ projectPages.post("/:name/members/remove", ...ownerForm, async (c) => {
   await removeMember(c.env.DB, name, userId);
   const viewer = c.get("viewer");
   await recordAuditEvent(c, {
-    actorType: "user", actorId: viewer.userId, actorLabel: viewer.name,
-    action: "project.member.remove", targetType: "project", targetId: name, metadata: { user: userId },
+    actorType: "user",
+    actorId: viewer.userId,
+    actorLabel: viewer.name,
+    action: "project.member.remove",
+    targetType: "project",
+    targetId: name,
+    metadata: { user: userId },
   });
   return c.redirect(`/projects/${encodeURIComponent(name)}`, 303);
 });

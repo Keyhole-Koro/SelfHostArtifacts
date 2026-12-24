@@ -1,8 +1,18 @@
-import { SELF, env } from "./support/runtime.ts";
 import { describe, expect, it } from "@artifact/testing";
 import { app } from "../src/index.ts";
 import { base64url } from "../src/lib/encoding.ts";
-import { ORIGIN, ROOT, browserGet, browserPost, createDevice, publish, sessionCookie, signedFetch, signedJson } from "./support/helpers.ts";
+import {
+  browserGet,
+  browserPost,
+  createDevice,
+  ORIGIN,
+  publish,
+  ROOT,
+  sessionCookie,
+  signedFetch,
+  signedJson,
+} from "./support/helpers.ts";
+import { env, SELF } from "./support/runtime.ts";
 
 describe("sign-in and roles", () => {
   it("sends anonymous visitors to sign in", async () => {
@@ -46,8 +56,17 @@ describe("sign-in and roles", () => {
   });
 
   it("finds nothing at an address that does not exist, whoever is signed in", async () => {
-    const viewer = await sessionCookie("viewer"), owner = await sessionCookie(ROOT);
-    for (const path of ["/no-such-page", "/a", "/settings/none", "/account/none", "/s/none", "/issues/a/b/c", "/assets/none.js"]) {
+    const viewer = await sessionCookie("viewer"),
+      owner = await sessionCookie(ROOT);
+    for (const path of [
+      "/no-such-page",
+      "/a",
+      "/settings/none",
+      "/account/none",
+      "/s/none",
+      "/issues/a/b/c",
+      "/assets/none.js",
+    ]) {
       expect((await browserGet(path, viewer.cookie)).status, path).toBe(404);
       expect((await browserGet(path, owner.cookie)).status, path).toBe(404);
       expect((await browserGet(path)).headers.get("location"), path).toMatch(/^\/auth\/login\?next=/);
@@ -58,25 +77,42 @@ describe("sign-in and roles", () => {
   });
 
   it("keeps every address of the account for a full session, and of the settings for the owner", async () => {
-    const viewer = await sessionCookie("viewer"), owner = await sessionCookie(ROOT);
-    await env.DB.prepare("insert into sessions (id, user_id, csrf, expires_at, session_kind) values ('paired', ?, 'csrf', ?, 'device')")
+    const viewer = await sessionCookie("viewer"),
+      owner = await sessionCookie(ROOT);
+    await env.DB.prepare(
+      "insert into sessions (id, user_id, csrf, expires_at, session_kind) values ('paired', ?, 'csrf', ?, 'device')",
+    )
       .bind(owner.userId, new Date(Date.now() + 60_000).toISOString())
       .run();
-    const routes = new Set(app.routes.filter((r) => r.method !== "ALL" && /^\/(account|settings|pair)\b/.test(r.path)).map((r) => `${r.method} ${r.path}`));
+    const routes = new Set(
+      app.routes
+        .filter((r) => r.method !== "ALL" && /^\/(account|settings|pair)\b/.test(r.path))
+        .map((r) => `${r.method} ${r.path}`),
+    );
     expect(routes.size).toBeGreaterThan(15);
-    await Promise.all([...routes].map(async (route) => {
-      const [method, path] = route.split(" ") as [string, string];
-      const ask = (cookie: string) => SELF.fetch(ORIGIN + path.replace(/:\w+/g, "x"), { method, headers: { cookie }, redirect: "manual" });
-      const [none, paired, full] = await Promise.all([ask(""), ask("__Host-artifact_session=paired"), ask(viewer.cookie)]);
-      for (const res of [none, paired]) expect(res.headers.get("location"), route).toMatch(/^\/auth\/login\?next=/);
-      if (path.startsWith("/account")) expect([200, 403], route).toContain(full.status); // 403: a form without an origin
-      else expect([full.status, await full.text()], route).toEqual([403, "Only the owner can open this page."]);
-    }));
+    await Promise.all(
+      [...routes].map(async (route) => {
+        const [method, path] = route.split(" ") as [string, string];
+        const ask = (cookie: string) =>
+          SELF.fetch(ORIGIN + path.replace(/:\w+/g, "x"), { method, headers: { cookie }, redirect: "manual" });
+        const [none, paired, full] = await Promise.all([
+          ask(""),
+          ask("__Host-artifact_session=paired"),
+          ask(viewer.cookie),
+        ]);
+        for (const res of [none, paired]) expect(res.headers.get("location"), route).toMatch(/^\/auth\/login\?next=/);
+        if (path.startsWith("/account"))
+          expect([200, 403], route).toContain(full.status); // 403: a form without an origin
+        else expect([full.status, await full.text()], route).toEqual([403, "Only the owner can open this page."]);
+      }),
+    );
   });
 
   it("treats sessions inserted by old code during migration as view-only", async () => {
     const root = await sessionCookie(ROOT);
-    await env.DB.prepare("insert into sessions (id, user_id, csrf, expires_at) values ('rolling-session', ?, 'csrf', ?)")
+    await env.DB.prepare(
+      "insert into sessions (id, user_id, csrf, expires_at) values ('rolling-session', ?, 'csrf', ?)",
+    )
       .bind(root.userId, new Date(Date.now() + 60_000).toISOString())
       .run();
     const cookie = "__Host-artifact_session=rolling-session";
@@ -106,14 +142,19 @@ describe("settings", () => {
     const res = await browserPost(`/settings/users/${friend.userId}/remove`, root.cookie, { csrf: root.csrf });
     expect(res.status).toBe(303);
     expect((await browserGet("/", friend.cookie)).status).toBe(302);
-    const sessions = await env.DB.prepare("select count(*) as n from sessions where user_id = ?").bind(friend.userId).first<{ n: number }>();
+    const sessions = await env.DB.prepare("select count(*) as n from sessions where user_id = ?")
+      .bind(friend.userId)
+      .first<{ n: number }>();
     expect(sessions?.n).toBe(0);
-    const revoked = await env.DB.prepare("select revoked_at, user_id from devices where id = ?").bind(device.id).first<{ revoked_at: string | null; user_id: string | null }>();
+    const revoked = await env.DB.prepare("select revoked_at, user_id from devices where id = ?")
+      .bind(device.id)
+      .first<{ revoked_at: string | null; user_id: string | null }>();
     expect(revoked?.revoked_at).toBeTruthy();
     expect(revoked?.user_id).toBeNull();
     expect((await signedJson(device, "POST", "/api/v1/login-links", {})).status).toBe(401);
-    const audit = await env.DB.prepare("select actor_id, target_id from audit_events where action = 'user.remove' order by event_at desc limit 1")
-      .first<{ actor_id: string; target_id: string }>();
+    const audit = await env.DB.prepare(
+      "select actor_id, target_id from audit_events where action = 'user.remove' order by event_at desc limit 1",
+    ).first<{ actor_id: string; target_id: string }>();
     expect(audit).toEqual({ actor_id: root.userId, target_id: friend.userId });
   });
 
@@ -121,8 +162,9 @@ describe("settings", () => {
     const root = await sessionCookie(ROOT);
     const invitePage = await (await browserPost("/settings/invites", root.cookie, { csrf: root.csrf })).text();
     const token = /\/invite\/([A-Za-z0-9_-]+)/.exec(invitePage)![1]!;
-    const row = await env.DB.prepare("select action, actor_id, metadata from audit_events where action = 'invite.create' order by event_at desc limit 1")
-      .first<{ action: string; actor_id: string; metadata: string }>();
+    const row = await env.DB.prepare(
+      "select action, actor_id, metadata from audit_events where action = 'invite.create' order by event_at desc limit 1",
+    ).first<{ action: string; actor_id: string; metadata: string }>();
     expect(row?.actor_id).toBe(root.userId);
     expect(row?.metadata).not.toContain(token);
     const settings = await (await browserGet("/settings", root.cookie)).text();
@@ -144,7 +186,9 @@ describe("settings", () => {
     const viewer = await sessionCookie("viewer");
     const res = await browserPost("/account/name", viewer.cookie, { csrf: viewer.csrf, name: "  Aiko   Tanaka " });
     expect(res.status).toBe(303);
-    const row = await env.DB.prepare("select name from users where id = ?").bind(viewer.userId).first<{ name: string }>();
+    const row = await env.DB.prepare("select name from users where id = ?")
+      .bind(viewer.userId)
+      .first<{ name: string }>();
     expect(row?.name).toBe("Aiko Tanaka");
     expect(await (await browserGet("/account", viewer.cookie)).text()).toContain("Aiko Tanaka");
     expect((await browserPost("/account/name", viewer.cookie, { csrf: viewer.csrf, name: "   " })).status).toBe(400);
@@ -153,7 +197,9 @@ describe("settings", () => {
 
   it("does not let the owner remove themselves", async () => {
     const root = await sessionCookie(ROOT);
-    expect((await browserPost(`/settings/users/${root.userId}/remove`, root.cookie, { csrf: root.csrf })).status).toBe(400);
+    expect((await browserPost(`/settings/users/${root.userId}/remove`, root.cookie, { csrf: root.csrf })).status).toBe(
+      400,
+    );
   });
 
   it("refuses a form from a sandboxed page (Origin: null)", async () => {
@@ -174,10 +220,14 @@ describe("settings", () => {
     const root = await sessionCookie(ROOT);
     expect(await (await browserGet("/settings", root.cookie)).text()).toContain("api.example.com");
     await browserPost(`/settings/connect/${body.id}/revoke`, root.cookie, { csrf: root.csrf });
-    const v = await env.DB.prepare("select allow_connect from versions where artifact_id = ?").bind(body.id).first<{ allow_connect: string | null }>();
+    const v = await env.DB.prepare("select allow_connect from versions where artifact_id = ?")
+      .bind(body.id)
+      .first<{ allow_connect: string | null }>();
     expect(v?.allow_connect).toBeNull();
 
-    await env.DB.prepare("update artifacts set deleted_at = ? where id = ?").bind(new Date().toISOString(), body.id).run();
+    await env.DB.prepare("update artifacts set deleted_at = ? where id = ?")
+      .bind(new Date().toISOString(), body.id)
+      .run();
     await browserPost(`/settings/trash/${body.id}/restore`, root.cookie, { csrf: root.csrf });
     expect((await browserGet(`/a/${body.id}`, root.cookie)).status).toBe(200);
   });
@@ -197,7 +247,10 @@ describe("device pairing", () => {
   }
 
   async function poll(code: string) {
-    return (await (await SELF.fetch(`${ORIGIN}/api/v1/devices/pair/${code}`)).json()) as { status: string; device_id?: string };
+    return (await (await SELF.fetch(`${ORIGIN}/api/v1/devices/pair/${code}`)).json()) as {
+      status: string;
+      device_id?: string;
+    };
   }
 
   it("registers the key once root approves", async () => {
@@ -213,7 +266,9 @@ describe("device pairing", () => {
     await browserPost(`/pair/${code}`, root.cookie, { csrf: root.csrf, decision: "approve" });
     const result = await poll(code);
     expect(result.status).toBe("approved");
-    const device = await env.DB.prepare("select name from devices where id = ?").bind(result.device_id!).first<{ name: string }>();
+    const device = await env.DB.prepare("select name from devices where id = ?")
+      .bind(result.device_id!)
+      .first<{ name: string }>();
     expect(device?.name).toBe("codex-laptop");
   });
 
@@ -224,8 +279,12 @@ describe("device pairing", () => {
       browserPost(`/pair/${code}`, root.cookie, { csrf: root.csrf, decision: "approve" }),
       browserPost(`/pair/${code}`, root.cookie, { csrf: root.csrf, decision: "approve" }),
     ]);
-    const pairing = await env.DB.prepare("select device_id from pairings where code = ?").bind(code).first<{ device_id: string }>();
-    const devices = await env.DB.prepare("select count(*) as n from devices where public_key = (select public_key from pairings where code = ?)")
+    const pairing = await env.DB.prepare("select device_id from pairings where code = ?")
+      .bind(code)
+      .first<{ device_id: string }>();
+    const devices = await env.DB.prepare(
+      "select count(*) as n from devices where public_key = (select public_key from pairings where code = ?)",
+    )
       .bind(code)
       .first<{ n: number }>();
     expect(pairing?.device_id).toBeTruthy();
@@ -268,7 +327,9 @@ describe("device pairing", () => {
 
   it("limits how many requests from one address can wait for approval", async () => {
     for (let i = 0; i < 3; i++) {
-      await env.DB.prepare("insert into pairings (code, name, public_key, requested_ip, expires_at) values (?, 'x', 'x', 'unknown', ?)")
+      await env.DB.prepare(
+        "insert into pairings (code, name, public_key, requested_ip, expires_at) values (?, 'x', 'x', 'unknown', ?)",
+      )
         .bind(`FILL-${i}`, new Date(Date.now() + 60_000).toISOString())
         .run();
     }

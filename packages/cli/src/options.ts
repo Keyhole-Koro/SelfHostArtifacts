@@ -1,4 +1,4 @@
-import { parseArgs, type ParseArgsConfig } from "node:util";
+import { type ParseArgsConfig, parseArgs } from "node:util";
 import { ArtifactError } from "./client.ts";
 
 /**
@@ -12,13 +12,49 @@ const many = { type: "string", multiple: true } as const;
 const yes = { type: "boolean" } as const;
 
 export const OPTIONS = {
-  host: text, name: text, "skip-login": yes, agent: text, browser: text, "no-browser": yes,
-  title: text, description: text, url: text, file: many, "allow-connect": many, project: text, parent: text, labels: text, prune: yes,
-  none: yes, limit: text, label: text, all: yes, "reply-to": text, resolve: yes, position: text, version: text,
-  hours: text, key: many,
-  from: text, generate: yes, bytes: text, stdin: yes, out: text, run: yes, reveal: yes, "used-by": text,
-  "recovery-key": text, "recovery-key-file": text, "plaintext-ok": yes, "dry-run": yes, force: yes, only: text, "no-verify": yes, replace: yes,
-  profile: text, json: yes,
+  host: text,
+  name: text,
+  "skip-login": yes,
+  agent: text,
+  browser: text,
+  "no-browser": yes,
+  title: text,
+  description: text,
+  url: text,
+  file: many,
+  "allow-connect": many,
+  project: text,
+  parent: text,
+  labels: text,
+  prune: yes,
+  none: yes,
+  limit: text,
+  label: text,
+  all: yes,
+  "reply-to": text,
+  resolve: yes,
+  position: text,
+  version: text,
+  hours: text,
+  key: many,
+  from: text,
+  generate: yes,
+  bytes: text,
+  stdin: yes,
+  out: text,
+  run: yes,
+  reveal: yes,
+  "used-by": text,
+  "recovery-key": text,
+  "recovery-key-file": text,
+  "plaintext-ok": yes,
+  "dry-run": yes,
+  force: yes,
+  only: text,
+  "no-verify": yes,
+  replace: yes,
+  profile: text,
+  json: yes,
 } as const;
 type Option = keyof typeof OPTIONS;
 
@@ -80,7 +116,8 @@ export const EVERY = ["profile", "json"];
 /** Empty, these take something away: a page's labels, a description. Any other option without its value is a mistake, often a variable that was not set. */
 const MAY_BE_EMPTY = ["labels", "description", "used-by", "body"];
 /** Here it stands for no project at all, where a new page would go into the one named after the repository. */
-const mayBeEmpty = (command: string, option: string) => MAY_BE_EMPTY.includes(option) || (command === "artifact publish" && option === "project");
+const mayBeEmpty = (command: string, option: string) =>
+  MAY_BE_EMPTY.includes(option) || (command === "artifact publish" && option === "project");
 
 const no = (message: string): never => {
   throw new ArtifactError(message, "bad_args");
@@ -102,21 +139,34 @@ export function parseLine<const T extends Config>(args: string[], options: T) {
  * Refuses an option that a command does not take, one that is there twice, and one whose value is empty.
  * `meant` may say what does what was probably meant.
  */
-export function checkOptions(command: string, takes: readonly string[], given: { tokens: readonly { kind: string; name?: string; value?: string | undefined }[]; options: Config; meant?: (option: string) => string | undefined }): void {
+export function checkOptions(
+  command: string,
+  takes: readonly string[],
+  given: {
+    tokens: readonly { kind: string; name?: string; value?: string | undefined }[];
+    options: Config;
+    meant?: (option: string) => string | undefined;
+  },
+): void {
   const seen = new Set<string>();
   for (const { kind, name, value } of given.tokens) {
     if (kind !== "option" || !name) continue;
     if (!EVERY.includes(name) && !takes.includes(name)) {
-      no(`\`${command}\` does not take --${name}: ${given.meant?.(name) ?? (takes.length ? `it takes ${takes.map((o) => `--${o}`).join(", ")}` : "it takes none")}.`);
+      no(
+        `\`${command}\` does not take --${name}: ${given.meant?.(name) ?? (takes.length ? `it takes ${takes.map((o) => `--${o}`).join(", ")}` : "it takes none")}.`,
+      );
     }
-    if (seen.has(name) && name !== "json" && !given.options[name]?.multiple) no(`--${name} is there twice; give it once.`);
+    if (seen.has(name) && name !== "json" && !given.options[name]?.multiple)
+      no(`--${name} is there twice; give it once.`);
     if (value !== undefined && !value.trim() && !mayBeEmpty(command, name)) no(`--${name} needs a value.`);
     seen.add(name);
   }
 }
 
 /** The options that a command takes, named by its words (and maybe more after them); undefined when there is no such command. */
-export function takenBy(words: readonly string[]): { command: string; words: number; options: readonly string[] } | undefined {
+export function takenBy(
+  words: readonly string[],
+): { command: string; words: number; options: readonly string[] } | undefined {
   for (const n of [3, 2, 1]) {
     const command = words.slice(0, n).join(" ");
     if (!Object.hasOwn(TAKES, command)) continue;
@@ -135,7 +185,10 @@ export function parseCommand(args: string[]) {
     checkOptions(command, taken.options, { tokens, options: OPTIONS });
     const words = positionals.length - taken.command.split(" ").length;
     // The words themselves are left out: one too many may be a value that belongs in a file.
-    if (words > taken.words) no(`\`${command}\` takes ${["no word", "one word"][taken.words] ?? `${taken.words} words`} after it, not ${words}. \`${command} --help\` shows which.`);
+    if (words > taken.words)
+      no(
+        `\`${command}\` takes ${["no word", "one word"][taken.words] ?? `${taken.words} words`} after it, not ${words}. \`${command} --help\` shows which.`,
+      );
   }
   return { values, positionals };
 }

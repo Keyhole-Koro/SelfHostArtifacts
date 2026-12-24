@@ -1,13 +1,35 @@
 import { cpuTime, describe, expect, it } from "@artifact/testing";
-import { commitIssues, issueCommentSchema, issueCreateSchema, issueRef, issueUpdateSchema, pageIdsIn, pullIssues, setBoxes, stateFrom, suggestKey, taskBoxes } from "../src/issues.ts";
+import {
+  commitIssues,
+  issueCommentSchema,
+  issueCreateSchema,
+  issueRef,
+  issueUpdateSchema,
+  pageIdsIn,
+  pullIssues,
+  setBoxes,
+  stateFrom,
+  suggestKey,
+  taskBoxes,
+} from "../src/issues.ts";
 
 const KEYS = ["HAR", "ART"];
-const pull = (title: string, body = "", branch = "work") => Object.fromEntries(pullIssues({ title, body, branch }, KEYS));
+const pull = (title: string, body = "", branch = "work") =>
+  Object.fromEntries(pullIssues({ title, body, branch }, KEYS));
 
 describe("states and keys", () => {
   it("reads a state however it is written", () => {
-    expect(["In Progress", "in-progress", "IN_PROGRESS", "started"].map(stateFrom)).toEqual(Array(4).fill("in_progress"));
-    expect(["Backlog", "To do", "In Review", "done", "Cancelled", "Duplicate"].map(stateFrom)).toEqual(["backlog", "todo", "in_review", "done", "canceled", "canceled"]);
+    expect(["In Progress", "in-progress", "IN_PROGRESS", "started"].map(stateFrom)).toEqual(
+      Array(4).fill("in_progress"),
+    );
+    expect(["Backlog", "To do", "In Review", "done", "Cancelled", "Duplicate"].map(stateFrom)).toEqual([
+      "backlog",
+      "todo",
+      "in_review",
+      "done",
+      "canceled",
+      "canceled",
+    ]);
     expect(stateFrom("someday")).toBeUndefined();
   });
 
@@ -15,16 +37,32 @@ describe("states and keys", () => {
     expect(issueRef("har-12")).toEqual({ key: "HAR", number: 12 });
     expect(issueRef("https://pages.example.com/issues/HAR-12#c-1")).toEqual({ key: "HAR", number: 12 });
     expect(issueRef("https://linear.app/some-team/issue/HAR-7/some-title")).toEqual({ key: "HAR", number: 7 });
-    for (const no of ["12", "HAR-", "HAR-1x", "-12", "HAR 12", "https://example.com/HAR-12"]) expect(issueRef(no)).toBeUndefined();
+    for (const no of ["12", "HAR-", "HAR-1x", "-12", "HAR 12", "https://example.com/HAR-12"])
+      expect(issueRef(no)).toBeUndefined();
   });
 
   it("suggests a key from a project's name", () => {
-    expect(["HarborDesk", "LanternNotes", "self-host-artifacts", "NightHarborTideTable", "x", "日本語"].map(suggestKey)).toEqual(["HAR", "LAN", "SHA", "NHTT", "ISS", "ISS"]);
+    expect(
+      ["HarborDesk", "LanternNotes", "self-host-artifacts", "NightHarborTideTable", "x", "日本語"].map(suggestKey),
+    ).toEqual(["HAR", "LAN", "SHA", "NHTT", "ISS", "ISS"]);
   });
 
   it("checks what is sent", () => {
-    const ok = issueCreateSchema.parse({ project: "App", title: "  Two\n words ", state: "In Progress", priority: "high", labels: ["監視・運用", " Bug "], parent: "har-3" });
-    expect(ok).toMatchObject({ title: "Two words", state: "in_progress", priority: 2, labels: ["監視・運用", "Bug"], parent: { key: "HAR", number: 3 } });
+    const ok = issueCreateSchema.parse({
+      project: "App",
+      title: "  Two\n words ",
+      state: "In Progress",
+      priority: "high",
+      labels: ["監視・運用", " Bug "],
+      parent: "har-3",
+    });
+    expect(ok).toMatchObject({
+      title: "Two words",
+      state: "in_progress",
+      priority: 2,
+      labels: ["監視・運用", "Bug"],
+      parent: { key: "HAR", number: 3 },
+    });
     expect(issueCreateSchema.safeParse({ project: "App", title: " " }).success).toBe(false);
     expect(issueUpdateSchema.safeParse({ base: "x", take: true }).success).toBe(false);
     expect(issueUpdateSchema.safeParse({ links: [{ url: "javascript:alert(1)" }] }).success).toBe(false);
@@ -32,8 +70,14 @@ describe("states and keys", () => {
   });
 
   it("keeps one kind of line end, wherever a text was written", () => {
-    expect(issueUpdateSchema.parse({ body: "a\r\n- [ ] b\rc", base: "x\r\ny", decision: " ?\r\n!" })).toEqual({ body: "a\n- [ ] b\nc", base: "x\ny", decision: "?\n!" });
-    expect(issueCreateSchema.parse({ project: "App", title: "x", body: "- [ ] a\r\n- [x] b" }).body).toBe("- [ ] a\n- [x] b");
+    expect(issueUpdateSchema.parse({ body: "a\r\n- [ ] b\rc", base: "x\r\ny", decision: " ?\r\n!" })).toEqual({
+      body: "a\n- [ ] b\nc",
+      base: "x\ny",
+      decision: "?\n!",
+    });
+    expect(issueCreateSchema.parse({ project: "App", title: "x", body: "- [ ] a\r\n- [x] b" }).body).toBe(
+      "- [ ] a\n- [x] b",
+    );
     expect(issueCommentSchema.parse({ body: "a\r\nb" }).body).toBe("a\nb");
   });
 });
@@ -59,13 +103,26 @@ describe("task boxes", () => {
   });
   it("takes no time over a hostile text", () => {
     const n = 100_000;
-    for (const text of ["- [ ] " + " ".repeat(n) + "a\u2028b", " ".repeat(n) + "x", "- " + " ".repeat(n) + "x", "- [ ]" + " ".repeat(n), "- [ ] a\n".repeat(n / 8), "1".repeat(n), "`".repeat(n), "```\n~~~\n".repeat(n / 8)]) {
+    for (const text of [
+      "- [ ] " + " ".repeat(n) + "a\u2028b",
+      " ".repeat(n) + "x",
+      "- " + " ".repeat(n) + "x",
+      "- [ ]" + " ".repeat(n),
+      "- [ ] a\n".repeat(n / 8),
+      "1".repeat(n),
+      "`".repeat(n),
+      "```\n~~~\n".repeat(n / 8),
+    ]) {
       const t = cpuTime();
       taskBoxes(text);
       expect(cpuTime() - t, JSON.stringify(text.slice(0, 12))).toBeLessThan(150);
     }
     const t = cpuTime();
-    setBoxes("- [ ] a\n".repeat(12_000), Array.from({ length: 100 }, (_, i) => `x${i}`), true);
+    setBoxes(
+      "- [ ] a\n".repeat(12_000),
+      Array.from({ length: 100 }, (_, i) => `x${i}`),
+      true,
+    );
     expect(cpuTime() - t).toBeLessThan(500);
   });
 });
@@ -78,21 +135,40 @@ describe("which issues a pull request is for", () => {
   });
   it("takes a description's only with a word that says how", () => {
     expect(pull("Fix", "See HAR-1 and HAR-2")).toEqual({});
-    expect(pull("Fix", "Closes HAR-1, HAR-2 and HAR-3. Refs: ART-9")).toEqual({ "HAR-1": "closes", "HAR-2": "closes", "HAR-3": "closes", "ART-9": "contributes" });
+    expect(pull("Fix", "Closes HAR-1, HAR-2 and HAR-3. Refs: ART-9")).toEqual({
+      "HAR-1": "closes",
+      "HAR-2": "closes",
+      "HAR-3": "closes",
+      "ART-9": "contributes",
+    });
     expect(pull("Fix", "Part of HAR-26\nRelated to HAR-27")).toEqual({ "HAR-26": "contributes", "HAR-27": "relates" });
-    expect(pull("Fix", "Fixes https://pages.example.com/issues/HAR-5 and [HAR-6](https://linear.app/t/issue/HAR-6/a-b)")).toEqual({ "HAR-5": "closes", "HAR-6": "closes" });
+    expect(
+      pull("Fix", "Fixes https://pages.example.com/issues/HAR-5 and [HAR-6](https://linear.app/t/issue/HAR-6/a-b)"),
+    ).toEqual({ "HAR-5": "closes", "HAR-6": "closes" });
     expect(pull("Fix", "resolves: har-8")).toEqual({ "HAR-8": "closes" });
     expect(pull("Fix", "HAR-1とHAR-2。Closes HAR-3、HAR-4")).toEqual({ "HAR-3": "closes", "HAR-4": "closes" });
-    expect(pull("Fix", "Fixes HAR-3/HAR-4, https://linear.app/t/issue/HAR-5/a-b, [HAR-6: c](https://linear.app/t/issue/HAR-6/c) and HAR-7・HAR-8")).toEqual(Object.fromEntries([3, 4, 5, 6, 7, 8].map((n) => [`HAR-${n}`, "closes"])));
+    expect(
+      pull(
+        "Fix",
+        "Fixes HAR-3/HAR-4, https://linear.app/t/issue/HAR-5/a-b, [HAR-6: c](https://linear.app/t/issue/HAR-6/c) and HAR-7・HAR-8",
+      ),
+    ).toEqual(Object.fromEntries([3, 4, 5, 6, 7, 8].map((n) => [`HAR-${n}`, "closes"])));
   });
   it("reads an address for the issue it is of, not for those its title names", () => {
     expect(pull("Fix", "Fixes https://linear.app/w/issue/HAR-6/follow-up-to-har-3")).toEqual({ "HAR-6": "closes" });
-    expect(pull("Fix", "Closes https://linear.app/w/issue/HAR-6/fix（HAR-7は別のPRで直す）")).toEqual({ "HAR-6": "closes" });
-    expect(pull("Fix", "Closes https://linear.app/w/issue/HAR-6/fix-har-3, HAR-8")).toEqual({ "HAR-6": "closes", "HAR-8": "closes" });
+    expect(pull("Fix", "Closes https://linear.app/w/issue/HAR-6/fix（HAR-7は別のPRで直す）")).toEqual({
+      "HAR-6": "closes",
+    });
+    expect(pull("Fix", "Closes https://linear.app/w/issue/HAR-6/fix-har-3, HAR-8")).toEqual({
+      "HAR-6": "closes",
+      "HAR-8": "closes",
+    });
     expect(pull("Fix", "Closes [HAR-6](https://linear.app/w/issue/HAR-6/after-har-3)")).toEqual({ "HAR-6": "closes" });
     expect(pull("Follow https://linear.app/w/issue/HAR-6/after-har-3 up")).toEqual({ "HAR-6": "closes" });
     expect(pull("Read https://example.com/har-3/notes")).toEqual({});
-    expect(Object.fromEntries(commitIssues("x\n\nCloses https://linear.app/w/issue/HAR-6/after-har-3", KEYS))).toEqual({ "HAR-6": "closes" });
+    expect(Object.fromEntries(commitIssues("x\n\nCloses https://linear.app/w/issue/HAR-6/after-har-3", KEYS))).toEqual({
+      "HAR-6": "closes",
+    });
   });
   it("lets the description say otherwise about the branch's issue", () => {
     expect(pull("HAR-12: first half", "Part of HAR-12")).toEqual({ "HAR-12": "contributes" });
@@ -106,17 +182,33 @@ describe("which issues a pull request is for", () => {
     expect(pull("ahar-12 har-12x", "", "cohar-12/har-12a")).toEqual({});
   });
   it("reads what people and agents write around a key", () => {
-    for (const body of ["**Closes** HAR-1", "**Closes:** HAR-1", "Closes **HAR-1**", "Closes #HAR-1", "Closes：HAR-1", "修正:Closes HAR-1です"]) expect(pull("x", body), body).toEqual({ "HAR-1": "closes" });
+    for (const body of [
+      "**Closes** HAR-1",
+      "**Closes:** HAR-1",
+      "Closes **HAR-1**",
+      "Closes #HAR-1",
+      "Closes：HAR-1",
+      "修正:Closes HAR-1です",
+    ])
+      expect(pull("x", body), body).toEqual({ "HAR-1": "closes" });
     expect(pull("x", "Closes HAR-1，HAR-2")).toEqual({ "HAR-1": "closes", "HAR-2": "closes" });
-    for (const body of ["This does not close HAR-1 yet", "It doesn't fix HAR-1", "Merged without closing HAR-1"]) expect(pull("x", body), body).toEqual({ "HAR-1": "contributes" });
+    for (const body of ["This does not close HAR-1 yet", "It doesn't fix HAR-1", "Merged without closing HAR-1"])
+      expect(pull("x", body), body).toEqual({ "HAR-1": "contributes" });
     expect(pull("x", "", "release/har-2.3.1")).toEqual({});
   });
   it("ends nothing with a pull request that takes another one back", () => {
-    expect(pull('Revert "HAR-12: Fix login"', "Reverts o/r#5", "revert-5-sam/har-12-fix")).toEqual({ "HAR-12": "relates" });
-    expect(Object.fromEntries(commitIssues('Revert "Fix the bell (closes HAR-1)"\n\nThis reverts commit abc.', KEYS))).toEqual({});
+    expect(pull('Revert "HAR-12: Fix login"', "Reverts o/r#5", "revert-5-sam/har-12-fix")).toEqual({
+      "HAR-12": "relates",
+    });
+    expect(
+      Object.fromEntries(commitIssues('Revert "Fix the bell (closes HAR-1)"\n\nThis reverts commit abc.', KEYS)),
+    ).toEqual({});
   });
   it("needs a word in a commit's message", () => {
-    expect(Object.fromEntries(commitIssues("HAR-1: do it\n\nFixes HAR-2, part of HAR-3", KEYS))).toEqual({ "HAR-2": "closes", "HAR-3": "contributes" });
+    expect(Object.fromEntries(commitIssues("HAR-1: do it\n\nFixes HAR-2, part of HAR-3", KEYS))).toEqual({
+      "HAR-2": "closes",
+      "HAR-3": "contributes",
+    });
   });
   it("takes no time over a hostile text", () => {
     const t = cpuTime();
@@ -135,5 +227,10 @@ describe("which issues a pull request is for", () => {
 
 it("finds the site's pages in a text", () => {
   const id = "0123456789abcdef";
-  expect(pageIdsIn(`See https://p.example.com/a/${id}?v=2 and [it](/a/${id}) https://other.example.com/a/${"z".repeat(16)} /a/${"y".repeat(16)}`, "https://p.example.com")).toEqual([id]);
+  expect(
+    pageIdsIn(
+      `See https://p.example.com/a/${id}?v=2 and [it](/a/${id}) https://other.example.com/a/${"z".repeat(16)} /a/${"y".repeat(16)}`,
+      "https://p.example.com",
+    ),
+  ).toEqual([id]);
 });

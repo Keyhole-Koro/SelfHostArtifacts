@@ -6,10 +6,11 @@
  * that label or changes a page that has it (canEditPage), and a page that someone else saved last
  * is left out.
  */
+
+import type { VersionFile } from "@artifact/shared";
 import { DESIGN_LABEL } from "@artifact/shared";
 import { BROWSER_DEVICE_PREFIX } from "./db/artifacts.ts";
 import type { Template } from "./templates.ts";
-import type { VersionFile } from "@artifact/shared";
 
 /** Of a page's text, agents get this much. */
 export const MAX_DESIGN_CHARS = 10_000;
@@ -39,14 +40,33 @@ export async function designPages(db: D1Database, scope?: { project: string | nu
        order by a.project is not null, a.project, a.position, a.title`,
     )
     .bind(DESIGN_LABEL, ...(scope ? [scope.project] : []))
-    .all<{ id: string; title: string; project: string | null; updated_at: string; version: number; entry: string; files: string; created_by: string; role: string | null; name: string | null }>();
+    .all<{
+      id: string;
+      title: string;
+      project: string | null;
+      updated_at: string;
+      version: number;
+      entry: string;
+      files: string;
+      created_by: string;
+      role: string | null;
+      name: string | null;
+    }>();
   return results.map((r) => {
     // Only the owner lets a computer publish, so what an agent saved is the owner's.
     const others = r.created_by.startsWith(BROWSER_DEVICE_PREFIX) && r.role !== "root";
     return {
-      id: r.id, title: r.title, project: r.project, version: r.version, updated_at: r.updated_at,
+      id: r.id,
+      title: r.title,
+      project: r.project,
+      version: r.version,
+      updated_at: r.updated_at,
       file: (JSON.parse(r.files) as Record<string, VersionFile>)[r.entry]!,
-      ...(others ? { unused: "author" as const, by: (r.name ?? "Someone").replace(/ \(browser\)$/, "") } : r.entry.endsWith(".md") ? {} : { unused: "format" as const }),
+      ...(others
+        ? { unused: "author" as const, by: (r.name ?? "Someone").replace(/ \(browser\)$/, "") }
+        : r.entry.endsWith(".md")
+          ? {}
+          : { unused: "format" as const }),
     };
   });
 }

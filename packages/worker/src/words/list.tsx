@@ -3,7 +3,8 @@ import type { Child } from "hono/jsx";
 /** The words of the start page, a project's pages, label lists and the feeds, kept in one place. */
 export const LIST = {
   site: "Artifacts",
-  directoryLead: (projects: number, pages: number) => `${projects} ${projects === 1 ? "project" : "projects"} · ${pages} ${pages === 1 ? "page" : "pages"}`,
+  directoryLead: (projects: number, pages: number) =>
+    `${projects} ${projects === 1 ? "project" : "projects"} · ${pages} ${pages === 1 ? "page" : "pages"}`,
   pages: (n: number) => `${n} ${n === 1 ? "page" : "pages"}`,
   openIssues: (n: number) => `${n} open ${n === 1 ? "issue" : "issues"}`,
   updated: (when: Child): Child => <>updated {when}</>,
@@ -20,7 +21,8 @@ export const LIST = {
   allTitle: "All pages",
   allLead: (n: number) => `${n} ${n === 1 ? "page" : "pages"}, newest first`,
   labelTitle: (l: string) => `Pages labeled ${l}`,
-  labelLead: (n: number, project: string | null | undefined) => `${n} ${n === 1 ? "page" : "pages"}${project === undefined ? "" : project === null ? " without a project" : ` in ${project}`}`,
+  labelLead: (n: number, project: string | null | undefined) =>
+    `${n} ${n === 1 ? "page" : "pages"}${project === undefined ? "" : project === null ? " without a project" : ` in ${project}`}`,
   clearLabel: "Take the label off",
   clearLabelTitle: "Show every page again",
   labeled: (l: string) => `Pages labeled ${l}`,
@@ -40,7 +42,12 @@ export const LIST = {
   startWriting: "Start writing",
   readOnly: "You can read and comment here. To write pages, ask the owner to make you an editor of this project.",
   nothingYet: "Nothing published yet",
-  nothingBody: (code: Child): Child => <>Ask an agent for a page, for example “turn this CSV into a dashboard page”. It publishes with the {code} tool and the page appears here.</>,
+  nothingBody: (code: Child): Child => (
+    <>
+      Ask an agent for a page, for example “turn this CSV into a dashboard page”. It publishes with the {code} tool and
+      the page appears here.
+    </>
+  ),
   noPageHere: "No page here.",
   showAll: "Show all pages",
   recentActivity: "Recent activity",
@@ -62,11 +69,31 @@ export const LIST = {
   nothingNotified: "Nothing yet. Watch a page or a project to hear about its changes and comments.",
   reason: { mentioned: "mentioned you", thread: "in your thread", watching: "you watch it" } as Record<string, string>,
   did: {
-    created: (who: string, page: Child): Child => <>{who} made {page}</>,
-    updated: (who: string, page: Child): Child => <>{who} changed {page}</>,
-    commented: (who: string, page: Child): Child => <>{who} commented on {page}</>,
-    replied: (who: string, page: Child): Child => <>{who} replied on {page}</>,
-    resolved: (who: string, page: Child): Child => <>{who} resolved a thread on {page}</>,
+    created: (who: string, page: Child): Child => (
+      <>
+        {who} made {page}
+      </>
+    ),
+    updated: (who: string, page: Child): Child => (
+      <>
+        {who} changed {page}
+      </>
+    ),
+    commented: (who: string, page: Child): Child => (
+      <>
+        {who} commented on {page}
+      </>
+    ),
+    replied: (who: string, page: Child): Child => (
+      <>
+        {who} replied on {page}
+      </>
+    ),
+    resolved: (who: string, page: Child): Child => (
+      <>
+        {who} resolved a thread on {page}
+      </>
+    ),
   },
   changes: "see changes",
 };

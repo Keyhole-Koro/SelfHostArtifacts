@@ -1,12 +1,12 @@
 import {
+  type AuthenticationResponseJSON,
   generateAuthenticationOptions,
   generateRegistrationOptions,
-  verifyAuthenticationResponse,
-  verifyRegistrationResponse,
-  type AuthenticationResponseJSON,
   type PublicKeyCredentialCreationOptionsJSON,
   type PublicKeyCredentialRequestOptionsJSON,
   type RegistrationResponseJSON,
+  verifyAuthenticationResponse,
+  verifyRegistrationResponse,
 } from "@simplewebauthn/server";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -61,11 +61,18 @@ export async function registrationOptions(
     userDisplayName: user.name,
     userID: utf8(user.id),
     attestationType: "none",
-    excludeCredentials: existing.map((p) => ({ id: p.id, transports: p.transports ? (JSON.parse(p.transports) as string[]) : undefined })),
+    excludeCredentials: existing.map((p) => ({
+      id: p.id,
+      transports: p.transports ? (JSON.parse(p.transports) as string[]) : undefined,
+    })),
     // Discoverable, so signing in needs no user name.
     authenticatorSelection: { residentKey: "required", userVerification: "required" },
   });
-  await remember(c, { kind: "register", userId: user.id, name: user.name, inviteHash: user.inviteHash }, options.challenge);
+  await remember(
+    c,
+    { kind: "register", userId: user.id, name: user.name, inviteHash: user.inviteHash },
+    options.challenge,
+  );
   return options;
 }
 
@@ -158,6 +165,14 @@ export function passkeyLabel(userAgent: string | undefined): string {
           : /Linux/.test(ua)
             ? "Linux"
             : "Device";
-  const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
+  const browser = /Edg\//.test(ua)
+    ? "Edge"
+    : /Firefox\//.test(ua)
+      ? "Firefox"
+      : /Chrome\//.test(ua)
+        ? "Chrome"
+        : /Safari\//.test(ua)
+          ? "Safari"
+          : "";
   return browser ? `${os} · ${browser}` : os;
 }

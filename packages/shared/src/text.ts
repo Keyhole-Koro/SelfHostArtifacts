@@ -6,8 +6,23 @@
  */
 import { MAX_TEXT_CHARS } from "./manifest.ts";
 
-const BLOCK = /<\/?(?:p|div|h[1-6]|li|ul|ol|tr|td|th|table|thead|tbody|section|article|header|footer|main|nav|aside|pre|blockquote|figure|figcaption|dt|dd|dl|details|summary|br|hr|title|label|button|option)\b[^>]*>/gi;
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", mdash: "—", ndash: "–", hellip: "…", middot: "·", rarr: "→", larr: "←", copy: "©" };
+const BLOCK =
+  /<\/?(?:p|div|h[1-6]|li|ul|ol|tr|td|th|table|thead|tbody|section|article|header|footer|main|nav|aside|pre|blockquote|figure|figcaption|dt|dd|dl|details|summary|br|hr|title|label|button|option)\b[^>]*>/gi;
+const ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+  mdash: "—",
+  ndash: "–",
+  hellip: "…",
+  middot: "·",
+  rarr: "→",
+  larr: "←",
+  copy: "©",
+};
 
 function decode(text: string): string {
   return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (whole, name: string) => {

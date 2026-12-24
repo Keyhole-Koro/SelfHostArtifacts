@@ -3,7 +3,7 @@
  * is nothing new to learn. What it adds is that a failure says where to look: the path to each difference, and for a
  * long text the place that comes nearest to what was looked for. To add a matcher, add it to `Matchers` and `matchers`.
  */
-import { Like, differences, equal } from "./equal.ts";
+import { differences, equal, Like } from "./equal.ts";
 import { excerpt, nearest, nearestMatch, parting, show } from "./show.ts";
 
 type Class = abstract new (...args: never[]) => unknown;

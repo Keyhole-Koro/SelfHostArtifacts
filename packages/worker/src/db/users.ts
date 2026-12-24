@@ -69,13 +69,20 @@ export async function deleteUser(db: D1Database, id: string): Promise<void> {
     // A deleted user's device must not become an unowned bootstrap device. Keep the foreign-key
     // cleanup, but revoke the key before deleting the user.
     db.prepare("update devices set revoked_at = coalesce(revoked_at, ?) where user_id = ?").bind(now, id),
-    db.prepare("update vault_members set revoked_at = coalesce(revoked_at, ?) where device_id in (select id from devices where user_id = ?)").bind(now, id),
+    db
+      .prepare(
+        "update vault_members set revoked_at = coalesce(revoked_at, ?) where device_id in (select id from devices where user_id = ?)",
+      )
+      .bind(now, id),
     db.prepare("delete from users where id = ?").bind(id),
   ]);
 }
 
 export async function listPasskeys(db: D1Database, userId: string): Promise<PasskeyRow[]> {
-  const { results } = await db.prepare("select * from passkeys where user_id = ? order by created_at").bind(userId).all<PasskeyRow>();
+  const { results } = await db
+    .prepare("select * from passkeys where user_id = ? order by created_at")
+    .bind(userId)
+    .all<PasskeyRow>();
   return results;
 }
 
@@ -85,11 +92,28 @@ export async function getPasskey(db: D1Database, credentialId: string): Promise<
 
 export function insertPasskey(
   db: D1Database,
-  p: { id: string; userId: string; publicKey: string; counter: number; transports: string[] | undefined; label: string },
+  p: {
+    id: string;
+    userId: string;
+    publicKey: string;
+    counter: number;
+    transports: string[] | undefined;
+    label: string;
+  },
 ): D1PreparedStatement {
   return db
-    .prepare("insert into passkeys (id, user_id, public_key, counter, transports, label, created_at) values (?, ?, ?, ?, ?, ?, ?)")
-    .bind(p.id, p.userId, p.publicKey, p.counter, p.transports ? JSON.stringify(p.transports) : null, p.label, new Date().toISOString());
+    .prepare(
+      "insert into passkeys (id, user_id, public_key, counter, transports, label, created_at) values (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(
+      p.id,
+      p.userId,
+      p.publicKey,
+      p.counter,
+      p.transports ? JSON.stringify(p.transports) : null,
+      p.label,
+      new Date().toISOString(),
+    );
 }
 
 // --- Invites: single-use links that let someone create a user with a passkey ---
@@ -105,7 +129,12 @@ export interface InviteRow {
 }
 
 /** Creates an invite and returns its token. Only the hash is stored. */
-export async function createInvite(db: D1Database, role: Role, createdBy: string | null, days = INVITE_DAYS): Promise<string> {
+export async function createInvite(
+  db: D1Database,
+  role: Role,
+  createdBy: string | null,
+  days = INVITE_DAYS,
+): Promise<string> {
   const token = randomToken();
   await db
     .prepare("insert into invites (token_hash, role, created_by, expires_at) values (?, ?, ?, ?)")
@@ -115,7 +144,10 @@ export async function createInvite(db: D1Database, role: Role, createdBy: string
 }
 
 export async function openInvite(db: D1Database, token: string): Promise<InviteRow | null> {
-  const row = await db.prepare("select * from invites where token_hash = ?").bind(await sha256Hex(token)).first<InviteRow>();
+  const row = await db
+    .prepare("select * from invites where token_hash = ?")
+    .bind(await sha256Hex(token))
+    .first<InviteRow>();
   if (!row || row.used_at || Date.parse(row.expires_at) <= Date.now()) return null;
   return row;
 }
@@ -148,7 +180,13 @@ export async function createLoginLink(
   const token = randomToken();
   await db
     .prepare("insert into login_links (token_hash, user_id, next, expires_at, session_kind) values (?, ?, ?, ?, ?)")
-    .bind(await sha256Hex(token), userId, next, new Date(Date.now() + LOGIN_LINK_SECONDS * 1000).toISOString(), sessionKind)
+    .bind(
+      await sha256Hex(token),
+      userId,
+      next,
+      new Date(Date.now() + LOGIN_LINK_SECONDS * 1000).toISOString(),
+      sessionKind,
+    )
     .run();
   return token;
 }
@@ -161,7 +199,9 @@ export async function consumeLoginLink(
   const hash = await sha256Hex(token);
   const now = new Date().toISOString();
   const row = await db
-    .prepare("update login_links set used_at = ? where token_hash = ? and used_at is null and expires_at > ? returning user_id, next, session_kind")
+    .prepare(
+      "update login_links set used_at = ? where token_hash = ? and used_at is null and expires_at > ? returning user_id, next, session_kind",
+    )
     .bind(now, hash, now)
     .first<{ user_id: string; next: string; session_kind: SessionKind }>();
   return row ? { userId: row.user_id, next: row.next, sessionKind: row.session_kind } : null;

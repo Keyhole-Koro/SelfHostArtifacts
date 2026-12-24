@@ -18,7 +18,8 @@ export const BUILT_IN_TEMPLATES: Template[] = [
     id: "meeting",
     name: "Meeting notes",
     labels: ["meeting"],
-    body: (t, d) => `# ${t}\n\n**Date:** ${d}\n\n**Attendees:**\n\n## Agenda\n\n- \n\n## Notes\n\n## Action items\n\n- [ ] \n`,
+    body: (t, d) =>
+      `# ${t}\n\n**Date:** ${d}\n\n**Attendees:**\n\n## Agenda\n\n- \n\n## Notes\n\n## Action items\n\n- [ ] \n`,
   },
   {
     id: "decision",
@@ -37,7 +38,8 @@ export const BUILT_IN_TEMPLATES: Template[] = [
     id: "overview",
     name: "Overview of a section",
     labels: [],
-    body: (t) => `# ${t}\n\nWhat this part of the project is for.\n\n## Pages\n\n{{children}}\n\n## Recently changed\n\n{{recent}}\n`,
+    body: (t) =>
+      `# ${t}\n\nWhat this part of the project is for.\n\n## Pages\n\n{{children}}\n\n## Recently changed\n\n{{recent}}\n`,
   },
 ];
 

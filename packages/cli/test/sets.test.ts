@@ -20,11 +20,12 @@ let left: { key: string; id: string; url: string }[];
 let bars: unknown[];
 /** What it answers GET /api/v1/artifacts/:id with. */
 let detailBody: unknown;
-const read = (req: IncomingMessage) => new Promise<string>((done) => {
-  let body = "";
-  req.on("data", (c) => (body += c));
-  req.on("end", () => done(body));
-});
+const read = (req: IncomingMessage) =>
+  new Promise<string>((done) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => done(body));
+  });
 
 beforeEach(async () => {
   process.env["XDG_CONFIG_HOME"] = mkdtempSync(join(tmpdir(), "artifact-sets-"));
@@ -37,20 +38,39 @@ beforeEach(async () => {
     const body = await read(req);
     res.setHeader("content-type", "application/json");
     if (req.url === "/api/v1/blobs/check") return res.end(JSON.stringify({ missing: JSON.parse(body).hashes }));
-    if (req.url?.startsWith("/api/v1/blobs/")) { res.statusCode = 201; return res.end(); }
+    if (req.url?.startsWith("/api/v1/blobs/")) {
+      res.statusCode = 201;
+      return res.end();
+    }
     if (req.url === "/api/v1/sets") {
       setRequest = JSON.parse(body);
-      const pages = setRequest.pages.map((p: any, i: number) => ({ key: p.key, id: `${"a".repeat(15)}${i}`, url: `http://${host}/a/${"a".repeat(15)}${i}`, version: 1, status: i === 1 ? "restored" : "created", source: bars[i] }));
-      left = ["b", "d"].map((c) => ({ key: `film/old-${c}`, id: c.repeat(16), url: `http://${host}/a/${c.repeat(16)}` }));
+      const pages = setRequest.pages.map((p: any, i: number) => ({
+        key: p.key,
+        id: `${"a".repeat(15)}${i}`,
+        url: `http://${host}/a/${"a".repeat(15)}${i}`,
+        version: 1,
+        status: i === 1 ? "restored" : "created",
+        source: bars[i],
+      }));
+      left = ["b", "d"].map((c) => ({
+        key: `film/old-${c}`,
+        id: c.repeat(16),
+        url: `http://${host}/a/${c.repeat(16)}`,
+      }));
       return res.end(JSON.stringify({ set: setRequest.key, project: "MyComputer", pages, left }));
     }
-    if (req.method === "GET" && req.url?.startsWith("/api/v1/artifacts/") && detailBody) return res.end(JSON.stringify(detailBody));
+    if (req.method === "GET" && req.url?.startsWith("/api/v1/artifacts/") && detailBody)
+      return res.end(JSON.stringify(detailBody));
     if (req.method === "DELETE" && req.url?.startsWith("/api/v1/artifacts/")) {
       const id = req.url.slice("/api/v1/artifacts/".length);
       deleted.push(id);
       if (id === "d".repeat(16)) {
         res.statusCode = 404;
-        return res.end(JSON.stringify({ error: { code: "not_found", message: "No artifact has this id (or it is already in the trash)." } }));
+        return res.end(
+          JSON.stringify({
+            error: { code: "not_found", message: "No artifact has this id (or it is already in the trash)." },
+          }),
+        );
       }
       return res.end(JSON.stringify({ trashed: true, restore: `http://${host}/settings#trash` }));
     }
@@ -90,12 +110,23 @@ describe("publishing a folder with artifact-set.json", () => {
   it("sends every file but the set file, each page with its text, and takes the page at url as the top page", async () => {
     const r = await publish({ filePath: build(SET), url: `http://${host}/a/${"c".repeat(16)}` });
     expect(Object.keys(setRequest.files).sort()).toEqual(["film/key.html", "index.html", "shared.js"]);
-    expect(setRequest).toMatchObject({ key: "atlas", title: "The map", source: SET.source, adopt: { map: "c".repeat(16) } });
+    expect(setRequest).toMatchObject({
+      key: "atlas",
+      title: "The map",
+      source: SET.source,
+      adopt: { map: "c".repeat(16) },
+    });
     expect(setRequest.project).toBeUndefined(); // the adopted page's project
     expect(setRequest.pages[0]).toMatchObject({ key: "map", entry: "index.html" });
     expect(setRequest.pages[0].text.split("\n")).toEqual(["Map", "The map", "film"]); // read from the HTML
     expect(setRequest.pages[1]).toMatchObject({ key: "film/key", parent: "map", text: "steps of the film" });
-    expect(r).toMatchObject({ url: `http://${host}/a/${"a".repeat(15)}0`, created: true, files: 3, uploaded: 3, project: "MyComputer" });
+    expect(r).toMatchObject({
+      url: `http://${host}/a/${"a".repeat(15)}0`,
+      created: true,
+      files: 3,
+      uploaded: 3,
+      project: "MyComputer",
+    });
     const text = formatSet(r);
     expect(text).toContain("Set of 2 pages (private, in MyComputer; 3 files, 3 uploaded):");
     expect(text).toMatch(/film\/key\s+Restored\s+http:\/\/127\.0\.0\.1:\d+\/a\/a{15}1 \(version 1\)/);
@@ -108,12 +139,16 @@ describe("publishing a folder with artifact-set.json", () => {
 
   it("says what the pages' bars say, and which ones do not name the build just sent", async () => {
     bars = [SET.source, SET.source];
-    expect(formatSet(await publish({ filePath: build(SET) }))).toMatch(/\nEach page's bar says: from MyComputer 4a9a5f5$/);
+    expect(formatSet(await publish({ filePath: build(SET) }))).toMatch(
+      /\nEach page's bar says: from MyComputer 4a9a5f5$/,
+    );
     bars = [SET.source, { repo: "MyComputer", commit: "a719efe", dirty: true }];
     const text = formatSet(await publish({ filePath: build(SET) }));
     expect(text).not.toContain("Each page's bar says");
-    expect(text).toContain("This build was made from MyComputer 4a9a5f5, but these pages' bars say otherwise:\n  film/key  from MyComputer a719efe + changes");
-    expect(text).not.toMatch(/\n  map\s+from/);
+    expect(text).toContain(
+      "This build was made from MyComputer 4a9a5f5, but these pages' bars say otherwise:\n  film/key  from MyComputer a719efe + changes",
+    );
+    expect(text).not.toMatch(/\n {2}map\s+from/);
     bars = [null, SET.source];
     expect(formatSet(await publish({ filePath: build(SET) }))).toContain("bars say otherwise:\n  map       nothing");
   });
@@ -132,12 +167,44 @@ describe("publishing a folder with artifact-set.json", () => {
 
   it("artifact status <url> says what the page's bar says it was made from", async () => {
     const url = `http://${host}/a/${"a".repeat(16)}`;
-    const page = { id: "a".repeat(16), url, title: "The map", description: null, project: "MyComputer", parent: null, position: 1, labels: [], restriction: null, version: 3, updated_at: "2026-12-06T01:02:03Z", allow_connect: [], linked_from: [], links_to: [] };
-    const version = (n: number, source?: unknown) => ({ version: n, entry: "index.html", files: {}, created_by: "dev1", created_at: "2026-12-06T01:02:03Z", ...(source === undefined ? {} : { source }) });
-    detailBody = { ...page, versions: [version(3, { ...SET.source, dirty: true }), version(2, { repo: "MyComputer", commit: "28adebb" })] };
+    const page = {
+      id: "a".repeat(16),
+      url,
+      title: "The map",
+      description: null,
+      project: "MyComputer",
+      parent: null,
+      position: 1,
+      labels: [],
+      restriction: null,
+      version: 3,
+      updated_at: "2026-12-06T01:02:03Z",
+      allow_connect: [],
+      linked_from: [],
+      links_to: [],
+    };
+    const version = (n: number, source?: unknown) => ({
+      version: n,
+      entry: "index.html",
+      files: {},
+      created_by: "dev1",
+      created_at: "2026-12-06T01:02:03Z",
+      ...(source === undefined ? {} : { source }),
+    });
+    detailBody = {
+      ...page,
+      versions: [version(3, { ...SET.source, dirty: true }), version(2, { repo: "MyComputer", commit: "28adebb" })],
+    };
     const status = await pageStatus(url);
-    expect(status).toMatchObject({ title: "The map", version: 3, project: "MyComputer", bar: "from MyComputer 4a9a5f5 + changes" });
-    expect(formatPageStatus(status)).toBe(`The map\n${url} (version 3, updated 2026-12-06T01:02:03Z, in MyComputer)\nIts bar says: from MyComputer 4a9a5f5 + changes (made by MyAtlas 3974836)`);
+    expect(status).toMatchObject({
+      title: "The map",
+      version: 3,
+      project: "MyComputer",
+      bar: "from MyComputer 4a9a5f5 + changes",
+    });
+    expect(formatPageStatus(status)).toBe(
+      `The map\n${url} (version 3, updated 2026-12-06T01:02:03Z, in MyComputer)\nIts bar says: from MyComputer 4a9a5f5 + changes (made by MyAtlas 3974836)`,
+    );
     detailBody = { ...page, versions: [version(3, null)] };
     expect(formatPageStatus(await pageStatus(url))).toContain("\nIts bar says nothing of what it was made from.");
     detailBody = { ...page, versions: [version(3)] }; // an older server says nothing either way
@@ -147,13 +214,19 @@ describe("publishing a folder with artifact-set.json", () => {
   });
 
   it("refuses a set file that does not hold together, and options that belong to single pages", async () => {
-    await expect(publish({ filePath: build({ ...SET, pages: [SET.pages[0], { ...SET.pages[1], parent: "nowhere" }] }) })).rejects.toThrow(/its parent nowhere is not a page of the set/);
-    await expect(publish({ filePath: build({ ...SET, pages: [SET.pages[0], { ...SET.pages[1], entry: "film/none.html" }] }) })).rejects.toThrow(/film\/none\.html is not in/);
+    await expect(
+      publish({ filePath: build({ ...SET, pages: [SET.pages[0], { ...SET.pages[1], parent: "nowhere" }] }) }),
+    ).rejects.toThrow(/its parent nowhere is not a page of the set/);
+    await expect(
+      publish({ filePath: build({ ...SET, pages: [SET.pages[0], { ...SET.pages[1], entry: "film/none.html" }] }) }),
+    ).rejects.toThrow(/film\/none\.html is not in/);
     await expect(publish({ filePath: build(SET), title: "x" })).rejects.toBeInstanceOf(ArtifactError);
     // Pruning is for a set's pages; a single page has none to prune.
     const page = join(mkdtempSync(join(tmpdir(), "artifact-page-")), "page.html");
     writeFileSync(page, "<h1>One page</h1>");
-    await expect(publish({ filePath: page, prune: true })).rejects.toThrow(/--prune is for a folder with artifact-set\.json/);
+    await expect(publish({ filePath: page, prune: true })).rejects.toThrow(
+      /--prune is for a folder with artifact-set\.json/,
+    );
     expect(setRequest).toBeUndefined();
   });
 });

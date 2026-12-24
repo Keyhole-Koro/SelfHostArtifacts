@@ -25,13 +25,23 @@ function createEngine(options) {
   // A paper holds a page or a PDF in a frame: below about 240 × 180 px there is little to read,
   // so a room folds its least used paper before any gets smaller than that (the library's own
   // smallest, 160 × 96, suits short text).
-  const config = resolvePaperCanvasConfig({ paperNode: { headerHeight: bar }, layout: { minPaperWidth: 240, minPaperHeight: 180 } });
+  const config = resolvePaperCanvasConfig({
+    paperNode: { headerHeight: bar },
+    layout: { minPaperWidth: 240, minPaperHeight: 180 },
+  });
   /** @type {ReturnType<typeof createPaperStore> | null} */
   let store = null;
   let root = null;
   const ids = new Set();
 
-  const paper = (id, title, parentId) => ({ id, title: title || "", description: "", content: null, parentId, childIds: [] });
+  const paper = (id, title, parentId) => ({
+    id,
+    title: title || "",
+    description: "",
+    content: null,
+    parentId,
+    childIds: [],
+  });
   const dispatch = (command) => store && store.dispatch(command);
 
   return {
@@ -42,14 +52,19 @@ function createEngine(options) {
       if (ids.has(id)) return;
       if (!store) {
         root = id;
-        store = createPaperStore({ state: createInitialState(buildPaperMap([paper(id, title, null)]), config), config, rootId: id });
+        store = createPaperStore({
+          state: createInitialState(buildPaperMap([paper(id, title, null)]), config),
+          config,
+          rootId: id,
+        });
         ids.add(id);
         return;
       }
       if (!ids.has(parentId)) return;
       dispatch({ type: "CREATE_CHILD_NODE", id, parentId, title: title || "", description: "", content: null });
       ids.add(id);
-      if (beforeId && ids.has(beforeId)) dispatch({ type: "MOVE_NODE", nodeId: id, targetParentId: parentId, insertBeforeId: beforeId });
+      if (beforeId && ids.has(beforeId))
+        dispatch({ type: "MOVE_NODE", nodeId: id, targetParentId: parentId, insertBeforeId: beforeId });
     },
 
     /** A paper closed, with everything inside it. */
@@ -69,7 +84,12 @@ function createEngine(options) {
     /** A paper moved to another place in this canvas. */
     move(id, parentId, beforeId) {
       if (!ids.has(id) || !ids.has(parentId) || id === root) return;
-      dispatch({ type: "MOVE_NODE", nodeId: id, targetParentId: parentId, insertBeforeId: beforeId && ids.has(beforeId) ? beforeId : null });
+      dispatch({
+        type: "MOVE_NODE",
+        nodeId: id,
+        targetParentId: parentId,
+        insertBeforeId: beforeId && ids.has(beforeId) ? beforeId : null,
+      });
       dispatch({ type: "REVEAL_NODE", nodeId: id });
     },
 
@@ -106,16 +126,33 @@ function createEngine(options) {
       const { layout, indexLabels } = store.getSnapshot();
       for (const [id, entry] of layout.entries) {
         if (!ids.has(id)) continue;
-        const r = entry.allocatedRect, policy = entry.policy, c = entry.roomLayout.contentRect;
+        const r = entry.allocatedRect,
+          policy = entry.policy,
+          c = entry.roomLayout.contentRect;
         if (policy.mode === "indexed-leaf" || r.width <= 0 || r.height <= 0) continue;
-        const content = policy.hasContent && c.width > 0 && c.height > 0 ? { x: c.x, y: policy.headerHeight + c.y, w: c.width, h: c.height } : null;
-        placement.boxes.set(id, { x: r.x, y: r.y - shift, w: r.width, h: r.height, bar: policy.hasHeader && !(id === root && !rootBar), content });
+        const content =
+          policy.hasContent && c.width > 0 && c.height > 0
+            ? { x: c.x, y: policy.headerHeight + c.y, w: c.width, h: c.height }
+            : null;
+        placement.boxes.set(id, {
+          x: r.x,
+          y: r.y - shift,
+          w: r.width,
+          h: r.height,
+          bar: policy.hasHeader && !(id === root && !rootBar),
+          content,
+        });
       }
       for (const id of ids) if (!layout.entries.has(id)) placement.gone.push(id);
       for (const label of indexLabels) {
         if (!ids.has(label.id)) continue;
         const h = Math.min(label.extent, height);
-        placement.labels.push({ id: label.id, title: label.title, y: Math.max(0, Math.min(label.centerY - shift - h / 2, height - h)), h });
+        placement.labels.push({
+          id: label.id,
+          title: label.title,
+          y: Math.max(0, Math.min(label.centerY - shift - h / 2, height - h)),
+          h,
+        });
       }
       return placement;
     },

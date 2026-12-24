@@ -1,8 +1,8 @@
-import { env } from "./support/runtime.ts";
 import { describe, expect, it } from "@artifact/testing";
 import { cleanup } from "../src/cron.ts";
 import { loadConfig } from "../src/env.ts";
 import { createDevice, createTestUser, publish } from "./support/helpers.ts";
+import { env } from "./support/runtime.ts";
 
 const DAY = 864e5;
 
@@ -11,7 +11,9 @@ describe("daily cleanup", () => {
     const device = await createDevice();
     const kept = await publish(device, { "index.html": "kept" });
     const trashed = await publish(device, { "index.html": "trashed only" });
-    await env.DB.prepare("update artifacts set deleted_at = ? where id = ?").bind(new Date(Date.now() - 31 * DAY).toISOString(), trashed.body.id).run();
+    await env.DB.prepare("update artifacts set deleted_at = ? where id = ?")
+      .bind(new Date(Date.now() - 31 * DAY).toISOString(), trashed.body.id)
+      .run();
 
     const report = await cleanup(env, loadConfig(env), new Date(Date.now() + 2 * DAY));
     expect(report.purgedArtifacts).toBe(1);
@@ -23,18 +25,33 @@ describe("daily cleanup", () => {
   it("goes on when a step fails, and makes up for it the next day", async () => {
     const device = await createDevice();
     const { body } = await publish(device, { "index.html": "gone although two steps fail" });
-    await env.DB.prepare("update artifacts set deleted_at = ? where id = ?").bind(new Date(Date.now() - 31 * DAY).toISOString(), body.id).run();
-    await env.DB.prepare("insert into page_vectors (artifact_id, version, chunks, indexed_at) values (?, 1, 1, '2026-01-01')").bind(body.id).run();
+    await env.DB.prepare("update artifacts set deleted_at = ? where id = ?")
+      .bind(new Date(Date.now() - 31 * DAY).toISOString(), body.id)
+      .run();
+    await env.DB.prepare(
+      "insert into page_vectors (artifact_id, version, chunks, indexed_at) values (?, 1, 1, '2026-01-01')",
+    )
+      .bind(body.id)
+      .run();
     await env.DB.prepare("insert into nonces (nonce, expires_at) values ('stuck', '2026-01-01')").run();
     const later = new Date(Date.now() + 2 * DAY);
-    const withVectors = (deleteByIds: (ids: string[]) => Promise<unknown>) => ({ ...env, VECTORS: { deleteByIds } }) as unknown as typeof env;
+    const withVectors = (deleteByIds: (ids: string[]) => Promise<unknown>) =>
+      ({ ...env, VECTORS: { deleteByIds } }) as unknown as typeof env;
 
     await env.DB.prepare("create trigger stuck before delete on nonces begin select raise(abort, 'stuck'); end").run();
-    const first = await cleanup(withVectors(() => Promise.reject(new Error("no answer"))), loadConfig(env), later).finally(() => env.DB.prepare("drop trigger stuck").run());
+    const first = await cleanup(
+      withVectors(() => Promise.reject(new Error("no answer"))),
+      loadConfig(env),
+      later,
+    ).finally(() => env.DB.prepare("drop trigger stuck").run());
     expect(first).toMatchObject({ expired: 0, purgedArtifacts: 1, deletedBlobs: 1 });
 
     const forgotten: string[] = [];
-    const second = await cleanup(withVectors(async (ids) => forgotten.push(...ids)), loadConfig(env), later);
+    const second = await cleanup(
+      withVectors(async (ids) => forgotten.push(...ids)),
+      loadConfig(env),
+      later,
+    );
     expect(second).toMatchObject({ purgedArtifacts: 0, deletedBlobs: 0 });
     expect(second.expired).toBeGreaterThan(0);
     expect(forgotten).toEqual([`${body.id}:0`]);
@@ -43,7 +60,9 @@ describe("daily cleanup", () => {
   it("keeps recently trashed artifacts", async () => {
     const device = await createDevice();
     const { body } = await publish(device, { "index.html": "recent" });
-    await env.DB.prepare("update artifacts set deleted_at = ? where id = ?").bind(new Date().toISOString(), body.id).run();
+    await env.DB.prepare("update artifacts set deleted_at = ? where id = ?")
+      .bind(new Date().toISOString(), body.id)
+      .run();
     const report = await cleanup(env, loadConfig(env));
     expect(report.purgedArtifacts).toBe(0);
   });
@@ -53,7 +72,9 @@ describe("daily cleanup", () => {
       .bind(new Date(Date.now() - 1000).toISOString(), new Date(Date.now() + 600_000).toISOString())
       .run();
     await cleanup(env, loadConfig(env));
-    const { results } = await env.DB.prepare("select id from content_leases where id in ('ended', 'open')").all<{ id: string }>();
+    const { results } = await env.DB.prepare("select id from content_leases where id in ('ended', 'open')").all<{
+      id: string;
+    }>();
     expect(results.map((r) => r.id)).toEqual(["open"]);
   });
 
@@ -70,7 +91,9 @@ describe("daily cleanup", () => {
     await publish(device, { "index.html": "3" }, { id: first.body.id, base_version: 2 });
     const report = await cleanup(env, { ...loadConfig(env), keepVersions: 2 });
     expect(report.prunedVersions).toBe(1);
-    const { results } = await env.DB.prepare("select version from versions where artifact_id = ? order by version").bind(first.body.id).all();
+    const { results } = await env.DB.prepare("select version from versions where artifact_id = ? order by version")
+      .bind(first.body.id)
+      .all();
     expect(results.map((r) => r["version"])).toEqual([2, 3]);
   });
 
@@ -78,7 +101,9 @@ describe("daily cleanup", () => {
     const past = new Date(Date.now() - 1000).toISOString();
     await env.DB.prepare("insert into nonces (nonce, expires_at) values ('n1', ?)").bind(past).run();
     const userId = await createTestUser();
-    await env.DB.prepare("insert into sessions (id, user_id, csrf, expires_at) values ('s1', ?, 'c', ?)").bind(userId, past).run();
+    await env.DB.prepare("insert into sessions (id, user_id, csrf, expires_at) values ('s1', ?, 'c', ?)")
+      .bind(userId, past)
+      .run();
     const report = await cleanup(env, loadConfig(env));
     expect(report.expired).toBeGreaterThanOrEqual(2);
   });
@@ -89,7 +114,9 @@ describe("daily cleanup", () => {
       `insert into audit_events
        (id, event_at, request_id, actor_type, action, target_type, result)
        values ('old-audit', ?, 'request', 'system', 'cleanup.test', 'system', 'success')`,
-    ).bind(old).run();
+    )
+      .bind(old)
+      .run();
     await cleanup(env, loadConfig(env));
     expect(await env.DB.prepare("select 1 from audit_events where id = 'old-audit'").first()).toBeNull();
   });

@@ -27,13 +27,20 @@ export async function mintContentToken(
   leased = false,
 ): Promise<{ token: string; exp: number }> {
   const exp = Math.floor(Date.now() / 1000) + CONTENT_TOKEN_SECONDS;
-  const claims: ContentToken = shareNonce ? { a: artifactId, v: version, exp, s: shareNonce } : { a: artifactId, v: version, exp, ...(userId ? { u: userId } : {}) };
+  const claims: ContentToken = shareNonce
+    ? { a: artifactId, v: version, exp, s: shareNonce }
+    : { a: artifactId, v: version, exp, ...(userId ? { u: userId } : {}) };
   if (leased) claims.l = randomId();
   return { token: await sign(claims, secret), exp };
 }
 
 /** The claims of a token that may be used now: it has not run out, or its lease has not ended. */
-export async function readContentToken(db: D1Database, secret: string, token: string, now = Date.now()): Promise<ContentToken | undefined> {
+export async function readContentToken(
+  db: D1Database,
+  secret: string,
+  token: string,
+  now = Date.now(),
+): Promise<ContentToken | undefined> {
   const claims = await signedContentClaims(secret, token);
   if (!claims) return undefined;
   if (claims.exp * 1000 > now) return claims;
@@ -68,7 +75,8 @@ const FONT_HOSTS = [...SCRIPT_CDNS, "https://fonts.gstatic.com"];
  * page itself stays sandboxed, and anything under /c/ opened in that tab is sandboxed again by
  * its own Content-Security-Policy.
  */
-export const SANDBOX_FLAGS = "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals";
+export const SANDBOX_FLAGS =
+  "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals";
 
 /**
  * `origin` is the site's own, which connect-src names beside 'self': for a sandboxed page, 'self' alone no longer
@@ -76,7 +84,11 @@ export const SANDBOX_FLAGS = "allow-scripts allow-forms allow-popups allow-popup
  * editor or a PDF could not load its text. `extraConnect` adds sources of our own choosing, for one of our
  * pages (the PDF screen's PDF.js data, see pdf.ts).
  */
-export function contentSecurityPolicy(origin: string, allowConnect: string[], extraConnect: readonly string[] = []): string {
+export function contentSecurityPolicy(
+  origin: string,
+  allowConnect: string[],
+  extraConnect: readonly string[] = [],
+): string {
   const connect = ["'self'", origin, ...allowConnect.map((h) => `https://${h}`), ...extraConnect];
   return [
     `sandbox ${SANDBOX_FLAGS}`,
@@ -93,7 +105,12 @@ export function contentSecurityPolicy(origin: string, allowConnect: string[], ex
   ].join("; ");
 }
 
-export function contentHeaders(origin: string, contentType: string, allowConnect: string[], extraConnect: readonly string[] = []): Headers {
+export function contentHeaders(
+  origin: string,
+  contentType: string,
+  allowConnect: string[],
+  extraConnect: readonly string[] = [],
+): Headers {
   return new Headers({
     "content-type": contentType,
     "content-security-policy": contentSecurityPolicy(origin, allowConnect, extraConnect),

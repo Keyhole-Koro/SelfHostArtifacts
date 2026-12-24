@@ -30,18 +30,54 @@ const CDN = "https://cdn.jsdelivr.net/npm/";
  * each one whole; the CDN makes those files, so they carry no hash.
  */
 const EDITOR_MODULES: Record<string, [path: string, integrity: string]> = {
-  "@toast-ui/editor": ["@toast-ui/editor@3.2.3/dist/esm/index.js", "sha384-fmGfbO8bslq+UcmnQKYe4+S9ltmhZsOFo4A9HcRmyXjCu+yRw1BrAiFvj+o7WxJp"],
-  "prosemirror-commands": ["prosemirror-commands@1.7.2/dist/index.js", "sha384-WebZiHVQT3V134moJOj3RBmYQEmf/nTvDwlLe+4SMjTSLg30TbpMNxfgw7y+oMTg"],
-  "prosemirror-history": ["prosemirror-history@1.5.1/dist/index.js", "sha384-fYpLJu9tKsDJ8EYSRnU265TGKh8ysJ/Hn2grj0i5pecB6N3Ziim1vtLdo2O60Iza"],
-  "prosemirror-inputrules": ["prosemirror-inputrules@1.6.0/dist/index.js", "sha384-2RzFKwjUlU/bf3lVJparyOjZ/d7u392LOfAdmsMw9FASD3ZCRCheoXzlJFOWE4P2"],
-  "prosemirror-keymap": ["prosemirror-keymap@1.2.3/dist/index.js", "sha384-rfyXBcNoHYaCnrpEaiyyu7/e2Zpicn4D7GlttYfENnWXlFjSNUI+x/610x0xaLal"],
-  "prosemirror-model": ["prosemirror-model@1.25.13/dist/index.js", "sha384-OKp9FE6oUMJqB1uk9Qte0Ub4qyQXDf+JnrhC1NQQ6J15OsXzQx7hW8vv/YaodBes"],
-  "prosemirror-state": ["prosemirror-state@1.4.4/dist/index.js", "sha384-sGbbDHjJrJ3k8SOiST4Ad/TtnreH2RjXL8kYCcCidEC6DbYXEIqwxk1qBbuUY3sy"],
-  "prosemirror-transform": ["prosemirror-transform@1.12.7/dist/index.js", "sha384-5rzP99Mlbh5f433k1SW/NerqlsCu5e4PsTRacZgdyGGQudtd7XyJcEoHbrFMuine"],
-  "prosemirror-view": ["prosemirror-view@1.42.9/dist/index.js", "sha384-r86Sb1HfRxSA3gwSeY5SlSrDRlez8nSZYqXItjaqJbahLGNk7F1B+/juXIxC3+k6"],
-  orderedmap: ["orderedmap@2.1.1/dist/index.js", "sha384-G209vaEmWD5iC9b133nVzSWW8OJcuyarMOZEL2osz2YmnI5cnMQsVHodxrVHRfHt"],
-  "rope-sequence": ["rope-sequence@1.3.4/dist/index.js", "sha384-uGPtH2VcWU9jpn++Aw+qXuPPWyQ0hrhhL+66a24Xxf2mugsv+krWgWXbAlxz8yor"],
-  "w3c-keyname": ["w3c-keyname@2.2.8/index.js", "sha384-1cLRGZ765v2w2cWNAbTW6QL/LIGcZsXoCv5mK85ze5/6X/PpExFxU1WvvzqSzr09"],
+  "@toast-ui/editor": [
+    "@toast-ui/editor@3.2.3/dist/esm/index.js",
+    "sha384-fmGfbO8bslq+UcmnQKYe4+S9ltmhZsOFo4A9HcRmyXjCu+yRw1BrAiFvj+o7WxJp",
+  ],
+  "prosemirror-commands": [
+    "prosemirror-commands@1.7.2/dist/index.js",
+    "sha384-WebZiHVQT3V134moJOj3RBmYQEmf/nTvDwlLe+4SMjTSLg30TbpMNxfgw7y+oMTg",
+  ],
+  "prosemirror-history": [
+    "prosemirror-history@1.5.1/dist/index.js",
+    "sha384-fYpLJu9tKsDJ8EYSRnU265TGKh8ysJ/Hn2grj0i5pecB6N3Ziim1vtLdo2O60Iza",
+  ],
+  "prosemirror-inputrules": [
+    "prosemirror-inputrules@1.6.0/dist/index.js",
+    "sha384-2RzFKwjUlU/bf3lVJparyOjZ/d7u392LOfAdmsMw9FASD3ZCRCheoXzlJFOWE4P2",
+  ],
+  "prosemirror-keymap": [
+    "prosemirror-keymap@1.2.3/dist/index.js",
+    "sha384-rfyXBcNoHYaCnrpEaiyyu7/e2Zpicn4D7GlttYfENnWXlFjSNUI+x/610x0xaLal",
+  ],
+  "prosemirror-model": [
+    "prosemirror-model@1.25.13/dist/index.js",
+    "sha384-OKp9FE6oUMJqB1uk9Qte0Ub4qyQXDf+JnrhC1NQQ6J15OsXzQx7hW8vv/YaodBes",
+  ],
+  "prosemirror-state": [
+    "prosemirror-state@1.4.4/dist/index.js",
+    "sha384-sGbbDHjJrJ3k8SOiST4Ad/TtnreH2RjXL8kYCcCidEC6DbYXEIqwxk1qBbuUY3sy",
+  ],
+  "prosemirror-transform": [
+    "prosemirror-transform@1.12.7/dist/index.js",
+    "sha384-5rzP99Mlbh5f433k1SW/NerqlsCu5e4PsTRacZgdyGGQudtd7XyJcEoHbrFMuine",
+  ],
+  "prosemirror-view": [
+    "prosemirror-view@1.42.9/dist/index.js",
+    "sha384-r86Sb1HfRxSA3gwSeY5SlSrDRlez8nSZYqXItjaqJbahLGNk7F1B+/juXIxC3+k6",
+  ],
+  orderedmap: [
+    "orderedmap@2.1.1/dist/index.js",
+    "sha384-G209vaEmWD5iC9b133nVzSWW8OJcuyarMOZEL2osz2YmnI5cnMQsVHodxrVHRfHt",
+  ],
+  "rope-sequence": [
+    "rope-sequence@1.3.4/dist/index.js",
+    "sha384-uGPtH2VcWU9jpn++Aw+qXuPPWyQ0hrhhL+66a24Xxf2mugsv+krWgWXbAlxz8yor",
+  ],
+  "w3c-keyname": [
+    "w3c-keyname@2.2.8/index.js",
+    "sha384-1cLRGZ765v2w2cWNAbTW6QL/LIGcZsXoCv5mK85ze5/6X/PpExFxU1WvvzqSzr09",
+  ],
 };
 const SNIPPETS = [
   "array/inArray",

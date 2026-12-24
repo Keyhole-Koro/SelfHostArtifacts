@@ -1,11 +1,11 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createServer } from "../src/mcp.ts";
 import { publish, read } from "../src/operations.ts";
-import { cliFixture, type CliFixture } from "./cli-fixture.ts";
+import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 /** One page on a server that takes a new version only on top of the latest, as the Worker does. */
 const ID = "x7k2m9q4p1r8t3v6";
@@ -25,11 +25,29 @@ beforeEach(async () => {
     if (method === "POST" || method === "PUT") {
       const base = (JSON.parse(body) as { base_version?: number }).base_version;
       if (method === "PUT") bases.push(base);
-      if (method === "PUT" && base !== latest) return { status: 409, json: { error: { code: "version_conflict", message: `Version ${latest} is the latest. Read it, merge your changes into it, and publish again.` } } };
+      if (method === "PUT" && base !== latest)
+        return {
+          status: 409,
+          json: {
+            error: {
+              code: "version_conflict",
+              message: `Version ${latest} is the latest. Read it, merge your changes into it, and publish again.`,
+            },
+          },
+        };
       return { json: { id: ID, url: page(), version: ++latest } };
     }
     if (url.includes("/files/")) return { text: `<h1>Of ${url.split("/files/")[1]}</h1>` };
-    return { json: { id: ID, url: page(), title: "T", project: null, version: latest, versions: Array.from({ length: latest }, (_, i) => ({ version: i + 1, entry: "page.html", files })) } };
+    return {
+      json: {
+        id: ID,
+        url: page(),
+        title: "T",
+        project: null,
+        version: latest,
+        versions: Array.from({ length: latest }, (_, i) => ({ version: i + 1, entry: "page.html", files })),
+      },
+    };
   });
   process.env["XDG_CONFIG_HOME"] = join(f.work, "config");
   process.env["ARTIFACT_KEYRING"] = "file";
@@ -92,7 +110,8 @@ describe("publishing after someone else saved the page", () => {
     await createServer().connect(serverSide);
     const client = new Client({ name: "seen-test", version: "0" });
     await client.connect(clientSide);
-    const call = async (name: string, args: Record<string, unknown>) => ((await client.callTool({ name, arguments: args })).content as { text: string }[])[0]!.text;
+    const call = async (name: string, args: Record<string, unknown>) =>
+      ((await client.callTool({ name, arguments: args })).content as { text: string }[])[0]!.text;
     await command("read", page());
     expect(await call("publish", { file_path: file })).toContain(refused);
     expect(await call("read", { url: page() })).toContain("version 2 of 2.");

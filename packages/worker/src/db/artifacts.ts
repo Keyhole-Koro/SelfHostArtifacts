@@ -1,8 +1,8 @@
 import type { ProjectCount, Source, VersionFile } from "@artifact/shared";
 import { takeOver } from "./access.ts";
-import { ensureSpace, projectNamed } from "./spaces.ts";
-import { indexStatements, linkStatements } from "./search.ts";
 import { setLabelsStatements } from "./labels.ts";
+import { indexStatements, linkStatements } from "./search.ts";
+import { ensureSpace, projectNamed } from "./spaces.ts";
 
 export interface ArtifactRow {
   id: string;
@@ -57,7 +57,12 @@ export interface ArtifactWithVersion extends ArtifactRow {
  * Newest first. `project` narrows the list: a name for that project, null for pages without
  * one, undefined for all pages.
  */
-export async function listArtifacts(db: D1Database, limit: number, project?: string | null, label?: string): Promise<ArtifactWithVersion[]> {
+export async function listArtifacts(
+  db: D1Database,
+  limit: number,
+  project?: string | null,
+  label?: string,
+): Promise<ArtifactWithVersion[]> {
   const where = project === undefined ? "" : project === null ? "and a.project is null" : "and a.project = ?";
   const labeled = label ? "and a.id in (select artifact_id from labels where label = ?)" : "";
   const { results } = await db
@@ -68,7 +73,10 @@ export async function listArtifacts(db: D1Database, limit: number, project?: str
     )
     .bind(...(typeof project === "string" ? [project] : []), ...(label ? [label] : []), limit)
     .all<ArtifactRow & { allow_connect: string | null }>();
-  return results.map((r) => ({ ...r, allow_connect: r.allow_connect ? (JSON.parse(r.allow_connect) as string[]) : [] }));
+  return results.map((r) => ({
+    ...r,
+    allow_connect: r.allow_connect ? (JSON.parse(r.allow_connect) as string[]) : [],
+  }));
 }
 
 /** Projects with how many pages each, the most recently updated first; pages without a project count as null. */
@@ -92,7 +100,9 @@ export interface ProjectStats {
 /** Every project (null: the pages without one) with how many pages it has and when one last changed. */
 export async function listProjectStats(db: D1Database): Promise<ProjectStats[]> {
   const { results } = await db
-    .prepare(`select project, count(*) as count, max(updated_at) as updated_at from artifacts where deleted_at is null group by project`)
+    .prepare(
+      `select project, count(*) as count, max(updated_at) as updated_at from artifacts where deleted_at is null group by project`,
+    )
     .all<ProjectStats>();
   return results;
 }
@@ -141,7 +151,12 @@ export async function homeOf(db: D1Database, project: string | null | undefined)
  * project's front page, or to its top when it has none or `top` is set.
  * False when there is no such page.
  */
-export async function setProject(db: D1Database, id: string, project: string | null, opts: { top?: boolean } = {}): Promise<boolean> {
+export async function setProject(
+  db: D1Database,
+  id: string,
+  project: string | null,
+  opts: { top?: boolean } = {},
+): Promise<boolean> {
   const page = await getArtifact(db, id);
   if (!page) return false;
   if (page.project === project) return true;
@@ -157,9 +172,13 @@ export async function setProject(db: D1Database, id: string, project: string | n
     ...(project ? [ensureSpace(db, project)] : []),
     ...takeOver(db, left, id),
     db
-      .prepare(`with recursive ${moved} update artifacts set parent = (select parent from artifacts where id = ?1) where deleted_at is not null and parent in (select id from moved)`)
+      .prepare(
+        `with recursive ${moved} update artifacts set parent = (select parent from artifacts where id = ?1) where deleted_at is not null and parent in (select id from moved)`,
+      )
       .bind(id),
-    db.prepare(`with recursive ${moved} update artifacts set project = ?2 where id in (select id from moved)`).bind(id, project),
+    db
+      .prepare(`with recursive ${moved} update artifacts set project = ?2 where id in (select id from moved)`)
+      .bind(id, project),
   ]);
   const home = opts.top ? undefined : await homeOf(db, project);
   await setParent(db, id, home && home.id !== id ? home.id : null);
@@ -178,7 +197,11 @@ export async function listConnecting(db: D1Database): Promise<ArtifactWithVersio
   return (await listArtifacts(db, 1000)).filter((a) => a.allow_connect.length > 0);
 }
 
-export async function getArtifact(db: D1Database, id: string, opts: { includeDeleted?: boolean } = {}): Promise<ArtifactRow | undefined> {
+export async function getArtifact(
+  db: D1Database,
+  id: string,
+  opts: { includeDeleted?: boolean } = {},
+): Promise<ArtifactRow | undefined> {
   const row = await db.prepare("select * from artifacts where id = ?").bind(id).first<ArtifactRow>();
   if (!row || (row.deleted_at && !opts.includeDeleted)) return undefined;
   return row;
@@ -194,7 +217,10 @@ export async function getVersion(db: D1Database, id: string, version: number): P
 
 /** What a version was made from, said again by a build that made the same files from another commit. */
 export async function setVersionSource(db: D1Database, id: string, version: number, source: string): Promise<void> {
-  await db.prepare("update versions set source = ? where artifact_id = ? and version = ?").bind(source, id, version).run();
+  await db
+    .prepare("update versions set source = ? where artifact_id = ? and version = ?")
+    .bind(source, id, version)
+    .run();
 }
 
 export async function listVersions(db: D1Database, id: string): Promise<VersionRow[]> {
@@ -254,7 +280,17 @@ function versionInsert(db: D1Database, id: string, version: number, v: NewVersio
     .prepare(
       "insert into versions (artifact_id, version, entry, files, allow_connect, text, source, created_by, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
-    .bind(id, version, v.entry, JSON.stringify(v.files), v.allowConnect.length ? JSON.stringify(v.allowConnect) : null, v.text ?? null, v.source ?? null, v.deviceId, now);
+    .bind(
+      id,
+      version,
+      v.entry,
+      JSON.stringify(v.files),
+      v.allowConnect.length ? JSON.stringify(v.allowConnect) : null,
+      v.text ?? null,
+      v.source ?? null,
+      v.deviceId,
+      now,
+    );
 }
 
 export async function createArtifact(db: D1Database, id: string, v: NewVersion): Promise<void> {
@@ -288,7 +324,9 @@ export async function addVersion(db: D1Database, id: string, expected: number, v
       ...(v.project ? [ensureSpace(db, v.project, now)] : []),
       versionInsert(db, id, next, v, now),
       db
-        .prepare("update artifacts set current_version = ?, title = ?, description = ?, project = coalesce(?, project), updated_at = ? where id = ?")
+        .prepare(
+          "update artifacts set current_version = ?, title = ?, description = ?, project = coalesce(?, project), updated_at = ? where id = ?",
+        )
         .bind(next, v.title, v.description ?? null, v.project ?? null, now, id),
       ...indexStatements(db, id, { title: v.title, description: v.description ?? null, text: v.text }),
       ...linkStatements(db, id, v.links),
@@ -308,9 +346,15 @@ export async function addVersion(db: D1Database, id: string, expected: number, v
 export async function trashArtifact(db: D1Database, id: string): Promise<boolean> {
   const done = await db.batch([
     ...takeOver(db, "select id, ?1 from artifacts where parent = ?1 and deleted_at is null", id),
-    db.prepare("update artifacts set parent = (select parent from artifacts where id = ?) where parent = ? and deleted_at is null").bind(id, id),
     db
-      .prepare("update artifacts set deleted_at = ?, share_nonce = null, share_expires_at = null where id = ? and deleted_at is null")
+      .prepare(
+        "update artifacts set parent = (select parent from artifacts where id = ?) where parent = ? and deleted_at is null",
+      )
+      .bind(id, id),
+    db
+      .prepare(
+        "update artifacts set deleted_at = ?, share_nonce = null, share_expires_at = null where id = ? and deleted_at is null",
+      )
       .bind(new Date().toISOString(), id),
   ]);
   return done.at(-1)!.meta.changes === 1;
@@ -324,7 +368,10 @@ export async function trashArtifact(db: D1Database, id: string): Promise<boolean
  * longer above it.
  */
 export async function restoreArtifact(db: D1Database, id: string, parent?: string): Promise<void> {
-  const home = await db.prepare("select project from artifacts where id = ?").bind(parent ?? id).first<{ project: string | null }>();
+  const home = await db
+    .prepare("select project from artifacts where id = ?")
+    .bind(parent ?? id)
+    .first<{ project: string | null }>();
   const project = await projectNamed(db, home?.project ?? null);
   // above: the pages above it when it was deleted, some in the trash since. there: those above its new place.
   const tree = `with recursive above(id, depth) as (
@@ -337,8 +384,18 @@ export async function restoreArtifact(db: D1Database, id: string, parent?: strin
       select id from place union select a.parent from there t join artifacts a on a.id = t.id
     )`;
   await db.batch([
-    ...takeOver(db, `${tree} select ?1, id from above where id not in (select id from there where id is not null)`, id, parent ?? null, project),
-    db.prepare(`${tree} update artifacts set deleted_at = null, project = ?3, parent = (select id from place) where id = ?1`).bind(id, parent ?? null, project),
+    ...takeOver(
+      db,
+      `${tree} select ?1, id from above where id not in (select id from there where id is not null)`,
+      id,
+      parent ?? null,
+      project,
+    ),
+    db
+      .prepare(
+        `${tree} update artifacts set deleted_at = null, project = ?3, parent = (select id from place) where id = ?1`,
+      )
+      .bind(id, parent ?? null, project),
   ]);
 }
 
@@ -393,8 +450,15 @@ export function ancestorsOf(rows: TreeRow[], id: string): TreeRow[] {
 
 /** `id` and every page under it. */
 export function subtreeOf(rows: TreeRow[], id: string): Set<string> {
-  const kids = childrenOf(rows), out = new Set<string>([id]), todo = [id];
-  while (todo.length) for (const k of kids.get(todo.pop()!) ?? []) if (!out.has(k.id)) { out.add(k.id); todo.push(k.id); }
+  const kids = childrenOf(rows),
+    out = new Set<string>([id]),
+    todo = [id];
+  while (todo.length)
+    for (const k of kids.get(todo.pop()!) ?? [])
+      if (!out.has(k.id)) {
+        out.add(k.id);
+        todo.push(k.id);
+      }
   return out;
 }
 
@@ -437,7 +501,10 @@ export async function revokeConnect(db: D1Database, id: string): Promise<void> {
 
 /** Opens (or extends) the public link with `nonce` until `expiresAt`. */
 export async function setShare(db: D1Database, id: string, nonce: string, expiresAt: string): Promise<void> {
-  await db.prepare("update artifacts set share_nonce = ?, share_expires_at = ? where id = ? and deleted_at is null").bind(nonce, expiresAt, id).run();
+  await db
+    .prepare("update artifacts set share_nonce = ?, share_expires_at = ? where id = ? and deleted_at is null")
+    .bind(nonce, expiresAt, id)
+    .run();
 }
 
 export async function clearShare(db: D1Database, id: string): Promise<void> {
@@ -446,6 +513,9 @@ export async function clearShare(db: D1Database, id: string): Promise<void> {
 
 /** A version's text as the CLI read it, or null when none was recorded. */
 export async function versionText(db: D1Database, id: string, version: number): Promise<string | null | undefined> {
-  const row = await db.prepare("select text from versions where artifact_id = ? and version = ?").bind(id, version).first<{ text: string | null }>();
+  const row = await db
+    .prepare("select text from versions where artifact_id = ? and version = ?")
+    .bind(id, version)
+    .first<{ text: string | null }>();
   return row ? row.text : undefined;
 }

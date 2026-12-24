@@ -1,8 +1,8 @@
 /** Labels on pages. Setting a page's labels replaces them all. */
-import { MAX_LABELS, labelSchema } from "@artifact/shared";
-import { IDS } from "./ids.ts";
-import { hybridSearch, type HybridHit, type SemanticEnv } from "./semantic.ts";
+import { labelSchema, MAX_LABELS } from "@artifact/shared";
 import type { Access } from "./access.ts";
+import { IDS } from "./ids.ts";
+import { type HybridHit, hybridSearch, type SemanticEnv } from "./semantic.ts";
 
 export function setLabelsStatements(db: D1Database, id: string, labels: string[]): D1PreparedStatement[] {
   return [
@@ -29,7 +29,9 @@ export async function labelsOf(db: D1Database, ids: string[]): Promise<Map<strin
 /** The pages (not in the trash) with a label. */
 export async function pagesWithLabel(db: D1Database, label: string): Promise<Set<string>> {
   const { results } = await db
-    .prepare("select l.artifact_id from labels l join artifacts a on a.id = l.artifact_id where l.label = ? and a.deleted_at is null")
+    .prepare(
+      "select l.artifact_id from labels l join artifacts a on a.id = l.artifact_id where l.label = ? and a.deleted_at is null",
+    )
     .bind(label)
     .all<{ artifact_id: string }>();
   return new Set(results.map((r) => r.artifact_id));
@@ -38,21 +40,35 @@ export async function pagesWithLabel(db: D1Database, label: string): Promise<Set
 /** Every label in use, with how many pages have it, the most used first. */
 export async function allLabels(db: D1Database): Promise<{ label: string; count: number }[]> {
   const { results } = await db
-    .prepare("select l.label, count(*) as count from labels l join artifacts a on a.id = l.artifact_id where a.deleted_at is null group by l.label order by count desc, l.label")
+    .prepare(
+      "select l.label, count(*) as count from labels l join artifacts a on a.id = l.artifact_id where a.deleted_at is null group by l.label order by count desc, l.label",
+    )
     .all<{ label: string; count: number }>();
   return results;
 }
 
 /** Pages emptied from the trash lose their labels. */
 export function purgeLabelStatements(db: D1Database, cutoff: string): D1PreparedStatement[] {
-  return [db.prepare("delete from labels where artifact_id in (select id from artifacts where deleted_at is not null and deleted_at <= ?)").bind(cutoff)];
+  return [
+    db
+      .prepare(
+        "delete from labels where artifact_id in (select id from artifacts where deleted_at is not null and deleted_at <= ?)",
+      )
+      .bind(cutoff),
+  ];
 }
 
 /** Adds and removes labels on a page, keeping at most MAX_LABELS. Returns the page's labels. */
-export async function changeLabels(db: D1Database, id: string, change: { set?: string[]; add?: string[]; remove?: string[] }): Promise<string[]> {
+export async function changeLabels(
+  db: D1Database,
+  id: string,
+  change: { set?: string[]; add?: string[]; remove?: string[] },
+): Promise<string[]> {
   const now = (await labelsOf(db, [id])).get(id) ?? [];
   const removed = new Set(change.remove ?? []);
-  const next = [...new Set([...(change.set ?? now), ...(change.add ?? [])])].filter((l) => !removed.has(l)).slice(0, MAX_LABELS);
+  const next = [...new Set([...(change.set ?? now), ...(change.add ?? [])])]
+    .filter((l) => !removed.has(l))
+    .slice(0, MAX_LABELS);
   await db.batch(setLabelsStatements(db, id, next));
   return next.sort();
 }
@@ -61,9 +77,15 @@ export async function changeLabels(db: D1Database, id: string, change: { set?: s
  * Every label in use on the pages one may see, with how many pages have it, the most used first:
  * of one project if given (null: the pages without one), else of all.
  */
-export async function labelCounts(db: D1Database, access: Access, project?: string | null): Promise<{ label: string; count: number }[]> {
+export async function labelCounts(
+  db: D1Database,
+  access: Access,
+  project?: string | null,
+): Promise<{ label: string; count: number }[]> {
   const { results } = await db
-    .prepare("select l.label, l.artifact_id as id, a.project from labels l join artifacts a on a.id = l.artifact_id where a.deleted_at is null")
+    .prepare(
+      "select l.label, l.artifact_id as id, a.project from labels l join artifacts a on a.id = l.artifact_id where a.deleted_at is null",
+    )
     .all<{ label: string; id: string; project: string | null }>();
   const counts = new Map<string, number>();
   for (const r of results) {
@@ -71,7 +93,9 @@ export async function labelCounts(db: D1Database, access: Access, project?: stri
     if (project !== undefined && r.project !== project) continue;
     counts.set(r.label, (counts.get(r.label) ?? 0) + 1);
   }
-  return [...counts].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  return [...counts]
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 }
 
 /** `label:x` words in a search are labels a page must have; the rest is searched as usual. */
@@ -94,11 +118,10 @@ export async function labeledSearch(env: SemanticEnv, q: string, limit: number):
   if (labels.length === 0) return hybridSearch(env, q, limit);
   const having = `select artifact_id from labels where label in ${IDS} group by artifact_id having count(*) = ${labels.length}`;
   if (!rest) {
-    const { results } = await env.DB
-      .prepare(
-        `select a.id, a.title, a.description, a.project, a.updated_at from artifacts a
+    const { results } = await env.DB.prepare(
+      `select a.id, a.title, a.description, a.project, a.updated_at from artifacts a
          where a.deleted_at is null and a.id in (${having}) order by a.updated_at desc limit ?`,
-      )
+    )
       .bind(JSON.stringify(labels), limit)
       .all<{ id: string; title: string; description: string | null; project: string | null; updated_at: string }>();
     return results.map((r) => ({ ...r, snippet: r.description ?? "", match: "words" as const }));

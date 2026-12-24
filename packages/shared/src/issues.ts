@@ -19,13 +19,28 @@ export const STATE_NAMES: Record<IssueState, string> = {
 export const isClosed = (s: IssueState): boolean => s === "done" || s === "canceled";
 
 const STATE_ALIASES: Record<string, IssueState> = {
-  cancelled: "canceled", wont_do: "canceled", duplicate: "canceled", completed: "done", closed: "done", merged: "done",
-  doing: "in_progress", started: "in_progress", progress: "in_progress", review: "in_review", triage: "backlog", later: "backlog", to_do: "todo", open: "todo",
+  cancelled: "canceled",
+  wont_do: "canceled",
+  duplicate: "canceled",
+  completed: "done",
+  closed: "done",
+  merged: "done",
+  doing: "in_progress",
+  started: "in_progress",
+  progress: "in_progress",
+  review: "in_review",
+  triage: "backlog",
+  later: "backlog",
+  to_do: "todo",
+  open: "todo",
 };
 
 /** "In Progress", "in-progress" and "in_progress" are the same state; undefined when there is none of that name. */
 export function stateFrom(text: string): IssueState | undefined {
-  const s = text.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  const s = text
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
   return (ISSUE_STATES as readonly string[]).includes(s) ? (s as IssueState) : STATE_ALIASES[s];
 }
 
@@ -39,7 +54,13 @@ export const MAX_ISSUE_LABELS = 20;
 /** Pictures in issues. */
 export const MAX_ISSUE_FILE_BYTES = 15 * 1024 * 1024;
 /** What a picture in an issue may be: kinds that a browser draws and that hold no scripts (so no SVG). */
-export const ISSUE_FILE_TYPES: Readonly<Record<string, string>> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
+export const ISSUE_FILE_TYPES: Readonly<Record<string, string>> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+};
 
 // --- Keys ---
 
@@ -51,7 +72,11 @@ export const trackerKeySchema = z
 
 /** A key for a project that has none yet: the initials of three or more words, else its first three letters. */
 export function suggestKey(project: string): string {
-  const words = project.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").split(/[^A-Za-z0-9]+/).filter((w) => /^[A-Za-z]/.test(w));
+  const words = project
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .split(/[^A-Za-z0-9]+/)
+    .filter((w) => /^[A-Za-z]/.test(w));
   const key = words.length >= 3 ? words.map((w) => w[0]).join("") : words.join("").slice(0, 3);
   return key.length >= 2 ? key.toUpperCase().slice(0, 10) : "ISS";
 }
@@ -64,7 +89,9 @@ export interface IssueRef {
 /** "har-12", "HAR-12" or an address that ends in /issues/HAR-12 (or Linear's /issue/HAR-12/…). */
 export function issueRef(text: string): IssueRef | undefined {
   const t = text.trim();
-  const m = /^#?([A-Za-z][A-Za-z0-9]{1,9})-(\d{1,7})$/.exec(t) ?? /^https?:\/\/[^\s]+\/issues?\/([A-Za-z][A-Za-z0-9]{1,9})-(\d{1,7})(?:[/?#][^\s]*)?$/.exec(t);
+  const m =
+    /^#?([A-Za-z][A-Za-z0-9]{1,9})-(\d{1,7})$/.exec(t) ??
+    /^https?:\/\/[^\s]+\/issues?\/([A-Za-z][A-Za-z0-9]{1,9})-(\d{1,7})(?:[/?#][^\s]*)?$/.exec(t);
   return m ? { key: m[1]!.toUpperCase(), number: Number(m[2]) } : undefined;
 }
 
@@ -82,14 +109,22 @@ export const issueRefSchema = z.string().transform((t, ctx) => {
 export const issueStateSchema = z.string().transform((t, ctx) => {
   const s = stateFrom(t);
   if (!s) {
-    ctx.addIssue({ code: "custom", message: `there is no state "${t.slice(0, 40)}"; use ${Object.values(STATE_NAMES).join(", ")}` });
+    ctx.addIssue({
+      code: "custom",
+      message: `there is no state "${t.slice(0, 40)}"; use ${Object.values(STATE_NAMES).join(", ")}`,
+    });
     return z.NEVER;
   }
   return s;
 });
 
 export const prioritySchema = z.union([z.number(), z.string()]).transform((p, ctx) => {
-  const n = typeof p === "number" ? p : /^\d$/.test(p.trim()) ? Number(p) : (PRIORITY_NAMES as readonly string[]).indexOf(p.trim().toLowerCase());
+  const n =
+    typeof p === "number"
+      ? p
+      : /^\d$/.test(p.trim())
+        ? Number(p)
+        : (PRIORITY_NAMES as readonly string[]).indexOf(p.trim().toLowerCase());
   if (!Number.isInteger(n) || n < 0 || n > 4) {
     ctx.addIssue({ code: "custom", message: `a priority is ${PRIORITY_NAMES.join(", ")}` });
     return z.NEVER;
@@ -101,19 +136,54 @@ export const prioritySchema = z.union([z.number(), z.string()]).transform((p, ct
 export const issueLabelSchema = z
   .string()
   .transform((l) => l.replace(/\s+/g, " ").trim())
-  .pipe(z.string().min(1, "a label is empty").max(40, "a label is at most 40 characters").regex(/^[^,\u0000-\u001f\u007f]+$/, "a label has no commas"));
+  .pipe(
+    z
+      .string()
+      .min(1, "a label is empty")
+      .max(40, "a label is at most 40 characters")
+      .regex(/^[^,\u0000-\u001f\u007f]+$/, "a label has no commas"),
+  );
 
 const labels = z.array(issueLabelSchema).max(MAX_ISSUE_LABELS, `at most ${MAX_ISSUE_LABELS} labels`);
 const refs = z.array(issueRefSchema).max(50);
-const title = z.string().transform((t) => t.replace(/\s+/g, " ").trim()).pipe(z.string().min(1, "an issue needs a title").max(MAX_ISSUE_TITLE, `a title is at most ${MAX_ISSUE_TITLE} characters`));
+const title = z
+  .string()
+  .transform((t) => t.replace(/\s+/g, " ").trim())
+  .pipe(
+    z
+      .string()
+      .min(1, "an issue needs a title")
+      .max(MAX_ISSUE_TITLE, `a title is at most ${MAX_ISSUE_TITLE} characters`),
+  );
 /** Line ends as this site keeps them, whatever computer the text was written on. */
 const written = z.string().transform((t) => t.replace(/\r\n?/g, "\n"));
 const body = written.pipe(z.string().max(MAX_ISSUE_BODY, `a description is at most ${MAX_ISSUE_BODY} characters`));
-const branch = z.string().trim().max(250).regex(/^[^\s~^:?*[\\]*$/, "that is not a branch's name");
-export const issueCommentBody = written.pipe(z.string().trim().min(1, "the comment is empty").max(MAX_ISSUE_COMMENT, `a comment is at most ${MAX_ISSUE_COMMENT} characters`));
+const branch = z
+  .string()
+  .trim()
+  .max(250)
+  .regex(/^[^\s~^:?*[\\]*$/, "that is not a branch's name");
+export const issueCommentBody = written.pipe(
+  z
+    .string()
+    .trim()
+    .min(1, "the comment is empty")
+    .max(MAX_ISSUE_COMMENT, `a comment is at most ${MAX_ISSUE_COMMENT} characters`),
+);
 /** What the owner can pick from when something is to be decided: there is nothing to pick without a question. */
-const choices = z.array(z.string().transform((t) => t.replace(/\s+/g, " ").trim()).pipe(z.string().min(1, "a choice is empty").max(300, "a choice is at most 300 characters"))).max(8, "at most 8 choices");
-export const webAddress = z.string().trim().max(2000).regex(/^https?:\/\/[^\s<>"]+$/i, "a link is an http or https address");
+const choices = z
+  .array(
+    z
+      .string()
+      .transform((t) => t.replace(/\s+/g, " ").trim())
+      .pipe(z.string().min(1, "a choice is empty").max(300, "a choice is at most 300 characters")),
+  )
+  .max(8, "at most 8 choices");
+export const webAddress = z
+  .string()
+  .trim()
+  .max(2000)
+  .regex(/^https?:\/\/[^\s<>"]+$/i, "a link is an http or https address");
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a day is written 2027-01-31");
 const NO_QUESTION = "choices are for a question; there is none";
 
@@ -134,7 +204,10 @@ export const issueCreateSchema = z
     blocked_by: refs.optional(),
     related: refs.optional(),
     /** Pages, documents and other addresses that belong to it. */
-    links: z.array(z.object({ url: webAddress, title: z.string().trim().max(300).optional() })).max(50).optional(),
+    links: z
+      .array(z.object({ url: webAddress, title: z.string().trim().max(300).optional() }))
+      .max(50)
+      .optional(),
     /** What the owner has to decide before it can go on, and what there is to choose from. */
     decision: issueCommentBody.optional(),
     choices: choices.optional(),
@@ -165,7 +238,10 @@ export const issueUpdateSchema = z
     duplicate_of: issueRefSchema.optional(),
     /** Issues it is no longer linked with, whatever the link was. */
     unlink: refs.optional(),
-    links: z.array(z.object({ url: webAddress, title: z.string().trim().max(300).optional() })).max(50).optional(),
+    links: z
+      .array(z.object({ url: webAddress, title: z.string().trim().max(300).optional() }))
+      .max(50)
+      .optional(),
     remove_links: z.array(webAddress).max(50).optional(),
     /** Task boxes of the description to tick, or to clear, by their text. */
     check: z.array(z.string().trim().min(1).max(1000)).max(100).optional(),
@@ -176,7 +252,10 @@ export const issueUpdateSchema = z
     /** The owner puts it among what they have to decide, without a question. */
     waiting: z.literal(true).optional(),
   })
-  .refine((u) => Object.entries(u).some(([k, v]) => k !== "base" && k !== "take" && v !== undefined), "there is nothing to change")
+  .refine(
+    (u) => Object.entries(u).some(([k, v]) => k !== "base" && k !== "take" && v !== undefined),
+    "there is nothing to change",
+  )
   .refine((u) => !u.choices?.length || typeof u.decision === "string", NO_QUESTION);
 export type IssueUpdate = z.infer<typeof issueUpdateSchema>;
 
@@ -208,7 +287,10 @@ export const issueFileSchema = z.object({
 
 export const milestoneSchema = z.object({
   project: projectSchema,
-  name: z.string().transform((t) => t.replace(/\s+/g, " ").trim()).pipe(z.string().min(1, "a milestone needs a name").max(100)),
+  name: z
+    .string()
+    .transform((t) => t.replace(/\s+/g, " ").trim())
+    .pipe(z.string().min(1, "a milestone needs a name").max(100)),
   rename: z.string().trim().min(1).max(100).optional(),
   body: body.optional(),
   due: day.nullable().optional(),
@@ -218,8 +300,22 @@ export const milestoneSchema = z.object({
 /** What a webhook of GitHub's listens to: a repository ("my-org/app", or its address), or all those of an owner ("my-org"). */
 export const hookSourceSchema = z
   .string()
-  .transform((t) => t.trim().replace(/^https:\/\/github\.com\//i, "").replace(/\/$/, "").replace(/\.git$/, ""))
-  .pipe(z.string().max(200).regex(/^[A-Za-z0-9][A-Za-z0-9-]*(?:\/[\w.-]+)?$/, "name a repository (my-org/app), or whose repositories (my-org)"));
+  .transform((t) =>
+    t
+      .trim()
+      .replace(/^https:\/\/github\.com\//i, "")
+      .replace(/\/$/, "")
+      .replace(/\.git$/, ""),
+  )
+  .pipe(
+    z
+      .string()
+      .max(200)
+      .regex(
+        /^[A-Za-z0-9][A-Za-z0-9-]*(?:\/[\w.-]+)?$/,
+        "name a repository (my-org/app), or whose repositories (my-org)",
+      ),
+  );
 
 /** A pull request as GitHub describes it, down to what issues need; from its webhook or from `gh`. */
 export const pullSchema = z.object({
@@ -247,7 +343,19 @@ export const issueImportSchema = z.object({
   from: z.string().regex(/^[a-z]{2,20}$/),
   /** The highest number that comes: an issue made here meanwhile gets a higher one. */
   highest: z.number().int().positive().max(9_999_999).optional(),
-  milestones: z.array(z.object({ id: z.string().max(100), name: z.string().trim().min(1).max(100), body: body.optional(), due: day.nullable().optional(), closed_at: z.string().nullable().optional(), created_at: z.string() })).max(200).optional(),
+  milestones: z
+    .array(
+      z.object({
+        id: z.string().max(100),
+        name: z.string().trim().min(1).max(100),
+        body: body.optional(),
+        due: day.nullable().optional(),
+        closed_at: z.string().nullable().optional(),
+        created_at: z.string(),
+      }),
+    )
+    .max(200)
+    .optional(),
   issues: z
     .array(
       z.object({
@@ -266,8 +374,29 @@ export const issueImportSchema = z.object({
         updated_at: z.string(),
         started_at: z.string().nullable().optional(),
         closed_at: z.string().nullable().optional(),
-        refs: z.array(z.object({ url: webAddress, kind: z.enum(["pull", "commit", "page", "link"]), title: z.string().max(1000).nullable().optional(), state: z.enum(["draft", "open", "merged", "closed"]).nullable().optional(), closes: z.boolean().optional() })).max(200),
-        comments: z.array(z.object({ id: z.string().min(1).max(100), reply_to: z.string().max(100).nullable().optional(), author: z.string().max(200), body: z.string().max(MAX_ISSUE_BODY), created_at: z.string(), edited_at: z.string().nullable().optional() })).max(500),
+        refs: z
+          .array(
+            z.object({
+              url: webAddress,
+              kind: z.enum(["pull", "commit", "page", "link"]),
+              title: z.string().max(1000).nullable().optional(),
+              state: z.enum(["draft", "open", "merged", "closed"]).nullable().optional(),
+              closes: z.boolean().optional(),
+            }),
+          )
+          .max(200),
+        comments: z
+          .array(
+            z.object({
+              id: z.string().min(1).max(100),
+              reply_to: z.string().max(100).nullable().optional(),
+              author: z.string().max(200),
+              body: z.string().max(MAX_ISSUE_BODY),
+              created_at: z.string(),
+              edited_at: z.string().nullable().optional(),
+            }),
+          )
+          .max(500),
       }),
     )
     // Each is a batch of its own, and Cloudflare's free plan lets a request ask the database 50 times.
@@ -277,7 +406,15 @@ export const issueImportSchema = z.object({
   relations: z
     .object({
       parents: z.array(z.object({ child: z.string().max(100), parent: z.string().max(100) })).max(5000),
-      links: z.array(z.object({ from: z.string().max(100), to: z.string().max(100), kind: z.enum(["blocks", "related", "duplicate"]) })).max(5000),
+      links: z
+        .array(
+          z.object({
+            from: z.string().max(100),
+            to: z.string().max(100),
+            kind: z.enum(["blocks", "related", "duplicate"]),
+          }),
+        )
+        .max(5000),
     })
     .optional(),
 });
@@ -467,7 +604,12 @@ export function taskBoxes(md: string): TaskBox[] {
   return out;
 }
 
-const plain = (s: string): string => s.replace(/[*_`~\\]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+const plain = (s: string): string =>
+  s
+    .replace(/[*_`~\\]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
 
 /** Ticks (or clears) the boxes that have these texts, or the start or a part of one. What fits no box, or several, is told. */
 export function setBoxes(md: string, wanted: string[], done: boolean): { md: string; problems: string[] } {
@@ -479,7 +621,19 @@ export function setBoxes(md: string, wanted: string[], done: boolean): { md: str
     const same = boxes.filter((b) => b.plain === q);
     const fit = same.length ? same : boxes.filter((b) => b.plain.includes(q));
     if (fit.length === 1) lines[fit[0]!.line] = withBox(lines[fit[0]!.line]!, done);
-    else problems.push(fit.length ? `"${w}" fits ${fit.length} task boxes; write more of the one you mean` : `no task box says "${w}"${boxes.length ? `; there are: ${boxes.map((b) => b.text).join(" / ").slice(0, 600)}` : ", and the description has none"}`);
+    else
+      problems.push(
+        fit.length
+          ? `"${w}" fits ${fit.length} task boxes; write more of the one you mean`
+          : `no task box says "${w}"${
+              boxes.length
+                ? `; there are: ${boxes
+                    .map((b) => b.text)
+                    .join(" / ")
+                    .slice(0, 600)}`
+                : ", and the description has none"
+            }`,
+      );
   }
   return { md: lines.join("\n"), problems };
 }
@@ -495,7 +649,8 @@ export function withBox(line: string, done: boolean): string {
 /** closes: merging ends the issue. contributes: it belongs to the issue, which goes on after it. relates: it is only linked. */
 export type PullRelation = "closes" | "contributes" | "relates";
 
-const CLOSING = "close[sd]?|closing|fix(?:e[sd])?|fixing|resolve[sd]?|resolving|complete[sd]?|completing|implement(?:s|ed|ing)?|linear issue";
+const CLOSING =
+  "close[sd]?|closing|fix(?:e[sd])?|fixing|resolve[sd]?|resolving|complete[sd]?|completing|implement(?:s|ed|ing)?|linear issue";
 const CONTRIBUTING = "refs?|references|part of|contributes to|towards?";
 const RELATING = "relates to|related to";
 const SKIPPING = "skip|ignore";
@@ -504,9 +659,11 @@ const KEY = "[a-z][a-z0-9]{1,9}-\\d{1,7}(?![a-z0-9]|\\.\\d)";
 /** What an address is made of. A bracket or a letter of another script ends it, as in "…/HAR-6（HAR-7 is another）". */
 const IN_ADDRESS = "[\\w\\-.~:/?#@!$&'*+;=%]";
 /** An issue's address. Only its /issue/<KEY> names one: what comes after is a title, which may name others. */
-const issueAddress = (group: "(" | "(?:"): string => `https?:\\/\\/${IN_ADDRESS}{1,300}?\\/issues?\\/${group}${KEY})(?:[/?#]${IN_ADDRESS}{0,2000})?`;
+const issueAddress = (group: "(" | "(?:"): string =>
+  `https?:\\/\\/${IN_ADDRESS}{1,300}?\\/issues?\\/${group}${KEY})(?:[/?#]${IN_ADDRESS}{0,2000})?`;
 /** An issue as a text names it: a link whose words begin with it, "[HAR-6: Pay](https://…)", its address, or "HAR-6". */
-const oneIssue = (group: "(" | "(?:"): string => `(?:\\[${group}${KEY})[^\\]\\n]{0,300}\\]\\([^)\\s]{0,2000}\\)|[[#]?(?:${issueAddress(group)}|${group}${KEY})))`;
+const oneIssue = (group: "(" | "(?:"): string =>
+  `(?:\\[${group}${KEY})[^\\]\\n]{0,300}\\]\\([^)\\s]{0,2000}\\)|[[#]?(?:${issueAddress(group)}|${group}${KEY})))`;
 /** On one line: a heading "What this fixes" says nothing about the issue that the next paragraph begins with. */
 const GAP = "[^\\S\\n]{0,20}";
 const NAMED = new RegExp(
@@ -579,7 +736,8 @@ function namedIssues(text: string): Map<string, PullRelation | "skip"> {
   const prose = proseOf(text);
   for (const m of prose.matchAll(NAMED)) {
     const said = relationOf(m[1]!.replace(/\s+/g, " "));
-    const relation = said === "closes" && NOT.test(prose.slice(Math.max(0, m.index - 24), m.index)) ? "contributes" : said;
+    const relation =
+      said === "closes" && NOT.test(prose.slice(Math.max(0, m.index - 24), m.index)) ? "contributes" : said;
     for (const k of m[2]!.matchAll(EACH)) {
       const key = normal(k[1] ?? k[2] ?? k[3]!);
       const was = out.get(key);
@@ -595,13 +753,17 @@ function namedIssues(text: string): Map<string, PullRelation | "skip"> {
  * say counts. One that takes another back names that one's issues in its branch and title, and ends none of them.
  * `known`: the keys that projects have, so that "utf-8" and "fix-2" are not taken for issues.
  */
-export function pullIssues(pull: { title: string; body?: string | null; branch: string }, known: Iterable<string>): Map<string, PullRelation> {
+export function pullIssues(
+  pull: { title: string; body?: string | null; branch: string },
+  known: Iterable<string>,
+): Map<string, PullRelation> {
   const keys = new Set(known);
   const said = namedIssues(`${pull.title}\n${pull.body ?? ""}`);
   const out = new Map<string, PullRelation>();
   const isKnown = (key: string) => keys.has(key.slice(0, key.lastIndexOf("-")));
   const revert = REVERT.test(pull.title) || /^revert-\d+-/.test(pull.branch);
-  for (const key of [...keysIn(pull.branch), ...keysIn(pull.title)]) if (isKnown(key) && !said.has(key)) out.set(key, revert ? "relates" : "closes");
+  for (const key of [...keysIn(pull.branch), ...keysIn(pull.title)])
+    if (isKnown(key) && !said.has(key)) out.set(key, revert ? "relates" : "closes");
   for (const [key, relation] of said) if (relation !== "skip" && isKnown(key)) out.set(key, relation);
   return out;
 }
@@ -611,12 +773,17 @@ export function commitIssues(message: string, known: Iterable<string>): Map<stri
   const keys = new Set(known);
   const out = new Map<string, PullRelation>();
   if (REVERT.test(message)) return out;
-  for (const [key, relation] of namedIssues(message)) if (relation !== "skip" && keys.has(key.slice(0, key.lastIndexOf("-")))) out.set(key, relation);
+  for (const [key, relation] of namedIssues(message))
+    if (relation !== "skip" && keys.has(key.slice(0, key.lastIndexOf("-")))) out.set(key, relation);
   return out;
 }
 
 /** The ids of this site's pages that a text links to. */
 export function pageIdsIn(text: string, origin: string): string[] {
   const host = origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return [...new Set([...text.matchAll(new RegExp(`(?:${host}|\\]\\(<?)/a/([0-9a-z]{16})(?![0-9a-z])`, "g"))].map((m) => m[1]!))].slice(0, 100);
+  return [
+    ...new Set(
+      [...text.matchAll(new RegExp(`(?:${host}|\\]\\(<?)/a/([0-9a-z]{16})(?![0-9a-z])`, "g"))].map((m) => m[1]!),
+    ),
+  ].slice(0, 100);
 }

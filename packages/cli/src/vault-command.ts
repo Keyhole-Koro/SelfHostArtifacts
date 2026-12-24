@@ -81,7 +81,8 @@ const USES: readonly Use[] = [
       { names: ["--account"], value: ACCOUNT, hint: "--account ACCOUNT" },
       { names: ["--quiet", "-q"], hint: "--quiet" },
     ],
-    usage: "gcloud secrets versions add SECRET_ID --data-file=- [--project PROJECT_ID] [--location LOCATION] [--account ACCOUNT]",
+    usage:
+      "gcloud secrets versions add SECRET_ID --data-file=- [--project PROJECT_ID] [--location LOCATION] [--account ACCOUNT]",
   },
   {
     tool: "gh",
@@ -94,7 +95,9 @@ const USES: readonly Use[] = [
       { names: ["--env", "-e"], value: GH_ENVIRONMENT, hint: "--env ENVIRONMENT" },
     ],
     check: (has) =>
-      has("--repo") ? undefined : "Name the repository with --repo OWNER/REPO: the command runs outside your project, so gh cannot guess it.",
+      has("--repo")
+        ? undefined
+        : "Name the repository with --repo OWNER/REPO: the command runs outside your project, so gh cannot guess it.",
     usage: "gh secret set NAME --repo OWNER/REPO [--env ENVIRONMENT]",
   },
   {
@@ -168,8 +171,10 @@ function refuse(problem: string): never {
 /** Checks a command against the allowed uses and returns what to run. Throws a message that lists what is allowed. */
 export function checkCommand(command: readonly string[]): CommandPlan {
   const [tool, ...rest] = command;
-  if (!tool || !(ALLOWED_COMMANDS as readonly string[]).includes(tool)) refuse(`A value cannot be piped into "${tool ?? ""}".`);
-  if (command.length > 32 || command.some((word) => word.length > 1000)) refuse("The command is longer than any allowed use.");
+  if (!tool || !(ALLOWED_COMMANDS as readonly string[]).includes(tool))
+    refuse(`A value cannot be piped into "${tool ?? ""}".`);
+  if (command.length > 32 || command.some((word) => word.length > 1000))
+    refuse("The command is longer than any allowed use.");
   const use = USES.find((u) => u.tool === tool && u.words.every((w, i) => rest[i] === w));
   const shown = command.map(shellQuote).join(" ");
   if (!use) refuse(`"${shown}" is not one of the uses a value can be piped into.`);
@@ -197,7 +202,8 @@ export function checkCommand(command: readonly string[]): CommandPlan {
       continue;
     }
     const value = eq > 0 ? token.slice(eq + 1) : tokens[++i];
-    if (value === undefined || !flag.value.test(value)) refuse(`${value === undefined ? "Nothing" : `"${value}"`} is not a value for ${flag.hint}.`);
+    if (value === undefined || !flag.value.test(value))
+      refuse(`${value === undefined ? "Nothing" : `"${value}"`} is not a value for ${flag.hint}.`);
     given.set(flag, value);
   }
 
@@ -293,7 +299,13 @@ export interface PipeResult {
 }
 
 /** A stream that holds the value is withheld; both are when it shows only in the two read together. */
-function shownOutputs(out: Buffer, err: Buffer, overOut: boolean, overErr: boolean, value: Uint8Array): { stdout: string; stderr: string } {
+function shownOutputs(
+  out: Buffer,
+  err: Buffer,
+  overOut: boolean,
+  overErr: boolean,
+  value: Uint8Array,
+): { stdout: string; stderr: string } {
   const o = out.toString("utf8");
   const e = err.toString("utf8");
   const inOut = containsValue(o, value);
@@ -310,27 +322,37 @@ function shownOutputs(out: Buffer, err: Buffer, overOut: boolean, overErr: boole
 export async function pipeValue(plan: CommandPlan, value: Uint8Array): Promise<PipeResult> {
   const cwd = mkdtempSync(join(tmpdir(), "artifact-vault-"));
   try {
-    const r = await new Promise<{ code: number; out: Buffer; err: Buffer; overOut: boolean; overErr: boolean }>((resolvePromise, reject) => {
-      const child = spawn(plan.bin, plan.args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
-      const out: Buffer[] = [];
-      const err: Buffer[] = [];
-      let outBytes = 0;
-      let errBytes = 0;
-      child.stdout.on("data", (d: Buffer) => {
-        outBytes += d.length;
-        if (outBytes <= MAX_OUTPUT) out.push(d);
-      });
-      child.stderr.on("data", (d: Buffer) => {
-        errBytes += d.length;
-        if (errBytes <= MAX_OUTPUT) err.push(d);
-      });
-      child.on("error", (e) => reject(new ArtifactError(`Could not run ${plan.tool}: ${e.message}`, "command_failed")));
-      child.on("close", (code) =>
-        resolvePromise({ code: code ?? -1, out: Buffer.concat(out), err: Buffer.concat(err), overOut: outBytes > MAX_OUTPUT, overErr: errBytes > MAX_OUTPUT }),
-      );
-      child.stdin.on("error", () => undefined);
-      child.stdin.end(Buffer.from(value));
-    });
+    const r = await new Promise<{ code: number; out: Buffer; err: Buffer; overOut: boolean; overErr: boolean }>(
+      (resolvePromise, reject) => {
+        const child = spawn(plan.bin, plan.args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
+        const out: Buffer[] = [];
+        const err: Buffer[] = [];
+        let outBytes = 0;
+        let errBytes = 0;
+        child.stdout.on("data", (d: Buffer) => {
+          outBytes += d.length;
+          if (outBytes <= MAX_OUTPUT) out.push(d);
+        });
+        child.stderr.on("data", (d: Buffer) => {
+          errBytes += d.length;
+          if (errBytes <= MAX_OUTPUT) err.push(d);
+        });
+        child.on("error", (e) =>
+          reject(new ArtifactError(`Could not run ${plan.tool}: ${e.message}`, "command_failed")),
+        );
+        child.on("close", (code) =>
+          resolvePromise({
+            code: code ?? -1,
+            out: Buffer.concat(out),
+            err: Buffer.concat(err),
+            overOut: outBytes > MAX_OUTPUT,
+            overErr: errBytes > MAX_OUTPUT,
+          }),
+        );
+        child.stdin.on("error", () => undefined);
+        child.stdin.end(Buffer.from(value));
+      },
+    );
     return { exit_code: r.code, ...shownOutputs(r.out, r.err, r.overOut, r.overErr, value) };
   } finally {
     rmSync(cwd, { recursive: true, force: true });

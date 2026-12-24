@@ -57,7 +57,9 @@ const DETAILS_END = /^\s{0,3}<\/details>\s*$/i;
 /** The text of a line that is a <summary>. */
 function summaryOf(line: string): string | undefined {
   const t = line.trim();
-  return /^<summary>/i.test(t) && /<\/summary>$/i.test(t) ? t.slice("<summary>".length, -"</summary>".length) : undefined;
+  return /^<summary>/i.test(t) && /<\/summary>$/i.test(t)
+    ? t.slice("<summary>".length, -"</summary>".length)
+    : undefined;
 }
 
 /** What a line that opens <details> says after it: its summary, or "" when that comes later. Undefined for any other line. */
@@ -110,7 +112,10 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
     const page = /^\/a\/([0-9a-z]{16})\/?$/.exec(path);
     const title = page && o.page?.(page[1]!);
     if (title && (titles -= title.length) > 0) return escapeHtml(title);
-    const git = url?.host === "github.com" ? /^\/[^/]+\/([^/]+)\/(?:(pull|issues)\/(\d+)|commit\/([0-9a-f]{7,40}))\/?$/.exec(url.pathname) : null;
+    const git =
+      url?.host === "github.com"
+        ? /^\/[^/]+\/([^/]+)\/(?:(pull|issues)\/(\d+)|commit\/([0-9a-f]{7,40}))\/?$/.exec(url.pathname)
+        : null;
     if (git) return escapeHtml(git[3] ? `${git[1]}#${git[3]}` : `${git[1]}@${git[4]!.slice(0, 7)}`);
     const text = href.replace(/^https?:\/\//i, "").replace(/\/$/, "");
     return escapeHtml(text.length > 72 ? `${text.slice(0, 48)}…${text.slice(-20)}` : text);
@@ -119,7 +124,9 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
   function anchor(dest: string, label: string | undefined): string | undefined {
     const t = target(dest);
     if (!t) return undefined;
-    const key = t.own ? /^\/issues\/([A-Z][A-Z0-9]{1,9}-\d{1,7})$/.exec(t.url ? t.url.pathname + t.url.hash : t.href)?.[1] : undefined;
+    const key = t.own
+      ? /^\/issues\/([A-Z][A-Z0-9]{1,9}-\d{1,7})$/.exec(t.url ? t.url.pathname + t.url.hash : t.href)?.[1]
+      : undefined;
     if (key && label === undefined) {
       const link = issueLink(key);
       if (link) return link;
@@ -137,7 +144,8 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
     return (i) => {
       if (!runs) {
         runs = new Map();
-        for (const m of s.matchAll(/`+/g)) runs.has(m[0].length) ? runs.get(m[0].length)!.push(m.index) : runs.set(m[0].length, [m.index]);
+        for (const m of s.matchAll(/`+/g))
+          runs.has(m[0].length) ? runs.get(m[0].length)!.push(m.index) : runs.set(m[0].length, [m.index]);
       }
       let ticks = i;
       while (s[ticks + 1] === "`") ticks++;
@@ -185,7 +193,8 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
       for (let depth = 0; j < stop; j++) {
         const c = text.charCodeAt(j);
         if (c <= 32) break;
-        if (c === 92) j++; // a backslash and what it escapes
+        if (c === 92)
+          j++; // a backslash and what it escapes
         else if (c === 40) {
           if (++depth > MAX_PARENS) return undefined;
         } else if (c === 41 && --depth < 0) break;
@@ -253,7 +262,8 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
             continue;
           }
           const at = j + run - mark.length; // ***x***: the last two end the bold
-          if (j > i + mark.length && !/\s/.test(s[j - 1]!) && !(byWord && WORD.test(s[at + mark.length] ?? ""))) return at;
+          if (j > i + mark.length && !/\s/.test(s[j - 1]!) && !(byWord && WORD.test(s[at + mark.length] ?? "")))
+            return at;
           j += run - 1;
         }
       }
@@ -292,12 +302,18 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
         const to = close === undefined ? undefined : destination(s, close + 1);
         if (close !== undefined && to) {
           const label = s.slice(open + 1, close);
-          const file = image && /^(?:https?:\/\/[^/]+)?(\/issues\/files\/[0-9a-f]{64}\.(?:png|jpe?g|webp|gif))$/.exec(to.dest);
+          const file =
+            image && /^(?:https?:\/\/[^/]+)?(\/issues\/files\/[0-9a-f]{64}\.(?:png|jpe?g|webp|gif))$/.exec(to.dest);
           const own = file && target(to.dest)?.own ? file[1]! : undefined;
           flush();
-          if (own) out += `<a class="picture" href="${own}" target="_blank" rel="noopener"><img src="${own}" alt="${escapeHtml(label)}" loading="lazy"></a>`;
+          if (own)
+            out += `<a class="picture" href="${own}" target="_blank" rel="noopener"><img src="${own}" alt="${escapeHtml(label)}" loading="lazy"></a>`;
           else if (!target(to.dest)) out += inline(label || to.dest, depth + 1);
-          else out += anchor(to.dest, !label || label === to.dest ? undefined : image ? `${escapeHtml(label)} ↗` : inline(label, depth + 1));
+          else
+            out += anchor(
+              to.dest,
+              !label || label === to.dest ? undefined : image ? `${escapeHtml(label)} ↗` : inline(label, depth + 1),
+            );
           i = to.end;
           continue;
         }
@@ -312,7 +328,8 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
           continue;
         }
         const url = ANGLE_URL.exec(s);
-        const link = url && anchor(url[1]!.includes("://") || /^mailto:/i.test(url[1]!) ? url[1]! : `mailto:${url[1]}`, undefined);
+        const link =
+          url && anchor(url[1]!.includes("://") || /^mailto:/i.test(url[1]!) ? url[1]! : `mailto:${url[1]}`, undefined);
         if (link) {
           flush();
           out += link;
@@ -377,15 +394,32 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
 
   // --- Blocks ---
 
-  const cells = (l: string) => l.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
+  const cells = (l: string) =>
+    l
+      .trim()
+      .replace(/^\|/, "")
+      .replace(/(?<!\\)\|$/, "")
+      .split(/(?<!\\)\|/)
+      .map((c) => c.trim().replace(/\\\|/g, "|"));
   const isTable = (lines: string[], i: number) =>
-    lines[i]!.includes("|") && /^[\s|:-]+$/.test(lines[i + 1] ?? "") && cells(lines[i + 1]!).every((c) => DIVIDER.test(c)) && cells(lines[i + 1]!).length === cells(lines[i]!).length;
+    lines[i]!.includes("|") &&
+    /^[\s|:-]+$/.test(lines[i + 1] ?? "") &&
+    cells(lines[i + 1]!).every((c) => DIVIDER.test(c)) &&
+    cells(lines[i + 1]!).length === cells(lines[i]!).length;
   /** Whether something other than a paragraph begins at a line. */
   const starts = (lines: string[], i: number) => {
     const l = lines[i]!;
     return (
       (/^\s*[`~#\-*_>+\d<]/.test(l) &&
-        (FENCE.test(l) || HEADING.test(l) || RULE.test(l) || QUOTE.test(l) || LIST.test(l) || FOLD.test(l) || FOLD_END.test(l) || detailsOf(l) !== undefined || DETAILS_END.test(l))) ||
+        (FENCE.test(l) ||
+          HEADING.test(l) ||
+          RULE.test(l) ||
+          QUOTE.test(l) ||
+          LIST.test(l) ||
+          FOLD.test(l) ||
+          FOLD_END.test(l) ||
+          detailsOf(l) !== undefined ||
+          DETAILS_END.test(l))) ||
       isTable(lines, i)
     );
   };
@@ -411,7 +445,10 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
         let j = i + 1;
         while (j < lines.length && !lines[j]!.trim()) j++;
         const next = j < lines.length ? LIST.exec(lines[j]!) : null;
-        if (j < lines.length && (lines[j]!.search(/\S/) > indent || (next && next[1]!.length === indent && /\d/.test(next[2]!) === ordered))) {
+        if (
+          j < lines.length &&
+          (lines[j]!.search(/\S/) > indent || (next && next[1]!.length === indent && /\d/.test(next[2]!) === ordered))
+        ) {
           for (; i < j; i++) items[items.length - 1]!.push("");
           continue;
         }
@@ -425,7 +462,9 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
     const lis = items.map(([head = "", ...rest]) => {
       const task = /^\[([ xX])\]\s+(?:\u0001(\d+)\u0001)?/.exec(head);
       const done = !!task && task[1] !== " ";
-      const box = task ? `<input type="checkbox"${done ? " checked" : ""}${o.boxes && task[2] !== undefined ? ` data-box="${task[2]}" data-text="${escapeHtml(boxTexts.get(Number(task[2])) ?? "")}"` : " disabled"}> ` : "";
+      const box = task
+        ? `<input type="checkbox"${done ? " checked" : ""}${o.boxes && task[2] !== undefined ? ` data-box="${task[2]}" data-text="${escapeHtml(boxTexts.get(Number(task[2])) ?? "")}"` : " disabled"}> `
+        : "";
       const own = task ? head.slice(task[0].length) : head;
       while (rest.length && !rest[rest.length - 1]!.trim()) rest.pop();
       const content = rest.length ? blocks([own, ...rest], depth + 1) : inline(own);
@@ -465,9 +504,12 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
           return !!end && end[0] === marks[0] && end.length >= marks.length;
         };
         const code: string[] = [];
-        for (i++; i < lines.length && !ends(lines[i]!); i++) code.push(lines[i]!.slice(Math.min(lead, /^ */.exec(lines[i]!)![0].length)));
+        for (i++; i < lines.length && !ends(lines[i]!); i++)
+          code.push(lines[i]!.slice(Math.min(lead, /^ */.exec(lines[i]!)![0].length)));
         i++;
-        out.push(`<pre${lang ? ` data-lang="${escapeHtml(lang)}"` : ""}><code>${escapeHtml(code.join("\n"))}</code></pre>`);
+        out.push(
+          `<pre${lang ? ` data-lang="${escapeHtml(lang)}"` : ""}><code>${escapeHtml(code.join("\n"))}</code></pre>`,
+        );
         continue;
       }
       if ((m = HEADING.exec(line))) {
@@ -516,12 +558,19 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
         i += 2;
         const rows: string[][] = [];
         while (i < lines.length && lines[i]!.trim() && lines[i]!.includes("|")) rows.push(cells(lines[i++]!));
-        const cell = (tag: string, c: string, k: number) => `<${tag}${align[k] ? ` class="${align[k]}"` : ""}>${inline(c)}</${tag}>`;
+        const cell = (tag: string, c: string, k: number) =>
+          `<${tag}${align[k] ? ` class="${align[k]}"` : ""}>${inline(c)}</${tag}>`;
         // One cell stands for all that a row leaves out: many short rows under a wide head stay short.
         const rest = (n: number) => (n > 0 ? `<td${n > 1 ? ` colspan="${n}"` : ""}></td>` : "");
         out.push(
           `<div class="table"><table><thead><tr>${head.map((c, k) => cell("th", c, k)).join("")}</tr></thead><tbody>${rows
-            .map((r) => `<tr>${r.slice(0, head.length).map((c, k) => cell("td", c, k)).join("")}${rest(head.length - r.length)}</tr>`)
+            .map(
+              (r) =>
+                `<tr>${r
+                  .slice(0, head.length)
+                  .map((c, k) => cell("td", c, k))
+                  .join("")}${rest(head.length - r.length)}</tr>`,
+            )
             .join("")}</tbody></table></div>`,
         );
         continue;
@@ -533,13 +582,17 @@ export function renderMarkdown(md: string, o: MarkdownOptions): string {
         continue;
       }
       const para: string[] = [];
-      while (i < lines.length && lines[i]!.trim() && (!para.length || !starts(lines, i))) para.push(lines[i++]!.trim().replace(/\\$/, ""));
+      while (i < lines.length && lines[i]!.trim() && (!para.length || !starts(lines, i)))
+        para.push(lines[i++]!.trim().replace(/\\$/, ""));
       out.push(`<p>${inline(para.join("\n"))}</p>`);
     }
     return out.join("");
   }
 
-  const lines = md.replace(/\r\n?/g, "\n").replace(/[\u0000\u0001]/g, "").split("\n");
+  const lines = md
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\u0000\u0001]/g, "")
+    .split("\n");
   // Each box carries its line in the text through the nesting, so that ticking it changes that line.
   if (o.boxes) {
     for (const b of taskBoxes(lines.join("\n"))) {

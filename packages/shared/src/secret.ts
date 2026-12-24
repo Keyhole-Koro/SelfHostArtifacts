@@ -42,13 +42,25 @@ const MAX_CT = Math.ceil(((MAX_SECRET_PLAINTEXT_BYTES + 16) * 4) / 3);
 export const secretShareEnvelopeSchema = z.object({
   v: z.literal(1),
   iv: z.string().regex(/^[A-Za-z0-9_-]{16}$/, "iv must be 12 bytes"),
-  ct: z.string().regex(/^[A-Za-z0-9_-]+$/).max(MAX_CT, "the secret is too large"),
+  ct: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .max(MAX_CT, "the secret is too large"),
 });
 export type SecretShareEnvelope = z.infer<typeof secretShareEnvelopeSchema>;
 
 export const secretCreateSchema = z.object({
-  label: z.string().trim().min(1, "label is empty").max(MAX_SECRET_LABEL, `label is longer than ${MAX_SECRET_LABEL} characters`),
-  expires_in_hours: z.number().int().min(1).max(SECRET_MAX_HOURS, `a request lasts at most ${SECRET_MAX_HOURS} hours`).optional(),
+  label: z
+    .string()
+    .trim()
+    .min(1, "label is empty")
+    .max(MAX_SECRET_LABEL, `label is longer than ${MAX_SECRET_LABEL} characters`),
+  expires_in_hours: z
+    .number()
+    .int()
+    .min(1)
+    .max(SECRET_MAX_HOURS, `a request lasts at most ${SECRET_MAX_HOURS} hours`)
+    .optional(),
   /** Present for share mode: the ciphertext is put now, and the first browser that opens the link reads it. */
   share: secretShareEnvelopeSchema.optional(),
 });
@@ -67,7 +79,9 @@ export type SecretEnvelope = z.infer<typeof secretEnvelopeSchema>;
 
 export const secretSealSchema = z.object({ envelope: secretEnvelopeSchema });
 
-export const secretClaimSchema = z.object({ public_key: z.string().regex(P256_PUBLIC_KEY, "public_key must be a P-256 public key") });
+export const secretClaimSchema = z.object({
+  public_key: z.string().regex(P256_PUBLIC_KEY, "public_key must be a P-256 public key"),
+});
 
 export interface SecretItem {
   name: string;

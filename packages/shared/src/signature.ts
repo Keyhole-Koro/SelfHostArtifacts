@@ -22,7 +22,13 @@ export interface SignatureParams {
   sig: string;
 }
 
-export function canonicalRequest(method: string, pathWithQuery: string, ts: number, nonce: string, bodySha256: string): string {
+export function canonicalRequest(
+  method: string,
+  pathWithQuery: string,
+  ts: number,
+  nonce: string,
+  bodySha256: string,
+): string {
   return [method.toUpperCase(), pathWithQuery, String(ts), nonce, bodySha256].join("\n");
 }
 

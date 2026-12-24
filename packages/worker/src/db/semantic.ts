@@ -8,7 +8,7 @@
  * (the free plan's daily allowance is used up), search answers from words alone.
  */
 import { IDS } from "./ids.ts";
-import { searchPages, type SearchHit } from "./search.ts";
+import { type SearchHit, searchPages } from "./search.ts";
 
 export const EMBED_MODEL = "@cf/baai/bge-m3";
 export const DIMENSIONS = 1024;
@@ -30,7 +30,10 @@ export interface Embedder {
 export interface VectorStore {
   upsert(vectors: { id: string; values: number[] }[]): Promise<unknown>;
   deleteByIds(ids: string[]): Promise<unknown>;
-  query(vector: number[], options: { topK: number; returnMetadata?: "none" }): Promise<{ matches: { id: string; score: number }[] }>;
+  query(
+    vector: number[],
+    options: { topK: number; returnMetadata?: "none" },
+  ): Promise<{ matches: { id: string; score: number }[] }>;
 }
 export interface SemanticEnv {
   DB: D1Database;
@@ -45,11 +48,19 @@ export function semanticOn(env: SemanticEnv): env is SemanticEnv & { AI: Embedde
 /** The passages of a page: its lines packed up to CHUNK_CHARS, a long line cut where a sentence ends. */
 export function chunksOf(text: string): string[] {
   const pieces: string[] = [];
-  for (const line of text.split("\n").map((l) => l.trim()).filter(Boolean)) {
+  for (const line of text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)) {
     let rest = line;
     while (rest.length > CHUNK_CHARS) {
       const window = rest.slice(0, CHUNK_CHARS);
-      const cut = Math.max(window.lastIndexOf("。"), window.lastIndexOf(". "), window.lastIndexOf("　"), window.lastIndexOf(" "));
+      const cut = Math.max(
+        window.lastIndexOf("。"),
+        window.lastIndexOf(". "),
+        window.lastIndexOf("　"),
+        window.lastIndexOf(" "),
+      );
       const at = cut > CHUNK_CHARS / 2 ? cut + 1 : CHUNK_CHARS;
       pieces.push(rest.slice(0, at).trim());
       rest = rest.slice(at).trim();
@@ -73,7 +84,8 @@ export function chunksOf(text: string): string[] {
 
 function vectorsOf(output: unknown): number[][] {
   const data = (output as { data?: unknown }).data;
-  if (!Array.isArray(data) || !data.every((v) => Array.isArray(v))) throw new Error("Workers AI returned no embeddings");
+  if (!Array.isArray(data) || !data.every((v) => Array.isArray(v)))
+    throw new Error("Workers AI returned no embeddings");
   return data as number[][];
 }
 
@@ -81,33 +93,44 @@ function vectorsOf(output: unknown): number[][] {
  * Embeds a page's current title and text into the index, and forgets passages it no longer has.
  * Returns false when there is nothing to do (no such page, or it is up to date).
  */
-export async function indexPage(env: SemanticEnv & { AI: Embedder; VECTORS: VectorStore }, id: string): Promise<boolean> {
-  const page = await env.DB
-    .prepare(
-      `select a.id, a.title, a.current_version, coalesce(t.body, '') as body, v.version as indexed, v.chunks as had
+export async function indexPage(
+  env: SemanticEnv & { AI: Embedder; VECTORS: VectorStore },
+  id: string,
+): Promise<boolean> {
+  const page = await env.DB.prepare(
+    `select a.id, a.title, a.current_version, coalesce(t.body, '') as body, v.version as indexed, v.chunks as had
        from artifacts a left join page_text t on t.id = a.id left join page_vectors v on v.artifact_id = a.id
        where a.id = ? and a.deleted_at is null`,
-    )
+  )
     .bind(id)
-    .first<{ id: string; title: string; current_version: number; body: string; indexed: number | null; had: number | null }>();
+    .first<{
+      id: string;
+      title: string;
+      current_version: number;
+      body: string;
+      indexed: number | null;
+      had: number | null;
+    }>();
   if (!page || page.indexed === page.current_version) return false;
   const chunks = chunksOf(`${page.title}\n${page.body}`);
   if (chunks.length === 0) chunks.push(page.title);
   const vectors = vectorsOf(await env.AI.run(EMBED_MODEL, { text: chunks }));
   await env.VECTORS.upsert(vectors.map((values, n) => ({ id: `${id}:${n}`, values })));
   if ((page.had ?? 0) > chunks.length) {
-    await env.VECTORS.deleteByIds(Array.from({ length: page.had! - chunks.length }, (_, k) => `${id}:${chunks.length + k}`));
+    await env.VECTORS.deleteByIds(
+      Array.from({ length: page.had! - chunks.length }, (_, k) => `${id}:${chunks.length + k}`),
+    );
   }
   const now = new Date().toISOString();
   await env.DB.batch([
     env.DB.prepare("delete from page_chunks where artifact_id = ?").bind(id),
-    ...chunks.map((text, n) => env.DB.prepare("insert into page_chunks (artifact_id, n, text) values (?, ?, ?)").bind(id, n, text)),
-    env.DB
-      .prepare(
-        `insert into page_vectors (artifact_id, version, chunks, indexed_at) values (?, ?, ?, ?)
+    ...chunks.map((text, n) =>
+      env.DB.prepare("insert into page_chunks (artifact_id, n, text) values (?, ?, ?)").bind(id, n, text),
+    ),
+    env.DB.prepare(
+      `insert into page_vectors (artifact_id, version, chunks, indexed_at) values (?, ?, ?, ?)
          on conflict (artifact_id) do update set version = excluded.version, chunks = excluded.chunks, indexed_at = excluded.indexed_at`,
-      )
-      .bind(id, page.current_version, chunks.length, now),
+    ).bind(id, page.current_version, chunks.length, now),
   ]);
   return true;
 }
@@ -119,19 +142,26 @@ export function indexLater(env: SemanticEnv, ctx: { waitUntil(p: Promise<unknown
 }
 
 /** Pages whose vectors are missing or older than their current version. */
-export async function pendingPages(db: D1Database, limit: number): Promise<{ ids: string[]; left: number; total: number }> {
+export async function pendingPages(
+  db: D1Database,
+  limit: number,
+): Promise<{ ids: string[]; left: number; total: number }> {
   const where = `from artifacts a left join page_vectors v on v.artifact_id = a.id
                  where a.deleted_at is null and (v.version is null or v.version != a.current_version)`;
   const [rows, counts] = await db.batch([
     db.prepare(`select a.id ${where} order by a.updated_at desc limit ?`).bind(limit),
-    db.prepare(`select (select count(*) ${where}) as left, (select count(*) from artifacts where deleted_at is null) as total`),
+    db.prepare(
+      `select (select count(*) ${where}) as left, (select count(*) from artifacts where deleted_at is null) as total`,
+    ),
   ]);
   const c = (counts!.results as { left: number; total: number }[])[0]!;
   return { ids: (rows!.results as { id: string }[]).map((r) => r.id), left: c.left, total: c.total };
 }
 
 /** Embeds up to INDEX_BATCH pending pages; how many it did and how many are still waiting. */
-export async function indexPending(env: SemanticEnv & { AI: Embedder; VECTORS: VectorStore }): Promise<{ indexed: number; left: number; total: number }> {
+export async function indexPending(
+  env: SemanticEnv & { AI: Embedder; VECTORS: VectorStore },
+): Promise<{ indexed: number; left: number; total: number }> {
   const { ids, left, total } = await pendingPages(env.DB, INDEX_BATCH);
   let indexed = 0;
   for (const id of ids) if (await indexPage(env, id)) indexed++;
@@ -142,9 +172,12 @@ export async function indexPending(env: SemanticEnv & { AI: Embedder; VECTORS: V
 export async function forgetPages(env: SemanticEnv, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const all = JSON.stringify(ids);
-  const { results } = await env.DB.prepare(`select artifact_id, chunks from page_vectors where artifact_id in ${IDS}`).bind(all).all<{ artifact_id: string; chunks: number }>();
+  const { results } = await env.DB.prepare(`select artifact_id, chunks from page_vectors where artifact_id in ${IDS}`)
+    .bind(all)
+    .all<{ artifact_id: string; chunks: number }>();
   const vectorIds = results.flatMap((r) => Array.from({ length: r.chunks }, (_, n) => `${r.artifact_id}:${n}`));
-  for (let k = 0; env.VECTORS && k < vectorIds.length; k += FORGET_BATCH) await env.VECTORS.deleteByIds(vectorIds.slice(k, k + FORGET_BATCH));
+  for (let k = 0; env.VECTORS && k < vectorIds.length; k += FORGET_BATCH)
+    await env.VECTORS.deleteByIds(vectorIds.slice(k, k + FORGET_BATCH));
   await env.DB.batch([
     env.DB.prepare(`delete from page_chunks where artifact_id in ${IDS}`).bind(all),
     env.DB.prepare(`delete from page_vectors where artifact_id in ${IDS}`).bind(all),
@@ -187,13 +220,12 @@ export async function hybridSearch(env: SemanticEnv, query: string, limit = 50):
   if (extra.length) {
     // The pages found only by meaning, with the passage that matched as their excerpt.
     const marks = extra.map(() => "(?, ?)").join(", ");
-    const { results } = await env.DB
-      .prepare(
-        `with wanted(id, n) as (values ${marks})
+    const { results } = await env.DB.prepare(
+      `with wanted(id, n) as (values ${marks})
          select a.id, a.title, a.description, a.project, a.updated_at, substr(c.text, 1, 200) as snippet
          from wanted w join artifacts a on a.id = w.id left join page_chunks c on c.artifact_id = w.id and c.n = w.n
          where a.deleted_at is null`,
-      )
+    )
       .bind(...extra.flatMap((m) => [m.id, m.n]))
       .all<SearchHit>();
     for (const r of results) found.set(r.id, { ...r, snippet: r.snippet ?? "" });

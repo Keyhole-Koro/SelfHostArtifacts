@@ -109,10 +109,7 @@ export interface PairStartResponse {
 }
 
 export type PairPollResponse =
-  | { status: "pending" }
-  | { status: "approved"; device_id: string }
-  | { status: "denied" }
-  | { status: "expired" };
+  { status: "pending" } | { status: "approved"; device_id: string } | { status: "denied" } | { status: "expired" };
 
 /** PATCH /api/v1/artifacts/:id: move a page without making a version. */
 export interface MoveRequest {

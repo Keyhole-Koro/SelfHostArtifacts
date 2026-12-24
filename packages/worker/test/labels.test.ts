@@ -1,26 +1,48 @@
-import { env } from "./support/runtime.ts";
 import { describe, expect, it } from "@artifact/testing";
-import { browserGet, browserPost, createDevice, publish, sessionCookie, signedFetch, signedJson, type TestDevice } from "./support/helpers.ts";
 import { splitLabels } from "../src/db/labels.ts";
+import {
+  browserGet,
+  browserPost,
+  createDevice,
+  publish,
+  sessionCookie,
+  signedFetch,
+  signedJson,
+  type TestDevice,
+} from "./support/helpers.ts";
+import { env } from "./support/runtime.ts";
 
 const PAGE = { "index.html": "<p>hi</p>" };
 
-async function call<T>(device: TestDevice, method: string, path: string, body?: unknown): Promise<{ status: number; body: T }> {
-  const res = body === undefined ? await signedFetch(device, method, path) : await signedJson(device, method, path, body);
+async function call<T>(
+  device: TestDevice,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<{ status: number; body: T }> {
+  const res =
+    body === undefined ? await signedFetch(device, method, path) : await signedJson(device, method, path, body);
   return { status: res.status, body: (await res.json()) as T };
 }
 
 describe("labels", () => {
   it("are set when publishing, kept when an update leaves them out, and listed with the page", async () => {
     const device = await createDevice();
-    const page = await publish(device, PAGE, { title: "Choosing a database", labels: ["Decision", "decision", "storage notes"] });
+    const page = await publish(device, PAGE, {
+      title: "Choosing a database",
+      labels: ["Decision", "decision", "storage notes"],
+    });
     expect(page.status).toBe(201);
     let detail = await call<{ labels: string[] }>(device, "GET", `/api/v1/artifacts/${page.body.id}`);
     expect(detail.body.labels).toEqual(["decision", "storage-notes"]);
     await publish(device, PAGE, { id: page.body.id, title: "Choosing a database" });
     detail = await call<{ labels: string[] }>(device, "GET", `/api/v1/artifacts/${page.body.id}`);
     expect(detail.body.labels).toEqual(["decision", "storage-notes"]);
-    const listed = await call<{ artifacts: { id: string; labels: string[] }[] }>(device, "GET", "/api/v1/artifacts?label=decision");
+    const listed = await call<{ artifacts: { id: string; labels: string[] }[] }>(
+      device,
+      "GET",
+      "/api/v1/artifacts?label=decision",
+    );
     expect(listed.body.artifacts.map((a) => a.id)).toEqual([page.body.id]);
     // One that no page can have lists none, not all.
     expect((await call(device, "GET", "/api/v1/artifacts?label=v1.0")).body).toEqual({ artifacts: [] });
@@ -32,13 +54,25 @@ describe("labels", () => {
     const device = await createDevice();
     const a = await publish(device, PAGE, { title: "Queue plan", text: "how the queue drains" });
     const b = await publish(device, PAGE, { title: "Queue notes", text: "how the queue fills" });
-    const changed = await call<{ labels: string[] }>(device, "POST", `/api/v1/artifacts/${a.body.id}/labels`, { add: ["plan", "draft"] });
+    const changed = await call<{ labels: string[] }>(device, "POST", `/api/v1/artifacts/${a.body.id}/labels`, {
+      add: ["plan", "draft"],
+    });
     expect(changed.body.labels).toEqual(["draft", "plan"]);
-    const removed = await call<{ labels: string[] }>(device, "POST", `/api/v1/artifacts/${a.body.id}/labels`, { remove: ["draft"] });
+    const removed = await call<{ labels: string[] }>(device, "POST", `/api/v1/artifacts/${a.body.id}/labels`, {
+      remove: ["draft"],
+    });
     expect(removed.body.labels).toEqual(["plan"]);
-    const words = await call<{ results: { id: string }[] }>(device, "GET", `/api/v1/search?q=${encodeURIComponent("queue label:plan")}`);
+    const words = await call<{ results: { id: string }[] }>(
+      device,
+      "GET",
+      `/api/v1/search?q=${encodeURIComponent("queue label:plan")}`,
+    );
     expect(words.body.results.map((r) => r.id)).toEqual([a.body.id]);
-    const only = await call<{ results: { id: string }[] }>(device, "GET", `/api/v1/search?q=${encodeURIComponent("label:plan")}`);
+    const only = await call<{ results: { id: string }[] }>(
+      device,
+      "GET",
+      `/api/v1/search?q=${encodeURIComponent("label:plan")}`,
+    );
     expect(only.body.results.map((r) => r.id)).toEqual([a.body.id]);
     const both = await call<{ results: { id: string }[] }>(device, "GET", "/api/v1/search?q=queue");
     expect(both.body.results.map((r) => r.id).sort()).toEqual([a.body.id, b.body.id].sort());
@@ -48,7 +82,10 @@ describe("labels", () => {
     const device = await createDevice();
     const page = await publish(device, PAGE, { project: "LabelDocs", title: "Runbook" });
     const owner = await sessionCookie("root");
-    const added = await browserPost(`/a/${page.body.id}/labels`, owner.cookie, { csrf: owner.csrf, add: "ops, Runbook" });
+    const added = await browserPost(`/a/${page.body.id}/labels`, owner.cookie, {
+      csrf: owner.csrf,
+      add: "ops, Runbook",
+    });
     expect(added.status).toBe(303);
     const viewer = await (await browserGet(`/a/${page.body.id}`, owner.cookie)).text();
     expect(viewer).toContain('href="/?label=ops"');
@@ -74,10 +111,16 @@ describe("labels", () => {
   it("go when a page is emptied from the trash", async () => {
     const device = await createDevice();
     const page = await publish(device, PAGE, { title: "Old", labels: ["gone"] });
-    await env.DB.prepare("update artifacts set deleted_at = '2000-01-01T00:00:00.000Z' where id = ?").bind(page.body.id).run();
+    await env.DB.prepare("update artifacts set deleted_at = '2000-01-01T00:00:00.000Z' where id = ?")
+      .bind(page.body.id)
+      .run();
     const { cleanup } = await import("../src/cron.ts");
     const { loadConfig } = await import("../src/env.ts");
     await cleanup(env, loadConfig(env));
-    expect(await env.DB.prepare("select count(*) as n from labels where artifact_id = ?").bind(page.body.id).first<{ n: number }>()).toEqual({ n: 0 });
+    expect(
+      await env.DB.prepare("select count(*) as n from labels where artifact_id = ?")
+        .bind(page.body.id)
+        .first<{ n: number }>(),
+    ).toEqual({ n: 0 });
   });
 });

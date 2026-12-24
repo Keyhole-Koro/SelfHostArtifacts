@@ -1,5 +1,5 @@
+import { type IssueState, STATE_NAMES } from "@artifact/shared";
 import type { Child } from "hono/jsx";
-import { STATE_NAMES, type IssueState } from "@artifact/shared";
 
 /** The words of the issues' pages, kept in one place. */
 export const ISSUES = {
@@ -7,9 +7,11 @@ export const ISSUES = {
   lead: (open: number) => `${open} open`,
   none: "No issue here.",
   noneYet: "No issues yet",
-  noneYetBody: "Issues are what is to be done in a project, and where each thing stands. Agents write and move them, pull requests move them too, and what needs your decision comes to the top.",
+  noneYetBody:
+    "Issues are what is to be done in a project, and where each thing stands. Agents write and move them, pull requests move them too, and what needs your decision comes to the top.",
   startTitle: "Start a project's issues",
-  startBody: "The key begins every issue's name: HAR makes HAR-1, HAR-2, … An agent can start them too: ask it to “make an issue for this”.",
+  startBody:
+    "The key begins every issue's name: HAR makes HAR-1, HAR-2, … An agent can start them too: ask it to “make an issue for this”.",
   all: "All projects",
   newIssue: "New issue",
   create: "Create the issue",
@@ -22,7 +24,11 @@ export const ISSUES = {
   clear: "Clear",
   decide: "Needs your decision",
   decideOthers: "Waiting for the owner's decision",
-  asked: (who: string, when: Child): Child => <>{who} asked {when}</>,
+  asked: (who: string, when: Child): Child => (
+    <>
+      {who} asked {when}
+    </>
+  ),
   waitingSince: (when: Child): Child => <>Waiting since {when}</>,
   moreToDecide: (n: number) => `${n} more`,
   severalAsked: (n: number) => `${n} questions: `,
@@ -104,7 +110,13 @@ export const ISSUES = {
   noLabels: "None",
   newLabel: "A new label",
   linkIssue: "Link an issue",
-  linkKinds: { blocked_by: "is blocked by", blocks: "blocks", related: "is related to", duplicate_of: "is a duplicate of", parent: "is a part of" } as Record<string, string>,
+  linkKinds: {
+    blocked_by: "is blocked by",
+    blocks: "blocks",
+    related: "is related to",
+    duplicate_of: "is a duplicate of",
+    parent: "is a part of",
+  } as Record<string, string>,
   add: "Add",
   putOnTop: "I have to decide this",
   priorities: ["No priority", "Urgent", "High", "Medium", "Low"],
@@ -115,7 +127,11 @@ const list = (v: unknown): string => (Array.isArray(v) ? v.map((x) => `“${text
 const stateName = (v: unknown): string => STATE_NAMES[text(v) as IssueState] ?? text(v);
 
 /** One line of an issue's history. `link` turns an issue's key or an address into a link. */
-export function happened(kind: string, d: Record<string, unknown>, link: (target: string, title?: string) => Child): Child {
+export function happened(
+  kind: string,
+  d: Record<string, unknown>,
+  link: (target: string, title?: string) => Child,
+): Child {
   const target = (v: unknown, title?: unknown) => link(text(v), text(title) || undefined);
   switch (kind) {
     case "created":
@@ -143,7 +159,11 @@ export function happened(kind: string, d: Record<string, unknown>, link: (target
         </>
       );
     case "priority":
-      return d["to"] ? <>set its priority to {ISSUES.priorities[Number(d["to"])]?.toLowerCase()}</> : <>took its priority off</>;
+      return d["to"] ? (
+        <>set its priority to {ISSUES.priorities[Number(d["to"])]?.toLowerCase()}</>
+      ) : (
+        <>took its priority off</>
+      );
     case "labels":
       return (
         <>
@@ -178,8 +198,13 @@ export function happened(kind: string, d: Record<string, unknown>, link: (target
     case "unref":
       return <>unlinked {target(d["url"], d["title"])}</>;
     case "pull": {
-      const did = { draft: "drafted", open: "opened", merged: "merged", closed: "closed" }[text(d["state"])] ?? "changed";
-      return <>{did} {target(d["url"])}</>;
+      const did =
+        { draft: "drafted", open: "opened", merged: "merged", closed: "closed" }[text(d["state"])] ?? "changed";
+      return (
+        <>
+          {did} {target(d["url"])}
+        </>
+      );
     }
     case "commit":
       return <>pushed {target(d["url"], d["title"])}</>;

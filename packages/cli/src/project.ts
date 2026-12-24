@@ -27,7 +27,13 @@ export function repoNameFromRemote(url: string | undefined): string | undefined 
 
 function git(cwd: string, args: string[]): string | undefined {
   try {
-    return execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 3000 }).trim() || undefined;
+    return (
+      execFileSync("git", ["-C", cwd, ...args], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 3000,
+      }).trim() || undefined
+    );
   } catch {
     return undefined;
   }

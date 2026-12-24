@@ -7,11 +7,26 @@
  * The first request says how far the numbers go, so that an issue made here meanwhile takes none of them; the
  * last one tells what holds between the issues.
  */
-import { pageIdsIn, type IssueImport, type IssueImportReport } from "@artifact/shared";
+import { type IssueImport, type IssueImportReport, pageIdsIn } from "@artifact/shared";
 import { randomId } from "../lib/encoding.ts";
-import { boxesOf, event, indexIssue, insertLink, linkRow, listMilestones, mention, picturesIn, refKind, sameName, setIssue, untilWritten, written, type LinkRow } from "./issue-changes.ts";
 import { IDS } from "./ids.ts";
-import { IssueProblem, createTracker, trackerOf, type IssueActor, type TrackerRow } from "./issues.ts";
+import {
+  boxesOf,
+  event,
+  indexIssue,
+  insertLink,
+  type LinkRow,
+  linkRow,
+  listMilestones,
+  mention,
+  picturesIn,
+  refKind,
+  sameName,
+  setIssue,
+  untilWritten,
+  written,
+} from "./issue-changes.ts";
+import { createTracker, type IssueActor, IssueProblem, type TrackerRow, trackerOf } from "./issues.ts";
 
 /** How many statements go into one batch: D1 gives a whole batch 30 seconds. */
 const BATCH = 200;
@@ -30,13 +45,37 @@ interface Import {
   report: IssueImportReport;
 }
 
-export async function importIssues(db: D1Database, origin: string, input: IssueImport, actor: IssueActor, force = false): Promise<IssueImportReport> {
+export async function importIssues(
+  db: D1Database,
+  origin: string,
+  input: IssueImport,
+  actor: IssueActor,
+  force = false,
+): Promise<IssueImportReport> {
   const tracker = (await trackerOf(db, input.project)) ?? (await createTracker(db, input.project, input.key));
-  if (tracker.key !== input.key) throw new IssueProblem(409, "tracker_exists", `The issues of ${tracker.project} have the key ${tracker.key}, not ${input.key}.`);
+  if (tracker.key !== input.key)
+    throw new IssueProblem(
+      409,
+      "tracker_exists",
+      `The issues of ${tracker.project} have the key ${tracker.key}, not ${input.key}.`,
+    );
   const report: IssueImportReport = { issues: 0, comments: 0, milestones: 0, links: 0, kept: [], taken: [] };
-  const job: Import = { db, origin, tracker, source: (id) => `${input.from}:${id}`, from: input.from, actor, force, report };
+  const job: Import = {
+    db,
+    origin,
+    tracker,
+    source: (id) => `${input.from}:${id}`,
+    from: input.from,
+    actor,
+    force,
+    report,
+  };
   const highest = Math.max(input.highest ?? 0, ...(input.issues ?? []).map((i) => i.number));
-  if (highest) await db.prepare("update issue_trackers set next = max(next, ?) where project = ?").bind(highest + 1, tracker.project).run();
+  if (highest)
+    await db
+      .prepare("update issue_trackers set next = max(next, ?) where project = ?")
+      .bind(highest + 1, tracker.project)
+      .run();
   if (input.milestones?.length) await bringMilestones(job, input.milestones);
   if (input.issues?.length) await bringIssues(job, input.issues);
   if (input.relations) await bringRelations(job, input.relations);
@@ -57,11 +96,24 @@ async function bringMilestones(job: Import, milestones: NonNullable<IssueImport[
     for (let n = 2; adopted === own && !free(name); n++) name = `${m.name.slice(0, 90)} (${n})`;
     report.milestones++;
     if (!adopted) {
-      const row = { id: randomId(), project: tracker.project, name, body: m.body ?? "", due: m.due ?? null, closed_at: m.closed_at ?? null, created_at: m.created_at, source: source(m.id), imported_at: now, changed_at: null };
+      const row = {
+        id: randomId(),
+        project: tracker.project,
+        name,
+        body: m.body ?? "",
+        due: m.due ?? null,
+        closed_at: m.closed_at ?? null,
+        created_at: m.created_at,
+        source: source(m.id),
+        imported_at: now,
+        changed_at: null,
+      };
       here.push(row);
       statements.push(
         db
-          .prepare("insert into issue_milestones (id, project, name, body, due, closed_at, created_at, source, imported_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+          .prepare(
+            "insert into issue_milestones (id, project, name, body, due, closed_at, created_at, source, imported_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          )
           .bind(row.id, row.project, row.name, row.body, row.due, row.closed_at, row.created_at, row.source, now),
       );
     } else if (!job.force && adopted.changed_at && (!adopted.imported_at || adopted.changed_at > adopted.imported_at)) {
@@ -70,7 +122,11 @@ async function bringMilestones(job: Import, milestones: NonNullable<IssueImport[
     } else {
       Object.assign(adopted, { name, source: source(m.id) });
       statements.push(
-        db.prepare("update issue_milestones set name = ?, body = ?, due = ?, closed_at = ?, source = ?, imported_at = ? where id = ?").bind(name, m.body ?? "", m.due ?? null, m.closed_at ?? null, source(m.id), now, adopted.id),
+        db
+          .prepare(
+            "update issue_milestones set name = ?, body = ?, due = ?, closed_at = ?, source = ?, imported_at = ? where id = ?",
+          )
+          .bind(name, m.body ?? "", m.due ?? null, m.closed_at ?? null, source(m.id), now, adopted.id),
       );
     }
   }
@@ -108,14 +164,23 @@ async function issuesHere(job: Import, numbers?: number[]): Promise<Here[]> {
 async function bringIssues(job: Import, issues: NonNullable<IssueImport["issues"]>): Promise<void> {
   const { db, tracker, source, report } = job;
   const milestones = new Map((await listMilestones(db, tracker.project)).map((m) => [m.source, m.id]));
-  const here = new Map((await issuesHere(job, issues.map((i) => i.number))).map((h) => [h.number, h]));
+  const here = new Map(
+    (
+      await issuesHere(
+        job,
+        issues.map((i) => i.number),
+      )
+    ).map((h) => [h.number, h]),
+  );
   for (const i of issues) {
     const key = `${tracker.key}-${i.number}`;
     await untilWritten(async () => {
       const old = here.get(i.number);
       if (old && old.source !== source(i.id)) report.taken.push(key);
       else if (old?.touched && !job.force) report.kept.push(key);
-      else if (await written(db, issueStatements(job, i, old, (i.milestone && milestones.get(source(i.milestone))) || null))) {
+      else if (
+        await written(db, issueStatements(job, i, old, (i.milestone && milestones.get(source(i.milestone))) || null))
+      ) {
         report.issues++;
         report.comments += i.comments.length;
       } else {
@@ -128,14 +193,32 @@ async function bringIssues(job: Import, issues: NonNullable<IssueImport["issues"
   }
 }
 
-function issueStatements(job: Import, i: NonNullable<IssueImport["issues"]>[number], old: Here | undefined, milestone: string | null): D1PreparedStatement[] {
+function issueStatements(
+  job: Import,
+  i: NonNullable<IssueImport["issues"]>[number],
+  old: Here | undefined,
+  milestone: string | null,
+): D1PreparedStatement[] {
   const { db, origin, source } = job;
   const id = old?.id ?? randomId();
   const now = new Date().toISOString();
   const [boxes, done] = boxesOf(i.body);
   const fields = {
-    title: i.title, body: i.body, state: i.state, priority: i.priority, decision_at: i.decision_at ?? null, milestone, branch: i.branch ?? null, boxes, boxes_done: done, author_name: i.author,
-    created_at: i.created_at, updated_at: i.updated_at, started_at: i.started_at ?? null, closed_at: i.closed_at ?? null, deleted_at: null,
+    title: i.title,
+    body: i.body,
+    state: i.state,
+    priority: i.priority,
+    decision_at: i.decision_at ?? null,
+    milestone,
+    branch: i.branch ?? null,
+    boxes,
+    boxes_done: done,
+    author_name: i.author,
+    created_at: i.created_at,
+    updated_at: i.updated_at,
+    started_at: i.started_at ?? null,
+    closed_at: i.closed_at ?? null,
+    deleted_at: null,
   };
   const names = Object.keys(fields);
   const texts = [i.body, ...i.comments.map((c) => c.body)];
@@ -143,23 +226,45 @@ function issueStatements(job: Import, i: NonNullable<IssueImport["issues"]>[numb
   return [
     old
       ? setIssue(db, old, fields)
-      : db.prepare(`insert into issues (id, project, number, source, ${names.join(", ")}) values (?, ?, ?, ?, ${names.map(() => "?").join(", ")})`).bind(id, job.tracker.project, i.number, source(i.id), ...Object.values(fields)),
+      : db
+          .prepare(
+            `insert into issues (id, project, number, source, ${names.join(", ")}) values (?, ?, ?, ?, ${names.map(() => "?").join(", ")})`,
+          )
+          .bind(id, job.tracker.project, i.number, source(i.id), ...Object.values(fields)),
     ...indexIssue(db, id),
 
     db.prepare("delete from issue_labels where issue_id = ?").bind(id),
-    ...i.labels.map((l) => db.prepare("insert or ignore into issue_labels (issue_id, label) values (?, ?)").bind(id, l)),
+    ...i.labels.map((l) =>
+      db.prepare("insert or ignore into issue_labels (issue_id, label) values (?, ?)").bind(id, l),
+    ),
 
     // What GitHub or somebody here has told of a pull request since is newer than what comes.
     db.prepare("delete from issue_refs where issue_id = ? and imported = 1").bind(id),
     ...i.refs.map((r) => {
       const { kind, page, url } = refKind(r.url, origin);
       return db
-        .prepare("insert or ignore into issue_refs (issue_id, url, kind, title, state, relation, imported, page_id, created_at, updated_at) values (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)")
-        .bind(id, url, kind, r.title ?? null, kind === "pull" ? (r.state ?? null) : null, kind === "pull" ? (r.closes ? "closes" : "contributes") : null, page, i.created_at, i.created_at);
+        .prepare(
+          "insert or ignore into issue_refs (issue_id, url, kind, title, state, relation, imported, page_id, created_at, updated_at) values (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)",
+        )
+        .bind(
+          id,
+          url,
+          kind,
+          r.title ?? null,
+          kind === "pull" ? (r.state ?? null) : null,
+          kind === "pull" ? (r.closes ? "closes" : "contributes") : null,
+          page,
+          i.created_at,
+          i.created_at,
+        );
     }),
 
-    db.prepare("delete from issue_text where rowid in (select 2 * n + 1 from issue_comments where issue_id = ?)").bind(id),
-    db.prepare(`delete from issue_comments where issue_id = ? and source like ? and source not in ${IDS}`).bind(id, source("%"), JSON.stringify(i.comments.map((c) => source(c.id)))),
+    db
+      .prepare("delete from issue_text where rowid in (select 2 * n + 1 from issue_comments where issue_id = ?)")
+      .bind(id),
+    db
+      .prepare(`delete from issue_comments where issue_id = ? and source like ? and source not in ${IDS}`)
+      .bind(id, source("%"), JSON.stringify(i.comments.map((c) => source(c.id)))),
     ...i.comments.map((c) =>
       db
         .prepare(
@@ -167,10 +272,27 @@ function issueStatements(job: Import, i: NonNullable<IssueImport["issues"]>[numb
            values (?1, ?2, (select id from issue_comments where source = ?3), ?4, ?5, ?6, ?7, ?8)
            on conflict (source) where source is not null do update set body = excluded.body, edited_at = excluded.edited_at, author_name = excluded.author_name`,
         )
-        .bind(randomId(), id, c.reply_to ? source(c.reply_to) : "", c.author, c.body, c.created_at, c.edited_at ?? null, source(c.id)),
+        .bind(
+          randomId(),
+          id,
+          c.reply_to ? source(c.reply_to) : "",
+          c.author,
+          c.body,
+          c.created_at,
+          c.edited_at ?? null,
+          source(c.id),
+        ),
     ),
-    db.prepare("update issue_comments set reply_to = null where issue_id = ?1 and reply_to not in (select id from issue_comments where issue_id = ?1)").bind(id),
-    db.prepare("insert into issue_text (rowid, issue_id, text) select 2 * n + 1, issue_id, body from issue_comments where issue_id = ?").bind(id),
+    db
+      .prepare(
+        "update issue_comments set reply_to = null where issue_id = ?1 and reply_to not in (select id from issue_comments where issue_id = ?1)",
+      )
+      .bind(id),
+    db
+      .prepare(
+        "insert into issue_text (rowid, issue_id, text) select 2 * n + 1, issue_id, body from issue_comments where issue_id = ?",
+      )
+      .bind(id),
 
     db
       .prepare(
@@ -191,7 +313,9 @@ async function bringRelations(job: Import, relations: NonNullable<IssueImport["r
   await untilWritten(async () => {
     const here = await issuesHere(job);
     const bySource = new Map(here.map((h) => [h.source, h]));
-    const free = new Map(here.filter((h) => h.source?.startsWith(source("")) && (job.force || !h.touched)).map((h) => [h.id, h]));
+    const free = new Map(
+      here.filter((h) => h.source?.startsWith(source("")) && (job.force || !h.touched)).map((h) => [h.id, h]),
+    );
     const statements: D1PreparedStatement[] = [];
 
     const parents = new Map(relations.parents.map((p) => [source(p.child), bySource.get(source(p.parent))?.id]));
@@ -201,7 +325,10 @@ async function bringRelations(job: Import, relations: NonNullable<IssueImport["r
     }
 
     const name = (l: LinkRow) => `${l.from_id} ${l.to_id} ${l.kind}`;
-    const { results } = await db.prepare("select l.* from issue_links l join issues i on i.id = l.from_id where i.project = ?").bind(tracker.project).all<LinkRow>();
+    const { results } = await db
+      .prepare("select l.* from issue_links l join issues i on i.id = l.from_id where i.project = ?")
+      .bind(tracker.project)
+      .all<LinkRow>();
     const has = new Map(results.map((l) => [name(l), l]));
     const wanted = new Map<string, LinkRow>();
     for (const l of relations.links) {
@@ -212,7 +339,12 @@ async function bringRelations(job: Import, relations: NonNullable<IssueImport["r
     }
     report.links = wanted.size;
     for (const [n, l] of has) {
-      if (free.has(l.from_id) && free.has(l.to_id) && !wanted.has(n)) statements.push(db.prepare("delete from issue_links where from_id = ? and to_id = ? and kind = ?").bind(l.from_id, l.to_id, l.kind));
+      if (free.has(l.from_id) && free.has(l.to_id) && !wanted.has(n))
+        statements.push(
+          db
+            .prepare("delete from issue_links where from_id = ? and to_id = ? and kind = ?")
+            .bind(l.from_id, l.to_id, l.kind),
+        );
     }
     for (const [n, l] of wanted) if (!has.has(n)) statements.push(insertLink(db, l));
 

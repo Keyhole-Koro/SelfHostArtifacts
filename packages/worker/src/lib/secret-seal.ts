@@ -8,7 +8,11 @@ const P256 = { name: "ECDH", namedCurve: "P-256" } as const;
  * @artifact/shared secret.ts): one-time ECDH P-256 → HKDF-SHA256 → AES-256-GCM. The Worker uses it
  * in share mode to wrap the inner envelope, which it cannot read, for the browser that opened the link.
  */
-export async function sealForRecipient(id: string, recipientPublicKey: string, data: Uint8Array<ArrayBuffer>): Promise<SecretEnvelope> {
+export async function sealForRecipient(
+  id: string,
+  recipientPublicKey: string,
+  data: Uint8Array<ArrayBuffer>,
+): Promise<SecretEnvelope> {
   const rpk = fromBase64url(recipientPublicKey);
   const recipient = await crypto.subtle.importKey("raw", rpk, P256, false, []);
   const sender = (await crypto.subtle.generateKey(P256, true, ["deriveBits"])) as CryptoKeyPair;
@@ -21,7 +25,13 @@ export async function sealForRecipient(id: string, recipientPublicKey: string, d
   salt.set(epk);
   salt.set(rpk, epk.length);
   const context = utf8(`${SECRET_INFO}\0${id}`);
-  const key = await crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt, info: context }, ikm, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+  const key = await crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt, info: context },
+    ikm,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt"],
+  );
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: context }, key, data));
   return { v: 1, epk: base64url(epk), iv: base64url(iv), ct: base64url(ct) };

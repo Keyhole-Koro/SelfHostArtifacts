@@ -1,7 +1,18 @@
-import { SELF, env } from "./support/runtime.ts";
 import { describe, expect, it } from "@artifact/testing";
 import { restoreArtifact, trashArtifact } from "../src/db/artifacts.ts";
-import { ORIGIN, ROOT, browserGet, browserPost, claimsOf, createDevice, publish, ranOut, sessionCookie, tokenOf } from "./support/helpers.ts";
+import {
+  browserGet,
+  browserPost,
+  claimsOf,
+  createDevice,
+  ORIGIN,
+  publish,
+  ROOT,
+  ranOut,
+  sessionCookie,
+  tokenOf,
+} from "./support/helpers.ts";
+import { env, SELF } from "./support/runtime.ts";
 
 async function publishPage(html = "<h1>hello public</h1>") {
   const device = await createDevice();
@@ -104,11 +115,15 @@ describe("public links", () => {
     const owner = await sessionCookie(ROOT);
     const { id } = await publishPage();
     const path = await share(id, owner);
-    const row = await env.DB.prepare("select share_expires_at from artifacts where id = ?").bind(id).first<{ share_expires_at: string }>();
+    const row = await env.DB.prepare("select share_expires_at from artifacts where id = ?")
+      .bind(id)
+      .first<{ share_expires_at: string }>();
     const days = (Date.parse(row!.share_expires_at) - Date.now()) / 864e5;
     expect(days).toBeGreaterThan(29.9);
     expect(days).toBeLessThanOrEqual(30);
-    await env.DB.prepare("update artifacts set share_expires_at = ? where id = ?").bind(new Date(Date.now() - 1000).toISOString(), id).run();
+    await env.DB.prepare("update artifacts set share_expires_at = ? where id = ?")
+      .bind(new Date(Date.now() - 1000).toISOString(), id)
+      .run();
     expect((await browserGet(path)).status).toBe(404);
     // Extending an expired link makes a new URL rather than reviving the old one.
     const again = await share(id, owner);
@@ -134,7 +149,9 @@ describe("public links", () => {
     expect((await browserPost(`/a/${id}/share`, owner.cookie, { csrf: "wrong" })).status).toBe(403);
     await env.DB.prepare("update sessions set session_kind = 'device' where user_id = ?").bind(owner.userId).run();
     expect((await browserPost(`/a/${id}/share`, owner.cookie, { csrf: owner.csrf })).status).toBe(302);
-    const row = await env.DB.prepare("select share_nonce from artifacts where id = ?").bind(id).first<{ share_nonce: string | null }>();
+    const row = await env.DB.prepare("select share_nonce from artifacts where id = ?")
+      .bind(id)
+      .first<{ share_nonce: string | null }>();
     expect(row?.share_nonce).toBeNull();
     // A viewer does not see the Share panel.
     expect(await (await browserGet(`/a/${id}`, viewer.cookie)).text()).not.toContain("Create public link");
@@ -145,7 +162,11 @@ describe("public links", () => {
     const { id } = await publishPage();
     const path = await share(id, owner);
     await browserPost(`/a/${id}/share/off`, owner.cookie, { csrf: owner.csrf });
-    const { results } = await env.DB.prepare("select action, metadata from audit_events where target_id = ? order by event_at").bind(id).all<{ action: string; metadata: string | null }>();
+    const { results } = await env.DB.prepare(
+      "select action, metadata from audit_events where target_id = ? order by event_at",
+    )
+      .bind(id)
+      .all<{ action: string; metadata: string | null }>();
     expect(results.map((r) => r.action)).toEqual(expect.arrayContaining(["share.enable", "share.disable"]));
     const key = path.split("/").pop()!;
     for (const r of results) expect(r.metadata ?? "").not.toContain(key);
@@ -168,7 +189,11 @@ describe("public links", () => {
     const late = await ranOut(src);
     expect((await browserGet(late)).status).toBe(403);
     const renew = (token: string, at = path) =>
-      SELF.fetch(`${ORIGIN}${at}/lease`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) });
+      SELF.fetch(`${ORIGIN}${at}/lease`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
     expect((await renew(tokenOf(late))).status).toBe(200);
     expect(await (await browserGet(late)).text()).toBe("<h1>hello public</h1>");
     // Another page's public link does not renew it.

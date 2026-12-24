@@ -1,10 +1,10 @@
-import { vaultContext, type VaultRotationPlan } from "@artifact/shared";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { type VaultRotationPlan, vaultContext } from "@artifact/shared";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { vaultRevoke, vaultRotate } from "../src/vault.ts";
 import { generateKeyPair, importPrivateKey, newDataKey, unwrapWith, utf8, wrapTo } from "../src/vault-crypto.ts";
-import { cliFixture, type CliFixture } from "./cli-fixture.ts";
+import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 /** One collection, as the site keeps it. What another computer does in between is played through `beforeRotate`. */
 const NAME = "harbor-prod";
@@ -30,7 +30,13 @@ const deks = new Map<string, Uint8Array>();
 async function value(secret: string, version: number) {
   const dek = newDataKey();
   deks.set(`${secret}@${version}`, dek);
-  return { secret, secret_id: `id-of-${secret}`, version, key_version: 1, wrapped_dek: await wrapTo(collectionKey.publicKey, vaultContext.dataKey(NAME, secret, version), dek) };
+  return {
+    secret,
+    secret_id: `id-of-${secret}`,
+    version,
+    key_version: 1,
+    wrapped_dek: await wrapTo(collectionKey.publicKey, vaultContext.dataKey(NAME, secret, version), dek),
+  };
 }
 
 beforeEach(async () => {
@@ -46,13 +52,30 @@ beforeEach(async () => {
   refuse = [];
   plansAhead = 0;
   const all = [...members];
-  const grant = await wrapTo(device.publicKey, vaultContext.collectionKey(NAME, 1, "member1"), utf8(JSON.stringify(collectionKey.privateJwk)));
+  const grant = await wrapTo(
+    device.publicKey,
+    vaultContext.collectionKey(NAME, 1, "member1"),
+    utf8(JSON.stringify(collectionKey.privateJwk)),
+  );
   f = await cliFixture((method, url, body) => {
-    const view = (m: (typeof members)[number]) => ({ ...m, device_id: m.kind === "owner" ? null : `dev-${m.id}`, revoked_at: null });
+    const view = (m: (typeof members)[number]) => ({
+      ...m,
+      device_id: m.kind === "owner" ? null : `dev-${m.id}`,
+      revoked_at: null,
+    });
     if (url === "/api/v1/vault/members") return { json: { members: all.map(view) } };
     if (url === "/api/v1/vault/owner") return { json: { member_id: "owner", public_key: owner.publicKey, wraps: [] } };
-    if (method === "GET" && url === PATH) return { json: { name: NAME, key_version: 1, public_key: collectionKey.publicKey, my_grant: grant } };
-    if (method === "GET" && url === `${PATH}/rotation`) return { json: { key_version: plansAhead-- > 0 ? 2 : 1, public_key: collectionKey.publicKey, members: members.map(view), versions: values } };
+    if (method === "GET" && url === PATH)
+      return { json: { name: NAME, key_version: 1, public_key: collectionKey.publicKey, my_grant: grant } };
+    if (method === "GET" && url === `${PATH}/rotation`)
+      return {
+        json: {
+          key_version: plansAhead-- > 0 ? 2 : 1,
+          public_key: collectionKey.publicKey,
+          members: members.map(view),
+          versions: values,
+        },
+      };
     if (method === "DELETE" && url === `${PATH}/grants/member2`) {
       members = members.filter((m) => m.id !== "member2");
       return { json: { removed: true } };
@@ -67,7 +90,14 @@ beforeEach(async () => {
     return { status: 404, json: { error: { code: "not_found", message: `no ${method} ${url}` } } };
   });
   const config = join(f.profile, "config.json");
-  writeFileSync(config, JSON.stringify({ ...(JSON.parse(readFileSync(config, "utf8")) as object), vault_member_id: "member1", vault_public_key: device.publicKey }));
+  writeFileSync(
+    config,
+    JSON.stringify({
+      ...(JSON.parse(readFileSync(config, "utf8")) as object),
+      vault_member_id: "member1",
+      vault_public_key: device.publicKey,
+    }),
+  );
   writeFileSync(join(f.profile, "vault-key.json"), JSON.stringify(device.privateJwk), { mode: 0o600 });
   process.env["XDG_CONFIG_HOME"] = join(f.work, "config");
   process.env["ARTIFACT_KEYRING"] = "file";
@@ -83,7 +113,15 @@ describe("artifact vault rotate, while another computer changes the collection",
       { code: "members_changed", change: () => (members = members.filter((m) => m.id !== "member2")) },
     ];
     expect(await vaultRotate(NAME)).toEqual({ collection: NAME, key_version: 2, members: 2, versions: 2 });
-    expect(sent.map((r) => [r.grants.map((g) => g.member_id).sort().join(), r.versions.map((v) => v.secret).join()])).toEqual([
+    expect(
+      sent.map((r) => [
+        r.grants
+          .map((g) => g.member_id)
+          .sort()
+          .join(),
+        r.versions.map((v) => v.secret).join(),
+      ]),
+    ).toEqual([
       ["member1,member2,owner", "A"],
       ["member1,member2,owner", "A,B"],
       ["member1,owner", "A,B"],
@@ -97,7 +135,9 @@ describe("artifact vault rotate, while another computer changes the collection",
     expect(await vaultRotate(NAME)).toMatchObject({ key_version: 2, versions: 1 });
     expect(sent.map((r) => r.key_version)).toEqual([2]);
     plansAhead = 3;
-    await expect(vaultRotate(NAME)).rejects.toThrow(`The key of ${NAME} was replaced by another computer at the same moment. Run it again.`);
+    await expect(vaultRotate(NAME)).rejects.toThrow(
+      `The key of ${NAME} was replaced by another computer at the same moment. Run it again.`,
+    );
   });
 
   it("says for which secret each data key is, so that one put again under the same name does not get it", async () => {
@@ -114,8 +154,18 @@ describe("artifact vault rotate, while another computer changes the collection",
   it("revoking a device goes on to the new key, also when a value came in between", async () => {
     const b = await value("B", 1);
     refuse = [{ code: "versions_missing", change: () => values.push(b) }];
-    expect(await vaultRevoke(NAME, "phone")).toMatchObject({ removed: true, member: "member2", members: 2, versions: 2 });
-    expect(sent.at(-1)!.grants.map((g) => g.member_id).sort()).toEqual(["member1", "owner"]);
+    expect(await vaultRevoke(NAME, "phone")).toMatchObject({
+      removed: true,
+      member: "member2",
+      members: 2,
+      versions: 2,
+    });
+    expect(
+      sent
+        .at(-1)!
+        .grants.map((g) => g.member_id)
+        .sort(),
+    ).toEqual(["member1", "owner"]);
     expect(f.requests.filter((r) => r.startsWith("DELETE"))).toHaveLength(1);
   });
 
@@ -128,7 +178,11 @@ describe("artifact vault rotate, while another computer changes the collection",
   it("wraps the same data keys for the new key", async () => {
     await vaultRotate(NAME);
     const old = await importPrivateKey(collectionKey.privateJwk);
-    expect(await unwrapWith(old, collectionKey.publicKey, vaultContext.dataKey(NAME, "A", 1), values[0]!.wrapped_dek)).toEqual(deks.get("A@1"));
-    await expect(unwrapWith(old, collectionKey.publicKey, vaultContext.dataKey(NAME, "A", 1), sent[0]!.versions[0]!.wrapped_dek)).rejects.toThrow();
+    expect(
+      await unwrapWith(old, collectionKey.publicKey, vaultContext.dataKey(NAME, "A", 1), values[0]!.wrapped_dek),
+    ).toEqual(deks.get("A@1"));
+    await expect(
+      unwrapWith(old, collectionKey.publicKey, vaultContext.dataKey(NAME, "A", 1), sent[0]!.versions[0]!.wrapped_dek),
+    ).rejects.toThrow();
   });
 });

@@ -1,5 +1,5 @@
-import type { Child } from "hono/jsx";
 import { raw } from "hono/html";
+import type { Child } from "hono/jsx";
 
 /**
  * Design tokens, shared with the viewer bar. They match skills/selfhost-artifact-design so the
@@ -153,8 +153,27 @@ export interface PageViewer {
 export function IssuesLink(props: { deciding?: number; class?: string }) {
   const n = props.deciding ?? 0;
   return (
-    <a href="/issues" class={props.class ?? "bell issues-link"} data-part="issues-link" aria-label={n ? `Issues, ${n} need your decision` : "Issues"} title={n ? `Issues: ${n} need your decision` : "Issues"}>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M8.5 12.2l2.4 2.4 4.6-5" /></svg>
+    <a
+      href="/issues"
+      class={props.class ?? "bell issues-link"}
+      data-part="issues-link"
+      aria-label={n ? `Issues, ${n} need your decision` : "Issues"}
+      title={n ? `Issues: ${n} need your decision` : "Issues"}
+    >
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="12" r="9" />
+        <path d="M8.5 12.2l2.4 2.4 4.6-5" />
+      </svg>
       <span class="issues-word">Issues</span>
       {n > 0 && <span class="bell-count warn">{n > 99 ? "99+" : n}</span>}
     </a>
@@ -165,8 +184,26 @@ export function IssuesLink(props: { deciding?: number; class?: string }) {
 export function Bell(props: { unread?: number; class?: string }) {
   const n = props.unread ?? 0;
   return (
-    <a href="/notifications" class={props.class ?? "bell"} aria-label={n ? `Notifications, ${n} unread` : "Notifications"} title="Notifications">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
+    <a
+      href="/notifications"
+      class={props.class ?? "bell"}
+      aria-label={n ? `Notifications, ${n} unread` : "Notifications"}
+      title="Notifications"
+    >
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+        <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+      </svg>
       {n > 0 && <span class="bell-count">{n > 99 ? "99+" : n}</span>}
     </a>
   );
@@ -202,7 +239,9 @@ export function Page(props: {
         <style>{raw(TOKENS + STYLES)}</style>
         {props.passkeys && <script src="/assets/passkey.js" defer></script>}
         <script src="/assets/ui.js" defer></script>
-        {props.scripts?.map((src) => <script src={src} defer></script>)}
+        {props.scripts?.map((src) => (
+          <script src={src} defer></script>
+        ))}
       </head>
       <body>
         <header class="top">

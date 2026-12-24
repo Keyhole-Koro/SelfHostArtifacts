@@ -1,13 +1,13 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import type { DesignResponse } from "@artifact/shared";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { DesignResponse } from "@artifact/shared";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createServer as createMcp } from "../src/mcp.ts";
 import { design, formatDesign } from "../src/operations.ts";
 import { paths, saveConfig } from "../src/profile.ts";
@@ -18,7 +18,14 @@ let host = "";
 let answer: DesignResponse | undefined;
 let asked: string[];
 const page = (project: string | null, text: string, more: Partial<DesignResponse["pages"][number]> = {}) => ({
-  id: (project ? "b" : "a").repeat(16), url: `https://site/a/${(project ? "b" : "a").repeat(16)}`, title: project ? `${project} pages` : "All pages", project, version: 3, updated_at: "2026-12-23T00:00:00.000Z", text, ...more,
+  id: (project ? "b" : "a").repeat(16),
+  url: `https://site/a/${(project ? "b" : "a").repeat(16)}`,
+  title: project ? `${project} pages` : "All pages",
+  project,
+  version: 3,
+  updated_at: "2026-12-23T00:00:00.000Z",
+  text,
+  ...more,
 });
 
 beforeEach(async () => {
@@ -33,14 +40,35 @@ beforeEach(async () => {
     res.setHeader("content-type", "application/json");
     const url = req.url!;
     if (url.startsWith("/api/v1/design")) {
-      if (!answer) return (res.statusCode = 302), res.setHeader("location", `/auth/login?next=${encodeURIComponent(url)}`), res.end();
-      return asked.push(new URL(url, "http://x").searchParams.get("project") ?? ""), res.end(JSON.stringify(answer));
+      if (!answer)
+        return (
+          (res.statusCode = 302), res.setHeader("location", `/auth/login?next=${encodeURIComponent(url)}`), res.end()
+        );
+      return (asked.push(new URL(url, "http://x").searchParams.get("project") ?? ""), res.end(JSON.stringify(answer)));
     }
-    if (url.startsWith("/auth/login")) return res.setHeader("content-type", "text/html; charset=UTF-8"), res.end("<!doctype html><title>Sign in</title>");
+    if (url.startsWith("/auth/login"))
+      return (
+        res.setHeader("content-type", "text/html; charset=UTF-8"), res.end("<!doctype html><title>Sign in</title>")
+      );
     if (url === "/api/v1/blobs/check") return res.end(JSON.stringify({ missing: [] }));
-    if (url === "/api/v1/artifacts") return (res.statusCode = 201), res.end(JSON.stringify({ id: "c".repeat(16), url: `http://${host}/a/${"c".repeat(16)}`, version: 1 }));
-    if (req.method === "GET" && url === `/api/v1/artifacts/${"c".repeat(16)}`) return res.end(JSON.stringify({ id: "c".repeat(16), title: "Page", version: 1, project: "Deck", allow_connect: [], versions: [] }));
-    if (req.method === "PUT") return res.end(JSON.stringify({ id: "c".repeat(16), url: `http://${host}/a/${"c".repeat(16)}`, version: 2 }));
+    if (url === "/api/v1/artifacts")
+      return (
+        (res.statusCode = 201),
+        res.end(JSON.stringify({ id: "c".repeat(16), url: `http://${host}/a/${"c".repeat(16)}`, version: 1 }))
+      );
+    if (req.method === "GET" && url === `/api/v1/artifacts/${"c".repeat(16)}`)
+      return res.end(
+        JSON.stringify({
+          id: "c".repeat(16),
+          title: "Page",
+          version: 1,
+          project: "Deck",
+          allow_connect: [],
+          versions: [],
+        }),
+      );
+    if (req.method === "PUT")
+      return res.end(JSON.stringify({ id: "c".repeat(16), url: `http://${host}/a/${"c".repeat(16)}`, version: 2 }));
     res.statusCode = 404;
     res.end("404 Not Found");
   });
@@ -61,7 +89,8 @@ async function agent() {
   const client = new Client({ name: "test", version: "0" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([createMcp().connect(a), client.connect(b)]);
-  const call = async (name: string, args: Record<string, unknown> = {}) => ((await client.callTool({ name, arguments: args })).content as { text: string }[])[0]!.text;
+  const call = async (name: string, args: Record<string, unknown> = {}) =>
+    ((await client.callTool({ name, arguments: args })).content as { text: string }[])[0]!.text;
   return { client, call };
 }
 function file(name = "page.html"): string {
@@ -72,11 +101,16 @@ function file(name = "page.html"): string {
 
 describe("the user's design instructions", () => {
   it("are those for every page and for this repository's project, with what goes before what", async () => {
-    answer = { pages: [page(null, "# All\n\nIn Japanese.\n"), page("Deck", "Dense.", { cut: true })], left_out: [{ url: "https://site/a/x", why: "author" }] };
+    answer = {
+      pages: [page(null, "# All\n\nIn Japanese.\n"), page("Deck", "Dense.", { cut: true })],
+      left_out: [{ url: "https://site/a/x", why: "author" }],
+    };
     const text = formatDesign(await design());
     expect(asked).toEqual(["Deck"]);
     expect(text.split("\n\n")).toEqual([
-      expect.stringMatching(/^The user's own design instructions\. Where the selfhost-artifact-design skill says otherwise, follow these; .* those for Deck go before those for every page\.$/),
+      expect.stringMatching(
+        /^The user's own design instructions\. Where the selfhost-artifact-design skill says otherwise, follow these; .* those for Deck go before those for every page\.$/,
+      ),
       `=== For every page: All pages (version 3, https://site/a/${"a".repeat(16)}) ===\n# All`,
       "In Japanese.",
       `=== For pages in Deck: Deck pages (version 3, https://site/a/${"b".repeat(16)}) ===\nDense.\n(It goes on: read the page for the rest.)`,
@@ -88,9 +122,13 @@ describe("the user's design instructions", () => {
   });
 
   it("are none on a site that has none, or is older than them", async () => {
-    expect(formatDesign(await design())).toBe("The user has written no design instructions for every page or for Deck: follow the selfhost-artifact-design skill.");
+    expect(formatDesign(await design())).toBe(
+      "The user has written no design instructions for every page or for Deck: follow the selfhost-artifact-design skill.",
+    );
     answer = undefined;
-    expect(formatDesign(await design(null))).toBe("The user has written no design instructions: follow the selfhost-artifact-design skill.");
+    expect(formatDesign(await design(null))).toBe(
+      "The user has written no design instructions: follow the selfhost-artifact-design skill.",
+    );
   });
 
   it("are named where an agent looks first, and once more if it publishes a page without having read them", async () => {
@@ -100,7 +138,9 @@ describe("the user's design instructions", () => {
     expect(hasty.client.getInstructions()).toMatch(/Before you write or restyle a page, call design/);
     expect(await hasty.call("publish", { file_path: file("notes.md") })).not.toMatch(hint);
     const path = file();
-    expect(await hasty.call("publish", { file_path: path })).toMatch(/^Published: .*\nThe user has design instructions for this page that you have not read: call design/s);
+    expect(await hasty.call("publish", { file_path: path })).toMatch(
+      /^Published: .*\nThe user has design instructions for this page that you have not read: call design/s,
+    );
     expect(await hasty.call("publish", { file_path: path })).not.toMatch(hint);
 
     const careful = await agent();
@@ -114,6 +154,8 @@ describe("the user's design instructions", () => {
 
   it("do not keep a page from being published", async () => {
     answer = undefined;
-    expect(await (await agent()).call("publish", { file_path: file() })).toMatch(/^Published: \S+ \(version 1, private, in Deck; 1 files, 0 uploaded\)$/);
+    expect(await (await agent()).call("publish", { file_path: file() })).toMatch(
+      /^Published: \S+ \(version 1, private, in Deck; 1 files, 0 uploaded\)$/,
+    );
   });
 });

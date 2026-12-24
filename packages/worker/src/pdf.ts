@@ -19,11 +19,23 @@ const PDFJS = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/`;
 
 /** The modules of PDF.js the screen imports, in order, each with the integrity hash of that exact file. */
 export const PDFJS_MODULES = {
-  lib: { url: `${PDFJS}build/pdf.min.mjs`, integrity: "sha384-6MTG6VynDVMfHzijur0VKc9BdrA6HaXHZd+pK6iGWh2acDj3CibR0CRwHizMoy1N" },
-  worker: { url: `${PDFJS}build/pdf.worker.min.mjs`, integrity: "sha384-/+r9qqXFj/8aZJ0d2yiuf6sqAR9T1UyN6NdZoI8cMvzccicdUNx62wDS8JsPedce" },
-  viewer: { url: `${PDFJS}web/pdf_viewer.mjs`, integrity: "sha384-mnZsIAGNFZVM6o+aIdzdfDxSpkN1MLDNC80BB46rC+78yWQRVMSlGwWfdVZLyZg5" },
+  lib: {
+    url: `${PDFJS}build/pdf.min.mjs`,
+    integrity: "sha384-6MTG6VynDVMfHzijur0VKc9BdrA6HaXHZd+pK6iGWh2acDj3CibR0CRwHizMoy1N",
+  },
+  worker: {
+    url: `${PDFJS}build/pdf.worker.min.mjs`,
+    integrity: "sha384-/+r9qqXFj/8aZJ0d2yiuf6sqAR9T1UyN6NdZoI8cMvzccicdUNx62wDS8JsPedce",
+  },
+  viewer: {
+    url: `${PDFJS}web/pdf_viewer.mjs`,
+    integrity: "sha384-mnZsIAGNFZVM6o+aIdzdfDxSpkN1MLDNC80BB46rC+78yWQRVMSlGwWfdVZLyZg5",
+  },
 } as const;
-const VIEWER_CSS = { url: `${PDFJS}web/pdf_viewer.css`, integrity: "sha384-hluVn3jZnyK+DEGuU61LpUJcRa7k2hZ7tWlgu4f+7F0gitQhLUAAjOWkDqLNRCrP" };
+const VIEWER_CSS = {
+  url: `${PDFJS}web/pdf_viewer.css`,
+  integrity: "sha384-hluVn3jZnyK+DEGuU61LpUJcRa7k2hZ7tWlgu4f+7F0gitQhLUAAjOWkDqLNRCrP",
+};
 
 /** What the PDF screen may fetch besides the artifact's own files: PDF.js's data, from its pinned folder only. */
 export const PDF_CONNECT = [PDFJS];
@@ -34,7 +46,10 @@ export const PDF_CSS_PATH = "!artifact/pdf.css";
 
 /** The screen's HTML. The file to show comes in the #fragment, so this page is the same for every PDF. */
 export function pdfHtml(): string {
-  const map = { imports: {}, integrity: Object.fromEntries(Object.values(PDFJS_MODULES).map((m) => [m.url, m.integrity])) };
+  const map = {
+    imports: {},
+    integrity: Object.fromEntries(Object.values(PDFJS_MODULES).map((m) => [m.url, m.integrity])),
+  };
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PDF</title>

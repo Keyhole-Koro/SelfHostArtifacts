@@ -1,10 +1,18 @@
 import type { IssueDetail, IssueListResponse, IssueSummary } from "@artifact/shared";
-import { env } from "./support/runtime.ts";
 import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { cleanup } from "../src/cron.ts";
 import { loadConfig } from "../src/env.ts";
 import { sha256Hex } from "../src/lib/encoding.ts";
-import { ORIGIN, createDevice, createTestUser, publish, signedFetch, signedJson, type TestDevice } from "./support/helpers.ts";
+import {
+  createDevice,
+  createTestUser,
+  ORIGIN,
+  publish,
+  signedFetch,
+  signedJson,
+  type TestDevice,
+} from "./support/helpers.ts";
+import { env } from "./support/runtime.ts";
 
 let device: TestDevice;
 let other: TestDevice;
@@ -16,7 +24,10 @@ beforeAll(async () => {
 });
 
 async function call(method: string, path: string, json?: unknown, by = device): Promise<{ status: number; body: any }> {
-  const res = json === undefined ? await signedFetch(by, method, `/api/v1/issues${path}`) : await signedJson(by, method, `/api/v1/issues${path}`, json);
+  const res =
+    json === undefined
+      ? await signedFetch(by, method, `/api/v1/issues${path}`)
+      : await signedJson(by, method, `/api/v1/issues${path}`, json);
   return { status: res.status, body: await res.json() };
 }
 /** Creates an issue in Harbor (key HAR) and returns it. */
@@ -30,7 +41,11 @@ const list = async (query = ""): Promise<IssueListResponse> => (await call("GET"
 const keys = (r: { issues: IssueSummary[] }) => r.issues.map((i) => i.key);
 const events = async (key: string) => {
   const [k, n] = key.split("-");
-  const { results } = await env.DB.prepare("select e.kind, e.detail, e.actor_name from issue_events e join issues i on i.id = e.issue_id join issue_trackers t on t.project = i.project where t.key = ? and i.number = ? order by e.at, e.rowid").bind(k!, Number(n)).all<{ kind: string; detail: string | null; actor_name: string }>();
+  const { results } = await env.DB.prepare(
+    "select e.kind, e.detail, e.actor_name from issue_events e join issues i on i.id = e.issue_id join issue_trackers t on t.project = i.project where t.key = ? and i.number = ? order by e.at, e.rowid",
+  )
+    .bind(k!, Number(n))
+    .all<{ kind: string; detail: string | null; actor_name: string }>();
   return results.map((e) => ({ kind: e.kind, by: e.actor_name, ...(e.detail ? JSON.parse(e.detail) : {}) }));
 };
 
@@ -40,12 +55,27 @@ describe("a project's issues", () => {
     expect(no).toMatchObject({ status: 400, body: { error: { code: "no_tracker" } } });
     expect(no.body.error.message).toContain("name a key");
     const first = await make("First");
-    expect(first).toMatchObject({ key: "HAR-1", url: `${ORIGIN}/issues/HAR-1`, project: "Harbor", state: "todo", priority: 0, comments: 0 });
+    expect(first).toMatchObject({
+      key: "HAR-1",
+      url: `${ORIGIN}/issues/HAR-1`,
+      project: "Harbor",
+      state: "todo",
+      priority: 0,
+      comments: 0,
+    });
     // The name's case does not matter from then on, and the numbers go on.
-    expect((await call("POST", "", { project: "harbor", title: "Second" })).body.issue).toMatchObject({ key: "HAR-2", project: "Harbor" });
+    expect((await call("POST", "", { project: "harbor", title: "Second" })).body.issue).toMatchObject({
+      key: "HAR-2",
+      project: "Harbor",
+    });
     expect((await call("POST", "", { project: "Harbor", key: "ABC", title: "x" })).status).toBe(409);
-    expect((await call("POST", "/trackers", { project: "Another", key: "har" })).body.error.message).toContain("is the key of the project Harbor");
-    expect((await call("POST", "/trackers", { project: "Another", key: "ano" })).body).toEqual({ project: "Another", key: "ANO" });
+    expect((await call("POST", "/trackers", { project: "Another", key: "har" })).body.error.message).toContain(
+      "is the key of the project Harbor",
+    );
+    expect((await call("POST", "/trackers", { project: "Another", key: "ano" })).body).toEqual({
+      project: "Another",
+      key: "ANO",
+    });
   });
 
   it("have their numbers to themselves, also when many come at once", async () => {
@@ -68,15 +98,44 @@ describe("an issue", () => {
     const before = await make("Get the contract");
     const { body: page } = await publish(device, { "index.html": "<p>plan</p>" }, { title: "Payment plan" });
     const it_ = await make("Card payments", {
-      body: `Why: see ${page.url}\n\n- [x] Read\n- [ ] Write`, state: "In Progress", priority: "high", labels: ["Bug", "監視・運用", "bug"], parent: parent.key, milestone: "launch",
-      branch: "claude/cards", blocked_by: [before.key], links: [{ url: "https://github.com/o/app/pull/3/files" }, { url: "https://docs.example.com/x", title: "The docs" }],
+      body: `Why: see ${page.url}\n\n- [x] Read\n- [ ] Write`,
+      state: "In Progress",
+      priority: "high",
+      labels: ["Bug", "監視・運用", "bug"],
+      parent: parent.key,
+      milestone: "launch",
+      branch: "claude/cards",
+      blocked_by: [before.key],
+      links: [
+        { url: "https://github.com/o/app/pull/3/files" },
+        { url: "https://docs.example.com/x", title: "The docs" },
+      ],
     });
-    expect(it_).toMatchObject({ state: "in_progress", priority: 2, labels: ["Bug", "監視・運用"], parent: parent.key, milestone: "Launch", branch: "claude/cards", blocked_by: [before.key], boxes: { done: 1, total: 2 } });
+    expect(it_).toMatchObject({
+      state: "in_progress",
+      priority: 2,
+      labels: ["Bug", "監視・運用"],
+      parent: parent.key,
+      milestone: "Launch",
+      branch: "claude/cards",
+      blocked_by: [before.key],
+      boxes: { done: 1, total: 2 },
+    });
     expect(it_.pulls).toEqual([{ url: "https://github.com/o/app/pull/3", title: null, state: null, closes: false }]);
     const full = await read(it_.key);
-    expect(full).toMatchObject({ author: "laptop", by_agent: true, parent_issue: { key: parent.key, title: "Payments" }, blocked_by_list: [{ key: before.key }] });
+    expect(full).toMatchObject({
+      author: "laptop",
+      by_agent: true,
+      parent_issue: { key: parent.key, title: "Payments" },
+      blocked_by_list: [{ key: before.key }],
+    });
     expect(full.started_at).not.toBeNull();
-    expect(full.links).toEqual(expect.arrayContaining([{ url: page.url, title: "Payment plan", kind: "page" }, { url: "https://docs.example.com/x", title: "The docs", kind: "link" }]));
+    expect(full.links).toEqual(
+      expect.arrayContaining([
+        { url: page.url, title: "Payment plan", kind: "page" },
+        { url: "https://docs.example.com/x", title: "The docs", kind: "link" },
+      ]),
+    );
     expect((await read(parent.key)).parts).toEqual({ done: 0, total: 1 });
     expect((await read(before.key)).blocks.map((b) => b.key)).toEqual([it_.key]);
     // What blocks it stops blocking once it is done.
@@ -86,7 +145,13 @@ describe("an issue", () => {
 
   it("keeps a history, and what a description said before", async () => {
     const i = await make("History", { body: "old text" });
-    await call("PATCH", `/${i.key}`, { title: "Its history", body: "new text", state: "in review", labels: ["Docs"], priority: 1 });
+    await call("PATCH", `/${i.key}`, {
+      title: "Its history",
+      body: "new text",
+      state: "in review",
+      labels: ["Docs"],
+      priority: 1,
+    });
     await call("PATCH", `/${i.key}`, { body: "newer text" });
     await call("PATCH", `/${i.key}`, { body: "by another" }, other);
     const all = await events(i.key);
@@ -105,7 +170,11 @@ describe("an issue", () => {
     const lines = Array.from({ length: 6 }, (_, k) => `line ${k}`);
     const i = await make("Many hands", { body: lines.join("\n\n") });
     const base = lines.join("\n\n");
-    const all = await Promise.all(lines.map((l, k) => call("PATCH", `/${i.key}`, { base, body: base.replace(l, `${l} by ${k}`) }, k % 2 ? other : device)));
+    const all = await Promise.all(
+      lines.map((l, k) =>
+        call("PATCH", `/${i.key}`, { base, body: base.replace(l, `${l} by ${k}`) }, k % 2 ? other : device),
+      ),
+    );
     expect(all.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 200]);
     expect((await read(i.key)).body).toBe(lines.map((l, k) => `${l} by ${k}`).join("\n\n"));
     const boxes = await make("Boxes", { body: lines.map((l) => `- [ ] ${l}`).join("\n") });
@@ -135,9 +204,17 @@ describe("an issue", () => {
     const i = await make("Boxes", { body: "- [ ] Write the *tests*\n- [ ] Ship" });
     const r = await call("PATCH", `/${i.key}`, { check: ["write the tests"] });
     expect(r.body.issue.boxes).toEqual({ done: 1, total: 2 });
-    expect((await call("PATCH", `/${i.key}`, { check: ["nothing"] })).body.error.message).toContain('no task box says "nothing"; there are: Write the *tests* / Ship');
+    expect((await call("PATCH", `/${i.key}`, { check: ["nothing"] })).body.error.message).toContain(
+      'no task box says "nothing"; there are: Write the *tests* / Ship',
+    );
     expect((await read(i.key)).body).toBe("- [x] Write the *tests*\n- [ ] Ship");
-    expect((await events(i.key)).at(-1)).toEqual({ kind: "boxes", by: "laptop", done: ["write the tests"], cleared: [], of: [1, 2] });
+    expect((await events(i.key)).at(-1)).toEqual({
+      kind: "boxes",
+      by: "laptop",
+      done: ["write the tests"],
+      cleared: [],
+      of: [1, 2],
+    });
   });
 
   it("is not taken from who works on it", async () => {
@@ -147,12 +224,17 @@ describe("an issue", () => {
     expect(no.status).toBe(409);
     expect(no.body.error.message).toContain("already in progress on the branch a");
     expect((await call("PATCH", `/${i.key}`, { state: "in_progress", branch: "a" })).status).toBe(200);
-    expect((await call("PATCH", `/${i.key}`, { state: "in_progress", branch: "b", take: true }, other)).body.issue.branch).toBe("b");
+    expect(
+      (await call("PATCH", `/${i.key}`, { state: "in_progress", branch: "b", take: true }, other)).body.issue.branch,
+    ).toBe("b");
     // Neither saying only that it is started, nor only another branch, takes it either.
-    for (const change of [{ state: "in_progress" }, { branch: "c" }]) expect((await call("PATCH", `/${i.key}`, change)).body.error.code).toBe("taken");
+    for (const change of [{ state: "in_progress" }, { branch: "c" }])
+      expect((await call("PATCH", `/${i.key}`, change)).body.error.code).toBe("taken");
     // Of many who start it in the same moment, one does.
     const j = await make("Race");
-    const all = await Promise.all(Array.from({ length: 6 }, (_, k) => call("PATCH", `/${j.key}`, { state: "in_progress", branch: `b${k}` })));
+    const all = await Promise.all(
+      Array.from({ length: 6 }, (_, k) => call("PATCH", `/${j.key}`, { state: "in_progress", branch: `b${k}` })),
+    );
     expect(all.map((r) => r.status).sort()).toEqual([200, 409, 409, 409, 409, 409]);
   });
 
@@ -171,9 +253,13 @@ describe("an issue", () => {
     expect((await call("PATCH", `/${a.key}`, { parent: a.key })).body.error.code).toBe("bad_parent");
     expect((await call("PATCH", `/${a.key}`, { blocks: [a.key] })).body.error.code).toBe("bad_link");
     expect((await call("PATCH", `/${a.key}`, { blocks: ["HAR-9999"] })).status).toBe(404);
-    expect((await call("PATCH", `/${a.key}`, { milestone: "No such" })).body.error.message).toContain('There are: "Launch"');
+    expect((await call("PATCH", `/${a.key}`, { milestone: "No such" })).body.error.message).toContain(
+      'There are: "Launch"',
+    );
     expect((await call("PATCH", `/${a.key}`, {})).body.error.message).toContain("nothing to change");
-    expect((await call("PATCH", `/${a.key}`, { state: "someday" })).body.error.message).toContain('there is no state "someday"');
+    expect((await call("PATCH", `/${a.key}`, { state: "someday" })).body.error.message).toContain(
+      'there is no state "someday"',
+    );
   });
 });
 
@@ -181,7 +267,10 @@ describe("what the owner has to decide", () => {
   it("puts an issue on top until the owner decides", async () => {
     const i = await make("Which one?");
     const asked = await call("POST", `/${i.key}/comments`, { body: "A or B? I would take A.", ask: true });
-    expect(asked.body.issue).toMatchObject({ decision_since: expect.any(String), questions: [{ id: asked.body.id, body: "A or B? I would take A.", choices: [], author: "laptop" }] });
+    expect(asked.body.issue).toMatchObject({
+      decision_since: expect.any(String),
+      questions: [{ id: asked.body.id, body: "A or B? I would take A.", choices: [], author: "laptop" }],
+    });
     const reply = { as_me: true, decides: true, reply_to: asked.body.id };
     expect(keys(await list("deciding=1"))).toEqual([i.key]);
     // An agent's comment does not decide, and neither does a person's that only says something.
@@ -194,26 +283,46 @@ describe("what the owner has to decide", () => {
     const answer = await call("POST", `/${i.key}/comments`, { ...reply, body: "A." });
     expect(answer.body.issue).toMatchObject({ decision_since: null, questions: [] });
     const { comment_list } = await read(i.key);
-    expect(comment_list.map((c) => [c.author, c.by_agent, c.by_owner, c.via, c.asks, c.settled, c.answers, c.reply_to])).toEqual([
-      ["laptop", true, false, null, true, true, false, null], ["laptop", true, false, null, false, false, false, null], ["Kim", false, true, "laptop", false, false, false, null], ["Kim", false, true, "laptop", false, false, true, asked.body.id],
+    expect(
+      comment_list.map((c) => [c.author, c.by_agent, c.by_owner, c.via, c.asks, c.settled, c.answers, c.reply_to]),
+    ).toEqual([
+      ["laptop", true, false, null, true, true, false, null],
+      ["laptop", true, false, null, false, false, false, null],
+      ["Kim", false, true, "laptop", false, false, false, null],
+      ["Kim", false, true, "laptop", false, false, true, asked.body.id],
     ]);
     expect((await call("POST", `/${i.key}/comments`, { ...reply, body: "B." })).body.error.code).toBe("settled");
-    expect((await call("POST", `/${i.key}/comments`, { body: "B.", as_me: true, decides: true })).body.error.code).toBe("nothing_asked");
+    expect((await call("POST", `/${i.key}/comments`, { body: "B.", as_me: true, decides: true })).body.error.code).toBe(
+      "nothing_asked",
+    );
     // Who came through a computer is told apart in the log.
-    expect(await env.DB.prepare("select actor_label from audit_events where action = 'issue.decide'").first("actor_label")).toBe("laptop");
+    expect(
+      await env.DB.prepare("select actor_label from audit_events where action = 'issue.decide'").first("actor_label"),
+    ).toBe("laptop");
     // A viewer's computer decides nothing.
-    await env.DB.prepare("update devices set user_id = ? where id = ?").bind(await createTestUser("viewer", "Lee"), other.id).run();
+    await env.DB.prepare("update devices set user_id = ? where id = ?")
+      .bind(await createTestUser("viewer", "Lee"), other.id)
+      .run();
     const again = await call("POST", `/${i.key}/comments`, { body: "Again?", ask: true });
-    expect((await call("POST", `/${i.key}/comments`, { ...reply, reply_to: again.body.id, body: "Yes." }, other)).body.error.code).toBe("not_owner");
+    expect(
+      (await call("POST", `/${i.key}/comments`, { ...reply, reply_to: again.body.id, body: "Yes." }, other)).body.error
+        .code,
+    ).toBe("not_owner");
     const { body } = await call("PATCH", `/${i.key}`, { decision: null });
     expect(body).toMatchObject({ issue: { decision_since: null }, notes: [`Settled: "Again?" (${again.body.id}).`] });
   });
 
   it("is answered one question at a time, each as it was read", async () => {
     const i = await make("Two at once", { decision: "Deploy now?", choices: ["Yes", "No"] });
-    await call("POST", `/${i.key}/comments`, { body: "Delete the old table?", ask: true, choices: ["Yes", "No"] }, other);
+    await call(
+      "POST",
+      `/${i.key}/comments`,
+      { body: "Delete the old table?", ask: true, choices: ["Yes", "No"] },
+      other,
+    );
     const [deploy, drop] = (await read(i.key)).questions;
-    const say = (body: string, more: object = {}) => call("POST", `/${i.key}/comments`, { body, as_me: true, decides: true, ...more });
+    const say = (body: string, more: object = {}) =>
+      call("POST", `/${i.key}/comments`, { body, as_me: true, decides: true, ...more });
     // An answer to nothing in particular would be read as one to either.
     const which = (await say("Yes")).body.error;
     expect(which.code).toBe("which_question");
@@ -227,18 +336,32 @@ describe("what the owner has to decide", () => {
     expect(now).toMatchObject({ id: drop!.id, body: "Delete all tables?" });
     expect((await say("No", { reply_to: now.id, as_of: now.as_of })).body.issue.decision_since).toBeNull();
     // What was decided stays as it was asked.
-    expect((await call("PATCH", `/${i.key}/comments/${drop!.id}`, { body: "Delete the old table?" }, other)).body.error.code).toBe("settled");
-    expect((await read(i.key)).comment_list.filter((c) => c.answers).map((c) => [c.body, c.reply_to])).toEqual([["Yes", deploy!.id], ["No", drop!.id]]);
+    expect(
+      (await call("PATCH", `/${i.key}/comments/${drop!.id}`, { body: "Delete the old table?" }, other)).body.error.code,
+    ).toBe("settled");
+    expect((await read(i.key)).comment_list.filter((c) => c.answers).map((c) => [c.body, c.reply_to])).toEqual([
+      ["Yes", deploy!.id],
+      ["No", drop!.id],
+    ]);
   });
 
   it("can be settled by an agent that was told elsewhere", async () => {
     const i = await make("Told", { decision: "One?" });
     const { body: two } = await call("POST", `/${i.key}/comments`, { body: "Two?", ask: true });
-    const told = await call("POST", `/${i.key}/comments`, { body: "Kim said: two, yes.", settles: true, reply_to: two.id });
+    const told = await call("POST", `/${i.key}/comments`, {
+      body: "Kim said: two, yes.",
+      settles: true,
+      reply_to: two.id,
+    });
     expect(told.body.issue.questions.map((q: any) => q.body)).toEqual(["One?"]);
-    expect((await call("POST", `/${i.key}/comments`, { body: "And one.", settles: true })).body.issue).toMatchObject({ decision_since: null, questions: [] });
+    expect((await call("POST", `/${i.key}/comments`, { body: "And one.", settles: true })).body.issue).toMatchObject({
+      decision_since: null,
+      questions: [],
+    });
     expect((await read(i.key)).comment_list.some((c) => c.answers)).toBe(false);
-    expect((await call("POST", `/${i.key}/comments`, { body: "x", decides: true })).body.error.message).toContain("Only the owner decides");
+    expect((await call("POST", `/${i.key}/comments`, { body: "x", decides: true })).body.error.message).toContain(
+      "Only the owner decides",
+    );
   });
 
   it("is not asked of a closed issue, and closing ends the wait", async () => {
@@ -248,9 +371,17 @@ describe("what the owner has to decide", () => {
     expect((await call("POST", `/${i.key}/comments`, { body: "?", ask: true })).body.error.code).toBe("closed");
     expect((await call("PATCH", `/${i.key}`, { decision: "?" })).body.error.code).toBe("closed");
     // Open again, it waits for what nobody had answered.
-    expect((await call("PATCH", `/${i.key}`, { state: "todo" })).body.issue).toMatchObject({ state: "todo", decision_since: i.decision_since, questions: [{ body: "Now or later?" }] });
+    expect((await call("PATCH", `/${i.key}`, { state: "todo" })).body.issue).toMatchObject({
+      state: "todo",
+      decision_since: i.decision_since,
+      questions: [{ body: "Now or later?" }],
+    });
     await call("PATCH", `/${i.key}`, { state: "done" });
-    expect((await call("PATCH", `/${i.key}`, { decision: "Really?", state: "todo" })).body.issue.questions.map((q: any) => q.body)).toEqual(["Now or later?", "Really?"]);
+    expect(
+      (await call("PATCH", `/${i.key}`, { decision: "Really?", state: "todo" })).body.issue.questions.map(
+        (q: any) => q.body,
+      ),
+    ).toEqual(["Now or later?", "Really?"]);
   });
 });
 
@@ -266,20 +397,30 @@ describe("comments", () => {
     await call("PATCH", `/${i.key}/comments/${third.id}`, { body: "3" });
     expect((await read(i.key)).comment_list[2]).toMatchObject({ body: "3" });
     expect((await call("POST", `/${i.key}/comments`, { body: "x", reply_to: "nope" })).status).toBe(404);
-    expect((await call("POST", `/${i.key}/comments`, { body: "  " })).body.error.message).toContain("the comment is empty");
+    expect((await call("POST", `/${i.key}/comments`, { body: "  " })).body.error.message).toContain(
+      "the comment is empty",
+    );
   });
 });
 
 describe("the list", () => {
   it("finds by state, label, milestone, parent and words", async () => {
     const parent = await make("Listing");
-    const a = await make("決済の監視を足す", { labels: ["Watch"], priority: "urgent", milestone: "Launch", parent: parent.key });
+    const a = await make("決済の監視を足す", {
+      labels: ["Watch"],
+      priority: "urgent",
+      milestone: "Launch",
+      parent: parent.key,
+    });
     const b = await make("Nothing special", { labels: ["Watch"], state: "backlog", body: "about 決済 too" });
     const c = await make("Third", { labels: ["Watch"], state: "done" });
     await call("POST", `/${b.key}/comments`, { body: "zebra crossing" });
     expect(keys(await list("label=watch"))).toEqual([a.key, b.key]);
     expect(keys(await list("label=watch&state=all"))).toEqual([a.key, b.key, c.key]);
-    expect(await list("label=watch&state=done")).toMatchObject({ issues: [{ key: c.key }], counts: { todo: 1, backlog: 1, done: 1, canceled: 0 } });
+    expect(await list("label=watch&state=done")).toMatchObject({
+      issues: [{ key: c.key }],
+      counts: { todo: 1, backlog: 1, done: 1, canceled: 0 },
+    });
     expect(keys(await list("q=決済&label=Watch"))).toEqual([a.key, b.key]);
     expect(keys(await list("q=監視を"))).toEqual([a.key]);
     expect(keys(await list("q=Zebra"))).toEqual([b.key]);
@@ -288,7 +429,8 @@ describe("the list", () => {
     expect(keys(await list("milestone=launch&label=Watch"))).toEqual([a.key]);
     expect(keys(await list("milestone=none&label=Watch"))).toEqual([b.key]);
     expect(await list("label=Watch&limit=1")).toMatchObject({ more: true });
-    for (const s of ["Open", "OPEN", "open"]) expect(keys(await list(`label=Watch&state=${s}`)), s).toEqual([a.key, b.key]);
+    for (const s of ["Open", "OPEN", "open"])
+      expect(keys(await list(`label=Watch&state=${s}`)), s).toEqual([a.key, b.key]);
     expect(keys(await list("label=Watch&state=Closed"))).toEqual([c.key]);
     expect((await call("GET", "?state=someday")).status).toBe(400);
     expect(keys(await list("project=Nowhere"))).toEqual([]);
@@ -302,7 +444,10 @@ describe("the list", () => {
 
   it("goes on when an issue has a very long talk", async () => {
     const i = await make("Long talk");
-    for (let k = 0; k < 24; k += 6) await Promise.all(Array.from({ length: 6 }, () => call("POST", `/${i.key}/comments`, { body: "あ".repeat(50_000) })));
+    for (let k = 0; k < 24; k += 6)
+      await Promise.all(
+        Array.from({ length: 6 }, () => call("POST", `/${i.key}/comments`, { body: "あ".repeat(50_000) })),
+      );
     expect((await call("POST", `/${i.key}/comments`, { body: "the last word" })).status).toBe(201);
     expect((await call("PATCH", `/${i.key}`, { title: "Long talk, renamed" })).status).toBe(200);
     expect(keys(await list("q=last word"))).toEqual([i.key]);
@@ -311,7 +456,10 @@ describe("the list", () => {
   it("tells each project's milestones and labels", async () => {
     const { body } = await call("GET", "/trackers");
     const harbor = body.trackers.find((t: any) => t.key === "HAR");
-    expect(harbor).toMatchObject({ project: "Harbor", milestones: [{ name: "Launch", due: "2027-01-31", closed: false }] });
+    expect(harbor).toMatchObject({
+      project: "Harbor",
+      milestones: [{ name: "Launch", due: "2027-01-31", closed: false }],
+    });
     expect(harbor.labels).toContain("Watch");
     expect(harbor.open).toBeGreaterThan(5);
   });
@@ -324,7 +472,10 @@ describe("the list", () => {
     for (const change of [
       () => call("PATCH", `/${i.key}`, { add_labels: ["pulse"] }),
       () => call("POST", `/${i.key}/comments`, { body: "Hm" }),
-      () => call("POST", "/pulls", { pulls: [{ url: "https://github.com/o/r/pull/7001", title: `${i.key}: x`, branch: "x", state: "open" }] }),
+      () =>
+        call("POST", "/pulls", {
+          pulls: [{ url: "https://github.com/o/r/pull/7001", title: `${i.key}: x`, branch: "x", state: "open" }],
+        }),
       () => make("Another"),
     ]) {
       await change();
@@ -336,21 +487,36 @@ describe("the list", () => {
 });
 
 it("keeps to a project's own name, however it is written", async () => {
-  await env.DB.prepare("insert into spaces (name, access, created_at) values ('Quarry', 'members', ?)").bind(new Date().toISOString()).run();
-  expect((await call("POST", "", { project: "quarry", key: "QUA", title: "x" })).body.issue).toMatchObject({ key: "QUA-1", project: "Quarry" });
-  expect((await env.DB.prepare("select name, access from spaces where name = 'quarry' collate nocase").all()).results).toEqual([{ name: "Quarry", access: "members" }]);
+  await env.DB.prepare("insert into spaces (name, access, created_at) values ('Quarry', 'members', ?)")
+    .bind(new Date().toISOString())
+    .run();
+  expect((await call("POST", "", { project: "quarry", key: "QUA", title: "x" })).body.issue).toMatchObject({
+    key: "QUA-1",
+    project: "Quarry",
+  });
+  expect(
+    (await env.DB.prepare("select name, access from spaces where name = 'quarry' collate nocase").all()).results,
+  ).toEqual([{ name: "Quarry", access: "members" }]);
 });
 
 describe("milestones", () => {
   it("are made, renamed and closed", async () => {
     expect((await call("POST", "/milestones", { project: PROJECT, name: "Beta" })).status).toBe(201);
     const i = await make("In beta", { milestone: "Beta" });
-    expect((await call("POST", "/milestones", { project: PROJECT, name: "beta", rename: "Public beta", closed: true })).body).toEqual({ project: PROJECT, name: "Public beta", due: null, closed: true, created: false });
+    expect(
+      (await call("POST", "/milestones", { project: PROJECT, name: "beta", rename: "Public beta", closed: true })).body,
+    ).toEqual({ project: PROJECT, name: "Public beta", due: null, closed: true, created: false });
     expect((await read(i.key)).milestone).toBe("Public beta");
-    expect((await call("POST", "/milestones", { project: PROJECT, name: "launch", rename: "Public Beta" })).status).toBe(409);
+    expect(
+      (await call("POST", "/milestones", { project: PROJECT, name: "launch", rename: "Public Beta" })).status,
+    ).toBe(409);
     expect((await call("POST", "/milestones", { project: "Nowhere", name: "x" })).status).toBe(404);
     // Several at the same moment: one makes it, the others find it.
-    const same = await Promise.all(["Gamma", "gamma", "GAMMA", "Gamma", "gamma", "Gamma"].map((name) => call("POST", "/milestones", { project: PROJECT, name })));
+    const same = await Promise.all(
+      ["Gamma", "gamma", "GAMMA", "Gamma", "gamma", "Gamma"].map((name) =>
+        call("POST", "/milestones", { project: PROJECT, name }),
+      ),
+    );
     expect(same.map((r) => r.status).sort()).toEqual([200, 200, 200, 200, 200, 201]);
     expect(new Set(same.map((r) => r.body.name)).size).toBe(1);
   });
@@ -358,11 +524,20 @@ describe("milestones", () => {
   it("tell how much of them is done, without what was given up or deleted", async () => {
     await call("POST", "/milestones", { project: PROJECT, name: "Counted" });
     await call("POST", "/milestones", { project: PROJECT, name: "Empty" });
-    for (const state of ["todo", "done", "done", "canceled", "in_review", "done"]) await make(`A ${state} one`, { milestone: "Counted", state });
-    await env.DB.prepare("update issues set deleted_at = updated_at where number = (select max(number) from issues where project = ?) and project = ?").bind(PROJECT, PROJECT).run();
+    for (const state of ["todo", "done", "done", "canceled", "in_review", "done"])
+      await make(`A ${state} one`, { milestone: "Counted", state });
+    await env.DB.prepare(
+      "update issues set deleted_at = updated_at where number = (select max(number) from issues where project = ?) and project = ?",
+    )
+      .bind(PROJECT, PROJECT)
+      .run();
     const { trackers } = (await call("GET", "/trackers")).body;
-    const of = (name: string) => trackers.find((t: any) => t.key === "HAR").milestones.find((m: any) => m.name === name);
-    expect([of("Counted"), of("Empty")]).toEqual([{ name: "Counted", due: null, closed: false, done: 2, total: 4 }, { name: "Empty", due: null, closed: false, done: 0, total: 0 }]);
+    const of = (name: string) =>
+      trackers.find((t: any) => t.key === "HAR").milestones.find((m: any) => m.name === name);
+    expect([of("Counted"), of("Empty")]).toEqual([
+      { name: "Counted", due: null, closed: false, done: 2, total: 4 },
+      { name: "Empty", due: null, closed: false, done: 0, total: 0 },
+    ]);
   });
 });
 
@@ -389,7 +564,10 @@ describe("pictures", () => {
   const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Array(40).fill(7)]);
   const upload = async (bytes: Uint8Array<ArrayBuffer>) => {
     const sha = await sha256Hex(bytes);
-    await signedFetch(device, "PUT", `/api/v1/blobs/${sha}`, { body: bytes, headers: { "content-type": "application/octet-stream", "content-length": String(bytes.length) } });
+    await signedFetch(device, "PUT", `/api/v1/blobs/${sha}`, {
+      body: bytes,
+      headers: { "content-type": "application/octet-stream", "content-length": String(bytes.length) },
+    });
     return sha;
   };
 
@@ -409,7 +587,9 @@ describe("pictures", () => {
     await call("PATCH", `/${i.key}`, { body: "no picture" });
     await cleanup(env, loadConfig(env), later);
     expect(await env.BLOBS.head(`blobs/${sha}`)).not.toBeNull();
-    await env.DB.prepare("update issues set deleted_at = ? where project = ? and number = ?").bind(new Date().toISOString(), PROJECT, Number(i.key.slice(4))).run();
+    await env.DB.prepare("update issues set deleted_at = ? where project = ? and number = ?")
+      .bind(new Date().toISOString(), PROJECT, Number(i.key.slice(4)))
+      .run();
     await cleanup(env, loadConfig(env), later);
     expect(await env.BLOBS.head(`blobs/${sha}`)).toBeNull();
     expect((await signedFetch(device, "GET", `/api/v1${body.path}`)).status).toBe(404);
@@ -426,20 +606,32 @@ describe("pictures", () => {
 
   it("are pictures, whatever their name says", async () => {
     const sha = await upload(new TextEncoder().encode("<svg onload=alert(1)>") as Uint8Array<ArrayBuffer>);
-    expect((await call("POST", "/files", { project: PROJECT, sha256: sha, name: "x.png" })).body.error.code).toBe("bad_picture");
-    expect((await call("POST", "/files", { project: PROJECT, sha256: "0".repeat(64), name: "x.png" })).body.error.code).toBe("missing_blobs");
+    expect((await call("POST", "/files", { project: PROJECT, sha256: sha, name: "x.png" })).body.error.code).toBe(
+      "bad_picture",
+    );
+    expect(
+      (await call("POST", "/files", { project: PROJECT, sha256: "0".repeat(64), name: "x.png" })).body.error.code,
+    ).toBe("missing_blobs");
   });
 });
 
 it("forgets an issue some time after it was deleted, but not its number", async () => {
   const i = await make("Doomed", { labels: ["x"], body: "unmistakable words" });
   await call("POST", `/${i.key}/comments`, { body: "c" });
-  await env.DB.prepare("update issues set deleted_at = ? where project = ? and number = ?").bind(new Date().toISOString(), PROJECT, Number(i.key.slice(4))).run();
+  await env.DB.prepare("update issues set deleted_at = ? where project = ? and number = ?")
+    .bind(new Date().toISOString(), PROJECT, Number(i.key.slice(4)))
+    .run();
   expect((await call("GET", `/${i.key}`)).status).toBe(404);
   expect(keys(await list("q=unmistakable&state=all"))).toEqual([]);
   await cleanup(env, loadConfig(env), new Date(Date.now() + 31 * 864e5));
-  expect(await env.DB.prepare("select count(*) as n from issue_text where text like '%unmistakable%'").first("n")).toBe(0);
-  expect(await env.DB.prepare("select count(*) as n from issue_comments where issue_id not in (select id from issues)").first("n")).toBe(0);
+  expect(await env.DB.prepare("select count(*) as n from issue_text where text like '%unmistakable%'").first("n")).toBe(
+    0,
+  );
+  expect(
+    await env.DB.prepare(
+      "select count(*) as n from issue_comments where issue_id not in (select id from issues)",
+    ).first("n"),
+  ).toBe(0);
   expect(Number((await make("Next")).key.slice(4))).toBe(Number(i.key.slice(4)) + 1);
 });
 

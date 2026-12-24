@@ -44,7 +44,12 @@ export class El {
   disabled: boolean;
   hidden: boolean;
   /** For a frame: the window in it, which only takes messages and keeps where it was sent. */
-  contentWindow?: { got: any[]; went: string[]; postMessage(data: any): void; location: { replace(url: string): void } };
+  contentWindow?: {
+    got: any[];
+    went: string[];
+    postMessage(data: any): void;
+    location: { replace(url: string): void };
+  };
   constructor(tag: string, attrs: Record<string, string> = {}) {
     this.tag = tag;
     this.attrs = attrs;
@@ -58,8 +63,14 @@ export class El {
     this.disabled = "disabled" in attrs;
     this.hidden = "hidden" in attrs;
     if (tag === "iframe") {
-      const got: any[] = [], went: string[] = [];
-      this.contentWindow = { got, went, postMessage: (data) => got.push(data), location: { replace: (url) => went.push(url) } };
+      const got: any[] = [],
+        went: string[] = [];
+      this.contentWindow = {
+        got,
+        went,
+        postMessage: (data) => got.push(data),
+        location: { replace: (url) => went.push(url) },
+      };
     }
   }
   adopt(items: (Child | string)[]): Child[] {
@@ -100,7 +111,9 @@ export class El {
       contains: (n: string) => names().includes(n),
       add: (n: string) => set([...names(), n]),
       remove: (n: string) => set(names().filter((x) => x !== n)),
-      toggle: (n: string, on = !names().includes(n)) => (set(on ? [...names(), n] : names().filter((x) => x !== n)), on),
+      toggle: (n: string, on = !names().includes(n)) => (
+        set(on ? [...names(), n] : names().filter((x) => x !== n)), on
+      ),
     };
   }
   append(...items: (Child | string)[]): void {
@@ -126,7 +139,8 @@ export class El {
   }
   /** Tells this element's listeners, and those above it, of an event on it. */
   fire(type: string, more: object = {}): void {
-    for (let at: El | null = this; at; at = at.parentElement) for (const [t, fn] of [...at.listeners]) if (t === type) fn({ type, target: this, preventDefault() {}, ...more });
+    for (let at: El | null = this; at; at = at.parentElement)
+      for (const [t, fn] of [...at.listeners]) if (t === type) fn({ type, target: this, preventDefault() {}, ...more });
   }
   /** One of "a, b": each a tag, .class, [attr], [attr="value"] or all of them, with elements above it before a space. */
   matches(selector: string): boolean {
@@ -146,7 +160,8 @@ export class El {
     const tag = /^[a-z0-9]+/i.exec(step)?.[0];
     if (tag && tag !== this.tag) return false;
     for (const [, name] of step.matchAll(/\.([\w-]+)/g)) if (!this.classList.contains(name!)) return false;
-    for (const [, name, value] of step.matchAll(/\[([\w-]+)(?:="([^"]*)")?\]/g)) if (!(name! in this.attrs) || (value !== undefined && this.attrs[name!] !== value)) return false;
+    for (const [, name, value] of step.matchAll(/\[([\w-]+)(?:="([^"]*)")?\]/g))
+      if (!(name! in this.attrs) || (value !== undefined && this.attrs[name!] !== value)) return false;
     return true;
   }
   closest(selector: string): El | null {
@@ -154,7 +169,9 @@ export class El {
     return null;
   }
   querySelectorAll(selector: string): El[] {
-    return this.childNodes.flatMap((n) => (n instanceof El ? [...(n.matches(selector) ? [n] : []), ...n.querySelectorAll(selector)] : []));
+    return this.childNodes.flatMap((n) =>
+      n instanceof El ? [...(n.matches(selector) ? [n] : []), ...n.querySelectorAll(selector)] : [],
+    );
   }
   querySelector(selector: string): El | null {
     return this.querySelectorAll(selector)[0] ?? null;
@@ -167,24 +184,31 @@ export class El {
 const VOID = new Set(["area", "br", "col", "hr", "img", "input", "link", "meta", "source", "wbr"]);
 const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"' };
 const decode = (s: string) =>
-  s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(amp|lt|gt|quot));/gi, (_, hex, dec, name) => (name ? NAMED[name.toLowerCase()]! : String.fromCodePoint(hex ? parseInt(hex, 16) : Number(dec))));
+  s.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(amp|lt|gt|quot));/gi, (_, hex, dec, name) =>
+    name ? NAMED[name.toLowerCase()]! : String.fromCodePoint(hex ? parseInt(hex, 16) : Number(dec)),
+  );
 
 /** The elements of well-formed HTML, in a root element of their own. */
 export function parse(html: string): El {
   const root = new El("#root");
-  let at = root, i = 0;
+  let at = root,
+    i = 0;
   while (i < html.length) {
     const rest = html.slice(i);
     const skip = /^<!--[\s\S]*?-->|^<!doctype[^>]*>/i.exec(rest);
     const end = skip ? null : /^<\/([a-z0-9]+)\s*>/i.exec(rest);
-    const open = skip || end ? null : /^<([a-z0-9]+)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*(\/?)>/i.exec(rest);
+    const open =
+      skip || end
+        ? null
+        : /^<([a-z0-9]+)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*(\/?)>/i.exec(rest);
     if (end) {
       let el: El | null = at;
       while (el && el.tag !== end[1]!.toLowerCase()) el = el.parentElement;
       if (el?.parentElement) at = el.parentElement;
     } else if (open) {
       const attrs: Record<string, string> = {};
-      for (const m of open[2]!.matchAll(/([^\s=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) attrs[m[1]!.toLowerCase()] = decode(m[2] ?? m[3] ?? m[4] ?? "");
+      for (const m of open[2]!.matchAll(/([^\s=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g))
+        attrs[m[1]!.toLowerCase()] = decode(m[2] ?? m[3] ?? m[4] ?? "");
       const el = new El(open[1]!.toLowerCase(), attrs);
       at.append(el);
       if (el.tag === "script" || el.tag === "style") {
@@ -248,16 +272,26 @@ export interface Tab {
 }
 
 /** Opens a page and runs its inline scripts. */
-export function openTab(html: string, url: string, fetch: (url: string, init?: RequestInit) => Promise<Response>, more: Record<string, unknown> = {}): Tab {
+export function openTab(
+  html: string,
+  url: string,
+  fetch: (url: string, init?: RequestInit) => Promise<Response>,
+  more: Record<string, unknown> = {},
+): Tab {
   const root = parse(html);
   const listeners: [string, (e: any) => void][] = [];
   const timers = new Map<number, { at: number; fn: () => void; every?: number }>();
-  let now = 0, last = 0;
+  let now = 0,
+    last = 0;
   const wait = (fn: () => void, ms = 0, every?: number) => (timers.set(++last, { at: now + ms, fn, every }), last);
   const listen = (type: string, fn: (e: any) => void) => void listeners.push([type, fn]);
   const get = (id: string) => root.querySelector(`[id="${id}"]`);
   const document = {
-    title: "", hidden: false, visibilityState: "visible", body: root.querySelector("body"), head: root.querySelector("head"),
+    title: "",
+    hidden: false,
+    visibilityState: "visible",
+    body: root.querySelector("body"),
+    head: root.querySelector("head"),
     getElementById: get,
     querySelector: (s: string) => root.querySelector(s),
     querySelectorAll: (s: string) => root.querySelectorAll(s),
@@ -265,7 +299,12 @@ export function openTab(html: string, url: string, fetch: (url: string, init?: R
     createTreeWalker: (from: El) => {
       const texts = (el: El): Txt[] => el.childNodes.flatMap((n) => (n instanceof Txt ? [n] : texts(n)));
       const all = texts(from);
-      return { currentNode: null as Txt | null, nextNode() { return (this.currentNode = all.shift() ?? null) !== null; } };
+      return {
+        currentNode: null as Txt | null,
+        nextNode() {
+          return (this.currentNode = all.shift() ?? null) !== null;
+        },
+      };
     },
     addEventListener: listen,
   };
@@ -274,32 +313,50 @@ export function openTab(html: string, url: string, fetch: (url: string, init?: R
   const request = async (to: string, init?: RequestInit) => {
     asked++;
     try {
-      const res = await fetch(to, init), body = await res.arrayBuffer();
+      const res = await fetch(to, init),
+        body = await res.arrayBuffer();
       return new Response(body.byteLength ? body : null, res);
     } finally {
       asked--;
     }
   };
   const window: Record<string, unknown> = {
-    document, fetch: request, addEventListener: listen,
+    document,
+    fetch: request,
+    addEventListener: listen,
     location: Object.assign(new URL(url), { reload() {} }),
     history: { state: null, replaceState() {} },
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) },
-    navigator: { userAgent: "" }, performance: { getEntriesByType: () => [{ type: "navigate" }] },
-    innerWidth: 1200, MessageChannel: Channel, NodeFilter: { SHOW_TEXT: 4 }, getComputedStyle: () => ({}),
-    setTimeout: (fn: () => void, ms?: number) => wait(fn, ms), clearTimeout: (id: number) => timers.delete(id), setInterval: (fn: () => void, ms: number) => wait(fn, ms, ms),
+    navigator: { userAgent: "" },
+    performance: { getEntriesByType: () => [{ type: "navigate" }] },
+    innerWidth: 1200,
+    MessageChannel: Channel,
+    NodeFilter: { SHOW_TEXT: 4 },
+    getComputedStyle: () => ({}),
+    setTimeout: (fn: () => void, ms?: number) => wait(fn, ms),
+    clearTimeout: (id: number) => timers.delete(id),
+    setInterval: (fn: () => void, ms: number) => wait(fn, ms, ms),
   };
   window["window"] = window;
   window["parent"] = window;
   Object.assign(window, more);
   const run = (code: string) => new Function(...Object.keys(window), code)(...Object.values(window));
   // As long as a request is on its way, however slow the machine, and then for what its answer sets off.
-  const settle = async () => { for (let k = 0; k < 20; k = asked ? 0 : k + 1) await new Promise<void>((ok) => setTimeout(ok, 0)); };
-  for (const s of root.querySelectorAll("script")) if (s.textContent && !s.attrs["src"] && s.attrs["type"] !== "importmap") run(s.textContent);
+  const settle = async () => {
+    for (let k = 0; k < 20; k = asked ? 0 : k + 1) await new Promise<void>((ok) => setTimeout(ok, 0));
+  };
+  for (const s of root.querySelectorAll("script"))
+    if (s.textContent && !s.attrs["src"] && s.attrs["type"] !== "importmap") run(s.textContent);
   return {
     root,
-    get: (id) => get(id) ?? (() => { throw new Error(`no #${id} in the page`); })(),
-    message: (data, source, ports = []) => { for (const [type, fn] of [...listeners]) if (type === "message") fn({ type, data, source, ports }); },
+    get: (id) =>
+      get(id) ??
+      (() => {
+        throw new Error(`no #${id} in the page`);
+      })(),
+    message: (data, source, ports = []) => {
+      for (const [type, fn] of [...listeners]) if (type === "message") fn({ type, data, source, ports });
+    },
     run,
     async tick(ms) {
       const until = now + ms;
@@ -308,7 +365,8 @@ export function openTab(html: string, url: string, fetch: (url: string, init?: R
         if (!due) break;
         const [id, t] = due;
         now = t.at;
-        if (t.every) t.at += t.every; else timers.delete(id);
+        if (t.every) t.at += t.every;
+        else timers.delete(id);
         t.fn();
         await settle();
       }

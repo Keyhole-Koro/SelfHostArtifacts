@@ -1,10 +1,21 @@
-import { SELF, env } from "./support/runtime.ts";
 import { describe, expect, it } from "@artifact/testing";
-import { ORIGIN, browserGet, browserPost, createDevice, publish, sessionCookie, signedJson, uploadBlob } from "./support/helpers.ts";
+import {
+  browserGet,
+  browserPost,
+  createDevice,
+  ORIGIN,
+  publish,
+  sessionCookie,
+  signedJson,
+  uploadBlob,
+} from "./support/helpers.ts";
+import { env, SELF } from "./support/runtime.ts";
 
 const PAGE = { "index.html": "<p>hi</p>" };
 
-async function inbox(userId: string): Promise<{ kind: string; reason: string; artifact_id: string; read_at: string | null }[]> {
+async function inbox(
+  userId: string,
+): Promise<{ kind: string; reason: string; artifact_id: string; read_at: string | null }[]> {
   const { results } = await env.DB.prepare(
     "select v.kind, n.reason, v.artifact_id, n.read_at from notifications n join activity v on v.id = n.activity_id where n.user_id = ? order by n.created_at",
   )
@@ -20,7 +31,9 @@ describe("activity and notifications", () => {
     const alice = await sessionCookie("viewer");
     expect((await browserPost("/watch", alice.cookie, { csrf: alice.csrf, page: page.body.id })).status).toBe(303);
     await publish(device, PAGE, { id: page.body.id, title: "Watched page" });
-    expect(await inbox(alice.userId)).toEqual([expect.objectContaining({ kind: "updated", reason: "watching", artifact_id: page.body.id })]);
+    expect(await inbox(alice.userId)).toEqual([
+      expect.objectContaining({ kind: "updated", reason: "watching", artifact_id: page.body.id }),
+    ]);
     const home = await (await browserGet("/", alice.cookie)).text();
     expect(home).toContain('class="bell-count">1<');
     // Her own comment does not come back to her; it makes her watch the page anyway.
@@ -34,20 +47,38 @@ describe("activity and notifications", () => {
     const owner = await sessionCookie("root");
     const bob = await sessionCookie({ userId: await namedUser("Bob Tanaka") });
     const carol = await sessionCookie({ userId: await namedUser("Carol Ito") });
-    const res = await browserPost(`/a/${page.body.id}/comments`, owner.cookie, { csrf: owner.csrf, body: "@Bob Tanaka and @Carol Ito, please look", mentions: `${bob.userId},${carol.userId}` });
+    const res = await browserPost(`/a/${page.body.id}/comments`, owner.cookie, {
+      csrf: owner.csrf,
+      body: "@Bob Tanaka and @Carol Ito, please look",
+      mentions: `${bob.userId},${carol.userId}`,
+    });
     expect(res.status).toBe(303);
     expect((await inbox(bob.userId)).map((n) => n.reason)).toEqual(["mentioned"]);
     // Once the project is members only, Carol (not a member) is no longer told.
     await browserPost("/projects/Mentioned", owner.cookie, { csrf: owner.csrf, access: "members" });
-    await browserPost("/projects/Mentioned/members", owner.cookie, { csrf: owner.csrf, user: bob.userId, role: "viewer" });
-    const thread = (await env.DB.prepare("select id from comments where artifact_id = ? and reply_to is null").bind(page.body.id).first<{ id: string }>())!.id;
-    await browserPost(`/a/${page.body.id}/comments`, owner.cookie, { csrf: owner.csrf, body: "@Carol Ito ping", mentions: carol.userId });
+    await browserPost("/projects/Mentioned/members", owner.cookie, {
+      csrf: owner.csrf,
+      user: bob.userId,
+      role: "viewer",
+    });
+    const thread = (await env.DB.prepare("select id from comments where artifact_id = ? and reply_to is null")
+      .bind(page.body.id)
+      .first<{ id: string }>())!.id;
+    await browserPost(`/a/${page.body.id}/comments`, owner.cookie, {
+      csrf: owner.csrf,
+      body: "@Carol Ito ping",
+      mentions: carol.userId,
+    });
     expect((await inbox(carol.userId)).length).toBe(1);
     // Bob replies; the owner, who started the thread, hears about it.
     await browserPost(`/a/${page.body.id}/comments`, bob.cookie, { csrf: bob.csrf, body: "Done", reply_to: thread });
     expect((await inbox(owner.userId)).map((n) => [n.kind, n.reason])).toContainEqual(["replied", "thread"]);
     // An agent's reply that resolves the thread tells its people too.
-    await signedJson(device, "POST", `/api/v1/artifacts/${page.body.id}/comments`, { body: "Fixed", reply_to: thread, resolve: true });
+    await signedJson(device, "POST", `/api/v1/artifacts/${page.body.id}/comments`, {
+      body: "Fixed",
+      reply_to: thread,
+      resolve: true,
+    });
     expect((await inbox(bob.userId)).map((n) => n.kind)).toEqual(expect.arrayContaining(["replied", "resolved"]));
   });
 
@@ -69,7 +100,7 @@ describe("activity and notifications", () => {
     const feed = await (await browserGet("/activity", dave.cookie)).text();
     expect(feed).toContain(`/a/${open.body.id}`);
     expect(feed).not.toContain(`/a/${shut.body.id}`);
-    expect((await (await browserGet("/?project=FeedOpen", dave.cookie)).text())).toContain("Recent activity");
+    expect(await (await browserGet("/?project=FeedOpen", dave.cookie)).text()).toContain("Recent activity");
     await browserPost("/notifications/read", dave.cookie, { csrf: dave.csrf });
     expect((await inbox(dave.userId)).every((n) => n.read_at)).toBe(true);
   });
@@ -86,21 +117,39 @@ describe("activity and notifications", () => {
     const html = (await publish(device, PAGE, { title: "Source" })).body.id;
     const md = (await publish(device, { "index.md": "- [ ] one" }, { title: "List", entry: "index.md" })).body.id;
     const film = `sha256:${await uploadBlob(device, "<p>film</p>")}`;
-    await env.DB.prepare("create trigger stuck before insert on activity begin select raise(abort, 'stuck'); end").run();
+    await env.DB.prepare(
+      "create trigger stuck before insert on activity begin select raise(abort, 'stuck'); end",
+    ).run();
     try {
       const created = await publish(device, PAGE, { title: "New" });
       expect(created.status).toBe(201);
       expect((await publish(device, PAGE, { id: created.body.id, title: "Newer" })).status).toBe(200);
-      expect((await signedJson(device, "POST", "/api/v1/sets", { key: "k", files: { "index.html": film }, pages: [{ key: "a", title: "A", entry: "index.html" }] })).status).toBe(200);
+      expect(
+        (
+          await signedJson(device, "POST", "/api/v1/sets", {
+            key: "k",
+            files: { "index.html": film },
+            pages: [{ key: "a", title: "A", entry: "index.html" }],
+          })
+        ).status,
+      ).toBe(200);
       const thread = await signedJson(device, "POST", `/api/v1/artifacts/${md}/comments`, { body: "Is this right?" });
       expect(thread.status).toBe(201);
       const { id } = (await thread.json()) as { id: string };
       expect((await browserPost("/new", owner.cookie, { csrf: owner.csrf, title: "Written" })).status).toBe(303);
       expect((await save(md, { base_version: 1, title: "List", markdown: "- [x] one" })).status).toBe(200);
-      expect((await save(md, { base_version: 2, title: "List", markdown: "- [ ] one", autosave: true })).status).toBe(200);
-      expect((await save(html, { base_version: 1, title: "Source", files: { "index.html": "<p>new</p>" } })).status).toBe(200);
-      expect((await browserPost(`/a/${md}/comments`, owner.cookie, { csrf: owner.csrf, body: "Yes", reply_to: id })).status).toBe(303);
-      expect((await browserPost(`/a/${md}/comments/${id}/resolve`, owner.cookie, { csrf: owner.csrf })).status).toBe(303);
+      expect((await save(md, { base_version: 2, title: "List", markdown: "- [ ] one", autosave: true })).status).toBe(
+        200,
+      );
+      expect(
+        (await save(html, { base_version: 1, title: "Source", files: { "index.html": "<p>new</p>" } })).status,
+      ).toBe(200);
+      expect(
+        (await browserPost(`/a/${md}/comments`, owner.cookie, { csrf: owner.csrf, body: "Yes", reply_to: id })).status,
+      ).toBe(303);
+      expect((await browserPost(`/a/${md}/comments/${id}/resolve`, owner.cookie, { csrf: owner.csrf })).status).toBe(
+        303,
+      );
     } finally {
       await env.DB.prepare("drop trigger stuck").run();
     }
@@ -109,6 +158,8 @@ describe("activity and notifications", () => {
 
 async function namedUser(name: string): Promise<string> {
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 21);
-  await env.DB.prepare("insert into users (id, name, role, created_at) values (?, ?, 'viewer', ?)").bind(id, name, new Date().toISOString()).run();
+  await env.DB.prepare("insert into users (id, name, role, created_at) values (?, ?, 'viewer', ?)")
+    .bind(id, name, new Date().toISOString())
+    .run();
   return id;
 }

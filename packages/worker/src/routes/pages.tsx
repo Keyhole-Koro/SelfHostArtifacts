@@ -1,98 +1,164 @@
-import { Hono, type Context } from "hono";
+import {
+  DESIGN_LABEL,
+  type IssueState,
+  labelSchema,
+  labelsSchema,
+  MAX_LABELS,
+  MAX_TEXT_CHARS,
+  pageLinks,
+  pageText,
+  projectSchema,
+  STATE_NAMES,
+  type VersionFile,
+} from "@artifact/shared";
+import type { RegistrationResponseJSON } from "@simplewebauthn/server";
+import { type Context, Hono } from "hono";
 import { raw } from "hono/html";
 import type { Child } from "hono/jsx";
+import { renderSVG } from "uqr";
+import { z } from "zod";
 import type { AppEnv } from "../app-env.ts";
-import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { passkeyLabel, registrationOptions, takeCeremony, verifyRegistration } from "../auth/passkeys.ts";
 import { requireSameOriginForm, requireSameOriginJson, requireViewer } from "../auth/session.ts";
-import { SANDBOX_FLAGS, mintContentToken, renewContentLease, signedContentClaims } from "../content.ts";
-import { EDITOR_PATH, frameSrc, markdownLinks } from "../doc.ts";
-import { START_AGAIN, START_FRAME, START_FRESH_FRAME, TAKE_LINE, freshName } from "../frame.ts";
-import { MAX_COMMENT_CHARS, MAX_QUOTE_CHARS, addComment, deleteComment, getComment, listComments, openThreadCounts, setResolved, threadPeople, threadsOf, type CommentRow, type Thread } from "../db/comments.ts";
-import { changeLabels, labelCounts, labeledSearch, labelsOf } from "../db/labels.ts";
-import { BEAT_SECONDS, beat, editing, leave } from "../db/presence.ts";
-import { hasConflictMarks, merge3, sidesOf } from "../merge.ts";
-import { MAX_SOURCE_BYTES, SOURCE_PATH, editableFiles } from "../source.ts";
-import { BUILT_IN_TEMPLATES, TEMPLATE_LABEL, fromTemplatePage, markdownPages, type MarkdownPage } from "../templates.ts";
-import { DESIGN_TEMPLATE, designPages } from "../design.ts";
-import { DesignRows, WriteDesign } from "../ui/design.tsx";
-import { DIFF_STYLES } from "../ui/diff.ts";
-import { activityHref, listActivity, listNotifications, markRead, markSeen, pageTarget, projectTarget, record, refreshUpdate, setWatch, watching, type ActivityRow } from "../db/activity.ts";
-import { DESIGN_LABEL, MAX_TEXT_CHARS, STATE_NAMES, type IssueState, type VersionFile, labelSchema, labelsSchema, MAX_LABELS, pageText, pageLinks } from "@artifact/shared";
-import { revokeMembersOfDevice } from "../db/vault.ts";
-import { z } from "zod";
-import { blobKey } from "./api.ts";
-import { attempt } from "../lib/attempt.ts";
-import { randomId, sha256Hex, utf8 } from "../lib/encoding.ts";
-import { listRecentAuditEvents, recordAuditEvent } from "../db/audit.ts";
+import { mintContentToken, renewContentLease, SANDBOX_FLAGS, signedContentClaims } from "../content.ts";
 import {
-  ancestorsOf,
+  type Access,
+  accessFor,
+  canEditPage,
+  canSeePage,
+  instructsAgents,
+  listAccess,
+  type PathRestriction,
+  pageAudience,
+  restrictionsOn,
+  setAccess,
+  setRestriction,
+} from "../db/access.ts";
+import {
+  type ActivityRow,
+  activityHref,
+  listActivity,
+  listNotifications,
+  markRead,
+  markSeen,
+  pageTarget,
+  projectTarget,
+  record,
+  refreshUpdate,
+  setWatch,
+  watching,
+} from "../db/activity.ts";
+import {
+  type ArtifactRow,
   addVersion,
+  ancestorsOf,
+  BROWSER_DEVICE_PREFIX,
+  clearShare,
   createArtifact,
   getArtifact,
   getVersion,
-  versionText,
-  listArtifacts,
-  listProjectPages,
-  placeAmongSiblings,
-  setParent,
-  siblingsOf,
-  subtreeOf,
-  listConnecting,
-  listProjects,
-  listTrash,
-  listVersions,
-  restoreArtifact,
-  revokeConnect,
-  clearShare,
-  setProject,
-  setShare,
   HOME_LABEL,
   homeOf,
   homePages,
+  listArtifacts,
+  listConnecting,
+  listProjectPages,
   listProjectStats,
-  versionAuthors,
-  BROWSER_DEVICE_PREFIX,
-  type ArtifactRow,
-  type TreeRow,
+  listProjects,
+  listTrash,
+  listVersions,
   type ProjectStats,
+  placeAmongSiblings,
+  restoreArtifact,
+  revokeConnect,
+  setParent,
+  setProject,
+  setShare,
+  siblingsOf,
+  subtreeOf,
+  type TreeRow,
   type VersionAuthor,
   type VersionRow,
+  versionAuthors,
+  versionText,
 } from "../db/artifacts.ts";
-import { projectSchema } from "@artifact/shared";
-import { SHARE_DAYS, newShareNonce, shareActive, shareExpiry, shareKey, shareKeyValid, sharePath } from "../share.ts";
+import { listRecentAuditEvents, recordAuditEvent } from "../db/audit.ts";
 import {
-  INVITE_DAYS,
+  addComment,
+  type CommentRow,
+  deleteComment,
+  getComment,
+  listComments,
+  MAX_COMMENT_CHARS,
+  MAX_QUOTE_CHARS,
+  openThreadCounts,
+  setResolved,
+  type Thread,
+  threadPeople,
+  threadsOf,
+} from "../db/comments.ts";
+import { IDS } from "../db/ids.ts";
+import { issuesOfPage, openIssues, searchIssues } from "../db/issues.ts";
+import { changeLabels, labelCounts, labeledSearch, labelsOf } from "../db/labels.ts";
+import { BEAT_SECONDS, beat, editing, leave } from "../db/presence.ts";
+import { type LinkedPage, linkedFrom, linksTo, MARK_END, MARK_START } from "../db/search.ts";
+import { finishSecret, listSecrets, secretOpen, secretStatus } from "../db/secrets.ts";
+import { hybridSearch, INDEX_BATCH, indexLater, indexPending, pendingPages, semanticOn } from "../db/semantic.ts";
+import {
+  canEditProject,
+  canSeeProject,
+  getSpace,
+  hiddenProjects,
+  peopleWhoCanSee,
+  projectNamed,
+  spellingStays,
+} from "../db/spaces.ts";
+import {
   createInvite,
   createLoginLink,
   deleteUser,
   getUser,
+  INVITE_DAYS,
   insertPasskey,
   listOpenInvites,
   listPasskeys,
   listUsers,
 } from "../db/users.ts";
-import { finishSecret, listSecrets, secretOpen, secretStatus } from "../db/secrets.ts";
-import { renderSVG } from "uqr";
-import { pageSecurity } from "../ui/security.ts";
-import { Bell, CsrfField, Page, TOKENS, Time, formatTime } from "../ui/layout.tsx";
-import { PAPER_STYLES, PaperLayoutChoice, PaperParts } from "../ui/paper.tsx";
-import { LabelChips, PageTree, TREE_STYLES } from "../ui/tree.tsx";
-import { canEditProject, canSeeProject, getSpace, hiddenProjects, peopleWhoCanSee, projectNamed, spellingStays } from "../db/spaces.ts";
-import { accessFor, canEditPage, canSeePage, instructsAgents, listAccess, pageAudience, restrictionsOn, setAccess, setRestriction, type Access, type PathRestriction } from "../db/access.ts";
-import { IDS } from "../db/ids.ts";
-import { issuesOfPage, openIssues, searchIssues } from "../db/issues.ts";
-import { MARK_END, MARK_START, linkedFrom, linksTo, type LinkedPage } from "../db/search.ts";
-import { INDEX_BATCH, hybridSearch, indexLater, indexPending, pendingPages, semanticOn } from "../db/semantic.ts";
+import { revokeMembersOfDevice } from "../db/vault.ts";
+import { DESIGN_TEMPLATE, designPages } from "../design.ts";
+import { EDITOR_PATH, frameSrc, markdownLinks } from "../doc.ts";
 import { semanticEnv } from "../env.ts";
-import { COMMENTS, PANELS, VIEWER, WHO } from "../words/viewer.tsx";
+import { freshName, START_AGAIN, START_FRAME, START_FRESH_FRAME, TAKE_LINE } from "../frame.ts";
+import { attempt } from "../lib/attempt.ts";
+import { randomId, sha256Hex, utf8 } from "../lib/encoding.ts";
+import { hasConflictMarks, merge3, sidesOf } from "../merge.ts";
+import { newShareNonce, SHARE_DAYS, shareActive, shareExpiry, shareKey, shareKeyValid, sharePath } from "../share.ts";
+import { editableFiles, MAX_SOURCE_BYTES, SOURCE_PATH } from "../source.ts";
+import {
+  BUILT_IN_TEMPLATES,
+  fromTemplatePage,
+  type MarkdownPage,
+  markdownPages,
+  TEMPLATE_LABEL,
+} from "../templates.ts";
+import { DesignRows, WriteDesign } from "../ui/design.tsx";
+import { DIFF_STYLES } from "../ui/diff.ts";
+import { Bell, CsrfField, formatTime, Page, Time, TOKENS } from "../ui/layout.tsx";
+import { PAPER_STYLES, PaperLayoutChoice, PaperParts } from "../ui/paper.tsx";
+import { pageSecurity } from "../ui/security.ts";
+import { LabelChips, PageTree, TREE_STYLES } from "../ui/tree.tsx";
 import { LIST } from "../words/list.tsx";
+import { COMMENTS, PANELS, VIEWER, WHO } from "../words/viewer.tsx";
+import { blobKey } from "./api.ts";
 
 export const pages = new Hono<AppEnv>();
 
 /** A value written into an inline script: as JSON that cannot end the script element early (</script>) or a line (U+2028). */
 function jsonInScript(value: unknown): string {
-  return JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return JSON.stringify(value).replace(
+    /[<>&\u2028\u2029]/g,
+    (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
 }
 
 const SECRET_STATUS_LABEL = {
@@ -187,7 +253,12 @@ pages.get("/", requireViewer(), async (c) => {
 
   // The start: one card per project, then the latest changes.
   if (selected === undefined && !label && !all) {
-    const [latest, inUse, open, issues] = await Promise.all([listArtifacts(c.env.DB, 40), labelCounts(c.env.DB, access), openThreadCounts(c.env.DB), openIssues(c.env.DB)]);
+    const [latest, inUse, open, issues] = await Promise.all([
+      listArtifacts(c.env.DB, 40),
+      labelCounts(c.env.DB, access),
+      openThreadCounts(c.env.DB),
+      openIssues(c.env.DB),
+    ]);
     const recent = latest.filter((a) => access.sees(a)).slice(0, 12);
     const named = projects.filter((p) => p.project !== null).sort((a, b) => a.project!.localeCompare(b.project!));
     const loose = projects.find((p) => p.project === null);
@@ -217,7 +288,8 @@ pages.get("/", requireViewer(), async (c) => {
                   {spaces.get(p.project!) && <p>{spaces.get(p.project!)}</p>}
                   <span class="meta">
                     {t.pages(p.count)}
-                    {issues.has(p.project!) && ` · ${t.openIssues(issues.get(p.project!)!)}`} · {t.updated(<Time iso={p.updated_at} />)}
+                    {issues.has(p.project!) && ` · ${t.openIssues(issues.get(p.project!)!)}`} ·{" "}
+                    {t.updated(<Time iso={p.updated_at} />)}
                   </span>
                 </a>
               ))}
@@ -258,13 +330,24 @@ pages.get("/", requireViewer(), async (c) => {
       blocked || selected === null ? undefined : openIssues(c.env.DB).then((all) => all.get(selected)),
     ]);
     const tree = allTree.filter((r) => !access.hiddenPages.has(r.id));
-    const labels = await labelsOf(c.env.DB, tree.map((r) => r.id));
+    const labels = await labelsOf(
+      c.env.DB,
+      tree.map((r) => r.id),
+    );
     const home = typeof selected === "string" ? homes.get(selected) : undefined;
-    const canWrite = typeof selected === "string" && viewer.sessionKind === "full" && (await canEditProject(c.env.DB, viewer, selected));
-    const templates = canWrite ? (await markdownPages(c.env.DB, selected, TEMPLATE_LABEL)).filter((r) => !access.hiddenPages.has(r.id)) : [];
+    const canWrite =
+      typeof selected === "string" &&
+      viewer.sessionKind === "full" &&
+      (await canEditProject(c.env.DB, viewer, selected));
+    const templates = canWrite
+      ? (await markdownPages(c.env.DB, selected, TEMPLATE_LABEL)).filter((r) => !access.hiddenPages.has(r.id))
+      : [];
     const [projectWatched, recentAll] =
       typeof selected === "string"
-        ? await Promise.all([watching(c.env.DB, viewer.userId, [projectTarget(selected)]), listActivity(c.env.DB, { project: selected, limit: 30 })])
+        ? await Promise.all([
+            watching(c.env.DB, viewer.userId, [projectTarget(selected)]),
+            listActivity(c.env.DB, { project: selected, limit: 30 }),
+          ])
         : [new Set<string>(), [] as ActivityRow[]];
     const recent = recentAll.filter((a) => access.sees({ id: a.artifact_id, project: a.page_project })).slice(0, 8);
     const name = selected ?? t.noProject;
@@ -318,7 +401,11 @@ pages.get("/", requireViewer(), async (c) => {
                   <CsrfField token={viewer.csrf} />
                   <input type="hidden" name="project" value={selected} />
                   <input type="hidden" name="on" value={projectWatched.size ? "0" : "1"} />
-                  <button type="submit" class={projectWatched.size ? "quiet" : undefined} title={projectWatched.size ? t.stopTitle : t.watchTitle}>
+                  <button
+                    type="submit"
+                    class={projectWatched.size ? "quiet" : undefined}
+                    title={projectWatched.size ? t.stopTitle : t.watchTitle}
+                  >
                     {projectWatched.size ? t.watching : t.watch}
                   </button>
                 </form>
@@ -414,7 +501,11 @@ input.addEventListener("input", () => {
   }
 
   // Every page, or the pages with a label: a flat list, newest first.
-  const [found, inUse, open] = await Promise.all([blocked ? Promise.resolve([]) : listArtifacts(c.env.DB, 200, selected, label), labelCounts(c.env.DB, access, selected), openThreadCounts(c.env.DB)]);
+  const [found, inUse, open] = await Promise.all([
+    blocked ? Promise.resolve([]) : listArtifacts(c.env.DB, 200, selected, label),
+    labelCounts(c.env.DB, access, selected),
+    openThreadCounts(c.env.DB),
+  ]);
   const rows = found.filter((a) => access.sees(a));
   const clear = selected === undefined ? "/?all=1" : projectHref(selected);
   return c.html(
@@ -438,7 +529,9 @@ input.addEventListener("input", () => {
             )}
           </p>
         </div>
-        {rows.length > 0 && <input id="filter" class="search" type="search" placeholder={t.filter} aria-label={t.filter} />}
+        {rows.length > 0 && (
+          <input id="filter" class="search" type="search" placeholder={t.filter} aria-label={t.filter} />
+        )}
       </div>
       <LabelStrip labels={inUse} project={selected} current={label} />
       {rows.length === 0 ? (
@@ -481,7 +574,9 @@ function visibleProjects(stats: ProjectStats[], access: Access): ProjectStats[] 
 
 /** What each project says about itself (its space's description), by name. */
 async function listSpaceDescriptions(db: D1Database): Promise<Map<string, string>> {
-  const { results } = await db.prepare("select name, description from spaces where description is not null and description != ''").all<{ name: string; description: string }>();
+  const { results } = await db
+    .prepare("select name, description from spaces where description is not null and description != ''")
+    .all<{ name: string; description: string }>();
   return new Map(results.map((r) => [r.name, r.description]));
 }
 
@@ -495,7 +590,11 @@ function LabelStrip(props: { labels: { label: string; count: number }[]; project
     <nav class="label-strip" aria-label={t.labels}>
       <span class="muted small">{t.labels}</span>
       {shown.slice(0, 40).map((l) => (
-        <a class={`chip${l.label === props.current ? " current" : ""}`} href={`/?label=${encodeURIComponent(l.label)}${within}`} title={t.labeled(l.label)}>
+        <a
+          class={`chip${l.label === props.current ? " current" : ""}`}
+          href={`/?label=${encodeURIComponent(l.label)}${within}`}
+          title={t.labeled(l.label)}
+        >
           {l.label} {l.count}
         </a>
       ))}
@@ -504,7 +603,12 @@ function LabelStrip(props: { labels: { label: string; count: number }[]; project
 }
 
 /** Pages as rows: title, badges, labels, description and when they last changed. */
-function PageRows(props: { rows: (ArtifactRow & { allow_connect: string[] })[]; showProject?: boolean; id?: string; open?: Map<string, number> }) {
+function PageRows(props: {
+  rows: (ArtifactRow & { allow_connect: string[] })[];
+  showProject?: boolean;
+  id?: string;
+  open?: Map<string, number>;
+}) {
   const t = LIST;
   return (
     <ul class="rows links" id={props.id}>
@@ -702,7 +806,8 @@ body.with-comments .sel-btn { right: 356px; }
 function authorLabel(a: Pick<VersionAuthor, "device_id" | "device_name" | "owner_name"> | undefined): string {
   const t = WHO;
   if (!a) return t.someone;
-  if (a.device_id?.startsWith(BROWSER_DEVICE_PREFIX)) return a.owner_name ?? (a.device_name ?? t.someone).replace(/ \(browser\)$/, "");
+  if (a.device_id?.startsWith(BROWSER_DEVICE_PREFIX))
+    return a.owner_name ?? (a.device_name ?? t.someone).replace(/ \(browser\)$/, "");
   if (a.device_name && a.owner_name) return t.agent(a.owner_name, a.device_name);
   return a.device_name ?? t.someone;
 }
@@ -713,10 +818,35 @@ function actorLabel(r: { actor_name: string; actor_device: string | null; agent_
 }
 
 const SPEECH = (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+  <svg
+    width="15"
+    height="15"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+  </svg>
 );
 const PENCIL = (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+  <svg
+    width="14"
+    height="14"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M12 20h9" />
+    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+  </svg>
 );
 
 async function viewerPage(c: Context<AppEnv>, id: string, requested: number | undefined) {
@@ -731,7 +861,8 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
   const access = await accessFor(c.env.DB, viewer);
   const tree = (await listProjectPages(c.env.DB, artifact.project)).filter((r) => !access.hiddenPages.has(r.id));
   const trail = ancestorsOf(tree, id);
-  const editor = viewer.role !== "root" && viewer.sessionKind === "full" && (await canEditPage(c.env.DB, viewer, artifact));
+  const editor =
+    viewer.role !== "root" && viewer.sessionKind === "full" && (await canEditPage(c.env.DB, viewer, artifact));
   const visible = (rows: LinkedPage[]) => rows.filter((r) => access.sees(r));
   const [from, to, issues, comments, authors, homes, stats] = await Promise.all([
     linkedFrom(c.env.DB, id).then(visible),
@@ -765,15 +896,31 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
   const projects = visibleProjects(stats, access)
     .flatMap((p) => (p.project ? [p.project] : []))
     .sort((a, b) => a.localeCompare(b));
-  const templates = canEdit ? (await markdownPages(c.env.DB, artifact.project, TEMPLATE_LABEL)).filter((r) => !access.hiddenPages.has(r.id)) : [];
-  const labelChoices = canEdit ? (await labelCounts(c.env.DB, access, artifact.project)).map((l) => l.label).filter((l) => !labels.includes(l) && l !== HOME_LABEL && l !== DESIGN_LABEL) : [];
+  const templates = canEdit
+    ? (await markdownPages(c.env.DB, artifact.project, TEMPLATE_LABEL)).filter((r) => !access.hiddenPages.has(r.id))
+    : [];
+  const labelChoices = canEdit
+    ? (await labelCounts(c.env.DB, access, artifact.project))
+        .map((l) => l.label)
+        .filter((l) => !labels.includes(l) && l !== HOME_LABEL && l !== DESIGN_LABEL)
+    : [];
   // The owner sees whether agents follow a page of design instructions.
-  const design = owner && labels.includes(DESIGN_LABEL) ? (await designPages(c.env.DB, { project: artifact.project })).find((p) => p.id === id) : undefined;
+  const design =
+    owner && labels.includes(DESIGN_LABEL)
+      ? (await designPages(c.env.DB, { project: artifact.project })).find((p) => p.id === id)
+      : undefined;
   const shareUrl = shareActive(artifact)
     ? `${c.get("config").origin}${sharePath(id, await shareKey(c.env.CONTENT_TOKEN_SECRET, id, artifact.share_nonce))}`
     : undefined;
   // The frame keeps this URL while the page is open: the script below renews its lease.
-  const { token, exp } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, id, versionNumber, undefined, viewer.userId, true);
+  const { token, exp } = await mintContentToken(
+    c.env.CONTENT_TOKEN_SECRET,
+    id,
+    versionNumber,
+    undefined,
+    viewer.userId,
+    true,
+  );
   const src = frameSrc(token, version.entry);
   const openHref = `/a/${id}/open?v=${versionNumber}`;
   const nonce = c.get("nonce");
@@ -814,7 +961,14 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
   if (on === null ? window.innerWidth >= 900 : on === "1") document.body.classList.add("with-side"); })();`)}
         </script>
         <div class="bar">
-          <button type="button" id="side-toggle" class="tool icon" aria-controls="side" aria-label={t.sideToggle} title={t.sideToggle}>
+          <button
+            type="button"
+            id="side-toggle"
+            class="tool icon"
+            aria-controls="side"
+            aria-label={t.sideToggle}
+            title={t.sideToggle}
+          >
             ☰
           </button>
           <nav class="crumbs" aria-label={t.whereThisIs}>
@@ -830,7 +984,13 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
             )}
             {crumbs.length > folded.length && (
               <>
-                <a href={`/a/${crumbs[crumbs.length - folded.length - 1]!.id}`} title={crumbs.slice(0, crumbs.length - folded.length).map((r) => r.title).join(" › ")}>
+                <a
+                  href={`/a/${crumbs[crumbs.length - folded.length - 1]!.id}`}
+                  title={crumbs
+                    .slice(0, crumbs.length - folded.length)
+                    .map((r) => r.title)
+                    .join(" › ")}
+                >
                   …
                 </a>
                 <span class="sep" aria-hidden="true">
@@ -852,7 +1012,13 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
               {artifact.title}
             </span>
           </nav>
-          {isLatest && <span class="meta">{versionNumber === 1 ? t.created(<Time iso={version.created_at} />, author) : t.updated(<Time iso={version.created_at} />, author)}</span>}
+          {isLatest && (
+            <span class="meta">
+              {versionNumber === 1
+                ? t.created(<Time iso={version.created_at} />, author)
+                : t.updated(<Time iso={version.created_at} />, author)}
+            </span>
+          )}
           {version.source && (version.source.repo || version.source.commit) && (
             <span class="meta source" title={t.builtFromTitle(version.source)}>
               {t.builtFrom(version.source)}
@@ -871,12 +1037,18 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
             </span>
           )}
           {restricted && !mayRestrict && (
-            <span class="badge public" title={restrictions.some((r) => r.restriction === "view") ? t.restrictedView : t.restrictedEdit}>
+            <span
+              class="badge public"
+              title={restrictions.some((r) => r.restriction === "view") ? t.restrictedView : t.restrictedEdit}
+            >
               {t.restricted}
             </span>
           )}
           {design && isLatest && (
-            <span class={design.unused ? "badge keep" : "badge public keep"} title={design.unused ? t.instructsNotTitle(design.unused, design.by) : t.instructsTitle(artifact.project)}>
+            <span
+              class={design.unused ? "badge keep" : "badge public keep"}
+              title={design.unused ? t.instructsNotTitle(design.unused, design.by) : t.instructsTitle(artifact.project)}
+            >
               {design.unused ? t.instructsNot : t.instructs}
             </span>
           )}
@@ -900,12 +1072,33 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                 </span>
               )}
             </button>
-            {full && <WatchControl id={id} project={artifact.project} page={pageWatched} projectWide={projectWatched} csrf={viewer.csrf} class="watch-bar" />}
+            {full && (
+              <WatchControl
+                id={id}
+                project={artifact.project}
+                page={pageWatched}
+                projectWide={projectWatched}
+                csrf={viewer.csrf}
+                class="watch-bar"
+              />
+            )}
             <details class="hist" data-menu>
               <summary class="tool" title={t.history}>
                 <span class="label">{t.history}</span>
                 <span class="hist-icon" aria-hidden="true">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 7v5l3 2" />
+                  </svg>
                 </span>{" "}
                 ▾
               </summary>
@@ -942,14 +1135,28 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
               <div class="panel more-panel">
                 {full && (
                   <div class="phone-only">
-                    <WatchControl id={id} project={artifact.project} page={pageWatched} projectWide={projectWatched} csrf={viewer.csrf} class="item" />
+                    <WatchControl
+                      id={id}
+                      project={artifact.project}
+                      page={pageWatched}
+                      projectWide={projectWatched}
+                      csrf={viewer.csrf}
+                      class="item"
+                    />
                   </div>
                 )}
                 {isLatest && canEdit && (
                   <details data-section open={open("new")}>
                     <summary>{t.newPage}</summary>
                     <div class="sect">
-                      <NewPageForm id={id} parent={artifact.parent} project={artifact.project} isHome={artifact.id === home?.id} templates={templates} csrf={viewer.csrf} />
+                      <NewPageForm
+                        id={id}
+                        parent={artifact.parent}
+                        project={artifact.project}
+                        isHome={artifact.id === home?.id}
+                        templates={templates}
+                        csrf={viewer.csrf}
+                      />
                     </div>
                   </details>
                 )}
@@ -965,7 +1172,14 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                   <details data-section open={open("move")}>
                     <summary>{t.move}</summary>
                     <div class="sect">
-                      <MoveSection id={id} project={artifact.project} projects={owner ? projects : undefined} csrf={viewer.csrf} tree={tree} parent={artifact.parent} />
+                      <MoveSection
+                        id={id}
+                        project={artifact.project}
+                        projects={owner ? projects : undefined}
+                        csrf={viewer.csrf}
+                        tree={tree}
+                        parent={artifact.parent}
+                      />
                     </div>
                   </details>
                 )}
@@ -983,7 +1197,6 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                         rows={accessRows}
                         people={projectPeople.filter((p) => p.role !== "root")}
                         me={viewer.userId}
-                       
                       />
                     </div>
                   </details>
@@ -995,7 +1208,13 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                       {shareUrl && <span class="badge public">{t.publicBadge}</span>}
                     </summary>
                     <div class="sect">
-                      <ShareSection id={id} artifact={artifact} shareUrl={shareUrl} bypass={bypass} csrf={viewer.csrf} />
+                      <ShareSection
+                        id={id}
+                        artifact={artifact}
+                        shareUrl={shareUrl}
+                        bypass={bypass}
+                        csrf={viewer.csrf}
+                      />
                     </div>
                   </details>
                 )}
@@ -1015,7 +1234,14 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                 <button type="button" class="item" data-copy={`/a/${id}`} data-copied={t.copied} title={t.copyTitle}>
                   {t.copyLink}
                 </button>
-                <a id="open" href={openHref} target="_blank" rel="noopener noreferrer" class="item" title={t.newTabTitle}>
+                <a
+                  id="open"
+                  href={openHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="item"
+                  title={t.newTabTitle}
+                >
                   {t.newTab} ↗
                 </a>
                 <PaperLayoutChoice />
@@ -1047,20 +1273,32 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                   </summary>
                   <div class="panel">
                     {projects.map((p) => (
-                      <a href={homes.get(p) ? `/a/${homes.get(p)!.id}` : projectHref(p)} class={p === artifact.project ? "current" : undefined}>
+                      <a
+                        href={homes.get(p) ? `/a/${homes.get(p)!.id}` : projectHref(p)}
+                        class={p === artifact.project ? "current" : undefined}
+                      >
                         {p}
                       </a>
                     ))}
-                    {visibleProjects(stats, access).some((p) => p.project === null) && <a href={projectHref(null)}>{t.noProject}</a>}
+                    {visibleProjects(stats, access).some((p) => p.project === null) && (
+                      <a href={projectHref(null)}>{t.noProject}</a>
+                    )}
                   </div>
                 </details>
               )}
             </div>
             <div class="links">
               <a href={projectHref(artifact.project)}>{t.allPages}</a>
-              {artifact.project && <a href={`/activity?project=${encodeURIComponent(artifact.project)}`}>{t.activity}</a>}
+              {artifact.project && (
+                <a href={`/activity?project=${encodeURIComponent(artifact.project)}`}>{t.activity}</a>
+              )}
             </div>
-            <PageTree rows={sideRows} current={id} open={new Set([...trail.map((r) => r.id), id])} project={artifact.project} />
+            <PageTree
+              rows={sideRows}
+              current={id}
+              open={new Set([...trail.map((r) => r.id), id])}
+              project={artifact.project}
+            />
           </nav>
           <div class="frame-col">
             {!isLatest && (
@@ -1068,8 +1306,22 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                 {t.oldVersion(versionNumber, artifact.current_version)} · <a href={`/a/${id}`}>{t.showLatest}</a>
               </div>
             )}
-            <div id="frame-area" class="frame-area" data-base={`/c/${token}/`} data-id={id} data-version={String(versionNumber)} data-csrf={viewer.csrf} data-title={artifact.title}>
-              <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={artifact.title} name={fillable ? freshName() : undefined} />
+            <div
+              id="frame-area"
+              class="frame-area"
+              data-base={`/c/${token}/`}
+              data-id={id}
+              data-version={String(versionNumber)}
+              data-csrf={viewer.csrf}
+              data-title={artifact.title}
+            >
+              <iframe
+                id="frame"
+                src={src}
+                sandbox={SANDBOX_FLAGS}
+                title={artifact.title}
+                name={fillable ? freshName() : undefined}
+              />
               <script nonce={nonce}>{raw(fillable ? START_FRESH_FRAME : START_FRAME)}</script>
               <PaperParts />
             </div>
@@ -1088,7 +1340,15 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
           <button type="button" id="sel-btn" class="sel-btn" hidden>
             {t.selection}
           </button>
-          <CommentsPanel id={id} threads={threads} shown={versionNumber} csrf={viewer.csrf} canWrite={full} canSettle={settles} canDelete={deletes} />
+          <CommentsPanel
+            id={id}
+            threads={threads}
+            shown={versionNumber}
+            csrf={viewer.csrf}
+            canWrite={full}
+            canSettle={settles}
+            canDelete={deletes}
+          />
         </div>
         <script nonce={nonce}>
           {raw(`
@@ -1365,11 +1625,22 @@ if (copy) copy.addEventListener("click", async () => {
 }
 
 /** Watching a page: a toggle, or a note that the whole project is watched. */
-function WatchControl(props: { id: string; project: string | null; page: boolean; projectWide: boolean; csrf: string; class: string }) {
+function WatchControl(props: {
+  id: string;
+  project: string | null;
+  page: boolean;
+  projectWide: boolean;
+  csrf: string;
+  class: string;
+}) {
   const t = VIEWER;
   if (props.projectWide && !props.page && props.project) {
     return (
-      <a class={`tool on ${props.class}`} href={projectHref(props.project)} title={t.watchingProjectTitle(props.project)}>
+      <a
+        class={`tool on ${props.class}`}
+        href={projectHref(props.project)}
+        title={t.watchingProjectTitle(props.project)}
+      >
         {t.watchingProject(props.project)}
       </a>
     );
@@ -1379,7 +1650,11 @@ function WatchControl(props: { id: string; project: string | null; page: boolean
       <CsrfField token={props.csrf} />
       <input type="hidden" name="page" value={props.id} />
       <input type="hidden" name="on" value={props.page ? "0" : "1"} />
-      <button type="submit" class={`${props.class === "item" ? "item" : "tool"}${props.page ? " on" : ""}`} title={props.page ? t.stopTitle : t.watchTitle}>
+      <button
+        type="submit"
+        class={`${props.class === "item" ? "item" : "tool"}${props.page ? " on" : ""}`}
+        title={props.page ? t.stopTitle : t.watchTitle}
+      >
         {props.page ? `✓ ${t.watching}` : t.watch}
       </button>
     </form>
@@ -1387,7 +1662,14 @@ function WatchControl(props: { id: string; project: string | null; page: boolean
 }
 
 /** Writing a new page under this one, or beside it. */
-function NewPageForm(props: { id: string; parent: string | null; project: string | null; isHome: boolean; templates: MarkdownPage[]; csrf: string }) {
+function NewPageForm(props: {
+  id: string;
+  parent: string | null;
+  project: string | null;
+  isHome: boolean;
+  templates: MarkdownPage[];
+  csrf: string;
+}) {
   const t = VIEWER;
   return (
     <form method="post" action="/new" class="sect" style="padding:0">
@@ -1415,7 +1697,13 @@ function NewPageForm(props: { id: string; parent: string | null; project: string
   );
 }
 
-function ShareSection(props: { id: string; artifact: ArtifactRow; shareUrl: string | undefined; bypass: boolean; csrf: string }) {
+function ShareSection(props: {
+  id: string;
+  artifact: ArtifactRow;
+  shareUrl: string | undefined;
+  bypass: boolean;
+  csrf: string;
+}) {
   const { id, artifact, shareUrl, csrf } = props;
   const t = PANELS;
   const action = (path: string, label: string, cls = "") => (
@@ -1430,7 +1718,11 @@ function ShareSection(props: { id: string; artifact: ArtifactRow; shareUrl: stri
   return shareUrl ? (
     <>
       <p>{t.shareOn}</p>
-      {props.bypass && <p class="small" style="color:var(--warning)">{t.shareBypass}</p>}
+      {props.bypass && (
+        <p class="small" style="color:var(--warning)">
+          {t.shareBypass}
+        </p>
+      )}
       <div class="link">
         <input id="share-url" type="text" readonly value={shareUrl} aria-label={t.publicLinkLabel} />
         <button type="button" id="share-copy">
@@ -1454,21 +1746,35 @@ function ShareSection(props: { id: string; artifact: ArtifactRow; shareUrl: stri
   ) : (
     <>
       <p>{t.shareOff(SHARE_DAYS)}</p>
-      {props.bypass && <p class="small" style="color:var(--warning)">{t.shareBypass}</p>}
+      {props.bypass && (
+        <p class="small" style="color:var(--warning)">
+          {t.shareBypass}
+        </p>
+      )}
       <div class="actions">{action("", t.create, "primary")}</div>
     </>
   );
 }
 
 /** The comments beside a page: open threads first, then the settled ones folded. */
-function CommentsPanel(props: { id: string; threads: Thread[]; shown: number; csrf: string; canWrite: boolean; canSettle: (t: Thread) => boolean; canDelete: (c: CommentRow) => boolean }) {
+function CommentsPanel(props: {
+  id: string;
+  threads: Thread[];
+  shown: number;
+  csrf: string;
+  canWrite: boolean;
+  canSettle: (t: Thread) => boolean;
+  canDelete: (c: CommentRow) => boolean;
+}) {
   const { id, threads, csrf } = props;
   const t = COMMENTS;
-  const open = threads.filter((x) => !x.first.resolved_at), settled = threads.filter((x) => x.first.resolved_at);
+  const open = threads.filter((x) => !x.first.resolved_at),
+    settled = threads.filter((x) => x.first.resolved_at);
   const one = (c: CommentRow, reply: boolean) => (
     <div class={reply ? "reply" : undefined}>
       <div class="c-head">
-        <strong>{c.author_device && c.agent_of ? WHO.agent(c.agent_of, c.author_name) : c.author_name}</strong> · <Time iso={c.created_at} />
+        <strong>{c.author_device && c.agent_of ? WHO.agent(c.agent_of, c.author_name) : c.author_name}</strong> ·{" "}
+        <Time iso={c.created_at} />
         {c.version !== props.shown && <> · {t.onVersion(c.version)}</>}
       </div>
       <div class="c-body">{c.body}</div>
@@ -1476,7 +1782,11 @@ function CommentsPanel(props: { id: string; threads: Thread[]; shown: number; cs
   );
   const remove = (c: CommentRow, reply: boolean) =>
     props.canDelete(c) && (
-      <form method="post" action={`/a/${id}/comments/${c.id}/delete`} data-confirm={reply ? t.deleteReply : t.deleteThread}>
+      <form
+        method="post"
+        action={`/a/${id}/comments/${c.id}/delete`}
+        data-confirm={reply ? t.deleteReply : t.deleteThread}
+      >
         <CsrfField token={csrf} />
         <button type="submit" class="quiet">
           {t.delete}
@@ -1531,7 +1841,14 @@ function CommentsPanel(props: { id: string; threads: Thread[]; shown: number; cs
           <input type="hidden" name="quote" id="c-quote" value="" />
           <input type="hidden" name="mentions" value="" />
           <blockquote id="c-quote-show" hidden />
-          <textarea name="body" id="c-body" required maxlength={4000} placeholder={t.placeholder} aria-label={t.newComment} />
+          <textarea
+            name="body"
+            id="c-body"
+            required
+            maxlength={4000}
+            placeholder={t.placeholder}
+            aria-label={t.newComment}
+          />
           <button type="submit" class="primary">
             {t.submit}
           </button>
@@ -1550,7 +1867,11 @@ function CommentsPanel(props: { id: string; threads: Thread[]; shown: number; cs
 }
 
 /** The issues a page belongs to, the pages that link to it and the pages it links to (only those the viewer may see). */
-function LinksSection(props: { from: LinkedPage[]; to: LinkedPage[]; issues: { key: string; title: string; state: IssueState }[] }) {
+function LinksSection(props: {
+  from: LinkedPage[];
+  to: LinkedPage[];
+  issues: { key: string; title: string; state: IssueState }[];
+}) {
   const t = VIEWER;
   const list = (rows: LinkedPage[]) =>
     rows.map((r) => (
@@ -1590,16 +1911,23 @@ function LinksSection(props: { from: LinkedPage[]; to: LinkedPage[]; issues: { k
 
 /** The pages a page can go under: everything in its project but itself and the pages below it, indented by depth. */
 function parentChoices(tree: TreeRow[], id: string): { id: string; label: string }[] {
-  const below = subtreeOf(tree, id), out: { id: string; label: string }[] = [];
+  const below = subtreeOf(tree, id),
+    out: { id: string; label: string }[] = [];
   const walk = (rows: TreeRow[], depth: number) => {
     for (const r of rows) {
       if (below.has(r.id)) continue;
       out.push({ id: r.id, label: `${"   ".repeat(depth)}${r.title}` });
-      walk(tree.filter((x) => x.parent === r.id), depth + 1);
+      walk(
+        tree.filter((x) => x.parent === r.id),
+        depth + 1,
+      );
     }
   };
   const ids = new Set(tree.map((r) => r.id));
-  walk(tree.filter((r) => !r.parent || !ids.has(r.parent)), 0);
+  walk(
+    tree.filter((r) => !r.parent || !ids.has(r.parent)),
+    0,
+  );
   return out;
 }
 
@@ -1726,7 +2054,15 @@ function LabelSection(props: { id: string; labels: string[]; choices: string[]; 
       )}
       <form method="post" action={`/a/${id}/labels`} class="link">
         <CsrfField token={csrf} />
-        <input name="add" type="text" required maxlength={200} placeholder={t.labelsPlaceholder} aria-label={t.labelsAdd} list="label-choices" />
+        <input
+          name="add"
+          type="text"
+          required
+          maxlength={200}
+          placeholder={t.labelsPlaceholder}
+          aria-label={t.labelsAdd}
+          list="label-choices"
+        />
         <datalist id="label-choices">
           {props.choices.map((l) => (
             <option value={l} />
@@ -1772,7 +2108,14 @@ function TemplateChoice(props: { pages: MarkdownPage[] }) {
 }
 
 /** `projects`: the owner's choice of projects; an editor (without it) only moves pages within the project. */
-function MoveSection(props: { id: string; project: string | null; projects?: string[]; csrf: string; tree: TreeRow[]; parent: string | null }) {
+function MoveSection(props: {
+  id: string;
+  project: string | null;
+  projects?: string[];
+  csrf: string;
+  tree: TreeRow[];
+  parent: string | null;
+}) {
   const { id, project, projects, csrf, tree } = props;
   const t = PANELS;
   const siblings = siblingsOf(tree, id);
@@ -1819,7 +2162,15 @@ function MoveSection(props: { id: string; project: string | null; projects?: str
           <p class="small">{project ? t.inProject(project) : t.noProjectYet}</p>
           <form method="post" action={`/a/${id}/project`} class="row">
             <CsrfField token={csrf} />
-            <input name="project" type="text" list="project-names" required maxlength={60} placeholder={t.project} aria-label={t.project} />
+            <input
+              name="project"
+              type="text"
+              list="project-names"
+              required
+              maxlength={60}
+              placeholder={t.project}
+              aria-label={t.project}
+            />
             <datalist id="project-names">
               {projects
                 .filter((p) => p !== project)
@@ -1844,7 +2195,9 @@ function MoveSection(props: { id: string; project: string | null; projects?: str
 
 pages.get("/a/:id", requireViewer(), (c) => viewerPage(c, c.req.param("id"), undefined));
 
-pages.get("/a/:id/v/:version{[0-9]+}", requireViewer(), (c) => viewerPage(c, c.req.param("id"), Number(c.req.param("version"))));
+pages.get("/a/:id/v/:version{[0-9]+}", requireViewer(), (c) =>
+  viewerPage(c, c.req.param("id"), Number(c.req.param("version"))),
+);
 
 /**
  * A fresh content URL. Without a lease, the source editor hands one to its frame before the last runs
@@ -1858,7 +2211,14 @@ pages.get("/a/:id/token", requireViewer(), async (c) => {
   const version = await getVersion(c.env.DB, id, Number(c.req.query("v") ?? artifact.current_version));
   if (!version) return c.json({ error: "not found" }, 404);
   const leased = c.req.query("lease") === "1";
-  const { token, exp } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, id, version.version, undefined, c.get("viewer").userId, leased);
+  const { token, exp } = await mintContentToken(
+    c.env.CONTENT_TOKEN_SECRET,
+    id,
+    version.version,
+    undefined,
+    c.get("viewer").userId,
+    leased,
+  );
   return c.json({ src: frameSrc(token, version.entry), exp, title: artifact.title, version: version.version });
 });
 
@@ -1874,7 +2234,13 @@ pages.get("/a/:id/file", requireViewer(), async (c) => {
   const version = await getVersion(c.env.DB, id, Number(c.req.query("v") ?? artifact.current_version));
   const path = c.req.query("path") ?? "";
   if (!version || !Object.hasOwn(version.files, path) || !path.toLowerCase().endsWith(".pdf")) return c.notFound();
-  const { token } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, id, version.version, undefined, c.get("viewer").userId);
+  const { token } = await mintContentToken(
+    c.env.CONTENT_TOKEN_SECRET,
+    id,
+    version.version,
+    undefined,
+    c.get("viewer").userId,
+  );
   return c.redirect(`/c/${token}/${path.split("/").map(encodeURIComponent).join("/")}`, 302);
 });
 
@@ -1887,8 +2253,10 @@ pages.post("/a/:id/lease", requireViewer(), requireSameOriginJson(), async (c) =
   const id = c.req.param("id");
   const viewer = c.get("viewer");
   const body: { token?: unknown } = await c.req.json().catch(() => ({}));
-  const claims = typeof body.token === "string" ? await signedContentClaims(c.env.CONTENT_TOKEN_SECRET, body.token) : undefined;
-  if (!claims?.l || claims.a !== id || claims.u !== viewer.userId || claims.s !== undefined) return c.json({ error: "That is not the lease of this page." }, 400);
+  const claims =
+    typeof body.token === "string" ? await signedContentClaims(c.env.CONTENT_TOKEN_SECRET, body.token) : undefined;
+  if (!claims?.l || claims.a !== id || claims.u !== viewer.userId || claims.s !== undefined)
+    return c.json({ error: "That is not the lease of this page." }, 400);
   const artifact = await getArtifact(c.env.DB, id);
   if (!artifact || !(await canSeePage(c.env.DB, viewer, artifact))) return c.json({ error: "not found" }, 404);
   return c.json({ exp: await renewContentLease(c.env.DB, claims.l), version: claims.v });
@@ -1904,7 +2272,13 @@ pages.get("/a/:id/open", requireViewer(), async (c) => {
   if (!artifact || !(await canSeePage(c.env.DB, c.get("viewer"), artifact))) return c.notFound();
   const version = await getVersion(c.env.DB, id, Number(c.req.query("v") ?? artifact.current_version));
   if (!version) return c.notFound();
-  const { token } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, id, version.version, undefined, c.get("viewer").userId);
+  const { token } = await mintContentToken(
+    c.env.CONTENT_TOKEN_SECRET,
+    id,
+    version.version,
+    undefined,
+    c.get("viewer").userId,
+  );
   return c.redirect(frameSrc(token, version.entry), 302);
 });
 
@@ -1919,7 +2293,6 @@ pages.get("/a/:id/text", requireViewer(), async (c) => {
   return c.json({ version, text });
 });
 
-
 /**
  * Two versions' text as one list of lines: removed, added, and the unchanged ones around them.
  * The browser compares them; the Worker only hands out the texts.
@@ -1930,7 +2303,8 @@ pages.get("/a/:id/diff", requireViewer(), async (c) => {
   const viewer = c.get("viewer");
   if (!artifact || !(await canSeePage(c.env.DB, viewer, artifact))) return c.notFound();
   const versions = await listVersions(c.env.DB, id);
-  const pick = (q: string | undefined, fallback: number) => (versions.some((v) => v.version === Number(q)) ? Number(q) : fallback);
+  const pick = (q: string | undefined, fallback: number) =>
+    versions.some((v) => v.version === Number(q)) ? Number(q) : fallback;
   const to = pick(c.req.query("to"), artifact.current_version);
   const from = pick(c.req.query("from"), versions.find((v) => v.version < to)?.version ?? to);
   return c.html(
@@ -2046,13 +2420,24 @@ pages.get("/search", requireViewer(), async (c) => {
         /(^|\s)label:/.test(q) ? [] : searchIssues(c.env.DB, q, 9, access.hiddenProjects),
       ])
     : [[], []];
-  const labels = await labelsOf(c.env.DB, hits.map((h) => h.id));
+  const labels = await labelsOf(
+    c.env.DB,
+    hits.map((h) => h.id),
+  );
   return c.html(
     <Page title={q ? `${q} · Search` : "Search"} viewer={viewer}>
       <style>{raw(SEARCH_STYLES + TREE_STYLES)}</style>
       <h1>Search</h1>
       <form class="searchbar" method="get" action="/search" role="search">
-        <input class="search" type="search" name="q" value={q} placeholder="Words in a page's title or text; label:name for a label" aria-label="Search pages" autofocus />
+        <input
+          class="search"
+          type="search"
+          name="q"
+          value={q}
+          placeholder="Words in a page's title or text; label:name for a label"
+          aria-label="Search pages"
+          autofocus
+        />
         <button type="submit" class="primary">
           Search
         </button>
@@ -2066,7 +2451,10 @@ pages.get("/search", requireViewer(), async (c) => {
                 <a class="title" href={`/issues/${i.key}`}>
                   {i.key} {i.title}
                 </a>{" "}
-                <span class="badge">{STATE_NAMES[i.state]}</span> <span class="badge">{i.project}</span> <span class="muted small">· <Time iso={i.updated_at} /></span>
+                <span class="badge">{STATE_NAMES[i.state]}</span> <span class="badge">{i.project}</span>{" "}
+                <span class="muted small">
+                  · <Time iso={i.updated_at} />
+                </span>
                 {i.snippet && <p class="snip">{raw(marked(i.snippet))}</p>}
               </li>
             ))}
@@ -2079,7 +2467,13 @@ pages.get("/search", requireViewer(), async (c) => {
           <h2>Pages</h2>
         </>
       )}
-      {q && <p class="muted small">{hits.length === 0 ? "No page has every one of these words." : `${hits.length} ${hits.length === 1 ? "page" : "pages"}`}</p>}
+      {q && (
+        <p class="muted small">
+          {hits.length === 0
+            ? "No page has every one of these words."
+            : `${hits.length} ${hits.length === 1 ? "page" : "pages"}`}
+        </p>
+      )}
       <ul class="hits">
         {hits.map((h) => (
           <li>
@@ -2088,11 +2482,17 @@ pages.get("/search", requireViewer(), async (c) => {
             </a>{" "}
             {h.project && <span class="badge">{h.project}</span>}{" "}
             {h.match === "meaning" && (
-              <span class="badge" title="Found by meaning: the page does not have these words, but says something close">
+              <span
+                class="badge"
+                title="Found by meaning: the page does not have these words, but says something close"
+              >
                 by meaning
               </span>
             )}{" "}
-            <LabelChips labels={labels.get(h.id)} /> <span class="muted small">· <Time iso={h.updated_at} /></span>
+            <LabelChips labels={labels.get(h.id)} />{" "}
+            <span class="muted small">
+              · <Time iso={h.updated_at} />
+            </span>
             {h.snippet && <p class="snip">{raw(marked(h.snippet))}</p>}
           </li>
         ))}
@@ -2100,7 +2500,6 @@ pages.get("/search", requireViewer(), async (c) => {
     </Page>,
   );
 });
-
 
 // --- Pages written in the browser (Markdown) ---
 
@@ -2111,7 +2510,9 @@ async function browserDevice(c: Context<AppEnv>): Promise<string> {
   const viewer = c.get("viewer");
   const id = `web-${viewer.userId}`;
   const now = new Date().toISOString();
-  await c.env.DB.prepare("insert or ignore into devices (id, name, public_key, created_at, revoked_at, user_id) values (?, ?, '', ?, ?, ?)")
+  await c.env.DB.prepare(
+    "insert or ignore into devices (id, name, public_key, created_at, revoked_at, user_id) values (?, ?, '', ?, ?, ?)",
+  )
     .bind(id, `${viewer.name} (browser)`, now, now, viewer.userId)
     .run();
   return id;
@@ -2155,22 +2556,30 @@ pages.post("/new", requireViewer("viewer", true), requireSameOriginForm(), async
     return c.text("Only the owner and this project's editors can add pages to it.", 403);
   }
   // A page under another one takes on its restrictions, so it needs a parent its writer may change.
-  if (parent && !(await canEditPage(c.env.DB, viewer, parent))) return c.text("Only the people who may change that page can add pages under it.", 403);
+  if (parent && !(await canEditPage(c.env.DB, viewer, parent)))
+    return c.text("Only the people who may change that page can add pages under it.", 403);
   // What it starts from: a built-in template, or a template page of the same project.
   const chosen = typeof form["template"] === "string" ? form["template"] : "blank";
   let markdown: string;
   let labels: string[];
   if (chosen.startsWith("page:")) {
     const source = await getArtifact(c.env.DB, chosen.slice(5));
-    const sourceVersion = source && source.project === project && (await canSeePage(c.env.DB, viewer, source)) ? await getVersion(c.env.DB, source.id, source.current_version) : null;
+    const sourceVersion =
+      source && source.project === project && (await canSeePage(c.env.DB, viewer, source))
+        ? await getVersion(c.env.DB, source.id, source.current_version)
+        : null;
     const file = sourceVersion?.entry.endsWith(".md") ? sourceVersion.files[sourceVersion.entry] : undefined;
     const text = file ? await (await c.env.BLOBS.get(blobKey(file.sha256)))?.text() : undefined;
     if (!source || text === undefined) return c.text("That template is not a Markdown page of this project.", 400);
     markdown = fromTemplatePage(text, title.data);
-    labels = ((await labelsOf(c.env.DB, [source.id])).get(source.id) ?? []).filter((l) => l !== TEMPLATE_LABEL && l !== DESIGN_LABEL);
+    labels = ((await labelsOf(c.env.DB, [source.id])).get(source.id) ?? []).filter(
+      (l) => l !== TEMPLATE_LABEL && l !== DESIGN_LABEL,
+    );
   } else {
     // Only the owner tells agents how to make pages.
-    const template = [...BUILT_IN_TEMPLATES, ...(viewer.role === "root" ? [DESIGN_TEMPLATE] : [])].find((t) => t.id === chosen) ?? BUILT_IN_TEMPLATES[0]!;
+    const template =
+      [...BUILT_IN_TEMPLATES, ...(viewer.role === "root" ? [DESIGN_TEMPLATE] : [])].find((t) => t.id === chosen) ??
+      BUILT_IN_TEMPLATES[0]!;
     markdown = template.body(title.data, new Date().toISOString().slice(0, 10));
     labels = template.labels;
   }
@@ -2191,7 +2600,13 @@ pages.post("/new", requireViewer("viewer", true), requireSameOriginForm(), async
   await recordViewerAction(c, "artifact.create", "artifact", id, { version: 1, browser: true });
   indexLater(semanticEnv(c.env), c.executionCtx, id);
   await attempt("activity", async () => {
-    await record(c.env.DB, { artifactId: id, project, kind: "created", actor: { userId: viewer.userId, name: viewer.name }, version: 1 });
+    await record(c.env.DB, {
+      artifactId: id,
+      project,
+      kind: "created",
+      actor: { userId: viewer.userId, name: viewer.name },
+      version: 1,
+    });
     await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
   });
   return c.redirect(`/a/${id}/edit`, 303);
@@ -2216,7 +2631,10 @@ const NEW_TITLE = `const newTitle = () => { const t = document.getElementById("t
 `;
 
 /** Who may write a page in the browser: it is Markdown, and the viewer is the owner or an editor of its project. */
-async function writable(c: Context<AppEnv>, id: string): Promise<{ artifact: ArtifactRow; version: VersionRow } | Response> {
+async function writable(
+  c: Context<AppEnv>,
+  id: string,
+): Promise<{ artifact: ArtifactRow; version: VersionRow } | Response> {
   const artifact = await editable(c, id);
   if (artifact instanceof Response) return artifact;
   const version = await getVersion(c.env.DB, id, artifact.current_version);
@@ -2234,11 +2652,15 @@ pages.get("/a/:id/edit", requireViewer("viewer", true), async (c) => {
   const viewer = c.get("viewer");
   // Only the pages this person may see are offered, to link to, to list or to embed.
   const access = await accessFor(c.env.DB, viewer);
-  const tree = artifact.project ? (await listProjectPages(c.env.DB, artifact.project)).filter((r) => !access.hiddenPages.has(r.id)) : [];
+  const tree = artifact.project
+    ? (await listProjectPages(c.env.DB, artifact.project)).filter((r) => !access.hiddenPages.has(r.id))
+    : [];
   const { token } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, id, version.version, undefined, viewer.userId);
   const [inUse, embeddable] = await Promise.all([
     labelCounts(c.env.DB, access),
-    markdownPages(c.env.DB, artifact.project).then((rows) => rows.filter((r) => r.id !== id && !access.hiddenPages.has(r.id))),
+    markdownPages(c.env.DB, artifact.project).then((rows) =>
+      rows.filter((r) => r.id !== id && !access.hiddenPages.has(r.id)),
+    ),
   ]);
   const nonce = c.get("nonce");
   return c.html(
@@ -2294,7 +2716,13 @@ pages.get("/a/:id/edit", requireViewer("viewer", true), async (c) => {
             Save
           </button>
         </div>
-        <iframe id="editor" src={`/c/${token}/${EDITOR_PATH}`} sandbox={SANDBOX_FLAGS} title="Editor" name={freshName()} />
+        <iframe
+          id="editor"
+          src={`/c/${token}/${EDITOR_PATH}`}
+          sandbox={SANDBOX_FLAGS}
+          title="Editor"
+          name={freshName()}
+        />
         <script nonce={nonce}>{raw(START_FRESH_FRAME)}</script>
         <script nonce={nonce}>
           {raw(`
@@ -2395,7 +2823,9 @@ async function markdownOf(c: Context<AppEnv>, id: string, version: number): Prom
 
 /** Who saved a version: the person, or the agent's device. */
 async function savedBy(c: Context<AppEnv>, id: string, version: number): Promise<string> {
-  const row = await c.env.DB.prepare("select d.name from versions v join devices d on d.id = v.created_by where v.artifact_id = ? and v.version = ?")
+  const row = await c.env.DB.prepare(
+    "select d.name from versions v join devices d on d.id = v.created_by where v.artifact_id = ? and v.version = ?",
+  )
     .bind(id, version)
     .first<{ name: string }>();
   return (row?.name ?? "someone").replace(/ \(browser\)$/, "");
@@ -2405,13 +2835,17 @@ async function savedBy(c: Context<AppEnv>, id: string, version: number): Promise
  * Whether a save changes nothing and makes no version. On design instructions it always does: agents
  * follow what someone else wrote there once the owner has saved it (design.ts).
  */
-const nothingNew = async (c: Context<AppEnv>, id: string, same: boolean) => same && !(await instructsAgents(c.env.DB, id));
+const nothingNew = async (c: Context<AppEnv>, id: string, same: boolean) =>
+  same && !(await instructsAgents(c.env.DB, id));
 
 /** Saves a page written in the browser as a new version. */
 pages.post("/a/:id/edit", requireViewer("viewer", true), requireSameOriginJson(), async (c) => {
   const id = c.req.param("id");
   const found = await writable(c, id);
-  if (found instanceof Response) return found instanceof Response && found.status < 500 ? c.json({ error: await found.text() }, found.status as 400) : found;
+  if (found instanceof Response)
+    return found instanceof Response && found.status < 500
+      ? c.json({ error: await found.text() }, found.status as 400)
+      : found;
   const { artifact, version } = found;
   let body: unknown;
   try {
@@ -2425,33 +2859,61 @@ pages.post("/a/:id/edit", requireViewer("viewer", true), requireSameOriginJson()
   // Filling in a page never changes its title.
   const title = (!parsed.data.autosave && parsed.data.title) || artifact.title;
   // The page became HTML after it was opened, or Markdown: it has no place for what was written.
-  const outOfDate = async () => c.json({ error: "version_conflict", current_version: artifact.current_version, by: await savedBy(c, id, artifact.current_version) }, 409);
-  if (!version.entry.endsWith(".md")) return parsed.data.files ? saveSource(c, found, { ...parsed.data, title }) : outOfDate();
+  const outOfDate = async () =>
+    c.json(
+      {
+        error: "version_conflict",
+        current_version: artifact.current_version,
+        by: await savedBy(c, id, artifact.current_version),
+      },
+      409,
+    );
+  if (!version.entry.endsWith(".md"))
+    return parsed.data.files ? saveSource(c, found, { ...parsed.data, title }) : outOfDate();
   let markdown = parsed.data.markdown;
   if (markdown === undefined) return outOfDate();
   let base = base_version;
   let merged = false;
-  if (new TextEncoder().encode(markdown).length > MAX_MARKDOWN_BYTES) return c.json({ error: "A page is at most 1 MB of text." }, 413);
+  if (new TextEncoder().encode(markdown).length > MAX_MARKDOWN_BYTES)
+    return c.json({ error: "A page is at most 1 MB of text." }, 413);
   if (base_version !== artifact.current_version) {
     // Saved meanwhile: merge this text into the latest, when asked to and when both can be read.
     const latest = artifact.current_version;
-    const [was, now] = parsed.data.merge ? await Promise.all([markdownOf(c, id, base_version), markdownOf(c, id, latest)]) : [];
+    const [was, now] = parsed.data.merge
+      ? await Promise.all([markdownOf(c, id, base_version), markdownOf(c, id, latest)])
+      : [];
     const by = await savedBy(c, id, latest);
     const result = was !== undefined && now !== undefined ? merge3(was, markdown, now, sidesOf(latest, by)) : undefined;
     if (!result || result.conflicts > 0) {
-      return c.json({ error: "version_conflict", current_version: latest, by, ...(result ? { merged: result.text, conflicts: result.conflicts } : {}) }, 409);
+      return c.json(
+        {
+          error: "version_conflict",
+          current_version: latest,
+          by,
+          ...(result ? { merged: result.text, conflicts: result.conflicts } : {}),
+        },
+        409,
+      );
     }
     markdown = result.text;
     base = latest;
     merged = true;
   }
-  if (parsed.data.merge && hasConflictMarks(markdown) && !hasConflictMarks((await blobText(c, version.files[version.entry]!.sha256)) ?? "")) {
-    return c.json({ error: "The text still has conflict marks (<<<<<<< and >>>>>>>). Keep what should stay and remove them." }, 400);
+  if (
+    parsed.data.merge &&
+    hasConflictMarks(markdown) &&
+    !hasConflictMarks((await blobText(c, version.files[version.entry]!.sha256)) ?? "")
+  ) {
+    return c.json(
+      { error: "The text still has conflict marks (<<<<<<< and >>>>>>>). Keep what should stay and remove them." },
+      400,
+    );
   }
   const file = await storeMarkdown(c, markdown);
   // Merged with a save made meanwhile: the text as saved, for the page being filled in to go on from.
   const answer = (saved: number) => c.json({ version: saved, merged, ...(merged ? { markdown } : {}) });
-  if (await nothingNew(c, id, title === artifact.title && file.sha256 === version.files[version.entry]!.sha256)) return answer(version.version);
+  if (await nothingNew(c, id, title === artifact.title && file.sha256 === version.files[version.entry]!.sha256))
+    return answer(version.version);
   const added = await addVersion(c.env.DB, id, base, {
     title,
     description: artifact.description ?? undefined,
@@ -2462,21 +2924,35 @@ pages.post("/a/:id/edit", requireViewer("viewer", true), requireSameOriginJson()
     text: markdown.slice(0, MAX_TEXT_CHARS),
     links: markdownLinks(markdown, c.get("config").origin),
   });
-  if (!added) return c.json({ error: "version_conflict", current_version: (await getArtifact(c.env.DB, id))?.current_version ?? base + 1 }, 409);
-  await recordViewerAction(c, "artifact.update", "artifact", id, { version: base + 1, browser: true, merged, ...(parsed.data.autosave ? { autosave: true } : {}) });
+  if (!added)
+    return c.json(
+      { error: "version_conflict", current_version: (await getArtifact(c.env.DB, id))?.current_version ?? base + 1 },
+      409,
+    );
+  await recordViewerAction(c, "artifact.update", "artifact", id, {
+    version: base + 1,
+    browser: true,
+    merged,
+    ...(parsed.data.autosave ? { autosave: true } : {}),
+  });
   indexLater(semanticEnv(c.env), c.executionCtx, id);
   const viewer = c.get("viewer");
   await attempt("activity", async () => {
     // Filling in saves at every pause: the same person's "updated" of a moment ago is brought up to date.
     if (!(parsed.data.autosave && (await refreshUpdate(c.env.DB, id, viewer.userId, base + 1)))) {
-      await record(c.env.DB, { artifactId: id, project: artifact.project, kind: "updated", actor: { userId: viewer.userId, name: viewer.name }, version: base + 1 });
+      await record(c.env.DB, {
+        artifactId: id,
+        project: artifact.project,
+        kind: "updated",
+        actor: { userId: viewer.userId, name: viewer.name },
+        version: base + 1,
+      });
     }
     await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
     await leave(c.env.DB, id, viewer.userId);
   });
   return answer(base + 1);
 });
-
 
 /** An HTML page's source, in the sandbox, with the files to choose from and a preview. */
 async function sourceEditor(c: Context<AppEnv>, artifact: ArtifactRow, version: VersionRow) {
@@ -2517,7 +2993,13 @@ async function sourceEditor(c: Context<AppEnv>, artifact: ArtifactRow, version: 
             Save
           </button>
         </div>
-        <iframe id="editor" src={`/c/${token}/${SOURCE_PATH}`} sandbox={SANDBOX_FLAGS} title="Source" name={freshName()} />
+        <iframe
+          id="editor"
+          src={`/c/${token}/${SOURCE_PATH}`}
+          sandbox={SANDBOX_FLAGS}
+          title="Source"
+          name={freshName()}
+        />
         <script nonce={nonce}>{raw(START_FRESH_FRAME)}</script>
         <script nonce={nonce}>
           {raw(`
@@ -2603,7 +3085,11 @@ document.getElementById("save").addEventListener("click", async () => {
  * Saves the changed files of an HTML page as a new version, merged into what was saved meanwhile
  * when asked; the text and links for search come from its HTML again, as the CLI reads them.
  */
-async function saveSource(c: Context<AppEnv>, found: { artifact: ArtifactRow; version: VersionRow }, data: z.infer<typeof saveSchema> & { title: string }) {
+async function saveSource(
+  c: Context<AppEnv>,
+  found: { artifact: ArtifactRow; version: VersionRow },
+  data: z.infer<typeof saveSchema> & { title: string },
+) {
   const { artifact, version } = found;
   const id = artifact.id;
   const allowed = new Set(editableFiles(version.files, version.entry));
@@ -2623,34 +3109,50 @@ async function saveSource(c: Context<AppEnv>, found: { artifact: ArtifactRow; ve
       if (!versions.has(n)) versions.set(n, await getVersion(c.env.DB, id, n));
       return versions.get(n);
     };
-    if (!data.merge || !(await versionAt(base))) return c.json({ error: "version_conflict", current_version: latest, by }, 409);
+    if (!data.merge || !(await versionAt(base)))
+      return c.json({ error: "version_conflict", current_version: latest, by }, 409);
     const out: Record<string, string> = {};
     let conflicts = 0;
     for (const [path, text] of Object.entries(mine)) {
       const was = await versionAt(data.file_bases?.[path] ?? base);
-      const [before, now] = await Promise.all([was?.files[path] && blobText(c, was.files[path].sha256), version.files[path] && blobText(c, version.files[path].sha256)]);
-      const result = before !== undefined && now !== undefined ? merge3(before, text, now, sidesOf(latest, by)) : undefined;
+      const [before, now] = await Promise.all([
+        was?.files[path] && blobText(c, was.files[path].sha256),
+        version.files[path] && blobText(c, version.files[path].sha256),
+      ]);
+      const result =
+        before !== undefined && now !== undefined ? merge3(before, text, now, sidesOf(latest, by)) : undefined;
       if (!result) return c.json({ error: "version_conflict", current_version: latest, by }, 409);
       out[path] = result.text;
       conflicts += result.conflicts;
     }
-    if (conflicts > 0) return c.json({ error: "version_conflict", current_version: latest, by, merged_files: out, conflicts }, 409);
+    if (conflicts > 0)
+      return c.json({ error: "version_conflict", current_version: latest, by, merged_files: out, conflicts }, 409);
     changes = out;
     base = latest;
     merged = true;
   }
   const files = { ...version.files };
   for (const [path, text] of Object.entries(changes)) {
-    if (data.merge && hasConflictMarks(text) && !hasConflictMarks((await blobText(c, version.files[path]!.sha256)) ?? "")) {
-      return c.json({ error: "The source still has conflict marks (<<<<<<< and >>>>>>>). Keep what should stay and remove them." }, 400);
+    if (
+      data.merge &&
+      hasConflictMarks(text) &&
+      !hasConflictMarks((await blobText(c, version.files[path]!.sha256)) ?? "")
+    ) {
+      return c.json(
+        { error: "The source still has conflict marks (<<<<<<< and >>>>>>>). Keep what should stay and remove them." },
+        400,
+      );
     }
     files[path] = await storeText(c, text, version.files[path]!.type);
   }
-  const same = data.title === artifact.title && Object.keys(changes).every((p) => files[p]!.sha256 === version.files[p]!.sha256);
+  const same =
+    data.title === artifact.title && Object.keys(changes).every((p) => files[p]!.sha256 === version.files[p]!.sha256);
   if (await nothingNew(c, id, same)) return c.json({ version: version.version, merged });
   // What the page says and links to, from its HTML files, the entry first.
   const pagesHtml = [version.entry, ...Object.keys(files).filter((p) => p !== version.entry && /\.html?$/i.test(p))];
-  const htmls = await Promise.all(pagesHtml.map(async (p) => changes[p] ?? (await blobText(c, files[p]!.sha256)) ?? ""));
+  const htmls = await Promise.all(
+    pagesHtml.map(async (p) => changes[p] ?? (await blobText(c, files[p]!.sha256)) ?? ""),
+  );
   const origin = c.get("config").origin;
   const added = await addVersion(c.env.DB, id, base, {
     title: data.title,
@@ -2662,12 +3164,27 @@ async function saveSource(c: Context<AppEnv>, found: { artifact: ArtifactRow; ve
     text: htmls.map(pageText).join("\n").slice(0, MAX_TEXT_CHARS),
     links: [...new Set(htmls.flatMap((h) => pageLinks(h, origin)))].slice(0, 1000),
   });
-  if (!added) return c.json({ error: "version_conflict", current_version: (await getArtifact(c.env.DB, id))?.current_version ?? base + 1 }, 409);
+  if (!added)
+    return c.json(
+      { error: "version_conflict", current_version: (await getArtifact(c.env.DB, id))?.current_version ?? base + 1 },
+      409,
+    );
   const viewer = c.get("viewer");
-  await recordViewerAction(c, "artifact.update", "artifact", id, { version: base + 1, browser: true, merged, files: Object.keys(changes).length });
+  await recordViewerAction(c, "artifact.update", "artifact", id, {
+    version: base + 1,
+    browser: true,
+    merged,
+    files: Object.keys(changes).length,
+  });
   indexLater(semanticEnv(c.env), c.executionCtx, id);
   await attempt("activity", async () => {
-    await record(c.env.DB, { artifactId: id, project: artifact.project, kind: "updated", actor: { userId: viewer.userId, name: viewer.name }, version: base + 1 });
+    await record(c.env.DB, {
+      artifactId: id,
+      project: artifact.project,
+      kind: "updated",
+      actor: { userId: viewer.userId, name: viewer.name },
+      version: base + 1,
+    });
     await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
     await leave(c.env.DB, id, viewer.userId);
   });
@@ -2681,7 +3198,11 @@ pages.post("/a/:id/presence", requireViewer("viewer", true), requireSameOriginJs
   if (found instanceof Response) return c.json({ error: "not allowed" }, 403);
   const viewer = c.get("viewer");
   await beat(c.env.DB, id, viewer);
-  return c.json({ version: found.artifact.current_version, editing: await editing(c.env.DB, id, viewer.userId), every: BEAT_SECONDS });
+  return c.json({
+    version: found.artifact.current_version,
+    editing: await editing(c.env.DB, id, viewer.userId),
+    every: BEAT_SECONDS,
+  });
 });
 
 pages.delete("/a/:id/presence", requireViewer("viewer", true), requireSameOriginJson(), async (c) => {
@@ -2722,26 +3243,42 @@ pages.post("/a/:id/comments", ...commentForm, async (c) => {
   if (!artifact || !(await canSeePage(c.env.DB, viewer, artifact))) return c.notFound();
   const form = await c.req.parseBody();
   const body = typeof form["body"] === "string" ? form["body"].trim() : "";
-  if (!body || body.length > MAX_COMMENT_CHARS) return c.text(`A comment is 1 to ${MAX_COMMENT_CHARS} characters.`, 400);
+  if (!body || body.length > MAX_COMMENT_CHARS)
+    return c.text(`A comment is 1 to ${MAX_COMMENT_CHARS} characters.`, 400);
   const replyTo = typeof form["reply_to"] === "string" && form["reply_to"] ? form["reply_to"] : null;
   if (replyTo) {
     const first = await getComment(c.env.DB, replyTo);
     if (!first || first.artifact_id !== id || first.reply_to) return c.text("That thread is not on this page.", 400);
   }
-  const quote = !replyTo && typeof form["quote"] === "string" && form["quote"].trim() ? form["quote"].replace(/\s+/g, " ").trim().slice(0, MAX_QUOTE_CHARS) : null;
+  const quote =
+    !replyTo && typeof form["quote"] === "string" && form["quote"].trim()
+      ? form["quote"].replace(/\s+/g, " ").trim().slice(0, MAX_QUOTE_CHARS)
+      : null;
   const cid = await addComment(c.env.DB, {
-    artifact_id: id, version: artifact.current_version, reply_to: replyTo,
-    author_user: viewer.userId, author_device: null, author_name: viewer.name, body, quote,
+    artifact_id: id,
+    version: artifact.current_version,
+    reply_to: replyTo,
+    author_user: viewer.userId,
+    author_device: null,
+    author_name: viewer.name,
+    body,
+    quote,
   });
   await recordViewerAction(c, "comment.create", "artifact", id, { comment: cid, reply: !!replyTo });
   await attempt("activity", async () => {
     // Mentions come from the box's suggestions as user ids; only people still named in the text count.
     const named = typeof form["mentions"] === "string" ? form["mentions"].split(",").filter(Boolean).slice(0, 20) : [];
-    const { results: people } = await c.env.DB.prepare(`select id, name from users where id in ${IDS}`).bind(JSON.stringify(named)).all<{ id: string; name: string }>();
+    const { results: people } = await c.env.DB.prepare(`select id, name from users where id in ${IDS}`)
+      .bind(JSON.stringify(named))
+      .all<{ id: string; name: string }>();
     const mentions = people.filter((u) => body.includes(`@${u.name}`)).map((u) => u.id);
     await record(c.env.DB, {
-      artifactId: id, project: artifact.project, kind: replyTo ? "replied" : "commented",
-      actor: { userId: viewer.userId, name: viewer.name }, commentId: cid, mentions,
+      artifactId: id,
+      project: artifact.project,
+      kind: replyTo ? "replied" : "commented",
+      actor: { userId: viewer.userId, name: viewer.name },
+      commentId: cid,
+      mentions,
       thread: replyTo ? await threadPeople(c.env.DB, replyTo) : [],
     });
     await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
@@ -2750,7 +3287,12 @@ pages.post("/a/:id/comments", ...commentForm, async (c) => {
 });
 
 /** The owner, the project's editors, and whoever started a thread may settle it. */
-async function mayManage(c: Context<AppEnv>, artifact: ArtifactRow, comment: CommentRow, action: "settle" | "delete"): Promise<boolean> {
+async function mayManage(
+  c: Context<AppEnv>,
+  artifact: ArtifactRow,
+  comment: CommentRow,
+  action: "settle" | "delete",
+): Promise<boolean> {
   const viewer = c.get("viewer");
   if (viewer.role === "root" || comment.author_user === viewer.userId) return true;
   return action === "settle" && (await canEditPage(c.env.DB, viewer, artifact));
@@ -2760,15 +3302,30 @@ pages.post("/a/:id/comments/:cid/resolve", ...commentForm, async (c) => {
   const id = c.req.param("id");
   const artifact = await getArtifact(c.env.DB, id);
   const comment = await getComment(c.env.DB, c.req.param("cid"));
-  if (!artifact || !comment || comment.artifact_id !== id || comment.reply_to || !(await canSeePage(c.env.DB, c.get("viewer"), artifact))) return c.notFound();
-  if (!(await mayManage(c, artifact, comment, "settle"))) return c.text("Only the owner, the project's editors and the thread's author can settle it.", 403);
+  if (
+    !artifact ||
+    !comment ||
+    comment.artifact_id !== id ||
+    comment.reply_to ||
+    !(await canSeePage(c.env.DB, c.get("viewer"), artifact))
+  )
+    return c.notFound();
+  if (!(await mayManage(c, artifact, comment, "settle")))
+    return c.text("Only the owner, the project's editors and the thread's author can settle it.", 403);
   const form = await c.req.parseBody();
   const resolved = form["resolved"] !== "0";
   await setResolved(c.env.DB, comment.id, resolved);
   if (resolved) {
     const viewer = c.get("viewer");
     await attempt("activity", async () =>
-      record(c.env.DB, { artifactId: id, project: artifact.project, kind: "resolved", actor: { userId: viewer.userId, name: viewer.name }, commentId: comment.id, thread: await threadPeople(c.env.DB, comment.id) }),
+      record(c.env.DB, {
+        artifactId: id,
+        project: artifact.project,
+        kind: "resolved",
+        actor: { userId: viewer.userId, name: viewer.name },
+        commentId: comment.id,
+        thread: await threadPeople(c.env.DB, comment.id),
+      }),
     );
   }
   return c.redirect(`/a/${id}?comments=1#c-${comment.id}`, 303);
@@ -2778,13 +3335,14 @@ pages.post("/a/:id/comments/:cid/delete", ...commentForm, async (c) => {
   const id = c.req.param("id");
   const artifact = await getArtifact(c.env.DB, id);
   const comment = await getComment(c.env.DB, c.req.param("cid"));
-  if (!artifact || !comment || comment.artifact_id !== id || !(await canSeePage(c.env.DB, c.get("viewer"), artifact))) return c.notFound();
-  if (!(await mayManage(c, artifact, comment, "delete"))) return c.text("Only the owner and the comment's author can delete it.", 403);
+  if (!artifact || !comment || comment.artifact_id !== id || !(await canSeePage(c.env.DB, c.get("viewer"), artifact)))
+    return c.notFound();
+  if (!(await mayManage(c, artifact, comment, "delete")))
+    return c.text("Only the owner and the comment's author can delete it.", 403);
   await deleteComment(c.env.DB, comment.id);
   await recordViewerAction(c, "comment.delete", "artifact", id, { comment: comment.id });
   return c.redirect(`/a/${id}?comments=1`, 303);
 });
-
 
 // --- Activity, watches and notifications ---
 
@@ -2820,7 +3378,9 @@ function ActivityLine(props: { a: ActivityRow; href?: string; project?: boolean 
         )}
       </span>
       {props.project && a.page_project && <span class="badge">{a.page_project}</span>}
-      {a.comment_body && a.kind !== "resolved" && <span class="quote">{a.comment_body.length > 160 ? `${a.comment_body.slice(0, 160)}…` : a.comment_body}</span>}
+      {a.comment_body && a.kind !== "resolved" && (
+        <span class="quote">{a.comment_body.length > 160 ? `${a.comment_body.slice(0, 160)}…` : a.comment_body}</span>
+      )}
     </>
   );
 }
@@ -2829,7 +3389,9 @@ pages.get("/notifications", requireViewer(), async (c) => {
   const viewer = c.get("viewer");
   const t = LIST;
   const access = await accessFor(c.env.DB, viewer);
-  const rows = (await listNotifications(c.env.DB, viewer.userId)).filter((n) => access.sees({ id: n.artifact_id, project: n.page_project }));
+  const rows = (await listNotifications(c.env.DB, viewer.userId)).filter((n) =>
+    access.sees({ id: n.artifact_id, project: n.page_project }),
+  );
   return c.html(
     <Page title={t.notificationsTitle} viewer={viewer}>
       <style>{raw(ACTIVITY_STYLES)}</style>
@@ -2867,7 +3429,9 @@ pages.get("/notifications", requireViewer(), async (c) => {
 /** Opens what a notification is about and marks it read. */
 pages.get("/notifications/:nid/open", requireViewer(), async (c) => {
   const viewer = c.get("viewer");
-  const row = (await listNotifications(c.env.DB, viewer.userId, 500)).find((n) => n.notification_id === c.req.param("nid"));
+  const row = (await listNotifications(c.env.DB, viewer.userId, 500)).find(
+    (n) => n.notification_id === c.req.param("nid"),
+  );
   if (!row) return c.redirect("/notifications", 303);
   // Reading changes nothing else, so a view-only session may mark it too.
   await markRead(c.env.DB, viewer.userId, row.notification_id);
@@ -2885,13 +3449,16 @@ pages.get("/activity", requireViewer(), async (c) => {
   const t = LIST;
   const access = await accessFor(c.env.DB, viewer);
   const wanted = (c.req.query("project") ?? "").trim();
-  const project = wanted && projectSchema.safeParse(wanted).success && !access.hiddenProjects.has(wanted) ? wanted : undefined;
+  const project =
+    wanted && projectSchema.safeParse(wanted).success && !access.hiddenProjects.has(wanted) ? wanted : undefined;
   const before = c.req.query("before");
   const at = before && !Number.isNaN(Date.parse(before)) ? new Date(before).toISOString() : undefined;
   const LIMIT = 100;
   const found = await listActivity(c.env.DB, { limit: LIMIT, project, before: at });
   const rows = found.filter((a) => access.sees({ id: a.artifact_id, project: a.page_project }));
-  const projects = visibleProjects(await listProjectStats(c.env.DB), access).flatMap((p) => (p.project ? [p.project] : [])).sort((a, b) => a.localeCompare(b));
+  const projects = visibleProjects(await listProjectStats(c.env.DB), access)
+    .flatMap((p) => (p.project ? [p.project] : []))
+    .sort((a, b) => a.localeCompare(b));
   const here = (extra: string) => `/activity?${project ? `project=${encodeURIComponent(project)}&` : ""}${extra}`;
   return c.html(
     <Page title={t.activityTitle} viewer={viewer}>
@@ -2940,11 +3507,11 @@ pages.post("/watch", requireViewer("viewer", true), requireSameOriginForm(), asy
     await setWatch(c.env.DB, viewer.userId, pageTarget(page), on);
     return c.redirect(`/a/${page}`, 303);
   }
-  if (!project || !projectSchema.safeParse(project).success || !(await canSeeProject(c.env.DB, viewer, project))) return c.notFound();
+  if (!project || !projectSchema.safeParse(project).success || !(await canSeeProject(c.env.DB, viewer, project)))
+    return c.notFound();
   await setWatch(c.env.DB, viewer.userId, projectTarget(project), on);
   return c.redirect(projectHref(project), 303);
 });
-
 
 // --- Public links (owner turns them on; anyone with the link views) ---
 
@@ -2960,7 +3527,13 @@ async function shareAction(c: Context<AppEnv>, mode: "open" | "reset" | "off") {
     // "open" keeps a live link's URL and only moves its expiry; otherwise a new URL is made.
     const keep = mode === "open" && shareActive(artifact);
     await setShare(c.env.DB, id, keep ? artifact.share_nonce! : newShareNonce(), expiresAt);
-    await recordViewerAction(c, keep ? "share.extend" : mode === "reset" ? "share.reset" : "share.enable", "artifact", id, { expires_at: expiresAt });
+    await recordViewerAction(
+      c,
+      keep ? "share.extend" : mode === "reset" ? "share.reset" : "share.enable",
+      "artifact",
+      id,
+      { expires_at: expiresAt },
+    );
   }
   return c.redirect(`/a/${id}?share=1`, 303);
 }
@@ -2976,7 +3549,8 @@ pages.post("/a/:id/project", ...ownerForm, async (c) => {
   const parsed = name === "" ? { success: true as const, data: null } : projectSchema.safeParse(name);
   if (!parsed.success) return c.text("A project name is one line of at most 60 characters, without slashes.", 400);
   const project = await projectNamed(c.env.DB, parsed.data);
-  if (project && project !== parsed.data && project === (await getArtifact(c.env.DB, id))?.project) return c.text(spellingStays(project), 409);
+  if (project && project !== parsed.data && project === (await getArtifact(c.env.DB, id))?.project)
+    return c.text(spellingStays(project), 409);
   if (!(await setProject(c.env.DB, id, project))) return c.notFound();
   await recordViewerAction(c, "artifact.move", "artifact", id, { project });
   return c.redirect(`/a/${id}?move=1`, 303);
@@ -2989,7 +3563,12 @@ async function editable(c: Context<AppEnv>, id: string): Promise<ArtifactRow | R
   const viewer = c.get("viewer");
   if (!artifact || !(await canSeePage(c.env.DB, viewer, artifact))) return c.notFound();
   if (!(await canEditPage(c.env.DB, viewer, artifact))) {
-    return c.text((await instructsAgents(c.env.DB, id)) ? "Agents follow this page, so only the owner can change it." : "Only the owner, this project's editors and the people this page lets edit it can change it.", 403);
+    return c.text(
+      (await instructsAgents(c.env.DB, id))
+        ? "Agents follow this page, so only the owner can change it."
+        : "Only the owner, this project's editors and the people this page lets edit it can change it.",
+      403,
+    );
   }
   return artifact;
 }
@@ -3014,7 +3593,8 @@ pages.post("/a/:id/access/people", ...editorForm, async (c) => {
   const user = typeof form["user"] === "string" ? form["user"] : "";
   const can = form["can"] === "view" ? "view" : "edit";
   // A restriction only narrows the project's rules: only people who may see the project count.
-  if (!(await peopleWhoCanSee(c.env.DB, artifact.project)).some((p) => p.id === user)) return c.text("That person cannot see this project.", 400);
+  if (!(await peopleWhoCanSee(c.env.DB, artifact.project)).some((p) => p.id === user))
+    return c.text("That person cannot see this project.", 400);
   await setAccess(c.env.DB, id, user, can);
   await recordViewerAction(c, "artifact.access", "artifact", id, { user, can });
   return c.redirect(`/a/${id}?access=1`, 303);
@@ -3027,7 +3607,8 @@ pages.post("/a/:id/access/remove", ...editorForm, async (c) => {
   const viewer = c.get("viewer");
   const user = (await c.req.parseBody())["user"];
   if (typeof user !== "string" || !user) return c.text("Whom to take off?", 400);
-  if (user === viewer.userId && viewer.role !== "root") return c.text("You cannot take yourself off. Open the page to everyone, or ask the owner.", 400);
+  if (user === viewer.userId && viewer.role !== "root")
+    return c.text("You cannot take yourself off. Open the page to everyone, or ask the owner.", 400);
   await setAccess(c.env.DB, id, user, null);
   await recordViewerAction(c, "artifact.access", "artifact", id, { user, can: null });
   return c.redirect(`/a/${id}?access=1`, 303);
@@ -3041,8 +3622,13 @@ pages.post("/a/:id/labels", ...editorForm, async (c) => {
   const form = await c.req.parseBody();
   const words = (typeof form["add"] === "string" ? form["add"] : "").split(/[,\s]+/).filter(Boolean);
   const parsed = labelsSchema.safeParse(words);
-  if (!parsed.success || parsed.data.length === 0) return c.text(`Not a label: a label is one word of letters, digits, - and _ (at most 30 characters, ${MAX_LABELS} per page).`, 400);
-  if (parsed.data.includes(DESIGN_LABEL) && c.get("viewer").role !== "root") return c.text(`Agents follow pages labeled ${DESIGN_LABEL}, so only the owner adds that label.`, 403);
+  if (!parsed.success || parsed.data.length === 0)
+    return c.text(
+      `Not a label: a label is one word of letters, digits, - and _ (at most 30 characters, ${MAX_LABELS} per page).`,
+      400,
+    );
+  if (parsed.data.includes(DESIGN_LABEL) && c.get("viewer").role !== "root")
+    return c.text(`Agents follow pages labeled ${DESIGN_LABEL}, so only the owner adds that label.`, 403);
   const labels = await changeLabels(c.env.DB, id, { add: parsed.data });
   await recordViewerAction(c, "artifact.labels", "artifact", id, { labels: labels.length });
   return c.redirect(`/a/${id}?labels=1`, 303);
@@ -3069,7 +3655,10 @@ pages.post("/a/:id/parent", ...editorForm, async (c) => {
   const parent = typeof form["parent"] === "string" && form["parent"] !== "" ? form["parent"] : null;
   const tree = await listProjectPages(c.env.DB, artifact.project);
   if (parent && (!tree.some((r) => r.id === parent) || subtreeOf(tree, id).has(parent))) {
-    return c.text("That page cannot hold this one: it is not in the same project, or it is this page or below it.", 400);
+    return c.text(
+      "That page cannot hold this one: it is not in the same project, or it is this page or below it.",
+      400,
+    );
   }
   if (parent && !(await canEditPage(c.env.DB, c.get("viewer"), { id: parent, project: artifact.project }))) {
     return c.text("Only the people who may change that page can put pages under it.", 403);
@@ -3115,7 +3704,14 @@ pages.get("/s/:id/:key", async (c) => {
   const version = await getVersion(c.env.DB, artifact.id, artifact.current_version);
   if (!version) return c.text(LINK_GONE, 404);
   // As on the viewer page, the frame keeps this URL while the page is open and renews its lease.
-  const { token, exp } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, artifact.id, version.version, artifact.share_nonce, undefined, true);
+  const { token, exp } = await mintContentToken(
+    c.env.CONTENT_TOKEN_SECRET,
+    artifact.id,
+    version.version,
+    artifact.share_nonce,
+    undefined,
+    true,
+  );
   const src = frameSrc(token, version.entry);
   return c.html(
     <html lang="en">
@@ -3133,7 +3729,14 @@ pages.get("/s/:id/:key", async (c) => {
             Updated <Time iso={version.created_at} />
           </span>
           <span class="spacer" />
-          <a id="open" href={`${c.req.path}/open`} target="_blank" rel="noopener noreferrer" class="tool" title="Open in a new tab">
+          <a
+            id="open"
+            href={`${c.req.path}/open`}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="tool"
+            title="Open in a new tab"
+          >
             ↗ <span class="label">Open</span>
           </a>
         </div>
@@ -3165,8 +3768,10 @@ pages.post("/s/:id/:key/lease", async (c) => {
   const artifact = await sharedArtifact(c);
   if (!artifact) return c.json({ error: LINK_GONE }, 404);
   const body: { token?: unknown } = await c.req.json().catch(() => ({}));
-  const claims = typeof body.token === "string" ? await signedContentClaims(c.env.CONTENT_TOKEN_SECRET, body.token) : undefined;
-  if (!claims?.l || claims.a !== artifact.id || claims.s !== artifact.share_nonce) return c.json({ error: "That is not the lease of this page." }, 400);
+  const claims =
+    typeof body.token === "string" ? await signedContentClaims(c.env.CONTENT_TOKEN_SECRET, body.token) : undefined;
+  if (!claims?.l || claims.a !== artifact.id || claims.s !== artifact.share_nonce)
+    return c.json({ error: "That is not the lease of this page." }, 400);
   return c.json({ exp: await renewContentLease(c.env.DB, claims.l) });
 });
 
@@ -3177,7 +3782,12 @@ pages.get("/s/:id/:key/open", async (c) => {
   if (!artifact) return c.text(LINK_GONE, 404);
   const version = await getVersion(c.env.DB, artifact.id, artifact.current_version);
   if (!version) return c.text(LINK_GONE, 404);
-  const { token } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, artifact.id, version.version, artifact.share_nonce);
+  const { token } = await mintContentToken(
+    c.env.CONTENT_TOKEN_SECRET,
+    artifact.id,
+    version.version,
+    artifact.share_nonce,
+  );
   return c.redirect(frameSrc(token, version.entry), 302);
 });
 
@@ -3188,7 +3798,12 @@ pages.get("/s/:id/:key/token", async (c) => {
   if (!artifact) return c.json({ error: LINK_GONE }, 404);
   const version = await getVersion(c.env.DB, artifact.id, artifact.current_version);
   if (!version) return c.json({ error: LINK_GONE }, 404);
-  const { token, exp } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, artifact.id, version.version, artifact.share_nonce);
+  const { token, exp } = await mintContentToken(
+    c.env.CONTENT_TOKEN_SECRET,
+    artifact.id,
+    version.version,
+    artifact.share_nonce,
+  );
   return c.json({ src: frameSrc(token, version.entry), exp });
 });
 
@@ -3218,7 +3833,15 @@ pages.get("/account", passkeyed, async (c) => {
         </div>
         <form method="post" action="/account/name" class="field-row">
           <CsrfField token={viewer.csrf} />
-          <input type="text" name="name" required maxlength={64} value={viewer.name} aria-label="Name" autocomplete="name" />
+          <input
+            type="text"
+            name="name"
+            required
+            maxlength={64}
+            value={viewer.name}
+            aria-label="Name"
+            autocomplete="name"
+          />
           <button type="submit">Save</button>
         </form>
       </section>
@@ -3231,7 +3854,9 @@ pages.get("/account", passkeyed, async (c) => {
           </div>
           <form method="post" action="/account/sessions/revoke-others">
             <CsrfField token={viewer.csrf} />
-            <button class="danger" type="submit">Sign out other browsers</button>
+            <button class="danger" type="submit">
+              Sign out other browsers
+            </button>
           </form>
         </div>
       </section>
@@ -3240,9 +3865,17 @@ pages.get("/account", passkeyed, async (c) => {
         <div class="section-head">
           <div>
             <h2>Passkeys</h2>
-            <p>Each passkey signs you in from the device or password manager that holds it. Synced passkeys follow you to your other devices.</p>
+            <p>
+              Each passkey signs you in from the device or password manager that holds it. Synced passkeys follow you to
+              your other devices.
+            </p>
           </div>
-          <button type="button" data-passkey="register" data-options="/account/passkeys/options" data-verify="/account/passkeys/verify">
+          <button
+            type="button"
+            data-passkey="register"
+            data-options="/account/passkeys/options"
+            data-verify="/account/passkeys/verify"
+          >
             Add a passkey
           </button>
         </div>
@@ -3281,7 +3914,10 @@ pages.get("/account", passkeyed, async (c) => {
         <div class="section-head">
           <div>
             <h2>Sign in on your phone</h2>
-            <p>Shows a QR code that signs your phone in as you. It works once, for two minutes; then add a passkey on the phone.</p>
+            <p>
+              Shows a QR code that signs your phone in as you. It works once, for two minutes; then add a passkey on the
+              phone.
+            </p>
           </div>
           <form method="post" action="/account/phone-link">
             <CsrfField token={viewer.csrf} />
@@ -3315,7 +3951,9 @@ pages.post("/account/passkeys/verify", passkeyed, requireSameOriginJson(), async
     transports: passkey.transports,
     label: passkeyLabel(c.req.header("user-agent")),
   }).run();
-  await recordViewerAction(c, "passkey.add", "user", viewer.userId, { label: passkeyLabel(c.req.header("user-agent")) });
+  await recordViewerAction(c, "passkey.add", "user", viewer.userId, {
+    label: passkeyLabel(c.req.header("user-agent")),
+  });
   return c.json({ next: "/account#passkeys" });
 });
 
@@ -3330,7 +3968,10 @@ pages.post("/account/phone-link", passkeyed, requireSameOriginForm(), async (c) 
     <Page title="Sign in on your phone" viewer={viewer}>
       <div class="narrow">
         <h1>Scan with your phone</h1>
-        <p class="muted small">Point the camera at the code and open the link. It signs in as {viewer.name}, works once and expires in two minutes.</p>
+        <p class="muted small">
+          Point the camera at the code and open the link. It signs in as {viewer.name}, works once and expires in two
+          minutes.
+        </p>
         <div class="qr" role="img" aria-label="QR code with a one-time sign-in link">
           {raw(qr)}
         </div>
@@ -3347,7 +3988,9 @@ pages.post("/account/phone-link", passkeyed, requireSameOriginForm(), async (c) 
 });
 
 pages.post("/account/name", passkeyed, requireSameOriginForm(), async (c) => {
-  const name = String((await c.req.parseBody())["name"] ?? "").trim().replace(/\s+/g, " ");
+  const name = String((await c.req.parseBody())["name"] ?? "")
+    .trim()
+    .replace(/\s+/g, " ");
   if (name.length < 1 || name.length > 64) return c.text("A name is 1 to 64 characters.", 400);
   await c.env.DB.prepare("update users set name = ? where id = ?").bind(name, c.get("viewer").userId).run();
   await recordViewerAction(c, "user.name_update", "user", c.get("viewer").userId);
@@ -3370,7 +4013,9 @@ pages.post("/account/passkeys/:id/remove", passkeyed, requireSameOriginForm(), a
 
 pages.post("/account/sessions/revoke-others", passkeyed, requireSameOriginForm(), async (c) => {
   const viewer = c.get("viewer");
-  const revoked = await c.env.DB.prepare("delete from sessions where user_id = ? and id <> ?").bind(viewer.userId, viewer.sessionId).run();
+  const revoked = await c.env.DB.prepare("delete from sessions where user_id = ? and id <> ?")
+    .bind(viewer.userId, viewer.sessionId)
+    .run();
   await recordViewerAction(c, "session.revoke_others", "user", viewer.userId, { count: revoked.meta.changes ?? 0 });
   return c.redirect("/account#sessions", 303);
 });
@@ -3383,7 +4028,9 @@ pages.get("/settings", owner, async (c) => {
   const [users, invitesOpen, devices, connecting, trash, auditEvents, secrets, design, stats] = await Promise.all([
     listUsers(c.env.DB),
     listOpenInvites(c.env.DB),
-    c.env.DB.prepare("select id, name, created_at, last_used_at from devices where revoked_at is null order by created_at desc").all<{
+    c.env.DB.prepare(
+      "select id, name, created_at, last_used_at from devices where revoked_at is null order by created_at desc",
+    ).all<{
       id: string;
       name: string;
       created_at: string;
@@ -3404,7 +4051,9 @@ pages.get("/settings", owner, async (c) => {
       <div class="page-head">
         <div>
           <h1>Settings</h1>
-          <p class="lead">Who can see this site, which computers can publish, how agents make pages, and what was deleted.</p>
+          <p class="lead">
+            Who can see this site, which computers can publish, how agents make pages, and what was deleted.
+          </p>
         </div>
       </div>
 
@@ -3427,7 +4076,9 @@ pages.get("/settings", owner, async (c) => {
               <div class="main">
                 <span class="title">{u.name}</span>
                 {u.id === viewer.userId && <span class="muted small"> (you)</span>}{" "}
-                <span class={`badge ${u.role === "root" ? "accent" : ""}`}>{u.role === "root" ? "Owner" : "Viewer"}</span>
+                <span class={`badge ${u.role === "root" ? "accent" : ""}`}>
+                  {u.role === "root" ? "Owner" : "Viewer"}
+                </span>
                 <div class="desc">
                   {u.passkeys} passkey{u.passkeys === 1 ? "" : "s"} · joined <Time iso={u.created_at} />
                 </div>
@@ -3465,8 +4116,8 @@ pages.get("/settings", owner, async (c) => {
           <div>
             <h2>Devices</h2>
             <p>
-              Computers whose agents can publish. Add one with <code>artifact login</code>. A device can also create a view-only browser
-              session with <code>artifact open</code>, so revoke any you no longer use.
+              Computers whose agents can publish. Add one with <code>artifact login</code>. A device can also create a
+              view-only browser session with <code>artifact open</code>, so revoke any you no longer use.
             </p>
           </div>
         </div>
@@ -3504,15 +4155,19 @@ pages.get("/settings", owner, async (c) => {
           <div>
             <h2>Design instructions</h2>
             <p>
-              How you want pages to look and read, in your own words. Agents get them before they write a page, and follow them before the
-              design skill that comes with <code>artifact</code>. Where they differ, a project's own count.
+              How you want pages to look and read, in your own words. Agents get them before they write a page, and
+              follow them before the design skill that comes with <code>artifact</code>. Where they differ, a project's
+              own count.
             </p>
           </div>
         </div>
         <DesignRows pages={design} />
         <WriteDesign
           csrf={viewer.csrf}
-          projects={[null, ...stats.flatMap((p) => (p.project ? [p.project] : [])).sort((a, b) => a.localeCompare(b))].filter((p) => !design.some((d) => d.project === p))}
+          projects={[
+            null,
+            ...stats.flatMap((p) => (p.project ? [p.project] : [])).sort((a, b) => a.localeCompare(b)),
+          ].filter((p) => !design.some((d) => d.project === p))}
         />
       </section>
 
@@ -3521,8 +4176,9 @@ pages.get("/settings", owner, async (c) => {
           <div>
             <h2>Secrets</h2>
             <p>
-              Links made with <code>artifact secret request</code> or <code>artifact secret share</code>. Only the recipient's browser can
-              decrypt; this list shows who opened each link. Ended ones are kept here for 30 days without their contents.
+              Links made with <code>artifact secret request</code> or <code>artifact secret share</code>. Only the
+              recipient's browser can decrypt; this list shows who opened each link. Ended ones are kept here for 30
+              days without their contents.
             </p>
           </div>
         </div>
@@ -3534,7 +4190,10 @@ pages.get("/settings", owner, async (c) => {
               <li>
                 <div class="main">
                   <div class="title">
-                    {r.label} <span class={`badge ${status === "sealed" || status === "claimed" ? "accent" : ""}`}>{r.mode === "share" && status === "sealed" ? "Opened" : SECRET_STATUS_LABEL[status]}</span>
+                    {r.label}{" "}
+                    <span class={`badge ${status === "sealed" || status === "claimed" ? "accent" : ""}`}>
+                      {r.mode === "share" && status === "sealed" ? "Opened" : SECRET_STATUS_LABEL[status]}
+                    </span>
                     {r.mode === "share" && <span class="badge">Share link</span>}
                   </div>
                   <div class="desc">
@@ -3569,7 +4228,10 @@ pages.get("/settings", owner, async (c) => {
         <div class="section-head">
           <div>
             <h2>External access</h2>
-            <p>Artifacts that may send requests to other hosts. Removing access lasts until the artifact is published again with it.</p>
+            <p>
+              Artifacts that may send requests to other hosts. Removing access lasts until the artifact is published
+              again with it.
+            </p>
           </div>
         </div>
         <ul class="rows">
@@ -3614,8 +4276,8 @@ pages.get("/settings", owner, async (c) => {
         {semantic && pending.left > 0 && (
           <>
             <p class="muted small" id="index-status" aria-live="polite">
-              Pages published before this was added are indexed {INDEX_BATCH} at a time, and the daily cleanup indexes some as well.
-              Pages from before search kept their text need <code>artifact reindex</code> first.
+              Pages published before this was added are indexed {INDEX_BATCH} at a time, and the daily cleanup indexes
+              some as well. Pages from before search kept their text need <code>artifact reindex</code> first.
             </p>
             <script nonce={c.get("nonce")}>
               {raw(`
@@ -3677,7 +4339,9 @@ button.addEventListener("click", async () => {
           {auditEvents.map((event) => (
             <li>
               <div class="main">
-                <div class="title"><code>{event.action}</code></div>
+                <div class="title">
+                  <code>{event.action}</code>
+                </div>
                 <div class="desc">
                   {event.actor_label ?? event.actor_id ?? event.actor_type}
                   {event.target_id ? ` · ${event.target_type} ${event.target_id}` : ` · ${event.target_type}`}
@@ -3703,7 +4367,12 @@ pages.post("/settings/search/index", owner, requireSameOriginJson(), async (c) =
   try {
     return c.json(await indexPending(env));
   } catch (e) {
-    return c.json({ error: `Workers AI or Vectorize refused: ${String(e).slice(0, 200)}. On the free plan the daily allowance may be used up; try tomorrow.` }, 503);
+    return c.json(
+      {
+        error: `Workers AI or Vectorize refused: ${String(e).slice(0, 200)}. On the free plan the daily allowance may be used up; try tomorrow.`,
+      },
+      503,
+    );
   }
 });
 
@@ -3716,7 +4385,9 @@ pages.post("/settings/invites", ...ownerForm, async (c) => {
     <Page title="Invite link" viewer={viewer}>
       <div class="narrow">
         <h1>Invite link</h1>
-        <p class="muted small">Send this to the person you want to add. It works once and expires in {INVITE_DAYS} days.</p>
+        <p class="muted small">
+          Send this to the person you want to add. It works once and expires in {INVITE_DAYS} days.
+        </p>
         <p class="link-box">{url}</p>
         <p class="muted small">The link is shown only now. Whoever opens it first becomes a viewer.</p>
         <p style="margin-top:var(--space-5)">
@@ -3738,7 +4409,10 @@ pages.post("/settings/users/:id/remove", ...ownerForm, async (c) => {
   if (id === c.get("viewer").userId) return c.text("You cannot remove yourself.", 400);
   const target = await getUser(c.env.DB, id);
   await deleteUser(c.env.DB, id);
-  await recordViewerAction(c, "user.remove", "user", id, { name: target?.name ?? "unknown", role: target?.role ?? "unknown" });
+  await recordViewerAction(c, "user.remove", "user", id, {
+    name: target?.name ?? "unknown",
+    role: target?.role ?? "unknown",
+  });
   return c.redirect("/settings#people", 303);
 });
 
@@ -3802,9 +4476,23 @@ function closedPairing(row: PairingRow | null): { title: string; body: Child } {
     return { title: `${row.name} can publish`, body: <>This request was approved. You can close this tab.</> };
   }
   if (row?.status === "denied") {
-    return { title: "This request was denied", body: <>{row.name} cannot publish. Run <code>artifact login</code> again if that was a mistake.</> };
+    return {
+      title: "This request was denied",
+      body: (
+        <>
+          {row.name} cannot publish. Run <code>artifact login</code> again if that was a mistake.
+        </>
+      ),
+    };
   }
-  return { title: "This login request has expired", body: <>Requests last 10 minutes. Run <code>artifact login</code> again.</> };
+  return {
+    title: "This login request has expired",
+    body: (
+      <>
+        Requests last 10 minutes. Run <code>artifact login</code> again.
+      </>
+    ),
+  };
 }
 
 pages.get("/pair/:code", owner, async (c) => {
@@ -3851,7 +4539,9 @@ pages.get("/pair/:code", owner, async (c) => {
           </form>
         </div>
       </div>
-      <p class="muted">If you did not run <code>artifact login</code> just now, deny it.</p>
+      <p class="muted">
+        If you did not run <code>artifact login</code> just now, deny it.
+      </p>
     </Page>,
   );
 });
@@ -3883,7 +4573,9 @@ pages.post("/pair/:code", ...ownerForm, async (c) => {
     }
     await recordViewerAction(c, "device.approve", "device", deviceId, { name: pairing.name });
   } else {
-    await c.env.DB.prepare("update pairings set status = 'denied' where code = ? and status = 'pending' and expires_at > ?")
+    await c.env.DB.prepare(
+      "update pairings set status = 'denied' where code = ? and status = 'pending' and expires_at > ?",
+    )
       .bind(pairing.code, new Date().toISOString())
       .run();
     await recordViewerAction(c, "device.deny", "pairing", null, { name: pairing.name });

@@ -62,7 +62,10 @@ export interface SoftPasskey {
 }
 
 export async function softPasskey(): Promise<SoftPasskey> {
-  const keys = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
+  const keys = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    "sign",
+    "verify",
+  ])) as CryptoKeyPair;
   const jwk = (await crypto.subtle.exportKey("jwk", keys.publicKey)) as JsonWebKey;
   const credentialId = crypto.getRandomValues(new Uint8Array(16));
   const id = base64url(credentialId);
@@ -83,7 +86,9 @@ export async function softPasskey(): Promise<SoftPasskey> {
     id,
     async register(options, origin, userVerified = true) {
       userHandle = options.user.id;
-      const clientData = utf8(JSON.stringify({ type: "webauthn.create", challenge: options.challenge, origin, crossOrigin: false }));
+      const clientData = utf8(
+        JSON.stringify({ type: "webauthn.create", challenge: options.challenge, origin, crossOrigin: false }),
+      );
       const authData = concat(
         await sha256(utf8(options.rp.id)),
         [userVerified ? 0x45 : 0x41], // user present, optionally user verified, attested credential data
@@ -99,12 +104,18 @@ export async function softPasskey(): Promise<SoftPasskey> {
         rawId: id,
         type: "public-key",
         clientExtensionResults: {},
-        response: { clientDataJSON: base64url(clientData), attestationObject: base64url(attestationObject), transports: ["internal"] },
+        response: {
+          clientDataJSON: base64url(clientData),
+          attestationObject: base64url(attestationObject),
+          transports: ["internal"],
+        },
       };
     },
     async authenticate(options, origin, userVerified = true) {
       counter += 1;
-      const clientData = utf8(JSON.stringify({ type: "webauthn.get", challenge: options.challenge, origin, crossOrigin: false }));
+      const clientData = utf8(
+        JSON.stringify({ type: "webauthn.get", challenge: options.challenge, origin, crossOrigin: false }),
+      );
       const authData = concat(await sha256(utf8(options.rpId)), [userVerified ? 0x05 : 0x01], counterBytes(counter));
       const signed = concat(authData, await sha256(clientData));
       const raw = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, keys.privateKey, signed));

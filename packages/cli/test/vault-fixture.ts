@@ -1,10 +1,16 @@
-import { vaultContext, type VaultCollectionDetail, type VaultStatusResponse, type VaultTarget, type VaultVersionResponse } from "@artifact/shared";
 import { generateKeyPairSync } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  type VaultCollectionDetail,
+  type VaultStatusResponse,
+  type VaultTarget,
+  type VaultVersionResponse,
+  vaultContext,
+} from "@artifact/shared";
 import { generateKeyPair, newDataKey, seal, utf8, wrapTo } from "../src/vault-crypto.ts";
 
 /**
@@ -55,7 +61,11 @@ export async function vaultFixture(): Promise<Fixture> {
   const device = await generateKeyPair();
   writeFileSync(join(profile, "vault-key.json"), JSON.stringify(device.privateJwk), { mode: 0o600 });
   const collectionKey = await generateKeyPair();
-  const grant = await wrapTo(device.publicKey, vaultContext.collectionKey(COLLECTION, 1, MEMBER), utf8(JSON.stringify(collectionKey.privateJwk)));
+  const grant = await wrapTo(
+    device.publicKey,
+    vaultContext.collectionKey(COLLECTION, 1, MEMBER),
+    utf8(JSON.stringify(collectionKey.privateJwk)),
+  );
 
   const versions = new Map<string, VaultVersionResponse>();
   const targets = new Map<string, VaultTarget[]>();
@@ -75,25 +85,52 @@ export async function vaultFixture(): Promise<Fixture> {
     delivered: null,
   });
 
-  const route = async (method: string, path: string, req: IncomingMessage): Promise<{ status: number; body: unknown }> => {
+  const route = async (
+    method: string,
+    path: string,
+    req: IncomingMessage,
+  ): Promise<{ status: number; body: unknown }> => {
     const base = `/api/v1/vault/collections/${COLLECTION}`;
     if (method === "GET" && path === `${base}/status`) {
-      const secrets = [...versions.keys()].map((name) => ({ name, description: null, used_by: null, current_version: versions.get(name)!.version, updated_at: "2026-11-20T00:00:00Z", targets: targets.get(name) ?? [] }));
+      const secrets = [...versions.keys()].map((name) => ({
+        name,
+        description: null,
+        used_by: null,
+        current_version: versions.get(name)!.version,
+        updated_at: "2026-11-20T00:00:00Z",
+        targets: targets.get(name) ?? [],
+      }));
       return json(200, { collection: COLLECTION, key_version: 1, secrets } satisfies VaultStatusResponse);
     }
-    if (method === "GET" && path === base) return json(200, { name: COLLECTION, key_version: 1, public_key: collectionKey.publicKey, my_grant: grant } as Partial<VaultCollectionDetail>);
+    if (method === "GET" && path === base)
+      return json(200, {
+        name: COLLECTION,
+        key_version: 1,
+        public_key: collectionKey.publicKey,
+        my_grant: grant,
+      } as Partial<VaultCollectionDetail>);
     const m = new RegExp(`^${base}/secrets/([^/]+)(/.*)?$`).exec(path);
     if (!m) return json(404, { error: { code: "not_found", message: `No route for ${method} ${path}` } });
     const name = decodeURIComponent(m[1]!);
     const rest = m[2] ?? "";
     if (method === "PUT" && !rest) {
       const { version, wrapped_dek, ciphertext } = (await bodyOf(req)) as unknown as VaultVersionResponse;
-      versions.set(name, { collection: COLLECTION, secret: name, version, key_version: 1, wrapped_dek, ciphertext, grant, collection_public_key: collectionKey.publicKey });
+      versions.set(name, {
+        collection: COLLECTION,
+        secret: name,
+        version,
+        key_version: 1,
+        wrapped_dek,
+        ciphertext,
+        grant,
+        collection_public_key: collectionKey.publicKey,
+      });
       return json(200, { name, version });
     }
     const version = versions.get(name);
     if (!version) return json(404, { error: { code: "not_found", message: `"${name}" is not in "${COLLECTION}".` } });
-    if (method === "GET" && !rest) return json(200, { collection: COLLECTION, name, current_version: version.version, versions: [] });
+    if (method === "GET" && !rest)
+      return json(200, { collection: COLLECTION, name, current_version: version.version, versions: [] });
     if (method === "GET" && /^\/versions\/(latest|\d+)$/.test(rest)) return json(200, version);
     const list = targets.get(name) ?? [];
     targets.set(name, list);
@@ -113,7 +150,16 @@ export async function vaultFixture(): Promise<Fixture> {
     if (t && target && method === "POST" && t[2]) {
       const body = await bodyOf(req);
       deliveries.push({ target: target.address, ...body });
-      const record = { id: `d${nextId++}`, version: Number(body["version"]), result: body["result"] as "delivered" | "failed", remote_ref: null, verified_at: null, delivered_at: new Date().toISOString(), delivered_by: "dev1", note: (body["note"] as string | undefined) ?? null };
+      const record = {
+        id: `d${nextId++}`,
+        version: Number(body["version"]),
+        result: body["result"] as "delivered" | "failed",
+        remote_ref: null,
+        verified_at: null,
+        delivered_at: new Date().toISOString(),
+        delivered_by: "dev1",
+        note: (body["note"] as string | undefined) ?? null,
+      };
       target.latest = record;
       if (record.result === "delivered") target.delivered = record;
       return json(201, target);
@@ -138,7 +184,16 @@ export async function vaultFixture(): Promise<Fixture> {
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const port = (server.address() as AddressInfo).port;
-  writeFileSync(join(profile, "config.json"), JSON.stringify({ host: `127.0.0.1:${port}`, device_id: "dev1", vault_member_id: MEMBER, vault_public_key: device.publicKey }), { mode: 0o600 });
+  writeFileSync(
+    join(profile, "config.json"),
+    JSON.stringify({
+      host: `127.0.0.1:${port}`,
+      device_id: "dev1",
+      vault_member_id: MEMBER,
+      vault_public_key: device.publicKey,
+    }),
+    { mode: 0o600 },
+  );
 
   return {
     work,
@@ -153,7 +208,11 @@ export async function vaultFixture(): Promise<Fixture> {
         version,
         key_version: 1,
         wrapped_dek: await wrapTo(collectionKey.publicKey, vaultContext.dataKey(COLLECTION, name, version), dek),
-        ciphertext: await seal(dek, vaultContext.value(COLLECTION, name, version), typeof value === "string" ? utf8(value) : value),
+        ciphertext: await seal(
+          dek,
+          vaultContext.value(COLLECTION, name, version),
+          typeof value === "string" ? utf8(value) : value,
+        ),
         grant,
         collection_public_key: collectionKey.publicKey,
       });

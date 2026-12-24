@@ -114,9 +114,17 @@ export function helpParts(): HelpPart[] {
   let part: HelpPart | undefined;
   for (const line of HELP.split("\n")) {
     if (/^ {2}artifact /.test(line)) {
-      const said = line.trim().split(/ {2,}/)[0]!.match(/(<[^>]*>|\S)+/g)!.slice(1);
+      const said = line
+        .trim()
+        .split(/ {2,}/)[0]!
+        .match(/(<[^>]*>|\S)+/g)!
+        .slice(1);
       const end = said.findIndex((w) => /^[[(-]/.test(w));
-      part = { section, words: said.slice(0, end < 0 ? undefined : end).map((w) => (w.startsWith("<") ? [w] : w.split("|"))), text: line };
+      part = {
+        section,
+        words: said.slice(0, end < 0 ? undefined : end).map((w) => (w.startsWith("<") ? [w] : w.split("|"))),
+        text: line,
+      };
       parts.push(part);
     } else if (/^\S/.test(line)) {
       [section, part] = [line, undefined];
@@ -141,7 +149,9 @@ export function helpAsked(args: string[]): string | undefined {
 
 /** The lines at the end of the help, about the options that several commands take: those that these take. */
 function optionLines(taken: readonly string[]): string {
-  const [heading, ...lines] = HELP.slice(HELP.indexOf("\nOptions\n") + 1).trimEnd().split("\n");
+  const [heading, ...lines] = HELP.slice(HELP.indexOf("\nOptions\n") + 1)
+    .trimEnd()
+    .split("\n");
   let shown = false;
   const about = lines.filter((line) => {
     const name = /^ {2}--([a-z-]+)/.exec(line)?.[1];
@@ -156,13 +166,18 @@ export function helpFor(words: string[]): string {
   const [first, second = ""] = words;
   const verb = verbOf(second);
   // The line about an issue shown by its key says <key> where others have their word.
-  const asked = first === "issue" || first === "issues" ? ["issue", ...(verb ? [verb === "show" ? "<key>" : verb] : [])] : words;
+  const asked =
+    first === "issue" || first === "issues" ? ["issue", ...(verb ? [verb === "show" ? "<key>" : verb] : [])] : words;
   const parts = helpParts();
   for (let n = asked.length; n > 0; n--) {
     const hits = parts.filter((p) => asked.slice(0, n).every((w, i) => p.words[i]?.includes(w)));
     if (!hits.length) continue;
-    const sections = [...new Set(hits.map((p) => p.section))].map((s) => [s, ...hits.filter((p) => p.section === s).map((p) => p.text)].join("\n"));
-    const taken = hits.flatMap((p) => (p.words[0]!.includes("issue") ? takenByIssue(p.words[1]![0]!) : takenBy(p.words.map((w) => w[0]!))!.options));
+    const sections = [...new Set(hits.map((p) => p.section))].map((s) =>
+      [s, ...hits.filter((p) => p.section === s).map((p) => p.text)].join("\n"),
+    );
+    const taken = hits.flatMap((p) =>
+      p.words[0]!.includes("issue") ? takenByIssue(p.words[1]![0]!) : takenBy(p.words.map((w) => w[0]!))!.options,
+    );
     return `${sections.join("\n\n")}\n\n${optionLines(taken)}`;
   }
   return HELP;

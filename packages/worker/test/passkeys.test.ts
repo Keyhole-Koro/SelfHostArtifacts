@@ -1,8 +1,8 @@
-import { SELF, env } from "./support/runtime.ts";
 import { describe, expect, it } from "@artifact/testing";
 import { createInvite } from "../src/db/users.ts";
-import { softPasskey, type SoftPasskey } from "./support/authenticator.ts";
-import { ORIGIN, browserGet, browserPost, createDevice, sessionCookie, signedJson } from "./support/helpers.ts";
+import { type SoftPasskey, softPasskey } from "./support/authenticator.ts";
+import { browserGet, browserPost, createDevice, ORIGIN, sessionCookie, signedJson } from "./support/helpers.ts";
+import { env, SELF } from "./support/runtime.ts";
 
 /** Cookie header value from a response's Set-Cookie (name=value only). */
 function cookieFrom(res: Response, name: string): string {
@@ -20,12 +20,20 @@ async function postJson(path: string, body: unknown, headers: Record<string, str
 }
 
 /** Opens an invite and creates a user with a new passkey; returns the session cookie. */
-async function acceptInvite(token: string, name: string, key: SoftPasskey): Promise<{ res: Response; session?: string }> {
+async function acceptInvite(
+  token: string,
+  name: string,
+  key: SoftPasskey,
+): Promise<{ res: Response; session?: string }> {
   const optionsRes = await postJson(`/invite/${token}/options`, { name });
   expect(optionsRes.status).toBe(200);
   const options = await optionsRes.json();
   const challenge = cookieFrom(optionsRes, "__Host-artifact_webauthn");
-  const res = await postJson(`/invite/${token}/verify`, { name, response: await key.register(options, ORIGIN) }, { cookie: challenge });
+  const res = await postJson(
+    `/invite/${token}/verify`,
+    { name, response: await key.register(options, ORIGIN) },
+    { cookie: challenge },
+  );
   return { res, session: res.ok ? cookieFrom(res, "__Host-artifact_session") : undefined };
 }
 
@@ -33,7 +41,11 @@ async function signInWith(key: SoftPasskey): Promise<Response> {
   const optionsRes = await postJson("/auth/passkey/login/options", {});
   const options = await optionsRes.json();
   const challenge = cookieFrom(optionsRes, "__Host-artifact_webauthn");
-  return postJson("/auth/passkey/login/verify?next=/settings", { response: await key.authenticate(options, ORIGIN) }, { cookie: challenge });
+  return postJson(
+    "/auth/passkey/login/verify?next=/settings",
+    { response: await key.authenticate(options, ORIGIN) },
+    { cookie: challenge },
+  );
 }
 
 describe("invites", () => {
@@ -68,7 +80,11 @@ describe("invites", () => {
     const optionsRes = await postJson(`/invite/${token}/options`, { name: "Mallory" });
     const options = (await optionsRes.json()) as Record<string, unknown>;
     const forged = await key.register({ ...options, challenge: "AAAA" }, ORIGIN);
-    const res = await postJson(`/invite/${token}/verify`, { name: "Mallory", response: forged }, { cookie: cookieFrom(optionsRes, "__Host-artifact_webauthn") });
+    const res = await postJson(
+      `/invite/${token}/verify`,
+      { name: "Mallory", response: forged },
+      { cookie: cookieFrom(optionsRes, "__Host-artifact_webauthn") },
+    );
     expect(res.status).toBe(400);
     expect(await env.DB.prepare("select 1 from users where name = 'Mallory'").first()).toBeNull();
   });
@@ -79,7 +95,11 @@ describe("invites", () => {
     const optionsRes = await postJson(`/invite/${token}/options`, { name: "Eve" });
     const options = await optionsRes.json();
     const response = await key.register(options, "https://evil.example");
-    const res = await postJson(`/invite/${token}/verify`, { name: "Eve", response }, { cookie: cookieFrom(optionsRes, "__Host-artifact_webauthn") });
+    const res = await postJson(
+      `/invite/${token}/verify`,
+      { name: "Eve", response },
+      { cookie: cookieFrom(optionsRes, "__Host-artifact_webauthn") },
+    );
     expect(res.status).toBe(400);
   });
 
@@ -123,7 +143,9 @@ describe("signing in with a passkey", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ next: "/settings" });
     expect((await browserGet("/settings", cookieFrom(res, "__Host-artifact_session"))).status).toBe(200);
-    const row = await env.DB.prepare("select counter, last_used_at from passkeys where id = ?").bind(key.id).first<{ counter: number; last_used_at: string }>();
+    const row = await env.DB.prepare("select counter, last_used_at from passkeys where id = ?")
+      .bind(key.id)
+      .first<{ counter: number; last_used_at: string }>();
     expect(row?.counter).toBe(1);
     expect(row?.last_used_at).toBeTruthy();
   });
@@ -174,7 +196,9 @@ describe("signing in on a phone from the account page", () => {
     expect(res.status).toBe(200);
     expect(await res.text()).toContain("url=/account#passkeys");
     const session = cookieFrom(res, "__Host-artifact_session").split("=")[1];
-    const row = await env.DB.prepare("select user_id from sessions where id = ?").bind(session).first<{ user_id: string }>();
+    const row = await env.DB.prepare("select user_id from sessions where id = ?")
+      .bind(session)
+      .first<{ user_id: string }>();
     expect(row?.user_id).toBe(viewer.userId);
     expect((await SELF.fetch(url, { redirect: "manual" })).status).toBe(403);
   });
@@ -204,7 +228,9 @@ describe("login links from the CLI", () => {
     expect(res.status).toBe(200);
     expect(await res.text()).toContain('content="0;url=/a/abc"');
     const session = cookieFrom(res, "__Host-artifact_session");
-    const row = await env.DB.prepare("select user_id, session_kind from sessions where id = ?").bind(session.split("=")[1]).first<{ user_id: string; session_kind: string }>();
+    const row = await env.DB.prepare("select user_id, session_kind from sessions where id = ?")
+      .bind(session.split("=")[1])
+      .first<{ user_id: string; session_kind: string }>();
     expect(row?.user_id).toBe(owner.userId);
     expect(row?.session_kind).toBe("device");
     expect((await browserGet("/", session)).status).toBe(200);
@@ -217,13 +243,17 @@ describe("login links from the CLI", () => {
   it("expires after two minutes", async () => {
     const { device } = await approvedDevice();
     const { url } = (await (await signedJson(device, "POST", "/api/v1/login-links", {})).json()) as { url: string };
-    await env.DB.prepare("update login_links set expires_at = ?").bind(new Date(Date.now() - 1000).toISOString()).run();
+    await env.DB.prepare("update login_links set expires_at = ?")
+      .bind(new Date(Date.now() - 1000).toISOString())
+      .run();
     expect((await SELF.fetch(url, { redirect: "manual" })).status).toBe(403);
   });
 
   it("does not send the browser off the site", async () => {
     const { device } = await approvedDevice();
-    const { url } = (await (await signedJson(device, "POST", "/api/v1/login-links", { next: "//evil.example" })).json()) as { url: string };
+    const { url } = (await (
+      await signedJson(device, "POST", "/api/v1/login-links", { next: "//evil.example" })
+    ).json()) as { url: string };
     expect(await (await SELF.fetch(url, { redirect: "manual" })).text()).toContain('content="0;url=/"');
   });
 
@@ -236,7 +266,9 @@ describe("login links from the CLI", () => {
     await env.DB.prepare("update devices set user_id = null where id = ?").bind(device.id).run();
     const denied = await signedJson(device, "POST", "/api/v1/login-links", {});
     expect(denied.status).toBe(403);
-    const row = await env.DB.prepare("select revoked_at from devices where id = ?").bind(device.id).first<{ revoked_at: string | null }>();
+    const row = await env.DB.prepare("select revoked_at from devices where id = ?")
+      .bind(device.id)
+      .first<{ revoked_at: string | null }>();
     expect(row?.revoked_at).toBeTruthy();
   });
 

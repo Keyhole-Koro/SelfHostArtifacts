@@ -1,7 +1,15 @@
-import { SELF, env } from "./support/runtime.ts";
 import { describe, expect, it } from "@artifact/testing";
 import { sha256Hex, utf8 } from "../src/lib/encoding.ts";
-import { ORIGIN, createDevice, publish, signedFetch, signedJson, signedRequest, uploadBlob } from "./support/helpers.ts";
+import {
+  createDevice,
+  ORIGIN,
+  publish,
+  signedFetch,
+  signedJson,
+  signedRequest,
+  uploadBlob,
+} from "./support/helpers.ts";
+import { env, SELF } from "./support/runtime.ts";
 
 describe("signed requests", () => {
   it("rejects a request without a signature", async () => {
@@ -45,7 +53,9 @@ describe("signed requests", () => {
 
   it("rejects a revoked device", async () => {
     const device = await createDevice();
-    await env.DB.prepare("update devices set revoked_at = ? where id = ?").bind(new Date().toISOString(), device.id).run();
+    await env.DB.prepare("update devices set revoked_at = ? where id = ?")
+      .bind(new Date().toISOString(), device.id)
+      .run();
     expect((await signedFetch(device, "GET", "/api/v1/artifacts")).status).toBe(401);
   });
 });
@@ -87,7 +97,11 @@ describe("blobs", () => {
 describe("publishing", () => {
   it("creates an artifact and serves its metadata", async () => {
     const device = await createDevice();
-    const { status, body } = await publish(device, { "index.html": "<h1>v1</h1>", "data.json": "{}" }, { description: "first" });
+    const { status, body } = await publish(
+      device,
+      { "index.html": "<h1>v1</h1>", "data.json": "{}" },
+      { description: "first" },
+    );
     expect(status).toBe(201);
     expect(body.version).toBe(1);
     expect(body.url).toBe(`${ORIGIN}/a/${body.id}`);
@@ -98,8 +112,9 @@ describe("publishing", () => {
     expect(Object.keys(detail.versions[0].files).sort()).toEqual(["data.json", "index.html"]);
     expect(detail.versions[0].created_by).toBe(device.id);
 
-    const audit = await env.DB.prepare("select actor_id, target_id, metadata from audit_events where action = 'artifact.create' order by event_at desc limit 1")
-      .first<{ actor_id: string; target_id: string; metadata: string }>();
+    const audit = await env.DB.prepare(
+      "select actor_id, target_id, metadata from audit_events where action = 'artifact.create' order by event_at desc limit 1",
+    ).first<{ actor_id: string; target_id: string; metadata: string }>();
     expect(audit?.actor_id).toBe(device.id);
     expect(audit?.target_id).toBe(body.id);
     expect(JSON.parse(audit!.metadata)).toMatchObject({ version: 1 });
@@ -124,8 +139,14 @@ describe("publishing", () => {
   it("says that a file is not there, whatever is asked for", async () => {
     const device = await createDevice();
     const { body } = await publish(device, { "index.html": "a" });
-    const status = async (name: string) => (await signedFetch(device, "GET", `/api/v1/artifacts/${body.id}/files/${name}`)).status;
-    expect([await status("none.css"), await status("constructor"), await status("__proto__"), await status("%zz")]).toEqual([404, 404, 404, 400]);
+    const status = async (name: string) =>
+      (await signedFetch(device, "GET", `/api/v1/artifacts/${body.id}/files/${name}`)).status;
+    expect([
+      await status("none.css"),
+      await status("constructor"),
+      await status("__proto__"),
+      await status("%zz"),
+    ]).toEqual([404, 404, 404, 400]);
   });
 
   it("returns 409 when the base version is stale", async () => {
@@ -196,7 +217,9 @@ describe("publishing", () => {
     expect((await signedFetch(device, "GET", `/api/v1/artifacts/${body.id}`)).status).toBe(404);
     const list = (await (await signedFetch(device, "GET", "/api/v1/artifacts")).json()) as any;
     expect(list.artifacts.map((a: any) => a.id)).not.toContain(body.id);
-    const row = await env.DB.prepare("select deleted_at from artifacts where id = ?").bind(body.id).first<{ deleted_at: string }>();
+    const row = await env.DB.prepare("select deleted_at from artifacts where id = ?")
+      .bind(body.id)
+      .first<{ deleted_at: string }>();
     expect(row?.deleted_at).toBeTruthy();
   });
 });

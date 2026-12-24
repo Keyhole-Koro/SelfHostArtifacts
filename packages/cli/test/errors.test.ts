@@ -2,11 +2,15 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { formatError } from "../src/error.ts";
-import { cliFixture, type CliFixture } from "./cli-fixture.ts";
+import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 let f: CliFixture;
 beforeEach(async () => {
-  f = await cliFixture((_, url) => (url === "/api/v1/projects" ? { status: 503, json: { error: { code: "busy", message: "Try again later." } } } : undefined));
+  f = await cliFixture((_, url) =>
+    url === "/api/v1/projects"
+      ? { status: 503, json: { error: { code: "busy", message: "Try again later." } } }
+      : undefined,
+  );
 });
 afterEach(() => f.close());
 
@@ -22,14 +26,31 @@ describe("a mistake that can be expected", () => {
     writeFileSync(page, "<h1>Hi</h1>");
     const again = /as a new device\.$/;
     const cases: { args: string[]; damage?: [path: string, text: string]; says: string; then?: RegExp }[] = [
-      { args: ["list", "--profile", "my profile"], says: 'Profile names use letters, digits, - and _ only: "my profile"' },
+      {
+        args: ["list", "--profile", "my profile"],
+        says: 'Profile names use letters, digits, - and _ only: "my profile"',
+      },
       ...["{ broken", "null", "[]", '{"host": 5}', '{"host": "not a host"}'].map((text) => ({
-        args: ["list"], damage: [config(), text] as [string, string], says: `${config()} is damaged. Repair it, or delete it and run \`artifact setup --host <host>\`, `, then: again,
+        args: ["list"],
+        damage: [config(), text] as [string, string],
+        says: `${config()} is damaged. Repair it, or delete it and run \`artifact setup --host <host>\`, `,
+        then: again,
       })),
       { args: ["list"], damage: [key(), "broken"], says: `${key()} is damaged: `, then: again },
-      { args: ["publish", page], damage: [state(), "{ broken"], says: `${state()} is damaged. Repair it, or delete it: `, then: /`artifact publish <file> --url <page>` notes that again\.$/ },
-      { args: ["issue", "new", "T", "--project", "p", "--body-file", "/no/such/file.md"], says: "--body-file: /no/such/file.md cannot be read." },
-      { args: ["vault", "recover", "--recovery-key-file", "/no/such/key.txt"], says: "ENOENT: no such file or directory, open '/no/such/key.txt'" },
+      {
+        args: ["publish", page],
+        damage: [state(), "{ broken"],
+        says: `${state()} is damaged. Repair it, or delete it: `,
+        then: /`artifact publish <file> --url <page>` notes that again\.$/,
+      },
+      {
+        args: ["issue", "new", "T", "--project", "p", "--body-file", "/no/such/file.md"],
+        says: "--body-file: /no/such/file.md cannot be read.",
+      },
+      {
+        args: ["vault", "recover", "--recovery-key-file", "/no/such/key.txt"],
+        says: "ENOENT: no such file or directory, open '/no/such/key.txt'",
+      },
       { args: ["list", "--limit", "x"], says: "--limit takes a number." },
       { args: ["projects"], says: "Try again later." },
     ];

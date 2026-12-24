@@ -50,7 +50,10 @@ export async function getComment(db: D1Database, id: string): Promise<CommentRow
 
 export async function addComment(
   db: D1Database,
-  c: Pick<CommentRow, "artifact_id" | "version" | "reply_to" | "author_user" | "author_device" | "author_name" | "body" | "quote">,
+  c: Pick<
+    CommentRow,
+    "artifact_id" | "version" | "reply_to" | "author_user" | "author_device" | "author_name" | "body" | "quote"
+  >,
 ): Promise<string> {
   const id = randomId();
   await db
@@ -58,30 +61,55 @@ export async function addComment(
       `insert into comments (id, artifact_id, version, reply_to, author_user, author_device, author_name, body, quote, created_at)
        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .bind(id, c.artifact_id, c.version, c.reply_to, c.author_user, c.author_device, c.author_name, c.body, c.quote, new Date().toISOString())
+    .bind(
+      id,
+      c.artifact_id,
+      c.version,
+      c.reply_to,
+      c.author_user,
+      c.author_device,
+      c.author_name,
+      c.body,
+      c.quote,
+      new Date().toISOString(),
+    )
     .run();
   return id;
 }
 
 export async function setResolved(db: D1Database, threadId: string, resolved: boolean): Promise<void> {
-  await db.prepare("update comments set resolved_at = ? where id = ? and reply_to is null").bind(resolved ? new Date().toISOString() : null, threadId).run();
+  await db
+    .prepare("update comments set resolved_at = ? where id = ? and reply_to is null")
+    .bind(resolved ? new Date().toISOString() : null, threadId)
+    .run();
 }
 
 /** Deletes a comment; deleting a thread's first comment deletes the thread. */
 export async function deleteComment(db: D1Database, id: string): Promise<void> {
-  await db.batch([db.prepare("delete from comments where reply_to = ?").bind(id), db.prepare("delete from comments where id = ?").bind(id)]);
+  await db.batch([
+    db.prepare("delete from comments where reply_to = ?").bind(id),
+    db.prepare("delete from comments where id = ?").bind(id),
+  ]);
 }
 
 /** Open (unresolved) threads per page. */
 export async function openThreadCounts(db: D1Database): Promise<Map<string, number>> {
   const { results } = await db
-    .prepare("select artifact_id, count(*) as n from comments where reply_to is null and resolved_at is null group by artifact_id")
+    .prepare(
+      "select artifact_id, count(*) as n from comments where reply_to is null and resolved_at is null group by artifact_id",
+    )
     .all<{ artifact_id: string; n: number }>();
   return new Map(results.map((r) => [r.artifact_id, r.n]));
 }
 
 export function purgeCommentStatements(db: D1Database, cutoff: string): D1PreparedStatement[] {
-  return [db.prepare("delete from comments where artifact_id in (select id from artifacts where deleted_at is not null and deleted_at <= ?)").bind(cutoff)];
+  return [
+    db
+      .prepare(
+        "delete from comments where artifact_id in (select id from artifacts where deleted_at is not null and deleted_at <= ?)",
+      )
+      .bind(cutoff),
+  ];
 }
 
 /** The people (not agents) who wrote in a thread, given its first comment. */

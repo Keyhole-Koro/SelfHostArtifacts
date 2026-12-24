@@ -6,21 +6,33 @@ const lines = (...l: string[]) => l.join("\n");
 
 describe("merge3", () => {
   it("lines up equal lines", () => {
-    expect(commonLines(["a", "b", "c"], ["a", "x", "c"])).toEqual([[0, 0], [2, 2]]);
+    expect(commonLines(["a", "b", "c"], ["a", "x", "c"])).toEqual([
+      [0, 0],
+      [2, 2],
+    ]);
     expect(commonLines([], ["a"])).toEqual([]);
-    expect(commonLines(["a", "b", "c", "d"], ["b", "d"])).toEqual([[1, 0], [3, 1]]);
+    expect(commonLines(["a", "b", "c", "d"], ["b", "d"])).toEqual([
+      [1, 0],
+      [3, 1],
+    ]);
   });
 
   it("takes each side's change when they touch different lines", () => {
     const base = lines("# Plan", "", "one", "two", "three", "", "end");
     const mine = lines("# Plan", "", "ONE", "two", "three", "", "end");
     const theirs = lines("# Plan", "", "one", "two", "THREE", "", "end", "added");
-    expect(merge3(base, mine, theirs, L)).toEqual({ text: lines("# Plan", "", "ONE", "two", "THREE", "", "end", "added"), conflicts: 0 });
+    expect(merge3(base, mine, theirs, L)).toEqual({
+      text: lines("# Plan", "", "ONE", "two", "THREE", "", "end", "added"),
+      conflicts: 0,
+    });
   });
 
   it("keeps a change both made the same way once", () => {
     const base = lines("a", "b", "c");
-    expect(merge3(base, lines("a", "B", "c"), lines("a", "B", "c"), L)).toEqual({ text: lines("a", "B", "c"), conflicts: 0 });
+    expect(merge3(base, lines("a", "B", "c"), lines("a", "B", "c"), L)).toEqual({
+      text: lines("a", "B", "c"),
+      conflicts: 0,
+    });
   });
 
   it("marks the lines both changed differently", () => {

@@ -1,7 +1,7 @@
 import { CONTENT_HASH_HEADER, canonicalRequest, formatSignatureHeader, type Manifest } from "@artifact/shared";
 import { base64url, fromBase64url, randomId, randomToken, sha256Hex, utf8 } from "../../src/lib/encoding.ts";
 import { sign } from "../../src/lib/signed.ts";
-import { ORIGIN, SELF, env } from "./runtime.ts";
+import { env, ORIGIN, SELF } from "./runtime.ts";
 
 export { ORIGIN };
 export const ROOT = "root" as const;
@@ -30,7 +30,12 @@ export interface SignOptions {
   headers?: Record<string, string>;
 }
 
-export async function signedRequest(device: TestDevice, method: string, path: string, opts: SignOptions = {}): Promise<Request> {
+export async function signedRequest(
+  device: TestDevice,
+  method: string,
+  path: string,
+  opts: SignOptions = {},
+): Promise<Request> {
   const body = typeof opts.body === "string" ? utf8(opts.body) : opts.body;
   const contentHash = opts.contentHash ?? (await sha256Hex(body ?? new Uint8Array()));
   const ts = opts.ts ?? Math.floor(Date.now() / 1000);
@@ -44,7 +49,12 @@ export async function signedRequest(device: TestDevice, method: string, path: st
   return new Request(`${ORIGIN}${path}`, { method, headers, body });
 }
 
-export async function signedFetch(device: TestDevice, method: string, path: string, opts: SignOptions = {}): Promise<Response> {
+export async function signedFetch(
+  device: TestDevice,
+  method: string,
+  path: string,
+  opts: SignOptions = {},
+): Promise<Response> {
   return SELF.fetch(await signedRequest(device, method, path, opts));
 }
 
@@ -73,19 +83,31 @@ export async function publish(
   for (const [path, text] of Object.entries(files)) refs[path] = `sha256:${await uploadBlob(device, text)}`;
   const { id, ...rest } = extra;
   const manifest = { title: "Test page", entry: "index.html", files: refs, ...rest };
-  const res = await signedJson(device, id ? "PUT" : "POST", id ? `/api/v1/artifacts/${id}` : "/api/v1/artifacts", manifest);
+  const res = await signedJson(
+    device,
+    id ? "PUT" : "POST",
+    id ? `/api/v1/artifacts/${id}` : "/api/v1/artifacts",
+    manifest,
+  );
   return { status: res.status, body: await res.json() };
 }
 
 /** Creates a user. */
-export async function createTestUser(role: "root" | "viewer" = "viewer", name = role === "root" ? "Owner" : "Viewer"): Promise<string> {
+export async function createTestUser(
+  role: "root" | "viewer" = "viewer",
+  name = role === "root" ? "Owner" : "Viewer",
+): Promise<string> {
   const id = randomId();
-  await env.DB.prepare("insert into users (id, name, role, created_at) values (?, ?, ?, ?)").bind(id, name, role, new Date().toISOString()).run();
+  await env.DB.prepare("insert into users (id, name, role, created_at) values (?, ?, ?, ?)")
+    .bind(id, name, role, new Date().toISOString())
+    .run();
   return id;
 }
 
 /** A signed-in browser session, for a new user with `role` or for an existing user id. */
-export async function sessionCookie(who: "root" | "viewer" | { userId: string } = "root"): Promise<{ cookie: string; csrf: string; userId: string }> {
+export async function sessionCookie(
+  who: "root" | "viewer" | { userId: string } = "root",
+): Promise<{ cookie: string; csrf: string; userId: string }> {
   const userId = typeof who === "string" ? await createTestUser(who) : who.userId;
   const id = randomToken();
   const csrf = randomToken();
@@ -99,10 +121,20 @@ export function browserGet(path: string, cookie?: string): Promise<Response> {
   return SELF.fetch(`${ORIGIN}${path}`, { headers: cookie ? { cookie } : {}, redirect: "manual" });
 }
 
-export function browserPost(path: string, cookie: string, form: Record<string, string>, origin: string | null = ORIGIN): Promise<Response> {
+export function browserPost(
+  path: string,
+  cookie: string,
+  form: Record<string, string>,
+  origin: string | null = ORIGIN,
+): Promise<Response> {
   const headers: Record<string, string> = { cookie, "content-type": "application/x-www-form-urlencoded" };
   if (origin !== null) headers["origin"] = origin;
-  return SELF.fetch(`${ORIGIN}${path}`, { method: "POST", headers, body: new URLSearchParams(form).toString(), redirect: "manual" });
+  return SELF.fetch(`${ORIGIN}${path}`, {
+    method: "POST",
+    headers,
+    body: new URLSearchParams(form).toString(),
+    redirect: "manual",
+  });
 }
 
 /** A /c/... URL of the page, without a lease (what the source editor is handed). */
