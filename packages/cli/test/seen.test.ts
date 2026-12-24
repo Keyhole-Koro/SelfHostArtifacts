@@ -46,23 +46,37 @@ afterEach(async () => {
 });
 
 const refused = "Version 2 is the latest. Read it,";
+/** A command of its own, as a person or another agent runs it: what it prints, or says went wrong. */
+const command = async (...args: string[]) => {
+  const r = await f.run(args);
+  return r.stdout + r.stderr;
+};
 
 describe("publishing after someone else saved the page", () => {
   it("is refused until its latest version was read, and then goes on top of that", async () => {
-    await expect(publish({ filePath: file })).rejects.toThrow(refused);
-    await expect(publish({ filePath: file, url: page() })).rejects.toThrow(refused);
-    expect((await read(page())).text).toContain("page.html?version=2");
-    expect(await publish({ filePath: file })).toMatchObject({ created: false, version: 3 });
+    expect(await command("publish", file)).toContain(refused);
+    expect(await command("publish", file, "--url", page())).toContain(refused);
+    expect(await command("read", page())).toContain("page.html?version=2");
+    expect(await command("publish", file)).toMatch(/^Updated: .* \(version 3, /);
     expect(bases).toEqual([1, 1, 2]);
 
     // Saved once more: what was read before does not count for it.
     latest = 4;
-    await expect(publish({ filePath: file })).rejects.toThrow("Version 4 is the latest.");
-    await read(page(), "page.html", 4);
-    expect(await publish({ filePath: file, url: page() })).toMatchObject({ version: 5 });
+    expect(await command("publish", file)).toContain("Version 4 is the latest.");
+    await command("read", page(), "page.html", "--version", "4");
+    expect(await command("publish", file)).toMatch(/^Updated: .* \(version 5, /);
+  });
+
+  it("is refused once to who holds the older file, also when somebody else on this computer has read the page", async () => {
+    expect(await command("read", page())).toContain("page.html?version=2");
+    expect(await command("publish", file)).toContain(refused);
+    expect(await command("publish", file)).toContain(refused);
+    await command("read", page());
+    expect(await command("publish", file)).toMatch(/^Updated: .* \(version 3, /);
   });
 
   it("stays refused when an older version was read, or another of its files", async () => {
+    await expect(publish({ filePath: file })).rejects.toThrow(refused);
     await read(page(), undefined, 1);
     await read(page(), "data.json");
     await expect(publish({ filePath: file })).rejects.toThrow(refused);
@@ -73,15 +87,20 @@ describe("publishing after someone else saved the page", () => {
     expect((await read(page())).text).toContain("page.html?version=2");
   });
 
-  it("goes through after the MCP tool read it", async () => {
+  it("goes through when the agent read it before with its own MCP server, and not when another process did", async () => {
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     await createServer().connect(serverSide);
     const client = new Client({ name: "seen-test", version: "0" });
     await client.connect(clientSide);
     const call = async (name: string, args: Record<string, unknown>) => ((await client.callTool({ name, arguments: args })).content as { text: string }[])[0]!.text;
+    await command("read", page());
     expect(await call("publish", { file_path: file })).toContain(refused);
     expect(await call("read", { url: page() })).toContain("version 2 of 2.");
     expect(await call("publish", { file_path: file })).toMatch(/^Updated: .* \(version 3, /);
+    latest = 4;
+    expect(await call("read", { url: page() })).toContain("version 4 of 4.");
+    expect(await call("publish", { file_path: file })).toMatch(/^Updated: .* \(version 5, /);
+    expect(bases).toEqual([1, 2, 4]);
     await client.close();
   });
 });

@@ -22,8 +22,10 @@ export interface ProfileConfig {
 export interface PublishedFile {
   id: string;
   url: string;
-  /** The version that this computer published last, or read since: what the next publish is based on. */
+  /** The version that this computer published last, or read since a publish was refused: what the next one is based on. */
   version: number;
+  /** Its last publish was refused, as someone else had saved the page since. */
+  refused?: true;
 }
 
 export interface State {
@@ -99,12 +101,28 @@ export function rememberPublish(localPath: string, published: PublishedFile): vo
   writeJson(paths.state(), state);
 }
 
-/** Notes that a page's latest version was read here: what is published next, from any file remembered for it, is based on that one. */
+/** Notes that a file's publish was refused, as someone else had saved the page since. */
+export function rememberRefused(localPath: string): void {
+  const state = loadState();
+  const file = state.files[localPath];
+  if (!file) return;
+  file.refused = true;
+  writeJson(paths.state(), state);
+}
+
+/**
+ * Notes that a page's latest version was read here. The files whose publish was refused go on top of it now. The
+ * others do not: another agent on this computer may have read the page, and whoever holds the file has to hear once
+ * that the page holds something that the file does not.
+ */
 export function rememberSeen(id: string, version: number): void {
   const state = loadState();
-  const files = Object.values(state.files).filter((f) => f.id === id && f.version !== version);
+  const files = Object.values(state.files).filter((f) => f.id === id && f.refused);
   if (!files.length) return;
-  for (const file of files) file.version = version;
+  for (const file of files) {
+    file.version = version;
+    delete file.refused;
+  }
   writeJson(paths.state(), state);
 }
 

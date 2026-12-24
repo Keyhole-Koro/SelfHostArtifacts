@@ -34,7 +34,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFile
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { ArtifactError, artifactIdFromUrl, expectOk, session, sha256Hex, signedFetch, signedJson, type Session } from "./client.ts";
-import { forgetArtifact, loadState, rememberPublish, rememberSeen } from "./profile.ts";
+import { forgetArtifact, loadState, rememberPublish, rememberRefused, rememberSeen } from "./profile.ts";
 import { detectProject } from "./project.ts";
 import { markdownLinks, pageLinks, pageText } from "./text.ts";
 import { encryptForLink, encryptForRecipient, fingerprint, readSecretItems, type KeySelection } from "./secret.ts";
@@ -267,6 +267,13 @@ function barLines(r: PublishResult, width: number): string[] {
   ];
 }
 
+/**
+ * The latest version of each page (by its address) that this very process has read. An MCP server runs as long as its
+ * agent does, so what it has read, the agent that publishes next has seen. A command of its own has read nothing before.
+ */
+const readHere = new Map<string, number>();
+const pageAt = (s: Session, id: string) => `${s.origin}/a/${id}`;
+
 export async function publish(input: PublishInput): Promise<PublishResult> {
   const target = resolve(input.filePath);
   if (existsSync(join(target, SET_FILE))) return publishSet(input, target);
@@ -305,12 +312,15 @@ export async function publish(input: PublishInput): Promise<PublishResult> {
     links,
     // The version this computer last published, or read since. If someone else has saved another one
     // after it, the server answers 409 instead of silently overwriting that work.
-    base_version: existing ? (remembered?.id === existing.id ? remembered.version : existing.version) : undefined,
+    base_version: existing ? (remembered?.id === existing.id ? Math.max(remembered.version, readHere.get(pageAt(s, existing.id)) ?? 0) : existing.version) : undefined,
   };
 
   const uploaded = await uploadMissing(s, files);
   const result = existing
-    ? await signedJson<PublishResponse>(s, "PUT", `/api/v1/artifacts/${existing.id}`, manifest)
+    ? await signedJson<PublishResponse>(s, "PUT", `/api/v1/artifacts/${existing.id}`, manifest).catch((e: unknown) => {
+        if ((e as ArtifactError).code === "version_conflict" && remembered?.id === existing.id) rememberRefused(entryLocal);
+        throw e;
+      })
     : await signedJson<PublishResponse>(s, "POST", "/api/v1/artifacts", manifest);
   rememberPublish(entryLocal, { id: result.id, url: result.url, version: result.version });
   return { ...result, created: !existing, files: files.length, uploaded, project: result.project === undefined ? (project ?? existing?.project ?? null) : result.project };
@@ -498,6 +508,7 @@ export async function read(url: string, path?: string, version?: number): Promis
     const text = await res.text();
     // Who has read the latest version of the page itself has seen what others saved, and may publish on top of it.
     if (v.version === detail.version && filePath === v.entry) {
+      readHere.set(pageAt(s, id), v.version);
       try {
         rememberSeen(id, v.version);
       } catch {
