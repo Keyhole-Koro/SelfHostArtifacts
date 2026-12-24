@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll } from "@artifact/testing";
 import { createTestHarness } from "wrangler";
 import type { Env } from "../src/env.ts";
-import { SELF, env } from "../test/support/runtime.ts";
+import { env, SELF } from "../test/support/runtime.ts";
 
 /**
  * From here on, `env` and `SELF` of this file's tests are the real site: the Worker as wrangler bundles it, in workerd,
@@ -11,10 +11,10 @@ import { SELF, env } from "../test/support/runtime.ts";
  *   useRealSite();
  *   await import("../test/pages.test.ts");
  */
-export function useRealSite(): void {
+export function useRealSite(vars: Record<string, string> = {}) {
   const secrets = { SESSION_SECRET: env.SESSION_SECRET!, CONTENT_TOKEN_SECRET: env.CONTENT_TOKEN_SECRET! };
   const server = createTestHarness({
-    workers: [{ configPath: join(import.meta.dirname, "../wrangler.toml"), secrets }],
+    workers: [{ configPath: join(import.meta.dirname, "../wrangler.toml"), secrets, vars }],
   });
 
   beforeAll(async () => {
@@ -36,4 +36,5 @@ export function useRealSite(): void {
     };
   });
   afterAll(() => server.close());
+  return server;
 }
