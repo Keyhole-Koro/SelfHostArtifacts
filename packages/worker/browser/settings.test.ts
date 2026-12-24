@@ -24,7 +24,9 @@ describe("the settings of the site", () => {
     const boat = await published("Boat", "Red.");
     await signedFetch(await agent(), "DELETE", boat.replace("/a/", "/api/v1/artifacts/"));
     const page = await open("/settings", mika);
-    await page.getByRole("listitem").filter({ hasText: "Boat" }).getByRole("button", { name: "Restore" }).click();
+    const deleted = page.getByRole("listitem").filter({ hasText: "Boat" });
+    await deleted.getByRole("button", { name: "Restore" }).click();
+    await expect(deleted).toHaveCount(0);
     await page.goto(boat);
     await expect(inside(page, "Boat").getByText("Red.")).toBeVisible();
   });
@@ -44,6 +46,7 @@ describe("the settings of the site", () => {
     const page = await open(await asksToPublish("studio"), mika);
     await expect(page.getByRole("main")).toContainText("studio");
     await page.getByRole("button", { name: "Approve" }).click();
+    await expect(page.getByText("studio can now publish")).toBeVisible();
     await page.goto("/settings");
     const studio = page.getByRole("listitem").filter({ hasText: /^studio/ });
     await studio.getByRole("button", { name: "Revoke" }).click();
@@ -74,9 +77,12 @@ describe("the settings of a project", () => {
     const plan = await published("Plan", "Sail on Monday.", { project: "Harbor" });
     const page = await open("/?project=Harbor", mika);
     await page.getByRole("link", { name: /Settings$/ }).click();
-    await page.getByRole("textbox", { name: "What this project is about" }).fill("Everything about the boats.");
+    const about = page.getByRole("textbox", { name: "What this project is about" });
+    await about.fill("Everything about the boats.");
     await page.getByRole("radio", { name: /^Members only/ }).check();
     await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Only you and these people see this project's pages.")).toBeVisible();
+    await expect(about).toHaveValue("Everything about the boats.");
     await page.getByRole("combobox", { name: "Person" }).selectOption("Noa");
     await page.getByRole("button", { name: "Add" }).click();
     await expect(page.getByRole("listitem").filter({ hasText: "Noa" })).toBeVisible();

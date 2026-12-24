@@ -88,7 +88,7 @@ describe("the menus of a page", () => {
     await openMenu(page, "Who can see and edit");
     await page.getByRole("radio", { name: /^Limit viewing/ }).check();
     await page.getByRole("button", { name: "Save" }).click();
-    await expect(inside(page, "Diary").getByText("Not for everybody.")).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Person" })).toBeVisible();
     const hers = await open("/", noa);
     await expect(hers.getByRole("main")).not.toContainText("Diary");
     await page.getByRole("combobox", { name: "Person" }).selectOption("Noa");

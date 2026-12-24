@@ -20,19 +20,22 @@ beforeAll(async () => {
 describe("papers", () => {
   it("open where a link is clicked, one inside another, and are closed", async () => {
     const page = await open(map, mika);
-    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
-    await onPaper(page, "Boat").getByRole("link", { name: "engine" }).click();
-    await expect(onPaper(page, "Engine").getByText("It needs oil.")).toBeVisible();
+    const openBoth = async () => {
+      await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+      await onPaper(page, "Boat").getByRole("link", { name: "engine" }).click();
+      await expect(onPaper(page, "Engine").getByText("It needs oil.")).toBeVisible();
+    };
+    await openBoth();
     await expect(page).toHaveURL(map);
+    await paper(page, "Engine").getByRole("button", { name: "Float" }).click();
+    await paper(page, "Boat").getByRole("button", { name: "Close" }).click(); // which closes the one from inside, too
+    await expect(page.getByRole("region")).toHaveCount(0);
 
+    await openBoth();
     await paper(page, "Engine").getByText("Engine").click();
     await page.keyboard.press("Escape");
     await expect(paper(page, "Engine")).toHaveCount(0);
-    await onPaper(page, "Boat").getByRole("link", { name: "engine" }).click();
-    await expect(onPaper(page, "Engine").getByText("It needs oil.")).toBeVisible();
-    await paper(page, "Boat").getByRole("button", { name: "Close" }).click();
-    await expect(page.getByRole("region")).toHaveCount(0);
-    await expect(inside(page, "Map").getByText("The boat")).toBeVisible();
+    await expect(onPaper(page, "Boat").getByText("Red")).toBeVisible();
   });
 
   it("open by a finger, and only once", async () => {
