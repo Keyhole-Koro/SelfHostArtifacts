@@ -40,7 +40,8 @@ let foreseen: RegExp[] = [];
 beforeAll(async () => {
   env.DEV_LOGIN = "false"; // which would sign everybody in as the owner
   closeSite = await serve();
-  browser = await playwright[BROWSER].launch();
+  // Playwright would keep the process alive when the runner stops a file that takes too long.
+  browser = await playwright[BROWSER].launch({ handleSIGTERM: false });
 });
 
 afterAll(async () => {

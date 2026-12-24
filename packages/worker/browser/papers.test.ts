@@ -128,12 +128,23 @@ describe("papers", () => {
     await expect(page.getByText("This page does not exist, or you cannot see it.")).toBeVisible();
   });
 
-  it("show a PDF of the page, at the page that the link names", async () => {
-    const files = { "sails.pdf": pdf("Main sail", "Small sail") };
-    const plans = await published("Plans", `<!doctype html><a href="sails.pdf#page=2">Sails</a>`, { files });
+  it("show a PDF at the page that the link names, and find words in it", async () => {
+    const files = { "sails.pdf": pdf("Main sail", "Engine", "Small sail") };
+    const plans = await published("Plans", `<!doctype html><a href="sails.pdf#page=3">Sails</a>`, { files });
     const page = await open(plans, mika);
     await inside(page, "Plans").getByRole("link", { name: "Sails" }).click();
-    await expect(text(page, "sails.pdf").getByText("Small sail")).toBeInViewport();
+    const sails = text(page, "sails.pdf");
+    await expect(sails.getByText("Small sail")).toBeInViewport();
+
+    await sails.getByText("Small sail").click();
+    await page.keyboard.press("ControlOrMeta+F");
+    await page.keyboard.type("sail");
+    await expect(sails.getByText("2 / 2")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(sails.getByText("Main sail")).toBeInViewport();
+    await page.keyboard.press("Escape"); // ends the search
+    await page.keyboard.press("Escape");
+    await expect(paper(page, "sails.pdf")).toHaveCount(0);
   });
 
   it("are arranged the way the person has chosen", async () => {
