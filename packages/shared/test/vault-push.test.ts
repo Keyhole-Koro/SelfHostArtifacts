@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { formatVaultTarget, parseVaultTarget, targetIsStale, type VaultTarget } from "./vault-push.ts";
+import { describe, expect, it } from "@artifact/testing";
+import { formatVaultTarget, parseVaultTarget, targetIsStale, type VaultTarget } from "../src/vault-push.ts";
 
 describe("delivery target addresses", () => {
   it("parses each kind and prints it back in canonical form", () => {

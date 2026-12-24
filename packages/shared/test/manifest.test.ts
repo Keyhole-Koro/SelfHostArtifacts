@@ -1,17 +1,21 @@
-import { describe, expect, it } from "vitest";
-import { invalidPathReason, manifestSchema } from "./manifest.ts";
-import { canonicalRequest, formatSignatureHeader, parseSignatureHeader } from "./signature.ts";
+import { describe, expect, it } from "@artifact/testing";
+import { invalidPathReason, manifestSchema } from "../src/manifest.ts";
+import { canonicalRequest, formatSignatureHeader, parseSignatureHeader } from "../src/signature.ts";
 
 const ref = `sha256:${"a".repeat(64)}`;
 
 describe("invalidPathReason", () => {
-  it.each(["index.html", "css/site.css", "data/2026 Q3.csv", "img/logo@2x.png"])("accepts %s", (p) => {
-    expect(invalidPathReason(p)).toBeUndefined();
-  });
+  for (const p of ["index.html", "css/site.css", "data/2026 Q3.csv", "img/logo@2x.png"]) {
+    it(`accepts ${p}`, () => {
+      expect(invalidPathReason(p)).toBeUndefined();
+    });
+  }
 
-  it.each(["", "/index.html", "a/../b.html", "./a.html", "a//b.html", "a\\b.html", "x.exe", "noext"])("refuses %s", (p) => {
-    expect(invalidPathReason(p)).toBeDefined();
-  });
+  for (const p of ["", "/index.html", "a/../b.html", "./a.html", "a//b.html", "a\\b.html", "x.exe", "noext"]) {
+    it(`refuses ${p}`, () => {
+      expect(invalidPathReason(p)).toBeDefined();
+    });
+  }
 });
 
 describe("manifestSchema", () => {

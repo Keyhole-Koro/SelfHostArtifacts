@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { commitIssues, issueCommentSchema, issueCreateSchema, issueRef, issueUpdateSchema, pageIdsIn, pullIssues, setBoxes, stateFrom, suggestKey, taskBoxes } from "./issues.ts";
+import { cpuTime, describe, expect, it } from "@artifact/testing";
+import { commitIssues, issueCommentSchema, issueCreateSchema, issueRef, issueUpdateSchema, pageIdsIn, pullIssues, setBoxes, stateFrom, suggestKey, taskBoxes } from "../src/issues.ts";
 
 const KEYS = ["MED", "ART"];
 const pull = (title: string, body = "", branch = "work") => Object.fromEntries(pullIssues({ title, body, branch }, KEYS));
@@ -60,13 +60,13 @@ describe("task boxes", () => {
   it("takes no time over a hostile text", () => {
     const n = 100_000;
     for (const text of ["- [ ] " + " ".repeat(n) + "a\u2028b", " ".repeat(n) + "x", "- " + " ".repeat(n) + "x", "- [ ]" + " ".repeat(n), "- [ ] a\n".repeat(n / 8), "1".repeat(n), "`".repeat(n), "```\n~~~\n".repeat(n / 8)]) {
-      const t = Date.now();
+      const t = cpuTime();
       taskBoxes(text);
-      expect(Date.now() - t, JSON.stringify(text.slice(0, 12))).toBeLessThan(150);
+      expect(cpuTime() - t, JSON.stringify(text.slice(0, 12))).toBeLessThan(150);
     }
-    const t = Date.now();
+    const t = cpuTime();
     setBoxes("- [ ] a\n".repeat(12_000), Array.from({ length: 100 }, (_, i) => `x${i}`), true);
-    expect(Date.now() - t).toBeLessThan(500);
+    expect(cpuTime() - t).toBeLessThan(500);
   });
 });
 
@@ -119,7 +119,7 @@ describe("which issues a pull request is for", () => {
     expect(Object.fromEntries(commitIssues("MED-1: do it\n\nFixes MED-2, part of MED-3", KEYS))).toEqual({ "MED-2": "closes", "MED-3": "contributes" });
   });
   it("takes no time over a hostile text", () => {
-    const t = Date.now();
+    const t = cpuTime();
     pull("Fix", "closes ".repeat(20_000) + "MED-1");
     pull("Fix", `closes MED-1${", MED-1".repeat(20_000)}`);
     pull("Fix", `closes ${"https://a".repeat(20_000)}`);
@@ -129,7 +129,7 @@ describe("which issues a pull request is for", () => {
     pull("Fix", `closes https://a/issue/MED-1/${"MED-2/".repeat(40_000)}`);
     pull("Fix", "closes [MED-1](".repeat(18_000));
     pull(`${"https://a/issue/".repeat(60)}MED-1`, "", "med-".repeat(70));
-    expect(Date.now() - t).toBeLessThan(1500);
+    expect(cpuTime() - t).toBeLessThan(1500);
   });
 });
 
