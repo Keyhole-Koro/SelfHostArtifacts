@@ -1,11 +1,73 @@
 /** The projects that keep issues, each with a key for them: HAR makes HAR-1, HAR-2, … */
-import { projectVisibleTo } from "../access/access.ts";
+import { projectChangeableBy, projectVisibleTo } from "../access/access.ts";
 import { audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
 import { all, first, sql, statement } from "../core/sql.ts";
 import type { Reader, Work } from "../core/work.ts";
 import { ensureSpace, projectNamed } from "../projects/spaces.ts";
-import type { TrackerRow } from "./rows.ts";
+import { BY_DUE, CLOSED, type MilestoneRow, rowsOf, type TrackerRow } from "./rows.ts";
+
+/** A tracker with what its issues can be found by, and how many of them there are. */
+export interface Tracker extends TrackerRow {
+  /** Whoever asks may change its issues, and not only comment on them. */
+  changeable: boolean;
+  open: number;
+  /** How many of the open ones wait for the owner to decide something. */
+  deciding: number;
+  milestones: MilestoneWithCounts[];
+  /** The most used first. */
+  labels: string[];
+}
+
+/** `total`: how many issues it has, without the canceled ones. */
+export type MilestoneWithCounts = MilestoneRow & { total: number; done: number };
+
+/** All trackers that whoever asks may see. */
+export async function trackersInFull({ db, actor }: Reader): Promise<Tracker[]> {
+  const [trackers, counts, milestones, labels] = await rowsOf<
+    [
+      TrackerRow & { changeable: number },
+      { project: string; open: number; deciding: number },
+      MilestoneWithCounts,
+      { project: string; label: string },
+    ]
+  >(db, [
+    sql`select t.*, ${projectChangeableBy(actor, sql`t.project`)} as changeable from issue_trackers t
+      where ${projectVisibleTo(actor, sql`t.project`)} order by t.project collate nocase`,
+    sql`select i.project, count(*) as open, count(i.decision_at) as deciding from issues i
+      where i.deleted_at is null and i.state not in ${CLOSED} and ${projectVisibleTo(actor, sql`i.project`)}
+      group by i.project`,
+    sql`select m.*, coalesce(n.total, 0) as total, coalesce(n.done, 0) as done from issue_milestones m
+      left join (select milestone, count(*) as total, sum(state = 'done') as done from issues
+        where milestone is not null and deleted_at is null and state <> 'canceled' group by milestone) n
+        on n.milestone = m.id
+      where ${projectVisibleTo(actor, sql`m.project`)} order by ${BY_DUE}`,
+    sql`select i.project, l.label, count(*) as n from issue_labels l join issues i on i.id = l.issue_id
+      where i.deleted_at is null and ${projectVisibleTo(actor, sql`i.project`)}
+      group by i.project, l.label order by n desc, l.label`,
+  ]);
+  return trackers.map((tracker) => {
+    const { project } = tracker;
+    const count = counts.find((one) => one.project === project);
+    return {
+      ...tracker,
+      changeable: tracker.changeable === 1,
+      open: count?.open ?? 0,
+      deciding: count?.deciding ?? 0,
+      milestones: milestones.filter((milestone) => milestone.project === project),
+      labels: labels.filter((one) => one.project === project).map(({ label }) => label),
+    };
+  });
+}
+
+/** How many issues are open in each project. */
+export async function openIssues(db: D1Database): Promise<Map<string, number>> {
+  const rows = await all<{ project: string; n: number }>(
+    db,
+    sql`select project, count(*) as n from issues where deleted_at is null and state not in ${CLOSED} group by project`,
+  );
+  return new Map(rows.map(({ project, n }) => [project, n]));
+}
 
 export const listTrackers = ({ db, actor }: Reader): Promise<TrackerRow[]> =>
   all(

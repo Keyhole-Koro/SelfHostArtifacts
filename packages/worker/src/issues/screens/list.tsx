@@ -1,18 +1,18 @@
 import { ISSUE_STATES, type IssueState, type IssueSummary, isClosed, STATE_NAMES, stateFrom } from "@artifact/shared";
 import { Hono } from "hono";
-import { accessFor } from "../../access/lists.ts";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
-import { hiddenProjects } from "../../projects/spaces.ts";
 import { firstLine } from "../../render/markdown.ts";
 import { Time } from "../../ui/layout.tsx";
+import { listIssues, type Overview, openOf, overview, pulse } from "../lists.ts";
 import { keyOf } from "../rows.ts";
-import { listIssueRows, type Overview, overview, pulse, summaries, trackerSummaries } from "../store.ts";
+import { summaries } from "../summaries.ts";
+import { trackersInFull } from "../trackers.ts";
 import { IssueCard, IssueGroup, IssueRowItem, StateIcon } from "../ui.tsx";
 import { ISSUES } from "../words.tsx";
 import { Asks } from "./asks.tsx";
 import { IssuePage, namesIn, query, send } from "./page.tsx";
-import { changeable, origin } from "./request.ts";
+import { isOwnerHere, mayWrite } from "./request.ts";
 import { startPage } from "./start.tsx";
 
 export const listScreen = new Hono<AppEnv>();
@@ -23,13 +23,8 @@ const MANY = 100;
 const FEW = 20;
 const DECISIONS = 10;
 listScreen.get("/", signedIn, async (c) => {
-  const viewer = c.get("viewer");
-  const access = await accessFor(c.env.DB, viewer);
-  const hidden = access.hiddenProjects;
-  const [trackers, version] = await Promise.all([
-    trackerSummaries(c.env.DB, origin(c), hidden),
-    pulse(c.env.DB, hidden),
-  ]);
+  const { viewer, work } = c.var;
+  const [trackers, version] = await Promise.all([trackersInFull(work), pulse(work)]);
   if (!trackers.length) return startPage(c);
   const wanted = c.req.query("project")?.toLowerCase();
   const tracker =
@@ -48,7 +43,6 @@ listScreen.get("/", signedIn, async (c) => {
     `/issues${query({ project: tracker && trackers.length > 1 ? tracker.project : undefined, view: board ? "board" : undefined, q: text, label, milestone, state: deciding ? "deciding" : only, ...change })}`;
   const filter = {
     project: tracker?.project,
-    hidden,
     text,
     labels: label ? [label] : undefined,
     milestone: milestone === "none" ? null : milestone,
@@ -57,58 +51,49 @@ listScreen.get("/", signedIn, async (c) => {
   const find = async (): Promise<Overview & { more: boolean }> => {
     if (!alone)
       return {
-        ...(await overview(c.env.DB, filter, { active: MANY, backlog: FEW, closed: FEW, waiting: 7 })),
+        ...(await overview(work, filter, { active: MANY, backlog: FEW, closed: FEW, waiting: 7 })),
         more: false,
       };
-    const each = deciding ? DECISIONS : MANY;
-    const asked = deciding
-      ? ({ states: open, deciding: true, order: "waiting", texts: "waiting" } as const)
-      : { states: [only!], order: isClosed(only!) ? ("closed" as const) : undefined };
-    const { rows, counts, more } = await listIssueRows(c.env.DB, {
-      ...filter,
-      ...asked,
-      limit: each,
-      skip: (page - 1) * each,
-    });
-    return deciding
-      ? { rows: [], counts, waiting: rows, waits: open.reduce((n, s) => n + counts[s], 0), more }
-      : { rows, counts, waiting: [], waits: 0, more };
+    const limit = deciding ? DECISIONS : MANY;
+    const skip = (page - 1) * limit;
+    if (deciding) {
+      const waiting = { ...filter, states: open, deciding };
+      const { rows, counts, more } = await listIssues(work, waiting, {
+        limit,
+        skip,
+        order: "waiting",
+        texts: "waiting",
+      });
+      return { rows: [], counts, waiting: rows, waits: openOf(counts), more };
+    }
+    const order = isClosed(only!) ? "closed" : "state";
+    const { rows, counts, more } = await listIssues(work, { ...filter, states: [only!] }, { limit, skip, order });
+    return { rows, counts, waiting: [], waits: 0, more };
   };
-  const [found, editable] = await Promise.all([
-    find(),
-    changeable(
-      c,
-      (tracker ? [tracker] : trackers).map((x) => x.project),
-    ),
-  ]);
+  const found = await find();
+  const editable = new Set(
+    mayWrite(c) ? (tracker ? [tracker] : trackers).filter((x) => x.changeable).map((x) => x.project) : [],
+  );
   // The page before it lost its last ones.
   if (page > 1 && !found.rows.length && !found.waiting.length) return c.redirect(here({}));
   const { counts, waits: waitingN } = found;
-  const every = new Map(
-    (
-      await summaries(
-        c.env.DB,
-        origin(c),
-        [...new Map([...found.rows, ...found.waiting].map((r) => [r.id, r])).values()],
-        hidden,
-      )
-    ).map((i) => [i.key, i]),
-  );
+  const once = [...new Map([...found.rows, ...found.waiting].map((r) => [r.id, r])).values()];
+  const every = new Map((await summaries(work, once)).map((i) => [i.key, i]));
   const issues = found.rows.map((r) => every.get(keyOf(r))!);
   const waiting = found.waiting.map((r) => every.get(keyOf(r))!);
-  const owner = viewer.role === "root" && viewer.sessionKind === "full";
+  const owner = isOwnerHere(c);
   const can = (i: IssueSummary) => editable.has(i.project);
   const canAdd = editable.size > 0;
   const add = (state?: IssueState) =>
     canAdd
       ? `/issues/new${query({ project: tracker?.project, state, label, milestone: milestone === "none" ? undefined : milestone })}`
       : undefined;
-  const total = open.reduce((n, s) => n + counts[s], 0);
+  const total = openOf(counts);
   // What waits for a decision comes first: its questions, or what the issue says when nobody asked one.
   const bodies = new Map(found.waiting.map((r) => [keyOf(r), r.body]));
   const asks = (i: IssueSummary) => (i.questions.length ? i.questions.map((q) => q.body) : [bodies.get(i.key) ?? ""]);
   const shown = deciding || waitingN < 7 ? waiting : waiting.slice(0, 5);
-  const { render } = await namesIn(c, access, shown.flatMap(asks));
+  const { render } = await namesIn(c, shown.flatMap(asks));
   const waits = (i: IssueSummary) => (
     <details class="decide-one" data-part={`decide-${i.key}`} open={waitingN === 1}>
       <summary>
@@ -137,7 +122,7 @@ listScreen.get("/", signedIn, async (c) => {
   const milestones = [
     ...new Set(
       (tracker ? [tracker] : trackers).flatMap((x) =>
-        x.milestones.filter((m) => !m.closed || m.name === milestone).map((m) => m.name),
+        x.milestones.filter((m) => !m.closed_at || m.name === milestone).map((m) => m.name),
       ),
     ),
   ];
@@ -333,16 +318,10 @@ listScreen.get("/", signedIn, async (c) => {
   );
 });
 
-listScreen.get("/pulse", signedIn, async (c) =>
-  c.json({ v: await pulse(c.env.DB, await hiddenProjects(c.env.DB, c.get("viewer"))) }),
-);
+listScreen.get("/pulse", signedIn, async (c) => c.json({ v: await pulse(c.var.work) }));
 
 /** The open issues of a project by key and title, to pick one when linking. */
 listScreen.get("/options", signedIn, async (c) => {
-  const { rows } = await listIssueRows(c.env.DB, {
-    project: c.req.query("project"),
-    hidden: await hiddenProjects(c.env.DB, c.get("viewer")),
-    limit: 500,
-  });
+  const { rows } = await listIssues(c.var.work, { project: c.req.query("project") }, { limit: 500 });
   return c.json({ issues: rows.map((r) => ({ key: keyOf(r), title: r.title })) });
 });

@@ -145,11 +145,14 @@ async function personOf(db: D1Database, deviceId: string | null): Promise<{ id: 
   throw new Refusal(400, "nobody", "This computer belongs to nobody, so nobody can write through it. Pair it again.");
 }
 
-/** Only who wrote a comment changes it: a person, or the agents on one computer. */
-export function checkWriter({ actor }: Work, { author_user, author_device }: CommentRow): void {
-  const [is, wrote] =
-    actor.type === "device" ? [actor.id, author_user ?? author_device] : [authorOf({ actor }).userId, author_user];
-  if (is !== wrote) throw new Refusal(403, "not_yours", "Only who wrote a comment can change it.");
+/** Whoever acts wrote it: a person, wherever they did, or an agent on the computer that asks. */
+export const wrote = ({ actor }: Pick<Work, "actor">, { author_user, author_device }: CommentRow): boolean =>
+  actor.type === "device"
+    ? author_user === null && author_device === actor.id
+    : actor.type === "user" && author_user === actor.id;
+
+export function checkWriter(work: Work, comment: CommentRow): void {
+  if (!wrote(work, comment)) throw new Refusal(403, "not_yours", "Only who wrote a comment can change it.");
 }
 
 /** Changes the text of a comment. A question that was decided stays as it was then. */

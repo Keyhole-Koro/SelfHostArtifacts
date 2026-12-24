@@ -7,10 +7,10 @@ import { checked, formFields } from "../../core/request.ts";
 import { listProjects } from "../../pages/lists.ts";
 import { CsrfField, Time } from "../../ui/layout.tsx";
 import { approveHook, listHooks, makeHook, removeHook } from "../hooks.ts";
-import { deleteMilestone, listMilestones, saveMilestone } from "../milestones.ts";
+import { deleteMilestone, saveMilestone } from "../milestones.ts";
 import { keyOf } from "../rows.ts";
-import { issueEvenDeleted, trackerSummaries } from "../store.ts";
-import { startTracker, trackerCalled } from "../trackers.ts";
+import { issueEvenDeleted } from "../store.ts";
+import { startTracker, trackerCalled, trackersInFull } from "../trackers.ts";
 import { restoreIssue, trashedIssues } from "../trash.ts";
 import { hookSecret } from "../webhook.ts";
 import { ISSUES } from "../words.tsx";
@@ -24,12 +24,11 @@ const t = ISSUES;
 settingsScreen.get("/settings", onlyOwner, async (c) => {
   const viewer = c.get("viewer");
   const [trackers, projects, trash, hooks] = await Promise.all([
-    trackerSummaries(c.env.DB, origin(c)),
+    trackersInFull(c.var.work),
     listProjects(c.var.work),
     trashedIssues(c.env.DB),
     listHooks(c.env.DB),
   ]);
-  const milestones = await Promise.all(trackers.map((x) => listMilestones(c.env.DB, x.project)));
   const secrets = await Promise.all(
     hooks.map((h) => (h.approved_at ? hookSecret(c.env.SESSION_SECRET, h.id) : undefined)),
   );
@@ -72,7 +71,7 @@ settingsScreen.get("/settings", onlyOwner, async (c) => {
             />
           </div>
         </section>
-        {trackers.map((x, k) => (
+        {trackers.map((x) => (
           <section class="section" data-part={`milestones-${x.key}`}>
             <div class="section-head">
               <div>
@@ -81,47 +80,44 @@ settingsScreen.get("/settings", onlyOwner, async (c) => {
               </div>
             </div>
             <ul class="rows">
-              {milestones[k]!.map((m) => {
-                const n = x.milestones.find((y) => y.name === m.name);
-                return (
-                  <li>
-                    <div class="main">
-                      <a class="title" href={`/issues${query({ project: x.project, milestone: m.name })}`}>
-                        {m.name}
-                      </a>{" "}
-                      {m.closed_at && <span class="badge">closed</span>}
-                      <div class="desc">
-                        {n?.done ?? 0} of {n?.total ?? 0} done{m.due ? ` · due ${m.due}` : ""}
-                        {m.body ? ` · ${m.body.slice(0, 200)}` : ""}
-                      </div>
+              {x.milestones.map((m) => (
+                <li>
+                  <div class="main">
+                    <a class="title" href={`/issues${query({ project: x.project, milestone: m.name })}`}>
+                      {m.name}
+                    </a>{" "}
+                    {m.closed_at && <span class="badge">closed</span>}
+                    <div class="desc">
+                      {m.done} of {m.total} done{m.due ? ` · due ${m.due}` : ""}
+                      {m.body ? ` · ${m.body.slice(0, 200)}` : ""}
                     </div>
-                    <div class="side">
-                      <form class="inline" method="post" action="/issues/settings/milestone" data-send>
-                        {csrf}
-                        <input type="hidden" name="project" value={x.project} />
-                        <input type="hidden" name="name" value={m.name} />
-                        <input type="hidden" name="closed" value={m.closed_at ? "0" : "1"} />
-                        <button type="submit" class="quiet">
-                          {m.closed_at ? "Open again" : "Close"}
-                        </button>
-                      </form>
-                      <form
-                        class="inline"
-                        method="post"
-                        action="/issues/settings/milestone/delete"
-                        data-send
-                        data-confirm={`Delete the milestone “${m.name}”? Its issues stay.`}
-                      >
-                        {csrf}
-                        <input type="hidden" name="id" value={m.id} />
-                        <button type="submit" class="danger">
-                          Delete
-                        </button>
-                      </form>
-                    </div>
-                  </li>
-                );
-              })}
+                  </div>
+                  <div class="side">
+                    <form class="inline" method="post" action="/issues/settings/milestone" data-send>
+                      {csrf}
+                      <input type="hidden" name="project" value={x.project} />
+                      <input type="hidden" name="name" value={m.name} />
+                      <input type="hidden" name="closed" value={m.closed_at ? "0" : "1"} />
+                      <button type="submit" class="quiet">
+                        {m.closed_at ? "Open again" : "Close"}
+                      </button>
+                    </form>
+                    <form
+                      class="inline"
+                      method="post"
+                      action="/issues/settings/milestone/delete"
+                      data-send
+                      data-confirm={`Delete the milestone “${m.name}”? Its issues stay.`}
+                    >
+                      {csrf}
+                      <input type="hidden" name="id" value={m.id} />
+                      <button type="submit" class="danger">
+                        Delete
+                      </button>
+                    </form>
+                  </div>
+                </li>
+              ))}
             </ul>
             <form
               method="post"

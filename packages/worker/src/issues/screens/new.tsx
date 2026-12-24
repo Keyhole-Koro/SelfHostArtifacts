@@ -7,10 +7,8 @@ import {
   projectSchema,
   STATE_NAMES,
   stateFrom,
-  type TrackerSummary,
 } from "@artifact/shared";
 import { Hono } from "hono";
-import { accessFor } from "../../access/lists.ts";
 import { fromForm, fromScript, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { sha256Hex } from "../../core/encoding.ts";
@@ -21,13 +19,12 @@ import { createIssue } from "../changes.ts";
 import { addIssueFile, mayUpload, pictureKind } from "../files.ts";
 import { findIssue } from "../issues.ts";
 import { keyOf } from "../rows.ts";
-import { trackerSummaries } from "../store.ts";
-import { trackerCalled, trackerOf } from "../trackers.ts";
+import { trackerCalled, trackerOf, trackersInFull } from "../trackers.ts";
 import { Writer } from "../ui.tsx";
 import { ISSUES } from "../words.tsx";
 import { LabelPick } from "./label-pick.tsx";
 import { IssuePage, namesIn, query, send } from "./page.tsx";
-import { canChange, changeable, origin } from "./request.ts";
+import { canChange } from "./request.ts";
 import { startPage } from "./start.tsx";
 
 export const newScreen = new Hono<AppEnv>();
@@ -37,7 +34,7 @@ const t = ISSUES;
 newScreen.post("/preview", passkeyed, fromScript, async (c) => {
   const { text } = (await c.req.json()) as { text?: unknown };
   const md = typeof text === "string" ? text.slice(0, 100_000) : "";
-  const { render } = await namesIn(c, await accessFor(c.env.DB, c.get("viewer")), [md]);
+  const { render } = await namesIn(c, [md]);
   return c.json({ html: String(render(md)) });
 });
 newScreen.post("/files", passkeyed, fromScript, async (c) => {
@@ -66,13 +63,8 @@ newScreen.post("/files", passkeyed, fromScript, async (c) => {
 });
 newScreen.get("/new", passkeyed, async (c) => {
   const viewer = c.get("viewer");
-  const access = await accessFor(c.env.DB, viewer);
-  const all = await trackerSummaries(c.env.DB, origin(c), access.hiddenProjects);
-  const mine = await changeable(
-    c,
-    all.map((x) => x.project),
-  );
-  const trackers: TrackerSummary[] = all.filter((x) => mine.has(x.project));
+  const all = await trackersInFull(c.var.work);
+  const trackers = all.filter((x) => x.changeable);
   if (!trackers.length) return all.length ? c.text(t.readOnly, 403) : startPage(c);
   const parent = issueRef(c.req.query("parent") ?? "");
   const found = parent && (await findIssue(c.var.work, parent));
@@ -145,11 +137,11 @@ newScreen.get("/new", passkeyed, async (c) => {
                     <option value={String(k)}>{p}</option>
                   ))}
                 </select>
-                {tracker.milestones.some((m) => !m.closed) && (
+                {tracker.milestones.some((m) => !m.closed_at) && (
                   <select name="milestone" aria-label={t.milestone}>
                     <option value="">{t.noMilestone}</option>
                     {tracker.milestones
-                      .filter((m) => !m.closed)
+                      .filter((m) => !m.closed_at)
                       .map((m) => (
                         <option value={m.name} selected={m.name === c.req.query("milestone")}>
                           {m.name}

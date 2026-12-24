@@ -7,10 +7,12 @@ import { issueScreen } from "./issue.tsx";
 import { listScreen } from "./list.tsx";
 import { newScreen } from "./new.tsx";
 import { settingsScreen } from "./settings.tsx";
+import { wasScreen } from "./was.tsx";
 
 /** The issues, at /issues. */
 export const issuePages = new Hono<AppEnv>();
-for (const part of [listScreen, newScreen, settingsScreen, issueScreen, issueAnswers]) issuePages.route("/", part);
+for (const part of [listScreen, newScreen, settingsScreen, issueScreen, wasScreen, issueAnswers])
+  issuePages.route("/", part);
 
 issuePages.onError((e, c) => {
   if (!(e instanceof Refusal)) throw e;

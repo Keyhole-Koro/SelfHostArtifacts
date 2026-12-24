@@ -1,8 +1,8 @@
 /** The history of issues: every change leaves a line in it, and that of a new description keeps the old one. */
 import { randomId } from "../core/encoding.ts";
-import { type Sql, sql } from "../core/sql.ts";
+import { all, type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
-import { ISSUES_BY_KEY } from "./rows.ts";
+import { type EventRow, ISSUES_BY_KEY, type IssueRow } from "./rows.ts";
 
 /**
  * Whom the history names: a person, an agent by its computer, a person who writes through their computer (both ids), or
@@ -69,3 +69,23 @@ export const eventNaming = ({ issueId, by, at }: Stamp, other: string, kind: Hap
   sql`insert into issue_events (${COLUMNS}) select ${randomId()}, ${issueId}, ${at}, ${by.userId}, ${by.deviceId},
     ${by.name}, ${kind}, json_set(${JSON.stringify(detail)}, '$.issue', t.key || '-' || i.number)
     from ${ISSUES_BY_KEY} where i.id = ${other}`;
+
+export interface Rewrite {
+  by: string;
+  at: string;
+  before: string;
+  after: string;
+}
+
+/** What the description of an issue said before somebody rewrote it, and after: until the next rewrite, or to this day. */
+export async function rewriteOf(db: D1Database, issue: IssueRow, eventId: string): Promise<Rewrite | undefined> {
+  const [rewrite, next] = await all<EventRow>(
+    db,
+    sql`select * from issue_events where issue_id = ${issue.id} and kind = 'body'
+        and (at, rowid) >= (select at, rowid from issue_events where id = ${eventId})
+      order by at, rowid limit 2`,
+  );
+  if (rewrite?.id !== eventId) return undefined;
+  const was = ({ detail }: EventRow): string => JSON.parse(detail!).was;
+  return { by: rewrite.actor_name, at: rewrite.at, before: was(rewrite), after: next ? was(next) : issue.body };
+}

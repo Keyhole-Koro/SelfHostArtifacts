@@ -1,13 +1,5 @@
 /** The pieces that the issues' pages are made of. */
-import {
-  type IssueCommentView,
-  type IssuePull,
-  type IssueQuestion,
-  type IssueState,
-  type IssueSummary,
-  isClosed,
-  STATE_NAMES,
-} from "@artifact/shared";
+import { type IssuePull, type IssueQuestion, type IssueState, type IssueSummary, STATE_NAMES } from "@artifact/shared";
 import { raw } from "hono/html";
 import type { Child } from "hono/jsx";
 import { CsrfField, Time } from "../ui/layout.tsx";
@@ -481,25 +473,5 @@ export function Writer(props: {
         </label>
       </div>
     </>
-  );
-}
-
-export function authorOf(c: Pick<IssueCommentView, "author" | "agent_of">): string {
-  return c.agent_of ? `${c.agent_of}'s agent (${c.author})` : c.author;
-}
-
-/** An issue in a short list of another one's page. */
-export function LinkedIssue(props: { issue: { key: string; title: string; state: IssueState }; remove?: Child }) {
-  const i = props.issue;
-  return (
-    <li class={isClosed(i.state) ? "closed" : undefined}>
-      <span title={STATE_NAMES[i.state]}>
-        <StateIcon state={i.state} />
-      </span>
-      <a href={`/issues/${i.key}`}>
-        <span class="ikey">{i.key}</span> {i.title}
-      </a>
-      {props.remove}
-    </li>
   );
 }
