@@ -3,14 +3,7 @@ import { fromForm, fromScript, passkeyed, signedIn } from "../../accounts/sessio
 import type { AppEnv } from "../../core/app.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { formFields } from "../../core/request.ts";
-import {
-  addComment,
-  deleteComment,
-  findThread,
-  MAX_COMMENT_CHARS,
-  MAX_QUOTE_CHARS,
-  settleThread,
-} from "../comments.ts";
+import { addComment, deleteComment, MAX_COMMENT_CHARS, MAX_QUOTE_CHARS, settleThread } from "../comments.ts";
 import { markSeen } from "../notifications.ts";
 import { pageToSee } from "../pages.ts";
 
@@ -33,8 +26,6 @@ commentAnswers.post("/a/:id/comments", passkeyed, fromForm, async (c) => {
   if (!body || body.length > MAX_COMMENT_CHARS)
     throw new Refusal(400, "bad_request", `A comment is 1 to ${MAX_COMMENT_CHARS} characters.`);
   const thread = form.one("reply_to") || undefined;
-  if (thread && !(await findThread(c.env.DB, page.id, thread)))
-    throw new Refusal(400, "bad_thread", "That thread is not on this page.");
   const id = await addComment(c.var.work, page, {
     body,
     thread,

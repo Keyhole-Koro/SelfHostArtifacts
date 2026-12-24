@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { AppEnv } from "../../core/app.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { jsonBody } from "../../core/request.ts";
-import { addComment, findThread, listComments, MAX_COMMENT_CHARS, MAX_QUOTE_CHARS } from "../comments.ts";
+import { addComment, listComments, MAX_COMMENT_CHARS, MAX_QUOTE_CHARS } from "../comments.ts";
 import { artifactUrl } from "../links.ts";
 import { type ArtifactRow, getArtifact } from "../store.ts";
 
@@ -47,12 +47,6 @@ commentsApi.post("/artifacts/:id/comments", async (c) => {
   const page = await pageOf(c);
   const { body, quote, reply_to, resolve: settles } = await jsonBody(c, commentSchema);
   const thread = reply_to || undefined; // Some agents send "" for none.
-  if (thread && !(await findThread(c.env.DB, page.id, thread)))
-    throw new Refusal(
-      400,
-      "bad_thread",
-      "reply_to is not a thread on this page (use the id of a thread's first comment).",
-    );
   if (settles && !thread)
     throw new Refusal(400, "bad_request", "resolve settles the thread you reply in; send it with reply_to.");
   const id = await addComment(c.var.work, page, { body, quote, thread, settles });

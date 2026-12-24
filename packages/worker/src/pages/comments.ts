@@ -3,7 +3,7 @@ import { attempt } from "../core/attempt.ts";
 import { audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
-import { all, among, batch, first, run, sql, statement } from "../core/sql.ts";
+import { all, among, batch, first, run, type Sql, sql, statement } from "../core/sql.ts";
 import type { Actor, Work } from "../core/work.ts";
 import { doerOf, record } from "./activity.ts";
 import { mayChange } from "./pages.ts";
@@ -59,14 +59,11 @@ export function threadsOf(comments: ListedComment[]): Thread[] {
   return [...threads.values()];
 }
 
-const findComment = (db: D1Database, page: string, id: string): Promise<CommentRow | undefined> =>
-  first(db, sql`select * from comments where id = ${id} and artifact_id = ${page}`);
+/** This comment, if it is on this page. */
+const isHere = (page: string, id: string): Sql => sql`id = ${id} and artifact_id = ${page}`;
 
-/** A thread on this page, by the id of its first comment. */
-export async function findThread(db: D1Database, page: string, id: string): Promise<CommentRow | undefined> {
-  const comment = await findComment(db, page, id);
-  return comment?.reply_to ? undefined : comment;
-}
+/** And starts a thread. An empty reply_to is what older versions kept when an agent sent one. */
+const isThread = (page: string, id: string): Sql => sql`${isHere(page, id)} and coalesce(reply_to, '') = ''`;
 
 /** How many threads of each page wait to be settled. */
 export async function openThreadCounts(db: D1Database): Promise<Map<string, number>> {
@@ -106,7 +103,7 @@ export interface NewComment {
   mentions?: string[];
 }
 
-/** Adds a comment, and tells the people whom it concerns. Gives its id. */
+/** Adds a comment, if the thread that it answers is there, and tells the people whom it concerns. Gives its id. */
 export async function addComment(
   work: Work,
   page: ArtifactRow,
@@ -116,12 +113,21 @@ export async function addComment(
   const id = randomId();
   const now = new Date().toISOString();
   const author = doerOf(work.actor);
-  await batch(db, [
+  const [added] = await batch(db, [
     sql`insert into comments (id, artifact_id, version, reply_to, author_user, author_device, author_name, body, quote, created_at)
-      values (${id}, ${page.id}, ${page.current_version}, ${thread ?? null}, ${author.userId ?? null},
-        ${author.deviceId ?? null}, ${author.name}, ${body}, ${thread ? null : quote || null}, ${now})`,
-    ...(thread && settles ? [resolve(thread, now)] : []),
+      select ${id}, ${page.id}, ${page.current_version}, ${thread ?? null}, ${author.userId ?? null},
+        ${author.deviceId ?? null}, ${author.name}, ${body}, ${thread ? null : quote || null}, ${now}
+      where ${thread ? sql`exists (select 1 from comments where ${isThread(page.id, thread)})` : sql`true`}`,
+    ...(thread && settles ? [resolve(page, thread, now)] : []),
   ]);
+  if (!added)
+    throw new Refusal(
+      400,
+      "bad_thread",
+      author.deviceId
+        ? "reply_to is not a thread on this page (use the id of a thread's first comment)."
+        : "That thread is not on this page.",
+    );
   await audit(work, "comment.create", target(page), { metadata: { comment: id, reply: !!thread } });
   await attempt("activity", async () => {
     await record(db, {
@@ -141,17 +147,17 @@ export async function addComment(
 
 /** Settles a thread, or opens it again. */
 export async function settleThread(work: Work, page: ArtifactRow, id: string, settled: boolean): Promise<void> {
-  const thread = await findThread(work.db, page.id, id);
+  const thread = await first<CommentRow>(work.db, sql`select * from comments where ${isThread(page.id, id)}`);
   if (!thread) throw notThere();
   if (!maySettle(work.actor, thread, await mayChange(work, page.id)))
     throw new Refusal(403, "not_yours", "Only the owner, the project's editors and the thread's author can settle it.");
-  await run(work.db, resolve(id, settled ? new Date().toISOString() : null));
+  await run(work.db, resolve(page, id, settled ? new Date().toISOString() : null));
   if (settled) await attempt("activity", () => recordSettled(work, page, id));
 }
 
 /** Deletes a comment, and with a thread's first comment the thread. */
 export async function deleteComment(work: Work, page: ArtifactRow, id: string): Promise<void> {
-  const comment = await findComment(work.db, page.id, id);
+  const comment = await first<CommentRow>(work.db, sql`select * from comments where ${isHere(page.id, id)}`);
   if (!comment) throw notThere();
   if (!mayDelete(work.actor, comment))
     throw new Refusal(403, "not_yours", "Only the owner and the comment's author can delete it.");
@@ -163,8 +169,8 @@ const target = (page: ArtifactRow) => ({ type: "artifact", id: page.id });
 
 const notThere = () => new Refusal(404, "not_found", "404 Not Found");
 
-const resolve = (thread: string, at: string | null) =>
-  sql`update comments set resolved_at = ${at} where id = ${thread}`;
+const resolve = (page: ArtifactRow, thread: string, at: string | null): Sql =>
+  sql`update comments set resolved_at = ${at} where ${isThread(page.id, thread)}`;
 
 const recordSettled = async ({ db, actor }: Work, page: ArtifactRow, thread: string) =>
   record(db, {
