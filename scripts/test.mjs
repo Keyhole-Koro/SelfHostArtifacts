@@ -131,8 +131,9 @@ async function run(bundles, temp) {
   ];
   const written = join(temp, "coverage");
   const env = {
-    // The tests must not find what this computer has for the CLI.
+    // The tests must not find what this computer has for the CLI, nor add to it.
     ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("ARTIFACT_"))),
+    ARTIFACT_KEYRING: "file",
     XDG_CONFIG_HOME: join(temp, "config"),
     TMPDIR: temp,
     // Wrangler would ask Cloudflare where this computer is, and tell it what it does.
