@@ -2931,8 +2931,9 @@ async function shareAction(c: Context<AppEnv>, mode: "open" | "reset" | "off") {
   return c.redirect(`/a/${id}?share=1`, 303);
 }
 
-// Middleware per route, not `use` on a sub-app: mounted at "/", that would also guard /s/*.
-const ownerForm = [requireViewer("root", true), requireSameOriginForm()] as const;
+// Middleware per route, not `use` on a sub-app: mounted at "/", that would guard every address after it.
+const owner = requireViewer("root", true);
+const ownerForm = [owner, requireSameOriginForm()] as const;
 
 pages.post("/a/:id/project", ...ownerForm, async (c) => {
   const id = c.req.param("id");
@@ -3158,11 +3159,10 @@ pages.get("/s/:id/:key/token", async (c) => {
 
 // --- Account (everyone): your passkeys ---
 
-const account = new Hono<AppEnv>();
 // A paired-device login may browse artifacts, but account changes require a passkey-backed session.
-account.use(requireViewer("viewer", true));
+const passkeyed = requireViewer("viewer", true);
 
-account.get("/account", async (c) => {
+pages.get("/account", passkeyed, async (c) => {
   const viewer = c.get("viewer");
   const passkeys = await listPasskeys(c.env.DB, viewer.userId);
   return c.html(
@@ -3258,12 +3258,12 @@ account.get("/account", async (c) => {
   );
 });
 
-account.post("/account/passkeys/options", requireSameOriginJson(), async (c) => {
+pages.post("/account/passkeys/options", passkeyed, requireSameOriginJson(), async (c) => {
   const viewer = c.get("viewer");
   return c.json(await registrationOptions(c, { id: viewer.userId, name: viewer.name }));
 });
 
-account.post("/account/passkeys/verify", requireSameOriginJson(), async (c) => {
+pages.post("/account/passkeys/verify", passkeyed, requireSameOriginJson(), async (c) => {
   const viewer = c.get("viewer");
   const ceremony = await takeCeremony(c);
   if (ceremony?.kind !== "register" || ceremony.userId !== viewer.userId || ceremony.inviteHash) {
@@ -3284,7 +3284,7 @@ account.post("/account/passkeys/verify", requireSameOriginJson(), async (c) => {
   return c.json({ next: "/account#passkeys" });
 });
 
-account.post("/account/phone-link", requireSameOriginForm(), async (c) => {
+pages.post("/account/phone-link", passkeyed, requireSameOriginForm(), async (c) => {
   const viewer = c.get("viewer");
   const token = await createLoginLink(c.env.DB, viewer.userId, "/account#passkeys", "full");
   await recordViewerAction(c, "auth.phone_link_create", "user", viewer.userId);
@@ -3311,7 +3311,7 @@ account.post("/account/phone-link", requireSameOriginForm(), async (c) => {
   );
 });
 
-account.post("/account/name", requireSameOriginForm(), async (c) => {
+pages.post("/account/name", passkeyed, requireSameOriginForm(), async (c) => {
   const name = String((await c.req.parseBody())["name"] ?? "").trim().replace(/\s+/g, " ");
   if (name.length < 1 || name.length > 64) return c.text("A name is 1 to 64 characters.", 400);
   await c.env.DB.prepare("update users set name = ? where id = ?").bind(name, c.get("viewer").userId).run();
@@ -3319,7 +3319,7 @@ account.post("/account/name", requireSameOriginForm(), async (c) => {
   return c.redirect("/account", 303);
 });
 
-account.post("/account/passkeys/:id/remove", requireSameOriginForm(), async (c) => {
+pages.post("/account/passkeys/:id/remove", passkeyed, requireSameOriginForm(), async (c) => {
   const viewer = c.get("viewer");
   const passkeys = await listPasskeys(c.env.DB, viewer.userId);
   if (passkeys.length <= 1) return c.text("Add another passkey before removing your last one.", 400);
@@ -3333,22 +3333,17 @@ account.post("/account/passkeys/:id/remove", requireSameOriginForm(), async (c) 
   return c.redirect("/account#passkeys", 303);
 });
 
-account.post("/account/sessions/revoke-others", requireSameOriginForm(), async (c) => {
+pages.post("/account/sessions/revoke-others", passkeyed, requireSameOriginForm(), async (c) => {
   const viewer = c.get("viewer");
   const revoked = await c.env.DB.prepare("delete from sessions where user_id = ? and id <> ?").bind(viewer.userId, viewer.sessionId).run();
   await recordViewerAction(c, "session.revoke_others", "user", viewer.userId, { count: revoked.meta.changes ?? 0 });
   return c.redirect("/account#sessions", 303);
 });
 
-pages.route("/", account);
-
 // --- Settings (root only) ---
 
-const root = new Hono<AppEnv>();
-// Owner operations require a passkey-backed session; a stolen publisher key is not enough.
-root.use(requireViewer("root", true));
-
-root.get("/settings", async (c) => {
+// Owner operations require a passkey-backed session (`owner`); a stolen publisher key is not enough.
+pages.get("/settings", owner, async (c) => {
   const viewer = c.get("viewer");
   const [users, invitesOpen, devices, connecting, trash, auditEvents, secrets, design, stats] = await Promise.all([
     listUsers(c.env.DB),
@@ -3667,7 +3662,7 @@ button.addEventListener("click", async () => {
 });
 
 /** Indexes the next pages for search by meaning; the settings page calls it until none are left. */
-root.post("/settings/search/index", requireSameOriginJson(), async (c) => {
+pages.post("/settings/search/index", owner, requireSameOriginJson(), async (c) => {
   const env = semanticEnv(c.env);
   if (!semanticOn(env)) return c.json({ error: "Search by meaning is off." }, 400);
   try {
@@ -3677,7 +3672,7 @@ root.post("/settings/search/index", requireSameOriginJson(), async (c) => {
   }
 });
 
-root.post("/settings/invites", requireSameOriginForm(), async (c) => {
+pages.post("/settings/invites", ...ownerForm, async (c) => {
   const viewer = c.get("viewer");
   const token = await createInvite(c.env.DB, "viewer", viewer.userId);
   await recordViewerAction(c, "invite.create", "invite", null, { role: "viewer" });
@@ -3697,13 +3692,13 @@ root.post("/settings/invites", requireSameOriginForm(), async (c) => {
   );
 });
 
-root.post("/settings/invites/revoke", requireSameOriginForm(), async (c) => {
+pages.post("/settings/invites/revoke", ...ownerForm, async (c) => {
   const revoked = await c.env.DB.prepare("delete from invites where used_at is null").run();
   await recordViewerAction(c, "invite.revoke_open", "invite", null, { count: revoked.meta.changes ?? 0 });
   return c.redirect("/settings#people", 303);
 });
 
-root.post("/settings/users/:id/remove", requireSameOriginForm(), async (c) => {
+pages.post("/settings/users/:id/remove", ...ownerForm, async (c) => {
   const id = c.req.param("id");
   if (id === c.get("viewer").userId) return c.text("You cannot remove yourself.", 400);
   const target = await getUser(c.env.DB, id);
@@ -3712,7 +3707,7 @@ root.post("/settings/users/:id/remove", requireSameOriginForm(), async (c) => {
   return c.redirect("/settings#people", 303);
 });
 
-root.post("/settings/devices/:id/revoke", requireSameOriginForm(), async (c) => {
+pages.post("/settings/devices/:id/revoke", ...ownerForm, async (c) => {
   const id = c.req.param("id");
   const device = await c.env.DB.prepare("select name from devices where id = ?").bind(id).first<{ name: string }>();
   await c.env.DB.prepare("update devices set revoked_at = ? where id = ?").bind(new Date().toISOString(), id).run();
@@ -3722,20 +3717,20 @@ root.post("/settings/devices/:id/revoke", requireSameOriginForm(), async (c) => 
   return c.redirect("/settings#devices", 303);
 });
 
-root.post("/settings/secrets/:id/delete", requireSameOriginForm(), async (c) => {
+pages.post("/settings/secrets/:id/delete", ...ownerForm, async (c) => {
   const id = c.req.param("id");
   if (await finishSecret(c.env.DB, id, "owner")) await recordViewerAction(c, "secret.delete", "secret", id);
   return c.redirect("/settings#secrets", 303);
 });
 
-root.post("/settings/connect/:id/revoke", requireSameOriginForm(), async (c) => {
+pages.post("/settings/connect/:id/revoke", ...ownerForm, async (c) => {
   const id = c.req.param("id");
   await revokeConnect(c.env.DB, id);
   await recordViewerAction(c, "artifact.external_access_revoke", "artifact", id);
   return c.redirect("/settings#external", 303);
 });
 
-root.post("/settings/trash/:id/restore", requireSameOriginForm(), async (c) => {
+pages.post("/settings/trash/:id/restore", ...ownerForm, async (c) => {
   const id = c.req.param("id");
   await restoreArtifact(c.env.DB, id);
   await recordViewerAction(c, "artifact.restore", "artifact", id);
@@ -3777,7 +3772,7 @@ function closedPairing(row: PairingRow | null): { title: string; body: Child } {
   return { title: "This login request has expired", body: <>Requests last 10 minutes. Run <code>artifact login</code> again.</> };
 }
 
-root.get("/pair/:code", async (c) => {
+pages.get("/pair/:code", owner, async (c) => {
   const viewer = c.get("viewer");
   const row = await findPairing(c, c.req.param("code"));
   if (!isPending(row)) {
@@ -3826,7 +3821,7 @@ root.get("/pair/:code", async (c) => {
   );
 });
 
-root.post("/pair/:code", requireSameOriginForm(), async (c) => {
+pages.post("/pair/:code", ...ownerForm, async (c) => {
   const viewer = c.get("viewer");
   const pairing = await pendingPairing(c, c.req.param("code"));
   if (!pairing) return c.redirect(`/pair/${c.req.param("code")}`, 303);
@@ -3866,4 +3861,5 @@ root.post("/pair/:code", requireSameOriginForm(), async (c) => {
   );
 });
 
-pages.route("/", root);
+// Whatever no page answers. Visitors sign in first, as for a page.
+pages.all("*", requireViewer(), (c) => c.notFound());

@@ -323,12 +323,13 @@ content.on(["GET", "HEAD"], "/:token/*", async (c) => {
     }
     return new Response(JSON.stringify(data), { headers });
   }
-  const own = builtIn[path];
+  // Only their own names: every object also answers to "constructor".
+  const own = Object.hasOwn(builtIn, path) ? builtIn[path] : undefined;
   if (own) {
     const headers = contentHeaders(own[0], version.allow_connect, path === PDF_PATH ? PDF_CONNECT : []);
     return new Response(c.req.method === "HEAD" ? null : own[1](), { headers });
   }
-  const file = version.files[path];
+  const file = Object.hasOwn(version.files, path) ? version.files[path] : undefined;
   if (!file) return plain(404, `No file ${path} in this artifact.`);
 
   const headers = contentHeaders(file.type, version.allow_connect);

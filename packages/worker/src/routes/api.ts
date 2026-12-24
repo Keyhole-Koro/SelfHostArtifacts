@@ -740,8 +740,13 @@ signed.get("/artifacts/:id/files/*", async (c) => {
   const version = await getVersion(c.env.DB, artifact.id, requested);
   if (!version) return apiError(c, 404, "not_found", `Version ${requested} does not exist.`);
   const prefix = `/api/v1/artifacts/${artifact.id}/files/`;
-  const path = decodeURIComponent(c.req.path.slice(prefix.length)) || version.entry;
-  const file = version.files[path];
+  let path: string;
+  try {
+    path = decodeURIComponent(c.req.path.slice(prefix.length)) || version.entry;
+  } catch {
+    return apiError(c, 400, "bad_path", "The file's name in the address is not percent-encoded UTF-8.");
+  }
+  const file = Object.hasOwn(version.files, path) ? version.files[path] : undefined; // not "constructor"
   if (!file) return apiError(c, 404, "not_found", `Version ${requested} has no file ${path}.`);
   const object = await c.env.BLOBS.get(blobKey(file.sha256));
   if (!object) return apiError(c, 500, "blob_missing", `The stored bytes of ${path} are missing.`);
@@ -886,3 +891,6 @@ signed.route("/vault", vault);
 signed.route("/issues", issuesApi);
 
 api.route("/", signed);
+
+// Before the pages answer with their sign-in.
+api.all("*", (c) => apiError(c, 404, "not_found", "This site has no such address. It may be older than your CLI."));

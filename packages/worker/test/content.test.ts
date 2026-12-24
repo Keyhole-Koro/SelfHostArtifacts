@@ -102,6 +102,7 @@ describe("artifact content", () => {
     const { id } = await published();
     const { token } = await mintContentToken(SECRET, id, 1);
     expect((await SELF.fetch(`${ORIGIN}/c/${token}/..%2F..%2Fapi%2Fv1%2Fartifacts`)).status).toBe(404);
+    expect((await SELF.fetch(`${ORIGIN}/c/${token}/constructor`)).status).toBe(404); // every object's, no file
   });
 
   it("stops serving a deleted artifact", async () => {
