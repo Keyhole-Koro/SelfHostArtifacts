@@ -5,6 +5,7 @@
 //   pnpm compare v0.10.0            another version, by whatever name git knows it
 //   pnpm compare --only members     only what has this word in its route, command, tool or title, but all of it
 //   pnpm compare --save ~/answers   also keeps every answer there, a file for each, in old/ and new/
+//   pnpm compare --session issues   only the sessions with this word in their name, for a quick look in between
 //
 // Both versions go through the same sessions, which are in scripts/compare/sessions: people in browsers, agents and
 // GitHub ask the Worker for everything that it has a route for, and the command line and its MCP server do all that
@@ -146,7 +147,11 @@ async function run(session, folder) {
 
 async function compare() {
   const { values, positionals } = parseArgs({
-    options: { only: { type: "string", default: "" }, save: { type: "string" } },
+    options: {
+      only: { type: "string", default: "" },
+      save: { type: "string" },
+      session: { type: "string", default: "" },
+    },
     allowPositionals: true,
   });
   const revision = git("rev-parse", `${positionals[0] ?? git("merge-base", "HEAD", "origin/main")}^{commit}`);
@@ -160,7 +165,8 @@ async function compare() {
   }
   await Promise.all(Object.entries(sources).map(([version, source]) => prepare(source, join(temp, version))));
 
-  const sessions = readdirSync(join(ROOT, "scripts/compare/sessions")).map((file) => file.replace(".mjs", ""));
+  const every = readdirSync(join(ROOT, "scripts/compare/sessions")).map((file) => file.replace(".mjs", ""));
+  const sessions = every.filter((session) => session.includes(values.session));
   // Those of the command line take longest, so they begin.
   sessions.sort((one, other) => other.startsWith("cli-") - one.startsWith("cli-"));
   const jobs = sessions.flatMap((session) => Object.keys(sources).map((version) => [session, version]));
@@ -172,7 +178,7 @@ async function compare() {
   };
   await Promise.all(Array.from({ length: availableParallelism() }, worker));
 
-  if (sources.old) {
+  if (sources.old && sessions.length === every.length) {
     rmSync(dirname(kept), { recursive: true, force: true }); // one version is enough
     mkdirSync(dirname(kept), { recursive: true });
     writeFileSync(`${kept}.part`, JSON.stringify(results.old));
@@ -180,7 +186,7 @@ async function compare() {
   }
   if (values.save) save(results, resolve(values.save));
   const name = git("log", "-1", "--format=%h %s", revision);
-  return report(sessions, results, { name, only: values.only, temp });
+  return report(sessions, results, { name, only: values.only, all: sessions.length === every.length, temp });
 }
 
 const temp = mkdtempSync(join(tmpdir(), "artifact-compare-"));

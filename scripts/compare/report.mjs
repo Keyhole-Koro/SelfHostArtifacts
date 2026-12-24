@@ -12,7 +12,7 @@ const [ANSWERS, LINES] = [5, 8];
  * Prints what differs, and what the sessions have reached. `old` and `now` have what each session has written down with
  * the other version, whose name is given, and with this one. Gives how many answers differ.
  */
-export function report(sessions, { old, new: now }, { name, only, temp }) {
+export function report(sessions, { old, new: now }, { name, only, all: whole, temp }) {
   for (const session of sessions)
     if (old[session].stopped)
       throw new Error(`The session ${session} does not fit ${name}. It stopped there:\n${old[session].stopped}`);
@@ -49,7 +49,7 @@ export function report(sessions, { old, new: now }, { name, only, temp }) {
   const those = `${answers.length} answers${only && ` with "${only}"`}`;
   const differ = differing.length === 1 ? "differs" : "differ";
   console.log(`\n${differing.length || "None"} of ${those} ${differ} from ${name}.`);
-  reached(sessions.map((it) => now[it]));
+  if (whole) reached(sessions.map((it) => now[it]));
   return differing.length;
 }
 
