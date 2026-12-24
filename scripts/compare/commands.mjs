@@ -11,20 +11,21 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { STATUS_CODES } from "node:http";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { createInterface } from "node:readline";
 import { clock, shuffle } from "./fixed.mjs";
 import { json, lines, sha256 } from "./notes.mjs";
 import { MINUTE, SECOND } from "./site.mjs";
 
 /** The programs that something poses as. git and what a shell needs are the real ones. */
-const POSED = ["gh", "gcloud", "wrangler", "linear", "codex", "gemini", "claude", "xdg-open", "firefox"];
+const POSED = ["gh", "gcloud", "wrangler", "linear", "codex", "gemini", "claude", "xdg-open", "firefox", "flatpak"];
 const REAL = ["git", "sh", "cat"];
 /** Commands that have others below them, and how many words those are. */
 const DEEP = { issue: 2, "issue import": 3, secret: 2, vault: 2, "vault target": 3 };
@@ -124,6 +125,7 @@ export class Terminal {
    * Runs a command, and notes all of it. Words with spaces stand in double quotes. `input` is piped into it. `opens` is
    * a program that it starts and does not wait for. `meanwhile` says what others do while it runs, one after the other:
    * [["POST /api/v1/devices/pair", (answer) => …]] is done once that request has its answer, before the command knows it.
+   * If it gives a Response, the command gets that instead: Response.error() is a connection that breaks.
    */
   async run(line, { input = "", env = {}, meanwhile = [], opens } = {}) {
     if (line.includes("undefined"))
@@ -184,13 +186,14 @@ export class Terminal {
     const length = method === "GET" ? [] : [["content-length", `${sent.length}`]]; // which the real fetch adds
     const request = new Request(url, { method, headers: [...headers, ...length], body: sent.length ? sent : null });
     const here = request.url.startsWith(`${this.site.origin}/`);
-    const answer = here ? await this.site.fetch(request) : await this.elsewhere?.(request, sent);
-    const bytes = answer && Buffer.from(await answer.arrayBuffer());
+    let answer = here ? await this.site.fetch(request) : await this.elsewhere?.(request, sent);
     const [expected, act] = this.#meanwhile[0] ?? [];
     if (expected && `${method} ${new URL(url).pathname}`.startsWith(expected)) {
       this.#meanwhile.shift();
-      await act(parsed(bytes));
+      const instead = await act(parsed(await answer?.clone().text()));
+      if (instead instanceof Response) answer = instead.type === "error" ? undefined : instead;
     }
+    const bytes = answer && Buffer.from(await answer.arrayBuffer());
     clock.now += SECOND;
     const { status } = answer ?? {};
     const back = answer && {
@@ -226,7 +229,10 @@ export class Terminal {
       const told = parts.filter(Boolean);
       for (const { asked, all, times } of seen)
         told.push(`--- ${asked}${times > 1 ? ` (${times} times)` : ""}\n${all}`);
-      for (const { asked, input } of this.#asked()) told.push(`--- starts ${asked}${input && `\n${json(input)}`}`);
+      for (const { asked, at, input } of this.#asked()) {
+        const where = relative(realpathSync(this.folder), at);
+        told.push(`--- starts ${asked}${where && ` (in ${where})`}${input && `\n${json(input)}`}`);
+      }
       rmSync(join(this.#root, "programs/asked"), { force: true });
       const after = this.#files();
       // The last six letters of a temporary folder fall by chance.
@@ -235,8 +241,8 @@ export class Terminal {
       for (const [path, { mode, bytes }] of after) {
         const old = before.get(path);
         if (old?.mode === mode && old.bytes.equals(bytes)) continue;
-        const short = bytes.length < 2000 && !bytes.includes(0);
-        const what = short ? bytes : `(${bytes.length} bytes, sha256 ${sha256(bytes)})`;
+        const isText = bytes.length < 100_000 && !bytes.includes(0);
+        const what = isText ? bytes : `(${bytes.length} bytes, sha256 ${sha256(bytes)})`;
         told.push(`--- ${old ? "changes" : "writes"} ${path} (${mode})\n${what}`);
       }
       for (const path of before.keys()) if (!after.has(path)) told.push(`--- removes ${path}`);
@@ -251,13 +257,13 @@ export class Terminal {
     // What comes after the last line break is not complete yet.
     const written = existsSync(file) ? readFileSync(file, "utf8").split("\n").slice(0, -1) : [];
     const all = written.map((line) => JSON.parse(line));
-    const isBrowser = ({ asked }) => /^(xdg-open|firefox) /.test(asked);
+    const isBrowser = ({ asked }) => /^(xdg-open|firefox|flatpak run) /.test(asked);
     return [...all.filter((it) => !isBrowser(it)), ...all.filter(isBrowser)];
   }
 
   async #until(holds) {
     for (let n = 0; !holds(); n++) {
-      if (n > 2000) throw new Error("A program that the command should start has not been started");
+      if (n > 800) throw new Error("A program that the command should start has not been started");
       await new Promise((done) => setTimeout(done, 25));
     }
   }
@@ -306,9 +312,10 @@ export class Terminal {
       this.#notes.add(`tool ${tool.name}`, about("tools/list"), JSON.stringify(tool, null, 2));
     }
     return {
-      /** Calls a tool, and notes all that it does. Gives the text of its answer. */
-      call: async (tool, given = {}) => {
+      /** Calls a tool, and notes all that it does. Gives the text of its answer. `meanwhile` is as for a command. */
+      call: async (tool, given = {}, meanwhile = []) => {
         const note = this.#watch();
+        this.#meanwhile = [...meanwhile];
         child.send({ now: clock.now, seed: `${seed} ${id}` });
         await once(child, "message"); // it has heard what time it is
         const { result, error } = await ask("tools/call", { name: tool, arguments: given });
@@ -335,8 +342,10 @@ const wordsOf = (line) =>
 
 /** The command that the words begin with: "artifact vault target add" of vault target add prod KEY … */
 function commandOf(words) {
+  let at = 0;
+  while (words[at]?.startsWith("--")) at += words[at] === "--profile" ? 2 : 1;
   let command = "";
-  for (const word of words.slice(words[0] === "--profile" ? 2 : 0)) {
+  for (const word of words.slice(at)) {
     const complete = command && command.split(" ").length >= (DEEP[command] ?? 1);
     if (complete || !/^[a-z][a-z-]*$/.test(word)) break;
     command = `${command} ${word}`.trim();
