@@ -87,21 +87,25 @@ export interface Place {
 }
 
 /**
- * Moves a page, with the pages under it, to the end of those that are at that place already. The caller has checked
- * that the parent is in the project, and neither the page nor below it.
+ * The statements that move a page, with the pages under it, to the end of those that are at that place already (none
+ * when it is there). The caller has checked that the parent is in the project, and neither the page nor below it.
  */
-export async function move(db: D1Database, page: ArtifactRow, { project, parent, set }: Place): Promise<void> {
+export async function moving(db: D1Database, page: ArtifactRow, { project, parent, set }: Place): Promise<Statement[]> {
   const leaves = project !== page.project;
   let above = parent;
   // The front page is looked for before the page is there too, which may be the one of the project it comes from.
   if (above === undefined) above = leaves ? ((await homeOf(db, project))?.id ?? null) : page.parent;
-  const statements = [
+  return [
     ...(leaves ? intoProject(db, page.id, project) : []),
     ...(leaves || above !== page.parent ? [under(above, page.id)] : []),
     ...(set && (set.id !== page.set_id || set.key !== page.set_key)
       ? [sql`update artifacts set set_id = ${set.id}, set_key = ${set.key} where id = ${page.id}`]
       : []),
   ];
+}
+
+export async function move(db: D1Database, page: ArtifactRow, to: Place): Promise<void> {
+  const statements = await moving(db, page, to);
   if (statements.length > 0) await together(db, statements);
 }
 

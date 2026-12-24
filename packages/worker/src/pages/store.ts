@@ -192,8 +192,8 @@ export async function createArtifact(
 }
 
 /**
- * Makes `next` the current version of a page. False when another one got there first: that version is there then, so
- * that the insert violates the primary key, and nothing of the batch stays.
+ * Makes `next` the current version of a page, and does `also` with it. False when another one got there first: that
+ * version is there then, so that the insert violates the primary key, and nothing of the batch stays.
  */
 export async function addVersion(
   db: D1Database,
@@ -201,6 +201,7 @@ export async function addVersion(
   next: number,
   version: NewVersion,
   by: Maker,
+  also: Statement[],
 ): Promise<boolean> {
   const now = new Date().toISOString();
   try {
@@ -208,6 +209,7 @@ export async function addVersion(
       ...versionStatements(db, id, next, version, by, now),
       sql`update artifacts set current_version = ${next}, title = ${version.title},
         description = ${version.description ?? null}, updated_at = ${now} where id = ${id}`,
+      ...also,
     ]);
     return true;
   } catch (e) {

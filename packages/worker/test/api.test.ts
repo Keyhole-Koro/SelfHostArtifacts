@@ -136,6 +136,21 @@ describe("publishing", () => {
     expect(await latest.text()).toBe("<h1>v2</h1>");
   });
 
+  it("stores a version together with the move that comes with it, or neither", async () => {
+    const device = await createDevice();
+    const { body } = await publish(device, { "index.html": "a" }, { project: "Quay" });
+    const next = () => publish(device, { "index.html": "b" }, { id: body.id, base_version: 1, project: "Pier" });
+    const now = async () => (await signedFetch(device, "GET", `/api/v1/artifacts/${body.id}`)).json();
+    await env.DB.prepare(
+      "create trigger stuck before update of project on artifacts begin select raise(abort, 'stuck'); end",
+    ).run();
+    const failed = await next().finally(() => env.DB.prepare("drop trigger stuck").run());
+    expect(failed.status).toBe(500);
+    expect(await now()).toMatchObject({ version: 1, project: "Quay" });
+    expect((await next()).status).toBe(200);
+    expect(await now()).toMatchObject({ version: 2, project: "Pier" });
+  });
+
   it("says that a file is not there, whatever is asked for", async () => {
     const device = await createDevice();
     const { body } = await publish(device, { "index.html": "a" });

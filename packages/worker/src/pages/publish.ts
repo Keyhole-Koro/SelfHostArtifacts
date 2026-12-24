@@ -12,7 +12,7 @@ import { homeOf } from "./lists.ts";
 import { leave } from "./presence.ts";
 import { indexLater } from "./semantic.ts";
 import { type ArtifactRow, addVersion, createArtifact, getArtifact, type Maker, type NewVersion } from "./store.ts";
-import { move, type Place, subtreeOf, wholeTree } from "./tree.ts";
+import { moving, type Place, subtreeOf, wholeTree } from "./tree.ts";
 
 /**
  * How a version of a page is made, whoever makes it: an agent with a manifest, a build with a set of pages
@@ -68,7 +68,7 @@ export async function createPage(
   return made;
 }
 
-/** Makes the next version of a page, unless there is one already that `page` does not know of. */
+/** Makes the next version of a page and moves the page to its place, or neither: `page` may be behind by then. */
 export async function saveVersion(
   work: Work,
   page: ArtifactRow,
@@ -76,11 +76,11 @@ export async function saveVersion(
   { place = page, ...how }: How & { place?: Place } = {},
 ): Promise<Made> {
   const made = { id: page.id, version: page.current_version + 1, project: place.project };
-  if (!(await addVersion(work.db, page.id, made.version, version, makerOf(work)))) {
+  const moves = await moving(work.db, page, place);
+  if (!(await addVersion(work.db, page.id, made.version, version, makerOf(work), moves))) {
     const latest = await getArtifact(work.db, page.id);
     throw conflict(work, latest?.current_version ?? made.version);
   }
-  await move(work.db, page, place);
   await versionMade(work, "updated", made, version, how);
   return made;
 }
