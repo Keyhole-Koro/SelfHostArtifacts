@@ -1,5 +1,14 @@
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { VaultTarget } from "@artifact/shared";
@@ -232,6 +241,46 @@ exit 2`,
         note: "the Worker was redeployed with the new secret; it arrived without the white space at its end, which wrangler leaves out",
       });
     }
+  });
+});
+
+describe("a Worker's configuration in the address", () => {
+  const target = (config: string) =>
+    ({ kind: "wrangler", worker: "ferry", name: "API_KEY", config, cwd: work }) as const;
+  const ran = () => readFileSync(join(work, "args"), "utf8").trim().split("\n");
+  beforeEach(() => {
+    fake("wrangler", `echo "$*" >> "${work}/args"; cat > /dev/null; echo '[{"name":"API_KEY"}]'`);
+    process.env["PATH"] = `${join(work, "bin")}:${originalPath}`;
+  });
+
+  it("does not decide which Worker gets the value: the address does", async () => {
+    writeFileSync(join(work, "wrangler.toml"), 'main = "a.js"\n\nname = "ferry" # the boat\n[env.night]\nname = "x"\n');
+    writeFileSync(join(work, "nameless.jsonc"), '{ "routes": [{ "name": "lantern" }] }');
+    for (const config of ["wrangler.toml", "nameless.jsonc", "missing.toml"]) {
+      expect(await wrangler.deliver(target(config), utf8("value"))).toMatchObject({ verified: true });
+      expect(ran().slice(-2)).toEqual([
+        `secret put API_KEY --name ferry --config ${config} --env-file /dev/null`,
+        `secret list --name ferry --config ${config} --env-file /dev/null`,
+      ]);
+    }
+  });
+
+  it("is refused when it is that of another Worker, with what to write instead", async () => {
+    writeFileSync(join(work, "wrangler.toml"), "name = 'lantern'\n");
+    writeFileSync(
+      join(work, "wrangler.jsonc"),
+      '{\n  // "name": "ferry", /* once */\n  "main": "https://x.example/*",\n  "name": "lantern", /* now */\n}\n',
+    );
+    for (const config of ["wrangler.toml", "wrangler.jsonc"]) {
+      const cwd = `cwd=${encodeURIComponent(work)}`;
+      const told =
+        `The address names the Worker ferry, but ${join(work, config)} is the configuration of lantern. ` +
+        `Write wrangler://lantern/API_KEY?config=${config}&${cwd} to deliver to lantern, ` +
+        `or wrangler://ferry/API_KEY?${cwd} to deliver to ferry.`;
+      expect(() => wrangler.check(target(config))).toThrow(told);
+      await expect(wrangler.deliver(target(config), utf8("value"))).rejects.toThrow(told);
+    }
+    expect(existsSync(join(work, "args"))).toBe(false);
   });
 });
 
