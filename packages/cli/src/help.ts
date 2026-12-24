@@ -1,4 +1,6 @@
-import { ISSUE_HELP, verbOf } from "./commands/issue.ts";
+import { parseArgs } from "node:util";
+import { ISSUE_HELP, takenByIssue, verbOf } from "./commands/issue.ts";
+import { EVERY, OPTIONS, takenBy } from "./options.ts";
 import { VERSION } from "./version.ts";
 
 export const HELP = `artifact ${VERSION} — publish private HTML pages to your own deployment
@@ -96,7 +98,7 @@ Options
 `;
 
 /** A command in the help with the lines that explain it. */
-interface Part {
+export interface HelpPart {
   /** The heading it stands under. */
   section: string;
   /** The words that name it, each with its alternatives: `vault target remove|list` is [[vault], [target], [remove, list]]. */
@@ -104,13 +106,13 @@ interface Part {
   text: string;
 }
 
-function partsOf(help: string): Part[] {
-  const parts: Part[] = [];
+export function helpParts(): HelpPart[] {
+  const parts: HelpPart[] = [];
   let section = "";
-  let part: Part | undefined;
-  for (const line of help.split("\n")) {
+  let part: HelpPart | undefined;
+  for (const line of HELP.split("\n")) {
     if (/^ {2}artifact /.test(line)) {
-      const said = line.trim().split(/ {2,}/)[0]!.split(" ").slice(1);
+      const said = line.trim().split(/ {2,}/)[0]!.match(/(<[^>]*>|\S)+/g)!.slice(1);
       const end = said.findIndex((w) => /^[[(-]/.test(w));
       part = { section, words: said.slice(0, end < 0 ? undefined : end).map((w) => (w.startsWith("<") ? [w] : w.split("|"))), text: line };
       parts.push(part);
@@ -123,24 +125,43 @@ function partsOf(help: string): Part[] {
   return parts;
 }
 
-/** Whether --help or -h stands anywhere before a "--". Whoever writes it wants to read, and never that something happens. */
-export function asksForHelp(args: string[]): boolean {
+/**
+ * The help that a command line asks for, with --help or -h anywhere before a "--"; undefined when it
+ * asks for none. Whoever writes that wants to read, and never that something happens.
+ */
+export function helpAsked(args: string[]): string | undefined {
   const end = args.indexOf("--");
-  return (end < 0 ? args : args.slice(0, end)).some((a) => a === "--help" || a === "-h");
+  const said = end < 0 ? args : args.slice(0, end);
+  const others = said.filter((a) => a !== "--help" && a !== "-h");
+  if (others.length === said.length) return undefined;
+  return helpFor(parseArgs({ args: others, options: OPTIONS, allowPositionals: true, strict: false }).positionals);
 }
 
-/** What the help says about a command, named by its words (`vault use`), and the options at its end; all of it when it says nothing about them. */
+/** The lines at the end of the help, about the options that several commands take: those that these take. */
+function optionLines(taken: readonly string[]): string {
+  const [heading, ...lines] = HELP.slice(HELP.indexOf("\nOptions\n") + 1).trimEnd().split("\n");
+  let shown = false;
+  const about = lines.filter((line) => {
+    const name = /^ {2}--([a-z-]+)/.exec(line)?.[1];
+    if (name) shown = EVERY.includes(name) || taken.includes(name);
+    return shown;
+  });
+  return [heading, ...about].join("\n");
+}
+
+/** What the help says about a command, named by its words (`vault use`), with the options that others take too; all of it when it says nothing about them. */
 export function helpFor(words: string[]): string {
   const [first, second = ""] = words;
   const verb = verbOf(second);
   // The line about an issue shown by its key says <key> where others have their word.
   const asked = first === "issue" || first === "issues" ? ["issue", ...(verb ? [verb === "show" ? "<key>" : verb] : [])] : words;
-  const parts = partsOf(HELP);
+  const parts = helpParts();
   for (let n = asked.length; n > 0; n--) {
     const hits = parts.filter((p) => asked.slice(0, n).every((w, i) => p.words[i]?.includes(w)));
     if (!hits.length) continue;
     const sections = [...new Set(hits.map((p) => p.section))].map((s) => [s, ...hits.filter((p) => p.section === s).map((p) => p.text)].join("\n"));
-    return `${sections.join("\n\n")}\n\n${HELP.slice(HELP.indexOf("\nOptions\n") + 1).trimEnd()}`;
+    const taken = hits.flatMap((p) => (p.words[0]!.includes("issue") ? takenByIssue(p.words[1]![0]!) : takenBy(p.words.map((w) => w[0]!))!.options));
+    return `${sections.join("\n\n")}\n\n${optionLines(taken)}`;
   }
   return HELP;
 }

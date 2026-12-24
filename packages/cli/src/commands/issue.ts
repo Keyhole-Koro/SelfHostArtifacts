@@ -2,7 +2,6 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseArgs } from "node:util";
 import { ArtifactError } from "../client.ts";
 import { connectRepository, formatConnected } from "../connect.ts";
 import {
@@ -31,6 +30,7 @@ import {
   type IssueChange,
 } from "../issues.ts";
 import { formatLinear, importLinear } from "../linear.ts";
+import { checkOptions, numberOf, parseLine } from "../options.ts";
 import { detectProject } from "../project.ts";
 
 /** The lines of `artifact help`. */
@@ -84,7 +84,7 @@ const OPTIONS = {
   "add-label": many, "remove-label": many, branch: text, take: yes, check: many, uncheck: many,
   blocks: many, "blocked-by": many, related: many, unlink: many, "duplicate-of": text, "unlink-url": many,
   "reply-to": text, "as-me": yes, settles: yes, edit: text, question: text, rename: text, due: text, closed: yes, reopen: yes, repo: text, team: text, "waiting-label": text, "dry-run": yes, force: yes, autolink: yes, "no-browser": yes,
-  profile: text, json: yes, help: { type: "boolean", short: "h" },
+  profile: text, json: yes,
 } as const;
 type Option = keyof typeof OPTIONS;
 
@@ -121,23 +121,21 @@ const VERBS = new Map<string, Verb>([
 const NAMES_ISSUE = /^(#?[A-Za-z][A-Za-z0-9]{1,9}-\d+|#?\d+|https?:\/\/\S+)$/;
 /** The subcommand that a word asks for: its name, another word for it, or an issue, which `artifact issue APP-12` shows. */
 export const verbOf = (word: string): Verb | undefined => VERBS.get(word) ?? (NAMES_ISSUE.test(word) ? "show" : undefined);
+/** The options that a subcommand takes, by its name in the help, where <key> stands for the one that shows an issue. */
+export const takenByIssue = (name: string): readonly string[] => TAKES[name === "<key>" ? "show" : (name as Verb)];
 
 const no = (message: string): never => {
   throw new ArtifactError(message, "bad_args");
 };
 const usage = (what: string): never => no(`Usage: artifact issue ${what}. Run \`artifact issue --help\`.`);
 
-/** Refuses an option that a subcommand does not take, and says what does what was probably meant. */
-function refuse(verb: Verb, option: Option, key = "<key>"): never {
-  const meant =
-    verb === "show" && CHANGES.includes(option) ? `\`artifact issue edit ${key} --${option} …\` changes it`
-    : option === "label" ? "--add-label adds one, --labels a,b sets them all"
-    : verb === "comment" && (option === "ask" || option === "choice") ? "`artifact issue ask <key> <question…> [--choice <c>]…` asks the owner"
-    : verb === "answer" && option === "reply-to" ? "--question says which question it answers"
-    : TAKES[verb].length ? `it takes ${TAKES[verb].map((o) => `--${o}`).join(", ")}`
-    : "it takes none";
-  return no(`\`artifact issue ${verb}\` does not take --${option}: ${meant}.`);
-}
+/** What does what was probably meant with an option that a subcommand does not take. */
+const meant = (verb: Verb, key = "<key>") => (option: string): string | undefined =>
+  verb === "show" && (CHANGES as readonly string[]).includes(option) ? `\`artifact issue edit ${key} --${option} …\` changes it`
+  : option === "label" ? "--add-label adds one, --labels a,b sets them all"
+  : verb === "comment" && (option === "ask" || option === "choice") ? "`artifact issue ask <key> <question…> [--choice <c>]…` asks the owner"
+  : verb === "answer" && option === "reply-to" ? "--question says which question it answers"
+  : undefined;
 
 /** Several of a kind, given one by one or with commas between them. */
 const each = (...given: (string[] | undefined)[]) => {
@@ -148,28 +146,20 @@ const each = (...given: (string[] | undefined)[]) => {
 const orNone = (s: string | undefined) => (s === undefined ? undefined : s === "none" ? null : s);
 /** Leaves out what was not given, so that it is not sent as an empty change. */
 const given = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
-const numberOf = (s: string | undefined, name: string) => {
-  if (s === undefined) return undefined;
-  const n = Number(s);
-  return Number.isInteger(n) && n >= 1 ? n : no(`--${name} takes a number.`);
-};
 
-export async function issueCommand(args: string[]): Promise<void> {
-  const { values: o, positionals, tokens } = parseArgs({ args, allowPositionals: true, options: OPTIONS, tokens: true });
-  if (o.profile) process.env["ARTIFACT_PROFILE"] = o.profile;
-  if (o.help) return console.log(ISSUE_HELP);
+/** Reads the command line after `artifact issue`, and refuses what its subcommand does not take. */
+export function parseIssue(args: string[]) {
+  const { values, positionals, tokens } = parseLine(args, OPTIONS);
   const [first = "list", ...after] = positionals;
   const verb = verbOf(first) ?? usage(`${Object.keys(TAKES).join("|")} — there is no "${first.slice(0, 40)}"`);
   const rest = VERBS.has(first) ? after : positionals;
+  checkOptions(`artifact issue ${verb}`, TAKES[verb], { tokens, options: OPTIONS, meant: meant(verb, rest[0]) });
+  return { values, verb, rest };
+}
 
-  const seen = new Set<string>();
-  for (const t of tokens) {
-    if (t.kind !== "option" || ["json", "profile"].includes(t.name)) continue;
-    const name = t.name as Option;
-    if (!(TAKES[verb] as readonly Option[]).includes(name)) refuse(verb, name, rest[0]);
-    if (seen.has(name) && !("multiple" in OPTIONS[name])) no(`--${name} is there twice; give it once.`);
-    seen.add(name);
-  }
+export async function issueCommand(args: string[]): Promise<void> {
+  const { values: o, verb, rest } = parseIssue(args);
+  if (o.profile) process.env["ARTIFACT_PROFILE"] = o.profile;
 
   const out = (human: string, json: unknown) => console.log(o.json ? JSON.stringify(json, null, 2) : human);
   const words = (from: number) => rest.slice(from).join(" ").trim();

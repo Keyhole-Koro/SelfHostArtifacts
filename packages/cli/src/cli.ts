@@ -1,4 +1,3 @@
-import { parseArgs } from "node:util";
 import { ArtifactError } from "./client.ts";
 import { issueCommand } from "./commands/issue.ts";
 import { login, openBrowser } from "./commands/login.ts";
@@ -13,69 +12,16 @@ import {
   unregisterMcp,
   type Agent,
 } from "./commands/setup.ts";
-import { asksForHelp, helpFor } from "./help.ts";
+import { helpAsked, helpFor } from "./help.ts";
 import { describeSecret, serveMcp } from "./mcp.ts";
 import { activity, comment, comments, design, formatActivity, formatDesign, formatComments, formatPageStatus, formatSet, labels, list, loginLink, move, pageStatus, projects, publish, read, reindex, remove, search, secretDelete, secretList, secretRequest, secretSend, secretShare, secretStatus } from "./operations.ts";
 import type { KeySelection } from "./secret.ts";
 import { formatPush, formatStatus, vaultImport, vaultPush, vaultStatus, vaultStatusAll, vaultTargetAdd, vaultTargetRemove, vaultTargets } from "./vault-push.ts";
 import { ALLOWED_USES } from "./vault-command.ts";
 import { vaultCollections, vaultCreate, vaultDestroy, vaultDevices, vaultGrant, vaultInit, vaultKey, vaultLedger, vaultPut, vaultRecover, vaultRevoke, vaultRotate, vaultSecret, vaultSecrets, vaultUse, type ValueSink, type ValueSource } from "./vault.ts";
+import { numberOf, parseCommand } from "./options.ts";
 import { loadConfig, originFor, profileDir } from "./profile.ts";
 import { VERSION } from "./version.ts";
-
-const OPTIONS = {
-  host: { type: "string" },
-  name: { type: "string" },
-  profile: { type: "string" },
-  agent: { type: "string" },
-  title: { type: "string" },
-  description: { type: "string" },
-  url: { type: "string" },
-  file: { type: "string", multiple: true },
-  "allow-connect": { type: "string", multiple: true },
-  limit: { type: "string" },
-  version: { type: "string" },
-  json: { type: "boolean" },
-  "no-browser": { type: "boolean" },
-  browser: { type: "string" },
-  "skip-login": { type: "boolean" },
-  label: { type: "string" },
-  labels: { type: "string" },
-  hours: { type: "string" },
-  key: { type: "string", multiple: true },
-  project: { type: "string" },
-  parent: { type: "string" },
-  position: { type: "string" },
-  none: { type: "boolean" },
-  all: { type: "boolean" },
-  "reply-to": { type: "string" },
-  resolve: { type: "boolean" },
-  from: { type: "string" },
-  generate: { type: "boolean" },
-  bytes: { type: "string" },
-  stdin: { type: "boolean" },
-  out: { type: "string" },
-  run: { type: "boolean" },
-  reveal: { type: "boolean" },
-  "used-by": { type: "string" },
-  "recovery-key": { type: "string" },
-  "recovery-key-file": { type: "string" },
-  "plaintext-ok": { type: "boolean" },
-  "dry-run": { type: "boolean" },
-  force: { type: "boolean" },
-  prune: { type: "boolean" },
-  only: { type: "string" },
-  "no-verify": { type: "boolean" },
-  help: { type: "boolean", short: "h" },
-} as const;
-
-const parse = () => parseArgs({ allowPositionals: true, options: OPTIONS });
-
-/** The words of a command line that asks for help, without its options: which command it is about. */
-function wordsBefore(args: string[]): string[] {
-  const said = args.slice(0, args.includes("--") ? args.indexOf("--") : undefined).filter((a) => a !== "--help" && a !== "-h");
-  return parseArgs({ args: said, allowPositionals: true, options: OPTIONS, strict: false }).positionals;
-}
 
 function agentsFrom(option: string | undefined, fallback: Agent[]): Agent[] {
   if (!option) return fallback;
@@ -116,13 +62,14 @@ function commandAt(args: string[]): number {
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
-  if (asksForHelp(args)) return console.log(helpFor(wordsBefore(args)));
+  const help = helpAsked(args);
+  if (help !== undefined) return console.log(help);
 
   // Issues have options of their own.
   const at = commandAt(args);
   if (args[at] === "issue" || args[at] === "issues") return issueCommand([...args.slice(0, at), ...args.slice(at + 1)]);
 
-  const { values: o, positionals } = parse();
+  const { values: o, positionals } = parseCommand(args);
   if (o.profile) process.env["ARTIFACT_PROFILE"] = o.profile;
   const [command, ...rest] = positionals;
   const out = (human: string, json: unknown) => console.log(o.json ? JSON.stringify(json, null, 2) : human);
@@ -146,8 +93,8 @@ async function main(): Promise<void> {
       return;
 
     case "setup": {
-      if (!o["skip-login"]) await login({ host: o.host, name: o.name, browser: !o["no-browser"], browserChoice: o.browser });
       const agents = agentsFrom(o.agent, detectAgents());
+      if (!o["skip-login"]) await login({ host: o.host, name: o.name, browser: !o["no-browser"], browserChoice: o.browser });
       if (agents.length === 0) {
         console.log("\nNo Codex, Gemini CLI or Claude Code found on PATH. Install one and run `artifact setup --skip-login` again.");
         return;
@@ -236,7 +183,7 @@ async function main(): Promise<void> {
     }
 
     case "list": {
-      const r = await list(o.limit ? Number(o.limit) : 25, o.none ? null : o.project, o.label);
+      const r = await list(numberOf(o.limit, "limit"), o.none ? null : o.project, o.label);
       out(
         r.artifacts
           .map((a) => `${a.url}  v${a.version}  ${a.project ? `[${a.project}] ` : ""}${a.title}${a.labels?.length ? `  #${a.labels.join(" #")}` : ""}`)
@@ -281,7 +228,7 @@ async function main(): Promise<void> {
     }
 
     case "activity": {
-      const r = await activity(o.project, o.limit ? Number(o.limit) : 30);
+      const r = await activity(o.project, numberOf(o.limit, "limit"));
       out(formatActivity(r.activity) || "Nothing happened yet.", r);
       return;
     }
@@ -295,7 +242,7 @@ async function main(): Promise<void> {
     case "search": {
       const query = rest.join(" ").trim();
       if (!query) throw new ArtifactError("Usage: artifact search <words…>", "bad_args");
-      const r = await search(query, o.limit ? Number(o.limit) : 20);
+      const r = await search(query, numberOf(o.limit, "limit"));
       out(r.results.map((h) => `${h.url}  ${h.project ? `[${h.project}] ` : ""}${h.title}${h.match === "meaning" ? "  (by meaning)" : ""}\n    ${h.snippet.replace(/\s+/g, " ")}`).join("\n") || "No page matches.", r);
       return;
     }
@@ -309,8 +256,8 @@ async function main(): Promise<void> {
     case "move": {
       const url = rest[0];
       const name = o.none ? null : (rest[1] ?? o.project);
-      const position = o.position === undefined ? undefined : Number(o.position);
-      if (!url || (name === undefined && o.parent === undefined && position === undefined) || (position !== undefined && !(position >= 1))) {
+      const position = numberOf(o.position, "position");
+      if (!url || (name === undefined && o.parent === undefined && position === undefined)) {
         throw new ArtifactError("Usage: artifact move <url> <project> | --none | --parent <url|top> [--position n]", "bad_args");
       }
       const r = await move(url, {
@@ -326,7 +273,7 @@ async function main(): Promise<void> {
     case "read": {
       const url = rest[0];
       if (!url) throw new ArtifactError("Usage: artifact read <url> [path]", "bad_args");
-      const r = await read(url, rest[1], o.version ? Number(o.version) : undefined);
+      const r = await read(url, rest[1], numberOf(o.version, "version"));
       if (o.json) out("", { path: r.path, version: r.version, text: r.text, saved_to: r.savedTo });
       else process.stdout.write(r.text ?? `Binary file saved to ${r.savedTo}\n`);
       return;
@@ -345,14 +292,14 @@ async function main(): Promise<void> {
       switch (sub) {
         case "request": {
           if (!o.label) throw new ArtifactError("Usage: artifact secret request --label <what it is> [--hours n]", "bad_args");
-          const r = await secretRequest(o.label, o.hours ? Number(o.hours) : undefined);
+          const r = await secretRequest(o.label, numberOf(o.hours, "hours"));
           out(`Request ${r.id}. Give this link to the recipient:\n${r.url}\nIt works until ${r.expires_at}.`, r);
           return;
         }
         case "share": {
           const path = id;
           if (!path || !o.label) throw new ArtifactError("Usage: artifact secret share <file> --label <what it is> [--key NAME[=Shown name]]... [--hours n]", "bad_args");
-          const r = await secretShare(o.label, path, keysFrom(o.key), o.hours ? Number(o.hours) : undefined);
+          const r = await secretShare(o.label, path, keysFrom(o.key), numberOf(o.hours, "hours"));
           out(
             `Share link ${r.id} (${r.names.join(", ")}). Give this whole link, including the part after #, to the recipient:\n${r.url}\n` +
               `The first browser that opens it and presses Show is the only one that can read it. It works until ${r.expires_at}.`,
@@ -362,7 +309,7 @@ async function main(): Promise<void> {
         }
         case "status": {
           if (!id) {
-            const r = await secretList(o.limit ? Number(o.limit) : 25);
+            const r = await secretList(numberOf(o.limit, "limit"));
             out(r.secrets.map((x) => `${x.id}  ${x.status.padEnd(8)}  ${x.label}`).join("\n") || "No secret requests yet.", r);
             return;
           }
@@ -389,7 +336,6 @@ async function main(): Promise<void> {
 
     case "vault": {
       const [sub, a, b, ...more] = rest;
-      const versionOf = () => (o.version ? Number(o.version) : undefined);
       switch (sub) {
         case "init": {
           const r = await vaultInit();
@@ -447,7 +393,7 @@ async function main(): Promise<void> {
           if (!a || !b) throw new ArtifactError("Usage: artifact vault put <collection> <name> (--from <file> | --generate [--bytes n] | --stdin) [--description <d>] [--used-by <w>]", "bad_args");
           let source: ValueSource;
           if (o.from) source = { file: o.from };
-          else if (o.generate) source = { generate: o.bytes ? Number(o.bytes) : 0 };
+          else if (o.generate) source = { generate: numberOf(o.bytes, "bytes") ?? 0 };
           else if (o.stdin) source = { value: (await readStdin()).replace(/\r?\n$/, "") };
           else throw new ArtifactError("Say where the value comes from: --from <file>, --generate, or --stdin. Do not pass the value as an argument.", "bad_args");
           const r = await vaultPut(a, b, source, { ...(o.description !== undefined ? { description: o.description } : {}), ...(o["used-by"] !== undefined ? { usedBy: o["used-by"] } : {}) });
@@ -456,12 +402,13 @@ async function main(): Promise<void> {
         }
         case "use": {
           if (!a || !b) throw new ArtifactError("Usage: artifact vault use <collection> <name> (--out <file> | --run -- <command…> | --reveal) [--version n]", "bad_args");
+          if (more.length && !o.run) throw new ArtifactError("Only --run takes a command: artifact vault use <collection> <name> --run -- <command…>", "bad_args");
           let sink: ValueSink;
           if (o.out) sink = { file: o.out };
           else if (o.run) sink = { command: more };
           else if (o.reveal) sink = { reveal: true };
           else throw new ArtifactError(`Say where the value goes: --out <file>, --reveal (prints it), or --run -- one of:\n${ALLOWED_USES.map((u) => `  ${u}`).join("\n")}`, "bad_args");
-          const r = await vaultUse(a, b, sink, versionOf());
+          const r = await vaultUse(a, b, sink, numberOf(o.version, "version"));
           if ("value" in r.delivered) {
             if (o.json) out("", r);
             else process.stdout.write(r.delivered.value + (process.stdout.isTTY ? "\n" : ""));
@@ -498,7 +445,7 @@ async function main(): Promise<void> {
         }
         case "destroy": {
           if (!a || !b) throw new ArtifactError("Usage: artifact vault destroy <collection> <name> [--version n]", "bad_args");
-          const r = await vaultDestroy(a, b, versionOf());
+          const r = await vaultDestroy(a, b, numberOf(o.version, "version"));
           out(r.deleted ? `Deleted ${a}/${b} and all its versions.` : r.destroyed ? `Destroyed version ${r.version} of ${a}/${b}.` : `Version ${r.version} was already destroyed.`, r);
           return;
         }
@@ -545,7 +492,7 @@ async function main(): Promise<void> {
         }
         case "push": {
           if (!a) throw new ArtifactError("Usage: artifact vault push <collection> [name] [--dry-run] [--force] [--only gcp,github] [--no-verify]", "bad_args");
-          const only = o.only ? (o.only.split(",").map((k) => k.trim()) as import("@artifact/shared").VaultTargetKind[]) : undefined;
+          const only = o.only?.split(",").map((k) => k.trim());
           const r = await vaultPush(a, { ...(b ? { name: b } : {}), dryRun: Boolean(o["dry-run"]), force: Boolean(o.force), ...(only ? { only } : {}), verify: !o["no-verify"] });
           out(formatPush(r), r);
           if (r.counts.failed) process.exitCode = 1;

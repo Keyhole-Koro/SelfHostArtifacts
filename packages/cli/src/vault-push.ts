@@ -1,4 +1,5 @@
 import {
+  VAULT_TARGET_KINDS,
   formatVaultTarget,
   leavesPlaintext,
   parseVaultTarget,
@@ -364,8 +365,8 @@ export interface PushOptions {
   dryRun?: boolean;
   /** Deliver even where the record says the current version arrived. */
   force?: boolean;
-  /** Only these kinds. */
-  only?: VaultTargetKind[];
+  /** Only these kinds, each of which some target must have: a name that matches nothing is a mistake, not a push with nothing to do. */
+  only?: string[];
   /** Read back where possible (Secret Manager). Default true. */
   verify?: boolean;
 }
@@ -394,10 +395,17 @@ function whySkipped(target: VaultTarget, current: number): string {
 }
 
 export async function vaultPush(collection: string, options: PushOptions = {}): Promise<PushResult> {
+  const unknown = options.only?.find((kind) => !(VAULT_TARGET_KINDS as readonly string[]).includes(kind));
+  if (unknown !== undefined) throw new ArtifactError(`"${unknown}" is not a kind of target. The kinds are ${VAULT_TARGET_KINDS.join(", ")}.`, "bad_args");
   const s = session();
   const status = await vaultStatus(collection);
   const secrets = options.name ? status.secrets.filter((x) => x.name === options.name) : status.secrets;
   if (options.name && !secrets.length) throw new ArtifactError(`"${options.name}" is not in ${status.collection}.`, "not_found");
+  const kinds = new Set(secrets.flatMap((x) => x.targets.map((t) => t.kind as string)));
+  const nowhere = options.only?.find((kind) => !kinds.has(kind));
+  if (nowhere) {
+    throw new ArtifactError(`No target of ${status.collection}${options.name ? `/${options.name}` : ""} is ${nowhere}://…, so nothing was delivered. ${kinds.size ? `There are: ${[...kinds].join(", ")}` : "It has no targets yet"}.`, "not_found");
+  }
   const items: PushItem[] = [];
   const verify = options.verify ?? true;
   for (const secret of secrets) {

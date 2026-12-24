@@ -80,6 +80,16 @@ describe("MCP vault_use", () => {
 });
 
 describe("MCP vault_target and vault_push", () => {
+  it("delivers nothing when it should go only to a kind that no target has", async () => {
+    f.fake("gh", `touch "${f.work}/ran"; cat > /dev/null; echo '[]'`);
+    f.serverTarget(SECRET, "github://my-org/my-app/API_KEY");
+    const r = await call("vault_push", { collection: COLLECTION, apply: true, only: ["github", "circleci"] });
+    expect(r).toEqual({ isError: true, text: `No target of ${COLLECTION} is circleci://…, so nothing was delivered. There are: github.` });
+    expect(existsSync(join(f.work, "ran"))).toBe(false);
+    expect(f.deliveries).toEqual([]);
+    expect((await call("vault_push", { collection: COLLECTION, apply: true, only: ["github"] })).text).toContain("1 delivered, 0 failed");
+  });
+
   it("does not let an agent add an env file target", async () => {
     const r = await call("vault_target", { collection: COLLECTION, name: SECRET, add: `envfile://${join(f.work, "agent.env")}#API_KEY`, plaintext_ok: true });
     expect(r.isError).toBe(true);

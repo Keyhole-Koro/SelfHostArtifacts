@@ -7,6 +7,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { vi } from "vitest";
 
 /**
  * The command itself, run as a person runs it, in a throwaway profile and against a server on this
@@ -40,6 +41,9 @@ export interface CliFixture {
 export type Answer = (method: string, url: string, body: string) => { status?: number; json?: unknown; text?: string } | undefined;
 
 const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
+
+// Starting the command several times takes a while on a small machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** Runs the command with an environment of its own: nothing of the person who runs the tests is in it. */
 export function runCli(args: string[], env: Record<string, string>, input?: string | Uint8Array): Promise<Ran> {
