@@ -158,6 +158,23 @@ describe("page sets", () => {
     expect(await detail(device, film.id)).toMatchObject({ project: "Loft", parent: null, version: 2 });
   });
 
+  it("puts a new page under its parent wherever somebody moved that, and moves no other page after it", async () => {
+    const device = await createDevice();
+    const files = { ...BUILD, "film/cpu.html": "<h1>CPU</h1>" };
+    const first = await publishSet(device, BUILD, { key: "followed" });
+    const [map, film] = [byKey(first.body, "map"), byKey(first.body, "film/key")];
+    await signedJson(device, "PATCH", `/api/v1/artifacts/${film.id}`, { parent: null });
+    await signedJson(device, "PATCH", `/api/v1/artifacts/${map.id}`, { project: "Attic" });
+    const again = await publishSet(device, files, {
+      key: "followed",
+      pages: [...PAGES, { key: "film/cpu", title: "CPU time", entry: "film/cpu.html", parent: "map" }],
+    });
+    expect(again.status).toBe(200);
+    expect(await detail(device, map.id)).toMatchObject({ project: "Attic", parent: null });
+    expect(await detail(device, film.id)).toMatchObject({ project: "Sets", parent: null });
+    expect(await detail(device, byKey(again.body, "film/cpu").id)).toMatchObject({ project: "Attic", parent: map.id });
+  });
+
   it("brings a page of the set back from the trash, at its URL, when a build has its key again", async () => {
     const device = await createDevice();
     const files = { ...BUILD, "film/cpu.html": "<h1>CPU</h1>" };
