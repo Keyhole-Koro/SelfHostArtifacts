@@ -106,6 +106,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, asked?: number) {
   const moreOpen = open("labels") || open("access") || open("share") || open("move") || open("new");
   const restricted = restrictions.length > 0;
   return c.html(
+    // biome-ignore lint/a11y/useHtmlLang: people comment here in any language, and Firefox checks the spelling in this one
     <html>
       <head>
         <meta charset="utf-8" />

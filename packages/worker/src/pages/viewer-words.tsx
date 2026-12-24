@@ -9,7 +9,6 @@ export const VIEWER = {
   whereThisIs: "Where this page is",
   allPages: "All pages",
   activity: "Activity",
-  projects: "Projects",
   switchProject: "Go to another project",
   noProject: "Pages without a project",
   frontPage: (p: string) => `${p}: front page`,
@@ -198,7 +197,6 @@ export const PANELS = {
   project: "Project",
   inProject: (p: string) => `In ${p}, with the pages under it. Move them to another project:`,
   noProjectYet: "Not in a project. Put it in one:",
-  newProject: "New project…",
   moveTo: "Move",
   removeFrom: (p: string) => `Take it out of ${p}`,
   // Templates
