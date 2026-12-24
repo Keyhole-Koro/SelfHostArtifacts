@@ -50,11 +50,7 @@ const PLACES = {
 /** What the answers of a version depend on besides its own files. */
 const TOOLS = ["scripts/compare.mjs", "scripts/compare", "packages/worker/test/support", "pnpm-lock.yaml"];
 
-const { values, positionals } = parseArgs({
-  options: { only: { type: "string", default: "" }, save: { type: "string" } },
-  allowPositionals: true,
-});
-const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
+const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: "pipe" }).trim();
 
 /** Takes the files of a revision into a folder. */
 function takeOut(revision, folder) {
@@ -136,7 +132,8 @@ function settings(file) {
 /** Runs a session with the version in `folder`. Gives what it has written down. */
 async function run(session, folder) {
   const args = ["--disable-warning=ExperimentalWarning", join(ROOT, "scripts/compare/session.mjs"), folder, session];
-  const child = spawn(process.execPath, args, { stdio: ["ignore", "inherit", "inherit"] });
+  const env = { PATH: process.env.PATH, TZ: "UTC", LANG: "C.UTF-8" }; // the same for everybody, and as in a Worker
+  const child = spawn(process.execPath, args, { stdio: ["ignore", "inherit", "inherit"], env });
   running.add(child);
   const [code, signal] = await once(child, "exit");
   running.delete(child);
@@ -145,6 +142,10 @@ async function run(session, folder) {
 }
 
 async function compare() {
+  const { values, positionals } = parseArgs({
+    options: { only: { type: "string", default: "" }, save: { type: "string" } },
+    allowPositionals: true,
+  });
   const revision = git("rev-parse", `${positionals[0] ?? git("merge-base", "HEAD", "origin/main")}^{commit}`);
   const kept = keptAt(revision);
   /** The answers of each version by session. */

@@ -17,9 +17,10 @@ export function report(sessions, { old, new: now }, { name, only, temp }) {
     if (old[session].stopped)
       throw new Error(`The session ${session} does not fit ${name}. It stopped there:\n${old[session].stopped}`);
   const wanted = (it) => `${it.group} ${it.about}`.toLowerCase().includes(only.toLowerCase());
+  const answers = sessions.flatMap((it) => now[it].answers).filter(wanted);
+  if (!answers.length) throw new Error(`No answer has "${only}" in its route, command, tool or title.`);
   const differing = sessions.flatMap((it) => differences(it, old[it], now[it])).filter(wanted);
   const changes = changesIn(differing, temp);
-  const answers = sessions.flatMap((it) => now[it].answers);
 
   const shown = new Set();
   for (const [group, those] of Map.groupBy(differing, (it) => it.group)) {
@@ -45,8 +46,9 @@ export function report(sessions, { old, new: now }, { name, only, temp }) {
     if (alike) console.log(styleText("dim", `  … and ${alike} more in ways that are shown already`));
   }
 
+  const those = `${answers.length} answers${only && ` with "${only}"`}`;
   const differ = differing.length === 1 ? "differs" : "differ";
-  console.log(`\n${differing.length || "None"} of ${answers.length} answers ${differ} from ${name}.`);
+  console.log(`\n${differing.length || "None"} of ${those} ${differ} from ${name}.`);
   reached(sessions.map((it) => now[it]));
   return differing.length;
 }
