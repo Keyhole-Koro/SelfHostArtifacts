@@ -8,11 +8,12 @@
 //
 // First run: npx playwright install chromium
 
-import { spawn, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createServer } from "node:net";
+import { promisify } from "node:util";
 import { chromium } from "playwright";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -20,13 +21,15 @@ const WORKER = join(ROOT, "packages/worker");
 const CLI = join(ROOT, "packages/cli/src/cli.ts");
 const OUT = join(ROOT, "docs/images");
 
-/** The README screenshots. `page` is "list", "settings", or the key of a sample in SAMPLES. */
+/** The README screenshots. `page` is "list", "settings", an address, or the key of a sample in SAMPLES. */
 const SHOTS = [
   { name: "viewer", page: "cost", viewport: { width: 1280, height: 860 } },
   { name: "list", page: "list", viewport: { width: 1280, height: 520 } },
   { name: "phone-dark", page: "cost", viewport: { width: 390, height: 844 }, dark: true, mobile: true },
   { name: "settings", page: "settings", viewport: { width: 1280, height: 820 } },
   { name: "tool-dark", page: "contrast", viewport: { width: 1280, height: 760 }, dark: true, tab: "Dark" },
+  { name: "issues", page: "/issues?project=Harbor", viewport: { width: 1180, height: 860 } },
+  { name: "issue", page: "/issues/HAR-1", viewport: { width: 1180, height: 860 } },
 ];
 
 /** Published oldest first, so the list shows them newest first. */
@@ -34,6 +37,28 @@ const SAMPLES = [
   { key: "sign-in", dir: "examples/sign-in-explained", description: "Passkeys, invite links, QR codes and artifact open, and what the server stores" },
   { key: "contrast", dir: "examples/contrast-checker", description: "Checks every text colour of the design guide against its backgrounds" },
   { key: "cost", dir: "examples/cost-estimate", description: "What it costs on Cloudflare's free tiers, and when you would pay", versions: 2 },
+];
+
+/** Issues of a made-up project, in order: HAR-1 is the first. What each `artifact issue new` is given. */
+const ISSUES = [
+  ["Queue changes made without a network and send them later", "--key", "HAR", "--state", "in_progress", "--priority", "high", "--labels", "Feature", "--milestone", "Offline first", "--branch", "har-1-outbox", "--body",
+    "Edits made in a tunnel are lost today: the form shows an error and the text is gone.\n\n## What to do\n\n- [x] Keep every change in an outbox (IndexedDB)\n- [x] Send the outbox in order when the network is back\n- [ ] Show what has not been sent yet\n- [ ] Tell the reader when the same note was changed elsewhere",
+    "--ask", "Two devices can change the same note while one of them is offline. What should win?\n\n- **The last one to arrive** is simple, but the other text disappears without a word.\n- **Keep both** never loses anything, and leaves the reader with two notes to join.",
+    "--choice", "Keep both for notes, the last one for settings (recommended)", "--choice", "Always the last one to arrive", "--choice", "Ask the reader each time"],
+  ["Show what has not been sent yet", "--state", "in_review", "--labels", "Feature", "--milestone", "Offline first", "--parent", "HAR-1", "--branch", "har-2-badge"],
+  ["Tell the reader when a note was changed elsewhere", "--labels", "Feature", "--milestone", "Offline first", "--parent", "HAR-1", "--blocked-by", "HAR-1"],
+  ["Sign-in fails in private windows on Safari", "--state", "in_progress", "--priority", "urgent", "--labels", "Bug", "--branch", "har-4-private-windows"],
+  ["Which address should the public beta have?", "--state", "backlog", "--labels", "Launch", "--ask", "Both are free to register today: harbor.example is shorter, useharbor.example is easier to find in a search."],
+  ["Colours of the chart are hard to tell apart in the dark theme", "--state", "in_review", "--labels", "Design", "--branch", "har-6-chart"],
+  ["Search is slow above 5,000 notes", "--priority", "medium", "--labels", "Performance"],
+  ["Alert when a backup fails", "--labels", "Infra"],
+  ["Print a note without the sidebar", "--labels", "Design"],
+  ["Import notes from a CSV file", "--state", "backlog", "--labels", "Feature"],
+];
+/** Pull requests of its made-up repository: number, branch, title. */
+const PULLS = [
+  [41, "har-2-badge", "HAR-2 A badge counts what is waiting to be sent"],
+  [43, "har-6-chart", "HAR-6 Lighter chart colours in the dark theme"],
 ];
 
 const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString();
@@ -47,7 +72,7 @@ insert into passkeys (id, user_id, public_key, counter, label, created_at) value
   ('sample-a', 'owner0000000000000000', 'x', 0, 'Mac · Safari', '${daysAgo(20)}'),
   ('sample-b', 'owner0000000000000000', 'x', 0, 'iPhone / iPad', '${daysAgo(19)}'),
   ('sample-c', 'viewer000000000000000', 'x', 0, 'Android · Chrome', '${daysAgo(6)}');
-insert into sessions (id, user_id, csrf, expires_at) values ('screenshots', 'owner0000000000000000', 'screenshots', '2999-01-01');
+insert into sessions (id, user_id, csrf, expires_at, session_kind) values ('screenshots', 'owner0000000000000000', 'screenshots', '2999-01-01', 'full');
 `;
 
 function freePort() {
@@ -63,8 +88,14 @@ function wrangler(args, opts = {}) {
   return execFileSync("npx", ["wrangler", ...args], { cwd: WORKER, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...opts });
 }
 
-function artifact(args, env) {
-  return execFileSync(process.execPath, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: { ...process.env, ...env } });
+async function artifact(args, env) {
+  return (await promisify(execFile)(process.execPath, [CLI, ...args], { cwd: ROOT, encoding: "utf8", env: { ...process.env, ...env } })).stdout;
+}
+
+/** The CLI's own client, for what no command does: here GitHub would tell of the pull requests. */
+async function cliClient(env) {
+  Object.assign(process.env, env);
+  return import(join(ROOT, "packages/cli/src/client.ts"));
 }
 
 async function waitFor(url, seconds = 60) {
@@ -99,7 +130,7 @@ async function main() {
     console.log(`Starting the Worker on ${origin}…`);
     dev = spawn(
       "npx",
-      ["wrangler", "dev", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", state, "--var", `APP_HOST:localhost:${port}`, "--var", "DEV_LOGIN:true"],
+      ["wrangler", "dev", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", state, ...Object.entries({ APP_HOST: `localhost:${port}`, DEV_LOGIN: "true", SESSION_SECRET: "screenshots-session", CONTENT_TOKEN_SECRET: "screenshots-content" }).flatMap(([k, v]) => ["--var", `${k}:${v}`])],
       { cwd: WORKER, stdio: "ignore", detached: true },
     );
     await waitFor(`${origin}/health`);
@@ -132,15 +163,29 @@ async function main() {
     console.log("Publishing the samples…");
     const urls = {};
     for (const sample of SAMPLES) {
-      const result = JSON.parse(artifact(["publish", sample.dir, "--description", sample.description, "--json"], cliEnv));
-      for (let v = 1; v < (sample.versions ?? 1); v++) artifact(["publish", sample.dir], cliEnv);
+      const result = JSON.parse(await artifact(["publish", sample.dir, "--description", sample.description, "--json"], cliEnv));
+      for (let v = 1; v < (sample.versions ?? 1); v++) await artifact(["publish", sample.dir], cliEnv);
       urls[sample.key] = new URL(result.url).pathname;
     }
+
+    console.log("Making the sample issues…");
+    const issue = (...args) => artifact(["issue", ...args], { ...cliEnv, ARTIFACT_PROJECT: "Harbor" });
+    for (const [n, args] of ISSUES.entries()) {
+      await issue("new", ...args.filter((a, k) => n || (a !== "--milestone" && args[k - 1] !== "--milestone")));
+      if (n) continue;
+      await issue("milestone", "Offline first", "--due", "2027-01-31");
+      await issue("edit", "HAR-1", "--milestone", "Offline first");
+      await issue("comment", "HAR-1", "The outbox keeps its order across tabs now. Measured with 20 edits on three devices: nothing lost, the longest wait was 1.8 s.");
+    }
+    const { signedJson, session } = await cliClient(cliEnv);
+    await signedJson(session(), "POST", "/api/v1/issues/pulls", {
+      pulls: PULLS.map(([n, branch, title]) => ({ url: `https://github.com/harbor-app/harbor/pull/${n}`, branch, title, body: null, state: "open", by: "sam" })),
+    });
 
     console.log("Taking screenshots…");
     const browser = await chromium.launch();
     for (const shot of shots) {
-      const path = shot.page === "list" ? "/" : shot.page === "settings" ? "/settings" : urls[shot.page];
+      const path = shot.page.startsWith("/") ? shot.page : shot.page === "list" ? "/" : shot.page === "settings" ? "/settings" : urls[shot.page];
       const context = await browser.newContext({
         viewport: shot.viewport,
         deviceScaleFactor: 2,

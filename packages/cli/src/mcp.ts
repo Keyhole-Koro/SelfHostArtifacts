@@ -3,6 +3,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { DESIGN_LABEL, sourceText } from "@artifact/shared";
 import { z } from "zod";
 import { ArtifactError } from "./client.ts";
+import { ISSUE_INSTRUCTIONS, registerIssueTools } from "./issue-tools.ts";
 import { activity, comment, comments, design, formatActivity, formatDesign, formatComments, formatSet, labels, list, move, publish, read, remove, search, secretDelete, secretList, secretRequest, secretSend, secretShare, secretStatus, type SecretState } from "./operations.ts";
 import { detectProject } from "./project.ts";
 import { formatPush, formatStatus, vaultPush, vaultStatus, vaultStatusAll, vaultTargetAdd, vaultTargetRemove, vaultTargets } from "./vault-push.ts";
@@ -31,7 +32,8 @@ export function createServer(): McpServer {
     {
       instructions:
         "Publishes HTML pages to the user's own private site. Before you write or restyle a page, call design: it returns how the user " +
-        "wants their pages to look and read, for every page and for this project. Then read the selfhost-artifact-design skill for the rest.",
+        "wants their pages to look and read, for every page and for this project. Then read the selfhost-artifact-design skill for the rest.\n" +
+        ISSUE_INSTRUCTIONS,
     },
   );
 
@@ -638,6 +640,7 @@ export function createServer(): McpServer {
       }),
   );
 
+  registerIssueTools(server, run);
   return server;
 }
 

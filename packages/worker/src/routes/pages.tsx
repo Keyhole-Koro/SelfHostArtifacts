@@ -15,8 +15,9 @@ import { MAX_SOURCE_BYTES, SOURCE_PATH, editableFiles } from "../source.ts";
 import { BUILT_IN_TEMPLATES, TEMPLATE_LABEL, fromTemplatePage, markdownPages, type MarkdownPage } from "../templates.ts";
 import { DESIGN_TEMPLATE, designPages } from "../design.ts";
 import { DesignRows, WriteDesign } from "../ui/design.tsx";
+import { DIFF_STYLES } from "../ui/diff.ts";
 import { activityHref, listActivity, listNotifications, markRead, markSeen, pageTarget, projectTarget, record, refreshUpdate, setWatch, watching, type ActivityRow } from "../db/activity.ts";
-import { DESIGN_LABEL, MAX_TEXT_CHARS, type VersionFile, labelSchema, labelsSchema, MAX_LABELS, pageText, pageLinks } from "@artifact/shared";
+import { DESIGN_LABEL, MAX_TEXT_CHARS, STATE_NAMES, type IssueState, type VersionFile, labelSchema, labelsSchema, MAX_LABELS, pageText, pageLinks } from "@artifact/shared";
 import { revokeMembersOfDevice } from "../db/vault.ts";
 import { z } from "zod";
 import { blobKey } from "./api.ts";
@@ -77,6 +78,7 @@ import { PAPER_STYLES, PaperLayoutChoice, PaperParts } from "../ui/paper.tsx";
 import { LabelChips, PageTree, TREE_STYLES } from "../ui/tree.tsx";
 import { canEditProject, canSeeProject, getSpace, hiddenProjects, peopleWhoCanSee } from "../db/spaces.ts";
 import { accessFor, canEditPage, canSeePage, instructsAgents, listAccess, pageAudience, restrictionsOn, setAccess, setRestriction, type Access, type PathRestriction } from "../db/access.ts";
+import { issuesOfPage, openIssues, searchIssues } from "../db/issues.ts";
 import { MARK_END, MARK_START, linkedFrom, linksTo, type LinkedPage } from "../db/search.ts";
 import { INDEX_BATCH, hybridSearch, indexLater, indexPending, pendingPages, semanticOn } from "../db/semantic.ts";
 import { semanticEnv } from "../env.ts";
@@ -188,7 +190,7 @@ pages.get("/", requireViewer(), async (c) => {
 
   // The start: one card per project, then the latest changes.
   if (selected === undefined && !label && !all) {
-    const [latest, inUse, open] = await Promise.all([listArtifacts(c.env.DB, 40), labelCounts(c.env.DB, access), openThreadCounts(c.env.DB)]);
+    const [latest, inUse, open, issues] = await Promise.all([listArtifacts(c.env.DB, 40), labelCounts(c.env.DB, access), openThreadCounts(c.env.DB), openIssues(c.env.DB)]);
     const recent = latest.filter((a) => access.sees(a)).slice(0, 12);
     const named = projects.filter((p) => p.project !== null).sort((a, b) => a.project!.localeCompare(b.project!));
     const loose = projects.find((p) => p.project === null);
@@ -217,7 +219,8 @@ pages.get("/", requireViewer(), async (c) => {
                   <h2>{p.project}</h2>
                   {spaces.get(p.project!) && <p>{spaces.get(p.project!)}</p>}
                   <span class="meta">
-                    {t.pages(p.count)} · {t.updated(<Time iso={p.updated_at} />)}
+                    {t.pages(p.count)}
+                    {issues.has(p.project!) && ` · ${t.openIssues(issues.get(p.project!)!)}`} · {t.updated(<Time iso={p.updated_at} />)}
                   </span>
                 </a>
               ))}
@@ -250,11 +253,12 @@ pages.get("/", requireViewer(), async (c) => {
 
   // One project as a tree (no label chosen), with what its space says about itself.
   if (selected !== undefined && !label) {
-    const [allTree, space, open, inUse] = await Promise.all([
+    const [allTree, space, open, inUse, issues] = await Promise.all([
       blocked ? Promise.resolve([] as TreeRow[]) : listProjectPages(c.env.DB, selected),
       typeof selected === "string" ? getSpace(c.env.DB, selected) : Promise.resolve(null),
       openThreadCounts(c.env.DB),
       labelCounts(c.env.DB, access, selected),
+      blocked || selected === null ? undefined : openIssues(c.env.DB).then((all) => all.get(selected)),
     ]);
     const tree = allTree.filter((r) => !access.hiddenPages.has(r.id));
     const labels = await labelsOf(c.env.DB, tree.map((r) => r.id));
@@ -284,6 +288,12 @@ pages.get("/", requireViewer(), async (c) => {
                 <>
                   {" · "}
                   <a href={`/a/${home.id}`}>{t.front(name)}</a>
+                </>
+              )}
+              {issues !== undefined && (
+                <>
+                  {" · "}
+                  <a href={`/issues?project=${encodeURIComponent(name)}`}>{t.openIssues(issues)}</a>
                 </>
               )}
               {typeof selected === "string" && viewer.role === "root" && (
@@ -726,9 +736,10 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
   const trail = ancestorsOf(tree, id);
   const editor = viewer.role !== "root" && viewer.sessionKind === "full" && (await canEditPage(c.env.DB, viewer, artifact));
   const visible = (rows: LinkedPage[]) => rows.filter((r) => access.sees(r));
-  const [from, to, comments, authors, homes, stats] = await Promise.all([
+  const [from, to, issues, comments, authors, homes, stats] = await Promise.all([
     linkedFrom(c.env.DB, id).then(visible),
     linksTo(c.env.DB, id).then(visible),
+    issuesOfPage(c.env.DB, id, access.hiddenProjects),
     listComments(c.env.DB, id),
     versionAuthors(c.env.DB, id),
     homePages(c.env.DB, access.hiddenPages),
@@ -991,11 +1002,11 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                     </div>
                   </details>
                 )}
-                {(from.length > 0 || to.length > 0) && (
+                {(from.length > 0 || to.length > 0 || issues.length > 0) && (
                   <details data-section>
-                    <summary>{t.linked(from.length + to.length)}</summary>
+                    <summary>{t.linked(from.length + to.length + issues.length)}</summary>
                     <div class="sect">
-                      <LinksSection from={from} to={to} />
+                      <LinksSection from={from} to={to} issues={issues} />
                     </div>
                   </details>
                 )}
@@ -1516,8 +1527,8 @@ function CommentsPanel(props: { id: string; threads: Thread[]; shown: number; cs
   );
 }
 
-/** The pages that link to this one and the pages it links to (only those the viewer may see). */
-function LinksSection(props: { from: LinkedPage[]; to: LinkedPage[] }) {
+/** The issues a page belongs to, the pages that link to it and the pages it links to (only those the viewer may see). */
+function LinksSection(props: { from: LinkedPage[]; to: LinkedPage[]; issues: { key: string; title: string; state: IssueState }[] }) {
   const t = VIEWER;
   const list = (rows: LinkedPage[]) =>
     rows.map((r) => (
@@ -1528,6 +1539,17 @@ function LinksSection(props: { from: LinkedPage[]; to: LinkedPage[] }) {
     ));
   return (
     <>
+      {props.issues.length > 0 && (
+        <>
+          <h3>{t.issues}</h3>
+          {props.issues.map((i) => (
+            <a href={`/issues/${i.key}`} class="item" style="padding:var(--space-1) 0">
+              {i.key} {i.title}
+              <span class="muted small">{STATE_NAMES[i.state]}</span>
+            </a>
+          ))}
+        </>
+      )}
       {props.from.length > 0 && (
         <>
           <h3>{t.linkedFrom}</h3>
@@ -1875,17 +1897,6 @@ pages.get("/a/:id/text", requireViewer(), async (c) => {
   return c.json({ version, text });
 });
 
-const DIFF_STYLES = `
-.diff-pick { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-bottom: var(--space-4); }
-.diff-pick select { font: inherit; padding: 4px var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
-.diff { font: var(--text-sm)/1.6 var(--font-sans); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
-.diff div { padding: 2px var(--space-3); white-space: pre-wrap; word-break: break-word; }
-.diff .add { background: color-mix(in srgb, var(--positive, #1a7f37) 12%, var(--surface)); }
-.diff .del { background: color-mix(in srgb, var(--negative, #c0362c) 12%, var(--surface)); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--negative, #c0362c) 60%, transparent); }
-.diff .add::before { content: "+ "; color: var(--text-2); } .diff .del::before { content: "− "; color: var(--text-2); }
-.diff .same { color: var(--text-2); }
-.diff .gap { color: var(--text-2); text-align: center; font-size: var(--text-xs); background: var(--surface-2); }
-`;
 
 /**
  * Two versions' text as one list of lines: removed, added, and the unchanged ones around them.
@@ -2006,7 +2017,13 @@ pages.get("/search", requireViewer(), async (c) => {
   const viewer = c.get("viewer");
   const q = (c.req.query("q") ?? "").trim().slice(0, 200);
   const access = await accessFor(c.env.DB, viewer);
-  const hits = q ? (await labeledSearch(semanticEnv(c.env), q, 100)).filter((h) => access.sees(h)) : [];
+  const [hits, issues] = q
+    ? await Promise.all([
+        labeledSearch(semanticEnv(c.env), q, 100).then((all) => all.filter((h) => access.sees(h))),
+        // Issues have labels of their own: those are chosen on their page.
+        /(^|\s)label:/.test(q) ? [] : searchIssues(c.env.DB, q, 9, access.hiddenProjects),
+      ])
+    : [[], []];
   const labels = await labelsOf(c.env.DB, hits.map((h) => h.id));
   return c.html(
     <Page title={q ? `${q} · Search` : "Search"} viewer={viewer}>
@@ -2018,6 +2035,28 @@ pages.get("/search", requireViewer(), async (c) => {
           Search
         </button>
       </form>
+      {issues.length > 0 && (
+        <>
+          <h2>Issues</h2>
+          <ul class="hits">
+            {issues.slice(0, 8).map((i) => (
+              <li>
+                <a class="title" href={`/issues/${i.key}`}>
+                  {i.key} {i.title}
+                </a>{" "}
+                <span class="badge">{STATE_NAMES[i.state]}</span> <span class="badge">{i.project}</span> <span class="muted small">· <Time iso={i.updated_at} /></span>
+                {i.snippet && <p class="snip">{raw(marked(i.snippet))}</p>}
+              </li>
+            ))}
+          </ul>
+          {issues.length > 8 && (
+            <p class="small">
+              <a href={`/issues?q=${encodeURIComponent(q)}`}>All issues with these words →</a>
+            </p>
+          )}
+          <h2>Pages</h2>
+        </>
+      )}
       {q && <p class="muted small">{hits.length === 0 ? "No page has every one of these words." : `${hits.length} ${hits.length === 1 ? "page" : "pages"}`}</p>}
       <ul class="hits">
         {hits.map((h) => (
