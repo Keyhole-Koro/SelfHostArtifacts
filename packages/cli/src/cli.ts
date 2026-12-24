@@ -15,19 +15,10 @@ import {
 import { runCommand } from "./commands.ts";
 import { ArtifactError, formatError } from "./error.ts";
 import { helpAsked, helpFor } from "./help.ts";
-import { describeSecret, serveMcp } from "./mcp.ts";
-import {
-  loginLink,
-  secretDelete,
-  secretList,
-  secretRequest,
-  secretSend,
-  secretShare,
-  secretStatus,
-} from "./operations.ts";
+import { serveMcp } from "./mcp.ts";
+import { loginLink } from "./operations.ts";
 import { numberOf, OPTIONS, parseCommand, parseLine } from "./options.ts";
 import { originFor, profileDir } from "./profile.ts";
-import type { KeySelection } from "./secret.ts";
 import {
   type ValueSink,
   type ValueSource,
@@ -69,18 +60,6 @@ function agentsFrom(option: string | undefined, fallback: Agent[]): Agent[] {
   for (const a of picked)
     if (!AGENTS.includes(a)) throw new ArtifactError(`Unknown agent "${a}". Use ${AGENTS.join(", ")}.`, "bad_agent");
   return picked;
-}
-
-/** --key NAME keeps the name; --key NAME=Shown name renames it. */
-function keysFrom(keys: string[] | undefined): KeySelection | undefined {
-  if (!keys?.length) return undefined;
-  if (keys.every((k) => !k.includes("="))) return keys;
-  const out: Record<string, string> = {};
-  for (const k of keys) {
-    const eq = k.indexOf("=");
-    out[eq < 0 ? k : k.slice(0, eq)] = eq < 0 ? k : k.slice(eq + 1);
-  }
-  return out;
 }
 
 /** Where the command stands among the arguments: options that go for all commands may come before it. */
@@ -190,66 +169,6 @@ async function main(): Promise<void> {
       if (!o["no-browser"]) openBrowser(link, o.browser);
       out(`Opening ${link}\n(works once, for two minutes)`, { url: link });
       return;
-    }
-
-    case "secret": {
-      const [sub, id, file] = rest;
-      switch (sub) {
-        case "request": {
-          if (!o.label)
-            throw new ArtifactError("Usage: artifact secret request --label <what it is> [--hours n]", "bad_args");
-          const r = await secretRequest(o.label, numberOf(o.hours, "hours"));
-          out(`Request ${r.id}. Give this link to the recipient:\n${r.url}\nIt works until ${r.expires_at}.`, r);
-          return;
-        }
-        case "share": {
-          const path = id;
-          if (!path || !o.label)
-            throw new ArtifactError(
-              "Usage: artifact secret share <file> --label <what it is> [--key NAME[=Shown name]]... [--hours n]",
-              "bad_args",
-            );
-          const r = await secretShare(o.label, path, keysFrom(o.key), numberOf(o.hours, "hours"));
-          out(
-            `Share link ${r.id} (${r.names.join(", ")}). Give this whole link, including the part after #, to the recipient:\n${r.url}\n` +
-              `The first browser that opens it and presses Show is the only one that can read it. It works until ${r.expires_at}.`,
-            r,
-          );
-          return;
-        }
-        case "status": {
-          if (!id) {
-            const r = await secretList(numberOf(o.limit, "limit"));
-            out(
-              r.secrets.map((x) => `${x.id}  ${x.status.padEnd(8)}  ${x.label}`).join("\n") ||
-                "No secret requests yet.",
-              r,
-            );
-            return;
-          }
-          const r = await secretStatus(id);
-          out(describeSecret(r), r);
-          return;
-        }
-        case "send": {
-          if (!id || !file)
-            throw new ArtifactError("Usage: artifact secret send <id> <file> [--key NAME[=Shown name]]...", "bad_args");
-          const r = await secretSend(id, file, keysFrom(o.key));
-          out(`Sent ${r.names.join(", ")} to the browser with key fingerprint ${r.fingerprint}.`, r);
-          return;
-        }
-        case "delete": {
-          if (!id) throw new ArtifactError("Usage: artifact secret delete <id>", "bad_args");
-          const r = await secretDelete(id);
-          out(r.status === "deleted" ? "Deleted. The link no longer works." : `It had already ended (${r.status}).`, r);
-          return;
-        }
-        default:
-          throw new ArtifactError(
-            "Usage: artifact secret share|request|status|send|delete. Run `artifact help`.",
-            "bad_args",
-          );
-      }
     }
 
     case "vault": {

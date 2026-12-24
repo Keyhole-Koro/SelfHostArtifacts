@@ -1,8 +1,10 @@
+import { ArtifactError } from "./error.ts";
 import type { Command } from "./operation.ts";
 import { lineOf, type parseLine } from "./options.ts";
 import { PAGE_COMMANDS } from "./pages/commands.ts";
+import { SECRET_COMMANDS } from "./secrets/commands.ts";
 
-const COMMANDS: readonly Command[] = PAGE_COMMANDS;
+const COMMANDS: readonly Command[] = [...PAGE_COMMANDS, ...SECRET_COMMANDS];
 
 /** The command that a line names, with the words after its name. */
 function commandOf(words: string[]): { command: Command; words: string[] } | undefined {
@@ -10,6 +12,10 @@ function commandOf(words: string[]): { command: Command; words: string[] } | und
     const command = COMMANDS.find((c) => c.name === words.slice(0, n).join(" "));
     if (command) return { command, words: words.slice(n) };
   }
+  const [group] = words;
+  const verbs = COMMANDS.filter((c) => c.name.startsWith(`${group} `)).map((c) => c.name.split(" ")[1]);
+  if (verbs.length)
+    throw new ArtifactError(`Usage: artifact ${group} ${verbs.join("|")}. Run \`artifact help\`.`, "bad_args");
   return undefined;
 }
 
