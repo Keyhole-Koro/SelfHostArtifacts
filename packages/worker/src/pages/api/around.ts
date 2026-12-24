@@ -6,10 +6,9 @@ import { projectNamed } from "../../projects/projects.ts";
 import { listActivity } from "../activity.ts";
 import { blobKey } from "../blobs.ts";
 import { designPages, MAX_DESIGN_CHARS } from "../design.ts";
-import { labeledSearch } from "../labels.ts";
 import { artifactUrl } from "../links.ts";
 import { listProjects } from "../lists.ts";
-import { MARK_END, MARK_START } from "../search.ts";
+import { MARK_END, MARK_START, search } from "../search.ts";
 
 export const aroundApi = new Hono<AppEnv>();
 
@@ -17,7 +16,7 @@ export const aroundApi = new Hono<AppEnv>();
 aroundApi.get("/search", async (c) => {
   const q = (c.req.query("q") ?? "").slice(0, 200);
   const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 20) || 20, 1), 100);
-  const hits = await labeledSearch(semanticEnv(c.env), c.var.work.actor, q, limit);
+  const hits = await search(semanticEnv(c.env), c.var.work.actor, q, limit);
   return c.json<SearchResponse>({
     results: hits.map((h) => ({
       id: h.id,

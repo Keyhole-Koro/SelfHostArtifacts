@@ -1,51 +1,57 @@
 /**
- * Search over pages' titles, descriptions and text, and the links between pages. Both describe
- * the current version: publishing replaces them. Pages in the trash stay indexed until they are
- * purged, and every query leaves them out.
+ * Search over pages, by words, labels and meaning, and the links between pages. The index of both describes the
+ * current version: publishing replaces it. Pages in the trash stay in it until they are purged, and every query leaves
+ * them out.
  */
 
+import { labelSchema } from "@artifact/shared";
 import { visibleTo } from "../access/access.ts";
-import { all, sql, statement } from "../core/sql.ts";
-import type { Reader } from "../core/work.ts";
+import { all, among, type Sql, sql, statement } from "../core/sql.ts";
+import type { Actor, Reader } from "../core/work.ts";
 import { withLabels } from "./labels.ts";
+import { nearestPassages, type Passage, type SemanticEnv } from "./semantic.ts";
 import { purged } from "./trash.ts";
+
+// --- The index ---
 
 /** Statements that make the index describe a page's current version. `text` undefined keeps the old text. */
 export function indexStatements(
   db: D1Database,
   id: string,
-  page: { title: string; description: string | null; text?: string },
+  { title, description, text }: { title: string; description: string | null; text?: string },
 ): D1PreparedStatement[] {
-  if (page.text === undefined) {
-    return [
-      db
-        .prepare(
-          `insert into page_text (id, title, description, body)
-           select ?, ?, ?, coalesce((select body from page_text where id = ?), '')`,
-        )
-        .bind(id, page.title, page.description ?? "", id),
-      db
-        .prepare("delete from page_text where id = ? and rowid != (select max(rowid) from page_text where id = ?)")
-        .bind(id, id),
-    ];
-  }
-  return [
-    db.prepare("delete from page_text where id = ?").bind(id),
-    db
-      .prepare("insert into page_text (id, title, description, body) values (?, ?, ?, ?)")
-      .bind(id, page.title, page.description ?? "", page.text),
-  ];
+  const add = (body: Sql) =>
+    sql`insert into page_text (id, title, description, body) select ${id}, ${title}, ${description ?? ""}, ${body}`;
+  const queries =
+    text === undefined
+      ? [
+          add(sql`coalesce((select body from page_text where id = ${id}), '')`),
+          sql`delete from page_text where id = ${id}
+            and rowid != (select max(rowid) from page_text where id = ${id})`,
+        ]
+      : [sql`delete from page_text where id = ${id}`, add(sql`${text}`)];
+  return queries.map((query) => statement(db, query));
 }
 
-export function linkStatements(db: D1Database, from: string, to: string[] | undefined): D1PreparedStatement[] {
-  if (to === undefined) return [];
-  return [
-    db.prepare("delete from links where from_id = ?").bind(from),
-    ...[...new Set(to)]
-      .filter((t) => t !== from)
-      .map((t) => db.prepare("insert or ignore into links (from_id, to_id) values (?, ?)").bind(from, t)),
-  ];
-}
+/** Statements that make these the page's links to other pages. `to` undefined keeps the old ones. */
+export const linkStatements = (db: D1Database, from: string, to: string[] | undefined): D1PreparedStatement[] =>
+  to === undefined
+    ? []
+    : [
+        sql`delete from links where from_id = ${from}`,
+        sql`insert or ignore into links (from_id, to_id)
+          select ${from}, value from ${among(to)} where value != ${from}`,
+      ].map((query) => statement(db, query));
+
+/** Pages emptied from the trash are forgotten here. */
+export const purgeStatements = (db: D1Database, cutoff: string): D1PreparedStatement[] =>
+  [
+    sql`delete from page_text where id in ${purged(cutoff)}`,
+    sql`delete from page_chunks where artifact_id in ${purged(cutoff)}`,
+    sql`delete from links where from_id in ${purged(cutoff)} or to_id in ${purged(cutoff)}`,
+  ].map((query) => statement(db, query));
+
+// --- Links ---
 
 export interface LinkedPage {
   id: string;
@@ -54,33 +60,114 @@ export interface LinkedPage {
 }
 
 /** The pages that link to this one. */
-export const linkedFrom = ({ db, actor }: Reader, id: string) =>
-  all<LinkedPage>(
+export const linkedFrom = ({ db, actor }: Reader, id: string): Promise<LinkedPage[]> =>
+  all(
     db,
     sql`select a.id, a.title, a.project from links l join artifacts a on a.id = l.from_id
       where l.to_id = ${id} and a.deleted_at is null and ${visibleTo(actor)} order by a.title`,
   );
 
 /** The pages that this one links to. */
-export const linksTo = ({ db, actor }: Reader, id: string) =>
-  all<LinkedPage>(
+export const linksTo = ({ db, actor }: Reader, id: string): Promise<LinkedPage[]> =>
+  all(
     db,
     sql`select a.id, a.title, a.project from links l join artifacts a on a.id = l.to_id
       where l.from_id = ${id} and a.deleted_at is null and ${visibleTo(actor)} order by a.title`,
   );
 
+// --- Search ---
+
 export interface SearchHit {
   id: string;
   title: string;
-  description: string | null;
   project: string | null;
   updated_at: string;
-  /** Text around the match, with each match between \u0001 and \u0002. */
+  /** Text around the match, with each match between MARK_START and MARK_END. */
   snippet: string;
 }
 
+const HIT = sql`a.id, a.title, a.project, a.updated_at`;
+
 export const MARK_START = "\u0001";
 export const MARK_END = "\u0002";
+
+export interface HybridHit extends SearchHit {
+  /** words: found by the word search; meaning: only by meaning; both. */
+  match: "words" | "meaning" | "both";
+}
+
+/** The search of people and agents: `label:x` in it narrows it to pages with that label (alone, it lists them). */
+export async function search(env: SemanticEnv, who: Actor, query: string, limit: number): Promise<HybridHit[]> {
+  const { labels, rest } = splitLabels(query);
+  if (rest || labels.length === 0) return hybridSearch(env, who, rest, { labels, limit });
+  const pages = await all<SearchHit>(
+    env.DB,
+    sql`select ${HIT}, coalesce(a.description, '') as snippet from artifacts a
+      where a.deleted_at is null and ${withLabels(labels)} and ${visibleTo(who)}
+      order by a.updated_at desc limit ${limit}`,
+  );
+  return pages.map((page) => ({ ...page, match: "words" }));
+}
+
+/** `label:x` words in a search are labels a page must have; the rest is searched as usual. */
+export function splitLabels(query: string): { labels: string[]; rest: string } {
+  const labels = new Set<string>();
+  const rest = query
+    .replace(/(^|\s)label:(\S+)/giu, (_, space: string, word: string) => {
+      const label = labelSchema.safeParse(word);
+      if (label.success) labels.add(label.data);
+      return space;
+    })
+    .replace(/\s+/g, " ")
+    .trim();
+  return { labels: [...labels], rest };
+}
+
+/**
+ * The word search and the search by meaning, merged by reciprocal rank: a page high in either
+ * list ranks high, and one in both ranks higher.
+ */
+export async function hybridSearch(
+  env: SemanticEnv,
+  who: Actor,
+  query: string,
+  { labels = [], limit = 50 }: { labels?: readonly string[]; limit?: number } = {},
+): Promise<HybridHit[]> {
+  const reader = { db: env.DB, actor: who };
+  const worded = await searchPages(reader, query, { labels, limit });
+  const meant = await nearestPassages(env, query);
+  const score = new Map<string, number>();
+  for (const list of [worded, meant])
+    list.forEach(({ id }, rank) => score.set(id, (score.get(id) ?? 0) + 1 / (60 + rank)));
+  const inWords = new Set(worded.map(({ id }) => id));
+  const inMeaning = new Set(meant.map(({ id }) => id));
+  const others = await pagesOfPassages(
+    reader,
+    meant.filter(({ id }) => !inWords.has(id)),
+    labels,
+  );
+  const hits: HybridHit[] = [
+    ...worded.map((hit) => ({ ...hit, match: inMeaning.has(hit.id) ? ("both" as const) : ("words" as const) })),
+    ...others.map((hit) => ({ ...hit, match: "meaning" as const })),
+  ];
+  return hits.sort((a, b) => score.get(b.id)! - score.get(a.id)!).slice(0, limit);
+}
+
+/** The pages of these passages, each with its passage as the excerpt. */
+async function pagesOfPassages(
+  { db, actor }: Reader,
+  passages: Passage[],
+  labels: readonly string[],
+): Promise<SearchHit[]> {
+  if (passages.length === 0) return [];
+  return all(
+    db,
+    sql`select ${HIT}, coalesce(substr(c.text, 1, 200), '') as snippet
+      from json_each(${JSON.stringify(passages)}) p join artifacts a on a.id = p.value ->> 'id'
+      left join page_chunks c on c.artifact_id = a.id and c.n = p.value ->> 'n'
+      where a.deleted_at is null and ${withLabels(labels)} and ${visibleTo(actor)}`,
+  );
+}
 
 /**
  * Pages whose title, description or text has every word of `query` (in any order). A word under 3
@@ -94,12 +181,11 @@ export async function searchPages(
   const words = query.trim().split(/\s+/).filter(Boolean).slice(0, 8);
   if (words.length === 0) return [];
   const wanted = sql`a.deleted_at is null and ${withLabels(labels)} and ${visibleTo(actor)}`;
-  if (words.every((w) => [...w].length >= 3)) {
-    const match = words.map((w) => `"${w.replace(/"/g, '""')}"`).join(" ");
-    return all<SearchHit>(
+  if (words.every((word) => [...word].length >= 3)) {
+    const match = words.map((word) => `"${word.replaceAll('"', '""')}"`).join(" ");
+    return all(
       db,
-      sql`select a.id, a.title, a.description, a.project, a.updated_at,
-          snippet(page_text, -1, ${MARK_START}, ${MARK_END}, '…', 24) as snippet
+      sql`select ${HIT}, snippet(page_text, -1, ${MARK_START}, ${MARK_END}, '…', 24) as snippet
         from page_text join artifacts a on a.id = page_text.id
         where page_text match ${match} and ${wanted}
         order by bm25(page_text, 0, 10, 4, 1) limit ${limit}`,
@@ -110,31 +196,19 @@ export async function searchPages(
   // "cross" keeps the texts outside: with the pages there, SQLite reads every text again for each page.
   const everyWord = words
     .map(
-      (w) => sql`(instr(lower(p.title), lower(${w})) or instr(lower(p.description), lower(${w}))
-        or instr(lower(p.body), lower(${w})))`,
+      (word) => sql`(instr(lower(p.title), lower(${word})) or instr(lower(p.description), lower(${word}))
+        or instr(lower(p.body), lower(${word})))`,
     )
     .reduce((before, word) => sql`${before} and ${word}`);
   const hits = await all<SearchHit>(
     db,
-    sql`select a.id, a.title, a.description, a.project, a.updated_at,
-        substr(p.body, max(instr(p.body, ${words[0]!}) - 60, 1), 160) as snippet
+    sql`select ${HIT}, substr(p.body, max(instr(p.body, ${words[0]!}) - 60, 1), 160) as snippet
       from page_text p cross join artifacts a on a.id = p.id
       where ${everyWord} and ${wanted}
       order by a.updated_at desc limit ${limit}`,
   );
-  return hits.map((hit) => ({ ...hit, snippet: markAll(hit.snippet ?? "", words) }));
+  return hits.map((hit) => ({ ...hit, snippet: markAll(hit.snippet, words) }));
 }
 
-function markAll(text: string, words: string[]): string {
-  let out = text;
-  for (const w of words) out = out.split(w).join(`${MARK_START}${w}${MARK_END}`);
-  return out;
-}
-
-/** Pages emptied from the trash are forgotten here. */
-export const purgeStatements = (db: D1Database, cutoff: string): D1PreparedStatement[] =>
-  [
-    sql`delete from page_text where id in ${purged(cutoff)}`,
-    sql`delete from page_chunks where artifact_id in ${purged(cutoff)}`,
-    sql`delete from links where from_id in ${purged(cutoff)} or to_id in ${purged(cutoff)}`,
-  ].map((query) => statement(db, query));
+const markAll = (text: string, words: string[]): string =>
+  words.reduce((marked, word) => marked.split(word).join(`${MARK_START}${word}${MARK_END}`), text);

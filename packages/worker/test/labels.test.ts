@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
-import { splitLabels } from "../src/pages/labels.ts";
+import { splitLabels } from "../src/pages/search.ts";
 import {
   browserGet,
   browserPost,
