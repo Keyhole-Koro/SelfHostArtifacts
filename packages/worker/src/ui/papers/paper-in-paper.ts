@@ -1,0 +1,81 @@
+/**
+ * The second layout, by the library paper-in-paper: what the reader uses gets more room, and the rest less. When a room
+ * is too small for all that is in it, the paper that was used least is folded into a tab on the left edge, and is closed
+ * some time later.
+ */
+import {
+  buildPaperMap,
+  createInitialState,
+  createPaperStore,
+  type PaperStore,
+  resolvePaperCanvasConfig,
+} from "@keyhole-koro/paper-in-paper/core";
+import type { Engine, Placement } from "./engine.ts";
+import { BAR, clamp } from "./layout.ts";
+
+const config = resolvePaperCanvasConfig({
+  paperNode: { headerHeight: BAR },
+  // The library's own least size, 160 × 96, is for a few words. A page in a frame needs more to be read.
+  layout: { minPaperWidth: 240, minPaperHeight: 180 },
+});
+
+export function createEngine(): Engine {
+  let store: PaperStore | undefined;
+  return {
+    kind: "pip",
+    add(id, parentId, beforeId, title) {
+      if (parentId === null) {
+        const root = { id, title, description: "", content: null, parentId, childIds: [] };
+        store = createPaperStore({ state: createInitialState(buildPaperMap([root]), config), config, rootId: id });
+        return;
+      }
+      store?.dispatch({ type: "CREATE_CHILD_NODE", id, parentId, title, description: "", content: null });
+      if (beforeId !== null && store?.getState().paperMap.has(beforeId))
+        store.dispatch({ type: "MOVE_NODE", nodeId: id, targetParentId: parentId, insertBeforeId: beforeId });
+    },
+    remove(id) {
+      if (id === store?.getSnapshot().rootId) store = undefined;
+      else store?.dispatch({ type: "DELETE_NODE", nodeId: id });
+    },
+    move(id, parentId, beforeId) {
+      store?.dispatch({ type: "MOVE_NODE", nodeId: id, targetParentId: parentId, insertBeforeId: beforeId });
+      store?.dispatch({ type: "REVEAL_NODE", nodeId: id });
+    },
+    focus(id) {
+      store?.dispatch({ type: "FOCUS_NODE", nodeId: id });
+    },
+    reveal(id) {
+      store?.dispatch({ type: "REVEAL_NODE", nodeId: id });
+      store?.dispatch({ type: "LABEL_CLICK_BOOST", nodeId: id });
+    },
+    title(id, title) {
+      store?.dispatch({ type: "PATCH_NODE", nodeId: id, patch: { title } });
+    },
+    layout(width, height, rootBar) {
+      const placement: Placement = { boxes: new Map(), dividers: [], labels: [], gone: [] };
+      if (!store || width <= 0 || height <= 0) return placement;
+      // The library gives the root a bar too. When it is to have none, its bar goes above the canvas, where nobody sees it.
+      const above = rootBar ? 0 : BAR;
+      store.setCanvasSize({ width, height: height + above });
+      const { layout, indexLabels, rootId, state } = store.getSnapshot();
+      for (const [id, { allocatedRect: rect, policy, roomLayout }] of layout.entries) {
+        if (policy.mode === "indexed-leaf" || rect.width <= 0 || rect.height <= 0) continue;
+        const { x, y, width: w, height: h } = roomLayout.contentRect;
+        placement.boxes.set(id, {
+          x: rect.x,
+          y: rect.y - above,
+          w: rect.width,
+          h: rect.height,
+          bar: policy.hasHeader && (rootBar || id !== rootId),
+          content: policy.hasContent && w > 0 && h > 0 ? { x, y: policy.headerHeight + y, w, h } : null,
+        });
+      }
+      for (const { id, title, centerY, extent } of indexLabels) {
+        const h = Math.min(extent, height);
+        placement.labels.push({ id, title, y: clamp(centerY - above - h / 2, 0, height - h), h });
+      }
+      placement.gone = [...state.paperMap.keys()].filter((id) => !layout.entries.has(id));
+      return placement;
+    },
+  };
+}
