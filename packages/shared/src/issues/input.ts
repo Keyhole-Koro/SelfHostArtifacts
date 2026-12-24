@@ -1,0 +1,170 @@
+/** What the site takes about issues, from agents and from the forms of its pages. */
+import { z } from "zod";
+import { projectSchema } from "../manifest.ts";
+import {
+  body,
+  branch,
+  choices,
+  day,
+  issueCommentBody,
+  issueKey,
+  issueKeys,
+  labels,
+  links,
+  MAX_ISSUE_BODY,
+  milestone,
+  milestoneName,
+  NO_QUESTION,
+  priority,
+  pullState,
+  state,
+  title,
+  webAddress,
+  written,
+} from "./fields.ts";
+import { trackerKeySchema } from "./names.ts";
+
+export const issueCreateSchema = z
+  .object({
+    project: projectSchema,
+    /** Starts the project's issues when it has none yet: HAR for HAR-1, HAR-2, … */
+    key: trackerKeySchema.optional(),
+    title,
+    body: body.optional(),
+    state: state.optional(),
+    priority: priority.optional(),
+    labels: labels.optional(),
+    parent: issueKey.optional(),
+    milestone: milestone.optional(),
+    branch: branch.optional(),
+    blocks: issueKeys.optional(),
+    blocked_by: issueKeys.optional(),
+    related: issueKeys.optional(),
+    links: links.optional(),
+    /** What the owner has to decide before it can go on, and what there is to choose from. */
+    decision: issueCommentBody.optional(),
+    choices: choices.optional(),
+  })
+  .refine((issue) => !issue.choices?.length || issue.decision !== undefined, NO_QUESTION);
+export type IssueCreate = z.infer<typeof issueCreateSchema>;
+
+/** Some of the boxes, by their texts. */
+const boxes = z.array(z.string().trim().min(1).max(1000)).max(100);
+
+export const issueUpdateSchema = z
+  .object({
+    title: title.optional(),
+    body: body.optional(),
+    /** The body the new one was written from. When it changed since, both changes are merged, or refused if they clash. */
+    base: written.pipe(z.string().max(MAX_ISSUE_BODY)).optional(),
+    state: state.optional(),
+    priority: priority.optional(),
+    /** All of its labels, or some to add and to take off. */
+    labels: labels.optional(),
+    add_labels: labels.optional(),
+    remove_labels: labels.optional(),
+    parent: issueKey.nullable().optional(),
+    milestone: milestone.nullable().optional(),
+    branch: branch.nullable().optional(),
+    /** Start it although somebody works on it on another branch. */
+    take: z.boolean().optional(),
+    blocks: issueKeys.optional(),
+    blocked_by: issueKeys.optional(),
+    related: issueKeys.optional(),
+    duplicate_of: issueKey.optional(),
+    /** Issues it is no longer linked with, whatever the link was. */
+    unlink: issueKeys.optional(),
+    links: links.optional(),
+    remove_links: z.array(webAddress).max(50).optional(),
+    /** Task boxes of the description to tick, or to clear. */
+    check: boxes.optional(),
+    uncheck: boxes.optional(),
+    /** A question for the owner, and what there is to choose from; null: nothing is left to decide, whatever was asked. */
+    decision: issueCommentBody.nullable().optional(),
+    choices: choices.optional(),
+    /** The owner puts it among what they have to decide, without a question. */
+    waiting: z.literal(true).optional(),
+  })
+  .refine(
+    (update) => Object.entries(update).some(([k, v]) => k !== "base" && k !== "take" && v !== undefined),
+    "there is nothing to change",
+  )
+  .refine((update) => !update.choices?.length || typeof update.decision === "string", NO_QUESTION);
+export type IssueUpdate = z.infer<typeof issueUpdateSchema>;
+
+export const issueCommentSchema = z
+  .object({
+    body: issueCommentBody,
+    reply_to: z.string().max(40).optional(),
+    /** It asks the owner to decide something: the issue waits for them, at the top of the list. */
+    ask: z.boolean().optional(),
+    choices: choices.optional(),
+    /** The person whose computer this is wrote it (in Agent Deck, or with --as-me), not an agent. */
+    as_me: z.boolean().optional(),
+    /**
+     * With as_me, by the owner: it decides the question that `reply_to` names. `as_of` tells which text of the question
+     * was read (IssueQuestion), so that a Yes never falls on another question, or on one that was rewritten meanwhile.
+     */
+    decides: z.boolean().optional(),
+    as_of: z.string().max(40).optional(),
+    /** An agent tells what was decided elsewhere: the question it replies to is settled; without reply_to, all that is asked. */
+    settles: z.boolean().optional(),
+  })
+  .refine((comment) => !comment.choices?.length || comment.ask === true, NO_QUESTION);
+export type IssueCommentInput = z.infer<typeof issueCommentSchema>;
+
+/** A picture whose file has been uploaded. */
+export const issueFileSchema = z.object({
+  project: projectSchema,
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  name: z.string().trim().min(1).max(200),
+});
+
+/** Makes a milestone, or changes the one of that name. */
+export const milestoneSchema = z.object({
+  project: projectSchema,
+  name: milestoneName,
+  rename: milestone.optional(),
+  body: body.optional(),
+  due: day.nullable().optional(),
+  closed: z.boolean().optional(),
+});
+export type MilestoneInput = z.infer<typeof milestoneSchema>;
+
+/** What a webhook of GitHub's listens to: a repository ("my-org/app", or its address), or all those of an owner ("my-org"). */
+export const hookSourceSchema = z
+  .string()
+  .transform((text) =>
+    text
+      .trim()
+      .replace(/^https:\/\/github\.com\//i, "")
+      .replace(/\/$/, "")
+      .replace(/\.git$/, ""),
+  )
+  .pipe(
+    z
+      .string()
+      .max(200)
+      .regex(
+        /^[A-Za-z0-9][A-Za-z0-9-]*(?:\/[\w.-]+)?$/,
+        "name a repository (my-org/app), or whose repositories (my-org)",
+      ),
+  );
+
+/** A pull request as GitHub describes it, down to what issues need; from its webhook or from `gh`. */
+export const pullSchema = z.object({
+  url: z.string().regex(/^https:\/\/[^\s/]+\/[^\s/]+\/[^\s/]+\/pull\/\d+$/, "that is not a pull request's address"),
+  title: z.string().max(1000),
+  body: z.string().max(300_000).nullable().optional(),
+  branch: z.string().max(300),
+  state: pullState,
+  /** Who did it, for the history: "GitHub" when unknown. */
+  by: z.string().max(100).optional(),
+  /** When GitHub last changed it, so that news that arrives late does not undo newer news. */
+  at: z.string().max(40).optional(),
+  /** When it was opened, merged or closed, for one told of long after: what somebody has set by hand since then stays. */
+  since: z.string().max(40).optional(),
+  /** False when it goes into a branch other than the repository's default one: merging it there ends nothing. */
+  into_default: z.boolean().optional(),
+});
+export type Pull = z.infer<typeof pullSchema>;
