@@ -1,28 +1,16 @@
 import type { MarkdownPage } from "../lists.ts";
 import { BUILT_IN_TEMPLATES } from "../templates.ts";
-import { subtreeOf, type TreeRow } from "../tree.ts";
+import { childrenOf, type TreeRow } from "../tree.ts";
 import { PANELS } from "../viewer-words.tsx";
 
-/** The pages a page can go under: everything in its project but itself and the pages below it, indented by depth. */
-export function parentChoices(tree: TreeRow[], id: string): { id: string; label: string }[] {
-  const below = subtreeOf(tree, id),
-    out: { id: string; label: string }[] = [];
-  const walk = (rows: TreeRow[], depth: number) => {
-    for (const r of rows) {
-      if (below.has(r.id)) continue;
-      out.push({ id: r.id, label: `${"   ".repeat(depth)}${r.title}` });
-      walk(
-        tree.filter((x) => x.parent === r.id),
-        depth + 1,
-      );
-    }
-  };
-  const ids = new Set(tree.map((r) => r.id));
-  walk(
-    tree.filter((r) => !r.parent || !ids.has(r.parent)),
-    0,
-  );
-  return out;
+/** The pages that a page can go under, indented by depth: all of its project but itself and those below it. */
+export function parentChoices(tree: TreeRow[], id?: string): { id: string; label: string }[] {
+  const children = childrenOf(tree);
+  const under = (parent: string | null, depth: number): { id: string; label: string }[] =>
+    (children.get(parent) ?? [])
+      .filter((page) => page.id !== id)
+      .flatMap((page) => [{ id: page.id, label: `${"   ".repeat(depth)}${page.title}` }, ...under(page.id, depth + 1)]);
+  return under(null, 0);
 }
 
 /** Which template a new page starts from: the project's template pages, then the built-in ones. */

@@ -5,7 +5,7 @@ import type { AppEnv } from "../../core/app.ts";
 import { DIFF_STYLES } from "../../ui/diff.ts";
 import { Page } from "../../ui/layout.tsx";
 import { pageToSee } from "../pages.ts";
-import { listVersions } from "../store.ts";
+import { versionAuthors } from "../store.ts";
 
 export const diffScreen = new Hono<AppEnv>();
 
@@ -14,20 +14,17 @@ export const diffScreen = new Hono<AppEnv>();
  * The browser compares them; the Worker only hands out the texts.
  */
 diffScreen.get("/a/:id/diff", signedIn, async (c) => {
-  const id = c.req.param("id");
-  const artifact = await pageToSee(c.var.work, id);
-  const viewer = c.get("viewer");
-  const versions = await listVersions(c.env.DB, id);
-  const pick = (q: string | undefined, fallback: number) =>
-    versions.some((v) => v.version === Number(q)) ? Number(q) : fallback;
-  const to = pick(c.req.query("to"), artifact.current_version);
-  const from = pick(c.req.query("from"), versions.find((v) => v.version < to)?.version ?? to);
+  const { id, title, current_version } = await pageToSee(c.var.work, c.req.param("id"));
+  const versions = (await versionAuthors(c.env.DB, id)).map(({ version }) => version);
+  const pick = (asked: string | undefined, usual: number) => (versions.includes(Number(asked)) ? Number(asked) : usual);
+  const to = pick(c.req.query("to"), current_version);
+  const from = pick(c.req.query("from"), versions.find((version) => version < to) ?? to);
   return c.html(
-    <Page title={`${artifact.title} · Compare`} viewer={viewer}>
+    <Page title={`${title} · Compare`} viewer={c.var.viewer}>
       <style>{raw(DIFF_STYLES)}</style>
       <div class="page-head">
         <div>
-          <h1>{artifact.title}</h1>
+          <h1>{title}</h1>
           <p class="lead">
             What changed in the page's text. <a href={`/a/${id}`}>Back to the page</a>
           </p>
@@ -38,8 +35,8 @@ diffScreen.get("/a/:id/diff", signedIn, async (c) => {
           From{" "}
           <select name="from">
             {versions.map((v) => (
-              <option value={String(v.version)} selected={v.version === from}>
-                v{v.version}
+              <option value={String(v)} selected={v === from}>
+                v{v}
               </option>
             ))}
           </select>
@@ -48,8 +45,8 @@ diffScreen.get("/a/:id/diff", signedIn, async (c) => {
           to{" "}
           <select name="to">
             {versions.map((v) => (
-              <option value={String(v.version)} selected={v.version === to}>
-                v{v.version}
+              <option value={String(v)} selected={v === to}>
+                v{v}
               </option>
             ))}
           </select>
@@ -59,7 +56,7 @@ diffScreen.get("/a/:id/diff", signedIn, async (c) => {
       <div class="diff" id="diff" aria-live="polite">
         <div class="gap">Comparing…</div>
       </div>
-      <script nonce={c.get("nonce")}>
+      <script nonce={c.var.nonce}>
         {raw(`
 const from = ${from}, to = ${to}, base = ${JSON.stringify(`/a/${id}/text?v=`)};
 const box = document.getElementById("diff");

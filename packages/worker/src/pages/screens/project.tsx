@@ -99,7 +99,7 @@ export async function projectScreen(c: Context<AppEnv>, asked: string | null) {
                     <option value="-" selected={!home && !wantParent}>
                       {t.top(name)}
                     </option>
-                    {parentChoices(tree, "").map((o) => (
+                    {parentChoices(tree).map((o) => (
                       <option value={o.id} selected={wantParent ? o.id === wantParent : o.id === home?.id}>
                         {o.label}
                       </option>

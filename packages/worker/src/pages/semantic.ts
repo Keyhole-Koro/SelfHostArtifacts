@@ -9,14 +9,12 @@
  */
 import { all, among, batch, first, sql } from "../core/sql.ts";
 
-export const EMBED_MODEL = "@cf/baai/bge-m3";
-export const DIMENSIONS = 1024;
-export const VECTOR_INDEX = "artifacts-pages";
+const EMBED_MODEL = "@cf/baai/bge-m3";
 /** A passage is about this long; a page keeps at most this many (about 12,800 characters). */
 const CHUNK_CHARS = 800;
 const MAX_CHUNKS = 16;
 /** Nearest passages scoring below this are not related enough to show. */
-export const MIN_SCORE = 0.5;
+const MIN_SCORE = 0.5;
 /** Pages embedded in one go: each takes a few calls, and a request may make only so many. */
 export const INDEX_BATCH = 10;
 /** Vectors forgotten in one call. */
