@@ -24,7 +24,8 @@ beforeEach(async () => {
         status: 409,
         json: { error: { code: "version_conflict", message: `is at version ${current}` }, current_version: current },
       };
-    return { status: 201, json: { version: (current = version) } };
+    current = version;
+    return { status: 201, json: { version } };
   });
   process.env["XDG_CONFIG_HOME"] = join(f.work, "config");
   delete process.env["ARTIFACT_PROFILE"];

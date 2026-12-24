@@ -238,9 +238,10 @@ describe("reading values", () => {
 
   it("sends only text, as it is, and refuses a file in another encoding", () => {
     const dir = mkdtempSync(join(tmpdir(), "artifact-secret-"));
-    const write = (name: string, bytes: Uint8Array | string) => (
-      writeFileSync(join(dir, name), bytes), join(dir, name)
-    );
+    const write = (name: string, bytes: Uint8Array | string) => {
+      writeFileSync(join(dir, name), bytes);
+      return join(dir, name);
+    };
     const latin1 = Buffer.from(`KEY=caf\u00e9-${SECRET_VALUE}\n`, "latin1");
     for (const name of ["old.env", "old.txt", "old.json"]) {
       const message = messageOf(() => readSecretItems(write(name, latin1)));
