@@ -1,33 +1,92 @@
-import { afterAll, beforeAll } from "@artifact/testing";
-import playwright, { type Browser, type BrowserContextOptions, type Page } from "playwright";
+/**
+ * What the tests in this folder have in common. Importing this gives a test file a site of its own, empty at first,
+ * and a browser. A test opens windows and does what a person does: it finds things by the words on them, and waits for
+ * what the person would wait for (Playwright's `expect` does that by itself), never for a number of seconds.
+ *
+ * After each test its windows are closed, and it fails if one of them has written an error to its console.
+ */
+import { afterAll, afterEach, beforeAll } from "@artifact/testing";
+import playwright, {
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type FrameLocator,
+  type Locator,
+  type Page,
+} from "playwright";
+import { expect } from "playwright/test";
 import { ORIGIN, serve } from "../test/support/runtime.ts";
+import { answerLikeCdn } from "./cdn.ts";
+import type { Person } from "./seed.ts";
 
-const NAME = (process.env.TEST_BROWSER ?? "chromium") as "chromium" | "webkit" | "firefox";
+export { expect };
 
-/** Lets the tests of this file see the site in a real browser: Chromium, or with TEST_BROWSER=webkit that one. */
-export function useBrowser() {
-  let browser: Browser;
-  let close: () => void;
-  beforeAll(async () => {
-    close = await serve();
-    browser = await playwright[NAME].launch();
+/** `pnpm test:browser` uses Chromium, with --webkit WebKit. */
+export const BROWSER = (process.env.TEST_BROWSER ?? "chromium") as "chromium" | "webkit";
+
+/** The screens the site is made for. */
+export const DESK = { viewport: { width: 1440, height: 900 } };
+export const TABLET = { viewport: { width: 1194, height: 834 }, hasTouch: true, isMobile: true };
+export const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+
+let browser: Browser;
+let closeSite: () => void;
+let windows: BrowserContext[] = [];
+let errors: string[] = [];
+let foreseen: RegExp[] = [];
+
+beforeAll(async () => {
+  closeSite = await serve();
+  browser = await playwright[BROWSER].launch();
+});
+
+afterAll(async () => {
+  await browser?.close();
+  closeSite?.();
+});
+
+afterEach(async () => {
+  await Promise.all(windows.map((window) => window.close()));
+  const unforeseen = errors.filter((error) => !foreseen.some((pattern) => pattern.test(error)));
+  [windows, errors, foreseen] = [[], [], []];
+  expect(unforeseen, "errors in the console").toEqual([]);
+});
+
+/**
+ * Opens an address of the site in a new window, which knows nothing of other windows: signed in as `who`, or as
+ * nobody. `screen` is one of the three above; it takes all options of Playwright's browser contexts.
+ */
+export async function open(path: string, who?: Person, screen: BrowserContextOptions = DESK): Promise<Page> {
+  // A person who copies something is not asked; without a screen Chromium says no to it by itself.
+  const permissions = BROWSER === "chromium" ? ["clipboard-read", "clipboard-write"] : [];
+  const window = await browser.newContext({ baseURL: ORIGIN, permissions, ...screen });
+  windows.push(window);
+  window.setDefaultTimeout(10_000);
+  window.on("console", (message) => {
+    if (message.type() === "error") errors.push(`${message.text()} (${message.location().url})`);
   });
-  afterAll(async () => {
-    await browser?.close();
-    close?.();
-  });
+  window.on("weberror", (error) => errors.push(String(error.error())));
+  await window.route((url) => url.origin !== ORIGIN, answerLikeCdn);
+  if (who) {
+    const [name, value] = who.cookie.replace("__Host-", "").split("=") as [string, string];
+    await window.addCookies([{ name, value, url: ORIGIN, httpOnly: true, sameSite: "Strict" }]);
+  }
+  const page = await window.newPage();
+  await page.goto(path);
+  return page;
+}
 
-  return {
-    /** Opens a page of the site in a window of its own, signed in as `who`: a result of sessionCookie() in helpers.ts. */
-    async open(path: string, who?: { cookie: string }, options: BrowserContextOptions = {}): Promise<Page> {
-      const context = await browser.newContext({ baseURL: ORIGIN, ...options });
-      if (who) {
-        const [name, value] = who.cookie.replace("__Host-", "").split("=") as [string, string];
-        await context.addCookies([{ name, value, url: ORIGIN, httpOnly: true, sameSite: "Strict" }]);
-      }
-      const page = await context.newPage();
-      await page.goto(path);
-      return page;
-    },
-  };
+/** For a test in which something has to go wrong: an error in the console that matches does not fail it. */
+export function mayLog(error: RegExp): void {
+  foreseen.push(error);
+}
+
+/** What is in the frame of this title: a page that an agent wrote, a paper, an editor. */
+export function inside(where: Page | Locator, title: string): FrameLocator {
+  return where.frameLocator(`iframe[title="${title}"]`);
+}
+
+/** The person looks at this window again after another one: the page asks at once for what is new. */
+export async function comeBack(page: Page): Promise<void> {
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 }

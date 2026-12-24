@@ -1,0 +1,44 @@
+/** Who and what is on the site before a test begins. */
+import {
+  createDevice,
+  createTestUser,
+  publish,
+  sessionCookie,
+  signedJson,
+  type TestDevice,
+} from "../test/support/helpers.ts";
+
+/** Somebody who is signed in. */
+export type Person = Awaited<ReturnType<typeof sessionCookie>>;
+
+export async function person(name: string, role: "root" | "viewer" = "viewer"): Promise<Person> {
+  return sessionCookie({ userId: await createTestUser(role, name) });
+}
+
+let laptop: Promise<TestDevice> | undefined;
+const agent = () => (laptop ??= createDevice("laptop"));
+
+/**
+ * An agent publishes a page, or a new version of the page at `over`. Text that begins with "<" is HTML, any other is
+ * Markdown. `files` are what the page has beside its text. Returns the page's address.
+ */
+export async function published(
+  title: string,
+  text: string,
+  { over, files = {}, ...more }: { over?: string; files?: Record<string, string>; [detail: string]: unknown } = {},
+): Promise<string> {
+  const entry = text.startsWith("<") ? "index.html" : "index.md";
+  const all = { title, entry, text, ...more, ...(over && { id: over.slice("/a/".length) }) };
+  const { status, body } = await publish(await agent(), { [entry]: text, ...files }, all);
+  if (status >= 300) throw new Error(JSON.stringify(body));
+  return `/a/${body.id}`;
+}
+
+/** An agent writes an issue in the project Harbor. Returns the issue's key, such as HAR-1. */
+export async function issue(title: string, more: object = {}): Promise<string> {
+  const all = { project: "Harbor", key: "HAR", title, ...more };
+  const response = await signedJson(await agent(), "POST", "/api/v1/issues", all);
+  const body = (await response.json()) as { issue: { key: string } };
+  if (response.status !== 201) throw new Error(JSON.stringify(body));
+  return body.issue.key;
+}

@@ -1,0 +1,110 @@
+/** Coming in: with an invite and a passkey, by a link to one's phone, and out again. */
+import { beforeAll, describe, it } from "@artifact/testing";
+import type { Page } from "playwright";
+import { sha256Hex } from "../src/lib/encoding.ts";
+import { env } from "../test/support/runtime.ts";
+import { BROWSER, expect, inside, mayLog, open, PHONE } from "./browser.ts";
+import { person, published } from "./seed.ts";
+
+beforeAll(() => {
+  env.DEV_LOGIN = "false"; // which would sign everybody in as the owner
+});
+
+/** The link that the deployment prints for whoever becomes the owner. */
+async function ownerInvite(): Promise<string> {
+  const token = crypto.randomUUID();
+  await env.DB.prepare("insert into invites (token_hash, role, expires_at) values (?, 'root', '2999-01-01')")
+    .bind(await sha256Hex(token))
+    .run();
+  return `/invite/${token}`;
+}
+
+/** Gives the computer of this window a place for passkeys, which does not ask for a finger before it opens. */
+async function passkeysOn(page: Page, unlike: { isUserVerified?: false; transport?: "usb" } = {}): Promise<void> {
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("WebAuthn.enable");
+  await devtools.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+      ...unlike,
+    },
+  });
+}
+
+/** Opens an invite, makes a passkey and is in. */
+async function join(invite: string, name: string): Promise<Page> {
+  const page = await open(invite);
+  await passkeysOn(page);
+  await page.getByRole("textbox", { name: "Your name" }).fill(name);
+  await page.getByRole("button", { name: "Create passkey" }).click();
+  await expect(page).toHaveURL("/");
+  return page;
+}
+
+describe("a passkey", { skip: BROWSER !== "chromium" && "only Chromium can pretend to have one" }, () => {
+  it("is made with an invite, and signs its owner in again", async () => {
+    const boat = await published("Boat", "Red.");
+    const page = await join(await ownerInvite(), "Mika");
+    await page.getByText("Mika").click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByText("Signed out")).toBeVisible();
+
+    await page.goto(boat);
+    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+    await expect(page).toHaveURL(boat);
+    await expect(inside(page, "Boat").getByText("Red.")).toBeVisible();
+  });
+
+  it("lets in who the owner invites, once", async () => {
+    mayLog(/404/);
+    const page = await open("/settings", await person("Mika", "root"));
+    await page.getByRole("button", { name: "Create invite link" }).click();
+    const invite = await page.getByText("/invite/").innerText();
+    const hers = await join(invite, "Noa");
+    await expect(hers.getByRole("link", { name: "Settings" })).toHaveCount(0);
+    await page.goto("/settings");
+    await expect(page.getByRole("listitem").filter({ hasText: /^Noa/ })).toContainText("1 passkey");
+    await expect((await open(invite)).getByText("This invite link has expired")).toBeVisible();
+  });
+
+  it("that is not used is no way in", async () => {
+    const page = await open("/auth/login");
+    await passkeysOn(page, { isUserVerified: false });
+    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+    await expect(page.getByRole("alert")).toContainText("No passkey was used.");
+  });
+
+  it("is added to an account, and removed when there is another", async () => {
+    const page = await join(await ownerInvite(), "Mika");
+    await page.goto("/account");
+    const passkeys = page.getByRole("button", { name: "Remove" });
+    await expect(passkeys).toHaveCount(0);
+    await passkeysOn(page, { transport: "usb" });
+    await page.getByRole("button", { name: "Add a passkey" }).click();
+    await expect(passkeys).toHaveCount(2);
+    page.once("dialog", (question) => question.accept());
+    await passkeys.first().click();
+    await expect(passkeys).toHaveCount(0);
+  });
+});
+
+describe("a phone", () => {
+  it("is signed in by the link in a QR code, once", async () => {
+    mayLog(/40\d/);
+    const page = await open("/account", await person("Mika", "root"));
+    await page.getByRole("button", { name: "Show QR code" }).click();
+    await expect(page.getByRole("img", { name: "QR code with a one-time sign-in link" })).toBeVisible();
+    await page.getByText("Show the link instead").click();
+    const link = await page.getByText("/auth/link/").innerText();
+    const phone = await open(link, undefined, PHONE);
+    await expect(phone.getByRole("heading", { name: "Account" })).toBeVisible();
+    await expect(phone.getByRole("button", { name: "Add a passkey" })).toBeInViewport();
+    const again = await open(link, undefined, PHONE);
+    await expect(again.getByRole("heading", { name: "This sign-in link has expired" })).toBeVisible();
+  });
+});
