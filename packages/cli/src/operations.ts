@@ -313,7 +313,7 @@ export async function publish(input: PublishInput): Promise<PublishResult> {
     ? await signedJson<PublishResponse>(s, "PUT", `/api/v1/artifacts/${existing.id}`, manifest)
     : await signedJson<PublishResponse>(s, "POST", "/api/v1/artifacts", manifest);
   rememberPublish(entryLocal, { id: result.id, url: result.url, version: result.version });
-  return { ...result, created: !existing, files: files.length, uploaded, project: project ?? existing?.project ?? null };
+  return { ...result, created: !existing, files: files.length, uploaded, project: result.project === undefined ? (project ?? existing?.project ?? null) : result.project };
 }
 
 /** `project`: a name for one project, null for pages without one, undefined for all. `label`: only pages with it. */

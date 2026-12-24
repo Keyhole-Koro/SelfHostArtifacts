@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { detectProject, repoNameFromRemote } from "../src/project.ts";
+import { cliFixture, type CliFixture } from "./cli-fixture.ts";
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { stdio: "ignore" });
 const NO_ENV = {};
@@ -49,5 +50,43 @@ describe("project of a new page", () => {
     expect(detectProject(plain, NO_ENV)).toBeUndefined();
     expect(detectProject(plain, { ARTIFACT_PROJECT: "Chosen" })).toBe("Chosen");
     expect(detectProject(plain, { ARTIFACT_PROJECT: "" })).toBeUndefined();
+  });
+});
+
+describe("the project that a publish names", () => {
+  const ID = "x7k2m9q4p1r8t3v6";
+  /** What the site answers a publish with, beside the address and the version; and where the page was before. */
+  let answered: { project?: string | null };
+  let before: string | null;
+  let f: CliFixture;
+  let file: string;
+
+  beforeEach(async () => {
+    let version = 0;
+    before = null;
+    f = await cliFixture((method, url) => {
+      if (url === "/api/v1/blobs/check") return { json: { missing: [] } };
+      if (method !== "GET") return { json: { id: ID, url: `${f.origin}/a/${ID}`, version: ++version, ...answered } };
+      return { json: { id: ID, url: `${f.origin}/a/${ID}`, title: "Tides", project: before, version } };
+    });
+    file = join(f.work, "page.html");
+    writeFileSync(file, "<title>Tides</title>");
+  });
+  afterEach(() => f.close());
+  const said = async (...args: string[]) => /private(.*)\)$/.exec((await f.run(["publish", file, ...args])).stdout.trim())?.[1];
+
+  it("is the one the page is in, as the site spells it, whatever was asked for", async () => {
+    answered = { project: "Harbor" };
+    expect(await said("--project", "harbor")).toBe(", in Harbor");
+    before = "Harbor";
+    answered = { project: null };
+    expect(await said()).toBe("");
+  });
+
+  it("is the one asked for, or the one it was in, on a site that does not tell", async () => {
+    answered = {};
+    expect(await said("--project", "harbor")).toBe(", in harbor");
+    before = "Harbor";
+    expect(await said()).toBe(", in Harbor");
   });
 });

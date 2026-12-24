@@ -195,7 +195,7 @@ Codex と Gemini を同じ端末で使うなら、鍵は1つで共有する。�
 |---|---|---|
 | `POST` | `/api/v1/blobs/check` | `{hashes: [...]}` を受け、R2 にまだないハッシュを返す |
 | `PUT` | `/api/v1/blobs/:sha256` | ファイル1つを生のまま送る。Worker は R2 へそのまま流し込み、R2 がハッシュを検証する |
-| `POST` | `/api/v1/artifacts` | 新規作成。本文は `manifest`（JSON）だけ。参照するハッシュが全部 R2 にあることを確かめ、`{id, url, version}` を返す |
+| `POST` | `/api/v1/artifacts` | 新規作成。本文は `manifest`（JSON）だけ。参照するハッシュが全部 R2 にあることを確かめ、`{id, url, version, project}` を返す（`project` はページが入ったプロジェクト。0.10.1 から） |
 | `PUT` | `/api/v1/artifacts/:id` | 新しい版を作る。`base_version` が最新と違えば 409 と最新の版番号を返す |
 | `GET` | `/api/v1/artifacts` | 一覧（更新日時の新しい順）。`?project=<名前>` でそのプロジェクトだけ、`?project=` で属さないものだけ |
 | `PATCH` | `/api/v1/artifacts/:id` | 版を作らずに動かす。`{project}` で別のプロジェクトへ（下のページごと。`null` で外す）、`{parent}` で同じプロジェクトの別のページの下へ（`null` で一番上）、`{position}` で兄弟の中の何番目か（1 から） |

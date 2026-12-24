@@ -288,7 +288,7 @@ signed.post("/artifacts", async (c) => {
   });
   indexLater(semanticEnv(c.env), c.executionCtx, id);
   await attempt("activity", () => record(c.env.DB, { artifactId: id, project: project ?? null, kind: "created", actor: { deviceId: device.id, name: device.name }, version: 1 }));
-  return c.json<PublishResponse>({ id, url: artifactUrl(c, id), version: 1 }, 201);
+  return c.json<PublishResponse>({ id, url: artifactUrl(c, id), version: 1, project: project ?? null }, 201);
 });
 
 function conflict(c: Context<AppEnv>, current: number) {
@@ -341,7 +341,7 @@ signed.put("/artifacts/:id", async (c) => {
   });
   indexLater(semanticEnv(c.env), c.executionCtx, artifact.id);
   await attempt("activity", () => record(c.env.DB, { artifactId: artifact.id, project, kind: "updated", actor: { deviceId: device.id, name: device.name }, version: base + 1 }));
-  return c.json<PublishResponse>({ id: artifact.id, url: artifactUrl(c, artifact.id), version: base + 1 });
+  return c.json<PublishResponse>({ id: artifact.id, url: artifactUrl(c, artifact.id), version: base + 1, project });
 });
 
 /** The set's pages with each one's parent first, in the order the build gave them otherwise. */
