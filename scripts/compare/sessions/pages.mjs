@@ -309,9 +309,11 @@ export default async function pages(open) {
   await alex.post(`/a/${berths}/labels/remove`, { label: "one" });
   await alex.post(`/a/${berths}/labels/remove`, { label: "!" });
   await site.read([alex, sam], ["/?project=Harbor", `/a/${berths}`, "/?all=1"]);
+  const robin = await site.viewer("Robin Fox", alex);
+  await alex.post("/projects/Harbor/members", { user: robin.id, role: "editor" });
   await site.refuse(
     alex,
-    [sam, reader],
+    [sam, robin, reader],
     [
       [`/a/${berths}/project`, { project: "Lantern" }],
       [`/a/${berths}/parent`, { parent: plan }],

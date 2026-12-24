@@ -152,6 +152,12 @@ export class Site {
     return route ? `${route.method} ${route.path}` : `${method} (no route)`;
   }
 
+  /** The routes that the Worker has, by the alphabet, since their order in the source may change: ["GET", "/a/:id"]. */
+  get routes() {
+    const all = this.#worker.app.routes.filter(({ method }) => !["ALL", "HEAD"].includes(method));
+    return [...new Set(all.map(({ method, path }) => `${method} ${path}`))].sort().map((route) => route.split(" "));
+  }
+
   /** Opens each of the pages as each of the readers. */
   async read(readers, paths) {
     for (const path of paths) for (const reader of readers) await reader.get(path);
