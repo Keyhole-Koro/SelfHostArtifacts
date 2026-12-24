@@ -3,8 +3,9 @@ import type { Child } from "hono/jsx";
 import { renderMarkdown } from "../../render/markdown.ts";
 import { Page } from "../../ui/layout.tsx";
 import { type Titles, titlesIn } from "../titles.ts";
-import { ISSUE_STYLES, Symbols } from "../ui.tsx";
+import { Symbols } from "./icons.tsx";
 import { type C, origin } from "./request.ts";
+import { ISSUE_STYLES } from "./styles.ts";
 
 export interface Names extends Pick<Titles, "page"> {
   /** `boxes`: whether the task boxes in it can be ticked. */

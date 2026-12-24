@@ -2,10 +2,11 @@ import type { IssueCommentView } from "@artifact/shared";
 import type { Child } from "hono/jsx";
 import { CsrfField, Time } from "../../ui/layout.tsx";
 import type { HistoryRow } from "../detail.ts";
-import { shortAddress, Writer } from "../ui.tsx";
 import { happened, ISSUES } from "../words.tsx";
+import { shortAddress } from "./icons.tsx";
 import type { Shown } from "./issue-shown.tsx";
 import { mayWrite, origin } from "./request.ts";
+import { Writer } from "./writer.tsx";
 
 const t = ISSUES;
 

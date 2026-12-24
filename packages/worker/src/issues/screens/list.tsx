@@ -8,9 +8,10 @@ import { listIssues, type Overview, openOf, overview, pulse } from "../lists.ts"
 import { keyOf } from "../rows.ts";
 import { summaries } from "../summaries.ts";
 import { trackersInFull } from "../trackers.ts";
-import { IssueCard, IssueGroup, IssueRowItem, StateIcon } from "../ui.tsx";
 import { ISSUES } from "../words.tsx";
 import { Asks } from "./asks.tsx";
+import { StateIcon } from "./icons.tsx";
+import { IssueCard, IssueGroup, IssueRowItem } from "./list-parts.tsx";
 import { IssuePage, namesIn, query, send } from "./page.tsx";
 import { isOwnerHere, mayWrite } from "./request.ts";
 import { startPage } from "./start.tsx";

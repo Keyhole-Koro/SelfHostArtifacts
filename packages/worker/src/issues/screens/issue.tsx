@@ -7,14 +7,15 @@ import { wholeIssue } from "../detail.ts";
 import { pulse } from "../lists.ts";
 import { keyOf } from "../rows.ts";
 import { trackersInFull } from "../trackers.ts";
-import { PullBadge, shortAddress, Writer } from "../ui.tsx";
 import { ISSUES } from "../words.tsx";
 import { Asks } from "./asks.tsx";
+import { PullBadge, shortAddress } from "./icons.tsx";
 import { LinkedIssue, type Shown, TakeOff } from "./issue-shown.tsx";
 import { Side } from "./issue-side.tsx";
 import { Talk } from "./issue-talk.tsx";
 import { IssuePage, namesIn, query, send } from "./page.tsx";
 import { isOwnerHere, KEY, mayWrite, theIssue } from "./request.ts";
+import { Writer } from "./writer.tsx";
 
 export const issueScreen = new Hono<AppEnv>();
 

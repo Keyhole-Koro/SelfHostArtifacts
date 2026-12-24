@@ -1,8 +1,8 @@
 import { ISSUE_STATES, type IssueLinked, isClosed, STATE_NAMES } from "@artifact/shared";
 import type { Child } from "hono/jsx";
 import { CsrfField, Time } from "../../ui/layout.tsx";
-import { PriorityIcon, StateIcon } from "../ui.tsx";
 import { ISSUES } from "../words.tsx";
+import { PriorityIcon, StateIcon } from "./icons.tsx";
 import { LinkedIssue, type Shown, TakeOff } from "./issue-shown.tsx";
 import { LabelPick } from "./label-pick.tsx";
 import { isOwnerHere } from "./request.ts";

@@ -4,8 +4,8 @@ import type { Child } from "hono/jsx";
 import { CsrfField } from "../../ui/layout.tsx";
 import type { WholeIssue } from "../detail.ts";
 import type { Tracker } from "../trackers.ts";
-import { StateIcon } from "../ui.tsx";
 import { ISSUES } from "../words.tsx";
+import { StateIcon } from "./icons.tsx";
 import type { Names } from "./page.tsx";
 import type { C } from "./request.ts";
 

@@ -20,12 +20,12 @@ import { addIssueFile, mayUpload, pictureKind } from "../files.ts";
 import { findIssue } from "../issues.ts";
 import { keyOf } from "../rows.ts";
 import { trackerCalled, trackerOf, trackersInFull } from "../trackers.ts";
-import { Writer } from "../ui.tsx";
 import { ISSUES } from "../words.tsx";
 import { LabelPick } from "./label-pick.tsx";
 import { IssuePage, namesIn, query, send } from "./page.tsx";
 import { canChange } from "./request.ts";
 import { startPage } from "./start.tsx";
+import { Writer } from "./writer.tsx";
 
 export const newScreen = new Hono<AppEnv>();
 
