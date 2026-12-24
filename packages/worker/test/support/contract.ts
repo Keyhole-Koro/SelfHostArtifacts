@@ -428,6 +428,7 @@ export function describeR2(bucket: () => R2Bucket): void {
 
     it("refuses a range past the end, which an empty object has nothing but", async () => {
       await bucket().put("nothing", new Uint8Array());
+      // Wrangler's R2 has no words of its own for this. It prints an AssertionError, which is no failure of this test.
       await expect(bucket().get("nothing", { range: { offset: 0, length: 16 } })).rejects.toThrow("get: ");
       await expect(bucket().get("lamp", { range: { offset: 6 } })).rejects.toThrow(
         "get: The requested range is not satisfiable (10039)",
