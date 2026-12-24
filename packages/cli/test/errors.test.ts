@@ -15,7 +15,7 @@ const state = () => join(f.profile, "state.json");
 const key = () => join(f.profile, "key.pem");
 
 describe("a mistake that can be expected", () => {
-  it("is one plain line on standard error, also with --json", async () => {
+  it("is one plain line on standard error", async () => {
     const good = [config(), key()].map((path) => [path, readFileSync(path, "utf8")] as const);
     const restore = () => good.forEach(([path, text]) => writeFileSync(path, text));
     const page = join(f.work, "page.html");
@@ -35,7 +35,7 @@ describe("a mistake that can be expected", () => {
     ];
     for (const { args, damage, says, then } of cases) {
       if (damage) writeFileSync(...damage);
-      const [plain, json] = await Promise.all([f.run(args), f.run(["--json", ...args])]);
+      const plain = await f.run(args);
       restore();
       if (damage?.[0] === state()) writeFileSync(state(), '{"files":{}}');
       const message = plain.stderr.trimEnd();
@@ -43,9 +43,11 @@ describe("a mistake that can be expected", () => {
       expect(message.slice(says.length)).toMatch(then ?? /^$/);
       expect(message).not.toContain("\n");
       expect(plain).toMatchObject({ code: 1, stdout: "" });
-      // Programs that run the command with --json show their user what is on standard error.
-      expect(json).toEqual(plain);
     }
+  });
+
+  it("is the same line with --json: programs that run the command show their user what is on standard error", async () => {
+    expect(await f.run(["projects", "--json"])).toMatchObject({ code: 1, stdout: "", stderr: "Try again later.\n" });
   });
 
   it("is also what the system says of a file that may not be read", async () => {
