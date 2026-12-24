@@ -119,6 +119,8 @@ const VERBS = new Map<string, Verb>([
   ["ls", "list"], ["view", "show"], ["read", "show"], ["create", "new"], ["update", "edit"], ["close", "done"], ["decide", "answer"],
 ]);
 const NAMES_ISSUE = /^(#?[A-Za-z][A-Za-z0-9]{1,9}-\d+|#?\d+|https?:\/\/\S+)$/;
+/** The subcommand that a word asks for: its name, another word for it, or an issue, which `artifact issue APP-12` shows. */
+export const verbOf = (word: string): Verb | undefined => VERBS.get(word) ?? (NAMES_ISSUE.test(word) ? "show" : undefined);
 
 const no = (message: string): never => {
   throw new ArtifactError(message, "bad_args");
@@ -157,8 +159,7 @@ export async function issueCommand(args: string[]): Promise<void> {
   if (o.profile) process.env["ARTIFACT_PROFILE"] = o.profile;
   if (o.help) return console.log(ISSUE_HELP);
   const [first = "list", ...after] = positionals;
-  // `artifact issue MED-12` shows it.
-  const verb = VERBS.get(first) ?? (NAMES_ISSUE.test(first) ? "show" : usage(`${Object.keys(TAKES).join("|")} — there is no "${first.slice(0, 40)}"`));
+  const verb = verbOf(first) ?? usage(`${Object.keys(TAKES).join("|")} — there is no "${first.slice(0, 40)}"`);
   const rest = VERBS.has(first) ? after : positionals;
 
   const seen = new Set<string>();

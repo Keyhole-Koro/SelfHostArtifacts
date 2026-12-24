@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { ArtifactError } from "./client.ts";
-import { ISSUE_HELP, issueCommand } from "./commands/issue.ts";
+import { issueCommand } from "./commands/issue.ts";
 import { login, openBrowser } from "./commands/login.ts";
 import {
   AGENTS,
@@ -13,6 +13,7 @@ import {
   unregisterMcp,
   type Agent,
 } from "./commands/setup.ts";
+import { asksForHelp, helpFor } from "./help.ts";
 import { describeSecret, serveMcp } from "./mcp.ts";
 import { activity, comment, comments, design, formatActivity, formatDesign, formatComments, formatPageStatus, formatSet, labels, list, loginLink, move, pageStatus, projects, publish, read, reindex, remove, search, secretDelete, secretList, secretRequest, secretSend, secretShare, secretStatus } from "./operations.ts";
 import type { KeySelection } from "./secret.ts";
@@ -22,149 +23,58 @@ import { vaultCollections, vaultCreate, vaultDestroy, vaultDevices, vaultGrant, 
 import { loadConfig, originFor, profileDir } from "./profile.ts";
 import { VERSION } from "./version.ts";
 
-const HELP = `artifact ${VERSION} — publish private HTML pages to your own deployment
+const OPTIONS = {
+  host: { type: "string" },
+  name: { type: "string" },
+  profile: { type: "string" },
+  agent: { type: "string" },
+  title: { type: "string" },
+  description: { type: "string" },
+  url: { type: "string" },
+  file: { type: "string", multiple: true },
+  "allow-connect": { type: "string", multiple: true },
+  limit: { type: "string" },
+  version: { type: "string" },
+  json: { type: "boolean" },
+  "no-browser": { type: "boolean" },
+  browser: { type: "string" },
+  "skip-login": { type: "boolean" },
+  label: { type: "string" },
+  labels: { type: "string" },
+  hours: { type: "string" },
+  key: { type: "string", multiple: true },
+  project: { type: "string" },
+  parent: { type: "string" },
+  position: { type: "string" },
+  none: { type: "boolean" },
+  all: { type: "boolean" },
+  "reply-to": { type: "string" },
+  resolve: { type: "boolean" },
+  from: { type: "string" },
+  generate: { type: "boolean" },
+  bytes: { type: "string" },
+  stdin: { type: "boolean" },
+  out: { type: "string" },
+  run: { type: "boolean" },
+  reveal: { type: "boolean" },
+  "used-by": { type: "string" },
+  "recovery-key": { type: "string" },
+  "recovery-key-file": { type: "string" },
+  "plaintext-ok": { type: "boolean" },
+  "dry-run": { type: "boolean" },
+  force: { type: "boolean" },
+  prune: { type: "boolean" },
+  only: { type: "string" },
+  "no-verify": { type: "boolean" },
+  help: { type: "boolean", short: "h" },
+} as const;
 
-Setup
-  artifact setup --host <host>      Log in, register the MCP server with Codex / Gemini CLI / Claude Code, install skills
-  artifact login --host <host>      Pair this computer (opens the browser for approval)
-  artifact status                   Show the deployment and device of this profile
-  artifact open [url]               Open a view-only browser session with this computer's key
-  artifact install-skills           (Re)install the skills
-  artifact uninstall                Remove the MCP registrations and skills
+const parse = () => parseArgs({ allowPositionals: true, options: OPTIONS });
 
-Pages
-  artifact publish <file.html|dir>  Publish; publishing the same file again updates the same URL
-                                    A dir with artifact-set.json publishes its pages as a set: one page each
-      --title <t> --description <d> --url <page url> --file <published=local> --allow-connect <host>
-      --project <name>              A new page goes into the project named after this git repository unless given
-      --parent <url>                Put the page under another page, in that page's project
-      --labels <a,b>                Set the page's labels (left out: they stay)
-      --prune                       For a set: move its pages that the build no longer makes to the trash
-  artifact design [--project <name> | --none]
-                                    Your own design instructions, as agents get them before they write a page:
-                                    the Markdown pages labeled design-instructions (without a project: for every page)
-  artifact list [--limit n] [--project <name> | --none] [--label <label>]
-  artifact labels <url> [add|remove <label>...]
-                                    A page's labels, or add and remove some
-  artifact projects                 Projects and how many pages each has
-  artifact comments <url> [--all]   Open comment threads on a page (--all: settled ones too)
-  artifact comment <url> <text…> [--reply-to <id>] [--resolve]
-                                    Comment on a page, or reply in a thread and settle it
-  artifact activity [--project <name>] [--limit n]
-                                    What changed lately: new pages, changes, comments
-  artifact reindex                  Send every page's text and links again, for search (no new versions)
-  artifact search <words…> [--limit n]
-                                    Pages whose title or text has every word; label:<name> narrows to a label
-  artifact move <url> <project>     Move a page, with the pages under it, to another project (--none: out of any project)
-  artifact move <url> --parent <url|top> [--position n]
-                                    Put a page under another page of its project, or at the top, at place n
-  artifact status <url>             A page's version, and what its bar says it was made from
-  artifact read <url> [path] [--version n]
-  artifact delete <url>             Move to the trash (restorable for 30 days)
-
-${ISSUE_HELP}
-
-Secrets (only the recipient's browser can decrypt)
-  artifact secret share <file> --label <l> [--key NAME[=Shown name]]... [--hours n]
-                                    Encrypt values now and print a link; the first browser that opens it reads them
-  artifact secret request --label <l> [--hours n]   Make a link for the recipient (72 h by default, at most 168)
-  artifact secret status [id]                       Who opened it and the key fingerprint; without id, recent requests
-  artifact secret send <id> <file> [--key NAME[=Shown name]]...
-                                    Encrypt values from a .env, JSON or text file and send them
-  artifact secret delete <id>                       End the request and delete the ciphertext
-
-Vault (secrets only this computer's key and the owner's key can open)
-  artifact vault init               Make this computer's key and the owner key; prints the recovery key once
-  artifact vault key                Make (if needed) and show this computer's key fingerprint
-  artifact vault devices            Computers with a vault key, with fingerprints
-  artifact vault create <collection>
-  artifact vault list [collection]  Collections, or the secrets of one (names and the ledger, never values)
-  artifact vault show <collection> <name>              Versions of a secret
-  artifact vault put <collection> <name> (--from <file> | --generate [--bytes n] | --stdin)
-      [--description <d>] [--used-by <what reads it>]  Encrypt a value here and store it as a new version
-  artifact vault use <collection> <name> (--out <file> | --run -- <command> | --reveal) [--version n]
-                                    Open a value and write it to a 0600 file, pipe it into a command that stores it
-                                    (gcloud secrets versions add, gh secret set, wrangler secret put or
-                                    circleci context store-secret; no other), or print it
-  artifact vault ledger <collection> <name> [--description <d>] [--used-by <w>]
-  artifact vault grant <collection> <device>           Let another computer read (compare its fingerprint first)
-  artifact vault revoke <collection> <device>          Take that away and replace the collection key
-  artifact vault rotate <collection>                   Replace the collection key (after a device was lost)
-  artifact vault destroy <collection> <name> [--version n]
-                                    Destroy one version's value, or the whole secret
-  artifact vault recover (--recovery-key <k> | --recovery-key-file <f>)
-                                    With the recovery key, let this computer read every collection
-  artifact vault target add <collection> <name> <kind://address> [--plaintext-ok]
-                                    Where the value must go: gcp://<project>/<secret>, circleci://<gh>/<org>/<context>/<VAR>[?token=<col>/<name>],
-                                    github://<owner>/<repo>/<NAME>[?environment=…], wrangler://<worker>/<NAME>, envfile:///path/.env#KEY
-  artifact vault target remove|list <collection> <name> [<address|id>]
-  artifact vault status [collection]   Each target: delivered at the current version, stale, or never delivered
-  artifact vault push <collection> [name] [--dry-run] [--force] [--only gcp,github] [--no-verify]
-                                    Deliver the current version where it is stale; records what arrived
-  artifact vault import <collection> <name> gcp://<project>/<secret id>
-                                    Bring a Secret Manager value into the vault and record it as delivered
-
-Agents
-  artifact mcp                      Run the stdio MCP server (agents start this themselves)
-
-Options
-  --profile <name>   Use another profile (separate deployment or device key)
-  --agent <a,b>      Limit setup/install-skills/uninstall to codex, gemini, claude
-  --json             Machine-readable output
-  --browser <name>   Browser for login and open: chrome, firefox, edge, safari, a command, or none
-                     (default: $ARTIFACT_BROWSER, then $BROWSER, then the system default)
-  --no-browser       Only print the URL
-`;
-
-function parse() {
-  return parseArgs({
-    allowPositionals: true,
-    options: {
-      host: { type: "string" },
-      name: { type: "string" },
-      profile: { type: "string" },
-      agent: { type: "string" },
-      title: { type: "string" },
-      description: { type: "string" },
-      url: { type: "string" },
-      file: { type: "string", multiple: true },
-      "allow-connect": { type: "string", multiple: true },
-      limit: { type: "string" },
-      version: { type: "string" },
-      json: { type: "boolean" },
-      "no-browser": { type: "boolean" },
-      browser: { type: "string" },
-      "skip-login": { type: "boolean" },
-      label: { type: "string" },
-      labels: { type: "string" },
-      hours: { type: "string" },
-      key: { type: "string", multiple: true },
-      project: { type: "string" },
-      parent: { type: "string" },
-      position: { type: "string" },
-      none: { type: "boolean" },
-      all: { type: "boolean" },
-      "reply-to": { type: "string" },
-      resolve: { type: "boolean" },
-      from: { type: "string" },
-      generate: { type: "boolean" },
-      bytes: { type: "string" },
-      stdin: { type: "boolean" },
-      out: { type: "string" },
-      run: { type: "boolean" },
-      reveal: { type: "boolean" },
-      "used-by": { type: "string" },
-      "recovery-key": { type: "string" },
-      "recovery-key-file": { type: "string" },
-      "plaintext-ok": { type: "boolean" },
-      "dry-run": { type: "boolean" },
-      force: { type: "boolean" },
-      prune: { type: "boolean" },
-      only: { type: "string" },
-      "no-verify": { type: "boolean" },
-      help: { type: "boolean", short: "h" },
-    },
-  });
+/** The words of a command line that asks for help, without its options: which command it is about. */
+function wordsBefore(args: string[]): string[] {
+  const said = args.slice(0, args.includes("--") ? args.indexOf("--") : undefined).filter((a) => a !== "--help" && a !== "-h");
+  return parseArgs({ args: said, allowPositionals: true, options: OPTIONS, strict: false }).positionals;
 }
 
 function agentsFrom(option: string | undefined, fallback: Agent[]): Agent[] {
@@ -205,8 +115,10 @@ function commandAt(args: string[]): number {
 }
 
 async function main(): Promise<void> {
-  // Issues have options of their own.
   const args = process.argv.slice(2);
+  if (asksForHelp(args)) return console.log(helpFor(wordsBefore(args)));
+
+  // Issues have options of their own.
   const at = commandAt(args);
   if (args[at] === "issue" || args[at] === "issues") return issueCommand([...args.slice(0, at), ...args.slice(at + 1)]);
 
@@ -218,7 +130,7 @@ async function main(): Promise<void> {
   switch (command) {
     case undefined:
     case "help":
-      console.log(HELP);
+      console.log(helpFor(rest));
       return;
 
     case "version":
