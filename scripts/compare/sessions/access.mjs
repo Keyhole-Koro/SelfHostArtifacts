@@ -33,6 +33,7 @@ export default async function access(open) {
     "/?all=1",
     "/?project=Harbor",
     "/?project=Lantern",
+    "/?project=Lantern&label=plan",
     "/?label=plan",
     "/search?q=about",
     "/activity",
@@ -176,7 +177,10 @@ export default async function access(open) {
   await nobody.get(next);
   await alex.post(`/a/${id.notes}/share`, {});
   const last = `/s/${id.notes}/${/\/s\/\w+\/([\w-]+)/.exec((await alex.get(`/a/${id.notes}?share=1`)).text)?.[1]}`;
-  clock.now += 31 * DAY;
+  clock.now += 30 * DAY - 10 * MINUTE;
+  await alex.signIn();
+  await alex.get(`/a/${id.notes}?share=1`);
+  clock.now += DAY;
   for (const path of ["", "/open", "/token"]) await nobody.get(`${last}${path}`);
   await alex.signIn();
   await alex.get(`/a/${id.notes}?share=1`);

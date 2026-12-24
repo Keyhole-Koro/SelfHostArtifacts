@@ -91,6 +91,7 @@ export default async function github(open) {
       { url: `${APP.html_url}/commit/${"a1".repeat(20)}`, message: "Trim it\n\nCloses LAN-3" },
       { url: "x", message: "LAN-1" },
       { url: `${APP.html_url}/commit/${"d4".repeat(20)}`, message: "Into another branch (#3)" },
+      { url: `${APP.html_url}/commit/${"e5".repeat(20)}`, message: 'Revert "Light it"\n\nCloses LAN-4' },
     ],
     ...more,
   });
@@ -118,9 +119,15 @@ export default async function github(open) {
   await tell("pull_request", pull(7, "no-issue"));
   await tell("issues", { repository: APP });
   await tell(undefined, '"text"');
+  await tell(undefined, { repository: APP });
+  await tell("push", { ref: "refs/heads/main" });
+  const short = pull(8, "x", { title: "LAN-5" }, { ...APP, default_branch: undefined });
+  await tell("pull_request", { ...short, sender: undefined });
   await tell("ping", "zen=Keep+it+simple");
   await tell("ping", `"${"x".repeat(5 * 1024 * 1024)}"`);
+  await site.gitHub(app?.id, "ping", `"${"x".repeat(5 * 1024 * 1024)}"`, { length: null });
   await tell("ping", {}, "0123456789abcdef");
+  await tell("ping", {}, "nothing");
   for (const headers of [
     {},
     { "x-hub-signature-256": `sha256=${"0".repeat(64)}` },
@@ -204,6 +211,7 @@ export default async function github(open) {
           { url: `${APP.html_url}/pull/3`, kind: "pull", title: "Paint", state: "open", closes: true },
           { url: "https://example.com/colors", kind: "link", title: "Colors" },
           { url: `${APP.html_url}/commit/${"c3".repeat(20)}`, kind: "commit", closes: false },
+          { url: `${APP.html_url}/pull/4`, kind: "pull" },
         ],
         comments: [
           { id: "c1", author: "Kim", body: "First", created_at: at(2) },
@@ -229,6 +237,7 @@ export default async function github(open) {
   await bring({ milestones: first.milestones.map((m) => ({ ...m, body: "Changed there" })) });
   await api("POST", "/milestones", { project: "Ferry", name: "Past", body: "Changed here" });
   await bring({ milestones: first.milestones });
+  await bring({ milestones: [{ id: "m3", name: "Launch", created_at: at(4) }] });
   await look("FER-7", "FER-9", "FER-10");
   await api("POST", "", { project: "Ferry", title: "New here" });
   await api("PATCH", "/FER-9", { title: "Changed here" });

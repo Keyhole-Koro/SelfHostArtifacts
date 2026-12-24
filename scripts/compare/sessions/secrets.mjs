@@ -65,6 +65,12 @@ async function handedOver(site, alex, laptop) {
   await at(shared, "/claim", claim);
   await at(shared, "/claim", claim);
   await at(shared, "/sealed");
+  const plain = await make({ label: "By a script", share: WITH });
+  await site.ask("A script", "POST", `${new URL(plain.url).pathname}/claim`, {
+    headers: { origin: site.origin },
+    body: claim,
+  });
+  await api("GET", `/${plain.id}`);
 
   // Taken back, by the computer and by the owner, or too late.
   const mine = await make({ label: "Taken back" });
@@ -134,6 +140,7 @@ async function vault(site, alex, sam, laptop) {
   await api("POST", "/collections", { name: "a b", public_key: KEY, grants: both });
   await ask(desk, "GET", "/collections/prod/secrets");
   await ask(strange, "GET", "/collections/prod/secrets");
+  await ask(strange, "POST", "/collections", { name: "mine", public_key: KEY, grants: both });
   await ask(desk, "POST", "/collections/prod/grants", { key_version: 1, member_id: me?.id, envelope: FOR });
   await api("POST", "/collections/prod/grants", { key_version: 2, member_id: other?.id, envelope: FOR });
   await api("POST", "/collections/prod/grants", { key_version: 1, member_id: "nobody", envelope: FOR });
@@ -163,6 +170,7 @@ async function vault(site, alex, sam, laptop) {
   await put("LONG", { description: "x".repeat(201) });
   await api("PATCH", "/collections/prod/secrets/API_KEY", { description: null, used_by: "nothing" });
   await api("PATCH", "/collections/prod/secrets/NONE", {});
+  await api("PATCH", "/collections/prod/secrets/API_KEY", { used_by: 5 });
   for (const path of [
     "/collections",
     "/collections/prod",
@@ -182,9 +190,10 @@ async function vault(site, alex, sam, laptop) {
   // Where values are delivered to.
   const target = async (address, more) =>
     (await api("POST", "/collections/prod/secrets/API_KEY/targets", { address, ...more })).json?.id;
+  await api("POST", "/collections/prod/secrets/NONE/targets", { address: "gcp://harbor-prod/api-key" });
   const places = [];
   for (const address of [
-    "gcp://harbor-prod/api-key",
+    " gcp://harbor-prod/api-key ",
     "circleci://gh/my-org/ctx/API_KEY?token=prod/TOKEN",
     "circleci://0a1b2c3d-0000-4000-8000-000000000000/ctx/API_KEY",
     "github://my-org/app/API_KEY?environment=blue%20sky",
@@ -198,11 +207,25 @@ async function vault(site, alex, sam, laptop) {
     "ftp://x/y",
     "gcp://x",
     "gcp://x/y",
+    "gcp://harbor-prod/a.b",
+    "gcp://harbor-prod/api-key?version=1",
+    `gcp://harbor-prod/${"x".repeat(400)}`,
     "circleci://gh/x",
     "circleci://cvs/x/y/z",
+    "circleci://gh/a b/ctx/X",
+    "circleci://gh/x/c t x/X",
+    "circleci://gh/x/ctx/1X",
+    "circleci://gh/x/ctx/X?token=prod",
+    "github://x/Z",
+    "github://x/y y/Z",
     "github://x/y/GITHUB_X",
     "github://x/y/Z?a=b",
+    "github://x/y/Z?environment=a/b",
+    "github://x/y/Z?&environment",
+    "wrangler://x",
     "wrangler://X/y",
+    "wrangler://x/a-b",
+    "wrangler://x/Y?z",
     "envfile://x#Y",
     "envfile:///x",
   ])
@@ -240,6 +263,7 @@ async function vault(site, alex, sam, laptop) {
   await api("GET", "/collections/prod/secrets/API_KEY/versions/latest");
   await ask(desk, "GET", "/collections/prod/status");
   await rotate({ key_version: 3, grants: [...both, ...grants(other?.id)] });
+  await put("LATE", { key_version: 3 });
   for (const name of ["TOKEN", "API_KEY"]) await api("DELETE", `/collections/prod/secrets/${name}`);
   await alex.get("/settings");
   await alex.post(`/settings/devices/${desk.id}/revoke`, {});
@@ -268,7 +292,11 @@ async function vault(site, alex, sam, laptop) {
   ]) {
     for (const name of ["prod", "nowhere"])
       await ask(strange, method, `/collections/${name}${path}`, method === "GET" ? undefined : {});
-    await api(method, `/collections/prod${path}`, method === "GET" ? undefined : {});
+    for (const way of [path, path.replace("/X", "/a%20b")])
+      await api(method, `/collections/prod${way}`, method === "GET" ? undefined : {});
   }
+  // A rotation that somebody has broken off.
+  await site.change("update vault_versions set key_version = 2");
+  await api("GET", "/collections/prod/secrets/LATE/versions/latest");
   await sam.get("/settings");
 }

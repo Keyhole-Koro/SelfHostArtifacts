@@ -1,10 +1,10 @@
 // Who is let in: invites, passkeys, sign-in links and computers, and the pages about them.
 
 import { clock } from "../fixed.mjs";
-import { Browser, Computer, DAY, MINUTE, PUBLIC, SECOND } from "../site.mjs";
+import { Browser, Computer, DAY, MINUTE, PUBLIC } from "../site.mjs";
 
 const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 20_0 like Mac OS X) Version/20.0 Mobile/15E148 Safari/604.1";
-const LAPTOP = "Mozilla/5.0 (X11; Linux x86_64) Chrome/150.0.0.0 Safari/537.36";
+const LINUX = "Mozilla/5.0 (X11; Linux x86_64)";
 
 export default async function people(open) {
   const site = open(PUBLIC);
@@ -76,13 +76,19 @@ export default async function people(open) {
     "Mozilla/5.0 (Linux; Android 18)",
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
     "Mozilla/5.0 (Windows NT 10.0)",
-    LAPTOP,
+    `${LINUX} Chrome/150.0.0.0 Safari/537.36`,
+    `${LINUX} Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0`,
+    `${LINUX} Gecko/20100101 Firefox/150.0`,
     "curl/8",
   ];
   for (const agent of agents) await phone.addPasskey(agent);
+  await phone.addPasskey(PHONE, { transports: undefined });
+  await phone.addPasskey(PHONE, { known: false });
+  await phone.addPasskey(PHONE, { attestationObject: "nothing" });
   await sam.get("/account");
   await sam.post(`/account/passkeys/${sam.passkey.id}/remove`, {});
   await phone.get("/account");
+  await sam.signIn({ passkey: phone.passkey, known: false });
   await sam.signIn({ passkey: phone.passkey });
   await sam.signIn(); // the passkey that was removed
   await robin.signIn();
@@ -112,6 +118,7 @@ export default async function people(open) {
     await alex.post(`/pair/${code}`, { decision: "approve" });
   }
   const twice = await ask(other, {});
+  await alex.get(`/pair/${twice}`);
   await alex.post(`/pair/${twice}`, { decision: "approve" });
   await alex.get(`/pair/${twice}`);
   await alex.post(`/pair/${twice}`, { decision: "deny" });
@@ -120,9 +127,10 @@ export default async function people(open) {
   clock.now += 11 * MINUTE;
   await site.ask(other.name, "GET", `/api/v1/devices/pair/${slow}`);
   await alex.get(`/pair/${slow}`);
-  for (let n = 0; n < 7; n++) {
+  // Of one address only three may wait, and only five may ask in a minute.
+  for (let n = 1; n <= 10; n++) {
     await ask(other, { "cf-connecting-ip": "203.0.113.8" });
-    if (n === 3) clock.now += 61 * SECOND;
+    if (n === 4) clock.now = Math.floor(clock.now / MINUTE + 1) * MINUTE;
   }
   for (const body of [
     "{",
@@ -136,13 +144,14 @@ export default async function people(open) {
     });
 
   // What a computer opens is only for looking.
-  const open_ = await laptop.send("POST", "/api/v1/login-links", { next: "/settings" });
+  const opened = await laptop.send("POST", "/api/v1/login-links", { next: "/settings" });
   const reader = new Browser(site, "Opened by work-laptop");
-  await reader.get(pathOf(open_.json?.url));
-  await reader.get(pathOf(open_.json?.url));
+  await reader.get(pathOf(opened.json?.url));
+  await reader.get(pathOf(opened.json?.url));
   await reader.get("/");
   for (const path of ["/account", "/settings", `/pair/${slow}`]) await reader.get(path);
   await laptop.send("POST", "/api/v1/login-links", { next: "https://example.org/" });
+  await laptop.send("POST", "/api/v1/login-links", { next: 5 });
   await laptop.send("POST", "/api/v1/login-links", {});
 
   await site.refuse(
@@ -171,6 +180,8 @@ export default async function people(open) {
   // The owner takes away what was given.
   const ids = (page) => [...page.text.matchAll(/\/settings\/(?:users|devices)\/\w+\/\w+/g)].map(([path]) => path);
   const settings = await alex.get("/settings");
+  await alex.post(`/settings/users/${alex.id}/remove`, {});
+  await alex.post("/settings/devices/nothing/revoke", {});
   for (const path of ids(settings)) await alex.post(path, {});
   await alex.post(`/settings/users/${/"\/settings\/users\/(\w+)/.exec(settings.text)?.[1]}/remove`, {});
   await robin.get("/");
@@ -192,7 +203,7 @@ export default async function people(open) {
     if (json?.url) {
       const reader = new Browser(early, `Opened by ${name}`);
       await reader.get(pathOf(json.url));
-      await reader.get(`/a/${page}`);
+      await early.read([reader], [`/a/${page}`, "/?all=1"]);
     }
     await computer.get("/api/v1/artifacts");
   }
@@ -206,8 +217,9 @@ export default async function people(open) {
   await dev.get("/auth/login");
   await local.noteTables("of a developer's site");
 
-  // And settings that a deployment must not have.
+  // And settings written in another way or left out, and those that a deployment must not have.
   for (const vars of [
+    { APP_HOST: "Pages.Example.com", DEV_LOGIN: "", KEEP_VERSIONS: "", TRASH_DAYS: "" },
     { APP_HOST: "" },
     { APP_HOST: "pages.example.com", DEV_LOGIN: "true" },
     { SESSION_SECRET: "" },

@@ -91,6 +91,7 @@ export default async function writing(open) {
     "```",
     "",
     `See [the meeting](/a/${meeting}), [this](https://pages.example.com/a/${howto}#steps) and [nothing](http://[).`,
+    `<https://pages.example.com/a/${weekly}>`,
     "",
     "- [ ] one",
     "- [x] two",
@@ -198,11 +199,11 @@ export default async function writing(open) {
   await robin.call("POST", `/a/${meeting}/presence`, {});
   clock.now += 40 * SECOND;
   await site.read([sam], [`/a/${meeting}/state`]);
-  await robin.call("DELETE", `/a/${meeting}/presence`, {});
+  for (const id of [meeting, "0123456789abcdef"]) await robin.call("DELETE", `/a/${id}/presence`, {});
   await site.read([sam], [`/a/${meeting}/state`]);
 
   // How agents are to make pages. Only the owner says so.
-  await start(alex, { title: "How Harbor's pages look", project: "Harbor", template: "design" });
+  const harbors = await start(alex, { title: "How Harbor's pages look", project: "Harbor", template: "design" });
   await alex.post(`/a/${decision}/labels`, { add: "design-instructions" });
   await alex.post(`/a/${drawn}/labels`, { add: "design-instructions" });
   await robin.post(`/a/${howto}/labels`, { add: "design-instructions" });
@@ -214,7 +215,10 @@ export default async function writing(open) {
   });
   await laptop.get("/api/v1/design");
   await laptop.get("/api/v1/design?project=Harbor");
-  await site.read([alex], ["/settings", "/projects/Harbor", `/a/${design}`]);
+  await site.read(
+    [alex],
+    ["/settings", "/projects/Harbor", ...[design, harbors, decision, drawn].map((id) => `/a/${id}`)],
+  );
 
   await site.refuse(
     alex,

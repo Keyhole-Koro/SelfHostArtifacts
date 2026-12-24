@@ -17,8 +17,10 @@ function stands() {
   const vectors = new Map();
   const AI = {
     refuses: false,
+    fails: false,
     async run(_model, { text }) {
       if (this.refuses) throw new Error("4006: you have used up your daily free allocation");
+      if (this.fails) return { shape: [0], data: text };
       return { shape: [text.length, MEANINGS.length], data: text.map(direction) };
     },
   };
@@ -59,7 +61,7 @@ export default async function meaning(open, { notes }) {
     project: "Harbor",
     labels: ["supplies"],
   });
-  for (let n = 1; n <= 11; n++) await page(`Bread ${n}`, `How to bake bread, part ${n}`);
+  for (let n = 1; n <= 10; n++) await page(`Bread ${n}`, `How to bake bread, part ${n}`);
   await alex.get("/settings");
   await index();
   await alex.get("/search?q=fuel");
@@ -77,6 +79,8 @@ export default async function meaning(open, { notes }) {
   const crane = await page("Crane", "It lifts at night.", { project: "Harbor", labels: ["supplies", "machines"] });
   await page("Crane", "It lifts.", { id: crane });
   await page("Lantern", "Oil is gone.", { id: oil });
+  await laptop.send("PUT", `/api/v1/artifacts/${crane}/text`, { version: 2, text: "It lifts the bread.", links: [] });
+  await page("Without a space", `${"oilandcrane".repeat(1500)}. And more.`);
   const secret = await page("Kept back", "Fuel in the dark: 油 and 夜.");
   await alex.post(`/a/${secret}/access`, { restriction: "view" });
   const written = /\/a\/(\w+)/.exec(
@@ -95,6 +99,7 @@ export default async function meaning(open, { notes }) {
     "dark crane",
     "夜",
     "bread",
+    "part",
     "nothing alike",
     "label:supplies",
     "label:supplies fuel",
@@ -105,9 +110,11 @@ export default async function meaning(open, { notes }) {
     for (const who of [alex, sam, robin]) await who.get(`/search?q=${encodeURIComponent(q)}`);
     await laptop.get(`/api/v1/search?q=${encodeURIComponent(q)}&limit=5`);
   }
-  AI.refuses = true;
-  await laptop.get("/api/v1/search?q=fuel");
-  AI.refuses = false;
+  for (const wrong of ["refuses", "fails"]) {
+    AI[wrong] = true;
+    await laptop.get("/api/v1/search?q=fuel");
+    AI[wrong] = false;
+  }
 
   // What is gone for good is forgotten, and the nights do the rest.
   await laptop.send("DELETE", `/api/v1/artifacts/${oil}`);

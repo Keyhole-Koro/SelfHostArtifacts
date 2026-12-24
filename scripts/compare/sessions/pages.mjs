@@ -3,14 +3,12 @@
 
 import { clock } from "../fixed.mjs";
 import { sha256 } from "../notes.mjs";
-import { Browser, Computer, DAY, HOUR, MINUTE, PUBLIC, tokenIn } from "../site.mjs";
+import { Browser, Computer, DAY, HOUR, MB, MINUTE, PUBLIC, tokenIn } from "../site.mjs";
 
 const html = (title, body) =>
   `<!doctype html>\n<html lang="en"><head><title>${title}</title></head><body><h1>${title}</h1>${body}</body></html>\n`;
 const PDF = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n");
 const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8"/></svg>';
-
-const MB = 1024 * 1024;
 
 /** Publishes pages, each below the one before, and gives their ids, the deepest first. */
 async function below(computer, parent, titles) {
@@ -452,11 +450,13 @@ export default async function pages(open) {
     { sig: "x" },
     { hash: "x" },
     { hash: sha256("x") },
+    { untold: true },
   ])
     await laptop.get("/api/v1/projects", wrong);
   await site.ask("Nobody", "GET", "/api/v1/projects", { headers: { authorization: "Bearer x" } });
   await laptop.send("POST", "/api/v1/artifacts", `"${"x".repeat(MB)}"`);
   await laptop.send("POST", "/api/v1/artifacts", `"${"x".repeat(MB)}"`, { length: null });
+  await laptop.send("POST", "/api/v1/artifacts", {}, { untold: true });
 
   // Pages are thrown away, and come back.
   await laptop.send("DELETE", `/api/v1/artifacts/${old}`);
