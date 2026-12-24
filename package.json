@@ -8,7 +8,7 @@
   },
   "scripts": {
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test",
+    "test": "node scripts/test.mjs",
     "screenshots": "node scripts/screenshots.mjs"
   },
   "devDependencies": {
