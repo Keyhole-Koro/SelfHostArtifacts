@@ -225,6 +225,14 @@ describe("publishing", () => {
     expect(res.status).toBe(400);
   });
 
+  it("lists as many pages as asked for, also when that is not a whole number", async () => {
+    const device = await createDevice();
+    for (const title of ["One", "Two", "Three"]) await publish(device, { "index.html": title }, { title });
+    const res = await signedFetch(device, "GET", "/api/v1/artifacts?limit=2.5");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { artifacts: unknown[] }).artifacts).toHaveLength(2);
+  });
+
   it("moves a deleted artifact to the trash", async () => {
     const device = await createDevice();
     const { body } = await publish(device, { "index.html": "x" });

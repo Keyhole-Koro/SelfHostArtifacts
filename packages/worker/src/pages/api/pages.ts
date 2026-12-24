@@ -16,7 +16,7 @@ import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../core/app.ts";
 import { Refusal } from "../../core/refusal.ts";
-import { jsonBody } from "../../core/request.ts";
+import { jsonBody, limitOf } from "../../core/request.ts";
 import type { Reader } from "../../core/work.ts";
 import { projectNamed } from "../../projects/spaces.ts";
 import { blobKey } from "../blobs.ts";
@@ -72,14 +72,13 @@ pagesApi.put("/artifacts/:id", async (c) => {
 
 /** `?project=<name>` lists one project; `?project=` (empty) lists pages without a project; `?label=` those with a label. */
 pagesApi.get("/artifacts", async (c) => {
-  const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 25) || 25, 1), 200);
   const named = c.req.query("project")?.trim();
   const project = named === undefined ? undefined : (await projectNamed(c.env.DB, named)) || null;
   const asked = c.req.query("label");
   const label = asked ? labelSchema.safeParse(asked) : undefined;
   // What cannot be a label, no page has; without this, the list would be of all pages.
   if (label && !label.success) return c.json<ListResponse>({ artifacts: [] });
-  const rows = await listArtifacts(c.var.work, { project, label: label?.data, limit });
+  const rows = await listArtifacts(c.var.work, { project, label: label?.data, limit: limitOf(c, 25, 200) });
   const labels = await labelsOf(
     c.env.DB,
     rows.map((a) => a.id),
