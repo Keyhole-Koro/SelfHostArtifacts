@@ -1,4 +1,4 @@
-import { visibleTo } from "../access/access.ts";
+import { visibleTo, whoSees } from "../access/access.ts";
 import { all, first, run, type Sql, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
 import { type ActivityRow, LINE, type Reason } from "./activity.ts";
@@ -25,6 +25,19 @@ export const listNotifications = (reader: Reader, limit: number): Promise<Notifi
 
 export const findNotification = (reader: Reader, id: string): Promise<NotificationRow | undefined> =>
   first(reader.db, sql`${inTheList(reader)} and n.id = ${id}`);
+
+// whoSees takes a column as well as an id, though its type does not say so.
+const seesIt = whoSees(sql`v.artifact_id` as unknown as string);
+
+/**
+ * How many of them the person `u` of a query has not read, for the bell. That is on every page, so only the newest 200
+ * are looked at: from 100 on the bell says "99+". The query of the session has only the text of this, which therefore
+ * binds no values.
+ */
+export const UNREAD = sql`(select count(*) from
+    (select activity_id from notifications where user_id = u.id and read_at is null order by created_at desc limit 200) n
+    join activity v on v.id = n.activity_id join artifacts a on a.id = v.artifact_id
+    where a.deleted_at is null and ${seesIt})`;
 
 /** Marks one of them read, or all. */
 export async function markRead(reader: Reader, id?: string): Promise<void> {

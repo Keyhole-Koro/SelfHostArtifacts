@@ -105,6 +105,34 @@ describe("activity and notifications", () => {
     expect((await inbox(dave.userId)).every((n) => n.read_at)).toBe(true);
   });
 
+  it("counts on the bell what the list shows, without pages that are in the trash or were closed to them", async () => {
+    const device = await createDevice();
+    const owner = await sessionCookie("root");
+    const mika = await sessionCookie("viewer");
+    const published = async (project: string) => (await publish(device, PAGE, { project, title: project })).body.id;
+    const [kept, trashed, closed, restricted] = await Promise.all(["Quay", "Slip", "Locker", "Jetty"].map(published));
+    for (const page of [kept!, trashed!, closed!, restricted!]) {
+      await browserPost("/watch", mika.cookie, { csrf: mika.csrf, page });
+      await publish(device, PAGE, { id: page, title: "Changed" });
+    }
+    const unread = async () => {
+      const list = await (await browserGet("/notifications", mika.cookie)).text();
+      const bell = Number(/class="bell-count">(\d+)</.exec(list)?.[1] ?? 0);
+      expect(list.split('<li class="unread">').length - 1).toBe(bell);
+      return bell;
+    };
+    expect(await unread()).toBe(4);
+    await signedJson(device, "DELETE", `/api/v1/artifacts/${trashed}`, {});
+    expect(await unread()).toBe(3);
+    await browserPost("/projects/Locker", owner.cookie, { csrf: owner.csrf, access: "members" });
+    expect(await unread()).toBe(2);
+    await browserPost(`/a/${restricted}/access`, owner.cookie, { csrf: owner.csrf, restriction: "view" });
+    expect(await unread()).toBe(1);
+    // Back from the trash, it is in the list and on the bell again.
+    await browserPost(`/settings/trash/${trashed}/restore`, owner.cookie, { csrf: owner.csrf });
+    expect(await unread()).toBe(2);
+  });
+
   it("answers that a change is stored even when the feed cannot take it down", async () => {
     const device = await createDevice();
     const owner = await sessionCookie("root");

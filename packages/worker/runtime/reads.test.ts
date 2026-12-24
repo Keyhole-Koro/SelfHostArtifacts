@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from "@artifact/testing";
 import { whoSees } from "../src/access/access.ts";
 import { accessFor } from "../src/access/lists.ts";
-import { all, sql } from "../src/core/sql.ts";
+import { all, first, sql } from "../src/core/sql.ts";
 import type { Work } from "../src/core/work.ts";
+import { UNREAD } from "../src/pages/notifications.ts";
 import { findPage, mayChange } from "../src/pages/pages.ts";
 import { searchPages } from "../src/pages/search.ts";
 import { trashArtifact } from "../src/pages/store.ts";
@@ -110,6 +111,30 @@ describe("on a site with many pages, the rows that are read grow with the pages,
     expect(await mayChange(work, "page6")).toBe(false);
     expect(await all(db, sql`select u.name from users u where ${whoSees("page9")}`)).toEqual([]);
     expect(rows()).toBeLessThan(60);
+  });
+
+  it("when somebody has not read thousands of notifications: only so many are counted for the bell", async () => {
+    const at = new Date().toISOString();
+    const [invited, owner] = [await createTestUser("viewer"), await createTestUser("root")];
+    await env.DB.batch([
+      env.DB.prepare(
+        `with recursive n(i) as (select 0 union all select i + 1 from n where i < 4999) insert into activity
+          (id, at, artifact_id, project, kind, actor_name) select 'did' || i, ?1, 'page' || (i % 400 + 1), 'Harbor', 'updated', 'Sam' from n`,
+      ).bind(at),
+      ...[invited, owner].map((id) =>
+        env.DB.prepare(
+          "insert into notifications (id, user_id, activity_id, reason, created_at) select ?1 || id, ?1, id, 'watching', at from activity",
+        ).bind(id),
+      ),
+    ]);
+    for (const [id, most] of [
+      [owner, 5],
+      [invited, 15],
+    ] as const) {
+      const { db, rows } = counted();
+      expect(await first(db, sql`select ${UNREAD} as unread from users u where u.id = ${id}`)).toEqual({ unread: 200 });
+      expect(rows() / 200).toBeLessThan(most);
+    }
   });
 
   it("when a search has a short word", async () => {
