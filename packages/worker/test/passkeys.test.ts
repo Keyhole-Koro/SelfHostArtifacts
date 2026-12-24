@@ -19,21 +19,22 @@ async function postJson(path: string, body: unknown, headers: Record<string, str
   });
 }
 
+/** Opens an invite as somebody new. What it returns sends the answer of their passkey. */
+async function openInvite(token: string, name: string, key: SoftPasskey): Promise<() => Promise<Response>> {
+  const optionsRes = await postJson(`/invite/${token}/options`, { name });
+  expect(optionsRes.status).toBe(200);
+  const response = await key.register(await optionsRes.json(), ORIGIN);
+  const cookie = cookieFrom(optionsRes, "__Host-artifact_webauthn");
+  return () => postJson(`/invite/${token}/verify`, { name, response }, { cookie });
+}
+
 /** Opens an invite and creates a user with a new passkey; returns the session cookie. */
 async function acceptInvite(
   token: string,
   name: string,
   key: SoftPasskey,
 ): Promise<{ res: Response; session?: string }> {
-  const optionsRes = await postJson(`/invite/${token}/options`, { name });
-  expect(optionsRes.status).toBe(200);
-  const options = await optionsRes.json();
-  const challenge = cookieFrom(optionsRes, "__Host-artifact_webauthn");
-  const res = await postJson(
-    `/invite/${token}/verify`,
-    { name, response: await key.register(options, ORIGIN) },
-    { cookie: challenge },
-  );
+  const res = await (await openInvite(token, name, key))();
   return { res, session: res.ok ? cookieFrom(res, "__Host-artifact_session") : undefined };
 }
 
@@ -66,6 +67,22 @@ describe("invites", () => {
     expect((await browserGet(`/invite/${token}`)).status).toBe(404);
     const again = await postJson(`/invite/${token}/options`, { name: "Someone else" });
     expect(again.status).toBe(404);
+  });
+
+  it("lets in one of two people who use an invite at once, and makes nobody of the other", async () => {
+    const token = await createInvite(env.DB, "viewer", null);
+    const [alex, robin] = await Promise.all([
+      openInvite(token, "Alex", await softPasskey()),
+      openInvite(token, "Robin", await softPasskey()),
+    ]);
+    // The other is told before the passkey is looked at (400), or when the account would be made (409).
+    const answers = await Promise.all([alex(), robin()]);
+    expect(answers.map((res) => res.ok).sort()).toEqual([false, true]);
+    expect([400, 409]).toContain(answers.find((res) => !res.ok)!.status);
+    const { results } = await env.DB.prepare(
+      "select p.user_id = u.id as own from users u left join passkeys p on p.user_id = u.id where u.name in ('Alex', 'Robin')",
+    ).all();
+    expect(results).toEqual([{ own: 1 }]);
   });
 
   it("makes an owner from an owner invite (the deploy script's link)", async () => {
@@ -238,6 +255,14 @@ describe("login links from the CLI", () => {
     expect((await browserGet("/account", session)).status).toBe(302);
 
     expect((await SELF.fetch(url, { redirect: "manual" })).status).toBe(403);
+  });
+
+  it("lets in one of two browsers that follow a link at once", async () => {
+    const { device } = await approvedDevice();
+    const { url } = (await (await signedJson(device, "POST", "/api/v1/login-links", {})).json()) as { url: string };
+    const answers = await Promise.all([1, 2].map(() => SELF.fetch(url, { redirect: "manual" })));
+    expect(answers.map((res) => res.status).sort()).toEqual([200, 403]);
+    expect(answers.map((res) => res.headers.getSetCookie().length).sort()).toEqual([0, 1]);
   });
 
   it("expires after two minutes", async () => {
