@@ -10,7 +10,8 @@ import { envfile, writeEnvLine } from "../src/vault/destinations/envfile.ts";
 import { gcloudVersionOf, gcp } from "../src/vault/destinations/gcp.ts";
 import { github } from "../src/vault/destinations/github.ts";
 import { wrangler } from "../src/vault/destinations/wrangler.ts";
-import { formatStatus, vaultImport } from "../src/vault-push.ts";
+import { vaultImport } from "../src/vault/import.ts";
+import { formatStatus } from "../src/vault/status.ts";
 
 let work: string;
 const originalPath = process.env["PATH"];

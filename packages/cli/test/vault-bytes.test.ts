@@ -2,9 +2,10 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { envfile } from "../src/vault/destinations/envfile.ts";
+import { vaultImport } from "../src/vault/import.ts";
+import { vaultPush } from "../src/vault/push.ts";
 import { vaultPut } from "../src/vault/secrets.ts";
 import { vaultUse } from "../src/vault/use.ts";
-import { vaultImport, vaultPush } from "../src/vault-push.ts";
 import { runCli } from "./cli-fixture.ts";
 import { COLLECTION, type Fixture, vaultFixture } from "./vault-fixture.ts";
 

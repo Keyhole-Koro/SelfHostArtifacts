@@ -87,13 +87,18 @@ async function currentVersion(s: Session, collection: string, name: string): Pro
   }
 }
 
+export interface OpenedSecret {
+  version: number;
+  value: Uint8Array;
+}
+
 /** Opens a version, the latest unless given, with this computer's key. Whoever gets the value hands it on and drops it. */
 export async function openSecret(
   s: Session,
   collection: string,
   name: string,
   version?: number,
-): Promise<{ version: number; value: Uint8Array }> {
+): Promise<OpenedSecret> {
   const key = await deviceKey(s, { create: false });
   const path = `${secretPath(collection, name)}/versions/${version ?? "latest"}`;
   const sealed = await signedJson<VaultVersionResponse>(s, "GET", path);

@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import { vaultPush } from "../src/vault-push.ts";
+import { vaultPush } from "../src/vault/push.ts";
 import { COLLECTION, type Fixture, vaultFixture } from "./vault-fixture.ts";
 
 /** Delivery to a CircleCI context, against a made-up API on this computer. */

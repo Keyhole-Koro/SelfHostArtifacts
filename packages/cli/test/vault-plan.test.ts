@@ -1,15 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import {
-  formatPush,
-  formatStatus,
-  vaultPush,
-  vaultStatus,
-  vaultTargetAdd,
-  vaultTargetRemove,
-  vaultTargets,
-} from "../src/vault-push.ts";
+import { formatPush, vaultPush } from "../src/vault/push.ts";
+import { formatStatus, vaultStatus } from "../src/vault/status.ts";
+import { vaultTargetAdd, vaultTargetRemove, vaultTargets } from "../src/vault/targets.ts";
 import { COLLECTION, type Fixture, vaultFixture } from "./vault-fixture.ts";
 
 /** What `vault push` does with a secret and its targets, whatever the kind of the target: here all are at GitHub. */
