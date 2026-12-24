@@ -2,7 +2,6 @@ import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simp
 import { type Context, Hono } from "hono";
 import type { AppEnv } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
-import type { Config } from "../core/env.ts";
 import { safeNext } from "../core/internal-path.ts";
 import { forScript } from "../core/refusal.ts";
 import { Page } from "../ui/layout.tsx";

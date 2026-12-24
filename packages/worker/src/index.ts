@@ -1,6 +1,10 @@
 import { Hono } from "hono";
+import { accountScreen } from "./accounts/account.tsx";
+import { pairingScreen } from "./accounts/pairing.tsx";
 import { PASSKEY_CLIENT_JS } from "./accounts/passkey-client.ts";
+import { signedIn } from "./accounts/session.ts";
 import { auth, invites } from "./accounts/sign-in.tsx";
+import { api } from "./api.ts";
 import type { AppEnv } from "./core/app.ts";
 import { type Env, loadConfig } from "./core/env.ts";
 import { Refusal, refuse } from "./core/refusal.ts";
@@ -8,15 +12,25 @@ import { pageSecurity } from "./core/security.ts";
 import { workOf } from "./core/work.ts";
 import { cleanup } from "./cron.ts";
 import { ISSUES_JS } from "./issues/client.ts";
-import { issueFiles, issuePages } from "./issues/pages.tsx";
+import { issueFiles } from "./issues/screens/files.ts";
+import { issuePages } from "./issues/screens/index.ts";
 import { hooks } from "./issues/webhook.ts";
-import { api } from "./pages/api.ts";
-import { pages } from "./pages/pages.tsx";
+import { commentAnswers } from "./pages/screens/comments.tsx";
+import { diffScreen } from "./pages/screens/diff.tsx";
+import { editScreen } from "./pages/screens/edit.tsx";
+import { feedScreens } from "./pages/screens/feed.tsx";
+import { frameAnswers } from "./pages/screens/frame.ts";
+import { homeScreen } from "./pages/screens/home.tsx";
+import { manageAnswers } from "./pages/screens/manage.tsx";
+import { publicScreens } from "./pages/screens/public.tsx";
+import { searchScreen } from "./pages/screens/search.tsx";
+import { viewerScreen } from "./pages/screens/viewer.tsx";
 import { projectPages } from "./projects/settings.tsx";
 import { content } from "./render/serve.ts";
 import { SECRET_CLIENT_JS } from "./secrets/client.ts";
 import { secretPages } from "./secrets/page.tsx";
 import { secretSettings } from "./secrets/settings.tsx";
+import { settingsScreen } from "./settings/page.tsx";
 import { PAPER_JS } from "./ui/paper-client.ts";
 import { PAPER_PIP_JS } from "./ui/paper-pip.generated.ts";
 import { UI_JS } from "./ui/ui-client.ts";
@@ -75,7 +89,23 @@ app.route("/secret", secretPages);
 app.route("/projects", projectPages);
 app.route("/issues", issuePages);
 app.route("/settings/secrets", secretSettings);
-app.route("/", pages);
+for (const screens of [
+  homeScreen,
+  viewerScreen,
+  frameAnswers,
+  diffScreen,
+  searchScreen,
+  editScreen,
+  commentAnswers,
+  feedScreens,
+  manageAnswers,
+  publicScreens,
+  accountScreen,
+  pairingScreen,
+  settingsScreen,
+])
+  app.route("/", screens);
+app.all("*", signedIn, (c) => c.notFound());
 
 export default {
   fetch: app.fetch,

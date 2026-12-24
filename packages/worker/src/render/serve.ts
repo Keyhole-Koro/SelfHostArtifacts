@@ -1,6 +1,6 @@
 import { type Context, Hono } from "hono";
 import type { AppEnv, Role } from "../core/app.ts";
-import { blobKey } from "../pages/api.ts";
+import { blobKey } from "../pages/blobs.ts";
 import { setPages } from "../pages/sets.ts";
 import { shareActive } from "../pages/share.ts";
 import { editableFiles, RAW_PREFIX, SOURCE_JS, SOURCE_JS_PATH, SOURCE_PATH, sourceHtml } from "../pages/source.ts";

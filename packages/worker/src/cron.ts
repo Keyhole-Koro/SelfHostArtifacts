@@ -7,7 +7,7 @@ import { purgeIssueStatements } from "./issues/changes.ts";
 import { unusedFilesStatement } from "./issues/files.ts";
 import { hookCleanup } from "./issues/hooks.ts";
 import { cleanupStatements as activityCleanup, purgeActivityStatements } from "./pages/activity.ts";
-import { blobKey } from "./pages/api.ts";
+import { blobKey } from "./pages/blobs.ts";
 import { purgeCommentStatements } from "./pages/comments.ts";
 import { purgeLabelStatements } from "./pages/labels.ts";
 import { leaseCleanup } from "./pages/leases.ts";
