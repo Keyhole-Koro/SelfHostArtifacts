@@ -230,14 +230,11 @@ export class Terminal {
       for (const { asked, all, times } of seen)
         told.push(`--- ${asked}${times > 1 ? ` (${times} times)` : ""}\n${all}`);
       for (const { asked, at, input } of this.#asked()) {
-        const where = relative(realpathSync(this.folder), at);
-        told.push(`--- starts ${asked}${where && ` (in ${where})`}${input && `\n${json(input)}`}`);
+        const where = join(this.home, relative(realpathSync(this.home), at));
+        told.push(`--- starts ${asked}${where === this.folder ? "" : ` (in ${where})`}${input && `\n${json(input)}`}`);
       }
       rmSync(join(this.#root, "programs/asked"), { force: true });
       const after = this.#files();
-      // The last six letters of a temporary folder fall by chance.
-      for (const name of readdirSync(join(this.home, "tmp")))
-        this.#notes.callIt(`~/tmp/${name.slice(0, -6)}…`, join(this.home, "tmp", name));
       for (const [path, { mode, bytes }] of after) {
         const old = before.get(path);
         if (old?.mode === mode && old.bytes.equals(bytes)) continue;
