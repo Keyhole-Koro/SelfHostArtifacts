@@ -1,10 +1,8 @@
 /** Settings: the people and computers of the site, the members of a project, and one's own account. */
 import { beforeAll, describe, it } from "@artifact/testing";
-import { base64url } from "../src/lib/encoding.ts";
 import { signedFetch } from "../test/support/helpers.ts";
-import { ORIGIN, SELF } from "../test/support/runtime.ts";
 import { expect, inside, open, PHONE } from "./browser.ts";
-import { agent, elsewhere, issue, type Person, person, published } from "./seed.ts";
+import { agent, asksToPublish, elsewhere, issue, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
 beforeAll(async () => {
@@ -43,14 +41,7 @@ describe("the settings of the site", () => {
   });
 
   it("let a new computer publish until it is taken off", async () => {
-    const { publicKey } = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
-    const public_key = base64url(new Uint8Array(await crypto.subtle.exportKey("raw", publicKey)));
-    const asked = await SELF.fetch(`${ORIGIN}/api/v1/devices/pair`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: "studio", public_key }),
-    });
-    const page = await open(((await asked.json()) as { approve_url: string }).approve_url, mika);
+    const page = await open(await asksToPublish("studio"), mika);
     await expect(page.getByRole("main")).toContainText("studio");
     await page.getByRole("button", { name: "Approve" }).click();
     await page.goto("/settings");
@@ -77,6 +68,7 @@ describe("the settings of a project", () => {
     await expect(hers.getByRole("link", { name: "Edit" })).toHaveCount(0);
 
     await page.getByRole("button", { name: "Make editor" }).click();
+    await expect(page.getByRole("button", { name: "Make viewer" })).toBeVisible();
     await hers.reload();
     await expect(hers.getByRole("link", { name: "Edit" })).toBeVisible();
     await page.getByRole("listitem").filter({ hasText: "Noa" }).getByRole("button", { name: "Remove" }).click();
@@ -112,9 +104,8 @@ describe("the settings of the issues", () => {
     await expect(page.getByRole("listitem").filter({ hasText: "Summer trip" })).toBeVisible();
     await page.goto(`/issues/${key}`);
     await page.getByRole("combobox", { name: "Milestone" }).selectOption("Summer trip");
-    await page.reload();
-    await expect(page.getByRole("combobox", { name: "Milestone" }).getByRole("option", { selected: true })).toHaveText(
-      "Summer trip",
-    );
+    await expect(page.getByText(/^Mika .* Summer trip/)).toBeVisible();
+    await page.goto("/issues/settings");
+    await expect(page.getByRole("listitem").filter({ hasText: "Summer trip" })).toContainText("1");
   });
 });

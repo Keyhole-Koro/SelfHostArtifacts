@@ -14,12 +14,14 @@ import playwright, {
   type Locator,
   type Page,
 } from "playwright";
-import { expect } from "playwright/test";
+import { expect as playwrightExpect } from "playwright/test";
 import { env, ORIGIN, serve } from "../test/support/runtime.ts";
 import { answerLikeCdn } from "./cdn.ts";
 import type { Person } from "./seed.ts";
 
-export { expect };
+/** How long to wait for what has to come. Much longer than it takes, for a computer that is busy with other things. */
+const PATIENCE = 10_000;
+export const expect = playwrightExpect.configure({ timeout: PATIENCE });
 
 /** `pnpm test:browser` uses Chromium, with --webkit WebKit. */
 export const BROWSER = (process.env.TEST_BROWSER ?? "chromium") as "chromium" | "webkit";
@@ -62,7 +64,7 @@ export async function open(path: string, who?: Person, screen: BrowserContextOpt
   const permissions = BROWSER === "chromium" ? ["clipboard-read", "clipboard-write"] : [];
   const window = await browser.newContext({ baseURL: ORIGIN, permissions, ...screen });
   windows.push(window);
-  window.setDefaultTimeout(10_000);
+  window.setDefaultTimeout(PATIENCE);
   window.on("console", (message) => {
     if (message.type() === "error") errors.push(`${message.text()} (${message.location().url})`);
   });

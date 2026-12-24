@@ -47,16 +47,14 @@ describe("an issue", () => {
     await expect(box(his, "rope")).not.toBeChecked();
   });
 
-  it("takes a state, a priority and a decision to make, each at once", async () => {
+  it("takes another state or priority as soon as it is chosen", async () => {
     const page = await see("Mend the sail");
     await page.getByRole("combobox", { name: "State" }).selectOption("In Progress");
-    await expect(page.getByText("In Progress").first()).toBeVisible();
+    await expect(page.getByText("Mika moved it from Todo to In Progress")).toBeVisible();
     await page.getByRole("combobox", { name: "Priority" }).selectOption("Urgent");
-    await page.reload();
-    await expect(page.getByRole("combobox", { name: "State" })).toHaveValue("in_progress");
-    await expect(page.getByRole("combobox", { name: "Priority" }).getByRole("option", { selected: true })).toHaveText(
-      "Urgent",
-    );
+    await expect(page.getByText("Mika set its priority to urgent")).toBeVisible();
+    await page.goto("/issues");
+    await expect(page.getByRole("button", { name: /: In Progress\. Change$/ })).toBeVisible();
   });
 
   it("is talked about: a comment is written, answered, corrected and deleted", async () => {

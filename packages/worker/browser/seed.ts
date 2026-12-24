@@ -1,4 +1,5 @@
 /** Who and what is on the site before a test begins. */
+import { base64url } from "../src/lib/encoding.ts";
 import {
   createDevice,
   createTestUser,
@@ -7,6 +8,7 @@ import {
   signedJson,
   type TestDevice,
 } from "../test/support/helpers.ts";
+import { ORIGIN, SELF } from "../test/support/runtime.ts";
 
 /** Somebody who is signed in. */
 export type Person = Awaited<ReturnType<typeof sessionCookie>>;
@@ -21,6 +23,18 @@ export const elsewhere = ({ userId }: Person): Promise<Person> => sessionCookie(
 /** The computer whose agents publish. */
 let laptop: Promise<TestDevice> | undefined;
 export const agent = (): Promise<TestDevice> => (laptop ??= createDevice("laptop"));
+
+/** Another computer asks to publish. Returns the address where the owner lets it, or does not. */
+export async function asksToPublish(name: string): Promise<string> {
+  const { publicKey } = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
+  const public_key = base64url(new Uint8Array(await crypto.subtle.exportKey("raw", publicKey)));
+  const response = await SELF.fetch(`${ORIGIN}/api/v1/devices/pair`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name, public_key }),
+  });
+  return new URL(((await response.json()) as { approve_url: string }).approve_url).pathname;
+}
 
 /**
  * An agent publishes a page, or a new version of the page at `over`. Text that begins with "<" is HTML, any other is
