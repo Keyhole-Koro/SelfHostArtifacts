@@ -1,8 +1,20 @@
+import { isOwner, whoSees } from "../access/access.ts";
+import { attempt } from "../core/attempt.ts";
+import { audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";
-import { sql, statement } from "../core/sql.ts";
+import { Refusal } from "../core/refusal.ts";
+import { all, among, batch, first, run, sql, statement } from "../core/sql.ts";
+import type { Actor, Work } from "../core/work.ts";
+import { doerOf, record } from "./activity.ts";
+import { mayChange } from "./pages.ts";
+import type { ArtifactRow } from "./store.ts";
 import { purged } from "./trash.ts";
+import { pageTarget, setWatch } from "./watches.ts";
 
-/** Comments on a page, in threads: a comment with reply_to null starts one, replies point at it. */
+/**
+ * Comments on a page, in threads: a comment without reply_to starts one, on the page or on a passage of it, and replies
+ * point at that first comment. A thread is settled when what it asks for is done, and can be opened again.
+ */
 export interface CommentRow {
   id: string;
   artifact_id: string;
@@ -15,105 +27,173 @@ export interface CommentRow {
   quote: string | null;
   resolved_at: string | null;
   created_at: string;
-  /** For a comment by an agent: the person whose agent it is. */
-  agent_of?: string | null;
+}
+
+/** With the person whose agent wrote it. */
+export type ListedComment = CommentRow & { agent_of: string | null };
+
+export interface Thread {
+  first: ListedComment;
+  replies: ListedComment[];
 }
 
 export const MAX_COMMENT_CHARS = 4000;
 export const MAX_QUOTE_CHARS = 500;
 
-export interface Thread {
-  first: CommentRow;
-  replies: CommentRow[];
-}
+// --- What is there ---
 
-export async function listComments(db: D1Database, artifactId: string): Promise<CommentRow[]> {
-  const { results } = await db
-    .prepare(
-      `select c.*, u.name as agent_of from comments c left join devices d on d.id = c.author_device left join users u on u.id = d.user_id
-       where c.artifact_id = ? order by c.created_at, c.id`,
-    )
-    .bind(artifactId)
-    .all<CommentRow>();
-  return results;
-}
+/** The comments on a page, the oldest first. */
+export const listComments = (db: D1Database, page: string): Promise<ListedComment[]> =>
+  all(
+    db,
+    sql`select c.*, u.name as agent_of from comments c
+      left join devices d on d.id = c.author_device left join users u on u.id = d.user_id
+      where c.artifact_id = ${page} order by c.created_at, c.id`,
+  );
 
 /** Threads, oldest first, each with its replies. */
-export function threadsOf(rows: CommentRow[]): Thread[] {
+export function threadsOf(comments: ListedComment[]): Thread[] {
   const threads = new Map<string, Thread>();
-  for (const r of rows) if (!r.reply_to) threads.set(r.id, { first: r, replies: [] });
-  for (const r of rows) if (r.reply_to) threads.get(r.reply_to)?.replies.push(r);
+  for (const comment of comments) if (!comment.reply_to) threads.set(comment.id, { first: comment, replies: [] });
+  for (const comment of comments) if (comment.reply_to) threads.get(comment.reply_to)?.replies.push(comment);
   return [...threads.values()];
 }
 
-export async function getComment(db: D1Database, id: string): Promise<CommentRow | null> {
-  return db.prepare("select * from comments where id = ?").bind(id).first<CommentRow>();
+const findComment = (db: D1Database, page: string, id: string): Promise<CommentRow | undefined> =>
+  first(db, sql`select * from comments where id = ${id} and artifact_id = ${page}`);
+
+/** A thread on this page, by the id of its first comment. */
+export async function findThread(db: D1Database, page: string, id: string): Promise<CommentRow | undefined> {
+  const comment = await findComment(db, page, id);
+  return comment?.reply_to ? undefined : comment;
 }
 
+/** How many threads of each page wait to be settled. */
+export async function openThreadCounts(db: D1Database): Promise<Map<string, number>> {
+  const rows = await all<{ page: string; threads: number }>(
+    db,
+    sql`select artifact_id as page, count(*) as threads from comments
+      where reply_to is null and resolved_at is null group by artifact_id`,
+  );
+  return new Map(rows.map((row) => [row.page, row.threads]));
+}
+
+/** Who can be named in a comment on this page: everybody who sees it. */
+export const peopleToName = (db: D1Database, page: string): Promise<{ id: string; name: string }[]> =>
+  all(db, sql`select u.id, u.name from users u where ${whoSees(page)} order by u.name`);
+
+// --- Who may do what with them, on a page that they see ---
+
+/** The owner may delete a comment, and whoever wrote it. */
+export const mayDelete = (who: Actor, comment: CommentRow): boolean =>
+  isOwner(who) || (who.type === "user" && who.id === comment.author_user);
+
+/** They may settle a thread, too, and so may all who may change the page. */
+export const maySettle = (who: Actor, thread: CommentRow, changesPage: boolean): boolean =>
+  changesPage || mayDelete(who, thread);
+
+// --- What people and agents do ---
+
+export interface NewComment {
+  body: string;
+  /** The thread that it answers. */
+  thread?: string;
+  /** The passage that a new thread is about. */
+  quote?: string;
+  /** The answer settles its thread. */
+  settles?: boolean;
+  /** People who were chosen while it was written. Those who are still named in its text are told. */
+  mentions?: string[];
+}
+
+/** Adds a comment, and tells the people whom it concerns. Gives its id. */
 export async function addComment(
-  db: D1Database,
-  c: Pick<
-    CommentRow,
-    "artifact_id" | "version" | "reply_to" | "author_user" | "author_device" | "author_name" | "body" | "quote"
-  >,
+  work: Work,
+  page: ArtifactRow,
+  { body, thread, quote, settles = false, mentions = [] }: NewComment,
 ): Promise<string> {
+  const { db } = work;
   const id = randomId();
-  await db
-    .prepare(
-      `insert into comments (id, artifact_id, version, reply_to, author_user, author_device, author_name, body, quote, created_at)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .bind(
-      id,
-      c.artifact_id,
-      c.version,
-      c.reply_to,
-      c.author_user,
-      c.author_device,
-      c.author_name,
-      c.body,
-      c.quote,
-      new Date().toISOString(),
-    )
-    .run();
+  const now = new Date().toISOString();
+  const author = doerOf(work.actor);
+  await batch(db, [
+    sql`insert into comments (id, artifact_id, version, reply_to, author_user, author_device, author_name, body, quote, created_at)
+      values (${id}, ${page.id}, ${page.current_version}, ${thread ?? null}, ${author.userId ?? null},
+        ${author.deviceId ?? null}, ${author.name}, ${body}, ${thread ? null : quote || null}, ${now})`,
+    ...(thread && settles ? [resolve(thread, now)] : []),
+  ]);
+  await audit(work, "comment.create", target(page), { metadata: { comment: id, reply: !!thread } });
+  await attempt("activity", async () => {
+    await record(db, {
+      artifactId: page.id,
+      project: page.project,
+      kind: thread ? "replied" : "commented",
+      actor: author,
+      commentId: id,
+      mentions: await namedIn(db, body, mentions),
+      thread: thread ? await peopleIn(db, page.id, thread) : [],
+    });
+    if (thread && settles) await recordSettled(work, page, thread);
+    if (author.userId) await setWatch(db, author.userId, pageTarget(page.id), true);
+  });
   return id;
 }
 
-export async function setResolved(db: D1Database, threadId: string, resolved: boolean): Promise<void> {
-  await db
-    .prepare("update comments set resolved_at = ? where id = ? and reply_to is null")
-    .bind(resolved ? new Date().toISOString() : null, threadId)
-    .run();
+/** Settles a thread, or opens it again. */
+export async function settleThread(work: Work, page: ArtifactRow, id: string, settled: boolean): Promise<void> {
+  const thread = await findThread(work.db, page.id, id);
+  if (!thread) throw notThere();
+  if (!maySettle(work.actor, thread, await mayChange(work, page.id)))
+    throw new Refusal(403, "not_yours", "Only the owner, the project's editors and the thread's author can settle it.");
+  await run(work.db, resolve(id, settled ? new Date().toISOString() : null));
+  if (settled) await attempt("activity", () => recordSettled(work, page, id));
 }
 
-/** Deletes a comment; deleting a thread's first comment deletes the thread. */
-export async function deleteComment(db: D1Database, id: string): Promise<void> {
-  await db.batch([
-    db.prepare("delete from comments where reply_to = ?").bind(id),
-    db.prepare("delete from comments where id = ?").bind(id),
-  ]);
+/** Deletes a comment, and with a thread's first comment the thread. */
+export async function deleteComment(work: Work, page: ArtifactRow, id: string): Promise<void> {
+  const comment = await findComment(work.db, page.id, id);
+  if (!comment) throw notThere();
+  if (!mayDelete(work.actor, comment))
+    throw new Refusal(403, "not_yours", "Only the owner and the comment's author can delete it.");
+  await run(work.db, sql`delete from comments where artifact_id = ${page.id} and (id = ${id} or reply_to = ${id})`);
+  await audit(work, "comment.delete", target(page), { metadata: { comment: id } });
 }
 
-/** Open (unresolved) threads per page. */
-export async function openThreadCounts(db: D1Database): Promise<Map<string, number>> {
-  const { results } = await db
-    .prepare(
-      "select artifact_id, count(*) as n from comments where reply_to is null and resolved_at is null group by artifact_id",
-    )
-    .all<{ artifact_id: string; n: number }>();
-  return new Map(results.map((r) => [r.artifact_id, r.n]));
+const target = (page: ArtifactRow) => ({ type: "artifact", id: page.id });
+
+const notThere = () => new Refusal(404, "not_found", "404 Not Found");
+
+const resolve = (thread: string, at: string | null) =>
+  sql`update comments set resolved_at = ${at} where id = ${thread}`;
+
+const recordSettled = async ({ db, actor }: Work, page: ArtifactRow, thread: string) =>
+  record(db, {
+    artifactId: page.id,
+    project: page.project,
+    kind: "resolved",
+    actor: doerOf(actor),
+    commentId: thread,
+    thread: await peopleIn(db, page.id, thread),
+  });
+
+/** The people who wrote in a thread. Agents are not told of anything. */
+async function peopleIn(db: D1Database, page: string, thread: string): Promise<string[]> {
+  const rows = await all<{ id: string }>(
+    db,
+    sql`select distinct author_user as id from comments
+      where artifact_id = ${page} and (id = ${thread} or reply_to = ${thread}) and author_user is not null`,
+  );
+  return rows.map((row) => row.id);
+}
+
+/** Those among these people whose name is in the text. */
+async function namedIn(db: D1Database, text: string, ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const people = await all<{ id: string; name: string }>(db, sql`select id, name from users where id in ${among(ids)}`);
+  return people.filter(({ name }) => text.includes(`@${name}`)).map(({ id }) => id);
 }
 
 /** Pages emptied from the trash lose their comments. */
 export const purgeCommentStatements = (db: D1Database, cutoff: string): D1PreparedStatement[] => [
   statement(db, sql`delete from comments where artifact_id in ${purged(cutoff)}`),
 ];
-
-/** The people (not agents) who wrote in a thread, given its first comment. */
-export async function threadPeople(db: D1Database, threadId: string): Promise<string[]> {
-  const { results } = await db
-    .prepare("select distinct author_user from comments where (id = ? or reply_to = ?) and author_user is not null")
-    .bind(threadId, threadId)
-    .all<{ author_user: string }>();
-  return results.map((r) => r.author_user);
-}

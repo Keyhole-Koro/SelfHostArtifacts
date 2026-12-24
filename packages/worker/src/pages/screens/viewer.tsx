@@ -1,11 +1,9 @@
 import { DESIGN_LABEL } from "@artifact/shared";
 import { type Context, Hono } from "hono";
 import { raw } from "hono/html";
-import { whoSees } from "../../access/access.ts";
 import { listAccess, restrictionsOn } from "../../access/restrictions.ts";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
-import { all, sql } from "../../core/sql.ts";
 import { issuesOfPage } from "../../issues/store.ts";
 import { peopleWhoCanSee, projectByName } from "../../projects/store.ts";
 import { mintContentToken, SANDBOX_FLAGS } from "../../render/content.ts";
@@ -15,7 +13,7 @@ import { jsonInScript } from "../../ui/inline.ts";
 import { Bell, Time, TOKENS } from "../../ui/layout.tsx";
 import { PAPER_STYLES, PaperLayoutChoice, PaperParts } from "../../ui/paper.tsx";
 import { LabelChips, PageTree, TREE_STYLES } from "../../ui/tree.tsx";
-import { type CommentRow, listComments, type Thread, threadsOf } from "../comments.ts";
+import { listComments, mayDelete, maySettle, peopleToName, threadsOf } from "../comments.ts";
 import { designPages } from "../design.ts";
 import { labelsOf } from "../labels.ts";
 import { HOME_LABEL, homePages, listLabels, listMarkdownPages, listProjects } from "../lists.ts";
@@ -95,11 +93,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
   const threads = threadsOf(comments);
   const [watched, people, labelMap, restrictions, space] = await Promise.all([
     watching(c.env.DB, viewer.userId, [pageTarget(id), ...(artifact.project ? [projectTarget(artifact.project)] : [])]),
-    // Those who can be named in the page's comments.
-    all<{ id: string; name: string }>(
-      c.env.DB,
-      sql`select u.id, u.name from users u where ${whoSees(id)} order by u.name`,
-    ),
+    peopleToName(c.env.DB, id),
     labelsOf(c.env.DB, [id]),
     restrictionsOn(c.env.DB, id),
     artifact.project ? projectByName(c.env.DB, artifact.project) : undefined,
@@ -115,8 +109,6 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
     ? (await peopleWhoCanSee(c.env.DB, artifact.project)).filter((person) => person.role !== "root")
     : [];
   const openThreads = threads.filter((x) => !x.first.resolved_at);
-  const settles = (x: Thread) => full && (owner || editor || x.first.author_user === viewer.userId);
-  const deletes = (x: CommentRow) => full && (owner || x.author_user === viewer.userId);
   const projects = inUse.flatMap((p) => (p.project ? [p.project] : [])).sort((a, b) => a.localeCompare(b));
   const templates = canEdit ? await listMarkdownPages(c.var.work, artifact.project, TEMPLATE_LABEL) : [];
   const labelChoices = canEdit
@@ -564,8 +556,8 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
             shown={version.version}
             csrf={viewer.csrf}
             canWrite={full}
-            canSettle={settles}
-            canDelete={deletes}
+            canSettle={(x) => full && maySettle(c.var.work.actor, x.first, canEdit)}
+            canDelete={(x) => full && mayDelete(c.var.work.actor, x)}
           />
         </div>
         <script nonce={nonce}>

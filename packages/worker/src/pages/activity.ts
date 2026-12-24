@@ -1,7 +1,7 @@
 import { visibleTo, whoSees } from "../access/access.ts";
 import { randomId } from "../core/encoding.ts";
 import { all, among, batch, first, sql, statement } from "../core/sql.ts";
-import type { Reader } from "../core/work.ts";
+import type { Actor, Reader } from "../core/work.ts";
 import { purged } from "./trash.ts";
 import { pageTarget, projectTarget } from "./watches.ts";
 
@@ -27,6 +27,13 @@ export interface Happening {
   mentions?: string[];
   /** For a reply or a resolution: people who wrote in the thread. */
   thread?: string[];
+}
+
+/** Whoever does a piece of work, as the feed names them. */
+export function doerOf(who: Actor): Happening["actor"] {
+  if (who.type === "user") return { userId: who.id, name: who.name };
+  if (who.type === "device") return { deviceId: who.id, name: who.name };
+  throw new Error(`The feed has no name for ${who.type}.`);
 }
 
 /** Records what happened and tells whoever it concerns. Returns the activity's id. */

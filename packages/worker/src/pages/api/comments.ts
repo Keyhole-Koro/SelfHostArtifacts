@@ -1,42 +1,36 @@
 import type { CommentListResponse } from "@artifact/shared";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../core/app.ts";
-import { attempt } from "../../core/attempt.ts";
-import { audit } from "../../core/audit.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { jsonBody } from "../../core/request.ts";
-import { record } from "../activity.ts";
-import {
-  addComment,
-  getComment,
-  listComments,
-  MAX_COMMENT_CHARS,
-  MAX_QUOTE_CHARS,
-  setResolved,
-  threadPeople,
-} from "../comments.ts";
+import { addComment, findThread, listComments, MAX_COMMENT_CHARS, MAX_QUOTE_CHARS } from "../comments.ts";
 import { artifactUrl } from "../links.ts";
-import { getArtifact } from "../store.ts";
+import { type ArtifactRow, getArtifact } from "../store.ts";
 
 export const commentsApi = new Hono<AppEnv>();
 
+async function pageOf(c: Context<AppEnv, "/artifacts/:id/comments">): Promise<ArtifactRow> {
+  const page = await getArtifact(c.env.DB, c.req.param("id"));
+  if (!page) throw new Refusal(404, "not_found", "No artifact has this id (or it is in the trash).");
+  return page;
+}
+
 /** A page's comments, oldest first: each thread's first comment, then its replies after it. */
 commentsApi.get("/artifacts/:id/comments", async (c) => {
-  const artifact = await getArtifact(c.env.DB, c.req.param("id"));
-  if (!artifact) throw new Refusal(404, "not_found", "No artifact has this id (or it is in the trash).");
-  const rows = await listComments(c.env.DB, artifact.id);
+  const page = await pageOf(c);
+  const comments = await listComments(c.env.DB, page.id);
   return c.json<CommentListResponse>({
-    comments: rows.map((r) => ({
-      id: r.id,
-      reply_to: r.reply_to,
-      author: r.author_name,
-      by_agent: r.author_device !== null,
-      body: r.body,
-      quote: r.quote,
-      version: r.version,
-      resolved: r.resolved_at !== null,
-      created_at: r.created_at,
+    comments: comments.map((comment) => ({
+      id: comment.id,
+      reply_to: comment.reply_to,
+      author: comment.author_name,
+      by_agent: comment.author_device !== null,
+      body: comment.body,
+      quote: comment.quote,
+      version: comment.version,
+      resolved: comment.resolved_at !== null,
+      created_at: comment.created_at,
     })),
   });
 });
@@ -50,58 +44,16 @@ const commentSchema = z.object({
 
 /** An agent comments on a page, or replies in a thread (and may settle it, after doing what it asked). */
 commentsApi.post("/artifacts/:id/comments", async (c) => {
-  const artifact = await getArtifact(c.env.DB, c.req.param("id"));
-  if (!artifact) throw new Refusal(404, "not_found", "No artifact has this id (or it is in the trash).");
-  const req = await jsonBody(c, commentSchema);
-  if (req.reply_to) {
-    const first = await getComment(c.env.DB, req.reply_to);
-    if (!first || first.artifact_id !== artifact.id || first.reply_to)
-      throw new Refusal(
-        400,
-        "bad_thread",
-        "reply_to is not a thread on this page (use the id of a thread's first comment).",
-      );
-  } else if (req.resolve) {
+  const page = await pageOf(c);
+  const { body, quote, reply_to: thread, resolve: settles } = await jsonBody(c, commentSchema);
+  if (thread && !(await findThread(c.env.DB, page.id, thread)))
+    throw new Refusal(
+      400,
+      "bad_thread",
+      "reply_to is not a thread on this page (use the id of a thread's first comment).",
+    );
+  if (settles && !thread)
     throw new Refusal(400, "bad_request", "resolve settles the thread you reply in; send it with reply_to.");
-  }
-  const device = c.get("device");
-  const id = await addComment(c.env.DB, {
-    artifact_id: artifact.id,
-    version: artifact.current_version,
-    reply_to: req.reply_to ?? null,
-    author_user: null,
-    author_device: device.id,
-    author_name: device.name,
-    body: req.body,
-    quote: req.reply_to ? null : req.quote || null,
-  });
-  if (req.reply_to && req.resolve) await setResolved(c.env.DB, req.reply_to, true);
-  await attempt("activity", async () => {
-    const thread = req.reply_to ? await threadPeople(c.env.DB, req.reply_to) : [];
-    const actor = { deviceId: device.id, name: device.name };
-    await record(c.env.DB, {
-      artifactId: artifact.id,
-      project: artifact.project,
-      kind: req.reply_to ? "replied" : "commented",
-      actor,
-      commentId: id,
-      thread,
-    });
-    if (req.reply_to && req.resolve)
-      await record(c.env.DB, {
-        artifactId: artifact.id,
-        project: artifact.project,
-        kind: "resolved",
-        actor,
-        commentId: req.reply_to,
-        thread,
-      });
-  });
-  await audit(
-    c.var.work,
-    "comment.create",
-    { type: "artifact", id: artifact.id },
-    { metadata: { comment: id, reply: !!req.reply_to } },
-  );
-  return c.json({ id, url: `${artifactUrl(c, artifact.id)}?comments=1#c-${req.reply_to ?? id}` }, 201);
+  const id = await addComment(c.var.work, page, { body, quote, thread, settles });
+  return c.json({ id, url: `${artifactUrl(c, page.id)}?comments=1#c-${thread ?? id}` }, 201);
 });

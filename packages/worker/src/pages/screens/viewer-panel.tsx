@@ -1,7 +1,7 @@
 import { type IssueState, STATE_NAMES } from "@artifact/shared";
 import type { PathRestriction } from "../../access/restrictions.ts";
 import { CsrfField, formatTime, Time } from "../../ui/layout.tsx";
-import type { CommentRow, Thread } from "../comments.ts";
+import type { ListedComment, Thread } from "../comments.ts";
 import type { MarkdownPage } from "../lists.ts";
 import type { LinkedPage } from "../search.ts";
 import { SHARE_DAYS } from "../share.ts";
@@ -151,13 +151,13 @@ export function CommentsPanel(props: {
   csrf: string;
   canWrite: boolean;
   canSettle: (t: Thread) => boolean;
-  canDelete: (c: CommentRow) => boolean;
+  canDelete: (c: ListedComment) => boolean;
 }) {
   const { id, threads, csrf } = props;
   const t = COMMENTS;
   const open = threads.filter((x) => !x.first.resolved_at),
     settled = threads.filter((x) => x.first.resolved_at);
-  const one = (c: CommentRow, reply: boolean) => (
+  const one = (c: ListedComment, reply: boolean) => (
     <div class={reply ? "reply" : undefined}>
       <div class="c-head">
         <strong>{c.author_device && c.agent_of ? WHO.agent(c.agent_of, c.author_name) : c.author_name}</strong> ·{" "}
@@ -167,7 +167,7 @@ export function CommentsPanel(props: {
       <div class="c-body">{c.body}</div>
     </div>
   );
-  const remove = (c: CommentRow, reply: boolean) =>
+  const remove = (c: ListedComment, reply: boolean) =>
     props.canDelete(c) && (
       <form
         method="post"
