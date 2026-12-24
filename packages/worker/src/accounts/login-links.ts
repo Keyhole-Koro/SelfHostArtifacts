@@ -1,0 +1,72 @@
+import type { Device, SessionKind } from "../core/app.ts";
+import { audit } from "../core/audit.ts";
+import { randomToken, sha256Hex } from "../core/encoding.ts";
+import { safeNext } from "../core/internal-path.ts";
+import { Refusal } from "../core/refusal.ts";
+import type { Work } from "../core/work.ts";
+import {
+  firstOwner,
+  getUser,
+  giveDevice,
+  insertLoginLink,
+  type LoginLinkRow,
+  revokeDevice,
+  useLoginLink,
+} from "./store.ts";
+import { makeOwner } from "./users.ts";
+
+/**
+ * Links that sign a browser in, once and within two minutes: from a computer that is paired (`artifact open`), and for a
+ * phone, from a browser that is signed in.
+ */
+
+export const LOGIN_LINK_SECONDS = 120;
+
+/** The site keeps only a hash of the link's token. */
+async function createLink(work: Work, user_id: string, next: string, session_kind: SessionKind): Promise<string> {
+  const token = randomToken();
+  const expires_at = new Date(Date.now() + LOGIN_LINK_SECONDS * 1000).toISOString();
+  await insertLoginLink(work.db, { token_hash: await sha256Hex(token), user_id, next, expires_at, session_kind });
+  return `${work.config.origin}/auth/link/${token}`;
+}
+
+export async function linkForPhone(work: Work, userId: string): Promise<string> {
+  const url = await createLink(work, userId, "/account#passkeys", "full");
+  await audit(work, "auth.phone_link_create", { type: "user", id: userId });
+  return url;
+}
+
+/** Signs in as whoever approved the computer, but only to look: its key is no passkey. */
+export async function linkForDevice(work: Work, device: Device, next: string | undefined): Promise<string> {
+  const userId = await userOf(work, device);
+  const url = await createLink(work, userId, safeNext(next, work.config.origin), "device");
+  await audit(work, "auth.device_link_create", { type: "user", id: userId });
+  return url;
+}
+
+/**
+ * Who approved a computer. One that nobody approved, from before there were owners, makes the first owner. It is never
+ * given to an owner that there is: it may have belonged to somebody who was removed.
+ */
+async function userOf(work: Work, device: Device): Promise<string> {
+  if (device.userId && (await getUser(work.db, device.userId))) return device.userId;
+  if (!device.userId && !(await firstOwner(work.db))) {
+    const { id } = await makeOwner(work);
+    await giveDevice(work.db, device.id, id);
+    return id;
+  }
+  // Removing somebody revokes their computers, so there should be none like this. If there is, it ends here.
+  await revokeDevice(work.db, device.id, new Date().toISOString());
+  throw new Refusal(
+    403,
+    "device_owner_missing",
+    device.userId
+      ? "The person who approved this device no longer exists. Pair it again."
+      : "This device is not associated with an account. Pair it again.",
+  );
+}
+
+/** Whom a link signs in, and where it goes on. Undefined when it does not work, or not any more. */
+export async function openLink({ db }: Work, token: string): Promise<LoginLinkRow | undefined> {
+  return useLoginLink(db, await sha256Hex(token), new Date().toISOString());
+}

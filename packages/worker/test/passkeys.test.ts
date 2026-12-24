@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
-import { createInvite } from "../src/accounts/users.ts";
+import { createInvite } from "../src/accounts/invites.ts";
 import { type SoftPasskey, softPasskey } from "./support/authenticator.ts";
 import { browserGet, browserPost, createDevice, ORIGIN, sessionCookie, signedJson } from "./support/helpers.ts";
 import { env, SELF } from "./support/runtime.ts";

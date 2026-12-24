@@ -1,0 +1,87 @@
+import type { PairPollResponse, PairStart, PairStartResponse } from "@artifact/shared";
+import { audit } from "../core/audit.ts";
+import { pairingCode, randomId } from "../core/encoding.ts";
+import { Refusal } from "../core/refusal.ts";
+import type { Reader, Work } from "../core/work.ts";
+import {
+  approvePairing,
+  countWaitingPairings,
+  denyPairing,
+  deviceById,
+  insertPairing,
+  type PairingRow,
+  pairingByCode,
+  revokeDevice,
+} from "./store.ts";
+
+/**
+ * How a computer gets to know the site: it sends its public key and gets a code (`artifact login`), the owner approves
+ * the code in a browser, and the computer, which has been asking meanwhile, learns its id. From then on its signature
+ * counts (device.ts), until the owner revokes it.
+ */
+
+const PAIRING_MINUTES = 10;
+const MAX_WAITING_PER_ADDRESS = 3;
+
+const addressOf = ({ request }: Work): string => request.ip ?? "unknown";
+
+/** Anybody can ask to be paired, so each address can only so many times in a minute. */
+export async function limitPairing(work: Work): Promise<void> {
+  const answer = await work.env.PAIR_LIMITER?.limit({ key: addressOf(work) });
+  if (answer?.success === false)
+    throw new Refusal(429, "rate_limited", "Too many login attempts. Wait a minute and try again.");
+}
+
+export async function askToPair(work: Work, { name, public_key }: PairStart): Promise<PairStartResponse> {
+  const now = new Date();
+  const requested_ip = addressOf(work);
+  if ((await countWaitingPairings(work.db, requested_ip, now.toISOString())) >= MAX_WAITING_PER_ADDRESS)
+    throw new Refusal(
+      429,
+      "rate_limited",
+      "Too many logins from this address are waiting for approval. Approve or let them expire first.",
+    );
+  const code = pairingCode();
+  const expires_at = new Date(now.getTime() + PAIRING_MINUTES * 60_000).toISOString();
+  await insertPairing(work.db, { code, name, public_key, requested_ip, expires_at });
+  return { code, approve_url: `${work.config.origin}/pair/${code}`, expires_at };
+}
+
+/** What the computer learns that asks how its request stands. */
+export async function pollPairing({ db }: Reader, code: string): Promise<PairPollResponse> {
+  const pairing = await pairingByCode(db, code);
+  if (pairing?.status === "approved" && pairing.device_id) return { status: "approved", device_id: pairing.device_id };
+  if (pairing?.status === "denied") return { status: "denied" };
+  return { status: isWaiting(pairing) ? "pending" : "expired" };
+}
+
+/** The request with the code that somebody typed or followed. */
+export const pairingNamed = ({ db }: Reader, code: string): Promise<PairingRow | undefined> =>
+  pairingByCode(db, code.toUpperCase());
+
+export const isWaiting = (pairing: PairingRow | undefined): pairing is PairingRow =>
+  pairing?.status === "pending" && Date.parse(pairing.expires_at) > Date.now();
+
+/** Lets the computer in, in the name of this user. False when the request does not wait any more. */
+export async function approve(work: Work, { code, name }: PairingRow, userId: string): Promise<boolean> {
+  const device = { id: randomId(), user_id: userId, created_at: new Date().toISOString() };
+  if (!(await approvePairing(work.db, code, device))) return false;
+  await audit(work, "device.approve", { type: "device", id: device.id }, { metadata: { name } });
+  return true;
+}
+
+export async function deny(work: Work, { code, name }: PairingRow): Promise<boolean> {
+  await denyPairing(work.db, code, new Date().toISOString());
+  await audit(work, "device.deny", { type: "pairing" }, { metadata: { name } });
+  return true;
+}
+
+/**
+ * Ends what a computer can do here. What it could open in the vault it may have kept, so the keys of those collections
+ * should be replaced (`artifact vault rotate`).
+ */
+export async function revoke(work: Work, id: string): Promise<void> {
+  const device = await deviceById(work.db, id);
+  await revokeDevice(work.db, id, new Date().toISOString());
+  await audit(work, "device.revoke", { type: "device", id }, { metadata: { name: device?.name ?? "unknown" } });
+}

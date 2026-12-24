@@ -8,171 +8,143 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
-import type { Context } from "hono";
-import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import type { AppEnv } from "../core/app.ts";
+import type { Viewer } from "../core/app.ts";
+import { audit } from "../core/audit.ts";
 import { base64url, fromBase64url, utf8 } from "../core/encoding.ts";
-import { sign, verify } from "../core/signed.ts";
-import { getPasskey, listPasskeys, type PasskeyRow } from "./users.ts";
+import { Refusal } from "../core/refusal.ts";
+import type { Work } from "../core/work.ts";
+import {
+  deletePasskey,
+  insertPasskey,
+  listPasskeys,
+  markPasskeyUsed,
+  type NewPasskey,
+  type PasskeyRow,
+  passkeyById,
+} from "./store.ts";
 
-/**
- * WebAuthn ceremonies. The challenge lives in a short-lived signed cookie, so nothing is stored
- * until a passkey is verified.
- */
+/** Passkeys (WebAuthn): making one, signing in with one. What a browser is asked in between is in ceremony.ts. */
 
-const CHALLENGE_COOKIE = "__Host-artifact_webauthn";
-const CHALLENGE_SECONDS = 5 * 60;
-const RP_NAME = "Artifacts";
+const credentialOf = ({ id, transports }: PasskeyRow) => ({
+  id,
+  transports: transports ? (JSON.parse(transports) as string[]) : undefined,
+});
 
-export type Ceremony =
-  | { kind: "login"; challenge: string; exp: number }
-  /** Registering a passkey for an existing user, or for a new one through an invite. */
-  | { kind: "register"; challenge: string; userId: string; name: string; inviteHash?: string; exp: number };
+/** Why an answer is not right is for the log. The browser is only told that it is not. */
+const logged =
+  (what: string) =>
+  (reason: unknown): undefined =>
+    void console.warn(what, String(reason));
 
-type CeremonyInput = Ceremony extends infer T ? (T extends Ceremony ? Omit<T, "challenge" | "exp"> : never) : never;
-
-async function remember(c: Context<AppEnv>, ceremony: CeremonyInput, challenge: string): Promise<void> {
-  const exp = Math.floor(Date.now() / 1000) + CHALLENGE_SECONDS;
-  setCookie(c, CHALLENGE_COOKIE, await sign({ ...ceremony, challenge, exp }, c.env.SESSION_SECRET), {
-    path: "/",
-    secure: true,
-    httpOnly: true,
-    sameSite: "Strict",
-    maxAge: CHALLENGE_SECONDS,
-  });
-}
-
-/** The pending ceremony, consumed: a challenge can be answered once. */
-export async function takeCeremony(c: Context<AppEnv>): Promise<Ceremony | undefined> {
-  const cookie = getCookie(c, CHALLENGE_COOKIE);
-  deleteCookie(c, CHALLENGE_COOKIE, { path: "/", secure: true });
-  return cookie ? verify<Ceremony>(cookie, c.env.SESSION_SECRET) : undefined;
-}
-
+/** For navigator.credentials.create(). */
 export async function registrationOptions(
-  c: Context<AppEnv>,
-  user: { id: string; name: string; inviteHash?: string },
+  { db, config }: Work,
+  user: { id: string; name: string },
 ): Promise<PublicKeyCredentialCreationOptionsJSON> {
-  const existing = await listPasskeys(c.env.DB, user.id);
-  const options = await generateRegistrationOptions({
-    rpName: RP_NAME,
-    rpID: c.get("config").rpId,
+  return generateRegistrationOptions({
+    rpName: "Artifacts",
+    rpID: config.rpId,
     userName: user.name,
     userDisplayName: user.name,
     userID: utf8(user.id),
     attestationType: "none",
-    excludeCredentials: existing.map((p) => ({
-      id: p.id,
-      transports: p.transports ? (JSON.parse(p.transports) as string[]) : undefined,
-    })),
+    excludeCredentials: (await listPasskeys(db, user.id)).map(credentialOf),
     // Discoverable, so signing in needs no user name.
     authenticatorSelection: { residentKey: "required", userVerification: "required" },
   });
-  await remember(
-    c,
-    { kind: "register", userId: user.id, name: user.name, inviteHash: user.inviteHash },
-    options.challenge,
-  );
-  return options;
 }
 
-export interface VerifiedPasskey {
-  id: string;
-  publicKey: string;
-  counter: number;
-  transports: string[] | undefined;
-}
-
+/** The passkey that a browser made for this user, if it is an answer to the challenge. */
 export async function verifyRegistration(
-  c: Context<AppEnv>,
-  ceremony: Extract<Ceremony, { kind: "register" }>,
+  { config, request }: Work,
+  { challenge, userId }: { challenge: string; userId: string },
   response: RegistrationResponseJSON,
-): Promise<VerifiedPasskey | undefined> {
-  const config = c.get("config");
-  try {
-    const result = await verifyRegistrationResponse({
-      response,
-      expectedChallenge: ceremony.challenge,
-      expectedOrigin: config.origin,
-      expectedRPID: config.rpId,
-      requireUserVerification: true,
-    });
-    if (!result.verified) return undefined;
-    const { credential } = result.registrationInfo;
-    return {
-      id: credential.id,
-      publicKey: base64url(credential.publicKey),
-      counter: credential.counter,
-      transports: credential.transports,
-    };
-  } catch (e) {
-    console.warn("passkey.register_failed", String(e));
-    return undefined;
-  }
+): Promise<NewPasskey> {
+  const answer = await verifyRegistrationResponse({
+    response,
+    expectedChallenge: challenge,
+    expectedOrigin: config.origin,
+    expectedRPID: config.rpId,
+    requireUserVerification: true,
+  }).catch(logged("passkey.register_failed"));
+  if (!answer?.verified) throw new Refusal(400, "bad_passkey", "The passkey could not be verified.");
+  const { id, publicKey, counter, transports } = answer.registrationInfo.credential;
+  return {
+    id,
+    user_id: userId,
+    public_key: base64url(publicKey),
+    counter,
+    transports: transports ? JSON.stringify(transports) : null,
+    label: passkeyLabel(request.userAgent ?? ""),
+    created_at: new Date().toISOString(),
+  };
 }
 
-export async function authenticationOptions(c: Context<AppEnv>): Promise<PublicKeyCredentialRequestOptionsJSON> {
-  const options = await generateAuthenticationOptions({ rpID: c.get("config").rpId, userVerification: "required" });
-  await remember(c, { kind: "login" }, options.challenge);
-  return options;
-}
+/** For navigator.credentials.get(). */
+export const authenticationOptions = ({ config }: Work): Promise<PublicKeyCredentialRequestOptionsJSON> =>
+  generateAuthenticationOptions({ rpID: config.rpId, userVerification: "required" });
 
-/** The passkey that signed the response, with its counter updated; undefined when invalid. */
+/** The passkey that signed the challenge, if it is one of ours. */
 export async function verifyAuthentication(
-  c: Context<AppEnv>,
-  ceremony: Extract<Ceremony, { kind: "login" }>,
+  { db, config }: Work,
+  { challenge }: { challenge: string },
   response: AuthenticationResponseJSON,
-): Promise<PasskeyRow | undefined> {
-  const config = c.get("config");
-  const passkey = await getPasskey(c.env.DB, response.id);
-  if (!passkey) return undefined;
-  try {
-    const result = await verifyAuthenticationResponse({
-      response,
-      expectedChallenge: ceremony.challenge,
-      expectedOrigin: config.origin,
-      expectedRPID: config.rpId,
-      credential: {
-        id: passkey.id,
-        publicKey: fromBase64url(passkey.public_key),
-        counter: passkey.counter,
-        transports: passkey.transports ? (JSON.parse(passkey.transports) as string[]) : undefined,
-      },
-      requireUserVerification: true,
-    });
-    if (!result.verified) return undefined;
-    await c.env.DB.prepare("update passkeys set counter = ?, last_used_at = ? where id = ?")
-      .bind(result.authenticationInfo.newCounter, new Date().toISOString(), passkey.id)
-      .run();
-    return passkey;
-  } catch (e) {
-    console.warn("passkey.login_failed", String(e));
-    return undefined;
-  }
+): Promise<PasskeyRow> {
+  const notOurs = () => new Refusal(403, "unknown_passkey", "This passkey is not registered here, or it was removed.");
+  const passkey = await passkeyById(db, response.id);
+  if (!passkey) throw notOurs();
+  const answer = await verifyAuthenticationResponse({
+    response,
+    expectedChallenge: challenge,
+    expectedOrigin: config.origin,
+    expectedRPID: config.rpId,
+    credential: {
+      ...credentialOf(passkey),
+      publicKey: fromBase64url(passkey.public_key),
+      counter: passkey.counter,
+    },
+    requireUserVerification: true,
+  }).catch(logged("passkey.login_failed"));
+  if (!answer?.verified) throw notOurs();
+  await markPasskeyUsed(db, passkey.id, answer.authenticationInfo.newCounter, new Date().toISOString());
+  return passkey;
 }
 
-/** A readable default name for a new passkey, from the browser's user agent. */
-export function passkeyLabel(userAgent: string | undefined): string {
-  const ua = userAgent ?? "";
-  const os = /iPhone|iPad/.test(ua)
-    ? "iPhone / iPad"
-    : /Android/.test(ua)
-      ? "Android"
-      : /Mac OS X/.test(ua)
-        ? "Mac"
-        : /Windows/.test(ua)
-          ? "Windows"
-          : /Linux/.test(ua)
-            ? "Linux"
-            : "Device";
-  const browser = /Edg\//.test(ua)
-    ? "Edge"
-    : /Firefox\//.test(ua)
-      ? "Firefox"
-      : /Chrome\//.test(ua)
-        ? "Chrome"
-        : /Safari\//.test(ua)
-          ? "Safari"
-          : "";
-  return browser ? `${os} · ${browser}` : os;
+/** Adds one to those of somebody who is signed in. */
+export async function addPasskey(work: Work, passkey: NewPasskey): Promise<void> {
+  await insertPasskey(work.db, passkey);
+  const { user_id, label } = passkey;
+  await audit(work, "passkey.add", { type: "user", id: user_id }, { metadata: { label } });
+}
+
+/** Removes one, and ends the sessions in all other browsers: one of them may have come in with it. */
+export async function removePasskey(work: Work, viewer: Viewer, id: string): Promise<void> {
+  if ((await listPasskeys(work.db, viewer.userId)).length <= 1)
+    throw new Refusal(400, "last_passkey", "Add another passkey before removing your last one.");
+  await deletePasskey(work.db, viewer, id);
+  const metadata = { otherSessionsRevoked: true };
+  await audit(work, "passkey.remove", { type: "user", id: viewer.userId }, { metadata });
+}
+
+/** What each says in its user agent. The first that fits counts: an iPhone says Mac OS X as well, and Edge says Chrome. */
+const SYSTEMS: [RegExp, string][] = [
+  [/iPhone|iPad/, "iPhone / iPad"],
+  [/Android/, "Android"],
+  [/Mac OS X/, "Mac"],
+  [/Windows/, "Windows"],
+  [/Linux/, "Linux"],
+];
+const BROWSERS: [RegExp, string][] = [
+  [/Edg\//, "Edge"],
+  [/Firefox\//, "Firefox"],
+  [/Chrome\//, "Chrome"],
+  [/Safari\//, "Safari"],
+];
+
+/** Names a passkey after the browser that made it. */
+function passkeyLabel(userAgent: string): string {
+  const oneOf = (names: [RegExp, string][]) => names.find(([mark]) => mark.test(userAgent))?.[1];
+  const system = oneOf(SYSTEMS) ?? "Device";
+  const browser = oneOf(BROWSERS);
+  return browser ? `${system} · ${browser}` : system;
 }

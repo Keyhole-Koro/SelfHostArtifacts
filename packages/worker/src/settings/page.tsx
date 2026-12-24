@@ -1,11 +1,13 @@
 import { Hono } from "hono";
 import { raw } from "hono/html";
+import { cancelInvites, INVITE_DAYS, inviteViewer } from "../accounts/invites.ts";
+import { revoke } from "../accounts/pairing.ts";
 import { fromForm, fromScript, onlyOwner } from "../accounts/session.ts";
-import { createInvite, deleteUser, getUser, INVITE_DAYS, listOpenInvites, listUsers } from "../accounts/users.ts";
+import { countWorkingInvites, listDevices } from "../accounts/store.ts";
+import { listUsers, removeUser } from "../accounts/users.ts";
 import type { AppEnv } from "../core/app.ts";
 import { audit, listRecentAuditEvents } from "../core/audit.ts";
 import { semanticEnv } from "../core/env.ts";
-import { batch, sql } from "../core/sql.ts";
 import { designPages } from "../pages/design.ts";
 import { listArtifacts, listProjects, listTrash } from "../pages/lists.ts";
 import { INDEX_BATCH, indexPending, pendingPages, semanticOn } from "../pages/semantic.ts";
@@ -15,7 +17,6 @@ import { newestSecrets } from "../secrets/store.ts";
 import { DesignRows, WriteDesign } from "../ui/design.tsx";
 import { jsonInScript } from "../ui/inline.ts";
 import { CsrfField, Page, Time } from "../ui/layout.tsx";
-import { revokeDeviceMembers } from "../vault/store/members.ts";
 
 export const settingsScreen = new Hono<AppEnv>();
 
@@ -24,15 +25,8 @@ settingsScreen.get("/settings", onlyOwner, async (c) => {
   const viewer = c.get("viewer");
   const [users, invitesOpen, devices, connecting, trash, auditEvents, secrets, design, projects] = await Promise.all([
     listUsers(c.env.DB),
-    listOpenInvites(c.env.DB),
-    c.env.DB.prepare(
-      "select id, name, created_at, last_used_at from devices where revoked_at is null order by created_at desc",
-    ).all<{
-      id: string;
-      name: string;
-      created_at: string;
-      last_used_at: string | null;
-    }>(),
+    countWorkingInvites(c.env.DB, new Date().toISOString()),
+    listDevices(c.env.DB),
     listArtifacts(c.var.work, { connecting: true, limit: 1000 }),
     listTrash(c.env.DB),
     listRecentAuditEvents(c.env.DB, 50),
@@ -93,10 +87,10 @@ settingsScreen.get("/settings", onlyOwner, async (c) => {
             </li>
           ))}
         </ul>
-        {invitesOpen.length > 0 && (
+        {invitesOpen > 0 && (
           <div class="field-row" style="align-items:center;margin-top:var(--space-3)">
             <span class="muted small" style="flex:1">
-              {invitesOpen.length} invite link{invitesOpen.length === 1 ? " is" : "s are"} not used yet.
+              {invitesOpen} invite link{invitesOpen === 1 ? " is" : "s are"} not used yet.
             </span>
             <form class="inline" method="post" action="/settings/invites/revoke">
               <CsrfField token={viewer.csrf} />
@@ -119,8 +113,8 @@ settingsScreen.get("/settings", onlyOwner, async (c) => {
           </div>
         </div>
         <ul class="rows">
-          {devices.results.length === 0 && <li class="empty">No devices yet.</li>}
-          {devices.results.map((d) => (
+          {devices.length === 0 && <li class="empty">No devices yet.</li>}
+          {devices.map((d) => (
             <li>
               <div class="main">
                 <div class="title">{d.name}</div>
@@ -323,10 +317,8 @@ settingsScreen.post("/settings/search/index", onlyOwner, fromScript, async (c) =
 });
 
 settingsScreen.post("/settings/invites", onlyOwner, fromForm, async (c) => {
-  const viewer = c.get("viewer");
-  const token = await createInvite(c.env.DB, "viewer", viewer.userId);
-  await audit(c.var.work, "invite.create", { type: "invite", id: null }, { metadata: { role: "viewer" } });
-  const url = `${c.get("config").origin}/invite/${token}`;
+  const { viewer } = c.var;
+  const url = await inviteViewer(c.var.work, viewer.userId);
   return c.html(
     <Page title="Invite link" viewer={viewer}>
       <div class="narrow">
@@ -345,45 +337,17 @@ settingsScreen.post("/settings/invites", onlyOwner, fromForm, async (c) => {
 });
 
 settingsScreen.post("/settings/invites/revoke", onlyOwner, fromForm, async (c) => {
-  const revoked = await c.env.DB.prepare("delete from invites where used_at is null").run();
-  await audit(
-    c.var.work,
-    "invite.revoke_open",
-    { type: "invite", id: null },
-    { metadata: { count: revoked.meta.changes ?? 0 } },
-  );
+  await cancelInvites(c.var.work);
   return c.redirect("/settings#people", 303);
 });
 
 settingsScreen.post("/settings/users/:id/remove", onlyOwner, fromForm, async (c) => {
-  const id = c.req.param("id");
-  if (id === c.get("viewer").userId) return c.text("You cannot remove yourself.", 400);
-  const target = await getUser(c.env.DB, id);
-  await deleteUser(c.env.DB, id);
-  await audit(
-    c.var.work,
-    "user.remove",
-    { type: "user", id },
-    {
-      metadata: {
-        name: target?.name ?? "unknown",
-        role: target?.role ?? "unknown",
-      },
-    },
-  );
+  await removeUser(c.var.work, c.req.param("id"), c.var.viewer.userId);
   return c.redirect("/settings#people", 303);
 });
 
 settingsScreen.post("/settings/devices/:id/revoke", onlyOwner, fromForm, async (c) => {
-  const id = c.req.param("id");
-  const device = await c.env.DB.prepare("select name from devices where id = ?").bind(id).first<{ name: string }>();
-  const now = new Date().toISOString();
-  // What it could open in the vault it may have copied: the keys of those collections should be replaced (`artifact vault rotate`).
-  await batch(c.env.DB, [
-    sql`update devices set revoked_at = ${now} where id = ${id}`,
-    revokeDeviceMembers(sql`${id}`, now),
-  ]);
-  await audit(c.var.work, "device.revoke", { type: "device", id }, { metadata: { name: device?.name ?? "unknown" } });
+  await revoke(c.var.work, c.req.param("id"));
   return c.redirect("/settings#devices", 303);
 });
 

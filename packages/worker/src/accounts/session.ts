@@ -1,11 +1,12 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AppEnv, Role, SessionKind, Viewer } from "../core/app.ts";
+import { audit } from "../core/audit.ts";
 import { randomToken } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
-import { first, sql } from "../core/sql.ts";
-import { actAs } from "../core/work.ts";
+import { actAs, type Work } from "../core/work.ts";
 import { DECIDING } from "../issues/store.ts";
+import { deleteOtherSessions, deleteSession, getUser, insertSession } from "./store.ts";
 
 export const SESSION_COOKIE = "__Host-artifact_session";
 const SESSION_DAYS = 30;
@@ -14,9 +15,13 @@ const SESSION_DAYS = 30;
 export async function startSession(c: Context<AppEnv>, userId: string, sessionKind: SessionKind): Promise<void> {
   const id = randomToken();
   const expires = new Date(Date.now() + SESSION_DAYS * 864e5);
-  await c.env.DB.prepare("insert into sessions (id, user_id, csrf, expires_at, session_kind) values (?, ?, ?, ?, ?)")
-    .bind(id, userId, randomToken(), expires.toISOString(), sessionKind)
-    .run();
+  await insertSession(c.env.DB, {
+    id,
+    user_id: userId,
+    csrf: randomToken(),
+    expires_at: expires.toISOString(),
+    session_kind: sessionKind,
+  });
   // Strict keeps the cookie off every request a sandboxed artifact can make.
   setCookie(c, SESSION_COOKIE, id, {
     path: "/",
@@ -25,17 +30,20 @@ export async function startSession(c: Context<AppEnv>, userId: string, sessionKi
     sameSite: "Strict",
     expires,
   });
-  const user = await first<{ name: string; role: Role }>(
-    c.env.DB,
-    sql`select name, role from users where id = ${userId}`,
-  );
+  const user = await getUser(c.env.DB, userId);
   if (user) actAs(c, { type: "user", id: userId, name: user.name, role: user.role });
 }
 
 export async function endSession(c: Context<AppEnv>): Promise<void> {
   const id = getCookie(c, SESSION_COOKIE);
-  if (id) await c.env.DB.prepare("delete from sessions where id = ?").bind(id).run();
+  if (id) await deleteSession(c.env.DB, id);
   deleteCookie(c, SESSION_COOKIE, { path: "/", secure: true });
+}
+
+/** Signs this person out in all browsers but the one that asks. */
+export async function endOtherSessions(work: Work, viewer: Viewer): Promise<void> {
+  const count = await deleteOtherSessions(work.db, viewer);
+  await audit(work, "session.revoke_others", { type: "user", id: viewer.userId }, { metadata: { count } });
 }
 
 /** The signed-in user. Removing a user deletes their sessions, so access ends at once. */
