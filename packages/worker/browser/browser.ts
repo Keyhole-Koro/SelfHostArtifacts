@@ -15,7 +15,7 @@ import playwright, {
   type Page,
 } from "playwright";
 import { expect } from "playwright/test";
-import { ORIGIN, serve } from "../test/support/runtime.ts";
+import { env, ORIGIN, serve } from "../test/support/runtime.ts";
 import { answerLikeCdn } from "./cdn.ts";
 import type { Person } from "./seed.ts";
 
@@ -36,6 +36,7 @@ let errors: string[] = [];
 let foreseen: RegExp[] = [];
 
 beforeAll(async () => {
+  env.DEV_LOGIN = "false"; // which would sign everybody in as the owner
   closeSite = await serve();
   browser = await playwright[BROWSER].launch();
 });
