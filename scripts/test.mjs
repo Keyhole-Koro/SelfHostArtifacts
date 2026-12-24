@@ -12,7 +12,7 @@
 //
 // Every other option goes to node: --test-name-pattern="closes an issue", --test-concurrency=1, …
 
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import {
   existsSync,
@@ -30,6 +30,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { context } from "esbuild";
 import playwright from "playwright/package.json" with { type: "json" };
+import { browserScripts } from "../packages/worker/scripts/browser-scripts.mjs";
 import { coverageReport } from "./test-coverage.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -82,7 +83,7 @@ function bundler(home, files, temp, toRun) {
       js: 'import { createRequire as requireFrom } from "node:module"; const require = requireFrom(import.meta.url);',
     },
     logLevel: "warning",
-    plugins: [samePlace, writeChanged(toRun)],
+    plugins: [samePlace, browserScripts, writeChanged(toRun)],
   });
 }
 
@@ -149,6 +150,12 @@ function nodeInContainer(settings, temp) {
   throw new Error("--webkit needs Docker or Podman, for the container that Playwright has for its browsers.");
 }
 
+/** Has wrangler bundle the Worker as for a deployment, once for all the files of tests that use the real runtime. */
+function buildSite(env) {
+  const args = ["wrangler", "deploy", "--dry-run", "--outdir", env.TEST_SITE];
+  execFileSync("npx", args, { cwd: join(ROOT, "packages/worker"), env, stdio: ["ignore", "ignore", "inherit"] });
+}
+
 /** Runs the bundles with `node --test`. Gives its exit code. */
 async function run(bundles, temp) {
   const options = [
@@ -168,11 +175,13 @@ async function run(bundles, temp) {
     CLOUDFLARE_CF_FETCH_ENABLED: "false",
     WRANGLER_SEND_METRICS: "false",
     TEST_OUTPUT: words.length ? "all" : "failed",
+    ...(runtime && { TEST_SITE: join(temp, "site") }),
     ...(coverage && { NODE_V8_COVERAGE: written }),
   };
   // The tests must not find what this computer has for the CLI, nor add to it.
   const others = Object.entries(process.env).filter(([name]) => !name.startsWith("ARTIFACT_"));
   const env = { ...Object.fromEntries(others), ...settings };
+  if (runtime) buildSite(env);
   const [program, ...first] = webkit ? nodeInContainer(settings, temp) : [process.execPath];
   rmSync(written, { recursive: true, force: true }); // from the run before, with --watch
   const child = spawn(program, [...first, ...options, ...bundles], { cwd: ROOT, env, stdio: "inherit" });

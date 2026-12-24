@@ -16,7 +16,14 @@ import { env, SELF } from "../test/support/runtime.ts";
 export function useRealSite(vars: Record<string, string> = {}) {
   const secrets = { SESSION_SECRET: env.SESSION_SECRET!, CONTENT_TOKEN_SECRET: env.CONTENT_TOKEN_SECRET! };
   const server = createTestHarness({
-    workers: [{ configPath: join(import.meta.dirname, "../wrangler.toml"), secrets, vars }],
+    workers: [
+      {
+        configPath: join(import.meta.dirname, "../wrangler.toml"),
+        prebuiltWorkerDir: process.env["TEST_SITE"]!, // scripts/test.mjs makes it
+        secrets,
+        vars,
+      },
+    ],
   });
 
   beforeAll(async () => {
