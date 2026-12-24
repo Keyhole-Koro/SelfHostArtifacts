@@ -38,6 +38,19 @@ describe("the list of issues", () => {
     await expect(line(page, "Feed the seagulls")).toBeVisible();
   });
 
+  it("keeps folded what the person has folded, but shows it when they look for a label", async () => {
+    await issue("Repair the pump", { labels: ["engine"] });
+    await issue("Sew a flag");
+    const page = await open("/issues", mika);
+    await page.getByText(/^Todo \d/).click();
+    await expect(line(page, "Repair the pump")).toBeHidden();
+    await page.reload();
+    await expect(line(page, "Repair the pump")).toBeHidden();
+    await page.getByRole("combobox", { name: "Labels" }).selectOption("engine");
+    await expect(line(page, "Repair the pump")).toBeVisible();
+    await expect(line(page, "Sew a flag")).toHaveCount(0);
+  });
+
   it("moves an issue on with its icon, by mouse and by keyboard", async () => {
     await issue("Mend the sail");
     const page = await open("/issues", mika);
