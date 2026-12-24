@@ -167,6 +167,7 @@ async function vault(site, alex, sam, laptop) {
   ])
     await api("POST", "/collections", { name: "prod", public_key: KEY, grants: given });
   await api("POST", "/collections", { name: "a b", public_key: KEY, grants: both });
+  await ask(desk, "GET", "/collections");
   await ask(desk, "GET", "/collections/prod/secrets");
   await ask(strange, "GET", "/collections/prod/secrets");
   await ask(strange, "POST", "/collections", { name: "mine", public_key: KEY, grants: both });
@@ -212,7 +213,6 @@ async function vault(site, alex, sam, laptop) {
   for (const version of ["latest", "1", "3", "x"])
     await api("GET", `/collections/prod/secrets/API_KEY/versions/${version}`);
   await ask(desk, "GET", "/collections/prod/secrets/API_KEY/versions/latest");
-  await ask(desk, "GET", "/collections");
   await api("DELETE", "/collections/prod/secrets/API_KEY/versions/1");
   await api("DELETE", "/collections/prod/secrets/API_KEY/versions/1");
   await api("DELETE", "/collections/prod/secrets/API_KEY/versions/x");
