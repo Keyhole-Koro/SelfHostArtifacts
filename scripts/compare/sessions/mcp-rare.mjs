@@ -102,7 +102,8 @@ async function talk({ call }, at, laptop) {
 async function secrets({ call }, at, site) {
   const item = (name, value = "1") => ({ name, value });
   const files = {
-    "door.env": "DOOR='12 34'\nGATE='\n",
+    "door.env": "DOOR='12 34'\n",
+    "quote.env": "DOOR='\n",
     "empty.env": 'DOOR=""\n',
     "many.env": Array.from({ length: 51 }, (_, n) => `KEY_${n}=1`).join("\n"),
     "none.json": '{"items": []}',
