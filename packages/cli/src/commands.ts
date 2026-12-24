@@ -3,9 +3,10 @@ import type { Command } from "./operation.ts";
 import { lineOf, type parseLine } from "./options.ts";
 import { PAGE_COMMANDS } from "./pages/commands.ts";
 import { SECRET_COMMANDS } from "./secrets/commands.ts";
+import { SETUP_COMMANDS } from "./setup/commands.ts";
 import { VAULT_COMMANDS } from "./vault/commands.ts";
 
-const COMMANDS: readonly Command[] = [...PAGE_COMMANDS, ...SECRET_COMMANDS, ...VAULT_COMMANDS];
+const COMMANDS: readonly Command[] = [...SETUP_COMMANDS, ...PAGE_COMMANDS, ...SECRET_COMMANDS, ...VAULT_COMMANDS];
 
 /** The command that a line names, with the words after its name. */
 function commandOf(words: string[]): { command: Command; words: string[] } | undefined {

@@ -4,9 +4,9 @@
  */
 import type { HookSummary } from "@artifact/shared";
 import { ArtifactError, type Session, session, signedJson } from "./client.ts";
-import { openBrowser } from "./commands/login.ts";
 import { gh, minute, noIssuesIn, same, trackers } from "./issues.ts";
 import { detectProject } from "./project.ts";
+import { openBrowser } from "./setup/browser.ts";
 
 const API = "/api/v1/issues/hooks";
 /** How long the owner has to say yes before the command ends. The request itself waits a day. */
@@ -115,7 +115,7 @@ export async function connectRepository(o: ConnectOptions, say: (line: string) =
       say(
         `${repo} is to be connected with the issues of ${project}. The owner says yes to that here:\n\n  ${hook.approve_url}\n\nWaiting… (Once that is done, the same command goes on from there, should this one be stopped.)`,
       );
-      if (o.browser !== false) openBrowser(hook.approve_url);
+      if (o.browser !== false) openBrowser(hook.approve_url, {});
       hook = await until(s, hook, (h) => !h.approve_url, o.patienceMs ?? PATIENCE_MS, pollMs);
       if (!hook) throw new ArtifactError("The owner said no.", "denied");
       if (hook.approve_url)

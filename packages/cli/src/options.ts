@@ -24,6 +24,8 @@ export const flag: Flag = { type: "boolean" };
 export const orEmpty = <K extends Value>(kind: K): K => ({ ...kind, mayBeEmpty: true });
 
 type ValueOf<K> = K extends Flag ? boolean : K extends Values ? string[] : string;
+/** What a line gives for some options. */
+export type Given<O extends Options> = { [Name in keyof O]?: ValueOf<O[Name]> };
 type Words<Least extends number> = Least extends 1
   ? [string, ...string[]]
   : Least extends 2
@@ -48,7 +50,7 @@ export interface Syntax<O extends Options = Options, Least extends number = numb
 export interface Line<O extends Options = Options, Least extends number = number> {
   /** The words after its name. */
   words: Words<Least>;
-  options: { [Name in keyof O]?: ValueOf<O[Name]> };
+  options: Given<O>;
   /** What to throw when they make no sense together. */
   usage(): ArtifactError;
 }

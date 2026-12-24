@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "@artifact/testing";
 import { ArtifactError, artifactIdFromUrl, type Session } from "../src/client.ts";
-import { installSkills, uninstallSkills } from "../src/commands/setup.ts";
 import { forgetArtifact, loadState, originFor, rememberPublish } from "../src/profile.ts";
+import { installSkills, uninstallSkills } from "../src/setup/skills.ts";
 
 const session = { origin: "https://artifacts.example.com" } as Session;
 
