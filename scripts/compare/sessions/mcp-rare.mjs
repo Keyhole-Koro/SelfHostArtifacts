@@ -92,15 +92,21 @@ async function talk({ call }, at, laptop) {
   await laptop.send("PATCH", `/api/v1/issues/${issue}`, { body: "For the lamp.\n" });
   await change("lamp", "light"); // which it has not read there
   await call("issue_update", { issue, body: "Another text\n" });
+  await say("word ".repeat(9_000));
+  await call("issue_read", { issue });
+  await call("issue_create", { title: "Light it", project: "Lantern", key: "LAN" });
+  await call("issue_list", { project: "lantern" });
 }
 
 /** Secrets for somebody else, of which there are too many, and which are gone. */
 async function secrets({ call }, at, site) {
   const item = (name, value = "1") => ({ name, value });
   const files = {
-    "door.env": "DOOR='12 34'\n",
+    "door.env": "DOOR='12 34'\nGATE='\n",
+    "empty.env": 'DOOR=""\n',
     "many.env": Array.from({ length: 51 }, (_, n) => `KEY_${n}=1`).join("\n"),
     "none.json": '{"items": []}',
+    "null.json": '{"items": [null]}',
     "unnamed.json": JSON.stringify({ items: [item(" ")] }),
     "named.json": JSON.stringify({ items: [item("x".repeat(101))] }),
     "long.json": JSON.stringify({ items: [item("DOOR", "x".repeat(4097))] }),

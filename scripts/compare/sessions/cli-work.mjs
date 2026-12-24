@@ -45,7 +45,7 @@ async function connect(site, alex, at) {
   ];
   const nothing = ["GET /api/v1/issues/hooks", () => {}];
   const hello = ["GET /api/v1/issues/hooks", () => site.gitHub(id, "ping", { zen: "Keep it simple." })];
-  await at.run(command, { meanwhile: [decide("delete")] });
+  await at.run(command, { env: { ARTIFACT_BROWSER: "" }, meanwhile: [decide("delete")] });
   await at.run(command);
   await at.run("issue connect", {
     env: { ARTIFACT_BROWSER: "" },

@@ -104,6 +104,7 @@ export default async function delivery(open, version) {
     vault import harbor-prod DOOR github://my-org/harbor/DOOR
     vault import harbor-prod DOOR gcp://my-project/door --description "The front door"
     vault import harbor-prod GATE gcp://my-project/gate --used-by "The guard" --json`);
+  await at.run("vault import harbor-prod SHED");
   await at.run("vault import harbor-prod SHED nowhere");
   const denied = { err: "PERMISSION_DENIED\n", code: 1 };
   at.says["gcloud secrets versions access"] = denied;
