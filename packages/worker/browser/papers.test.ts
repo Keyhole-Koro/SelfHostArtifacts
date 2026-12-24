@@ -1,8 +1,9 @@
 /** Papers: a link in a page opens the other page inside it, beside what the person is reading. */
 import { beforeAll, describe, it } from "@artifact/testing";
-import type { Page } from "playwright";
+import type { Locator, Page } from "playwright";
+import { signedJson, uploadBlob } from "../test/support/helpers.ts";
 import { expect, inside, mayLog, open, PHONE, TABLET } from "./browser.ts";
-import { type Person, person, published } from "./seed.ts";
+import { agent, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
 let map: string;
@@ -71,8 +72,10 @@ describe("papers", () => {
     await paper(page, "Engine").getByText("Engine").click();
     await page.keyboard.press("Escape");
     await expect(paper(page, "Engine")).toHaveCount(0);
+    await text(page, "Boat").getByRole("link", { name: "engine" }).click();
+    await expect(text(page, "Engine").getByText("It needs oil.")).toBeVisible();
     await paper(page, "Boat").getByRole("button", { name: "Close" }).click();
-    await expect(paper(page, "Boat")).toHaveCount(0);
+    await expect(page.getByRole("region")).toHaveCount(0);
     await expect(inside(page, "Map").getByText("The boat")).toBeVisible();
   });
 
@@ -83,8 +86,12 @@ describe("papers", () => {
     await inside(page, "Map").getByRole("link", { name: "garden" }).tap();
     await expect(text(page, "Garden").getByText("Beans")).toBeVisible();
     await inside(page, "Map").getByRole("link", { name: "boat" }).tap();
-    await expect(paper(page, "Boat")).toBeVisible();
-    await expect(page.getByRole("region")).toHaveCount(2);
+    await text(page, "Boat").getByRole("link", { name: "engine" }).tap();
+    await expect(text(page, "Engine").getByText("It needs oil.")).toBeVisible();
+    await expect(page.getByRole("region")).toHaveCount(3);
+    await page.setViewportSize({ width: 834, height: 1194 }); // the tablet is turned
+    const right = async () => (await place(page, "Garden")).x + (await place(page, "Garden")).width;
+    await expect.poll(right).toBeLessThanOrEqual(834);
   });
 
   it("lead to the page itself, and are there again on the way back and after a reload", async () => {
@@ -128,6 +135,14 @@ describe("papers", () => {
     await page.mouse.down();
     await page.mouse.move(320, 500, { steps: 8 });
     await expect(page.getByText("Moves here")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByText("Moves here")).toBeHidden();
+    await page.mouse.up();
+    expect((await place(page, "Garden")).x).toBeGreaterThan(boatAt.x);
+
+    await paper(page, "Garden").getByText("Garden").hover();
+    await page.mouse.down();
+    await page.mouse.move(320, 500, { steps: 8 });
     await page.mouse.up();
     await expect.poll(async () => (await place(page, "Garden")).x).toBeLessThan(boatAt.x);
     await expect(text(page, "Garden").getByText("Beans")).toBeVisible();
@@ -155,20 +170,41 @@ describe("papers", () => {
 
   it("open where a link is dropped, be it from the page or from the list beside it", async () => {
     const page = await open(map, mika);
-    await inside(page, "Map").getByRole("link", { name: "garden" }).hover();
-    await page.mouse.down();
-    await page.mouse.move(900, 500, { steps: 5 });
-    await page.mouse.move(1300, 500, { steps: 5 });
-    await expect(page.getByText("Opens here")).toBeVisible();
+    const carry = async (link: Locator, x: number) => {
+      await link.hover();
+      await page.mouse.down();
+      await page.mouse.move(x, 500, { steps: 20 });
+      await expect(page.getByText("Opens here")).toBeVisible();
+    };
+    await carry(inside(page, "Map").getByRole("link", { name: "garden" }), 1300);
+    await page.keyboard.press("Escape"); // it stays where it was
     await page.mouse.up();
-    await expect(text(page, "Garden").getByText("Beans")).toBeVisible();
 
-    await page.getByRole("navigation", { name: "Pages in this project" }).getByRole("link", { name: "Boat" }).hover();
-    await page.mouse.down();
-    await page.mouse.move(1300, 500, { steps: 20 });
+    const list = page.getByRole("navigation", { name: "Pages in this project" });
+    await carry(list.getByRole("link", { name: "Boat" }), 1300);
     await page.mouse.up();
     await expect(text(page, "Boat").getByText("Red")).toBeVisible();
     await expect(page).toHaveURL(map);
+    await carry(inside(page, "Map").getByRole("link", { name: "garden" }), 1300);
+    await page.mouse.up();
+    await expect(text(page, "Garden").getByText("Beans")).toBeVisible();
+    await expect(page.getByRole("region")).toHaveCount(2);
+    expect((await place(page, "Garden")).y).toBeGreaterThan((await place(page, "Boat")).y); // in it, below its bar
+  });
+
+  it("open for the links between the files of a folder that was published together", async () => {
+    const files = { "map.html": `<a href="sea/tides.html">Tides</a>`, "sea/tides.html": "High at noon." };
+    const sent: Record<string, string> = {};
+    for (const [path, words] of Object.entries(files)) sent[path] = `sha256:${await uploadBlob(await agent(), words)}`;
+    const pages = [
+      { key: "map", title: "Sea map", entry: "map.html" },
+      { key: "tides", title: "Tides", entry: "sea/tides.html" },
+    ];
+    const made = await signedJson(await agent(), "POST", "/api/v1/sets", { key: "sea", files: sent, pages });
+    const [seaMap] = ((await made.json()) as { pages: { id: string }[] }).pages;
+    const page = await open(`/a/${seaMap!.id}`, mika);
+    await inside(page, "Sea map").getByRole("link", { name: "Tides" }).click();
+    await expect(text(page, "Tides").getByText("High at noon.")).toBeVisible();
   });
 
   it("explain themselves until the person has understood", async () => {
@@ -205,8 +241,9 @@ describe("papers", () => {
   it("show a PDF at the page that the link names, and find words in it", async () => {
     const files = { "sails.pdf": pdf("Main sail", "Engine", "Small sail") };
     const plans = await published("Plans", `<!doctype html><a href="sails.pdf#page=3">Sails</a>`, { files });
-    const page = await open(plans, mika);
-    await inside(page, "Plans").getByRole("link", { name: "Sails" }).click();
+    const page = await open(await published("Desk", `My [plans](${plans}).`), mika);
+    await inside(page, "Desk").getByRole("link", { name: "plans" }).click();
+    await text(page, "Plans").getByRole("link", { name: "Sails" }).click();
     const sails = text(page, "sails.pdf");
     await expect(sails.getByText("Small sail")).toBeInViewport();
     await remembered(page, "sails.pdf");
@@ -222,6 +259,20 @@ describe("papers", () => {
     await page.keyboard.press("Escape"); // ends the search
     await page.keyboard.press("Escape");
     await expect(paper(page, "sails.pdf")).toHaveCount(0);
+  });
+
+  it("make a PDF bigger, and give it away", async () => {
+    const files = { "sails.pdf": pdf("Main sail") };
+    const page = await open(await published("Plans", `<a href="sails.pdf">Sails</a>`, { files }), mika);
+    await inside(page, "Plans").getByRole("link", { name: "Sails" }).click();
+    const words = text(page, "sails.pdf").getByText("Main sail");
+    const width = async () => (await words.boundingBox())!.width;
+    const first = await width();
+    await text(page, "sails.pdf").getByRole("button", { name: "Zoom in" }).click();
+    await expect.poll(width).toBeGreaterThan(first);
+    const saved = page.waitForEvent("download");
+    await paper(page, "sails.pdf").getByRole("link", { name: "Download" }).click();
+    expect((await saved).suggestedFilename()).toBe("sails.pdf");
   });
 
   it("are arranged the way the person has chosen, and become tabs when there is no room for all", async () => {
