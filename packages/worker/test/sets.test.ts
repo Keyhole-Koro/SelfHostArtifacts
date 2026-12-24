@@ -112,6 +112,12 @@ describe("page sets", () => {
     const changed = await publishSet(device, { ...files, "film/cpu.html": "<h1>CPU, again</h1>" }, { key: "returns", pages });
     expect(byKey(changed.body, "film/cpu")).toMatchObject({ id: cpu.id, status: "restored", version: 2 });
     expect(changed.body.left).toEqual([]);
+    // Moved to another project by hand before it went to the trash: it comes back into its parent's.
+    await signedJson(device, "PATCH", `/api/v1/artifacts/${cpu.id}`, { project: "Drawer" });
+    await signedFetch(device, "DELETE", `/api/v1/artifacts/${cpu.id}`);
+    await publishSet(device, files, { key: "returns", pages });
+    const map = await detail(device, byKey(first.body, "map").id);
+    expect(await detail(device, cpu.id)).toMatchObject({ project: map.project, parent: map.id });
   });
 
   it("keeps a page that comes back hidden from whom it was hidden, also where a build puts it elsewhere", async () => {

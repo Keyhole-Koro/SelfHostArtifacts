@@ -1,6 +1,6 @@
 import type { ProjectCount, Source, VersionFile } from "@artifact/shared";
 import { takeOver } from "./access.ts";
-import { ensureSpace } from "./spaces.ts";
+import { ensureSpace, projectNamed } from "./spaces.ts";
 import { indexStatements, linkStatements } from "./search.ts";
 import { setLabelsStatements } from "./labels.ts";
 
@@ -317,24 +317,28 @@ export async function trashArtifact(db: D1Database, id: string): Promise<boolean
 }
 
 /**
- * Takes a page out of the trash. It comes back under `parent` if the caller names one of its project,
- * else under the nearest page above it that is still there, else at the top. Restrictions that held for
- * it there go on doing so: it takes over those of the pages that are no longer above it.
+ * Takes a page out of the trash. It comes back under `parent` if the caller names one, in that page's
+ * project; else into the project its own one's name means by now (another spelling may have come into use
+ * meanwhile, and be limited to members), under the nearest page above it that is still there, else at the
+ * top. Restrictions that held for it there go on doing so: it takes over those of the pages that are no
+ * longer above it.
  */
 export async function restoreArtifact(db: D1Database, id: string, parent?: string): Promise<void> {
+  const home = await db.prepare("select project from artifacts where id = ?").bind(parent ?? id).first<{ project: string | null }>();
+  const project = await projectNamed(db, home?.project ?? null);
   // above: the pages above it when it was deleted, some in the trash since. there: those above its new place.
   const tree = `with recursive above(id, depth) as (
       select parent, 1 from artifacts where id = ?1
       union all select a.parent, u.depth + 1 from above u join artifacts a on a.id = u.id where a.parent is not null and u.depth < 100
     ), place(id) as (
       select coalesce(?2, (select a.id from above u join artifacts a on a.id = u.id
-        where a.deleted_at is null and a.project is (select project from artifacts where id = ?1) order by u.depth limit 1))
+        where a.deleted_at is null and a.project is ?3 order by u.depth limit 1))
     ), there(id) as (
       select id from place union select a.parent from there t join artifacts a on a.id = t.id
     )`;
   await db.batch([
-    ...takeOver(db, `${tree} select ?1, id from above where id not in (select id from there where id is not null)`, id, parent ?? null),
-    db.prepare(`${tree} update artifacts set deleted_at = null, parent = (select id from place) where id = ?1`).bind(id, parent ?? null),
+    ...takeOver(db, `${tree} select ?1, id from above where id not in (select id from there where id is not null)`, id, parent ?? null, project),
+    db.prepare(`${tree} update artifacts set deleted_at = null, project = ?3, parent = (select id from place) where id = ?1`).bind(id, parent ?? null, project),
   ]);
 }
 

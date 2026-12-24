@@ -161,6 +161,27 @@ describe("the page tree in a project", () => {
     expect(await (await move({ project: "Lockshop" })).json()).toMatchObject({ project: "Lockshop" });
   });
 
+  it("brings a page back from the trash into the project that goes by its name by then", async () => {
+    const device = await createDevice();
+    const [owner, other] = [await sessionCookie("root"), await sessionCookie("viewer")];
+    const files = { "index.html": `sha256:${await uploadBlob(device, "<p>set</p>")}` };
+    const build = async () => (await signedJson(device, "POST", "/api/v1/sets", { key: "berths", project: "wharf", files, pages: [{ key: "berths", title: "Berths", entry: "index.html" }] })).json() as Promise<any>;
+    const built = (await build()).pages[0].id as string;
+    const top = (await publish(device, PAGE, { project: "wharf" })).body.id as string;
+    const below = (await publish(device, PAGE, { parent: top })).body.id as string;
+    // The last page of "wharf" goes to another spelling, which is then limited to its members.
+    for (const id of [built, below]) expect((await signedFetch(device, "DELETE", `/api/v1/artifacts/${id}`)).status).toBe(200);
+    await signedJson(device, "PATCH", `/api/v1/artifacts/${top}`, { project: "Elsewhere" });
+    expect(await (await signedJson(device, "PATCH", `/api/v1/artifacts/${top}`, { project: "Wharf" })).json()).toMatchObject({ project: "Wharf" });
+    await browserPost("/projects/Wharf", owner.cookie, { csrf: owner.csrf, access: "members" });
+    // By hand, and by a build that has the page again.
+    expect((await browserPost(`/settings/trash/${below}/restore`, owner.cookie, { csrf: owner.csrf })).status).toBe(303);
+    expect(await detail(below)).toMatchObject({ project: "Wharf" });
+    expect((await build()).pages[0]).toMatchObject({ id: built, status: "restored" });
+    expect(await detail(built)).toMatchObject({ project: "Wharf" });
+    for (const id of [below, built]) expect((await browserGet(`/a/${id}`, other.cookie)).status).toBe(404);
+  });
+
   it("shows a project as its tree, and a page with the trail above it and its project's pages beside it", async () => {
     const device = await createDevice();
     const top = await publish(device, PAGE, { project: "TreeG", title: "Handbook" });
