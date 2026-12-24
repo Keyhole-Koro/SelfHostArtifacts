@@ -331,7 +331,8 @@ artifact vault import medishare-prod PAYJP_SECRET_KEY gcp://medishare-492402/med
 artifact uninstall                        # remove the MCP registrations and skills
 ```
 
-`--profile <name>` keeps a separate deployment or key; `--json` gives machine-readable output;
+`--profile <name>` keeps a separate deployment or key; `--json` gives machine-readable output (a
+command that fails ends with `{"error":{"code","message"}}` on standard error);
 `--browser chrome` (or `ARTIFACT_BROWSER=chrome`) picks the browser for `login` and `open`, Flatpak
 browsers included; `ARTIFACT_BROWSER=none` only prints the link.
 

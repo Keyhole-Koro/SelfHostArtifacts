@@ -92,7 +92,7 @@ Agents
 Options
   --profile <name>   Use another profile (separate deployment or device key)
   --agent <a,b>      Limit setup/install-skills/uninstall to codex, gemini, claude
-  --json             Machine-readable output
+  --json             Machine-readable output; an error is {"error": {"code", "message"}} on standard error
   --browser <name>   Browser for login and open: chrome, firefox, edge, safari, a command, or none
                      (default: $ARTIFACT_BROWSER, then $BROWSER, then the system default)
   --no-browser       Only print the URL

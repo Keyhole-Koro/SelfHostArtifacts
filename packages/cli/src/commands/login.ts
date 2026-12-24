@@ -78,8 +78,8 @@ export interface LoginOptions {
 
 const hostOf = (host: string) => host.replace(/^https?:\/\//, "").replace(/\/+$/, "");
 
-/** What the site answers when it does not accept this computer's key. Pairing again mends nothing else, such as a wrong clock. */
-const KEY_REFUSED = ["unknown_device", "bad_signature"];
+/** The errors when this computer's key does not work. Pairing again mends nothing else, such as a wrong clock. */
+const KEY_REFUSED = ["unknown_device", "bad_signature", "damaged_key"];
 
 /**
  * This computer's pairing with a deployment (the one it has, when none is named) if the site still accepts

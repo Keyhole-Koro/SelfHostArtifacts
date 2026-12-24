@@ -1,19 +1,10 @@
 import { CONTENT_HASH_HEADER, canonicalRequest, formatSignatureHeader } from "@artifact/shared";
 import { createHash, createPrivateKey, randomBytes, sign, type KeyObject } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
+import { ArtifactError } from "./error.ts";
 import { loadConfig, originFor, paths, type ProfileConfig } from "./profile.ts";
 
-/** An error whose message is meant for the agent (or person) as is. */
-export class ArtifactError extends Error {
-  readonly code: string;
-  readonly details: Record<string, unknown>;
-
-  constructor(message: string, code = "error", details: Record<string, unknown> = {}) {
-    super(message);
-    this.code = code;
-    this.details = details;
-  }
-}
+export { ArtifactError };
 
 export function sha256Hex(data: Uint8Array | string): string {
   return createHash("sha256").update(data).digest("hex");
@@ -30,11 +21,14 @@ export function session(): Session {
   if (!config?.device_id || !existsSync(paths.key())) {
     throw new ArtifactError("Not logged in. Ask the user to run `artifact login` (or `artifact setup`) in a terminal.", "not_logged_in");
   }
-  return {
-    config: config as Session["config"],
-    origin: originFor(config.host),
-    key: createPrivateKey(readFileSync(paths.key())),
-  };
+  const pem = readFileSync(paths.key());
+  let key: KeyObject;
+  try {
+    key = createPrivateKey(pem);
+  } catch {
+    throw new ArtifactError(`${paths.key()} is damaged: it is no private key. Put it back from a backup, or run \`artifact login\`, which pairs this computer again, as a new device.`, "damaged_key");
+  }
+  return { config: config as Session["config"], origin: originFor(config.host), key };
 }
 
 export interface RequestOptions {

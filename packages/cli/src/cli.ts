@@ -1,4 +1,5 @@
-import { ArtifactError } from "./client.ts";
+import { readFileSync } from "node:fs";
+import { ArtifactError, formatError } from "./error.ts";
 import { issueCommand } from "./commands/issue.ts";
 import { login, openBrowser, workingPairing } from "./commands/login.ts";
 import {
@@ -460,7 +461,7 @@ async function main(): Promise<void> {
         }
         case "recover": {
           let recoveryKey = o["recovery-key"];
-          if (!recoveryKey && o["recovery-key-file"]) recoveryKey = (await import("node:fs")).readFileSync(o["recovery-key-file"], "utf8").trim();
+          if (!recoveryKey && o["recovery-key-file"]) recoveryKey = readFileSync(o["recovery-key-file"], "utf8").trim();
           if (!recoveryKey && !process.stdin.isTTY) recoveryKey = (await readStdin()).toString("utf8").trim();
           if (!recoveryKey) throw new ArtifactError("Usage: artifact vault recover --recovery-key <key> (or --recovery-key-file <file>, or the key on standard input)", "bad_args");
           const r = await vaultRecover(recoveryKey);
@@ -533,7 +534,8 @@ function readStdin(): Promise<Buffer> {
 }
 
 main().catch((e: unknown) => {
-  const message = e instanceof ArtifactError || (e as { code?: string }).code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" ? (e as Error).message : String((e as Error).stack ?? e);
-  console.error(message);
+  const args = process.argv.slice(2);
+  const end = args.indexOf("--");
+  console.error(formatError(e, (end < 0 ? args : args.slice(0, end)).includes("--json")));
   process.exit(1);
 });

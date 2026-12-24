@@ -173,7 +173,12 @@ export async function issueCommand(args: string[]): Promise<void> {
   /** The text of --body or --body-file ("-": what is piped in). */
   const body = () => {
     if (o.body !== undefined && o["body-file"] !== undefined) no("Give the text with --body or with --body-file, not both.");
-    return o["body-file"] !== undefined ? readFileSync(o["body-file"] === "-" ? 0 : o["body-file"], "utf8") : o.body;
+    if (o["body-file"] === undefined) return o.body;
+    try {
+      return readFileSync(o["body-file"] === "-" ? 0 : o["body-file"], "utf8");
+    } catch {
+      throw new ArtifactError(`--body-file: ${o["body-file"]} cannot be read.`, "file_not_found");
+    }
   };
   /** The issue and the text that a subcommand writes under it: as words, or as above. */
   const said = (what: string): [key: string, text: string] => {

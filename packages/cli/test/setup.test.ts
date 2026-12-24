@@ -57,7 +57,7 @@ describe("artifact setup on a computer that is paired already", () => {
     expect(registered()).toBe("");
   });
 
-  it("pairs again when the site does not know the key any more, or for another site", async () => {
+  it("pairs again when the site does not know the key any more, when the key is damaged, or for another site", async () => {
     refuse(401, "unknown_device", "This device is not registered or was revoked. Run `artifact login` again.");
     expect(await f.run(["setup", "--agent", "claude"], { env })).toMatchObject({ code: 0, stderr: "" });
     expect(JSON.parse(files()[0]!)).toMatchObject({ device_id: "dev2" });
@@ -65,6 +65,9 @@ describe("artifact setup on a computer that is paired already", () => {
     refusal = undefined;
     expect(await f.run(["setup", "--agent", "claude", "--host", other], { env })).toMatchObject({ code: 0, stderr: "" });
     expect(JSON.parse(files()[0]!)).toMatchObject({ host: other });
-    expect(pairings()).toHaveLength(2);
+    writeFileSync(join(f.profile, "key.pem"), "damaged");
+    expect(await f.run(["setup", "--agent", "claude"], { env })).toMatchObject({ code: 0, stderr: "" });
+    expect(files()[1]).toMatch(/^-----BEGIN PRIVATE KEY-----/);
+    expect(pairings()).toHaveLength(3);
   });
 });

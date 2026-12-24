@@ -1,6 +1,7 @@
 import { closeSync, constants, existsSync, fchmodSync, fstatSync, ftruncateSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { ArtifactError } from "./error.ts";
 
 /**
  * Everything the CLI keeps on disk, per profile:
@@ -39,13 +40,21 @@ export function profileName(): string {
 }
 
 export function profileDir(profile = profileName()): string {
-  if (!/^[A-Za-z0-9_-]{1,40}$/.test(profile)) throw new Error(`Profile names use letters, digits, - and _ only: "${profile}"`);
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(profile)) throw new ArtifactError(`Profile names use letters, digits, - and _ only: "${profile}"`, "bad_profile");
   return join(configRoot(), profile);
 }
 
-function readJson<T>(path: string): T | undefined {
+/** What a file here holds; undefined when it is not there. One that is not as this wrote it is an error, which says what `otherwise` can be done. */
+function readJson<T>(path: string, valid: (data: Partial<T>) => boolean, otherwise: string): T | undefined {
   if (!existsSync(path)) return undefined;
-  return JSON.parse(readFileSync(path, "utf8")) as T;
+  const text = readFileSync(path, "utf8");
+  try {
+    const data = JSON.parse(text) as T;
+    if (valid(data as Partial<T>)) return data;
+  } catch {
+    // not JSON, or null
+  }
+  throw new ArtifactError(`${path} is damaged. Repair it, or ${otherwise}`, "damaged_file");
 }
 
 /** Writes through a temporary file so a crash never leaves half a JSON file behind. */
@@ -63,7 +72,11 @@ export const paths = {
 };
 
 export function loadConfig(): ProfileConfig | undefined {
-  return readJson<ProfileConfig>(paths.config());
+  return readJson<ProfileConfig>(
+    paths.config(),
+    (c) => typeof c.host === "string" && URL.canParse(originFor(c.host)),
+    "delete it and run `artifact setup --host <host>`, which pairs this computer again, as a new device.",
+  );
 }
 
 export function saveConfig(config: ProfileConfig): void {
@@ -71,7 +84,13 @@ export function saveConfig(config: ProfileConfig): void {
 }
 
 export function loadState(): State {
-  return readJson<State>(paths.state()) ?? { files: {} };
+  return (
+    readJson<State>(
+      paths.state(),
+      (s) => typeof s.files === "object" && s.files !== null,
+      "delete it: it only notes which file was published as which page, and `artifact publish <file> --url <page>` notes that again.",
+    ) ?? { files: {} }
+  );
 }
 
 export function rememberPublish(localPath: string, published: PublishedFile): void {
