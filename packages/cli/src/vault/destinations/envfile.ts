@@ -1,4 +1,5 @@
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import util from "node:util";
 import { ArtifactError } from "../../error.ts";
 import { writePrivateFile } from "../../profile.ts";
 import { valueAsText } from "../value.ts";
@@ -25,18 +26,25 @@ function refuseLink({ path }: SpecOf<"envfile">): void {
   );
 }
 
-/** Writes `KEY=value` into a 0600 env file, replacing the existing line or appending one. */
-export function writeEnvLine(path: string, key: string, value: string): { created: boolean } {
-  const quoted = /[\s#"'\\]/.test(value) || value === "" ? JSON.stringify(value) : value;
-  const line = `${key}=${quoted}`;
+/**
+ * What a line cannot hold. Node, dotenv and Docker's --env-file all take a value without quotes as it is, but not these,
+ * and there is no way around that: Docker knows neither quotes nor escapes.
+ */
+const UNFIT: [RegExp, string][] = [
+  [/[\r\n\u2028\u2029]/, "with line breaks"], // to dotenv the last two are line breaks as well
+  [/#/, "with a # in it, where Node and dotenv end it"],
+  [/^\s|\s$/, "with white space at its start or end"],
+  [/^["'`]/, "that begins with a quotation mark"],
+];
+
+/** Writes `KEY=value` into a 0600 file: in place of the last line of this key, which is the one that is read, or at the end. */
+function writeLine(path: string, key: string, value: string): { created: boolean } {
   const exists = existsSync(path);
-  const text = exists ? readFileSync(path, "utf8") : "";
-  const lines = text.split(/\r?\n/);
-  if (lines.length && lines[lines.length - 1] === "") lines.pop();
-  const index = lines.findIndex((l) => new RegExp(`^(export\\s+)?${key}\\s*=`).test(l));
-  if (index >= 0) lines[index] = line;
-  else lines.push(line);
-  writePrivateFile(path, lines.join("\n") + "\n");
+  const lines = exists ? readFileSync(path, "utf8").split(/\r?\n/) : [];
+  if (lines.at(-1) === "") lines.pop();
+  const last = lines.findLastIndex((line) => new RegExp(`^\\s*(export\\s+)?${key}\\s*=`).test(line));
+  lines[last < 0 ? lines.length : last] = `${key}=${value}`;
+  writePrivateFile(path, `${lines.join("\n")}\n`);
   return { created: !exists };
 }
 
@@ -46,18 +54,19 @@ export const envfile = {
   async deliver(spec, value) {
     const { path, key } = spec;
     const text = valueAsText(value, "an env file");
-    if (text.includes("\n"))
-      throw new ArtifactError(
-        "An env file line cannot hold a value with line breaks; use --out <file> instead.",
-        "bad_value",
-      );
+    const why = UNFIT.find(([pattern]) => pattern.test(text))?.[1];
+    if (why)
+      throw new ArtifactError(`An env file line cannot hold a value ${why}; use --out <file> instead.`, "bad_value");
     refuseLink(spec);
-    const { created } = writeEnvLine(path, key, text);
-    const back = readFileSync(path, "utf8")
-      .split(/\r?\n/)
-      .some((l) => l === `${key}=${text}` || l === `${key}=${JSON.stringify(text)}`);
+    const { created } = writeLine(path, key, text);
+    const read = util.parseEnv?.(readFileSync(path, "utf8")); // not in Node before 20.12
+    const verified = read?.[key] === text;
+    const hidden =
+      read && !verified
+        ? "Node reads something else there: a line above may have a quotation mark that is not closed"
+        : undefined;
     // No remote ref: a file names nothing, and a hash of the value would let whoever sees the record
     // (the agent, the Worker) test guesses of a weak value.
-    return { verified: back, note: created ? "file created" : undefined };
+    return { verified, note: hidden ?? (created ? "file created" : undefined) };
   },
 } satisfies Destination<"envfile">;

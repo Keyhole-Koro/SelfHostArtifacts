@@ -11,11 +11,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseEnv } from "node:util";
 import type { VaultTarget } from "@artifact/shared";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { utf8 } from "../src/bytes.ts";
-import { ArtifactError } from "../src/client.ts";
-import { envfile, writeEnvLine } from "../src/vault/destinations/envfile.ts";
+import type { ArtifactError } from "../src/client.ts";
+import { envfile } from "../src/vault/destinations/envfile.ts";
 import { gcloudVersionOf, gcp } from "../src/vault/destinations/gcp.ts";
 import { github } from "../src/vault/destinations/github.ts";
 import { wrangler } from "../src/vault/destinations/wrangler.ts";
@@ -48,26 +49,59 @@ const payload = (file: string) =>
   `printf '{\\n  "payload": {\\n    "data": "%s"\\n  }\\n}\\n' "$(base64 < "${file}" | tr -d '\\n' | tr '+/' '-_')"`;
 
 describe("env file lines", () => {
-  it("creates the file with mode 0600, replaces an existing line, keeps the others, and quotes when needed", () => {
-    const path = join(work, ".env.local");
-    expect(writeEnvLine(path, "API_KEY", "abc123")).toEqual({ created: true });
-    expect(statSync(path).mode & 0o777).toBe(0o600);
-    expect(readFileSync(path, "utf8")).toBe("API_KEY=abc123\n");
-    writeFileSync(path, "# dev\nexport API_KEY=old\nOTHER=1\n");
-    expect(writeEnvLine(path, "API_KEY", 'with space # and "quote"')).toEqual({ created: false });
-    expect(readFileSync(path, "utf8")).toBe('# dev\nAPI_KEY="with space # and \\"quote\\""\nOTHER=1\n');
-    writeEnvLine(path, "NEW_KEY", "x");
-    expect(readFileSync(path, "utf8")).toBe('# dev\nAPI_KEY="with space # and \\"quote\\""\nOTHER=1\nNEW_KEY=x\n');
+  let path: string;
+  const read = () => readFileSync(path, "utf8");
+  const put = (value: string, key = "API_KEY") => envfile.deliver({ kind: "envfile", path, key }, utf8(value));
+  beforeEach(() => {
+    path = join(work, ".env.local");
   });
 
-  it("delivers to an env file and verifies by reading it back", async () => {
-    const path = join(work, ".env");
-    const r = await envfile.deliver({ kind: "envfile", path, key: "TOKEN" }, utf8("t0k3n"));
-    expect(r.verified).toBe(true);
-    expect(readFileSync(path, "utf8")).toBe("TOKEN=t0k3n\n");
-    await expect(envfile.deliver({ kind: "envfile", path, key: "TOKEN" }, utf8("two\nlines"))).rejects.toThrow(
-      ArtifactError,
-    );
+  it("creates the file with mode 0600, replaces an existing line, and keeps the others", async () => {
+    expect(await put("abc123")).toEqual({ verified: true, note: "file created" });
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(read()).toBe("API_KEY=abc123\n");
+    writeFileSync(path, "# dev\nexport API_KEY=old\nOTHER=1\n");
+    expect(await put("new")).toEqual({ verified: true });
+    await put("x", "NEW_KEY");
+    expect(read()).toBe("# dev\nAPI_KEY=new\nOTHER=1\nNEW_KEY=x\n");
+  });
+
+  it("holds a value as it is, which Node, dotenv and Docker read alike", async () => {
+    for (const value of ["a\\b", 'say "hi"', "it's", "two words", "a\tb", "$HOME", "a=b", "\\"]) {
+      expect(await put(value)).toMatchObject({ verified: true });
+      expect(read()).toBe(`API_KEY=${value}\n`);
+      expect(parseEnv(read())).toEqual({ API_KEY: value });
+    }
+  });
+
+  it("refuses a value that they read differently, and says why without it", async () => {
+    const refused = {
+      "with line breaks": ["made\nup", "made\rup", "made\u2028up"],
+      "with a # in it, where Node and dotenv end it": ["made#up", "made up # value"],
+      "with white space at its start or end": [" made-up", "made-up\t", "made-up\u00a0"],
+      "that begins with a quotation mark": ['"made-up"', "'made-up", "`made-up"],
+    };
+    for (const [why, values] of Object.entries(refused))
+      for (const value of values)
+        expect(await put(value).catch((e: ArtifactError) => [e.code, e.message])).toEqual([
+          "bad_value",
+          `An env file line cannot hold a value ${why}; use --out <file> instead.`,
+        ]);
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it("replaces the last line of a key that is there twice, since that is the one that is read", async () => {
+    writeFileSync(path, "API_KEY=first\n  API_KEY=second\nOTHER=1\n");
+    expect((await put("new")).verified).toBe(true);
+    expect(read()).toBe("API_KEY=first\nAPI_KEY=new\nOTHER=1\n");
+  });
+
+  it("does not call a line verified that Node reads as a part of another", async () => {
+    writeFileSync(path, 'OTHER="not closed\nAPI_KEY=old\nLAST="x"\n');
+    expect(await put("new")).toEqual({
+      verified: false,
+      note: "Node reads something else there: a line above may have a quotation mark that is not closed",
+    });
   });
 
   it("does not write through a symbolic link put where the env file was", async () => {
