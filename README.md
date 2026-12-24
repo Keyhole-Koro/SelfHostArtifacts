@@ -344,6 +344,8 @@ pnpm test issues --watch     # those with "issues" in their path, again after ev
 pnpm test:runtime            # D1, R2 and some of the tests on the real Workers runtime
 pnpm test:browser            # the site in Chromium (once: npx playwright install chromium)
 pnpm typecheck
+pnpm check                   # lint, format and the order of imports, with Biome
+pnpm format                  # writes what Biome can put right by itself
 
 cd packages/worker
 cp .dev.vars.example .dev.vars
