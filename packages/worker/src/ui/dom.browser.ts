@@ -1,0 +1,31 @@
+/** Shorthands for our scripts. */
+
+/** The first element for `selector`, which the server always writes. */
+export function find<E extends Element = HTMLElement>(selector: string, root: ParentNode = document): E {
+  const found = root.querySelector<E>(selector);
+  if (!found) throw new Error(`This page has no ${selector}.`);
+  return found;
+}
+
+/** All elements for `selector`, in a list that stays as it is when the page changes. */
+export const all = <E extends Element = HTMLElement>(selector: string, root: ParentNode = document): E[] => [
+  ...root.querySelectorAll<E>(selector),
+];
+
+/** Makes an element: make("button", { type: "button", className: "quiet", onclick: close }, "Close"). */
+export function make<Tag extends keyof HTMLElementTagNameMap>(
+  tag: Tag,
+  properties: Partial<HTMLElementTagNameMap[Tag]> = {},
+  ...children: (Node | string)[]
+): HTMLElementTagNameMap[Tag] {
+  const made = Object.assign(document.createElement(tag), properties);
+  made.append(...children);
+  return made;
+}
+
+/** The element that an event is about: what was clicked may be the text in it. */
+export const elementOf = (target: EventTarget | null): Element | null =>
+  target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+
+/** What the server asks of every change that a script sends, as the header x-csrf or in a form's data. */
+export const csrf = (): string => document.querySelector<HTMLMetaElement>('meta[name="csrf"]')?.content ?? "";

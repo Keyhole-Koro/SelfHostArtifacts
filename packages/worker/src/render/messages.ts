@@ -13,14 +13,14 @@ interface Place {
 /** What a link leads to that can be opened in a paper: a page of the site, or a PDF file of the page in the frame. */
 export type Carried = { label: string } & (
   | { page: string; version?: number; hash: string }
-  | { pdf: string /** 0 when the link names none. */; page: number }
+  | { pdf: string; page?: number }
 );
 
 /** From the script that every page's frame has (nav.js), and from the PDF screen. */
 export type FromFrame =
   | { type: "artifact:ready"; token: string }
   | { type: "artifact:navigate"; path: string }
-  | { type: "artifact:paper"; file: string /** 0 when the link names none. */; page: number }
+  | { type: "artifact:paper"; file: string; page?: number }
   | { type: "artifact:hash"; hash: string }
   | { type: "artifact:selection"; text: string }
   | { type: "artifact:comment"; id: string }
