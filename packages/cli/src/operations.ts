@@ -34,7 +34,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFile
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { ArtifactError, artifactIdFromUrl, expectOk, session, sha256Hex, signedFetch, signedJson, type Session } from "./client.ts";
-import { forgetArtifact, loadState, rememberPublish } from "./profile.ts";
+import { forgetArtifact, loadState, rememberPublish, rememberSeen } from "./profile.ts";
 import { detectProject } from "./project.ts";
 import { markdownLinks, pageLinks, pageText } from "./text.ts";
 import { encryptForLink, encryptForRecipient, fingerprint, readSecretItems, type KeySelection } from "./secret.ts";
@@ -303,8 +303,8 @@ export async function publish(input: PublishInput): Promise<PublishResult> {
     ...(input.labels ? { labels: input.labels } : {}),
     text,
     links,
-    // The version this computer last published. If another device has published since, the
-    // server answers 409 instead of silently overwriting that work.
+    // The version this computer last published, or read since. If someone else has saved another one
+    // after it, the server answers 409 instead of silently overwriting that work.
     base_version: existing ? (remembered?.id === existing.id ? remembered.version : existing.version) : undefined,
   };
 
@@ -492,7 +492,18 @@ export async function read(url: string, path?: string, version?: number): Promis
     await signedFetch(s, "GET", `/api/v1/artifacts/${id}/files/${filePath.split("/").map(encodeURIComponent).join("/")}?version=${v.version}`),
   );
   const type = res.headers.get("content-type") ?? "";
-  if (TEXT_TYPES.test(type)) return { detail, path: filePath, version: v.version, text: await res.text() };
+  if (TEXT_TYPES.test(type)) {
+    const text = await res.text();
+    // Who has read the latest version of the page itself has seen what others saved, and may publish on top of it.
+    if (v.version === detail.version && filePath === v.entry) {
+      try {
+        rememberSeen(id, v.version);
+      } catch {
+        // The page was read all the same. What is wrong with the notes, the next publish says.
+      }
+    }
+    return { detail, path: filePath, version: v.version, text };
+  }
   const dir = mkdtempSync(join(tmpdir(), "artifact-"));
   const savedTo = join(dir, basename(filePath));
   writeFileSync(savedTo, Buffer.from(await res.arrayBuffer()));

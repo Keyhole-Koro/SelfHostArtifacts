@@ -21,6 +21,7 @@ export interface ProfileConfig {
 export interface PublishedFile {
   id: string;
   url: string;
+  /** The version that this computer published last, or read since: what the next publish is based on. */
   version: number;
 }
 
@@ -76,6 +77,15 @@ export function loadState(): State {
 export function rememberPublish(localPath: string, published: PublishedFile): void {
   const state = loadState();
   state.files[localPath] = published;
+  writeJson(paths.state(), state);
+}
+
+/** Notes that a page's latest version was read here: what is published next, from any file remembered for it, is based on that one. */
+export function rememberSeen(id: string, version: number): void {
+  const state = loadState();
+  const files = Object.values(state.files).filter((f) => f.id === id && f.version !== version);
+  if (!files.length) return;
+  for (const file of files) file.version = version;
   writeJson(paths.state(), state);
 }
 
