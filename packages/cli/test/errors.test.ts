@@ -15,25 +15,25 @@ const state = () => join(f.profile, "state.json");
 const key = () => join(f.profile, "key.pem");
 
 describe("a mistake that can be expected", () => {
-  it("is one plain line, or with --json one line of JSON, both on standard error", async () => {
+  it("is one plain line on standard error, also with --json", async () => {
     const good = [config(), key()].map((path) => [path, readFileSync(path, "utf8")] as const);
     const restore = () => good.forEach(([path, text]) => writeFileSync(path, text));
     const page = join(f.work, "page.html");
     writeFileSync(page, "<h1>Hi</h1>");
     const again = /as a new device\.$/;
-    const cases: { args: string[]; damage?: [path: string, text: string]; code: string; says: string; then?: RegExp }[] = [
-      { args: ["list", "--profile", "my profile"], code: "bad_profile", says: 'Profile names use letters, digits, - and _ only: "my profile"' },
+    const cases: { args: string[]; damage?: [path: string, text: string]; says: string; then?: RegExp }[] = [
+      { args: ["list", "--profile", "my profile"], says: 'Profile names use letters, digits, - and _ only: "my profile"' },
       ...["{ broken", "null", "[]", '{"host": 5}', '{"host": "not a host"}'].map((text) => ({
-        args: ["list"], damage: [config(), text] as [string, string], code: "damaged_file", says: `${config()} is damaged. Repair it, or delete it and run \`artifact setup --host <host>\`, `, then: again,
+        args: ["list"], damage: [config(), text] as [string, string], says: `${config()} is damaged. Repair it, or delete it and run \`artifact setup --host <host>\`, `, then: again,
       })),
-      { args: ["list"], damage: [key(), "broken"], code: "damaged_key", says: `${key()} is damaged: `, then: again },
-      { args: ["publish", page], damage: [state(), "{ broken"], code: "damaged_file", says: `${state()} is damaged. Repair it, or delete it: `, then: /`artifact publish <file> --url <page>` notes that again\.$/ },
-      { args: ["issue", "new", "T", "--project", "p", "--body-file", "/no/such/file.md"], code: "file_not_found", says: "--body-file: /no/such/file.md cannot be read." },
-      { args: ["vault", "recover", "--recovery-key-file", "/no/such/key.txt"], code: "ENOENT", says: "ENOENT: no such file or directory, open '/no/such/key.txt'" },
-      { args: ["list", "--limit", "x"], code: "bad_args", says: "--limit takes a number." },
-      { args: ["projects"], code: "busy", says: "Try again later." },
+      { args: ["list"], damage: [key(), "broken"], says: `${key()} is damaged: `, then: again },
+      { args: ["publish", page], damage: [state(), "{ broken"], says: `${state()} is damaged. Repair it, or delete it: `, then: /`artifact publish <file> --url <page>` notes that again\.$/ },
+      { args: ["issue", "new", "T", "--project", "p", "--body-file", "/no/such/file.md"], says: "--body-file: /no/such/file.md cannot be read." },
+      { args: ["vault", "recover", "--recovery-key-file", "/no/such/key.txt"], says: "ENOENT: no such file or directory, open '/no/such/key.txt'" },
+      { args: ["list", "--limit", "x"], says: "--limit takes a number." },
+      { args: ["projects"], says: "Try again later." },
     ];
-    for (const { args, damage, code, says, then } of cases) {
+    for (const { args, damage, says, then } of cases) {
       if (damage) writeFileSync(...damage);
       const [plain, json] = await Promise.all([f.run(args), f.run(["--json", ...args])]);
       restore();
@@ -43,7 +43,8 @@ describe("a mistake that can be expected", () => {
       expect(message.slice(says.length)).toMatch(then ?? /^$/);
       expect(message).not.toContain("\n");
       expect(plain).toMatchObject({ code: 1, stdout: "" });
-      expect(json).toEqual({ code: 1, stdout: "", stderr: `${JSON.stringify({ error: { code, message } })}\n`, bytes: Buffer.alloc(0) });
+      // Programs that run the command with --json show their user what is on standard error.
+      expect(json).toEqual(plain);
     }
   });
 
@@ -54,18 +55,11 @@ describe("a mistake that can be expected", () => {
     // Whoever is root may read it all the same.
     if (r.code) expect(r.stderr).toBe(`EACCES: permission denied, open '${config()}'\n`);
   });
-
-  it("is not in JSON when the --json is one for the command after --", async () => {
-    const r = await f.run(["vault", "use", "c", "n", "--run", "--", "curl", "--json"]);
-    expect(r).toMatchObject({ code: 1, stdout: "" });
-    expect(r.stderr).toMatch(/^A value cannot be piped into "curl"\.\n/);
-  });
 });
 
 describe("a fault in the command itself", () => {
-  it("still shows where it happened, and only its message with --json", () => {
+  it("still shows where it happened", () => {
     const fault = new TypeError("x is not iterable");
-    expect(formatError(fault, false)).toBe(fault.stack);
-    expect(formatError(fault, true)).toBe('{"error":{"code":"unexpected","message":"x is not iterable"}}');
+    expect(formatError(fault)).toBe(fault.stack);
   });
 });

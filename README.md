@@ -331,8 +331,7 @@ artifact vault import harbor-prod PAYMENTS_KEY gcp://harbor-123456/harbor-paymen
 artifact uninstall                        # remove the MCP registrations and skills
 ```
 
-`--profile <name>` keeps a separate deployment or key; `--json` gives machine-readable output (a
-command that fails ends with `{"error":{"code","message"}}` on standard error);
+`--profile <name>` keeps a separate deployment or key; `--json` gives machine-readable output;
 `--browser chrome` (or `ARTIFACT_BROWSER=chrome`) picks the browser for `login` and `open`, Flatpak
 browsers included; `ARTIFACT_BROWSER=none` only prints the link.
 

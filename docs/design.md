@@ -908,7 +908,7 @@ Claude の Artifact ツールに合わせる。エージェントにとって分
 
 ### MCP を使わない場合
 
-同じ機能を CLI でも使える。`--json` で機械が読める形にする。失敗したときは終了コードが 1 で、`--json` なら標準エラーの最後の行が `{"error":{"code","message"}}` になる。
+同じ機能を CLI でも使える。`--json` で機械が読める形にする。失敗したときは終了コードが 1 で、理由は標準エラーに出る（`--json` でも文のまま）。
 
 ```bash
 artifact publish ./out/sales.html --title "売上の推移" --json

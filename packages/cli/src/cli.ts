@@ -534,8 +534,6 @@ function readStdin(): Promise<Buffer> {
 }
 
 main().catch((e: unknown) => {
-  const args = process.argv.slice(2);
-  const end = args.indexOf("--");
-  console.error(formatError(e, (end < 0 ? args : args.slice(0, end)).includes("--json")));
+  console.error(formatError(e));
   process.exit(1);
 });
