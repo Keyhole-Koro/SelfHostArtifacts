@@ -15,12 +15,13 @@ export type Restriction = "edit" | "view";
 export type Can = "view" | "edit";
 type Who = Pick<Viewer, "userId" | "role">;
 
+// The "+" keeps SQLite to the index on parent, as in setProject (artifacts.ts).
 /** Pages hidden from a person by a view restriction on them or above them. */
 const HIDDEN = `with recursive hidden(id) as (
   select a.id from artifacts a where a.deleted_at is null and a.restriction = 'view'
     and not exists (select 1 from page_access p where p.artifact_id = a.id and p.user_id = ?)
   union
-  select c.id from artifacts c join hidden h on c.parent = h.id where c.deleted_at is null
+  select c.id from artifacts c join hidden h on c.parent = h.id where +c.deleted_at is null
 ) select h.id, a.project from hidden h join artifacts a on a.id = h.id`;
 
 /** Pages a person may not change because of a restriction on them or above them. */
@@ -28,7 +29,7 @@ const LOCKED = `with recursive locked(id) as (
   select a.id from artifacts a where a.deleted_at is null and a.restriction is not null
     and not exists (select 1 from page_access p where p.artifact_id = a.id and p.user_id = ? and p.can = 'edit')
   union
-  select c.id from artifacts c join locked l on c.parent = l.id where c.deleted_at is null
+  select c.id from artifacts c join locked l on c.parent = l.id where +c.deleted_at is null
 ) select id from locked`;
 
 /** What one person may see and change, for filtering lists of pages. */
@@ -196,8 +197,8 @@ export function takeOver(db: D1Database, gone: string, ...binds: (string | null)
      where true on conflict (artifact_id, user_id) do update set can = excluded.can`,
     `delete from page_access where artifact_id in (select page from taken)
      and not exists (select 1 from listed l where l.page = page_access.artifact_id and l.user_id = page_access.user_id)`,
-    `update artifacts set restriction = (select case when max(r.restriction = 'view') then 'view' else 'edit' end from rules r where r.page = artifacts.id)
-     where id in (select page from taken)`,
+    `update artifacts set restriction = s.restriction
+     from (select r.page, case when max(r.restriction = 'view') then 'view' else 'edit' end as restriction from rules r group by r.page) s where s.page = artifacts.id`,
   ].map((sql) => db.prepare(`${rules} ${sql}`).bind(...binds));
 }
 

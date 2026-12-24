@@ -1,0 +1,86 @@
+import { env } from "cloudflare:test";
+import { beforeEach, describe, expect, it } from "vitest";
+import { accessFor } from "../src/db/access.ts";
+import { setProject, trashArtifact } from "../src/db/artifacts.ts";
+import { searchPages } from "../src/db/search.ts";
+import { createTestUser } from "./helpers.ts";
+
+/**
+ * D1 counts the rows that a query reads, also those it only passes over, and the free plan has 5 million a day.
+ * SQLite picks the index: a query that reads a whole project for each of its pages gives the right answer, and
+ * uses up the day on a site with a few thousand pages. So these count.
+ */
+
+const PAGES = 400;
+const FRONT = "front";
+
+/** The database, and the rows read through it. */
+function counted(): { db: D1Database; rows: () => number } {
+  let rows = 0;
+  const inner = new WeakMap<object, D1PreparedStatement>();
+  const add = <T>(r: D1Result<T>) => {
+    rows += r.meta.rows_read;
+    return r;
+  };
+  const wrap = (s: D1PreparedStatement): D1PreparedStatement => {
+    const statement = {
+      bind: (...values: unknown[]) => wrap(s.bind(...values)),
+      all: async () => add(await s.all()),
+      run: async () => add(await s.run()),
+      first: async () => add(await s.all()).results[0] ?? null,
+    } as unknown as D1PreparedStatement;
+    inner.set(statement, s);
+    return statement;
+  };
+  const db = {
+    prepare: (sql: string) => wrap(env.DB.prepare(sql)),
+    batch: async (statements: D1PreparedStatement[]) => (await env.DB.batch(statements.map((s) => inner.get(s)!))).map(add),
+  } as unknown as D1Database;
+  return { db, rows: () => rows };
+}
+
+/** A project whose pages are all right under its front page, as new pages go there by themselves. */
+beforeEach(async () => {
+  const at = "2027-03-01T09:00:00.000Z";
+  const numbers = `with recursive n(i) as (select 1 union all select i + 1 from n where i < ${PAGES})`;
+  await env.DB.batch([
+    ...["artifacts", "page_text", "spaces"].map((table) => env.DB.prepare(`delete from ${table}`)),
+    env.DB.prepare("insert into spaces (name, created_at) values ('Harbor', ?1), ('Ferry', ?1)").bind(at),
+    env.DB.prepare("insert into artifacts (id, title, project, position, current_version, created_at, updated_at) values (?, 'Front', 'Harbor', 1, 1, ?, ?)").bind(FRONT, at, at),
+    env.DB.prepare(`${numbers} insert into artifacts (id, title, project, parent, position, current_version, created_at, updated_at) select 'page' || i, 'Page ' || i, 'Harbor', ?1, i, 1, ?2, ?2 from n`).bind(FRONT, at),
+    env.DB.prepare(`${numbers} insert into page_text (id, title, description, body) select 'page' || i, 'Page ' || i, '', 'Low tide at six' from n`),
+  ]);
+});
+
+describe("on a site with many pages, the rows that are read grow with the pages, not with their square", () => {
+  it("when a page with many under it moves to another project", async () => {
+    const { db, rows } = counted();
+    await setProject(db, FRONT, "Ferry");
+    expect(await env.DB.prepare("select count(*) as n from artifacts where project = 'Ferry'").first()).toEqual({ n: PAGES + 1 });
+    expect(rows() / PAGES).toBeLessThan(100);
+  });
+
+  it("when a page that restricts many goes to the trash", async () => {
+    await env.DB.prepare("update artifacts set restriction = 'view' where id = ?").bind(FRONT).run();
+    const { db, rows } = counted();
+    await trashArtifact(db, FRONT);
+    expect(await env.DB.prepare("select count(*) as n from artifacts where restriction = 'view' and deleted_at is null").first()).toEqual({ n: PAGES });
+    expect(rows() / PAGES).toBeLessThan(250);
+  });
+
+  it("when an invited person opens anything", async () => {
+    await env.DB.prepare("update artifacts set restriction = 'view' where id = ?").bind(FRONT).run();
+    const { db, rows } = counted();
+    const access = await accessFor(db, { role: "viewer", userId: await createTestUser("viewer") });
+    expect(access.hiddenPages.size).toBe(PAGES + 1);
+    expect(access.lockedPages.size).toBe(PAGES + 1);
+    expect(rows() / PAGES).toBeLessThan(20);
+  });
+
+  it("when a search has a short word", async () => {
+    const { db, rows } = counted();
+    expect((await searchPages(db, "at six", 1000)).length).toBe(PAGES);
+    expect(await searchPages(db, "zz", 50)).toEqual([]);
+    expect(rows() / PAGES).toBeLessThan(10);
+  });
+});

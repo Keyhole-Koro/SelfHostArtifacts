@@ -145,9 +145,10 @@ export async function setProject(db: D1Database, id: string, project: string | n
   const page = await getArtifact(db, id);
   if (!page) return false;
   if (page.project === project) return true;
-  // The pages under these that are in the trash stay behind, under the page this one was under.
+  // The pages under these that are in the trash stay behind, under the page this one was under. The "+" keeps SQLite
+  // to the index on parent: with the one on project it reads the whole project again for every page.
   const moved = `moved(id) as (select ?1 union
-      select a.id from artifacts a join moved m on a.parent = m.id where a.deleted_at is null and a.project is (select project from artifacts where id = ?1))`;
+      select a.id from artifacts a join moved m on a.parent = m.id where +a.deleted_at is null and +a.project is (select project from artifacts where id = ?1))`;
   const left = `with recursive ${moved}, up(page, id) as (
       select t.id, t.parent from artifacts t join moved m on t.parent = m.id where t.deleted_at is not null
       union all select u.page, a.parent from up u join artifacts a on a.id = u.id where u.id != ?1
