@@ -74,8 +74,7 @@ export async function issues(q: IssueQuery): Promise<IssueListResponse & { proje
   set("deciding", q.deciding ? "1" : undefined);
   set("since", q.since);
   set("limit", q.limit ? String(q.limit) : undefined);
-  // Without anything to ask for there is no "?" either: it would be signed, but not sent.
-  return { ...(await signedJson<IssueListResponse>(session(), "GET", p.size ? `${API}?${p}` : API)), project };
+  return { ...(await signedJson<IssueListResponse>(session(), "GET", `${API}?${p}`)), project };
 }
 
 /** When a project keeps no issues: that, and which do. Undefined when it keeps some. */

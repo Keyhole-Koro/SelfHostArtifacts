@@ -45,11 +45,14 @@ export interface RequestOptions {
 }
 
 export async function signedFetch(s: Session, method: string, pathWithQuery: string, opts: RequestOptions = {}): Promise<Response> {
+  // fetch writes an address in its own way (' becomes %27, a/../b becomes b): what is signed is what it will send.
+  const { origin, pathname, search } = new URL(`${s.origin}${pathWithQuery}`);
+  const sent = `${pathname}${search}`;
   const body = opts.json !== undefined ? new TextEncoder().encode(JSON.stringify(opts.json)) : opts.body;
   const contentHash = opts.contentHash ?? sha256Hex(body ?? new Uint8Array());
   const ts = Math.floor(Date.now() / 1000);
   const nonce = randomBytes(18).toString("base64url");
-  const sig = sign(null, Buffer.from(canonicalRequest(method, pathWithQuery, ts, nonce, contentHash)), s.key).toString("base64url");
+  const sig = sign(null, Buffer.from(canonicalRequest(method, sent, ts, nonce, contentHash)), s.key).toString("base64url");
   const headers: Record<string, string> = {
     authorization: formatSignatureHeader({ key: s.config.device_id, ts, nonce, sig }),
     [CONTENT_HASH_HEADER]: contentHash,
@@ -58,7 +61,7 @@ export async function signedFetch(s: Session, method: string, pathWithQuery: str
   else if (body) headers["content-type"] = "application/octet-stream";
   let res: Response;
   try {
-    res = await fetch(`${s.origin}${pathWithQuery}`, { method, headers, body });
+    res = await fetch(`${origin}${sent}`, { method, headers, body });
   } catch (e) {
     throw new ArtifactError(`Could not reach ${s.origin}: ${(e as Error).message}`, "network");
   }

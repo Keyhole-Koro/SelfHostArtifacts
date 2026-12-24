@@ -488,6 +488,8 @@ export async function read(url: string, path?: string, version?: number): Promis
   const v = detail.versions.find((x) => x.version === (version ?? detail.version));
   if (!v) throw new ArtifactError(`Version ${version} does not exist.`, "not_found");
   const filePath = path ?? v.entry;
+  // Its address would be that of something else.
+  if (filePath.split("/").includes("..")) throw new ArtifactError(`"${filePath}" is not a file of the page: a path has no .. in it.`, "bad_path");
   const res = await expectOk(
     await signedFetch(s, "GET", `/api/v1/artifacts/${id}/files/${filePath.split("/").map(encodeURIComponent).join("/")}?version=${v.version}`),
   );
