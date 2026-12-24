@@ -1,9 +1,11 @@
 // What the site does once a day by itself: what is old goes, and what is still used stays.
 
 import { clock } from "../fixed.mjs";
+import { sha256 } from "../notes.mjs";
 import { DAY, HOUR, MINUTE, PICTURE, PUBLIC, SECOND, tokenIn } from "../site.mjs";
 
-export default async function cleanup(open, { migrations }) {
+export default async function cleanup(open, { migrations, config, notes }) {
+  notes.addState("wrangler.toml", "all but the place of the code", config.text);
   await month(open, migrations);
   await fewVersions(open);
 }
@@ -94,6 +96,8 @@ async function fewVersions(open) {
   for (const n of [2, 3, 4])
     await laptop.publish("Often changed", { "index.html": `<p>${n}</p>`, "same.txt": "Same" }, { id: page });
   const once = await laptop.publish("Once", { "index.html": "<p>1</p>" });
+  // More files than the bucket names at once, which nobody needs any more.
+  for (let n = 0; n <= 1000; n++) await site.env.BLOBS.put(`blobs/${sha256(`${n}`)}`, `${n}`);
   const deleted = clock.now;
   await laptop.send("DELETE", `/api/v1/artifacts/${once}`);
   clock.now = deleted + 2 * DAY;

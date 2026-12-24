@@ -121,12 +121,15 @@ async function prepare(source, folder) {
   );
 }
 
-/** What a session needs of wrangler.toml: the settings for development, and how often in a minute one may knock. */
+/**
+ * What a session needs of wrangler.toml: the settings for development, how often in a minute one may knock, and all that
+ * it says but the place of the code. A cron trigger or a binding that got lost would break only a deployed site.
+ */
 function settings(file) {
   const text = readFileSync(file, "utf8");
   const [, section] = /^\[vars\]\n([^[]*)/m.exec(text);
   const vars = Object.fromEntries([...section.matchAll(/^(\w+) = "(.*)"/gm)].map(([, name, value]) => [name, value]));
-  return { vars, limit: Number(/\blimit = (\d+)/.exec(text)[1]) };
+  return { vars, limit: Number(/\blimit = (\d+)/.exec(text)[1]), text: text.replace(/^main = .*\n/m, "") };
 }
 
 /** Runs a session with the version in `folder`. Gives what it has written down. */
