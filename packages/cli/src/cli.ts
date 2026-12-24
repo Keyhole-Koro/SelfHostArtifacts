@@ -1,6 +1,6 @@
 import { ArtifactError } from "./client.ts";
 import { issueCommand } from "./commands/issue.ts";
-import { login, openBrowser } from "./commands/login.ts";
+import { login, openBrowser, workingPairing } from "./commands/login.ts";
 import {
   AGENTS,
   detectAgents,
@@ -94,7 +94,11 @@ async function main(): Promise<void> {
 
     case "setup": {
       const agents = agentsFrom(o.agent, detectAgents());
-      if (!o["skip-login"]) await login({ host: o.host, name: o.name, browser: !o["no-browser"], browserChoice: o.browser });
+      const paired = o["skip-login"] ? undefined : await workingPairing(o.host);
+      if (paired) {
+        console.log(`✓ already paired with ${originFor(paired.host)} as "${paired.device_name ?? paired.device_id}"`);
+        if (o.name && o.name !== paired.device_name) console.log("! It keeps that name. `artifact login --name <name>` pairs it again under another one, as a new device that can open nothing in the vault.");
+      } else if (!o["skip-login"]) await login({ host: o.host, name: o.name, browser: !o["no-browser"], browserChoice: o.browser });
       if (agents.length === 0) {
         console.log("\nNo Codex, Gemini CLI or Claude Code found on PATH. Install one and run `artifact setup --skip-login` again.");
         return;
@@ -351,8 +355,11 @@ async function main(): Promise<void> {
           return;
         }
         case "key": {
-          const r = await vaultKey();
-          out(`This computer: member ${r.member_id}, key fingerprint ${r.fingerprint} (${r.store === "keyring" ? "OS keyring" : "file in the profile directory"}).`, r);
+          const r = await vaultKey({ replace: o.replace });
+          const made = o.replace
+            ? `\nThe key is new and opens nothing yet: run \`artifact vault grant <collection> ${r.member_id}\` on a computer that can open the collection, for each of them, or \`artifact vault recover\` here.`
+            : "";
+          out(`This computer: member ${r.member_id}, key fingerprint ${r.fingerprint} (${r.store === "keyring" ? "OS keyring" : "file in the profile directory"}).${made}`, r);
           return;
         }
         case "devices": {

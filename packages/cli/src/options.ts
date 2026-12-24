@@ -17,7 +17,7 @@ export const OPTIONS = {
   none: yes, limit: text, label: text, all: yes, "reply-to": text, resolve: yes, position: text, version: text,
   hours: text, key: many,
   from: text, generate: yes, bytes: text, stdin: yes, out: text, run: yes, reveal: yes, "used-by": text,
-  "recovery-key": text, "recovery-key-file": text, "plaintext-ok": yes, "dry-run": yes, force: yes, only: text, "no-verify": yes,
+  "recovery-key": text, "recovery-key-file": text, "plaintext-ok": yes, "dry-run": yes, force: yes, only: text, "no-verify": yes, replace: yes,
   profile: text, json: yes,
 } as const;
 type Option = keyof typeof OPTIONS;
@@ -54,7 +54,7 @@ const TAKES = {
   "secret send": [2, "key"],
   "secret delete": [1],
   "vault init": [0],
-  "vault key": [0],
+  "vault key": [0, "replace"],
   "vault devices": [0],
   "vault create": [1],
   "vault list": [1],

@@ -533,6 +533,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 - 公開鍵へ包むのは受け渡しと同じ封筒 v1（使い捨ての P-256 で ECDH → HKDF-SHA256 → AES-256-GCM）。HKDF の info と追加認証データは `artifact-vault v1\0<用途>\0<コレクション>\0<版や相手>` で、別の場所へ暗号文を付け替えると開かない（`vaultContext`、`@artifact/shared` の vault.ts）
 - 値は AES-256-GCM。追加認証データにコレクション・秘密の名前・版を入れる
 - 非常用の鍵は 32 バイトの乱数を Crockford base32（I・L・O・U なし）13 組で表示する。HKDF-SHA256 で AES の鍵にして持ち主の秘密鍵（JWK）を包む
+- 登録した端末の鍵が読めないとき（SSH 越しでキーリングが閉じている、など）は、新しい鍵を作らずに止まり、読めるようにする方法を伝える。別の鍵を登録するとその端末の grant が全部消えるため、作り直すのは人が `artifact vault key --replace` と書いたときだけ。Linux のキーリングは Secret Service と指定して開く。指定しないと `@napi-rs/keyring` は、Secret Service に届かないとき黙ってカーネルのキーリングを使い、そこの鍵は再起動で消える
 - 読める相手を足すときは、コレクションの秘密鍵を相手の公開鍵へ包み直すだけ（秘密を 1 つずつ包み直さない）。端末を外したときは、コレクションの鍵を作り直し、残るメンバーに包み直し、生きている版のデータ鍵も新しい鍵で包み直す（`rotate`）
 
 ### 流れ
@@ -796,7 +797,7 @@ artifact setup --host artifacts.keyhole.work
 
 - MCP の設定に `npx -y …` は書かない。起動のたびに最新版を取りに行って遅く、乗っ取られた版がそのまま動く。グローバルに入れた固定の版を使い、新しい版があれば `artifact` が知らせる
 - `artifact setup` がやること:
-  1. `artifact login`（ブラウザで承認して、端末の鍵を登録）
+  1. `artifact login`（ブラウザで承認して、端末の鍵を登録）。同じ配備先ともう組になっていて、その鍵が使えるときは、そのまま使う（組み直すと別の端末になり、金庫を開けなくなるため）
   2. インストールされているエージェントを探し、それぞれの公式コマンドで MCP を登録する（下記）。設定ファイルを直接は編集しない。形式が変わっても公式コマンドが吸収するため
   3. skills をそれぞれのフォルダにコピーする
   4. 何をしたかを表示する。`artifact uninstall` で MCP の登録と skills を取り除ける

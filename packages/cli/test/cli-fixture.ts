@@ -84,7 +84,8 @@ export async function cliFixture(answer: Answer = () => undefined): Promise<CliF
       requests.push(`${method} ${url}`);
       if (body) bodies.push(body);
       const p = parseSignatureHeader(req.headers.authorization);
-      const signed = p && verify(null, Buffer.from(canonicalRequest(method, url, p.ts, p.nonce, String(req.headers[CONTENT_HASH_HEADER]))), publicKey, Buffer.from(p.sig, "base64url"));
+      const pairing = url.startsWith("/api/v1/devices/pair"); // what a computer asks before the site knows its key
+      const signed = pairing || p && verify(null, Buffer.from(canonicalRequest(method, url, p.ts, p.nonce, String(req.headers[CONTENT_HASH_HEADER]))), publicKey, Buffer.from(p.sig, "base64url"));
       const r = signed ? (answer(method, url, body) ?? { json: {} }) : { status: 401, json: { error: { code: "bad_signature", message: "The signature does not match this request." } } };
       res.writeHead(r.status ?? 200, { "content-type": r.text === undefined ? "application/json" : "text/html; charset=utf-8" });
       res.end(r.text ?? JSON.stringify(r.json));

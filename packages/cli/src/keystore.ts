@@ -13,7 +13,7 @@ export type KeyStore = "keyring" | "file";
 
 const SERVICE = "artifact";
 const account = () => `${profileName()}/vault-key`;
-const filePath = () => join(profileDir(), "vault-key.json");
+export const vaultKeyFile = () => join(profileDir(), "vault-key.json");
 
 interface KeyringEntry {
   getPassword(): string | null;
@@ -21,58 +21,74 @@ interface KeyringEntry {
   deletePassword(): boolean;
 }
 
-async function keyringEntry(): Promise<KeyringEntry | null> {
-  if (process.env["ARTIFACT_KEYRING"] === "file") return null;
-  try {
-    const mod = (await import("@napi-rs/keyring")) as { Entry: new (service: string, user: string) => KeyringEntry };
-    return new mod.Entry(SERVICE, account());
-  } catch {
-    return null;
-  }
+/** Set by `ARTIFACT_KEYRING=file`: the keyring is neither read nor written. */
+export const keyringOff = (): boolean => process.env["ARTIFACT_KEYRING"] === "file";
+
+/**
+ * The key's place in the keyring; throws when there is no keyring to be reached. On Linux the library must
+ * be told which one is meant: by itself it turns to the kernel's when no keyring service answers (over SSH,
+ * on a server), which says "no such key" instead of an error, and forgets what is put into it at a restart.
+ */
+async function keyringEntry(store: "secret-service" | "keyutils" = "secret-service"): Promise<KeyringEntry> {
+  const mod = (await import("@napi-rs/keyring")) as { Entry: new (service: string, user: string, options: { linux: { store: string } }) => KeyringEntry };
+  return new mod.Entry(SERVICE, account(), { linux: { store } });
 }
 
-/** Reads from the keyring first, then the file. */
-export async function loadVaultKeyJson(): Promise<{ json: string; store: KeyStore } | undefined> {
-  const entry = await keyringEntry();
-  if (entry) {
+export interface StoredKey {
+  json: string;
+  /** "kernel": the Linux kernel's keyring, where up to 0.10.0 the key went without a keyring service. It is gone after a restart. */
+  store: KeyStore | "kernel";
+}
+
+/** Every vault key kept on this computer, the keyring's first. `unread` says why the keyring could not be read, when it could not. */
+export async function loadVaultKeys(): Promise<{ keys: StoredKey[]; unread?: string }> {
+  const keys: StoredKey[] = [];
+  let unread: string | undefined;
+  if (!keyringOff()) {
     try {
-      const json = entry.getPassword();
-      if (json) return { json, store: "keyring" };
-    } catch {
-      // no usable keyring on this machine (no D-Bus session, locked, …): fall through to the file
+      const json = (await keyringEntry()).getPassword();
+      if (json) keys.push({ json, store: "keyring" });
+    } catch (e) {
+      unread = (e as Error).message.trim().replace(/\s+/g, " ");
     }
   }
-  const path = filePath();
-  if (existsSync(path)) return { json: readFileSync(path, "utf8"), store: "file" };
-  return undefined;
+  if (existsSync(vaultKeyFile())) keys.push({ json: readFileSync(vaultKeyFile(), "utf8"), store: "file" });
+  if (!keyringOff() && process.platform === "linux") {
+    try {
+      const json = (await keyringEntry("keyutils")).getPassword();
+      if (json) keys.push({ json, store: "kernel" });
+    } catch {
+      // nothing there
+    }
+  }
+  return { keys, unread };
 }
 
 /** Keeps the key in the keyring when it works, else in the file. Returns where it went. */
 export async function saveVaultKeyJson(json: string): Promise<KeyStore> {
-  const entry = await keyringEntry();
-  if (entry) {
+  if (!keyringOff()) {
     try {
+      const entry = await keyringEntry();
       entry.setPassword(json);
       if (entry.getPassword() === json) {
-        if (existsSync(filePath())) unlinkSync(filePath());
+        if (existsSync(vaultKeyFile())) unlinkSync(vaultKeyFile());
         return "keyring";
       }
     } catch {
       // fall back to the file
     }
   }
-  writePrivateFile(filePath(), json);
+  writePrivateFile(vaultKeyFile(), json);
   return "file";
 }
 
 export async function deleteVaultKey(): Promise<void> {
-  const entry = await keyringEntry();
-  if (entry) {
+  if (!keyringOff()) {
     try {
-      entry.deletePassword();
+      (await keyringEntry()).deletePassword();
     } catch {
       // nothing stored there
     }
   }
-  if (existsSync(filePath())) unlinkSync(filePath());
+  if (existsSync(vaultKeyFile())) unlinkSync(vaultKeyFile());
 }

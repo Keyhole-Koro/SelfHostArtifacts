@@ -1,9 +1,10 @@
 import type { PairPollResponse, PairStartResponse } from "@artifact/shared";
 import { spawn, spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
+import { existsSync } from "node:fs";
 import { hostname } from "node:os";
-import { ArtifactError } from "../client.ts";
-import { loadConfig, originFor, paths, saveConfig, writePrivateFile } from "../profile.ts";
+import { ArtifactError, session, signedJson } from "../client.ts";
+import { loadConfig, originFor, paths, saveConfig, writePrivateFile, type ProfileConfig } from "../profile.ts";
 
 const POLL_MS = 2000;
 
@@ -75,13 +76,36 @@ export interface LoginOptions {
   log?: (line: string) => void;
 }
 
+const hostOf = (host: string) => host.replace(/^https?:\/\//, "").replace(/\/+$/, "");
+
+/** What the site answers when it does not accept this computer's key. Pairing again mends nothing else, such as a wrong clock. */
+const KEY_REFUSED = ["unknown_device", "bad_signature"];
+
+/**
+ * This computer's pairing with a deployment (the one it has, when none is named) if the site still accepts
+ * its key. Pairing again would make it a new device, which can open nothing in the vault.
+ */
+export async function workingPairing(host?: string): Promise<ProfileConfig | undefined> {
+  const config = loadConfig();
+  if (!config?.device_id || !existsSync(paths.key())) return undefined;
+  if (host && hostOf(host).toLowerCase() !== config.host.toLowerCase()) return undefined;
+  try {
+    await signedJson(session(), "GET", "/api/v1/artifacts?limit=1");
+    return config;
+  } catch (e) {
+    if (e instanceof ArtifactError && KEY_REFUSED.includes(e.code)) return undefined;
+    throw e;
+  }
+}
+
 /**
  * Pairs this computer: makes a new Ed25519 key, asks the server for a code, and waits until
  * the owner approves it in the browser. Only the public key leaves this computer.
  */
 export async function login(opts: LoginOptions = {}): Promise<{ deviceId: string; host: string }> {
   const log = opts.log ?? ((line: string) => console.log(line));
-  const host = (opts.host ?? loadConfig()?.host)?.replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  const asked = opts.host ?? loadConfig()?.host;
+  const host = asked && hostOf(asked);
   if (!host) throw new ArtifactError("Which deployment? Run `artifact login --host artifacts.example.com`.", "no_host");
   const origin = originFor(host);
   const name = opts.name ?? hostname();

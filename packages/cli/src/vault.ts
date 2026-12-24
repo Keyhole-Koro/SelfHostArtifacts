@@ -17,7 +17,7 @@ import { randomBytes, type webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ArtifactError, session, signedJson, type Session } from "./client.ts";
-import { loadVaultKeyJson, saveVaultKeyJson, type KeyStore } from "./keystore.ts";
+import { keyringOff, loadVaultKeys, saveVaultKeyJson, vaultKeyFile, type KeyStore } from "./keystore.ts";
 import { loadConfig, saveConfig, writePrivateFile } from "./profile.ts";
 import { fingerprint } from "./secret.ts";
 import { checkCommand, pipeValue } from "./vault-command.ts";
@@ -68,20 +68,61 @@ async function registerKey(s: Session, publicKey: string): Promise<string> {
   return member.id;
 }
 
+/** The vault key that the site has for this device, if any. */
+async function registeredMember(s: Session): Promise<VaultMember | undefined> {
+  const { members } = await signedJson<{ members: VaultMember[] }>(s, "GET", "/api/v1/vault/members");
+  return members.find((m) => m.kind === "device" && m.device_id === s.config.device_id && m.revoked_at === null);
+}
+
+/** The site has a vault key for this device and it is not at hand. `unread`: why the keyring could not be read. */
+function keyNotAtHand(unread: string | undefined): ArtifactError {
+  const how = keyringOff()
+    ? `ARTIFACT_KEYRING=file is set, so only ${vaultKeyFile()} was looked at. If the key is in this computer's keyring, run this again without that setting.`
+    : unread !== undefined
+      ? `It is not in ${vaultKeyFile()}, and this computer's keyring does not open (${unread}). Over SSH it is often locked: log in at the computer's own screen, or unlock the keyring, and run this again there.`
+      : `It is neither in this computer's keyring nor in ${vaultKeyFile()}. If there is a backup of it, put it back.`;
+  return new ArtifactError(
+    `This computer has a vault key, but it cannot be read now. Nothing was changed. ${how} ` +
+      "Only if the user says that it is lost for good, `artifact vault key --replace` makes a new one: this computer can then open no collection " +
+      "until another one runs `artifact vault grant` for each of them, or the user runs `artifact vault recover` with the recovery key.",
+    "key_not_readable",
+  );
+}
+
 /**
  * This device's vault key: made and registered the first time it is needed. The private key lives
  * in the OS keyring (or a 0600 file when there is none); only the public key goes to the server.
+ * The server drops every grant of a device that registers another key, so a key that is registered
+ * is never replaced unless `replace` says so.
  */
-export async function deviceKey(s: Session, { create = true } = {}): Promise<DeviceKey> {
-  const stored = await loadVaultKeyJson();
-  if (stored) {
-    const jwk = parsePrivateJwk(stored.json);
-    const publicKey = publicKeyOfJwk(jwk);
+export async function deviceKey(s: Session, { create = true, replace = false } = {}): Promise<DeviceKey> {
+  const { keys, unread } = await loadVaultKeys();
+  const stored = keys.flatMap((k) => {
+    try {
+      const jwk = parsePrivateJwk(k.json);
+      return [{ ...k, jwk, publicKey: publicKeyOfJwk(jwk) }];
+    } catch {
+      return []; // damaged, so it is no key
+    }
+  });
+  const use = async (k: (typeof stored)[number], memberId: string): Promise<DeviceKey> => ({
+    memberId,
+    publicKey: k.publicKey,
+    privateKey: await importPrivateKey(k.jwk),
+    store: k.store === "kernel" ? await saveVaultKeyJson(k.json) : k.store,
+  });
+  if (!replace) {
     const config = loadConfig();
-    const memberId = config?.vault_public_key === publicKey && config.vault_member_id ? config.vault_member_id : await registerKey(s, publicKey);
-    return { memberId, publicKey, privateKey: await importPrivateKey(jwk), store: stored.store };
+    const known = stored.find((k) => k.publicKey === config?.vault_public_key);
+    if (known && config?.vault_member_id) return use(known, config.vault_member_id);
   }
-  if (!create) throw new ArtifactError("This device has no vault key yet. Run `artifact vault key` to make one.", "no_key");
+  const member = await registeredMember(s);
+  if (!replace) {
+    const mine = member ? stored.find((k) => k.publicKey === member.public_key) : stored[0];
+    if (mine) return use(mine, await registerKey(s, mine.publicKey));
+    if (member) throw keyNotAtHand(unread);
+    if (!create) throw new ArtifactError("This device has no vault key yet. Run `artifact vault key` to make one.", "no_key");
+  }
   const pair = await generateKeyPair();
   const store = await saveVaultKeyJson(JSON.stringify(pair.privateJwk));
   const memberId = await registerKey(s, pair.publicKey);
@@ -95,10 +136,10 @@ export interface DeviceKeyInfo {
   device_name: string | undefined;
 }
 
-/** Makes (if needed) and shows this device's key: the fingerprint is what the owner compares before granting. */
-export async function vaultKey(): Promise<DeviceKeyInfo> {
+/** Makes (if needed, or when `replace` asks for another) and shows this device's key: the fingerprint is what the owner compares before granting. */
+export async function vaultKey({ replace = false } = {}): Promise<DeviceKeyInfo> {
   const s = session();
-  const key = await deviceKey(s);
+  const key = await deviceKey(s, { replace });
   return { member_id: key.memberId, fingerprint: await fingerprint(key.publicKey), store: key.store, device_name: s.config.device_name };
 }
 

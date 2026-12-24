@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ArtifactError } from "../src/client.ts";
-import { deleteVaultKey, loadVaultKeyJson, saveVaultKeyJson } from "../src/keystore.ts";
+import { deleteVaultKey, loadVaultKeys, saveVaultKeyJson } from "../src/keystore.ts";
 import {
   fromUtf8,
   generateKeyPair,
@@ -81,14 +81,14 @@ describe("keystore (file fallback)", () => {
   });
 
   it("keeps the device key in a 0600 file when there is no keyring, and deletes it", async () => {
-    expect(await loadVaultKeyJson()).toBeUndefined();
+    expect(await loadVaultKeys()).toEqual({ keys: [] });
     const json = JSON.stringify((await generateKeyPair()).privateJwk);
     expect(await saveVaultKeyJson(json)).toBe("file");
     const path = join(process.env["XDG_CONFIG_HOME"]!, "artifact", "default", "vault-key.json");
     expect(readFileSync(path, "utf8")).toBe(json);
     expect(statSync(path).mode & 0o777).toBe(0o600);
-    expect(await loadVaultKeyJson()).toEqual({ json, store: "file" });
+    expect(await loadVaultKeys()).toEqual({ keys: [{ json, store: "file" }] });
     await deleteVaultKey();
-    expect(await loadVaultKeyJson()).toBeUndefined();
+    expect(await loadVaultKeys()).toEqual({ keys: [] });
   });
 });

@@ -56,7 +56,8 @@ Secrets (only the recipient's browser can decrypt)
 
 Vault (secrets only this computer's key and the owner's key can open)
   artifact vault init               Make this computer's key and the owner key; prints the recovery key once
-  artifact vault key                Make (if needed) and show this computer's key fingerprint
+  artifact vault key [--replace]    Make (if needed) and show this computer's key fingerprint. --replace makes a new
+                                    key, which opens no collection until each is granted or recovered again
   artifact vault devices            Computers with a vault key, with fingerprints
   artifact vault create <collection>
   artifact vault list [collection]  Collections, or the secrets of one (names and the ledger, never values)
