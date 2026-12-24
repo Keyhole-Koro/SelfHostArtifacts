@@ -142,6 +142,8 @@ create table issue_hooks (             -- where GitHub sends what happens to pul
   source text not null,                -- what it listens to: a repository (my-org/app), or all of an owner's (my-org)
   project text,                        -- the project whose issues it may move; null: every project
   created_at text not null,
+  device_id text,                      -- the computer that asked for it (`artifact issue connect`); null: made in the settings
+  approved_at text,                    -- when the owner said yes; null: not yet, and nothing sent there counts
   last_at text,                        -- the last delivery, and what came of it
   last_result text
 );

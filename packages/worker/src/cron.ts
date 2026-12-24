@@ -12,6 +12,7 @@ import { forgetPages, indexPending, semanticOn } from "./db/semantic.ts";
 import { purgeCommentStatements } from "./db/comments.ts";
 import { purgeIssueStatements } from "./db/issue-changes.ts";
 import { unusedFilesStatement } from "./db/issue-files.ts";
+import { hookCleanup } from "./db/issue-hooks.ts";
 
 /** Blobs younger than this are kept even when unreferenced: their publish may still be running. */
 const BLOB_GRACE_MS = 24 * 60 * 60 * 1000;
@@ -43,6 +44,7 @@ export async function cleanup(env: Env, config: Config, now = new Date()): Promi
     ...activityCleanup(db, now),
     presenceCleanup(db, now),
     leaseCleanup(db, now),
+    hookCleanup(db, now),
   ]);
   const expired = expiredResults.reduce((n, r) => n + (r.meta.changes ?? 0), 0);
 

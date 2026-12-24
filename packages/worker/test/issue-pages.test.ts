@@ -489,7 +489,7 @@ describe("a new issue and the settings", () => {
     expect(await read(made.to!.split("/").pop()!)).toMatchObject({ title: "By an editor", body: "Text", state: "backlog", priority: 3, labels: ["Bug"], by_agent: false });
     expect((await post("/issues/new", { project: HARBOR, title: " " }, editor)).status).toBe(400);
     for (const who of [editor, member]) expect((await page("/issues/settings", who)).status).toBe(403);
-    for (const path of ["tracker", "milestone", "milestone/delete", "hook", "hook/delete"]) expect((await post(`/issues/settings/${path}`, { project: HARBOR, name: "x", key: "ZZZ", source: "x", id: "x" }, editor)).status, path).toBe(403);
+    for (const path of ["tracker", "milestone", "milestone/delete", "hook", "hook/approve", "hook/delete"]) expect((await post(`/issues/settings/${path}`, { project: HARBOR, name: "x", key: "ZZZ", source: "x", id: "x" }, editor)).status, path).toBe(403);
   });
 
   it("start a project's issues, keep milestones and connect GitHub", async () => {

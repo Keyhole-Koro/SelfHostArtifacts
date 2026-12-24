@@ -1,10 +1,13 @@
 import { env } from "cloudflare:test";
 import { SELF } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
+import type { HookSummary } from "@artifact/shared";
+import { cleanup } from "../src/cron.ts";
 import { standing, stateAfter } from "../src/db/issue-pulls.ts";
+import { loadConfig } from "../src/env.ts";
 import { hex, randomId, utf8 } from "../src/lib/encoding.ts";
 import { hookSecret } from "../src/routes/hooks.ts";
-import { ORIGIN, createDevice, signedFetch, signedJson, type TestDevice } from "./helpers.ts";
+import { ORIGIN, browserGet, browserPost, createDevice, sessionCookie, signedFetch, signedJson, type TestDevice } from "./helpers.ts";
 
 let device: TestDevice;
 const HOOK = randomId();
@@ -12,7 +15,7 @@ const REPO = { full_name: "o/app", html_url: "https://github.com/o/app", default
 
 beforeAll(async () => {
   device = await createDevice();
-  await env.DB.prepare("insert into issue_hooks (id, source, created_at) values (?, 'O/app', ?)").bind(HOOK, new Date().toISOString()).run();
+  await env.DB.prepare("insert into issue_hooks (id, source, created_at, approved_at) values (?1, 'O/app', ?2, ?2)").bind(HOOK, new Date().toISOString()).run();
 });
 
 async function make(title = "Work", more: object = {}): Promise<string> {
@@ -70,6 +73,60 @@ describe("the hook", () => {
     expect(await env.DB.prepare("select last_result from issue_hooks where id = ?").bind(HOOK).first("last_result")).toBe("connected");
   });
 
+  it("counts for a computer that asked for it once the owner said yes", async () => {
+    const [owner, viewer, other] = [await sessionCookie("root"), await sessionCookie("viewer"), await createDevice("another")];
+    const ask = async (from: TestDevice, json: object) => {
+      const res = await signedJson(from, "POST", "/api/v1/issues/hooks", json);
+      return { status: res.status, body: (await res.json()) as HookSummary };
+    };
+    const seen = async (by: TestDevice, id: string) => ((await (await signedFetch(by, "GET", "/api/v1/issues/hooks")).json()) as { hooks: HookSummary[] }).hooks.find((h) => h.id === id);
+    const settings = async (path: string, id: string, who = owner) => (await browserPost(`/issues/settings/${path}`, who.cookie, { csrf: who.csrf, id })).status;
+    await make();
+
+    expect((await ask(device, { source: "o/other", project: "Nonesuch" })).status).toBe(404);
+    expect((await ask(device, { source: "not a repository", project: "App" })).status).toBe(400);
+    const { status, body: asked } = await ask(device, { source: "https://github.com/o/other.git", project: "app" });
+    expect([status, asked]).toEqual([201, { id: asked.id, source: "o/other", project: "App", url: `${ORIGIN}/hooks/github/${asked.id}`, approve_url: `${ORIGIN}/issues/settings#github`, last_at: null, last_result: null }]);
+    // It is one request, however often it is asked, and nothing that is sent there counts yet.
+    expect((await ask(device, { source: "O/Other", project: "App" })).body.id).toBe(asked.id);
+    expect((await send("ping", {}, { id: asked.id })).status).toBe(404);
+
+    const html = await (await browserGet("/issues/settings", owner.cookie)).text();
+    const row = html.slice(html.indexOf("o/other"), html.indexOf("/issues/settings/hook/approve"));
+    expect(row).toContain("test-laptop</strong> asks to connect it");
+    expect(html).not.toContain(`/hooks/github/${asked.id}`);
+    expect(await settings("hook/approve", asked.id, viewer)).toBe(403);
+    expect((await seen(device, asked.id))?.approve_url).not.toBeNull();
+    expect(await settings("hook/approve", asked.id)).toBe(303);
+    expect(await settings("hook/approve", asked.id)).toBe(404);
+
+    // Only the computer that asked is told the secret.
+    expect(await seen(device, asked.id)).toMatchObject({ approve_url: null, secret: await hookSecret(env.SESSION_SECRET, asked.id) });
+    expect(await seen(other, asked.id)).not.toHaveProperty("secret");
+    expect(await seen(device, HOOK)).not.toHaveProperty("secret");
+    expect((await send("ping", {}, { id: asked.id })).body.result).toBe("connected");
+    expect((await ask(device, { source: "o/other", project: "App" })).body).toMatchObject({ id: asked.id, last_result: "connected" });
+
+    const second = (await ask(other, { source: "o/other", project: "App" })).body;
+    expect(second.id).not.toBe(asked.id);
+    expect(await settings("hook/delete", second.id)).toBe(303);
+    expect(await seen(other, second.id)).toBeUndefined();
+    const { results } = await env.DB.prepare("select action, actor_type from audit_events where target_id in (?, ?) order by event_at, rowid").bind(asked.id, second.id).all();
+    expect(results.map((e) => `${e["actor_type"]} ${e["action"]}`)).toEqual(["device issue.hook_ask", "user issue.hook_create", "device issue.hook_ask", "user issue.hook_delete"]);
+  });
+
+  it("is forgotten when the owner says nothing for a day", async () => {
+    const id = randomId();
+    const ago = (hours: number) => new Date(Date.now() - hours * 36e5).toISOString();
+    await env.DB.prepare("insert into issue_hooks (id, source, project, created_at, device_id) values (?, 'o/late', 'App', ?, ?)").bind(id, ago(23), device.id).run();
+    const there = async () => (await env.DB.prepare("select id from issue_hooks where id in (?, ?)").bind(id, HOOK).all()).results.length;
+    await cleanup(env, loadConfig(env));
+    expect(await there()).toBe(2);
+    await env.DB.prepare("update issue_hooks set created_at = ? where id in (?, ?)").bind(ago(25), id, HOOK).run();
+    await cleanup(env, loadConfig(env));
+    expect(await there()).toBe(1);
+  });
+
   it("leaves out forks, other events and what says too little", async () => {
     const key = await make();
     expect((await pull(900, { title: `${key}: x`, fork: true })).body.result).toContain("from a fork");
@@ -87,7 +144,7 @@ describe("the hook", () => {
     expect((await send("push", { ref: "refs/heads/main", commits: [{ url: "https://github.com/x/y/commit/aaaaaaaaaa", message: `Fixes ${key}` }], repository: { full_name: "x/y", default_branch: "main" } })).body.result).toContain("left out");
     expect(await state(key)).toBe("todo");
     const id = randomId();
-    await env.DB.prepare("insert into issue_hooks (id, source, project, created_at) values (?, 'team', 'App', ?)").bind(id, new Date().toISOString()).run();
+    await env.DB.prepare("insert into issue_hooks (id, source, project, created_at, approved_at) values (?1, 'team', 'App', ?2, ?2)").bind(id, new Date().toISOString()).run();
     expect((await pull(1, { title: `${key}, ${other}: x`, repo: "team/site", id })).body.result).toBe(`team/site#1 (open): ${key}`);
     expect((await pull(1, { title: `${key}: x`, repo: "teams/site", id })).body.result).toContain("left out");
     expect([await state(key), await state(other)]).toEqual(["in_review", "todo"]);

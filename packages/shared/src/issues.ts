@@ -417,6 +417,24 @@ export interface TrackerSummary {
   labels: string[];
 }
 
+/** Where GitHub tells the site what happens to pull requests, and whose issues that moves. */
+export interface HookSummary {
+  id: string;
+  /** A repository (my-org/app), or whose repositories (my-org). */
+  source: string;
+  /** Null: every project's. */
+  project: string | null;
+  /** What GitHub's webhook is given as its address. */
+  url: string;
+  /** Where the owner says yes. Null: they did. */
+  approve_url: string | null;
+  /** What GitHub signs with: only for the computer that asked, once the owner said yes. */
+  secret?: string;
+  /** The last thing that GitHub sent, and what came of it. */
+  last_at: string | null;
+  last_result: string | null;
+}
+
 // --- Task boxes ---
 
 const BOX = /^(\s*(?:[-*+]|\d{1,9}[.)])\s+\[)([ xX])(\]\s+)([^]*)$/;

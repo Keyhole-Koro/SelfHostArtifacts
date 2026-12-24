@@ -622,7 +622,9 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 ### GitHub
 
-- 設定で、リポジトリ（`my-org/app`）か持ち主（`my-org`）ごとに webhook の受け口を作る。秘密は `SESSION_SECRET` と受け口の id から作るので、D1 には無い。受け口ごとに、動かしてよいプロジェクトを 1 つに絞れる（絞らなければ全部）。フォークからの pull request は見ない（誰でも開けるため）
+- リポジトリ（`my-org/app`）か持ち主（`my-org`）ごとに webhook の受け口を作る。秘密は `SESSION_SECRET` と受け口の id から作るので、D1 には無い。受け口ごとに、動かしてよいプロジェクトを 1 つに絞れる（絞らなければ全部）。フォークからの pull request は見ない（誰でも開けるため）
+- 受け口は外からの入口なので、開けるのは持ち主だけ。`artifact issue connect` は、端末が頼み（`POST /hooks`）、持ち主がブラウザで承認し（Issues → Settings）、頼んだ端末だけが秘密を受け取って、`gh` で GitHub に webhook を足す。承認までは何が届いても 404、1 日承認されなければ消える。秘密は `gh` に標準入力で渡し、画面にも引数にも出さない。手で作るときは、設定の画面で作って、番地と秘密を GitHub に貼る
+- `--autolink` を付けると、GitHub の自動リンクも足す（GitHub に書いた `MED-12` が課題へのリンクになる）。サイトは GitHub に何も書かない。書くのは、その人の `gh` だけ
 - どの課題のものかは、ブランチの名前・題・説明から読む。Linear の書き方に合わせた:
 
 | 書き方 | つながり |
@@ -659,6 +661,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 | `GET` / `POST` | `/trackers` | 課題を持つプロジェクトの一覧（マイルストーンとラベルつき）、始める |
 | `POST` | `/milestones` | マイルストーンを作る・変える |
 | `POST` | `/pulls` | pull request の今の様子を伝える（`sync` が使う） |
+| `GET` / `POST` | `/hooks` | webhook の受け口の一覧、新しい受け口を持ち主に頼む（`connect` が使う） |
 | `POST` / `GET` | `/files`、`/files/:name` | 画像を課題で使えるようにする（中身は `/api/v1/blobs`）、読む |
 | `POST` | `/import` | ほかの課題管理から取り込む |
 

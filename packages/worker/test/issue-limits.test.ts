@@ -104,7 +104,8 @@ describe("what a request asks of the database", () => {
     await cost("ask something", await api("POST", `/${key}/comments`, { body: `Shall we? ${keys(0).join(" ")}`, ask: true, choices: ["Yes", "No"] }), 201);
     await cost("tell of 20 pull requests", await api("POST", "/pulls", { pulls: some(20, (k) => ({ url: `https://github.com/o/limits/pull/${9000 + k}`, title: `LIM-${k} and LIM-${k + 20}`, body: `Fixes LIM-${k + 30}`, branch: `lim-${k}`, state: "merged", into_default: true })) }), 200);
 
-    for (const [name, path] of [["list", ""], ["list of 200", "?state=all&limit=200"], ["search", "?q=thing+comment&state=all"], ["one", `/${key}`], ["one with 40 comments", "/LIM-1"], ["projects", "/trackers"], ["anything new?", "/pulse"]] as const) await cost(`api: ${name}`, await api("GET", path), 200);
+    await cost("ask for a hook", await api("POST", "/hooks", { source: "o/limits", project: P }), 201);
+    for (const [name, path] of [["list", ""], ["list of 200", "?state=all&limit=200"], ["search", "?q=thing+comment&state=all"], ["one", `/${key}`], ["one with 40 comments", "/LIM-1"], ["projects", "/trackers"], ["anything new?", "/pulse"], ["hooks", "/hooks"]] as const) await cost(`api: ${name}`, await api("GET", path), 200);
 
     for (const [who, session] of [["owner", owner], ["viewer", viewer]] as const) {
       for (const path of ["/issues", "/issues?view=board", `/issues?project=${P}`, `/issues?project=${P}&state=todo`, "/issues?state=deciding", "/issues?q=thing", "/issues/pulse", "/issues/options", "/issues/LIM-1", `/issues/${key}`, `/issues/new?project=${P}`, "/", "/search?q=thing", `/a/${pages[0]!.body.id}`]) {

@@ -59,7 +59,7 @@ export async function pulse(): Promise<string> {
   return (await signedJson<{ v: string }>(session(), "GET", `${API}/pulse`)).v;
 }
 
-const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+export const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 export async function issues(q: IssueQuery): Promise<IssueListResponse & { project: string | null }> {
   const project = q.project === undefined ? (detectProject() ?? null) : q.project;
@@ -270,9 +270,10 @@ interface GhPull {
   author?: { login?: string };
 }
 
-function gh(args: string[]): string {
+/** `input` is what gh reads with `--input -`: it is seen in no list of processes. */
+export function gh(args: string[], input = ""): string {
   try {
-    return execFileSync("gh", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+    return execFileSync("gh", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, input, stdio: ["pipe", "pipe", "pipe"] });
   } catch (e) {
     const err = e as { code?: string; stderr?: string; message: string };
     throw new ArtifactError(err.code === "ENOENT" ? "This needs GitHub's command line, gh: https://cli.github.com" : `gh says: ${(err.stderr || err.message).trim()}`, "gh");
@@ -327,7 +328,7 @@ export function workingBranch(cwd = process.cwd()): string | undefined {
 // --- In words ---
 
 /** "2027-01-31 09:30", in this computer's time zone. */
-const minute = (at: string) => {
+export const minute = (at: string) => {
   const d = new Date(at);
   const two = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;

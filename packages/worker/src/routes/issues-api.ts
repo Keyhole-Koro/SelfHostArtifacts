@@ -2,6 +2,7 @@
 import {
   ISSUE_STATES,
   MAX_ISSUE_LABELS,
+  hookSourceSchema,
   isClosed,
   issueCommentBody,
   issueCommentSchema,
@@ -14,6 +15,7 @@ import {
   pullSchema,
   stateFrom,
   trackerKeySchema,
+  type HookSummary,
   type IssueChangeResponse,
   type IssueDetail,
   type IssueState,
@@ -24,6 +26,7 @@ import type { AppEnv } from "../app-env.ts";
 import { recordAuditEvent } from "../db/audit.ts";
 import { addIssueComment, createIssue, editIssueComment, getIssueComment, saveMilestone, updateIssue } from "../db/issue-changes.ts";
 import { addIssueFile, pictureResponse } from "../db/issue-files.ts";
+import { addHook, hookOf, listHooks, type HookRow } from "../db/issue-hooks.ts";
 import { importIssues } from "../db/issue-import.ts";
 import { applyPulls } from "../db/issue-pulls.ts";
 import {
@@ -45,6 +48,7 @@ import {
 } from "../db/issues.ts";
 import { getUser } from "../db/users.ts";
 import { apiError } from "../lib/api-error.ts";
+import { hookSecret } from "./hooks.ts";
 
 export const issuesApi = new Hono<AppEnv>();
 
@@ -139,6 +143,26 @@ issuesApi.post("/pulls", async (c) => {
   const { pulls } = await read(c, z.object({ pulls: z.array(pullSchema).min(1).max(100) }));
   const issues = await applyPulls(c.env.DB, pulls, (pull) => ({ userId: null, deviceId: c.get("device").id, name: pull.by ?? "GitHub" }));
   return c.json({ pulls: pulls.map((pull, k) => ({ url: pull.url, issues: issues[k]! })) });
+});
+
+const hookView = async (c: Context<AppEnv>, h: HookRow): Promise<HookSummary> => ({
+  id: h.id, source: h.source, project: h.project, url: `${origin(c)}/hooks/github/${h.id}`, approve_url: h.approved_at ? null : `${origin(c)}/issues/settings#github`,
+  ...(h.approved_at && h.device_id === c.get("device").id ? { secret: await hookSecret(c.env.SESSION_SECRET, h.id) } : {}),
+  last_at: h.last_at, last_result: h.last_result,
+});
+
+issuesApi.get("/hooks", async (c) => c.json({ hooks: await Promise.all((await listHooks(c.env.DB)).map((h) => hookView(c, h))) }));
+
+/** A computer asks that GitHub may tell of a repository. Asked again, it is the same request, or what the owner said yes to. */
+issuesApi.post("/hooks", async (c) => {
+  const input = await read(c, z.object({ source: hookSourceSchema, project: projectSchema }));
+  const { project } = await needTracker(c, input.project);
+  const device = c.get("device");
+  const before = await hookOf(c.env.DB, input.source, project, device.id);
+  if (before) return c.json(await hookView(c, before));
+  const hook = await addHook(c.env.DB, input.source, project, device.id);
+  await recordAuditEvent(c, { actorType: "device", actorId: device.id, actorLabel: device.name, action: "issue.hook_ask", targetType: "hook", targetId: hook.id, metadata: { source: hook.source, project } });
+  return c.json(await hookView(c, hook), 201);
 });
 
 issuesApi.post("/files", async (c) => {

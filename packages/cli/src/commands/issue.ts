@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { ArtifactError } from "../client.ts";
+import { connectRepository, formatConnected } from "../connect.ts";
 import {
   answerIssue,
   changeIssue,
@@ -63,8 +64,11 @@ export const ISSUE_HELP = `Issues
   artifact issue pulse              A value that changes with every change of an issue, in any project: a program that shows issues
                                     looks at it again and again, and reads them only when it is another one
   artifact issue milestone <name> [--project <name>] [--rename <n>] [--body …] [--due <2027-01-31>|none] [--closed | --reopen]
+  artifact issue connect [--repo <owner/name>] [--project <name>] [--autolink] [--no-browser]
+                                    From now on GitHub tells the site of a repository's pull requests by itself, and they move the
+                                    issues they name. You say yes to it in the browser. --autolink: MED-12 becomes a link on GitHub
   artifact issue sync [--repo <owner/name>] [--limit n]
-                                    Take in what gh says about a repository's latest pull requests (its webhook does it by itself)
+                                    Take in what gh says about a repository's latest pull requests: for one that is not connected
   artifact issue import linear --team <KEY> [--project <name>] [--waiting-label <l>] [--dry-run] [--force]
                                     Bring a team's issues over from Linear with numbers, comments, links and pictures; it only reads there
                                     (LINEAR_API_KEY, or the linear command's key). Run it again to bring them up to date.
@@ -79,7 +83,7 @@ const OPTIONS = {
   title: text, body: text, "body-file": text, priority: text, labels: many, key: text, link: many, picture: many, ask: text, choice: many,
   "add-label": many, "remove-label": many, branch: text, take: yes, check: many, uncheck: many,
   blocks: many, "blocked-by": many, related: many, unlink: many, "duplicate-of": text, "unlink-url": many,
-  "reply-to": text, "as-me": yes, settles: yes, edit: text, question: text, rename: text, due: text, closed: yes, reopen: yes, repo: text, team: text, "waiting-label": text, "dry-run": yes, force: yes,
+  "reply-to": text, "as-me": yes, settles: yes, edit: text, question: text, rename: text, due: text, closed: yes, reopen: yes, repo: text, team: text, "waiting-label": text, "dry-run": yes, force: yes, autolink: yes, "no-browser": yes,
   profile: text, json: yes, help: { type: "boolean", short: "h" },
 } as const;
 type Option = keyof typeof OPTIONS;
@@ -104,6 +108,7 @@ const TAKES = {
   projects: [],
   pulse: [],
   milestone: ["project", "rename", ...WRITTEN, "due", "closed", "reopen"],
+  connect: ["repo", "project", "autolink", "no-browser"],
   sync: ["repo", "limit"],
   import: ["team", "project", "waiting-label", "dry-run", "force"],
 } as const satisfies Record<string, readonly Option[]>;
@@ -299,6 +304,13 @@ export async function issueCommand(args: string[]): Promise<void> {
       if (o.closed && o.reopen) no("Give --closed or --reopen, not both.");
       const m = await milestone(given({ name, project: o.project, rename: o.rename, body: body(), due: orNone(o.due), closed: o.closed ? true : o.reopen ? false : undefined }));
       out(`${m.created ? "Made" : "Now"}: the milestone "${m.name}" of ${m.project}${m.due ? `, due ${m.due}` : ""}${m.closed ? ", closed" : ""}.`, m);
+      return;
+    }
+
+    case "connect": {
+      if (rest.length) usage("connect [--repo <owner/name>] [--project <name>] [--autolink] [--no-browser]");
+      const r = await connectRepository({ repo: o.repo, project: o.project, autolink: o.autolink, browser: !o["no-browser"] }, (line) => console.error(line));
+      out(formatConnected(r), r);
       return;
     }
 

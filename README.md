@@ -87,8 +87,9 @@ A project can keep issues: what is wrong or wanted, how far it is, and what hang
   badge shows it on every page, until you answer.
 - **Pull requests move them.** One whose branch or title names an issue puts it In Review when it is opened, and Done when it
   is merged into the default branch. `Part of MED-12` in its description leaves the issue open, `Related to MED-12` only
-  links it. Connect GitHub under **Issues → Settings** (a webhook of one repository, or of all of an owner's), or run
-  `artifact issue sync`, which asks `gh`.
+  links it. Run `artifact issue connect` in the repository and say yes in the browser: it sets up the webhook with `gh`,
+  and with `--autolink`, `MED-12` becomes a link on GitHub. A whole organization is connected by hand under **Issues →
+  Settings**. Without a webhook, `artifact issue sync` asks `gh`.
 - **They come over from Linear** with their numbers, states, labels, comments, links and pictures:
   `artifact issue import linear --team MED --dry-run` says what would come, and without `--dry-run` it does. It only reads
   there. Run it again to take in what changed since; an issue that you changed here meanwhile is left as it is.
@@ -303,6 +304,7 @@ artifact issue new "Search is slow" --label Bug --body-file ./notes.md   # --key
 artifact issue start MED-12               # In Progress, on the branch you are on
 artifact issue ask MED-12 "Which one?" --choice "This" --choice "That"   # it waits for your decision
 artifact issue answer MED-12 "That"       # your decision, in your name
+artifact issue connect                    # from now on this repository's pull requests move the issues they name
 artifact issue sync                       # take in what gh says of the latest pull requests
 artifact issue --help                     # everything else about issues
 artifact secret share ./mail.env --label "Mail passwords" --key SMTP_PASSWORD=notify@example.com

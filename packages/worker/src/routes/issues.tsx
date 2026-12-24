@@ -50,6 +50,7 @@ import {
   updateIssue,
 } from "../db/issue-changes.ts";
 import { addIssueFile, mayUpload, pictureKind, pictureResponse, projectsOfFile } from "../db/issue-files.ts";
+import { addHook, approveHook, listHooks, removeHook } from "../db/issue-hooks.ts";
 import {
   IssueProblem,
   createTracker,
@@ -73,7 +74,7 @@ import {
   type Overview,
 } from "../db/issues.ts";
 import { canEditProject, editableProjects, hiddenProjects } from "../db/spaces.ts";
-import { randomId, sha256Hex } from "../lib/encoding.ts";
+import { sha256Hex } from "../lib/encoding.ts";
 import { safeNext } from "../lib/internal-path.ts";
 import { firstLine, renderMarkdown } from "../markdown.ts";
 import { commonLines } from "../merge.ts";
@@ -660,10 +661,10 @@ issuePages.get("/settings", requireViewer("root", true), async (c) => {
     trackerSummaries(c.env.DB, origin(c)),
     listProjects(c.env.DB),
     trashedIssues(c.env.DB),
-    c.env.DB.prepare("select * from issue_hooks order by created_at").all<{ id: string; source: string; project: string | null; created_at: string; last_at: string | null; last_result: string | null }>(),
+    listHooks(c.env.DB),
   ]);
   const milestones = await Promise.all(trackers.map((x) => listMilestones(c.env.DB, x.project)));
-  const secrets = await Promise.all(hooks.results.map((h) => hookSecret(c.env.SESSION_SECRET, h.id)));
+  const secrets = await Promise.all(hooks.map((h) => (h.approved_at ? hookSecret(c.env.SESSION_SECRET, h.id) : undefined)));
   const csrf = <CsrfField token={viewer.csrf} />;
   return send(
     c,
@@ -752,23 +753,49 @@ issuePages.get("/settings", requireViewer("root", true), async (c) => {
             </form>
           </section>
         ))}
-        <section class="section" data-part="github">
+        <section class="section" id="github" data-part="github">
           <div class="section-head">
             <div>
               <h2>GitHub</h2>
               <p>
                 A pull request whose branch or title names an issue (MED-12) moves it: opened to In Review, merged to Done. “Part of MED-12” in its description leaves the issue open when it is merged. GitHub tells this site through a webhook, of a
-                repository or of a whole organization; it moves the issues of the project you pick, and no others.
+                repository or of a whole organization; it moves the issues of the project you pick, and no others. <code>artifact issue connect</code> in a repository sets one up; or connect it here, and enter it on GitHub yourself.
               </p>
             </div>
           </div>
           <ul class="rows">
-            {hooks.results.map((h, k) => (
+            {hooks.filter((h) => !h.approved_at).map((h) => (
+              <li>
+                <div class="main">
+                  <span class="title">{h.source}</span> <span class="muted">→ {h.project ?? t.everyProject}</span>
+                  <div class="desc" style="display:block">
+                    <strong>{h.device_name ?? "A computer"}</strong> asks to connect it (<Time iso={h.created_at} />). Its pull requests will then move these issues. If neither you nor an agent of yours ran <code>artifact issue connect</code> just now, say no.
+                  </div>
+                </div>
+                <div class="side">
+                  <form class="inline" method="post" action="/issues/settings/hook/approve" data-send>
+                    {csrf}
+                    <input type="hidden" name="id" value={h.id} />
+                    <button type="submit" class="primary">
+                      Connect
+                    </button>
+                  </form>
+                  <form class="inline" method="post" action="/issues/settings/hook/delete" data-send>
+                    {csrf}
+                    <input type="hidden" name="id" value={h.id} />
+                    <button type="submit" class="danger">
+                      No
+                    </button>
+                  </form>
+                </div>
+              </li>
+            ))}
+            {hooks.map((h, k) => h.approved_at && (
               <li>
                 <div class="main">
                   <span class="title">{h.source}</span> <span class="muted">→ {h.project ?? t.everyProject}</span>
                   <div class="desc" style="display:block">{h.last_at ? <>Last heard <Time iso={h.last_at} />: {h.last_result}</> : "Not heard from yet"}</div>
-                  <details class="pick" open={!h.last_at} data-fold={`hook-${h.id}`}>
+                  <details class="pick" open={!h.last_at && !h.device_id} data-fold={`hook-${h.id}`}>
                     <summary>What to enter on GitHub</summary>
                     <p class="small muted" style="margin:0 0 var(--space-2)">
                       Settings → Webhooks → Add webhook. Content type: application/json. Events: Pull requests and Pushes.
@@ -877,15 +904,22 @@ issuePages.post("/settings/hook", ...ownerForm, async (c) => {
   const source = checked(hookSourceSchema, f.one("source"));
   const project = f.one("project") || null;
   if (project && !(await listTrackers(c.env.DB)).some((x) => x.project === project)) throw new IssueProblem(404, "not_found", "There is no such project.");
-  const id = randomId();
-  await c.env.DB.prepare("insert into issue_hooks (id, source, project, created_at) values (?, ?, ?, ?)").bind(id, source, project, new Date().toISOString()).run();
+  const { id } = await addHook(c.env.DB, source, project, null);
   await audit(c, "issue.hook_create", "hook", id, { source, project });
+  return c.redirect("/issues/settings", 303);
+});
+
+issuePages.post("/settings/hook/approve", ...ownerForm, async (c) => {
+  const id = (await fields(c)).one("id") ?? "";
+  const hook = await approveHook(c.env.DB, id);
+  if (!hook) throw new IssueProblem(404, "not_found", "Nobody asks for that any more.");
+  await audit(c, "issue.hook_create", "hook", id, { ...hook });
   return c.redirect("/issues/settings", 303);
 });
 
 issuePages.post("/settings/hook/delete", ...ownerForm, async (c) => {
   const id = (await fields(c)).one("id") ?? "";
-  await c.env.DB.prepare("delete from issue_hooks where id = ?").bind(id).run();
+  await removeHook(c.env.DB, id);
   await audit(c, "issue.hook_delete", "hook", id);
   return c.redirect("/issues/settings", 303);
 });

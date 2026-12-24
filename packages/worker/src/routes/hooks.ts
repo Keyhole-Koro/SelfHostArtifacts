@@ -111,7 +111,7 @@ export const hooks = new Hono<AppEnv>();
 
 hooks.post("/github/:id", async (c) => {
   const id = c.req.param("id");
-  const hook = /^[0-9a-z]{16}$/.test(id) ? await c.env.DB.prepare("select id, source, project from issue_hooks where id = ?").bind(id).first<Hook>() : null;
+  const hook = /^[0-9a-z]{16}$/.test(id) ? await c.env.DB.prepare("select id, source, project from issue_hooks where id = ? and approved_at is not null").bind(id).first<Hook>() : null;
   if (!hook) return apiError(c, 404, "not_found", "There is no such hook.");
   if (Number(c.req.header("content-length") ?? 0) > MAX_BODY_BYTES) return apiError(c, 413, "too_large", "That is more than a hook takes.");
   const body = await c.req.arrayBuffer();
