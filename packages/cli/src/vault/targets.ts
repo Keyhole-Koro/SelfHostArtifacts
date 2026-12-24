@@ -86,13 +86,15 @@ function asStored(addressOrId: string): string {
   }
 }
 
-/** Notes on the site how a delivery went. Nothing in it may hold the value. */
+/** How a delivery went, for the site to keep. Nothing in it may hold the value. */
+export type Delivery = z.infer<typeof vaultDeliveryCreateSchema>;
+
 export async function recordDelivery(
   s: Session,
   collection: string,
   name: string,
   targetId: string,
-  delivery: z.infer<typeof vaultDeliveryCreateSchema>,
+  delivery: Delivery,
 ): Promise<void> {
   await signedJson(s, "POST", `${targetsPath(collection, name)}/${targetId}/deliveries`, delivery);
 }

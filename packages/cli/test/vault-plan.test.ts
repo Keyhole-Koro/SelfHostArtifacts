@@ -82,6 +82,26 @@ describe("vault push", () => {
     ]);
   });
 
+  it("does not record as failed what arrived when only the record could not be written", async () => {
+    const real = globalThis.fetch;
+    let lost = 0;
+    globalThis.fetch = async (input, init) => {
+      if (String(input).endsWith("/deliveries") && lost++ === 0) return new Response("{}", { status: 503 });
+      return real(input, init);
+    };
+    try {
+      expect(await push()).toMatch(
+        new RegExp(
+          `^✗ DOOR v1 → ${HERE}: delivered, but the site did not take the record of it: .+ The next push delivers it again\\.\n✓ .+\n1 delivered, 1 failed`,
+        ),
+      );
+    } finally {
+      globalThis.fetch = real;
+    }
+    expect(sent()).toEqual(["my-org/harbor", "my-org/lantern"]);
+    expect(f.deliveries).toEqual([{ target: THERE, version: 1, result: "delivered" }]);
+  });
+
   it("goes only to one secret when it is named, and says when there is none", async () => {
     await f.put("SHED", "made-up-value");
     await vaultTargetAdd(COLLECTION, "SHED", "github://my-org/harbor/SHED");

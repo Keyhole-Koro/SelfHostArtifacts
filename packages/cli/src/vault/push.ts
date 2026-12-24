@@ -10,11 +10,12 @@ import {
 import { type Session, session } from "../client.ts";
 import { ArtifactError } from "../error.ts";
 import { containsValue, WITHHELD } from "../vault-command.ts";
+import type { Delivered } from "./destinations/destination.ts";
 import { destinationOf } from "./destinations/kinds.ts";
 import { unconfirmedPlaintext } from "./plaintext.ts";
 import { type OpenedSecret, openSecret } from "./secrets.ts";
 import { toTheMinute, vaultStatus } from "./status.ts";
-import { recordDelivery } from "./targets.ts";
+import { type Delivery, recordDelivery } from "./targets.ts";
 
 /**
  * Delivery (`artifact vault push`): each secret's targets say where its value must go; this computer opens the value,
@@ -120,32 +121,36 @@ async function deliver(
   let opened: OpenedSecret | undefined;
   // What a tool said goes back to the caller and into the site's record: never with the value in it.
   const shown = (text: string) => (opened && containsValue(text, opened.value) ? WITHHELD : text);
+  const reason = (e: unknown) => shown(e instanceof Error ? e.message : String(e));
+  const record = (delivery: Delivery) => recordDelivery(s, collection, item.secret, targetId, delivery);
+
+  let delivered: Delivered;
   try {
     const unconfirmed = unconfirmedPlaintext(collection, item.secret, item.target);
     if (unconfirmed) throw new ArtifactError(unconfirmed, "not_confirmed");
     opened = await open();
-    const { version, value } = opened;
     const spec = parseVaultTarget(item.target);
-    const delivered = await destinationOf(spec.kind).deliver(spec, value, verify);
-    const { verified } = delivered;
-    const remote_ref = delivered.remoteRef && shown(delivered.remoteRef);
-    const note = delivered.note && shown(delivered.note);
-    await recordDelivery(s, collection, item.secret, targetId, {
-      version,
-      result: "delivered",
-      remote_ref,
-      verified: verified || undefined,
-      note,
-    });
-    const detail = [remote_ref, verified && "verified", note].filter(Boolean).join(", ") || "delivered";
-    return { ...item, version, action: "delivered", detail };
+    delivered = await destinationOf(spec.kind).deliver(spec, opened.value, verify);
   } catch (e) {
-    const detail = shown(e instanceof Error ? e.message : String(e));
+    const detail = reason(e);
     const version = opened?.version ?? item.version;
-    const failed = { version, result: "failed" as const, note: detail.slice(0, 500) };
-    await recordDelivery(s, collection, item.secret, targetId, failed).catch(() => undefined);
+    await record({ version, result: "failed", note: detail.slice(0, 500) }).catch(() => undefined);
     return { ...item, action: "failed", detail };
   }
+
+  const { version } = opened;
+  const { verified } = delivered;
+  const remote_ref = delivered.remoteRef && shown(delivered.remoteRef);
+  const note = delivered.note && shown(delivered.note);
+  const detail = [remote_ref, verified && "verified", note].filter(Boolean).join(", ") || "delivered";
+  try {
+    await record({ version, result: "delivered", remote_ref, verified: verified || undefined, note });
+  } catch (e) {
+    // It is there all the same, so nothing is recorded as failed.
+    const unrecorded = `${detail}, but the site did not take the record of it: ${reason(e)} The next push delivers it again.`;
+    return { ...item, version, action: "failed", detail: unrecorded };
+  }
+  return { ...item, version, action: "delivered", detail };
 }
 
 const MARKS: Record<PushAction, string> = { skipped: "·", planned: "→", delivered: "✓", failed: "✗" };
