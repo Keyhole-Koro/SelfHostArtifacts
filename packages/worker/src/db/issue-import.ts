@@ -10,7 +10,8 @@
 import { pageIdsIn, type IssueImport, type IssueImportReport } from "@artifact/shared";
 import { randomId } from "../lib/encoding.ts";
 import { boxesOf, event, indexIssue, insertLink, linkRow, listMilestones, mention, picturesIn, refKind, sameName, setIssue, untilWritten, written, type LinkRow } from "./issue-changes.ts";
-import { IDS, IssueProblem, createTracker, trackerOf, type IssueActor, type TrackerRow } from "./issues.ts";
+import { IDS } from "./ids.ts";
+import { IssueProblem, createTracker, trackerOf, type IssueActor, type TrackerRow } from "./issues.ts";
 
 /** How many statements go into one batch: D1 gives a whole batch 30 seconds. */
 const BATCH = 200;

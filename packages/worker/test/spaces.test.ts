@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { browserGet, browserPost, createDevice, publish, sessionCookie, signedFetch, signedJson } from "./helpers.ts";
+import { browserGet, browserPost, createDevice, publish, sessionCookie, signedFetch, signedJson, uploadBlob } from "./helpers.ts";
 
 const PAGE = { "index.html": "<p>hi</p>" };
 
@@ -55,6 +55,131 @@ describe("the page tree in a project", () => {
     expect(await detail(leaf.body.id)).toMatchObject({ project: "TreeF", parent: mid.body.id });
     expect((await signedFetch(device, "DELETE", `/api/v1/artifacts/${mid.body.id}`)).status).toBe(200);
     expect(await detail(leaf.body.id)).toMatchObject({ project: "TreeF", parent: null });
+  });
+
+  it("finds the project however a name's letters are cased, so none opens beside a members-only one", async () => {
+    const device = await createDevice();
+    const [owner, other, editor] = [await sessionCookie("root"), await sessionCookie("viewer"), await sessionCookie("viewer")];
+    const first = (await publish(device, PAGE, { project: "Harbor" })).body.id as string;
+    const loose = (await publish(device, PAGE)).body.id as string;
+    await browserPost("/projects/Harbor", owner.cookie, { csrf: owner.csrf, access: "members" });
+    await browserPost("/projects/HARBOR/members", owner.cookie, { csrf: owner.csrf, user: editor.userId, role: "editor" });
+    const inHarbor = async (id: string) => {
+      expect((await detail(id)).project).toBe("Harbor");
+      expect((await browserGet(`/a/${id}`, other.cookie)).status).toBe(404);
+    };
+    // Published into it, updated with it named, and moved to it, by an agent.
+    await inHarbor((await publish(device, PAGE, { project: "harbor" })).body.id);
+    expect((await publish(device, PAGE, { id: first, project: "HARBOR" })).status).toBe(200);
+    await inHarbor(first);
+    expect(await (await signedJson(device, "PATCH", `/api/v1/artifacts/${loose}`, { project: "harbor" })).json()).toMatchObject({ project: "Harbor" });
+    await inHarbor(loose);
+    const files = { "index.html": `sha256:${await uploadBlob(device, "<p>set</p>")}` };
+    const set = async (project: string) => (await signedJson(device, "POST", "/api/v1/sets", { key: "map", project, files, pages: [{ key: "map", title: "Map", entry: "index.html" }] })).json() as Promise<any>;
+    const [a, b] = [await set("Harbor"), await set("harbor")];
+    expect(b).toMatchObject({ project: "Harbor", pages: [{ id: a.pages[0].id, status: "unchanged" }] });
+    // Written, and moved, in the browser.
+    const made = await browserPost("/new", editor.cookie, { csrf: editor.csrf, project: " harbor ", title: "Tides" });
+    expect(made.status).toBe(303);
+    await inHarbor(/\/a\/([^/]+)\/edit/.exec(made.headers.get("location")!)![1]!);
+    const free = (await publish(device, PAGE)).body.id as string;
+    await browserPost(`/a/${free}/project`, owner.cookie, { csrf: owner.csrf, project: "harbor" });
+    await inHarbor(free);
+    // Its issues, and what an agent asks for by that name.
+    expect(await (await signedJson(device, "POST", "/api/v1/issues/trackers", { project: "harbor", key: "HAR" })).json()).toMatchObject({ project: "Harbor" });
+    const listed = (await (await signedFetch(device, "GET", "/api/v1/artifacts?project=harbor")).json()) as { artifacts: { id: string }[] };
+    expect(listed.artifacts.map((x) => x.id)).toContain(first);
+    const { results } = await env.DB.prepare("select name from spaces where name = 'harbor' collate nocase").all<{ name: string }>();
+    expect(results).toEqual([{ name: "Harbor" }]);
+  });
+
+  /** Two projects that differ in their letters' case only, as versions before 0.10.1 made them. */
+  async function twins(device: Awaited<ReturnType<typeof createDevice>>, first: string, second: string): Promise<[string, string]> {
+    const ids = [await publish(device, PAGE, { project: first }), await publish(device, PAGE)].map((r) => r.body.id as string) as [string, string];
+    await env.DB.batch([
+      env.DB.prepare("insert into spaces (name, created_at) values (?, '')").bind(second),
+      env.DB.prepare("update artifacts set project = ? where id = ?").bind(second, ids[1]),
+    ]);
+    return ids;
+  }
+
+  it("keeps two that are told apart by their letters already, until one of them is moved into the other", async () => {
+    const device = await createDevice();
+    const owner = await sessionCookie("root");
+    const files = { "index.html": `sha256:${await uploadBlob(device, "<p>set</p>")}` };
+    const set = async (project: string) => (await signedJson(device, "POST", "/api/v1/sets", { key: "tides", project, files, pages: [{ key: "tides", title: "Tides", entry: "index.html" }] })).json() as Promise<any>;
+    const [stray] = await twins(device, "quay", "Quay");
+    await browserPost("/projects/Quay", owner.cookie, { csrf: owner.csrf, access: "members" });
+    for (const project of ["quay", "Quay"]) expect((await publish(device, PAGE, { project })).body.project).toBe(project);
+    // The build of one is not the other's; an issue for the one with members does not go into the open one.
+    const built = await set("quay");
+    expect((await set("Quay")).pages[0].id).not.toBe(built.pages[0].id);
+    await env.DB.prepare("delete from page_sets where project = 'Quay'").run();
+    await signedJson(device, "POST", "/api/v1/issues/trackers", { project: "quay", key: "QUA" });
+    expect((await signedJson(device, "POST", "/api/v1/issues", { project: "Quay", title: "For members" })).status).toBe(400);
+    await env.DB.prepare("delete from issue_trackers where project = 'quay'").run();
+
+    const { results } = await env.DB.prepare("select id from artifacts where project = 'quay' and deleted_at is null").all<{ id: string }>();
+    expect(results.map((r) => r.id)).toContain(stray);
+    for (const { id } of results) await signedJson(device, "PATCH", `/api/v1/artifacts/${id}`, { project: "Quay" });
+    // Nothing goes by "quay" now, though its row is still there: what comes in under it goes where its pages went.
+    expect((await publish(device, PAGE, { project: "quay" })).body.project).toBe("Quay");
+    expect((await publish(device, PAGE, { id: stray, project: "quay" })).body.project).toBe("Quay");
+    expect(await set("quay")).toMatchObject({ project: "Quay", pages: [{ id: built.pages[0].id, status: "unchanged" }] });
+    expect(await (await signedJson(device, "POST", "/api/v1/issues/trackers", { project: "quay", key: "QUA" })).json()).toMatchObject({ project: "Quay" });
+  });
+
+  it("finds it by letters beyond A to Z too, and by an accent written on its own", async () => {
+    const device = await createDevice();
+    const other = await sessionCookie("viewer");
+    for (const [name, asked] of [["Études", "études"], ["Проект", "ПРОЕКТ"], ["Größe", "größe".toUpperCase().replace("SS", "ß")], ["ガイド", "ガイド".normalize("NFD")]] as const) {
+      expect(asked).not.toBe(name);
+      await publish(device, PAGE, { project: name });
+      await env.DB.prepare("update spaces set access = 'members' where name = ?").bind(name).run();
+      const { body } = await publish(device, PAGE, { project: asked });
+      expect(body.project).toBe(name);
+      expect((await browserGet(`/a/${body.id}`, other.cookie)).status).toBe(404);
+    }
+  });
+
+  it("says so when a move would only spell the project in another way, and takes the new spelling once nothing goes by the old", async () => {
+    const device = await createDevice();
+    const owner = await sessionCookie("root");
+    const { id } = (await publish(device, PAGE, { project: "lockshop" })).body;
+    const move = (to: object) => signedJson(device, "PATCH", `/api/v1/artifacts/${id}`, to);
+    const refused = await move({ project: "Lockshop" });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ error: { code: "same_project", message: expect.stringMatching(/^The page is in lockshop already: /) } });
+    const inBrowser = await browserPost(`/a/${id}/project`, owner.cookie, { csrf: owner.csrf, project: "Lockshop" });
+    expect([inBrowser.status, await inBrowser.text()]).toEqual([409, expect.stringMatching(/^The page is in lockshop already: /)]);
+    // Its own spelling, or a place in the project as well, is a move as any other.
+    expect((await move({ project: "lockshop" })).status).toBe(200);
+    expect(await (await move({ project: "Lockshop", position: 1 })).json()).toMatchObject({ project: "lockshop", position: 1 });
+    // An update tells where the page is, not what was asked for.
+    expect((await publish(device, PAGE, { id, project: "LOCKSHOP" })).body.project).toBe("lockshop");
+    await move({ project: "Elsewhere" });
+    expect(await (await move({ project: "Lockshop" })).json()).toMatchObject({ project: "Lockshop" });
+  });
+
+  it("brings a page back from the trash into the project that goes by its name by then", async () => {
+    const device = await createDevice();
+    const [owner, other] = [await sessionCookie("root"), await sessionCookie("viewer")];
+    const files = { "index.html": `sha256:${await uploadBlob(device, "<p>set</p>")}` };
+    const build = async () => (await signedJson(device, "POST", "/api/v1/sets", { key: "berths", project: "wharf", files, pages: [{ key: "berths", title: "Berths", entry: "index.html" }] })).json() as Promise<any>;
+    const built = (await build()).pages[0].id as string;
+    const top = (await publish(device, PAGE, { project: "wharf" })).body.id as string;
+    const below = (await publish(device, PAGE, { parent: top })).body.id as string;
+    // The last page of "wharf" goes to another spelling, which is then limited to its members.
+    for (const id of [built, below]) expect((await signedFetch(device, "DELETE", `/api/v1/artifacts/${id}`)).status).toBe(200);
+    await signedJson(device, "PATCH", `/api/v1/artifacts/${top}`, { project: "Elsewhere" });
+    expect(await (await signedJson(device, "PATCH", `/api/v1/artifacts/${top}`, { project: "Wharf" })).json()).toMatchObject({ project: "Wharf" });
+    await browserPost("/projects/Wharf", owner.cookie, { csrf: owner.csrf, access: "members" });
+    // By hand, and by a build that has the page again.
+    expect((await browserPost(`/settings/trash/${below}/restore`, owner.cookie, { csrf: owner.csrf })).status).toBe(303);
+    expect(await detail(below)).toMatchObject({ project: "Wharf" });
+    expect((await build()).pages[0]).toMatchObject({ id: built, status: "restored" });
+    expect(await detail(built)).toMatchObject({ project: "Wharf" });
+    for (const id of [below, built]) expect((await browserGet(`/a/${id}`, other.cookie)).status).toBe(404);
   });
 
   it("shows a project as its tree, and a page with the trail above it and its project's pages beside it", async () => {

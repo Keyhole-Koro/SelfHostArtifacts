@@ -1,7 +1,7 @@
-import { parseArgs } from "node:util";
-import { ArtifactError } from "./client.ts";
-import { ISSUE_HELP, issueCommand } from "./commands/issue.ts";
-import { login, openBrowser } from "./commands/login.ts";
+import { readFileSync } from "node:fs";
+import { ArtifactError, formatError } from "./error.ts";
+import { issueCommand } from "./commands/issue.ts";
+import { login, openBrowser, workingPairing } from "./commands/login.ts";
 import {
   AGENTS,
   detectAgents,
@@ -13,156 +13,17 @@ import {
   unregisterMcp,
   type Agent,
 } from "./commands/setup.ts";
+import { helpAsked, helpFor } from "./help.ts";
 import { describeSecret, serveMcp } from "./mcp.ts";
 import { activity, comment, comments, design, formatActivity, formatDesign, formatComments, formatPageStatus, formatSet, labels, list, loginLink, move, pageStatus, projects, publish, read, reindex, remove, search, secretDelete, secretList, secretRequest, secretSend, secretShare, secretStatus } from "./operations.ts";
 import type { KeySelection } from "./secret.ts";
 import { formatPush, formatStatus, vaultImport, vaultPush, vaultStatus, vaultStatusAll, vaultTargetAdd, vaultTargetRemove, vaultTargets } from "./vault-push.ts";
-import { ALLOWED_COMMANDS, vaultCollections, vaultCreate, vaultDestroy, vaultDevices, vaultGrant, vaultInit, vaultKey, vaultLedger, vaultPut, vaultRecover, vaultRevoke, vaultRotate, vaultSecret, vaultSecrets, vaultUse, type ValueSink, type ValueSource } from "./vault.ts";
+import { ALLOWED_USES } from "./vault-command.ts";
+import { valueAsText } from "./vault-crypto.ts";
+import { vaultCollections, vaultCreate, vaultDestroy, vaultDevices, vaultGrant, vaultInit, vaultKey, vaultLedger, vaultPut, vaultRecover, vaultRevoke, vaultRotate, vaultSecret, vaultSecrets, vaultUse, withoutNewline, type ValueSink, type ValueSource } from "./vault.ts";
+import { numberOf, parseCommand } from "./options.ts";
 import { loadConfig, originFor, profileDir } from "./profile.ts";
 import { VERSION } from "./version.ts";
-
-const HELP = `artifact ${VERSION} — publish private HTML pages to your own deployment
-
-Setup
-  artifact setup --host <host>      Log in, register the MCP server with Codex / Gemini CLI / Claude Code, install skills
-  artifact login --host <host>      Pair this computer (opens the browser for approval)
-  artifact status                   Show the deployment and device of this profile
-  artifact open [url]               Open a view-only browser session with this computer's key
-  artifact install-skills           (Re)install the skills
-  artifact uninstall                Remove the MCP registrations and skills
-
-Pages
-  artifact publish <file.html|dir>  Publish; publishing the same file again updates the same URL
-                                    A dir with artifact-set.json publishes its pages as a set: one page each
-      --title <t> --description <d> --url <page url> --file <published=local> --allow-connect <host>
-      --project <name>              A new page goes into the project named after this git repository unless given
-      --parent <url>                Put the page under another page, in that page's project
-      --labels <a,b>                Set the page's labels (left out: they stay)
-      --prune                       For a set: move its pages that the build no longer makes to the trash
-  artifact design [--project <name> | --none]
-                                    Your own design instructions, as agents get them before they write a page:
-                                    the Markdown pages labeled design-instructions (without a project: for every page)
-  artifact list [--limit n] [--project <name> | --none] [--label <label>]
-  artifact labels <url> [add|remove <label>...]
-                                    A page's labels, or add and remove some
-  artifact projects                 Projects and how many pages each has
-  artifact comments <url> [--all]   Open comment threads on a page (--all: settled ones too)
-  artifact comment <url> <text…> [--reply-to <id>] [--resolve]
-                                    Comment on a page, or reply in a thread and settle it
-  artifact activity [--project <name>] [--limit n]
-                                    What changed lately: new pages, changes, comments
-  artifact reindex                  Send every page's text and links again, for search (no new versions)
-  artifact search <words…> [--limit n]
-                                    Pages whose title or text has every word; label:<name> narrows to a label
-  artifact move <url> <project>     Move a page, with the pages under it, to another project (--none: out of any project)
-  artifact move <url> --parent <url|top> [--position n]
-                                    Put a page under another page of its project, or at the top, at place n
-  artifact status <url>             A page's version, and what its bar says it was made from
-  artifact read <url> [path] [--version n]
-  artifact delete <url>             Move to the trash (restorable for 30 days)
-
-${ISSUE_HELP}
-
-Secrets (only the recipient's browser can decrypt)
-  artifact secret share <file> --label <l> [--key NAME[=Shown name]]... [--hours n]
-                                    Encrypt values now and print a link; the first browser that opens it reads them
-  artifact secret request --label <l> [--hours n]   Make a link for the recipient (72 h by default, at most 168)
-  artifact secret status [id]                       Who opened it and the key fingerprint; without id, recent requests
-  artifact secret send <id> <file> [--key NAME[=Shown name]]...
-                                    Encrypt values from a .env, JSON or text file and send them
-  artifact secret delete <id>                       End the request and delete the ciphertext
-
-Vault (secrets only this computer's key and the owner's key can open)
-  artifact vault init               Make this computer's key and the owner key; prints the recovery key once
-  artifact vault key                Make (if needed) and show this computer's key fingerprint
-  artifact vault devices            Computers with a vault key, with fingerprints
-  artifact vault create <collection>
-  artifact vault list [collection]  Collections, or the secrets of one (names and the ledger, never values)
-  artifact vault show <collection> <name>              Versions of a secret
-  artifact vault put <collection> <name> (--from <file> | --generate [--bytes n] | --stdin)
-      [--description <d>] [--used-by <what reads it>]  Encrypt a value here and store it as a new version
-  artifact vault use <collection> <name> (--out <file> | --run -- <gcloud|gh|wrangler|circleci> args… | --reveal) [--version n]
-                                    Open a value and write it to a 0600 file, pipe it into a command, or print it
-  artifact vault ledger <collection> <name> [--description <d>] [--used-by <w>]
-  artifact vault grant <collection> <device>           Let another computer read (compare its fingerprint first)
-  artifact vault revoke <collection> <device>          Take that away and replace the collection key
-  artifact vault rotate <collection>                   Replace the collection key (after a device was lost)
-  artifact vault destroy <collection> <name> [--version n]
-                                    Destroy one version's value, or the whole secret
-  artifact vault recover (--recovery-key <k> | --recovery-key-file <f>)
-                                    With the recovery key, let this computer read every collection
-  artifact vault target add <collection> <name> <kind://address> [--plaintext-ok]
-                                    Where the value must go: gcp://<project>/<secret>, circleci://<gh>/<org>/<context>/<VAR>[?token=<col>/<name>],
-                                    github://<owner>/<repo>/<NAME>[?environment=…], wrangler://<worker>/<NAME>, envfile:///path/.env#KEY
-  artifact vault target remove|list <collection> <name> [<address|id>]
-  artifact vault status [collection]   Each target: delivered at the current version, stale, or never delivered
-  artifact vault push <collection> [name] [--dry-run] [--force] [--only gcp,github] [--no-verify]
-                                    Deliver the current version where it is stale; records what arrived
-  artifact vault import <collection> <name> gcp://<project>/<secret id>
-                                    Bring a Secret Manager value into the vault and record it as delivered
-
-Agents
-  artifact mcp                      Run the stdio MCP server (agents start this themselves)
-
-Options
-  --profile <name>   Use another profile (separate deployment or device key)
-  --agent <a,b>      Limit setup/install-skills/uninstall to codex, gemini, claude
-  --json             Machine-readable output
-  --browser <name>   Browser for login and open: chrome, firefox, edge, safari, a command, or none
-                     (default: $ARTIFACT_BROWSER, then $BROWSER, then the system default)
-  --no-browser       Only print the URL
-`;
-
-function parse() {
-  return parseArgs({
-    allowPositionals: true,
-    options: {
-      host: { type: "string" },
-      name: { type: "string" },
-      profile: { type: "string" },
-      agent: { type: "string" },
-      title: { type: "string" },
-      description: { type: "string" },
-      url: { type: "string" },
-      file: { type: "string", multiple: true },
-      "allow-connect": { type: "string", multiple: true },
-      limit: { type: "string" },
-      version: { type: "string" },
-      json: { type: "boolean" },
-      "no-browser": { type: "boolean" },
-      browser: { type: "string" },
-      "skip-login": { type: "boolean" },
-      label: { type: "string" },
-      labels: { type: "string" },
-      hours: { type: "string" },
-      key: { type: "string", multiple: true },
-      project: { type: "string" },
-      parent: { type: "string" },
-      position: { type: "string" },
-      none: { type: "boolean" },
-      all: { type: "boolean" },
-      "reply-to": { type: "string" },
-      resolve: { type: "boolean" },
-      from: { type: "string" },
-      generate: { type: "boolean" },
-      bytes: { type: "string" },
-      stdin: { type: "boolean" },
-      out: { type: "string" },
-      run: { type: "boolean" },
-      reveal: { type: "boolean" },
-      "used-by": { type: "string" },
-      "recovery-key": { type: "string" },
-      "recovery-key-file": { type: "string" },
-      "plaintext-ok": { type: "boolean" },
-      "dry-run": { type: "boolean" },
-      force: { type: "boolean" },
-      prune: { type: "boolean" },
-      only: { type: "string" },
-      "no-verify": { type: "boolean" },
-      help: { type: "boolean", short: "h" },
-    },
-  });
-}
 
 function agentsFrom(option: string | undefined, fallback: Agent[]): Agent[] {
   if (!option) return fallback;
@@ -202,12 +63,15 @@ function commandAt(args: string[]): number {
 }
 
 async function main(): Promise<void> {
-  // Issues have options of their own.
   const args = process.argv.slice(2);
+  const help = helpAsked(args);
+  if (help !== undefined) return console.log(help);
+
+  // Issues have options of their own.
   const at = commandAt(args);
   if (args[at] === "issue" || args[at] === "issues") return issueCommand([...args.slice(0, at), ...args.slice(at + 1)]);
 
-  const { values: o, positionals } = parse();
+  const { values: o, positionals } = parseCommand(args);
   if (o.profile) process.env["ARTIFACT_PROFILE"] = o.profile;
   const [command, ...rest] = positionals;
   const out = (human: string, json: unknown) => console.log(o.json ? JSON.stringify(json, null, 2) : human);
@@ -215,7 +79,7 @@ async function main(): Promise<void> {
   switch (command) {
     case undefined:
     case "help":
-      console.log(HELP);
+      console.log(helpFor(rest));
       return;
 
     case "version":
@@ -231,8 +95,12 @@ async function main(): Promise<void> {
       return;
 
     case "setup": {
-      if (!o["skip-login"]) await login({ host: o.host, name: o.name, browser: !o["no-browser"], browserChoice: o.browser });
       const agents = agentsFrom(o.agent, detectAgents());
+      const paired = o["skip-login"] ? undefined : await workingPairing(o.host);
+      if (paired) {
+        console.log(`✓ already paired with ${originFor(paired.host)} as "${paired.device_name ?? paired.device_id}"`);
+        if (o.name && o.name !== paired.device_name) console.log("! It keeps that name. `artifact login --name <name>` pairs it again under another one, as a new device that can open nothing in the vault.");
+      } else if (!o["skip-login"]) await login({ host: o.host, name: o.name, browser: !o["no-browser"], browserChoice: o.browser });
       if (agents.length === 0) {
         console.log("\nNo Codex, Gemini CLI or Claude Code found on PATH. Install one and run `artifact setup --skip-login` again.");
         return;
@@ -321,7 +189,7 @@ async function main(): Promise<void> {
     }
 
     case "list": {
-      const r = await list(o.limit ? Number(o.limit) : 25, o.none ? null : o.project, o.label);
+      const r = await list(numberOf(o.limit, "limit"), o.none ? null : o.project, o.label);
       out(
         r.artifacts
           .map((a) => `${a.url}  v${a.version}  ${a.project ? `[${a.project}] ` : ""}${a.title}${a.labels?.length ? `  #${a.labels.join(" #")}` : ""}`)
@@ -366,7 +234,7 @@ async function main(): Promise<void> {
     }
 
     case "activity": {
-      const r = await activity(o.project, o.limit ? Number(o.limit) : 30);
+      const r = await activity(o.project, numberOf(o.limit, "limit"));
       out(formatActivity(r.activity) || "Nothing happened yet.", r);
       return;
     }
@@ -380,7 +248,7 @@ async function main(): Promise<void> {
     case "search": {
       const query = rest.join(" ").trim();
       if (!query) throw new ArtifactError("Usage: artifact search <words…>", "bad_args");
-      const r = await search(query, o.limit ? Number(o.limit) : 20);
+      const r = await search(query, numberOf(o.limit, "limit"));
       out(r.results.map((h) => `${h.url}  ${h.project ? `[${h.project}] ` : ""}${h.title}${h.match === "meaning" ? "  (by meaning)" : ""}\n    ${h.snippet.replace(/\s+/g, " ")}`).join("\n") || "No page matches.", r);
       return;
     }
@@ -394,8 +262,8 @@ async function main(): Promise<void> {
     case "move": {
       const url = rest[0];
       const name = o.none ? null : (rest[1] ?? o.project);
-      const position = o.position === undefined ? undefined : Number(o.position);
-      if (!url || (name === undefined && o.parent === undefined && position === undefined) || (position !== undefined && !(position >= 1))) {
+      const position = numberOf(o.position, "position");
+      if (!url || (name === undefined && o.parent === undefined && position === undefined)) {
         throw new ArtifactError("Usage: artifact move <url> <project> | --none | --parent <url|top> [--position n]", "bad_args");
       }
       const r = await move(url, {
@@ -411,7 +279,7 @@ async function main(): Promise<void> {
     case "read": {
       const url = rest[0];
       if (!url) throw new ArtifactError("Usage: artifact read <url> [path]", "bad_args");
-      const r = await read(url, rest[1], o.version ? Number(o.version) : undefined);
+      const r = await read(url, rest[1], numberOf(o.version, "version"));
       if (o.json) out("", { path: r.path, version: r.version, text: r.text, saved_to: r.savedTo });
       else process.stdout.write(r.text ?? `Binary file saved to ${r.savedTo}\n`);
       return;
@@ -430,14 +298,14 @@ async function main(): Promise<void> {
       switch (sub) {
         case "request": {
           if (!o.label) throw new ArtifactError("Usage: artifact secret request --label <what it is> [--hours n]", "bad_args");
-          const r = await secretRequest(o.label, o.hours ? Number(o.hours) : undefined);
+          const r = await secretRequest(o.label, numberOf(o.hours, "hours"));
           out(`Request ${r.id}. Give this link to the recipient:\n${r.url}\nIt works until ${r.expires_at}.`, r);
           return;
         }
         case "share": {
           const path = id;
           if (!path || !o.label) throw new ArtifactError("Usage: artifact secret share <file> --label <what it is> [--key NAME[=Shown name]]... [--hours n]", "bad_args");
-          const r = await secretShare(o.label, path, keysFrom(o.key), o.hours ? Number(o.hours) : undefined);
+          const r = await secretShare(o.label, path, keysFrom(o.key), numberOf(o.hours, "hours"));
           out(
             `Share link ${r.id} (${r.names.join(", ")}). Give this whole link, including the part after #, to the recipient:\n${r.url}\n` +
               `The first browser that opens it and presses Show is the only one that can read it. It works until ${r.expires_at}.`,
@@ -447,7 +315,7 @@ async function main(): Promise<void> {
         }
         case "status": {
           if (!id) {
-            const r = await secretList(o.limit ? Number(o.limit) : 25);
+            const r = await secretList(numberOf(o.limit, "limit"));
             out(r.secrets.map((x) => `${x.id}  ${x.status.padEnd(8)}  ${x.label}`).join("\n") || "No secret requests yet.", r);
             return;
           }
@@ -474,7 +342,6 @@ async function main(): Promise<void> {
 
     case "vault": {
       const [sub, a, b, ...more] = rest;
-      const versionOf = () => (o.version ? Number(o.version) : undefined);
       switch (sub) {
         case "init": {
           const r = await vaultInit();
@@ -490,8 +357,11 @@ async function main(): Promise<void> {
           return;
         }
         case "key": {
-          const r = await vaultKey();
-          out(`This computer: member ${r.member_id}, key fingerprint ${r.fingerprint} (${r.store === "keyring" ? "OS keyring" : "file in the profile directory"}).`, r);
+          const r = await vaultKey({ replace: o.replace });
+          const made = o.replace
+            ? `\nThe key is new and opens nothing yet: run \`artifact vault grant <collection> ${r.member_id}\` on a computer that can open the collection, for each of them, or \`artifact vault recover\` here.`
+            : "";
+          out(`This computer: member ${r.member_id}, key fingerprint ${r.fingerprint} (${r.store === "keyring" ? "OS keyring" : "file in the profile directory"}).${made}`, r);
           return;
         }
         case "devices": {
@@ -532,8 +402,8 @@ async function main(): Promise<void> {
           if (!a || !b) throw new ArtifactError("Usage: artifact vault put <collection> <name> (--from <file> | --generate [--bytes n] | --stdin) [--description <d>] [--used-by <w>]", "bad_args");
           let source: ValueSource;
           if (o.from) source = { file: o.from };
-          else if (o.generate) source = { generate: o.bytes ? Number(o.bytes) : 0 };
-          else if (o.stdin) source = { value: (await readStdin()).replace(/\r?\n$/, "") };
+          else if (o.generate) source = { generate: numberOf(o.bytes, "bytes") ?? 0 };
+          else if (o.stdin) source = { bytes: withoutNewline(await readStdin()) };
           else throw new ArtifactError("Say where the value comes from: --from <file>, --generate, or --stdin. Do not pass the value as an argument.", "bad_args");
           const r = await vaultPut(a, b, source, { ...(o.description !== undefined ? { description: o.description } : {}), ...(o["used-by"] !== undefined ? { usedBy: o["used-by"] } : {}) });
           out(`Stored ${r.collection}/${r.name} as version ${r.version} (${r.bytes} bytes${r.generated ? ", generated" : ""}).`, r);
@@ -541,15 +411,17 @@ async function main(): Promise<void> {
         }
         case "use": {
           if (!a || !b) throw new ArtifactError("Usage: artifact vault use <collection> <name> (--out <file> | --run -- <command…> | --reveal) [--version n]", "bad_args");
+          if (more.length && !o.run) throw new ArtifactError("Only --run takes a command: artifact vault use <collection> <name> --run -- <command…>", "bad_args");
           let sink: ValueSink;
           if (o.out) sink = { file: o.out };
           else if (o.run) sink = { command: more };
           else if (o.reveal) sink = { reveal: true };
-          else throw new ArtifactError(`Say where the value goes: --out <file>, --run -- <${ALLOWED_COMMANDS.join("|")} …>, or --reveal (prints it).`, "bad_args");
-          const r = await vaultUse(a, b, sink, versionOf());
+          else throw new ArtifactError(`Say where the value goes: --out <file>, --reveal (prints it), or --run -- one of:\n${ALLOWED_USES.map((u) => `  ${u}`).join("\n")}`, "bad_args");
+          const r = await vaultUse(a, b, sink, numberOf(o.version, "version"));
           if ("value" in r.delivered) {
-            if (o.json) out("", r);
-            else process.stdout.write(r.delivered.value + (process.stdout.isTTY ? "\n" : ""));
+            const { value } = r.delivered;
+            if (o.json) out("", { ...r, delivered: { value: valueAsText(value, "JSON") } });
+            else process.stdout.write(process.stdout.isTTY ? `${valueAsText(value, "a terminal")}\n` : value);
           } else if ("file" in r.delivered) {
             out(`Wrote ${r.collection}/${r.name} v${r.version} to ${r.delivered.file} (0600).`, r);
           } else {
@@ -583,14 +455,14 @@ async function main(): Promise<void> {
         }
         case "destroy": {
           if (!a || !b) throw new ArtifactError("Usage: artifact vault destroy <collection> <name> [--version n]", "bad_args");
-          const r = await vaultDestroy(a, b, versionOf());
+          const r = await vaultDestroy(a, b, numberOf(o.version, "version"));
           out(r.deleted ? `Deleted ${a}/${b} and all its versions.` : r.destroyed ? `Destroyed version ${r.version} of ${a}/${b}.` : `Version ${r.version} was already destroyed.`, r);
           return;
         }
         case "recover": {
           let recoveryKey = o["recovery-key"];
-          if (!recoveryKey && o["recovery-key-file"]) recoveryKey = (await import("node:fs")).readFileSync(o["recovery-key-file"], "utf8").trim();
-          if (!recoveryKey && !process.stdin.isTTY) recoveryKey = (await readStdin()).trim();
+          if (!recoveryKey && o["recovery-key-file"]) recoveryKey = readFileSync(o["recovery-key-file"], "utf8").trim();
+          if (!recoveryKey && !process.stdin.isTTY) recoveryKey = (await readStdin()).toString("utf8").trim();
           if (!recoveryKey) throw new ArtifactError("Usage: artifact vault recover --recovery-key <key> (or --recovery-key-file <file>, or the key on standard input)", "bad_args");
           const r = await vaultRecover(recoveryKey);
           out(r.collections.length ? `This computer can now open: ${r.collections.join(", ")}.` : "This computer could already open every collection.", r);
@@ -630,7 +502,7 @@ async function main(): Promise<void> {
         }
         case "push": {
           if (!a) throw new ArtifactError("Usage: artifact vault push <collection> [name] [--dry-run] [--force] [--only gcp,github] [--no-verify]", "bad_args");
-          const only = o.only ? (o.only.split(",").map((k) => k.trim()) as import("@artifact/shared").VaultTargetKind[]) : undefined;
+          const only = o.only?.split(",").map((k) => k.trim());
           const r = await vaultPush(a, { ...(b ? { name: b } : {}), dryRun: Boolean(o["dry-run"]), force: Boolean(o.force), ...(only ? { only } : {}), verify: !o["no-verify"] });
           out(formatPush(r), r);
           if (r.counts.failed) process.exitCode = 1;
@@ -652,18 +524,16 @@ async function main(): Promise<void> {
   }
 }
 
-function readStdin(): Promise<string> {
+function readStdin(): Promise<Buffer> {
   return new Promise((resolvePromise, reject) => {
-    let data = "";
-    process.stdin.setEncoding("utf8");
-    process.stdin.on("data", (chunk) => (data += chunk));
-    process.stdin.on("end", () => resolvePromise(data));
+    const chunks: Buffer[] = [];
+    process.stdin.on("data", (chunk: Buffer) => chunks.push(chunk));
+    process.stdin.on("end", () => resolvePromise(Buffer.concat(chunks)));
     process.stdin.on("error", reject);
   });
 }
 
 main().catch((e: unknown) => {
-  const message = e instanceof ArtifactError || (e as { code?: string }).code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" ? (e as Error).message : String((e as Error).stack ?? e);
-  console.error(message);
+  console.error(formatError(e));
   process.exit(1);
 });

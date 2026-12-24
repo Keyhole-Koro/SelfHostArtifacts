@@ -1,19 +1,10 @@
 import { CONTENT_HASH_HEADER, canonicalRequest, formatSignatureHeader } from "@artifact/shared";
 import { createHash, createPrivateKey, randomBytes, sign, type KeyObject } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
+import { ArtifactError } from "./error.ts";
 import { loadConfig, originFor, paths, type ProfileConfig } from "./profile.ts";
 
-/** An error whose message is meant for the agent (or person) as is. */
-export class ArtifactError extends Error {
-  readonly code: string;
-  readonly details: Record<string, unknown>;
-
-  constructor(message: string, code = "error", details: Record<string, unknown> = {}) {
-    super(message);
-    this.code = code;
-    this.details = details;
-  }
-}
+export { ArtifactError };
 
 export function sha256Hex(data: Uint8Array | string): string {
   return createHash("sha256").update(data).digest("hex");
@@ -30,11 +21,14 @@ export function session(): Session {
   if (!config?.device_id || !existsSync(paths.key())) {
     throw new ArtifactError("Not logged in. Ask the user to run `artifact login` (or `artifact setup`) in a terminal.", "not_logged_in");
   }
-  return {
-    config: config as Session["config"],
-    origin: originFor(config.host),
-    key: createPrivateKey(readFileSync(paths.key())),
-  };
+  const pem = readFileSync(paths.key());
+  let key: KeyObject;
+  try {
+    key = createPrivateKey(pem);
+  } catch {
+    throw new ArtifactError(`${paths.key()} is damaged: it is no private key. Put it back from a backup, or run \`artifact login\`, which pairs this computer again, as a new device.`, "damaged_key");
+  }
+  return { config: config as Session["config"], origin: originFor(config.host), key };
 }
 
 export interface RequestOptions {
@@ -45,11 +39,14 @@ export interface RequestOptions {
 }
 
 export async function signedFetch(s: Session, method: string, pathWithQuery: string, opts: RequestOptions = {}): Promise<Response> {
+  // fetch writes an address in its own way (' becomes %27, a/../b becomes b): what is signed is what it will send.
+  const { origin, pathname, search } = new URL(`${s.origin}${pathWithQuery}`);
+  const sent = `${pathname}${search}`;
   const body = opts.json !== undefined ? new TextEncoder().encode(JSON.stringify(opts.json)) : opts.body;
   const contentHash = opts.contentHash ?? sha256Hex(body ?? new Uint8Array());
   const ts = Math.floor(Date.now() / 1000);
   const nonce = randomBytes(18).toString("base64url");
-  const sig = sign(null, Buffer.from(canonicalRequest(method, pathWithQuery, ts, nonce, contentHash)), s.key).toString("base64url");
+  const sig = sign(null, Buffer.from(canonicalRequest(method, sent, ts, nonce, contentHash)), s.key).toString("base64url");
   const headers: Record<string, string> = {
     authorization: formatSignatureHeader({ key: s.config.device_id, ts, nonce, sig }),
     [CONTENT_HASH_HEADER]: contentHash,
@@ -58,7 +55,7 @@ export async function signedFetch(s: Session, method: string, pathWithQuery: str
   else if (body) headers["content-type"] = "application/octet-stream";
   let res: Response;
   try {
-    res = await fetch(`${s.origin}${pathWithQuery}`, { method, headers, body });
+    res = await fetch(`${origin}${sent}`, { method, headers, body });
   } catch (e) {
     throw new ArtifactError(`Could not reach ${s.origin}: ${(e as Error).message}`, "network");
   }

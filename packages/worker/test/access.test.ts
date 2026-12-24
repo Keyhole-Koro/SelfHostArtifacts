@@ -1,6 +1,7 @@
 import { SELF, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { ORIGIN, browserGet, browserPost, contentSrc, createDevice, publish, sessionCookie, signedFetch, type TestDevice } from "./helpers.ts";
+import { pageAllows } from "../src/db/access.ts";
+import { ORIGIN, browserGet, browserPost, contentSrc, createDevice, publish, sessionCookie, signedFetch, signedJson, type TestDevice } from "./helpers.ts";
 import type { MacroData } from "../src/macros.ts";
 
 type Who = { cookie: string; csrf: string; userId: string };
@@ -95,5 +96,43 @@ describe("page restrictions", () => {
     expect(row!.restriction).toBe("view");
     const detail = (await (await signedFetch(device, "GET", `/api/v1/artifacts/${child}`)).json()) as { restriction: string; parent: string | null };
     expect(detail).toMatchObject({ restriction: "view", parent: null });
+  });
+
+  it("hold for a page that comes back from the trash, whatever became of the pages above it", async () => {
+    const { device, owner, editor, other, reader, parent, child } = await setup("Back");
+    const under = async (id: string) => (await publish(device, PAGE, { parent: id, title: "Below" })).body.id as string;
+    const trash = async (...ids: string[]) => { for (const id of ids) expect((await signedFetch(device, "DELETE", `/api/v1/artifacts/${id}`)).status).toBe(200); };
+    const restore = async (id: string) => {
+      expect((await browserPost(`/settings/trash/${id}/restore`, owner.cookie, { csrf: owner.csrf })).status).toBe(303);
+      return (await (await signedFetch(device, "GET", `/api/v1/artifacts/${id}`)).json()) as { parent: string | null; project: string };
+    };
+    // parent, for the editor and the reader only > child, which only the editor changes > the pages below.
+    await browserPost(`/a/${parent}/access`, owner.cookie, { csrf: owner.csrf, restriction: "view" });
+    for (const [who, can] of [[editor, "edit"], [reader, "view"]] as const) await browserPost(`/a/${parent}/access/people`, owner.cookie, { csrf: owner.csrf, user: who.userId, can });
+    await browserPost(`/a/${child}/access`, owner.cookie, { csrf: owner.csrf, restriction: "edit" });
+    await browserPost(`/a/${child}/access/people`, owner.cookie, { csrf: owner.csrf, user: editor.userId, can: "edit" });
+    const [one, two, three] = [await under(child), await under(child), await under(child)];
+    const allowed = (id: string) => Promise.all([editor, reader, other].map((who) => pageAllows(env.DB, { role: "viewer", userId: who.userId }, id)));
+    const before = await allowed(one);
+    expect(before).toEqual([{ view: true, edit: true }, { view: true, edit: false }, { view: false, edit: false }]);
+    // The page it was under is in the trash: it comes back under the one above that.
+    await trash(one, two, child);
+    expect(await restore(one)).toMatchObject({ parent });
+    expect(await allowed(one)).toEqual(before);
+    // Nothing above it is left: it comes back at the top.
+    await trash(one, parent);
+    for (const id of [one, two]) {
+      expect(await restore(id)).toMatchObject({ parent: null });
+      expect(await allowed(id)).toEqual(before);
+    }
+    // The page it was under went to another project: it stays in the one it was in.
+    await restore(parent);
+    await restore(child);
+    await signedJson(device, "PATCH", `/api/v1/artifacts/${three}`, { parent: child });
+    await signedJson(device, "PATCH", `/api/v1/artifacts/${child}`, { parent });
+    await trash(three);
+    await signedJson(device, "PATCH", `/api/v1/artifacts/${child}`, { project: "Elsewhere" });
+    expect(await restore(three)).toMatchObject({ project: "Back", parent });
+    expect(await allowed(three)).toEqual(before);
   });
 });

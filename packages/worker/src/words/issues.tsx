@@ -9,7 +9,7 @@ export const ISSUES = {
   noneYet: "No issues yet",
   noneYetBody: "Issues are what is to be done in a project, and where each thing stands. Agents write and move them, pull requests move them too, and what needs your decision comes to the top.",
   startTitle: "Start a project's issues",
-  startBody: "The key begins every issue's name: MED makes MED-1, MED-2, … An agent can start them too: ask it to “make an issue for this”.",
+  startBody: "The key begins every issue's name: HAR makes HAR-1, HAR-2, … An agent can start them too: ask it to “make an issue for this”.",
   all: "All projects",
   newIssue: "New issue",
   create: "Create the issue",

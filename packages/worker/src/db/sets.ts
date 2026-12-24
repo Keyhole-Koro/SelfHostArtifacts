@@ -3,6 +3,7 @@
  * the build's name for it; each page by its name in the set. See POST /api/v1/sets.
  */
 import type { Source } from "@artifact/shared";
+import { projectNamed } from "./spaces.ts";
 
 export interface SetRow {
   id: string;
@@ -21,7 +22,10 @@ export interface SetPage {
 }
 
 export async function findSet(db: D1Database, project: string | null, key: string): Promise<SetRow | undefined> {
-  return (await db.prepare("select * from page_sets where coalesce(project, '') = ? and key = ?").bind(project ?? "", key).first<SetRow>()) ?? undefined;
+  const { results } = await db.prepare("select * from page_sets where key = ? order by project is ? desc, created_at").bind(key, project).all<SetRow>();
+  // The set keeps the project's name as it was; its pages may have been moved to the other spelling since.
+  for (const set of results) if (set.project === project || (await projectNamed(db, set.project)) === project) return set;
+  return undefined;
 }
 
 export async function createSet(db: D1Database, id: string, project: string | null, key: string, title: string | null): Promise<void> {

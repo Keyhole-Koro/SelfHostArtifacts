@@ -6,7 +6,7 @@ const PAGE = "0123456789abcdef";
 const PICTURE = `/issues/files/${"a".repeat(64)}.png`;
 const options: MarkdownOptions = {
   origin: ORIGIN,
-  issue: (key) => (key === "MED-1" ? { title: 'Log "in"', closed: false } : key === "MED-2" ? { title: "Old", closed: true } : undefined),
+  issue: (key) => (key === "HAR-1" ? { title: 'Log "in"', closed: false } : key === "HAR-2" ? { title: "Old", closed: true } : undefined),
   page: (id) => (id === PAGE ? "The <plan>" : undefined),
 };
 const html = (md: string, more: Partial<MarkdownOptions> = {}) => renderMarkdown(md, { ...options, ...more });
@@ -70,10 +70,10 @@ describe("markdown of issues", () => {
   });
 
   it("links issues, pages, pull requests and addresses", () => {
-    expect(html("MED-1 and MED-2, not MED-3, xMED-1, MED-1x or `MED-1`")).toBe(
-      '<p><a class="issue-key" href="/issues/MED-1" title="Log &quot;in&quot;">MED-1</a> and <a class="issue-key closed" href="/issues/MED-2" title="Old">MED-2</a>, not MED-3, xMED-1, MED-1x or <code>MED-1</code></p>',
+    expect(html("HAR-1 and HAR-2, not HAR-3, xHAR-1, HAR-1x or `HAR-1`")).toBe(
+      '<p><a class="issue-key" href="/issues/HAR-1" title="Log &quot;in&quot;">HAR-1</a> and <a class="issue-key closed" href="/issues/HAR-2" title="Old">HAR-2</a>, not HAR-3, xHAR-1, HAR-1x or <code>HAR-1</code></p>',
     );
-    expect(html(`${ORIGIN}/issues/MED-1`)).toContain('href="/issues/MED-1"');
+    expect(html(`${ORIGIN}/issues/HAR-1`)).toContain('href="/issues/HAR-1"');
     expect(html(`${ORIGIN}/a/${PAGE}`)).toBe(`<p><a href="${ORIGIN}/a/${PAGE}" title="${ORIGIN}/a/${PAGE}">The &lt;plan&gt;</a></p>`);
     expect(html("See https://github.com/Some-Org/App/pull/251.")).toBe('<p>See <a href="https://github.com/Some-Org/App/pull/251" target="_blank" rel="noopener noreferrer" title="https://github.com/Some-Org/App/pull/251">App#251</a>.</p>');
     expect(html("[a (b)](https://x.example/a_(b)) （https://x.example/日本）")).toContain('<a href="https://x.example/a_(b)" target="_blank" rel="noopener noreferrer">a (b)</a>');
@@ -96,7 +96,7 @@ describe("markdown of issues", () => {
     for (const md of [
       "<script>alert(1)</script>", '<img src=x onerror="alert(1)">', "[x](javascript:alert(1))", "[x](JaVaScRiPt:alert(1))", "[x](//evil.example)", "[x](/\\evil.example)", "[x](data:text/html,x)",
       '[x](https://a.example/"onmouseover="alert(1))', "![\"onload=alert(1)](https://a.example/x.png)", "<https://a.example/\"onclick=x>", "```\"><script>\nx\n```", "&lt;script&gt;", "+++ <b>x\n<i>\n+++", "<details open onclick=x>\n<summary><script></summary>",
-      "`<b>`", "**<b>**", "| <b> |\n|---|\n| <i> |", "\u0001 5\u0001 - [ ] \u0001 9\u0001", "[a](https://user:pass@a.example)", "https://a.example/<script>", "[<img src=x>](https://a.example)", "https://[::1", "MED-1<b>",
+      "`<b>`", "**<b>**", "| <b> |\n|---|\n| <i> |", "\u0001 5\u0001 - [ ] \u0001 9\u0001", "[a](https://user:pass@a.example)", "https://a.example/<script>", "[<img src=x>](https://a.example)", "https://[::1", "HAR-1<b>",
     ]) {
       const out = html(md, { boxes: true });
       expect(problem(out), `${md} → ${out}`).toBeUndefined();
@@ -107,7 +107,7 @@ describe("markdown of issues", () => {
   it("writes only its own tags, well nested, whatever the text is", () => {
     const pieces = [
       "**", "*", "__", "_", "~~", "`", "``", "```", "\n", "\n\n", "- ", "- [ ] ", "- [x] ", "1. ", "  ", "    ", "> ", "# ", "|", "|---|", "\n|--|:-:|\n", "+++ ", "+++", "<details>", "</details>", "<summary>", "</summary>", "[", "]", "(", ")", "](", "![", "<", ">", '"', "'", "&", "&lt;", "&#39;", "\\",
-      "https://a.example/x", "https://pages.example.com/a/" + PAGE, "javascript:alert(1)", "mailto:a@b.example", "MED-1", "MED-2", "MED-", PICTURE, "word", "日本語", "「」", "---", "***", "\u0001", "\u00013\u0001", "\u0000", "<script>", "<br>", "onerror=", "=", " ", "\t", "\r\n", "🎉",
+      "https://a.example/x", "https://pages.example.com/a/" + PAGE, "javascript:alert(1)", "mailto:a@b.example", "HAR-1", "HAR-2", "HAR-", PICTURE, "word", "日本語", "「」", "---", "***", "\u0001", "\u00013\u0001", "\u0000", "<script>", "<br>", "onerror=", "=", " ", "\t", "\r\n", "🎉",
     ];
     let seed = 20261223;
     const next = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
@@ -126,11 +126,11 @@ describe("markdown of issues", () => {
     for (const [name, md] of Object.entries({
       stars: "*a ".repeat(n), bold: "**a ".repeat(n), under: "_a ".repeat(n), strikes: "~~a ".repeat(n), ticks: "`a``".repeat(n), run: "`".repeat(n * 4), brackets: "[".repeat(n * 4), links: "[a](".repeat(n), images: "![".repeat(n), angle: "<".repeat(n * 4), angles: "<https://".repeat(n),
       quotes: ">".repeat(5000), nested: Array.from({ length: 900 }, (_, i) => `${" ".repeat(i * 2)}- x`).join("\n"), folds: "+++ a\n".repeat(n), details: "<details>\n".repeat(n), pipes: "|".repeat(n * 4), table: "a|b\n-|-\n" + "a|b\n".repeat(n), rows: "|".repeat(1500) + "\n|" + "-|".repeat(1500) + "\n" + ("|".repeat(1500) + "\n").repeat(30),
-      urls: "https://a".repeat(n), keys: "MED-".repeat(n), spaces: " ".repeat(n * 5), dashes: "- ".repeat(n), hashes: "# ".repeat(n), parens: "[a](" + "(".repeat(n), mixed: "*_~~`[<".repeat(n), numbers: "1".repeat(n * 5), rules: "* * ".repeat(n), slashes: "\\".repeat(n * 5), lines: "a\n".repeat(n), fences: "```\n~~~\n".repeat(n),
+      urls: "https://a".repeat(n), keys: "HAR-".repeat(n), spaces: " ".repeat(n * 5), dashes: "- ".repeat(n), hashes: "# ".repeat(n), parens: "[a](" + "(".repeat(n), mixed: "*_~~`[<".repeat(n), numbers: "1".repeat(n * 5), rules: "* * ".repeat(n), slashes: "\\".repeat(n * 5), lines: "a\n".repeat(n), fences: "```\n~~~\n".repeat(n),
       heading: `# a${" ".repeat(n * 4)}x`, closings: `# a${" #".repeat(n * 2)} x`, address: `https://a.example/${")".repeat(n * 4)}`, dots: `https://a.example/${".".repeat(n * 4)}`, oneEnd: `${"[a](".repeat(n)})`, angled: "[a](<".repeat(n), title: `[a](b "${"x".repeat(n * 4)}`, items: "- a\n\n\n".repeat(n), gap: `- a\n${"\n".repeat(n * 4)}b`,
       spacedFold: `+++ a${" ".repeat(n * 4)}b\u2028`, foldsInside: `${"+++ a\n".repeat(38)}+++ b${" ".repeat(n * 4)}c\u2028`, foldsDeep: `${"+++ a\n".repeat(2000)}+++ b${" ".repeat(n * 2)}c\u2028`, spacedDetails: `<details>${" ".repeat(n * 4)}x`, spacedList: `- ${" ".repeat(n * 4)}\u2028x`, spacedFence: `\`\`\`${"a".repeat(n * 4)}\``,
       gapInItem: `- a\n${"\n".repeat(n * 4)}  b`, wide: `${"|a".repeat(n / 2)}\n${"|-".repeat(n / 2)}\n${"|\n".repeat(n)}`, notAddresses: "http://%/".repeat(n), ticksInStar: `*${"`".repeat(n * 4)}x`, runsInStars: Array.from({ length: 440 }, (_, i) => `*${"`".repeat(i + 1)}`).join(" "), nestedLinks: `${"[".repeat(n)}${"](b)".repeat(n)}`, spacedLink: `[a](${" ".repeat(n * 4)}`, spacedAfter: `[a](b${" ".repeat(480)}`.repeat(200),
-      pictures: `${PICTURE_LINK} `.repeat(n), named: "MED-1 ".repeat(n), pages: `[](/a/${PAGE}) `.repeat(n), divider: `a|b\n${"-".repeat(n * 4)}x`, dividers: `a|b\n${"|-".repeat(n * 2)}x`, mail: `<a@${"a.".repeat(n * 2)}>`, summary: `<details><summary>${"x".repeat(n * 4)}`, words: "a*".repeat(n * 2), runs: Array.from({ length: 400 }, (_, i) => "`".repeat(i + 1)).join(" "),
+      pictures: `${PICTURE_LINK} `.repeat(n), named: "HAR-1 ".repeat(n), pages: `[](/a/${PAGE}) `.repeat(n), divider: `a|b\n${"-".repeat(n * 4)}x`, dividers: `a|b\n${"|-".repeat(n * 2)}x`, mail: `<a@${"a.".repeat(n * 2)}>`, summary: `<details><summary>${"x".repeat(n * 4)}`, words: "a*".repeat(n * 2), runs: Array.from({ length: 400 }, (_, i) => "`".repeat(i + 1)).join(" "),
     })) {
       const text = md.slice(0, 100_000);
       const t = Date.now();

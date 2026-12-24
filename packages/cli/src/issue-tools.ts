@@ -28,15 +28,15 @@ import {
 
 /** What an agent is told before it does anything: how work and issues go together. */
 export const ISSUE_INSTRUCTIONS =
-  "It also keeps the issues of the user's projects (MED-12). Look with issue_list before you make one. When you start on one, call issue_update with " +
+  "It also keeps the issues of the user's projects (HAR-12). Look with issue_list before you make one. When you start on one, call issue_update with " +
   "state in_progress and your branch, whose name has the key in it; when it is refused because another branch has the issue, leave it and tell the user. " +
-  'Write "Closes MED-12" in the pull request ("Part of MED-12" when more remains): opening it moves the issue to In Review, merging it to Done. ' +
+  'Write "Closes HAR-12" in the pull request ("Part of HAR-12" when more remains): opening it moves the issue to In Review, merging it to Done. ' +
   "When only the user can decide how to go on, ask with issue_comment, ask and choices: the issue then waits at the top of their list.";
 
 const USER = "the user";
 type Run = (fn: () => Promise<string>) => Promise<{ content: { type: "text"; text: string }[]; isError?: boolean }>;
 
-const key = z.string().describe('Its key ("MED-12") or address');
+const key = z.string().describe('Its key ("HAR-12") or address');
 const keys = z.array(z.string()).optional();
 const links = z.array(z.object({ url: z.string(), title: z.string().optional() })).optional();
 const pictures = z
@@ -112,7 +112,7 @@ export function registerIssueTools(server: McpServer, run: Run): void {
         title: z.string(),
         body: z.string().optional().describe("The description"),
         project: z.string().optional().describe("When it is not the current git repository's"),
-        key: z.string().optional().describe("Only to start the issues of a project that keeps none, once the user agreed: MED makes MED-1, MED-2, …"),
+        key: z.string().optional().describe("Only to start the issues of a project that keeps none, once the user agreed: HAR makes HAR-1, HAR-2, …"),
         state: state.describe("todo unless given; backlog for what nobody is to start on yet"),
         priority,
         labels: z.array(z.string()).optional().describe("Those the project uses already, where they fit"),

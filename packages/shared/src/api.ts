@@ -14,6 +14,8 @@ export interface PublishResponse {
   id: string;
   url: string;
   version: number;
+  /** The project the page is in now, as its name is spelled there; missing from a site before 0.10.1. */
+  project?: string | null;
 }
 
 export interface ConflictError extends ApiError {

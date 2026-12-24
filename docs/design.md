@@ -22,7 +22,7 @@ v1 でやらないこと（後述のフェーズで検討）: 他人への共有
 [artifact（ローカルの npm パッケージ）] ── ローカルのファイルを読む・端末の秘密鍵で署名する
    │ HTTPS（署名付きリクエスト）
    ▼
-[Worker]  APP_HOST（例: artifacts.keyhole.work）── D1（メタデータ）・R2（ファイル）
+[Worker]  APP_HOST（例: artifacts.example.com）── D1（メタデータ）・R2（ファイル）
    ├ /api/v1/*        エージェント用 API（端末の鍵で認証）
    ├ /                一覧（パスキーでログイン）
    ├ /a/:id           閲覧の外枠
@@ -63,7 +63,7 @@ TRASH_DAYS = "30"                # 削除してから本当に消すまでの日
 - `wrangler.toml` では `APP_HOST` を Workers の Custom Domain にする（DNS と証明書は Cloudflare が用意する）
 - 個人の設定（実際のドメインやメールアドレス）は `wrangler.toml` に直接書かず、`wrangler.local.toml`（git 管理外）に分ける。リポジトリには例だけを置く
 
-keyhole.work なら `APP_HOST = "artifacts.keyhole.work"`。
+example.com なら `APP_HOST = "artifacts.example.com"`。
 
 ## パス
 
@@ -78,7 +78,7 @@ keyhole.work なら `APP_HOST = "artifacts.keyhole.work"`。
 | `/a/:id/share`, `/a/:id/share/reset`, `/a/:id/share/off` | 公開リンクを作る・延長する／作り直す／止める（POST） | root（パスキーのセッション） |
 | `/s/:id/:key` | 公開リンクの外枠（最新版だけ） | パスの中の鍵 |
 | `/c/:token/*` | ページ本体の配信 | パスの中の署名付きトークン |
-| `/issues`, `/issues/:key`, `/issues/new`, `/issues/settings` | 課題の一覧とボード、1 件（`/issues/MED-12`）、新しい課題、設定。下の「課題（Issues）」 | root・viewer（設定は root） |
+| `/issues`, `/issues/:key`, `/issues/new`, `/issues/settings` | 課題の一覧とボード、1 件（`/issues/HAR-12`）、新しい課題、設定。下の「課題（Issues）」 | root・viewer（設定は root） |
 | `/hooks/github/:id` | GitHub の webhook の受け口（POST） | GitHub の署名（HMAC） |
 | `/api/v1/*` | エージェント用 API | 端末の署名 |
 
@@ -110,11 +110,12 @@ keyhole.work なら `APP_HOST = "artifacts.keyhole.work"`。
 
 ### `/c/*` の応答ヘッダー
 
-- `Content-Security-Policy`: `sandbox …`（上記）に加えて、`default-src 'self' 'unsafe-inline' data: blob:`、script と style に許可リストの CDN（cdnjs, jsdelivr, unpkg, Google Fonts）、`connect-src 'self'`（と、そのページで許可したホスト）、`frame-ancestors 'self'`
+- `Content-Security-Policy`: `sandbox …`（上記）に加えて、`default-src 'self' 'unsafe-inline' data: blob:`、script と style に許可リストの CDN（cdnjs, jsdelivr, unpkg, Google Fonts）、`connect-src 'self' <このサイト>`（と、そのページで許可したホスト）、`frame-ancestors 'self'`
+  - `connect-src` には、このサイトのオリジンも名前で書く（2026-12-25）。Safari のエンジン（WebKit 27.2 で確かめた。26.0 は違う）は、sandbox の中のページにとっての `'self'` を自分のサイトと見なさなくなり、`fetch("data.json")` のような、ページが自分のファイルを読む通信を断る。Markdown のページ・編集画面・PDF も、文を `fetch` で読むので開けなくなっていた。スクリプト・画像・フォントなどは `'self'` のままで読める
 
 ### 外部への通信
 
-既定ではページから外へ通信できない（`connect-src 'self'`）。プロンプトインジェクションを受けたエージェントが、ページに外部送信のコードを仕込むのを防ぐため。
+既定ではページから外へ通信できない（`connect-src` はこのサイトだけ）。プロンプトインジェクションを受けたエージェントが、ページに外部送信のコードを仕込むのを防ぐため。
 
 - 外部 API を叩くページが必要なときは、`publish` の引数 `allow_connect: ["api.example.com"]` で許可する。ホスト名だけを受け付け、ワイルドカードは `*.example.com` の形だけ。`*` 単体は拒否する
 - 許可は版ごとに保存し、`connect-src` に足す。一覧と閲覧画面のバーに「外部通信あり」の印を付ける
@@ -169,7 +170,7 @@ keyhole.work なら `APP_HOST = "artifacts.keyhole.work"`。
 
 API トークンをコピーして貼る方式はやめる。`gh auth login` のように、ブラウザで承認したら端末の公開鍵が登録される方式にする。
 
-1. `artifact login --host artifacts.keyhole.work` を実行すると、Ed25519 の鍵ペアを作り、秘密鍵を `~/.config/artifact/key`（パーミッション 600）に保存する
+1. `artifact login --host artifacts.example.com` を実行すると、Ed25519 の鍵ペアを作り、秘密鍵を `~/.config/artifact/key`（パーミッション 600）に保存する
 2. CLI は公開鍵と端末名（`codex-laptop` など）を送り、短いコード（`ABCD-1234`）と承認 URL を受け取る
 3. ブラウザで承認 URL を開き、root でログインして、同じコードが表示されていることを確かめて承認する（viewer は端末を登録できない）
 4. サーバーは公開鍵を D1 に登録する。CLI はポーリングで承認を受け取る
@@ -195,7 +196,7 @@ Codex と Gemini を同じ端末で使うなら、鍵は1つで共有する。�
 |---|---|---|
 | `POST` | `/api/v1/blobs/check` | `{hashes: [...]}` を受け、R2 にまだないハッシュを返す |
 | `PUT` | `/api/v1/blobs/:sha256` | ファイル1つを生のまま送る。Worker は R2 へそのまま流し込み、R2 がハッシュを検証する |
-| `POST` | `/api/v1/artifacts` | 新規作成。本文は `manifest`（JSON）だけ。参照するハッシュが全部 R2 にあることを確かめ、`{id, url, version}` を返す |
+| `POST` | `/api/v1/artifacts` | 新規作成。本文は `manifest`（JSON）だけ。参照するハッシュが全部 R2 にあることを確かめ、`{id, url, version, project}` を返す（`project` はページが入ったプロジェクト。0.10.1 から） |
 | `PUT` | `/api/v1/artifacts/:id` | 新しい版を作る。`base_version` が最新と違えば 409 と最新の版番号を返す |
 | `GET` | `/api/v1/artifacts` | 一覧（更新日時の新しい順）。`?project=<名前>` でそのプロジェクトだけ、`?project=` で属さないものだけ |
 | `PATCH` | `/api/v1/artifacts/:id` | 版を作らずに動かす。`{project}` で別のプロジェクトへ（下のページごと。`null` で外す）、`{parent}` で同じプロジェクトの別のページの下へ（`null` で一番上）、`{position}` で兄弟の中の何番目か（1 から） |
@@ -516,7 +517,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 ## 金庫（vault）
 
-2026-11-19 に足した。API キーやパスワードを、持ち主の鍵と端末の鍵でしか開けない形で保管する。Worker に置くのは暗号文・公開鍵・包んだ鍵だけで、平文も秘密鍵も持たない。設計の合意は https://artifacts.keyhole.work/a/b243c7kyg2nm5pzt （既定の 6 項目で進めた）。
+2026-11-19 に足した。API キーやパスワードを、持ち主の鍵と端末の鍵でしか開けない形で保管する。Worker に置くのは暗号文・公開鍵・包んだ鍵だけで、平文も秘密鍵も持たない。
 
 受け渡し（上の節）は「外の人に 1 回渡す」もので、金庫は「自分の端末とエージェントが何度も使う」もの。エージェントは値を見ずに、決めたコマンドの標準入力か 600 のファイルへ流す。
 
@@ -533,14 +534,15 @@ alter table secrets add column mode text not null default 'request';  -- request
 - 公開鍵へ包むのは受け渡しと同じ封筒 v1（使い捨ての P-256 で ECDH → HKDF-SHA256 → AES-256-GCM）。HKDF の info と追加認証データは `artifact-vault v1\0<用途>\0<コレクション>\0<版や相手>` で、別の場所へ暗号文を付け替えると開かない（`vaultContext`、`@artifact/shared` の vault.ts）
 - 値は AES-256-GCM。追加認証データにコレクション・秘密の名前・版を入れる
 - 非常用の鍵は 32 バイトの乱数を Crockford base32（I・L・O・U なし）13 組で表示する。HKDF-SHA256 で AES の鍵にして持ち主の秘密鍵（JWK）を包む
+- 登録した端末の鍵が読めないとき（SSH 越しでキーリングが閉じている、など）は、新しい鍵を作らずに止まり、読めるようにする方法を伝える。別の鍵を登録するとその端末の grant が全部消えるため、作り直すのは人が `artifact vault key --replace` と書いたときだけ。Linux のキーリングは Secret Service と指定して開く。指定しないと `@napi-rs/keyring` は、Secret Service に届かないとき黙ってカーネルのキーリングを使い、そこの鍵は再起動で消える
 - 読める相手を足すときは、コレクションの秘密鍵を相手の公開鍵へ包み直すだけ（秘密を 1 つずつ包み直さない）。端末を外したときは、コレクションの鍵を作り直し、残るメンバーに包み直し、生きている版のデータ鍵も新しい鍵で包み直す（`rotate`）
 
 ### 流れ
 
 1. `artifact vault init`（持ち主が 1 回）: 端末の鍵を作ってキーリングへ、公開鍵を登録。持ち主の鍵を作り、非常用の鍵で包んで置き、非常用の鍵を表示する
-2. `artifact vault create <collection>`: コレクションの鍵を作り、この端末と持ち主の鍵に包んで置く。コレクションはプロジェクトと環境ごと（`medishare-prod`、`medishare-stg`）
+2. `artifact vault create <collection>`: コレクションの鍵を作り、この端末と持ち主の鍵に包んで置く。コレクションはプロジェクトと環境ごと（`harbor-prod`、`harbor-stg`）
 3. `vault put`: 値をファイルから読むか生成し、新しいデータ鍵で暗号化、データ鍵をコレクションの公開鍵へ包んで、次の版として置く。読む権限は要らない（公開鍵だけで入れられる）
-4. `vault use`: 端末の鍵で自分の grant を開き、コレクションの鍵でデータ鍵を開き、値を開く。流し先はファイル（600）か、`gcloud`・`gh`・`wrangler`・`circleci` の標準入力。人が端末で `--reveal` を付けたときだけ表示する。読み出しは `audit_events`（`vault.read`）に残る
+4. `vault use`: 端末の鍵で自分の grant を開き、コレクションの鍵でデータ鍵を開き、値を開く。流し先はファイル（600）か、下の「流せるコマンド」の標準入力。人が端末で `--reveal` を付けたときだけ表示する。MCP の `vault_use` はコマンドだけで、ファイルは書かない。読み出しは `audit_events`（`vault.read`）に残る
 5. `vault grant <collection> <device>`: 相手の端末が `artifact vault key` で作った鍵の指紋（公開鍵の SHA-256 の 12 桁）を、`vault devices` の表示と見比べてから包む
 6. `vault revoke`: grant を消して `rotate`。外した端末が読めた値は変えるよう促す
 7. `vault recover --recovery-key`: 持ち主の鍵を開き、すべてのコレクションの持ち主向けの grant を開いて、この端末向けに包み直す。端末は自分自身への grant だけは権限なしで置ける（本物のコレクションの鍵が無ければ開けない grant しか作れないため）
@@ -554,7 +556,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 | `GET` / `PUT` | `/owner` | 持ち主の鍵と包み。鍵は 1 つだけで、包みは足せる |
 | `POST` / `GET` | `/collections`、`/collections/:name` | 作る（自分と持ち主の grant が必須）、一覧（この端末が読めるか付き）、詳細（自分の grant 付き） |
 | `POST` / `DELETE` | `/collections/:name/grants`、`…/grants/:member` | grant を足す（他人には自分の grant が要る。自分には要らない）、消す（持ち主は消せない。応答に rotate の材料） |
-| `GET` / `POST` | `/collections/:name/rotation`、`…/rotate` | rotate の材料（残るメンバーと生きている版）、鍵の入れ替え（生きている版を全部包み直さないと 409） |
+| `GET` / `POST` | `/collections/:name/rotation`、`…/rotate` | rotate の材料（残るメンバーと生きている版）、鍵の入れ替え（生きている版を全部包み直さないと 409。ほかの入れ替え、値の追加や入れ直し、読める相手の増減と同時なら、後のほうが何も書かずに 409 で、CLI は材料を読み直してやり直す。消して入れ直した秘密は名前も版も同じになるので、材料の `secret_id` で見分ける） |
 | `GET` | `/collections/:name/owner-grant` | 持ち主向けの grant（復旧で使う。持ち主の鍵が無ければ開けない） |
 | `GET` / `PUT` / `PATCH` / `DELETE` | `/collections/:name/secrets`、`…/secrets/:secret` | 一覧、新しい版（`version` は今の版 + 1。違えば 409）、台帳（説明・使っているもの）、秘密ごと削除 |
 | `GET` / `DELETE` | `…/secrets/:secret/versions/:version` | 開くための材料（暗号文・包んだデータ鍵・自分の grant・コレクションの公開鍵。`latest` 可）、版の破棄 |
@@ -574,6 +576,29 @@ alter table secrets add column mode text not null default 'request';  -- request
 | 端末もパスキーも全部なくす | 非常用の鍵で `recover` |
 | Worker が乗っ取られ、偽の公開鍵を渡される | `grant` の前に指紋を両方の画面で見比べる |
 | 端末そのものが乗っ取られる | 守れない。その端末が読めるコレクションは読まれる |
+| エージェントが値を持ち出そうとする（MCP の道具だけで） | ほぼ守れる。流せるのは下の 4 つの使い方だけで、結果に値が入らない。ファイルと envfile の配達先は人が端末で作るものだけ。残るのは、行き先にその端末のログインで書ける他人の置き場（他人が IAM にこちらを足した GCP のプロジェクトなど）を選ばれること |
+| エージェントが端末でコマンドを自由に実行でき、ファイルを書き換えられる | 守れない（端末の乗っ取りと同じ）。`--reveal` や `--out` を使える。ツールの設定ファイルや PATH を書き換えて行き先を変えられる。守りはエージェントの実行許可のほう |
+| Worker が乗っ取られ、配達先を足される | envfile は守れる（その端末で人が足したものだけ書く）。gcp・github・wrangler・circleci は守れない（住所に署名がない）。届くのはその端末のログインで書ける所だけ |
+
+### 流せるコマンド（`vault use --run` と MCP の `vault_use`）
+
+2026-11-21 に絞った。前はコマンドの名前（gcloud・gh・wrangler・circleci）だけを見ていて、引数は自由だった。`gh gist create --public -` で外へ出せ、コマンドの標準出力はそのままエージェントに返っていた。
+
+流せるのは、秘密を置き場へしまう次の 4 つの使い方だけ（`packages/cli/src/vault-command.ts`）。
+
+| 使い方 | 足せるもの |
+|---|---|
+| `gcloud secrets versions add SECRET_ID --data-file=-` | `--project`、`--location`、`--account`、`--quiet` |
+| `gh secret set NAME` | `--repo OWNER/REPO`（ホストなし、必須）、`--env`。組織・ユーザー・Copilot の secret（`--org`・`--user`・`--app`）は読める範囲が広いので入れない |
+| `wrangler secret put NAME` | `--name` か `--config <絶対パス>/wrangler.{toml,json,jsonc}`（どちらか必須）、`--env` |
+| `circleci context store-secret` | `--org-id ID CONTEXT NAME` か `github\|bitbucket ORG CONTEXT NAME`、`--skip-update-check` |
+
+- 語ごとに確かめる（サブコマンド、位置引数、フラグ、フラグの値の形）。許可リストで、ほかは全部断る。値を表示するもの（`gh auth token`、`gcloud secrets versions access`、`--log-http`、`--debug`、`--no-store`）、ほかのファイルを読み込むもの（`--flags-file`、`--env-file`、`gh secret set -f`）、行き先を変えるもの（`--host`、`--token`、`--configuration`、`--repo HOST/…`、`--cwd`）が通らない。断るときは許される使い方を全部書いて返す
+- 実行するのは、確かめた部品から組み立て直したもの。シェルは通さない。`ARTIFACT_GCLOUD` の wrapper は使わない（それ自体が別のプログラムで、エージェントが書き換えうる場所に置かれがちなため。vault push は従来どおり使う）。メッセージに出すコマンドは、端末に貼っても何も実行されないようにシェル用に引用する
+- 作業ディレクトリは毎回作る空の一時ディレクトリ。エージェントが作業する場所のファイルで行き先を変えられないようにするため。wrangler 4 は作業ディレクトリの `.env` を自分の環境変数に読み、そこの `CLOUDFLARE_API_BASE_URL` に値とログインを送る。gh は git の remote からリポジトリを選ぶ（なので `--repo` などが必須）
+- 出力（標準出力・標準エラー）に値が入っていれば、その出力は丸ごと返さない。探す形は、そのままの値、空白を抜いたもの、1 行だけ（8 文字以上の行）、JSON・URL のエスケープ、16 進、base64（3 通りのずれ、URL 用も）で、どれも続いた 16 文字があれば当たりにする（途中で切れた一部も見つける）。短い値（3 桁の数字など）も探す。空白を抜いた出力（途中で折り返した値）と、二つの出力をつないだものも探す。64 KiB を超える出力も返さない。返すのは終了コードと、ツールの短いメッセージ（2000 文字まで）
+- MCP の `vault_use` はファイルを書かない。0600 でも、同じユーザーで動くエージェントは読める。ファイルが要るときは、人が端末で `artifact vault use … --out` を使う（エージェントはそれを頼む）
+- 残るもの: どのプロジェクト・リポジトリ・Worker に置くかはエージェントが選べる。その端末のログインで書ける所に限られるが、GCP は他人が自分のプロジェクトの IAM にこちらのアカウントを足せる（承諾が要らない）ので、そこへは置けてしまう
 
 ### まだないもの
 
@@ -584,17 +609,18 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 ### 配達（vault push）
 
-2026-11-19 に足した。秘密ごとに「どこへ配るか」を `種類://住所` で台帳に登録し、`artifact vault push` が遅れている配達先にだけ今の版を配って、何が届いたかを記録する。設計: https://artifacts.keyhole.work/a/cq4gqx5824re9v4c 。Secret Manager の置き換えではない。Cloud Run の起動は Secret Manager から読むままにし、金庫は正本と配達の元になる。
+2026-11-19 に足した。秘密ごとに「どこへ配るか」を `種類://住所` で台帳に登録し、`artifact vault push` が遅れている配達先にだけ今の版を配って、何が届いたかを記録する。Secret Manager の置き換えではない。Cloud Run の起動は Secret Manager から読むままにし、金庫は正本と配達の元になる。
 
 | 種類 | 書き方 | 流し方 | 確かめ方・記録 |
 |---|---|---|---|
-| Secret Manager | `gcp://<project>/<secret id>` | `gcloud secrets versions add … --data-file=-`（`ARTIFACT_GCLOUD` で wrapper を指定できる） | 作られた版番号。`--no-verify` を付けなければ `versions access` で読み戻し、SHA-256 を比べて捨てる |
-| CircleCI の context | `circleci://<gh\|bb>/<org>/<context>/<VARIABLE>[?token=<collection>/<name>]`。GitHub App でつないだ組織は slug が無いので `circleci://<組織の id>/<context>/<VARIABLE>` | v2 API の `PUT /context/{id}/environment-variable/{name}`。token は金庫の秘密から読む（無ければ `CIRCLECI_TOKEN`） | 読み戻せない。一覧の `updated_at` を記録 |
+| Secret Manager | `gcp://<project>/<secret id>` | `gcloud secrets versions add … --data-file=-`（`ARTIFACT_GCLOUD` で wrapper を指定できる） | 作られた版番号。`--no-verify` を付けなければ `versions access` で読み戻し、SHA-256 を比べて捨てる。`--format` に `[private]` を付ける（付けないと gcloud が読んだ値を自分のログに残す） |
+| CircleCI の context | `circleci://<gh\|bb>/<org>/<context>/<VARIABLE>[?token=<collection>/<name>]`。GitHub App でつないだ組織は slug が無いので `circleci://<組織の id>/<context>/<VARIABLE>` | v2 API の `PUT /context/{id}/environment-variable/{name}`。token は金庫の秘密から読む（無ければ `CIRCLECI_TOKEN`）。どの秘密でも名指しできるので、CircleCI の token の形でないものは送らない | 読み戻せない。一覧の `updated_at` を記録 |
 | GitHub Actions の secret | `github://<owner>/<repo>/<NAME>[?environment=…]` | `gh secret set NAME`（標準入力） | 読み戻せない。`gh secret list` の `updatedAt` を記録 |
-| Cloudflare Worker | `wrangler://<worker>/<NAME>[?config=…&cwd=…]` | `wrangler secret put NAME`（標準入力）。Worker の新しいバージョンが出る | `wrangler secret list` に名前があるか |
-| 手元のファイル | `envfile:///絶対パス#KEY` | 600 のファイルの `KEY=` の行を書き換える | 読み戻して比べる。平文が残る唯一の口なので、登録に `--plaintext-ok` が要り、一覧に印が付く |
+| Cloudflare Worker | `wrangler://<worker>/<NAME>[?config=…&cwd=…]` | `wrangler secret put NAME`（標準入力）。Worker の新しいバージョンが出る。`--env-file` に空のファイルを渡し、作業ディレクトリの `.env` を読ませない（`CLOUDFLARE_API_BASE_URL` で行き先を変えられるため） | `wrangler secret list` に名前があるか |
+| 手元のファイル | `envfile:///絶対パス#KEY` | 600 のファイルの `KEY=` の行を書き換える | 読み戻して比べる（値のハッシュは記録しない）。平文が残る唯一の口なので、登録に `--plaintext-ok` が要り、一覧に印が付く。書くのは、その端末で人が `artifact vault target add … --plaintext-ok` で足したものだけ（プロファイルの `vault-plaintext-targets.json` に控える。0.10.0 までに足したものは控えが無いので、その端末でももう一度足す）。シンボリックリンクは足すときに断り、あとでリンクに替わっても書かない。サーバーにしかないもの（別の端末で足した、または乗っ取られた Worker が足した）は書かずに `failed` にする。MCP の `vault_target` では足せない |
 
-- 値が端末の外へ出るのは配達先への入力（標準入力か TLS の本文）だけ。引数・ログ・MCP の結果には出ない。配達先の認証情報は Worker に置かず、gcloud・gh・wrangler はその端末のログインを使う
+- 値が端末の外へ出るのは配達先への入力（標準入力か TLS の本文）だけ。引数・ログ・MCP の結果には出ない。ツールのメッセージに値（の続いた 16 文字）が入っていれば、結果にも配達の記録にも載せない。メッセージを短くする前に確かめる。配達先の認証情報は Worker に置かず、gcloud・gh・wrangler はその端末のログインを使う
+- `gh` は値の終わりの改行を、`wrangler` は終わりの空白を落とす。そのときは届いたと記録するが、確かめたとはせず、落ちたことを書く
 - 配達先と配達の記録は D1（`vault_targets`・`vault_deliveries`、0017）に置き、どの端末からも同じ台帳が見える。配達先の住所は秘密ではないが、どこに何があるかは分かるので、grant のある端末にだけ返す
 - push は配達先ごとに「記録の版」と「今の版」を比べ、遅れているものだけ配る（`--force` で全部）。`--dry-run` は値を開かずに予定だけ出す。失敗は結果に残して次へ進み、`failed` として記録する。MCP の `vault_push` は既定で dry-run で、`apply: true` のときだけ配る
 - `artifact vault import <collection> <name> gcp://…` は Secret Manager の最新の版を読んで金庫の版にし、配達先を登録して「届いた」と記録する。CircleCI と GitHub は値を読み戻せないので取り込めない
@@ -607,7 +633,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 ### 決まりごと
 
-- 課題はプロジェクト（`artifacts.project` と同じ名前）に属し、プロジェクトごとに 1 つのキーと番号を持つ（`MED-12`）。キーは最初の 1 件を作るときに名乗る（`--key MED`）。番号は欠番のまま再利用しない
+- 課題はプロジェクト（`artifacts.project` と同じ名前）に属し、プロジェクトごとに 1 つのキーと番号を持つ（`HAR-12`）。キーは最初の 1 件を作るときに名乗る（`--key HAR`）。番号は欠番のまま再利用しない
 - 状態は 6 つ: Backlog、Todo、In Progress、In Review、Done、Canceled。人が決めた流れを強制はしない（どこからどこへも動かせる）
 - ほかに持つもの: 優先度、ラベル（つづりはプロジェクトで 1 つにそろえる）、マイルストーン（目標と期日）、親と部品、ほかの課題とのつながり（blocks・related・duplicate）、作業中のブランチ、pull request・コミット・ページ・アドレスへのリンク、コメント、画像、履歴
 - **消えるものを作らない**: どの変更も履歴（`issue_events`）に残る。説明を書き換えると、前の文が履歴から読める。削除はゴミ箱へ入れるだけで、`TRASH_DAYS` 日後に本当に消える
@@ -624,15 +650,15 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 - リポジトリ（`my-org/app`）か持ち主（`my-org`）ごとに webhook の受け口を作る。秘密は `SESSION_SECRET` と受け口の id から作るので、D1 には無い。受け口ごとに、動かしてよいプロジェクトを 1 つに絞れる（絞らなければ全部）。フォークからの pull request は見ない（誰でも開けるため）
 - 受け口は外からの入口なので、開けるのは持ち主だけ。`artifact issue connect` は、端末が頼み（`POST /hooks`）、持ち主がブラウザで承認し（Issues → Settings）、頼んだ端末だけが秘密を受け取って、`gh` で GitHub に webhook を足す。承認までは何が届いても 404、1 日承認されなければ消える。秘密は `gh` に標準入力で渡し、画面にも引数にも出さない。手で作るときは、設定の画面で作って、番地と秘密を GitHub に貼る
-- `--autolink` を付けると、GitHub の自動リンクも足す（GitHub に書いた `MED-12` が課題へのリンクになる）。サイトは GitHub に何も書かない。書くのは、その人の `gh` だけ
+- `--autolink` を付けると、GitHub の自動リンクも足す（GitHub に書いた `HAR-12` が課題へのリンクになる）。サイトは GitHub に何も書かない。書くのは、その人の `gh` だけ
 - どの課題のものかは、ブランチの名前・題・説明から読む。Linear の書き方に合わせた:
 
 | 書き方 | つながり |
 |---|---|
-| ブランチか題に `MED-12`、説明に `Closes`・`Fixes`・`Resolves MED-12` | マージで課題が終わる |
-| 説明に `Part of`・`Refs`・`Contributes to MED-12` | 課題の一部。マージしても終わらない |
-| 説明に `Related to MED-12` | リンクするだけ。動かさない |
-| 説明に `Skip MED-12` | リンクしない |
+| ブランチか題に `HAR-12`、説明に `Closes`・`Fixes`・`Resolves HAR-12` | マージで課題が終わる |
+| 説明に `Part of`・`Refs`・`Contributes to HAR-12` | 課題の一部。マージしても終わらない |
+| 説明に `Related to HAR-12` | リンクするだけ。動かさない |
+| 説明に `Skip HAR-12` | リンクしない |
 
 - 状態は、その課題の pull request とコミットの全部から計算する（`standing`）。開いていれば In Review、下書きなら In Progress、終わらせるものが全部既定のブランチに入ったら Done。全部マージされずに閉じたら In Review から In Progress へ戻す
 - 動かすのは、計算の結果が**変わったとき**だけ。だから人が手で決めた状態は、次に何かが起きるまで残る。順番が前後して届いた古い知らせは、人が決めた後のものなら、つなぐだけで動かさない
@@ -667,7 +693,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 ### Linear から
 
-`artifact issue import linear --team MED` が、番号・状態・優先度・ラベル・親子・つながり・コメント・リンク・画像を移す。Linear の project はマイルストーンになる。Linear には読むだけで何も書かない。`--dry-run` は何が起きるかだけを出す。
+`artifact issue import linear --team HAR` が、番号・状態・優先度・ラベル・親子・つながり・コメント・リンク・画像を移す。Linear の project はマイルストーンになる。Linear には読むだけで何も書かない。`--dry-run` は何が起きるかだけを出す。
 
 - 何度でもやり直せる。前に取り込んだ課題は、こちらで変えていなければ更新し、変えていれば残して知らせる（`--force` で上書き）
 - 本文の中の Linear のアドレス（課題・コメント・画像）は、こちらのものに書き換える
@@ -768,12 +794,12 @@ npm で配る。パッケージは `@keyhole-koro/artifacts`、コマンドは `
 
 ```bash
 npm i -g @keyhole-koro/artifacts
-artifact setup --host artifacts.keyhole.work
+artifact setup --host artifacts.example.com
 ```
 
 - MCP の設定に `npx -y …` は書かない。起動のたびに最新版を取りに行って遅く、乗っ取られた版がそのまま動く。グローバルに入れた固定の版を使い、新しい版があれば `artifact` が知らせる
 - `artifact setup` がやること:
-  1. `artifact login`（ブラウザで承認して、端末の鍵を登録）
+  1. `artifact login`（ブラウザで承認して、端末の鍵を登録）。同じ配備先ともう組になっていて、その鍵が使えるときは、そのまま使う（組み直すと別の端末になり、金庫を開けなくなるため）
   2. インストールされているエージェントを探し、それぞれの公式コマンドで MCP を登録する（下記）。設定ファイルを直接は編集しない。形式が変わっても公式コマンドが吸収するため
   3. skills をそれぞれのフォルダにコピーする
   4. 何をしたかを表示する。`artifact uninstall` で MCP の登録と skills を取り除ける
@@ -854,6 +880,11 @@ Claude の Artifact ツールに合わせる。エージェントにとって分
 
 `artifact` は「このファイルパスはどのページか」を `~/.config/artifact/state.json` に覚える。
 
+版の番号も一緒に覚え、次の公開の `base_version` にする。ほかの人が保存した後の公開は 409 で断られ、その後に最新の版を読むと（`read`）次の公開が通る（2026-12-25）。
+
+- 断られる前にほかのプロセスが読んだ分は数えない。同じ端末の別のエージェントが読んだだけかもしれず、古いファイルを持つ側は、ページに自分の知らない変更があることを一度は知らされる
+- 同じ MCP サーバーで読んだ分は、断られる前でも数える。サーバーはエージェントと同じだけ動くので、読んだのも公開するのも同じエージェント
+
 ### 会話の流れ
 
 「この CSV をグラフのページにして」と頼まれたら:
@@ -863,7 +894,7 @@ Claude の Artifact ツールに合わせる。エージェントにとって分
 3. `publish({ file_path: "/home/…/out/sales.html", title: "売上の推移" })` を呼ぶ
 4. 結果が返る:
    ```
-   公開しました: https://artifacts.keyhole.work/a/x7k2m9q4p1r8t3v6（版 1、非公開）
+   公開しました: https://artifacts.example.com/a/x7k2m9q4p1r8t3v6（版 1、非公開）
    ```
 5. AI は URL をユーザーに伝える
 
@@ -883,7 +914,7 @@ Claude の Artifact ツールに合わせる。エージェントにとって分
 
 ### MCP を使わない場合
 
-同じ機能を CLI でも使える。`--json` で機械が読める形にする。
+同じ機能を CLI でも使える。`--json` で機械が読める形にする。失敗したときは終了コードが 1 で、理由は標準エラーに出る（`--json` でも文のまま）。
 
 ```bash
 artifact publish ./out/sales.html --title "売上の推移" --json
@@ -935,8 +966,11 @@ UI は英語。README と skills も英語にする（汎用の OSS として出
 2026-11-19 に足した。ページが増えて、別々の作業のページが 1 つの一覧に混ざったため。
 
 - 1 ページは 1 つのプロジェクトに入る（フォルダの形）。タグにしなかったのは、付け方がばらつくため
-- 新しいページは、CLI（MCP サーバー）が動いているフォルダの git リポジトリの名前のプロジェクトに入る。名前は `origin` の URL の最後（`git@github.com:Owner/MediShare.git` なら `MediShare`）。`origin` がなければ、元のチェックアウトのフォルダ名（worktree のフォルダ名は使わない）。git の外ならプロジェクトなし。`ARTIFACT_PROJECT` で上書きできる（空ならなし）
+- 新しいページは、CLI（MCP サーバー）が動いているフォルダの git リポジトリの名前のプロジェクトに入る。名前は `origin` の URL の最後（`git@github.com:example/Harbor.git` なら `Harbor`）。`origin` がなければ、元のチェックアウトのフォルダ名（worktree のフォルダ名は使わない）。git の外ならプロジェクトなし。`ARTIFACT_PROJECT` で上書きできる（空ならなし）
 - 更新はプロジェクトを変えない。`project` を渡したときだけ移す
+- 受け取ったプロジェクト名は、大文字と小文字を区別せずに今あるプロジェクトを探し、あればそのつづりを使う（`projectNamed`、`src/db/spaces.ts`。同じつづりのものが先。2026-12-25）。Members only の「Harbor」の横に、だれでも見られる「harbor」ができないように。公開・セット・移動・ブラウザの画面・課題のどれも同じ
+  - 「今ある」とは、ページ（ゴミ箱を除く）か課題があるか、Members only であること。ページを全部よそへ移した名前は `spaces` に行が残っていても数えない。数えると、「harbor」のページを「Harbor」へ移してまとめた後も、「harbor」への公開が元の開いた場所へ戻ってしまう。ゴミ箱のページは、戻すときにその名前が今指すプロジェクトへ入れる（「harbor」の最後のページを消し、「Harbor」を作って Members only にした後に戻すと、「Harbor」に入る）
+  - つづりだけを変える移動は 409 `same_project` で、変え方を答える（全部のページをよそへ移してから、新しい名前へ戻す）
 - `/` はプロジェクトの一覧（1 つずつカード。押すとそのプロジェクトの表紙、表紙が無ければ `/?project=<名前>`）と、最近変わったページ。すべてのページを新しい順に並べた一覧は `/?all=1`、ラベルのページは `/?label=<ラベル>`（`&project=` でプロジェクトの中だけ）
 - ページの画面の「⋯」の「Move」から、持ち主が別のプロジェクトへ移せる
 
@@ -948,14 +982,14 @@ UI は英語。README と skills も英語にする（汎用の OSS として出
   - エージェントは `publish` の `parent`（ページの URL）で子ページを作り、`move` の `parent` と `position` で動かす。親を渡すと、ページは親のプロジェクトに入る
   - 自分自身や自分の下のページの下には置けない（Worker が確かめる）
   - 別のプロジェクトへ移すと、下のページもいっしょに移り、移ったページはそのプロジェクトの表紙の下（表紙が無ければ一番上）に付く。API の `move` で `parent` も渡したときは、その `parent` に従う
-  - ゴミ箱に入れると、下のページは 1 つ上へ上がる（木がゴミ箱の中を指さない）。戻したページは、親がもう無ければ一番上に戻る
+  - ゴミ箱に入れると、下のページは 1 つ上へ上がる（木がゴミ箱の中を指さない）。戻したページは、上にあったページのうち、まだある一番近いものの下に戻る（無ければ一番上）。別のプロジェクトへ移ったページの下でゴミ箱にあったページは、元のプロジェクトに残る
 - 表紙（2026-11-21 に足した）: プロジェクトの一番上のページのうち、ラベル `home` の付いた最初のものが、そのプロジェクトの表紙。表紙があると:
   - 親を渡さずに作ったページは、ブラウザで書いたものも、API（`publish`）で公開したものも、表紙の下に付く。ブラウザのフォームで「（プロジェクト）の一番上」を選んだときだけ一番上に付く
   - `/` のカードと、ページの画面のプロジェクト名は表紙を開く。`/?project=<名前>` は「Pages in （名前）」の一覧になり、表紙へのリンクを出す
   - ページの画面の左の木は表紙を省く（プロジェクト名が表紙の代わり）。そのぶん木が 1 段浅くなる
 - `/?project=<名前>` は、そのプロジェクトを木で見せる（説明・未解決のコメントの数・ラベル・更新日時つき）。検索は、合ったページとその上のページを残す。「+ New page」で、置く場所（既定は表紙）とひな形を選んで書き始める
 - ページの画面:
-  - 上の帯は、パンくず（プロジェクト › … › 今のページ。間が長いと「…」に畳む）、誰がいつ変えたか（エージェントは「Kiho's agent (work-laptop)」）、読む人の道具（Markdown のページの Edit、Comments、Watch、History）、「⋯」、通知のベル
+  - 上の帯は、パンくず（プロジェクト › … › 今のページ。間が長いと「…」に畳む）、誰がいつ変えたか（エージェントは「Sam's agent (work-laptop)」）、読む人の道具（Markdown のページの Edit、Comments、Watch、History）、「⋯」、通知のベル
   - 「⋯」に、New page（このページの下か、同じ階層）、Labels、Move、Who can see and edit、Public link、Links、Edit HTML、Copy link、Open in a new tab をまとめる。`?labels=1`・`?move=1`・`?access=1`・`?share=1`・`?new=1` で、その項目を開いた状態で出る
   - History は版ごとに、誰が保存したかと、前の版との差分へのリンクを出す
   - 左は、サイトの一番上（Artifacts）・検索・ほかのプロジェクトへの切り替え・そのプロジェクトのページ一覧と最近の動き・木（今のページの上は開いておく）。「☰」で畳め、畳んだかどうかはブラウザに覚える（幅 900px 未満では最初から畳む）
@@ -974,7 +1008,7 @@ UI は英語。README と skills も英語にする（汎用の OSS として出
 - 公開のとき、CLI がページの HTML（入口と、ほかの .html）から本文とリンク先を読み、`manifest` の `text`（10万字まで）と `links`（`/a/<id>` の id）で送る。Worker は解析しない（CPU の節を参照）。本文は script・style・コメントを除き、ブロックごとに 1 行にする。ページの script が実行時に書く文字は入らない
   - 古い CLI は `text` も `links` も送らない。そのときは前の本文とリンクを残す（タイトルと説明は更新する）
 - 本文は版ごとに `versions.text` に置く（版の比較のため。版を整理すると一緒に消える）。今の版の本文は FTS5 の `page_text`（`trigram`）にも入れる。trigram は 3 文字の並びで引くので、単語の間に空白の無い日本語も、言葉の一部で見つかる
-  - 検索はスペース区切りの言葉を全部含むページ。2 文字以下の言葉が混ざると trigram が使えないので、`like` で全部を見る（個人の規模なら十分速い）
+  - 検索はスペース区切りの言葉を全部含むページ。2 文字以下の言葉が混ざると trigram が使えないので、`instr` で全部を見る（個人の規模なら十分速い。`like` は使わない。D1 ではパターンが 50 バイトまでで、日本語だと 16 文字しか入らない）
   - 並びは bm25 で、タイトル、説明、本文の順に重くする。ゴミ箱のページは出さず、本当に消すときに索引からも消す
   - 画面: 上のバーの検索欄と `/search?q=`。抜粋は見つかった所に印を付け、残りは全部エスケープする。Members only のプロジェクトのページは、見られる人にしか出ない。エージェント（`GET /api/v1/search`、MCP の `search`、`artifact search`）は全部を探せる
 - リンクは `links`（from_id、to_id）に今の版の分だけ置く。ページの画面の「Links」に、このページを指すページ（Linked from）と、このページが指すページ（Links to）を出す。見られないページは出さない
@@ -1071,6 +1105,7 @@ UI は英語。README と skills も英語にする（汎用の OSS として出
 - 設定するのは、そのページを直せる人（ページのバーの「Access」/「Restricted」）。制限をかけた人は自動で「can edit」に入り、自分を外すことはできない。挙げられるのは、そのプロジェクトを見られる人だけ
 - 効く場所: ページ（見えなければ 404）、トークン、版の比較、コメント、ウォッチ、一覧・木・プロジェクトのページ数、検索、リンク、ラベル、最近の動き、通知（作るときも出すときも）、@ の候補、マクロ、エディタのメニュー、テンプレート、新しいページの親（直せるページの下にだけ）。数え方は再帰の CTE で、制限のあるページが 1 つも無ければ 1 回の問い合わせで終わる
 - 制限のあるページをゴミ箱に入れると、下のページは上に移るので、そのページの制限を引き継ぐ（強いほうの制限と、各人について 2 つのうち弱いほうの権限）。だれも、それで見られるようにはならない
+- ゴミ箱から戻したページも同じ（2026-12-25）。上にあったページのうち、もう上に無いもの（後からゴミ箱に入った、別のプロジェクトへ移った、ビルドが別の所に置いた）の制限を引き継ぐ。どれも `takeOver`（`src/db/access.ts`）が、木を変えるのと同じ 1 回のトランザクションで行う
 - 開いているページの iframe の URL は、制限をかけても最長 10 分は使える。リースの次の延長で断られる
 
 ### 同時編集
@@ -1081,7 +1116,9 @@ UI は英語。README と skills も英語にする（汎用の OSS として出
 - ページを見ている人には、30 秒ごと（タブが見えている間だけ）`GET /a/:id/state` で、新しい版（「v6 by Sam · show it」）と編集中の人を出す
 - 保存は `merge: true` を付けて送る。始めた版より新しい版があれば、サーバーが行ごとの 3-way マージ（`src/merge.ts`、Myers の差分で両方が残した行を軸にする）をする
   - 別々の行の変更なら、合わせたものを新しい版として保存する（`merged: true`）
-  - 同じ行を違うように変えていたら保存せず、git と同じ印（`<<<<<<< your text` / `=======` / `>>>>>>> v6 by Sam`）を付けた本文を返す。編集画面はそれを Markdown 表示で入れ、直してもらう。印が残ったままの保存は断る
+  - 同じ行を違うように変えていたら保存せず、git と同じ印（`<<<<<<< your text` / `=======` / `>>>>>>> v6 by Sam`）を付けた本文を返す。編集画面はそれを Markdown 表示で入れ、直してもらう。この印が残ったままの保存は断る（本文に元からある印は、git の説明などの文として扱う）
+  - タイトルは、その人が変えたときだけ送る。変えていなければ、間に付け直された名前のまま。記入の自動保存では変わらない（2026-12-25 に直した。それまでは、開いたときの名前に戻していた）
+  - 変わったものが無い保存は版を作らず、今の版を返す（デザインの指示のページは別。ほかの人が書いた文も、持ち主が保存すればエージェントが従うので、版を作る）。Markdown のページが間に HTML に（またはその逆に）変わっていたら、書いたものを入れる所が無いので 409 にする
   - `merge` を付けない保存（以前の動き）は、これまでどおり 409
 
 ### HTML のページをブラウザで直す
@@ -1092,7 +1129,7 @@ UI は英語。README と skills も英語にする（汎用の OSS として出
 - 編集器はページのサンドボックスの中（`!artifact/source.html`、`src/source.ts`）。CodeMirror 5.65.21 を cdnjs から版を固定し、SRI（sha512）付きで読む。読めなければ普通の入力欄になる
 - 直せるのはテキストのファイル（html・css・js・json・svg・txt・md・csv・xml・yaml、1 MB まで）。最初に `!artifact/raw/<path>` から 1 回ずつ読む（viewer が足すリンク用のスクリプトの付かない、そのままのバイト。viewer トークンだけ）。トークンは 10 分で切れるので、外の編集画面が 8 分ごとに新しいものを渡す
 - プレビューは、編集中の HTML を `srcdoc` にし、`<base href>` をそのページのファイルの場所にしたもの。変えた CSS と JS は、リンクの代わりに中に入れて見せる
-- 保存は、変えたファイルだけを送る（`files`）。サーバーが HTML から本文とリンクを取り出し直す（CLI と同じ `pageText` / `pageLinks`。shared に移した）。間に保存されていれば、ファイルごとに 3-way マージする（同時編集と同じ）
+- 保存は、変えたファイルだけを送る（`files`）。サーバーが HTML から本文とリンクを取り出し直す（CLI と同じ `pageText` / `pageLinks`。shared に移した）。間に保存されていれば、ファイルごとに 3-way マージする（同時編集と同じ）。1 つのファイルの衝突を直してもらった後も、ほかのファイルの元は開いたときの版のままにする。直したファイルの元だけを、`file_bases`（`{パス: 版}`）で送る。全部の元を新しい版にすると、ほかの人が 2 つめのファイルにした変更を、だまって上書きしてしまう（2026-12-25 に直した）
 
 ### 意味で探す
 
@@ -1117,7 +1154,10 @@ UI は英語。README と skills も英語にする（汎用の OSS として出
   - 編集器は Toast UI Editor 3.2.3（jsDelivr）。Markdown と、見たまま編集（WYSIWYG）を切り替えられる。CDN が使えないときは、Markdown を直接書く欄になる
     - 読み方: `editor.html` の import map で、Toast UI の ES 版（`dist/esm/index.js`）と、それが読む ProseMirror の 8 つ・orderedmap・rope-sequence・w3c-keyname を、1 つずつ版を固定して読み、integrity を付ける。tui-code-snippet は CommonJS なので、その 9 つの部品だけ `+esm`（jsDelivr が 1 つずつまとめたもの。CDN が作るファイルなので integrity は付けない）
     - `+esm` の Toast UI をそのまま読んでいたときは、jsDelivr が依存の版の範囲を部品ごとに解決し、prosemirror-model などが複数の版で読み込まれた。`new Editor()` が「Adding different instances of a keyed plugin」で失敗し、どのページも Markdown を直接書く欄になっていた（2026-12-03 に直した）
-  - 管理画面（外枠）の側は外部のスクリプトを何も読まない。編集器は `postMessage` で Markdown を外枠に渡し、外枠が CSRF のヘッダー（`x-csrf`）を付けて `POST /a/:id/edit` に送る
+  - 管理画面（外枠）の側は外部のスクリプトを何も読まない。編集器は Markdown を外枠に渡し、外枠が CSRF のヘッダー（`x-csrf`）を付けて `POST /a/:id/edit` に送る。Toast UI は Markdown を自分の書き方に直し、最後の改行を落とすので、だれも変えていない文は読んだままを渡し、変えた文には最後の改行を戻す
+  - 外枠と枠の中をつなぐ線（2026-12-25、`src/frame.ts`）: 編集器の文と記入は、読む人の名前で保存される。枠の中には、リンクやブラウザの「戻る」でほかの人のページも入るので、送り主が枠の窓だというだけでは信じない。枠の中の文書が、リンクを押せるようになる前に `MessageChannel` を作り、片方の端を自分のアドレスのトークンと一緒に外枠へ送る（`artifact:line`）。トークンはほかのページには分からない。外枠は、自分が開いたトークンの最初の 1 本だけを受け、保存に関わるやりとりはその線だけで行う。同じページが枠の中でもう一度開かれたら、読み直しを頼む。まだ保存していない文があれば、先にそれを保存する。保存できない間は「まだ保存していない」という知らせと「Try again」を残し、読み直しは保存できてから頼む
+  - 「戻る」や読み直しでは、ブラウザが枠を最後に見せていた所（前の版や、リンクの先のページ）で開くことがある。前の版に記入すると、間に保存された文を消してしまう。そこで、文を保存する枠には毎回新しい `name` を付け（Chrome と Safari は枠を名前で見分ける）、`src` を入れ直す（Firefox）。HTML のページの枠は、「戻る」では読んでいた位置に戻れるように、ブラウザに任せる。ただし Firefox は、読み直しでも前の版を開くので、そのときだけ `src` を入れ直す（Safari でも入れ直すと、あとで「戻る」ときに読んでいた位置を忘れる）
+  - 「戻る」で、枠が前に来たときのアドレスで開くことがある（文を保存する枠でも、Firefox で 2 回続けて戻るとそうなる）。枠の中のページは、読み込みが済むと自分のアドレスのトークンを外枠に知らせ（`artifact:ready`）、外枠は `POST /a/:id/lease` の答えで、それが自分のページのどの版かを知る。同じ版ならそのまま見せる。版が違うときと、記入できるページのときは、枠を自分が渡したアドレスに戻す。アドレスの期限が切れていれば、枠の中の 403 のページがそう知らせ（`artifact:ran-out`）、外枠は 1 回だけ枠を戻す（2026-12-25 に直した。それまでは、新しい版があっても前の版を見せ、10 分より後に戻ると「This link has expired」と出ていた）
 - 保存は新しい版になる。`base_version` が今の版と違えば 409 で、今の版の番号を返す（上書きしない）。本文（Markdown）は検索と版の比較に、`[文字](/a/<id>)` はリンクに入る。1 MB まで
 - 版の `created_by` は端末を指すので、ブラウザでの編集は人ごとの「ブラウザ用の端末」（`web-<user id>`、公開鍵なし、最初から失効）で記録する。署名には使えず、Settings の端末の一覧にも出ない
 - エージェントも、`.md` のファイルを `publish`（`url` 付き）すれば、そのページを直せる。CLI は `.md` のとき、本文に Markdown を、リンクに Markdown のリンクを送る
@@ -1126,16 +1166,16 @@ UI は英語。README と skills も英語にする（汎用の OSS として出
 
 2026-12-03 に足した。ブラウザで書くページ（Markdown）を、人に記入してもらう書式にする。記入する人は編集画面を開かず、読んでいるその場で書いて保存する。
 
-- 書き方: 値を書いてほしい所に `{{field}}`（文の途中でも、表のセルでもよい）。記入されると `{{field: 値}}` になる。値は 1 行で、`\`・`}`・`|` は `\` で逃がす（`|` は表のセルに置けるように）。チェックの枠は GFM のタスクリスト（`- [ ]` / `- [x]`）。コードブロックとコードスパンの中のものは記入欄にしない
-- 記入できるのは、そのページの Edit を押せる人（持ち主、プロジェクトの editor、ページの制限で通る人）が、最新の版を開いているときだけ。外枠がページに `artifact:fill-on` を送ると、`doc.js` が記入欄を入力欄に、チェックの枠を押せるものに変える。ほかの人、古い版、公開リンク、埋め込んだページでは、値を文字で見せるだけ
+- 書き方: 値を書いてほしい所に `{{field}}`（文の途中でも、表のセルでもよい）。記入されると `{{field: 値}}` になる。値は 1 行で、`\`・`}`・`|`・`` ` `` は `\` で逃がす（`|` は表のセルに置けるように。`` ` `` は、1 行に 2 つあるとコードスパンになって記入欄が消えるので）。チェックの枠は GFM のタスクリスト（`- [ ]` / `- [x]`）。コードブロックとコードスパンの中のものは記入欄にしない
+- 記入できるのは、そのページの Edit を押せる人（持ち主、プロジェクトの editor、ページの制限で通る人）が、最新の版を開いているときだけ。外枠がページに `artifact:fill-on` を送ると、`doc.js` が記入欄を入力欄に、チェックの枠を押せるものに変える。ほかの人、古い版、公開リンク、埋め込んだページでは、値を文字で見せるだけ。記入のやりとり（`artifact:fill-…`）は、上の「線」だけを通る
 - 入力欄は書いた文字に合わせて広がる（`textarea`、2026-12-04 から）。表の中ではセルの幅いっぱいで、収まらない分は行を足す。表の外では文字の幅まで広がり、行の幅を超えたら折り返す。値は 1 行なので、Enter は次の欄へ移り、貼り付けた改行は空白にする。ページの幅が変わったとき（スマホを回した、横のメニューを開いた）と、文字の書体が読み込まれたときに測り直す
 - 記入は自動で保存する（2026-12-04 から。それまでは帯の「Save」で保存していた）。書き換えるたびに、ページの中の `doc.js` が、元の Markdown の変えた所だけを書き直した全文を、どの版に対する文かを付けて外枠に送る（`artifact:fill-change`）。外枠は、書く手が 1.5 秒止まったら、編集画面と同じ `POST /a/:id/edit`（`merge: true`、`autosave: true`）に送る。新しい版になり、間に保存された版とは同時編集と同じく行ごとにマージする
 - ページを離れるときや隠れたとき（タブを切り替えた、スマホでほかのアプリに移った）は、待たずに送る。`keepalive` なので、離れても届く。64 KB を超える文は `keepalive` で送れないので、離れる前に確かめる
 - 保存は 1 回ずつ。保存できたら、外枠は保存した版と、保存した文（マージしたときは応答の `markdown`）をページに返す（`artifact:fill-saved`）。ページはその文を新しい元にして、保存の間に書いた分を新しい元に対して書き直し、送り直す。古い元に対する文は、外枠が版の番号で見分けて捨てる。古い元のまま送ると、間にマージしたほかの人の変更を元に戻してしまうため
-- マージで記入欄の数や並びが変わったら、そこで止めて読み直しを頼む（それまでの記入は保存済み）。同じ行が変わっていたら保存せず、写してから読み直すよう帯で知らせる
+- マージで記入欄の数や並びが変わったら、そこで止めて読み直しを頼む（それまでの記入は保存済み）。欄は番号で対応させるので、ほかの人が項目を 1 つ足して 1 つ消すと、数が同じでも別の項目を指してしまう。そこで、欄ごとに、その行から記入した値を除いた文と、すぐ上の見出しも比べる（`fillSpots`。2026-12-25 に直した。それまでは「卵」に付けたチェックが「牛乳」にも付いた）。同じ行が変わっていたら保存せず、写してから読み直すよう帯で知らせる
 - 帯に出るのは「Saving…」「Saved」と、つながらないときの「Try again」、止めたときの「Reload」だけ。Discard はない
 - 保存のたびに新しい版になる。アクティビティと通知は、同じ人がブラウザで自動保存したものを 30 分の間 1 行にまとめ、その行の版と時刻を新しくする（`src/db/activity.ts` の `refreshUpdate`）。まだ読んでいない通知は上に戻る。監査ログには毎回残る
-- 描画: `fillables`（`src/doc.ts` の `FILL_CORE`）が、Markdown の中の記入欄とチェックの枠を、文字の位置つきで順に拾う。記入欄は私用領域の文字（U+E000〜）の印に置き換えてから marked に渡し、描いたあとで印を値の入った span に戻す。チェックの枠は、直後に置いた印で何番目かを知る。拾うのも書き戻すのも同じ位置を使うので、marked の解釈に関係なく、正しい所に書き戻せる
+- 描画: `fillables`（`src/doc.ts` の `FILL_CORE`）が、Markdown の中の記入欄とチェックの枠を、文字の位置つきで順に拾う。記入欄は私用領域の文字（U+E000〜）の印に置き換えてから marked に渡し、描いたあとで印を値の入った span に戻す。チェックの枠は、直後に置いた印で何番目かを知る。印には開くたびに作る乱数を入れ、記入する場所は要素そのもので覚える。ページや埋め込んだページの文が書いた印・HTML の入力欄・`data-fill` は、記入欄にならない（2026-12-25 に直した。それまでは属性で探していて、埋め込んだページがほかの枠にチェックを付けられた）。拾うのも書き戻すのも同じ位置を使うので、marked の解釈に関係なく、正しい所に書き戻せる
 - エディタ（Toast UI）で保存すると、`{{field}}` が `\{\{field\}\}` のように逃がされることがある。この形も記入欄として読む。ただし値に `}` や `<…>` があると、エディタで保存したときに崩れることがある
 - エディタの「Insert…」の「Fill-in field」で、カーソルの位置に `{{field}}` を差し込める
 - エージェントは `read` で Markdown を読めば、記入された値が分かる
@@ -1145,7 +1185,7 @@ UI は英語。README と skills も英語にする（汎用の OSS として出
 2026-11-19 に足した。スペースの 3 段目。
 
 - ページ全体へのコメントと、本文の一部（選んだ文字）へのコメント。どちらもスレッドになり、返信できる。スレッドは解決（Resolve）にでき、戻せる
-- ページの画面の「Comments」で右にパネルを開く。本文の文字を選ぶと「Comment on the selection」が出る。選んだ文字は、ページの中の `nav.js` が外枠に知らせる。コメントの付いた箇所は、外枠が `nav.js` に頼んで黄色く印を付け、押すとそのスレッドへ移る
+- ページの画面の「Comments」で右にパネルを開く。本文の文字を選ぶと「Comment on the selection」が出る。選んだ文字は、ページの中の `nav.js` が外枠に知らせる。コメントの付いた箇所は、外枠が `nav.js` に頼んで黄色く印を付け、押すとそのスレッドへ移る（頼むのは、枠の中がそのページのときだけ。`artifact:ready` に付くトークンで見分ける）
 - 書けるのは、そのページを見られる人（パスキーのセッション）。解決にできるのは、持ち主、プロジェクトの editor、スレッドを始めた人。消せるのは持ち主と書いた人（スレッドの最初を消すと、スレッドごと消える）
 - 一覧には、ページごとに開いているスレッドの数を出す
 - エージェントは `comments` で読み、`comment` で返信して、頼まれたことをしたら `resolve` で解決にする。名前は端末の名前で、「(agent)」と付く
@@ -1243,7 +1283,7 @@ npm に公開するのは `packages/cli` だけ（`@keyhole-koro/artifacts`）�
 
 - 名前: npm パッケージ `@keyhole-koro/artifacts`、コマンド `artifact`、リポジトリ `SelfHostArtifacts`
 - ライセンス: MIT（Keyhole-Koro）
-- ホスト: 1つ（keyhole.work では `artifacts.keyhole.work`）。パスで振り分ける。ページ本体は opaque origin で隔離する
+- ホスト: 1つ（example.com では `artifacts.example.com`）。パスで振り分ける。ページ本体は opaque origin で隔離する
 - 認証: 人はパスキー（招待リンクで登録）、エージェントは端末ごとの Ed25519 鍵
 - 配布: npm。`artifact setup` が各エージェントの公式コマンドで MCP を登録し、skills を配る
 - 言語: UI・README・skills は英語

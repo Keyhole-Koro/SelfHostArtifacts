@@ -1,6 +1,6 @@
 /**
  * Issues: what is to be done in a project, and where each thing stands. The words and rules that the
- * Worker, the CLI and the pages share: states, priorities, keys (MED-12), task boxes, and which issues a
+ * Worker, the CLI and the pages share: states, priorities, keys (HAR-12), task boxes, and which issues a
  * pull request is for.
  */
 import { z } from "zod";
@@ -47,7 +47,7 @@ export const TRACKER_KEY = /^[A-Z][A-Z0-9]{1,9}$/;
 export const trackerKeySchema = z
   .string()
   .transform((k) => k.trim().toUpperCase())
-  .pipe(z.string().regex(TRACKER_KEY, "a key is 2 to 10 letters and digits, starting with a letter, e.g. MED"));
+  .pipe(z.string().regex(TRACKER_KEY, "a key is 2 to 10 letters and digits, starting with a letter, e.g. HAR"));
 
 /** A key for a project that has none yet: the initials of three or more words, else its first three letters. */
 export function suggestKey(project: string): string {
@@ -61,7 +61,7 @@ export interface IssueRef {
   number: number;
 }
 
-/** "med-12", "MED-12" or an address that ends in /issues/MED-12 (or Linear's /issue/MED-12/…). */
+/** "har-12", "HAR-12" or an address that ends in /issues/HAR-12 (or Linear's /issue/HAR-12/…). */
 export function issueRef(text: string): IssueRef | undefined {
   const t = text.trim();
   const m = /^#?([A-Za-z][A-Za-z0-9]{1,9})-(\d{1,7})$/.exec(t) ?? /^https?:\/\/[^\s]+\/issues?\/([A-Za-z][A-Za-z0-9]{1,9})-(\d{1,7})(?:[/?#][^\s]*)?$/.exec(t);
@@ -71,7 +71,7 @@ export function issueRef(text: string): IssueRef | undefined {
 export const issueRefSchema = z.string().transform((t, ctx) => {
   const r = issueRef(t);
   if (!r) {
-    ctx.addIssue({ code: "custom", message: `"${t.slice(0, 40)}" is not an issue; write one as MED-12` });
+    ctx.addIssue({ code: "custom", message: `"${t.slice(0, 40)}" is not an issue; write one as HAR-12` });
     return z.NEVER;
   }
   return r;
@@ -120,7 +120,7 @@ const NO_QUESTION = "choices are for a question; there is none";
 export const issueCreateSchema = z
   .object({
     project: projectSchema,
-    /** Starts the project's issues when it has none yet: MED for MED-1, MED-2, … */
+    /** Starts the project's issues when it has none yet: HAR for HAR-1, HAR-2, … */
     key: trackerKeySchema.optional(),
     title,
     body: body.optional(),
@@ -499,13 +499,13 @@ const CLOSING = "close[sd]?|closing|fix(?:e[sd])?|fixing|resolve[sd]?|resolving|
 const CONTRIBUTING = "refs?|references|part of|contributes to|towards?";
 const RELATING = "relates to|related to";
 const SKIPPING = "skip|ignore";
-/** "med-2.3.1" is a version. */
+/** "har-2.3.1" is a version. */
 const KEY = "[a-z][a-z0-9]{1,9}-\\d{1,7}(?![a-z0-9]|\\.\\d)";
-/** What an address is made of. A bracket or a letter of another script ends it, as in "…/MED-6（MED-7 is another）". */
+/** What an address is made of. A bracket or a letter of another script ends it, as in "…/HAR-6（HAR-7 is another）". */
 const IN_ADDRESS = "[\\w\\-.~:/?#@!$&'*+;=%]";
 /** An issue's address. Only its /issue/<KEY> names one: what comes after is a title, which may name others. */
 const issueAddress = (group: "(" | "(?:"): string => `https?:\\/\\/${IN_ADDRESS}{1,300}?\\/issues?\\/${group}${KEY})(?:[/?#]${IN_ADDRESS}{0,2000})?`;
-/** An issue as a text names it: a link whose words begin with it, "[MED-6: Pay](https://…)", its address, or "MED-6". */
+/** An issue as a text names it: a link whose words begin with it, "[HAR-6: Pay](https://…)", its address, or "HAR-6". */
 const oneIssue = (group: "(" | "(?:"): string => `(?:\\[${group}${KEY})[^\\]\\n]{0,300}\\]\\([^)\\s]{0,2000}\\)|[[#]?(?:${issueAddress(group)}|${group}${KEY})))`;
 /** On one line: a heading "What this fixes" says nothing about the issue that the next paragraph begins with. */
 const GAP = "[^\\S\\n]{0,20}";
@@ -518,7 +518,7 @@ const KEYS = new RegExp(`(?<![a-z0-9])(${KEY})`, "gi");
 const ADDRESS = new RegExp(`https?:\\/\\/${IN_ADDRESS}*`, "gi");
 const ISSUE_ADDRESS = new RegExp(issueAddress("("), "i");
 
-/** "med-012" → "MED-12" */
+/** "har-012" → "HAR-12" */
 const normal = (key: string): string => {
   const dash = key.lastIndexOf("-");
   return `${key.slice(0, dash).toUpperCase()}-${Number(key.slice(dash + 1))}`;
@@ -542,12 +542,12 @@ const relationOf = (word: string): PullRelation | "skip" => {
 };
 const STRENGTH = { relates: 1, contributes: 2, closes: 3, skip: 4 } as const;
 
-/** "This does not close MED-1" */
+/** "This does not close HAR-1" */
 const NOT = /(?:\b(?:not|never|without)|n['’]t)(?:\s(?:yet|fully|completely))?\s$/i;
 /** A pull request (or commit) that takes another one back. */
 const REVERT = /^\s*Revert "/;
 
-/** A Markdown text without its comments (a template's "<!-- Closes MED-1 -->"), its code and its bold marks. */
+/** A Markdown text without its comments (a template's "<!-- Closes HAR-1 -->"), its code and its bold marks. */
 function proseOf(text: string): string {
   let shown = "";
   for (let at = 0; at < text.length; ) {
@@ -573,7 +573,7 @@ function proseOf(text: string): string {
   return lines.join("\n");
 }
 
-/** What a text says about issues in so many words ("Closes MED-1, MED-2", "Part of MED-26"), by key. */
+/** What a text says about issues in so many words ("Closes HAR-1, HAR-2", "Part of HAR-26"), by key. */
 function namedIssues(text: string): Map<string, PullRelation | "skip"> {
   const out = new Map<string, PullRelation | "skip">();
   const prose = proseOf(text);

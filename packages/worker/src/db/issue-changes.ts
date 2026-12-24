@@ -307,7 +307,7 @@ export async function createIssue(db: D1Database, origin: string, input: IssueCr
       throw new IssueProblem(
         400,
         "no_tracker",
-        `The project ${input.project} keeps no issues yet. To start them, name a key for them too (key: MED makes MED-1, MED-2, …).${others.length ? ` Projects that keep issues: ${others.map((t) => `${t.project} (${t.key})`).join(", ")}.` : ""}`,
+        `The project ${input.project} keeps no issues yet. To start them, name a key for them too (key: HAR makes HAR-1, HAR-2, …).${others.length ? ` Projects that keep issues: ${others.map((t) => `${t.project} (${t.key})`).join(", ")}.` : ""}`,
       );
     }
     tracker = await createTracker(db, input.project, input.key);
