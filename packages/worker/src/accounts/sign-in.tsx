@@ -1,9 +1,10 @@
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
-import { type Context, Hono, type MiddlewareHandler } from "hono";
+import { type Context, Hono } from "hono";
 import type { AppEnv } from "../core/app.ts";
-import { recordAuditEvent } from "../core/audit.ts";
+import { audit } from "../core/audit.ts";
 import type { Config } from "../core/env.ts";
 import { safeNext } from "../core/internal-path.ts";
+import { forScript } from "../core/refusal.ts";
 import { Page } from "../ui/layout.tsx";
 import {
   authenticationOptions,
@@ -13,7 +14,7 @@ import {
   verifyAuthentication,
   verifyRegistration,
 } from "./passkeys.ts";
-import { endSession, requireSameOriginForm, requireViewer, startSession } from "./session.ts";
+import { endSession, fromForm, sameOrigin, signedIn, startSession } from "./session.ts";
 import {
   consumeLoginLink,
   createUser,
@@ -62,13 +63,7 @@ function continueTo(c: Context<AppEnv>, next: string) {
   );
 }
 
-/** JSON endpoints called by our own pages' scripts: refuse other origins (login CSRF). */
-const sameOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (c.req.header("origin") !== c.get("config").origin) return c.json({ error: "Cross-origin request refused." }, 403);
-  await next();
-};
-
-async function devUser(db: D1Database, config: Config): Promise<UserRow> {
+async function devUser(db: D1Database): Promise<UserRow> {
   const root = await firstRoot(db);
   return root ?? createUser(db, { name: "Owner", role: "root" });
 }
@@ -79,16 +74,9 @@ auth.get("/login", async (c) => {
   const config = c.get("config");
   const next = safeNext(c.req.query("next"), config.origin);
   if (config.devLogin) {
-    const user = await devUser(c.env.DB, config);
+    const user = await devUser(c.env.DB);
     await startSession(c, user.id, "full");
-    await recordAuditEvent(c, {
-      actorType: "user",
-      actorId: user.id,
-      actorLabel: user.name,
-      action: "auth.login",
-      targetType: "session",
-      metadata: { method: "development" },
-    });
+    await audit(c.var.work, "auth.login", { type: "session" }, { metadata: { method: "development" } });
     return c.redirect(next);
   }
   const hasOwner = Boolean(await firstRoot(c.env.DB));
@@ -119,26 +107,16 @@ auth.get("/login", async (c) => {
   );
 });
 
-auth.post("/passkey/login/options", sameOrigin, async (c) => c.json(await authenticationOptions(c)));
+auth.post("/passkey/login/options", forScript, sameOrigin, async (c) => c.json(await authenticationOptions(c)));
 
-auth.post("/passkey/login/verify", sameOrigin, async (c) => {
+auth.post("/passkey/login/verify", forScript, sameOrigin, async (c) => {
   const ceremony = await takeCeremony(c);
   if (ceremony?.kind !== "login") return c.json({ error: "The sign-in took too long. Try again." }, 400);
   const { response } = (await c.req.json()) as { response: AuthenticationResponseJSON };
   const passkey = await verifyAuthentication(c, ceremony, response);
   if (!passkey) return c.json({ error: "This passkey is not registered here, or it was removed." }, 403);
   await startSession(c, passkey.user_id, "full");
-  const user = await c.env.DB.prepare("select name from users where id = ?")
-    .bind(passkey.user_id)
-    .first<{ name: string }>();
-  await recordAuditEvent(c, {
-    actorType: "user",
-    actorId: passkey.user_id,
-    actorLabel: user?.name,
-    action: "auth.login",
-    targetType: "session",
-    metadata: { method: "passkey" },
-  });
+  await audit(c.var.work, "auth.login", { type: "session" }, { metadata: { method: "passkey" } });
   return c.json({ next: safeNext(c.req.query("next"), c.get("config").origin) });
 });
 
@@ -154,31 +132,19 @@ auth.get("/link/:token", async (c) => {
       403,
     );
   await startSession(c, link.userId, link.sessionKind);
-  const user = await c.env.DB.prepare("select name from users where id = ?")
-    .bind(link.userId)
-    .first<{ name: string }>();
-  await recordAuditEvent(c, {
-    actorType: "user",
-    actorId: link.userId,
-    actorLabel: user?.name,
-    action: "auth.login",
-    targetType: "session",
-    metadata: { method: link.sessionKind === "device" ? "device_link" : "phone_link" },
-  });
+  await audit(
+    c.var.work,
+    "auth.login",
+    { type: "session" },
+    { metadata: { method: link.sessionKind === "device" ? "device_link" : "phone_link" } },
+  );
   return continueTo(c, safeNext(link.next, c.get("config").origin));
 });
 
-auth.post("/logout", requireViewer(), requireSameOriginForm(), async (c) => {
+auth.post("/logout", signedIn, fromForm, async (c) => {
   const viewer = c.get("viewer");
   await endSession(c);
-  await recordAuditEvent(c, {
-    actorType: "user",
-    actorId: viewer.userId,
-    actorLabel: viewer.name,
-    action: "auth.logout",
-    targetType: "session",
-    targetId: viewer.sessionId,
-  });
+  await audit(c.var.work, "auth.logout", { type: "session", id: viewer.sessionId });
   return c.html(
     <Page title="Signed out" narrow>
       <h1>Signed out</h1>
@@ -238,7 +204,7 @@ function cleanName(raw: unknown): string | undefined {
   return name.length >= 1 && name.length <= 64 ? name : undefined;
 }
 
-invites.post("/:token/options", sameOrigin, async (c) => {
+invites.post("/:token/options", forScript, sameOrigin, async (c) => {
   const token = c.req.param("token");
   const invite = await openInvite(c.env.DB, token);
   if (!invite) return c.json({ error: "This invite link has expired." }, 404);
@@ -247,7 +213,7 @@ invites.post("/:token/options", sameOrigin, async (c) => {
   return c.json(await registrationOptions(c, { id: newUserId(), name, inviteHash: invite.token_hash }));
 });
 
-invites.post("/:token/verify", sameOrigin, async (c) => {
+invites.post("/:token/verify", forScript, sameOrigin, async (c) => {
   const token = c.req.param("token");
   const ceremony = await takeCeremony(c);
   const invite = await openInvite(c.env.DB, token);
@@ -280,14 +246,11 @@ invites.post("/:token/verify", sameOrigin, async (c) => {
     return c.json({ error: "This invite was just used by someone else." }, 409);
   }
   await startSession(c, ceremony.userId, "full");
-  await recordAuditEvent(c, {
-    actorType: "user",
-    actorId: ceremony.userId,
-    actorLabel: ceremony.name,
-    action: "user.invite_accept",
-    targetType: "user",
-    targetId: ceremony.userId,
-    metadata: { role: invite.role },
-  });
+  await audit(
+    c.var.work,
+    "user.invite_accept",
+    { type: "user", id: ceremony.userId },
+    { metadata: { role: invite.role } },
+  );
   return c.json({ next: "/" });
 });

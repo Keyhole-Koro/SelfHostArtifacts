@@ -1,8 +1,6 @@
-import type { Context } from "hono";
-import type { AppEnv } from "./app.ts";
 import { randomId } from "./encoding.ts";
 import { all, run, sql } from "./sql.ts";
-import type { Actor, Work } from "./work.ts";
+import type { Work } from "./work.ts";
 
 export type AuditActorType = "user" | "device" | "anonymous" | "system";
 export type AuditResult = "success" | "denied" | "error";
@@ -25,17 +23,6 @@ export interface AuditEventRow {
 
 /** Non-secret context only. Tokens, codes, cookies and request bodies must never be included. */
 export type AuditMetadata = Record<string, string | number | boolean | null>;
-
-export interface AuditEventInput {
-  actorType: AuditActorType;
-  actorId?: string | null;
-  actorLabel?: string | null;
-  action: string;
-  targetType: string;
-  targetId?: string | null;
-  result?: AuditResult;
-  metadata?: AuditMetadata;
-}
 
 const MAX_LABEL_LENGTH = 128;
 const MAX_USER_AGENT_LENGTH = 256;
@@ -69,18 +56,6 @@ export async function audit(
     // What it tells of is done already, and must not be done again because the log could not be written.
     console.error("audit.write_failed", action, error instanceof Error ? error.message : String(error));
   }
-}
-
-/** The same for code that names the actor itself. To do: goes once all of it has a Work. */
-export function recordAuditEvent(c: Context<AppEnv>, input: AuditEventInput): Promise<void> {
-  const actor = { type: input.actorType, id: input.actorId ?? null, name: input.actorLabel ?? null } as Actor;
-  const { result, metadata } = input;
-  return audit(
-    { ...c.get("work"), actor },
-    input.action,
-    { type: input.targetType, id: input.targetId },
-    { result, metadata },
-  );
 }
 
 export const listRecentAuditEvents = (db: D1Database, limit = 50): Promise<AuditEventRow[]> =>

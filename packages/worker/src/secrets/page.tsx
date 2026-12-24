@@ -1,7 +1,7 @@
 import { secretClaimSchema } from "@artifact/shared";
 import { Hono, type MiddlewareHandler } from "hono";
 import { raw } from "hono/html";
-import { requireSameOrigin } from "../accounts/session.ts";
+import { sameOrigin } from "../accounts/session.ts";
 import type { AppEnv } from "../core/app.ts";
 import { forScript } from "../core/refusal.ts";
 import { jsonBody } from "../core/request.ts";
@@ -82,7 +82,7 @@ secretPages.get("/:token/state", liveLink, (c) =>
   c.json({ status: statusOf(c.var.secret), public_key: c.var.secret.public_key }),
 );
 
-secretPages.post("/:token/claim", forScript, requireSameOrigin, liveLink, async (c) => {
+secretPages.post("/:token/claim", forScript, sameOrigin, liveLink, async (c) => {
   const { public_key } = await jsonBody(c, secretClaimSchema, { message: NOT_A_KEY });
   const { won, status } = await claimSecret(c.var.work, c.var.secret, public_key);
   return c.json({ status }, won ? 200 : 409);
@@ -93,7 +93,7 @@ secretPages.get("/:token/sealed", liveLink, async (c) => {
   return envelope ? c.json({ envelope }) : c.json({ status: statusOf(c.var.secret) }, 409);
 });
 
-secretPages.post("/:token/received", forScript, requireSameOrigin, liveLink, async (c) => {
+secretPages.post("/:token/received", forScript, sameOrigin, liveLink, async (c) => {
   await receiveSecret(c.var.work, c.var.secret);
   return c.json({ status: "received" });
 });

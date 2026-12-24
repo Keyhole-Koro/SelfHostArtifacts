@@ -27,7 +27,7 @@ import { type Context, Hono } from "hono";
 import type { z } from "zod";
 import { apiError } from "../core/api-error.ts";
 import type { AppEnv } from "../core/app.ts";
-import { recordAuditEvent } from "../core/audit.ts";
+import { audit } from "../core/audit.ts";
 import {
   addGrant,
   addTarget,
@@ -147,25 +147,6 @@ async function readableBy(
   return { ok: true, member, envelope: JSON.parse(grant.envelope) as VaultEnvelope };
 }
 
-function audit(
-  c: Context<AppEnv>,
-  action: string,
-  targetType: string,
-  targetId: string | null,
-  metadata?: Record<string, string | number | boolean | null>,
-) {
-  const device = c.get("device");
-  return recordAuditEvent(c, {
-    actorType: "device",
-    actorId: device.id,
-    actorLabel: device.name,
-    action,
-    targetType,
-    targetId,
-    ...(metadata ? { metadata } : {}),
-  });
-}
-
 async function summarize(
   c: Context<AppEnv>,
   collection: CollectionRow,
@@ -231,7 +212,12 @@ vault.put("/members/me", async (c) => {
     parsed.value.public_key,
   );
   if (created || keyChanged)
-    await audit(c, "vault.member_register", "vault_member", member.id, { key_changed: keyChanged });
+    await audit(
+      c.var.work,
+      "vault.member_register",
+      { type: "vault_member", id: member.id },
+      { metadata: { key_changed: keyChanged } },
+    );
   return c.json<VaultMember & { key_changed: boolean }>(
     { ...memberView(member), key_changed: keyChanged },
     created ? 201 : 200,
@@ -263,10 +249,17 @@ vault.put("/owner", async (c) => {
       "The vault already has an owner key. New wraps (a new recovery key) must be for that same key.",
     );
   const { owner, created } = set;
-  await audit(c, "vault.owner_set", "vault_member", owner.id, {
-    created,
-    wraps: parsed.value.wraps.map((w) => w.wrapped_by).join(","),
-  });
+  await audit(
+    c.var.work,
+    "vault.owner_set",
+    { type: "vault_member", id: owner.id },
+    {
+      metadata: {
+        created,
+        wraps: parsed.value.wraps.map((w) => w.wrapped_by).join(","),
+      },
+    },
+  );
   return c.json(await ownerView(c.env.DB), created ? 201 : 200);
 });
 
@@ -289,10 +282,17 @@ vault.post("/collections", async (c) => {
         grants: parsed.value.grants,
       });
   if (!collection) return apiError(c, 409, "exists", `A collection named "${parsed.value.name}" already exists.`);
-  await audit(c, "vault.collection_create", "vault_collection", collection.id, {
-    name: collection.name,
-    members: parsed.value.grants.length,
-  });
+  await audit(
+    c.var.work,
+    "vault.collection_create",
+    { type: "vault_collection", id: collection.id },
+    {
+      metadata: {
+        name: collection.name,
+        members: parsed.value.grants.length,
+      },
+    },
+  );
   return c.json<VaultCollectionDetail>(await summarize(c, collection, caller), 201);
 });
 
@@ -348,11 +348,18 @@ vault.post("/collections/:name/grants", async (c) => {
   if (!(await addGrant(c.env.DB, collection, target.id, parsed.value.envelope, c.get("device").id))) {
     return keyRotated(c, (await collectionByName(c.env.DB, collection.name))!, "that key");
   }
-  await audit(c, "vault.grant", "vault_collection", collection.id, {
-    name: collection.name,
-    member: target.id,
-    self: target.id === caller.id,
-  });
+  await audit(
+    c.var.work,
+    "vault.grant",
+    { type: "vault_collection", id: collection.id },
+    {
+      metadata: {
+        name: collection.name,
+        member: target.id,
+        self: target.id === caller.id,
+      },
+    },
+  );
   return c.json<VaultCollectionDetail>(await summarize(c, collection, caller), 201);
 });
 
@@ -392,7 +399,12 @@ vault.delete("/collections/:name/grants/:member", async (c) => {
     );
   const removed = await removeGrants(c.env.DB, collection.id, target.id);
   if (removed)
-    await audit(c, "vault.revoke", "vault_collection", collection.id, { name: collection.name, member: target.id });
+    await audit(
+      c.var.work,
+      "vault.revoke",
+      { type: "vault_collection", id: collection.id },
+      { metadata: { name: collection.name, member: target.id } },
+    );
   // The revoked device may have copied the collection key: the caller rotates it next.
   return c.json<{ removed: boolean; rotation: VaultRotationPlan }>({
     removed,
@@ -500,12 +512,19 @@ vault.post("/collections/:name/rotate", async (c) => {
           "A value was put while the key was replaced. Read the rotation plan again.",
         );
   }
-  await audit(c, "vault.rotate", "vault_collection", collection.id, {
-    name: collection.name,
-    key_version: parsed.value.key_version,
-    members: parsed.value.grants.length,
-    versions: versions.length,
-  });
+  await audit(
+    c.var.work,
+    "vault.rotate",
+    { type: "vault_collection", id: collection.id },
+    {
+      metadata: {
+        name: collection.name,
+        key_version: parsed.value.key_version,
+        members: parsed.value.grants.length,
+        versions: versions.length,
+      },
+    },
+  );
   return c.json<VaultCollectionDetail>(await summarize(c, fresh, caller));
 });
 
@@ -560,11 +579,18 @@ vault.put("/collections/:name/secrets/:secret", async (c) => {
       { current_version: result.current },
     );
   }
-  await audit(c, "vault.put", "vault_secret", result.secret.id, {
-    collection: collection.name,
-    name: name.name,
-    version: parsed.value.version,
-  });
+  await audit(
+    c.var.work,
+    "vault.put",
+    { type: "vault_secret", id: result.secret.id },
+    {
+      metadata: {
+        collection: collection.name,
+        name: name.name,
+        version: parsed.value.version,
+      },
+    },
+  );
   return c.json(
     {
       collection: collection.name,
@@ -591,7 +617,12 @@ vault.patch("/collections/:name/secrets/:secret", async (c) => {
     description: parsed.value.description,
     usedBy: parsed.value.used_by,
   });
-  await audit(c, "vault.ledger", "vault_secret", secret.id, { collection: loaded.collection.name, name: name.name });
+  await audit(
+    c.var.work,
+    "vault.ledger",
+    { type: "vault_secret", id: secret.id },
+    { metadata: { collection: loaded.collection.name, name: name.name } },
+  );
   const rows = await listSecrets(c.env.DB, loaded.collection.id);
   return c.json(secretSummary(rows.find((r) => r.id === secret.id)!));
 });
@@ -650,11 +681,18 @@ vault.get("/collections/:name/secrets/:secret/versions/:version", async (c) => {
       `Version ${wanted} is still wrapped for key version ${version.key_version}; finish the rotation (\`artifact vault rotate ${collection.name}\`).`,
     );
   }
-  await audit(c, "vault.read", "vault_secret", secret.id, {
-    collection: collection.name,
-    name: name.name,
-    version: wanted,
-  });
+  await audit(
+    c.var.work,
+    "vault.read",
+    { type: "vault_secret", id: secret.id },
+    {
+      metadata: {
+        collection: collection.name,
+        name: name.name,
+        version: wanted,
+      },
+    },
+  );
   return c.json<VaultVersionResponse>({
     collection: collection.name,
     secret: name.name,
@@ -681,11 +719,18 @@ vault.delete("/collections/:name/secrets/:secret/versions/:version", async (c) =
     return apiError(c, 400, "bad_request", "The version is a number from 1.");
   const destroyed = await destroyVersion(c.env.DB, secret.id, wanted);
   if (destroyed)
-    await audit(c, "vault.destroy", "vault_secret", secret.id, {
-      collection: loaded.collection.name,
-      name: name.name,
-      version: wanted,
-    });
+    await audit(
+      c.var.work,
+      "vault.destroy",
+      { type: "vault_secret", id: secret.id },
+      {
+        metadata: {
+          collection: loaded.collection.name,
+          name: name.name,
+          version: wanted,
+        },
+      },
+    );
   return c.json({ destroyed, version: wanted });
 });
 
@@ -699,11 +744,18 @@ vault.delete("/collections/:name/secrets/:secret", async (c) => {
   const secret = await secretByName(c.env.DB, loaded.collection.id, name.name);
   if (!secret) return apiError(c, 404, "not_found", `"${name.name}" is not in "${loaded.collection.name}".`);
   await deleteSecret(c.env.DB, secret.id);
-  await audit(c, "vault.secret_delete", "vault_secret", secret.id, {
-    collection: loaded.collection.name,
-    name: name.name,
-    versions: secret.current_version,
-  });
+  await audit(
+    c.var.work,
+    "vault.secret_delete",
+    { type: "vault_secret", id: secret.id },
+    {
+      metadata: {
+        collection: loaded.collection.name,
+        name: name.name,
+        versions: secret.current_version,
+      },
+    },
+  );
   return c.json({ deleted: true });
 });
 
@@ -789,12 +841,19 @@ vault.post("/collections/:name/secrets/:secret/targets", async (c) => {
     addedBy: c.get("device").id,
   });
   if (created)
-    await audit(c, "vault.target_add", "vault_secret", secret.id, {
-      collection: loaded.collection.name,
-      name: name.name,
-      kind: spec.kind,
-      address: target.address,
-    });
+    await audit(
+      c.var.work,
+      "vault.target_add",
+      { type: "vault_secret", id: secret.id },
+      {
+        metadata: {
+          collection: loaded.collection.name,
+          name: name.name,
+          kind: spec.kind,
+          address: target.address,
+        },
+      },
+    );
   return c.json<VaultTarget>((await viewTargets(c, [target]))[0]!, created ? 201 : 200);
 });
 
@@ -824,11 +883,18 @@ vault.delete("/collections/:name/secrets/:secret/targets/:target", async (c) => 
   if (!loaded.ok) return loaded.res;
   const removed = await removeTarget(c.env.DB, loaded.target.id);
   if (removed)
-    await audit(c, "vault.target_remove", "vault_secret", loaded.secretId, {
-      collection: loaded.collection.name,
-      name: loaded.secretName,
-      address: loaded.target.address,
-    });
+    await audit(
+      c.var.work,
+      "vault.target_remove",
+      { type: "vault_secret", id: loaded.secretId },
+      {
+        metadata: {
+          collection: loaded.collection.name,
+          name: loaded.secretName,
+          address: loaded.target.address,
+        },
+      },
+    );
   return c.json({ removed });
 });
 
@@ -841,7 +907,7 @@ vault.post("/collections/:name/secrets/:secret/targets/:target/deliveries", asyn
   const version = await getVersion(c.env.DB, loaded.secretId, parsed.value.version);
   if (!version)
     return apiError(c, 400, "bad_request", `"${loaded.secretName}" has no version ${parsed.value.version}.`);
-  const row = await recordDelivery(c.env.DB, {
+  await recordDelivery(c.env.DB, {
     targetId: loaded.target.id,
     version: parsed.value.version,
     result: parsed.value.result,
@@ -850,14 +916,21 @@ vault.post("/collections/:name/secrets/:secret/targets/:target/deliveries", asyn
     note: parsed.value.note,
     deliveredBy: c.get("device").id,
   });
-  await audit(c, "vault.push", "vault_secret", loaded.secretId, {
-    collection: loaded.collection.name,
-    name: loaded.secretName,
-    kind: loaded.target.kind,
-    address: loaded.target.address,
-    version: parsed.value.version,
-    result: parsed.value.result,
-    verified: Boolean(parsed.value.verified),
-  });
+  await audit(
+    c.var.work,
+    "vault.push",
+    { type: "vault_secret", id: loaded.secretId },
+    {
+      metadata: {
+        collection: loaded.collection.name,
+        name: loaded.secretName,
+        kind: loaded.target.kind,
+        address: loaded.target.address,
+        version: parsed.value.version,
+        result: parsed.value.result,
+        verified: Boolean(parsed.value.verified),
+      },
+    },
+  );
   return c.json((await viewTargets(c, [loaded.target]))[0]!, 201);
 });

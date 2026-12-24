@@ -39,7 +39,7 @@ import { createLoginLink, createUser, firstRoot, getUser, LOGIN_LINK_SECONDS } f
 import { apiError } from "../core/api-error.ts";
 import type { AppEnv } from "../core/app.ts";
 import { attempt } from "../core/attempt.ts";
-import { recordAuditEvent } from "../core/audit.ts";
+import { audit } from "../core/audit.ts";
 import { pairingCode, randomId } from "../core/encoding.ts";
 import { semanticEnv } from "../core/env.ts";
 import { safeNext } from "../core/internal-path.ts";
@@ -317,15 +317,12 @@ signed.post("/artifacts", async (c) => {
     deviceId: c.get("device").id,
   });
   const device = c.get("device");
-  await recordAuditEvent(c, {
-    actorType: "device",
-    actorId: device.id,
-    actorLabel: device.name,
-    action: "artifact.create",
-    targetType: "artifact",
-    targetId: id,
-    metadata: { version: 1, externalHosts: manifest.allow_connect?.length ?? 0 },
-  });
+  await audit(
+    c.var.work,
+    "artifact.create",
+    { type: "artifact", id },
+    { metadata: { version: 1, externalHosts: manifest.allow_connect?.length ?? 0 } },
+  );
   indexLater(semanticEnv(c.env), c.executionCtx, id);
   await attempt("activity", () =>
     record(c.env.DB, {
@@ -382,15 +379,12 @@ signed.put("/artifacts/:id", async (c) => {
   if (project !== artifact.project) await setProject(c.env.DB, artifact.id, project);
   if (manifest.parent && manifest.parent !== artifact.parent) await setParent(c.env.DB, artifact.id, manifest.parent);
   const device = c.get("device");
-  await recordAuditEvent(c, {
-    actorType: "device",
-    actorId: device.id,
-    actorLabel: device.name,
-    action: "artifact.update",
-    targetType: "artifact",
-    targetId: artifact.id,
-    metadata: { version: base + 1, externalHosts: manifest.allow_connect?.length ?? 0 },
-  });
+  await audit(
+    c.var.work,
+    "artifact.update",
+    { type: "artifact", id: artifact.id },
+    { metadata: { version: base + 1, externalHosts: manifest.allow_connect?.length ?? 0 } },
+  );
   indexLater(semanticEnv(c.env), c.executionCtx, artifact.id);
   await attempt("activity", () =>
     record(c.env.DB, {
@@ -491,15 +485,12 @@ signed.post("/sets", async (c) => {
   const ids = new Map<string, string>();
   const done = new Map<string, SetPageResult>();
   const happened = async (id: string, kind: "created" | "updated", version: number) => {
-    await recordAuditEvent(c, {
-      actorType: "device",
-      actorId: device.id,
-      actorLabel: device.name,
-      action: kind === "created" ? "artifact.create" : "artifact.update",
-      targetType: "artifact",
-      targetId: id,
-      metadata: { version, externalHosts: allowConnect.length, set: req.key },
-    });
+    await audit(
+      c.var.work,
+      kind === "created" ? "artifact.create" : "artifact.update",
+      { type: "artifact", id },
+      { metadata: { version, externalHosts: allowConnect.length, set: req.key } },
+    );
     indexLater(semanticEnv(c.env), c.executionCtx, id);
     await attempt("activity", () =>
       record(db, { artifactId: id, project, kind, actor: { deviceId: device.id, name: device.name }, version }),
@@ -531,15 +522,7 @@ signed.post("/sets", async (c) => {
       const problem = parent ? await parentProblem(c, parent, project) : undefined;
       if (problem) return problem;
       await restoreArtifact(db, trashed, parent);
-      await recordAuditEvent(c, {
-        actorType: "device",
-        actorId: device.id,
-        actorLabel: device.name,
-        action: "artifact.restore",
-        targetType: "artifact",
-        targetId: trashed,
-        metadata: { set: req.key },
-      });
+      await audit(c.var.work, "artifact.restore", { type: "artifact", id: trashed }, { metadata: { set: req.key } });
       memberId = trashed;
       restored = true;
     }
@@ -758,15 +741,12 @@ signed.post("/artifacts/:id/comments", async (c) => {
         thread,
       });
   });
-  await recordAuditEvent(c, {
-    actorType: "device",
-    actorId: device.id,
-    actorLabel: device.name,
-    action: "comment.create",
-    targetType: "artifact",
-    targetId: artifact.id,
-    metadata: { comment: id, reply: !!req.reply_to },
-  });
+  await audit(
+    c.var.work,
+    "comment.create",
+    { type: "artifact", id: artifact.id },
+    { metadata: { comment: id, reply: !!req.reply_to } },
+  );
   return c.json({ id, url: `${artifactUrl(c, artifact.id)}?comments=1#c-${req.reply_to ?? id}` }, 201);
 });
 
@@ -867,16 +847,12 @@ signed.patch("/artifacts/:id", async (c) => {
   if (move.position !== undefined)
     await placeAmongSiblings(c.env.DB, await listProjectPages(c.env.DB, project), artifact.id, move.position);
   const moved = (await getArtifact(c.env.DB, artifact.id))!;
-  const device = c.get("device");
-  await recordAuditEvent(c, {
-    actorType: "device",
-    actorId: device.id,
-    actorLabel: device.name,
-    action: "artifact.move",
-    targetType: "artifact",
-    targetId: artifact.id,
-    metadata: { project: moved.project, parent: moved.parent, position: moved.position },
-  });
+  await audit(
+    c.var.work,
+    "artifact.move",
+    { type: "artifact", id: artifact.id },
+    { metadata: { project: moved.project, parent: moved.parent, position: moved.position } },
+  );
   return c.json<MoveResponse>({ id: moved.id, project: moved.project, parent: moved.parent, position: moved.position });
 });
 
@@ -895,16 +871,12 @@ signed.post("/artifacts/:id/labels", async (c) => {
   const parsed = await readJson(c, labelChangeSchema);
   if (!parsed.ok) return parsed.res;
   const labels = await changeLabels(c.env.DB, artifact.id, parsed.value);
-  const device = c.get("device");
-  await recordAuditEvent(c, {
-    actorType: "device",
-    actorId: device.id,
-    actorLabel: device.name,
-    action: "artifact.labels",
-    targetType: "artifact",
-    targetId: artifact.id,
-    metadata: { labels: labels.length },
-  });
+  await audit(
+    c.var.work,
+    "artifact.labels",
+    { type: "artifact", id: artifact.id },
+    { metadata: { labels: labels.length } },
+  );
   return c.json<LabelResponse>({ id: artifact.id, labels });
 });
 
@@ -961,15 +933,7 @@ signed.delete("/artifacts/:id", async (c) => {
   // The pages under it move up, with its restriction.
   const trashed = await trashArtifact(c.env.DB, id);
   if (!trashed) return apiError(c, 404, "not_found", "No artifact has this id (or it is already in the trash).");
-  const device = c.get("device");
-  await recordAuditEvent(c, {
-    actorType: "device",
-    actorId: device.id,
-    actorLabel: device.name,
-    action: "artifact.trash",
-    targetType: "artifact",
-    targetId: id,
-  });
+  await audit(c.var.work, "artifact.trash", { type: "artifact", id });
   return c.json({ trashed: true, restore: `${c.get("config").origin}/settings#trash` });
 });
 
@@ -1014,14 +978,7 @@ signed.post("/login-links", async (c) => {
   }
   const next = safeNext(parsed.value.next, c.get("config").origin);
   const token = await createLoginLink(c.env.DB, user.id, next, "device");
-  await recordAuditEvent(c, {
-    actorType: "device",
-    actorId: device.id,
-    actorLabel: device.name,
-    action: "auth.device_link_create",
-    targetType: "user",
-    targetId: user.id,
-  });
+  await audit(c.var.work, "auth.device_link_create", { type: "user", id: user.id });
   return c.json({ url: `${c.get("config").origin}/auth/link/${token}`, expires_in: LOGIN_LINK_SECONDS }, 201);
 });
 

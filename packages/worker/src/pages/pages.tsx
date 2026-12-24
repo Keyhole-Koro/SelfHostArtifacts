@@ -31,7 +31,7 @@ import {
   setRestriction,
 } from "../access/access.ts";
 import { passkeyLabel, registrationOptions, takeCeremony, verifyRegistration } from "../accounts/passkeys.ts";
-import { requireSameOriginForm, requireSameOriginJson, requireViewer } from "../accounts/session.ts";
+import { fromForm, fromScript, onlyOwner, passkeyed, signedIn } from "../accounts/session.ts";
 import {
   createInvite,
   createLoginLink,
@@ -45,7 +45,7 @@ import {
 } from "../accounts/users.ts";
 import type { AppEnv } from "../core/app.ts";
 import { attempt } from "../core/attempt.ts";
-import { listRecentAuditEvents, recordAuditEvent } from "../core/audit.ts";
+import { audit, listRecentAuditEvents } from "../core/audit.ts";
 import { randomId, sha256Hex, utf8 } from "../core/encoding.ts";
 import { semanticEnv } from "../core/env.ts";
 import { IDS } from "../core/ids.ts";
@@ -55,7 +55,6 @@ import {
   canEditProject,
   canSeeProject,
   getSpace,
-  hiddenProjects,
   peopleWhoCanSee,
   projectNamed,
   spellingStays,
@@ -105,7 +104,7 @@ import { changeLabels, labelCounts, labeledSearch, labelsOf } from "./labels.ts"
 import { LIST } from "./list-words.tsx";
 import { BEAT_SECONDS, beat, editing, leave } from "./presence.ts";
 import { type LinkedPage, linkedFrom, linksTo, MARK_END, MARK_START } from "./search.ts";
-import { hybridSearch, INDEX_BATCH, indexLater, indexPending, pendingPages, semanticOn } from "./semantic.ts";
+import { INDEX_BATCH, indexLater, indexPending, pendingPages, semanticOn } from "./semantic.ts";
 import { newShareNonce, SHARE_DAYS, shareActive, shareExpiry, shareKey, shareKeyValid, sharePath } from "./share.ts";
 import { editableFiles, MAX_SOURCE_BYTES, SOURCE_PATH } from "./source.ts";
 import {
@@ -124,7 +123,6 @@ import {
   listConnecting,
   listProjectPages,
   listProjectStats,
-  listProjects,
   listTrash,
   listVersions,
   type ProjectStats,
@@ -153,25 +151,6 @@ function jsonInScript(value: unknown): string {
     /[<>&\u2028\u2029]/g,
     (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
-}
-
-function recordViewerAction(
-  c: Context<AppEnv>,
-  action: string,
-  targetType: string,
-  targetId?: string | null,
-  metadata?: Record<string, string | number | boolean | null>,
-) {
-  const viewer = c.get("viewer");
-  return recordAuditEvent(c, {
-    actorType: "user",
-    actorId: viewer.userId,
-    actorLabel: viewer.name,
-    action,
-    targetType,
-    targetId,
-    metadata,
-  });
 }
 
 // --- List ---
@@ -217,7 +196,7 @@ function projectHref(project: string | null): string {
  * `/?all=1` every page, newest first; `/?label=x` the pages with a label (in a project with
  * `&project=`); `/?project=x` one project's pages as a tree; `/?project=` those without one.
  */
-pages.get("/", requireViewer(), async (c) => {
+pages.get("/", signedIn, async (c) => {
   const viewer = c.get("viewer");
   const t = LIST;
   const query = c.req.query("project");
@@ -2176,9 +2155,9 @@ function MoveSection(props: {
   );
 }
 
-pages.get("/a/:id", requireViewer(), (c) => viewerPage(c, c.req.param("id"), undefined));
+pages.get("/a/:id", signedIn, (c) => viewerPage(c, c.req.param("id"), undefined));
 
-pages.get("/a/:id/v/:version{[0-9]+}", requireViewer(), (c) =>
+pages.get("/a/:id/v/:version{[0-9]+}", signedIn, (c) =>
   viewerPage(c, c.req.param("id"), Number(c.req.param("version"))),
 );
 
@@ -2187,7 +2166,7 @@ pages.get("/a/:id/v/:version{[0-9]+}", requireViewer(), (c) =>
  * out. With ?lease=1 it is for the paper beside a page (ui/paper-client.ts), which renews its lease
  * while it shows the page, as the viewer does for its own frame; the title is for the paper's bar.
  */
-pages.get("/a/:id/token", requireViewer(), async (c) => {
+pages.get("/a/:id/token", signedIn, async (c) => {
   const id = c.req.param("id");
   const artifact = await getArtifact(c.env.DB, id);
   if (!artifact || !(await canSeePage(c.env.DB, c.get("viewer"), artifact))) return c.json({ error: "not found" }, 404);
@@ -2210,7 +2189,7 @@ pages.get("/a/:id/token", requireViewer(), async (c) => {
  * is made when the link is followed, so the button is not a URL that works for anyone; the browser
  * keeps the link's download name across the redirect.
  */
-pages.get("/a/:id/file", requireViewer(), async (c) => {
+pages.get("/a/:id/file", signedIn, async (c) => {
   const id = c.req.param("id");
   const artifact = await getArtifact(c.env.DB, id);
   if (!artifact || !(await canSeePage(c.env.DB, c.get("viewer"), artifact))) return c.notFound();
@@ -2232,7 +2211,7 @@ pages.get("/a/:id/file", requireViewer(), async (c) => {
  * Only the person the URL was made for can, and only while they may still see the page: once
  * they may not, the URL stops within ten minutes, as a token without a lease would.
  */
-pages.post("/a/:id/lease", requireViewer(), requireSameOriginJson(), async (c) => {
+pages.post("/a/:id/lease", signedIn, fromScript, async (c) => {
   const id = c.req.param("id");
   const viewer = c.get("viewer");
   const body: { token?: unknown } = await c.req.json().catch(() => ({}));
@@ -2249,7 +2228,7 @@ pages.post("/a/:id/lease", requireViewer(), requireSameOriginJson(), async (c) =
  * "Open in a new tab": the content URL is made when the link is followed, so the link itself is
  * not a bearer URL that works for anyone. The browser keeps the link's #fragment across the redirect.
  */
-pages.get("/a/:id/open", requireViewer(), async (c) => {
+pages.get("/a/:id/open", signedIn, async (c) => {
   const id = c.req.param("id");
   const artifact = await getArtifact(c.env.DB, id);
   if (!artifact || !(await canSeePage(c.env.DB, c.get("viewer"), artifact))) return c.notFound();
@@ -2266,7 +2245,7 @@ pages.get("/a/:id/open", requireViewer(), async (c) => {
 });
 
 /** A version's text as recorded when it was published, for comparing versions. */
-pages.get("/a/:id/text", requireViewer(), async (c) => {
+pages.get("/a/:id/text", signedIn, async (c) => {
   const id = c.req.param("id");
   const artifact = await getArtifact(c.env.DB, id);
   if (!artifact || !(await canSeePage(c.env.DB, c.get("viewer"), artifact))) return c.json({ error: "not found" }, 404);
@@ -2280,7 +2259,7 @@ pages.get("/a/:id/text", requireViewer(), async (c) => {
  * Two versions' text as one list of lines: removed, added, and the unchanged ones around them.
  * The browser compares them; the Worker only hands out the texts.
  */
-pages.get("/a/:id/diff", requireViewer(), async (c) => {
+pages.get("/a/:id/diff", signedIn, async (c) => {
   const id = c.req.param("id");
   const artifact = await getArtifact(c.env.DB, id);
   const viewer = c.get("viewer");
@@ -2392,7 +2371,7 @@ function marked(text: string): string {
   return esc.replaceAll(MARK_START, "<mark>").replaceAll(MARK_END, "</mark>");
 }
 
-pages.get("/search", requireViewer(), async (c) => {
+pages.get("/search", signedIn, async (c) => {
   const viewer = c.get("viewer");
   const q = (c.req.query("q") ?? "").trim().slice(0, 200);
   const access = await accessFor(c.env.DB, viewer);
@@ -2518,7 +2497,7 @@ const blobText = async (c: Context<AppEnv>, sha256: string) => (await c.env.BLOB
 const titleSchema = z.string().trim().min(1, "A page needs a title.").max(200, "A title is at most 200 characters.");
 
 /** A new Markdown page, in a project (the owner, or its editors) and optionally under a page of it. */
-pages.post("/new", requireViewer("viewer", true), requireSameOriginForm(), async (c) => {
+pages.post("/new", passkeyed, fromForm, async (c) => {
   const viewer = c.get("viewer");
   const form = await c.req.parseBody();
   const title = titleSchema.safeParse(typeof form["title"] === "string" ? form["title"] : "");
@@ -2580,7 +2559,7 @@ pages.post("/new", requireViewer("viewer", true), requireSameOriginForm(), async
     links: markdownLinks(markdown, c.get("config").origin),
     labels,
   });
-  await recordViewerAction(c, "artifact.create", "artifact", id, { version: 1, browser: true });
+  await audit(c.var.work, "artifact.create", { type: "artifact", id }, { metadata: { version: 1, browser: true } });
   indexLater(semanticEnv(c.env), c.executionCtx, id);
   await attempt("activity", async () => {
     await record(c.env.DB, {
@@ -2626,7 +2605,7 @@ async function writable(
   return { artifact, version };
 }
 
-pages.get("/a/:id/edit", requireViewer("viewer", true), async (c) => {
+pages.get("/a/:id/edit", passkeyed, async (c) => {
   const id = c.req.param("id");
   const found = await writable(c, id);
   if (found instanceof Response) return found;
@@ -2822,7 +2801,7 @@ const nothingNew = async (c: Context<AppEnv>, id: string, same: boolean) =>
   same && !(await instructsAgents(c.env.DB, id));
 
 /** Saves a page written in the browser as a new version. */
-pages.post("/a/:id/edit", requireViewer("viewer", true), requireSameOriginJson(), async (c) => {
+pages.post("/a/:id/edit", passkeyed, fromScript, async (c) => {
   const id = c.req.param("id");
   const found = await writable(c, id);
   if (found instanceof Response)
@@ -2912,12 +2891,19 @@ pages.post("/a/:id/edit", requireViewer("viewer", true), requireSameOriginJson()
       { error: "version_conflict", current_version: (await getArtifact(c.env.DB, id))?.current_version ?? base + 1 },
       409,
     );
-  await recordViewerAction(c, "artifact.update", "artifact", id, {
-    version: base + 1,
-    browser: true,
-    merged,
-    ...(parsed.data.autosave ? { autosave: true } : {}),
-  });
+  await audit(
+    c.var.work,
+    "artifact.update",
+    { type: "artifact", id },
+    {
+      metadata: {
+        version: base + 1,
+        browser: true,
+        merged,
+        ...(parsed.data.autosave ? { autosave: true } : {}),
+      },
+    },
+  );
   indexLater(semanticEnv(c.env), c.executionCtx, id);
   const viewer = c.get("viewer");
   await attempt("activity", async () => {
@@ -3153,12 +3139,19 @@ async function saveSource(
       409,
     );
   const viewer = c.get("viewer");
-  await recordViewerAction(c, "artifact.update", "artifact", id, {
-    version: base + 1,
-    browser: true,
-    merged,
-    files: Object.keys(changes).length,
-  });
+  await audit(
+    c.var.work,
+    "artifact.update",
+    { type: "artifact", id },
+    {
+      metadata: {
+        version: base + 1,
+        browser: true,
+        merged,
+        files: Object.keys(changes).length,
+      },
+    },
+  );
   indexLater(semanticEnv(c.env), c.executionCtx, id);
   await attempt("activity", async () => {
     await record(c.env.DB, {
@@ -3175,7 +3168,7 @@ async function saveSource(
 }
 
 /** An open editor says it is still open; the answer says who else edits and the latest version. */
-pages.post("/a/:id/presence", requireViewer("viewer", true), requireSameOriginJson(), async (c) => {
+pages.post("/a/:id/presence", passkeyed, fromScript, async (c) => {
   const id = c.req.param("id");
   const found = await writable(c, id);
   if (found instanceof Response) return c.json({ error: "not allowed" }, 403);
@@ -3188,13 +3181,13 @@ pages.post("/a/:id/presence", requireViewer("viewer", true), requireSameOriginJs
   });
 });
 
-pages.delete("/a/:id/presence", requireViewer("viewer", true), requireSameOriginJson(), async (c) => {
+pages.delete("/a/:id/presence", passkeyed, fromScript, async (c) => {
   await leave(c.env.DB, c.req.param("id"), c.get("viewer").userId);
   return c.json({ ok: true });
 });
 
 /** For an open page: its latest version and who is editing it, so the viewer can say so. */
-pages.get("/a/:id/state", requireViewer(), async (c) => {
+pages.get("/a/:id/state", signedIn, async (c) => {
   const id = c.req.param("id");
   const artifact = await getArtifact(c.env.DB, id);
   const viewer = c.get("viewer");
@@ -3206,11 +3199,9 @@ pages.get("/a/:id/state", requireViewer(), async (c) => {
 
 // --- Comments ---
 
-const commentForm = [requireViewer("viewer", true), requireSameOriginForm()] as const;
-
 /** A comment on a page, or a reply in one of its threads; a passage quoted from the page starts a thread on it. */
 /** The comments panel was opened: the notifications about this page's comments are answered. */
-pages.post("/a/:id/seen", requireViewer(), requireSameOriginJson(), async (c) => {
+pages.post("/a/:id/seen", signedIn, fromScript, async (c) => {
   const id = c.req.param("id");
   const viewer = c.get("viewer");
   const artifact = await getArtifact(c.env.DB, id);
@@ -3219,7 +3210,7 @@ pages.post("/a/:id/seen", requireViewer(), requireSameOriginJson(), async (c) =>
   return c.json({ unread: Math.max(0, viewer.unread - marked) });
 });
 
-pages.post("/a/:id/comments", ...commentForm, async (c) => {
+pages.post("/a/:id/comments", passkeyed, fromForm, async (c) => {
   const id = c.req.param("id");
   const artifact = await getArtifact(c.env.DB, id);
   const viewer = c.get("viewer");
@@ -3247,7 +3238,7 @@ pages.post("/a/:id/comments", ...commentForm, async (c) => {
     body,
     quote,
   });
-  await recordViewerAction(c, "comment.create", "artifact", id, { comment: cid, reply: !!replyTo });
+  await audit(c.var.work, "comment.create", { type: "artifact", id }, { metadata: { comment: cid, reply: !!replyTo } });
   await attempt("activity", async () => {
     // Mentions come from the box's suggestions as user ids; only people still named in the text count.
     const named = typeof form["mentions"] === "string" ? form["mentions"].split(",").filter(Boolean).slice(0, 20) : [];
@@ -3281,7 +3272,7 @@ async function mayManage(
   return action === "settle" && (await canEditPage(c.env.DB, viewer, artifact));
 }
 
-pages.post("/a/:id/comments/:cid/resolve", ...commentForm, async (c) => {
+pages.post("/a/:id/comments/:cid/resolve", passkeyed, fromForm, async (c) => {
   const id = c.req.param("id");
   const artifact = await getArtifact(c.env.DB, id);
   const comment = await getComment(c.env.DB, c.req.param("cid"));
@@ -3314,7 +3305,7 @@ pages.post("/a/:id/comments/:cid/resolve", ...commentForm, async (c) => {
   return c.redirect(`/a/${id}?comments=1#c-${comment.id}`, 303);
 });
 
-pages.post("/a/:id/comments/:cid/delete", ...commentForm, async (c) => {
+pages.post("/a/:id/comments/:cid/delete", passkeyed, fromForm, async (c) => {
   const id = c.req.param("id");
   const artifact = await getArtifact(c.env.DB, id);
   const comment = await getComment(c.env.DB, c.req.param("cid"));
@@ -3323,7 +3314,7 @@ pages.post("/a/:id/comments/:cid/delete", ...commentForm, async (c) => {
   if (!(await mayManage(c, artifact, comment, "delete")))
     return c.text("Only the owner and the comment's author can delete it.", 403);
   await deleteComment(c.env.DB, comment.id);
-  await recordViewerAction(c, "comment.delete", "artifact", id, { comment: comment.id });
+  await audit(c.var.work, "comment.delete", { type: "artifact", id }, { metadata: { comment: comment.id } });
   return c.redirect(`/a/${id}?comments=1`, 303);
 });
 
@@ -3368,7 +3359,7 @@ function ActivityLine(props: { a: ActivityRow; href?: string; project?: boolean 
   );
 }
 
-pages.get("/notifications", requireViewer(), async (c) => {
+pages.get("/notifications", signedIn, async (c) => {
   const viewer = c.get("viewer");
   const t = LIST;
   const access = await accessFor(c.env.DB, viewer);
@@ -3410,7 +3401,7 @@ pages.get("/notifications", requireViewer(), async (c) => {
 });
 
 /** Opens what a notification is about and marks it read. */
-pages.get("/notifications/:nid/open", requireViewer(), async (c) => {
+pages.get("/notifications/:nid/open", signedIn, async (c) => {
   const viewer = c.get("viewer");
   const row = (await listNotifications(c.env.DB, viewer.userId, 500)).find(
     (n) => n.notification_id === c.req.param("nid"),
@@ -3421,13 +3412,13 @@ pages.get("/notifications/:nid/open", requireViewer(), async (c) => {
   return c.redirect(activityHref(row), 303);
 });
 
-pages.post("/notifications/read", requireViewer("viewer", true), requireSameOriginForm(), async (c) => {
+pages.post("/notifications/read", passkeyed, fromForm, async (c) => {
   await markRead(c.env.DB, c.get("viewer").userId);
   return c.redirect("/notifications", 303);
 });
 
 /** What changed lately: everywhere, or in one project (?project=); ?before= goes further back. */
-pages.get("/activity", requireViewer(), async (c) => {
+pages.get("/activity", signedIn, async (c) => {
   const viewer = c.get("viewer");
   const t = LIST;
   const access = await accessFor(c.env.DB, viewer);
@@ -3478,7 +3469,7 @@ pages.get("/activity", requireViewer(), async (c) => {
 });
 
 /** Starts or stops watching a page or a project. */
-pages.post("/watch", requireViewer("viewer", true), requireSameOriginForm(), async (c) => {
+pages.post("/watch", passkeyed, fromForm, async (c) => {
   const viewer = c.get("viewer");
   const form = await c.req.parseBody();
   const page = typeof form["page"] === "string" ? form["page"] : "";
@@ -3505,27 +3496,24 @@ async function shareAction(c: Context<AppEnv>, mode: "open" | "reset" | "off") {
   const expiresAt = shareExpiry();
   if (mode === "off") {
     await clearShare(c.env.DB, id);
-    await recordViewerAction(c, "share.disable", "artifact", id);
+    await audit(c.var.work, "share.disable", { type: "artifact", id });
   } else {
     // "open" keeps a live link's URL and only moves its expiry; otherwise a new URL is made.
     const keep = mode === "open" && shareActive(artifact);
     await setShare(c.env.DB, id, keep ? artifact.share_nonce! : newShareNonce(), expiresAt);
-    await recordViewerAction(
-      c,
+    await audit(
+      c.var.work,
       keep ? "share.extend" : mode === "reset" ? "share.reset" : "share.enable",
-      "artifact",
-      id,
-      { expires_at: expiresAt },
+      { type: "artifact", id },
+      { metadata: { expires_at: expiresAt } },
     );
   }
   return c.redirect(`/a/${id}?share=1`, 303);
 }
 
 // Middleware per route, not `use` on a sub-app: mounted at "/", that would guard every address after it.
-const owner = requireViewer("root", true);
-const ownerForm = [owner, requireSameOriginForm()] as const;
 
-pages.post("/a/:id/project", ...ownerForm, async (c) => {
+pages.post("/a/:id/project", onlyOwner, fromForm, async (c) => {
   const id = c.req.param("id");
   const form = await c.req.parseBody();
   const name = typeof form["project"] === "string" ? form["project"].trim() : "";
@@ -3535,11 +3523,10 @@ pages.post("/a/:id/project", ...ownerForm, async (c) => {
   if (project && project !== parsed.data && project === (await getArtifact(c.env.DB, id))?.project)
     return c.text(spellingStays(project), 409);
   if (!(await setProject(c.env.DB, id, project))) return c.notFound();
-  await recordViewerAction(c, "artifact.move", "artifact", id, { project });
+  await audit(c.var.work, "artifact.move", { type: "artifact", id }, { metadata: { project } });
   return c.redirect(`/a/${id}?move=1`, 303);
 });
 // The owner, and the editors of the page's project, rearrange its pages.
-const editorForm = [requireViewer("viewer", true), requireSameOriginForm()] as const;
 
 async function editable(c: Context<AppEnv>, id: string): Promise<ArtifactRow | Response> {
   const artifact = await getArtifact(c.env.DB, id);
@@ -3557,18 +3544,18 @@ async function editable(c: Context<AppEnv>, id: string): Promise<ArtifactRow | R
 }
 
 /** Who may see and change a page: open, only some edit, or only some view (the pages under it too). */
-pages.post("/a/:id/access", ...editorForm, async (c) => {
+pages.post("/a/:id/access", passkeyed, fromForm, async (c) => {
   const id = c.req.param("id");
   const artifact = await editable(c, id);
   if (artifact instanceof Response) return artifact;
   const value = (await c.req.parseBody())["restriction"];
   const restriction = value === "edit" || value === "view" ? value : null;
   await setRestriction(c.env.DB, id, restriction, c.get("viewer"));
-  await recordViewerAction(c, "artifact.restrict", "artifact", id, { restriction });
+  await audit(c.var.work, "artifact.restrict", { type: "artifact", id }, { metadata: { restriction } });
   return c.redirect(`/a/${id}?access=1`, 303);
 });
 
-pages.post("/a/:id/access/people", ...editorForm, async (c) => {
+pages.post("/a/:id/access/people", passkeyed, fromForm, async (c) => {
   const id = c.req.param("id");
   const artifact = await editable(c, id);
   if (artifact instanceof Response) return artifact;
@@ -3579,11 +3566,11 @@ pages.post("/a/:id/access/people", ...editorForm, async (c) => {
   if (!(await peopleWhoCanSee(c.env.DB, artifact.project)).some((p) => p.id === user))
     return c.text("That person cannot see this project.", 400);
   await setAccess(c.env.DB, id, user, can);
-  await recordViewerAction(c, "artifact.access", "artifact", id, { user, can });
+  await audit(c.var.work, "artifact.access", { type: "artifact", id }, { metadata: { user, can } });
   return c.redirect(`/a/${id}?access=1`, 303);
 });
 
-pages.post("/a/:id/access/remove", ...editorForm, async (c) => {
+pages.post("/a/:id/access/remove", passkeyed, fromForm, async (c) => {
   const id = c.req.param("id");
   const artifact = await editable(c, id);
   if (artifact instanceof Response) return artifact;
@@ -3593,12 +3580,12 @@ pages.post("/a/:id/access/remove", ...editorForm, async (c) => {
   if (user === viewer.userId && viewer.role !== "root")
     return c.text("You cannot take yourself off. Open the page to everyone, or ask the owner.", 400);
   await setAccess(c.env.DB, id, user, null);
-  await recordViewerAction(c, "artifact.access", "artifact", id, { user, can: null });
+  await audit(c.var.work, "artifact.access", { type: "artifact", id }, { metadata: { user, can: null } });
   return c.redirect(`/a/${id}?access=1`, 303);
 });
 
 /** Adds labels to a page: words separated by commas (or spaces). */
-pages.post("/a/:id/labels", ...editorForm, async (c) => {
+pages.post("/a/:id/labels", passkeyed, fromForm, async (c) => {
   const id = c.req.param("id");
   const artifact = await editable(c, id);
   if (artifact instanceof Response) return artifact;
@@ -3613,11 +3600,11 @@ pages.post("/a/:id/labels", ...editorForm, async (c) => {
   if (parsed.data.includes(DESIGN_LABEL) && c.get("viewer").role !== "root")
     return c.text(`Agents follow pages labeled ${DESIGN_LABEL}, so only the owner adds that label.`, 403);
   const labels = await changeLabels(c.env.DB, id, { add: parsed.data });
-  await recordViewerAction(c, "artifact.labels", "artifact", id, { labels: labels.length });
+  await audit(c.var.work, "artifact.labels", { type: "artifact", id }, { metadata: { labels: labels.length } });
   return c.redirect(`/a/${id}?labels=1`, 303);
 });
 
-pages.post("/a/:id/labels/remove", ...editorForm, async (c) => {
+pages.post("/a/:id/labels/remove", passkeyed, fromForm, async (c) => {
   const id = c.req.param("id");
   const artifact = await editable(c, id);
   if (artifact instanceof Response) return artifact;
@@ -3625,12 +3612,12 @@ pages.post("/a/:id/labels/remove", ...editorForm, async (c) => {
   const label = labelSchema.safeParse(typeof form["label"] === "string" ? form["label"] : "");
   if (!label.success) return c.text("No such label.", 400);
   const labels = await changeLabels(c.env.DB, id, { remove: [label.data] });
-  await recordViewerAction(c, "artifact.labels", "artifact", id, { labels: labels.length });
+  await audit(c.var.work, "artifact.labels", { type: "artifact", id }, { metadata: { labels: labels.length } });
   return c.redirect(`/a/${id}?labels=1`, 303);
 });
 
 /** Puts a page under another page of its project (empty: at the top). */
-pages.post("/a/:id/parent", ...editorForm, async (c) => {
+pages.post("/a/:id/parent", passkeyed, fromForm, async (c) => {
   const id = c.req.param("id");
   const artifact = await editable(c, id);
   if (artifact instanceof Response) return artifact;
@@ -3647,12 +3634,12 @@ pages.post("/a/:id/parent", ...editorForm, async (c) => {
     return c.text("Only the people who may change that page can put pages under it.", 403);
   }
   if (parent !== artifact.parent) await setParent(c.env.DB, id, parent);
-  await recordViewerAction(c, "artifact.move", "artifact", id, { parent });
+  await audit(c.var.work, "artifact.move", { type: "artifact", id }, { metadata: { parent } });
   return c.redirect(`/a/${id}?move=1`, 303);
 });
 
 /** Moves a page one place earlier or later among the pages with the same parent. */
-pages.post("/a/:id/order", ...editorForm, async (c) => {
+pages.post("/a/:id/order", passkeyed, fromForm, async (c) => {
   const id = c.req.param("id");
   const artifact = await editable(c, id);
   if (artifact instanceof Response) return artifact;
@@ -3663,9 +3650,9 @@ pages.post("/a/:id/order", ...editorForm, async (c) => {
   return c.redirect(`/a/${id}?move=1`, 303);
 });
 
-pages.post("/a/:id/share", ...ownerForm, (c) => shareAction(c, "open"));
-pages.post("/a/:id/share/reset", ...ownerForm, (c) => shareAction(c, "reset"));
-pages.post("/a/:id/share/off", ...ownerForm, (c) => shareAction(c, "off"));
+pages.post("/a/:id/share", onlyOwner, fromForm, (c) => shareAction(c, "open"));
+pages.post("/a/:id/share/reset", onlyOwner, fromForm, (c) => shareAction(c, "reset"));
+pages.post("/a/:id/share/off", onlyOwner, fromForm, (c) => shareAction(c, "off"));
 
 /** Looks up a live public link; undefined for a wrong key, a turned-off or expired link, or a deleted artifact. */
 async function sharedArtifact(c: Context<AppEnv>) {
@@ -3793,7 +3780,6 @@ pages.get("/s/:id/:key/token", async (c) => {
 // --- Account (everyone): your passkeys ---
 
 // A paired-device login may browse artifacts, but account changes require a passkey-backed session.
-const passkeyed = requireViewer("viewer", true);
 
 pages.get("/account", passkeyed, async (c) => {
   const viewer = c.get("viewer");
@@ -3912,12 +3898,12 @@ pages.get("/account", passkeyed, async (c) => {
   );
 });
 
-pages.post("/account/passkeys/options", passkeyed, requireSameOriginJson(), async (c) => {
+pages.post("/account/passkeys/options", passkeyed, fromScript, async (c) => {
   const viewer = c.get("viewer");
   return c.json(await registrationOptions(c, { id: viewer.userId, name: viewer.name }));
 });
 
-pages.post("/account/passkeys/verify", passkeyed, requireSameOriginJson(), async (c) => {
+pages.post("/account/passkeys/verify", passkeyed, fromScript, async (c) => {
   const viewer = c.get("viewer");
   const ceremony = await takeCeremony(c);
   if (ceremony?.kind !== "register" || ceremony.userId !== viewer.userId || ceremony.inviteHash) {
@@ -3934,16 +3920,23 @@ pages.post("/account/passkeys/verify", passkeyed, requireSameOriginJson(), async
     transports: passkey.transports,
     label: passkeyLabel(c.req.header("user-agent")),
   }).run();
-  await recordViewerAction(c, "passkey.add", "user", viewer.userId, {
-    label: passkeyLabel(c.req.header("user-agent")),
-  });
+  await audit(
+    c.var.work,
+    "passkey.add",
+    { type: "user", id: viewer.userId },
+    {
+      metadata: {
+        label: passkeyLabel(c.req.header("user-agent")),
+      },
+    },
+  );
   return c.json({ next: "/account#passkeys" });
 });
 
-pages.post("/account/phone-link", passkeyed, requireSameOriginForm(), async (c) => {
+pages.post("/account/phone-link", passkeyed, fromForm, async (c) => {
   const viewer = c.get("viewer");
   const token = await createLoginLink(c.env.DB, viewer.userId, "/account#passkeys", "full");
-  await recordViewerAction(c, "auth.phone_link_create", "user", viewer.userId);
+  await audit(c.var.work, "auth.phone_link_create", { type: "user", id: viewer.userId });
   const url = `${c.get("config").origin}/auth/link/${token}`;
   // Dark modules on white whatever the theme: phone cameras read that most reliably.
   const qr = renderSVG(url, { border: 2, pixelSize: 6, whiteColor: "#ffffff", blackColor: "#000000" });
@@ -3970,17 +3963,17 @@ pages.post("/account/phone-link", passkeyed, requireSameOriginForm(), async (c) 
   );
 });
 
-pages.post("/account/name", passkeyed, requireSameOriginForm(), async (c) => {
+pages.post("/account/name", passkeyed, fromForm, async (c) => {
   const name = String((await c.req.parseBody())["name"] ?? "")
     .trim()
     .replace(/\s+/g, " ");
   if (name.length < 1 || name.length > 64) return c.text("A name is 1 to 64 characters.", 400);
   await c.env.DB.prepare("update users set name = ? where id = ?").bind(name, c.get("viewer").userId).run();
-  await recordViewerAction(c, "user.name_update", "user", c.get("viewer").userId);
+  await audit(c.var.work, "user.name_update", { type: "user", id: c.get("viewer").userId });
   return c.redirect("/account", 303);
 });
 
-pages.post("/account/passkeys/:id/remove", passkeyed, requireSameOriginForm(), async (c) => {
+pages.post("/account/passkeys/:id/remove", passkeyed, fromForm, async (c) => {
   const viewer = c.get("viewer");
   const passkeys = await listPasskeys(c.env.DB, viewer.userId);
   if (passkeys.length <= 1) return c.text("Add another passkey before removing your last one.", 400);
@@ -3990,23 +3983,33 @@ pages.post("/account/passkeys/:id/remove", passkeyed, requireSameOriginForm(), a
     // other session so removing a compromised passkey also removes sessions it may have created.
     c.env.DB.prepare("delete from sessions where user_id = ? and id <> ?").bind(viewer.userId, viewer.sessionId),
   ]);
-  await recordViewerAction(c, "passkey.remove", "user", viewer.userId, { otherSessionsRevoked: true });
+  await audit(
+    c.var.work,
+    "passkey.remove",
+    { type: "user", id: viewer.userId },
+    { metadata: { otherSessionsRevoked: true } },
+  );
   return c.redirect("/account#passkeys", 303);
 });
 
-pages.post("/account/sessions/revoke-others", passkeyed, requireSameOriginForm(), async (c) => {
+pages.post("/account/sessions/revoke-others", passkeyed, fromForm, async (c) => {
   const viewer = c.get("viewer");
   const revoked = await c.env.DB.prepare("delete from sessions where user_id = ? and id <> ?")
     .bind(viewer.userId, viewer.sessionId)
     .run();
-  await recordViewerAction(c, "session.revoke_others", "user", viewer.userId, { count: revoked.meta.changes ?? 0 });
+  await audit(
+    c.var.work,
+    "session.revoke_others",
+    { type: "user", id: viewer.userId },
+    { metadata: { count: revoked.meta.changes ?? 0 } },
+  );
   return c.redirect("/account#sessions", 303);
 });
 
 // --- Settings (root only) ---
 
 // Owner operations require a passkey-backed session (`owner`); a stolen publisher key is not enough.
-pages.get("/settings", owner, async (c) => {
+pages.get("/settings", onlyOwner, async (c) => {
   const viewer = c.get("viewer");
   const [users, invitesOpen, devices, connecting, trash, auditEvents, secrets, design, stats] = await Promise.all([
     listUsers(c.env.DB),
@@ -4293,7 +4296,7 @@ button.addEventListener("click", async () => {
 });
 
 /** Indexes the next pages for search by meaning; the settings page calls it until none are left. */
-pages.post("/settings/search/index", owner, requireSameOriginJson(), async (c) => {
+pages.post("/settings/search/index", onlyOwner, fromScript, async (c) => {
   const env = semanticEnv(c.env);
   if (!semanticOn(env)) return c.json({ error: "Search by meaning is off." }, 400);
   try {
@@ -4308,10 +4311,10 @@ pages.post("/settings/search/index", owner, requireSameOriginJson(), async (c) =
   }
 });
 
-pages.post("/settings/invites", ...ownerForm, async (c) => {
+pages.post("/settings/invites", onlyOwner, fromForm, async (c) => {
   const viewer = c.get("viewer");
   const token = await createInvite(c.env.DB, "viewer", viewer.userId);
-  await recordViewerAction(c, "invite.create", "invite", null, { role: "viewer" });
+  await audit(c.var.work, "invite.create", { type: "invite", id: null }, { metadata: { role: "viewer" } });
   const url = `${c.get("config").origin}/invite/${token}`;
   return c.html(
     <Page title="Invite link" viewer={viewer}>
@@ -4330,45 +4333,57 @@ pages.post("/settings/invites", ...ownerForm, async (c) => {
   );
 });
 
-pages.post("/settings/invites/revoke", ...ownerForm, async (c) => {
+pages.post("/settings/invites/revoke", onlyOwner, fromForm, async (c) => {
   const revoked = await c.env.DB.prepare("delete from invites where used_at is null").run();
-  await recordViewerAction(c, "invite.revoke_open", "invite", null, { count: revoked.meta.changes ?? 0 });
+  await audit(
+    c.var.work,
+    "invite.revoke_open",
+    { type: "invite", id: null },
+    { metadata: { count: revoked.meta.changes ?? 0 } },
+  );
   return c.redirect("/settings#people", 303);
 });
 
-pages.post("/settings/users/:id/remove", ...ownerForm, async (c) => {
+pages.post("/settings/users/:id/remove", onlyOwner, fromForm, async (c) => {
   const id = c.req.param("id");
   if (id === c.get("viewer").userId) return c.text("You cannot remove yourself.", 400);
   const target = await getUser(c.env.DB, id);
   await deleteUser(c.env.DB, id);
-  await recordViewerAction(c, "user.remove", "user", id, {
-    name: target?.name ?? "unknown",
-    role: target?.role ?? "unknown",
-  });
+  await audit(
+    c.var.work,
+    "user.remove",
+    { type: "user", id },
+    {
+      metadata: {
+        name: target?.name ?? "unknown",
+        role: target?.role ?? "unknown",
+      },
+    },
+  );
   return c.redirect("/settings#people", 303);
 });
 
-pages.post("/settings/devices/:id/revoke", ...ownerForm, async (c) => {
+pages.post("/settings/devices/:id/revoke", onlyOwner, fromForm, async (c) => {
   const id = c.req.param("id");
   const device = await c.env.DB.prepare("select name from devices where id = ?").bind(id).first<{ name: string }>();
   await c.env.DB.prepare("update devices set revoked_at = ? where id = ?").bind(new Date().toISOString(), id).run();
   // Its vault key can no longer open anything new; collections it could read should be rotated (`artifact vault rotate`).
   await revokeMembersOfDevice(c.env.DB, id);
-  await recordViewerAction(c, "device.revoke", "device", id, { name: device?.name ?? "unknown" });
+  await audit(c.var.work, "device.revoke", { type: "device", id }, { metadata: { name: device?.name ?? "unknown" } });
   return c.redirect("/settings#devices", 303);
 });
 
-pages.post("/settings/connect/:id/revoke", ...ownerForm, async (c) => {
+pages.post("/settings/connect/:id/revoke", onlyOwner, fromForm, async (c) => {
   const id = c.req.param("id");
   await revokeConnect(c.env.DB, id);
-  await recordViewerAction(c, "artifact.external_access_revoke", "artifact", id);
+  await audit(c.var.work, "artifact.external_access_revoke", { type: "artifact", id });
   return c.redirect("/settings#external", 303);
 });
 
-pages.post("/settings/trash/:id/restore", ...ownerForm, async (c) => {
+pages.post("/settings/trash/:id/restore", onlyOwner, fromForm, async (c) => {
   const id = c.req.param("id");
   await restoreArtifact(c.env.DB, id);
-  await recordViewerAction(c, "artifact.restore", "artifact", id);
+  await audit(c.var.work, "artifact.restore", { type: "artifact", id });
   return c.redirect("/settings#trash", 303);
 });
 
@@ -4421,7 +4436,7 @@ function closedPairing(row: PairingRow | null): { title: string; body: Child } {
   };
 }
 
-pages.get("/pair/:code", owner, async (c) => {
+pages.get("/pair/:code", onlyOwner, async (c) => {
   const viewer = c.get("viewer");
   const row = await findPairing(c, c.req.param("code"));
   if (!isPending(row)) {
@@ -4472,7 +4487,7 @@ pages.get("/pair/:code", owner, async (c) => {
   );
 });
 
-pages.post("/pair/:code", ...ownerForm, async (c) => {
+pages.post("/pair/:code", onlyOwner, fromForm, async (c) => {
   const viewer = c.get("viewer");
   const pairing = await pendingPairing(c, c.req.param("code"));
   if (!pairing) return c.redirect(`/pair/${c.req.param("code")}`, 303);
@@ -4497,14 +4512,14 @@ pages.post("/pair/:code", ...ownerForm, async (c) => {
     if (inserted?.meta.changes !== 1 || claimed?.meta.changes !== 1) {
       return c.redirect(`/pair/${c.req.param("code")}`, 303);
     }
-    await recordViewerAction(c, "device.approve", "device", deviceId, { name: pairing.name });
+    await audit(c.var.work, "device.approve", { type: "device", id: deviceId }, { metadata: { name: pairing.name } });
   } else {
     await c.env.DB.prepare(
       "update pairings set status = 'denied' where code = ? and status = 'pending' and expires_at > ?",
     )
       .bind(pairing.code, new Date().toISOString())
       .run();
-    await recordViewerAction(c, "device.deny", "pairing", null, { name: pairing.name });
+    await audit(c.var.work, "device.deny", { type: "pairing", id: null }, { metadata: { name: pairing.name } });
   }
   return c.html(
     <Page title="Device" viewer={viewer} narrow>
@@ -4515,4 +4530,4 @@ pages.post("/pair/:code", ...ownerForm, async (c) => {
 });
 
 // Whatever no page answers. Visitors sign in first, as for a page.
-pages.all("*", requireViewer(), (c) => c.notFound());
+pages.all("*", signedIn, (c) => c.notFound());

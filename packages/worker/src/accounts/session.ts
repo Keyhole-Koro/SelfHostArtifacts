@@ -3,12 +3,14 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AppEnv, Role, SessionKind, Viewer } from "../core/app.ts";
 import { randomToken } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
+import { first, sql } from "../core/sql.ts";
 import { actAs } from "../core/work.ts";
 import { DECIDING } from "../issues/store.ts";
 
 export const SESSION_COOKIE = "__Host-artifact_session";
 const SESSION_DAYS = 30;
 
+/** Signs somebody in, in this browser. What the rest of the request does is theirs. */
 export async function startSession(c: Context<AppEnv>, userId: string, sessionKind: SessionKind): Promise<void> {
   const id = randomToken();
   const expires = new Date(Date.now() + SESSION_DAYS * 864e5);
@@ -23,6 +25,11 @@ export async function startSession(c: Context<AppEnv>, userId: string, sessionKi
     sameSite: "Strict",
     expires,
   });
+  const user = await first<{ name: string; role: Role }>(
+    c.env.DB,
+    sql`select name, role from users where id = ${userId}`,
+  );
+  if (user) actAs(c, { type: "user", id: userId, name: user.name, role: user.role });
 }
 
 export async function endSession(c: Context<AppEnv>): Promise<void> {
@@ -70,46 +77,51 @@ function loginRedirect(c: Context<AppEnv>) {
   return c.redirect(`/auth/login?next=${encodeURIComponent(next)}`);
 }
 
-/** Pages for root and viewers. Anonymous visitors are sent to sign in. */
-export function requireViewer(minimum: Role = "viewer", fullSession = false): MiddlewareHandler<AppEnv> {
+// Who may ask for a page of ours, or send something from one. The routes name one of the first three, and one of the
+// others when they change something: post("/new", passkeyed, fromForm, …).
+
+/** Everybody who is signed in, also for looking only (`artifact open`). Others are sent to sign in. */
+export const signedIn = viewerWho(() => true);
+/** Whoever signed in with a passkey in this browser. */
+export const passkeyed = viewerWho((viewer) => viewer.sessionKind === "full");
+/** The owner, signed in with a passkey in this browser. */
+export const onlyOwner = viewerWho((viewer) => viewer.sessionKind === "full", "root");
+
+function viewerWho(isSignedIn: (viewer: Viewer) => boolean, role?: Role): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const viewer = await currentViewer(c);
-    if (!viewer) return loginRedirect(c);
-    if (minimum === "root" && viewer.role !== "root") return c.text("Only the owner can open this page.", 403);
-    if (fullSession && viewer.sessionKind !== "full") return loginRedirect(c);
+    if (viewer && role && viewer.role !== role)
+      throw new Refusal(403, "only_owner", "Only the owner can open this page.");
+    if (!viewer || !isSignedIn(viewer)) return loginRedirect(c);
     c.set("viewer", viewer);
     actAs(c, { type: "user", id: viewer.userId, name: viewer.name, role: viewer.role });
     await next();
   };
 }
 
-/** Refuses what no page of this site sent. A page that somebody published sends the origin "null": it is sandboxed. */
-export const requireSameOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
+/** A page of this site, and not one that somebody published: those are sandboxed, and send the origin "null". */
+export const sameOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (c.req.header("origin") !== c.var.config.origin)
     throw new Refusal(403, "cross_origin", "Cross-origin request refused.");
   await next();
 };
 
-/** The same for a form of somebody signed in, which also brings the token of their session. */
-export function requireSameOriginForm(): MiddlewareHandler<AppEnv> {
-  return async (c, next) => {
-    if (c.req.header("origin") !== c.var.config.origin)
-      throw new Refusal(403, "cross_origin", "Cross-origin form submission refused.");
-    const body = await c.req.parseBody();
-    if (body["csrf"] !== c.var.viewer.csrf)
-      throw new Refusal(403, "stale_page", "The form expired. Go back and reload the page.");
-    await next();
-  };
-}
+/** A form on a page of ours, which has the token of the session. */
+export const fromForm: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (c.req.header("origin") !== c.var.config.origin)
+    throw new Refusal(403, "cross_origin", "Cross-origin form submission refused.");
+  const body = await c.req.parseBody();
+  if (body["csrf"] !== c.var.viewer.csrf)
+    throw new Refusal(403, "stale_page", "The form expired. Go back and reload the page.");
+  await next();
+};
 
-/** The same for what a script of our pages sends, with the token in a header. It gets every refusal as JSON. */
-export function requireSameOriginJson(): MiddlewareHandler<AppEnv> {
-  return async (c, next) => {
-    c.set("forScript", true);
-    if (c.req.header("origin") !== c.var.config.origin)
-      throw new Refusal(403, "cross_origin", "Cross-origin request refused.");
-    if (c.req.header("x-csrf") !== c.var.viewer.csrf)
-      throw new Refusal(403, "stale_page", "Reload the page and try again.");
-    await next();
-  };
-}
+/** A script on a page of ours, with the token in a header. It gets every refusal as JSON. */
+export const fromScript: MiddlewareHandler<AppEnv> = async (c, next) => {
+  c.set("forScript", true);
+  if (c.req.header("origin") !== c.var.config.origin)
+    throw new Refusal(403, "cross_origin", "Cross-origin request refused.");
+  if (c.req.header("x-csrf") !== c.var.viewer.csrf)
+    throw new Refusal(403, "stale_page", "Reload the page and try again.");
+  await next();
+};

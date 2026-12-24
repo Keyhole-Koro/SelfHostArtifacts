@@ -25,7 +25,7 @@ import { z } from "zod";
 import { getUser } from "../accounts/users.ts";
 import { apiError } from "../core/api-error.ts";
 import type { AppEnv } from "../core/app.ts";
-import { recordAuditEvent } from "../core/audit.ts";
+import { audit } from "../core/audit.ts";
 import {
   addIssueComment,
   createIssue,
@@ -157,16 +157,12 @@ issuesApi.get("/trackers", async (c) => c.json({ trackers: await trackerSummarie
 issuesApi.post("/trackers", async (c) => {
   const { project, key } = await read(c, z.object({ project: projectSchema, key: trackerKeySchema }));
   const tracker = await createTracker(c.env.DB, project, key);
-  const device = c.get("device");
-  await recordAuditEvent(c, {
-    actorType: "device",
-    actorId: device.id,
-    actorLabel: device.name,
-    action: "issue.tracker_create",
-    targetType: "project",
-    targetId: tracker.project,
-    metadata: { key: tracker.key },
-  });
+  await audit(
+    c.var.work,
+    "issue.tracker_create",
+    { type: "project", id: tracker.project },
+    { metadata: { key: tracker.key } },
+  );
   return c.json({ project: tracker.project, key: tracker.key }, 201);
 });
 
@@ -217,15 +213,12 @@ issuesApi.post("/hooks", async (c) => {
   const before = await hookOf(c.env.DB, input.source, project, device.id);
   if (before) return c.json(await hookView(c, before));
   const hook = await addHook(c.env.DB, input.source, project, device.id);
-  await recordAuditEvent(c, {
-    actorType: "device",
-    actorId: device.id,
-    actorLabel: device.name,
-    action: "issue.hook_ask",
-    targetType: "hook",
-    targetId: hook.id,
-    metadata: { source: hook.source, project },
-  });
+  await audit(
+    c.var.work,
+    "issue.hook_ask",
+    { type: "hook", id: hook.id },
+    { metadata: { source: hook.source, project } },
+  );
   return c.json(await hookView(c, hook), 201);
 });
 
@@ -249,16 +242,12 @@ issuesApi.get("/files/:name{[0-9a-f]{64}\\.[a-z]+}", async (c) => {
 issuesApi.post("/import", async (c) => {
   const input = await read(c, issueImportSchema);
   const report = await importIssues(c.env.DB, origin(c), input, agent(c), c.req.query("force") === "1");
-  const device = c.get("device");
-  await recordAuditEvent(c, {
-    actorType: "device",
-    actorId: device.id,
-    actorLabel: device.name,
-    action: "issue.import",
-    targetType: "project",
-    targetId: input.project,
-    metadata: { from: input.from, issues: report.issues, comments: report.comments },
-  });
+  await audit(
+    c.var.work,
+    "issue.import",
+    { type: "project", id: input.project },
+    { metadata: { from: input.from, issues: report.issues, comments: report.comments } },
+  );
   return c.json(report);
 });
 
@@ -314,15 +303,7 @@ issuesApi.post("/:key/comments", async (c) => {
   );
   // Through a computer one cannot tell the person from an agent on it for sure, so the log keeps who it came from.
   if (input.decides) {
-    const device = c.get("device");
-    await recordAuditEvent(c, {
-      actorType: "device",
-      actorId: device.id,
-      actorLabel: device.name,
-      action: "issue.decide",
-      targetType: "issue",
-      targetId: keyOf(issue),
-    });
+    await audit(c.var.work, "issue.decide", { type: "issue", id: keyOf(issue) });
   }
   const [summary] = await summaries(c.env.DB, origin(c), [(await issueById(c.env.DB, issue.id))!]);
   return c.json({ id, url: `${issueUrl(origin(c), keyOf(issue))}#c-${id}`, issue: summary! }, 201);

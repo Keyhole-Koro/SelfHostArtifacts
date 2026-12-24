@@ -30,9 +30,9 @@ import { html, raw } from "hono/html";
 import type { Child } from "hono/jsx";
 import type { z } from "zod";
 import { type Access, accessFor } from "../access/access.ts";
-import { requireSameOriginForm, requireSameOriginJson, requireViewer } from "../accounts/session.ts";
+import { fromForm, fromScript, onlyOwner, passkeyed, signedIn } from "../accounts/session.ts";
 import type { AppEnv } from "../core/app.ts";
-import { recordAuditEvent } from "../core/audit.ts";
+import { audit } from "../core/audit.ts";
 import { sha256Hex } from "../core/encoding.ts";
 import { safeNext } from "../core/internal-path.ts";
 import { commonLines } from "../core/merge.ts";
@@ -101,7 +101,7 @@ import { happened, ISSUES } from "./words.tsx";
 /** The pictures in issues, at /issues/files. They bring headers of their own, not those of the pages. */
 export const issueFiles = new Hono<AppEnv>();
 
-issueFiles.get("/:name{[0-9a-f]{64}\\.[a-z]+}", requireViewer(), async (c) => {
+issueFiles.get("/:name{[0-9a-f]{64}\\.[a-z]+}", signedIn, async (c) => {
   const name = c.req.param("name");
   const sha256 = name.slice(0, 64);
   const [projects, hidden] = await Promise.all([
@@ -119,8 +119,6 @@ issuePages.onError((e, c) => {
   throw e;
 });
 
-const writer = [requireViewer("viewer", true), requireSameOriginForm()] as const;
-const ownerForm = [requireViewer("root", true), requireSameOriginForm()] as const;
 const t = ISSUES;
 const KEY = "/:key{[A-Za-z][A-Za-z0-9]{1,9}-[0-9]{1,7}}";
 /** How many rows a page has, how many of the backlog and of what is closed the first look shows, and how many decisions fit on a page. */
@@ -236,7 +234,7 @@ const query = (params: Record<string, string | undefined>): string => {
 
 // --- The list and the board ---
 
-issuePages.get("/", requireViewer(), async (c) => {
+issuePages.get("/", signedIn, async (c) => {
   const viewer = c.get("viewer");
   const access = await accessFor(c.env.DB, viewer);
   const hidden = access.hiddenProjects;
@@ -635,12 +633,12 @@ function StartTracker(props: { csrf: string; projects: string[] }) {
   );
 }
 
-issuePages.get("/pulse", requireViewer(), async (c) =>
+issuePages.get("/pulse", signedIn, async (c) =>
   c.json({ v: await pulse(c.env.DB, await hiddenProjects(c.env.DB, c.get("viewer"))) }),
 );
 
 /** The open issues of a project by key and title, to pick one when linking. */
-issuePages.get("/options", requireViewer(), async (c) => {
+issuePages.get("/options", signedIn, async (c) => {
   const { rows } = await listIssueRows(c.env.DB, {
     project: c.req.query("project"),
     hidden: await hiddenProjects(c.env.DB, c.get("viewer")),
@@ -649,7 +647,7 @@ issuePages.get("/options", requireViewer(), async (c) => {
   return c.json({ issues: rows.map((r) => ({ key: keyOf(r), title: r.title })) });
 });
 
-issuePages.post("/preview", requireViewer("viewer", true), requireSameOriginJson(), async (c) => {
+issuePages.post("/preview", passkeyed, fromScript, async (c) => {
   const { text } = (await c.req.json()) as { text?: unknown };
   const md = typeof text === "string" ? text.slice(0, 100_000) : "";
   const { render } = await namesIn(c, await accessFor(c.env.DB, c.get("viewer")), [md]);
@@ -658,7 +656,7 @@ issuePages.post("/preview", requireViewer("viewer", true), requireSameOriginJson
 
 // --- Pictures ---
 
-issuePages.post("/files", requireViewer("viewer", true), requireSameOriginJson(), async (c) => {
+issuePages.post("/files", passkeyed, fromScript, async (c) => {
   const viewer = c.get("viewer");
   const tracker = await trackerOf(c.env.DB, checked(projectSchema, c.req.query("project")));
   if (!tracker || (await hiddenProjects(c.env.DB, viewer)).has(tracker.project))
@@ -686,7 +684,7 @@ issuePages.post("/files", requireViewer("viewer", true), requireSameOriginJson()
 
 // --- A new issue ---
 
-issuePages.get("/new", requireViewer("viewer", true), async (c) => {
+issuePages.get("/new", passkeyed, async (c) => {
   const viewer = c.get("viewer");
   const access = await accessFor(c.env.DB, viewer);
   const all = await trackerSummaries(c.env.DB, origin(c), access.hiddenProjects);
@@ -811,7 +809,7 @@ function LabelPick(props: { labels: string[]; chosen: string[]; submit?: Child }
   );
 }
 
-issuePages.post("/new", ...writer, async (c) => {
+issuePages.post("/new", passkeyed, fromForm, async (c) => {
   const f = await fields(c);
   const project = f.one("project") ?? "";
   const tracker = (await listTrackers(c.env.DB)).find((x) => x.project === project);
@@ -831,7 +829,7 @@ issuePages.post("/new", ...writer, async (c) => {
 
 // --- Settings: which projects keep issues, their milestones, GitHub, and what was deleted ---
 
-issuePages.get("/settings", requireViewer("root", true), async (c) => {
+issuePages.get("/settings", onlyOwner, async (c) => {
   const viewer = c.get("viewer");
   const [trackers, projects, trash, hooks] = await Promise.all([
     trackerSummaries(c.env.DB, origin(c)),
@@ -1125,35 +1123,23 @@ issuePages.get("/settings", requireViewer("root", true), async (c) => {
   );
 });
 
-const audit = (
-  c: C,
-  action: string,
-  targetType: string,
-  targetId: string,
-  metadata?: Record<string, string | number | boolean | null>,
-) =>
-  recordAuditEvent(c, {
-    actorType: "user",
-    actorId: c.get("viewer").userId,
-    actorLabel: c.get("viewer").name,
-    action,
-    targetType,
-    targetId,
-    metadata,
-  });
-
-issuePages.post("/settings/tracker", ...ownerForm, async (c) => {
+issuePages.post("/settings/tracker", onlyOwner, fromForm, async (c) => {
   const f = await fields(c);
   const tracker = await createTracker(
     c.env.DB,
     checked(projectSchema, f.one("project")),
     checked(trackerKeySchema, f.one("key")),
   );
-  await audit(c, "issue.tracker_create", "project", tracker.project, { key: tracker.key });
+  await audit(
+    c.var.work,
+    "issue.tracker_create",
+    { type: "project", id: tracker.project },
+    { metadata: { key: tracker.key } },
+  );
   return c.redirect(`/issues${query({ project: tracker.project })}`, 303);
 });
 
-issuePages.post("/settings/milestone", ...ownerForm, async (c) => {
+issuePages.post("/settings/milestone", onlyOwner, fromForm, async (c) => {
   const f = await fields(c);
   const closed = f.one("closed");
   const input = checked(milestoneSchema, {
@@ -1168,48 +1154,48 @@ issuePages.post("/settings/milestone", ...ownerForm, async (c) => {
   return c.redirect("/issues/settings", 303);
 });
 
-issuePages.post("/settings/milestone/delete", ...ownerForm, async (c) => {
+issuePages.post("/settings/milestone/delete", onlyOwner, fromForm, async (c) => {
   await deleteMilestone(c.env.DB, (await fields(c)).one("id") ?? "", await me(c));
   return c.redirect("/issues/settings", 303);
 });
 
-issuePages.post("/settings/hook", ...ownerForm, async (c) => {
+issuePages.post("/settings/hook", onlyOwner, fromForm, async (c) => {
   const f = await fields(c);
   const source = checked(hookSourceSchema, f.one("source"));
   const project = f.one("project") || null;
   if (project && !(await listTrackers(c.env.DB)).some((x) => x.project === project))
     throw new IssueProblem(404, "not_found", "There is no such project.");
   const { id } = await addHook(c.env.DB, source, project, null);
-  await audit(c, "issue.hook_create", "hook", id, { source, project });
+  await audit(c.var.work, "issue.hook_create", { type: "hook", id: id }, { metadata: { source, project } });
   return c.redirect("/issues/settings", 303);
 });
 
-issuePages.post("/settings/hook/approve", ...ownerForm, async (c) => {
+issuePages.post("/settings/hook/approve", onlyOwner, fromForm, async (c) => {
   const id = (await fields(c)).one("id") ?? "";
   const hook = await approveHook(c.env.DB, id);
   if (!hook) throw new IssueProblem(404, "not_found", "Nobody asks for that any more.");
-  await audit(c, "issue.hook_create", "hook", id, { ...hook });
+  await audit(c.var.work, "issue.hook_create", { type: "hook", id: id }, { metadata: { ...hook } });
   return c.redirect("/issues/settings", 303);
 });
 
-issuePages.post("/settings/hook/delete", ...ownerForm, async (c) => {
+issuePages.post("/settings/hook/delete", onlyOwner, fromForm, async (c) => {
   const id = (await fields(c)).one("id") ?? "";
   await removeHook(c.env.DB, id);
-  await audit(c, "issue.hook_delete", "hook", id);
+  await audit(c.var.work, "issue.hook_delete", { type: "hook", id: id });
   return c.redirect("/issues/settings", 303);
 });
 
-issuePages.post("/settings/restore", ...ownerForm, async (c) => {
+issuePages.post("/settings/restore", onlyOwner, fromForm, async (c) => {
   const row = await issueById(c.env.DB, (await fields(c)).one("id") ?? "", true);
   if (!row) throw new IssueProblem(404, "not_found", "There is no such issue any more.");
   await restoreIssue(c.env.DB, row.id);
-  await audit(c, "issue.restore", "issue", keyOf(row));
+  await audit(c.var.work, "issue.restore", { type: "issue", id: keyOf(row) });
   return c.redirect(`/issues/${keyOf(row)}`, 303);
 });
 
 // --- One issue ---
 
-issuePages.get(KEY, requireViewer(), async (c) => {
+issuePages.get(KEY, signedIn, async (c) => {
   const viewer = c.get("viewer");
   const access = await accessFor(c.env.DB, viewer);
   const row = await theIssue(c, access);
@@ -1796,7 +1782,7 @@ function Talk(props: Told) {
 }
 
 /** Changes made beside an issue or in its text: whatever fields the form has. What was only shown in it, and left as it was, is no change. */
-issuePages.post(KEY, ...writer, async (c) => {
+issuePages.post(KEY, passkeyed, fromForm, async (c) => {
   const issue = await issueToChange(c);
   const f = await fields(c);
   const other = f.one("other")?.trim().split(/\s/)[0];
@@ -1832,7 +1818,7 @@ function back(c: C, wanted: string | undefined, key: string): string {
   return next.startsWith("/issues") ? next : `/issues/${key}`;
 }
 
-issuePages.post(`${KEY}/box`, ...writer, async (c) => {
+issuePages.post(`${KEY}/box`, passkeyed, fromForm, async (c) => {
   const issue = await issueToChange(c);
   const f = await fields(c);
   if (
@@ -1848,7 +1834,7 @@ issuePages.post(`${KEY}/box`, ...writer, async (c) => {
   return c.redirect(`/issues/${keyOf(issue)}`, 303);
 });
 
-issuePages.post(`${KEY}/comments`, ...writer, async (c) => {
+issuePages.post(`${KEY}/comments`, passkeyed, fromForm, async (c) => {
   const issue = await issueToChange(c, false);
   const f = await fields(c);
   const decides = f.one("decides") === "1";
@@ -1882,27 +1868,27 @@ async function commentToChange(c: C, owner: boolean): Promise<{ issue: IssueRow;
   return { issue, id: comment.id };
 }
 
-issuePages.post(`${KEY}/comments/:id`, ...writer, async (c) => {
+issuePages.post(`${KEY}/comments/:id`, passkeyed, fromForm, async (c) => {
   const { issue, id } = await commentToChange(c, false);
   await editIssueComment(c.env.DB, origin(c), issue, id, checked(issueCommentBody, (await fields(c)).one("body")));
   return c.redirect(`/issues/${keyOf(issue)}#c-${id}`, 303);
 });
 
-issuePages.post(`${KEY}/comments/:id/delete`, ...writer, async (c) => {
+issuePages.post(`${KEY}/comments/:id/delete`, passkeyed, fromForm, async (c) => {
   const { issue, id } = await commentToChange(c, true);
   await deleteIssueComment(c.env.DB, origin(c), issue, id, await me(c));
   return c.redirect(`/issues/${keyOf(issue)}`, 303);
 });
 
-issuePages.post(`${KEY}/delete`, ...ownerForm, async (c) => {
+issuePages.post(`${KEY}/delete`, onlyOwner, fromForm, async (c) => {
   const issue = await issueToChange(c);
   await trashIssue(c.env.DB, issue.id);
-  await audit(c, "issue.trash", "issue", keyOf(issue));
+  await audit(c.var.work, "issue.trash", { type: "issue", id: keyOf(issue) });
   return c.redirect(`/issues${query({ project: issue.project })}`, 303);
 });
 
 /** What the description said before one rewrite, against what it said after. */
-issuePages.get(`${KEY}/was/:event`, requireViewer(), async (c) => {
+issuePages.get(`${KEY}/was/:event`, signedIn, async (c) => {
   const row = await theIssue(c, await accessFor(c.env.DB, c.get("viewer")));
   if (!row) return c.notFound();
   const { results } = await c.env.DB.prepare(

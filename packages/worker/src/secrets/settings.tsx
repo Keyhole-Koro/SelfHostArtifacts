@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { requireSameOriginForm, requireViewer } from "../accounts/session.ts";
+import { fromForm, onlyOwner } from "../accounts/session.ts";
 import type { AppEnv } from "../core/app.ts";
 import { CsrfField, formatTime, Time } from "../ui/layout.tsx";
 import { deleteSecret, inLife, statusOf } from "./secrets.ts";
@@ -8,7 +8,7 @@ import type { SecretRow } from "./store.ts";
 /** The button that the owner has for each link. At /settings/secrets. */
 export const secretSettings = new Hono<AppEnv>();
 
-secretSettings.post("/:id/delete", requireViewer("root", true), requireSameOriginForm(), async (c) => {
+secretSettings.post("/:id/delete", onlyOwner, fromForm, async (c) => {
   await deleteSecret(c.var.work, c.req.param("id"), "owner");
   return c.redirect("/settings#secrets", 303);
 });

@@ -1,9 +1,9 @@
 import { Hono } from "hono";
 import { raw } from "hono/html";
-import { requireSameOriginForm, requireViewer } from "../accounts/session.ts";
+import { fromForm, onlyOwner } from "../accounts/session.ts";
 import { listUsers } from "../accounts/users.ts";
 import type { AppEnv } from "../core/app.ts";
-import { recordAuditEvent } from "../core/audit.ts";
+import { audit } from "../core/audit.ts";
 import { designPages } from "../pages/design.ts";
 import { listProjectPages } from "../pages/store.ts";
 import { DesignRows, WriteDesign } from "../ui/design.tsx";
@@ -26,9 +26,6 @@ import {
  */
 export const projectPages = new Hono<AppEnv>();
 
-const owner = [requireViewer("root", true)] as const;
-const ownerForm = [requireViewer("root", true), requireSameOriginForm()] as const;
-
 const STYLES = `
 .access { display: grid; gap: var(--space-2); margin: var(--space-3) 0; }
 .access label { display: flex; gap: var(--space-2); align-items: baseline; }
@@ -38,7 +35,7 @@ select { font: inherit; padding: 4px var(--space-2); border: 1px solid var(--bor
 
 // c.req.param("name") is already percent-decoded. Decoding it again would fail on "50% off" and
 // open the project "a b" for one named "a%20b".
-projectPages.get("/:name", ...owner, async (c) => {
+projectPages.get("/:name", onlyOwner, async (c) => {
   const name = await projectNamed(c.env.DB, c.req.param("name"));
   const viewer = c.get("viewer");
   const [space, members, users, pages, design] = await Promise.all([
@@ -168,27 +165,18 @@ projectPages.get("/:name", ...owner, async (c) => {
   );
 });
 
-projectPages.post("/:name", ...ownerForm, async (c) => {
+projectPages.post("/:name", onlyOwner, fromForm, async (c) => {
   const name = await projectNamed(c.env.DB, c.req.param("name"));
   const form = await c.req.parseBody();
   const description = typeof form["description"] === "string" ? form["description"].trim().slice(0, 1000) : "";
   const access: SpaceAccess = form["access"] === "members" ? "members" : "everyone";
   if ((await listProjectPages(c.env.DB, name)).length === 0 && !(await getSpace(c.env.DB, name))) return c.notFound();
   await updateSpace(c.env.DB, name, { description: description || null, access });
-  const viewer = c.get("viewer");
-  await recordAuditEvent(c, {
-    actorType: "user",
-    actorId: viewer.userId,
-    actorLabel: viewer.name,
-    action: "project.update",
-    targetType: "project",
-    targetId: name,
-    metadata: { access },
-  });
+  await audit(c.var.work, "project.update", { type: "project", id: name }, { metadata: { access } });
   return c.redirect(`/projects/${encodeURIComponent(name)}`, 303);
 });
 
-projectPages.post("/:name/members", ...ownerForm, async (c) => {
+projectPages.post("/:name/members", onlyOwner, fromForm, async (c) => {
   const name = await projectNamed(c.env.DB, c.req.param("name"));
   const form = await c.req.parseBody();
   const userId = typeof form["user"] === "string" ? form["user"] : "";
@@ -197,33 +185,15 @@ projectPages.post("/:name/members", ...ownerForm, async (c) => {
   const user = users.find((u) => u.id === userId);
   if (!user || user.role === "root") return c.text("Choose one of the people you invited.", 400);
   await setMember(c.env.DB, name, userId, role);
-  const viewer = c.get("viewer");
-  await recordAuditEvent(c, {
-    actorType: "user",
-    actorId: viewer.userId,
-    actorLabel: viewer.name,
-    action: "project.member",
-    targetType: "project",
-    targetId: name,
-    metadata: { user: userId, role },
-  });
+  await audit(c.var.work, "project.member", { type: "project", id: name }, { metadata: { user: userId, role } });
   return c.redirect(`/projects/${encodeURIComponent(name)}`, 303);
 });
 
-projectPages.post("/:name/members/remove", ...ownerForm, async (c) => {
+projectPages.post("/:name/members/remove", onlyOwner, fromForm, async (c) => {
   const name = await projectNamed(c.env.DB, c.req.param("name"));
   const form = await c.req.parseBody();
   const userId = typeof form["user"] === "string" ? form["user"] : "";
   await removeMember(c.env.DB, name, userId);
-  const viewer = c.get("viewer");
-  await recordAuditEvent(c, {
-    actorType: "user",
-    actorId: viewer.userId,
-    actorLabel: viewer.name,
-    action: "project.member.remove",
-    targetType: "project",
-    targetId: name,
-    metadata: { user: userId },
-  });
+  await audit(c.var.work, "project.member.remove", { type: "project", id: name }, { metadata: { user: userId } });
   return c.redirect(`/projects/${encodeURIComponent(name)}`, 303);
 });
