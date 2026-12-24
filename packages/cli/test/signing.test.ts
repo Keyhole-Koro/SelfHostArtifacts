@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import { issues } from "../src/issues.ts";
+import { issues } from "../src/issues/list.ts";
 import { activity } from "../src/pages/activity.ts";
 import { instructionsFor } from "../src/pages/design.ts";
 import { list } from "../src/pages/list.ts";

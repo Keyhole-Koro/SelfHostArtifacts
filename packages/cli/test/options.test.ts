@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import { parseIssue } from "../src/commands/issue.ts";
-import { HELP, helpParts } from "../src/help.ts";
-import { numberOf, parseCommand } from "../src/options.ts";
+import { helpOn, readLine, SECTIONS } from "../src/commands.ts";
+import { numberOf } from "../src/options.ts";
 import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
-/** Reads a command line without running it; throws what the person would be told. */
-const read = (args: string[]) => (args[0] === "issue" ? parseIssue(args.slice(1)) : parseCommand(args));
+/** The options of a command line, which is not run; throws what the person would be told. */
+const read = (args: string[]) => readLine(args).line.options;
 
 /** Whether an option has a value the help says to people; here Node says so. */
 function accepts(words: string[], option: string) {
@@ -17,27 +16,22 @@ function accepts(words: string[], option: string) {
   }
 }
 
-/** Every command as the help writes it: `vault target remove|list <collection>` is two. */
-const commands = helpParts().flatMap(({ words, text }) =>
-  words
-    .reduce<string[][]>((all, choices) => all.flatMap((before) => choices.map((w) => [...before, w])), [[]])
-    // An issue is shown by its key alone.
-    .map((name) => ({
-      name: name.map((w) => (w === "<key>" ? "APP-12" : w)),
-      options: [...new Set(text.match(/(?<![\w-])--[a-z][a-z-]*/g) ?? [])],
-    })),
-);
+/** Every command, with as many words as it needs, and the options that its lines in the help name. */
+const commands = SECTIONS.flatMap((s) => s.commands).map(({ name, words: [least] = [0], help }) => ({
+  name,
+  words: [...name.split(" "), ...Array<string>(least).fill("x")],
+  options: [...new Set(help.match(/(?<![\w-])--[a-z][a-z-]*/g) ?? [])],
+}));
 
 describe("the options in the help", () => {
-  for (const { name, options } of commands)
-    it(`are all taken by artifact ${name.join(" ")}`, () => {
+  for (const { name, words, options } of commands)
+    it(`are all taken by artifact ${name}`, () => {
       for (const option of [...options, "--profile", "--json"])
-        expect(() => accepts(name, option), option).not.toThrow();
+        expect(() => accepts(words, option), option).not.toThrow();
     });
 
   it("are found by this test", () => {
-    const of = (command: string) =>
-      commands.filter((c) => c.name.join(" ").startsWith(command)).flatMap((c) => c.options);
+    const of = (command: string) => commands.filter((c) => c.name.startsWith(command)).flatMap((c) => c.options);
     expect(commands.length).toBeGreaterThan(60);
     expect(of("vault push")).toEqual(["--dry-run", "--force", "--only", "--no-verify"]);
     expect(of("publish")).toContain("--prune");
@@ -45,8 +39,8 @@ describe("the options in the help", () => {
   });
 
   it("of its last section are taken by the commands that it names", () => {
-    expect(HELP).toContain("--agent <a,b>      Limit setup/install-skills/uninstall to");
-    expect(HELP).toContain("--browser <name>   Browser for login and open:");
+    expect(helpOn([])).toContain("--agent <a,b>      Limit setup/install-skills/uninstall to");
+    expect(helpOn([])).toContain("--browser <name>   Browser for login and open:");
     for (const command of ["setup", "install-skills", "uninstall"]) accepts([command], "--agent");
     for (const command of ["setup", "login", "open"])
       for (const option of ["--browser", "--no-browser"]) accepts([command], option);
@@ -134,12 +128,12 @@ describe("a command line with a mistake", () => {
   });
 
   it("may leave a value empty where that takes something away", () => {
-    expect(read(["publish", "page.html", "--labels", "", "--description", ""]).values).toMatchObject({
+    expect(read(["publish", "page.html", "--labels", "", "--description", ""])).toMatchObject({
       labels: "",
       description: "",
     });
-    expect(read(["vault", "ledger", "demo", "API_KEY", "--used-by", ""]).values).toMatchObject({ "used-by": "" });
-    expect(read(["issue", "edit", "APP-1", "--labels", "", "--body", ""]).values).toMatchObject({
+    expect(read(["vault", "ledger", "demo", "API_KEY", "--used-by", ""])).toMatchObject({ "used-by": "" });
+    expect(read(["issue", "edit", "APP-1", "--labels", "", "--body", ""])).toMatchObject({
       labels: [""],
       body: "",
     });

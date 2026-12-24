@@ -20,8 +20,11 @@ import {
 import { afterEach, beforeEach, describe, expect, it, mock } from "@artifact/testing";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { issueCommand } from "../src/commands/issue.ts";
-import { formatIssue, issueLine, pullOf, withEdits, workingBranch } from "../src/issues.ts";
+import { runCommand } from "../src/commands.ts";
+import { workingBranch } from "../src/git.ts";
+import { withEdits } from "../src/issues/edit.ts";
+import { formatIssue, issueLine } from "../src/issues/format.ts";
+import { pullOf } from "../src/issues/sync.ts";
 import { createServer as createMcp } from "../src/mcp.ts";
 import { paths, saveConfig } from "../src/profile.ts";
 
@@ -235,7 +238,7 @@ async function run(...args: string[]): Promise<string> {
   const lines: string[] = [];
   const log = mock.method(console, "log", (x: string) => void lines.push(x));
   try {
-    await issueCommand(args);
+    await runCommand(["issue", ...args]);
   } finally {
     log.mock.restore();
   }

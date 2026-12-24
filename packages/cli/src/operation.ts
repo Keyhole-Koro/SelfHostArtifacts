@@ -71,9 +71,12 @@ export function operation<F extends Fields, O extends Options, Least extends num
     command: command({
       ...rest,
       name: o.name,
-      run: async (line) => o.run(input(line)),
-      text: (result, line) => say.person(result, input(line)),
-      json: o.json,
+      run: async (line) => {
+        const given = input(line);
+        return { given, result: await o.run(given) };
+      },
+      text: ({ given, result }) => say.person(result, given),
+      json: ({ result }) => (o.json ? o.json(result) : result),
     }),
     tool: tool({
       ...o.tool,

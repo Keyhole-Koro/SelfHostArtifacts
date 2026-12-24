@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HookSummary } from "@artifact/shared";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import { type ConnectOptions, connectRepository, formatConnected } from "../src/connect.ts";
+import { type ConnectOptions, connectRepository, formatConnected } from "../src/issues/connect.ts";
 import { paths, saveConfig } from "../src/profile.ts";
 
 /** A stand-in for the site, and one for gh: what gh is given stays in the folder `bin`. */

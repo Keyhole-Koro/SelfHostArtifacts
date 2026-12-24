@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
 import { basename, dirname } from "node:path";
+import { git } from "./git.ts";
 
 /**
  * The project a new page goes into: the name of the git repository the agent works in, so pages
@@ -23,18 +23,4 @@ export function repoNameFromRemote(url: string | undefined): string | undefined 
   const last = url.trim().replace(/\/+$/, "").split(/[/:]/).pop() ?? "";
   const name = last.replace(/\.git$/, "");
   return name || undefined;
-}
-
-function git(cwd: string, args: string[]): string | undefined {
-  try {
-    return (
-      execFileSync("git", ["-C", cwd, ...args], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-        timeout: 3000,
-      }).trim() || undefined
-    );
-  } catch {
-    return undefined;
-  }
 }

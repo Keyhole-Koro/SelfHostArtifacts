@@ -16,7 +16,7 @@ import {
   portions,
   stateOf,
   textFrom,
-} from "../src/linear.ts";
+} from "../src/issues/linear.ts";
 import { paths, saveConfig } from "../src/profile.ts";
 
 const at = (day: number) => `2026-12-${String(day).padStart(2, "0")}T00:00:00.000Z`;

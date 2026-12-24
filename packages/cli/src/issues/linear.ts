@@ -18,8 +18,13 @@ import {
   stateFrom,
   webAddress,
 } from "@artifact/shared";
-import { ArtifactError, session, sha256Hex, signedJson, uploadMissing } from "./client.ts";
-import { detectProject } from "./project.ts";
+import { session, signedJson } from "../client.ts";
+import { ArtifactError } from "../error.ts";
+import { command } from "../operation.ts";
+import { flag, value } from "../options.ts";
+import { detectProject } from "../project.ts";
+import { usage } from "./line.ts";
+import { keepPicture } from "./pictures.ts";
 
 // --- What Linear answers ---
 
@@ -586,17 +591,9 @@ async function moveFile(url: string, key: string, project: string): Promise<stri
   if (!res.ok || Number(res.headers.get("content-length") ?? 0) > MAX_ISSUE_FILE_BYTES) return undefined;
   const bytes = new Uint8Array(await res.arrayBuffer());
   if (bytes.length > MAX_ISSUE_FILE_BYTES) return undefined;
-  const s = session();
-  const sha256 = sha256Hex(bytes);
-  await uploadMissing(s, [{ sha256, bytes }]);
+  const name = new URL(url).pathname.split("/").at(-1)!.slice(0, 200);
   try {
-    return (
-      await signedJson<{ path: string }>(s, "POST", "/api/v1/issues/files", {
-        project,
-        sha256,
-        name: new URL(url).pathname.split("/").at(-1)!.slice(0, 200),
-      })
-    ).path;
+    return await keepPicture(session(), project, name, bytes);
   } catch (e) {
     if ((e as ArtifactError).code === "bad_picture") return undefined;
     throw e;
@@ -733,3 +730,20 @@ export function formatLinear(r: LinearReport): string {
           ]),
   ].join("\n");
 }
+
+export const importIssues = command({
+  name: "issue import",
+  help: `  artifact issue import linear --team <KEY> [--project <name>] [--waiting-label <l>] [--dry-run] [--force]
+                                    Bring a team's issues over from Linear with numbers, comments, links and pictures; it only reads there
+                                    (LINEAR_API_KEY, or the linear command's key). Run it again to bring them up to date.
+                                    --waiting-label: the label that says there that you have to decide something`,
+  words: [0, Infinity],
+  options: { team: value, project: value, "waiting-label": value, "dry-run": flag, force: flag },
+  run: async ({ words, options: { team, project, "waiting-label": waitingLabel, "dry-run": dryRun, force } }) => {
+    if (words.length !== 1 || words[0] !== "linear" || !team)
+      throw usage("import linear --team <KEY> [--project <name>] [--waiting-label <l>] [--dry-run] [--force]");
+    return importLinear({ team, project, waitingLabel, dryRun, force }, (line) => console.error(line));
+  },
+  text: formatLinear,
+  failed: (r) => r.differs.length > 0 || r.taken.length > 0,
+});

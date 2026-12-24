@@ -1,0 +1,185 @@
+import type { IssueChangeResponse, IssueQuestion, IssueSummary } from "@artifact/shared";
+import { session, signedJson } from "../client.ts";
+import { ArtifactError } from "../error.ts";
+import { command, tool } from "../operation.ts";
+import { flag, value, values } from "../options.ts";
+import { formatChange, gist, issueLine, USER } from "./format.ts";
+import { choices, key, pictures } from "./input.ts";
+import { issue, keyOf } from "./issue.ts";
+import { BODY, given, issueAndText } from "./line.ts";
+import { withPictures } from "./pictures.ts";
+
+interface NewComment {
+  body: string;
+  reply_to?: string;
+  /** A question for the owner, and what they can pick from. */
+  ask?: boolean;
+  choices?: string[];
+  /** Written by the person at this computer, not an agent; decides: it is the owner's answer to the question in reply_to, as it read then (as_of). */
+  as_me?: boolean;
+  decides?: boolean;
+  as_of?: string;
+  /** It tells what the owner decided elsewhere: of the question in reply_to, or of all that is asked. */
+  settles?: boolean;
+  pictures?: string[];
+}
+
+interface Commented {
+  id: string;
+  url: string;
+  issue: IssueSummary;
+}
+
+const illustrated = async (key: string, text: string, pictures: string[] | undefined) =>
+  pictures?.length ? withPictures((await issue(key)).project, text, pictures) : text;
+
+async function commentOnIssue(key: string, input: NewComment): Promise<Commented> {
+  const { pictures, ...rest } = input;
+  const k = await keyOf(key);
+  const body = await illustrated(k, rest.body, pictures);
+  return signedJson(session(), "POST", `/api/v1/issues/${k}/comments`, { ...rest, body });
+}
+
+async function editIssueComment(
+  key: string,
+  id: string,
+  text: string,
+  pictures?: string[],
+): Promise<IssueChangeResponse> {
+  const k = await keyOf(key);
+  const body = await illustrated(k, text, pictures);
+  return signedJson<IssueChangeResponse>(session(), "PATCH", `/api/v1/issues/${k}/comments/${encodeURIComponent(id)}`, {
+    body,
+  });
+}
+
+export const comment = {
+  command: command({
+    name: "issue comment",
+    help: `  artifact issue comment <key> <text…|--body-file …> [--reply-to <id>] [--picture <file>]… [--as-me | --settles]
+                                    --settles: it tells what the owner decided elsewhere (of the question it replies to, or of all)
+  artifact issue comment <key> --edit <id> <text…>
+                                    Put another text in the place of a comment you wrote`,
+    words: [0, Infinity],
+    options: { ...BODY, "reply-to": value, "as-me": flag, settles: flag, edit: value, picture: values },
+    run: async (line): Promise<Commented | IssueChangeResponse> => {
+      const [key, text] = issueAndText("comment", "text", line);
+      const o = line.options;
+      if (o.edit !== undefined) {
+        if (o["reply-to"] !== undefined || o["as-me"] || o.settles)
+          throw new ArtifactError(
+            "An edit only replaces the comment's text: leave --reply-to, --as-me and --settles out.",
+            "bad_args",
+          );
+        return editIssueComment(key, o.edit, text, o.picture);
+      }
+      if (o["as-me"] && o.settles)
+        throw new ArtifactError(
+          "What you decide yourself you say with `artifact issue answer`; --settles tells what somebody else heard.",
+          "bad_args",
+        );
+      return commentOnIssue(
+        key,
+        given({ body: text, reply_to: o["reply-to"], as_me: o["as-me"], settles: o.settles, pictures: o.picture }),
+      );
+    },
+    text: (r, { options: { settles } }) =>
+      "url" in r
+        ? `Commented: ${r.url}${settles ? `\n${issueLine(r.issue)}` : ""}`
+        : formatChange(r, "Changed the comment on"),
+  }),
+
+  tool: tool({
+    name: "issue_comment",
+    title: "Comment on an issue",
+    description:
+      "Write under an issue: what you found or did, or a question. With ask, it asks the user for a decision that only they can make: the issue waits at the top of their list, " +
+      "with the choices as buttons. With settles, it records what the user decided in this conversation: the question in reply_to, or all that is asked, waits no more.",
+    input: (z) => ({
+      issue: key(z),
+      body: z
+        .string()
+        .describe("Markdown. For a question: what is to be decided, what it depends on, and what you would do"),
+      reply_to: z.string().optional().describe("The id of the comment it answers"),
+      ask: z.boolean().optional(),
+      choices: choices(z).describe("With ask: what the user can pick from, the one you would take first"),
+      settles: z.boolean().optional(),
+      edit: z.string().optional().describe("The id of a comment you wrote: replaces its text"),
+      pictures: pictures(z),
+    }),
+    run: async ({ issue: named, edit, ...input }) => {
+      if (edit) {
+        if (input.ask || input.choices?.length || input.reply_to || input.settles)
+          throw new ArtifactError(
+            "An edit only replaces the comment's text: leave ask, choices, reply_to and settles out.",
+            "bad_args",
+          );
+        const changed = await editIssueComment(named, edit, input.body, input.pictures);
+        return formatChange(changed, "Changed the comment on", USER);
+      }
+      const r = await commentOnIssue(named, input);
+      return `Commented: ${r.url}\n${issueLine(r.issue, USER)}`;
+    },
+  }),
+};
+
+export const ask = command({
+  name: "issue ask",
+  help: `  artifact issue ask <key> <question…> [--choice <c>]…
+                                    Put it among what the owner has to decide`,
+  words: [0, Infinity],
+  options: { ...BODY, choice: values, "reply-to": value, picture: values },
+  run: async (line) => {
+    const [key, question] = issueAndText("ask", "question", line);
+    const o = line.options;
+    return commentOnIssue(
+      key,
+      given({ body: question, ask: true, choices: o.choice, reply_to: o["reply-to"], pictures: o.picture }),
+    );
+  },
+  text: (r) => `Asked: ${r.url}\n${issueLine(r.issue)}`,
+});
+
+/**
+ * The owner's decision. `question`: the id of the comment that asks it, and after an "@" the as_of of the text they read; without it,
+ * the only thing that is asked. Also returns which one it was, unless as_of was given: then the caller knows it.
+ */
+async function answerIssue(
+  key: string,
+  body: string,
+  question?: string,
+  pictures?: string[],
+): Promise<Commented & { question?: IssueQuestion }> {
+  const say = (reply_to: string | undefined, as_of: string | undefined) =>
+    commentOnIssue(key, given({ body, as_me: true, decides: true, reply_to, as_of, pictures }));
+  const at = question?.indexOf("@") ?? -1;
+  if (question && at > 0) return say(question.slice(0, at), question.slice(at + 1) || undefined);
+  const d = await issue(key);
+  if (!question && d.questions.length > 1) {
+    const asked = d.questions.map(
+      (q) => `  ${q.id}  ${gist(q.body)}${q.choices.length ? `  (${q.choices.join(" / ")})` : ""}`,
+    );
+    throw new ArtifactError(
+      `${d.key} asks ${d.questions.length} things. Say with --question which one this answers:\n${asked.join("\n")}`,
+      "which_question",
+    );
+  }
+  const q = question ? d.questions.find((x) => x.id === question) : d.questions[0];
+  // Of one that is not open the site says what became of it.
+  const r = await say(question ?? q?.id, q?.as_of);
+  return q ? { ...r, question: q } : r;
+}
+
+export const answer = command({
+  name: "issue answer",
+  help: `  artifact issue answer <key> <decision…> [--question <id>]
+                                    The owner's decision, in your name; --question says of what, when several things are asked`,
+  words: [0, Infinity],
+  options: { ...BODY, question: value, picture: values },
+  run: async (line) => {
+    const [key, decision] = issueAndText("answer", "decision", line);
+    return answerIssue(key, decision, line.options.question, line.options.picture);
+  },
+  text: (r) => `Decided${r.question ? ` — ${gist(r.question.body)}` : ""}: ${r.url}\n${issueLine(r.issue)}`,
+  json: ({ question: _, ...r }) => r,
+});
