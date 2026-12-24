@@ -219,6 +219,19 @@ describe("a page and the document in its frame", () => {
     expect(went).toEqual([`${ORIGIN}${frame.getAttribute("src")}#there`]);
   });
 
+  it("knows its page by its address, also when the page has given itself another path", async () => {
+    const device = await createDevice();
+    const owner = await sessionCookie("root");
+    const { body } = await publish(device, { "index.html": "<p>x</p>" }, { title: "App" });
+    const { token } = await open(`/a/${body.id}`, owner, "/lease");
+    const address = `${ORIGIN}/c/${token}/!artifact/nav.js`;
+    const told: any[] = [];
+    const tab = openTab("<html><head></head><body></body></html>", `${ORIGIN}/overview`, async () => new Response(), { parent: { postMessage: (data: any) => told.push(data) } });
+    tab.run(`document.currentScript = { src: ${JSON.stringify(address)} }; document.readyState = "complete";`);
+    tab.run(await (await SELF.fetch(address)).text());
+    expect(told).toEqual([{ type: "artifact:ready", token }]);
+  });
+
   it("saves the text of its own editor only", async () => {
     const device = await createDevice();
     const owner = await sessionCookie("root");

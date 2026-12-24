@@ -59,7 +59,8 @@ function pdfPageOf(url) {
 const NAV_JS = `(() => {
   if (window.parent === window) return;
   const PAGES = __PAGES__;
-  const base = location.pathname.split("/").slice(0, 3).join("/") + "/";
+  // /c/<token>/ from this script's address: a page with paths of its own may have changed location by now.
+  const base = new URL(document.currentScript.src).pathname.split("/").slice(0, 3).join("/") + "/";
   ${PDF_FILE_CORE}
   ${PDF_LINK_CORE}
   document.addEventListener("click", (e) => {
