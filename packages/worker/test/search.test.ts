@@ -65,6 +65,15 @@ describe("search", () => {
     expect((await search("second wording")).map((h) => h.id)).not.toContain(page.body.id);
   });
 
+  it("answers a limit that is no whole number", async () => {
+    const device = await createDevice();
+    for (const word of ["one", "two", "three"]) await publish(device, PAGE, { title: `Tide table ${word}` });
+    const search = await signedFetch(device, "GET", "/api/v1/search?q=Tide+table&limit=2.5");
+    expect(((await search.json()) as { results: unknown[] }).results.length).toBe(2);
+    const activity = await signedFetch(device, "GET", "/api/v1/activity?limit=2.5");
+    expect(((await activity.json()) as { activity: unknown[] }).activity.length).toBe(2);
+  });
+
   it("shows a viewer only the pages they may see, with the matches marked and the rest escaped", async () => {
     const device = await createDevice();
     const open = await publish(device, PAGE, { title: "Open page", text: "<b>sesame</b> for everyone" });
