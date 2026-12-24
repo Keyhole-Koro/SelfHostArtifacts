@@ -305,10 +305,10 @@ export async function vaultPut(collectionName: string, secretName: string, sourc
   const cname = checkName("collection", collectionName);
   const sname = checkName("secret", secretName);
   const bytes = readValue(source);
+  let answered: number | undefined;
   for (let attempt = 0; attempt < 3; attempt++) {
     const detail = await collection(s, cname);
-    const current = await currentVersion(s, cname, sname);
-    const version = current + 1;
+    const version = (answered ?? (await currentVersion(s, cname, sname))) + 1;
     const dek = newDataKey();
     const ciphertext = await seal(dek, vaultContext.value(cname, sname, version), bytes);
     const wrappedDek = await wrapTo(detail.public_key, vaultContext.dataKey(cname, sname, version), dek);
@@ -323,9 +323,11 @@ export async function vaultPut(collectionName: string, secretName: string, sourc
       });
       return { collection: cname, name: sname, version: r.version, bytes: bytes.length, generated: "generate" in source };
     } catch (e) {
-      // Someone put a version or rotated the key in between: encrypt again for the new state.
-      if (e instanceof ArtifactError && (e.code === "version_conflict" || e.code === "key_rotated") && attempt < 2) continue;
-      throw e;
+      if (!(e instanceof ArtifactError) || (e.code !== "version_conflict" && e.code !== "key_rotated") || attempt === 2) throw e;
+      // Someone put a version or rotated the key in between, or this device may not read which version there is:
+      // encrypt again for the new state, which a version conflict names.
+      const now = e.details["current_version"];
+      answered = typeof now === "number" ? now : undefined;
     }
   }
   throw new ArtifactError("The secret kept changing while putting it. Try again.", "conflict");
@@ -337,7 +339,7 @@ async function currentVersion(s: Session, cname: string, sname: string): Promise
     return detail.current_version;
   } catch (e) {
     if (e instanceof ArtifactError && e.code === "not_found") return 0;
-    // Putting needs no grant; reading the version does. Without one, start from the server's answer.
+    // Putting needs no grant; reading the version does. When there is one already, the server's answer to the put names it.
     if (e instanceof ArtifactError && e.code === "no_grant") return 0;
     throw e;
   }
