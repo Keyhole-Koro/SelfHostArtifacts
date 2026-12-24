@@ -291,16 +291,32 @@ async function circleci<T>(token: string, method: string, path: string, body?: u
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch (e) {
-    throw new ArtifactError(`Could not reach the CircleCI API: ${(e as Error).message}`, "network");
+    // Only the code of what went wrong: the message of a refused request can quote its headers, and the token is one.
+    const code = (e as { cause?: { code?: unknown } }).cause?.code;
+    throw new ArtifactError(`Could not reach the CircleCI API${typeof code === "string" ? ` (${code})` : ""}.`, "network");
   }
   if (!res.ok) throw new ArtifactError(`CircleCI ${method} ${path.replace(/\/environment-variable\/.*$/, "/environment-variable/…")} answered ${res.status}.`, "command_failed");
   return (await res.json()) as T;
 }
 
+/** CCIPAT_… or CCIPRJ_…, or 40 hex digits, as they were before that. */
+const CIRCLECI_TOKEN = /^(?:CCI[A-Z]+_[\w-]+|[0-9a-f]{40})$/i;
+
+/**
+ * The token to use. A target can name any secret of the vault for it, so what does not look like a token of
+ * CircleCI's is not sent there. The message says which secret it was, and nothing of what is in it.
+ */
 async function circleciToken(s: Session, spec: Extract<VaultTargetSpec, { kind: "circleci" }>): Promise<string> {
-  if (spec.tokenFrom) return fromUtf8((await openSecret(s, spec.tokenFrom.collection, spec.tokenFrom.name)).value).trim();
-  const fromEnv = process.env["CIRCLECI_TOKEN"];
-  if (fromEnv) return fromEnv;
+  const looksRight = (token: string, from: string): string => {
+    if (CIRCLECI_TOKEN.test(token)) return token;
+    throw new ArtifactError(`${from} does not hold a CircleCI API token (CCIPAT_… or 40 hex digits), so nothing was sent.`, "bad_token");
+  };
+  if (spec.tokenFrom) {
+    const { collection, name } = spec.tokenFrom;
+    return looksRight(fromUtf8((await openSecret(s, collection, name)).value).trim(), `${collection}/${name}`);
+  }
+  const fromEnv = process.env["CIRCLECI_TOKEN"]?.trim();
+  if (fromEnv) return looksRight(fromEnv, "CIRCLECI_TOKEN");
   throw new ArtifactError("No CircleCI API token: add ?token=<collection>/<name> to the target (a vault secret that holds a personal API token), or set CIRCLECI_TOKEN.", "no_token");
 }
 
