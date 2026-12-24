@@ -33,4 +33,10 @@ describe("limits that the local runtime of Cloudflare does not have, but Cloudfl
     await expect(db.prepare("select 1").run()).rejects.toThrow("D1_ERROR: Too many API requests");
     await expect(db.batch([db.prepare("select 1")])).rejects.toThrow("D1_ERROR: Too many API requests");
   });
+
+  it("deletes 1,000 objects at once", async () => {
+    const keys = Array.from({ length: 1001 }, (_, i) => `pier/${i}`);
+    await env.BLOBS.delete(keys.slice(1));
+    await expect(env.BLOBS.delete(keys)).rejects.toThrow("1000 keys");
+  });
 });

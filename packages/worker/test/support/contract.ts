@@ -392,19 +392,27 @@ export function describeD1(db: () => D1Database, limits = true): void {
 }
 
 export function describeR2(bucket: () => R2Bucket): void {
-  const SHA256_OF_LAMP = "0c6a3d2d4d0b0f3b5f5c0b0cf9f3a1a7f1a1d3a4c2f6b7a9e8d7c6b5a4f3e2d1";
+  const LAMP_SHA256 = "c7916eee76e233584c29ead053c1d822bbbe765f4518fabd0014271559eca899";
+  const LAMP_MD5 = "330ce4867fe43b1d75e50c425dbee1b3";
 
   describe("R2", () => {
     it("keeps bytes and gives them back, whole or in part", async () => {
-      expect(await bucket().put("lamp", "a lamp")).toMatchObject({ key: "lamp", size: 6 });
+      const described = {
+        key: "lamp",
+        size: 6,
+        etag: LAMP_MD5,
+        httpEtag: `"${LAMP_MD5}"`,
+        uploaded: expect.any(Date),
+      };
+      expect(await bucket().put("lamp", "a lamp")).toMatchObject(described);
+      expect(await bucket().head("lamp")).toMatchObject(described);
       const lamp = await bucket().get("lamp");
-      expect(lamp).toMatchObject({ key: "lamp", size: 6, uploaded: expect.any(Date) });
+      expect(lamp).toMatchObject(described);
       expect(await lamp!.text()).toBe("a lamp");
+      expect(await new Response((await bucket().get("lamp"))!.body).text()).toBe("a lamp");
       const part = await bucket().get("lamp", { range: { offset: 2, length: 100 } });
       expect(part!.size).toBe(6);
       expect(new TextDecoder().decode(await part!.arrayBuffer())).toBe("lamp");
-      expect(await new Response((await bucket().get("lamp"))!.body).text()).toBe("a lamp");
-      expect(await bucket().head("lamp")).toMatchObject({ key: "lamp", size: 6 });
     });
 
     it("has nothing under other names", async () => {
@@ -422,24 +430,34 @@ export function describeR2(bucket: () => R2Bucket): void {
       expect(await (await bucket().get("nothing"))!.text()).toBe("");
     });
 
-    it("refuses bytes that are not those of the sha256", async () => {
-      await expect(bucket().put("rope", "a rope", { sha256: SHA256_OF_LAMP })).rejects.toThrow(
+    it("takes bytes only with their own sha256, when it is told one", async () => {
+      const send = (text: string) => bucket().put("sent", new TextEncoder().encode(text), { sha256: LAMP_SHA256 });
+      expect(await send("a lamp")).toMatchObject({ size: 6 });
+      await expect(send("a rope")).rejects.toThrow(
         /^put: The SHA-256 checksum you specified did not match what we received\..*\(10037\)$/s,
       );
-      expect(await bucket().head("rope")).toBeNull();
+      expect(await (await bucket().get("sent"))!.text()).toBe("a lamp");
     });
 
     it("lists by prefix and in parts, and deletes one or many", async () => {
       await Promise.all(["pier/c", "pier/a", "pier/b", "pierce"].map((key) => bucket().put(key, key)));
-      const first = await bucket().list({ prefix: "pier/", limit: 2 });
-      expect(first.objects.map((o) => o.key)).toEqual(["pier/a", "pier/b"]);
-      expect(first.truncated).toBe(true);
-      const rest = await bucket().list({ prefix: "pier/", cursor: (first as { cursor: string }).cursor });
-      expect(rest.objects.map((o) => [o.key, o.size])).toEqual([["pier/c", 6]]);
-      expect(rest.truncated).toBe(false);
-      await bucket().delete(["pier/a", "pier/b", "never there"]);
+      const list = async (options: R2ListOptions) => {
+        const { objects, ...rest } = await bucket().list(options);
+        return { ...rest, keys: objects.map((o) => o.key) };
+      };
+      const start = await list({ prefix: "pier/", limit: 2, cursor: undefined });
+      expect(start).toMatchObject({ keys: ["pier/a", "pier/b"], truncated: true, cursor: expect.any(String) });
+      const { cursor } = start as { cursor: string };
+      expect(await list({ prefix: "pier/", limit: 2, cursor })).toMatchObject({ keys: ["pier/c"], truncated: false });
+      expect((await bucket().list({ prefix: "pier/c" })).objects).toMatchObject([
+        { key: "pier/c", size: 6, uploaded: expect.any(Date) },
+      ]);
+      await bucket().delete([...Array.from({ length: 998 }, (_, i) => `never there ${i}`), "pier/a", "pier/b"]);
       await bucket().delete("pier/c");
-      expect((await bucket().list({ prefix: "pier" })).objects.map((o) => o.key)).toEqual(["pierce"]);
+      expect(await list({ prefix: "pier", limit: 1000 })).toMatchObject({ keys: ["pierce"], truncated: false });
+      await expect(bucket().list({ limit: 1001 })).rejects.toThrow(
+        "list: MaxKeys params must be positive integer <= 1000. (10022)",
+      );
     });
   });
 }
