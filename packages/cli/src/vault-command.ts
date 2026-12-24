@@ -19,8 +19,7 @@ import { ArtifactError } from "./client.ts";
  * where the agent works cannot steer it (wrangler reads `.env` from its working directory, and a
  * CLOUDFLARE_API_BASE_URL there would send the value and the login elsewhere; gh would pick the
  * repository from the git remote). Output that contains the value, or 16 characters of it, as is or in a
- * simple encoding, is
- * withheld, so what comes back is the exit status and the tool's own short message.
+ * simple encoding, is withheld, so what comes back is the exit status and the tool's own short message.
  */
 
 export const ALLOWED_COMMANDS = ["gcloud", "gh", "wrangler", "circleci"] as const;
@@ -224,29 +223,35 @@ export function checkCommand(command: readonly string[]): CommandPlan {
 
 // ---- keeping the value out of what comes back ----
 
-/** The value as a tool might print it: as is, trimmed, JSON- or URL-escaped, in hex, in base64 at each byte offset. */
+/**
+ * The value as a tool might print it: as is, without its white space, one line of it, JSON- or
+ * URL-escaped, in hex, in base64 at each byte offset. However short the value is, it is looked for:
+ * a PIN of three digits is a secret too, and a message withheld for nothing costs little.
+ */
 function valueForms(value: Uint8Array): { form: string; anyCase: boolean }[] {
   const bytes = Buffer.from(value);
   const text = bytes.toString("utf8");
   const forms = new Map<string, boolean>();
-  const add = (form: string, min: number, anyCase = false) => {
+  const add = (form: string, min = 4, anyCase = false) => {
     if (form.length >= min) forms.set(anyCase ? form.toLowerCase() : form, anyCase);
   };
-  add(text, 4);
-  add(text.trim(), 4);
+  add(text.trim(), 1);
+  add(text.replace(/\s+/g, ""));
+  // The longer lines of a value are found as pieces of it.
+  for (const line of text.split("\n")) if (line.trim().length < PIECE) add(line.trim(), 8);
   const json = JSON.stringify(text).slice(1, -1);
-  add(json, 8);
-  add(json.replace(/\//g, "\\/"), 8);
-  add(encodeURIComponent(text), 8, true);
-  add(encodeURIComponent(text).replace(/%20/g, "+"), 8, true);
-  add(bytes.toString("hex"), 8, true);
+  add(json);
+  add(json.replace(/\//g, "\\/"));
+  add(encodeURIComponent(text), 4, true);
+  add(encodeURIComponent(text).replace(/%20/g, "+"), 4, true);
+  add(bytes.toString("hex"), 4, true);
   // Inside a longer base64 text the value can start at any of three byte offsets; keep the characters
   // that depend on the value alone.
   for (let shift = 0; shift < 3; shift++) {
     const b64 = Buffer.concat([Buffer.alloc(shift), bytes]).toString("base64");
     const core = b64.slice(Math.ceil((shift * 8) / 6), Math.floor(((shift + bytes.length) * 8) / 6));
-    add(core, 8);
-    add(core.replace(/\+/g, "-").replace(/\//g, "_"), 8);
+    add(core);
+    add(core.replace(/\+/g, "-").replace(/\//g, "_"));
   }
   return [...forms].map(([form, anyCase]) => ({ form, anyCase }));
 }
@@ -256,7 +261,7 @@ const PIECE = 16;
 
 /**
  * Whether `text` holds the value, or 16 characters in a row of it, in any of the forms above. The
- * text is also searched with its white space taken out, for base64 or hex broken into lines.
+ * text is also searched with its white space taken out, for a value broken into lines.
  */
 export function containsValue(text: string, value: Uint8Array): boolean {
   if (!text) return false;

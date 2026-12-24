@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ArtifactError } from "../src/client.ts";
 import { utf8 } from "../src/vault-crypto.ts";
-import { deliverEnvfile, deliverGcp, deliverGithub, deliverWrangler, gcloudVersionOf, targetState, writeEnvLine } from "../src/vault-push.ts";
+import { deliverEnvfile, deliverGcp, deliverGithub, deliverWrangler, gcloudVersionOf, targetState, vaultImport, writeEnvLine } from "../src/vault-push.ts";
 import type { VaultTarget } from "@artifact/shared";
 
 let work: string;
@@ -93,6 +93,22 @@ exit 2`);
 
     process.env["ARTIFACT_GCLOUD"] = fake("gcloud", 'cat > /dev/null; echo "ERROR: (gcloud.secrets.versions.add) PERMISSION_DENIED" >&2; exit 1');
     await expect(deliverGcp({ kind: "gcp", project: "proj-123456", secret: "x" }, utf8("real"), true)).rejects.toThrow(/exited with 1: ERROR: \(gcloud.secrets.versions.add\) PERMISSION_DENIED/);
+  });
+
+  it("does not show what gcloud printed when an import could not read the value", async () => {
+    const importing = (script: string) => {
+      process.env["ARTIFACT_GCLOUD"] = fake("gcloud", `
+if [ "$1 $2 $3" = "secrets versions describe" ]; then echo "projects/1/secrets/x/versions/4"; exit 0; fi
+if [ "$1 $2 $3" = "secrets versions access" ]; then ${script}; exit 1; fi
+exit 2`);
+      return vaultImport("test-prod", "API_KEY", "gcp://proj-123456/x").then(
+        () => "",
+        (e: unknown) => (e as Error).message,
+      );
+    };
+    expect(await importing("printf 'fake-value-0123'")).toBe("gcloud secrets versions access x exited with 1: (no output)");
+    expect(await importing("printf 'fake-value-0123'; printf 'ERROR: broken pipe after fake-value-0123' >&2")).toBe("gcloud secrets versions access x exited with 1: (not shown: it contained the value)");
+    expect(await importing("printf 'ERROR: PERMISSION_DENIED' >&2")).toBe("gcloud secrets versions access x exited with 1: ERROR: PERMISSION_DENIED");
   });
 
   it("reads the version number out of gcloud's message", () => {

@@ -17,7 +17,8 @@ import { describeSecret, serveMcp } from "./mcp.ts";
 import { activity, comment, comments, design, formatActivity, formatDesign, formatComments, formatPageStatus, formatSet, labels, list, loginLink, move, pageStatus, projects, publish, read, reindex, remove, search, secretDelete, secretList, secretRequest, secretSend, secretShare, secretStatus } from "./operations.ts";
 import type { KeySelection } from "./secret.ts";
 import { formatPush, formatStatus, vaultImport, vaultPush, vaultStatus, vaultStatusAll, vaultTargetAdd, vaultTargetRemove, vaultTargets } from "./vault-push.ts";
-import { ALLOWED_COMMANDS, vaultCollections, vaultCreate, vaultDestroy, vaultDevices, vaultGrant, vaultInit, vaultKey, vaultLedger, vaultPut, vaultRecover, vaultRevoke, vaultRotate, vaultSecret, vaultSecrets, vaultUse, type ValueSink, type ValueSource } from "./vault.ts";
+import { ALLOWED_USES } from "./vault-command.ts";
+import { vaultCollections, vaultCreate, vaultDestroy, vaultDevices, vaultGrant, vaultInit, vaultKey, vaultLedger, vaultPut, vaultRecover, vaultRevoke, vaultRotate, vaultSecret, vaultSecrets, vaultUse, type ValueSink, type ValueSource } from "./vault.ts";
 import { loadConfig, originFor, profileDir } from "./profile.ts";
 import { VERSION } from "./version.ts";
 
@@ -81,8 +82,10 @@ Vault (secrets only this computer's key and the owner's key can open)
   artifact vault show <collection> <name>              Versions of a secret
   artifact vault put <collection> <name> (--from <file> | --generate [--bytes n] | --stdin)
       [--description <d>] [--used-by <what reads it>]  Encrypt a value here and store it as a new version
-  artifact vault use <collection> <name> (--out <file> | --run -- <gcloud|gh|wrangler|circleci> args… | --reveal) [--version n]
-                                    Open a value and write it to a 0600 file, pipe it into a command, or print it
+  artifact vault use <collection> <name> (--out <file> | --run -- <command> | --reveal) [--version n]
+                                    Open a value and write it to a 0600 file, pipe it into a command that stores it
+                                    (gcloud secrets versions add, gh secret set, wrangler secret put or
+                                    circleci context store-secret; no other), or print it
   artifact vault ledger <collection> <name> [--description <d>] [--used-by <w>]
   artifact vault grant <collection> <device>           Let another computer read (compare its fingerprint first)
   artifact vault revoke <collection> <device>          Take that away and replace the collection key
@@ -545,7 +548,7 @@ async function main(): Promise<void> {
           if (o.out) sink = { file: o.out };
           else if (o.run) sink = { command: more };
           else if (o.reveal) sink = { reveal: true };
-          else throw new ArtifactError(`Say where the value goes: --out <file>, --run -- <${ALLOWED_COMMANDS.join("|")} …>, or --reveal (prints it).`, "bad_args");
+          else throw new ArtifactError(`Say where the value goes: --out <file>, --reveal (prints it), or --run -- one of:\n${ALLOWED_USES.map((u) => `  ${u}`).join("\n")}`, "bad_args");
           const r = await vaultUse(a, b, sink, versionOf());
           if ("value" in r.delivered) {
             if (o.json) out("", r);

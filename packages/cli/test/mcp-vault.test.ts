@@ -66,6 +66,17 @@ describe("MCP vault_use", () => {
     expect(r.text).toContain(`Set Actions secret ${SECRET} for owner/repo`);
     expect(r.text).not.toContain(VALUE);
   });
+
+  it("returns an error without the value when the command fails, however short the value is", async () => {
+    await f.put("PIN", "417");
+    f.fake("gh", `printf 'could not store '; cat; printf ' at all\n'; exit 1`);
+    for (const [name, value] of [[SECRET, VALUE], ["PIN", "417"]] as const) {
+      const r = await call("vault_use", { collection: COLLECTION, name, into: { command: ["gh", "secret", "set", name, "--repo", "owner/repo"] } });
+      expect(r.isError).toBe(true);
+      expect(r.text).toBe(`gh secret set ${name} --repo owner/repo exited with 1: (not shown: it contained the value)`);
+      expect(r.text).not.toContain(value);
+    }
+  });
 });
 
 describe("MCP vault_target and vault_push", () => {

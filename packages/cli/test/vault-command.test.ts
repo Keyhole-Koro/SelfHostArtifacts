@@ -123,6 +123,20 @@ describe("containsValue", () => {
     expect(containsValue(wrapped, value)).toBe(true);
   });
 
+  it("finds a value broken into lines, and one line of a value with several", () => {
+    const phrase = Buffer.from("correct horse battery staple");
+    expect(containsValue("could not store: correct\n  horse battery\n  staple", phrase)).toBe(true);
+    const lines = Buffer.from("user: bob\npass: hunter2\n");
+    expect(containsValue('line 2: "pass: hunter2" was not expected', lines)).toBe(true);
+    expect(containsValue("stored for user bob", lines)).toBe(false);
+  });
+
+  it("finds a short value too", () => {
+    for (const short of ["4", "417", "a b"]) expect(containsValue(`could not store ${short}: refused`, Buffer.from(short)), short).toBe(true);
+    expect(containsValue(`Authorization: ${Buffer.from("x417").toString("base64")}`, Buffer.from("x417"))).toBe(true);
+    expect(containsValue("Created version [3] of the secret [pin].", Buffer.from("417"))).toBe(false);
+  });
+
   it("does not see it in what tools normally say", () => {
     expect(containsValue("Created version [3] of the secret [resend-api-key].", value)).toBe(false);
     expect(containsValue("✓ Set Actions secret API_KEY for owner/repo", value)).toBe(false);

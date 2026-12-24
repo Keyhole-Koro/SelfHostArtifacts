@@ -473,7 +473,8 @@ export async function vaultImport(collection: string, name: string, address: str
   if (described.code !== 0) failed(`gcloud secrets versions describe ${spec.secret}`, described);
   const remoteVersion = described.stdout.trim().split("/").pop() ?? "latest";
   const accessed = await run(gcloudBin(), ["secrets", "versions", "access", remoteVersion, "--secret", spec.secret, "--project", spec.project]);
-  if (accessed.code !== 0) failed(`gcloud secrets versions access ${spec.secret}`, accessed);
+  // A read that failed late may have printed the value: what it printed is never shown.
+  if (accessed.code !== 0) failed(`gcloud secrets versions access ${spec.secret}`, { ...accessed, stdout: "" }, utf8(accessed.stdout));
   const put = await vaultPut(collection, name, { bytes: utf8(accessed.stdout) }, ledger);
   const target = await vaultTargetAdd(collection, name, formatVaultTarget(spec));
   await recordDelivery(session(), collection, name, target.id, { version: put.version, result: "delivered", remote_ref: `version ${remoteVersion}`, verified: true, note: "imported from this version" });
