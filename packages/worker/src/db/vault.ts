@@ -5,7 +5,9 @@ import { randomId } from "../lib/encoding.ts";
  * The vault's tables (migration 0016). Everything stored here is a public key, a wrapped key or a
  * ciphertext; see @artifact/shared vault.ts for the layers. Writes that must hold together (a
  * collection with its first grants, a key rotation) go through `db.batch`, which D1 runs as one
- * transaction.
+ * transaction. An update that finds nothing to change does not undo the rest of it, so what must
+ * still be as it was read is checked by a value that is null when it is not, in a column that
+ * takes no null: then the whole batch fails.
  */
 
 export interface MemberRow {
@@ -218,14 +220,17 @@ export async function grantedMembers(db: D1Database, collection: CollectionRow):
   return results;
 }
 
-export async function addGrant(db: D1Database, collection: CollectionRow, memberId: string, envelope: VaultEnvelope, grantedBy: string): Promise<void> {
-  await db
+/** Gives a member the collection's key. False: that key was replaced since the collection was read. */
+export async function addGrant(db: D1Database, collection: CollectionRow, memberId: string, envelope: VaultEnvelope, grantedBy: string): Promise<boolean> {
+  const r = await db
     .prepare(
-      `insert into vault_grants (collection_id, member_id, key_version, envelope, granted_by, created_at) values (?, ?, ?, ?, ?, ?)
+      `insert into vault_grants (collection_id, member_id, key_version, envelope, granted_by, created_at)
+       select id, ?, key_version, ?, ?, ? from vault_collections where id = ? and key_version = ?
        on conflict (collection_id, member_id, key_version) do update set envelope = excluded.envelope, granted_by = excluded.granted_by, created_at = excluded.created_at`,
     )
-    .bind(collection.id, memberId, collection.key_version, JSON.stringify(envelope), grantedBy, now())
+    .bind(memberId, JSON.stringify(envelope), grantedBy, now(), collection.id, collection.key_version)
     .run();
+  return (r.meta.changes ?? 0) > 0;
 }
 
 /** Drops every grant of a member on a collection (all key versions). True when there was one. */
@@ -257,8 +262,9 @@ export async function liveVersions(db: D1Database, collectionId: string): Promis
 
 /**
  * Replaces the collection key: new public key and key version, the grants of the members that
- * keep access, and every live version's data key wrapped again. One transaction; it applies only
- * while the collection is still at `fromKeyVersion`, so two rotations cannot interleave.
+ * keep access, and every live version's data key wrapped again. One transaction, which holds only
+ * if nobody replaced the key first and no live version stays with the old one (a value put
+ * meanwhile). False: nothing was written.
  */
 export async function rotateCollection(
   db: D1Database,
@@ -266,21 +272,28 @@ export async function rotateCollection(
   input: { keyVersion: number; publicKey: string; grants: { member_id: string; envelope: VaultEnvelope }[]; versions: { secret_id: string; version: number; wrapped_dek: VaultEnvelope }[]; by: string },
 ): Promise<boolean> {
   const t = now();
-  const results = await db.batch([
-    db.prepare("update vault_collections set public_key = ?, key_version = ?, updated_at = ? where id = ? and key_version = ?")
-      .bind(input.publicKey, input.keyVersion, t, collection.id, collection.key_version),
-    db.prepare("delete from vault_grants where collection_id = ?").bind(collection.id),
-    ...input.grants.map((g) =>
-      db.prepare("insert into vault_grants (collection_id, member_id, key_version, envelope, granted_by, created_at) values (?, ?, ?, ?, ?, ?)")
-        .bind(collection.id, g.member_id, input.keyVersion, JSON.stringify(g.envelope), input.by, t),
-    ),
-    ...input.versions.map((v) =>
-      db.prepare("update vault_versions set key_version = ?, wrapped_dek = ? where secret_id = ? and version = ? and destroyed_at is null")
-        .bind(input.keyVersion, JSON.stringify(v.wrapped_dek), v.secret_id, v.version),
-    ),
-  ]);
-  // The first statement is the guard: nothing changed means another rotation won.
-  return (results[0]?.meta.changes ?? 0) > 0;
+  try {
+    await db.batch([
+      db.prepare("delete from vault_grants where collection_id = ?").bind(collection.id),
+      ...input.grants.map((g) =>
+        db.prepare("insert into vault_grants (collection_id, member_id, key_version, envelope, granted_by, created_at) values (?, ?, ?, ?, ?, ?)")
+          .bind(collection.id, g.member_id, input.keyVersion, JSON.stringify(g.envelope), input.by, t),
+      ),
+      ...input.versions.map((v) =>
+        db.prepare("update vault_versions set key_version = ?, wrapped_dek = ? where secret_id = ? and version = ? and destroyed_at is null")
+          .bind(input.keyVersion, JSON.stringify(v.wrapped_dek), v.secret_id, v.version),
+      ),
+      db.prepare(
+        `update vault_collections set public_key = ?1, updated_at = ?2, key_version = case when key_version = ?3 and not exists (
+           select 1 from vault_versions v join vault_secrets s on s.id = v.secret_id where s.collection_id = ?4 and v.destroyed_at is null and v.key_version <> ?5
+         ) then ?5 end where id = ?4`,
+      ).bind(input.publicKey, t, collection.key_version, collection.id, input.keyVersion),
+    ]);
+    return true;
+  } catch (e) {
+    if (String(e).includes("NOT NULL constraint failed: vault_collections.key_version")) return false;
+    throw e;
+  }
 }
 
 // ---- secrets and versions ----
@@ -318,8 +331,9 @@ export function secretSummary(row: SecretListRow): VaultSecretSummary {
 
 /**
  * Adds version `version` of a secret, creating the secret on version 1. The caller says which
- * version it encrypted for (the version is part of the additional data), so this applies only when
- * that is the next one; false means someone else put a version first.
+ * version it encrypted for (the version is part of the additional data) and for which collection
+ * key, so this applies only when that is the next version and still the key. When it is not,
+ * `current` is the version there is, or `rotated` says that the key was replaced.
  */
 export async function putVersion(
   db: D1Database,
@@ -334,29 +348,33 @@ export async function putVersion(
     ciphertext: VaultSealed;
     createdBy: string;
   },
-): Promise<{ ok: true; secret: SecretRow } | { ok: false; current: number }> {
+): Promise<{ ok: true; secret: SecretRow } | { ok: false; rotated: boolean; current: number }> {
   const existing = await secretByName(db, input.collectionId, input.name);
   const t = now();
   const expected = (existing?.current_version ?? 0) + 1;
-  if (input.version !== expected) return { ok: false, current: existing?.current_version ?? 0 };
+  if (input.version !== expected) return { ok: false, rotated: false, current: existing?.current_version ?? 0 };
   const id = existing?.id ?? randomId();
   const secretStatement = existing
     ? db.prepare(
-        `update vault_secrets set current_version = ?, updated_at = ?,
+        `update vault_secrets set current_version = case when current_version = ? then ? end, updated_at = ?,
            description = coalesce(?, description), used_by = coalesce(?, used_by)
-         where id = ? and current_version = ?`,
-      ).bind(input.version, t, input.description ?? null, input.usedBy ?? null, id, existing.current_version)
+         where id = ?`,
+      ).bind(existing.current_version, input.version, t, input.description ?? null, input.usedBy ?? null, id)
     : db.prepare("insert into vault_secrets (id, collection_id, name, description, used_by, current_version, created_at, updated_at) values (?, ?, ?, ?, ?, 1, ?, ?)")
       .bind(id, input.collectionId, input.name, input.description ?? null, input.usedBy ?? null, t, t);
-  const results = await db.batch([
-    secretStatement,
-    db.prepare("insert into vault_versions (secret_id, version, key_version, wrapped_dek, ciphertext, created_by, created_at) values (?, ?, ?, ?, ?, ?, ?)")
-      .bind(id, input.version, input.keyVersion, JSON.stringify(input.wrappedDek), JSON.stringify(input.ciphertext), input.createdBy, t),
-  ]);
-  if (existing && (results[0]?.meta.changes ?? 0) === 0) {
-    // The guard failed: the batch is rolled back as a whole, so the version row was not kept either.
+  try {
+    await db.batch([
+      secretStatement,
+      db.prepare(
+        `insert into vault_versions (secret_id, version, key_version, wrapped_dek, ciphertext, created_by, created_at)
+         values (?, ?, (select key_version from vault_collections where id = ? and key_version = ?), ?, ?, ?, ?)`,
+      ).bind(id, input.version, input.collectionId, input.keyVersion, JSON.stringify(input.wrappedDek), JSON.stringify(input.ciphertext), input.createdBy, t),
+    ]);
+  } catch (e) {
+    // The key was replaced, or somebody put this version first (or deleted the secret), since it was read.
+    if (!String(e).includes("constraint failed")) throw e;
     const latest = await secretByName(db, input.collectionId, input.name);
-    return { ok: false, current: latest?.current_version ?? 0 };
+    return { ok: false, rotated: String(e).includes("vault_versions.key_version"), current: latest?.current_version ?? 0 };
   }
   return { ok: true, secret: (await secretByName(db, input.collectionId, input.name))! };
 }

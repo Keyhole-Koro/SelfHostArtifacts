@@ -95,6 +95,9 @@ function collectionName(c: Context<AppEnv>): { ok: true; name: string } | { ok: 
   return parsed.success ? { ok: true, name: parsed.data } : { ok: false, res: apiError(c, 400, "bad_request", parsed.error.issues[0]?.message ?? "bad name") };
 }
 
+const keyRotated = (c: Context<AppEnv>, now: CollectionRow, then: string) =>
+  apiError(c, 409, "key_rotated", `The collection key is now version ${now.key_version}. Read the collection again and wrap ${then}.`, { key_version: now.key_version, public_key: now.public_key });
+
 async function loadCollection(c: Context<AppEnv>): Promise<{ ok: true; collection: CollectionRow } | { ok: false; res: Response }> {
   const name = collectionName(c);
   if (!name.ok) return name;
@@ -230,9 +233,7 @@ vault.post("/collections/:name/grants", async (c) => {
   const { collection } = loaded;
   const caller = await callerMember(c);
   if (!caller) return apiError(c, 403, "no_key", NO_KEY);
-  if (parsed.value.key_version !== collection.key_version) {
-    return apiError(c, 409, "key_rotated", `The collection key is now version ${collection.key_version}. Read the collection again and wrap that key.`);
-  }
+  if (parsed.value.key_version !== collection.key_version) return keyRotated(c, collection, "that key");
   const target = await getMember(c.env.DB, parsed.value.member_id);
   if (!target || target.revoked_at !== null) return apiError(c, 400, "unknown_member", `"${parsed.value.member_id}" is not a vault member. \`artifact vault devices\` lists them.`);
   // A device may add a grant for itself without holding one (that is how recovery re-admits a
@@ -242,7 +243,9 @@ vault.post("/collections/:name/grants", async (c) => {
     const readable = await readableBy(c, collection, caller);
     if (!readable.ok) return readable.res;
   }
-  await addGrant(c.env.DB, collection, target.id, parsed.value.envelope, c.get("device").id);
+  if (!(await addGrant(c.env.DB, collection, target.id, parsed.value.envelope, c.get("device").id))) {
+    return keyRotated(c, (await collectionByName(c.env.DB, collection.name))!, "that key");
+  }
   await audit(c, "vault.grant", "vault_collection", collection.id, { name: collection.name, member: target.id, self: target.id === caller.id });
   return c.json<VaultCollectionDetail>(await summarize(c, collection, caller), 201);
 });
@@ -312,9 +315,13 @@ vault.post("/collections/:name/rotate", async (c) => {
   }
   const versions = live.map((v) => ({ secret_id: v.secret_id, version: v.version, wrapped_dek: given.get(`${v.secret}\0${v.version}`)! }));
   const done = await rotateCollection(c.env.DB, collection, { keyVersion: parsed.value.key_version, publicKey: parsed.value.public_key, grants: parsed.value.grants, versions, by: c.get("device").id });
-  if (!done) return apiError(c, 409, "key_rotated", "Another rotation finished first. Read the rotation plan again.");
-  await audit(c, "vault.rotate", "vault_collection", collection.id, { name: collection.name, key_version: parsed.value.key_version, members: parsed.value.grants.length, versions: versions.length });
   const fresh = (await collectionByName(c.env.DB, collection.name))!;
+  if (!done) {
+    return fresh.key_version === collection.key_version
+      ? apiError(c, 409, "versions_missing", "A value was put while the key was replaced. Read the rotation plan again.")
+      : apiError(c, 409, "key_rotated", "Another rotation finished first. Read the rotation plan again.");
+  }
+  await audit(c, "vault.rotate", "vault_collection", collection.id, { name: collection.name, key_version: parsed.value.key_version, members: parsed.value.grants.length, versions: versions.length });
   return c.json<VaultCollectionDetail>(await summarize(c, fresh, caller));
 });
 
@@ -343,12 +350,7 @@ vault.put("/collections/:name/secrets/:secret", async (c) => {
   const parsed = await readJson(c, vaultSecretPutSchema);
   if (!parsed.ok) return parsed.res;
   const { collection } = loaded;
-  if (parsed.value.key_version !== collection.key_version) {
-    return apiError(c, 409, "key_rotated", `The collection key is now version ${collection.key_version}. Read the collection again and wrap the data key for its current key.`, {
-      key_version: collection.key_version,
-      public_key: collection.public_key,
-    });
-  }
+  if (parsed.value.key_version !== collection.key_version) return keyRotated(c, collection, "the data key for its current key");
   const result = await putVersion(c.env.DB, {
     collectionId: collection.id,
     name: name.name,
@@ -360,6 +362,7 @@ vault.put("/collections/:name/secrets/:secret", async (c) => {
     ciphertext: parsed.value.ciphertext,
     createdBy: c.get("device").id,
   });
+  if (!result.ok && result.rotated) return keyRotated(c, (await collectionByName(c.env.DB, collection.name))!, "the data key for its current key");
   if (!result.ok) {
     return apiError(c, 409, "version_conflict", `"${name.name}" is at version ${result.current}; encrypt for version ${result.current + 1} and put again.`, { current_version: result.current });
   }
