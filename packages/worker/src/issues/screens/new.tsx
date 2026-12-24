@@ -14,11 +14,12 @@ import { accessFor } from "../../access/lists.ts";
 import { fromForm, fromScript, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { sha256Hex } from "../../core/encoding.ts";
+import { Refusal } from "../../core/refusal.ts";
 import { hiddenProjects } from "../../projects/spaces.ts";
 import { CsrfField } from "../../ui/layout.tsx";
 import { createIssue } from "../changes.ts";
 import { addIssueFile, mayUpload, pictureKind } from "../files.ts";
-import { findIssue, IssueProblem, keyOf, listTrackers, trackerOf, trackerSummaries } from "../store.ts";
+import { findIssue, keyOf, listTrackers, trackerOf, trackerSummaries } from "../store.ts";
 import { Writer } from "../ui.tsx";
 import { ISSUES } from "../words.tsx";
 import { LabelPick } from "./label-pick.tsx";
@@ -40,12 +41,12 @@ newScreen.post("/files", passkeyed, fromScript, async (c) => {
   const viewer = c.get("viewer");
   const tracker = await trackerOf(c.env.DB, checked(projectSchema, c.req.query("project")));
   if (!tracker || (await hiddenProjects(c.env.DB, viewer)).has(tracker.project))
-    throw new IssueProblem(404, "not_found", "There is no such project.");
+    throw new Refusal(404, "not_found", "There is no such project.");
   await mayUpload(c.env.DB, viewer.userId);
   // One that is far too large is not even read.
   const announced = Number(c.req.header("content-length") ?? 0);
   if (announced > MAX_ISSUE_FILE_BYTES)
-    throw new IssueProblem(400, "too_large", `A picture is at most ${MAX_ISSUE_FILE_BYTES / 1048576}MB.`);
+    throw new Refusal(400, "too_large", `A picture is at most ${MAX_ISSUE_FILE_BYTES / 1048576}MB.`);
   const bytes = new Uint8Array(await c.req.arrayBuffer());
   pictureKind(bytes.subarray(0, 16), bytes.length);
   const sha256 = await sha256Hex(bytes);
@@ -168,7 +169,7 @@ newScreen.post("/new", passkeyed, fromForm, async (c) => {
   const f = await fields(c);
   const project = f.one("project") ?? "";
   const tracker = (await listTrackers(c.env.DB)).find((x) => x.project === project);
-  if (!tracker || !(await canChange(c, tracker.project))) throw new IssueProblem(403, "read_only", t.readOnly);
+  if (!tracker || !(await canChange(c, tracker.project))) throw new Refusal(403, "read_only", t.readOnly);
   const input = checked(issueCreateSchema, {
     project,
     title: f.one("title"),

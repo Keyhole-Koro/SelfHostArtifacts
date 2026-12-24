@@ -3,19 +3,12 @@ import { Hono } from "hono";
 import { fromForm, onlyOwner } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { audit } from "../../core/audit.ts";
+import { Refusal } from "../../core/refusal.ts";
 import { listProjects } from "../../pages/store.ts";
 import { CsrfField, Time } from "../../ui/layout.tsx";
 import { deleteMilestone, listMilestones, restoreIssue, saveMilestone } from "../changes.ts";
 import { addHook, approveHook, listHooks, removeHook } from "../hooks.ts";
-import {
-  createTracker,
-  IssueProblem,
-  issueById,
-  keyOf,
-  listTrackers,
-  trackerSummaries,
-  trashedIssues,
-} from "../store.ts";
+import { createTracker, issueById, keyOf, listTrackers, trackerSummaries, trashedIssues } from "../store.ts";
 import { hookSecret } from "../webhook.ts";
 import { ISSUES } from "../words.tsx";
 import { IssuePage, query, send } from "./page.tsx";
@@ -345,7 +338,7 @@ settingsScreen.post("/settings/milestone", onlyOwner, fromForm, async (c) => {
     closed: closed === undefined ? undefined : closed === "1",
   });
   if (!(await listTrackers(c.env.DB)).some((x) => x.project === input.project))
-    throw new IssueProblem(404, "not_found", "There is no such project.");
+    throw new Refusal(404, "not_found", "There is no such project.");
   await saveMilestone(c.env.DB, input);
   return c.redirect("/issues/settings", 303);
 });
@@ -360,7 +353,7 @@ settingsScreen.post("/settings/hook", onlyOwner, fromForm, async (c) => {
   const source = checked(hookSourceSchema, f.one("source"));
   const project = f.one("project") || null;
   if (project && !(await listTrackers(c.env.DB)).some((x) => x.project === project))
-    throw new IssueProblem(404, "not_found", "There is no such project.");
+    throw new Refusal(404, "not_found", "There is no such project.");
   const { id } = await addHook(c.env.DB, source, project, null);
   await audit(c.var.work, "issue.hook_create", { type: "hook", id: id }, { metadata: { source, project } });
   return c.redirect("/issues/settings", 303);
@@ -369,7 +362,7 @@ settingsScreen.post("/settings/hook", onlyOwner, fromForm, async (c) => {
 settingsScreen.post("/settings/hook/approve", onlyOwner, fromForm, async (c) => {
   const id = (await fields(c)).one("id") ?? "";
   const hook = await approveHook(c.env.DB, id);
-  if (!hook) throw new IssueProblem(404, "not_found", "Nobody asks for that any more.");
+  if (!hook) throw new Refusal(404, "not_found", "Nobody asks for that any more.");
   await audit(c.var.work, "issue.hook_create", { type: "hook", id: id }, { metadata: { ...hook } });
   return c.redirect("/issues/settings", 303);
 });
@@ -383,7 +376,7 @@ settingsScreen.post("/settings/hook/delete", onlyOwner, fromForm, async (c) => {
 
 settingsScreen.post("/settings/restore", onlyOwner, fromForm, async (c) => {
   const row = await issueById(c.env.DB, (await fields(c)).one("id") ?? "", true);
-  if (!row) throw new IssueProblem(404, "not_found", "There is no such issue any more.");
+  if (!row) throw new Refusal(404, "not_found", "There is no such issue any more.");
   await restoreIssue(c.env.DB, row.id);
   await audit(c.var.work, "issue.restore", { type: "issue", id: keyOf(row) });
   return c.redirect(`/issues/${keyOf(row)}`, 303);

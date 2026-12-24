@@ -7,9 +7,11 @@
  * The first request says how far the numbers go, so that an issue made here meanwhile takes none of them; the
  * last one tells what holds between the issues.
  */
+
 import { type IssueImport, type IssueImportReport, pageIdsIn } from "@artifact/shared";
 import { randomId } from "../core/encoding.ts";
 import { IDS } from "../core/ids.ts";
+import { Refusal } from "../core/refusal.ts";
 import {
   boxesOf,
   event,
@@ -26,7 +28,7 @@ import {
   untilWritten,
   written,
 } from "./changes.ts";
-import { createTracker, type IssueActor, IssueProblem, type TrackerRow, trackerOf } from "./store.ts";
+import { createTracker, type IssueActor, type TrackerRow, trackerOf } from "./store.ts";
 
 /** How many statements go into one batch: D1 gives a whole batch 30 seconds. */
 const BATCH = 200;
@@ -54,7 +56,7 @@ export async function importIssues(
 ): Promise<IssueImportReport> {
   const tracker = (await trackerOf(db, input.project)) ?? (await createTracker(db, input.project, input.key));
   if (tracker.key !== input.key)
-    throw new IssueProblem(
+    throw new Refusal(
       409,
       "tracker_exists",
       `The issues of ${tracker.project} have the key ${tracker.key}, not ${input.key}.`,

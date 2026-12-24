@@ -1,4 +1,5 @@
 /** The issues for agents (signed by a device; mounted under /api/v1/issues). What it refuses says what to do instead. */
+
 import {
   type HookSummary,
   hookSourceSchema,
@@ -26,6 +27,7 @@ import { getUser } from "../accounts/users.ts";
 import { apiError } from "../core/api-error.ts";
 import type { AppEnv } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
+import { Refusal } from "../core/refusal.ts";
 import {
   addIssueComment,
   createIssue,
@@ -41,7 +43,6 @@ import { applyPulls } from "./pulls.ts";
 import {
   createTracker,
   type IssueActor,
-  IssueProblem,
   type IssueRow,
   issueById,
   issueDetail,
@@ -59,21 +60,16 @@ import { hookSecret } from "./webhook.ts";
 
 export const issuesApi = new Hono<AppEnv>();
 
-issuesApi.onError((e, c) => {
-  if (e instanceof IssueProblem) return apiError(c, e.status, e.code, e.message);
-  throw e;
-});
-
 async function read<S extends z.ZodType>(c: Context<AppEnv>, schema: S): Promise<z.output<S>> {
   let body: unknown;
   try {
     body = await c.req.json();
   } catch {
-    throw new IssueProblem(400, "bad_request", "The body must be JSON.");
+    throw new Refusal(400, "bad_request", "The body must be JSON.");
   }
   const parsed = schema.safeParse(body);
   if (!parsed.success)
-    throw new IssueProblem(
+    throw new Refusal(
       400,
       "bad_request",
       parsed.error.issues.map((i) => (i.path.length ? `${i.path.join(".")}: ${i.message}` : i.message)).join("; "),
@@ -95,7 +91,7 @@ async function changed(c: Context<AppEnv>, row: IssueRow, notes: string[] = [], 
 
 async function needTracker(c: Context<AppEnv>, project: string): Promise<TrackerRow> {
   const tracker = await trackerOf(c.env.DB, project);
-  if (!tracker) throw new IssueProblem(404, "no_tracker", `The project ${project} keeps no issues yet.`);
+  if (!tracker) throw new Refusal(404, "no_tracker", `The project ${project} keeps no issues yet.`);
   return tracker;
 }
 
@@ -112,11 +108,7 @@ function statesOf(text: string | undefined): IssueState[] | undefined {
     if (w === "closed") return ISSUE_STATES.filter(isClosed);
     const s = stateFrom(w);
     if (!s)
-      throw new IssueProblem(
-        400,
-        "bad_state",
-        `There is no state "${w}"; use open, all, or ${ISSUE_STATES.join(", ")}.`,
-      );
+      throw new Refusal(400, "bad_state", `There is no state "${w}"; use open, all, or ${ISSUE_STATES.join(", ")}.`);
     return [s];
   });
 }
@@ -235,7 +227,7 @@ issuesApi.get("/files/:name{[0-9a-f]{64}\\.[a-z]+}", async (c) => {
     !object ||
     !(await c.env.DB.prepare("select 1 from issue_files where sha256 = ?").bind(name.slice(0, 64)).first())
   )
-    throw new IssueProblem(404, "not_found", "No issue has this picture.");
+    throw new Refusal(404, "not_found", "No issue has this picture.");
   return pictureResponse(object, name);
 });
 
@@ -272,9 +264,9 @@ issuesApi.post("/:key/comments", async (c) => {
   const issue = await needIssue(c.env.DB, c.req.param("key"));
   const input = await read(c, issueCommentSchema);
   let actor = agent(c);
-  if (input.ask && input.settles) throw new IssueProblem(400, "bad_request", "A comment asks or settles, not both.");
+  if (input.ask && input.settles) throw new Refusal(400, "bad_request", "A comment asks or settles, not both.");
   if (input.decides && !input.as_me)
-    throw new IssueProblem(
+    throw new Refusal(
       400,
       "bad_request",
       "Only the owner decides. To record what they decided elsewhere, send settles.",
@@ -283,14 +275,14 @@ issuesApi.post("/:key/comments", async (c) => {
     const device = c.get("device");
     const user = device.userId ? await getUser(c.env.DB, device.userId) : null;
     if (!user)
-      throw new IssueProblem(
+      throw new Refusal(
         400,
         "nobody",
         "This computer belongs to nobody, so nobody can write through it. Pair it again.",
       );
     if (input.ask)
-      throw new IssueProblem(400, "bad_request", "A question for the owner is asked by an agent, not by a person.");
-    if (input.decides && user.role !== "root") throw new IssueProblem(403, "not_owner", "Only the owner decides.");
+      throw new Refusal(400, "bad_request", "A question for the owner is asked by an agent, not by a person.");
+    if (input.decides && user.role !== "root") throw new Refusal(403, "not_owner", "Only the owner decides.");
     actor = { userId: user.id, deviceId: device.id, name: user.name };
   }
   const settles = input.decides ? "decided" : input.settles ? "told" : undefined;
@@ -314,9 +306,9 @@ issuesApi.patch("/:key/comments/:id", async (c) => {
   const issue = await needIssue(c.env.DB, c.req.param("key"));
   const { body } = await read(c, z.object({ body: issueCommentBody }));
   const comment = await getIssueComment(c.env.DB, issue.id, c.req.param("id"));
-  if (!comment) throw new IssueProblem(404, "not_found", `${keyOf(issue)} has no such comment.`);
+  if (!comment) throw new Refusal(404, "not_found", `${keyOf(issue)} has no such comment.`);
   if (comment.author_user !== null || comment.author_device !== c.get("device").id)
-    throw new IssueProblem(403, "not_yours", "Only who wrote a comment can change it.");
+    throw new Refusal(403, "not_yours", "Only who wrote a comment can change it.");
   await editIssueComment(c.env.DB, origin(c), issue, comment.id, body);
   return changed(c, (await issueById(c.env.DB, issue.id))!);
 });

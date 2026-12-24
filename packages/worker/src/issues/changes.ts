@@ -9,6 +9,7 @@
  * What the owner has to decide is asked in a comment, and each question is settled by itself. The issue's
  * decision_at tells since when it waits for them, so that "waiting for you" cannot go stale the way a label does.
  */
+
 import {
   type IssueCreate,
   type IssueState,
@@ -23,6 +24,7 @@ import {
 } from "@artifact/shared";
 import { randomId } from "../core/encoding.ts";
 import { merge3 } from "../core/merge.ts";
+import { Refusal } from "../core/refusal.ts";
 import {
   asOf,
   type CommentRow,
@@ -30,7 +32,6 @@ import {
   FROM,
   type IssueActor,
   type IssueEventRow,
-  IssueProblem,
   type IssueRefRow,
   type IssueRow,
   issueById,
@@ -79,7 +80,7 @@ export async function untilWritten<T>(attempt: () => Promise<{ result: T } | und
     const done = await attempt();
     if (done) return done.result;
   }
-  throw new IssueProblem(409, "busy", busy);
+  throw new Refusal(409, "busy", busy);
 }
 
 /** Changes an issue as `plan` says from what the issue is; the first of the statements is a setIssue. No statements: nothing to change. */
@@ -91,7 +92,7 @@ async function changing<T>(
   let now: IssueRow | null = issue;
   return untilWritten(
     async () => {
-      if (!now) throw new IssueProblem(404, "not_found", `${keyOf(issue)} was deleted.`);
+      if (!now) throw new Refusal(404, "not_found", `${keyOf(issue)} was deleted.`);
       const { statements, result } = await plan(now);
       if (await written(db, statements)) return { result };
       now = await issueById(db, issue.id);
@@ -372,14 +373,14 @@ export const waitAgain = (db: D1Database, issueId: string): D1PreparedStatement 
 /** `child` can go under `parent`: both are of one project, and `parent` is neither the child nor under it. */
 async function checkParent(db: D1Database, project: string, parent: IssueRow, child?: IssueRow): Promise<void> {
   if (parent.project !== project)
-    throw new IssueProblem(
+    throw new Refusal(
       400,
       "bad_parent",
       `${keyOf(parent)} is an issue of ${parent.project}; an issue and what it is a part of share one project.`,
     );
   for (let at: IssueRow | null = parent, n = 0; child && at && n < 20; n++) {
     if (at.id === child.id)
-      throw new IssueProblem(400, "bad_parent", `${keyOf(parent)} is ${keyOf(child)} itself, or a part of it.`);
+      throw new Refusal(400, "bad_parent", `${keyOf(parent)} is ${keyOf(child)} itself, or a part of it.`);
     at = at.parent ? await issueById(db, at.parent, true) : null;
   }
 }
@@ -426,7 +427,7 @@ function commentStatements(
 }
 
 const closedAsk = (issue: IssueRow, state: IssueState) =>
-  new IssueProblem(
+  new Refusal(
     400,
     "closed",
     `${keyOf(issue)} is ${STATE_NAMES[state]}, and a closed issue waits for no decision. Open it again first, or ask in another one.`,
@@ -444,7 +445,7 @@ export async function createIssue(
   if (!tracker) {
     if (!input.key) {
       const others = await listTrackers(db);
-      throw new IssueProblem(
+      throw new Refusal(
         400,
         "no_tracker",
         `The project ${input.project} keeps no issues yet. To start them, name a key for them too (key: HAR makes HAR-1, HAR-2, …).${others.length ? ` Projects that keep issues: ${others.map((t) => `${t.project} (${t.key})`).join(", ")}.` : ""}`,
@@ -452,7 +453,7 @@ export async function createIssue(
     }
     tracker = await createTracker(db, input.project, input.key);
   } else if (input.key && input.key !== tracker.key) {
-    throw new IssueProblem(
+    throw new Refusal(
       409,
       "tracker_exists",
       `The issues of ${tracker.project} have the key ${tracker.key}, not ${input.key}.`,
@@ -462,7 +463,7 @@ export async function createIssue(
   const id = randomId();
   const now = new Date().toISOString();
   const state = input.state ?? "todo";
-  if (input.decision && isClosed(state)) throw new IssueProblem(400, "closed", "A closed issue waits for no decision.");
+  if (input.decision && isClosed(state)) throw new Refusal(400, "closed", "A closed issue waits for no decision.");
   const refs = [
     ...(input.blocks ?? []),
     ...(input.blocked_by ?? []),
@@ -561,7 +562,7 @@ async function planUpdate(
     else {
       const merged = merge3(u.base, u.body, issue.body, { mine: "yours", theirs: "saved meanwhile" });
       if (!merged || merged.conflicts)
-        throw new IssueProblem(
+        throw new Refusal(
           409,
           "body_conflict",
           `Somebody changed the description of ${keyOf(issue)} since you read it, in the same place. Read it again and make your change to what it says now.`,
@@ -630,7 +631,7 @@ async function planUpdate(
       (l) => !off.has(l.toLowerCase()),
     );
     if (want.length > MAX_ISSUE_LABELS && want.length > has.length)
-      throw new IssueProblem(400, "too_many_labels", `An issue has at most ${MAX_ISSUE_LABELS} labels.`);
+      throw new Refusal(400, "too_many_labels", `An issue has at most ${MAX_ISSUE_LABELS} labels.`);
     const added = want.filter((l) => !has.includes(l));
     const removed = has.filter((l) => !want.includes(l));
     if (added.length || removed.length) {
@@ -663,7 +664,7 @@ async function planUpdate(
       : [];
   for (const { kind, key } of wanted) {
     const other = others.get(key)!;
-    if (other.id === issue.id) throw new IssueProblem(400, "bad_link", "An issue cannot be linked with itself.");
+    if (other.id === issue.id) throw new Refusal(400, "bad_link", "An issue cannot be linked with itself.");
     const row = linkRow(issue.id, kind, other.id);
     if (!links.some((l) => l.kind === row.kind && l.from_id === row.from_id && l.to_id === row.to_id))
       statements.push(...linkStatements(db, actor, issue.id, kind, other.id, now));
@@ -788,7 +789,7 @@ function isTaken(issue: IssueRow, to: IssueState | undefined, branch: string | n
 }
 
 const taken = (issue: IssueRow) =>
-  new IssueProblem(
+  new Refusal(
     409,
     "taken",
     `${keyOf(issue)} is already ${issue.state === "in_review" ? "in review" : "in progress"} on the branch ${issue.branch}. Leave it to whoever works there. If that is you, name that branch; to take it over all the same, say so (take, or --take).`,
@@ -799,7 +800,7 @@ function tick(md: string, check: string[], uncheck: string[]): { md: string; don
   const a = setBoxes(md, check, true);
   const b = setBoxes(a.md, uncheck, false);
   const problems = [...a.problems, ...b.problems];
-  if (problems.length) throw new IssueProblem(400, "no_box", `${problems.join("; ")}.`);
+  if (problems.length) throw new Refusal(400, "no_box", `${problems.join("; ")}.`);
   return { md: b.md, done: check, cleared: uncheck };
 }
 
@@ -863,19 +864,18 @@ const gist = (q: Pick<CommentRow, "id" | "body">): string => {
 /** The question that an answer names, as it was when it was read; or a problem that says why it cannot be answered. */
 async function questionFor(db: D1Database, issue: IssueRow, id: string, seen: string | undefined): Promise<CommentRow> {
   const named = await getIssueComment(db, issue.id, id);
-  if (!named) throw new IssueProblem(404, "not_found", `${keyOf(issue)} has no comment ${id.slice(0, 40)}.`);
+  if (!named) throw new Refusal(404, "not_found", `${keyOf(issue)} has no comment ${id.slice(0, 40)}.`);
   // What replies to a question is about that question.
   const q = (!named.asks && named.reply_to && (await getIssueComment(db, issue.id, named.reply_to))) || named;
   if (!q.asks)
-    throw new IssueProblem(
+    throw new Refusal(
       400,
       "no_question",
       "That comment asks nothing. Reply to it without deciding, or name the question.",
     );
-  if (q.settled_at)
-    throw new IssueProblem(409, "settled", "That question is settled already. Read what was decided first.");
+  if (q.settled_at) throw new Refusal(409, "settled", "That question is settled already. Read what was decided first.");
   if (seen !== undefined && seen !== asOf(q))
-    throw new IssueProblem(
+    throw new Refusal(
       409,
       "question_changed",
       "The question was changed after you read it. Read it again before you decide.",
@@ -893,13 +893,12 @@ async function toSettle(
   if (question) return questionFor(db, issue, question, seen);
   const open = await openQuestions(db, issue.id);
   if (open.length)
-    throw new IssueProblem(
+    throw new Refusal(
       409,
       "which_question",
       `Say which question this is about (reply_to). ${keyOf(issue)} asks: ${open.map(gist).join(", ")}.`,
     );
-  if (!issue.decision_at)
-    throw new IssueProblem(409, "nothing_asked", `${keyOf(issue)} waits for no decision (any more).`);
+  if (!issue.decision_at) throw new Refusal(409, "nothing_asked", `${keyOf(issue)} waits for no decision (any more).`);
   return undefined;
 }
 
@@ -959,7 +958,7 @@ export async function addIssueComment(
     }
     const first = question ?? (c.replyTo ? await getIssueComment(db, issue.id, c.replyTo) : undefined);
     if (first === null)
-      throw new IssueProblem(404, "not_found", `${keyOf(issue)} has no comment ${c.replyTo!.slice(0, 40)}.`);
+      throw new Refusal(404, "not_found", `${keyOf(issue)} has no comment ${c.replyTo!.slice(0, 40)}.`);
     const comment = {
       id,
       body: c.body,
@@ -1009,13 +1008,9 @@ export async function editIssueComment(
 ): Promise<void> {
   await changing(db, issue, async (issue) => {
     const c = await getIssueComment(db, issue.id, id);
-    if (!c) throw new IssueProblem(404, "not_found", `${keyOf(issue)} has no such comment (any more).`);
+    if (!c) throw new Refusal(404, "not_found", `${keyOf(issue)} has no such comment (any more).`);
     if (c.settled_at)
-      throw new IssueProblem(
-        409,
-        "settled",
-        "That question was decided as it is. Ask another one instead of changing it.",
-      );
+      throw new Refusal(409, "settled", "That question was decided as it is. Ask another one instead of changing it.");
     if (c.body === body) return { statements: [], result: undefined };
     const now = new Date().toISOString();
     return {
@@ -1083,7 +1078,7 @@ async function needMilestone(db: D1Database, project: string, name: string): Pro
   const all = await listMilestones(db, project);
   const found = all.find((m) => sameName(m.name, name.replace(/\s+/g, " ").trim()));
   if (found) return found;
-  throw new IssueProblem(
+  throw new Refusal(
     400,
     "no_milestone",
     `${project} has no milestone "${name}".${all.length ? ` There are: ${all.map((m) => `"${m.name}"`).join(", ")}.` : ""} Make it first (issue_milestone, or: artifact issue milestone "${name}").`,
@@ -1104,7 +1099,7 @@ export async function saveMilestone(
       "not exists (select 1 from issue_milestones where project = ?2 and name = ?3 collate nocase and id <> ?1)";
     let saved: D1PreparedStatement;
     if (!found) {
-      if (m.rename) throw new IssueProblem(404, "not_found", `${m.project} has no milestone "${m.name}".`);
+      if (m.rename) throw new Refusal(404, "not_found", `${m.project} has no milestone "${m.name}".`);
       saved = db
         .prepare(
           `insert into issue_milestones (id, project, name, body, due, closed_at, created_at, changed_at) select ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7 where ${free} returning *`,
@@ -1112,7 +1107,7 @@ export async function saveMilestone(
         .bind(randomId(), m.project, m.name, m.body ?? "", m.due ?? null, m.closed ? now : null, now);
     } else {
       if (m.rename && all.some((x) => x !== found && sameName(x.name, m.rename!)))
-        throw new IssueProblem(409, "milestone_exists", `${m.project} already has a milestone "${m.rename}".`);
+        throw new Refusal(409, "milestone_exists", `${m.project} already has a milestone "${m.rename}".`);
       saved = db
         .prepare(
           `update issue_milestones set name = ?3, body = ?4, due = ?5, closed_at = ?6, changed_at = ?7 where id = ?1 and ${free} returning *`,

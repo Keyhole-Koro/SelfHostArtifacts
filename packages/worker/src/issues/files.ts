@@ -1,6 +1,8 @@
 /** Pictures in issues and comments: kept among the pages' files (R2, by content), named by /issues/files/<sha256>.<ext>. */
+
 import { ISSUE_FILE_TYPES, MAX_ISSUE_FILE_BYTES } from "@artifact/shared";
-import { IssueProblem, type TrackerRow } from "./store.ts";
+import { Refusal } from "../core/refusal.ts";
+import type { TrackerRow } from "./store.ts";
 
 /** How the files of these kinds begin; a picture says what it is, whatever its name says. */
 function kindOf(head: Uint8Array): string | undefined {
@@ -17,13 +19,13 @@ export const issueFilePath = (sha256: string, ext: string): string => `/issues/f
 export function pictureKind(head: Uint8Array, size: number): string {
   const ext = kindOf(head);
   if (!ext)
-    throw new IssueProblem(
+    throw new Refusal(
       400,
       "bad_picture",
       "A picture in an issue is a PNG, JPEG, WebP or GIF file. Publish anything else as a page and link it.",
     );
   if (size > MAX_ISSUE_FILE_BYTES)
-    throw new IssueProblem(
+    throw new Refusal(
       400,
       "too_large",
       `A picture in an issue is at most ${MAX_ISSUE_FILE_BYTES / 1048576}MB; this one is ${Math.ceil(size / 1048576)}MB.`,
@@ -45,7 +47,7 @@ export async function addIssueFile(
   file: IssueFile,
 ): Promise<string> {
   const object = await env.BLOBS.get(`blobs/${file.sha256}`, { range: { offset: 0, length: 16 } });
-  if (!object) throw new IssueProblem(400, "missing_blobs", "The picture was not uploaded.");
+  if (!object) throw new Refusal(400, "missing_blobs", "The picture was not uploaded.");
   const ext = pictureKind(new Uint8Array(await object.arrayBuffer()), object.size);
   await env.DB.prepare(
     "insert or ignore into issue_files (sha256, project, type, size, name, uploaded_by, created_at) values (?, ?, ?, ?, ?, ?, ?)",
@@ -73,7 +75,7 @@ export async function mayUpload(db: D1Database, userId: string): Promise<void> {
     .bind(userId, new Date(Date.now() - 864e5).toISOString())
     .first<number>("n");
   if ((n ?? 0) >= MAX_PICTURES_A_DAY)
-    throw new IssueProblem(
+    throw new Refusal(
       429,
       "too_many",
       `That is ${MAX_PICTURES_A_DAY} pictures in a day. Go on tomorrow, or publish them as a page.`,

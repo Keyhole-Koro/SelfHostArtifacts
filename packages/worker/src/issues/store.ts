@@ -2,6 +2,7 @@
  * Issues (0021_issues.sql): what is to be done in a project, and where each thing stands. Here they are found
  * and read; issues/changes.ts changes them.
  */
+
 import {
   ISSUE_STATES,
   type IssueCommentView,
@@ -19,19 +20,9 @@ import {
   type TrackerSummary,
 } from "@artifact/shared";
 import { IDS } from "../core/ids.ts";
+import { Refusal } from "../core/refusal.ts";
 import { MARK_END, MARK_START } from "../pages/search.ts";
 import { ensureSpace, projectNamed } from "../projects/spaces.ts";
-
-/** Something that cannot be done as asked. The message says what to do instead; agents read it as it is. */
-export class IssueProblem extends Error {
-  readonly status: 400 | 403 | 404 | 409 | 429;
-  readonly code: string;
-  constructor(status: IssueProblem["status"], code: string, message: string) {
-    super(message);
-    this.status = status;
-    this.code = code;
-  }
-}
 
 /** Who does something: a person (userId), an agent (deviceId), a person through their computer (both), or GitHub (neither). */
 export interface IssueActor {
@@ -152,7 +143,7 @@ export async function createTracker(db: D1Database, project: string, key: string
   const started = async () => {
     const has = await trackerOf(db, project);
     if (has && has.key !== key)
-      throw new IssueProblem(
+      throw new Refusal(
         409,
         "tracker_exists",
         `The project ${has.project} keeps its issues as ${has.key}-1, ${has.key}-2, …`,
@@ -173,7 +164,7 @@ export async function createTracker(db: D1Database, project: string, key: string
     .prepare("select project from issue_trackers where key = ?")
     .bind(key)
     .first<{ project: string }>();
-  throw new IssueProblem(409, "key_taken", `${key} is the key of the project ${other?.project}. Pick another.`);
+  throw new Refusal(409, "key_taken", `${key} is the key of the project ${other?.project}. Pick another.`);
 }
 
 export async function trackerSummaries(
@@ -262,12 +253,12 @@ export async function issueById(db: D1Database, id: string, trashed = false): Pr
 /** The issue a key names, or a problem that says there is none. */
 export async function needIssue(db: D1Database, key: string): Promise<IssueRow> {
   const ref = issueRef(key);
-  if (!ref) throw new IssueProblem(400, "bad_issue", `"${key.slice(0, 40)}" is not an issue; write one as HAR-12.`);
+  if (!ref) throw new Refusal(400, "bad_issue", `"${key.slice(0, 40)}" is not an issue; write one as HAR-12.`);
   const row = await findIssue(db, ref);
   if (row) return row;
   const trackers = await listTrackers(db);
   const known = trackers.find((t) => t.key === ref.key);
-  throw new IssueProblem(
+  throw new Refusal(
     404,
     "not_found",
     known
@@ -284,7 +275,7 @@ export async function needIssues(
 ): Promise<Map<string, IssueRow>> {
   const rows = new Map((await findIssues(db, refs)).filter((r) => !hidden.has(r.project)).map((r) => [keyOf(r), r]));
   const missing = refs.map(refKey).filter((k) => !rows.has(k));
-  if (missing.length) throw new IssueProblem(404, "not_found", `There is no issue ${missing.join(", ")}.`);
+  if (missing.length) throw new Refusal(404, "not_found", `There is no issue ${missing.join(", ")}.`);
   return rows;
 }
 
