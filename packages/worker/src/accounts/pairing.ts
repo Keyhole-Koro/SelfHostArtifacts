@@ -5,7 +5,6 @@ import { Refusal } from "../core/refusal.ts";
 import type { Reader, Work } from "../core/work.ts";
 import {
   approvePairing,
-  countWaitingPairings,
   denyPairing,
   deviceById,
   insertPairing,
@@ -34,16 +33,15 @@ export async function limitPairing(work: Work): Promise<void> {
 
 export async function askToPair(work: Work, { name, public_key }: PairStart): Promise<PairStartResponse> {
   const now = new Date();
-  const requested_ip = addressOf(work);
-  if ((await countWaitingPairings(work.db, requested_ip, now.toISOString())) >= MAX_WAITING_PER_ADDRESS)
+  const code = pairingCode();
+  const expires_at = new Date(now.getTime() + PAIRING_MINUTES * 60_000).toISOString();
+  const pairing = { code, name, public_key, requested_ip: addressOf(work), expires_at };
+  if (!(await insertPairing(work.db, pairing, MAX_WAITING_PER_ADDRESS, now.toISOString())))
     throw new Refusal(
       429,
       "rate_limited",
       "Too many logins from this address are waiting for approval. Approve or let them expire first.",
     );
-  const code = pairingCode();
-  const expires_at = new Date(now.getTime() + PAIRING_MINUTES * 60_000).toISOString();
-  await insertPairing(work.db, { code, name, public_key, requested_ip, expires_at });
   return { code, approve_url: `${work.config.origin}/pair/${code}`, expires_at };
 }
 

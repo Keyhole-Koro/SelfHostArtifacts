@@ -325,19 +325,17 @@ describe("device pairing", () => {
     expect(await res.text()).toContain("expired");
   });
 
-  it("limits how many requests from one address can wait for approval", async () => {
-    for (let i = 0; i < 3; i++) {
-      await env.DB.prepare(
-        "insert into pairings (code, name, public_key, requested_ip, expires_at) values (?, 'x', 'x', 'unknown', ?)",
-      )
-        .bind(`FILL-${i}`, new Date(Date.now() + 60_000).toISOString())
-        .run();
-    }
-    const res = await SELF.fetch(`${ORIGIN}/api/v1/devices/pair`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: "x", public_key: "a".repeat(43) }),
-    });
-    expect(res.status).toBe(429);
+  it("lets three requests from one address wait for approval, also when they come at once", async () => {
+    const ask = () =>
+      SELF.fetch(`${ORIGIN}/api/v1/devices/pair`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.5" },
+        body: JSON.stringify({ name: "x", public_key: "a".repeat(43) }),
+      });
+    // Not more than four: from the sixth on the rate limiter answers, in other words.
+    const answers = await Promise.all([ask(), ask(), ask(), ask()]);
+    expect(answers.map((res) => res.status).sort()).toEqual([201, 201, 201, 429]);
+    const refused = answers.find((res) => res.status === 429)!;
+    expect(await refused.text()).toContain("waiting for approval");
   });
 });

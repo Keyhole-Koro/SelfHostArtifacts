@@ -249,19 +249,17 @@ const waiting = (now: string): Sql => sql`status = 'pending' and expires_at > ${
 export const pairingByCode = (db: D1Database, code: string): Promise<PairingRow | undefined> =>
   first(db, sql`select * from pairings where code = ${code}`);
 
-export async function countWaitingPairings(db: D1Database, ip: string, now: string): Promise<number> {
-  const query = sql`select count(*) as n from pairings where ${waiting(now)} and requested_ip = ${ip}`;
-  return (await first<{ n: number }>(db, query))!.n;
-}
-
 export type NewPairing = Pick<PairingRow, "code" | "name" | "public_key" | "requested_ip" | "expires_at">;
 
-export async function insertPairing(db: D1Database, p: NewPairing): Promise<void> {
-  await run(
+/** False, and nothing is asked, when `most` requests from the same address wait already. */
+export async function insertPairing(db: D1Database, p: NewPairing, most: number, now: string): Promise<boolean> {
+  const changed = await run(
     db,
     sql`insert into pairings (code, name, public_key, requested_ip, expires_at)
-      values (${p.code}, ${p.name}, ${p.public_key}, ${p.requested_ip}, ${p.expires_at})`,
+      select ${p.code}, ${p.name}, ${p.public_key}, ${p.requested_ip}, ${p.expires_at}
+      where (select count(*) from pairings where ${waiting(now)} and requested_ip = ${p.requested_ip}) < ${most}`,
   );
+  return changed > 0;
 }
 
 /** Makes the computer that a request is for. False when the request does not wait any more. */
