@@ -2,16 +2,23 @@ import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { DOC_JS, EDITOR_JS, docHtml, editorHtml } from "../src/doc.ts";
 import { Channel, openTab, type El, type Port, type Tab } from "./browser.ts";
-import { ORIGIN, browserGet, browserPost, createDevice, publish, sessionCookie, tokenOf } from "./helpers.ts";
+import { ORIGIN, browserGet, browserPost, createDevice, publish, sessionCookie, signedFetch, tokenOf } from "./helpers.ts";
 
 type Who = { cookie: string; csrf: string; userId: string };
 
-/** Opens one of our pages as `who`; what its scripts send to `path` is kept, with the answers of the site. */
-async function open(path: string, who: Who, watch: string): Promise<{ tab: Tab; frame: El; token: string; sent: any[] }> {
+/**
+ * Opens one of our pages as `who`; what its scripts send to `watch` is kept, with the answers of the site.
+ * before: called for each of those, and may answer in place of the site.
+ */
+async function open(path: string, who: Who, watch: string, before?: () => Response | undefined): Promise<{ tab: Tab; frame: El; token: string; sent: any[] }> {
   const sent: any[] = [];
   const html = await (await browserGet(path, who.cookie)).text();
   const tab = openTab(html, `${ORIGIN}${path}`, async (url, init) => {
-    if (init?.method === "POST" && url.endsWith(watch)) sent.push(JSON.parse(String(init.body)));
+    if (init?.method === "POST" && url.endsWith(watch)) {
+      sent.push(JSON.parse(String(init.body)));
+      const instead = before?.();
+      if (instead) return instead;
+    }
     return SELF.fetch(new URL(url, `${ORIGIN}${path}`).href, { method: init?.method, body: init?.body, headers: { ...(init?.headers as Record<string, string>), cookie: who.cookie, origin: ORIGIN } });
   });
   const frame = tab.root.querySelector("iframe")!;
@@ -105,6 +112,62 @@ describe("a page and the document in its frame", () => {
     expect(late).toEqual([]);
     expect(sent.length).toBe(1);
     expect(tab.get("fill-reload").hidden).toBe(false);
+  });
+
+  it("goes on saving what was filled in when the page opens in its frame once more, and asks for the reload after that", async () => {
+    const device = await createDevice();
+    const owner = await sessionCookie("root");
+    const form = (name: string, city: string) => `Name: {{field${name && `: ${name}`}}}\n\nCity: {{field${city && `: ${city}`}}}\n`;
+    const made = async () => (await publish(device, { "index.md": form("", "") }, { title: "Form", entry: "index.md" })).body.id as string;
+    const saved = async (id: string) => (await signedFetch(device, "GET", `/api/v1/artifacts/${id}/files/index.md`)).text();
+    const change = (version: number, name: string, city = "") => ({ type: "artifact:fill-change", version, count: 1, markdown: form(name, city) });
+    const bar = (tab: Tab) => [tab.get("fill-status").textContent, !tab.get("fill-retry").hidden, !tab.get("fill-reload").hidden];
+    const AGAIN = ["The page was opened again here. Reload to go on filling it in.", false, true];
+
+    // The site is down, and a link in the page and the Back button open the page in the frame once more.
+    let id = await made(), before: (() => Response | undefined) | undefined = () => new Response("down", { status: 500 });
+    let { tab, frame, token, sent } = await open(`/a/${id}`, owner, "/edit", () => before?.());
+    line(tab, frame, token).postMessage(change(1, "Kim"));
+    await tab.tick(5000);
+    const failed = bar(tab);
+    expect(failed).toEqual([expect.stringMatching(/^Not saved yet/), true, false]);
+    line(tab, frame, token);
+    await tab.tick(5000);
+    expect(bar(tab)).toEqual(failed);
+    before = undefined;
+    tab.get("fill-retry").fire("click");
+    await tab.tick(0);
+    expect(await saved(id)).toBe(form("Kim", ""));
+    expect(bar(tab)).toEqual(AGAIN);
+
+    // It happens while a save is on its way: what was typed since is saved too.
+    id = await made();
+    before = () => {
+      before = undefined;
+      page.postMessage(change(1, "Kim Lee"));
+      line(tab, frame, token);
+      return undefined;
+    };
+    ({ tab, frame, token, sent } = await open(`/a/${id}`, owner, "/edit", () => before?.()));
+    let page = line(tab, frame, token);
+    page.postMessage(change(1, "Kim"));
+    await tab.tick(5000);
+    expect(sent.map((s) => [s.base_version, s.markdown])).toEqual([[1, form("Kim", "")], [2, form("Kim Lee", "")]]);
+    expect(await saved(id)).toBe(form("Kim Lee", ""));
+    expect(bar(tab)).toEqual(AGAIN);
+
+    // A conflict stays said: its text is not saved, and reloading would lose it.
+    id = await made();
+    ({ tab, frame, token } = await open(`/a/${id}`, owner, "/edit"));
+    page = line(tab, frame, token);
+    await publish(device, { "index.md": form("Sam", "") }, { id, title: "Form", entry: "index.md", base_version: 1 });
+    page.postMessage(change(1, "Kim"));
+    await tab.tick(5000);
+    const conflict = bar(tab);
+    expect(conflict).toEqual([expect.stringMatching(/^Not saved: /), false, true]);
+    line(tab, frame, token);
+    await tab.tick(5000);
+    expect(bar(tab)).toEqual(conflict);
   });
 
   it("saves the text of its own editor only", async () => {

@@ -1175,7 +1175,8 @@ if (${JSON.stringify(fillable)}) {
   const SAVING = ${jsonInScript(t.fillSaving)}, SAVED = ${jsonInScript(t.fillSaved)}, PAUSE = 1500;
   // base: the version the page's text is from. text: that text with what is filled in, while it
   // waits to be saved. kept: the save on its way arrives even if the page is left (keepalive).
-  let base = ${versionNumber}, text = null, timer = 0, saving = false, kept = false, stopped = false, savedOnce = false, raced = 0;
+  // reopened: the page was opened in the frame once more and has no boxes now, so what waits is only here.
+  let base = ${versionNumber}, text = null, timer = 0, saving = false, kept = false, stopped = false, savedOnce = false, raced = 0, reopened = false;
   const show = (message, then) => {
     say.textContent = message;
     say.className = "fill-status" + (then ? " error" : "");
@@ -1184,6 +1185,7 @@ if (${JSON.stringify(fillable)}) {
     reload.hidden = then !== "reload";
   };
   const stop = (message) => { stopped = true; clearTimeout(timer); show(message, "reload"); };
+  const again = () => stop(${jsonInScript(t.fillAgain)});
   const later = (ms) => { clearTimeout(timer); timer = setTimeout(save, ms); };
   async function save() {
     clearTimeout(timer);
@@ -1201,8 +1203,15 @@ if (${JSON.stringify(fillable)}) {
     } catch {}
     saving = false;
     if (res && res.ok && Number.isInteger(out.version)) {
+      savedOnce = true; raced = 0;
+      if (reopened && text !== null) {
+        // Typed during this save, and it has all of it in. Someone else's changes it has not: those are merged.
+        if (typeof out.markdown !== "string") base = out.version;
+        return save();
+      }
       // What was typed meanwhile is against the old text: the page sends it again against the saved one.
-      base = out.version; text = null; savedOnce = true; raced = 0;
+      base = out.version; text = null;
+      if (reopened) return again();
       tell({ type: "artifact:fill-saved", version: base, markdown: typeof out.markdown === "string" ? out.markdown : markdown });
       show(SAVED);
       return;
@@ -1221,7 +1230,11 @@ if (${JSON.stringify(fillable)}) {
       else { text = null; clearTimeout(timer); if (!saving) show(savedOnce ? SAVED : ""); }
     }
     if (d.type === "artifact:fill-stale") { text = null; stop(${jsonInScript(t.fillStale)}); }
-  }, () => save().then(() => stop(${jsonInScript(t.fillAgain)})));
+  }, () => {
+    reopened = true;
+    if (text !== null) save();
+    else if (!saving && !stopped) again();
+  });
   tell({ type: "artifact:fill-on", version: base });
   retry.addEventListener("click", () => save());
   reload.addEventListener("click", () => location.reload());
