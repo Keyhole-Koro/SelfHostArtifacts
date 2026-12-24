@@ -78,7 +78,7 @@ import { pageSecurity } from "../ui/security.ts";
 import { Bell, CsrfField, Page, TOKENS, Time, formatTime } from "../ui/layout.tsx";
 import { PAPER_STYLES, PaperLayoutChoice, PaperParts } from "../ui/paper.tsx";
 import { LabelChips, PageTree, TREE_STYLES } from "../ui/tree.tsx";
-import { canEditProject, canSeeProject, getSpace, hiddenProjects, peopleWhoCanSee, projectNamed } from "../db/spaces.ts";
+import { canEditProject, canSeeProject, getSpace, hiddenProjects, peopleWhoCanSee, projectNamed, spellingStays } from "../db/spaces.ts";
 import { accessFor, canEditPage, canSeePage, instructsAgents, listAccess, pageAudience, restrictionsOn, setAccess, setRestriction, type Access, type PathRestriction } from "../db/access.ts";
 import { IDS } from "../db/ids.ts";
 import { issuesOfPage, openIssues, searchIssues } from "../db/issues.ts";
@@ -2942,6 +2942,7 @@ pages.post("/a/:id/project", ...ownerForm, async (c) => {
   const parsed = name === "" ? { success: true as const, data: null } : projectSchema.safeParse(name);
   if (!parsed.success) return c.text("A project name is one line of at most 60 characters, without slashes.", 400);
   const project = await projectNamed(c.env.DB, parsed.data);
+  if (project && project !== parsed.data && project === (await getArtifact(c.env.DB, id))?.project) return c.text(spellingStays(project), 409);
   if (!(await setProject(c.env.DB, id, project))) return c.notFound();
   await recordViewerAction(c, "artifact.move", "artifact", id, { project });
   return c.redirect(`/a/${id}?move=1`, 303);

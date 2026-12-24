@@ -139,9 +139,9 @@ export async function listTrackers(db: D1Database): Promise<TrackerRow[]> {
   return (await db.prepare("select * from issue_trackers order by project collate nocase").all<TrackerRow>()).results;
 }
 
-/** The tracker of a project, however the name's letters are cased. */
+/** The tracker of the project that a name coming in means (see projectNamed). */
 export async function trackerOf(db: D1Database, project: string): Promise<TrackerRow | null> {
-  return db.prepare("select * from issue_trackers where project = ? collate nocase order by project = ? desc limit 1").bind(project, project).first<TrackerRow>();
+  return db.prepare("select * from issue_trackers where project = ?").bind(await projectNamed(db, project)).first<TrackerRow>();
 }
 
 /** Starts the issues of a project, numbered from 1 as KEY-1. */

@@ -77,7 +77,7 @@ import { MARK_END, MARK_START, indexStatements, linkStatements, linkedFrom, link
 import { indexLater } from "../db/semantic.ts";
 import { listActivity, record } from "../db/activity.ts";
 import { changeLabels, labeledSearch, labelsOf } from "../db/labels.ts";
-import { projectNamed } from "../db/spaces.ts";
+import { projectNamed, spellingStays } from "../db/spaces.ts";
 import { MAX_DESIGN_CHARS, designPages } from "../design.ts";
 import { semanticEnv } from "../env.ts";
 import { MAX_COMMENT_CHARS, MAX_QUOTE_CHARS, addComment, getComment, listComments, setResolved, threadPeople } from "../db/comments.ts";
@@ -667,6 +667,9 @@ signed.patch("/artifacts/:id", async (c) => {
   if (!parsed.ok) return parsed.res;
   const move = parsed.value;
   const project = move.project === undefined ? artifact.project : await projectNamed(c.env.DB, move.project);
+  if (move.project && move.project !== project && project === artifact.project && move.parent === undefined && move.position === undefined) {
+    return apiError(c, 409, "same_project", spellingStays(project!));
+  }
   if (move.parent) {
     const problem = await parentProblem(c, move.parent, project, artifact);
     if (problem) return problem;
