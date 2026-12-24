@@ -67,9 +67,15 @@ describe("reading a page", () => {
     await expect(inside(page, "Guide").getByText("Done.")).toBeInViewport();
 
     await page.goto(guide);
-    await inside(page, "Guide").getByRole("link", { name: "Go on" }).click();
+    const link = inside(page, "Guide").getByRole("link", { name: "Go on" });
+    await link.click();
     await expect(inside(page, "Guide").getByText("Halfway.")).toBeInViewport();
     await expect(page).toHaveURL(`${guide}#later`);
+    await page.evaluate(() => history.back());
+    await expect(link).toBeInViewport();
+    await expect(page).toHaveURL(guide);
+    await page.goto(`${guide}#end`); // as when the person changes the address of the open page
+    await expect(inside(page, "Guide").getByText("Done.")).toBeInViewport();
   });
 
   it("goes on after an hour in which nobody looked at the page", async () => {

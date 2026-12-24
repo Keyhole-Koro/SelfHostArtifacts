@@ -75,6 +75,7 @@ describe("filling in a page", () => {
     mayLog(/Failed to load resource/);
     const page = await open(await list(), mika);
     const bread = inside(page, "Trip").getByRole("textbox", { name: "Bread" });
+    await expect(bread).toBeVisible();
     await page.context().setOffline(true);
     await bread.fill("Mika");
     await expect(page.getByText("Not saved yet: the site could not be reached.")).toBeVisible();

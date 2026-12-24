@@ -35,6 +35,13 @@ describe("the menus of a page", () => {
     await expect(menu).toBeVisible();
     await inside(page, "Boat").getByText("Red.").click();
     await expect(menu).toBeHidden();
+
+    await openMenu(page, "Labels");
+    const labels = page.getByRole("combobox", { name: /^Labels to add/ });
+    await expect(labels).toBeVisible();
+    await page.getByText("Public link").first().click();
+    await expect(page.getByRole("button", { name: "Create public link" })).toBeVisible();
+    await expect(labels).toBeHidden();
   });
 
   it("add a label and take it off", async () => {
@@ -79,14 +86,26 @@ describe("the menus of a page", () => {
 
   it("make a public link, which works without signing in until it is turned off", async () => {
     mayLog(/404/);
-    const page = await open(await published("Party", "Saturday at six."), mika, TABLET);
+    const party = await published(
+      "Party",
+      `Saturday at six.\n\n${"Bring a cake.\n\n".repeat(60)}## Where\n\nOn the pier.`,
+    );
+    const page = await open(party, mika, TABLET);
     await openMenu(page, "Public link");
     await page.getByRole("button", { name: "Create public link" }).tap();
     const link = await page.getByRole("textbox", { name: "Public link" }).inputValue();
+    await page.getByRole("button", { name: "Copy", exact: true }).tap();
+    await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
 
-    const guest = await open(link);
-    await expect(inside(guest, "Party").getByText("Saturday at six.")).toBeVisible();
+    const guest = await open("about:blank");
+    await guest.clock.install();
+    await guest.goto(link);
+    await expect(inside(guest, "Party").getByText("Saturday at six.")).toBeInViewport();
     await expect(guest.getByRole("link", { name: "Edit" })).toHaveCount(0);
+    const renewed = guest.waitForResponse(/\/lease$/); // so that the page goes on when it stays open for an hour
+    await guest.clock.fastForward("01:00:00");
+    expect((await renewed).ok()).toBe(true);
+    await expect(inside(await open(`${link}#where`), "Party").getByText("On the pier.")).toBeInViewport();
     await page.getByRole("button", { name: "Turn off" }).tap();
     await expect(page.getByRole("button", { name: "Create public link" })).toBeVisible();
     await guest.reload();

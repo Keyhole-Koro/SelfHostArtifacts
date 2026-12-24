@@ -10,7 +10,8 @@ beforeAll(async () => {
 
 describe("comments", () => {
   it("are about the passage that was selected, which stays marked in the page", async () => {
-    const page = await open(await published("Garden", "Tomatoes grow indoors.\n\nBeans grow outside."), mika);
+    const more = "Beans grow outside.\n\n".repeat(60);
+    const page = await open(await published("Garden", `Tomatoes grow indoors.\n\n${more}The end.`), mika);
     const text = inside(page, "Garden");
     await text.getByText("Tomatoes grow indoors.").click({ clickCount: 3 });
     await page.getByRole("button", { name: "Comment on the selection" }).click();
@@ -25,6 +26,10 @@ describe("comments", () => {
     await expect(thread).toBeHidden();
     await text.locator("mark").click();
     await expect(thread).toBeVisible();
+    await text.getByText("The end.").scrollIntoViewIfNeeded();
+    await expect(text.locator("mark")).not.toBeInViewport();
+    await thread.getByText("Tomatoes grow indoors.").click();
+    await expect(text.locator("mark")).toBeInViewport();
   });
 
   it("are answered, settled, opened again and deleted", async () => {
@@ -44,18 +49,24 @@ describe("comments", () => {
     await thread.getByRole("button", { name: "Reopen" }).click();
     await expect(page.getByText("Resolved (1)")).toBeHidden();
 
+    page.once("dialog", (question) => question.dismiss());
+    await thread.getByRole("button", { name: "Delete" }).last().click();
+    await page.reload();
+    await expect(thread).toContainText("Why red?");
     page.once("dialog", (question) => question.accept());
     await thread.getByRole("button", { name: "Delete" }).last().click();
     await expect(page.getByText("No comments yet.")).toBeVisible();
   });
 
   it("tell somebody who is named with @", async () => {
+    await person("Nils");
     const noa = await person("Noa");
     const page = await open(await published("Menu", "Soup."), mika);
     await page.getByRole("button", { name: "Comments" }).click();
     const box = page.getByRole("textbox", { name: "New comment" });
-    await box.pressSequentially("@no");
+    await box.pressSequentially("@n");
     await expect(page.getByRole("listitem").filter({ hasText: "Noa" })).toBeVisible();
+    await box.press("ArrowDown");
     await box.press("Enter");
     await expect(box).toHaveValue("@Noa ");
     await box.pressSequentially("with bread?");

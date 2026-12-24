@@ -34,17 +34,21 @@ describe("editing a page written in Markdown", () => {
     await expect(inside(page, "Our boat").getByText("The boat is red. It floats.")).toBeVisible();
   });
 
-  it("puts in a link to another page, and a field to fill in", async () => {
+  it("puts in a link to another page, a field to fill in, and a list of pages", async () => {
     const more = { project: "Harbor" };
     const garden = await published("Garden", "Beans.", more);
     const page = await open(`${await published("Map", "Look here:", more)}/edit`, mika);
     await writeAfter(page, "Look here:", " ");
     await page.getByRole("combobox", { name: "Insert a link to a page" }).selectOption("Garden");
     await expect(line(page, "Garden")).toBeVisible();
-    await page.getByRole("combobox", { name: /^Insert a fill-in field/ }).selectOption("Fill-in field");
+    const insert = page.getByRole("combobox", { name: /^Insert a fill-in field/ });
+    await insert.selectOption("Fill-in field");
+    await insert.selectOption("Recently changed pages");
     await save(page);
-    await expect(inside(page, "Map").getByRole("link", { name: "Garden" })).toHaveAttribute("href", garden);
-    await expect(inside(page, "Map").getByRole("textbox")).toBeVisible();
+    const text = inside(page, "Map");
+    await expect(text.getByRole("link", { name: "Garden" }).first()).toHaveAttribute("href", garden);
+    await expect(text.getByRole("textbox")).toBeVisible();
+    await expect(text.getByRole("listitem").filter({ hasText: "Garden" })).toBeVisible();
   });
 
   it("is given up without a trace", async () => {
@@ -59,11 +63,15 @@ describe("editing a page written in Markdown", () => {
   it("tells who else is editing, and puts the changes of both together", async () => {
     const plan = await published("Plan", "Take bread.\n\nWatch the wind.\n\nSail on Monday.");
     const hers = await open(`${plan}/edit`, mika);
-    const his = await open(`${plan}/edit`, noa);
+    const his = await open("about:blank", noa);
+    await his.clock.install(); // the page asks for news every 20 seconds
+    await his.goto(`${plan}/edit`);
     await expect(his.getByText("Mika is editing too")).toBeVisible();
     await writeAfter(hers, "Take bread.", " And salt.");
     await save(hers);
     await expect(inside(hers, "Plan").getByText("Take bread. And salt.")).toBeVisible();
+    await his.clock.fastForward("01:00");
+    await expect(his.getByText(/^v2 was saved meanwhile/)).toBeVisible();
     await writeAfter(his, "Sail on Monday.", " Early.");
     await save(his);
     await expect(inside(his, "Plan").getByText("Take bread. And salt.")).toBeVisible();
@@ -102,7 +110,10 @@ describe("editing a page written in Markdown", () => {
 describe("editing a page written in HTML", () => {
   it("changes its source, with a preview beside it", async () => {
     mayLog(/focus-without-user-activation/); // when the editor asks for the focus before the first click into it
-    const files = { "boat.svg": "<svg xmlns='http://www.w3.org/2000/svg' width='30' height='20' />" };
+    const files = {
+      "boat.svg": "<svg xmlns='http://www.w3.org/2000/svg' width='30' height='20' />",
+      "boat.css": "h1 { color: red }",
+    };
     const boat = await published("Boat", "<!doctype html>\n<h1>Boat</h1>\n", { files });
     const page = await open(boat, mika);
     await page.getByLabel("More", { exact: true }).click();
@@ -110,13 +121,20 @@ describe("editing a page written in HTML", () => {
     const source = inside(page, "Source");
     await source.getByText("Boat").click();
     await page.keyboard.press("ControlOrMeta+A");
-    await page.keyboard.type("<!doctype html><h1>Ship</h1><img src=boat.svg alt=Drawing>");
+    await page.keyboard.type(
+      "<!doctype html><link rel=stylesheet href=boat.css><h1>Ship</h1><img src=boat.svg alt=Drawing>",
+    );
     await page.getByRole("button", { name: "Preview" }).click();
     const preview = source.frameLocator('iframe[title="Preview"]');
     await expect(preview.getByRole("heading", { name: "Ship" })).toBeVisible();
     await expect(preview.getByRole("img", { name: "Drawing" })).toHaveJSProperty("naturalWidth", 30);
+    await page.getByRole("combobox", { name: "File to change" }).selectOption("boat.css");
+    await source.getByText("red").click();
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.type("h1 { color: rgb(0, 0, 255) }");
+    await expect(preview.getByRole("heading", { name: "Ship" })).toHaveCSS("color", "rgb(0, 0, 255)");
     await save(page);
     await expect(page).toHaveURL(boat);
-    await expect(inside(page, "Boat").getByRole("heading", { name: "Ship" })).toBeVisible();
+    await expect(inside(page, "Boat").getByRole("heading", { name: "Ship" })).toHaveCSS("color", "rgb(0, 0, 255)");
   });
 });

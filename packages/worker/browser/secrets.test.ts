@@ -32,6 +32,8 @@ describe("a secret", () => {
     await phone.getByRole("button", { name: "Show" }).click();
     const gate = phone.getByRole("listitem").filter({ hasText: "Gate" });
     await expect(gate).not.toContainText("4711 0815");
+    await gate.getByRole("button", { name: "Copy" }).click();
+    await expect(gate.getByRole("button", { name: "Copied" })).toBeVisible();
     await gate.getByRole("button", { name: "Show" }).click();
     await expect(gate).toContainText("4711 0815");
     await expect(phone).toHaveURL(url); // without the key, which would stay in the history
