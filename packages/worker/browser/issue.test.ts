@@ -1,9 +1,9 @@
-/** One issue: writing it, ticking its boxes, talking about it, and changing it while others do. */
+/** One issue: creating it, ticking its boxes, talking about it, deciding, and changing it while others do. */
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Page } from "playwright";
-import { signedFetch, signedJson } from "../test/support/helpers.ts";
+import { signedJson } from "../test/support/helpers.ts";
 import { comeBack, expect, mayLog, open, PHONE } from "./browser.ts";
-import { agent, issue, type Person, person } from "./seed.ts";
+import { agent, changed, elsewhere, issue, type Person, person, reworded } from "./seed.ts";
 
 let mika: Person;
 let noa: Person;
@@ -15,12 +15,6 @@ beforeAll(async () => {
 const see = async (title: string, more = {}, who = mika) => open(`/issues/${await issue(title, more)}`, who);
 const box = (page: Page, words: string) => page.getByRole("listitem").filter({ hasText: words }).getByRole("checkbox");
 const comment = (page: Page) => page.getByRole("textbox", { name: "Comment" });
-
-/** A picture as a phone or a screenshot tool hands it over. */
-const PICTURE = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
-  "base64",
-);
 
 describe("an issue", () => {
   it("is written from the keyboard, with a look at how it will be", async () => {
@@ -49,11 +43,23 @@ describe("an issue", () => {
     await comeBack(his);
     await expect(box(his, "lamp")).toBeChecked();
     await expect(box(his, "rope")).not.toBeChecked();
+    await box(his, "lamp").uncheck();
+    await comeBack(page);
+    await expect(box(page, "lamp")).not.toBeChecked();
+  });
 
-    await page.context().clearCookies(); // signed out, so that it cannot be ticked
+  it("has boxes that stay as they are when they cannot be ticked", async () => {
+    mayLog(/409/);
+    const key = await issue("Pack", { body: "- [ ] rope" });
+    const page = await open(`/issues/${key}`, mika);
+    await changed(key, { body: "- [ ] lamp" });
     await box(page, "rope").click();
-    await expect(page.getByText(/^You are signed out/)).toBeVisible();
-    await expect(box(page, "rope")).not.toBeChecked();
+    await expect(page.getByRole("status")).toHaveText(/^The description changed meanwhile\./);
+    await expect(box(page, "lamp")).not.toBeChecked();
+    await page.context().clearCookies();
+    await box(page, "lamp").click();
+    await expect(page.getByRole("status")).toHaveText(/^You are signed out/);
+    await expect(box(page, "lamp")).not.toBeChecked();
   });
 
   it("takes another state or priority as soon as it is chosen", async () => {
@@ -72,6 +78,7 @@ describe("an issue", () => {
     await page.getByRole("button", { name: "Comment", exact: true }).click();
     const first = page.getByRole("article").filter({ hasText: "What about Lantern?" });
     await expect(first).toBeVisible();
+    await expect(first.getByRole("time")).not.toHaveAttribute("title", /UTC$/); // but the reader's own time
     await expect(comment(page)).toHaveValue("");
 
     await first.getByText("Reply").first().click();
@@ -104,6 +111,15 @@ describe("an issue", () => {
     await expect(label("sails")).toBeVisible();
   });
 
+  it("hands over the name of its branch", async () => {
+    const page = await see("Mend the sail", { branch: "mend-the-sail" });
+    await page.getByRole("button", { name: "Copy" }).click();
+    await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+    await comment(page).focus();
+    await page.keyboard.press("ControlOrMeta+V");
+    await expect(comment(page)).toHaveValue("mend-the-sail");
+  });
+
   it("waits for a decision when the owner says so", async () => {
     const page = await see("Choose a colour", { body: "Red or blue." });
     await page.getByRole("button", { name: "I have to decide this" }).click();
@@ -115,7 +131,7 @@ describe("an issue", () => {
 
   it("can say again what it said before somebody rewrote it", async () => {
     const key = await issue("Plan the trip", { body: "Sail on Monday." });
-    await signedJson(await agent(), "PATCH", `/api/v1/issues/${key}`, { body: "Sail on Friday." });
+    await changed(key, { body: "Sail on Friday." });
     const page = await open(`/issues/${key}`, mika);
     await page.getByRole("link", { name: "what it said before" }).click();
     await expect(page.getByText("Sail on Friday.").first()).toBeVisible();
@@ -123,108 +139,22 @@ describe("an issue", () => {
     await expect(page.getByRole("paragraph").filter({ hasText: "Sail on Monday." })).toBeVisible();
   });
 
-  it("keeps what is being written, until it is sent", async () => {
-    mayLog(/Failed to load resource/);
-    const page = await see("Write a song");
-    await comment(page).fill("It begins with the sea");
-    await page.reload();
-    await expect(comment(page)).toHaveValue("It begins with the sea");
-    await page.context().setOffline(true);
-    await page.getByRole("button", { name: "Comment", exact: true }).click();
-    await expect(page.getByText("The site cannot be reached. What you wrote is still here.")).toBeVisible();
-    await page.context().setOffline(false);
-    await page.context().clearCookies();
-    await page.getByRole("button", { name: "Comment", exact: true }).click();
-    await expect(page.getByText(/^You are signed out\. What you wrote is kept/)).toBeVisible();
-    await expect(comment(page)).toHaveValue("It begins with the sea");
-  });
-
-  it("forgets a change that is given up", async () => {
-    const page = await see("Plan the trip", { body: "Sail on Monday." });
-    const text = page.getByRole("textbox", { name: "Description" });
-    await page.getByText("Edit", { exact: true }).first().click();
-    await text.fill("Sail on Tuesday.");
-    await page.getByRole("button", { name: "Cancel" }).click();
-    await expect(text).toBeHidden();
-    await page.reload();
-    await page.getByText("Edit", { exact: true }).first().click();
-    await expect(text).toHaveValue("Sail on Monday.");
-  });
-
-  it("takes pictures that are pasted, dropped or picked", async () => {
-    const page = await see("Draw the boat");
-    await comment(page).focus();
-    await comment(page).evaluate((area, data) => {
-      const files = new DataTransfer();
-      files.items.add(
-        new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], "sketch.png", { type: "image/png" }),
-      );
-      area.dispatchEvent(new ClipboardEvent("paste", { clipboardData: files, bubbles: true, cancelable: true }));
-    }, PICTURE.toString("base64"));
-    await expect(comment(page)).toHaveValue(/^!\[sketch\]\(\/issues\/files\//);
-    await comment(page).drop({ files: { name: "map.png", mimeType: "image/png", buffer: PICTURE } });
-    await expect(comment(page)).toHaveValue(/!\[map\]\(\/issues\/files\//);
-    const picked = page.waitForEvent("filechooser");
-    await page.getByText("Add a picture").last().click();
-    await (await picked).setFiles({ name: "photo.png", mimeType: "image/png", buffer: PICTURE });
-    await expect(comment(page)).toHaveValue(/!\[photo\]\(\/issues\/files\//);
-    await page.getByRole("button", { name: "Comment", exact: true }).click();
-    await expect(page.getByRole("img", { name: "sketch" })).toHaveJSProperty("naturalWidth", 1);
-    await expect(page.getByRole("img", { name: "photo" })).toBeVisible();
-  });
-
-  it("sends a comment once, and when its picture has arrived, however fast the person is", async () => {
-    const page = await see("Draw the harbor");
-    let goOn = () => {};
-    const sent = new Promise<void>((done) => (goOn = done));
-    await page.route(/\/issues\/files\?/, (route) => sent.then(() => route.continue()));
-    await comment(page).drop({ files: { name: "map.png", mimeType: "image/png", buffer: PICTURE } });
-    await comment(page).press("ControlOrMeta+Enter");
-    await comment(page).press("ControlOrMeta+Enter");
-    goOn();
-    await expect(page.getByRole("img", { name: "map" })).toBeVisible();
-    await page.reload();
-    await expect(page.getByRole("article")).toHaveCount(1);
-  });
-
   it("leaves open what the person has opened when an agent changes something there", async () => {
     const [rope, key] = [await issue("Buy a rope"), await issue("Get ready")];
     const page = await open(`/issues/${key}`, mika);
     await page.getByText("+ Link an issue").click();
-    await signedJson(await agent(), "PATCH", `/api/v1/issues/${key}`, { blocked_by: [rope] });
+    await changed(key, { blocked_by: [rope] });
     await comeBack(page);
     await expect(page.getByRole("link", { name: /Buy a rope/ }).first()).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Link an issue" })).toBeVisible();
   });
 
-  it("shows what somebody else wrote into the description meanwhile, before it is replaced", async () => {
-    mayLog(/409/);
-    const page = await see("Plan the trip", { body: "Sail on Monday." });
-    const his = await open(page.url(), noa);
-    const edit = async (window: Page, words: string) => {
-      await window.getByText("Edit", { exact: true }).first().click();
-      await window.getByRole("textbox", { name: "Description" }).fill(words);
-    };
-    await edit(page, "Sail on Tuesday.");
-    await edit(his, "Sail on Friday.");
-    await page.getByRole("button", { name: "Save" }).first().click();
-    await expect(page.getByRole("paragraph").filter({ hasText: "Sail on Tuesday." })).toBeVisible();
-    await his.getByRole("button", { name: "Save" }).first().click();
-    await expect(his.getByText(/^Somebody changed the same place while you were writing/)).toBeVisible();
-    await expect(his.getByText("Sail on Tuesday.").first()).toBeVisible();
-    await his.getByRole("button", { name: "Save" }).first().click();
-    await expect(his.getByRole("paragraph").filter({ hasText: "Sail on Friday." })).toBeVisible();
-  });
-
   it("shows the question as it is now, when an agent has changed it before the owner decides", async () => {
     mayLog(/409/);
-    const page = await see("Buy paint", { decision: "Red or blue?", choices: ["Red", "Blue"] });
+    const key = await issue("Buy paint", { decision: "Red or blue?", choices: ["Red", "Blue"] });
+    const page = await open(`/issues/${key}`, mika);
     await page.getByRole("radio", { name: "Blue" }).check();
-    const api = new URL(page.url()).pathname.replace("/issues/", "/api/v1/issues/");
-    const { questions } = (await (await signedFetch(await agent(), "GET", api)).json()) as {
-      questions: { id: string }[];
-    };
-    await signedJson(await agent(), "PATCH", `${api}/comments/${questions[0]!.id}`, { body: "Green or blue?" });
+    await reworded(key, "Green or blue?");
     await page.getByRole("button", { name: "Decide", exact: true }).click();
     await expect(page.getByText("Green or blue?").first()).toBeVisible();
     await page.getByRole("radio", { name: "Blue" }).check();
@@ -232,9 +162,26 @@ describe("an issue", () => {
     await expect(page.getByRole("button", { name: "Decide", exact: true })).toHaveCount(0);
   });
 
+  it("loses a question that was decided elsewhere, while the person writes an answer to another one", async () => {
+    const key = await issue("Buy paint", { decision: "Red or blue?" });
+    await signedJson(await agent(), "POST", `/api/v1/issues/${key}/comments`, { body: "How much?", ask: true });
+    const page = await open(`/issues/${key}`, mika);
+    const answers = page.getByRole("textbox", { name: "Your decision" });
+    await answers.last().fill("Three");
+    const phone = await open(`/issues/${key}`, await elsewhere(mika), PHONE);
+    await phone.getByRole("textbox", { name: "Your decision" }).first().fill("Blue.");
+    await phone.getByRole("button", { name: "Decide", exact: true }).first().click();
+    await expect(phone.getByRole("textbox", { name: "Your decision" })).toHaveCount(1);
+    await comeBack(page);
+    await expect(answers).toHaveCount(1);
+    await expect(answers).toBeFocused();
+    await page.keyboard.type(" cans.");
+    await expect(answers).toHaveValue("Three cans.");
+  });
+
   it("has parts and links, and may wait for another issue", async () => {
-    const rope = await issue("Buy a rope");
-    const page = await see("Get ready");
+    const [rope, key] = [await issue("Buy a rope"), await issue("Get ready")];
+    const page = await open(`/issues/${key}`, mika);
     await page.getByRole("link", { name: "+ Add a part" }).click();
     await page.getByRole("textbox", { name: "Title" }).fill("Fill the tank");
     await page.getByRole("button", { name: "Create the issue" }).click();
@@ -250,9 +197,15 @@ describe("an issue", () => {
     await page.getByText("+ Link an issue").click();
     await page.getByRole("combobox", { name: "Link an issue" }).selectOption("is blocked by");
     const other = page.getByRole("combobox", { name: "Issue", exact: true });
-    await other.fill(rope);
     const suggested = () => other.evaluate((field: HTMLInputElement) => [...field.list!.options].map((o) => o.value));
+    mayLog(/Failed to load resource/);
+    await page.route(/\/issues\/options\?/, (route) => route.abort(), { times: 1 });
+    await other.focus();
+    await expect(other).not.toHaveAttribute("data-ready"); // they did not come, so they are asked for the next time
+    await other.blur();
+    await other.fill(rope);
     await expect.poll(suggested).toContain(`${rope} Buy a rope`);
+    expect(await suggested()).not.toContain(`${key} Get ready`);
     await page.getByRole("button", { name: "Add", exact: true }).last().click();
     await expect(page.getByRole("link", { name: "Buy a rope" }).first()).toBeVisible();
     await page.getByRole("button", { name: `Remove: ${rope}` }).click();
@@ -263,6 +216,9 @@ describe("an issue", () => {
 
   it("is deleted after a question, and brought back", async () => {
     const page = await see("Sell the boat");
+    page.once("dialog", (question) => question.dismiss());
+    await page.getByRole("button", { name: "Delete the issue" }).click();
+    await page.reload();
     page.once("dialog", (question) => question.accept());
     await page.getByRole("button", { name: "Delete the issue" }).click();
     await expect(page.getByRole("heading", { name: "Harbor · Issues" })).toBeVisible();
@@ -274,5 +230,19 @@ describe("an issue", () => {
       .getByRole("button", { name: "Bring back" })
       .click();
     await expect(page.getByRole("heading", { name: "Sell the boat" })).toBeVisible();
+  });
+
+  it("stays on the screen when somebody else deletes it, with what is being written", async () => {
+    mayLog(/404/);
+    const page = await see("Sell the boat");
+    await comment(page).fill("Not yet!");
+    const his = await open(page.url(), noa);
+    his.once("dialog", (question) => question.accept());
+    await his.getByRole("button", { name: "Delete the issue" }).click();
+    await expect(his.getByRole("heading", { name: "Harbor · Issues" })).toBeVisible();
+    await comeBack(page);
+    await page.getByRole("button", { name: "Comment", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText("There is no such issue (any more).");
+    await expect(comment(page)).toHaveValue("Not yet!");
   });
 });

@@ -1,7 +1,7 @@
 /** What a person does with a page from its menus: label it, move it, say who sees it, hand it to others. */
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Page } from "playwright";
-import { expect, inside, mayLog, open, TABLET } from "./browser.ts";
+import { DESK, expect, inside, mayLog, open, TABLET } from "./browser.ts";
 import { type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -158,6 +158,31 @@ describe("the menus of a page", () => {
     await page.getByRole("searchbox", { name: "Search pages" }).focus();
     await page.keyboard.press("ControlOrMeta+V");
     await expect(page.getByRole("searchbox", { name: "Search pages" })).toHaveValue(new URL(boat, page.url()).href);
+    await page.getByLabel("More", { exact: true }).click();
+    await expect(page.getByRole("button", { name: "Copy link" })).toBeVisible(); // again, after a moment
+  });
+
+  it("show the link to the page when it cannot be copied", async () => {
+    const boat = await published("Boat", "Red.");
+    const page = await open(boat, mika);
+    await page.evaluate(() => (navigator.clipboard.writeText = () => Promise.reject(new Error("Not allowed."))));
+    await page.getByLabel("More", { exact: true }).click();
+    let shown = "";
+    page.once("dialog", (window) => {
+      shown = window.defaultValue();
+      return window.dismiss();
+    });
+    await page.getByRole("button", { name: "Copy link" }).click();
+    await expect.poll(() => shown).toBe(new URL(boat, page.url()).href);
+  });
+
+  it("say until when a public link is open, by the reader's own clock", async () => {
+    const page = await open(await published("Party", "Saturday at six."), mika, { ...DESK, timezoneId: "Asia/Tokyo" });
+    await openMenu(page, "Public link");
+    await page.getByRole("button", { name: "Create public link" }).click();
+    const until = page.getByRole("paragraph").filter({ hasText: "Open until" }).getByRole("time");
+    const clock = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tokyo" });
+    await expect(until).toHaveText(clock.format(new Date((await until.getAttribute("datetime"))!)));
   });
 
   it("show the page alone in a new tab", async () => {

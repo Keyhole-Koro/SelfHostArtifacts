@@ -86,6 +86,14 @@ export function mayLog(error: RegExp): void {
   foreseen.push(error);
 }
 
+/** Holds back what the page asks for at this address, until the function that this returns is called. */
+export async function hold(page: Page, address: RegExp): Promise<() => void> {
+  let goOn = () => {};
+  const later = new Promise<void>((done) => (goOn = done));
+  await page.route(address, (route) => later.then(() => route.continue()));
+  return goOn;
+}
+
 /** What is in the frame of this title: a page that an agent wrote, a paper, an editor. */
 export function inside(where: Page | Locator, title: string): FrameLocator {
   return where.frameLocator(`iframe[title="${title}"]`);

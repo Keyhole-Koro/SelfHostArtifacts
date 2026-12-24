@@ -81,6 +81,66 @@ describe("a passkey", () => {
     await expect(page.getByRole("alert")).toContainText("No passkey was used.");
   });
 
+  it("that was removed is none any more", inChromium, async () => {
+    mayLog(/403/);
+    const page = await join(await ownerInvite(), "Mika");
+    await env.DB.prepare("delete from passkeys").run();
+    await page.context().clearCookies();
+    await page.goto("/auth/login");
+    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+    await expect(page.getByRole("alert")).toHaveText("This passkey is not registered here, or it was removed.");
+  });
+
+  it("needs a name, and can be tried again", inChromium, async () => {
+    mayLog(/400/);
+    const page = await open(await ownerInvite());
+    await passkeysOn(page, { isUserVerified: false });
+    await page.getByRole("button", { name: "Create passkey" }).click();
+    await expect(page.getByRole("alert")).toHaveText("Enter your name first.");
+    await page.getByRole("textbox", { name: "Your name" }).fill("Mika");
+    await page.getByRole("button", { name: "Create passkey" }).click();
+    await expect(page.getByRole("alert")).toHaveText("Cancelled. Try again when you are ready.");
+    await expect(page.getByRole("button", { name: "Create passkey" })).toBeEnabled();
+  });
+
+  it("needs a browser that knows passkeys", async () => {
+    const page = await open("about:blank");
+    await page.addInitScript(() => Reflect.deleteProperty(window, "PublicKeyCredential"));
+    await page.goto("/auth/login");
+    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+    await expect(page.getByRole("alert")).toHaveText("This browser does not support passkeys.");
+  });
+
+  it("goes to the site as JSON, with its bytes in base64url", inChromium, async () => {
+    const page = await join(await ownerInvite(), "Mika");
+    await page.context().clearCookies();
+    await page.goto("/auth/login");
+    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+    await expect(page).toHaveURL("/");
+    const sent = (await page.requests()).filter((request) => request.method() === "POST");
+    const bytes = expect.stringMatching(/^[\w-]+$/);
+    const passkey = { id: bytes, rawId: bytes, type: "public-key", authenticatorAttachment: "platform" };
+    expect(sent.map((request) => request.postDataJSON())).toEqual([
+      { name: "Mika" },
+      {
+        name: "Mika",
+        response: {
+          ...passkey,
+          clientExtensionResults: { credProps: { rk: true } },
+          response: { clientDataJSON: bytes, attestationObject: bytes, transports: ["internal"] },
+        },
+      },
+      {},
+      {
+        response: {
+          ...passkey,
+          clientExtensionResults: {},
+          response: { clientDataJSON: bytes, authenticatorData: bytes, signature: bytes, userHandle: bytes },
+        },
+      },
+    ]);
+  });
+
   it("is added to an account, and removed when there is another", inChromium, async () => {
     const page = await join(await ownerInvite(), "Mika");
     await page.goto("/account");
