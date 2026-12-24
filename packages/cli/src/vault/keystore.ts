@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { profileDir, profileName, writePrivateFile } from "./profile.ts";
+import { profileDir, profileName, writePrivateFile } from "../profile.ts";
 
 /**
  * Where the device's vault key (a P-256 private key as JWK JSON) lives: the operating system's
@@ -18,10 +18,9 @@ export const vaultKeyFile = () => join(profileDir(), "vault-key.json");
 interface KeyringEntry {
   getPassword(): string | null;
   setPassword(value: string): void;
-  deletePassword(): boolean;
 }
 
-export interface KeyringLibrary {
+interface KeyringLibrary {
   Entry: new (service: string, user: string, options: { linux: { store: string } }) => KeyringEntry;
 }
 
@@ -72,7 +71,7 @@ export async function loadVaultKeys(): Promise<{ keys: StoredKey[]; unread?: str
 }
 
 /** Keeps the key in the keyring when it works, else in the file. Returns where it went. */
-export async function saveVaultKeyJson(json: string): Promise<KeyStore> {
+export async function saveVaultKey(json: string): Promise<KeyStore> {
   if (!keyringOff()) {
     try {
       const entry = await keyringEntry();
@@ -87,15 +86,4 @@ export async function saveVaultKeyJson(json: string): Promise<KeyStore> {
   }
   writePrivateFile(vaultKeyFile(), json);
   return "file";
-}
-
-export async function deleteVaultKey(): Promise<void> {
-  if (!keyringOff()) {
-    try {
-      (await keyringEntry()).deletePassword();
-    } catch {
-      // nothing stored there
-    }
-  }
-  if (existsSync(vaultKeyFile())) unlinkSync(vaultKeyFile());
 }

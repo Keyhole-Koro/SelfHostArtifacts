@@ -4,7 +4,7 @@ import { type VaultRotationPlan, vaultContext } from "@artifact/shared";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { utf8 } from "../src/bytes.ts";
 import { generateKeyPair, importPrivateKey, randomKey, unwrapWith, wrapTo } from "../src/crypto.ts";
-import { vaultRevoke, vaultRotate } from "../src/vault.ts";
+import { vaultRevoke, vaultRotate } from "../src/vault/rotation.ts";
 import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 /** One collection, as the site keeps it. What another computer does in between is played through `beforeRotate`. */

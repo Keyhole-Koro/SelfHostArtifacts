@@ -1,6 +1,6 @@
 import { webcrypto } from "node:crypto";
 import type { VaultEnvelope, VaultSealed } from "@artifact/shared";
-import { utf8 } from "./bytes.ts";
+import { fromUtf8, utf8 } from "./bytes.ts";
 import { ArtifactError } from "./error.ts";
 
 /**
@@ -58,6 +58,10 @@ export function parsePrivateJwk(json: string): webcrypto.JsonWebKey {
     throw new ArtifactError("The stored key is not a P-256 private key.", "bad_key");
   return jwk;
 }
+
+/** A private key as it is wrapped or sealed. */
+export const packPrivateKey = (jwk: webcrypto.JsonWebKey) => utf8(JSON.stringify(jwk));
+export const unpackPrivateKey = (packed: Uint8Array) => importPrivateKey(parsePrivateJwk(fromUtf8(packed)));
 
 /** 12 digits from SHA-256 of the raw public key, the same as the recipient's page shows. */
 export async function fingerprint(publicKey: string): Promise<string> {

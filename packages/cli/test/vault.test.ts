@@ -17,7 +17,7 @@ import {
   unwrapWith,
   wrapTo,
 } from "../src/crypto.ts";
-import { deleteVaultKey, loadVaultKeys, saveVaultKeyJson } from "../src/keystore.ts";
+import { loadVaultKeys, saveVaultKey } from "../src/vault/keystore.ts";
 import { newRecoveryKey, parseRecoveryKey } from "../src/vault/recovery-key.ts";
 
 describe("vault crypto", () => {
@@ -83,15 +83,13 @@ describe("keystore (file fallback)", () => {
     process.env["ARTIFACT_KEYRING"] = "file";
   });
 
-  it("keeps the device key in a 0600 file when there is no keyring, and deletes it", async () => {
+  it("keeps the device key in a 0600 file when there is no keyring", async () => {
     expect(await loadVaultKeys()).toEqual({ keys: [] });
     const json = JSON.stringify((await generateKeyPair()).privateJwk);
-    expect(await saveVaultKeyJson(json)).toBe("file");
+    expect(await saveVaultKey(json)).toBe("file");
     const path = join(process.env["XDG_CONFIG_HOME"]!, "artifact", "default", "vault-key.json");
     expect(readFileSync(path, "utf8")).toBe(json);
     expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(await loadVaultKeys()).toEqual({ keys: [{ json, store: "file" }] });
-    await deleteVaultKey();
-    expect(await loadVaultKeys()).toEqual({ keys: [] });
   });
 });

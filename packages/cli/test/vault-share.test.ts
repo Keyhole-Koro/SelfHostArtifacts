@@ -2,18 +2,12 @@ import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { VaultEnvelope, VaultMember, VaultOwner, VaultSealed } from "@artifact/shared";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import {
-  vaultCollections,
-  vaultCreate,
-  vaultDevices,
-  vaultGrant,
-  vaultInit,
-  vaultKey,
-  vaultPut,
-  vaultRecover,
-  vaultRevoke,
-  vaultUse,
-} from "../src/vault.ts";
+import { vaultCollections, vaultCreate, vaultGrant } from "../src/vault/collections.ts";
+import { vaultKey } from "../src/vault/device-key.ts";
+import { vaultDevices } from "../src/vault/members.ts";
+import { vaultInit, vaultRecover } from "../src/vault/owner.ts";
+import { vaultRevoke } from "../src/vault/rotation.ts";
+import { vaultPut, vaultUse } from "../src/vault.ts";
 import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 /**
