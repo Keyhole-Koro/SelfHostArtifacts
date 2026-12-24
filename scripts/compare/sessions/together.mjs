@@ -35,12 +35,8 @@ export default async function together(open) {
     quote: "  the   lantern ",
   });
   clock.now += MINUTE;
-  const reply = await say(robin, {
-    body: `Ask @Alex Kim, or @Sam Lee.`,
-    reply_to: first,
-    mentions: `${alex.id},${sam.id},nobody`,
-  });
-  await agent({ body: "The crane stands in the way.", reply_to: first });
+  await say(robin, { body: `Ask @Alex Kim, or @Sam Lee.`, reply_to: first, mentions: `${alex.id},${sam.id},nobody` });
+  const reply = await agent({ body: "The crane stands in the way.", reply_to: first });
   const second = await say(alex, { body: "And the ferry?" });
   await agent({ body: "It has its own place.", reply_to: second, resolve: true });
   const third = await agent({ body: "The tide tables are old.", quote: "goes" });
