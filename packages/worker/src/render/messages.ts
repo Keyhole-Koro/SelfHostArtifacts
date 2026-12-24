@@ -3,6 +3,7 @@
  * go by postMessage to "*", and the page itself, which anybody's agent wrote, can send whatever it likes: who listens
  * looks at where a message comes from and at every field (`arrived()` promises only the type).
  */
+import type { Target } from "./links.ts";
 
 /** A place in the frame's own window, in CSS pixels. */
 interface Place {
@@ -10,11 +11,8 @@ interface Place {
   y: number;
 }
 
-/** What a link leads to that can be opened in a paper: a page of the site, or a PDF file of the page in the frame. */
-export type Carried = { label: string } & (
-  | { page: string; version?: number; hash: string }
-  | { pdf: string; page?: number }
-);
+/** What a link leads to, and the words on it. */
+export type Carried = { label: string } & Target;
 
 /** From the script that every page's frame has (nav.js), and from the PDF screen. */
 export type FromFrame =
