@@ -219,6 +219,16 @@ export function describeD1(db: () => D1Database, limits = true): void {
         ).toEqual([{ id: 2 }, { id: 6 }]);
       });
 
+      it("has the functions that the Worker uses, beside those in the other tests", async () => {
+        expect(
+          await first(
+            `select coalesce(null, 'a') as a, max(1, 2) as b, min(1, 2) as c, sum(value > 1) as d, instr('pier', 'er') as e,
+               substr('pier', 2, 2) as f, lower('A É') as g, char(233) as h, length(hex(randomblob(8))) as i
+             from json_each('[1, 2, 3]')`,
+          ),
+        ).toEqual({ a: "a", b: 2, c: 1, d: 2, e: 3, f: "ie", g: "a É", h: "é", i: 16 });
+      });
+
       it("finds texts with FTS5 by pieces of three letters", async () => {
         await db().batch([
           bound("insert into sign (rowid, id, title, body) values (?, ?, ?, ?)", 2, "a", "Rope", "Where the lamp is."),
@@ -347,15 +357,10 @@ export function describeD1(db: () => D1Database, limits = true): void {
         expect(await names()).toEqual(["b-1", "b-3"]);
       });
 
-      it("has room for 200 statements, and one statement can be in it twice", async () => {
-        const log = bound("insert into log values ('again')");
-        const results = await db().batch([
-          log,
-          log,
-          ...Array.from({ length: 200 }, (_, i) => bound("select ? as x", i)),
-        ]);
-        expect(results.map((r) => r.meta.changes).slice(0, 3)).toEqual([1, 1, 0]);
-        expect(results.at(-1)!.results).toEqual([{ x: 199 }]);
+      it("has room for 200 statements, also for the same one again and again", async () => {
+        const results = await db().batch(Array(200).fill(bound("insert into log values ('again')")));
+        expect(results.map((r) => r.meta.changes)).toEqual(Array(200).fill(1));
+        expect(await value("select count(*) as x from log where what = 'again'")).toBe(200);
       });
 
       it("is what a single statement is too: half of it does not stay", async () => {
