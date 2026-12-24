@@ -1,7 +1,7 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { DOC_JS, EDITOR_JS, docHtml, editorHtml } from "../src/doc.ts";
-import { Channel, openTab, type El, type Port, type Tab } from "./browser.ts";
+import { Channel, openTab, parse, type El, type Port, type Tab } from "./browser.ts";
 import { ORIGIN, browserGet, browserPost, createDevice, publish, sessionCookie, signedFetch, tokenOf } from "./helpers.ts";
 
 type Who = { cookie: string; csrf: string; userId: string };
@@ -312,5 +312,24 @@ describe("a page and the document in its frame", () => {
       expect(nameOf(page)).toBeNull();
       expect(told(page, "back_forward", "", firefox)).toBeUndefined();
     }
+  });
+
+  it("opens the links of the editor's preview in a tab, but not those to a section of the text itself", async () => {
+    class Editor {
+      getMarkdown() { return ""; }
+      isWysiwygMode() { return false; }
+    }
+    const tab = openTab(editorHtml("index.md"), `${ORIGIN}/c/the-token/!artifact/editor.html`, async () => new Response("x\n"), {
+      parent: { postMessage() {} }, matchMedia: () => ({ matches: false }), library: Promise.resolve({ default: Editor }),
+    });
+    await tab.run(`return (async () => { ${EDITOR_JS.replace(/import\("[^"]+"\)/, "library")} })()`);
+    const shown = parse('<div class="toastui-editor-md-preview"><a href="#details">Details</a><a href="files/plan.csv">Plan</a><a href="https://example.com/">Site</a></div>');
+    tab.get("ed").append(...shown.childNodes);
+    const done = tab.get("ed").querySelectorAll("a").map((a) => {
+      let stopped = false;
+      a.fire("click", { preventDefault: () => { stopped = true; } });
+      return stopped ? "nothing" : (a as El & { target?: string }).target;
+    });
+    expect(done).toEqual(["nothing", "_blank", "_blank"]);
   });
 });

@@ -439,7 +439,14 @@ try {
   // A merge with conflict marks is shown as Markdown, where the marks are plain lines.
   set = (md, mode) => { if (mode === "markdown" && ed.isWysiwygMode()) ed.changeMode("markdown", true); ed.setMarkdown(md, false); };
   // A link in the preview opens in a tab: here it would take the editor's place, and the text with it.
-  host.addEventListener("click", (e) => { const a = e.target.closest(".toastui-editor-md-preview a[href]"); if (a) a.target = "_blank"; }, true);
+  // One to a section of this text does nothing: a tab would open a second editor, which saves nothing, and
+  // a step in the history here would let Back open this one again with the text it began with.
+  host.addEventListener("click", (e) => {
+    const a = e.target.closest(".toastui-editor-md-preview a[href]");
+    if (!a) return;
+    if (a.getAttribute("href").startsWith("#")) e.preventDefault();
+    else a.target = "_blank";
+  }, true);
 } catch (e) {
   // Without the editor's library, the Markdown is edited as text; the console says why.
   console.warn("The editor did not start, so the page is edited as text:", e);
