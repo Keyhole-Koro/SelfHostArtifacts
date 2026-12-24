@@ -91,7 +91,7 @@ async function handedOver(site, alex, laptop) {
   await at(shared, "/state");
   await at(shared, "/sealed");
   await api("PUT", `/${shared.id}/sealed`, { envelope: FOR });
-  await at(shared, "/claim", claim);
+  await at(shared, "/claim", claim, { "user-agent": "Browser ".repeat(40) });
   await at(shared, "/claim", claim);
   await at(shared, "/sealed");
   const plain = await make({ label: "By a script", share: WITH });
@@ -167,6 +167,7 @@ async function vault(site, alex, sam, laptop) {
   ])
     await api("POST", "/collections", { name: "prod", public_key: KEY, grants: given });
   await api("POST", "/collections", { name: "a b", public_key: KEY, grants: both });
+  await ask(desk, "GET", "/collections");
   await ask(desk, "GET", "/collections/prod/secrets");
   await ask(strange, "GET", "/collections/prod/secrets");
   await ask(strange, "POST", "/collections", { name: "mine", public_key: KEY, grants: both });
@@ -190,7 +191,7 @@ async function vault(site, alex, sam, laptop) {
       ciphertext: WITH,
       ...more,
     });
-  await put("API_KEY", { description: "For the ferry", used_by: "timetable" });
+  await put("API_KEY", { description: "For the ferry", used_by: " timetable " });
   await put("API_KEY", { version: 1 });
   await put("API_KEY", { version: 2, key_version: 2 });
   await put("API_KEY", { version: 2 }, strange);
