@@ -4,6 +4,7 @@
 import { createHmac, generateKeyPairSync, sign } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { softPasskey } from "../../packages/worker/test/support/authenticator.ts";
 import { openD1 } from "../../packages/worker/test/support/d1.ts";
 import { R2 } from "../../packages/worker/test/support/r2.ts";
@@ -11,6 +12,7 @@ import { clock, shuffle } from "./fixed.mjs";
 import { lines, SECRETS, sha256 } from "./notes.mjs";
 
 export const [SECOND, MINUTE, HOUR, DAY] = [1000, 60_000, 3_600_000, 86_400_000];
+export const MB = 1024 * 1024;
 
 /** A picture of one point. */
 export const PICTURE = Buffer.from(
@@ -21,10 +23,10 @@ export const PICTURE = Buffer.from(
 /** What a deployed site has in place of the settings for development in wrangler.toml. */
 export const PUBLIC = { vars: { APP_HOST: "pages.example.com", DEV_LOGIN: "" } };
 
-/** What the Worker prints while it answers. */
-let printed = [];
+/** What the Worker prints while it answers, and what else there is to say about an answer. */
+let remarks = [];
 for (const level of ["log", "warn", "error"])
-  console[level] = (...words) => void printed.push(words.map(String).join(" "));
+  console[level] = (...words) => void remarks.push(`The Worker prints: ${words.map(String).join(" ").split("\n")[0]}`);
 
 export class Site {
   /** The Worker, which a version's bundle exports. */
@@ -51,9 +53,25 @@ export class Site {
   /** What the site answers, without a note. */
   async fetch(request) {
     const background = [];
-    const context = { waitUntil: (work) => void background.push(work), passThroughOnException() {}, props: {} };
-    const answer = await this.#worker.default.fetch(request, { ...this.env, DB: this.env.DB.forOneRequest() }, context);
-    for (const work of background) await work;
+    let [asked, later] = [0, 0]; // what the database still has to do, and what goes on in the background
+    const waitUntil = (work) => {
+      const done = () => void later--;
+      later++;
+      background.push(work);
+      work.then(done, done);
+    };
+    const DB = this.env.DB.forOneRequest();
+    const batch = DB.batch.bind(DB); // every statement goes through it
+    DB.batch = async (statements) => {
+      asked++;
+      await setImmediate(); // D1 takes a while
+      return batch(statements).finally(() => asked--);
+    };
+    const context = { waitUntil, passThroughOnException() {}, props: {} };
+    const answer = await this.#worker.default.fetch(request, { ...this.env, DB }, context);
+    // Once it has answered, Cloudflare may stop the Worker. What it did not "await" is lost then.
+    if (asked > later) remarks.push("It answers before the database is done.");
+    await Promise.all(background);
     return answer;
   }
 
@@ -91,6 +109,13 @@ export class Site {
     clock.now += SECOND;
   }
 
+  /** Changes the database by hand, for what a site has from an older version or what would take too long to come about. */
+  async change(sql, ...values) {
+    await this.env.DB.prepare(sql)
+      .bind(...values)
+      .run();
+  }
+
   /** Notes every row in the database, and every object in the bucket. */
   async noteTables(when) {
     const all = async (sql) => (await this.env.DB.prepare(sql).all()).results;
@@ -116,12 +141,8 @@ export class Site {
   }
 
   #note(group, about, text) {
-    this.#notes.add(
-      group,
-      about,
-      [...text, ...printed.map((line) => `The Worker prints: ${line.split("\n")[0]}`)].join("\n"),
-    );
-    printed = [];
+    this.#notes.add(group, about, [...text, ...remarks].join("\n"));
+    remarks = [];
   }
 
   /** The route that a request goes to, as the source has it: "GET /a/:id". */
@@ -194,12 +215,13 @@ export class Site {
   }
 
   /** GitHub, which tells of what happens in a repository. `id` is that of the webhook that the site has for it. */
-  gitHub(id, event, delivery) {
+  gitHub(id, event, delivery, more) {
     const secret = createHmac("sha256", this.env.SESSION_SECRET).update(`github-hook\0${id}`).digest("base64url");
     const body = typeof delivery === "string" ? delivery : JSON.stringify(delivery);
     const signature = `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
-    const headers = { "x-github-event": event, "x-hub-signature-256": signature, "content-type": "application/json" };
-    return this.ask("GitHub", "POST", `/hooks/github/${id}`, { headers, body });
+    const headers = { "x-hub-signature-256": signature, "content-type": "application/json" };
+    if (event) headers["x-github-event"] = event;
+    return this.ask("GitHub", "POST", `/hooks/github/${id}`, { headers, body, ...more });
   }
 }
 
@@ -263,22 +285,27 @@ export class Browser {
     return this;
   }
 
-  /** Signs in with the passkey made by joining, `after` some time. `at` is the site that the browser is at. */
-  async signIn({ next = "/", after = 0, passkey = this.passkey, at = this.site.origin } = {}) {
+  /**
+   * Signs in with the passkey made by joining, `after` some time. `at` is the site that the browser is at. Somebody is
+   * `known` whose finger or number the passkey has asked for.
+   */
+  async signIn({ next = "/", after = 0, passkey = this.passkey, at = this.site.origin, known = true } = {}) {
     const options = await this.call("POST", "/auth/passkey/login/options", {});
-    const response = options.json?.challenge && (await passkey.authenticate(options.json, at));
+    const response = options.json?.challenge && (await passkey.authenticate(options.json, at, known));
     clock.now += after;
     await this.call("POST", `/auth/passkey/login/verify?next=${encodeURIComponent(next)}`, { response });
     await this.get("/account");
   }
 
-  /** Makes another passkey, for the account that is signed in. */
-  async addPasskey(agent) {
+  /** Makes another passkey, for the account that is signed in. `more` replaces parts of what the browser tells of it. */
+  async addPasskey(agent, { known = true, ...more } = {}) {
     const options = await this.call("POST", "/account/passkeys/options", {});
     shuffle(`another passkey of ${this.name} ${clock.now}`);
-    this.passkey = await softPasskey();
-    const response = options.json?.challenge && (await this.passkey.register(options.json, this.site.origin));
-    await this.call("POST", "/account/passkeys/verify", { response }, { agent });
+    const passkey = await softPasskey();
+    const made = options.json?.challenge && (await passkey.register(options.json, this.site.origin, known));
+    const response = made && { ...made, response: { ...made.response, ...more } };
+    const answer = await this.call("POST", "/account/passkeys/verify", { response }, { agent });
+    if (answer.status < 400) this.passkey = passkey;
   }
 }
 
@@ -298,7 +325,10 @@ export class Computer {
     return { headers: { "content-type": "application/json" }, body: JSON.stringify({ name, public_key }) };
   }
 
-  /** Signs a request the way packages/shared/src/signature.ts says. `wrong` replaces parts of the signature. */
+  /**
+   * Signs a request the way packages/shared/src/signature.ts says. `wrong` replaces parts of the signature, and with
+   * `untold` in it the hash of the body is not told.
+   */
   #signed(method, path, body, wrong = {}) {
     const hash = wrong.hash ?? sha256(body ?? "");
     const {
@@ -311,7 +341,7 @@ export class Computer {
       sign(null, Buffer.from([method, path, ts, nonce, hash].join("\n")), this.#keys.privateKey).toString("base64url");
     return {
       authorization: `Artifact-Sig key=${key},ts=${ts},nonce=${nonce},sig=${sig}`,
-      "x-artifact-content-sha256": hash,
+      ...(!wrong.untold && { "x-artifact-content-sha256": hash }),
     };
   }
 
