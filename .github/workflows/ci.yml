@@ -1,3 +1,5 @@
+# For every pull request and for main, and before the site is deployed or the CLI is published: deploy-worker.yml and
+# publish-cli.yml call this. The jobs run side by side, so the quickest one tells first.
 name: CI
 
 on:
@@ -9,20 +11,84 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request stops the run for the one before. No other run stops one, so that deploying and
+# publishing, which start at the same time, let each other finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The other jobs repeat the steps that have a name (&checkout) with *checkout.
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - &node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - &install
+        run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      # The second reporter marks the lines in the pull request.
+      - run: pnpm check --reporter=default --reporter=github
+        if: ${{ !cancelled() }}
+
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
+      fail-fast: false
       matrix:
-        # The oldest LTS most CLI users run, and the one we deploy and publish on
-        node: [22, 26]
+        # The oldest that the README promises, and the one we deploy and publish with
+        node: ["22.20", 26]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - *checkout
+      - *pnpm
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
+      - *install
       - run: pnpm test
+      # npm gets a bundle of its own, which no test uses. This shows that it starts.
+      - run: pnpm --filter ./packages/cli build && node packages/cli/dist/cli.js --help
+
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - run: pnpm test:runtime
+
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      # Not cached: that takes as long as the download.
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm test:browser
+
+  webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - run: pnpm test:browser --webkit
