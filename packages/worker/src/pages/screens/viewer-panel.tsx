@@ -9,7 +9,7 @@ import type { ArtifactRow } from "../store.ts";
 import { siblingsOf, type TreeRow } from "../tree.ts";
 import { COMMENTS, PANELS, VIEWER, WHO } from "../viewer-words.tsx";
 import { parentChoices, TemplateChoice } from "./choices.tsx";
-import { projectHref } from "./home.tsx";
+import { projectHref } from "./list-parts.tsx";
 
 /** Watching a page: a toggle, or a note that the whole project is watched. */
 export function WatchControl(props: {

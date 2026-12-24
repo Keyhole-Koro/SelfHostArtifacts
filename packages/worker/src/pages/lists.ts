@@ -69,6 +69,12 @@ export const listProjects = ({ db, actor }: Reader) =>
       where a.deleted_at is null and ${visibleTo(actor)} group by a.project order by max(a.updated_at) desc`,
   );
 
+/** Those that are projects, by name: without the pages in none. */
+export const byName = (projects: ProjectStats[]): (ProjectStats & { project: string })[] =>
+  projects
+    .flatMap(({ project, ...stats }) => (project === null ? [] : [{ project, ...stats }]))
+    .sort((a, b) => a.project.localeCompare(b.project));
+
 /** The labels in use, with how many pages have them, the most used first. */
 export async function listLabels({ db, actor }: Reader, project?: string | null) {
   const rows = await all<{ label: string; count: number }>(

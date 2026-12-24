@@ -1,11 +1,7 @@
-import { DESIGN_LABEL } from "@artifact/shared";
 import { type Context, Hono } from "hono";
 import { raw } from "hono/html";
-import { listAccess, restrictionsOn } from "../../access/restrictions.ts";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
-import { issuesOfPage } from "../../issues/store.ts";
-import { peopleWhoCanSee, projectByName } from "../../projects/store.ts";
 import { mintContentToken, SANDBOX_FLAGS } from "../../render/content.ts";
 import { frameSrc } from "../../render/doc.ts";
 import { freshName, START_AGAIN, START_FRAME, START_FRESH_FRAME, TAKE_LINE } from "../../render/frame.ts";
@@ -13,21 +9,15 @@ import { jsonInScript } from "../../ui/inline.ts";
 import { Bell, Time, TOKENS } from "../../ui/layout.tsx";
 import { PAPER_STYLES, PaperLayoutChoice, PaperParts } from "../../ui/paper.tsx";
 import { LabelChips, PageTree, TREE_STYLES } from "../../ui/tree.tsx";
-import { listComments, mayDelete, maySettle, peopleToName, threadsOf } from "../comments.ts";
-import { designPages } from "../design.ts";
-import { labelsOf } from "../labels.ts";
-import { HOME_LABEL, homePages, listLabels, listMarkdownPages, listProjects } from "../lists.ts";
+import { mayDelete, maySettle } from "../comments.ts";
+import { byName } from "../lists.ts";
 import { markSeen } from "../notifications.ts";
-import { mayChange, versionToSee } from "../pages.ts";
-import { linkedFrom, linksTo } from "../search.ts";
+import { versionToSee } from "../pages.ts";
+import { pageChoices, readPage } from "../reading.ts";
 import { shareActive, shareKey, sharePath } from "../share.ts";
-import { versionAuthors } from "../store.ts";
-import { TEMPLATE_LABEL } from "../templates.ts";
-import { ancestorsOf, treeFor } from "../tree.ts";
 import { VIEWER } from "../viewer-words.tsx";
-import { pageTarget, projectTarget, watching } from "../watches.ts";
 import { authorLabel } from "../who.ts";
-import { projectHref } from "./home.tsx";
+import { frontHref, projectHref } from "./list-parts.tsx";
 import {
   AccessSection,
   CommentsPanel,
@@ -74,59 +64,20 @@ const PENCIL = (
   </svg>
 );
 
-async function viewerPage(c: Context<AppEnv>, id: string, requested: number | undefined) {
-  const { page: artifact, version } = await versionToSee(c.var.work, id, requested);
-  const viewer = c.get("viewer");
+async function viewerPage(c: Context<AppEnv>, id: string, asked?: number) {
+  const { work, viewer, nonce } = c.var;
   const t = VIEWER;
-  const tree = await treeFor(c.var.work, artifact.project);
-  const trail = ancestorsOf(tree, id);
-  const editor = viewer.role !== "root" && viewer.sessionKind === "full" && (await mayChange(c.var.work, id));
-  const [from, to, issues, comments, authors, homes, inUse] = await Promise.all([
-    linkedFrom(c.var.work, id),
-    linksTo(c.var.work, id),
-    issuesOfPage(c.var.work, id),
-    listComments(c.env.DB, id),
-    versionAuthors(c.env.DB, id),
-    homePages(c.var.work),
-    listProjects(c.var.work),
-  ]);
-  const threads = threadsOf(comments);
-  const [watched, people, labelMap, restrictions, space] = await Promise.all([
-    watching(c.env.DB, viewer.userId, [pageTarget(id), ...(artifact.project ? [projectTarget(artifact.project)] : [])]),
-    peopleToName(c.env.DB, id),
-    labelsOf(c.env.DB, [id]),
-    restrictionsOn(c.env.DB, id),
-    artifact.project ? projectByName(c.env.DB, artifact.project) : undefined,
-  ]);
-  const labels = labelMap.get(id) ?? [];
-  const full = viewer.sessionKind === "full";
-  const owner = viewer.role === "root";
-  const canEdit = (owner || editor) && full;
-  const mayRestrict = canEdit;
-  const accessRows = mayRestrict ? await listAccess(c.env.DB, id) : [];
-  // Those whom a restricted page can let in: whoever sees its project. The owner is never kept out.
-  const letIn = mayRestrict
-    ? (await peopleWhoCanSee(c.env.DB, artifact.project)).filter((person) => person.role !== "root")
-    : [];
-  const openThreads = threads.filter((x) => !x.first.resolved_at);
-  const projects = inUse.flatMap((p) => (p.project ? [p.project] : [])).sort((a, b) => a.localeCompare(b));
-  const templates = canEdit ? await listMarkdownPages(c.var.work, artifact.project, TEMPLATE_LABEL) : [];
-  const labelChoices = canEdit
-    ? (await listLabels(c.var.work, artifact.project))
-        .map((l) => l.label)
-        .filter((l) => !labels.includes(l) && l !== HOME_LABEL && l !== DESIGN_LABEL)
-    : [];
-  // The owner sees whether agents follow a page of design instructions.
-  const design =
-    owner && labels.includes(DESIGN_LABEL)
-      ? (await designPages(c.env.DB, { project: artifact.project })).find((p) => p.id === id)
+  const reading = await readPage(work, await versionToSee(work, id, asked), viewer.sessionKind === "full");
+  const { page: artifact, version, versions, labels, restrictions, design, threads, people, may } = reading;
+  const { tree, above, homes, linkedFrom: from, linksTo: to, issues } = reading;
+  const choices = may.change ? await pageChoices(work, reading) : undefined;
+  const shareUrl =
+    may.own && shareActive(artifact)
+      ? `${work.config.origin}${sharePath(id, await shareKey(work.env.CONTENT_TOKEN_SECRET, id, artifact.share_nonce))}`
       : undefined;
-  const shareUrl = shareActive(artifact)
-    ? `${c.get("config").origin}${sharePath(id, await shareKey(c.env.CONTENT_TOKEN_SECRET, id, artifact.share_nonce))}`
-    : undefined;
   // The frame keeps this URL while the page is open: the script below renews its lease.
   const { token, exp } = await mintContentToken(
-    c.env.CONTENT_TOKEN_SECRET,
+    work.env.CONTENT_TOKEN_SECRET,
     id,
     version.version,
     undefined,
@@ -135,28 +86,25 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
   );
   const src = frameSrc(token, version.entry);
   const openHref = `/a/${id}/open?v=${version.version}`;
-  const nonce = c.get("nonce");
   const isLatest = version.version === artifact.current_version;
   const markdown = version.entry.endsWith(".md");
   // The fields of a Markdown page are filled in where it is read, by the people who may edit it.
-  const fillable = isLatest && canEdit && markdown;
-  const home = artifact.project ? homes.get(artifact.project) : undefined;
+  const fillable = isLatest && may.change && markdown;
   // Reading a page answers the notifications about its changes; opening its comments, those too.
   const showComments = c.req.query("comments") === "1";
-  const unread = Math.max(0, viewer.unread - (await markSeen(c.env.DB, viewer.userId, id, { comments: showComments })));
-  const pageWatched = watched.has(pageTarget(id));
-  const projectWatched = artifact.project ? watched.has(projectTarget(artifact.project)) : false;
-  const shown = authors.find((a) => a.version === version.version);
-  const author = authorLabel(shown);
+  const unread = Math.max(0, viewer.unread - (await markSeen(work.db, viewer.userId, id, { comments: showComments })));
+  const openThreads = threads.filter((x) => !x.first.resolved_at);
+  const author = authorLabel(versions.find((v) => v.version === version.version));
+  const projects = byName(reading.projects).map((p) => p.project);
+  const home = artifact.project ? homes.get(artifact.project) : undefined;
+  const front = frontHref(homes, artifact.project);
   // The tree beside the page leaves out the project's front page: the project's name stands for it.
   const sideRows = home ? tree.filter((r) => r.id !== home.id) : tree;
-  const crumbs = trail.filter((r) => r.id !== home?.id);
+  const crumbs = above.filter((r) => r.id !== home?.id);
   const folded = crumbs.length > 2 ? crumbs.slice(-2) : crumbs;
-  const front = artifact.project ? (home ? `/a/${home.id}` : projectHref(artifact.project)) : projectHref(null);
   const open = (q: string) => c.req.query(q) === "1";
   const moreOpen = open("labels") || open("access") || open("share") || open("move") || open("new");
   const restricted = restrictions.length > 0;
-  const bypass = restricted || space?.access === "members";
   return c.html(
     <html>
       <head>
@@ -236,6 +184,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
               {t.builtFrom(version.source)}
             </span>
           )}
+          {/* biome-ignore lint/a11y/useAnchorContent: the script gives it its text before it shows it */}
           <a id="newer" class="badge public keep" href={`/a/${id}`} hidden title={t.newerTitle} />
           <span id="editing" class="badge public keep" hidden />
           {version.allow_connect.length > 0 && (
@@ -243,12 +192,12 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
               {t.external}
             </span>
           )}
-          {shareUrl && (
+          {shareActive(artifact) && (
             <span class="badge public" title={t.publicTitle}>
               {t.publicBadge}
             </span>
           )}
-          {restricted && !mayRestrict && (
+          {restricted && !may.change && (
             <span
               class="badge public"
               title={restrictions.some((r) => r.restriction === "view") ? t.restrictedView : t.restrictedEdit}
@@ -271,7 +220,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
           )}
           <span class="spacer" />
           <div class="tools">
-            {isLatest && canEdit && markdown && (
+            {isLatest && may.change && markdown && (
               <a href={`/a/${id}/edit`} class="tool primary" title={t.editTitle}>
                 {PENCIL} <span class="label">{t.edit}</span>
               </a>
@@ -284,12 +233,12 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                 </span>
               )}
             </button>
-            {full && (
+            {may.join && (
               <WatchControl
                 id={id}
                 project={artifact.project}
-                page={pageWatched}
-                projectWide={projectWatched}
+                page={reading.watched.page}
+                projectWide={reading.watched.project}
                 csrf={viewer.csrf}
                 class="watch-bar"
               />
@@ -298,6 +247,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
               <summary class="tool" title={t.history}>
                 <span class="label">{t.history}</span>
                 <span class="hist-icon" aria-hidden="true">
+                  {/* biome-ignore lint/a11y/noSvgWithoutTitle: it is hidden together with the span */}
                   <svg
                     width="15"
                     height="15"
@@ -315,7 +265,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                 ▾
               </summary>
               <div class="panel">
-                {authors.map((v) => (
+                {versions.map((v) => (
                   <div class={`row${v.version === version.version ? " current" : ""}`}>
                     <a class="v" href={v.version === artifact.current_version ? `/a/${id}` : `/a/${id}/v/${v.version}`}>
                       v{v.version}
@@ -333,8 +283,8 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                     )}
                   </div>
                 ))}
-                {authors.length > 1 && (
-                  <a href={`/a/${id}/diff?from=${authors[1]!.version}&to=${authors[0]!.version}`} class="compare">
+                {versions.length > 1 && (
+                  <a href={`/a/${id}/diff?from=${versions[1]!.version}&to=${versions[0]!.version}`} class="compare">
                     {t.compare}
                   </a>
                 )}
@@ -345,19 +295,19 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                 ⋯
               </summary>
               <div class="panel more-panel">
-                {full && (
+                {may.join && (
                   <div class="phone-only">
                     <WatchControl
                       id={id}
                       project={artifact.project}
-                      page={pageWatched}
-                      projectWide={projectWatched}
+                      page={reading.watched.page}
+                      projectWide={reading.watched.project}
                       csrf={viewer.csrf}
                       class="item"
                     />
                   </div>
                 )}
-                {isLatest && canEdit && (
+                {isLatest && choices && (
                   <details data-section open={open("new")}>
                     <summary>{t.newPage}</summary>
                     <div class="sect">
@@ -366,28 +316,28 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                         parent={artifact.parent}
                         project={artifact.project}
                         isHome={artifact.id === home?.id}
-                        templates={templates}
+                        templates={choices.templates}
                         csrf={viewer.csrf}
                       />
                     </div>
                   </details>
                 )}
-                {canEdit && (
+                {choices && (
                   <details data-section open={open("labels")}>
                     <summary>{t.labels}</summary>
                     <div class="sect">
-                      <LabelSection id={id} labels={labels} choices={labelChoices} csrf={viewer.csrf} />
+                      <LabelSection id={id} labels={labels} choices={choices.labels} csrf={viewer.csrf} />
                     </div>
                   </details>
                 )}
-                {canEdit && (
+                {may.change && (
                   <details data-section open={open("move")}>
                     <summary>{t.move}</summary>
                     <div class="sect">
                       <MoveSection
                         id={id}
                         project={artifact.project}
-                        projects={owner ? projects : undefined}
+                        projects={may.own ? projects : undefined}
                         csrf={viewer.csrf}
                         tree={tree}
                         parent={artifact.parent}
@@ -395,7 +345,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                     </div>
                   </details>
                 )}
-                {mayRestrict && (
+                {choices && (
                   <details data-section open={open("access")}>
                     <summary>
                       {t.who}
@@ -406,14 +356,14 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                         id={id}
                         csrf={viewer.csrf}
                         restrictions={restrictions}
-                        rows={accessRows}
-                        people={letIn}
+                        rows={choices.letIn}
+                        people={choices.people}
                         me={viewer.userId}
                       />
                     </div>
                   </details>
                 )}
-                {owner && full && (
+                {may.own && (
                   <details data-section open={open("share")}>
                     <summary>
                       {t.publicLink}
@@ -424,7 +374,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                         id={id}
                         artifact={artifact}
                         shareUrl={shareUrl}
-                        bypass={bypass}
+                        bypass={restricted || reading.membersOnly}
                         csrf={viewer.csrf}
                       />
                     </div>
@@ -438,7 +388,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                     </div>
                   </details>
                 )}
-                {isLatest && canEdit && !markdown && (
+                {isLatest && may.change && !markdown && (
                   <a href={`/a/${id}/edit`} class="item" title={t.editSourceTitle}>
                     {t.editSource}
                   </a>
@@ -485,14 +435,11 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                   </summary>
                   <div class="panel">
                     {projects.map((p) => (
-                      <a
-                        href={homes.get(p) ? `/a/${homes.get(p)!.id}` : projectHref(p)}
-                        class={p === artifact.project ? "current" : undefined}
-                      >
+                      <a href={frontHref(homes, p)} class={p === artifact.project ? "current" : undefined}>
                         {p}
                       </a>
                     ))}
-                    {inUse.some((p) => p.project === null) && <a href={projectHref(null)}>{t.noProject}</a>}
+                    {reading.projects.some((p) => p.project === null) && <a href={projectHref(null)}>{t.noProject}</a>}
                   </div>
                 </details>
               )}
@@ -506,7 +453,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
             <PageTree
               rows={sideRows}
               current={id}
-              open={new Set([...trail.map((r) => r.id), id])}
+              open={new Set([...above.map((r) => r.id), id])}
               project={artifact.project}
             />
           </nav>
@@ -555,9 +502,9 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
             threads={threads}
             shown={version.version}
             csrf={viewer.csrf}
-            canWrite={full}
-            canSettle={(x) => full && maySettle(c.var.work.actor, x.first, canEdit)}
-            canDelete={(x) => full && mayDelete(c.var.work.actor, x)}
+            canWrite={may.join}
+            canSettle={(x) => may.join && maySettle(work.actor, x.first, may.change)}
+            canDelete={(x) => may.join && mayDelete(work.actor, x)}
           />
         </div>
         <script nonce={nonce}>
@@ -834,7 +781,7 @@ if (copy) copy.addEventListener("click", async () => {
   );
 }
 
-viewerScreen.get("/a/:id", signedIn, (c) => viewerPage(c, c.req.param("id"), undefined));
+viewerScreen.get("/a/:id", signedIn, (c) => viewerPage(c, c.req.param("id")));
 
 viewerScreen.get("/a/:id/v/:version{[0-9]+}", signedIn, (c) =>
   viewerPage(c, c.req.param("id"), Number(c.req.param("version"))),

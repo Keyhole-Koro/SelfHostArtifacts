@@ -9,12 +9,12 @@ import { CsrfField, Page, Time } from "../../ui/layout.tsx";
 import { TREE_STYLES } from "../../ui/tree.tsx";
 import { type ActivityRow, listActivity } from "../activity.ts";
 import { LIST } from "../list-words.tsx";
-import { listProjects } from "../lists.ts";
+import { byName, listProjects } from "../lists.ts";
 import { findNotification, listNotifications, markRead } from "../notifications.ts";
 import { pageToSee } from "../pages.ts";
 import { pageTarget, projectTarget, setWatch } from "../watches.ts";
 import { actorLabel } from "../who.ts";
-import { PROJECT_STYLES, projectHref } from "./home.tsx";
+import { PROJECT_STYLES, projectHref } from "./list-parts.tsx";
 
 export const feedScreens = new Hono<AppEnv>();
 
@@ -126,9 +126,7 @@ feedScreens.get("/activity", signedIn, async (c) => {
   const at = before && !Number.isNaN(Date.parse(before)) ? new Date(before).toISOString() : undefined;
   const LIMIT = 100;
   const rows = await listActivity(c.var.work, { limit: LIMIT, project, before: at });
-  const projects = (await listProjects(c.var.work))
-    .flatMap((p) => (p.project ? [p.project] : []))
-    .sort((a, b) => a.localeCompare(b));
+  const projects = byName(await listProjects(c.var.work));
   const here = (extra: string) => `/activity?${project ? `project=${encodeURIComponent(project)}&` : ""}${extra}`;
   return c.html(
     <Page title={t.activityTitle} viewer={viewer}>
@@ -140,8 +138,11 @@ feedScreens.get("/activity", signedIn, async (c) => {
           {t.everything}
         </a>
         {projects.map((p) => (
-          <a class={`chip${p === project ? " current" : ""}`} href={`/activity?project=${encodeURIComponent(p)}`}>
-            {p}
+          <a
+            class={`chip${p.project === project ? " current" : ""}`}
+            href={`/activity?project=${encodeURIComponent(p.project)}`}
+          >
+            {p.project}
           </a>
         ))}
       </nav>
