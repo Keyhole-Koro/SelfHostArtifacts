@@ -163,8 +163,10 @@ async function publishMember(
     const { id, version } = await createPage(work, next, { project, parent, set }, { notes });
     return { key, id, version, status: "created" };
   }
-  if (parent && parent !== member.parent) await checkParent(work, parent, project, member);
-  const place = { project: member.project, parent, set };
+  // In another project than the set's it is where somebody put it, and it stays there.
+  const above = member.project === project ? parent : undefined;
+  if (above && above !== member.parent) await checkParent(work, above, project, member);
+  const place = { project: member.project, parent: above, set };
   const now = await getVersion(db, member.id, member.current_version);
   if (now && (await shows(work, build, member, now, next))) {
     await move(db, member, place);

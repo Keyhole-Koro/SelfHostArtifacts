@@ -144,6 +144,20 @@ describe("page sets", () => {
     expect((await detail(device, cpu.id)).title).toBe("CPU time");
   });
 
+  it("leaves a page in the project that somebody moved it to, and still gives it what the build has", async () => {
+    const device = await createDevice();
+    const first = await publishSet(device, BUILD, { key: "moved" });
+    const film = byKey(first.body, "film/key");
+    await signedJson(device, "PATCH", `/api/v1/artifacts/${film.id}`, { project: "Loft" });
+    const again = await publishSet(device, BUILD, { key: "moved" });
+    expect(byKey(again.body, "film/key")).toMatchObject({ id: film.id, status: "unchanged" });
+    expect(await detail(device, film.id)).toMatchObject({ project: "Loft", parent: null, version: 1 });
+    const files = { ...BUILD, "film/key.html": "<h1>Another key</h1>" };
+    const changed = await publishSet(device, files, { key: "moved" });
+    expect(byKey(changed.body, "film/key")).toMatchObject({ id: film.id, status: "updated" });
+    expect(await detail(device, film.id)).toMatchObject({ project: "Loft", parent: null, version: 2 });
+  });
+
   it("brings a page of the set back from the trash, at its URL, when a build has its key again", async () => {
     const device = await createDevice();
     const files = { ...BUILD, "film/cpu.html": "<h1>CPU</h1>" };
