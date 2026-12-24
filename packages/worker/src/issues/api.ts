@@ -1,5 +1,6 @@
 /** The issues for agents (signed by a device; mounted under /api/v1/issues). What it refuses says what to do instead. */
 import {
+  CLOSED_STATES,
   type HookSummary,
   hookSourceSchema,
   ISSUE_STATES,
@@ -7,7 +8,6 @@ import {
   type IssueDetail,
   type IssueListResponse,
   type IssueState,
-  isClosed,
   issueCommentBody,
   issueCommentSchema,
   issueCreateSchema,
@@ -16,6 +16,7 @@ import {
   issueUpdateSchema,
   MAX_ISSUE_LABELS,
   milestoneSchema,
+  OPEN_STATES,
   projectSchema,
   pullSchema,
   stateFrom,
@@ -56,8 +57,8 @@ function statesOf(text = "open"): IssueState[] | undefined {
     .filter(Boolean);
   if (words.includes("all")) return undefined;
   return words.flatMap((word) => {
-    if (word === "open") return ISSUE_STATES.filter((state) => !isClosed(state));
-    if (word === "closed") return ISSUE_STATES.filter(isClosed);
+    if (word === "open") return OPEN_STATES;
+    if (word === "closed") return CLOSED_STATES;
     const state = stateFrom(word);
     if (state) return [state];
     throw new Refusal(400, "bad_state", `There is no state "${word}"; use open, all, or ${ISSUE_STATES.join(", ")}.`);

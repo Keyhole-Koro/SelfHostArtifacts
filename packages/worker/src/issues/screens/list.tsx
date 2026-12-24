@@ -1,17 +1,17 @@
-import { ISSUE_STATES, type IssueState, type IssueSummary, isClosed, STATE_NAMES, stateFrom } from "@artifact/shared";
+import { ISSUE_STATES, type IssueState, type IssueSummary, isClosed, STATE_NAMES } from "@artifact/shared";
 import { Hono } from "hono";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { firstLine } from "../../render/markdown.ts";
 import { Time } from "../../ui/layout.tsx";
-import { listIssues, type Overview, openOf, overview, pulse } from "../lists.ts";
+import { listIssues, openOf, pulse } from "../lists.ts";
 import { keyOf } from "../rows.ts";
-import { summaries } from "../summaries.ts";
 import { trackersInFull } from "../trackers.ts";
 import { ISSUES } from "../words.tsx";
 import { Asks } from "./asks.tsx";
 import { StateIcon } from "./icons.tsx";
 import { IssueCard, IssueGroup, IssueRowItem } from "./list-parts.tsx";
+import { find, lookOf } from "./look.ts";
 import { IssuePage, namesIn, query, send } from "./page.tsx";
 import { isOwnerHere, mayWrite } from "./request.ts";
 import { startPage } from "./start.tsx";
@@ -19,84 +19,39 @@ import { startPage } from "./start.tsx";
 export const listScreen = new Hono<AppEnv>();
 
 const t = ISSUES;
-/** How many rows a page has, how many of the backlog and of what is closed the first look shows, and how many decisions fit on a page. */
-const MANY = 100;
-const FEW = 20;
-const DECISIONS = 10;
+
 listScreen.get("/", signedIn, async (c) => {
   const { viewer, work } = c.var;
   const [trackers, version] = await Promise.all([trackersInFull(work), pulse(work)]);
   if (!trackers.length) return startPage(c);
-  const wanted = c.req.query("project")?.toLowerCase();
-  const tracker =
-    trackers.find((x) => x.project.toLowerCase() === wanted) ?? (trackers.length === 1 ? trackers[0] : undefined);
-  const board = c.req.query("view") === "board";
-  const text = (c.req.query("q") ?? "").trim().slice(0, 200) || undefined;
-  const label = c.req.query("label") || undefined;
-  const milestone = c.req.query("milestone") || undefined;
-  const only = c.req.query("state") ? stateFrom(c.req.query("state")!) : undefined;
-  /** Only what waits for a decision, all of it. */
-  const deciding = c.req.query("state") === "deciding";
-  const alone = only || deciding;
-  /** What is alone comes a page at a time. */
-  const page = alone ? Math.min(Math.max(Math.trunc(Number(c.req.query("page"))) || 1, 1), 1000) : 1;
+  const look = lookOf(c, trackers);
+  const { tracker, board, text, label, milestone, page } = look;
+  const deciding = look.only === "deciding";
+  const only = look.only === "deciding" ? undefined : look.only;
   const here = (change: Record<string, string | undefined>) =>
-    `/issues${query({ project: tracker && trackers.length > 1 ? tracker.project : undefined, view: board ? "board" : undefined, q: text, label, milestone, state: deciding ? "deciding" : only, ...change })}`;
-  const filter = {
-    project: tracker?.project,
-    text,
-    labels: label ? [label] : undefined,
-    milestone: milestone === "none" ? null : milestone,
-  };
-  const open = ISSUE_STATES.filter((s) => !isClosed(s));
-  const find = async (): Promise<Overview & { more: boolean }> => {
-    if (!alone)
-      return {
-        ...(await overview(work, filter, { active: MANY, backlog: FEW, closed: FEW, waiting: 7 })),
-        more: false,
-      };
-    const limit = deciding ? DECISIONS : MANY;
-    const skip = (page - 1) * limit;
-    if (deciding) {
-      const waiting = { ...filter, states: open, deciding };
-      const { rows, counts, more } = await listIssues(work, waiting, {
-        limit,
-        skip,
-        order: "waiting",
-        texts: "waiting",
-      });
-      return { rows: [], counts, waiting: rows, waits: openOf(counts), more };
-    }
-    const order = isClosed(only!) ? "closed" : "state";
-    const { rows, counts, more } = await listIssues(work, { ...filter, states: [only!] }, { limit, skip, order });
-    return { rows, counts, waiting: [], waits: 0, more };
-  };
-  const found = await find();
-  const editable = new Set(
-    mayWrite(c) ? (tracker ? [tracker] : trackers).filter((x) => x.changeable).map((x) => x.project) : [],
-  );
+    `/issues${query({ project: trackers.length > 1 ? tracker?.project : undefined, view: board ? "board" : undefined, q: text, label, milestone, state: look.only, ...change })}`;
+  const { issues, counts, waiting, waits, more } = await find(work, look);
   // The page before it lost its last ones.
-  if (page > 1 && !found.rows.length && !found.waiting.length) return c.redirect(here({}));
-  const { counts, waits: waitingN } = found;
-  const once = [...new Map([...found.rows, ...found.waiting].map((r) => [r.id, r])).values()];
-  const every = new Map((await summaries(work, once)).map((i) => [i.key, i]));
-  const issues = found.rows.map((r) => every.get(keyOf(r))!);
-  const waiting = found.waiting.map((r) => every.get(keyOf(r))!);
-  const owner = isOwnerHere(c);
+  if (page > 1 && !issues.length && !waiting.length) return c.redirect(here({}));
+  const projects = tracker ? [tracker] : trackers;
+  const editable = new Set(mayWrite(c) ? projects.filter((x) => x.changeable).map((x) => x.project) : []);
   const can = (i: IssueSummary) => editable.has(i.project);
   const canAdd = editable.size > 0;
   const add = (state?: IssueState) =>
     canAdd
       ? `/issues/new${query({ project: tracker?.project, state, label, milestone: milestone === "none" ? undefined : milestone })}`
       : undefined;
-  const total = openOf(counts);
   // What waits for a decision comes first: its questions, or what the issue says when nobody asked one.
-  const bodies = new Map(found.waiting.map((r) => [keyOf(r), r.body]));
-  const asks = (i: IssueSummary) => (i.questions.length ? i.questions.map((q) => q.body) : [bodies.get(i.key) ?? ""]);
-  const shown = deciding || waitingN < 7 ? waiting : waiting.slice(0, 5);
-  const { render } = await namesIn(c, shown.flatMap(asks));
-  const waits = (i: IssueSummary) => (
-    <details class="decide-one" data-part={`decide-${i.key}`} open={waitingN === 1}>
+  const shown = (deciding || waits < 7 ? waiting : waiting.slice(0, 5)).map(({ issue, body }) => ({
+    issue,
+    asks: issue.questions.length ? issue.questions.map((q) => q.body) : [body],
+  }));
+  const { render } = await namesIn(
+    c,
+    shown.flatMap(({ asks }) => asks),
+  );
+  const toDecide = ({ issue: i, asks }: (typeof shown)[number]) => (
+    <details class="decide-one" data-part={`decide-${i.key}`} open={waits === 1}>
       <summary>
         <StateIcon state={i.state} />
         <span class="ikey">{i.key}</span>
@@ -104,14 +59,14 @@ listScreen.get("/", signedIn, async (c) => {
         <Time iso={i.questions[0]?.asked_at ?? i.decision_since!} />
         <span class="gist">
           {i.questions.length > 1 && <b>{t.severalAsked(i.questions.length)}</b>}
-          {firstLine(asks(i)[0]!, 200)}
+          {firstLine(asks[0]!, 200)}
         </span>
       </summary>
       <Asks
         issue={i}
-        otherwise={<div class="md">{render(asks(i)[0]!)}</div>}
+        otherwise={<div class="md">{render(asks[0]!)}</div>}
         render={render}
-        csrf={owner && viewer.csrf}
+        csrf={isOwnerHere(c) && viewer.csrf}
         back={here({})}
       >
         {" · "}
@@ -119,24 +74,22 @@ listScreen.get("/", signedIn, async (c) => {
       </Asks>
     </details>
   );
-  const labels = [...new Set((tracker ? [tracker] : trackers).flatMap((x) => x.labels))];
+  const labels = [...new Set(projects.flatMap((x) => x.labels))];
   const milestones = [
     ...new Set(
-      (tracker ? [tracker] : trackers).flatMap((x) =>
-        x.milestones.filter((m) => !m.closed_at || m.name === milestone).map((m) => m.name),
-      ),
+      projects.flatMap((x) => x.milestones.filter((m) => !m.closed_at || m.name === milestone).map((m) => m.name)),
     ),
   ];
   const filtered = !!(text || label || milestone);
   const ofState = (s: IssueState) => issues.filter((i) => i.state === s);
-  const pages = (page > 1 || found.more) && (
+  const pages = (page > 1 || more) && (
     <nav class="pages" aria-label="Pages">
       {page > 1 && (
         <a rel="prev" href={here({ page: page > 2 ? String(page - 1) : undefined })}>
           ← {t.previous}
         </a>
       )}
-      {found.more && (
+      {more && (
         <a rel="next" href={here({ page: String(page + 1) })}>
           {t.next} →
         </a>
@@ -149,7 +102,7 @@ listScreen.get("/", signedIn, async (c) => {
       <div class="page-head">
         <div>
           <h1>{tracker ? `${tracker.project} · ${t.title}` : t.title}</h1>
-          <p class="lead">{t.lead(total)}</p>
+          <p class="lead">{t.lead(openOf(counts))}</p>
         </div>
         <div class="head-side" data-part="head-side">
           <nav class="seg" aria-label="View">
@@ -193,7 +146,7 @@ listScreen.get("/", signedIn, async (c) => {
       <form class="filters" method="get" action="/issues" role="search" data-filters>
         {tracker && trackers.length > 1 && <input type="hidden" name="project" value={tracker.project} />}
         {board && <input type="hidden" name="view" value="board" />}
-        {alone && <input type="hidden" name="state" value={only ?? "deciding"} />}
+        {look.only && <input type="hidden" name="state" value={look.only} />}
         <input type="search" name="q" value={text ?? ""} placeholder={t.search} aria-label={t.search} />
         {labels.length > 0 && (
           <select name="label" aria-label={t.labels}>
@@ -222,22 +175,22 @@ listScreen.get("/", signedIn, async (c) => {
           <button type="submit">Show</button>
         </noscript>
         <span class="small" data-part="clear">
-          {(filtered || alone) && (
+          {(filtered || look.only) && (
             <a href={here({ q: undefined, label: undefined, milestone: undefined, state: undefined })}>{t.clear}</a>
           )}
         </span>
       </form>
       <div id="live" data-v={version}>
         <div data-part="decide">
-          {waitingN > 0 && (
+          {waits > 0 && (
             <details class="decide" data-fold={board ? "decide-board" : "decide"} open={!board}>
               <summary>
-                {viewer.role === "root" ? t.decide : t.decideOthers} <span class="n">{waitingN}</span>
+                {viewer.role === "root" ? t.decide : t.decideOthers} <span class="n">{waits}</span>
               </summary>
-              {shown.map(waits)}
-              {waitingN > shown.length && !deciding && (
+              {shown.map(toDecide)}
+              {waits > shown.length && !deciding && (
                 <a class="rest" href={here({ state: "deciding", view: undefined })}>
-                  {t.moreToDecide(waitingN - shown.length)} →
+                  {t.moreToDecide(waits - shown.length)} →
                 </a>
               )}
             </details>
@@ -245,7 +198,7 @@ listScreen.get("/", signedIn, async (c) => {
         </div>
         {deciding ? (
           <div data-part="groups">
-            {waitingN === 0 && <p class="muted">{t.nothingWaits}</p>}
+            {waits === 0 && <p class="muted">{t.nothingWaits}</p>}
             {pages}
           </div>
         ) : board ? (
@@ -321,7 +274,7 @@ listScreen.get("/", signedIn, async (c) => {
 
 listScreen.get("/pulse", signedIn, async (c) => c.json({ v: await pulse(c.var.work) }));
 
-/** The open issues of a project by key and title, to pick one when linking. */
+/** The issues of a project by key and title, to pick one when linking. */
 listScreen.get("/options", signedIn, async (c) => {
   const { rows } = await listIssues(c.var.work, { project: c.req.query("project") }, { limit: 500 });
   return c.json({ issues: rows.map((r) => ({ key: keyOf(r), title: r.title })) });

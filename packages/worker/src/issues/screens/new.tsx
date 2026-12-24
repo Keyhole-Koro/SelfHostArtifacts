@@ -1,9 +1,8 @@
 import {
-  ISSUE_STATES,
-  isClosed,
   issueCreateSchema,
   issueRef,
   MAX_ISSUE_FILE_BYTES,
+  OPEN_STATES,
   projectSchema,
   STATE_NAMES,
   stateFrom,
@@ -126,7 +125,7 @@ newScreen.get("/new", passkeyed, async (c) => {
             >
               <div class="field-row" style="flex-wrap:wrap">
                 <select name="state" aria-label={t.state}>
-                  {ISSUE_STATES.filter((s) => !isClosed(s)).map((s) => (
+                  {OPEN_STATES.map((s) => (
                     <option value={s} selected={s === state}>
                       {STATE_NAMES[s]}
                     </option>

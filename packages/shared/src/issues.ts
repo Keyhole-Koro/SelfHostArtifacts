@@ -16,7 +16,10 @@ export const STATE_NAMES: Record<IssueState, string> = {
   done: "Done",
   canceled: "Canceled",
 };
-export const isClosed = (s: IssueState): boolean => s === "done" || s === "canceled";
+/** Nobody works on it any more. */
+export const isClosed = (state: IssueState): boolean => state === "done" || state === "canceled";
+export const OPEN_STATES = ISSUE_STATES.filter((state) => !isClosed(state));
+export const CLOSED_STATES = ISSUE_STATES.filter(isClosed);
 
 const STATE_ALIASES: Record<string, IssueState> = {
   cancelled: "canceled",

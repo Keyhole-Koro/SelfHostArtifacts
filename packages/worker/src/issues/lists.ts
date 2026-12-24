@@ -1,13 +1,10 @@
 /** Lists of issues, for whoever asks: nothing here names or counts an issue that they may not see. */
-import { ISSUE_STATES, type IssueState, isClosed } from "@artifact/shared";
+import { CLOSED_STATES, type IssueState, OPEN_STATES } from "@artifact/shared";
 import { projectVisibleTo } from "../access/access.ts";
 import { all, among, first, type Sql, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
 import { fits, type IssueFilter } from "./filter.ts";
 import { ISSUES_BY_KEY, type IssueRow, OPEN_QUESTION, rowsOf } from "./rows.ts";
-
-const OPEN_STATES = ISSUE_STATES.filter((state) => !isClosed(state));
-const CLOSED_STATES = ISSUE_STATES.filter(isClosed);
 
 /** In progress first, then in review, todo, backlog and the closed; in each, the urgent and the lately changed first. */
 const BY_STATE = sql`case i.state when 'in_progress' then 0 when 'in_review' then 1 when 'todo' then 2 when 'backlog' then 3
