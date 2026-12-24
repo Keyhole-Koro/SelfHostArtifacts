@@ -150,10 +150,14 @@ async function deliver(
 
 const MARKS: Record<PushAction, string> = { skipped: "·", planned: "→", delivered: "✓", failed: "✗" };
 
-export function formatPush({ items, counts, dry_run }: PushResult): string {
+/** `toDeliver`: what whoever reads a plan can do to have it carried out. An agent has no --dry-run to leave out. */
+export function formatPush(
+  { items, counts, dry_run }: PushResult,
+  toDeliver = "Run without --dry-run to deliver.",
+): string {
   const lines = items.map((i) => `${MARKS[i.action]} ${i.secret} v${i.version} → ${i.target}: ${i.detail}`);
   const summary = dry_run
-    ? `${counts.planned} to deliver, ${counts.skipped} up to date. Run without --dry-run to deliver.`
+    ? `${counts.planned} to deliver, ${counts.skipped} up to date. ${toDeliver}`
     : `${counts.delivered} delivered, ${counts.failed} failed, ${counts.skipped} up to date.`;
   return [...lines, summary].join("\n");
 }

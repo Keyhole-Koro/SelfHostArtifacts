@@ -61,6 +61,13 @@ describe("vault push", () => {
     expect([opened(), sent().length, f.deliveries.length]).toEqual([1, 2, 2]);
   });
 
+  it("ends a plan with what its reader can do, who may be an agent without a --dry-run", async () => {
+    const plan = await vaultPush(COLLECTION, { dryRun: true });
+    expect(formatPush(plan, "Pass apply: true to deliver.")).toMatch(
+      /\n2 to deliver, 0 up to date\. Pass apply: true to deliver\.$/,
+    );
+  });
+
   it("goes on after a target that fails, and records there what went wrong", async () => {
     f.fake(
       "gh",
