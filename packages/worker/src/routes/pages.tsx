@@ -77,7 +77,7 @@ import { pageSecurity } from "../ui/security.ts";
 import { Bell, CsrfField, Page, TOKENS, Time, formatTime } from "../ui/layout.tsx";
 import { PAPER_STYLES, PaperLayoutChoice, PaperParts } from "../ui/paper.tsx";
 import { LabelChips, PageTree, TREE_STYLES } from "../ui/tree.tsx";
-import { canEditProject, canSeeProject, getSpace, hiddenProjects, peopleWhoCanSee } from "../db/spaces.ts";
+import { canEditProject, canSeeProject, getSpace, hiddenProjects, peopleWhoCanSee, projectNamed } from "../db/spaces.ts";
 import { accessFor, canEditPage, canSeePage, instructsAgents, listAccess, pageAudience, restrictionsOn, setAccess, setRestriction, type Access, type PathRestriction } from "../db/access.ts";
 import { issuesOfPage, openIssues, searchIssues } from "../db/issues.ts";
 import { MARK_END, MARK_START, linkedFrom, linksTo, type LinkedPage } from "../db/search.ts";
@@ -2118,8 +2118,9 @@ pages.post("/new", requireViewer("viewer", true), requireSameOriginForm(), async
   // "-" asks for the top of the project; no parent puts the page under the project's front page.
   const top = form["parent"] === "-";
   const named = typeof form["parent"] === "string" && form["parent"] && !top ? form["parent"] : undefined;
-  const chosenProject = typeof form["project"] === "string" && form["project"] ? form["project"] : null;
-  if (chosenProject !== null && !projectSchema.safeParse(chosenProject).success) return c.text("That is not a project name.", 400);
+  const asked = typeof form["project"] === "string" ? form["project"].trim() : "";
+  if (asked && !projectSchema.safeParse(asked).success) return c.text("That is not a project name.", 400);
+  const chosenProject = await projectNamed(c.env.DB, asked || null);
   const parentId = named ?? (top ? undefined : (await homeOf(c.env.DB, chosenProject))?.id);
   let parent = parentId ? await getArtifact(c.env.DB, parentId) : undefined;
   if (parentId && !parent) return c.text("The page to put it under no longer exists.", 400);
@@ -2903,8 +2904,9 @@ pages.post("/a/:id/project", ...ownerForm, async (c) => {
   const name = typeof form["project"] === "string" ? form["project"].trim() : "";
   const parsed = name === "" ? { success: true as const, data: null } : projectSchema.safeParse(name);
   if (!parsed.success) return c.text("A project name is one line of at most 60 characters, without slashes.", 400);
-  if (!(await setProject(c.env.DB, id, parsed.data))) return c.notFound();
-  await recordViewerAction(c, "artifact.move", "artifact", id, { project: parsed.data });
+  const project = await projectNamed(c.env.DB, parsed.data);
+  if (!(await setProject(c.env.DB, id, project))) return c.notFound();
+  await recordViewerAction(c, "artifact.move", "artifact", id, { project });
   return c.redirect(`/a/${id}?move=1`, 303);
 });
 // The owner, and the editors of the page's project, rearrange its pages.

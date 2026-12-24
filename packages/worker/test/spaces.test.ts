@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { browserGet, browserPost, createDevice, publish, sessionCookie, signedFetch, signedJson } from "./helpers.ts";
+import { browserGet, browserPost, createDevice, publish, sessionCookie, signedFetch, signedJson, uploadBlob } from "./helpers.ts";
 
 const PAGE = { "index.html": "<p>hi</p>" };
 
@@ -55,6 +55,45 @@ describe("the page tree in a project", () => {
     expect(await detail(leaf.body.id)).toMatchObject({ project: "TreeF", parent: mid.body.id });
     expect((await signedFetch(device, "DELETE", `/api/v1/artifacts/${mid.body.id}`)).status).toBe(200);
     expect(await detail(leaf.body.id)).toMatchObject({ project: "TreeF", parent: null });
+  });
+
+  it("finds the project however a name's letters are cased, so none opens beside a members-only one", async () => {
+    const device = await createDevice();
+    const [owner, other, editor] = [await sessionCookie("root"), await sessionCookie("viewer"), await sessionCookie("viewer")];
+    const first = (await publish(device, PAGE, { project: "Harbor" })).body.id as string;
+    const loose = (await publish(device, PAGE)).body.id as string;
+    await browserPost("/projects/Harbor", owner.cookie, { csrf: owner.csrf, access: "members" });
+    await browserPost("/projects/HARBOR/members", owner.cookie, { csrf: owner.csrf, user: editor.userId, role: "editor" });
+    const inHarbor = async (id: string) => {
+      expect((await detail(id)).project).toBe("Harbor");
+      expect((await browserGet(`/a/${id}`, other.cookie)).status).toBe(404);
+    };
+    // Published into it, updated with it named, and moved to it, by an agent.
+    await inHarbor((await publish(device, PAGE, { project: "harbor" })).body.id);
+    expect((await publish(device, PAGE, { id: first, project: "HARBOR" })).status).toBe(200);
+    await inHarbor(first);
+    expect(await (await signedJson(device, "PATCH", `/api/v1/artifacts/${loose}`, { project: "harbor" })).json()).toMatchObject({ project: "Harbor" });
+    await inHarbor(loose);
+    const files = { "index.html": `sha256:${await uploadBlob(device, "<p>set</p>")}` };
+    const set = async (project: string) => (await signedJson(device, "POST", "/api/v1/sets", { key: "map", project, files, pages: [{ key: "map", title: "Map", entry: "index.html" }] })).json() as Promise<any>;
+    const [a, b] = [await set("Harbor"), await set("harbor")];
+    expect(b).toMatchObject({ project: "Harbor", pages: [{ id: a.pages[0].id, status: "unchanged" }] });
+    // Written, and moved, in the browser.
+    const made = await browserPost("/new", editor.cookie, { csrf: editor.csrf, project: " harbor ", title: "Tides" });
+    expect(made.status).toBe(303);
+    await inHarbor(/\/a\/([^/]+)\/edit/.exec(made.headers.get("location")!)![1]!);
+    const free = (await publish(device, PAGE)).body.id as string;
+    await browserPost(`/a/${free}/project`, owner.cookie, { csrf: owner.csrf, project: "harbor" });
+    await inHarbor(free);
+    // Its issues, and what an agent asks for by that name.
+    expect(await (await signedJson(device, "POST", "/api/v1/issues/trackers", { project: "harbor", key: "HAR" })).json()).toMatchObject({ project: "Harbor" });
+    const listed = (await (await signedFetch(device, "GET", "/api/v1/artifacts?project=harbor")).json()) as { artifacts: { id: string }[] };
+    expect(listed.artifacts.map((x) => x.id)).toContain(first);
+    const { results } = await env.DB.prepare("select name from spaces where name = 'harbor' collate nocase").all<{ name: string }>();
+    expect(results).toEqual([{ name: "Harbor" }]);
+    // Two that are told apart by their letters already stay two.
+    await env.DB.prepare("insert into spaces (name, created_at) values ('quay', ''), ('Quay', '')").run();
+    for (const project of ["quay", "Quay"]) expect((await detail((await publish(device, PAGE, { project })).body.id)).project).toBe(project);
   });
 
   it("shows a project as its tree, and a page with the trail above it and its project's pages beside it", async () => {

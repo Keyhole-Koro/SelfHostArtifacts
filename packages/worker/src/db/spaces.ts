@@ -26,6 +26,16 @@ export function ensureSpace(db: D1Database, name: string, now = new Date().toISO
   return db.prepare("insert or ignore into spaces (name, created_at) values (?, ?)").bind(name, now);
 }
 
+/**
+ * The project that a name coming in means: the one there is, however its letters are cased (its own
+ * spelling first). "harbor" beside a members-only "Harbor" would be another project, open to everyone.
+ */
+export async function projectNamed<T extends string | null | undefined>(db: D1Database, name: T): Promise<T | string> {
+  if (!name) return name;
+  const has = await db.prepare("select name from spaces where name = ?1 collate nocase order by name = ?1 desc limit 1").bind(name).first<{ name: string }>();
+  return has?.name ?? name;
+}
+
 export async function getSpace(db: D1Database, name: string): Promise<SpaceRow | null> {
   return db.prepare("select * from spaces where name = ?").bind(name).first<SpaceRow>();
 }

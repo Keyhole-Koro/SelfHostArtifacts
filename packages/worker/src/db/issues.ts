@@ -19,7 +19,7 @@ import {
   type TrackerSummary,
 } from "@artifact/shared";
 import { MARK_END, MARK_START } from "./search.ts";
-import { ensureSpace } from "./spaces.ts";
+import { ensureSpace, projectNamed } from "./spaces.ts";
 
 /** Something that cannot be done as asked. The message says what to do instead; agents read it as it is. */
 export class IssueProblem extends Error {
@@ -154,9 +154,7 @@ export async function createTracker(db: D1Database, project: string, key: string
   };
   const has = await started();
   if (has) return has;
-  // The project as it is spelled already: "harbor" beside a members-only "Harbor" would be another project, open to everyone.
-  const space = await db.prepare("select name from spaces where name = ?1 collate nocase order by name = ?1 desc limit 1").bind(project).first<{ name: string }>();
-  const name = space?.name ?? project;
+  const name = await projectNamed(db, project);
   const now = new Date().toISOString();
   await db.batch([ensureSpace(db, name, now), db.prepare("insert or ignore into issue_trackers (project, key, created_at) values (?, ?, ?)").bind(name, key, now)]);
   const tracker = await started();

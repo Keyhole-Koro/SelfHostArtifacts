@@ -4,7 +4,7 @@ import type { AppEnv } from "../app-env.ts";
 import { requireSameOriginForm, requireViewer } from "../auth/session.ts";
 import { recordAuditEvent } from "../db/audit.ts";
 import { listProjectPages } from "../db/artifacts.ts";
-import { getSpace, listMembers, removeMember, setMember, updateSpace, type SpaceAccess, type SpaceRole } from "../db/spaces.ts";
+import { getSpace, listMembers, projectNamed, removeMember, setMember, updateSpace, type SpaceAccess, type SpaceRole } from "../db/spaces.ts";
 import { listUsers } from "../db/users.ts";
 import { designPages } from "../design.ts";
 import { DesignRows, WriteDesign } from "../ui/design.tsx";
@@ -34,7 +34,7 @@ function decodeName(raw: string): string {
 }
 
 projectPages.get("/:name", ...owner, async (c) => {
-  const name = decodeName(c.req.param("name"));
+  const name = await projectNamed(c.env.DB, decodeName(c.req.param("name")));
   const viewer = c.get("viewer");
   const [space, members, users, pages, design] = await Promise.all([
     getSpace(c.env.DB, name),
@@ -160,7 +160,7 @@ projectPages.get("/:name", ...owner, async (c) => {
 });
 
 projectPages.post("/:name", ...ownerForm, async (c) => {
-  const name = decodeName(c.req.param("name"));
+  const name = await projectNamed(c.env.DB, decodeName(c.req.param("name")));
   const form = await c.req.parseBody();
   const description = typeof form["description"] === "string" ? form["description"].trim().slice(0, 1000) : "";
   const access: SpaceAccess = form["access"] === "members" ? "members" : "everyone";
@@ -175,7 +175,7 @@ projectPages.post("/:name", ...ownerForm, async (c) => {
 });
 
 projectPages.post("/:name/members", ...ownerForm, async (c) => {
-  const name = decodeName(c.req.param("name"));
+  const name = await projectNamed(c.env.DB, decodeName(c.req.param("name")));
   const form = await c.req.parseBody();
   const userId = typeof form["user"] === "string" ? form["user"] : "";
   const role: SpaceRole = form["role"] === "editor" ? "editor" : "viewer";
@@ -192,7 +192,7 @@ projectPages.post("/:name/members", ...ownerForm, async (c) => {
 });
 
 projectPages.post("/:name/members/remove", ...ownerForm, async (c) => {
-  const name = decodeName(c.req.param("name"));
+  const name = await projectNamed(c.env.DB, decodeName(c.req.param("name")));
   const form = await c.req.parseBody();
   const userId = typeof form["user"] === "string" ? form["user"] : "";
   await removeMember(c.env.DB, name, userId);
