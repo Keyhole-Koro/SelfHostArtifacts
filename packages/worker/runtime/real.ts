@@ -10,6 +10,8 @@ import { env, SELF } from "../test/support/runtime.ts";
  *
  *   useRealSite();
  *   await import("../test/pages.test.ts");
+ *
+ * `vars` take the place of those in wrangler.toml.
  */
 export function useRealSite(vars: Record<string, string> = {}) {
   const secrets = { SESSION_SECRET: env.SESSION_SECRET!, CONTENT_TOKEN_SECRET: env.CONTENT_TOKEN_SECRET! };
