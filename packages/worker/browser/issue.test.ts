@@ -33,8 +33,11 @@ describe("an issue", () => {
     await page.getByRole("button", { name: "Preview" }).click();
     await expect(page.getByRole("strong")).toHaveText("blue");
     await page.getByRole("button", { name: "Write" }).click();
+    await page.getByText("Labels…").click();
+    await page.getByRole("textbox", { name: "A new label" }).fill("colour");
     await text.press("ControlOrMeta+Enter");
     await expect(page.getByRole("heading", { name: "Paint the boat" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "colour" })).toBeVisible();
     await expect(page.getByRole("strong")).toHaveText("blue");
   });
 
@@ -74,11 +77,50 @@ describe("an issue", () => {
     await first.getByText("Reply").first().click();
     await first.getByRole("textbox", { name: "Reply" }).fill("Or Anchor.");
     await first.getByRole("button", { name: "Reply" }).click();
-    await expect(page.getByText("Or Anchor.").first()).toBeVisible();
-    await first.getByText("Edit").first().click();
-    await first.getByRole("textbox", { name: "Edit" }).first().fill("What about Lighthouse?");
-    await first.getByRole("button", { name: "Save" }).first().click();
-    await expect(page.getByRole("paragraph").filter({ hasText: "What about Lighthouse?" })).toBeVisible();
+    const answer = first.getByRole("article");
+    await expect(answer.getByRole("paragraph")).toHaveText("Or Anchor.");
+    await answer.getByText("Edit").first().click();
+    await answer.getByRole("textbox", { name: "Edit" }).fill("Or Lighthouse.");
+    await answer.getByRole("button", { name: "Save" }).click();
+    await expect(answer.getByRole("paragraph")).toHaveText("Or Lighthouse.");
+    page.once("dialog", (question) => question.accept());
+    await answer.getByRole("button", { name: "Delete" }).click();
+    await expect(answer).toHaveCount(0);
+    await expect(first).toBeVisible();
+  });
+
+  it("gets labels, known ones and new ones, and loses them", async () => {
+    await issue("Paint the boat", { labels: ["outside"] });
+    const page = await see("Mend the sail");
+    const label = (name: string) => page.getByRole("link", { name, exact: true });
+    await page.getByText("Labels…").click();
+    await page.getByRole("checkbox", { name: "outside" }).check();
+    await page.getByRole("textbox", { name: "A new label" }).fill("sails");
+    await page.getByRole("button", { name: "Save" }).last().click();
+    await expect(label("sails")).toBeVisible();
+    await page.getByRole("checkbox", { name: "outside" }).uncheck();
+    await page.getByRole("button", { name: "Save" }).last().click();
+    await expect(label("outside")).toHaveCount(0);
+    await expect(label("sails")).toBeVisible();
+  });
+
+  it("waits for a decision when the owner says so", async () => {
+    const page = await see("Choose a colour", { body: "Red or blue." });
+    await page.getByRole("button", { name: "I have to decide this" }).click();
+    await page.getByRole("textbox", { name: "Your decision" }).fill("Blue.");
+    await page.getByRole("button", { name: "Decide", exact: true }).click();
+    await expect(page.getByRole("article").filter({ hasText: "Blue." })).toBeVisible();
+    await expect(page.getByRole("button", { name: "I have to decide this" })).toBeVisible();
+  });
+
+  it("can say again what it said before somebody rewrote it", async () => {
+    const key = await issue("Plan the trip", { body: "Sail on Monday." });
+    await signedJson(await agent(), "PATCH", `/api/v1/issues/${key}`, { body: "Sail on Friday." });
+    const page = await open(`/issues/${key}`, mika);
+    await page.getByRole("link", { name: "what it said before" }).click();
+    await expect(page.getByText("Sail on Friday.").first()).toBeVisible();
+    await page.getByRole("button", { name: "Put back what it said before" }).click();
+    await expect(page.getByRole("paragraph").filter({ hasText: "Sail on Monday." })).toBeVisible();
   });
 
   it("keeps what is being written, until it is sent", async () => {
@@ -213,6 +255,10 @@ describe("an issue", () => {
     await expect.poll(suggested).toContain(`${rope} Buy a rope`);
     await page.getByRole("button", { name: "Add", exact: true }).last().click();
     await expect(page.getByRole("link", { name: "Buy a rope" }).first()).toBeVisible();
+    await page.getByRole("button", { name: `Remove: ${rope}` }).click();
+    await expect(page.getByRole("button", { name: `Remove: ${rope}` })).toHaveCount(0);
+    await page.getByRole("button", { name: "Remove: https://example.com/tides" }).click();
+    await expect(page.getByRole("button", { name: /^Remove: / })).toHaveCount(0);
   });
 
   it("is deleted after a question, and brought back", async () => {

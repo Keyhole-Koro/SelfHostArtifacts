@@ -4,8 +4,8 @@ import { SECRET_INFO, SECRET_SHARE_INFO } from "@artifact/shared";
 import { describe, it } from "@artifact/testing";
 import { base64url, fromBase64url } from "../src/lib/encoding.ts";
 import { signedFetch, signedJson } from "../test/support/helpers.ts";
-import { expect, open, PHONE } from "./browser.ts";
-import { agent } from "./seed.ts";
+import { expect, mayLog, open, PHONE } from "./browser.ts";
+import { agent, person } from "./seed.ts";
 
 const GATE = { items: [{ name: "Gate", value: "4711 0815" }] };
 
@@ -69,5 +69,15 @@ describe("a secret", () => {
     await page.clock.runFor(5_000);
     await page.getByRole("button", { name: "Show" }).click();
     await expect(page.getByText("4711 0815")).toBeVisible();
+  });
+
+  it("that nobody has opened yet can be taken back", async () => {
+    mayLog(/404/);
+    const { url } = await handOver({ label: "The shed's key" });
+    const page = await open("/settings", await person("Mika", "root"));
+    const shed = page.getByRole("listitem").filter({ hasText: "The shed's key" });
+    await shed.getByRole("button", { name: "Delete" }).click();
+    await expect(shed.getByRole("button", { name: "Delete" })).toHaveCount(0);
+    await expect((await open(url)).getByText(/^This link has expired or was already used/)).toBeVisible();
   });
 });

@@ -34,4 +34,13 @@ describe("what others did", () => {
     await expect(phone.getByRole("article")).toContainText("Why blue?");
     await expect(phone.getByRole("link", { name: "Notifications", exact: true })).toBeVisible();
   });
+
+  it("is told about every page of a project that a person watches", async () => {
+    const page = await open("/?project=Garden", mika);
+    await page.getByRole("button", { name: "Watch this project" }).click();
+    await expect(page.getByRole("button", { name: "Watching" })).toBeVisible();
+    await published("Orchard", "Apples.", { project: "Garden" });
+    await page.goto("/notifications");
+    await expect(page.getByRole("listitem").filter({ hasText: "you watch it" }).first()).toContainText("Orchard");
+  });
 });

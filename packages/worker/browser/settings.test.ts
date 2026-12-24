@@ -1,7 +1,7 @@
 /** Settings: the people and computers of the site, the members of a project, and one's own account. */
 import { beforeAll, describe, it } from "@artifact/testing";
-import { signedFetch } from "../test/support/helpers.ts";
-import { expect, inside, open, PHONE } from "./browser.ts";
+import { signedFetch, signedJson } from "../test/support/helpers.ts";
+import { expect, inside, mayLog, open, PHONE } from "./browser.ts";
 import { agent, asksToPublish, elsewhere, issue, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -48,6 +48,23 @@ describe("the settings of the site", () => {
     const studio = page.getByRole("listitem").filter({ hasText: /^studio/ });
     await studio.getByRole("button", { name: "Revoke" }).click();
     await expect(studio).toHaveCount(0);
+  });
+
+  it("take away from a page that it may ask another host", async () => {
+    mayLog(/Content Security Policy|weather\.example/);
+    const script = `fetch("https://weather.example").then(() => "Sunny", () => "No idea").then((x) => document.body.append(x))`;
+    const today = `<p>Today:</p><script>${script}</script>`;
+    const weather = await published("Weather", today, { allow_connect: ["weather.example"] });
+    const page = await open("about:blank", mika);
+    const headers = { "access-control-allow-origin": "*" };
+    await page.route("https://weather.example/", (route) => route.fulfill({ headers }));
+    await page.goto(weather);
+    await expect(inside(page, "Weather").getByText("Sunny")).toBeVisible();
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "Remove access" }).click();
+    await expect(page.getByText("No artifact talks to other hosts.")).toBeVisible();
+    await page.goto(weather);
+    await expect(inside(page, "Weather").getByText("No idea")).toBeVisible();
   });
 });
 
@@ -106,6 +123,29 @@ describe("the settings of the issues", () => {
     await page.getByRole("combobox", { name: "Milestone" }).selectOption("Summer trip");
     await expect(page.getByText(/^Mika .* Summer trip/)).toBeVisible();
     await page.goto("/issues/settings");
-    await expect(page.getByRole("listitem").filter({ hasText: "Summer trip" })).toContainText("1");
+    const trip = page.getByRole("listitem").filter({ hasText: "Summer trip" });
+    await expect(trip).toContainText("0 of 1 done");
+    await trip.getByRole("button", { name: "Close" }).click();
+    await expect(trip.getByText("closed")).toBeVisible();
+    page.once("dialog", (question) => question.accept());
+    await trip.getByRole("button", { name: "Delete" }).click();
+    await expect(trip).toHaveCount(0);
+  });
+
+  it("connect a repository on GitHub, also when an agent asks for it", async () => {
+    await issue("Mend the sail");
+    const page = await open("/issues/settings", mika);
+    const row = (repository: string) => page.getByRole("listitem").filter({ hasText: repository });
+    await page.getByRole("textbox", { name: "The repository, or whose repositories" }).fill("harbor/boat");
+    await page.getByRole("button", { name: "Connect" }).click();
+    await expect(row("harbor/boat").getByText(/\/hooks\/github\//)).toBeVisible();
+    page.once("dialog", (question) => question.accept());
+    await row("harbor/boat").getByRole("button", { name: "Remove" }).click();
+    await expect(row("harbor/boat")).toHaveCount(0);
+
+    await signedJson(await agent(), "POST", "/api/v1/issues/hooks", { source: "harbor/anchor", project: "Harbor" });
+    await page.reload();
+    await row("harbor/anchor").getByRole("button", { name: "Connect" }).click();
+    await expect(row("harbor/anchor")).toContainText("Not heard from yet");
   });
 });

@@ -97,6 +97,19 @@ describe("a passkey", () => {
   });
 });
 
+describe("an invite", () => {
+  it("lets nobody in once the owner has cancelled it", async () => {
+    mayLog(/404/);
+    const page = await open("/settings", await person("Mika", "root"));
+    await page.getByRole("button", { name: "Create invite link" }).click();
+    const invite = await page.getByText("/invite/").innerText();
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "Cancel unused links" }).click();
+    await expect(page.getByRole("button", { name: "Cancel unused links" })).toHaveCount(0);
+    await expect((await open(invite)).getByText("This invite link has expired")).toBeVisible();
+  });
+});
+
 describe("a phone", () => {
   it("is signed in by the link in a QR code, once", async () => {
     mayLog(/40\d/);
