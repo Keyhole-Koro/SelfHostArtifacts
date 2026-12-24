@@ -79,6 +79,8 @@ const TAKES = {
 export const EVERY = ["profile", "json"];
 /** Empty, these take something away: a page's labels, a description. Any other option without its value is a mistake, often a variable that was not set. */
 const MAY_BE_EMPTY = ["labels", "description", "used-by", "body"];
+/** Here it stands for no project at all, where a new page would go into the one named after the repository. */
+const mayBeEmpty = (command: string, option: string) => MAY_BE_EMPTY.includes(option) || (command === "artifact publish" && option === "project");
 
 const no = (message: string): never => {
   throw new ArtifactError(message, "bad_args");
@@ -108,7 +110,7 @@ export function checkOptions(command: string, takes: readonly string[], given: {
       no(`\`${command}\` does not take --${name}: ${given.meant?.(name) ?? (takes.length ? `it takes ${takes.map((o) => `--${o}`).join(", ")}` : "it takes none")}.`);
     }
     if (seen.has(name) && name !== "json" && !given.options[name]?.multiple) no(`--${name} is there twice; give it once.`);
-    if (value !== undefined && !value.trim() && !MAY_BE_EMPTY.includes(name)) no(`--${name} needs a value.`);
+    if (value !== undefined && !value.trim() && !mayBeEmpty(command, name)) no(`--${name} needs a value.`);
     seen.add(name);
   }
 }

@@ -18,6 +18,7 @@ Pages
                                     A dir with artifact-set.json publishes its pages as a set: one page each
       --title <t> --description <d> --url <page url> --file <published=local> --allow-connect <host>
       --project <name>              A new page goes into the project named after this git repository unless given
+                                    ("": into none)
       --parent <url>                Put the page under another page, in that page's project
       --labels <a,b>                Set the page's labels (left out: they stay)
       --prune                       For a set: move its pages that the build no longer makes to the trash

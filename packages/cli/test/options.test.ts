@@ -87,6 +87,9 @@ describe("a command line with a mistake", () => {
     expect(told(["--profile", "", "delete", url])).toBe("--profile needs a value.");
     expect(told(["delete", url, "--profile", "default", "--profile", "work"])).toBe("--profile is there twice; give it once.");
     expect(told(["publish", "page.html", "--url", " "])).toBe("--url needs a value.");
+    // A page in no project, whatever the repository; a list or a design needs --none for it.
+    expect(told(["publish", "page.html", "--project", ""])).toBe("nothing");
+    expect(told(["list", "--project", ""])).toBe("--project needs a value.");
     expect(told(["publish", "page.html", "--file", "a=b", "--file", "c=d"])).toBe("nothing");
     expect(told(["list", "--limit"])).toBe("Option '--limit <value>' argument missing");
     expect(told(["list", "--project", "--none"])).toMatch(/^Option '--project' argument is ambiguous\. [^\n]+$/);
