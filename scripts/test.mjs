@@ -6,7 +6,8 @@
 //   pnpm test issues vault       the test files with one of these words in their path
 //   pnpm test --watch            again after every change, but only the files that the change reaches
 //   pnpm test --coverage         also says which lines of the sources no test has run
-//   pnpm test --browser          the tests in packages/*/browser instead, which use the site in real browsers
+//   pnpm test --browser          the tests in packages/*/browser instead, which use the site in a real browser:
+//                                Chromium, or with TEST_BROWSER=webkit that one
 //   pnpm test --runtime          the tests in packages/*/runtime instead, which need the real Workers runtime
 //
 // Every other option goes to node: --test-name-pattern="closes an issue", --test-concurrency=1, …

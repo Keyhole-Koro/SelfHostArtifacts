@@ -100,7 +100,7 @@ Markdown, and pictures can be pasted.
 
 ## Deploy
 
-You need a Cloudflare account with a zone (domain) for the hostname, Node 20+ and pnpm.
+You need a Cloudflare account with a zone (domain) for the hostname, Node 22.20+ and pnpm.
 
 ```bash
 git clone https://github.com/Keyhole-Koro/SelfHostArtifacts.git
@@ -334,6 +334,8 @@ artifact uninstall                        # remove the MCP registrations and ski
 browsers included; `ARTIFACT_BROWSER=none` only prints the link.
 
 ## Development
+
+Needs Node 22.20 or newer.
 
 ```bash
 pnpm install
