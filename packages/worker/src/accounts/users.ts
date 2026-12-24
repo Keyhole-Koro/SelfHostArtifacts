@@ -2,7 +2,7 @@ import { audit } from "../core/audit.ts";
 import { randomBase32 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";
-import { deleteUser, getUser, insertUser, type NewUser, renameUser } from "./store.ts";
+import { deleteUser, getUser, insertFirstOwner, type NewUser, renameUser } from "./store.ts";
 
 /** People: the owner, and the viewers whom the owner invited. */
 export { getUser, listUsers } from "./store.ts";
@@ -15,11 +15,10 @@ export function cleanName(text: string): string | undefined {
   return name.length >= 1 && name.length <= 64 ? name : undefined;
 }
 
-/** Makes the owner of a site that has none. */
-export async function makeOwner({ db }: Work): Promise<NewUser> {
+/** Makes the owner of a site that has none, and the device theirs that needs one. Later nothing happens. */
+export async function makeOwner({ db }: Work, deviceId: string | null): Promise<void> {
   const owner: NewUser = { id: newUserId(), name: "Owner", role: "root", created_at: new Date().toISOString() };
-  await insertUser(db, owner);
-  return owner;
+  await insertFirstOwner(db, owner, deviceId);
 }
 
 export async function changeName(work: Work, userId: string, asked: string): Promise<void> {

@@ -45,10 +45,10 @@ const Expired = ({ what, children }: { what: string; children: string }) => (
 auth.get("/login", async (c) => {
   const { config, work } = c.var;
   const next = safeNext(c.req.query("next"), config.origin);
+  if (config.devLogin) await makeOwner(work, null);
   const owner = await firstOwner(c.env.DB);
-  if (config.devLogin) {
-    const { id } = owner ?? (await makeOwner(work));
-    await signIn(c, id, "full", "development");
+  if (config.devLogin && owner) {
+    await signIn(c, owner.id, "full", "development");
     return c.redirect(next);
   }
   return c.html(

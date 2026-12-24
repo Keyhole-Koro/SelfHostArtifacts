@@ -35,12 +35,18 @@ export const listUsers = (db: D1Database): Promise<UserWithPasskeys[]> =>
 export const firstOwner = (db: D1Database): Promise<UserRow | undefined> =>
   first(db, sql`select * from users where role = 'root' order by created_at limit 1`);
 
-export async function insertUser(db: D1Database, user: NewUser): Promise<void> {
-  await run(
-    db,
-    sql`insert into users (id, name, role, created_at)
-      values (${user.id}, ${user.name}, ${user.role}, ${user.created_at})`,
-  );
+/** Makes this user the owner of a site that has none, and a device theirs that nobody approved. */
+export async function insertFirstOwner(
+  db: D1Database,
+  { id, name, role, created_at }: NewUser,
+  deviceId: string | null,
+): Promise<void> {
+  await batch(db, [
+    sql`insert into users (id, name, role, created_at) select ${id}, ${name}, ${role}, ${created_at}
+      where not exists (select 1 from users where role = 'root')`,
+    sql`update devices set user_id = ${id}
+      where id = ${deviceId} and user_id is null and exists (select 1 from users where id = ${id})`,
+  ]);
 }
 
 export async function renameUser(db: D1Database, id: string, name: string): Promise<void> {
@@ -218,10 +224,6 @@ export const deviceById = (db: D1Database, id: string): Promise<DeviceRow | unde
 
 export async function markDeviceUsed(db: D1Database, id: string, now: string): Promise<void> {
   await run(db, sql`update devices set last_used_at = ${now} where id = ${id}`);
-}
-
-export async function giveDevice(db: D1Database, id: string, userId: string): Promise<void> {
-  await run(db, sql`update devices set user_id = ${userId} where id = ${id} and user_id is null`);
 }
 
 /** Computers `which` can sign nothing any more, nor be given new keys in the vault. */

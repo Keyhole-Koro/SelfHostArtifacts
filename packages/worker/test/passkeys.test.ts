@@ -297,6 +297,17 @@ describe("login links from the CLI", () => {
     expect(row?.revoked_at).toBeTruthy();
   });
 
+  it("makes one owner of a site that has none, also when a device asks for two links at once", async () => {
+    await env.DB.prepare("delete from users").run();
+    const device = await createDevice();
+    const answers = await Promise.all([1, 2].map(() => signedJson(device, "POST", "/api/v1/login-links", {})));
+    expect(answers.map((res) => res.status)).toEqual([201, 201]);
+    const { results } = await env.DB.prepare(
+      "select u.name, u.role, d.id as device from users u left join devices d on d.user_id = u.id",
+    ).all();
+    expect(results).toEqual([{ name: "Owner", role: "root", device: device.id }]);
+  });
+
   it("needs a signed request", async () => {
     const res = await SELF.fetch(`${ORIGIN}/api/v1/login-links`, { method: "POST", body: "{}" });
     expect(res.status).toBe(401);
