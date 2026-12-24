@@ -23,8 +23,7 @@ import {
   STATE_NAMES,
   type TrackerSummary,
 } from "@artifact/shared";
-import { ArtifactError, session, sha256Hex, signedFetch, signedJson } from "./client.ts";
-import { uploadMissing } from "./operations.ts";
+import { ArtifactError, session, sha256Hex, signedFetch, signedJson, uploadMissing } from "./client.ts";
 import { detectProject } from "./project.ts";
 
 const API = "/api/v1/issues";

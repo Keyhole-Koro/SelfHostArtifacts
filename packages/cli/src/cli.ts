@@ -12,30 +12,12 @@ import {
   uninstallSkills,
   unregisterMcp,
 } from "./commands/setup.ts";
+import { runCommand } from "./commands.ts";
 import { ArtifactError, formatError } from "./error.ts";
 import { helpAsked, helpFor } from "./help.ts";
 import { describeSecret, serveMcp } from "./mcp.ts";
 import {
-  activity,
-  comment,
-  comments,
-  design,
-  formatActivity,
-  formatComments,
-  formatDesign,
-  formatPageStatus,
-  formatSet,
-  labels,
-  list,
   loginLink,
-  move,
-  pageStatus,
-  projects,
-  publish,
-  read,
-  reindex,
-  remove,
-  search,
   secretDelete,
   secretList,
   secretRequest,
@@ -43,8 +25,8 @@ import {
   secretShare,
   secretStatus,
 } from "./operations.ts";
-import { numberOf, parseCommand } from "./options.ts";
-import { loadConfig, originFor, profileDir } from "./profile.ts";
+import { numberOf, OPTIONS, parseCommand, parseLine } from "./options.ts";
+import { originFor, profileDir } from "./profile.ts";
 import type { KeySelection } from "./secret.ts";
 import {
   type ValueSink,
@@ -89,21 +71,6 @@ function agentsFrom(option: string | undefined, fallback: Agent[]): Agent[] {
   return picked;
 }
 
-function filesFrom(pairs: string[] | undefined): Record<string, string> | undefined {
-  if (!pairs?.length) return undefined;
-  const files: Record<string, string> = {};
-  for (const pair of pairs) {
-    const eq = pair.indexOf("=");
-    if (eq <= 0)
-      throw new ArtifactError(
-        `--file takes published=local, e.g. --file css/site.css=./site.css (got "${pair}")`,
-        "bad_args",
-      );
-    files[pair.slice(0, eq)] = pair.slice(eq + 1);
-  }
-  return files;
-}
-
 /** --key NAME keeps the name; --key NAME=Shown name renames it. */
 function keysFrom(keys: string[] | undefined): KeySelection | undefined {
   if (!keys?.length) return undefined;
@@ -132,6 +99,7 @@ async function main(): Promise<void> {
   const at = commandAt(args);
   if (args[at] === "issue" || args[at] === "issues") return issueCommand([...args.slice(0, at), ...args.slice(at + 1)]);
 
+  if (await runCommand(parseLine(args, OPTIONS))) return;
   const { values: o, positionals } = parseCommand(args);
   if (o.profile) process.env["ARTIFACT_PROFILE"] = o.profile;
   const [command, ...rest] = positionals;
@@ -221,179 +189,6 @@ async function main(): Promise<void> {
       const link = await loginLink(rest[0]);
       if (!o["no-browser"]) openBrowser(link, o.browser);
       out(`Opening ${link}\n(works once, for two minutes)`, { url: link });
-      return;
-    }
-
-    case "status": {
-      if (rest[0]) {
-        const page = await pageStatus(rest[0]);
-        out(formatPageStatus(page), page);
-        return;
-      }
-      const config = loadConfig();
-      if (!config) {
-        out("Not set up. Run `artifact setup --host <host>`.", { configured: false });
-        return;
-      }
-      out(
-        `Deployment: ${originFor(config.host)}\nDevice: ${config.device_name ?? "?"} (${config.device_id ?? "not logged in"})\nProfile: ${profileDir()}`,
-        { configured: true, origin: originFor(config.host), ...config },
-      );
-      return;
-    }
-
-    case "publish": {
-      const target = rest[0];
-      if (!target) throw new ArtifactError("Usage: artifact publish <file.html|dir>", "bad_args");
-      const r = await publish({
-        filePath: target,
-        files: filesFrom(o.file),
-        title: o.title,
-        description: o.description,
-        url: o.url,
-        allowConnect: o["allow-connect"],
-        project: o.project,
-        parent: o.parent,
-        labels: o.labels === undefined ? undefined : o.labels.split(/[,\s]+/).filter(Boolean),
-        prune: o.prune,
-      });
-      out(
-        r.pages
-          ? formatSet(r)
-          : `${r.created ? "Published" : "Updated"}: ${r.url} (version ${r.version}, private${r.project ? `, in ${r.project}` : ""})`,
-        r,
-      );
-      return;
-    }
-
-    case "list": {
-      const r = await list(numberOf(o.limit, "limit"), o.none ? null : o.project, o.label);
-      out(
-        r.artifacts
-          .map(
-            (a) =>
-              `${a.url}  v${a.version}  ${a.project ? `[${a.project}] ` : ""}${a.title}${a.labels?.length ? `  #${a.labels.join(" #")}` : ""}`,
-          )
-          .join("\n") || "Nothing here.",
-        r,
-      );
-      return;
-    }
-
-    case "design": {
-      const r = await design(o.none ? null : o.project);
-      out(formatDesign(r), r);
-      return;
-    }
-
-    case "labels": {
-      const [url, verb, ...words] = rest;
-      if (!url || (verb !== undefined && verb !== "add" && verb !== "remove") || (verb && words.length === 0)) {
-        throw new ArtifactError("Usage: artifact labels <url> [add|remove <label>...]", "bad_args");
-      }
-      const list = words.flatMap((w) => w.split(",")).filter(Boolean);
-      const r = await labels(url, verb === "add" ? { add: list } : verb === "remove" ? { remove: list } : {});
-      out(r.labels.length ? r.labels.join(" ") : "No labels.", r);
-      return;
-    }
-
-    case "comments": {
-      const url = rest[0];
-      if (!url) throw new ArtifactError("Usage: artifact comments <url> [--all]", "bad_args");
-      const r = await comments(url);
-      out(formatComments(r.comments, !!o.all) || "No open comments.", r);
-      return;
-    }
-
-    case "comment": {
-      const url = rest[0];
-      const text = rest.slice(1).join(" ").trim();
-      if (!url || !text)
-        throw new ArtifactError("Usage: artifact comment <url> <text…> [--reply-to <id>] [--resolve]", "bad_args");
-      const r = await comment(url, {
-        body: text,
-        ...(o["reply-to"] ? { reply_to: o["reply-to"] } : {}),
-        ...(o.resolve ? { resolve: true } : {}),
-      });
-      out(`Commented: ${r.url}`, r);
-      return;
-    }
-
-    case "activity": {
-      const r = await activity(o.project, numberOf(o.limit, "limit"));
-      out(formatActivity(r.activity) || "Nothing happened yet.", r);
-      return;
-    }
-
-    case "reindex": {
-      const r = await reindex((title, result) => console.error(`  ${title}: ${result}`));
-      out(
-        `Sent the text of ${r.updated} of ${r.pages} pages. They are searchable now, and by meaning within a minute.`,
-        r,
-      );
-      return;
-    }
-
-    case "search": {
-      const query = rest.join(" ").trim();
-      if (!query) throw new ArtifactError("Usage: artifact search <words…>", "bad_args");
-      const r = await search(query, numberOf(o.limit, "limit"));
-      out(
-        r.results
-          .map(
-            (h) =>
-              `${h.url}  ${h.project ? `[${h.project}] ` : ""}${h.title}${h.match === "meaning" ? "  (by meaning)" : ""}\n    ${h.snippet.replace(/\s+/g, " ")}`,
-          )
-          .join("\n") || "No page matches.",
-        r,
-      );
-      return;
-    }
-
-    case "projects": {
-      const r = await projects();
-      out(
-        r.projects.map((p) => `${String(p.count).padStart(4)}  ${p.project ?? "(no project)"}`).join("\n") ||
-          "Nothing is published yet.",
-        r,
-      );
-      return;
-    }
-
-    case "move": {
-      const url = rest[0];
-      const name = o.none ? null : (rest[1] ?? o.project);
-      const position = numberOf(o.position, "position");
-      if (!url || (name === undefined && o.parent === undefined && position === undefined)) {
-        throw new ArtifactError(
-          "Usage: artifact move <url> <project> | --none | --parent <url|top> [--position n]",
-          "bad_args",
-        );
-      }
-      const r = await move(url, {
-        ...(name !== undefined ? { project: name } : {}),
-        ...(o.parent !== undefined ? { parent: o.parent === "top" ? null : o.parent } : {}),
-        ...(position !== undefined ? { position } : {}),
-      });
-      const where = r.project ? `in ${r.project}` : "without a project";
-      out(`Now ${where}${r.parent ? `, under ${r.parent}` : ", at the top"}, place ${r.position}.`, r);
-      return;
-    }
-
-    case "read": {
-      const url = rest[0];
-      if (!url) throw new ArtifactError("Usage: artifact read <url> [path]", "bad_args");
-      const r = await read(url, rest[1], numberOf(o.version, "version"));
-      if (o.json) out("", { path: r.path, version: r.version, text: r.text, saved_to: r.savedTo });
-      else process.stdout.write(r.text ?? `Binary file saved to ${r.savedTo}\n`);
-      return;
-    }
-
-    case "delete": {
-      const url = rest[0];
-      if (!url) throw new ArtifactError("Usage: artifact delete <url>", "bad_args");
-      const r = await remove(url);
-      out(`Moved to the trash. Restore it at ${r.restore}`, r);
       return;
     }
 

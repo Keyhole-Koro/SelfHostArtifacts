@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createServer as createMcp } from "../src/mcp.ts";
-import { design, formatDesign } from "../src/operations.ts";
+import { formatInstructions, instructionsFor } from "../src/pages/design.ts";
 import { paths, saveConfig } from "../src/profile.ts";
 
 /** A stand-in for the Worker: it takes any page, and answers GET /api/v1/design with `answer` (undefined: an older site, which sends you to sign in). */
@@ -105,7 +105,7 @@ describe("the user's design instructions", () => {
       pages: [page(null, "# All\n\nIn Japanese.\n"), page("Deck", "Dense.", { cut: true })],
       left_out: [{ url: "https://site/a/x", why: "author" }],
     };
-    const text = formatDesign(await design());
+    const text = formatInstructions(await instructionsFor());
     expect(asked).toEqual(["Deck"]);
     expect(text.split("\n\n")).toEqual([
       expect.stringMatching(
@@ -116,17 +116,17 @@ describe("the user's design instructions", () => {
       `=== For pages in Deck: Deck pages (version 3, https://site/a/${"b".repeat(16)}) ===\nDense.\n(It goes on: read the page for the rest.)`,
       "Not followed, because someone else saved it last: https://site/a/x (tell the user)",
     ]);
-    await design(null);
-    await design("Other/one");
+    await instructionsFor(null);
+    await instructionsFor("Other/one");
     expect(asked).toEqual(["Deck", "", "Other/one"]);
   });
 
   it("are none on a site that has none, or is older than them", async () => {
-    expect(formatDesign(await design())).toBe(
+    expect(formatInstructions(await instructionsFor())).toBe(
       "The user has written no design instructions for every page or for Deck: follow the selfhost-artifact-design skill.",
     );
     answer = undefined;
-    expect(formatDesign(await design(null))).toBe(
+    expect(formatInstructions(await instructionsFor(null))).toBe(
       "The user has written no design instructions: follow the selfhost-artifact-design skill.",
     );
   });

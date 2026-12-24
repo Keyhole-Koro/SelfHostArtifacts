@@ -6,7 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { ArtifactError } from "../src/client.ts";
-import { formatPageStatus, formatSet, pageStatus, publish } from "../src/operations.ts";
+import { publishPage } from "../src/pages/publish.ts";
+import { formatSet, publishSet } from "../src/pages/sets.ts";
+import { formatPageStatus, pageStatus } from "../src/pages/status.ts";
 import { paths, saveConfig } from "../src/profile.ts";
 
 /** A stand-in for the Worker: it takes any blob and answers POST /api/v1/sets with every page created. */
@@ -108,7 +110,7 @@ const SET = {
 
 describe("publishing a folder with artifact-set.json", () => {
   it("sends every file but the set file, each page with its text, and takes the page at url as the top page", async () => {
-    const r = await publish({ filePath: build(SET), url: `http://${host}/a/${"c".repeat(16)}` });
+    const r = await publishSet({ file_path: build(SET), url: `http://${host}/a/${"c".repeat(16)}` });
     expect(Object.keys(setRequest.files).sort()).toEqual(["film/key.html", "index.html", "shared.js"]);
     expect(setRequest).toMatchObject({
       key: "atlas",
@@ -139,26 +141,28 @@ describe("publishing a folder with artifact-set.json", () => {
 
   it("says what the pages' bars say, and which ones do not name the build just sent", async () => {
     bars = [SET.source, SET.source];
-    expect(formatSet(await publish({ filePath: build(SET) }))).toMatch(
+    expect(formatSet(await publishSet({ file_path: build(SET) }))).toMatch(
       /\nEach page's bar says: from MyComputer 4a9a5f5$/,
     );
     bars = [SET.source, { repo: "MyComputer", commit: "a719efe", dirty: true }];
-    const text = formatSet(await publish({ filePath: build(SET) }));
+    const text = formatSet(await publishSet({ file_path: build(SET) }));
     expect(text).not.toContain("Each page's bar says");
     expect(text).toContain(
       "This build was made from MyComputer 4a9a5f5, but these pages' bars say otherwise:\n  film/key  from MyComputer a719efe + changes",
     );
     expect(text).not.toMatch(/\n {2}map\s+from/);
     bars = [null, SET.source];
-    expect(formatSet(await publish({ filePath: build(SET) }))).toContain("bars say otherwise:\n  map       nothing");
+    expect(formatSet(await publishSet({ file_path: build(SET) }))).toContain(
+      "bars say otherwise:\n  map       nothing",
+    );
   });
 
   it("with prune, moves the pages the build no longer has to the trash", async () => {
-    const r = await publish({ filePath: build(SET), prune: true });
+    const r = await publishSet({ file_path: build(SET), prune: true });
     // One answers that it is in the trash already: it is gone all the same.
     expect(deleted).toEqual(["b".repeat(16), "d".repeat(16)]);
     expect(r.left).toEqual([]);
-    expect(r.trashed?.map((p) => p.key)).toEqual(["film/old-b", "film/old-d"]);
+    expect(r.trashed.map((p) => p.key)).toEqual(["film/old-b", "film/old-d"]);
     const text = formatSet(r);
     expect(text).not.toContain("kept;");
     expect(text).toContain("Not in this build any more, so moved to the trash (restorable for 30 days):");
@@ -215,16 +219,16 @@ describe("publishing a folder with artifact-set.json", () => {
 
   it("refuses a set file that does not hold together, and options that belong to single pages", async () => {
     await expect(
-      publish({ filePath: build({ ...SET, pages: [SET.pages[0], { ...SET.pages[1], parent: "nowhere" }] }) }),
+      publishSet({ file_path: build({ ...SET, pages: [SET.pages[0], { ...SET.pages[1], parent: "nowhere" }] }) }),
     ).rejects.toThrow(/its parent nowhere is not a page of the set/);
     await expect(
-      publish({ filePath: build({ ...SET, pages: [SET.pages[0], { ...SET.pages[1], entry: "film/none.html" }] }) }),
+      publishSet({ file_path: build({ ...SET, pages: [SET.pages[0], { ...SET.pages[1], entry: "film/none.html" }] }) }),
     ).rejects.toThrow(/film\/none\.html is not in/);
-    await expect(publish({ filePath: build(SET), title: "x" })).rejects.toBeInstanceOf(ArtifactError);
+    await expect(publishSet({ file_path: build(SET), title: "x" })).rejects.toBeInstanceOf(ArtifactError);
     // Pruning is for a set's pages; a single page has none to prune.
     const page = join(mkdtempSync(join(tmpdir(), "artifact-page-")), "page.html");
     writeFileSync(page, "<h1>One page</h1>");
-    await expect(publish({ filePath: page, prune: true })).rejects.toThrow(
+    await expect(publishPage({ file_path: page, prune: true })).rejects.toThrow(
       /--prune is for a folder with artifact-set\.json/,
     );
     expect(setRequest).toBeUndefined();

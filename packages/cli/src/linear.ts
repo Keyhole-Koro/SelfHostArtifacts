@@ -18,8 +18,7 @@ import {
   stateFrom,
   webAddress,
 } from "@artifact/shared";
-import { ArtifactError, session, sha256Hex, signedJson } from "./client.ts";
-import { uploadMissing } from "./operations.ts";
+import { ArtifactError, session, sha256Hex, signedJson, uploadMissing } from "./client.ts";
 import { detectProject } from "./project.ts";
 
 // --- What Linear answers ---

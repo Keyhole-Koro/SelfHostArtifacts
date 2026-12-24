@@ -1,5 +1,98 @@
 import { type ParseArgsConfig, parseArgs } from "node:util";
-import { ArtifactError } from "./client.ts";
+import { ArtifactError } from "./error.ts";
+
+interface Value {
+  readonly type: "string";
+  readonly mayBeEmpty?: true;
+}
+interface Values extends Value {
+  readonly multiple: true;
+}
+interface Flag {
+  readonly type: "boolean";
+}
+export type Options = Readonly<Record<string, Value | Values | Flag>>;
+
+/** The kinds of options: with a value, with one each time it is given, and with none. */
+export const value: Value = { type: "string" };
+export const values: Values = { type: "string", multiple: true };
+export const flag: Flag = { type: "boolean" };
+/**
+ * One whose empty value takes something away: a page's labels, a description. For any other option it is a mistake,
+ * often a variable that was not set.
+ */
+export const orEmpty = <K extends Value>(kind: K): K => ({ ...kind, mayBeEmpty: true });
+
+type ValueOf<K> = K extends Flag ? boolean : K extends Values ? string[] : string;
+type Words<Least extends number> = Least extends 1
+  ? [string, ...string[]]
+  : Least extends 2
+    ? [string, string, ...string[]]
+    : Least extends 3
+      ? [string, string, string, ...string[]]
+      : string[];
+
+/** What a command says of its line. */
+export interface Syntax<O extends Options = Options, Least extends number = number> {
+  /** The words that name it: "vault target add". */
+  name: string;
+  /** How many words it needs after its name, and how many it takes at most; none, if not given. */
+  words?: readonly [least: Least, most: number];
+  /** How it is written, for those who leave out what it needs. */
+  usage?: string;
+  /** Its options besides those that every command takes. */
+  options?: O;
+}
+
+/** What a line gives a command. */
+export interface Line<O extends Options = Options, Least extends number = number> {
+  /** The words after its name. */
+  words: Words<Least>;
+  options: { [Name in keyof O]?: ValueOf<O[Name]> };
+  /** What to throw when they make no sense together. */
+  usage(): ArtifactError;
+}
+
+/** Not --help: it is answered before a command line is read (help.ts), so that nothing can take it and go on. */
+const EVERY_COMMAND: Options = { profile: value, json: flag };
+
+const wrong = (message: string) => new ArtifactError(message, "bad_args");
+
+/**
+ * What a line gives a command, by the words after its name. What the command does not take is refused before anything
+ * happens: an option that does nothing looks as if it had worked.
+ */
+export function lineOf<O extends Options, Least extends number>(
+  command: Syntax<O, Least>,
+  words: string[],
+  { values: options, tokens }: ReturnType<typeof parseLine>,
+): Line<O, Least> {
+  const name = `artifact ${command.name}`;
+  const own = Object.keys(command.options ?? {}).map((o) => `--${o}`);
+  const takes: Options = { ...EVERY_COMMAND, ...command.options };
+  const seen = new Set<string>();
+  for (const token of tokens) {
+    if (token.kind !== "option") continue;
+    const kind = takes[token.name];
+    if (!kind) throw wrong(`\`${name}\` does not take --${token.name}: it takes ${own.join(", ") || "none"}.`);
+    if (seen.has(token.name) && token.name !== "json" && !("multiple" in kind))
+      throw wrong(`--${token.name} is there twice; give it once.`);
+    if (token.value !== undefined && !token.value.trim() && !("mayBeEmpty" in kind))
+      throw wrong(`--${token.name} needs a value.`);
+    seen.add(token.name);
+  }
+  const [least, most] = command.words ?? [0, 0];
+  // The words themselves are left out: one too many may be a value that belongs in a file.
+  if (words.length > most)
+    throw wrong(
+      `\`${name}\` takes ${["no word", "one word"][most] ?? `${most} words`} after it, not ${words.length}. \`${name} --help\` shows which.`,
+    );
+  const usage = () => wrong(`Usage: artifact ${command.usage ?? command.name}`);
+  // An empty word is as good as none.
+  if (words.slice(0, least).filter(Boolean).length < least) throw usage();
+  // They were read by these very options, and as many words as it needs are there.
+  return { words, options, usage } as Line<O, Least>;
+}
 
 /**
  * The options of the command line and which command takes them (those of `artifact issue …` are in
@@ -7,54 +100,50 @@ import { ArtifactError } from "./client.ts";
  * does nothing looks as if it had worked.
  */
 
-const text = { type: "string" } as const;
-const many = { type: "string", multiple: true } as const;
-const yes = { type: "boolean" } as const;
-
 export const OPTIONS = {
-  host: text,
-  name: text,
-  "skip-login": yes,
-  agent: text,
-  browser: text,
-  "no-browser": yes,
-  title: text,
-  description: text,
-  url: text,
-  file: many,
-  "allow-connect": many,
-  project: text,
-  parent: text,
-  labels: text,
-  prune: yes,
-  none: yes,
-  limit: text,
-  label: text,
-  all: yes,
-  "reply-to": text,
-  resolve: yes,
-  position: text,
-  version: text,
-  hours: text,
-  key: many,
-  from: text,
-  generate: yes,
-  bytes: text,
-  stdin: yes,
-  out: text,
-  run: yes,
-  reveal: yes,
-  "used-by": text,
-  "recovery-key": text,
-  "recovery-key-file": text,
-  "plaintext-ok": yes,
-  "dry-run": yes,
-  force: yes,
-  only: text,
-  "no-verify": yes,
-  replace: yes,
-  profile: text,
-  json: yes,
+  host: value,
+  name: value,
+  "skip-login": flag,
+  agent: value,
+  browser: value,
+  "no-browser": flag,
+  title: value,
+  description: value,
+  url: value,
+  file: values,
+  "allow-connect": values,
+  project: value,
+  parent: value,
+  labels: value,
+  prune: flag,
+  none: flag,
+  limit: value,
+  label: value,
+  all: flag,
+  "reply-to": value,
+  resolve: flag,
+  position: value,
+  version: value,
+  hours: value,
+  key: values,
+  from: value,
+  generate: flag,
+  bytes: value,
+  stdin: flag,
+  out: value,
+  run: flag,
+  reveal: flag,
+  "used-by": value,
+  "recovery-key": value,
+  "recovery-key-file": value,
+  "plaintext-ok": flag,
+  "dry-run": flag,
+  force: flag,
+  only: value,
+  "no-verify": flag,
+  replace: flag,
+  profile: value,
+  json: flag,
 } as const;
 type Option = keyof typeof OPTIONS;
 

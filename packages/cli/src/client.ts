@@ -1,6 +1,6 @@
 import { createHash, createPrivateKey, type KeyObject, randomBytes, sign } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { CONTENT_HASH_HEADER, canonicalRequest, formatSignatureHeader } from "@artifact/shared";
+import { type BlobCheckResponse, CONTENT_HASH_HEADER, canonicalRequest, formatSignatureHeader } from "@artifact/shared";
 import { ArtifactError } from "./error.ts";
 import { loadConfig, originFor, type ProfileConfig, paths } from "./profile.ts";
 
@@ -91,6 +91,19 @@ export async function expectOk(res: Response): Promise<Response> {
 export async function signedJson<T>(s: Session, method: string, path: string, json?: unknown): Promise<T> {
   const res = await expectOk(await signedFetch(s, method, path, json === undefined ? {} : { json }));
   return (await res.json()) as T;
+}
+
+/** Sends those of some files that the site does not have yet. Returns how many that were. */
+export async function uploadMissing(s: Session, files: { sha256: string; bytes: Uint8Array }[]): Promise<number> {
+  const unique = new Map(files.map((f) => [f.sha256, f]));
+  const { missing } = await signedJson<BlobCheckResponse>(s, "POST", "/api/v1/blobs/check", {
+    hashes: [...unique.keys()],
+  });
+  for (const hash of missing) {
+    const file = unique.get(hash)!;
+    await expectOk(await signedFetch(s, "PUT", `/api/v1/blobs/${hash}`, { body: file.bytes, contentHash: hash }));
+  }
+  return missing.length;
 }
 
 /** The artifact id in an artifact URL (…/a/<id>), checked against this profile's host. */
