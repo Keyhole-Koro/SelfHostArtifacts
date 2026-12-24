@@ -5,7 +5,7 @@ import { generateKeyPair } from "../src/crypto.ts";
 import { vaultCreate } from "../src/vault/collections.ts";
 import { vaultKey } from "../src/vault/device-key.ts";
 import { keyringLibrary } from "../src/vault/keystore.ts";
-import { vaultUse } from "../src/vault.ts";
+import { vaultUse } from "../src/vault/use.ts";
 import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 /**

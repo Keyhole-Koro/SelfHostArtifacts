@@ -18,8 +18,9 @@ import {
 import { fromUtf8, utf8 } from "./bytes.ts";
 import { ArtifactError, type Session, session, signedJson } from "./client.ts";
 import { profileDir, writePrivateFile } from "./profile.ts";
+import { vaultCollections } from "./vault/collections.ts";
+import { openSecret, type PutResult, vaultPut } from "./vault/secrets.ts";
 import { valueAsText } from "./vault/value.ts";
-import { openSecret, type PutResult, vaultCollections, vaultPut } from "./vault.ts";
 import { containsValue, shellQuote, WITHHELD } from "./vault-command.ts";
 
 /**

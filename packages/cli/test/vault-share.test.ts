@@ -7,7 +7,8 @@ import { vaultKey } from "../src/vault/device-key.ts";
 import { vaultDevices } from "../src/vault/members.ts";
 import { vaultInit, vaultRecover } from "../src/vault/owner.ts";
 import { vaultRevoke } from "../src/vault/rotation.ts";
-import { vaultPut, vaultUse } from "../src/vault.ts";
+import { vaultPut } from "../src/vault/secrets.ts";
+import { vaultUse } from "../src/vault/use.ts";
 import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 /**
