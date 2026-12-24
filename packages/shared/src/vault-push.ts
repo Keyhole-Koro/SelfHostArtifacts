@@ -207,6 +207,7 @@ export const vaultTargetCreateSchema = z.object({
   /** Required for envfile targets: the person accepted that a plaintext copy stays on the device. */
   plaintext_ok: z.boolean().optional(),
 });
+export type VaultTargetCreate = z.infer<typeof vaultTargetCreateSchema>;
 
 /** POST /api/v1/vault/collections/:name/secrets/:secret/targets/:id/deliveries */
 export const vaultDeliveryCreateSchema = z.object({
@@ -218,6 +219,7 @@ export const vaultDeliveryCreateSchema = z.object({
   verified: z.boolean().optional(),
   note: z.string().trim().max(500).optional(),
 });
+export type VaultDeliveryCreate = z.infer<typeof vaultDeliveryCreateSchema>;
 
 export interface VaultDelivery {
   id: string;

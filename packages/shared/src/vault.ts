@@ -83,6 +83,7 @@ export const vaultOwnerSetSchema = z.object({
     .min(1)
     .max(10),
 });
+export type VaultOwnerSet = z.infer<typeof vaultOwnerSetSchema>;
 
 export const vaultGrantInputSchema = z.object({
   member_id: z.string().min(1).max(64),
@@ -97,11 +98,13 @@ export const vaultCollectionCreateSchema = z.object({
   /** The collection key wrapped for the creating device and for the owner, at least. */
   grants: z.array(vaultGrantInputSchema).min(1).max(100),
 });
+export type VaultCollectionCreate = z.infer<typeof vaultCollectionCreateSchema>;
 
 /** POST /api/v1/vault/collections/:name/grants */
 export const vaultGrantCreateSchema = vaultGrantInputSchema.extend({
   key_version: z.number().int().min(1),
 });
+export type VaultGrantCreate = z.infer<typeof vaultGrantCreateSchema>;
 
 /**
  * POST /api/v1/vault/collections/:name/rotate — a new collection key after a device was revoked:
@@ -123,6 +126,7 @@ export const vaultRotateSchema = z.object({
     )
     .max(5000),
 });
+export type VaultRotate = z.infer<typeof vaultRotateSchema>;
 
 /** PUT /api/v1/vault/collections/:name/secrets/:secret — a new version of a value. */
 export const vaultSecretPutSchema = z.object({
@@ -134,12 +138,14 @@ export const vaultSecretPutSchema = z.object({
   wrapped_dek: vaultEnvelopeSchema,
   ciphertext: vaultSealedSchema,
 });
+export type VaultSecretPut = z.infer<typeof vaultSecretPutSchema>;
 
 /** PATCH /api/v1/vault/collections/:name/secrets/:secret — the ledger, without a new version. */
 export const vaultSecretPatchSchema = z.object({
   description: z.string().trim().max(MAX_VAULT_DESCRIPTION).nullable().optional(),
   used_by: z.string().trim().max(MAX_VAULT_USED_BY).nullable().optional(),
 });
+export type VaultSecretPatch = z.infer<typeof vaultSecretPatchSchema>;
 
 // ---- API responses ----
 

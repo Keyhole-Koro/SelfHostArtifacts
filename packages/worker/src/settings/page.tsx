@@ -5,6 +5,7 @@ import { createInvite, deleteUser, getUser, INVITE_DAYS, listOpenInvites, listUs
 import type { AppEnv } from "../core/app.ts";
 import { audit, listRecentAuditEvents } from "../core/audit.ts";
 import { semanticEnv } from "../core/env.ts";
+import { batch, sql } from "../core/sql.ts";
 import { designPages } from "../pages/design.ts";
 import { listArtifacts, listProjects, listTrash } from "../pages/lists.ts";
 import { INDEX_BATCH, indexPending, pendingPages, semanticOn } from "../pages/semantic.ts";
@@ -14,7 +15,7 @@ import { newestSecrets } from "../secrets/store.ts";
 import { DesignRows, WriteDesign } from "../ui/design.tsx";
 import { jsonInScript } from "../ui/inline.ts";
 import { CsrfField, Page, Time } from "../ui/layout.tsx";
-import { revokeMembersOfDevice } from "../vault/store.ts";
+import { revokeDeviceMembers } from "../vault/store/members.ts";
 
 export const settingsScreen = new Hono<AppEnv>();
 
@@ -376,9 +377,12 @@ settingsScreen.post("/settings/users/:id/remove", onlyOwner, fromForm, async (c)
 settingsScreen.post("/settings/devices/:id/revoke", onlyOwner, fromForm, async (c) => {
   const id = c.req.param("id");
   const device = await c.env.DB.prepare("select name from devices where id = ?").bind(id).first<{ name: string }>();
-  await c.env.DB.prepare("update devices set revoked_at = ? where id = ?").bind(new Date().toISOString(), id).run();
-  // Its vault key can no longer open anything new; collections it could read should be rotated (`artifact vault rotate`).
-  await revokeMembersOfDevice(c.env.DB, id);
+  const now = new Date().toISOString();
+  // What it could open in the vault it may have copied: the keys of those collections should be replaced (`artifact vault rotate`).
+  await batch(c.env.DB, [
+    sql`update devices set revoked_at = ${now} where id = ${id}`,
+    revokeDeviceMembers(sql`${id}`, now),
+  ]);
   await audit(c.var.work, "device.revoke", { type: "device", id }, { metadata: { name: device?.name ?? "unknown" } });
   return c.redirect("/settings#devices", 303);
 });

@@ -2,13 +2,7 @@ import { vaultContext } from "@artifact/shared";
 import { describe, expect, it } from "@artifact/testing";
 import { base64url, fromBase64url, utf8 } from "../src/core/encoding.ts";
 import { app } from "../src/index.ts";
-import {
-  addGrant,
-  collectionByName,
-  createCollection as insertCollection,
-  ownerMember,
-  setOwner,
-} from "../src/vault/store.ts";
+import { addGrant, collectionByName } from "../src/vault/store/collections.ts";
 import {
   browserPost,
   createDevice,
@@ -338,6 +332,25 @@ let n = 0;
 const unique = (base: string) => `${base}-${++n}`;
 
 describe("vault keys", () => {
+  it("of two owner keys at the vault's first moment one holds, and the other is told", async () => {
+    const [m, other] = [await member(), await member()];
+    const envelope = await seal(crypto.getRandomValues(new Uint8Array(32)), "x", utf8("y"));
+    const init = (by: Member, send = signedJson) =>
+      send(by.device, "PUT", "/api/v1/vault/owner", {
+        public_key: by.key.publicKey,
+        wraps: [{ wrapped_by: "recovery", envelope }],
+      });
+    const late = await init(
+      m,
+      overtakenBy(async () => expect((await init(other)).status).toBe(201)),
+    );
+    expect([late.status, (await json(late)).error.code]).toEqual([409, "owner_exists"]);
+    const owners = await env.DB.prepare(
+      "select (select group_concat(public_key) from vault_members where kind = 'owner') as keys, (select count(*) from vault_owner_key_wraps) as wraps",
+    ).first();
+    expect(owners).toEqual({ keys: other.key.publicKey, wraps: 1 });
+  });
+
   it("registers a device key once, and a replaced key drops the device's grants", async () => {
     const m = await member();
     const again = await signedJson(m.device, "PUT", "/api/v1/vault/members/me", { public_key: m.key.publicKey });
@@ -370,19 +383,6 @@ describe("vault keys", () => {
     const view = await json(await signedFetch(m.device, "GET", "/api/v1/vault/owner"));
     expect(view.member_id).toBe(o.memberId);
     expect(view.wraps.map((w: any) => w.wrapped_by)).toEqual(["recovery"]);
-
-    // Two computers at the vault's first moment: the second is not an owner beside the first.
-    const envelope = await seal(crypto.getRandomValues(new Uint8Array(32)), "x", utf8("y"));
-    const early = {
-      prepare: (sql: string) => env.DB.prepare(/^select .* where m\.kind = 'owner'/.test(sql) ? `${sql} and 0` : sql),
-      batch: (list: D1PreparedStatement[]) => env.DB.batch(list),
-    } as unknown as D1Database;
-    expect(await ownerMember(early)).toBeNull();
-    expect(await setOwner(early, other.publicKey, [{ wrapped_by: "recovery", envelope }])).toBeNull();
-    const owners = await env.DB.prepare(
-      "select (select count(*) from vault_members where kind = 'owner') as members, (select count(*) from vault_owner_key_wraps) as wraps",
-    ).first();
-    expect(owners).toEqual({ members: 1, wraps: 1 });
 
     const keyless = await createDevice("no-key");
     const create = await signedJson(keyless, "POST", "/api/v1/vault/collections", {
@@ -711,21 +711,67 @@ describe("vault collections and values", () => {
     expect((await read(m, name, "A")).value).toBe("last");
   });
 
+  it("a new key leaves nothing of the old one, not even with a value that is destroyed meanwhile", async () => {
+    const m = await member("laptop");
+    const o = await owner(m.device);
+    const name = unique("race");
+    const { key, detail } = await createCollection(m, o, name);
+    await put(m.device, detail, "A", 1, "a1");
+    await put(m.device, detail, "A", 2, "a2");
+    const path = `/api/v1/vault/collections/${name}`;
+    const { body } = await rotation(m, name, key);
+    const answer = await overtakenBy(() => signedFetch(m.device, "DELETE", `${path}/secrets/A/versions/1`))(
+      m.device,
+      "POST",
+      `${path}/rotate`,
+      body,
+    );
+    expect(answer.status).toBe(200);
+    const { id } = (await collectionByName(env.DB, name))!;
+    const kept = await env.DB.prepare(
+      `select (select group_concat(distinct key_version) from vault_grants where collection_id = ?1) as grants,
+        (select group_concat(v.version) from vault_versions v join vault_secrets s on s.id = v.secret_id where s.collection_id = ?1 and v.wrapped_dek <> '') as wrapped`,
+    )
+      .bind(id)
+      .first();
+    expect(kept).toEqual({ grants: "2", wrapped: "2" });
+  });
+
+  it("a collection that is older than the owner's key takes the owner in with its next key", async () => {
+    const m = await member("laptop");
+    const o = await owner(m.device);
+    const name = unique("older");
+    const { key } = await createCollection(m, o, name);
+    await env.DB.prepare("delete from vault_grants where member_id = ?").bind(o.memberId).run();
+    const path = `/api/v1/vault/collections/${name}`;
+    const { body } = await rotation(m, name, key);
+    const without = await signedJson(m.device, "POST", `${path}/rotate`, body);
+    expect([without.status, (await json(without)).error.code]).toEqual([400, "owner_required"]);
+    const envelope = await wrapTo(o.key.publicKey, "x", utf8("y"));
+    const grants = [...body.grants, { member_id: o.memberId, envelope }];
+    expect((await signedJson(m.device, "POST", `${path}/rotate`, { ...body, grants })).status).toBe(200);
+    expect((await json(await signedFetch(m.device, "GET", `${path}/owner-grant`))).grant).toEqual(envelope);
+  });
+
   it("two collections of the same name at once: the second is told that there is one", async () => {
     const m = await member("laptop");
     const o = await owner(m.device);
-    const { detail } = await createCollection(m, o, unique("twice"));
-    expect(
-      await insertCollection(env.DB, {
-        name: detail.name,
-        publicKey: detail.public_key,
-        createdBy: m.device.id,
-        grants: [],
-      }),
-    ).toBeNull();
-    expect(
-      (await json(await signedFetch(m.device, "GET", `/api/v1/vault/collections/${detail.name}`))).grants,
-    ).toHaveLength(2);
+    const name = unique("twice");
+    const envelope = await wrapTo(m.key.publicKey, "x", utf8("y"));
+    const answer = await overtakenBy(() => createCollection(m, o, name))(
+      m.device,
+      "POST",
+      "/api/v1/vault/collections",
+      {
+        name,
+        public_key: m.key.publicKey,
+        grants: [m.memberId, o.memberId].map((member_id) => ({ member_id, envelope })),
+      },
+    );
+    expect([answer.status, (await json(answer)).error.code]).toEqual([409, "exists"]);
+    const shown = await json(await signedFetch(m.device, "GET", `/api/v1/vault/collections/${name}`));
+    expect(shown.public_key).not.toBe(m.key.publicKey);
+    expect(shown.grants).toHaveLength(2);
   });
 
   it("a value and a new key at once: whichever comes second is told, and no value is left with the old key", async () => {
@@ -771,9 +817,8 @@ describe("vault collections and values", () => {
     const before = (await collectionByName(env.DB, name))!;
     const again = await rotation(m, name, next);
     expect((await signedJson(m.device, "POST", path, again.body)).status).toBe(200);
-    expect(await addGrant(env.DB, before, m.memberId, await wrapTo(m.key.publicKey, "x", utf8("y")), m.device.id)).toBe(
-      false,
-    );
+    const forOldKey = { member_id: m.memberId, envelope: await wrapTo(m.key.publicKey, "x", utf8("y")) };
+    expect(await addGrant(env.DB, before, forOldKey, m.device.id, new Date().toISOString())).toBe(false);
     expect((await read(m, name, "A")).value).toBe("a3");
   });
 
@@ -817,9 +862,10 @@ describe("vault collections and values", () => {
     const { detail } = await createCollection(m, o, name);
     await put(m.device, detail, "K", 1, "k1");
     await put(m.device, detail, "K", 2, "k2");
-    expect(
-      (await signedFetch(m.device, "DELETE", `/api/v1/vault/collections/${name}/secrets/K/versions/1`)).status,
-    ).toBe(200);
+    const destroy = async () =>
+      json(await signedFetch(m.device, "DELETE", `/api/v1/vault/collections/${name}/secrets/K/versions/1`));
+    expect(await destroy()).toEqual({ destroyed: true, version: 1 });
+    expect(await destroy()).toEqual({ destroyed: false, version: 1 });
     expect((await read(m, name, "K", 1)).status).toBe(410);
     expect((await read(m, name, "K")).value).toBe("k2");
     const row = await env.DB.prepare(
