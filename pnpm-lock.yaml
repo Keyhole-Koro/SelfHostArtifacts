@@ -191,15 +191,15 @@ importers:
       '@artifact/shared':
         specifier: workspace:*
         version: link:../shared
+      '@artifact/testing':
+        specifier: workspace:*
+        version: link:../testing
       '@types/node':
         specifier: 22.20.5
         version: 22.20.5
       esbuild:
         specifier: 0.28.1
         version: 0.28.1
-      vitest:
-        specifier: 4.1.12
-        version: 4.1.12(@types/node@22.20.5)(vite@8.3.4(@types/node@22.20.5)(esbuild@0.28.1))
 
   packages/shared:
     dependencies:

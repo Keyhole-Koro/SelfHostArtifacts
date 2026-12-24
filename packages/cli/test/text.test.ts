@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@artifact/testing";
 import { pageLinks, pageText } from "../src/text.ts";
 
 describe("reading a page's text and links", () => {

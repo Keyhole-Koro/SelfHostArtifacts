@@ -24,7 +24,7 @@
     "build": "node build.mjs",
     "dev": "node src/cli.ts",
     "typecheck": "tsc -p .",
-    "test": "vitest run",
+    "test": "node ../../scripts/test.mjs",
     "prepack": "node build.mjs"
   },
   "dependencies": {
@@ -34,8 +34,8 @@
   },
   "devDependencies": {
     "@artifact/shared": "workspace:*",
+    "@artifact/testing": "workspace:*",
     "@types/node": "22.20.5",
-    "esbuild": "0.28.1",
-    "vitest": "4.1.12"
+    "esbuild": "0.28.1"
   }
 }

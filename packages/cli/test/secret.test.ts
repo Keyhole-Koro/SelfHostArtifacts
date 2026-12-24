@@ -3,7 +3,7 @@ import type { webcrypto } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@artifact/testing";
 import { ArtifactError } from "../src/client.ts";
 import { encryptForLink, encryptForRecipient, fingerprint, parseEnv, parseJson, readSecretItems, selectItems, validateItems } from "../src/secret.ts";
 

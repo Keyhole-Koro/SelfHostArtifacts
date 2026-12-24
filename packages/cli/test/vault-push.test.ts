@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { ArtifactError } from "../src/client.ts";
 import { utf8 } from "../src/vault-crypto.ts";
 import { deliverEnvfile, deliverGcp, deliverGithub, gcloudVersionOf, targetState, writeEnvLine } from "../src/vault-push.ts";

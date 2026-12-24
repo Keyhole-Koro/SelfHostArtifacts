@@ -3,7 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, mock } from "@artifact/testing";
 import { convert, differences, filesOf, formatLinear, importLinear, portions, stateOf, textFrom, type LinearIssue, type LinearProject, type LinearTeam } from "../src/linear.ts";
 import { paths, saveConfig } from "../src/profile.ts";
 
@@ -177,12 +177,12 @@ describe("the move from Linear", () => {
       return answer({});
     }) as typeof fetch;
     // It waits before it asks Linear again; here it does not have to.
-    vi.spyOn(globalThis, "setTimeout").mockImplementation(((then: () => void) => (queueMicrotask(then), 0)) as unknown as typeof setTimeout);
+    mock.method(globalThis, "setTimeout", (then: () => void) => (queueMicrotask(then), 0));
   });
 
   afterEach(() => {
     globalThis.fetch = real;
-    vi.restoreAllMocks();
+    mock.restoreAll();
     delete process.env["ARTIFACT_PROJECT"];
     delete process.env["LINEAR_API_KEY"];
   });

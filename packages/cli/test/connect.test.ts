@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { connectRepository, formatConnected, type ConnectOptions } from "../src/connect.ts";
 import { paths, saveConfig } from "../src/profile.ts";
 

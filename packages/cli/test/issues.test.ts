@@ -8,7 +8,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, mock } from "@artifact/testing";
 import { issueCommand } from "../src/commands/issue.ts";
 import { createServer as createMcp } from "../src/mcp.ts";
 import { formatIssue, issueLine, pullOf, withEdits, workingBranch } from "../src/issues.ts";
@@ -94,7 +94,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   delete process.env["ARTIFACT_PROJECT"];
-  vi.restoreAllMocks();
+  mock.restoreAll();
   return new Promise<void>((done) => server.close(() => done()));
 });
 
@@ -108,11 +108,11 @@ const picture = (name = "shot.png") => {
 /** Runs `artifact issue …` and gives what it prints. */
 async function run(...args: string[]): Promise<string> {
   const lines: string[] = [];
-  const log = vi.spyOn(console, "log").mockImplementation((x: string) => void lines.push(x));
+  const log = mock.method(console, "log", (x: string) => void lines.push(x));
   try {
     await issueCommand(args);
   } finally {
-    log.mockRestore();
+    log.mock.restore();
   }
   return lines.join("\n");
 }
@@ -217,7 +217,7 @@ describe("artifact issue", () => {
     expect(workingBranch(repo)).toBeUndefined();
     git("checkout", "-b", "feat/dec-1-bell");
     expect(workingBranch(repo)).toBe("feat/dec-1-bell");
-    vi.spyOn(process, "cwd").mockReturnValue(repo);
+    mock.method(process, "cwd", () => repo);
     await run("start", "DEC-1");
     await run("start", "DEC-1", "--branch", "x", "--take");
     await run("start", "DEC-1", "--priority", "high", "--branch", "none");

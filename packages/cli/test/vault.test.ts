@@ -2,7 +2,7 @@ import { vaultContext, vaultEnvelopeSchema, vaultSealedSchema } from "@artifact/
 import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "@artifact/testing";
 import { ArtifactError } from "../src/client.ts";
 import { deleteVaultKey, loadVaultKeyJson, saveVaultKeyJson } from "../src/keystore.ts";
 import {

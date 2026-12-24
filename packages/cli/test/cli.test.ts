@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "@artifact/testing";
 import { ArtifactError, artifactIdFromUrl, type Session } from "../src/client.ts";
 import { installSkills, uninstallSkills } from "../src/commands/setup.ts";
 import { forgetArtifact, loadState, originFor, rememberPublish } from "../src/profile.ts";
