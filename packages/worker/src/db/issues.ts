@@ -18,8 +18,9 @@ import {
   type PullRelation,
   type TrackerSummary,
 } from "@artifact/shared";
+import { IDS } from "./ids.ts";
 import { MARK_END, MARK_START } from "./search.ts";
-import { ensureSpace } from "./spaces.ts";
+import { ensureSpace, projectNamed } from "./spaces.ts";
 
 /** Something that cannot be done as asked. The message says what to do instead; agents read it as it is. */
 export class IssueProblem extends Error {
@@ -125,8 +126,6 @@ const listed = (which: string) =>
   `i.id, i.project, i.number, i.title, case when ${which} then i.body else '' end as body, i.state, i.priority, i.decision_at, i.parent, i.milestone, i.branch, i.boxes, i.boxes_done,
    i.author_user, i.author_device, i.author_name, i.created_at, i.updated_at, i.started_at, i.closed_at, i.deleted_at, i.source, i.version, t.key as tracker_key`;
 export const FROM = "issues i join issue_trackers t on t.project = i.project";
-/** Ids handed over as one JSON parameter: D1 binds at most 100. */
-export const IDS = "(select value from json_each(?))";
 const CLOSED = "('done', 'canceled')";
 
 export const keyOf = (i: Pick<IssueRow, "tracker_key" | "number">): string => `${i.tracker_key}-${i.number}`;
@@ -140,9 +139,9 @@ export async function listTrackers(db: D1Database): Promise<TrackerRow[]> {
   return (await db.prepare("select * from issue_trackers order by project collate nocase").all<TrackerRow>()).results;
 }
 
-/** The tracker of a project, however the name's letters are cased. */
+/** The tracker of the project that a name coming in means (see projectNamed). */
 export async function trackerOf(db: D1Database, project: string): Promise<TrackerRow | null> {
-  return db.prepare("select * from issue_trackers where project = ? collate nocase order by project = ? desc limit 1").bind(project, project).first<TrackerRow>();
+  return db.prepare("select * from issue_trackers where project = ?").bind(await projectNamed(db, project)).first<TrackerRow>();
 }
 
 /** Starts the issues of a project, numbered from 1 as KEY-1. */
@@ -154,9 +153,7 @@ export async function createTracker(db: D1Database, project: string, key: string
   };
   const has = await started();
   if (has) return has;
-  // The project as it is spelled already: "harbor" beside a members-only "Harbor" would be another project, open to everyone.
-  const space = await db.prepare("select name from spaces where name = ?1 collate nocase order by name = ?1 desc limit 1").bind(project).first<{ name: string }>();
-  const name = space?.name ?? project;
+  const name = await projectNamed(db, project);
   const now = new Date().toISOString();
   await db.batch([ensureSpace(db, name, now), db.prepare("insert or ignore into issue_trackers (project, key, created_at) values (?, ?, ?)").bind(name, key, now)]);
   const tracker = await started();
@@ -231,7 +228,7 @@ export async function issueById(db: D1Database, id: string, trashed = false): Pr
 /** The issue a key names, or a problem that says there is none. */
 export async function needIssue(db: D1Database, key: string): Promise<IssueRow> {
   const ref = issueRef(key);
-  if (!ref) throw new IssueProblem(400, "bad_issue", `"${key.slice(0, 40)}" is not an issue; write one as MED-12.`);
+  if (!ref) throw new IssueProblem(400, "bad_issue", `"${key.slice(0, 40)}" is not an issue; write one as HAR-12.`);
   const row = await findIssue(db, ref);
   if (row) return row;
   const trackers = await listTrackers(db);
@@ -300,7 +297,7 @@ function condition(f: IssueFilter): { sql: string; binds: (string | number)[] } 
     const [says, word] = [...w].length >= 3 ? ["issue_text match ?", `"${w.replace(/"/g, '""')}"`] : ["text like ? escape '\\'", like(w)];
     const text = `i.id in (select issue_id from issue_text where ${says})`;
     const ref = issueRef(w);
-    // "MED-12" is an issue where a project has that key, and "UTF-8" is a word like any other.
+    // "HAR-12" is an issue where a project has that key, and "UTF-8" is a word like any other.
     if (ref) add(`((t.key = ? and i.number = ?) or (${text} and not exists (select 1 from issue_trackers where key = ? and project not in ${IDS})))`, ref.key, ref.number, word, ref.key, JSON.stringify([...(f.hidden ?? [])]));
     else if (/^#\d{1,7}$/.test(w)) add("i.number = ?", Number(w.slice(1)));
     else if (/^\d{1,2}$/.test(w)) add("(i.number = ? or i.title like ? escape '\\')", Number(w), like(w));

@@ -14,10 +14,11 @@ interface Core {
   fillables(md: string): Fill[];
   fieldText(value: string): string;
   writeFillables(md: string, fills: Fill[], changes: Map<number, string | boolean>): string;
-  markFillables(md: string, fills: Fill[]): string;
+  markFillables(md: string, fills: Fill[], key: string): string;
+  fillSpots(md: string, fills: Fill[]): string[];
 }
 // The same functions the page runs (they are part of doc.js).
-const core = new Function(`${FILL_CORE}; return { fillables, fieldText, writeFillables, markFillables };`)() as Core;
+const core = new Function(`${FILL_CORE}; return { fillables, fieldText, writeFillables, markFillables, fillSpots };`)() as Core;
 const fields = (md: string) => core.fillables(md).filter((f) => f.kind === "field").map((f) => f.value);
 const checks = (md: string) => core.fillables(md).filter((f) => f.kind === "check").map((f) => f.checked);
 
@@ -81,12 +82,26 @@ Text {{field}} end
   });
 
   it("round-trips values with every character the syntax uses", () => {
-    for (const v of ["{{field}}", "}}", "\\", "\\}", "|", "a\\|b", "{", "x}", "末尾\\", "  spaced  out  "]) {
-      const md = `| x | {{field}} |\nafter`;
-      const out = core.writeFillables(md, core.fillables(md), new Map([[0, v]]));
-      expect(fields(out), JSON.stringify(v)).toEqual([v.trim()]);
+    for (const v of ["{{field}}", "}}", "\\", "\\}", "|", "a\\|b", "{", "x}", "末尾\\", "  spaced  out  ", "run `npm test` first", "`", "``` a", "\\`"]) {
+      // Twice on a line: two values with a backtick each are no code span.
+      const md = `| {{field}} | {{field}} |\nafter`;
+      const out = core.writeFillables(md, core.fillables(md), new Map([[0, v], [1, v]]));
+      expect(fields(out), JSON.stringify(v)).toEqual([v.trim(), v.trim()]);
       expect(out.endsWith("|\nafter"), JSON.stringify(v)).toBe(true);
     }
+    // One that was written with its backticks as they are, by hand or before they were escaped, is read whole too.
+    expect(fields("{{field: run `npm test` first}}")).toEqual(["run `npm test` first"]);
+    // An escaped backtick begins no code span, and a backslash in one escapes nothing.
+    expect(fields("\\`{{field: a}}\\` and `\\`{{field: b}}`")).toEqual(["a", "b"]);
+  });
+
+  it("knows each place by its line and the heading before it, whatever is filled in", () => {
+    const spots = (md: string) => core.fillSpots(md, core.fillables(md));
+    const list = "## Shopping\n\n- [ ] milk {{field}}\n- [x] eggs\n\n## Trip\n\n- [ ] milk {{field: 2}}\n";
+    expect(new Set(spots(list)).size).toBe(4 - 1); // the two on one line are told apart by their order alone
+    expect(spots(list.replace("[ ] milk {{field}}", "[x] milk {{field: 6 | 7}}").replace("[x] eggs", "[ ] eggs"))).toEqual(spots(list));
+    expect(spots(list.replace("## Trip\n", "## Trip\n\nSome words.\n"))).toEqual(spots(list));
+    for (const [from, to] of [["eggs", "tea"], ["## Trip", "## Party"], ["- [x] eggs\n", ""], ["- [ ] milk {{field}}\n- [x] eggs", "- [x] eggs\n- [ ] milk {{field}}"]] as const) expect(spots(list.replace(from, to)), to).not.toEqual(spots(list));
   });
 
   it("serves doc.js as JavaScript that parses", () => {
@@ -96,8 +111,9 @@ Text {{field}} end
 
   it("marks each field and checkbox for the renderer, and the page runs these same functions", () => {
     const md = "- [ ] box {{field: v}}\n";
-    const marked = core.markFillables(md, core.fillables(md));
-    expect(marked).toBe("- [ ] 0box 1\n");
+    // The key is made for each reader, so a page's text cannot write a mark itself.
+    const marked = core.markFillables(md, core.fillables(md), "77");
+    expect(marked).toBe("- [ ] \ue002770\ue003box \ue000771\ue001\n");
     expect(DOC_JS).toContain(FILL_CORE);
     for (const type of ["artifact:fill-on", "artifact:fill-change", "artifact:fill-saved", "artifact:fill-stale"]) expect(DOC_JS).toContain(type);
   });

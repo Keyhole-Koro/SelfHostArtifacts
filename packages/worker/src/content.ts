@@ -70,9 +70,14 @@ const FONT_HOSTS = [...SCRIPT_CDNS, "https://fonts.gstatic.com"];
  */
 export const SANDBOX_FLAGS = "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals";
 
-/** `extraConnect` adds sources of our own choosing, for one of our pages (the PDF screen's PDF.js data, see pdf.ts). */
-export function contentSecurityPolicy(allowConnect: string[], extraConnect: readonly string[] = []): string {
-  const connect = ["'self'", ...allowConnect.map((h) => `https://${h}`), ...extraConnect];
+/**
+ * `origin` is the site's own, which connect-src names beside 'self': for a sandboxed page, 'self' alone no longer
+ * covers its own files in Safari's engine (seen in WebKit 27.2; 26.0 still took it), and a Markdown page, an
+ * editor or a PDF could not load its text. `extraConnect` adds sources of our own choosing, for one of our
+ * pages (the PDF screen's PDF.js data, see pdf.ts).
+ */
+export function contentSecurityPolicy(origin: string, allowConnect: string[], extraConnect: readonly string[] = []): string {
+  const connect = ["'self'", origin, ...allowConnect.map((h) => `https://${h}`), ...extraConnect];
   return [
     `sandbox ${SANDBOX_FLAGS}`,
     "default-src 'self' data: blob:",
@@ -88,10 +93,10 @@ export function contentSecurityPolicy(allowConnect: string[], extraConnect: read
   ].join("; ");
 }
 
-export function contentHeaders(contentType: string, allowConnect: string[], extraConnect: readonly string[] = []): Headers {
+export function contentHeaders(origin: string, contentType: string, allowConnect: string[], extraConnect: readonly string[] = []): Headers {
   return new Headers({
     "content-type": contentType,
-    "content-security-policy": contentSecurityPolicy(allowConnect, extraConnect),
+    "content-security-policy": contentSecurityPolicy(origin, allowConnect, extraConnect),
     // Requests from the opaque origin are cross-origin; the token in the path is the authorization.
     "access-control-allow-origin": "*",
     "x-content-type-options": "nosniff",

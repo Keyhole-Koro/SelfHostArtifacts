@@ -116,7 +116,17 @@ export const vaultRotateSchema = z.object({
   key_version: z.number().int().min(2),
   public_key: z.string().regex(P256_PUBLIC_KEY, "public_key must be a P-256 public key"),
   grants: z.array(vaultGrantInputSchema).min(1).max(100),
-  versions: z.array(z.object({ secret: vaultSecretName, version: z.number().int().min(1), wrapped_dek: vaultEnvelopeSchema })).max(5000),
+  versions: z
+    .array(
+      z.object({
+        secret: vaultSecretName,
+        /** From the plan. A secret that was deleted and put again since has another id, and this data key is not for it. Commands before 0.10.1 send none. */
+        secret_id: z.string().max(100).optional(),
+        version: z.number().int().min(1),
+        wrapped_dek: vaultEnvelopeSchema,
+      }),
+    )
+    .max(5000),
 });
 
 /** PUT /api/v1/vault/collections/:name/secrets/:secret — a new version of a value. */
@@ -214,5 +224,6 @@ export interface VaultRotationPlan {
   key_version: number;
   public_key: string;
   members: VaultMember[];
-  versions: { secret: string; version: number; key_version: number; wrapped_dek: VaultEnvelope }[];
+  /** `secret_id` goes back with the wrapped data key. A site before 0.10.1 sends none. */
+  versions: { secret: string; secret_id?: string; version: number; key_version: number; wrapped_dek: VaultEnvelope }[];
 }

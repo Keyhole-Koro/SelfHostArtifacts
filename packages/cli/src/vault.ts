@@ -13,14 +13,14 @@ import {
   type VaultVersionInfo,
   type VaultVersionResponse,
 } from "@artifact/shared";
-import { spawn } from "node:child_process";
 import { randomBytes, type webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ArtifactError, session, signedJson, type Session } from "./client.ts";
-import { loadVaultKeyJson, saveVaultKeyJson, type KeyStore } from "./keystore.ts";
+import { keyringOff, loadVaultKeys, saveVaultKeyJson, vaultKeyFile, type KeyStore } from "./keystore.ts";
 import { loadConfig, saveConfig, writePrivateFile } from "./profile.ts";
 import { fingerprint } from "./secret.ts";
+import { checkCommand, pipeValue } from "./vault-command.ts";
 import {
   fromUtf8,
   generateKeyPair,
@@ -33,8 +33,10 @@ import {
   publicKeyOfJwk,
   recoveryKeyBytes,
   seal,
+  textOf,
   unwrapWith,
   utf8,
+  valueAsText,
   wrapTo,
 } from "./vault-crypto.ts";
 
@@ -68,20 +70,61 @@ async function registerKey(s: Session, publicKey: string): Promise<string> {
   return member.id;
 }
 
+/** The vault key that the site has for this device, if any. */
+async function registeredMember(s: Session): Promise<VaultMember | undefined> {
+  const { members } = await signedJson<{ members: VaultMember[] }>(s, "GET", "/api/v1/vault/members");
+  return members.find((m) => m.kind === "device" && m.device_id === s.config.device_id && m.revoked_at === null);
+}
+
+/** The site has a vault key for this device and it is not at hand. `unread`: why the keyring could not be read. */
+function keyNotAtHand(unread: string | undefined): ArtifactError {
+  const how = keyringOff()
+    ? `ARTIFACT_KEYRING=file is set, so only ${vaultKeyFile()} was looked at. If the key is in this computer's keyring, run this again without that setting.`
+    : unread !== undefined
+      ? `It is not in ${vaultKeyFile()}, and this computer's keyring does not open (${unread}). Over SSH it is often locked: log in at the computer's own screen, or unlock the keyring, and run this again there.`
+      : `It is neither in this computer's keyring nor in ${vaultKeyFile()}. If there is a backup of it, put it back.`;
+  return new ArtifactError(
+    `This computer has a vault key, but it cannot be read now. Nothing was changed. ${how} ` +
+      "Only if the user says that it is lost for good, `artifact vault key --replace` makes a new one: this computer can then open no collection " +
+      "until another one runs `artifact vault grant` for each of them, or the user runs `artifact vault recover` with the recovery key.",
+    "key_not_readable",
+  );
+}
+
 /**
  * This device's vault key: made and registered the first time it is needed. The private key lives
  * in the OS keyring (or a 0600 file when there is none); only the public key goes to the server.
+ * The server drops every grant of a device that registers another key, so a key that is registered
+ * is never replaced unless `replace` says so.
  */
-export async function deviceKey(s: Session, { create = true } = {}): Promise<DeviceKey> {
-  const stored = await loadVaultKeyJson();
-  if (stored) {
-    const jwk = parsePrivateJwk(stored.json);
-    const publicKey = publicKeyOfJwk(jwk);
+export async function deviceKey(s: Session, { create = true, replace = false } = {}): Promise<DeviceKey> {
+  const { keys, unread } = await loadVaultKeys();
+  const stored = keys.flatMap((k) => {
+    try {
+      const jwk = parsePrivateJwk(k.json);
+      return [{ ...k, jwk, publicKey: publicKeyOfJwk(jwk) }];
+    } catch {
+      return []; // damaged, so it is no key
+    }
+  });
+  const use = async (k: (typeof stored)[number], memberId: string): Promise<DeviceKey> => ({
+    memberId,
+    publicKey: k.publicKey,
+    privateKey: await importPrivateKey(k.jwk),
+    store: k.store === "kernel" ? await saveVaultKeyJson(k.json) : k.store,
+  });
+  if (!replace) {
     const config = loadConfig();
-    const memberId = config?.vault_public_key === publicKey && config.vault_member_id ? config.vault_member_id : await registerKey(s, publicKey);
-    return { memberId, publicKey, privateKey: await importPrivateKey(jwk), store: stored.store };
+    const known = stored.find((k) => k.publicKey === config?.vault_public_key);
+    if (known && config?.vault_member_id) return use(known, config.vault_member_id);
   }
-  if (!create) throw new ArtifactError("This device has no vault key yet. Run `artifact vault key` to make one.", "no_key");
+  const member = await registeredMember(s);
+  if (!replace) {
+    const mine = member ? stored.find((k) => k.publicKey === member.public_key) : stored[0];
+    if (mine) return use(mine, await registerKey(s, mine.publicKey));
+    if (member) throw keyNotAtHand(unread);
+    if (!create) throw new ArtifactError("This device has no vault key yet. Run `artifact vault key` to make one.", "no_key");
+  }
   const pair = await generateKeyPair();
   const store = await saveVaultKeyJson(JSON.stringify(pair.privateJwk));
   const memberId = await registerKey(s, pair.publicKey);
@@ -95,10 +138,10 @@ export interface DeviceKeyInfo {
   device_name: string | undefined;
 }
 
-/** Makes (if needed) and shows this device's key: the fingerprint is what the owner compares before granting. */
-export async function vaultKey(): Promise<DeviceKeyInfo> {
+/** Makes (if needed, or when `replace` asks for another) and shows this device's key: the fingerprint is what the owner compares before granting. */
+export async function vaultKey({ replace = false } = {}): Promise<DeviceKeyInfo> {
   const s = session();
-  const key = await deviceKey(s);
+  const key = await deviceKey(s, { replace });
   return { member_id: key.memberId, fingerprint: await fingerprint(key.publicKey), store: key.store, device_name: s.config.device_name };
 }
 
@@ -216,17 +259,21 @@ export async function vaultDevices(): Promise<VaultDeviceInfo[]> {
 
 export type ValueSource = { file: string } | { generate: number } | { value: string } | { bytes: Uint8Array };
 
+/** The value without a newline at its end, which is almost always the editor's or echo's, not the secret's. In bytes that are no text it belongs to them. */
+export function withoutNewline(bytes: Uint8Array): Uint8Array {
+  if (bytes.at(-1) !== 10 || textOf(bytes) === undefined) return bytes;
+  return bytes.subarray(0, bytes.at(-2) === 13 ? -2 : -1);
+}
+
 function readValue(source: ValueSource): Uint8Array {
   let bytes: Uint8Array;
   if ("file" in source) {
     const path = resolve(source.file);
     try {
-      bytes = new Uint8Array(readFileSync(path));
+      bytes = withoutNewline(new Uint8Array(readFileSync(path)));
     } catch {
       throw new ArtifactError(`${path} cannot be read.`, "file_not_found");
     }
-    // A trailing newline is almost always the editor's, not the secret's.
-    if (bytes.length && bytes[bytes.length - 1] === 10) bytes = bytes.subarray(0, bytes.length - (bytes.length > 1 && bytes[bytes.length - 2] === 13 ? 2 : 1));
   } else if ("bytes" in source) {
     bytes = source.bytes;
   } else if ("generate" in source) {
@@ -258,10 +305,10 @@ export async function vaultPut(collectionName: string, secretName: string, sourc
   const cname = checkName("collection", collectionName);
   const sname = checkName("secret", secretName);
   const bytes = readValue(source);
+  let answered: number | undefined;
   for (let attempt = 0; attempt < 3; attempt++) {
     const detail = await collection(s, cname);
-    const current = await currentVersion(s, cname, sname);
-    const version = current + 1;
+    const version = (answered ?? (await currentVersion(s, cname, sname))) + 1;
     const dek = newDataKey();
     const ciphertext = await seal(dek, vaultContext.value(cname, sname, version), bytes);
     const wrappedDek = await wrapTo(detail.public_key, vaultContext.dataKey(cname, sname, version), dek);
@@ -276,9 +323,11 @@ export async function vaultPut(collectionName: string, secretName: string, sourc
       });
       return { collection: cname, name: sname, version: r.version, bytes: bytes.length, generated: "generate" in source };
     } catch (e) {
-      // Someone put a version or rotated the key in between: encrypt again for the new state.
-      if (e instanceof ArtifactError && (e.code === "version_conflict" || e.code === "key_rotated") && attempt < 2) continue;
-      throw e;
+      if (!(e instanceof ArtifactError) || (e.code !== "version_conflict" && e.code !== "key_rotated") || attempt === 2) throw e;
+      // Someone put a version or rotated the key in between, or this device may not read which version there is:
+      // encrypt again for the new state, which a version conflict names.
+      const now = e.details["current_version"];
+      answered = typeof now === "number" ? now : undefined;
     }
   }
   throw new ArtifactError("The secret kept changing while putting it. Try again.", "conflict");
@@ -290,7 +339,7 @@ async function currentVersion(s: Session, cname: string, sname: string): Promise
     return detail.current_version;
   } catch (e) {
     if (e instanceof ArtifactError && e.code === "not_found") return 0;
-    // Putting needs no grant; reading the version does. Without one, start from the server's answer.
+    // Putting needs no grant; reading the version does. When there is one already, the server's answer to the put names it.
     if (e instanceof ArtifactError && e.code === "no_grant") return 0;
     throw e;
   }
@@ -313,8 +362,8 @@ export async function openSecret(s: Session, collection: string, secret: string,
 /** Where a value goes. Only a person at a terminal gets `reveal`. */
 export type ValueSink = { file: string } | { command: string[] } | { reveal: true };
 
-/** Commands a value may be piped into. The value goes to their standard input, never to an argument. */
-export const ALLOWED_COMMANDS = ["gcloud", "gh", "wrangler", "circleci"] as const;
+/** Commands a value may be piped into, and only for the uses listed in vault-command.ts. The value goes to their standard input, never to an argument. */
+export { ALLOWED_COMMANDS } from "./vault-command.ts";
 
 export interface UseResult {
   collection: string;
@@ -322,49 +371,32 @@ export interface UseResult {
   version: number;
   bytes: number;
   /** Where it went: the file path, the command, or the value itself for `reveal`. */
-  delivered: { file: string } | { command: string; exit_code: number; stdout: string; stderr: string } | { value: string };
+  delivered: { file: string } | { command: string; exit_code: number; stdout: string; stderr: string } | { value: Uint8Array };
 }
 
 /** Opens a version (the latest unless given) with this device's key and delivers it without showing it. */
 export async function vaultUse(collectionName: string, secretName: string, sink: ValueSink, version?: number): Promise<UseResult> {
+  // Checked before anything is opened; what runs is rebuilt from the checked parts.
+  const plan = "command" in sink ? checkCommand(sink.command) : undefined;
   const s = session();
   const cname = checkName("collection", collectionName);
   const sname = checkName("secret", secretName);
-  if ("command" in sink) {
-    const bin = sink.command[0];
-    if (!bin || !(ALLOWED_COMMANDS as readonly string[]).includes(bin)) {
-      throw new ArtifactError(`A value can be piped only into ${ALLOWED_COMMANDS.join(", ")} (got "${bin ?? ""}"). Write it to a 0600 file instead, or extend the allow list.`, "bad_command");
-    }
-  }
   const opened = await openSecret(s, cname, sname, version);
   const value = opened.value;
   const base = { collection: cname, name: sname, version: opened.version, bytes: value.length };
   if ("file" in sink) {
     const path = resolve(sink.file);
-    writePrivateFile(path, fromUtf8(value));
+    writePrivateFile(path, value);
     return { ...base, delivered: { file: path } };
   }
-  if ("command" in sink) {
-    const result = await pipeInto(sink.command, value);
-    if (result.exit_code !== 0) throw new ArtifactError(`${sink.command.join(" ")} exited with ${result.exit_code}: ${result.stderr.trim().slice(0, 500)}`, "command_failed", { ...result });
-    return { ...base, delivered: { command: sink.command.join(" "), ...result } };
+  if (plan) {
+    if (plan.tool === "wrangler" || plan.tool === "circleci") valueAsText(value, plan.tool);
+    // Its output comes back with anything that contains the value withheld.
+    const result = await pipeValue(plan, value);
+    if (result.exit_code !== 0) throw new ArtifactError(`${plan.display} exited with ${result.exit_code}: ${(result.stderr || result.stdout).slice(0, 500) || "(no output)"}`, "command_failed", { ...result });
+    return { ...base, delivered: { command: plan.display, ...result } };
   }
-  return { ...base, delivered: { value: fromUtf8(value) } };
-}
-
-function pipeInto(command: string[], value: Uint8Array): Promise<{ exit_code: number; stdout: string; stderr: string }> {
-  return new Promise((resolvePromise, reject) => {
-    const [bin, ...args] = command as [string, ...string[]];
-    const child = spawn(bin, args, { stdio: ["pipe", "pipe", "pipe"] });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (d: Buffer) => (stdout += d.toString()));
-    child.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
-    child.on("error", (e) => reject(new ArtifactError(`Could not run ${bin}: ${e.message}`, "command_failed")));
-    child.on("close", (code) => resolvePromise({ exit_code: code ?? -1, stdout: stdout.slice(0, 4000), stderr: stderr.slice(0, 4000) }));
-    child.stdin.on("error", () => undefined);
-    child.stdin.end(Buffer.from(value));
-  });
+  return { ...base, delivered: { value } };
 }
 
 export async function vaultLedger(collectionName: string, secretName: string, patch: { description?: string | null; usedBy?: string | null }): Promise<VaultSecretSummary> {
@@ -417,13 +449,30 @@ export interface RotateResult {
   versions: number;
 }
 
+/** What the server answers when the collection changed after the rotation was planned. Nothing was written then. */
+const CHANGED_MEANWHILE = new Set(["key_rotated", "versions_missing", "members_changed"]);
+
 /** Replaces the collection key, re-wrapping it for the remaining members and every live version's data key. */
 export async function vaultRotate(collectionName: string): Promise<RotateResult> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await rotateOnce(collectionName);
+    } catch (e) {
+      // Someone put a value, or changed who can read, in between: plan again from the new state.
+      if (e instanceof ArtifactError && CHANGED_MEANWHILE.has(e.code) && attempt < 2) continue;
+      throw e;
+    }
+  }
+}
+
+async function rotateOnce(collectionName: string): Promise<RotateResult> {
   const s = session();
   const key = await deviceKey(s, { create: false });
   const cname = checkName("collection", collectionName);
   const detail = await collection(s, cname);
   const plan = await signedJson<VaultRotationPlan>(s, "GET", `/api/v1/vault/collections/${encodeURIComponent(cname)}/rotation`);
+  // Another rotation came between the two answers: this device's grant in the first opens the key before the one in the plan.
+  if (plan.key_version !== detail.key_version) throw new ArtifactError(`The key of ${cname} was replaced by another computer at the same moment. Run it again.`, "key_rotated");
   const { privateKey: oldPrivate } = await openCollectionKey(key, detail);
   const next = await generateKeyPair();
   const nextVersion = plan.key_version + 1;
@@ -438,7 +487,7 @@ export async function vaultRotate(collectionName: string): Promise<RotateResult>
   const versions = [];
   for (const v of plan.versions) {
     const dek = await unwrapWith(oldPrivate, plan.public_key, vaultContext.dataKey(cname, v.secret, v.version), v.wrapped_dek);
-    versions.push({ secret: v.secret, version: v.version, wrapped_dek: await wrapTo(next.publicKey, vaultContext.dataKey(cname, v.secret, v.version), dek) });
+    versions.push({ secret: v.secret, ...(v.secret_id ? { secret_id: v.secret_id } : {}), version: v.version, wrapped_dek: await wrapTo(next.publicKey, vaultContext.dataKey(cname, v.secret, v.version), dek) });
   }
   const r = await signedJson<VaultCollectionDetail>(s, "POST", `/api/v1/vault/collections/${encodeURIComponent(cname)}/rotate`, { key_version: nextVersion, public_key: next.publicKey, grants, versions });
   return { collection: cname, key_version: r.key_version, members: grants.length, versions: versions.length };

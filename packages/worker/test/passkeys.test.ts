@@ -58,7 +58,7 @@ describe("invites", () => {
 
   it("makes an owner from an owner invite (the deploy script's link)", async () => {
     const token = await createInvite(env.DB, "root", null);
-    const { session } = await acceptInvite(token, "Kiho", await softPasskey());
+    const { session } = await acceptInvite(token, "Sam", await softPasskey());
     expect((await browserGet("/settings", session)).status).toBe(200);
   });
 
@@ -118,7 +118,7 @@ describe("signing in with a passkey", () => {
 
   it("signs in the user the passkey belongs to", async () => {
     const key = await softPasskey();
-    await acceptInvite(await createInvite(env.DB, "root", null), "Kiho", key);
+    await acceptInvite(await createInvite(env.DB, "root", null), "Sam", key);
     const res = await signInWith(key);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ next: "/settings" });

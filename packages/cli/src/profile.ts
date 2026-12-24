@@ -1,6 +1,7 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, fchmodSync, fstatSync, ftruncateSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { ArtifactError } from "./error.ts";
 
 /**
  * Everything the CLI keeps on disk, per profile:
@@ -21,7 +22,10 @@ export interface ProfileConfig {
 export interface PublishedFile {
   id: string;
   url: string;
+  /** The version that this computer published last, or read since a publish was refused: what the next one is based on. */
   version: number;
+  /** Its last publish was refused, as someone else had saved the page since. */
+  refused?: true;
 }
 
 export interface State {
@@ -38,13 +42,21 @@ export function profileName(): string {
 }
 
 export function profileDir(profile = profileName()): string {
-  if (!/^[A-Za-z0-9_-]{1,40}$/.test(profile)) throw new Error(`Profile names use letters, digits, - and _ only: "${profile}"`);
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(profile)) throw new ArtifactError(`Profile names use letters, digits, - and _ only: "${profile}"`, "bad_profile");
   return join(configRoot(), profile);
 }
 
-function readJson<T>(path: string): T | undefined {
+/** What a file here holds; undefined when it is not there. One that is not as this wrote it is an error, which says what `otherwise` can be done. */
+function readJson<T>(path: string, valid: (data: Partial<T>) => boolean, otherwise: string): T | undefined {
   if (!existsSync(path)) return undefined;
-  return JSON.parse(readFileSync(path, "utf8")) as T;
+  const text = readFileSync(path, "utf8");
+  try {
+    const data = JSON.parse(text) as T;
+    if (valid(data as Partial<T>)) return data;
+  } catch {
+    // not JSON, or null
+  }
+  throw new ArtifactError(`${path} is damaged. Repair it, or ${otherwise}`, "damaged_file");
 }
 
 /** Writes through a temporary file so a crash never leaves half a JSON file behind. */
@@ -62,7 +74,11 @@ export const paths = {
 };
 
 export function loadConfig(): ProfileConfig | undefined {
-  return readJson<ProfileConfig>(paths.config());
+  return readJson<ProfileConfig>(
+    paths.config(),
+    (c) => typeof c.host === "string" && URL.canParse(originFor(c.host)),
+    "delete it and run `artifact setup --host <host>`, which pairs this computer again, as a new device.",
+  );
 }
 
 export function saveConfig(config: ProfileConfig): void {
@@ -70,12 +86,43 @@ export function saveConfig(config: ProfileConfig): void {
 }
 
 export function loadState(): State {
-  return readJson<State>(paths.state()) ?? { files: {} };
+  return (
+    readJson<State>(
+      paths.state(),
+      (s) => typeof s.files === "object" && s.files !== null,
+      "delete it: it only notes which file was published as which page, and `artifact publish <file> --url <page>` notes that again.",
+    ) ?? { files: {} }
+  );
 }
 
 export function rememberPublish(localPath: string, published: PublishedFile): void {
   const state = loadState();
   state.files[localPath] = published;
+  writeJson(paths.state(), state);
+}
+
+/** Notes that a file's publish was refused, as someone else had saved the page since. */
+export function rememberRefused(localPath: string): void {
+  const state = loadState();
+  const file = state.files[localPath];
+  if (!file) return;
+  file.refused = true;
+  writeJson(paths.state(), state);
+}
+
+/**
+ * Notes that a page's latest version was read here. The files whose publish was refused go on top of it now. The
+ * others do not: another agent on this computer may have read the page, and whoever holds the file has to hear once
+ * that the page holds something that the file does not.
+ */
+export function rememberSeen(id: string, version: number): void {
+  const state = loadState();
+  const files = Object.values(state.files).filter((f) => f.id === id && f.refused);
+  if (!files.length) return;
+  for (const file of files) {
+    file.version = version;
+    delete file.refused;
+  }
   writeJson(paths.state(), state);
 }
 
@@ -85,10 +132,27 @@ export function forgetArtifact(id: string): void {
   writeJson(paths.state(), state);
 }
 
-export function writePrivateFile(path: string, contents: string): void {
+/**
+ * Writes `contents` to a 0600 file. An existing file is made 0600 before anything goes in: the mode
+ * given to open applies only when it creates the file, and fchmod on someone else's file throws first.
+ */
+export function writePrivateFile(path: string, contents: string | Uint8Array): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  writeFileSync(path, contents, { mode: 0o600 });
-  chmodSync(path, 0o600);
+  const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT, 0o600);
+  try {
+    const isFile = fstatSync(fd).isFile();
+    try {
+      fchmodSync(fd, 0o600);
+    } catch (e) {
+      // On macOS a pipe (--out /dev/stdout, >(cmd)) has no mode to change.
+      if (isFile || (e as NodeJS.ErrnoException).code !== "EINVAL") throw e;
+    }
+    // A pipe, FIFO or terminal cannot be truncated either (EINVAL) and has nothing to cut.
+    if (isFile) ftruncateSync(fd, 0);
+    writeFileSync(fd, contents);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 export function originFor(host: string): string {

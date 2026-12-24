@@ -7,6 +7,7 @@
  * the changed files and saves them; the server reads the text and links from the HTML again.
  */
 import type { VersionFile } from "@artifact/shared";
+import { OPEN_LINE } from "./frame.ts";
 
 export const SOURCE_PATH = "!artifact/source.html";
 export const SOURCE_JS_PATH = "!artifact/source.js";
@@ -55,7 +56,7 @@ textarea.plain { box-sizing: border-box; width: 100%; height: 100%; border: 0; p
 }
 
 export const SOURCE_JS = `(async () => {
-  const body = document.body;
+${OPEN_LINE}  const body = document.body;
   const paths = JSON.parse(body.dataset.files), entry = body.dataset.entry;
   const host = new URL(location.href).origin;
   let root = new URL("../", location.href).href;
@@ -119,8 +120,8 @@ export const SOURCE_JS = `(async () => {
     html = /<head\\b[^>]*>/i.test(html) ? html.replace(/<head\\b[^>]*>/i, (m) => m + base) : base + html;
     preview.srcdoc = html;
   };
-  window.addEventListener("message", (e) => {
-    if (e.source !== window.parent) return;
+  const page = openLine();
+  page.onmessage = (e) => {
     const d = e.data || {};
     if (d.type === "artifact:open" && typeof d.path === "string") open(d.path);
     if (d.type === "artifact:preview") { panes.dataset.preview = d.on ? "on" : "off"; render(); }
@@ -128,16 +129,15 @@ export const SOURCE_JS = `(async () => {
     if (d.type === "artifact:get-files") {
       const files = {};
       for (const p of paths) if (!failed.has(p) && (texts[p] !== original[p] || forced.has(p))) files[p] = texts[p];
-      window.parent.postMessage({ type: "artifact:files", files }, "*");
+      page.postMessage({ type: "artifact:files", files });
     }
     if (d.type === "artifact:set-files" && d.files && typeof d.files === "object") {
       for (const [p, text] of Object.entries(d.files)) if (p in texts && typeof text === "string") { replace(p, text); forced.add(p); }
       // The merge marks the lines both changed: open the first file that has them.
       const marked = Object.keys(d.files).find((p) => /^<<<<<<< /m.test(String(d.files[p])));
-      if (marked) { open(marked); window.parent.postMessage({ type: "artifact:opened", path: marked }, "*"); }
+      if (marked) { open(marked); page.postMessage({ type: "artifact:opened", path: marked }); }
     }
-  });
+  };
   open(entry in texts ? entry : paths[0]);
-  window.parent.postMessage({ type: "artifact:editor-ready" }, "*");
 })();
 `;

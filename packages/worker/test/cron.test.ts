@@ -20,6 +20,26 @@ describe("daily cleanup", () => {
     expect(report.deletedBlobs).toBe(1);
   });
 
+  it("goes on when a step fails, and makes up for it the next day", async () => {
+    const device = await createDevice();
+    const { body } = await publish(device, { "index.html": "gone although two steps fail" });
+    await env.DB.prepare("update artifacts set deleted_at = ? where id = ?").bind(new Date(Date.now() - 31 * DAY).toISOString(), body.id).run();
+    await env.DB.prepare("insert into page_vectors (artifact_id, version, chunks, indexed_at) values (?, 1, 1, '2026-01-01')").bind(body.id).run();
+    await env.DB.prepare("insert into nonces (nonce, expires_at) values ('stuck', '2026-01-01')").run();
+    const later = new Date(Date.now() + 2 * DAY);
+    const withVectors = (deleteByIds: (ids: string[]) => Promise<unknown>) => ({ ...env, VECTORS: { deleteByIds } }) as unknown as typeof env;
+
+    await env.DB.prepare("create trigger stuck before delete on nonces begin select raise(abort, 'stuck'); end").run();
+    const first = await cleanup(withVectors(() => Promise.reject(new Error("no answer"))), loadConfig(env), later).finally(() => env.DB.prepare("drop trigger stuck").run());
+    expect(first).toMatchObject({ expired: 0, purgedArtifacts: 1, deletedBlobs: 1 });
+
+    const forgotten: string[] = [];
+    const second = await cleanup(withVectors(async (ids) => forgotten.push(...ids)), loadConfig(env), later);
+    expect(second).toMatchObject({ purgedArtifacts: 0, deletedBlobs: 0 });
+    expect(second.expired).toBeGreaterThan(0);
+    expect(forgotten).toEqual([`${body.id}:0`]);
+  });
+
   it("keeps recently trashed artifacts", async () => {
     const device = await createDevice();
     const { body } = await publish(device, { "index.html": "recent" });

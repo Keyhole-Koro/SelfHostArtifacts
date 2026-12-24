@@ -60,7 +60,8 @@ describe("artifact content", () => {
     const csp = res.headers.get("content-security-policy")!;
     expect(csp).toMatch(/^sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals;/);
     expect(csp).not.toContain("allow-same-origin");
-    expect(csp).toContain("connect-src 'self';");
+    // The site by name too: Safari's engine no longer takes 'self' for the page's own files in the sandbox.
+    expect(csp).toContain(`connect-src 'self' ${ORIGIN};`);
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
     expect(res.headers.get("strict-transport-security")).toBe("max-age=31536000; includeSubDomains");
@@ -70,7 +71,7 @@ describe("artifact content", () => {
   it("adds allowed hosts to connect-src", async () => {
     const { id, cookie } = await published({ "index.html": "x" }, { allow_connect: ["api.example.com"] });
     const res = await SELF.fetch(`${ORIGIN}${await contentSrc(id, cookie)}`);
-    expect(res.headers.get("content-security-policy")).toContain("connect-src 'self' https://api.example.com;");
+    expect(res.headers.get("content-security-policy")).toContain(`connect-src 'self' ${ORIGIN} https://api.example.com;`);
   });
 
   it("does not need the session cookie, and does not accept it in place of a token", async () => {
@@ -86,6 +87,11 @@ describe("artifact content", () => {
     expect((await SELF.fetch(`${ORIGIN}/c/${expired}/index.html`)).status).toBe(403);
     const forged = await sign({ a: id, v: 1, exp: Math.floor(Date.now() / 1000) + 60 }, "wrong secret");
     expect((await SELF.fetch(`${ORIGIN}/c/${forged}/index.html`)).status).toBe(403);
+    // In a frame it is a page, which tells the one around it; as sandboxed as any other.
+    const framed = await SELF.fetch(`${ORIGIN}/c/${expired}/index.html`, { headers: { "sec-fetch-dest": "iframe" } });
+    expect([framed.status, framed.headers.get("content-type")]).toEqual([403, "text/html; charset=utf-8"]);
+    expect(framed.headers.get("content-security-policy")).toMatch(/^sandbox allow-scripts .*frame-ancestors 'self'/);
+    expect(await framed.text()).toContain('parent.postMessage({ type: "artifact:ran-out" }, "*")');
   });
 
   it("serves only the files of the token's version", async () => {
@@ -102,6 +108,7 @@ describe("artifact content", () => {
     const { id } = await published();
     const { token } = await mintContentToken(SECRET, id, 1);
     expect((await SELF.fetch(`${ORIGIN}/c/${token}/..%2F..%2Fapi%2Fv1%2Fartifacts`)).status).toBe(404);
+    expect((await SELF.fetch(`${ORIGIN}/c/${token}/constructor`)).status).toBe(404); // every object's, no file
   });
 
   it("stops serving a deleted artifact", async () => {

@@ -1,4 +1,5 @@
 import {
+  VAULT_TARGET_KINDS,
   formatVaultTarget,
   leavesPlaintext,
   parseVaultTarget,
@@ -11,18 +12,20 @@ import {
 } from "@artifact/shared";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { devNull } from "node:os";
+import { join, resolve } from "node:path";
 import { ArtifactError, session, signedJson, type Session } from "./client.ts";
-import { writePrivateFile } from "./profile.ts";
-import { fromUtf8, utf8 } from "./vault-crypto.ts";
+import { profileDir, writePrivateFile } from "./profile.ts";
+import { containsValue, shellQuote, WITHHELD } from "./vault-command.ts";
+import { fromUtf8, utf8, valueAsText } from "./vault-crypto.ts";
 import { openSecret, vaultCollections, vaultPut, type PutResult } from "./vault.ts";
 
 /**
  * Delivery (`artifact vault push`): each secret's targets say where its value must go; this
  * device opens the value, hands it to the destination's own tool or API, and records what it
  * delivered. Values go only to a command's standard input, an HTTPS body or a 0600 file, never
- * to an argument, a log or a return value. Design: https://artifacts.keyhole.work/a/cq4gqx5824re9v4c
+ * to an argument, a log or a return value. Design: docs/design.md, "vault push".
  */
 
 const secretPath = (collection: string, name: string) => `/api/v1/vault/collections/${encodeURIComponent(collection)}/secrets/${encodeURIComponent(name)}`;
@@ -42,10 +45,71 @@ export async function vaultTargetAdd(collection: string, name: string, address: 
   } catch (e) {
     throw new ArtifactError((e as Error).message, "bad_target");
   }
+  if (spec.kind === "envfile") refuseLink(spec.path);
   if (leavesPlaintext(spec) && !options.plaintextOk) {
     throw new ArtifactError(`${formatVaultTarget(spec)} leaves a plaintext copy on this computer. Add it with --plaintext-ok if that is intended.`, "plaintext_required");
   }
-  return signedJson<VaultTarget>(session(), "POST", `${secretPath(collection, name)}/targets`, { address: formatVaultTarget(spec), ...(options.plaintextOk ? { plaintext_ok: true } : {}) });
+  const target = await signedJson<VaultTarget>(session(), "POST", `${secretPath(collection, name)}/targets`, { address: formatVaultTarget(spec), ...(options.plaintextOk ? { plaintext_ok: true } : {}) });
+  if (leavesPlaintext(spec)) notePlaintextTarget(collection, name, formatVaultTarget(spec), true);
+  return target;
+}
+
+// ---- plaintext targets: written only where a person added them ----
+
+/**
+ * An envfile target writes the value in plaintext on this computer, where the agent and anything
+ * running as the user can read it. So this computer writes one only after a person added it here with
+ * `artifact vault target add … --plaintext-ok`, which notes it in the profile directory. Addresses on
+ * the server are not signed: one that comes only from there (added on another computer, or by a
+ * Worker that was taken over) writes nothing until confirmed here. The MCP tools never add one.
+ */
+const plaintextTargetsPath = () => join(profileDir(), "vault-plaintext-targets.json");
+
+function plaintextTargets(): Record<string, string[]> {
+  try {
+    const parsed = JSON.parse(readFileSync(plaintextTargetsPath(), "utf8")) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, string[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function notePlaintextTarget(collection: string, name: string, address: string, keep: boolean): void {
+  const all = plaintextTargets();
+  const key = `${collection.trim()}/${name.trim()}`;
+  const list = (Array.isArray(all[key]) ? all[key] : []).filter((a) => a !== address);
+  if (keep) list.push(address);
+  if (list.length) all[key] = list;
+  else delete all[key];
+  writePrivateFile(plaintextTargetsPath(), JSON.stringify(all, null, 2) + "\n");
+}
+
+/** True for an address that would leave a plaintext copy on this computer (envfile://). */
+export function isPlaintextTarget(address: string): boolean {
+  try {
+    return leavesPlaintext(parseVaultTarget(address));
+  } catch {
+    return false;
+  }
+}
+
+/** Why a plaintext target must not be written here yet, or nothing when it may be. */
+function unconfirmedPlaintext(collection: string, name: string, address: string): string | undefined {
+  let canonical: string;
+  try {
+    const spec = parseVaultTarget(address);
+    if (!leavesPlaintext(spec)) return undefined;
+    canonical = formatVaultTarget(spec);
+  } catch {
+    return undefined;
+  }
+  const confirmed = plaintextTargets()[`${collection}/${name}`];
+  if (Array.isArray(confirmed) && confirmed.includes(canonical)) return undefined;
+  return (
+    "not confirmed on this computer, so nothing was written (it would leave a plaintext copy here). If you added it, on another computer or here with 0.10.0 or earlier, " +
+    `confirm it here with \`artifact vault target add ${shellQuote(collection)} ${shellQuote(name)} ${shellQuote(canonical)} --plaintext-ok\`; ` +
+    `if nobody did, remove it with \`artifact vault target remove ${shellQuote(collection)} ${shellQuote(name)} ${shellQuote(canonical)}\``
+  );
 }
 
 export async function vaultTargetRemove(collection: string, name: string, addressOrId: string): Promise<{ removed: boolean; address: string }> {
@@ -60,6 +124,7 @@ export async function vaultTargetRemove(collection: string, name: string, addres
   const target = targets.find((t) => t.id === wanted || t.address === canonical);
   if (!target) throw new ArtifactError(`"${addressOrId}" is not a target of ${collection}/${name}. \`artifact vault target list ${collection} ${name}\` shows them.`, "not_found");
   const r = await signedJson<{ removed: boolean }>(session(), "DELETE", `${secretPath(collection, name)}/targets/${target.id}`);
+  if (isPlaintextTarget(target.address)) notePlaintextTarget(collection, name, formatVaultTarget(parseVaultTarget(target.address)), false);
   return { removed: r.removed, address: target.address };
 }
 
@@ -127,8 +192,17 @@ function run(bin: string, args: string[], options: { input?: Uint8Array; cwd?: s
 
 const trimmed = (text: string, max = 300) => text.trim().replace(/\s+/g, " ").slice(0, max);
 
-function failed(what: string, r: RunResult): never {
-  throw new ArtifactError(`${what} exited with ${r.code}: ${trimmed(r.stderr || r.stdout) || "(no output)"}`, "command_failed");
+/**
+ * What a tool printed, shortened for a message, or WITHHELD when any of it holds the value. It is
+ * checked before it is shortened: a cut can leave part of the value that no longer matches it whole.
+ */
+function said(text: string, value: Uint8Array | undefined, max = 300): string {
+  return value && containsValue(text, value) ? WITHHELD : trimmed(text, max);
+}
+
+function failed(what: string, r: RunResult, value?: Uint8Array): never {
+  const held = value && (containsValue(`${r.stdout}\n${r.stderr}`, value) || containsValue(`${r.stderr}\n${r.stdout}`, value));
+  throw new ArtifactError(`${what} exited with ${r.code}: ${held ? WITHHELD : trimmed(r.stderr || r.stdout) || "(no output)"}`, "command_failed");
 }
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
@@ -148,38 +222,60 @@ export function gcloudVersionOf(output: string): string | undefined {
   return /[Cc]reated version \[(\d+)\]/.exec(output)?.[1];
 }
 
+/**
+ * What a version is asked for as: {"payload": {"data": "<base64>"}}. By itself gcloud prints the value as text, with U+FFFD
+ * where it is not UTF-8. [private] keeps what it prints out of its log files, as its own format for this command does.
+ */
+const GCLOUD_PAYLOAD = "--format=json[private](payload.data)";
+
+/** Reads a version, byte for byte. `value` is undefined when gcloud did not print it as asked; a read that failed late may have printed a part. */
+async function accessGcp(spec: Extract<VaultTargetSpec, { kind: "gcp" }>, version: string): Promise<RunResult & { value: Uint8Array | undefined }> {
+  const r = await run(gcloudBin(), ["secrets", "versions", "access", version, "--secret", spec.secret, "--project", spec.project, GCLOUD_PAYLOAD]);
+  const [, data, end] = /"data":\s*"([\w+/=-]*)("?)/.exec(r.stdout) ?? [];
+  return { ...r, value: data !== undefined && (end || r.code !== 0) ? new Uint8Array(Buffer.from(data, "base64url")) : undefined };
+}
+
 export async function deliverGcp(spec: Extract<VaultTargetSpec, { kind: "gcp" }>, value: Uint8Array, verify: boolean): Promise<Delivered> {
   const added = await run(gcloudBin(), ["secrets", "versions", "add", spec.secret, "--project", spec.project, "--data-file=-"], { input: value });
-  if (added.code !== 0) failed(`gcloud secrets versions add ${spec.secret}`, added);
+  if (added.code !== 0) failed(`gcloud secrets versions add ${spec.secret}`, added, value);
   const version = gcloudVersionOf(added.stdout + added.stderr);
-  if (!version) return { verified: false, note: `added, but gcloud did not say which version: ${trimmed(added.stdout + added.stderr, 120)}` };
+  if (!version) return { verified: false, note: `added, but gcloud did not say which version: ${said(`${added.stdout}\n${added.stderr}`, value, 120)}` };
   if (!verify) return { remoteRef: `version ${version}`, verified: false };
-  const back = await run(gcloudBin(), ["secrets", "versions", "access", version, "--secret", spec.secret, "--project", spec.project]);
-  if (back.code !== 0) return { remoteRef: `version ${version}`, verified: false, note: `could not read version ${version} back: ${trimmed(back.stderr, 120)}` };
-  const same = sha256(utf8(back.stdout)) === sha256(value);
+  const back = await accessGcp(spec, version);
+  if (back.code !== 0) return { remoteRef: `version ${version}`, verified: false, note: `could not read version ${version} back: ${said(back.stderr, value, 120)}` };
+  const same = back.value !== undefined && sha256(back.value) === sha256(value);
   return { remoteRef: `version ${version}`, verified: same, ...(same ? {} : { note: `version ${version} read back differs from what was sent` }) };
 }
+
+/** Some tools end a value before its end. It is delivered then, but not as it is in the vault, and the record says so. */
+const cutBy = (tool: string, what: string) => `it arrived without the ${what} at its end, which ${tool} leaves out`;
 
 export async function deliverGithub(spec: Extract<VaultTargetSpec, { kind: "github" }>, value: Uint8Array): Promise<Delivered> {
   const repo = `${spec.owner}/${spec.repo}`;
   const scope = spec.environment ? ["--env", spec.environment] : [];
   const set = await run("gh", ["secret", "set", spec.name, "--repo", repo, ...scope], { input: value });
-  if (set.code !== 0) failed(`gh secret set ${spec.name}`, set);
+  if (set.code !== 0) failed(`gh secret set ${spec.name}`, set, value);
+  const cut = value.at(-1) === 10 || value.at(-1) === 13 ? cutBy("gh", "line breaks") : undefined;
   const list = await run("gh", ["secret", "list", "--repo", repo, ...scope, "--json", "name,updatedAt"]);
-  if (list.code !== 0) return { verified: false, note: "set, but the list could not be read" };
+  if (list.code !== 0) return { verified: false, note: ["set, but the list could not be read", cut].filter(Boolean).join("; ") };
   let updatedAt: string | undefined;
   try {
     updatedAt = (JSON.parse(list.stdout) as { name: string; updatedAt: string }[]).find((x) => x.name === spec.name)?.updatedAt;
   } catch {
     // leave undefined
   }
-  return { remoteRef: updatedAt ? `updated ${updatedAt}` : undefined, verified: false };
+  return { remoteRef: updatedAt ? `updated ${updatedAt}` : undefined, verified: false, ...(cut ? { note: cut } : {}) };
 }
 
 export async function deliverWrangler(spec: Extract<VaultTargetSpec, { kind: "wrangler" }>, value: Uint8Array): Promise<Delivered> {
-  const where = spec.config ? ["--config", spec.config] : ["--name", spec.worker];
+  const text = valueAsText(value, "wrangler");
+  const cut = text !== text.trimEnd() ? cutBy("wrangler", "white space") : undefined;
+  // wrangler loads .env and .env.local from where it runs into its own environment, and a
+  // CLOUDFLARE_API_BASE_URL there would send the value and the login to another host. An explicit
+  // --env-file replaces that list, so nothing is read from the working directory.
+  const where = [...(spec.config ? ["--config", spec.config] : ["--name", spec.worker]), "--env-file", devNull];
   const put = await run("wrangler", ["secret", "put", spec.name, ...where], { input: value, cwd: spec.cwd ? resolve(spec.cwd) : undefined });
-  if (put.code !== 0) failed(`wrangler secret put ${spec.name}`, put);
+  if (put.code !== 0) failed(`wrangler secret put ${spec.name}`, put, value);
   const list = await run("wrangler", ["secret", "list", ...where], { cwd: spec.cwd ? resolve(spec.cwd) : undefined });
   let present = false;
   try {
@@ -187,7 +283,7 @@ export async function deliverWrangler(spec: Extract<VaultTargetSpec, { kind: "wr
   } catch {
     // older output format
   }
-  return { remoteRef: "put", verified: present, note: "the Worker was redeployed with the new secret" };
+  return { remoteRef: "put", verified: present && !cut, note: ["the Worker was redeployed with the new secret", cut].filter(Boolean).join("; ") };
 }
 
 const circleciBase = () => (process.env["CIRCLECI_API_BASE"] || "https://circleci.com/api/v2").replace(/\/$/, "");
@@ -201,20 +297,37 @@ async function circleci<T>(token: string, method: string, path: string, body?: u
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch (e) {
-    throw new ArtifactError(`Could not reach the CircleCI API: ${(e as Error).message}`, "network");
+    // Only the code of what went wrong: the message of a refused request can quote its headers, and the token is one.
+    const code = (e as { cause?: { code?: unknown } }).cause?.code;
+    throw new ArtifactError(`Could not reach the CircleCI API${typeof code === "string" ? ` (${code})` : ""}.`, "network");
   }
   if (!res.ok) throw new ArtifactError(`CircleCI ${method} ${path.replace(/\/environment-variable\/.*$/, "/environment-variable/…")} answered ${res.status}.`, "command_failed");
   return (await res.json()) as T;
 }
 
+/** CCIPAT_… or CCIPRJ_…, or 40 hex digits, as they were before that. */
+const CIRCLECI_TOKEN = /^(?:CCI[A-Z]+_[\w-]+|[0-9a-f]{40})$/i;
+
+/**
+ * The token to use. A target can name any secret of the vault for it, so what does not look like a token of
+ * CircleCI's is not sent there. The message says which secret it was, and nothing of what is in it.
+ */
 async function circleciToken(s: Session, spec: Extract<VaultTargetSpec, { kind: "circleci" }>): Promise<string> {
-  if (spec.tokenFrom) return fromUtf8((await openSecret(s, spec.tokenFrom.collection, spec.tokenFrom.name)).value).trim();
-  const fromEnv = process.env["CIRCLECI_TOKEN"];
-  if (fromEnv) return fromEnv;
+  const looksRight = (token: string, from: string): string => {
+    if (CIRCLECI_TOKEN.test(token)) return token;
+    throw new ArtifactError(`${from} does not hold a CircleCI API token (CCIPAT_… or 40 hex digits), so nothing was sent.`, "bad_token");
+  };
+  if (spec.tokenFrom) {
+    const { collection, name } = spec.tokenFrom;
+    return looksRight(fromUtf8((await openSecret(s, collection, name)).value).trim(), `${collection}/${name}`);
+  }
+  const fromEnv = process.env["CIRCLECI_TOKEN"]?.trim();
+  if (fromEnv) return looksRight(fromEnv, "CIRCLECI_TOKEN");
   throw new ArtifactError("No CircleCI API token: add ?token=<collection>/<name> to the target (a vault secret that holds a personal API token), or set CIRCLECI_TOKEN.", "no_token");
 }
 
 export async function deliverCircleci(s: Session, spec: Extract<VaultTargetSpec, { kind: "circleci" }>, value: Uint8Array): Promise<Delivered> {
+  const text = valueAsText(value, "CircleCI");
   const token = await circleciToken(s, spec);
   const owner = "id" in spec.owner ? `owner-id=${encodeURIComponent(spec.owner.id)}` : `owner-slug=${encodeURIComponent(`${spec.owner.vcs}/${spec.owner.org}`)}`;
   const ownerName = "id" in spec.owner ? `organization ${spec.owner.id}` : `${spec.owner.vcs}/${spec.owner.org}`;
@@ -226,10 +339,26 @@ export async function deliverCircleci(s: Session, spec: Extract<VaultTargetSpec,
     page = list.next_page_token ?? undefined;
   } while (!contextId && page);
   if (!contextId) throw new ArtifactError(`CircleCI has no context named "${spec.context}" in ${ownerName}. An organization connected through the GitHub App is named by its id: circleci://<organization id>/<context>/<VARIABLE>.`, "not_found");
-  await circleci(token, "PUT", `/context/${contextId}/environment-variable/${encodeURIComponent(spec.variable)}`, { value: fromUtf8(value) });
+  await circleci(token, "PUT", `/context/${contextId}/environment-variable/${encodeURIComponent(spec.variable)}`, { value: text });
   const vars = await circleci<{ items: { variable: string; updated_at: string }[] }>(token, "GET", `/context/${contextId}/environment-variable`);
   const updated = vars.items.find((v) => v.variable === spec.variable)?.updated_at;
   return { remoteRef: updated ? `updated ${updated}` : undefined, verified: false };
+}
+
+/** The person approves a plaintext copy in this file, not wherever a link in its place points. */
+function refuseLink(path: string): void {
+  let to = "nothing";
+  try {
+    if (!lstatSync(path).isSymbolicLink()) return;
+  } catch {
+    return; // not there yet
+  }
+  try {
+    to = realpathSync(path);
+  } catch {
+    // what it points to is not there
+  }
+  throw new ArtifactError(`${path} is a symbolic link (to ${to}); an env file target is written only as a file of its own.`, "bad_target");
 }
 
 /** Writes `KEY=value` into a 0600 env file, replacing the existing line or appending one. */
@@ -248,11 +377,14 @@ export function writeEnvLine(path: string, key: string, value: string): { create
 }
 
 export function deliverEnvfile(spec: Extract<VaultTargetSpec, { kind: "envfile" }>, value: Uint8Array): Delivered {
-  const text = fromUtf8(value);
+  const text = valueAsText(value, "an env file");
   if (text.includes("\n")) throw new ArtifactError("An env file line cannot hold a value with line breaks; use --out <file> instead.", "bad_value");
+  refuseLink(spec.path);
   const { created } = writeEnvLine(spec.path, spec.key, text);
   const back = readFileSync(spec.path, "utf8").split(/\r?\n/).some((l) => l === `${spec.key}=${text}` || l === `${spec.key}=${JSON.stringify(text)}`);
-  return { remoteRef: `sha256 ${sha256(value).slice(0, 12)}`, verified: back, note: created ? "file created" : undefined };
+  // No remote ref: a file names nothing, and a hash of the value would let whoever sees the record
+  // (the agent, the Worker) test guesses of a weak value.
+  return { verified: back, note: created ? "file created" : undefined };
 }
 
 async function deliver(s: Session, spec: VaultTargetSpec, value: Uint8Array, verify: boolean): Promise<Delivered> {
@@ -279,8 +411,8 @@ export interface PushOptions {
   dryRun?: boolean;
   /** Deliver even where the record says the current version arrived. */
   force?: boolean;
-  /** Only these kinds. */
-  only?: VaultTargetKind[];
+  /** Only these kinds, each of which some target must have: a name that matches nothing is a mistake, not a push with nothing to do. */
+  only?: string[];
   /** Read back where possible (Secret Manager). Default true. */
   verify?: boolean;
 }
@@ -309,10 +441,17 @@ function whySkipped(target: VaultTarget, current: number): string {
 }
 
 export async function vaultPush(collection: string, options: PushOptions = {}): Promise<PushResult> {
+  const unknown = options.only?.find((kind) => !(VAULT_TARGET_KINDS as readonly string[]).includes(kind));
+  if (unknown !== undefined) throw new ArtifactError(`"${unknown}" is not a kind of target. The kinds are ${VAULT_TARGET_KINDS.join(", ")}.`, "bad_args");
   const s = session();
   const status = await vaultStatus(collection);
   const secrets = options.name ? status.secrets.filter((x) => x.name === options.name) : status.secrets;
   if (options.name && !secrets.length) throw new ArtifactError(`"${options.name}" is not in ${status.collection}.`, "not_found");
+  const kinds = new Set(secrets.flatMap((x) => x.targets.map((t) => t.kind as string)));
+  const nowhere = options.only?.find((kind) => !kinds.has(kind));
+  if (nowhere) {
+    throw new ArtifactError(`No target of ${status.collection}${options.name ? `/${options.name}` : ""} is ${nowhere}://…, so nothing was delivered. ${kinds.size ? `There are: ${[...kinds].join(", ")}` : "It has no targets yet"}.`, "not_found");
+  }
   const items: PushItem[] = [];
   const verify = options.verify ?? true;
   for (const secret of secrets) {
@@ -324,18 +463,24 @@ export async function vaultPush(collection: string, options: PushOptions = {}): 
         items.push({ ...base, action: "skipped", detail: whySkipped(target, secret.current_version) });
         continue;
       }
+      const unconfirmed = unconfirmedPlaintext(status.collection, secret.name, target.address);
       if (options.dryRun) {
-        items.push({ ...base, action: "planned", detail: target.delivered ? `v${target.delivered.version} → v${secret.current_version}` : "never delivered" });
+        items.push({ ...base, action: "planned", detail: `${target.delivered ? `v${target.delivered.version} → v${secret.current_version}` : "never delivered"}${unconfirmed ? `; ${unconfirmed}` : ""}` });
         continue;
       }
+      // What a tool said goes back to the caller and into the server's record: never with the value in it.
+      const shown = (text: string | undefined) => (text && opened && containsValue(text, opened.value) ? WITHHELD : text);
       try {
+        if (unconfirmed) throw new ArtifactError(unconfirmed, "not_confirmed");
         opened ??= await openSecret(s, status.collection, secret.name);
         const spec = parseVaultTarget(target.address);
         const result = await deliver(s, spec, opened.value, verify);
-        await recordDelivery(s, status.collection, secret.name, target.id, { version: opened.version, result: "delivered", remote_ref: result.remoteRef, verified: result.verified, note: result.note });
-        items.push({ ...base, version: opened.version, action: "delivered", detail: [result.remoteRef, result.verified ? "verified" : "", result.note].filter(Boolean).join(", ") || "delivered" });
+        const remoteRef = shown(result.remoteRef);
+        const note = shown(result.note);
+        await recordDelivery(s, status.collection, secret.name, target.id, { version: opened.version, result: "delivered", remote_ref: remoteRef, verified: result.verified, note });
+        items.push({ ...base, version: opened.version, action: "delivered", detail: [remoteRef, result.verified ? "verified" : "", note].filter(Boolean).join(", ") || "delivered" });
       } catch (e) {
-        const message = e instanceof Error ? e.message : String(e);
+        const message = shown(e instanceof Error ? e.message : String(e)) ?? "";
         await recordDelivery(s, status.collection, secret.name, target.id, { version: opened?.version ?? secret.current_version, result: "failed", note: message.slice(0, 500) }).catch(() => undefined);
         items.push({ ...base, action: "failed", detail: message });
       }
@@ -381,9 +526,11 @@ export async function vaultImport(collection: string, name: string, address: str
   const described = await run(gcloudBin(), ["secrets", "versions", "describe", "latest", "--secret", spec.secret, "--project", spec.project, "--format=value(name)"]);
   if (described.code !== 0) failed(`gcloud secrets versions describe ${spec.secret}`, described);
   const remoteVersion = described.stdout.trim().split("/").pop() ?? "latest";
-  const accessed = await run(gcloudBin(), ["secrets", "versions", "access", remoteVersion, "--secret", spec.secret, "--project", spec.project]);
-  if (accessed.code !== 0) failed(`gcloud secrets versions access ${spec.secret}`, accessed);
-  const put = await vaultPut(collection, name, { bytes: utf8(accessed.stdout) }, ledger);
+  const accessed = await accessGcp(spec, remoteVersion);
+  // What it printed is never shown: the value may be in it.
+  if (accessed.code !== 0) failed(`gcloud secrets versions access ${spec.secret}`, { ...accessed, stdout: "" }, accessed.value ?? utf8(accessed.stdout));
+  if (!accessed.value) throw new ArtifactError(`gcloud did not give the value of ${spec.secret} in the form asked for (--format=json), so nothing was imported.`, "command_failed");
+  const put = await vaultPut(collection, name, { bytes: accessed.value }, ledger);
   const target = await vaultTargetAdd(collection, name, formatVaultTarget(spec));
   await recordDelivery(session(), collection, name, target.id, { version: put.version, result: "delivered", remote_ref: `version ${remoteVersion}`, verified: true, note: "imported from this version" });
   return { ...put, target: target.address, remote_ref: `version ${remoteVersion}` };

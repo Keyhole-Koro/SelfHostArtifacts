@@ -26,6 +26,34 @@ export function ensureSpace(db: D1Database, name: string, now = new Date().toISO
   return db.prepare("insert or ignore into spaces (name, created_at) values (?, ?)").bind(name, now);
 }
 
+/**
+ * The names that something goes by: pages, issues, or a limit to members (those first). A spelling whose
+ * pages were all moved away keeps its row in spaces, and leads nowhere any more.
+ */
+const NAMES_IN_USE = `select s.name from spaces s where s.access = 'members'
+    or exists (select 1 from artifacts a where a.project = s.name and a.deleted_at is null)
+    or exists (select 1 from issue_trackers t where t.project = s.name)
+  order by s.access = 'members' desc, s.name`;
+
+/** A name without its letters' case, and with é as one character, as macOS does not always write it. */
+const folded = (name: string) => name.normalize("NFC").toLowerCase();
+
+/**
+ * The project that a name coming in means: the one in use, however its letters are cased (its own
+ * spelling first). "harbor" beside a members-only "Harbor" would be another project, open to everyone.
+ */
+export async function projectNamed<T extends string | null | undefined>(db: D1Database, name: T): Promise<T | string> {
+  if (!name) return name;
+  const { results } = await db.prepare(NAMES_IN_USE).all<{ name: string }>();
+  const names = results.map((r) => r.name);
+  return names.includes(name) ? name : (names.find((n) => folded(n) === folded(name)) ?? name);
+}
+
+/** The answer to a move that would only spell the page's project in another way, and so moves nothing. */
+export const spellingStays = (project: string) =>
+  `The page is in ${project} already: a project is the same however its name's letters are cased, and keeps the spelling it has. ` +
+  "To change that, move all its pages to another project, and then back under the new name (not while the project keeps issues or is limited to its members).";
+
 export async function getSpace(db: D1Database, name: string): Promise<SpaceRow | null> {
   return db.prepare("select * from spaces where name = ?").bind(name).first<SpaceRow>();
 }

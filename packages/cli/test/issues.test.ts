@@ -151,7 +151,7 @@ describe("artifact issue", () => {
     await expect(run("wat")).rejects.toThrow('there is no "wat"');
     await expect(run("show")).rejects.toThrow("Usage: artifact issue show <key>");
     process.env["ARTIFACT_PROJECT"] = "";
-    await expect(run("1")).rejects.toThrow('"1" is not an issue; write one as MED-12.');
+    await expect(run("1")).rejects.toThrow('"1" is not an issue; write one as HAR-12.');
   });
 
   it("makes one with all that belongs to it", async () => {

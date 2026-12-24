@@ -185,7 +185,7 @@ invites.get("/:token", async (c) => {
       </p>
       <div class="stack">
         <label for="name">Your name</label>
-        <input id="name" type="text" maxlength={64} required placeholder="e.g. Kiho" autocomplete="name" />
+        <input id="name" type="text" maxlength={64} required placeholder="e.g. Sam" autocomplete="name" />
         <button class="primary" type="button" data-passkey="register" data-name-input="#name" data-options={`/invite/${token}/options`} data-verify={`/invite/${token}/verify`}>
           Create passkey
         </button>

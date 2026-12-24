@@ -107,6 +107,7 @@ export const VIEWER = {
   fillReload: "Reload",
   fillConflict: (n: number | string, by: string) =>
     `Not saved: ${by} changed the same lines in version ${n}. Copy what you filled in, reload the page and fill it in again.`,
+  fillAgain: "The page was opened again here. Reload to go on filling it in.",
   fillStale: "Someone else changed this page while you filled it in. What you filled in is saved: reload the page to go on.",
   fillSignedOut: "Not saved: you are signed out. Copy what you filled in, then reload the page and sign in.",
   fillFailed: "Not saved yet: the site could not be reached. It tries again when you type.",

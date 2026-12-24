@@ -2,7 +2,6 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseArgs } from "node:util";
 import { ArtifactError } from "../client.ts";
 import { connectRepository, formatConnected } from "../connect.ts";
 import {
@@ -31,6 +30,7 @@ import {
   type IssueChange,
 } from "../issues.ts";
 import { formatLinear, importLinear } from "../linear.ts";
+import { checkOptions, numberOf, parseLine } from "../options.ts";
 import { detectProject } from "../project.ts";
 
 /** The lines of `artifact help`. */
@@ -39,12 +39,12 @@ export const ISSUE_HELP = `Issues
                       [--milestone <m>|none] [--parent <key>] [--waiting] [--since <time>] [--limit n]
                                     The issues of this git repository's project; --waiting: those that wait for your decision
   artifact issue <key> [--all] [--pictures]
-                                    One issue whole, as MED-12 (or 12): description, links, pull requests, comments;
+                                    One issue whole, as HAR-12 (or 12): description, links, pull requests, comments;
                                     --all: all comments, however long; --pictures saves its pictures and says where
   artifact issue new <title…> [--body <text> | --body-file <file|->] [--project <name>] [--state <s>] [--priority <p>]
                       [--labels <a,b>] [--parent <key>] [--milestone <m>] [--branch <b>] [--blocks|--blocked-by|--related <key>]…
                       [--link <url>]… [--picture <file>]… [--ask <question> [--choice <c>]…] [--key <KEY>]
-                                    --key starts the issues of a project that has none: MED makes MED-1, MED-2, …
+                                    --key starts the issues of a project that has none: HAR makes HAR-1, HAR-2, …
   artifact issue edit <key> [--title <t>] [--body … | --body-file …] [--state <s>] [--priority <p>] [--labels <a,b>]
                       [--add-label <l>]… [--remove-label <l>]… [--parent <key>|none] [--milestone <m>|none] [--branch <b>|none]
                       [--check <box>]… [--uncheck <box>]… [--blocks|--blocked-by|--related|--unlink <key>]… [--duplicate-of <key>]
@@ -66,7 +66,7 @@ export const ISSUE_HELP = `Issues
   artifact issue milestone <name> [--project <name>] [--rename <n>] [--body …] [--due <2027-01-31>|none] [--closed | --reopen]
   artifact issue connect [--repo <owner/name>] [--project <name>] [--autolink] [--no-browser]
                                     From now on GitHub tells the site of a repository's pull requests by itself, and they move the
-                                    issues they name. You say yes to it in the browser. --autolink: MED-12 becomes a link on GitHub
+                                    issues they name. You say yes to it in the browser. --autolink: HAR-12 becomes a link on GitHub
   artifact issue sync [--repo <owner/name>] [--limit n]
                                     Take in what gh says about a repository's latest pull requests: for one that is not connected
   artifact issue import linear --team <KEY> [--project <name>] [--waiting-label <l>] [--dry-run] [--force]
@@ -84,7 +84,7 @@ const OPTIONS = {
   "add-label": many, "remove-label": many, branch: text, take: yes, check: many, uncheck: many,
   blocks: many, "blocked-by": many, related: many, unlink: many, "duplicate-of": text, "unlink-url": many,
   "reply-to": text, "as-me": yes, settles: yes, edit: text, question: text, rename: text, due: text, closed: yes, reopen: yes, repo: text, team: text, "waiting-label": text, "dry-run": yes, force: yes, autolink: yes, "no-browser": yes,
-  profile: text, json: yes, help: { type: "boolean", short: "h" },
+  profile: text, json: yes,
 } as const;
 type Option = keyof typeof OPTIONS;
 
@@ -119,23 +119,23 @@ const VERBS = new Map<string, Verb>([
   ["ls", "list"], ["view", "show"], ["read", "show"], ["create", "new"], ["update", "edit"], ["close", "done"], ["decide", "answer"],
 ]);
 const NAMES_ISSUE = /^(#?[A-Za-z][A-Za-z0-9]{1,9}-\d+|#?\d+|https?:\/\/\S+)$/;
+/** The subcommand that a word asks for: its name, another word for it, or an issue, which `artifact issue APP-12` shows. */
+export const verbOf = (word: string): Verb | undefined => VERBS.get(word) ?? (NAMES_ISSUE.test(word) ? "show" : undefined);
+/** The options that a subcommand takes, by its name in the help, where <key> stands for the one that shows an issue. */
+export const takenByIssue = (name: string): readonly string[] => TAKES[name === "<key>" ? "show" : (name as Verb)];
 
 const no = (message: string): never => {
   throw new ArtifactError(message, "bad_args");
 };
 const usage = (what: string): never => no(`Usage: artifact issue ${what}. Run \`artifact issue --help\`.`);
 
-/** Refuses an option that a subcommand does not take, and says what does what was probably meant. */
-function refuse(verb: Verb, option: Option, key = "<key>"): never {
-  const meant =
-    verb === "show" && CHANGES.includes(option) ? `\`artifact issue edit ${key} --${option} …\` changes it`
-    : option === "label" ? "--add-label adds one, --labels a,b sets them all"
-    : verb === "comment" && (option === "ask" || option === "choice") ? "`artifact issue ask <key> <question…> [--choice <c>]…` asks the owner"
-    : verb === "answer" && option === "reply-to" ? "--question says which question it answers"
-    : TAKES[verb].length ? `it takes ${TAKES[verb].map((o) => `--${o}`).join(", ")}`
-    : "it takes none";
-  return no(`\`artifact issue ${verb}\` does not take --${option}: ${meant}.`);
-}
+/** What does what was probably meant with an option that a subcommand does not take. */
+const meant = (verb: Verb, key = "<key>") => (option: string): string | undefined =>
+  verb === "show" && (CHANGES as readonly string[]).includes(option) ? `\`artifact issue edit ${key} --${option} …\` changes it`
+  : option === "label" ? "--add-label adds one, --labels a,b sets them all"
+  : verb === "comment" && (option === "ask" || option === "choice") ? "`artifact issue ask <key> <question…> [--choice <c>]…` asks the owner"
+  : verb === "answer" && option === "reply-to" ? "--question says which question it answers"
+  : undefined;
 
 /** Several of a kind, given one by one or with commas between them. */
 const each = (...given: (string[] | undefined)[]) => {
@@ -146,29 +146,20 @@ const each = (...given: (string[] | undefined)[]) => {
 const orNone = (s: string | undefined) => (s === undefined ? undefined : s === "none" ? null : s);
 /** Leaves out what was not given, so that it is not sent as an empty change. */
 const given = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
-const numberOf = (s: string | undefined, name: string) => {
-  if (s === undefined) return undefined;
-  const n = Number(s);
-  return Number.isInteger(n) && n >= 1 ? n : no(`--${name} takes a number.`);
-};
+
+/** Reads the command line after `artifact issue`, and refuses what its subcommand does not take. */
+export function parseIssue(args: string[]) {
+  const { values, positionals, tokens } = parseLine(args, OPTIONS);
+  const [first = "list", ...after] = positionals;
+  const verb = verbOf(first) ?? usage(`${Object.keys(TAKES).join("|")} — there is no "${first.slice(0, 40)}"`);
+  const rest = VERBS.has(first) ? after : positionals;
+  checkOptions(`artifact issue ${verb}`, TAKES[verb], { tokens, options: OPTIONS, meant: meant(verb, rest[0]) });
+  return { values, verb, rest };
+}
 
 export async function issueCommand(args: string[]): Promise<void> {
-  const { values: o, positionals, tokens } = parseArgs({ args, allowPositionals: true, options: OPTIONS, tokens: true });
+  const { values: o, verb, rest } = parseIssue(args);
   if (o.profile) process.env["ARTIFACT_PROFILE"] = o.profile;
-  if (o.help) return console.log(ISSUE_HELP);
-  const [first = "list", ...after] = positionals;
-  // `artifact issue MED-12` shows it.
-  const verb = VERBS.get(first) ?? (NAMES_ISSUE.test(first) ? "show" : usage(`${Object.keys(TAKES).join("|")} — there is no "${first.slice(0, 40)}"`));
-  const rest = VERBS.has(first) ? after : positionals;
-
-  const seen = new Set<string>();
-  for (const t of tokens) {
-    if (t.kind !== "option" || ["json", "profile"].includes(t.name)) continue;
-    const name = t.name as Option;
-    if (!(TAKES[verb] as readonly Option[]).includes(name)) refuse(verb, name, rest[0]);
-    if (seen.has(name) && !("multiple" in OPTIONS[name])) no(`--${name} is there twice; give it once.`);
-    seen.add(name);
-  }
 
   const out = (human: string, json: unknown) => console.log(o.json ? JSON.stringify(json, null, 2) : human);
   const words = (from: number) => rest.slice(from).join(" ").trim();
@@ -182,7 +173,12 @@ export async function issueCommand(args: string[]): Promise<void> {
   /** The text of --body or --body-file ("-": what is piped in). */
   const body = () => {
     if (o.body !== undefined && o["body-file"] !== undefined) no("Give the text with --body or with --body-file, not both.");
-    return o["body-file"] !== undefined ? readFileSync(o["body-file"] === "-" ? 0 : o["body-file"], "utf8") : o.body;
+    if (o["body-file"] === undefined) return o.body;
+    try {
+      return readFileSync(o["body-file"] === "-" ? 0 : o["body-file"], "utf8");
+    } catch {
+      throw new ArtifactError(`--body-file: ${o["body-file"]} cannot be read.`, "file_not_found");
+    }
   };
   /** The issue and the text that a subcommand writes under it: as words, or as above. */
   const said = (what: string): [key: string, text: string] => {
@@ -295,7 +291,7 @@ export async function issueCommand(args: string[]): Promise<void> {
     case "projects": {
       if (rest.length) usage("projects");
       const all = await trackers();
-      out(all.map(formatTracker).join("\n") || "No project keeps issues yet. `artifact issue new <title…> --key MED` starts them.", { trackers: all, here: detectProject() ?? null });
+      out(all.map(formatTracker).join("\n") || "No project keeps issues yet. `artifact issue new <title…> --key HAR` starts them.", { trackers: all, here: detectProject() ?? null });
       return;
     }
 

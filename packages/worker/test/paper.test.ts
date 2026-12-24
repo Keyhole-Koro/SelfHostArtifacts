@@ -503,12 +503,12 @@ describe("the PDF screen", () => {
     const screen = await SELF.fetch(`${ORIGIN}${src.replace(/index\.html$/, "!artifact/pdf.html")}`);
     const csp = screen.headers.get("content-security-policy")!;
     expect(csp.startsWith(`sandbox ${SANDBOX_FLAGS};`)).toBe(true);
-    expect(csp).toContain(`connect-src 'self' ${PDFJS_FOLDER};`);
+    expect(csp).toContain(`connect-src 'self' ${ORIGIN} ${PDFJS_FOLDER};`);
     // The page itself and its other files keep the plain policy.
     for (const path of ["index.html", "files/a.pdf", "!artifact/pdf.js"]) {
       const other = await SELF.fetch(`${ORIGIN}${src.replace(/index\.html$/, path)}`);
       expect(other.status, path).toBe(200);
-      expect(other.headers.get("content-security-policy"), path).toContain("connect-src 'self';");
+      expect(other.headers.get("content-security-policy"), path).toContain(`connect-src 'self' ${ORIGIN};`);
     }
   });
 

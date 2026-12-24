@@ -21,7 +21,7 @@ artifact setup --host artifacts.example.com
 | `read` | Read a published page or one of its files |
 | `list` | Recent pages |
 | `delete` | Move a page to the trash (restorable for 30 days) |
-| `issue_list`, `issue_read`, `issue_create`, `issue_update`, `issue_comment`, `issue_milestone` | The issues of your projects (`MED-12`): find, make, start and finish them, and ask you for decisions |
+| `issue_list`, `issue_read`, `issue_create`, `issue_update`, `issue_comment`, `issue_milestone` | The issues of your projects (`HAR-12`): find, make, start and finish them, and ask you for decisions |
 
 ## CLI
 

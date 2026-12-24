@@ -7,6 +7,7 @@
  * Everything here is optional: without the AI and VECTORS bindings, or when Workers AI refuses
  * (the free plan's daily allowance is used up), search answers from words alone.
  */
+import { IDS } from "./ids.ts";
 import { searchPages, type SearchHit } from "./search.ts";
 
 export const EMBED_MODEL = "@cf/baai/bge-m3";
@@ -19,6 +20,8 @@ const MAX_CHUNKS = 16;
 export const MIN_SCORE = 0.5;
 /** Pages embedded in one go: each takes a few calls, and a request may make only so many. */
 export const INDEX_BATCH = 10;
+/** Vectors forgotten in one call. */
+const FORGET_BATCH = 100;
 
 /** The parts of the AI and Vectorize bindings used here, so tests can stand in for them. */
 export interface Embedder {
@@ -135,16 +138,16 @@ export async function indexPending(env: SemanticEnv & { AI: Embedder; VECTORS: V
   return { indexed, left: Math.max(0, left - indexed), total };
 }
 
-/** Forgets the vectors of pages that are being deleted for good. */
+/** Forgets the vectors of pages that are deleted for good. */
 export async function forgetPages(env: SemanticEnv, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
-  const marks = ids.map(() => "?").join(", ");
-  const { results } = await env.DB.prepare(`select artifact_id, chunks from page_vectors where artifact_id in (${marks})`).bind(...ids).all<{ artifact_id: string; chunks: number }>();
+  const all = JSON.stringify(ids);
+  const { results } = await env.DB.prepare(`select artifact_id, chunks from page_vectors where artifact_id in ${IDS}`).bind(all).all<{ artifact_id: string; chunks: number }>();
   const vectorIds = results.flatMap((r) => Array.from({ length: r.chunks }, (_, n) => `${r.artifact_id}:${n}`));
-  if (env.VECTORS && vectorIds.length) await env.VECTORS.deleteByIds(vectorIds);
+  for (let k = 0; env.VECTORS && k < vectorIds.length; k += FORGET_BATCH) await env.VECTORS.deleteByIds(vectorIds.slice(k, k + FORGET_BATCH));
   await env.DB.batch([
-    env.DB.prepare(`delete from page_chunks where artifact_id in (${marks})`).bind(...ids),
-    env.DB.prepare(`delete from page_vectors where artifact_id in (${marks})`).bind(...ids),
+    env.DB.prepare(`delete from page_chunks where artifact_id in ${IDS}`).bind(all),
+    env.DB.prepare(`delete from page_vectors where artifact_id in ${IDS}`).bind(all),
   ]);
 }
 

@@ -1,4 +1,4 @@
-/** The user's issues (MED-12): what the `artifact issue` command and the MCP tools ask of the site, and how they tell it. */
+/** The user's issues (HAR-12): what the `artifact issue` command and the MCP tools ask of the site, and how they tell it. */
 import {
   ISSUE_STATES,
   MAX_ISSUE_FILE_BYTES,
@@ -28,7 +28,7 @@ import { detectProject } from "./project.ts";
 
 const API = "/api/v1/issues";
 
-/** What is sent, as it is written: keys as text ("MED-12"), states and priorities by name. */
+/** What is sent, as it is written: keys as text ("HAR-12"), states and priorities by name. */
 type Written<T> = { [K in keyof T]?: K extends "parent" | "duplicate_of" ? string | null : K extends "blocks" | "blocked_by" | "related" | "unlink" ? string[] : K extends "state" | "priority" ? string | number : T[K] };
 export type NewIssue = Written<Omit<IssueCreate, "project" | "title">> & { title: string; project?: string; pictures?: string[] };
 export type IssueChange = Written<IssueUpdate> & { pictures?: string[] };
@@ -74,8 +74,7 @@ export async function issues(q: IssueQuery): Promise<IssueListResponse & { proje
   set("deciding", q.deciding ? "1" : undefined);
   set("since", q.since);
   set("limit", q.limit ? String(q.limit) : undefined);
-  // Without anything to ask for there is no "?" either: it would be signed, but not sent.
-  return { ...(await signedJson<IssueListResponse>(session(), "GET", p.size ? `${API}?${p}` : API)), project };
+  return { ...(await signedJson<IssueListResponse>(session(), "GET", `${API}?${p}`)), project };
 }
 
 /** When a project keeps no issues: that, and which do. Undefined when it keeps some. */
@@ -84,7 +83,7 @@ export function noIssuesIn(project: string, all: TrackerSummary[]): string | und
   return `The project ${project} keeps no issues.${all.length ? ` These do: ${all.map((t) => `${t.project} (${t.key}, ${t.open} open)`).join(", ")}.` : ""}`;
 }
 
-/** "med-12", its address, or only "12" for an issue of the project one works in → "MED-12". */
+/** "har-12", its address, or only "12" for an issue of the project one works in → "HAR-12". */
 export async function keyOf(text: string): Promise<string> {
   const ref = issueRef(text);
   if (ref) return `${ref.key}-${ref.number}`;
@@ -92,7 +91,7 @@ export async function keyOf(text: string): Promise<string> {
   const project = number && detectProject();
   const tracker = project && (await trackers()).find((t) => same(t.project, project));
   if (tracker) return `${tracker.key}-${Number(number)}`;
-  throw new ArtifactError(`"${text.slice(0, 40)}" is not an issue; write one as MED-12.`, "bad_issue");
+  throw new ArtifactError(`"${text.slice(0, 40)}" is not an issue; write one as HAR-12.`, "bad_issue");
 }
 
 export async function issue(key: string): Promise<IssueDetail> {
