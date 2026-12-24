@@ -38,7 +38,10 @@ import { report, save } from "./compare/report.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
-/** Where a version has its parts: at the first of these places that is there. */
+/**
+ * Where a version has its parts: at the first of these places that is there. The Worker's file exports its `app` too,
+ * for the sessions ask it which routes there are.
+ */
 const PLACES = {
   worker: ["packages/worker/src/index.ts"],
   migrations: ["packages/worker/migrations"],
