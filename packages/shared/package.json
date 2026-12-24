@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./issue-states": "./src/issue-states.ts",
     "./secret-crypto": "./src/secret-crypto.ts"
   },
   "scripts": {
