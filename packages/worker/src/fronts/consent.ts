@@ -101,8 +101,7 @@ function onlyAdds(before: Shape, after: Shape): boolean {
   }
   if (idsIn(after, region).at(-1) !== id) return false;
   if (outside) return block.show === "facts" && block.items.length === 1;
-  // What is picked at first narrows what the other blocks show.
-  return idsIn(before, region).length > 0 && !(block.show === "pick" && block.start === "latest");
+  return idsIn(before, region).length > 0;
 }
 
 const daysBetween = (at: string, now: Date) => (now.getTime() - Date.parse(at)) / 864e5;

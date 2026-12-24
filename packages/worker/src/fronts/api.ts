@@ -1,0 +1,73 @@
+import { frontChangeSchema, projectSchema } from "@artifact/shared";
+import { Hono } from "hono";
+import type { AppEnv } from "../core/app.ts";
+import { checked, jsonBody } from "../core/request.ts";
+import type { Work } from "../core/work.ts";
+import { projectNamed } from "../projects/spaces.ts";
+import { fill } from "./blocks/index.ts";
+import { changeFront, needFront } from "./fronts.ts";
+import { GUIDE } from "./guide.ts";
+import { partName } from "./steps.ts";
+import { type ChangeRow, changesOf, openWishes } from "./store.ts";
+import { tellChanges, tellRows } from "./told.ts";
+
+/** The fronts of projects for agents. At /api/v1/fronts. */
+export const frontsApi = new Hono<AppEnv>();
+
+const HISTORY = 10;
+
+frontsApi.get("/", async (c) => {
+  const work = c.var.work;
+  const project = await projectNamed(work.db, checked(projectSchema, c.req.query("project")));
+  const front = await needFront(work, project);
+  const [changes, wishes, filled] = await Promise.all([
+    changesOf(work.db, project, HISTORY),
+    openWishes(work.db, project),
+    fill(front.shape, { reader: work, project, picked: {} }),
+  ]);
+  return c.json({
+    project,
+    url: frontUrl(work, project),
+    change: front.n,
+    standard: front.standard,
+    now: front.counts,
+    at_last_change: changes[0]?.counts ?? null,
+    shape: front.shape,
+    shows: tellRows(front.shape, filled),
+    wishes: wishes.map(({ id, text, created_at }) => ({ wish: id, text, since: created_at })),
+    history: changes.map(told),
+    guide: GUIDE,
+  });
+});
+
+frontsApi.post("/", async (c) => {
+  const work = c.var.work;
+  const asked = await jsonBody(c, frontChangeSchema);
+  const project = await projectNamed(work.db, asked.project);
+  const { n, became, because, before, after, stays } = await changeFront(work, { ...asked, project });
+  const filled = await fill(after, { reader: work, project, picked: {} });
+  return c.json({
+    project,
+    url: frontUrl(work, project),
+    change: n,
+    became,
+    ...(because ? { because } : {}),
+    changed: tellChanges(before, after),
+    ...(stays.length ? { stays: stays.map(partName) } : {}),
+    shows: tellRows(after, filled),
+  });
+});
+
+const frontUrl = (work: Work, project: string): string => `${work.config.origin}/p/${encodeURIComponent(project)}`;
+
+const told = ({ n, state, what, why, asked, answer, undoes, author_name, created_at }: ChangeRow) => ({
+  change: n,
+  state,
+  what,
+  ...(why ? { why } : {}),
+  ...(asked ? { asked } : {}),
+  ...(answer ? { answer } : {}),
+  ...(undoes ? { undoes } : {}),
+  by: author_name,
+  at: created_at,
+});

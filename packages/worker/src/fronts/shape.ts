@@ -26,22 +26,23 @@ export const linksOf = (shape: Shape): URL[] =>
  * Two changes that touch different parts do not meet, which is all that merging and taking back need to know.
  */
 export function differences(one: Shape, other: Shape): string[] {
-  const [before, after] = [partsOf(one), partsOf(other)];
-  const parts = [...new Set([...before.keys(), ...after.keys()])].filter(
-    (part) => before.get(part) !== after.get(part),
-  );
+  const [before, after] = [blockTexts(one), blockTexts(other)];
+  const ids = new Set([...after.keys(), ...before.keys()]);
   const orders = REGIONS.filter((region) => {
     const [was, is] = [idsIn(one, region), idsIn(other, region)];
     return was.filter((id) => is.includes(id)).join() !== is.filter((id) => was.includes(id)).join();
   });
-  return [...parts, ...orders.map((region) => `order:${region}`)];
+  return [
+    ...[...ids].filter((id) => before.get(id) !== after.get(id)).map((id) => `block:${id}`),
+    ...orders.map((region) => `order:${region}`),
+    ...(foldedIn(one) === foldedIn(other) ? [] : ["folded"]),
+  ];
 }
 
-const partsOf = (shape: Shape): Map<string, string> =>
-  new Map([
-    ...blocksOf(shape).map(({ region, block }): [string, string] => [`block:${block.id}`, region + written(block)]),
-    ["folded", written(shape.folded?.toSorted() ?? [])],
-  ]);
+const blockTexts = (shape: Shape): Map<string, string> =>
+  new Map(blocksOf(shape).map(({ region, block }) => [block.id, region + written(block)]));
+
+const foldedIn = (shape: Shape): string => written(shape.folded?.toSorted() ?? []);
 
 export const idsIn = (shape: Shape, region: Region): string[] => (shape.frame[region] ?? []).map((block) => block.id);
 

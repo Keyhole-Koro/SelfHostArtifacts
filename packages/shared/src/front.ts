@@ -11,7 +11,7 @@ import { projectSchema } from "./manifest.ts";
 export const REGIONS = ["header", "left", "centre", "right", "footer"] as const;
 export type Region = (typeof REGIONS)[number];
 
-/** What blocks show rows of. */
+/** What blocks show rows of. Of the issues only the open ones, unless a block names a closed state. */
 export const FRONT_KINDS = ["issues", "pages"] as const;
 export type FrontKind = (typeof FRONT_KINDS)[number];
 
@@ -109,10 +109,6 @@ export const FRONT_BLOCKS = {
       title: name.optional(),
       of: kind,
       field: z.string(),
-      start: z
-        .enum(["all", "latest"])
-        .optional()
-        .describe("What is picked at first: all, or the value that changed last"),
     }),
   },
   facts: {
@@ -168,12 +164,17 @@ export const frontStepSchema = z.union([
 ]);
 export type FrontStep = z.infer<typeof frontStepSchema>;
 
-/** What an agent sends. Either steps, or the number of a change to take back. */
+/** What an agent sends: steps, or the number of a change to take back, or neither, when nothing needs to change. */
 export const frontChangeSchema = z.object({
   project: projectSchema,
   base: z.int().min(0).describe("The number of the change that you have read (front_read), 0 when there was none"),
   steps: z.array(frontStepSchema).min(1).max(20).optional(),
   undo: z.int().min(1).optional().describe("Takes this change back, instead of steps"),
+  wish: z
+    .int()
+    .min(1)
+    .optional()
+    .describe("The number of the sentence that the user left on the site, if this answers it (front_read)"),
   asked: z
     .string()
     .trim()

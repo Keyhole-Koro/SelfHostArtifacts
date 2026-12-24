@@ -75,17 +75,6 @@ describe("an agent's own idea", () => {
       "a link": [put("launch", { items: [berths, site] })],
     };
     for (const [what, steps] of Object.entries(others)) expect(consent(steps).counts, what).toBe("after a yes");
-    const left = takeSteps(HARBOR, [
-      guide,
-      put("goals", { show: "pick", of: "pages", field: "label" }, { in: "left" }),
-    ]);
-    const narrows = takeSteps(left, [
-      put("m", { show: "pick", of: "issues", field: "milestone", start: "latest" }, { in: "left" }),
-    ]);
-    expect(
-      consentTo({ before: left, after: narrows, asked: false }, NOTHING, NOW).counts,
-      "one that narrows the others",
-    ).toBe("after a yes");
   });
 
   it("comes at most once in seven days, and not while the last one is still marked", () => {

@@ -1,7 +1,7 @@
 import { visibleTo } from "../access/access.ts";
 import { takeOver } from "../access/restrictions.ts";
-import { all, sql } from "../core/sql.ts";
-import type { Reader } from "../core/work.ts";
+import { all, type Sql, sql } from "../core/sql.ts";
+import type { Actor, Reader } from "../core/work.ts";
 import { ensureSpace } from "../projects/spaces.ts";
 import { homeOf } from "./lists.ts";
 import { getArtifact } from "./store.ts";
@@ -57,13 +57,12 @@ export interface TreeRow {
 
 const TREE_COLUMNS = sql`a.id, a.title, a.parent, a.position, a.current_version, a.updated_at, a.restriction, a.description`;
 
+export const treeQuery = (actor: Actor, project: string | null): Sql =>
+  sql`select ${TREE_COLUMNS} from artifacts a where a.deleted_at is null and a.project is ${project}
+    and ${visibleTo(actor)} order by a.position, a.title`;
+
 /** The pages of a project (null: those in none) that whoever asks sees, for showing its tree. */
-export const treeFor = ({ db, actor }: Reader, project: string | null) =>
-  all<TreeRow>(
-    db,
-    sql`select ${TREE_COLUMNS} from artifacts a where a.deleted_at is null and a.project is ${project}
-      and ${visibleTo(actor)} order by a.position, a.title`,
-  );
+export const treeFor = ({ db, actor }: Reader, project: string | null) => all<TreeRow>(db, treeQuery(actor, project));
 
 /** All pages of a project, for changing its tree: a page that somebody does not see has a place in it, too. */
 export const wholeTree = (db: D1Database, project: string | null) =>

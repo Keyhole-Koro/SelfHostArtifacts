@@ -1,0 +1,353 @@
+import type { FrontChange, FrontStep, Shape } from "@artifact/shared";
+import { audit } from "../core/audit.ts";
+import { Refusal } from "../core/refusal.ts";
+import { allOf, sql } from "../core/sql.ts";
+import type { Work } from "../core/work.ts";
+import { checkChange, type Known } from "./check.ts";
+import { type Consent, consentTo, ideaOf, type Past } from "./consent.ts";
+import { differences, linksOf } from "./shape.ts";
+import { STANDARD_SHAPES, type Standard, standardFor } from "./standard.ts";
+import { mergeSteps, stepsBack, takeSteps } from "./steps.ts";
+import {
+  acceptChange,
+  type ChangeRow,
+  changeBy,
+  closeChange,
+  decisionsOf,
+  type FrontRow,
+  insertChange,
+  keepStandard,
+  type NewChange,
+  readFront,
+  wishBy,
+} from "./store.ts";
+
+/** A project's front as it stands. */
+export interface Front extends FrontRow {
+  standard: Standard;
+  shape: Shape;
+}
+
+/** The front of a project; none while there is nothing in it. The first time it is asked for, its standard front is chosen. */
+export async function frontOf(work: Work, project: string): Promise<Front | undefined> {
+  const row = await readFront(work.db, project);
+  const standard = row.standard ?? standardFor(row.counts);
+  if (!standard) return undefined;
+  if (!row.standard) await keepStandard(work.db, project, standard);
+  return { ...row, standard, shape: row.shape ?? STANDARD_SHAPES[standard] };
+}
+
+export async function needFront(work: Work, project: string): Promise<Front> {
+  const front = await frontOf(work, project);
+  if (front) return front;
+  throw new Refusal(
+    404,
+    "nothing_there",
+    `There is nothing in the project "${project}" yet, so it has no front. Publish a page in it, or start its issues, first.`,
+  );
+}
+
+// --- What agents do ---
+
+/** What became of what an agent sent. */
+export interface Outcome {
+  n: number;
+  /** `counts`: it is in force. `waits`: the owner has to say yes. `noted`: nothing was to change. */
+  became: "counts" | "waits" | "noted";
+  /** Why it waits. */
+  because?: string;
+  before: Shape;
+  after: Shape;
+  /** Parts that taking a change back leaves as they are, since somebody changed them again. */
+  stays: string[];
+}
+
+/** Somebody else can change the front in the same moment: how often it is tried again on what they left. */
+const TRIES = 4;
+
+/** An agent changes the front of a project, takes a change of it back, or says that nothing needs to change. */
+export async function changeFront(work: Work, change: FrontChange): Promise<Outcome> {
+  for (let n = 0; n < TRIES; n++) {
+    const done = await tryChange(work, change);
+    if (done) return done;
+  }
+  throw new Refusal(
+    409,
+    "busy",
+    "This front is being changed all the time. Read it again (front_read), then try again.",
+  );
+}
+
+async function tryChange(work: Work, change: FrontChange): Promise<Outcome | undefined> {
+  const { project, base, undo } = change;
+  const front = await needFront(work, project);
+  const before = front.shape;
+  const decisions = await decisionsOf(work.db, project);
+  const past = pastOf(front, decisions);
+  const n = front.newest + 1;
+  const outcome = { n, before, after: before, stays: [] };
+
+  const wish = change.wish === undefined ? undefined : await wishBy(work.db, project, change.wish);
+  if (change.wish !== undefined && !wish)
+    throw new Refusal(
+      404,
+      "no_wish",
+      `No sentence ${change.wish} waits for an answer in ${project}. Read the front again (front_read).`,
+    );
+  const asked = wish?.text ?? change.asked;
+
+  const now = new Date().toISOString();
+  const row = {
+    base: front.n,
+    steps: [],
+    shape: before,
+    idea: null,
+    mark: null,
+    undoes: undo ?? null,
+    what: change.what,
+    why: change.why ?? null,
+    asked: asked || null,
+    counts: front.counts,
+    created_at: now,
+    decided_at: now,
+  };
+  const along = { hosts: front.hosts, ...(wish ? { wish: wish.id } : {}) };
+
+  if (!change.steps && undo === undefined) {
+    const noted = await insertChange(work.db, front, { ...row, state: "looked" }, work.actor, along);
+    return noted ? { ...outcome, became: "noted" } : undefined;
+  }
+  if (undo !== undefined && undo === past.waiting) {
+    await closeChange(work.db, { project, n: undo }, { state: "withdrawn", answer: null, now });
+    return { ...outcome, n: undo, became: "noted" };
+  }
+
+  const { steps, stays } = undo === undefined ? { steps: change.steps!, stays: [] } : await backFrom(work, front, undo);
+  if (undo !== undefined && !steps.length)
+    throw new Refusal(
+      409,
+      "changed_since",
+      `Nothing is left to take back: all that change ${undo} did was changed again since.`,
+    );
+  const read = undo === undefined ? await shapeAt(work, front, base) : before;
+  const after = mergeSteps(read, before, steps);
+  if (!differences(before, after).length)
+    throw new Refusal(409, "nothing_changes", "This changes nothing: the front is like that already.");
+  await mustBeRight(work, front, after);
+
+  // What the owner has not got used to yet, an agent may take away again.
+  const stillNew = decisions.some((it) => it.n === undo && it.mark === "new");
+  const consent: Consent = stillNew
+    ? { counts: "now", marked: false }
+    : consentTo({ before, after, asked: !!asked }, past);
+  const counts = consent.counts === "now";
+  const written = await insertChange(
+    work.db,
+    front,
+    {
+      ...row,
+      state: counts ? "counts" : "waits",
+      steps,
+      shape: after,
+      idea: asked ? null : ideaOf(before, after),
+      mark: counts && consent.marked ? "new" : null,
+      decided_at: counts ? now : null,
+    },
+    work.actor,
+    { ...along, hosts: hostsWith(front, after), ...(!counts && consent.instead ? { instead: consent.instead } : {}) },
+  );
+  if (!written) return undefined;
+  await tell(work, counts ? "front.change" : "front.propose", project, n);
+  return {
+    ...outcome,
+    after,
+    stays,
+    became: counts ? "counts" : "waits",
+    ...(counts ? {} : { because: consent.because }),
+  };
+}
+
+function pastOf(front: Front, decisions: ChangeRow[]): Past {
+  const waiting = decisions.find((change) => change.state === "waits")?.n;
+  const added = decisions.find((change) => change.mark === "new" || change.mark === "kept");
+  return {
+    hosts: front.hosts,
+    ...(waiting === undefined ? {} : { waiting }),
+    ...(added ? { added: { at: added.created_at, marked: added.mark === "new" } } : {}),
+    turnedDown: decisions
+      .filter((change) => change.idea && (change.state === "turned_down" || change.mark === "unwanted"))
+      .map(({ n, idea, answer }) => ({ n, idea: idea!, ...(answer ? { answer } : {}) })),
+  };
+}
+
+// --- What the owner does ---
+
+/** The front as a change that waits would make it. None when it does not fit any more, because others changed the same since. */
+export async function proposed(work: Work, front: Front, change: ChangeRow): Promise<Shape | undefined> {
+  if (change.base === front.n) return change.shape;
+  try {
+    return mergeSteps(await shapeAt(work, front, change.base), front.shape, change.steps);
+  } catch (error) {
+    if (error instanceof Refusal) return undefined;
+    throw error;
+  }
+}
+
+/** Yes or no to the change that waits. */
+export async function decide(
+  work: Work,
+  project: string,
+  n: number,
+  { yes, answer }: { yes: boolean; answer: string | null },
+): Promise<void> {
+  const change = await changeBy(work.db, project, n);
+  if (change?.state !== "waits") throw new Refusal(409, "decided", "This idea does not wait for an answer any more.");
+  const now = new Date().toISOString();
+  if (yes) {
+    const front = await needFront(work, project);
+    const shape = await proposed(work, front, change);
+    if (!shape)
+      throw new Refusal(
+        409,
+        "does_not_fit",
+        "The front has changed since this idea was made, and it does not fit any more.",
+      );
+    await mustBeRight(work, front, shape);
+    const accepted = await acceptChange(
+      work.db,
+      front,
+      { ...change, shape },
+      { hosts: hostsWith(front, shape), answer, now },
+    );
+    if (!accepted) throw changedMeanwhile();
+  } else {
+    await closeChange(work.db, change, { state: "turned_down", answer, now });
+  }
+  await tell(work, yes ? "front.accept" : "front.refuse", project, n);
+}
+
+/** What the owner changes by hand. */
+export async function arrange(
+  work: Work,
+  project: string,
+  { base, steps, what }: { base: number; steps: FrontStep[]; what: string },
+): Promise<Front> {
+  const front = await needFront(work, project);
+  const shape = mergeSteps(await shapeAt(work, front, base), front.shape, steps);
+  if (!differences(front.shape, shape).length) return front;
+  await mustBeRight(work, front, shape);
+  return putInForce(work, front, { steps, shape, undoes: null, what });
+}
+
+/**
+ * Takes back what was changed from change `from` to change `to`, which can be the same one. What was changed again since
+ * `stays`. An idea that is still marked as new does not come again: `unwanted` is what the owner says to it.
+ */
+export async function takeBack(
+  work: Work,
+  project: string,
+  { from, to, what, unwanted }: { from: number; to: number; what: string; unwanted?: string | null },
+): Promise<{ front: Front; stays: string[] }> {
+  const front = await needFront(work, project);
+  const { steps, stays } = await backFrom(work, front, from, to);
+  if (!steps.length) return { front, stays };
+  const change = { steps, shape: takeSteps(front.shape, steps), undoes: to, what };
+  return { front: await putInForce(work, front, change, unwanted), stays };
+}
+
+/** Makes the front again what it was with change `n`; 0 is the standard one. */
+export async function goBackTo(work: Work, project: string, n: number, what: string): Promise<Front> {
+  const front = await needFront(work, project);
+  const { steps } = stepsBack(await shapeAt(work, front, n), front.shape, front.shape);
+  if (!steps.length) return front;
+  return putInForce(work, front, { steps, shape: takeSteps(front.shape, steps), undoes: null, what });
+}
+
+async function putInForce(
+  work: Work,
+  front: Front,
+  change: Pick<NewChange, "steps" | "shape" | "undoes" | "what">,
+  unwanted?: string | null,
+): Promise<Front> {
+  const now = new Date().toISOString();
+  const hosts = hostsWith(front, change.shape);
+  const row = {
+    ...change,
+    state: "counts" as const,
+    base: front.n,
+    idea: null,
+    mark: null,
+    why: null,
+    asked: null,
+    counts: front.counts,
+    created_at: now,
+    decided_at: now,
+  };
+  const along = { hosts, ...(unwanted === undefined ? {} : { unwanted }) };
+  if (!(await insertChange(work.db, front, row, work.actor, along))) throw changedMeanwhile();
+  const n = front.newest + 1;
+  await tell(work, "front.change", front.project, n);
+  return { ...front, n, newest: n, shape: change.shape, hosts };
+}
+
+const changedMeanwhile = () =>
+  new Refusal(409, "changed_meanwhile", "The front was changed in the same moment. Look at it again, then try again.");
+
+// --- What both need ---
+
+const tell = (work: Work, action: string, project: string, change: number): Promise<void> =>
+  audit(work, action, { type: "project", id: project }, { metadata: { change } });
+
+/** The shape that somebody read: the one in force after change `n`. */
+export async function shapeAt(work: Work, front: Front, n: number): Promise<Shape> {
+  if (n === front.n) return front.shape;
+  if (n === 0) return STANDARD_SHAPES[front.standard];
+  return (await countedChange(work, front, n)).shape;
+}
+
+async function countedChange(work: Work, front: Front, n: number): Promise<ChangeRow> {
+  const change = await changeBy(work.db, front.project, n);
+  if (change?.state === "counts") return change;
+  const which = change ? `Change ${n} was never in force` : `There is no change ${n}`;
+  throw new Refusal(
+    400,
+    "bad_change",
+    `${which}. The front of ${front.project} is at change ${front.n}: read it again (front_read).`,
+  );
+}
+
+/** The steps that take back what was changed from one change to another. */
+async function backFrom(work: Work, front: Front, from: number, to = from) {
+  const change = await countedChange(work, front, from);
+  const last = to === from ? change : await countedChange(work, front, to);
+  return stepsBack(await shapeAt(work, front, change.base), last.shape, front.shape);
+}
+
+const hostsWith = (front: Front, after: Shape): string[] => [
+  ...new Set([...front.hosts, ...linksOf(after).map((link) => link.host)]),
+];
+
+async function mustBeRight(work: Work, front: Front, after: Shape): Promise<void> {
+  const wrong = checkChange(front.shape, after, await knownIn(work.db, front.project));
+  if (wrong.length) throw new Refusal(400, "bad_front", wrong.join("\n"));
+}
+
+/** What a shape of this project can name. */
+export async function knownIn(db: D1Database, project: string): Promise<Known> {
+  const names = await allOf<{ name: string }[][]>(db, [
+    sql`select name from issue_milestones where project = ${project}`,
+    sql`select distinct l.label as name from issue_labels l join issues i on i.id = l.issue_id
+      where i.project = ${project} and i.deleted_at is null`,
+    sql`select distinct l.label as name from labels l join artifacts a on a.id = l.artifact_id
+      where a.project = ${project} and a.deleted_at is null`,
+    sql`select id as name from artifacts where project = ${project} and deleted_at is null`,
+  ]);
+  const [milestones, issues, pages, ids] = names.map((rows) => rows.map((row) => row.name)) as [
+    string[],
+    string[],
+    string[],
+    string[],
+  ];
+  const there = new Set(ids);
+  return { milestones, labels: { issues, pages }, hasPage: (id) => there.has(id) };
+}

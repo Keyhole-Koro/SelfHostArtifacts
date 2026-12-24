@@ -54,6 +54,13 @@ export async function run(db: D1Database, query: Sql): Promise<number> {
   return (await statement(db, query).run()).meta.changes ?? 0;
 }
 
+/** The rows of several questions, which go to the database together: it is far away, and each time counts. */
+export async function allOf<Rows extends unknown[][]>(db: D1Database, queries: readonly Sql[]): Promise<Rows> {
+  if (!queries.length) return [] as unknown as Rows;
+  const results = await db.batch(queries.map((query) => statement(db, query)));
+  return results.map((result) => result.results) as Rows;
+}
+
 /** Runs them in one transaction, all or none, and says how many rows each changed. */
 export async function batch(db: D1Database, queries: readonly Sql[]): Promise<number[]> {
   const results = await db.batch(queries.map((query) => statement(db, query)));

@@ -43,7 +43,7 @@ describe("what is wrong with a front", () => {
               { label: "Site", link: "https://harbor.example" },
             ],
           },
-          { id: "goal", show: "pick", of: "issues", field: "milestone", start: "latest" },
+          { id: "goal", show: "pick", of: "issues", field: "milestone" },
         ],
         left: [
           { id: "pages", show: "list", of: "pages", as: "tree" },
