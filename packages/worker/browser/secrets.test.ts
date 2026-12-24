@@ -34,6 +34,10 @@ describe("a secret", () => {
     await expect(gate).not.toContainText("4711 0815");
     await gate.getByRole("button", { name: "Copy" }).click();
     await expect(gate.getByRole("button", { name: "Copied" })).toBeVisible();
+    await phone.evaluate(() => void document.body.appendChild(document.createElement("textarea"))); // to paste it
+    await phone.getByRole("textbox").focus();
+    await phone.keyboard.press("ControlOrMeta+V");
+    await expect(phone.getByRole("textbox")).toHaveValue("4711 0815");
     await gate.getByRole("button", { name: "Show" }).click();
     await expect(gate).toContainText("4711 0815");
     await expect(phone).toHaveURL(url); // without the key, which would stay in the history

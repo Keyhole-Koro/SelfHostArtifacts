@@ -134,10 +134,11 @@ describe("an issue", () => {
   it("sends a comment once, and when its picture has arrived, however fast the person is", async () => {
     const page = await see("Draw the harbor");
     let goOn = () => {};
-    const pressed = new Promise<void>((done) => (goOn = done));
-    await page.route(/\/issues\/files\?/, (route) => pressed.then(() => route.continue()));
+    const sent = new Promise<void>((done) => (goOn = done));
+    await page.route(/\/issues\/files\?/, (route) => sent.then(() => route.continue()));
     await comment(page).drop({ files: { name: "map.png", mimeType: "image/png", buffer: PICTURE } });
-    await page.getByRole("button", { name: "Comment", exact: true }).dblclick();
+    await comment(page).press("ControlOrMeta+Enter");
+    await comment(page).press("ControlOrMeta+Enter");
     goOn();
     await expect(page.getByRole("img", { name: "map" })).toBeVisible();
     await page.reload();

@@ -91,6 +91,13 @@ export function inside(where: Page | Locator, title: string): FrameLocator {
   return where.frameLocator(`iframe[title="${title}"]`);
 }
 
+/** A paper is a page that a link has opened inside the page: its frame with the bar, and what is written on it. */
+export const paper = (page: Page, title: string): Locator => page.getByRole("region", { name: title });
+export const onPaper = (page: Page, title: string): FrameLocator => paper(page, title).frameLocator("iframe");
+
+/** What the site has kept in the browser, such as the papers that are open: it does that a moment after each change. */
+export const kept = (page: Page): Promise<string> => page.evaluate(() => Object.values(localStorage).join());
+
 /** The person looks at this window again after another one: the page asks at once for what is new. */
 export async function comeBack(page: Page): Promise<void> {
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
