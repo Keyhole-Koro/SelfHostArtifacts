@@ -391,6 +391,21 @@ describe("who sees a project", () => {
     expect(row).toEqual({ description: "Not for all", access: "members" });
   });
 
+  it("shows others a members-only project like one that does not exist", async () => {
+    const device = await createDevice();
+    await publish(device, PAGE, { project: "Boathouse", title: "Spare keys", labels: ["plan"] });
+    const owner = await sessionCookie("root");
+    const settings = { csrf: owner.csrf, access: "members", description: "Where the spare oars are" };
+    await browserPost("/projects/Boathouse", owner.cookie, settings);
+    const stranger = await sessionCookie("viewer");
+    const shown = async (path: string, project: string) => {
+      const html = await (await browserGet(path + project, stranger.cookie)).text();
+      return html.replace(/ nonce="[^"]+"/g, "").replaceAll(project, "it");
+    };
+    for (const path of ["/?project=", "/?label=plan&project="])
+      expect(await shown(path, "Boathouse")).toBe(await shown(path, "Nowhere"));
+  });
+
   it("lets only the owner change a project's settings", async () => {
     const device = await createDevice();
     await publish(device, PAGE, { project: "Guarded" });

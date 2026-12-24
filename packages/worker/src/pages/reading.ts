@@ -192,11 +192,12 @@ export async function readProject(reader: Reader, name: string | null, passkeyed
   return { tree, labels: await labelsOf(reader.db, ids), openThreads, labelsInUse, project };
 }
 
+/** To somebody who may not see it, a project looks like one that does not exist. */
 async function aroundProject(reader: Reader, name: string, passkeyed: boolean): Promise<ProjectAround> {
   const { db } = reader;
   const seen = await maySeeProject(reader, name);
   const [kept, homes, issues, recent, watched, change] = await Promise.all([
-    projectByName(db, name),
+    seen ? projectByName(db, name) : undefined,
     homePages(reader),
     seen ? openIssues(db) : undefined,
     listActivity(reader, { project: name, limit: 8 }),
