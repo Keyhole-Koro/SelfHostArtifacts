@@ -1,8 +1,8 @@
-import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { text } from "node:stream/consumers";
 import { ArtifactError } from "../../error.ts";
 import { containsValue, WITHHELD } from "../../vault-command.ts";
+import { startTool } from "../start-tool.ts";
 
 /** The command-line tool of a destination, which has the login there. */
 
@@ -18,7 +18,7 @@ export async function runTool(
   args: string[],
   { input, cwd }: { input?: Uint8Array; cwd?: string } = {},
 ): Promise<Ran> {
-  const child = spawn(bin, args, { cwd, stdio: "pipe" });
+  const child = startTool(bin, args, cwd);
   child.stdin.on("error", () => undefined); // it may end without having read all
   child.stdin.end(input);
   try {
