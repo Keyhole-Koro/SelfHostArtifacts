@@ -133,7 +133,7 @@ function settings(file) {
 async function run(session, folder) {
   const args = ["--disable-warning=ExperimentalWarning", join(ROOT, "scripts/compare/session.mjs"), folder, session];
   const env = { PATH: process.env.PATH, TZ: "UTC", LANG: "C.UTF-8" }; // the same for everybody, and as in a Worker
-  const child = spawn(process.execPath, args, { stdio: ["ignore", "inherit", "inherit"], env });
+  const child = spawn(process.execPath, args, { stdio: ["ignore", "inherit", "inherit"], env, detached: true });
   running.add(child);
   const [code, signal] = await once(child, "exit");
   running.delete(child);
@@ -183,7 +183,7 @@ async function compare() {
 const temp = mkdtempSync(join(tmpdir(), "artifact-compare-"));
 const running = new Set();
 process.on("exit", () => {
-  for (const child of running) child.kill();
+  for (const child of running) process.kill(-child.pid, "SIGKILL"); // a session with the commands that it has started
   rmSync(temp, { recursive: true, force: true });
 });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(2));
