@@ -171,22 +171,27 @@ describe("a page and the document in its frame", () => {
     const html = await publish(device, { "index.html": "<p>x</p>" }, { title: "Plain" });
     const read = async (path: string) => (await browserGet(path, owner.cookie)).text();
     const nameOf = (page: string) => openTab(page, ORIGIN, async () => new Response("{}")).root.querySelector("iframe")!.getAttribute("name");
+    /** What a page's scripts tell its frame to show when the browser opens the page this way. */
+    const told = (page: string, way: string, hash = "", userAgent = "") => {
+      const tab = openTab(page, `${ORIGIN}/${hash}`, async () => new Response("{}"), { performance: { getEntriesByType: () => [{ type: way }] }, navigator: { userAgent } });
+      const frame = tab.root.querySelector("iframe") as El & { src?: string };
+      return frame.src?.replace(frame.getAttribute("src")!, "its address");
+    };
     for (const path of [`/a/${md.body.id}`, `/a/${md.body.id}/edit`, `/a/${html.body.id}/edit`]) {
       const page = await read(path);
       expect(nameOf(page), path).toMatch(/^[0-9a-z]{16}$/);
       expect(nameOf(await read(path)), path).not.toBe(nameOf(page));
-      /** What the page's scripts tell the frame to show when the browser opens the page this way. */
-      const told = (way: string, hash = "") => {
-        const tab = openTab(page, `${ORIGIN}${path}${hash}`, async () => new Response("{}"), { performance: { getEntriesByType: () => [{ type: way }] } });
-        const frame = tab.root.querySelector("iframe") as El & { src?: string };
-        return frame.src?.replace(frame.getAttribute("src")!, "its address");
-      };
-      expect(told("navigate"), path).toBeUndefined(); // it is on its way there already
-      expect(told("back_forward"), path).toBe("its address");
-      expect(told("reload"), path).toBe("its address");
-      expect(told("navigate", "#there"), path).toBe("its address#there");
+      expect(told(page, "navigate"), path).toBeUndefined(); // it is on its way there already
+      expect(told(page, "back_forward"), path).toBe("its address");
+      expect(told(page, "reload"), path).toBe("its address");
+      expect(told(page, "navigate", "#there"), path).toBe("its address#there");
     }
-    // Where nothing is saved, the browser may put the reader back at the place they were.
-    expect(nameOf(await read(`/a/${html.body.id}`))).toBeNull();
+    // Where nothing is saved, the browser may put the reader back at the place they were. After a
+    // reload they see the page as it is now, which Firefox has to be told.
+    const plain = await read(`/a/${html.body.id}`), firefox = "Gecko/20100101 Firefox/145.0";
+    expect(nameOf(plain)).toBeNull();
+    expect(told(plain, "back_forward", "", firefox)).toBeUndefined();
+    expect(told(plain, "reload", "", firefox)).toBe("its address");
+    expect(told(plain, "reload")).toBeUndefined();
   });
 });

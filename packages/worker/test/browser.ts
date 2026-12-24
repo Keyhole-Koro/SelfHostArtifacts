@@ -285,7 +285,7 @@ export function openTab(html: string, url: string, fetch: (url: string, init?: R
     location: Object.assign(new URL(url), { reload() {} }),
     history: { state: null, replaceState() {} },
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) },
-    navigator: {}, performance: { getEntriesByType: () => [{ type: "navigate" }] },
+    navigator: { userAgent: "" }, performance: { getEntriesByType: () => [{ type: "navigate" }] },
     innerWidth: 1200, MessageChannel: Channel, NodeFilter: { SHOW_TEXT: 4 }, getComputedStyle: () => ({}),
     setTimeout: (fn: () => void, ms?: number) => wait(fn, ms), clearTimeout: (id: number) => timers.delete(id), setInterval: (fn: () => void, ms: number) => wait(fn, ms, ms),
   };

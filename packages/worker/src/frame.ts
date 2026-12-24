@@ -37,17 +37,23 @@ export const TAKE_LINE = `const takeLine = (frame, token, heard, again) => {
 };
 `;
 
-/** Runs right after a frame, before its first page has loaded: the #fragment in the address bar goes into it. */
-export const START_FRAME = `if (location.hash) { const f = document.querySelector("iframe"); f.src = f.getAttribute("src") + location.hash; }`;
+const startFrame = (again: string) => `{
+  const f = document.querySelector("iframe"), way = (performance.getEntriesByType("navigation")[0] || {}).type;
+  if (location.hash || ${again}) f.src = f.getAttribute("src") + location.hash;
+}`;
 
 /**
- * The same for a frame whose text is saved from here. When the reader comes back to this page, or
- * reloads it, the browser may open again what the frame showed last: an older version, whose text
- * would be saved over the newer one, or someone else's page. Chrome and Safari look that up by the
- * frame's name, so it gets a new one each time (freshName); Firefox has to be told again what to show.
+ * Runs right after a frame, before its first page has loaded: the #fragment in the address bar goes
+ * into it. After a reload Firefox alone would open what the frame showed before, an older version by
+ * now, and is told again what to show (Safari would forget the reader's place in it for that).
  */
-export const START_FRESH_FRAME = `{
-  const f = document.querySelector("iframe"), way = performance.getEntriesByType("navigation")[0];
-  if (location.hash || (way && way.type !== "navigate")) f.src = f.getAttribute("src") + location.hash;
-}`;
+export const START_FRAME = startFrame(`(way === "reload" && navigator.userAgent.includes("Firefox/"))`);
+
+/**
+ * The same for a frame whose text is saved from here. When the reader comes back to this page, too,
+ * the browser may open again what the frame showed last: an older version, whose text would be saved
+ * over the newer one, or someone else's page. Chrome and Safari look that up by the frame's name, so
+ * it gets a new one each time (freshName); Firefox has to be told again.
+ */
+export const START_FRESH_FRAME = startFrame(`(way && way !== "navigate")`);
 export const freshName = randomId;
