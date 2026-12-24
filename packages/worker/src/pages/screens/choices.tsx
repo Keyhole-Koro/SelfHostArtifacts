@@ -1,4 +1,5 @@
-import { BUILT_IN_TEMPLATES, type MarkdownPage } from "../templates.ts";
+import type { MarkdownPage } from "../lists.ts";
+import { BUILT_IN_TEMPLATES } from "../templates.ts";
 import { subtreeOf, type TreeRow } from "../tree.ts";
 import { PANELS } from "../viewer-words.tsx";
 

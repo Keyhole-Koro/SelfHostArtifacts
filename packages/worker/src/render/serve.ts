@@ -1,5 +1,7 @@
 import { type Context, Hono } from "hono";
 import type { AppEnv, Role } from "../core/app.ts";
+import { first, sql } from "../core/sql.ts";
+import type { Reader } from "../core/work.ts";
 import { blobKey } from "../pages/blobs.ts";
 import { setPages } from "../pages/sets.ts";
 import { shareActive } from "../pages/share.ts";
@@ -337,16 +339,18 @@ content.on(["GET", "HEAD"], "/:token/*", async (c) => {
     let data: MacroData = { public: true };
     const user =
       viewerFrame && claims.u
-        ? await c.env.DB.prepare("select id, role from users where id = ?")
-            .bind(claims.u)
-            .first<{ id: string; role: Role }>()
-        : null;
+        ? await first<{ id: string; name: string; role: Role }>(
+            c.env.DB,
+            sql`select id, name, role from users where id = ${claims.u}`,
+          )
+        : undefined;
     if (viewerFrame) data = {};
     const entry = version.files[version.entry];
     if (user && entry) {
       const readText = async (sha256: string) => (await c.env.BLOBS.get(blobKey(sha256)))?.text() ?? null;
       const md = await readText(entry.sha256);
-      if (md !== null) data = await macroData(c.env.DB, readText, artifact, md, { userId: user.id, role: user.role });
+      const reader: Reader = { db: c.env.DB, actor: { type: "user", ...user } };
+      if (md !== null) data = await macroData(reader, readText, artifact, md);
     }
     return new Response(JSON.stringify(data), { headers });
   }

@@ -17,7 +17,7 @@ export const aroundApi = new Hono<AppEnv>();
 aroundApi.get("/search", async (c) => {
   const q = (c.req.query("q") ?? "").slice(0, 200);
   const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 20) || 20, 1), 100);
-  const hits = await labeledSearch(semanticEnv(c.env), q, limit);
+  const hits = await labeledSearch(semanticEnv(c.env), c.var.work.actor, q, limit);
   return c.json<SearchResponse>({
     results: hits.map((h) => ({
       id: h.id,
@@ -34,7 +34,7 @@ aroundApi.get("/search", async (c) => {
 /** What changed lately: everywhere, in one project (?project=) or on one page (?page=). */
 aroundApi.get("/activity", async (c) => {
   const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 30) || 30, 1), 200);
-  const rows = await listActivity(c.env.DB, {
+  const rows = await listActivity(c.var.work, {
     project: (await projectNamed(c.env.DB, c.req.query("project"))) || undefined,
     artifactId: c.req.query("page") || undefined,
     limit,
@@ -81,5 +81,6 @@ aroundApi.get("/design", async (c) => {
 });
 
 aroundApi.get("/projects", async (c) => {
-  return c.json<ProjectListResponse>({ projects: await listProjects(c.env.DB) });
+  const projects = await listProjects(c.var.work);
+  return c.json<ProjectListResponse>({ projects: projects.map(({ project, count }) => ({ project, count })) });
 });

@@ -11,6 +11,9 @@ import {
 import { createDevice, publish, signedFetch } from "./support/helpers.ts";
 import { env } from "./support/runtime.ts";
 
+// Agents see every page.
+const agent = { type: "device", id: "d1", name: "claude" } as const;
+
 // Stand-ins: words that mean the same thing point the same way, so meaning differs from wording.
 const CONCEPTS = [
   ["passkey", "パスキー", "ログインの鍵", "sign-in key"],
@@ -105,7 +108,7 @@ describe("search by meaning", () => {
     );
     const unrelated = await publish(device, { "index.html": "<p>x</p>" }, { title: "Fruit", text: "バナナは黄色い" });
     for (const p of [worded, reworded, unrelated]) await indexPage(sem, p.body.id);
-    const hits = await hybridSearch(sem, "passkey", 20);
+    const hits = await hybridSearch(sem, agent, "passkey", { limit: 20 });
     const byId = new Map(hits.map((h) => [h.id, h]));
     expect(byId.get(worded.body.id)?.match).toBe("both");
     expect(byId.get(reworded.body.id)?.match).toBe("meaning");
@@ -114,14 +117,14 @@ describe("search by meaning", () => {
     expect(hits[0]!.id).toBe(worded.body.id);
     // A page in the trash is not found by meaning either.
     await signedFetch(device, "DELETE", `/api/v1/artifacts/${reworded.body.id}`);
-    expect((await hybridSearch(sem, "passkey", 20)).map((h) => h.id)).not.toContain(reworded.body.id);
+    expect((await hybridSearch(sem, agent, "passkey", { limit: 20 })).map((h) => h.id)).not.toContain(reworded.body.id);
   });
 
   it("answers from words alone when Workers AI refuses, and indexes what is pending a batch at a time", async () => {
     const device = await createDevice();
     const page = await publish(device, { "index.html": "<p>x</p>" }, { title: "Deploy notes", text: "how to deploy" });
     const refusing = { DB: env.DB, AI: fakeAI(true), VECTORS: fakeIndex() };
-    const hits = await hybridSearch(refusing, "deploy", 20);
+    const hits = await hybridSearch(refusing, agent, "deploy", { limit: 20 });
     expect(hits.find((h) => h.id === page.body.id)?.match).toBe("words");
     const working = { DB: env.DB, AI: fakeAI(), VECTORS: fakeIndex() };
     const before = await indexPending(working);

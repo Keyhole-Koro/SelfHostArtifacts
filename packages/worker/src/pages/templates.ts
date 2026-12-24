@@ -43,24 +43,6 @@ export const BUILT_IN_TEMPLATES: Template[] = [
   },
 ];
 
-export interface MarkdownPage {
-  id: string;
-  title: string;
-}
-
-/** The Markdown pages of a project (null: those without one), optionally only those with a label. */
-export async function markdownPages(db: D1Database, project: string | null, label?: string): Promise<MarkdownPage[]> {
-  const labeled = label ? "and a.id in (select artifact_id from labels where label = ?)" : "";
-  const { results } = await db
-    .prepare(
-      `select a.id, a.title from artifacts a join versions v on v.artifact_id = a.id and v.version = a.current_version
-       where a.deleted_at is null and a.project is ? and v.entry like '%.md' ${labeled} order by a.title`,
-    )
-    .bind(project, ...(label ? [label] : []))
-    .all<MarkdownPage>();
-  return results;
-}
-
 /** A template page's text for a new page: its first heading becomes the new title. */
 export function fromTemplatePage(md: string, title: string): string {
   const lines = md.replace(/\r\n/g, "\n").split("\n");

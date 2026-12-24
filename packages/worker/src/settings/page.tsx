@@ -6,7 +6,7 @@ import type { AppEnv } from "../core/app.ts";
 import { audit, listRecentAuditEvents } from "../core/audit.ts";
 import { semanticEnv } from "../core/env.ts";
 import { designPages } from "../pages/design.ts";
-import { listConnecting, listProjectStats, listTrash } from "../pages/lists.ts";
+import { listArtifacts, listProjects, listTrash } from "../pages/lists.ts";
 import { INDEX_BATCH, indexPending, pendingPages, semanticOn } from "../pages/semantic.ts";
 import { restoreArtifact, revokeConnect } from "../pages/store.ts";
 import { SecretsSection } from "../secrets/settings.tsx";
@@ -21,7 +21,7 @@ export const settingsScreen = new Hono<AppEnv>();
 // Owner operations require a passkey-backed session (`owner`); a stolen publisher key is not enough.
 settingsScreen.get("/settings", onlyOwner, async (c) => {
   const viewer = c.get("viewer");
-  const [users, invitesOpen, devices, connecting, trash, auditEvents, secrets, design, stats] = await Promise.all([
+  const [users, invitesOpen, devices, connecting, trash, auditEvents, secrets, design, projects] = await Promise.all([
     listUsers(c.env.DB),
     listOpenInvites(c.env.DB),
     c.env.DB.prepare(
@@ -32,12 +32,12 @@ settingsScreen.get("/settings", onlyOwner, async (c) => {
       created_at: string;
       last_used_at: string | null;
     }>(),
-    listConnecting(c.env.DB),
+    listArtifacts(c.var.work, { connecting: true, limit: 1000 }),
     listTrash(c.env.DB),
     listRecentAuditEvents(c.env.DB, 50),
     newestSecrets(c.env.DB, 50),
     designPages(c.env.DB),
-    listProjectStats(c.env.DB),
+    listProjects(c.var.work),
   ]);
   const trashDays = c.get("config").trashDays;
   const semantic = semanticOn(semanticEnv(c.env));
@@ -162,7 +162,7 @@ settingsScreen.get("/settings", onlyOwner, async (c) => {
           csrf={viewer.csrf}
           projects={[
             null,
-            ...stats.flatMap((p) => (p.project ? [p.project] : [])).sort((a, b) => a.localeCompare(b)),
+            ...projects.flatMap((p) => (p.project ? [p.project] : [])).sort((a, b) => a.localeCompare(b)),
           ].filter((p) => !design.some((d) => d.project === p))}
         />
       </section>

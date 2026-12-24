@@ -2,7 +2,6 @@ import { DESIGN_LABEL } from "@artifact/shared";
 import { type Context, Hono } from "hono";
 import { raw } from "hono/html";
 import { whoSees } from "../../access/access.ts";
-import { accessFor } from "../../access/lists.ts";
 import { listAccess, restrictionsOn } from "../../access/restrictions.ts";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
@@ -19,17 +18,17 @@ import { LabelChips, PageTree, TREE_STYLES } from "../../ui/tree.tsx";
 import { markSeen, pageTarget, projectTarget, watching } from "../activity.ts";
 import { type CommentRow, listComments, type Thread, threadsOf } from "../comments.ts";
 import { designPages } from "../design.ts";
-import { labelCounts, labelsOf } from "../labels.ts";
-import { HOME_LABEL, homePages, listProjectPages, listProjectStats } from "../lists.ts";
+import { labelsOf } from "../labels.ts";
+import { HOME_LABEL, homePages, listLabels, listMarkdownPages, listProjects } from "../lists.ts";
 import { mayChange, versionToSee } from "../pages.ts";
-import { type LinkedPage, linkedFrom, linksTo } from "../search.ts";
+import { linkedFrom, linksTo } from "../search.ts";
 import { shareActive, shareKey, sharePath } from "../share.ts";
 import { versionAuthors } from "../store.ts";
-import { markdownPages, TEMPLATE_LABEL } from "../templates.ts";
-import { ancestorsOf } from "../tree.ts";
+import { TEMPLATE_LABEL } from "../templates.ts";
+import { ancestorsOf, treeFor } from "../tree.ts";
 import { VIEWER } from "../viewer-words.tsx";
 import { authorLabel } from "../who.ts";
-import { projectHref, visibleProjects } from "./home.tsx";
+import { projectHref } from "./home.tsx";
 import {
   AccessSection,
   CommentsPanel,
@@ -80,19 +79,17 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
   const { page: artifact, version } = await versionToSee(c.var.work, id, requested);
   const viewer = c.get("viewer");
   const t = VIEWER;
-  const access = await accessFor(c.env.DB, viewer);
-  const tree = (await listProjectPages(c.env.DB, artifact.project)).filter((r) => !access.hiddenPages.has(r.id));
+  const tree = await treeFor(c.var.work, artifact.project);
   const trail = ancestorsOf(tree, id);
   const editor = viewer.role !== "root" && viewer.sessionKind === "full" && (await mayChange(c.var.work, id));
-  const visible = (rows: LinkedPage[]) => rows.filter((r) => access.sees(r));
-  const [from, to, issues, comments, authors, homes, stats] = await Promise.all([
-    linkedFrom(c.env.DB, id).then(visible),
-    linksTo(c.env.DB, id).then(visible),
-    issuesOfPage(c.env.DB, id, access.hiddenProjects),
+  const [from, to, issues, comments, authors, homes, inUse] = await Promise.all([
+    linkedFrom(c.var.work, id),
+    linksTo(c.var.work, id),
+    issuesOfPage(c.var.work, id),
     listComments(c.env.DB, id),
     versionAuthors(c.env.DB, id),
-    homePages(c.env.DB, access.hiddenPages),
-    listProjectStats(c.env.DB),
+    homePages(c.var.work),
+    listProjects(c.var.work),
   ]);
   const threads = threadsOf(comments);
   const [watched, people, labelMap, restrictions, space] = await Promise.all([
@@ -119,14 +116,10 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
   const openThreads = threads.filter((x) => !x.first.resolved_at);
   const settles = (x: Thread) => full && (owner || editor || x.first.author_user === viewer.userId);
   const deletes = (x: CommentRow) => full && (owner || x.author_user === viewer.userId);
-  const projects = visibleProjects(stats, access)
-    .flatMap((p) => (p.project ? [p.project] : []))
-    .sort((a, b) => a.localeCompare(b));
-  const templates = canEdit
-    ? (await markdownPages(c.env.DB, artifact.project, TEMPLATE_LABEL)).filter((r) => !access.hiddenPages.has(r.id))
-    : [];
+  const projects = inUse.flatMap((p) => (p.project ? [p.project] : [])).sort((a, b) => a.localeCompare(b));
+  const templates = canEdit ? await listMarkdownPages(c.var.work, artifact.project, TEMPLATE_LABEL) : [];
   const labelChoices = canEdit
-    ? (await labelCounts(c.env.DB, access, artifact.project))
+    ? (await listLabels(c.var.work, artifact.project))
         .map((l) => l.label)
         .filter((l) => !labels.includes(l) && l !== HOME_LABEL && l !== DESIGN_LABEL)
     : [];
@@ -506,9 +499,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, requested: number | un
                         {p}
                       </a>
                     ))}
-                    {visibleProjects(stats, access).some((p) => p.project === null) && (
-                      <a href={projectHref(null)}>{t.noProject}</a>
-                    )}
+                    {inUse.some((p) => p.project === null) && <a href={projectHref(null)}>{t.noProject}</a>}
                   </div>
                 </details>
               )}

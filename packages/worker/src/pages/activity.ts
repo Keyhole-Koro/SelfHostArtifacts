@@ -5,10 +5,11 @@
  * Nobody is told about their own doing, and nobody about a page they may not see.
  */
 
-import { whoSees } from "../access/access.ts";
+import { visibleTo, whoSees } from "../access/access.ts";
 import { randomId } from "../core/encoding.ts";
 import { IDS } from "../core/ids.ts";
 import { all, among, sql } from "../core/sql.ts";
+import type { Reader } from "../core/work.ts";
 
 export type ActivityKind = "created" | "updated" | "commented" | "replied" | "resolved";
 export type Reason = "mentioned" | "thread" | "watching";
@@ -161,29 +162,32 @@ export interface ActivityRow {
   thread_id?: string | null;
 }
 
-/** The parts every feed row joins: the page, the agent's person, the comment and its thread. */
-const FEED_JOINS = `join artifacts a on a.id = v.artifact_id
-       left join devices d on d.id = v.actor_device left join users du on du.id = d.user_id
-       left join comments cm on cm.id = v.comment_id`;
-const FEED_COLUMNS = `v.*, a.title, a.project as page_project, du.name as agent_of, cm.body as comment_body, coalesce(cm.reply_to, cm.id) as thread_id`;
+/** What a line of the feed shows: the page, the agent's person, the comment and its thread. */
+const FEED = {
+  columns: sql`v.*, a.title, a.project as page_project, du.name as agent_of, cm.body as comment_body,
+    coalesce(cm.reply_to, cm.id) as thread_id`,
+  joins: sql`join artifacts a on a.id = v.artifact_id
+    left join devices d on d.id = v.actor_device left join users du on du.id = d.user_id
+    left join comments cm on cm.id = v.comment_id`,
+};
 
-/** The newest activity, of one project or one page if given, on pages not in the trash; `before` pages back. */
-export async function listActivity(
-  db: D1Database,
-  opts: { project?: string; artifactId?: string; limit?: number; before?: string } = {},
+/** The newest activity, of one project or one page if given; `before` pages back. */
+export function listActivity(
+  { db, actor }: Reader,
+  {
+    project,
+    artifactId,
+    before,
+    limit = 50,
+  }: { project?: string; artifactId?: string; before?: string; limit?: number },
 ): Promise<ActivityRow[]> {
-  const where = opts.artifactId ? "and v.artifact_id = ?" : opts.project ? "and v.project = ?" : "";
-  const { results } = await db
-    .prepare(
-      `select ${FEED_COLUMNS} from activity v ${FEED_JOINS} where a.deleted_at is null ${where} ${opts.before ? "and v.at < ?" : ""} order by v.at desc limit ?`,
-    )
-    .bind(
-      ...(opts.artifactId ? [opts.artifactId] : opts.project ? [opts.project] : []),
-      ...(opts.before ? [opts.before] : []),
-      opts.limit ?? 50,
-    )
-    .all<ActivityRow>();
-  return results;
+  const about = artifactId ? sql`v.artifact_id = ${artifactId}` : project ? sql`v.project = ${project}` : sql`true`;
+  return all<ActivityRow>(
+    db,
+    sql`select ${FEED.columns} from activity v ${FEED.joins}
+      where a.deleted_at is null and ${about} and ${before ? sql`v.at < ${before}` : sql`true`} and ${visibleTo(actor)}
+      order by v.at desc limit ${limit}`,
+  );
 }
 
 export interface NotificationRow extends ActivityRow {
@@ -192,17 +196,14 @@ export interface NotificationRow extends ActivityRow {
   read_at: string | null;
 }
 
-export async function listNotifications(db: D1Database, userId: string, limit = 100): Promise<NotificationRow[]> {
-  const { results } = await db
-    .prepare(
-      `select n.id as notification_id, n.reason, n.read_at, ${FEED_COLUMNS}
-       from notifications n join activity v on v.id = n.activity_id ${FEED_JOINS}
-       where n.user_id = ? and a.deleted_at is null order by n.created_at desc limit ?`,
-    )
-    .bind(userId, limit)
-    .all<NotificationRow>();
-  return results;
-}
+export const listNotifications = ({ db, actor }: Reader, userId: string, limit = 100) =>
+  all<NotificationRow>(
+    db,
+    sql`select n.id as notification_id, n.reason, n.read_at, ${FEED.columns}
+      from notifications n join activity v on v.id = n.activity_id ${FEED.joins}
+      where n.user_id = ${userId} and a.deleted_at is null and ${visibleTo(actor)}
+      order by n.created_at desc limit ${limit}`,
+  );
 
 export async function markRead(db: D1Database, userId: string, id?: string): Promise<void> {
   const now = new Date().toISOString();

@@ -5,8 +5,8 @@ import { all, sql } from "../src/core/sql.ts";
 import type { Work } from "../src/core/work.ts";
 import { findPage, mayChange } from "../src/pages/pages.ts";
 import { searchPages } from "../src/pages/search.ts";
-import { setProject } from "../src/pages/tree.ts";
 import { trashArtifact } from "../src/pages/store.ts";
+import { setProject } from "../src/pages/tree.ts";
 import { createTestUser } from "../test/support/helpers.ts";
 import { env } from "../test/support/runtime.ts";
 import { useRealD1 } from "./real-d1.ts";
@@ -114,8 +114,9 @@ describe("on a site with many pages, the rows that are read grow with the pages,
 
   it("when a search has a short word", async () => {
     const { db, rows } = counted();
-    expect((await searchPages(db, "at six", 1000)).length).toBe(PAGES);
-    expect(await searchPages(db, "zz", 50)).toEqual([]);
+    const everyone = { db, actor: { type: "system" } } as const;
+    expect((await searchPages(everyone, "at six", { limit: 1000 })).length).toBe(PAGES);
+    expect(await searchPages(everyone, "zz")).toEqual([]);
     expect(rows() / PAGES).toBeLessThan(10);
   });
 });

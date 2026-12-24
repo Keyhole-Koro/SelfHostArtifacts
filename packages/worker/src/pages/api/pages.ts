@@ -26,7 +26,7 @@ import { record } from "../activity.ts";
 import { blobKey } from "../blobs.ts";
 import { changeLabels, labelsOf } from "../labels.ts";
 import { artifactUrl } from "../links.ts";
-import { homeOf, listArtifacts, listProjectPages } from "../lists.ts";
+import { homeOf, listArtifacts } from "../lists.ts";
 import { checkParent, conflict, resolveFiles } from "../publish.ts";
 import { indexStatements, linkedFrom, linkStatements, linksTo } from "../search.ts";
 import { indexLater } from "../semantic.ts";
@@ -39,7 +39,7 @@ import {
   listVersions,
   trashArtifact,
 } from "../store.ts";
-import { placeAmongSiblings, setParent, setProject } from "../tree.ts";
+import { placeAmongSiblings, setParent, setProject, wholeTree } from "../tree.ts";
 
 export const pagesApi = new Hono<AppEnv>();
 
@@ -163,7 +163,7 @@ pagesApi.get("/artifacts", async (c) => {
   const label = asked ? labelSchema.safeParse(asked) : undefined;
   // What cannot be a label, no page has; without this, the list would be of all pages.
   if (label && !label.success) return c.json<ListResponse>({ artifacts: [] });
-  const rows = await listArtifacts(c.env.DB, limit, project, label?.data);
+  const rows = await listArtifacts(c.var.work, { project, label: label?.data, limit });
   const labels = await labelsOf(
     c.env.DB,
     rows.map((a) => a.id),
@@ -240,7 +240,7 @@ pagesApi.patch("/artifacts/:id", async (c) => {
     await setParent(c.env.DB, artifact.id, move.parent);
   }
   if (move.position !== undefined)
-    await placeAmongSiblings(c.env.DB, await listProjectPages(c.env.DB, project), artifact.id, move.position);
+    await placeAmongSiblings(c.env.DB, await wholeTree(c.env.DB, project), artifact.id, move.position);
   const moved = (await getArtifact(c.env.DB, artifact.id))!;
   await audit(
     c.var.work,
@@ -279,8 +279,8 @@ pagesApi.get("/artifacts/:id", async (c) => {
   if (!artifact) throw new Refusal(404, "not_found", "No artifact has this id (or it is in the trash).");
   const [versions, from, to, labels] = await Promise.all([
     listVersions(c.env.DB, artifact.id),
-    linkedFrom(c.env.DB, artifact.id),
-    linksTo(c.env.DB, artifact.id),
+    linkedFrom(c.var.work, artifact.id),
+    linksTo(c.var.work, artifact.id),
     labelsOf(c.env.DB, [artifact.id]),
   ]);
   const current = versions.find((v) => v.version === artifact.current_version);

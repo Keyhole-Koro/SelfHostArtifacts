@@ -1,7 +1,6 @@
 import { STATE_NAMES } from "@artifact/shared";
 import { Hono } from "hono";
 import { raw } from "hono/html";
-import { accessFor } from "../../access/lists.ts";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { semanticEnv } from "../../core/env.ts";
@@ -32,12 +31,11 @@ export function marked(text: string): string {
 searchScreen.get("/search", signedIn, async (c) => {
   const viewer = c.get("viewer");
   const q = (c.req.query("q") ?? "").trim().slice(0, 200);
-  const access = await accessFor(c.env.DB, viewer);
   const [hits, issues] = q
     ? await Promise.all([
-        labeledSearch(semanticEnv(c.env), q, 100).then((all) => all.filter((h) => access.sees(h))),
+        labeledSearch(semanticEnv(c.env), c.var.work.actor, q, 100),
         // Issues have labels of their own: those are chosen on their page.
-        /(^|\s)label:/.test(q) ? [] : searchIssues(c.env.DB, q, 9, access.hiddenProjects),
+        /(^|\s)label:/.test(q) ? [] : searchIssues(c.var.work, q, 9),
       ])
     : [[], []];
   const labels = await labelsOf(

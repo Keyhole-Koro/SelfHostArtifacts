@@ -3,9 +3,8 @@ import type { Context } from "hono";
 import type { AppEnv } from "../core/app.ts";
 import { Refusal } from "../core/refusal.ts";
 import { blobKey } from "./blobs.ts";
-import { listProjectPages } from "./lists.ts";
 import { type ArtifactRow, getArtifact } from "./store.ts";
-import { subtreeOf } from "./tree.ts";
+import { subtreeOf, wholeTree } from "./tree.ts";
 
 /** Looks up every file of the manifest in R2 and returns the version's file table. */
 export async function resolveFiles(
@@ -59,7 +58,7 @@ export async function checkParent(
       `The parent page is in ${parent.project ? `the project ${parent.project}` : "no project"}; a page and its parent share one.`,
     );
   }
-  if (page && subtreeOf(await listProjectPages(c.env.DB, project), page.id).has(parentId)) {
+  if (page && subtreeOf(await wholeTree(c.env.DB, project), page.id).has(parentId)) {
     throw new Refusal(400, "bad_parent", "A page cannot go under itself or a page below it.");
   }
 }

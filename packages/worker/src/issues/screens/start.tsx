@@ -11,7 +11,7 @@ const t = ISSUES;
 export async function startPage(c: C) {
   const viewer = c.get("viewer");
   const owner = viewer.role === "root" && viewer.sessionKind === "full";
-  const projects = owner ? (await listProjects(c.env.DB)).flatMap((p) => (p.project ? [p.project] : [])) : [];
+  const projects = owner ? (await listProjects(c.var.work)).flatMap((p) => (p.project ? [p.project] : [])) : [];
   return send(
     c,
     <IssuePage c={c} title={t.title}>

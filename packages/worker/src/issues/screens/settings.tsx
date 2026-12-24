@@ -23,7 +23,7 @@ settingsScreen.get("/settings", onlyOwner, async (c) => {
   const viewer = c.get("viewer");
   const [trackers, projects, trash, hooks] = await Promise.all([
     trackerSummaries(c.env.DB, origin(c)),
-    listProjects(c.env.DB),
+    listProjects(c.var.work),
     trashedIssues(c.env.DB),
     listHooks(c.env.DB),
   ]);

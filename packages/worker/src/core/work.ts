@@ -26,6 +26,9 @@ export interface Work {
   later(what: string, task: () => Promise<unknown>): void;
 }
 
+/** What a question takes: its answer shows only what `actor` may see. */
+export type Reader = Pick<Work, "db" | "actor">;
+
 export function workOf(c: Context<AppEnv>, config: Config): Work {
   return {
     db: c.env.DB,

@@ -1,29 +1,21 @@
 import { labelSchema } from "@artifact/shared";
 import { Hono } from "hono";
 import { raw } from "hono/html";
-import { type Access, accessFor } from "../../access/lists.ts";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { openIssues } from "../../issues/store.ts";
-import { canEditProject, getSpace } from "../../projects/spaces.ts";
+import { canEditProject, canSeeProject, getSpace } from "../../projects/spaces.ts";
 import { CsrfField, formatTime, Page, Time } from "../../ui/layout.tsx";
 import { PageTree, TREE_STYLES } from "../../ui/tree.tsx";
 import { type ActivityRow, listActivity, projectTarget, watching } from "../activity.ts";
 import { openThreadCounts } from "../comments.ts";
-import { labelCounts, labelsOf } from "../labels.ts";
+import { labelsOf } from "../labels.ts";
 import { LIST } from "../list-words.tsx";
-import {
-  HOME_LABEL,
-  homePages,
-  listArtifacts,
-  listProjectPages,
-  listProjectStats,
-  type ProjectStats,
-} from "../lists.ts";
+import { HOME_LABEL, homePages, listArtifacts, listLabels, listMarkdownPages, listProjects } from "../lists.ts";
 import { shareActive } from "../share.ts";
 import type { ArtifactRow } from "../store.ts";
-import { markdownPages, TEMPLATE_LABEL } from "../templates.ts";
-import type { TreeRow } from "../tree.ts";
+import { TEMPLATE_LABEL } from "../templates.ts";
+import { treeFor } from "../tree.ts";
 import { PANELS } from "../viewer-words.tsx";
 import { parentChoices, TemplateChoice } from "./choices.tsx";
 import { ACTIVITY_STYLES, ActivityLine } from "./feed.tsx";
@@ -79,24 +71,18 @@ homeScreen.get("/", signedIn, async (c) => {
   const wanted = labelSchema.safeParse(c.req.query("label") ?? "");
   const label = wanted.success ? wanted.data : undefined;
   const all = c.req.query("all") === "1";
-  const access = await accessFor(c.env.DB, viewer);
-  const hidden = access.hiddenProjects;
-  const blocked = typeof selected === "string" && hidden.has(selected);
-  const [stats, homes] = await Promise.all([listProjectStats(c.env.DB), homePages(c.env.DB, access.hiddenPages)]);
-  // Pages hidden by a restriction are not counted either.
-  const projects = visibleProjects(stats, access);
+  const [projects, homes] = await Promise.all([listProjects(c.var.work), homePages(c.var.work)]);
   const total = projects.reduce((n, p) => n + p.count, 0);
   const front = (p: string | null) => (p && homes.get(p) ? `/a/${homes.get(p)!.id}` : projectHref(p));
 
   // The start: one card per project, then the latest changes.
   if (selected === undefined && !label && !all) {
-    const [latest, inUse, open, issues] = await Promise.all([
-      listArtifacts(c.env.DB, 40),
-      labelCounts(c.env.DB, access),
+    const [recent, inUse, open, issues] = await Promise.all([
+      listArtifacts(c.var.work, { limit: 12 }),
+      listLabels(c.var.work),
       openThreadCounts(c.env.DB),
       openIssues(c.env.DB),
     ]);
-    const recent = latest.filter((a) => access.sees(a)).slice(0, 12);
     const named = projects.filter((p) => p.project !== null).sort((a, b) => a.project!.localeCompare(b.project!));
     const loose = projects.find((p) => p.project === null);
     const spaces = await listSpaceDescriptions(c.env.DB);
@@ -159,14 +145,14 @@ homeScreen.get("/", signedIn, async (c) => {
 
   // One project as a tree (no label chosen), with what its space says about itself.
   if (selected !== undefined && !label) {
-    const [allTree, space, open, inUse, issues] = await Promise.all([
-      blocked ? Promise.resolve([] as TreeRow[]) : listProjectPages(c.env.DB, selected),
+    const blocked = selected !== null && !(await canSeeProject(c.env.DB, viewer, selected));
+    const [tree, space, open, inUse, issues] = await Promise.all([
+      treeFor(c.var.work, selected),
       typeof selected === "string" ? getSpace(c.env.DB, selected) : Promise.resolve(null),
       openThreadCounts(c.env.DB),
-      labelCounts(c.env.DB, access, selected),
+      listLabels(c.var.work, selected),
       blocked || selected === null ? undefined : openIssues(c.env.DB).then((all) => all.get(selected)),
     ]);
-    const tree = allTree.filter((r) => !access.hiddenPages.has(r.id));
     const labels = await labelsOf(
       c.env.DB,
       tree.map((r) => r.id),
@@ -176,17 +162,14 @@ homeScreen.get("/", signedIn, async (c) => {
       typeof selected === "string" &&
       viewer.sessionKind === "full" &&
       (await canEditProject(c.env.DB, viewer, selected));
-    const templates = canWrite
-      ? (await markdownPages(c.env.DB, selected, TEMPLATE_LABEL)).filter((r) => !access.hiddenPages.has(r.id))
-      : [];
-    const [projectWatched, recentAll] =
+    const templates = canWrite ? await listMarkdownPages(c.var.work, selected, TEMPLATE_LABEL) : [];
+    const [projectWatched, recent] =
       typeof selected === "string"
         ? await Promise.all([
             watching(c.env.DB, viewer.userId, [projectTarget(selected)]),
-            listActivity(c.env.DB, { project: selected, limit: 30 }),
+            listActivity(c.var.work, { project: selected, limit: 8 }),
           ])
         : [new Set<string>(), [] as ActivityRow[]];
-    const recent = recentAll.filter((a) => access.sees({ id: a.artifact_id, project: a.page_project })).slice(0, 8);
     const name = selected ?? t.noProject;
     const wantParent = c.req.query("parent");
     return c.html(
@@ -338,12 +321,11 @@ input.addEventListener("input", () => {
   }
 
   // Every page, or the pages with a label: a flat list, newest first.
-  const [found, inUse, open] = await Promise.all([
-    blocked ? Promise.resolve([]) : listArtifacts(c.env.DB, 200, selected, label),
-    labelCounts(c.env.DB, access, selected),
+  const [rows, inUse, open] = await Promise.all([
+    listArtifacts(c.var.work, { project: selected, label, limit: 200 }),
+    listLabels(c.var.work, selected),
     openThreadCounts(c.env.DB),
   ]);
-  const rows = found.filter((a) => access.sees(a));
   const clear = selected === undefined ? "/?all=1" : projectHref(selected);
   return c.html(
     <Page title={label ? `${t.labelTitle(label)} · Artifacts` : `${t.allTitle} · Artifacts`} viewer={viewer}>
@@ -400,14 +382,6 @@ input.addEventListener("input", () => {
     </Page>,
   );
 });
-
-/** The projects a person can see a page of, with those pages counted (hidden ones are not). */
-export function visibleProjects(stats: ProjectStats[], access: Access): ProjectStats[] {
-  return stats
-    .filter((p) => !p.project || !access.hiddenProjects.has(p.project))
-    .map((p) => ({ ...p, count: p.count - (access.hiddenPerProject.get(p.project) ?? 0) }))
-    .filter((p) => p.count > 0);
-}
 
 /** What each project says about itself (its space's description), by name. */
 async function listSpaceDescriptions(db: D1Database): Promise<Map<string, string>> {

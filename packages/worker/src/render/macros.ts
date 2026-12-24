@@ -12,12 +12,13 @@
  * renderer asks for it, for the person the viewer token was minted for: only pages they may see.
  * A public link gets none of it.
  */
+
 import { labelSchema } from "@artifact/shared";
-import { accessFor } from "../access/lists.ts";
-import type { Role } from "../core/app.ts";
-import { listArtifacts, listProjectPages } from "../pages/lists.ts";
-import { type ArtifactRow, getArtifact, getVersion } from "../pages/store.ts";
-import { childrenOf } from "../pages/tree.ts";
+import type { Reader } from "../core/work.ts";
+import { listArtifacts } from "../pages/lists.ts";
+import { findPage } from "../pages/pages.ts";
+import { type ArtifactRow, getVersion } from "../pages/store.ts";
+import { childrenOf, treeFor } from "../pages/tree.ts";
 
 export const MACROS_PATH = "!artifact/macros.json";
 const MAX_LABEL_MACROS = 5;
@@ -71,27 +72,24 @@ export function includedId(arg: string): string | undefined {
 
 const href = (id: string) => `/a/${id}`;
 
-/** The data for the macros in `md`, a version of `page`, as `viewer` may see it. */
+/** The data for the macros in `md`, a version of `page`, as `reader` may see it. */
 export async function macroData(
-  db: D1Database,
+  reader: Reader,
   readText: (sha256: string) => Promise<string | null>,
   page: ArtifactRow,
   md: string,
-  viewer: { userId: string; role: Role },
 ): Promise<MacroData> {
   const used = macrosIn(md);
   const names = new Set(used.map((m) => m.name));
   const out: MacroData = {};
-  const access = await accessFor(db, viewer);
+  const linked = (pages: ArtifactRow[]) =>
+    pages.map((p) => ({ title: p.title, href: href(p.id), updated_at: p.updated_at }));
   if (names.has("children")) {
-    const tree = (await listProjectPages(db, page.project)).filter((r) => !access.hiddenPages.has(r.id));
+    const tree = await treeFor(reader, page.project);
     out.children = (childrenOf(tree).get(page.id) ?? []).map((r) => ({ title: r.title, href: href(r.id) }));
   }
   if (names.has("recent")) {
-    out.recent = (await listArtifacts(db, RECENT_LENGTH * 3, page.project))
-      .filter((a) => access.sees(a))
-      .slice(0, RECENT_LENGTH)
-      .map((a) => ({ title: a.title, href: href(a.id), updated_at: a.updated_at }));
+    out.recent = linked(await listArtifacts(reader, { project: page.project, limit: RECENT_LENGTH }));
   }
   const labelArgs = [...new Set(used.filter((m) => m.name === "label").map((m) => m.arg))].slice(0, MAX_LABEL_MACROS);
   if (labelArgs.length) {
@@ -99,9 +97,7 @@ export async function macroData(
     for (const arg of labelArgs) {
       const label = labelSchema.safeParse(arg);
       out.labels[arg] = label.success
-        ? (await listArtifacts(db, LIST_LENGTH, undefined, label.data))
-            .filter((a) => access.sees(a))
-            .map((a) => ({ title: a.title, href: href(a.id), updated_at: a.updated_at }))
+        ? linked(await listArtifacts(reader, { label: label.data, limit: LIST_LENGTH }))
         : [];
     }
   }
@@ -110,8 +106,8 @@ export async function macroData(
     out.include = {};
     for (const arg of includeArgs) {
       const id = includedId(arg);
-      const target = id ? await getArtifact(db, id) : null;
-      if (!target || target.project !== page.project || !access.sees(target)) {
+      const target = id ? await findPage(reader, id) : undefined;
+      if (target?.project !== page.project) {
         out.include[arg] = { error: "Only a page of the same project can be embedded." };
         continue;
       }
@@ -119,7 +115,7 @@ export async function macroData(
         out.include[arg] = { error: "A page cannot embed itself." };
         continue;
       }
-      const version = await getVersion(db, target.id, target.current_version);
+      const version = await getVersion(reader.db, target.id, target.current_version);
       const file = version?.entry.endsWith(".md") ? version.files[version.entry] : undefined;
       if (!file) {
         out.include[arg] = { error: "Only a page written in Markdown can be embedded." };

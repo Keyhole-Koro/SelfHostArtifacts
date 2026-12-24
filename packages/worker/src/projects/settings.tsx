@@ -6,7 +6,7 @@ import type { AppEnv } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { formFields } from "../core/request.ts";
 import { designPages } from "../pages/design.ts";
-import { listProjectPages } from "../pages/lists.ts";
+import { wholeTree } from "../pages/tree.ts";
 import { DesignRows, WriteDesign } from "../ui/design.tsx";
 import { CsrfField, Page } from "../ui/layout.tsx";
 import {
@@ -43,7 +43,7 @@ projectPages.get("/:name", onlyOwner, async (c) => {
     getSpace(c.env.DB, name),
     listMembers(c.env.DB, name),
     listUsers(c.env.DB),
-    listProjectPages(c.env.DB, name),
+    wholeTree(c.env.DB, name),
     designPages(c.env.DB, { project: name }),
   ]);
   if (!space && pages.length === 0) return c.notFound();
@@ -171,7 +171,7 @@ projectPages.post("/:name", onlyOwner, fromForm, async (c) => {
   const form = await formFields(c);
   const description = form.one("description")?.trim().slice(0, 1000) ?? "";
   const access: SpaceAccess = form.one("access") === "members" ? "members" : "everyone";
-  if ((await listProjectPages(c.env.DB, name)).length === 0 && !(await getSpace(c.env.DB, name))) return c.notFound();
+  if ((await wholeTree(c.env.DB, name)).length === 0 && !(await getSpace(c.env.DB, name))) return c.notFound();
   await updateSpace(c.env.DB, name, { description: description || null, access });
   await audit(c.var.work, "project.update", { type: "project", id: name }, { metadata: { access } });
   return c.redirect(`/projects/${encodeURIComponent(name)}`, 303);

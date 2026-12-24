@@ -19,10 +19,13 @@ import {
   type PullRelation,
   type TrackerSummary,
 } from "@artifact/shared";
+import { projectVisibleTo } from "../access/access.ts";
 import { IDS } from "../core/ids.ts";
 import { Refusal } from "../core/refusal.ts";
+import { all, sql } from "../core/sql.ts";
+import type { Reader } from "../core/work.ts";
 import { MARK_END, MARK_START } from "../pages/search.ts";
-import { ensureSpace, projectNamed } from "../projects/spaces.ts";
+import { ensureSpace, hiddenProjects, projectNamed } from "../projects/spaces.ts";
 
 /** Who does something: a person (userId), an agent (deviceId), a person through their computer (both), or GitHub (neither). */
 export interface IssueActor {
@@ -350,8 +353,9 @@ function condition(f: IssueFilter): { sql: string; binds: (string | number)[] } 
 }
 
 /** In progress first, then in review, todo, backlog and the closed; in each, the urgent and the lately changed first. */
-const ORDER = `case i.state when 'in_progress' then 0 when 'in_review' then 1 when 'todo' then 2 when 'backlog' then 3 when 'done' then 4 else 5 end,
+const BY_STATE = sql`case i.state when 'in_progress' then 0 when 'in_review' then 1 when 'todo' then 2 when 'backlog' then 3 when 'done' then 4 else 5 end,
   case i.priority when 0 then 5 else i.priority end, i.updated_at desc, i.number desc`;
+const ORDER = BY_STATE.text;
 
 const LATELY_CLOSED = "i.closed_at desc, i.number desc";
 
@@ -697,14 +701,10 @@ export interface IssueHit {
 }
 
 /** Issues that say every word, the best match first; those that are closed after the open ones. */
-export async function searchIssues(
-  db: D1Database,
-  query: string,
-  limit: number,
-  hidden: ReadonlySet<string> = NONE,
-): Promise<IssueHit[]> {
+export async function searchIssues({ db, actor }: Reader, query: string, limit: number): Promise<IssueHit[]> {
   const words = query.trim().split(/\s+/).filter(Boolean).slice(0, 8);
   if (!words.length) return [];
+  const hidden = actor.type === "user" ? await hiddenProjects(db, { userId: actor.id, role: actor.role }) : NONE;
   const { rows } = await listIssueRows(db, { text: query, hidden, texts: "all", limit });
   return rows.map((r) => {
     const text = r.body.replace(/\s+/g, " ");
@@ -721,19 +721,15 @@ export async function searchIssues(
 }
 
 /** The issues that a page belongs to: they link to it, or their texts do. */
-export async function issuesOfPage(
-  db: D1Database,
-  pageId: string,
-  hidden: ReadonlySet<string> = NONE,
-): Promise<{ key: string; title: string; state: IssueState }[]> {
-  const { results } = await db
-    .prepare(
-      `select ${COLUMNS} from ${FROM} where i.id in (select issue_id from issue_refs where page_id = ?) and i.deleted_at is null order by ${ORDER}`,
-    )
-    .bind(pageId)
-    .all<IssueRow>();
-  return results.filter((r) => !hidden.has(r.project)).map((r) => ({ key: keyOf(r), title: r.title, state: r.state }));
-}
+export const issuesOfPage = ({ db, actor }: Reader, pageId: string) =>
+  all<{ key: string; title: string; state: IssueState }>(
+    db,
+    sql`select t.key || '-' || i.number as key, i.title, i.state
+      from issues i join issue_trackers t on t.project = i.project
+      where i.id in (select issue_id from issue_refs where page_id = ${pageId}) and i.deleted_at is null
+        and ${projectVisibleTo(actor, sql`i.project`)}
+      order by ${BY_STATE}`,
+  );
 
 export async function trashedIssues(db: D1Database): Promise<IssueRow[]> {
   return (

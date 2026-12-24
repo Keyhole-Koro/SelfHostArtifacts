@@ -1,7 +1,6 @@
 import { projectSchema } from "@artifact/shared";
 import { Hono } from "hono";
 import { raw } from "hono/html";
-import { accessFor } from "../../access/lists.ts";
 import { fromForm, passkeyed, signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { formFields } from "../../core/request.ts";
@@ -19,10 +18,10 @@ import {
   setWatch,
 } from "../activity.ts";
 import { LIST } from "../list-words.tsx";
-import { listProjectStats } from "../lists.ts";
+import { listProjects } from "../lists.ts";
 import { pageToSee } from "../pages.ts";
 import { actorLabel } from "../who.ts";
-import { PROJECT_STYLES, projectHref, visibleProjects } from "./home.tsx";
+import { PROJECT_STYLES, projectHref } from "./home.tsx";
 
 export const feedScreens = new Hono<AppEnv>();
 
@@ -68,10 +67,7 @@ export function ActivityLine(props: { a: ActivityRow; href?: string; project?: b
 feedScreens.get("/notifications", signedIn, async (c) => {
   const viewer = c.get("viewer");
   const t = LIST;
-  const access = await accessFor(c.env.DB, viewer);
-  const rows = (await listNotifications(c.env.DB, viewer.userId)).filter((n) =>
-    access.sees({ id: n.artifact_id, project: n.page_project }),
-  );
+  const rows = await listNotifications(c.var.work, viewer.userId);
   return c.html(
     <Page title={t.notificationsTitle} viewer={viewer}>
       <style>{raw(ACTIVITY_STYLES)}</style>
@@ -109,7 +105,7 @@ feedScreens.get("/notifications", signedIn, async (c) => {
 /** Opens what a notification is about and marks it read. */
 feedScreens.get("/notifications/:nid/open", signedIn, async (c) => {
   const viewer = c.get("viewer");
-  const row = (await listNotifications(c.env.DB, viewer.userId, 500)).find(
+  const row = (await listNotifications(c.var.work, viewer.userId, 500)).find(
     (n) => n.notification_id === c.req.param("nid"),
   );
   if (!row) return c.redirect("/notifications", 303);
@@ -127,16 +123,13 @@ feedScreens.post("/notifications/read", passkeyed, fromForm, async (c) => {
 feedScreens.get("/activity", signedIn, async (c) => {
   const viewer = c.get("viewer");
   const t = LIST;
-  const access = await accessFor(c.env.DB, viewer);
-  const wanted = (c.req.query("project") ?? "").trim();
-  const project =
-    wanted && projectSchema.safeParse(wanted).success && !access.hiddenProjects.has(wanted) ? wanted : undefined;
+  const wanted = projectSchema.safeParse(c.req.query("project")?.trim() ?? "");
+  const project = wanted.success && (await canSeeProject(c.env.DB, viewer, wanted.data)) ? wanted.data : undefined;
   const before = c.req.query("before");
   const at = before && !Number.isNaN(Date.parse(before)) ? new Date(before).toISOString() : undefined;
   const LIMIT = 100;
-  const found = await listActivity(c.env.DB, { limit: LIMIT, project, before: at });
-  const rows = found.filter((a) => access.sees({ id: a.artifact_id, project: a.page_project }));
-  const projects = visibleProjects(await listProjectStats(c.env.DB), access)
+  const rows = await listActivity(c.var.work, { limit: LIMIT, project, before: at });
+  const projects = (await listProjects(c.var.work))
     .flatMap((p) => (p.project ? [p.project] : []))
     .sort((a, b) => a.localeCompare(b));
   const here = (extra: string) => `/activity?${project ? `project=${encodeURIComponent(project)}&` : ""}${extra}`;
@@ -165,8 +158,8 @@ feedScreens.get("/activity", signedIn, async (c) => {
           </li>
         ))}
       </ul>
-      {found.length === LIMIT && (
-        <a class="more-link" href={here(`before=${encodeURIComponent(found[found.length - 1]!.at)}`)}>
+      {rows.length === LIMIT && (
+        <a class="more-link" href={here(`before=${encodeURIComponent(rows[rows.length - 1]!.at)}`)}>
           {t.older}
         </a>
       )}

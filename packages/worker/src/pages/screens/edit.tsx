@@ -1,7 +1,6 @@
 import { DESIGN_LABEL, MAX_TEXT_CHARS, projectSchema } from "@artifact/shared";
 import { type Context, Hono } from "hono";
 import { raw } from "hono/html";
-import { accessFor } from "../../access/lists.ts";
 import { fromForm, fromScript, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { attempt } from "../../core/attempt.ts";
@@ -19,13 +18,14 @@ import { TOKENS } from "../../ui/layout.tsx";
 import { pageTarget, record, refreshUpdate, setWatch } from "../activity.ts";
 import { blobKey } from "../blobs.ts";
 import { DESIGN_TEMPLATE } from "../design.ts";
-import { labelCounts, labelsOf } from "../labels.ts";
-import { homeOf, listProjectPages } from "../lists.ts";
+import { labelsOf } from "../labels.ts";
+import { homeOf, listLabels, listMarkdownPages } from "../lists.ts";
 import { findPage, mayChange, pageToChange } from "../pages.ts";
 import { BEAT_SECONDS, beat, editing, leave } from "../presence.ts";
 import { indexLater } from "../semantic.ts";
 import { type ArtifactRow, addVersion, createArtifact, getArtifact, getVersion, type VersionRow } from "../store.ts";
-import { BUILT_IN_TEMPLATES, fromTemplatePage, markdownPages, TEMPLATE_LABEL } from "../templates.ts";
+import { BUILT_IN_TEMPLATES, fromTemplatePage, TEMPLATE_LABEL } from "../templates.ts";
+import { treeFor } from "../tree.ts";
 import { saveSource, sourceEditor } from "./edit-source.tsx";
 import {
   blobText,
@@ -151,17 +151,12 @@ editScreen.get("/a/:id/edit", passkeyed, async (c) => {
   if (!found.version.entry.endsWith(".md")) return sourceEditor(c, found.artifact, found.version);
   const { artifact, version } = found;
   const viewer = c.get("viewer");
-  // Only the pages this person may see are offered, to link to, to list or to embed.
-  const access = await accessFor(c.env.DB, viewer);
-  const tree = artifact.project
-    ? (await listProjectPages(c.env.DB, artifact.project)).filter((r) => !access.hiddenPages.has(r.id))
-    : [];
+  // What can be linked to, listed or embedded: the pages this person may see.
+  const tree = artifact.project ? await treeFor(c.var.work, artifact.project) : [];
   const { token } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, id, version.version, undefined, viewer.userId);
   const [inUse, embeddable] = await Promise.all([
-    labelCounts(c.env.DB, access),
-    markdownPages(c.env.DB, artifact.project).then((rows) =>
-      rows.filter((r) => r.id !== id && !access.hiddenPages.has(r.id)),
-    ),
+    listLabels(c.var.work),
+    listMarkdownPages(c.var.work, artifact.project).then((pages) => pages.filter((p) => p.id !== id)),
   ]);
   const nonce = c.get("nonce");
   return c.html(

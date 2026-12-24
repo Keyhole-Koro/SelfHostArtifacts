@@ -7,7 +7,11 @@
  * Everything here is optional: without the AI and VECTORS bindings, or when Workers AI refuses
  * (the free plan's daily allowance is used up), search answers from words alone.
  */
+import { visibleTo } from "../access/access.ts";
 import { IDS } from "../core/ids.ts";
+import { all, sql } from "../core/sql.ts";
+import type { Actor } from "../core/work.ts";
+import { withLabels } from "./labels.ts";
 import { type SearchHit, searchPages } from "./search.ts";
 
 export const EMBED_MODEL = "@cf/baai/bge-m3";
@@ -193,8 +197,13 @@ export interface HybridHit extends SearchHit {
  * The word search and the search by meaning, merged by reciprocal rank: a page high in either
  * list ranks high, and one in both ranks higher.
  */
-export async function hybridSearch(env: SemanticEnv, query: string, limit = 50): Promise<HybridHit[]> {
-  const words = await searchPages(env.DB, query, limit);
+export async function hybridSearch(
+  env: SemanticEnv,
+  who: Actor,
+  query: string,
+  { labels = [], limit = 50 }: { labels?: readonly string[]; limit?: number } = {},
+): Promise<HybridHit[]> {
+  const words = await searchPages({ db: env.DB, actor: who }, query, { labels, limit });
   if (!query.trim() || !semanticOn(env)) return words.map((h) => ({ ...h, match: "words" }));
   let meaning: { id: string; n: number; score: number }[] = [];
   try {
@@ -216,20 +225,17 @@ export async function hybridSearch(env: SemanticEnv, query: string, limit = 50):
   meaning.forEach((h, k) => score.set(h.id, (score.get(h.id) ?? 0) + 1 / (60 + k)));
   const byWords = new Map(words.map((h) => [h.id, h]));
   const extra = meaning.filter((m) => !byWords.has(m.id));
-  const found = new Map<string, SearchHit>();
-  if (extra.length) {
-    // The pages found only by meaning, with the passage that matched as their excerpt.
-    const marks = extra.map(() => "(?, ?)").join(", ");
-    const { results } = await env.DB.prepare(
-      `with wanted(id, n) as (values ${marks})
-         select a.id, a.title, a.description, a.project, a.updated_at, substr(c.text, 1, 200) as snippet
-         from wanted w join artifacts a on a.id = w.id left join page_chunks c on c.artifact_id = w.id and c.n = w.n
-         where a.deleted_at is null`,
-    )
-      .bind(...extra.flatMap((m) => [m.id, m.n]))
-      .all<SearchHit>();
-    for (const r of results) found.set(r.id, { ...r, snippet: r.snippet ?? "" });
-  }
+  // The pages found only by meaning, with the passage that matched as their excerpt.
+  const onlyMeant = extra.length
+    ? await all<SearchHit>(
+        env.DB,
+        sql`select a.id, a.title, a.description, a.project, a.updated_at, coalesce(substr(c.text, 1, 200), '') as snippet
+          from json_each(${JSON.stringify(extra)}) m join artifacts a on a.id = m.value ->> 'id'
+          left join page_chunks c on c.artifact_id = a.id and c.n = m.value ->> 'n'
+          where a.deleted_at is null and ${withLabels(labels)} and ${visibleTo(who)}`,
+      )
+    : [];
+  const found = new Map(onlyMeant.map((h) => [h.id, h]));
   const meaningIds = new Set(meaning.map((m) => m.id));
   const hits: HybridHit[] = [
     ...words.map((h) => ({ ...h, match: meaningIds.has(h.id) ? ("both" as const) : ("words" as const) })),

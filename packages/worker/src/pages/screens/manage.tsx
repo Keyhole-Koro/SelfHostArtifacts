@@ -7,10 +7,9 @@ import { audit } from "../../core/audit.ts";
 import { formFields } from "../../core/request.ts";
 import { peopleWhoCanSee, projectNamed, spellingStays } from "../../projects/spaces.ts";
 import { changeLabels } from "../labels.ts";
-import { listProjectPages } from "../lists.ts";
 import { mayChange, pageToChange } from "../pages.ts";
 import { getArtifact } from "../store.ts";
-import { placeAmongSiblings, setParent, setProject, siblingsOf, subtreeOf } from "../tree.ts";
+import { placeAmongSiblings, setParent, setProject, siblingsOf, subtreeOf, wholeTree } from "../tree.ts";
 
 export const manageAnswers = new Hono<AppEnv>();
 
@@ -108,7 +107,7 @@ manageAnswers.post("/a/:id/parent", passkeyed, fromForm, async (c) => {
   const page = await pageToChange(c.var.work, c.req.param("id"));
   const form = await formFields(c);
   const parent = form.one("parent") || null;
-  const tree = await listProjectPages(c.env.DB, page.project);
+  const tree = await wholeTree(c.env.DB, page.project);
   if (parent && (!tree.some((r) => r.id === parent) || subtreeOf(tree, page.id).has(parent))) {
     return c.text(
       "That page cannot hold this one: it is not in the same project, or it is this page or below it.",
@@ -127,7 +126,7 @@ manageAnswers.post("/a/:id/parent", passkeyed, fromForm, async (c) => {
 manageAnswers.post("/a/:id/order", passkeyed, fromForm, async (c) => {
   const page = await pageToChange(c.var.work, c.req.param("id"));
   const form = await formFields(c);
-  const tree = await listProjectPages(c.env.DB, page.project);
+  const tree = await wholeTree(c.env.DB, page.project);
   const at = siblingsOf(tree, page.id).findIndex((r) => r.id === page.id);
   await placeAmongSiblings(c.env.DB, tree, page.id, at + 1 + (form.one("dir") === "up" ? -1 : 1));
   return c.redirect(`/a/${page.id}?move=1`, 303);
