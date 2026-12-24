@@ -102,15 +102,6 @@ export interface SearchResponse {
   results: SearchResult[];
 }
 
-export interface PairStartResponse {
-  code: string;
-  approve_url: string;
-  expires_at: string;
-}
-
-export type PairPollResponse =
-  { status: "pending" } | { status: "approved"; device_id: string } | { status: "denied" } | { status: "expired" };
-
 /** PATCH /api/v1/artifacts/:id: move a page without making a version. */
 export interface MoveRequest {
   /** Another project (null: none). The pages under it move along, and it goes to the top. */

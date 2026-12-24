@@ -1,6 +1,11 @@
-import type { PairPollResponse, PairStartResponse } from "@artifact/shared";
+import {
+  type LoginLinkResponse,
+  loginLinkSchema,
+  type PairPollResponse,
+  type PairStartResponse,
+  pairStartSchema,
+} from "@artifact/shared";
 import { Hono } from "hono";
-import { z } from "zod";
 import type { AppEnv } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { pairingCode } from "../core/encoding.ts";
@@ -15,10 +20,6 @@ export const accountsApi = new Hono<AppEnv>();
 
 const PAIRING_MINUTES = 10;
 const MAX_PENDING_PAIRINGS_PER_IP = 3;
-const pairStartSchema = z.object({
-  name: z.string().trim().min(1).max(64),
-  public_key: z.string().regex(/^[A-Za-z0-9_-]{43}$/, "public_key must be a raw Ed25519 key in base64url"),
-});
 
 pairingApi.post("/", async (c) => {
   const ip = c.req.header("cf-connecting-ip") ?? "unknown";
@@ -65,8 +66,6 @@ pairingApi.get("/:code", async (c) => {
   return c.json<PairPollResponse>({ status: "pending" });
 });
 
-const loginLinkSchema = z.object({ next: z.string().max(2000).optional() });
-
 /**
  * A single-use sign-in link for the browser, for `artifact open`. It signs in as the user who
  * approved this device, but only with permission to browse artifacts. An unowned device may
@@ -105,5 +104,8 @@ accountsApi.post("/login-links", async (c) => {
   const next = safeNext(asked.next, c.get("config").origin);
   const token = await createLoginLink(c.env.DB, user.id, next, "device");
   await audit(c.var.work, "auth.device_link_create", { type: "user", id: user.id });
-  return c.json({ url: `${c.get("config").origin}/auth/link/${token}`, expires_in: LOGIN_LINK_SECONDS }, 201);
+  return c.json<LoginLinkResponse>(
+    { url: `${c.get("config").origin}/auth/link/${token}`, expires_in: LOGIN_LINK_SECONDS },
+    201,
+  );
 });
