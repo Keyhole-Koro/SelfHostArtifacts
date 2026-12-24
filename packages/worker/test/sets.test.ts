@@ -1,6 +1,6 @@
 import { SELF, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { ORIGIN, browserGet, contentSrc, createDevice, publish, sessionCookie, signedFetch, signedJson, uploadBlob, type TestDevice } from "./helpers.ts";
+import { ORIGIN, browserGet, browserPost, contentSrc, createDevice, publish, sessionCookie, signedFetch, signedJson, uploadBlob, type TestDevice } from "./helpers.ts";
 
 /** A build: a map with a film of one flow under it, and a script they share. */
 const BUILD: Record<string, string> = {
@@ -112,6 +112,22 @@ describe("page sets", () => {
     const changed = await publishSet(device, { ...files, "film/cpu.html": "<h1>CPU, again</h1>" }, { key: "returns", pages });
     expect(byKey(changed.body, "film/cpu")).toMatchObject({ id: cpu.id, status: "restored", version: 2 });
     expect(changed.body.left).toEqual([]);
+  });
+
+  it("keeps a page that comes back hidden from whom it was hidden, also where a build puts it elsewhere", async () => {
+    const device = await createDevice();
+    const [owner, other] = [await sessionCookie("root"), await sessionCookie("viewer")];
+    const files = { ...BUILD, "film/cpu.html": "<h1>CPU</h1>" };
+    const pages = (parent: string) => [...PAGES, { key: "film/cpu", title: "CPU time", entry: "film/cpu.html", parent }];
+    const first = await publishSet(device, files, { key: "hidden", pages: pages("film/key") });
+    const [key, cpu] = [byKey(first.body, "film/key"), byKey(first.body, "film/cpu")];
+    await browserPost(`/a/${key.id}/access`, owner.cookie, { csrf: owner.csrf, restriction: "view" });
+    expect((await browserGet(`/a/${cpu.id}`, other.cookie)).status).toBe(404);
+    await signedFetch(device, "DELETE", `/api/v1/artifacts/${cpu.id}`);
+    const again = await publishSet(device, files, { key: "hidden", pages: pages("map") });
+    expect(byKey(again.body, "film/cpu")).toMatchObject({ id: cpu.id, status: "restored" });
+    expect((await detail(device, cpu.id)).parent).toBe(byKey(first.body, "map").id);
+    expect((await browserGet(`/a/${cpu.id}`, other.cookie)).status).toBe(404);
   });
 
   it("gives the key to a page adopted for it, and the set's page in the trash leaves the set", async () => {

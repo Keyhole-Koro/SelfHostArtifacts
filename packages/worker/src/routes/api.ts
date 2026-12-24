@@ -77,7 +77,6 @@ import { indexLater } from "../db/semantic.ts";
 import { listActivity, record } from "../db/activity.ts";
 import { changeLabels, labeledSearch, labelsOf } from "../db/labels.ts";
 import { MAX_DESIGN_CHARS, designPages } from "../design.ts";
-import { passOnRestriction } from "../db/access.ts";
 import { semanticEnv } from "../env.ts";
 import { MAX_COMMENT_CHARS, MAX_QUOTE_CHARS, addComment, getComment, listComments, setResolved, threadPeople } from "../db/comments.ts";
 
@@ -443,7 +442,9 @@ signed.post("/sets", async (c) => {
     let restored = false;
     if (trashed && memberId) await leaveSet(db, trashed);
     else if (trashed) {
-      await restoreArtifact(db, trashed);
+      const problem = parent ? await parentProblem(c, parent, project) : undefined;
+      if (problem) return problem;
+      await restoreArtifact(db, trashed, parent);
       await recordAuditEvent(c, {
         actorType: "device", actorId: device.id, actorLabel: device.name,
         action: "artifact.restore", targetType: "artifact", targetId: trashed, metadata: { set: req.key },
@@ -744,8 +745,7 @@ signed.get("/artifacts/:id/files/*", async (c) => {
 
 signed.delete("/artifacts/:id", async (c) => {
   const id = c.req.param("id");
-  // The pages under it move up; a restriction it had stays on them.
-  await passOnRestriction(c.env.DB, id);
+  // The pages under it move up, with its restriction.
   const trashed = await trashArtifact(c.env.DB, id);
   if (!trashed) return apiError(c, 404, "not_found", "No artifact has this id (or it is already in the trash).");
   const device = c.get("device");
