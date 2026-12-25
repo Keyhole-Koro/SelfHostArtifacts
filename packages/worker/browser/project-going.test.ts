@@ -2,7 +2,7 @@
 import type { FrontStep } from "@artifact/shared";
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator, Page } from "playwright";
-import { answered, DESK, expect, hold, holdAnswer, mayLog, open, PHONE, TABLET } from "./browser.ts";
+import { answered, BROWSER, DESK, expect, hold, holdAnswer, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import {
   asked,
   beside,
@@ -106,6 +106,22 @@ describe("a sheet on a phone", () => {
     await page.goBack();
     await expect(page).toHaveURL(/\/p\/Pier$/);
     await expect(rail(page)).toBeHidden();
+  });
+});
+
+describe("a phone on its side", { skip: BROWSER === "webkit" }, () => {
+  it("has nothing below its camera, neither in a sheet nor in the line that says what was done", async () => {
+    await project("Groyne", "GRO");
+    const page = await open("/p/Groyne?open=GRO-3", mika, { ...PHONE, viewport: { width: 693, height: 320 } });
+    const protocol = await page.context().newCDPSession(page);
+    await protocol.send("Emulation.setSafeAreaInsetsOverride", { insets: { left: 44, right: 44 } });
+    await choose(beside(page, "GRO-3"), "Steel");
+    await expect(said(page)).toBeVisible();
+    for (const what of [beside(page, "GRO-3"), said(page)]) {
+      const { x, width } = (await what.boundingBox())!;
+      expect(x).toBeGreaterThanOrEqual(44);
+      expect(x + width).toBeLessThanOrEqual(693 - 44);
+    }
   });
 });
 

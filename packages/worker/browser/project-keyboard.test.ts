@@ -244,4 +244,12 @@ describe("a sheet on a phone", () => {
     await page.keyboard.press("Escape");
     await expect(centre(page)).toBeFocused();
   });
+
+  it("has no ring around it, not even when the browser gave it the focus, as it does with one that scrolls", async () => {
+    await project("Jetty", "JET");
+    const page = await open("/p/Jetty#projects", mika, { ...PHONE, viewport: { width: 390, height: 300 } });
+    const projects = page.getByRole("navigation", { name: "Projects" });
+    await expect(projects).toBeFocused();
+    await expect(projects).toHaveCSS("outline-style", "none");
+  });
 });

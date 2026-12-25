@@ -553,7 +553,7 @@ a.fact[target] {
   box-shadow: var(--float);
   padding: 0 6px 0 18px;
   min-height: 48px;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
   display: flex;
   gap: 8px;
   align-items: center;
@@ -587,7 +587,7 @@ a.fact[target] {
     margin-inline: -16px;
   }
   .toast {
-    width: calc(100vw - 24px);
+    width: 100%;
     justify-content: space-between;
   }
 }
