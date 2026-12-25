@@ -199,6 +199,16 @@ describe("an idea that waits", () => {
     });
   });
 
+  it("is not taken for an earlier screen", async () => {
+    await page("Fjord", "Depths");
+    await change("Fjord", 0, [guides], { asked: "The guides, please" });
+    await change("Fjord", 1, [put("guides", { title: "How to" })]);
+    const { status, html } = await see("/p/Fjord?look=2");
+    expect(status, html).toBe(200);
+    expect(read(html, "left")).toContain("Guides 1");
+    expect(bar(html)).toBe("");
+  });
+
   it("names all that it would change", async () => {
     await forWork("Wharf", "WHA");
     const facts = [
