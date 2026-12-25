@@ -34,7 +34,7 @@ editScreen.get("/a/:id/edit", passkeyed, async (c) => {
   const id = c.req.param("id");
   const { page, version } = await pageToEdit(c.var.work, id);
   if (!version.entry.endsWith(".md")) return sourceEditor(c, page, version);
-  const viewer = c.get("viewer");
+  const viewer = c.var.viewer;
   // What can be linked to, listed or embedded: the pages this person may see.
   const tree = page.project ? await treeFor(c.var.work, page.project) : [];
   const { token } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, id, version.version, undefined, viewer.userId);
@@ -42,7 +42,7 @@ editScreen.get("/a/:id/edit", passkeyed, async (c) => {
     listLabels(c.var.work),
     listMarkdownPages(c.var.work, page.project).then((pages) => pages.filter((p) => p.id !== id)),
   ]);
-  const nonce = c.get("nonce");
+  const nonce = c.var.nonce;
   return c.html(
     <html lang="en">
       <head>
@@ -195,7 +195,7 @@ async function sentJson(c: Context<AppEnv>): Promise<unknown> {
 /** An open editor says it is still open; the answer says who else edits and the latest version. */
 editScreen.post("/a/:id/presence", passkeyed, fromScript, async (c) => {
   const page = await pageToChange(c.var.work, c.req.param("id"));
-  const viewer = c.get("viewer");
+  const viewer = c.var.viewer;
   await beat(c.env.DB, page.id, viewer);
   return c.json({
     version: page.current_version,
@@ -205,6 +205,6 @@ editScreen.post("/a/:id/presence", passkeyed, fromScript, async (c) => {
 });
 
 editScreen.delete("/a/:id/presence", passkeyed, fromScript, async (c) => {
-  await leave(c.env.DB, c.req.param("id"), c.get("viewer").userId);
+  await leave(c.env.DB, c.req.param("id"), c.var.viewer.userId);
   return c.json({ ok: true });
 });

@@ -16,7 +16,7 @@ import { moving, type Place, subtreeOf, wholeTree } from "./tree.ts";
 
 /**
  * How a version of a page is made, whoever makes it: an agent with a manifest, a build with a set of pages
- * (publish-set.ts), or somebody in the browser (screens/edit.tsx).
+ * (publish-set.ts), or somebody in the browser (editing.ts).
  */
 
 export interface Made {

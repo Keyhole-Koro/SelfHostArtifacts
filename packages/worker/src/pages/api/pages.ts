@@ -37,19 +37,19 @@ async function pageNamed({ db }: Reader, id: string): Promise<ArtifactRow> {
   throw new Refusal(404, "not_found", "No artifact has this id (or it is in the trash).");
 }
 
-function summary(c: Context<AppEnv>, a: ArtifactRow, allowConnect: string[], labels: string[]): ArtifactSummary {
+function summary(c: Context<AppEnv>, page: ArtifactRow, allowConnect: string[], labels: string[]): ArtifactSummary {
   return {
-    id: a.id,
-    url: artifactUrl(c, a.id),
-    title: a.title,
-    description: a.description,
-    project: a.project,
-    parent: a.parent,
-    position: a.position,
+    id: page.id,
+    url: artifactUrl(c, page.id),
+    title: page.title,
+    description: page.description,
+    project: page.project,
+    parent: page.parent,
+    position: page.position,
     labels,
-    restriction: a.restriction ?? null,
-    version: a.current_version,
-    updated_at: a.updated_at,
+    restriction: page.restriction,
+    version: page.current_version,
+    updated_at: page.updated_at,
     allow_connect: allowConnect,
   };
 }
@@ -78,12 +78,13 @@ pagesApi.get("/artifacts", async (c) => {
   const label = asked ? labelSchema.safeParse(asked) : undefined;
   // What cannot be a label, no page has; without this, the list would be of all pages.
   if (label && !label.success) return c.json<ListResponse>({ artifacts: [] });
-  const rows = await listArtifacts(c.var.work, { project, label: label?.data, limit: limitOf(c, 25, 200) });
+  const pages = await listArtifacts(c.var.work, { project, label: label?.data, limit: limitOf(c, 25, 200) });
   const labels = await labelsOf(
     c.env.DB,
-    rows.map((a) => a.id),
+    pages.map(({ id }) => id),
   );
-  return c.json<ListResponse>({ artifacts: rows.map((a) => summary(c, a, a.allow_connect, labels.get(a.id) ?? [])) });
+  const artifacts = pages.map((page) => summary(c, page, page.allow_connect, labels.get(page.id) ?? []));
+  return c.json<ListResponse>({ artifacts });
 });
 
 const textSchema = z.object({

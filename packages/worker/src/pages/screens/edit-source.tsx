@@ -12,10 +12,10 @@ import { EDIT_STYLES, NEW_TITLE } from "./editor.ts";
 /** An HTML page's source, in the sandbox, with the files to choose from and a preview. */
 export async function sourceEditor(c: Context<AppEnv>, page: ArtifactRow, version: VersionRow) {
   const id = page.id;
-  const viewer = c.get("viewer");
+  const viewer = c.var.viewer;
   const files = editableFiles(version.files, version.entry);
   const { token } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, id, version.version, undefined, viewer.userId);
-  const nonce = c.get("nonce");
+  const nonce = c.var.nonce;
   return c.html(
     <html lang="en">
       <head>

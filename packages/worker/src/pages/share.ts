@@ -52,8 +52,8 @@ export function sharePath(id: string, key: string): string {
 
 // --- The owner ---
 
-/** Opens the link of a page. One that is open stays open for longer, unless it is to be a new one. */
-export async function openLink(work: Work, id: string, anew = false): Promise<void> {
+/** Opens the link of a page. One that is open stays open for longer, or `anew` puts a new one in its place. */
+export async function openLink(work: Work, id: string, { anew = false } = {}): Promise<void> {
   const page = await pageToShare(work, id);
   const kept = !anew && shareActive(page) ? page.share_nonce : undefined;
   const expires_at = new Date(Date.now() + SHARE_DAYS * 864e5).toISOString();

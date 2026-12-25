@@ -3,8 +3,8 @@
  * "design-instructions". One without a project is for every page, one in a project for that
  * project's pages. Agents get them before they write a page (GET /api/v1/design) and follow them
  * before the skill that comes with the CLI, so they are the owner's alone: nobody else gives a page
- * that label or changes a page that has it (canEditPage), and a page that someone else saved last
- * is left out.
+ * that label or changes a page that has it (access/access.ts), and a page that someone else saved
+ * last is left out.
  */
 
 import { DESIGN_LABEL, type VersionFile } from "@artifact/shared";

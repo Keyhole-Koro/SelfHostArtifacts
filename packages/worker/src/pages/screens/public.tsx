@@ -18,7 +18,7 @@ publicScreens.post("/a/:id/share", onlyOwner, fromForm, async (c) => {
 });
 
 publicScreens.post("/a/:id/share/reset", onlyOwner, fromForm, async (c) => {
-  await openLink(c.var.work, c.req.param("id"), true);
+  await openLink(c.var.work, c.req.param("id"), { anew: true });
   return c.redirect(`/a/${c.req.param("id")}?share=1`, 303);
 });
 
@@ -73,8 +73,8 @@ publicScreens.get("/s/:id/:key", unlisted, async (c) => {
           </a>
         </div>
         <iframe id="frame" src={src} sandbox={SANDBOX_FLAGS} title={page.title} />
-        <script nonce={c.get("nonce")}>{raw(START_FRAME)}</script>
-        <script nonce={c.get("nonce")}>
+        <script nonce={c.var.nonce}>{raw(START_FRAME)}</script>
+        <script nonce={c.var.nonce}>
           {raw(`
 if (location.hash) document.getElementById("open").href += location.hash;
 const lease = { url: location.pathname + "/lease", token: ${JSON.stringify(token)}, exp: ${exp} };

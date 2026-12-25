@@ -1,4 +1,4 @@
-import { DESIGN_LABEL } from "@artifact/shared";
+import { DESIGN_LABEL, type LabelRequest, type MoveRequest } from "@artifact/shared";
 import { isOwner } from "../access/access.ts";
 import { type Can, type Restriction, setAccess, setRestriction } from "../access/restrictions.ts";
 import type { Viewer } from "../core/app.ts";
@@ -23,15 +23,8 @@ const noted = (work: Work, action: string, id: string, metadata?: AuditMetadata)
 
 // --- Where it is ---
 
-interface Move {
-  project?: string | null;
-  parent?: string | null;
-  /** From 1, among the pages with the same parent. */
-  position?: number;
-}
-
 /** Moves a page where an agent wants it, and returns it as it is then. */
-export async function movePage(work: Work, page: ArtifactRow, asked: Move): Promise<ArtifactRow> {
+export async function movePage(work: Work, page: ArtifactRow, asked: MoveRequest): Promise<ArtifactRow> {
   const { db } = work;
   const project = asked.project === undefined ? page.project : await projectNamed(db, asked.project);
   if (asked.parent === undefined && asked.position === undefined) refuseSpelling(page, asked.project, project);
@@ -113,11 +106,7 @@ export async function unlistPerson(work: Work, page: ArtifactRow, user: string):
 // --- What it says ---
 
 /** Changes a page's labels, and returns those that it has then. */
-export async function relabel(
-  work: Work,
-  page: ArtifactRow,
-  change: { set?: string[]; add?: string[]; remove?: string[] },
-): Promise<string[]> {
+export async function relabel(work: Work, page: ArtifactRow, change: LabelRequest): Promise<string[]> {
   if (change.add?.includes(DESIGN_LABEL) && !isOwner(work.actor))
     throw new Refusal(
       403,
