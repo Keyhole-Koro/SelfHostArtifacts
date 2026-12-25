@@ -12,7 +12,8 @@ import { type Lang, langOf } from "../ui/lang.ts";
 import { addressWith, DID } from "../ui/screen.ts";
 import { type Move, stepsOf } from "./arranging.ts";
 import type { Done } from "./done.ts";
-import { arrange, decide, goBackTo, needFront, reopen, takeBack } from "./fronts.ts";
+import { needFront } from "./fronts.ts";
+import { arrange, decide, goBackTo, reopen, takeBack } from "./owner.ts";
 import { type ChangeRow, deleteWish, insertWish, keepMarked } from "./store.ts";
 import { FRONT_WORDS } from "./words.ts";
 
