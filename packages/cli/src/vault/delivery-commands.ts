@@ -148,7 +148,7 @@ export const push = {
         only: o.only?.split(",").map((kind) => kind.trim()),
         verify: !o["no-verify"],
       }),
-    text: formatPush,
+    text: (r) => formatPush(r, "Run without --dry-run to deliver."),
     failed: (r) => r.counts.failed > 0,
   }),
 
@@ -171,7 +171,7 @@ export const push = {
       only: z.array(z.enum(VAULT_TARGET_KINDS)).optional().describe("Only these kinds of targets"),
     }),
     run: async ({ collection, apply, ...options }) =>
-      formatPush(await vaultPush(collection, { ...options, dryRun: !apply })),
+      formatPush(await vaultPush(collection, { ...options, dryRun: !apply }), "Pass apply: true to deliver."),
   }),
 };
 

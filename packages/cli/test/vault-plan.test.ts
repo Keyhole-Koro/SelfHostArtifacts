@@ -12,7 +12,8 @@ const THERE = "github://my-org/lantern/DOOR";
 
 let f: Fixture;
 const originalPath = process.env["PATH"];
-const push = async (options?: Parameters<typeof vaultPush>[1]) => formatPush(await vaultPush(COLLECTION, options));
+const push = async (options?: Parameters<typeof vaultPush>[1]) =>
+  formatPush(await vaultPush(COLLECTION, options), "Run without --dry-run to deliver.");
 const opened = () => f.requests.filter((r) => r.includes("/versions/")).length;
 /** The repositories that a value was sent to, in this order. */
 const sent = () =>
