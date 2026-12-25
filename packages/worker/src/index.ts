@@ -31,7 +31,7 @@ import { SECRET_CLIENT_JS } from "./secrets/client.ts";
 import { secretPages } from "./secrets/page.tsx";
 import { secretSettings } from "./secrets/settings.tsx";
 import { settingsScreen } from "./settings/page.tsx";
-import { PAPER_PIP_JS } from "./ui/paper-pip.generated.ts";
+import paperInPaper from "./ui/papers/paper-in-paper.browser.ts?script";
 import papers from "./ui/papers/papers.browser.ts?script";
 import ui from "./ui/ui.browser.ts?script";
 
@@ -74,7 +74,7 @@ const scripts = {
   "issues.js": ISSUES_JS,
   "paper.js": papers,
   // paper-in-paper's layout for the papers, loaded only by readers who pick it (ui/papers/choice.browser.ts).
-  "paper-pip.js": PAPER_PIP_JS,
+  "paper-pip.js": paperInPaper,
 };
 for (const [name, code] of Object.entries(scripts)) {
   const headers = { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" };

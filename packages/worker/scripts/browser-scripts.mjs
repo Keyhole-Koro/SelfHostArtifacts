@@ -29,7 +29,6 @@ export const browserScripts = {
         platform: "browser",
         target: "es2022",
         charset: "utf8",
-        legalComments: "none",
         logLevel: "silent", // the bundle that asked for the script tells its errors
         alias,
         nodePaths,

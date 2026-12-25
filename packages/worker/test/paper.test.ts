@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@artifact/testing";
+import packageJson from "../package.json";
 import { SANDBOX_FLAGS } from "../src/render/content.ts";
 import { PDF_JS, PDFJS_MODULES, PDFJS_VERSION } from "../src/render/pdf.ts";
-import { PAPER_PIP_JS } from "../src/ui/paper-pip.generated.ts";
 import {
   browserGet,
   browserPost,
@@ -204,9 +204,11 @@ describe("the paper in the viewer", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
     const text = await res.text();
-    expect(text).toBe(PAPER_PIP_JS);
-    expect(text).toMatch(/^\/\*! @keyhole-koro\/paper-in-paper \S+.* MIT License/);
     expect(() => new Function(text)).not.toThrow();
+    // The library that is in it may be passed on with its licence.
+    const name = "@keyhole-koro/paper-in-paper";
+    const version = packageJson.devDependencies[name];
+    expect(text).toContain(`/*! ${name} ${version} | MIT License | Copyright (c) 2026 Keyhole-Koro */`);
   });
 
   it("serves the paper's script, which parses", async () => {
