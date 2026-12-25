@@ -1,17 +1,19 @@
 /** Papers have their places: a person moves them, floats them, shares the room between them, and drops links. */
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator, Page } from "playwright";
-import { expect, inside, kept, onPaper, open, paper, TABLET } from "./browser.ts";
+import { expect, inside, kept, mayLog, onPaper, open, paper, TABLET } from "./browser.ts";
 import { type Person, person, published } from "./seed.ts";
 
+const more = { project: "Harbor" };
 let mika: Person;
+let boat: string;
+let garden: string;
 let map: string;
 beforeAll(async () => {
   mika = await person("Mika", "root");
-  const more = { project: "Harbor" };
   const engine = await published("Engine", "It needs oil.", more);
-  const boat = await published("Boat", `Red, with an [engine](${engine}).`, more);
-  const garden = await published("Garden", "Beans and tomatoes.", more);
+  boat = await published("Boat", `Red, with an [engine](${engine}).`, more);
+  garden = await published("Garden", "Beans and tomatoes.", more);
   map = await published("Map", `The [boat](${boat}) and the [garden](${garden}).`, more);
 });
 
@@ -24,6 +26,25 @@ async function drag(page: Page, from: [x: number, y: number], to: [x: number, y:
   await page.mouse.move(...to, { steps: 8 });
   await page.mouse.up();
 }
+
+/** Takes a paper by its bar and holds it over a point of the window. */
+async function hold(page: Page, title: string, over: [x: number, y: number]): Promise<void> {
+  await paper(page, title).getByText(title, { exact: true }).hover();
+  await page.mouse.down();
+  await page.mouse.move(...over, { steps: 8 });
+}
+
+/** Chooses how papers are arranged, in the page's menu, and closes the menu when they are arranged in the way `then`. */
+async function arrange(page: Page, name: RegExp, then = name): Promise<void> {
+  const choice = page.getByRole("radio", { name });
+  await page.getByLabel("More", { exact: true }).click();
+  if (!(await choice.isVisible())) await page.getByText("How papers are arranged").click();
+  await choice.click();
+  await expect(page.getByRole("radio", { name: then })).toBeChecked();
+  await page.getByLabel("More", { exact: true }).click();
+}
+const SIMPLE = /^Simple/;
+const PAPER_IN_PAPER = /^paper-in-paper/;
 
 describe("papers", () => {
   it("are moved by their bar, and share the room as the line between them is dragged", async () => {
@@ -72,6 +93,14 @@ describe("papers", () => {
     await expect(paper(page, "Boat").getByRole("button", { name: "Float" })).toBeVisible();
   });
 
+  it("float, and are put back, when their button is pressed for as long as a person presses it", async () => {
+    const page = await open(map, mika);
+    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    for (const name of ["Float", "Put back", "Float"])
+      await paper(page, "Boat").getByRole("button", { name }).click({ delay: 100 }); // the papers are drawn meanwhile
+    await expect(paper(page, "Boat").getByRole("button", { name: "Put back" })).toBeVisible();
+  });
+
   it("open where a link is dropped, be it from the page or from the list beside it", async () => {
     const page = await open(map, mika);
     const carryToTheRight = async (link: Locator) => {
@@ -94,6 +123,138 @@ describe("papers", () => {
     await expect(onPaper(page, "Garden").getByText("Beans")).toBeVisible();
     await expect(page.getByRole("region")).toHaveCount(2);
     expect((await place(page, "Garden")).y).toBeGreaterThan((await place(page, "Boat")).y); // in it, below its bar
+  });
+
+  it("keep what a person has typed in them, wherever they go", async () => {
+    const note = await published("Note", "<!doctype html><label>To do <input></label>", more);
+    const desk = await published("Desk", `A [note](${note}) and the [garden](${garden}).`, more);
+    const page = await open(desk, mika);
+    await inside(page, "Desk").getByRole("link", { name: "note" }).click();
+    const typed = onPaper(page, "Note").getByLabel("To do");
+    await typed.fill("Paint the boat");
+    await inside(page, "Desk").getByRole("link", { name: "garden" }).click();
+    await expect(onPaper(page, "Garden").getByText("Beans")).toBeVisible();
+
+    await hold(page, "Note", [320, 500]); // the page's left side
+    await page.mouse.up();
+    await expect.poll(async () => (await place(page, "Note")).x).toBeLessThan(320);
+    await paper(page, "Note").getByRole("button", { name: "Float" }).click();
+    await arrange(page, PAPER_IN_PAPER);
+    await arrange(page, SIMPLE);
+    const at = await place(page, "Garden");
+    await page.keyboard.down("Shift"); // out of the air, into the garden
+    await hold(page, "Note", [at.x + at.width / 2, at.y + at.height - 20]);
+    await expect(page.getByText("Moves here")).toBeVisible();
+    await page.mouse.up();
+    await page.keyboard.up("Shift");
+    await expect(paper(page, "Note").getByRole("button", { name: "Float" })).toBeVisible();
+    await expect(paper(page, "Note")).toContainText("Garden/Note"); // its bar says where it is
+    await expect(typed).toHaveValue("Paint the boat");
+  });
+
+  it("are as they were when the page is opened again", async () => {
+    const page = await open(map, mika);
+    await inside(page, "Map").getByRole("link", { name: "garden" }).click();
+    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    await onPaper(page, "Boat").getByRole("link", { name: "engine" }).click();
+    await expect(onPaper(page, "Engine").getByText("It needs oil.")).toBeVisible();
+    await hold(page, "Garden", [320, 500]);
+    await page.mouse.up();
+    const start = await place(page, "Boat");
+    await drag(page, [start.x - 3, 500], [start.x - 103, 500]);
+    const engineAt = await place(page, "Engine");
+    await drag(page, [engineAt.x + 60, engineAt.y - 3], [engineAt.x + 60, engineAt.y - 83]);
+    const places = () => Promise.all(["Garden", "Boat", "Engine"].map((title) => place(page, title)));
+    const were = await places();
+    expect(were[0]!.x).toBeLessThan(320);
+    expect(were[1]!.width).toBeGreaterThan(start.width + 80);
+    expect(were[2]!.height).toBeGreaterThan(engineAt.height + 60);
+    await page.waitForTimeout(500); // more than it takes until all of it is kept
+    await page.reload();
+    await expect(onPaper(page, "Engine").getByText("It needs oil.")).toBeVisible();
+    expect(await places()).toEqual(were);
+  });
+
+  it("show the one that is open when its link is clicked again", async () => {
+    const page = await open(map, mika);
+    for (const _ of [1, 2]) await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    await inside(page, "Map").getByRole("link", { name: "garden" }).click();
+    await expect(onPaper(page, "Garden").getByText("Beans")).toBeVisible();
+    await expect(page.getByRole("region")).toHaveCount(2);
+  });
+
+  it("float over each other, the last one touched on top, and leave the page's own button free", async () => {
+    const page = await open(map, mika);
+    await inside(page, "Map").getByText("The boat").dblclick();
+    const comment = page.getByRole("button", { name: "Comment on the selection" });
+    const free = (await comment.boundingBox())!.x;
+    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    await inside(page, "Map").getByRole("link", { name: "garden" }).click();
+    for (const title of ["Boat", "Garden"]) {
+      await paper(page, title).getByRole("button", { name: "Float" }).click();
+      const { x, y } = await place(page, title);
+      await drag(page, [x + 100, y + 16], [title === "Boat" ? 1000 : 1040, 70]);
+    }
+    const onTop = () => page.evaluate(() => document.elementFromPoint(1100, 300)?.closest("section")?.ariaLabel);
+    expect(await onTop()).toBe("Garden");
+    await page.mouse.click((await place(page, "Boat")).x + 10, 70); // where the garden does not cover it
+    await expect.poll(onTop).toBe("Boat");
+    expect((await comment.boundingBox())!.x).toBeLessThan(free - 200);
+    await paper(page, "Boat").getByRole("button", { name: "Close" }).click();
+    await expect.poll(onTop).toBe("Garden");
+  });
+
+  it("stay where they are when a link that is carried is given up", async () => {
+    const id = boat.slice("/a/".length);
+    // A page that begins to carry a link, and then says nothing more.
+    const silent = `<!doctype html><button>Take it</button><script>
+      document.querySelector("button").onclick = () => {
+        parent.postMessage({ type: "artifact:carry", item: { page: "${id}", hash: "", label: " A boat " }, x: 60, y: 60 }, "*");
+        parent.postMessage({ type: "artifact:carry-move", x: 300, y: 300 }, "*");
+      };
+      document.onkeyup = (e) => e.key === "r" && location.reload();
+    </script>`;
+    const page = await open(await published("Silent", silent), mika);
+    const carried = page.getByText("A boat", { exact: true });
+    const take = async () => {
+      await inside(page, "Silent").getByRole("button", { name: "Take it" }).click();
+      await expect(carried).toBeVisible();
+      await expect(page.getByText("Opens here")).toBeVisible();
+    };
+    const waysToGiveUp: (() => Promise<unknown>)[] = [
+      () => page.getByRole("button", { name: "Comments" }).click(), // a press beside the page
+      () => inside(page, "Silent").getByRole("button").press("r"), // the page is loaded anew
+      () => page.clock.fastForward(16_000), // nobody has said anything for a while
+    ];
+    await page.clock.install();
+    for (const giveUp of waysToGiveUp) {
+      await take();
+      await giveUp();
+      await expect(carried).toBeHidden();
+      await expect(page.getByText("Opens here")).toBeHidden();
+    }
+    await expect(page.getByRole("region")).toHaveCount(0);
+  });
+
+  it("cover a window that has become narrow, where none is moved, and go back to their places", async () => {
+    const page = await open(map, mika);
+    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    await inside(page, "Map").getByRole("link", { name: "garden" }).click();
+    await expect(onPaper(page, "Garden").getByText("Beans")).toBeVisible();
+    const boatAt = await place(page, "Boat");
+    await page.setViewportSize({ width: 600, height: 900 });
+    await expect.poll(() => place(page, "Garden")).toEqual({ x: 0, y: 0, width: 600, height: 900 });
+    await expect(paper(page, "Garden").getByRole("button", { name: "Float" })).toBeHidden();
+    await drag(page, [100, 20], [100, 500]);
+    await expect(page.getByText("Moves here")).toBeHidden();
+    await paper(page, "Garden").getByRole("button", { name: "Close" }).click();
+    await onPaper(page, "Boat").getByRole("link", { name: "engine" }).hover();
+    await page.mouse.down();
+    await page.mouse.move(300, 600, { steps: 8 });
+    await expect(page.getByText("Opens here")).toBeHidden(); // nor is a link carried
+    await page.mouse.up();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect.poll(async () => (await place(page, "Boat")).x).toBeGreaterThan(boatAt.x);
   });
 
   it("find room again when a tablet is turned", async () => {
@@ -124,5 +285,39 @@ describe("papers", () => {
     await page.getByLabel("More", { exact: true }).tap();
     await page.getByText("How papers are arranged").tap();
     await expect(choice).toBeChecked();
+  });
+
+  it("are arranged the simple way when the browser remembers something that cannot be chosen", async () => {
+    const page = await open(map, mika);
+    await page.evaluate(() => localStorage.setItem("artifact.paperLayout", "auto"));
+    await page.reload();
+    await page.getByLabel("More", { exact: true }).click();
+    await page.getByText("How papers are arranged").click();
+    await expect(page.getByRole("radio", { name: SIMPLE })).toBeChecked();
+  });
+
+  it("stay arranged the simple way when the other cannot be loaded, which is tried again", async () => {
+    mayLog(/ERR_FAILED/);
+    const page = await open(map, mika);
+    await page.route("**/assets/paper-pip.js", (route) => route.abort(), { times: 1 });
+    await arrange(page, PAPER_IN_PAPER, SIMPLE);
+    await arrange(page, PAPER_IN_PAPER);
+  });
+
+  it("float on when paper-in-paper closes the one they were opened in", async () => {
+    const page = await open(map, mika);
+    await arrange(page, PAPER_IN_PAPER);
+    await inside(page, "Map").getByRole("link", { name: "garden" }).click();
+    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    await onPaper(page, "Boat").getByRole("link", { name: "engine" }).click();
+    await paper(page, "Engine").getByRole("button", { name: "Float" }).click();
+    await expect(paper(page, "Engine")).toContainText("Boat/Engine"); // its bar says where it is
+    const { x, y, width, height } = await place(page, "Engine");
+    await drag(page, [x + width - 4, y + height - 4], [x, y]); // as small as it gets
+    await drag(page, [x + 40, y + 16], [340, 80]);
+    const used = paper(page, "Garden").getByText("Garden", { exact: true });
+    for (let i = 0; i < 80; i++) await used.click(); // and nobody has used the boat for so long
+    await expect(paper(page, "Engine")).toContainText("Map/Engine");
+    await expect(onPaper(page, "Engine").getByText("It needs oil.")).toBeVisible();
   });
 });

@@ -14,8 +14,9 @@ const HOW = {
  *     import ui from "./ui.browser.ts?script";
  *     import site from "./style/site.css?style";
  *
- * This esbuild plugin makes that text: one file without imports. Whatever bundles the Worker has it: build.mjs beside
- * this folder, and the tests and the comparison in scripts/ at the root.
+ * This esbuild plugin makes that text: one file without imports. The licence of a library that is in it, a comment that
+ * begins with "/*!", is at its end. Whatever bundles the Worker has the plugin: build.mjs beside this folder, and the
+ * tests and the comparison in scripts/ at the root.
  */
 export const browserScripts = {
   name: "browser scripts",
@@ -32,7 +33,6 @@ export const browserScripts = {
         write: false,
         metafile: true,
         charset: "utf8",
-        legalComments: "none",
         logLevel: "silent", // the bundle that asked for the file tells its errors
         alias,
         nodePaths,

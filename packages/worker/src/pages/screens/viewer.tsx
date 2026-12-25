@@ -7,7 +7,7 @@ import { frameSrc } from "../../render/doc.ts";
 import { freshName, START_AGAIN, START_FRAME, START_FRESH_FRAME, TAKE_LINE } from "../../render/frame.ts";
 import { jsonInScript } from "../../ui/inline.ts";
 import { Bell, Time, TOKENS } from "../../ui/layout.tsx";
-import { PAPER_STYLES, PaperLayoutChoice, PaperParts } from "../../ui/paper.tsx";
+import { PAPER_STYLES, PaperLayoutChoice, PaperParts } from "../../ui/papers/papers.tsx";
 import { LabelChips, PageTree, TREE_STYLES } from "../../ui/tree.tsx";
 import { mayDelete, maySettle } from "../comments.ts";
 import { byName } from "../lists.ts";
@@ -720,7 +720,7 @@ for (const b of document.querySelectorAll(".c-body")) {
   b.replaceChildren(...parts);
 }
 // A link to another artifact, clicked inside the page (see NAV_JS in content.ts), opens it as a
-// paper inside the page (ui/paper-client.ts); the paper's "Go to page" goes there.
+// paper inside the page (ui/papers/); the paper's "Go to page" goes there.
 // The page's #fragment and the address bar's go together (see NAV_JS), and "Open" and the newer
 // version open the page at the same place.
 const placeLinks = (hash) => {

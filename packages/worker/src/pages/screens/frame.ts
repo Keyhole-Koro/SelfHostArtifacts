@@ -18,7 +18,7 @@ const tokenFor = async (c: Context<AppEnv>, page: string, version: number): Prom
 
 /**
  * A fresh content URL. Without a lease, the source editor hands one to its frame before the last runs
- * out. With ?lease=1 it is for the paper beside a page (ui/paper-client.ts), which renews its lease
+ * out. With ?lease=1 it is for the paper beside a page (ui/papers/load.browser.ts), which renews its lease
  * while it shows the page, as the viewer does for its own frame; the title is for the paper's bar.
  */
 frameAnswers.get("/a/:id/token", signedIn, forScript, async (c) => {

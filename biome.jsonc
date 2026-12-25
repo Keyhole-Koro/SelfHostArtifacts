@@ -7,7 +7,7 @@
   "files": {
     // Only code. Biome breaks the front matter of the skills, pnpm writes its YAML in its own way, and the HTML files
     // are pages as an agent writes them.
-    "includes": ["**/*.{ts,tsx,mjs,css,json,jsonc}", "!**/*.generated.ts"]
+    "includes": ["**/*.{ts,tsx,mjs,css,json,jsonc}"]
   },
   "formatter": { "indentStyle": "space", "lineWidth": 120 },
   "linter": {

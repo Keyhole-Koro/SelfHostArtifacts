@@ -1,12 +1,11 @@
-import { VIEWER as t } from "../pages/viewer-words.tsx";
-import { SANDBOX_FLAGS } from "../render/content.ts";
+import type { PropsWithChildren } from "hono/jsx";
+import { VIEWER as t } from "../../pages/viewer-words.tsx";
+import { SANDBOX_FLAGS } from "../../render/content.ts";
 
 /**
- * Papers in papers (see ui/paper-client.ts): the page in the viewer is the root paper, and a link
- * clicked or carried out of any paper opens another paper inside it. This renders only what the
- * script clones and places: a paper's template, the drag ghost, the drop zone and marker, and the
- * first-time tip. (The lines between papers, the tabs of folded papers and the corners of floating
- * papers are made by the script, above the papers they belong to.) The words the script swaps in are data attributes, so they stay here.
+ * What the viewer has in its frame's area for the script of the papers (papers.browser.ts): the template of a paper,
+ * what shows where something goes that the reader holds, and the tip. The script makes the lines, tabs and corners
+ * itself. The words that it puts in are data attributes here.
  */
 export function PaperParts() {
   return (
@@ -22,36 +21,18 @@ export function PaperParts() {
               </span>
               <span class="pp-title" />
             </span>
+            {/* biome-ignore lint/a11y/useValidAnchor: it is hidden until the script has given it its address */}
             <a class="pp-tool pp-open" title={t.paperOpen} hidden>
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
+              <Icon stroke-linecap="round" stroke-linejoin="round">
                 <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
-              </svg>
+              </Icon>
               <span class="pp-tool-text">{t.paperOpenShort}</span>
             </a>
+            {/* biome-ignore lint/a11y/useValidAnchor: it is hidden until the script has given it its address */}
             <a class="pp-tool pp-download" title={t.paperDownload} download hidden>
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
+              <Icon stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
-              </svg>
+              </Icon>
               <span class="pp-tool-text">{t.paperDownload}</span>
             </a>
             <button
@@ -64,34 +45,16 @@ export function PaperParts() {
               data-on={t.paperPutBack}
               data-on-title={t.paperPutBackTitle}
             >
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
+              <Icon stroke-linejoin="round">
                 <rect x="3" y="7" width="14" height="13" rx="2" />
                 <path d="M8 7V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" />
-              </svg>
+              </Icon>
               <span class="pp-tool-text">{t.paperFloat}</span>
             </button>
             <button type="button" class="pp-tool pp-close" title={t.paperCloseTitle}>
-              <svg
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                aria-hidden="true"
-              >
+              <Icon stroke-linecap="round">
                 <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
+              </Icon>
               <span class="pp-tool-text">{t.paperClose}</span>
             </button>
           </div>
@@ -121,7 +84,25 @@ export function PaperParts() {
   );
 }
 
-/** How papers are arranged, in the page's "…" menu. The script remembers the choice in this browser. */
+/** A picture on a button of the bar, drawn in lines. Some of them have round ends, some round corners. */
+function Icon({ children, ...round }: PropsWithChildren<{ "stroke-linecap"?: "round"; "stroke-linejoin"?: "round" }>) {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      {...round}
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+/** How papers are arranged, in the page's "…" menu. What is picked is remembered in the browser (choice.browser.ts). */
 export function PaperLayoutChoice() {
   return (
     <details data-section>

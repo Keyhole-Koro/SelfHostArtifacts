@@ -7,8 +7,7 @@
     "dev": "wrangler dev",
     "typecheck": "tsc -p src && tsc -p src/tsconfig.browser.json && tsc -p . && tsc -p browser",
     "test": "node ../../scripts/test.mjs",
-    "deploy": "node scripts/deploy.mjs",
-    "build:paper-pip": "node scripts/build-paper-pip.mjs"
+    "deploy": "node scripts/deploy.mjs"
   },
   "dependencies": {
     "@artifact/shared": "workspace:*",
