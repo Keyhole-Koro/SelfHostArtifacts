@@ -98,7 +98,7 @@ describe("what is wrong with a front", () => {
   it("is a page that the project does not have", () => {
     expect(wrong({ id: "map", show: "page", page: "home" })).toEqual([]);
     expect(wrong({ id: "map", show: "page", page: "elsewhere" })).toEqual([
-      'centre.map: page: this project has no page "elsewhere". Give its id, "home" or "stopped".',
+      'centre.map: page: this project has no page "elsewhere". Give its id (the end of its address), "home" or "stopped".',
     ]);
   });
 

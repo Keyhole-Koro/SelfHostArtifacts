@@ -309,7 +309,7 @@ describe("a milestone that is gone", () => {
   });
 
   it("is told to agents, as is all that has become wrong in a front by itself", async () => {
-    const say = 'where.milestone: There is no value "Launch". There are Moorings.';
+    const say = 'where.milestone: There is no value "Launch". There is only Moorings.';
     const { wrong } = await front("Pier");
     expect(wrong).toEqual([
       `header.far: "Sailing": ${say}`,

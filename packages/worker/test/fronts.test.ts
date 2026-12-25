@@ -66,8 +66,8 @@ const guides = put("guides", { show: "list", of: "pages" }, { in: "centre" });
 describe("the front that a project starts with", () => {
   it("is none while there is nothing, and a name that is spelled wrong begins no project", async () => {
     await page("Lagoon", "Reeds");
-    expect(await refusal(read("Lagune"))).toMatch(
-      /^404 There is no project "Lagune"\. Did you mean "Lagoon"\? There are .*Lagoon.* A project has a front from its first page or issue on\.$/,
+    expect(await refusal(read("Lagune"))).toBe(
+      '404 There is no project "Lagune". Did you mean "Lagoon"? There is only Lagoon. A project has a front from its first page or issue on.',
     );
     await startIssues("Empty", "EMP");
     expect(await refusal(read("Empty"))).toBe(

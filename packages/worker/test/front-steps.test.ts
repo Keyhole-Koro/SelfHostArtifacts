@@ -67,7 +67,7 @@ describe("the steps that change a front", () => {
     expect(say(put("work", { show: "facts" }))).toThrow("is a list and stays one");
     expect(say(put("done", {}, { after: "next" }))).toThrow('There is no block "next" in centre');
     expect(say(put("done", {}, { after: "done" })), "a block after itself").toThrow(
-      'There is no block "done" in centre. There are work.',
+      'There is no block "done" in centre. There is only work.',
     );
   });
 });
