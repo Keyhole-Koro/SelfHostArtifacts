@@ -16,6 +16,7 @@ const FORMS: Record<string, string[]> = {
     "POST /a/:id/access/people",
     "POST /a/:id/access/remove",
     "POST /a/:id/edit",
+    "POST /a/:id/files",
     "POST /a/:id/labels",
     "POST /a/:id/order",
     "POST /a/:id/parent",

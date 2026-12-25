@@ -66,12 +66,12 @@ describe("changing an HTML page's source in the browser", () => {
       merge: true,
     });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ version: 2, merged: false });
+    expect(await res.json()).toMatchObject({ version: 2, merged: false });
     expect(await read("index.html")).toBe(changed);
     expect(await read("style.css")).toBe("h1 { color: red; }");
     expect(await read("logo.png")).toBe("PNG");
-    const text = (await (await browserGet(`/a/${id}/text?v=2`, owner.cookie)).json()) as { text: string };
-    expect(text.text).toContain("Degraded, see the other page");
+    const found = await signedFetch(await createDevice(), "GET", "/api/v1/search?q=Degraded,+see+the+other+page");
+    expect(((await found.json()) as { results: { id: string }[] }).results.map((one) => one.id)).toEqual([id]);
     const links = (await (await signedFetch(await createDevice(), "GET", `/api/v1/artifacts/${other}`)).json()) as {
       linked_from: { id: string }[];
     };
@@ -100,7 +100,7 @@ describe("changing an HTML page's source in the browser", () => {
       files: { "index.html": HTML.replace("Footer", "Footer, v2") },
       merge: true,
     });
-    expect(await clean.json()).toEqual({ version: 3, merged: true });
+    expect(await clean.json()).toMatchObject({ version: 3, merged: true });
     expect(await read("style.css")).toBe("h1 { color: blue; }");
     expect(await read("index.html")).toContain("Footer, v2");
     // Both change the same line of the page.

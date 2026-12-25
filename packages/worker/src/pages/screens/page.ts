@@ -4,31 +4,25 @@ import { signedIn, stillSignedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { all, allOf, sql } from "../../core/sql.ts";
 import type { Work } from "../../core/work.ts";
-import { type Around, around } from "../../fronts/around.ts";
-import { inside } from "../../fronts/inside.ts";
+import { around } from "../../fronts/around.ts";
 import { type PulseRow, pulseOf, pulseQuery, sitePulseQuery } from "../../fronts/pulse.ts";
-import { hasTree } from "../../fronts/regions.ts";
 import { type NamedIssue, type NamedPage, titleQueries, titlesFrom } from "../../issues/titles.ts";
 import { mintContentToken } from "../../render/content.ts";
 import { frameSrc } from "../../render/doc.ts";
 import { renderMarkdown } from "../../render/markdown.ts";
-import { siteScreen } from "../../site/screen.ts";
-import { homePlace, leftPlace, pagesAddress } from "../../ui/frame.ts";
 import { type Piece, raw } from "../../ui/html.ts";
-import { KIND_WORDS } from "../../ui/words.ts";
 import { markSeen } from "../notifications.ts";
-import { PAGE_WORDS } from "../page-words.ts";
 import { editingQuery } from "../presence.ts";
 import { lookAt, type PageLook, pageDetails, pageTalk } from "../reading.ts";
 import { type VersionAuthor, versionAuthorsQuery } from "../store.ts";
-import { type TreeRow, treeQuery } from "../tree.ts";
 import { visited } from "../visits.ts";
 import { drawAbout } from "./page-about.ts";
+import { pageFrame } from "./page-frame.ts";
 import { PAGE_SCRIPT } from "./page-scripts.ts";
 import { besideIn, type PageShown } from "./page-shown.ts";
 import { drawTalk } from "./page-talk.ts";
 import { drawVersions, MANY_VERSIONS } from "./page-versions.ts";
-import { branch, pageView } from "./page-view.ts";
+import { pageView } from "./page-view.ts";
 
 /**
  * A page: its files run in a frame of their own, which fills the centre, and all that is known of it, what is said about
@@ -60,63 +54,20 @@ async function pageAt(c: Context<AppEnv>, asked?: number): Promise<Response> {
     mintContentToken(work.env.CONTENT_TOKEN_SECRET, id, version.version, undefined, viewer.userId, true),
   ]);
   if (it instanceof Response) return it;
-  const names = titleQueries(work, inPanel.texts, work.config.origin);
-  const draw: View = ({ screen, projects }, issues, pages) => {
-    const shown = { ...look, screen, projects, beside };
-    return pageView(shown, frameSrc(token, version.entry), inPanel.draw(shown, issues, pages));
-  };
-  const at = `/a/${id}/pulse`;
-  if (it) return c.html(await inProject(it, look, names, draw, at));
-
-  return siteScreen<[NamedIssue, NamedPage, TreeRow]>(
-    c,
-    [...names, treeQuery(work.actor, null)],
-    ([issues, pages, tree], screen, projects) => {
-      const { bar, acts, ...view } = draw({ screen, projects }, issues, pages);
-      const left = branch(look, tree, screen.lang);
-      return {
-        ...view,
-        title: page.title,
-        heading: PAGE_WORDS[screen.lang].noProject,
-        headingTo: pagesAddress(null),
-        left,
-        mode: bar,
-        dock: bar ? null : [homePlace(screen), ...(left ? [leftPlace(screen)] : []), ...acts],
-        scripts: [PAGE_SCRIPT],
-        pulse: (now) => ({ now: pagePulse(now, look.editing), at }),
-      };
-    },
-  );
-}
-
-type View = (
-  around: Pick<PageShown, "screen" | "projects">,
-  issues?: NamedIssue[],
-  pages?: NamedPage[],
-) => ReturnType<typeof pageView>;
-
-function inProject(it: Around, look: PageLook, names: ReturnType<typeof titleQueries>, draw: View, at: string) {
-  const { screen, front, project } = it;
-  const { page } = look;
-  // Where the left pane holds no tree of the pages, those around this one stand there first, and it is marked there.
-  const isInTree = front && hasTree(front.shape, it.there);
-  return inside(it, {
-    at: "pages",
-    page: isInTree ? page.id : undefined,
+  return pageFrame(c, it, {
+    page,
     title: page.title,
-    queries: isInTree ? names : [...names, treeQuery(it.look.reader.actor, project.name)],
     scripts: [PAGE_SCRIPT],
-    draw(answers) {
-      const [issues, pages, around] = answers as [NamedIssue[]?, NamedPage[]?, TreeRow[]?];
-      const { trail, ...view } = draw(it, issues, pages);
-      const list = { label: KIND_WORDS[screen.lang].pages, href: pagesAddress(project.name) };
-      return {
-        ...view,
-        trail: [list, ...trail],
-        left: around && branch(look, around, screen.lang),
-        pulse: { now: pagePulse(it.pulse, look.editing), at: `${at}?project=${encodeURIComponent(project.name)}` },
-      };
+    queries: titleQueries(work, inPanel.texts, work.config.origin),
+    draw([issues, pages], { screen, projects }) {
+      const shown = { ...look, screen, projects, beside };
+      const inner = inPanel.draw(shown, issues as NamedIssue[] | undefined, pages as NamedPage[] | undefined);
+      return pageView(shown, frameSrc(token, version.entry), inner);
     },
+    pulse: (now) => ({
+      now: pagePulse(now, look.editing),
+      at: `/a/${id}/pulse${project === null ? "" : `?project=${encodeURIComponent(project)}`}`,
+    }),
   });
 }
 

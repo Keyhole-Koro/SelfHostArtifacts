@@ -2,31 +2,11 @@
 import { MAX_ISSUE_FILE_BYTES } from "@artifact/shared";
 import { projectVisibleTo } from "../access/access.ts";
 import { daysBefore } from "../core/days.ts";
+import { HEAD, kindOf, PICTURE_TYPES } from "../core/pictures.ts";
 import { Refusal } from "../core/refusal.ts";
 import { batchIf, first, type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { blobKey, blobsKept, keepBytes, stillKept } from "../pages/blobs.ts";
-
-/** What a picture may be: kinds that a browser draws and that hold no scripts (so no SVG). */
-export const PICTURE_TYPES: Readonly<Record<string, string>> = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  webp: "image/webp",
-  gif: "image/gif",
-};
-
-/** How many bytes at the beginning of a file tell its kind. */
-const HEAD = 16;
-
-/** A picture says what it is, whatever its name says. */
-function kindOf(head: Uint8Array): string | undefined {
-  const at = (i: number, text: string) => [...text].every((c, k) => head[i + k] === c.charCodeAt(0));
-  if (head[0] === 0x89 && at(1, "PNG\r\n")) return "png";
-  if (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return "jpg";
-  if (at(0, "GIF87a") || at(0, "GIF89a")) return "gif";
-  return at(0, "RIFF") && at(8, "WEBP") ? "webp" : undefined;
-}
 
 /** The kind of a file that begins like this, if issues take it. */
 function acceptedKind(head: Uint8Array, size: number): string {

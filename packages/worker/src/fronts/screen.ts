@@ -50,6 +50,7 @@ export interface Drawn {
   opens?: Panes["opens"];
   bar?: Html | undefined;
   arranging?: boolean | undefined;
+  writing?: Panes["writing"];
   /** The line that says what was just done, if this screen has its own words for it. */
   toast?: Piece;
   /** The words by which it notices that something is new, if they are more than those of its project. */
@@ -60,7 +61,7 @@ export interface Drawn {
 /** What all screens of a project have in common: the rail, its header, the ways inside, and the bar of a phone. */
 export function projectScreen(it: Around, drawn: Drawn): Html {
   const { screen, mayChange } = it;
-  const { at, title, trail, tools, shape, regions, chosen, panel, bar, arranging } = drawn;
+  const { at, title, trail, tools, shape, regions, chosen, panel, bar, arranging, writing } = drawn;
   // An idea can also be another sign or colour, which shows wherever the project is named.
   const project = it.front ? { ...it.project, look: shape.look } : it.project;
   const projects = it.projects.map((one) => (one.name === project.name ? project : one));
@@ -82,6 +83,7 @@ export function projectScreen(it: Around, drawn: Drawn): Html {
     footer: regions.footer,
     mode: bar,
     arranging,
+    writing,
     folded: shape.folded ?? [],
   };
   const called = title ?? (at === "top" ? undefined : KIND_WORDS[screen.lang][at]);
@@ -90,9 +92,9 @@ export function projectScreen(it: Around, drawn: Drawn): Html {
     at: { project: project.name },
     projects,
     body: panes(screen, all),
-    dock: bar ? null : dockOf(screen, trail ? dockInside(it, all, drawn) : dockPlaces(it, all, at)),
+    dock: bar || writing ? null : dockOf(screen, trail ? dockInside(it, all, drawn) : dockPlaces(it, all, at)),
     toast: drawn.toast ?? doneLine(it),
-    pulse: drawn.pulse ?? pulseOn(it),
+    pulse: writing ? undefined : (drawn.pulse ?? pulseOn(it)),
     scripts: arranging ? [ARRANGE_SCRIPT] : drawn.scripts,
   });
 }

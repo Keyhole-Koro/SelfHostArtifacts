@@ -158,7 +158,7 @@ Text {{field}} end
       headers: { cookie: editor.cookie, origin: ORIGIN, "content-type": "application/json", "x-csrf": editor.csrf },
       body: JSON.stringify({ base_version: 1, title: "Form", markdown: "# Form\n\n{{field: 山田}}\n", merge: true }),
     });
-    expect(await saved.json()).toEqual({ version: 2, merged: false });
+    expect(await saved.json()).toMatchObject({ version: 2, merged: false });
     expect(await canFill(`/a/${md.body.id}/v/1`, owner.cookie)).toBe(false);
     expect(await canFill(`/a/${md.body.id}`, owner.cookie)).toBe(true);
   });

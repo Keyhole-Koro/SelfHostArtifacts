@@ -1,4 +1,4 @@
-import { contentTypeFor, hashOf, MAX_VERSION_BYTES, type Manifest } from "@artifact/shared";
+import { contentTypeFor, hashOf, MAX_FILES_PER_VERSION, MAX_VERSION_BYTES, type Manifest } from "@artifact/shared";
 import { attempt } from "../core/attempt.ts";
 import { type AuditMetadata, audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";
@@ -125,8 +125,12 @@ function makerOf({ actor }: Work): Maker {
   throw new Error("Only a person or an agent makes a version.");
 }
 
-/** Looks up every file of a manifest. */
-export async function resolveFiles({ db }: Work, asked: Manifest["files"]): Promise<NewVersion["files"]> {
+/** Looks up every file of a manifest. `others` are those that the version has besides. */
+export async function resolveFiles(
+  { db }: Work,
+  asked: Manifest["files"],
+  others: NewVersion["files"] = {},
+): Promise<NewVersion["files"]> {
   const files: NewVersion["files"] = {};
   const missing: string[] = [];
   const kept = await blobsKept(db, Object.values(asked).map(hashOf));
@@ -138,7 +142,10 @@ export async function resolveFiles({ db }: Work, asked: Manifest["files"]): Prom
   }
   if (missing.length)
     throw new Refusal(400, "missing_blobs", `These files were not uploaded: ${missing.sort().join(", ")}`, { missing });
-  const total = Object.values(files).reduce((sum, file) => sum + file.size, 0);
+  const all = Object.values({ ...others, ...files });
+  if (all.length > MAX_FILES_PER_VERSION)
+    throw new Refusal(413, "too_large", `A version may hold at most ${MAX_FILES_PER_VERSION} files.`);
+  const total = all.reduce((sum, file) => sum + file.size, 0);
   if (total > MAX_VERSION_BYTES)
     throw new Refusal(
       413,

@@ -43,11 +43,11 @@ describe("pages written in the browser", () => {
     expect(created.status).toBe(303);
     expect(await file(created.id!, "index.md")).toBe("# Meeting notes\n\n");
     const edit = await (await browserGet(`/a/${created.id}/edit`, owner.cookie)).text();
-    expect(edit).toContain("!artifact/editor.html");
+    expect(edit).toContain("# Meeting notes\n\n</textarea>");
     const md = `# Meeting notes\n\nWe agreed on the 枠 count. See [Other](/a/${other.body.id}).`;
     const saved = await save(created.id!, owner, { base_version: 1, title: "Meeting notes", markdown: md });
     expect(saved.status).toBe(200);
-    expect(await saved.json()).toEqual({ version: 2, merged: false });
+    expect(await saved.json()).toMatchObject({ version: 2, merged: false });
     expect(await file(created.id!, "index.md")).toBe(md);
     const detail = (await (await signedFetch(device, "GET", `/api/v1/artifacts/${other.body.id}`)).json()) as {
       linked_from: { id: string }[];

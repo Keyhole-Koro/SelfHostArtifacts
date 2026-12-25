@@ -1,4 +1,12 @@
-import { MAX_TEXT_CHARS, markdownLinks, pageLinks, pageText, projectSchema, type VersionFile } from "@artifact/shared";
+import {
+  MAX_TEXT_CHARS,
+  markdownLinks,
+  pageLinks,
+  pageText,
+  projectSchema,
+  SHA256_HEX,
+  type VersionFile,
+} from "@artifact/shared";
 import { z } from "zod";
 import { utf8 } from "../core/encoding.ts";
 import { type Merged, merge3 } from "../core/merge.ts";
@@ -9,9 +17,10 @@ import { mayChangeProject, projectNamed } from "../projects/projects.ts";
 import { editableFiles, MAX_SOURCE_BYTES } from "../render/source.ts";
 import type { Clock } from "../ui/when.ts";
 import { readText, storeText } from "./blobs.ts";
+import { folderOf, isPutIn } from "./editor/picture-paths.ts";
 import { homeOf } from "./lists.ts";
 import { instructsAgents, mayChange, noSuchVersion, pageToChange } from "./pages.ts";
-import { conflict, createPage, type How, type Made, saveVersion } from "./publish.ts";
+import { conflict, createPage, type How, type Made, resolveFiles, saveVersion } from "./publish.ts";
 import { type ArtifactRow, getArtifact, getVersion, type NewVersion, savedBy, type VersionRow } from "./store.ts";
 import { startingFrom } from "./templates.ts";
 
@@ -140,6 +149,8 @@ export const saveSchema = z.object({
   title: titleSchema.optional(),
   /** A Markdown page's text. */
   markdown: z.string().optional(),
+  /** The pictures that were put into it, by the paths that it has for them, each with the hash under which it is kept. */
+  added: z.record(z.string(), z.string().regex(SHA256_HEX)).optional(),
   /** An HTML page's changed files, by path. */
   files: z.record(z.string(), z.string()).optional(),
   /** The version a file's text is from, where that is not base_version: one merged after a conflict. */
@@ -149,9 +160,9 @@ export const saveSchema = z.object({
   autosave: z.boolean().optional(),
 });
 
-type Save = z.infer<typeof saveSchema>;
+export type Save = z.infer<typeof saveSchema>;
 
-interface Saved {
+export interface Saved {
   /** The version that has what was written, which is the current one when nothing in it was new. */
   version: number;
   /** Whether that has changes that somebody else saved meanwhile. */
@@ -176,10 +187,32 @@ async function saveMarkdown(work: Work, edited: Edited, save: Save, written: str
   const merged = save.base_version !== version.version;
   const markdown = merged ? await mergeMarkdown(work, version, save, written) : written;
   if (save.merge) await refuseMarks(work, "text", markdown, version.files[version.entry]!);
-  const files = { ...version.files, [version.entry]: await storeText(work, markdown, MARKDOWN) };
+  const files = await withPictures(work, version, markdown, save.added);
+  files[version.entry] = await storeText(work, markdown, MARKDOWN);
   const how = { notes: { merged }, autosave: save.autosave };
   const number = await saveIfNew(work, edited, save, files, async () => saidInMarkdown(work, markdown), how);
   return { version: number, merged, ...(merged ? { markdown } : {}) };
+}
+
+/** The files beside a text, with the pictures that were put into it, and without those that it shows no more. */
+async function withPictures(
+  work: Work,
+  { entry, files }: VersionRow,
+  markdown: string,
+  added: Save["added"],
+): Promise<NewVersion["files"]> {
+  const folder = folderOf(entry);
+  const stay = Object.entries(files).filter(([path]) => {
+    const inText = path.startsWith(folder) ? path.slice(folder.length) : "";
+    return !isPutIn(inText) || markdown.includes(inText);
+  });
+  const others = Object.fromEntries(stay);
+  if (!added) return others;
+  const strange = Object.keys(added).find((path) => !isPutIn(path));
+  if (strange) throw new Refusal(400, "bad_path", `${strange} is no path for a picture.`);
+  const shown = Object.entries(added).filter(([path]) => markdown.includes(path));
+  const pictures = Object.fromEntries(shown.map(([path, sha256]) => [folder + path, `sha256:${sha256}`]));
+  return { ...others, ...(await resolveFiles(work, pictures, others)) };
 }
 
 async function saveFiles(work: Work, edited: Edited, save: Save, written: Record<string, string>): Promise<Saved> {
@@ -213,7 +246,9 @@ async function saveIfNew(
 ): Promise<number> {
   // Filling in a page never changes its title.
   const title = (!save.autosave && save.title) || page.title;
-  const same = Object.entries(files).every(([path, { sha256 }]) => version.files[path]?.sha256 === sha256);
+  const same =
+    Object.keys(files).length === Object.keys(version.files).length &&
+    Object.entries(files).every(([path, { sha256 }]) => version.files[path]?.sha256 === sha256);
   // Design instructions get their version even so: agents follow what someone else wrote there once the owner has
   // saved it (design.ts).
   if (same && title === page.title && !(await instructsAgents(work.db, page.id))) return version.version;
@@ -237,7 +272,8 @@ async function mergeMarkdown(work: Work, version: VersionRow, save: Save, writte
   const was = base?.entry.endsWith(".md") ? base.files[base.entry] : undefined;
   const both = await mergeText(work, was, written, version.files[version.entry]!, `v${version.version} by ${by}`);
   if (both?.conflicts === 0) return both.text;
-  throw conflict(work, version.version, { by, ...(both && { merged: both.text, conflicts: both.conflicts }) });
+  const { text: merged, conflicts, parts } = both ?? {};
+  throw conflict(work, version.version, { by, ...(both && { merged, conflicts, parts }) });
 }
 
 /** The same for each of an HTML page's changed files. */

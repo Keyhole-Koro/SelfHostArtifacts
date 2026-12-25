@@ -51,10 +51,10 @@ export async function siteScreen<Rows extends object[]>(
       at,
       projects,
       body: panes(screen, inPanes),
-      dock: dock && dockOf(screen, dock),
+      dock: drawn.writing ? null : dock && dockOf(screen, dock),
       toast,
       scripts,
-      pulse: still ? undefined : (more?.(now) ?? { now, at: "/pulse" }),
+      pulse: still || drawn.writing ? undefined : (more?.(now) ?? { now, at: "/pulse" }),
     }),
   );
 }

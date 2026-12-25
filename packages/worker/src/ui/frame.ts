@@ -164,6 +164,8 @@ export interface Panes {
   mode?: Piece;
   /** What stands in the panes is being moved: all of them are there, and nothing in them leads anywhere. */
   arranging?: boolean | undefined;
+  /** Somebody writes in the centre: nothing around it comes, goes or folds. A phone has the tools in the header, and no bar. */
+  writing?: boolean | undefined;
   /** The panes that are folded unless the reader says otherwise. */
   folded?: readonly Pane[];
 }
@@ -179,7 +181,8 @@ export interface Beside {
 
 export function panes(screen: Screen, all: Panes): Html {
   const t = FRAME_WORDS[screen.lang];
-  const { project, trail = [], places = [], left, centre, parts, panel, opens, arranging = false, folded = [] } = all;
+  const { project, trail = [], places = [], left, centre, parts, panel, opens, folded = [] } = all;
+  const { arranging = false, writing = false } = all;
   const chosen = panel ? undefined : all.chosen;
   const right = chosen?.inner ?? all.right;
   const below = all.right && !chosen && !arranging ? html`<div class="below">${all.right}</div>` : null;
@@ -190,6 +193,7 @@ export function panes(screen: Screen, all: Panes): Html {
   const classes = [
     "proj",
     arranging && "arranging",
+    writing && "writing",
     parts && "listed",
     parts === "list" && "at-list",
     hasLeft && "has-left",
@@ -210,12 +214,12 @@ export function panes(screen: Screen, all: Panes): Html {
       : all.headingTo
         ? html`<a class="name" href="${all.headingTo}">${projectSign([], null)}${name}</a>`
         : name
-  }${trail.length ? html`<nav class="trail" aria-label="${t.trail}">${trail.map(step)}</nav>` : null}${all.facts ? html`<div class="facts" data-region="header">${all.facts}</div>` : null}</div><div class="acts${all.keepTools ? " kept" : ""}">${all.tools}${
-    hasLeft && !arranging && !parts && toggle("left", t.leftPane, false)
+  }${trail.length ? html`<nav class="trail" aria-label="${t.trail}">${trail.map(step)}</nav>` : null}${all.facts ? html`<div class="facts" data-region="header">${all.facts}</div>` : null}</div><div class="acts${all.keepTools || writing ? " kept" : ""}">${all.tools}${
+    hasLeft && !arranging && !writing && !parts && toggle("left", t.leftPane, false)
   }${
     opens
       ? html`<a class="tool" href="${panel?.close ?? opens.href}" data-panel aria-label="${opens.label}" aria-expanded="${String(!!panel)}">${icon("right")}</a>`
-      : (all.right || project) && !panel && !arranging && toggle("right", t.rightPane, !right)
+      : (all.right || project) && !panel && !arranging && !writing && toggle("right", t.rightPane, !right)
   }</div></header>
 ${places.length ? html`<nav class="tabs" aria-label="${t.places}">${places.map(tab)}</nav>` : null}${
   hasLeft || places.length

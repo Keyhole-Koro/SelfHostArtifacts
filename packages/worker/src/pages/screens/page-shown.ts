@@ -43,4 +43,8 @@ export function besideAddress({ screen }: Pick<PageShown, "screen">, word?: Tab 
   return addressWith(screen.url, { ...none, ...(word && { [word]: 1 }) });
 }
 
+/** Under what a browser keeps the text that they are writing for a page (../editor/drafts.browser.ts). */
+export const draftName = ({ userId }: Pick<Screen["viewer"], "userId">, page: string): string =>
+  `write:${userId}:${page}`;
+
 export const isRestricted = ({ path }: Pick<PageShown, "path">): boolean => path.some(({ restriction }) => restriction);

@@ -15,6 +15,7 @@
 @import "./pieces.css";
 @import "./comment.css";
 @import "./md.css";
+@import "../../render/doc/text.css";
 @import "./alone.css";
 @import "../../fronts/front.css";
 @import "../../fronts/lists.css";
@@ -24,4 +25,5 @@
 @import "../../secrets/secret.css";
 @import "../../issues/issue.css";
 @import "../../pages/page.css";
+@import "../../pages/editor/edit.css";
 @import "../../pages/papers/papers.css";

@@ -1,0 +1,427 @@
+/*
+ * Where somebody writes in a page (pages/screens/edit.ts): the title in the header, the tools, and the text as the page shows
+ * it (render/doc/text.css). Until the script has put the text there, and without it, it stands as Markdown in a field.
+ */
+.editor {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  /* What is written has its edge here, and so has all else. */
+  --side: max(24px, calc((100% - 760px) / 2 + 24px));
+}
+
+/* ---- The title is written where it stands on the page ---- */
+.trail > h1:has(> input) {
+  flex: 1;
+  overflow: visible;
+}
+.trail > h1 > input {
+  width: 100%;
+  max-width: 560px;
+  height: 36px;
+  margin-block: -4px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  outline: none;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  font-size: 1rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.trail > h1 > input:focus {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+@media (max-width: 700px) {
+  .writing .name,
+  .writing .trail > :not(h1) {
+    display: none;
+  }
+  .writing > .head .acts {
+    gap: 0;
+  }
+}
+
+/* ---- The tools: one line, which goes on beyond the edge where there is no room ---- */
+.tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 51px;
+  /* The words of the first tool stand above those of the text. */
+  padding-inline: calc(var(--side) - 10px);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tools > hr {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 5px;
+  border: 0;
+  background: var(--line-2);
+}
+.tools > [data-markdown] {
+  margin-inline-start: auto;
+  padding-inline: 10px;
+}
+.tools [aria-pressed="true"],
+.tools > [open] > summary {
+  background: var(--fill-2);
+  color: var(--ink);
+}
+.tools [data-card="kinds"] > summary {
+  justify-content: space-between;
+  width: 96px;
+}
+/* They come with the text that they are for. While that is written as Markdown, only the way back is there. */
+.editor:not(:has(> .written > *)) > .tools > *,
+.editor:has(> .written > .doc[hidden]) > .tools > :not([data-markdown]),
+.editor:has(.sides) > .tools > * {
+  visibility: hidden;
+}
+/* What a line leaves out at its end would also cut off what opens under it. */
+.tools:has(> [open]) {
+  mask-image: none;
+}
+.tools > .menu {
+  position: static;
+}
+.tools > .menu > .pop {
+  top: 50px;
+  right: auto;
+  left: var(--at, 8px);
+  width: 280px;
+  max-height: calc(100% - 58px);
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.tools > [data-card="kinds"] > .pop {
+  width: 236px;
+}
+.tools > [data-card="link"] > .pop {
+  width: 340px;
+}
+@container sheet (max-width: 480px) {
+  .tools > .menu > .pop {
+    left: 8px;
+    right: 8px;
+    width: auto;
+  }
+}
+.tools .row {
+  align-items: center;
+  text-align: start;
+}
+.tools .row > .ic {
+  margin: 0;
+  color: var(--ink-2);
+}
+.tools .row.back {
+  color: var(--ink-2);
+}
+.pop > section > hr,
+.pop > hr {
+  margin: 6px 12px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.tools .pop > section + section {
+  margin-top: 0;
+}
+.tools .pop :is(p, .field) {
+  margin: 10px 12px;
+  line-height: 1.6;
+}
+.tools .pop .field + .btn {
+  margin: 2px 12px 12px;
+}
+.tools .pop .pairs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.tools .pop .seg {
+  display: flex;
+  margin: 6px 12px;
+}
+.tools .pop .seg > button {
+  display: grid;
+  place-items: center;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tools .row {
+    min-height: 38px;
+    padding-block: 8px;
+  }
+}
+
+/* The link that one is in, and the pages that a name finds */
+.leads > p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.leads > .buttons {
+  margin: 0 12px 14px;
+}
+.those {
+  max-height: 264px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.those > li {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  line-height: 24px;
+  cursor: pointer;
+}
+.those small {
+  margin-left: 8px;
+  font-size: var(--t2);
+  color: var(--ink-2);
+}
+.those [aria-selected="true"] {
+  background: var(--fill);
+}
+
+/* ---- The text ---- */
+.written {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.written:not(:has(> *)) {
+  display: none;
+}
+.written > .doc {
+  min-height: 100%;
+  outline: none;
+}
+.editor > textarea {
+  flex: 1;
+  min-height: 0;
+  padding: 40px var(--side) 80px;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: none;
+  font: 0.875rem / 1.7 var(--mono);
+  tab-size: 2;
+}
+.written:has(> :not([hidden])) ~ textarea {
+  display: none;
+}
+/* The one from before is not the one that is written now. */
+.written[data-kept] ~ textarea {
+  visibility: hidden;
+}
+@media (max-width: 700px) {
+  .editor {
+    --side: 20px;
+  }
+  .editor > textarea {
+    padding-block: 28px 64px;
+  }
+}
+@media (pointer: coarse) {
+  .editor > textarea {
+    font-size: 1rem;
+  }
+}
+@media (scripting: none) {
+  .tools {
+    display: none;
+  }
+  .editor > textarea {
+    animation: none;
+  }
+}
+
+/* What the editor needs, whatever the text looks like */
+.ProseMirror {
+  position: relative;
+  white-space: break-spaces;
+  font-variant-ligatures: none;
+}
+.ProseMirror pre {
+  white-space: pre-wrap;
+}
+.ProseMirror-hideselection {
+  caret-color: transparent;
+}
+.ProseMirror-hideselection ::selection {
+  background: transparent;
+}
+img.ProseMirror-separator {
+  display: inline;
+  width: 0;
+  height: 0;
+  margin: 0;
+}
+.ProseMirror-selectednode {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.ProseMirror-gapcursor {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+}
+.ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+.ProseMirror-gapcursor::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  width: 20px;
+  border-top: 1px solid var(--ink);
+}
+.drop-here {
+  border-radius: 1px;
+  background: var(--ink);
+}
+/* What is selected stays marked while one writes the address of a link for it. */
+.ProseMirror:not(.ProseMirror-focused) .asleep,
+.ProseMirror .selectedCell {
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.ProseMirror [data-hint]::before {
+  content: attr(data-hint);
+  float: left;
+  height: 0;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+
+/* The box of a task stands beside its words, which are a part of their own here. */
+.ProseMirror li {
+  position: relative;
+}
+.md.ProseMirror li > input[type="checkbox"]:first-child {
+  position: absolute;
+  top: 0.35em;
+  left: -1.4em;
+  margin: 0;
+}
+/* The page shows no lines between columns. Here one has to see where one can write. */
+.ProseMirror :is(th, td) {
+  min-width: 5em;
+}
+.ProseMirror :is(th, td):not(:last-child) {
+  background: linear-gradient(var(--line) 0 0) calc(100% - 10px) 0 / 1px 100% no-repeat;
+}
+
+/* What the page shows by itself, or not at all */
+.ProseMirror [data-macro] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: var(--fill);
+  color: var(--ink-2);
+  cursor: default;
+}
+.ProseMirror [data-tag] {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--fill);
+  color: var(--ink-2);
+  font: 0.8125em var(--mono);
+}
+.ProseMirror [data-called]::before {
+  content: attr(data-called);
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ink-2);
+  font: var(--t2) / 20px var(--font);
+  white-space: normal;
+}
+.ProseMirror [data-picture].ProseMirror-selectednode {
+  outline: none;
+}
+.ProseMirror-selectednode > :is(img, .no-sight) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.no-sight {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--fill);
+  color: var(--ink-2);
+  font-size: var(--t2);
+  line-height: 20px;
+  vertical-align: bottom;
+}
+
+/* ---- Both have changed the same lines: one says what stays ---- */
+.sides {
+  display: grid;
+  gap: 28px;
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+}
+.sides > section {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.sides .near {
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sides .two {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.sides .side {
+  padding: 12px 16px 14px;
+  border-radius: 12px;
+  background: var(--fill);
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sides .side > small {
+  display: block;
+  margin-bottom: 4px;
+  font-size: var(--t2);
+  color: var(--ink-2);
+}
+.sides .side.gone {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+}
+.sides .side.gone > span {
+  text-decoration: line-through;
+}
+.sides > .btn {
+  justify-self: start;
+}
+@container sheet (max-width: 640px) {
+  .sides {
+    padding-inline: 20px;
+  }
+  .sides .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

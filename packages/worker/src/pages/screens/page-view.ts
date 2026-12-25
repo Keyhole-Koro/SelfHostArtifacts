@@ -1,16 +1,13 @@
 import { bar } from "../../fronts/arranging.ts";
-import { MOST_LEAVES } from "../../fronts/blocks/tree.ts";
-import { type Beside, type DockPlace, type Panes, pagesAddress, type Step } from "../../ui/frame.ts";
+import type { Beside, DockPlace, Panes, Step } from "../../ui/frame.ts";
 import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
-import { form, more, newsCount, row, time, toast } from "../../ui/parts.ts";
+import { form, newsCount, time, toast } from "../../ui/parts.ts";
 import { addressAfter, justDone } from "../../ui/screen.ts";
-import { FRAME_WORDS, KIND_WORDS } from "../../ui/words.ts";
+import { FRAME_WORDS } from "../../ui/words.ts";
 import { PAGE_WORDS } from "../page-words.ts";
 import { paperTemplate } from "../papers/template.ts";
-import type { PageLook } from "../reading.ts";
 import { shareActive } from "../share.ts";
-import { childrenOf, type TreeRow } from "../tree.ts";
 import { whoSaved } from "../who.ts";
 import { PIP_SCRIPT } from "./page-scripts.ts";
 import { besideAddress, isRestricted, type PageShown, type Tab } from "./page-shown.ts";
@@ -28,14 +25,10 @@ export interface PageView extends Required<Pick<Panes, "trail" | "tools" | "cent
 
 /** `src`: the address of its files, for this reader and for a while. `inner`: what the open part of the panel shows. */
 export function pageView(shown: PageShown, src: string, inner: Piece): PageView {
-  const { page, path, home, beside, isLatest } = shown;
+  const { page, beside, isLatest } = shown;
   const t = PAGE_WORDS[shown.screen.lang];
-  const above = path.slice(1).filter(({ id }) => id !== home);
   return {
-    trail: [
-      ...above.reverse().map(({ id, title }): Step => ({ label: title, href: `/a/${id}` })),
-      { label: page.title },
-    ],
+    trail: [...stepsAbove(shown), { label: page.title }],
     tools: tools(shown),
     acts: acts(shown),
     centre: opened(shown, src),
@@ -46,6 +39,14 @@ export function pageView(shown: PageShown, src: string, inner: Piece): PageView 
     toast: done(shown),
   };
 }
+
+/** The pages that it is under, from the top on. The front page of the project is above all of them. */
+export const stepsAbove = ({ path, home }: Pick<PageShown, "path" | "home">): Step[] =>
+  path
+    .slice(1)
+    .filter(({ id }) => id !== home)
+    .reverse()
+    .map(({ id, title }) => ({ label: title, href: `/a/${id}` }));
 
 const saverOf = ({ authors, version, screen }: PageShown): string => {
   const author = authors.find((one) => one.version === version.version);
@@ -135,31 +136,6 @@ function panel(shown: PageShown, open: Tab, inner: Piece): Beside {
 <nav class="seg" aria-label="${t.thisPage}">${tab("comments", threads.length)}${tab("about", 0)}${tab("versions", page.current_version)}</nav>
 <div class="body" data-key="${open}">${inner}</div>`,
   };
-}
-
-/** The pages of a project along the way down to this one, with its neighbours and what is below it. */
-export function branch({ page, path }: PageLook, tree: TreeRow[], lang: PageShown["screen"]["lang"]): Piece {
-  const children = childrenOf(tree);
-  const onTheWay = new Set(path.map(({ id }) => id));
-  const rows = (parent: string | null, depth: number): Html[] =>
-    (children.get(parent) ?? []).flatMap(({ id, title }) => [
-      row({
-        href: `/a/${id}`,
-        title,
-        sign: html`<span class="ic">${icon("page", 18)}</span>`,
-        depth,
-        current: id === page.id,
-      }),
-      ...(onTheWay.has(id) ? rows(id, depth + 1) : []),
-    ]);
-  const all = rows(null, 0);
-  const t = KIND_WORDS[lang];
-  return (
-    all.length > 1 &&
-    html`<nav class="branch" data-block="branch" aria-label="${t.pages}"><div class="rows">${all.slice(0, MOST_LEAVES)}</div>${
-      all.length > MOST_LEAVES && more(pagesAddress(page.project), t.nPages(tree.length))
-    }</nav>`
-  );
 }
 
 // --- What was just done ---

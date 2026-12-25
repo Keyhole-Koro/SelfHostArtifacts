@@ -65,7 +65,7 @@ describe("merge3", () => {
     const base = lines("# Plan", "", "one", "two", "three", "", "end");
     const mine = lines("# Plan", "", "ONE", "two", "three", "", "end");
     const theirs = lines("# Plan", "", "one", "two", "THREE", "", "end", "added");
-    expect(merge3(base, mine, theirs, L)).toEqual({
+    expect(merge3(base, mine, theirs, L)).toMatchObject({
       text: lines("# Plan", "", "ONE", "two", "THREE", "", "end", "added"),
       conflicts: 0,
     });
@@ -73,7 +73,7 @@ describe("merge3", () => {
 
   it("keeps a change both made the same way once", () => {
     const base = lines("a", "b", "c");
-    expect(merge3(base, lines("a", "B", "c"), lines("a", "B", "c"), L)).toEqual({
+    expect(merge3(base, lines("a", "B", "c"), lines("a", "B", "c"), L)).toMatchObject({
       text: lines("a", "B", "c"),
       conflicts: 0,
     });
@@ -86,10 +86,22 @@ describe("merge3", () => {
     expect(merged.text).toBe(lines("a", "<<<<<<< your text", "mine", "=======", "theirs", ">>>>>>> v3 by Sam", "c"));
   });
 
+  it("gives the lines of both sides apart from those that are settled", () => {
+    const base = lines("a", "b", "c", "d", "e");
+    const mine = lines("a", "mine", "c", "D", "e");
+    expect(merge3(base, mine, lines("a", "c", "d", "e", "f"), L).parts).toEqual([
+      ["a"],
+      { mine: ["mine"], theirs: [] },
+      ["c", "D", "e", "f"],
+    ]);
+    // An empty text has one line.
+    expect(merge3("a", "", "b", L).parts).toEqual([{ mine: [""], theirs: ["b"] }]);
+  });
+
   it("handles deletions and additions on both sides", () => {
     const base = lines("1", "2", "3", "4", "5");
     const mine = lines("1", "3", "4", "5", "6");
     const theirs = lines("0", "1", "2", "3", "5");
-    expect(merge3(base, mine, theirs, L)).toEqual({ text: lines("0", "1", "3", "5", "6"), conflicts: 0 });
+    expect(merge3(base, mine, theirs, L)).toMatchObject({ text: lines("0", "1", "3", "5", "6"), conflicts: 0 });
   });
 });

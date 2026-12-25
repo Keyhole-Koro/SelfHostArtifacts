@@ -4,20 +4,17 @@ import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { all, sql } from "../../core/sql.ts";
 import { around } from "../../fronts/around.ts";
-import { inside } from "../../fronts/inside.ts";
-import { siteScreen } from "../../site/screen.ts";
 import { drawChanges } from "../../ui/changes.ts";
 import { item, items, select } from "../../ui/forms.ts";
-import { pagesAddress, type Step } from "../../ui/frame.ts";
 import { type Html, html } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { time, title } from "../../ui/parts.ts";
 import { type Screen, visitOf } from "../../ui/screen.ts";
-import { KIND_WORDS } from "../../ui/words.ts";
 import { PAGE_WORDS } from "../page-words.ts";
 import { pageToSee } from "../pages.ts";
 import { type VersionAuthor, versionAuthorsQuery } from "../store.ts";
 import { whoSaved } from "../who.ts";
+import { pageFrame } from "./page-frame.ts";
 
 /** So many of the latest versions can be chosen. Older ones are reached from the list of versions. */
 const MANY_CHOICES = 100;
@@ -63,27 +60,17 @@ compareScreen.get("/a/:id/diff", signedIn, async (c) => {
     return html`<section class="block">${choices(id, screen, versions, from, to)}${texts(before, after, screen)}${otherFiles(before, after, screen)}</section>`;
   };
   const t = PAGE_WORDS[visitOf(c).lang];
-  const trail: Step[] = [{ label: page.title, href: `/a/${id}` }, { label: t.changes }];
-  const shown = { title: `${page.title} ${t.changes}`, place: `${from.version} ${to.version}`, tools: false as const };
-
-  if (!it)
-    return siteScreen<[Contents]>(c, [query], ([rows], screen) => ({
-      ...shown,
-      trail,
-      heading: t.noProject,
-      headingTo: pagesAddress(null),
-      centre: draw(screen, rows),
-    }));
-  return c.html(
-    await inside(it, {
-      ...shown,
-      at: "pages",
-      page: id,
-      trail: [{ label: KIND_WORDS[it.screen.lang].pages, href: pagesAddress(it.project.name) }, ...trail],
-      queries: [query],
-      draw: ([rows]) => ({ centre: draw(it.screen, rows as Contents[]) }),
+  return pageFrame(c, it, {
+    page,
+    title: `${page.title} ${t.changes}`,
+    place: `${from.version} ${to.version}`,
+    queries: [query],
+    draw: ([rows], { screen }) => ({
+      trail: [{ label: page.title, href: `/a/${id}` }, { label: t.changes }],
+      tools: false,
+      centre: draw(screen, rows as Contents[]),
     }),
-  );
+  });
 });
 
 /** The two versions. Another one is compared as soon as it is chosen. */

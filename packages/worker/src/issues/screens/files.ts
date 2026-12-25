@@ -2,7 +2,8 @@
 import { Hono } from "hono";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
-import { findPicture, PICTURE_TYPES } from "../files.ts";
+import { PICTURE_TYPES } from "../../core/pictures.ts";
+import { findPicture } from "../files.ts";
 
 export const issueFiles = new Hono<AppEnv>();
 

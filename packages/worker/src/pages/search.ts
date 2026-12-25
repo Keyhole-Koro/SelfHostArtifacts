@@ -219,6 +219,35 @@ export function namedWith(word: string): Sql {
   return sql`(${joined(says, " or ")})`;
 }
 
+/** How many pages are offered to whoever writes the name of one. */
+const OFFERED = 8;
+
+export interface OfferedPage {
+  id: string;
+  title: string;
+  project: string | null;
+}
+
+/**
+ * The pages that somebody can mean who writes a link in the text of `from`: by the words of their names, those of the same
+ * project first, and those that changed last before the others. `toShow`: only those that one page can show inside another.
+ */
+export function offerPages(
+  { db, actor }: Reader,
+  from: { id: string; project: string | null },
+  { query, toShow }: { query: string; toShow: boolean },
+): Promise<OfferedPage[]> {
+  const inMarkdown = sql`exists (select 1 from versions v
+    where v.artifact_id = a.id and v.version = a.current_version and v.entry like '%.md')`;
+  const named = [...wordsOf(query).map(namedWith), ...(toShow ? [inMarkdown] : []), visibleTo(actor)];
+  const some = (where: Sql) => sql`select * from (select a.id, a.title, a.project from artifacts a
+    where a.deleted_at is null and ${where} and a.id != ${from.id} and ${joined(named, " and ")}
+    order by a.updated_at desc limit ${OFFERED})`;
+  const near = some(sql`a.project is ${from.project}`);
+  const elsewhere = some(sql`a.project is not ${from.project}`);
+  return all(db, toShow ? near : sql`${near} union all ${elsewhere} limit ${OFFERED}`);
+}
+
 /** `text` with these words marked, in capitals or not. One that is a part of another one is marked in it once more. */
 export const markAll = (text: string, words: readonly string[]): string =>
   words.reduce(

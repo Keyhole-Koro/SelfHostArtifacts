@@ -1,10 +1,11 @@
 /** Pictures in a text: pasted, dropped or picked. A mark stands in the text until a picture has arrived. */
-import { all, elementOf, find, make } from "../../ui/dom.browser.ts";
+import { all, elementOf, find } from "../../ui/dom.browser.ts";
 import { say } from "../../ui/frame/toast.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
+import { picturesIn, showable } from "../../ui/pictures.browser.ts";
 import { ask } from "../../ui/reach.browser.ts";
 import { leavePreview } from "./preview.browser.ts";
-import { drawnSize, pictureLink, pictureName } from "./rules.ts";
+import { pictureLink, pictureName } from "./rules.ts";
 import { WRITING_WORDS } from "./words.ts";
 
 const t = WRITING_WORDS[document.documentElement.lang as Lang];
@@ -53,19 +54,6 @@ async function upload(file: File, name: string, project: string): Promise<string
   return kept ? pictureLink(name, kept.path) : "";
 }
 
-/** The picture in a kind that all browsers show. What only this one can read, as HEIC on an iPad, becomes a JPEG. */
-async function showable(file: File): Promise<Blob | null> {
-  if (/^image\/(png|jpeg|webp|gif)$/.test(file.type)) return file;
-  try {
-    const picture = await createImageBitmap(file);
-    const canvas = make("canvas", drawnSize(picture));
-    canvas.getContext("2d")!.drawImage(picture, 0, 0, canvas.width, canvas.height);
-    return await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.9));
-  } catch {
-    return null;
-  }
-}
-
 /** Puts a line of its own where one is writing, and lets them go on after it. */
 function insertLine(field: HTMLTextAreaElement, line: string): void {
   const before = field.value.slice(0, field.selectionStart);
@@ -92,9 +80,8 @@ export function pickPictures(picked: HTMLInputElement): void {
 }
 
 export function pastePictures(field: HTMLTextAreaElement, event: ClipboardEvent): void {
-  const pictures = [...(event.clipboardData?.files ?? [])].filter(({ type }) => type.startsWith("image/"));
-  // An office program gives a picture of the text beside the text, which is what is wanted.
-  if (!pictures.length || event.clipboardData?.getData("text/plain")) return;
+  const pictures = picturesIn(event.clipboardData);
+  if (!pictures.length) return;
   event.preventDefault();
   takePictures(field, pictures);
 }

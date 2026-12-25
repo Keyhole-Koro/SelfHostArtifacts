@@ -29,6 +29,6 @@ export const docHtml = (entry: string, lang: Lang): string =>
   frameDocument({
     lang,
     head: html`<link rel="stylesheet" href="doc.css">${scriptFrom(MARKED)}${scriptFrom(PURIFY)}`,
-    body: html`<main id="doc" class="md" data-src="../${encodeURI(entry)}"><p class="macro-note">${DOC_WORDS[lang].loading}</p></main>
+    body: html`<main id="doc" class="md doc" data-src="../${encodeURI(entry)}"><p class="macro-note">${DOC_WORDS[lang].loading}</p></main>
 <script src="doc.js"></script><script src="nav.js"></script>`,
   });

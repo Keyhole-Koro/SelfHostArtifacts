@@ -8,6 +8,10 @@ export const PAGE_REFUSED = inLanguages<Refused>({
     bad_comment: "A comment is up to 4000 characters long.",
     bad_label: "A label is one word of letters, digits, - and _, at most 30 characters long.",
     not_editable: "This page cannot be changed in the browser.",
+    large_picture: "A picture can be at most 25 MB.",
+    version_conflict: "This page has become another one meanwhile, so what you wrote has no place in it.",
+    conflict_marks:
+      "There are still lines with <<<<<<<, ======= or >>>>>>> in it. Keep what should stay, and delete them.",
   },
   ja: {
     not_found: "このページは、もうないか、あなたには公開されていません。",
@@ -25,6 +29,14 @@ export const PAGE_REFUSED = inLanguages<Refused>({
     bad_thread: "返信先のコメントは、もうありません。",
     not_yours: "それができるのは、書いた人とオーナー、またはページを編集できる人だけです。",
     not_editable: "このページは、ブラウザーでは変えられません。",
+    text_gone: "このページの文章を読み込めませんでした。",
+    too_large: "大きすぎます。文章は 1 つ 1 MB まで、ページ全体で 100 MB、500 ファイルまでです。",
+    bad_picture: "使える画像は、PNG、JPEG、WebP、GIF です。",
+    large_picture: "画像は 1 枚 25 MB までです。",
+    missing_blobs: "届いていないファイルがあります。もう一度お試しください。",
+    version_conflict: "書いている間に別の形のページになったため、書いたものを入れる所がありません。",
+    conflict_marks: "<<<<<<<、=======、>>>>>>> の行が残っています。残す文だけにして、その行を消してください。",
+    bad_request: "送られたものを読めませんでした。題名は、1 文字以上 200 文字までです。",
   },
 });
 
@@ -198,6 +210,8 @@ export const PAGE_WORDS = inLanguages({
 
     // What was just done
     did: {
+      saved: "Saved",
+      joined: "Saved, together with what others have changed",
       labels: "Labels are saved",
       access: "Who sees it is saved",
       listed: "They are let in",
@@ -357,6 +371,8 @@ export const PAGE_WORDS = inLanguages({
     onVersion: (n: number) => `第${n}版に`,
 
     did: {
+      saved: "保存しました",
+      joined: "ほかの人の変更と合わせて、保存しました",
       labels: "ラベルを保存しました",
       access: "見られる人を保存しました",
       listed: "入れるようにしました",

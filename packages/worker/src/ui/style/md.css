@@ -43,6 +43,9 @@
 .md ol {
   list-style: decimal;
 }
+.md li > * + :is(p, pre, blockquote, table, .table) {
+  margin-top: 0.5em;
+}
 .md li + li,
 .md li > :is(ul, ol) {
   margin-top: 0.25em;

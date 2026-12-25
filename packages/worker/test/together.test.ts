@@ -83,11 +83,12 @@ describe("editing together", () => {
       merge: true,
     });
     expect(clean.status).toBe(200);
-    // The answer carries the text as saved, for a page being filled in to go on from.
+    // The answer carries the text as saved, for a page being filled in to go on from, and says where the editor leads.
     expect(await clean.json()).toEqual({
       version: 4,
       merged: true,
       markdown: "# Notes\n\nFIRST line\n\nmiddle line\n\nLAST line\n",
+      to: `/a/${id}?did=${owner.tag}.joined`,
     });
     expect(await read(id)).toBe("# Notes\n\nFIRST line\n\nmiddle line\n\nLAST line\n");
     // Without asking for a merge, a stale save is refused as before.
@@ -188,21 +189,16 @@ describe("editing together", () => {
       merge: true,
       autosave: true,
     });
-    // What the bar under the page tells: the version it is behind, and whose it is.
-    expect([filled.status, await filled.json()]).toEqual([
-      409,
-      { error: "version_conflict", current_version: 2, by: "agent" },
-    ]);
+    // What the line under the page tells: the version it is behind, and whose it is.
+    const error = "This page has become another one meanwhile, so what you wrote has no place in it.";
+    expect([filled.status, await filled.json()]).toEqual([409, { error, current_version: 2, by: "agent" }]);
     await publish(agent, { "index.md": "Markdown again\n" }, { id, title: "Form", entry: "index.md" });
     const source = await json(`/a/${id}/edit`, owner, "POST", {
       base_version: 2,
       files: { "index.html": "<h1>Changed</h1>" },
       merge: true,
     });
-    expect([source.status, await source.json()]).toEqual([
-      409,
-      { error: "version_conflict", current_version: 3, by: "agent" },
-    ]);
+    expect([source.status, await source.json()]).toEqual([409, { error, current_version: 3, by: "agent" }]);
     expect(await now(id)).toMatchObject({ version: 3 });
   });
 
@@ -216,7 +212,8 @@ describe("editing together", () => {
       markdown: await read(id),
       merge: true,
     });
-    expect([same.status, await same.json()]).toEqual([200, { version: 1, merged: false }]);
+    // It leads back to the page, which has nothing to say about it.
+    expect([same.status, await same.json()]).toEqual([200, { version: 1, merged: false, to: `/a/${id}` }]);
     // Two people made the same change: the second one has it already.
     await json(`/a/${id}/edit`, owner, "POST", { base_version: 1, markdown: "# Same\n\nboth\n" });
     const second = await json(`/a/${id}/edit`, owner, "POST", {
@@ -226,20 +223,20 @@ describe("editing together", () => {
     });
     expect([second.status, await second.json()]).toEqual([
       200,
-      { version: 2, merged: true, markdown: "# Same\n\nboth\n" },
+      { version: 2, merged: true, markdown: "# Same\n\nboth\n", to: `/a/${id}` },
     ]);
     expect(await now(id)).toMatchObject({ version: 2 });
     const html = (await publish(device, { "index.html": "<p>x</p>" }, { title: "Source" })).body.id;
     for (const files of [{}, { "index.html": "<p>x</p>" }]) {
       const res = await json(`/a/${html}/edit`, owner, "POST", { base_version: 1, files, merge: true });
-      expect([res.status, await res.json()]).toEqual([200, { version: 1, merged: false }]);
+      expect([res.status, await res.json()]).toEqual([200, { version: 1, merged: false, to: `/a/${html}` }]);
     }
     // A new title alone is a change.
     expect(
       await (
         await json(`/a/${html}/edit`, owner, "POST", { base_version: 1, title: "Named", files: {}, merge: true })
       ).json(),
-    ).toEqual({ version: 2, merged: false });
+    ).toEqual({ version: 2, merged: false, to: `/a/${html}?did=${owner.tag}.saved` });
   });
 
   it("takes the conflict marks that are a page's own text for text", async () => {

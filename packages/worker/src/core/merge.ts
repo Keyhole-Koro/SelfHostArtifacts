@@ -80,10 +80,15 @@ function longestCommon(a: string[], b: string[], limit: number): Pair[] {
 
 const same = (x: string[], y: string[]) => x.length === y.length && x.every((l, i) => l === y[i]);
 
+/** Lines that are settled, or those that both sides have changed differently. */
+export type Part = string[] | { mine: string[]; theirs: string[] };
+
 export interface Merged {
   text: string;
   /** Parts both sides changed differently, marked in the text. */
   conflicts: number;
+  /** The same text without marks, for whoever is asked what should stay. */
+  parts: Part[];
 }
 
 /** Merges `mine` and `theirs`, both changed from `base`. */
@@ -93,8 +98,8 @@ export function merge3(base: string, mine: string, theirs: string, labels: { min
   const B = theirs.split("\n");
   const inA = new Map(commonLines(O, A));
   const inB = new Map(commonLines(O, B));
-  const out: string[] = [];
-  let conflicts = 0;
+  const parts: Part[] = [];
+  let settled: string[] = [];
   let o = 0;
   let a = 0;
   let b = 0;
@@ -107,17 +112,27 @@ export function merge3(base: string, mine: string, theirs: string, labels: { min
     const was = O.slice(o, k);
     const ours = A.slice(a, aEnd);
     const their = B.slice(b, bEnd);
-    if (same(ours, was)) out.push(...their);
-    else if (same(their, was) || same(ours, their)) out.push(...ours);
+    if (same(ours, was)) settled.push(...their);
+    else if (same(their, was) || same(ours, their)) settled.push(...ours);
     else {
-      conflicts++;
-      out.push(`<<<<<<< ${labels.mine}`, ...ours, "=======", ...their, `>>>>>>> ${labels.theirs}`);
+      if (settled.length) parts.push(settled);
+      parts.push({ mine: ours, theirs: their });
+      settled = [];
     }
     if (k >= O.length) break;
-    out.push(O[k]!);
+    settled.push(O[k]!);
     o = k + 1;
     a = aEnd + 1;
     b = bEnd + 1;
   }
-  return { text: out.join("\n"), conflicts };
+  if (settled.length) parts.push(settled);
+  const marked = (part: Part) =>
+    Array.isArray(part)
+      ? part
+      : [`<<<<<<< ${labels.mine}`, ...part.mine, "=======", ...part.theirs, `>>>>>>> ${labels.theirs}`];
+  return {
+    text: parts.flatMap(marked).join("\n"),
+    conflicts: parts.filter((part) => !Array.isArray(part)).length,
+    parts,
+  };
 }

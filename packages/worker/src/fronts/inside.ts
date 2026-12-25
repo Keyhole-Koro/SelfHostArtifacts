@@ -25,7 +25,7 @@ export interface Inside
 export interface InsideDrawn
   extends Pick<
     Drawn,
-    "chosen" | "toast" | "tools" | "acts" | "trail" | "panel" | "opens" | "bar" | "filled" | "pulse"
+    "chosen" | "toast" | "tools" | "acts" | "trail" | "panel" | "opens" | "bar" | "filled" | "pulse" | "writing"
   > {
   centre: Panes["centre"];
   right?: Piece;
@@ -62,7 +62,7 @@ export async function inside(it: Around, thing: Inside): Promise<Html> {
     shape,
     regions: {
       header: around("header"),
-      left: left && blocks ? [left, blocks] : (left ?? blocks),
+      left: left && blocks ? [left, blocks] : left || blocks,
       centre,
       right,
       footer: around("footer"),
