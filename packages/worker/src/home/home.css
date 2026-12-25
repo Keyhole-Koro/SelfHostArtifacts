@@ -82,6 +82,9 @@
   gap: 12px;
   -webkit-touch-callout: none;
 }
+.card:focus-visible {
+  outline-offset: -2px;
+}
 .card:active {
   background: color-mix(in srgb, var(--ink) 6%, var(--paper));
 }

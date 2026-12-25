@@ -44,8 +44,8 @@ function letRead(question: Question): void {
 
 /**
  * Notes before the screen changes which question of each list is open. What it returns keeps that afterwards, also when
- * the reader has folded all of them. If it is gone, the one after it opens. With `held` in it, which was pressed, that
- * one is brought into sight.
+ * the reader has folded all of them. If it is gone, the one after it opens, and comes into sight if `held`, where the
+ * reader is, was in the one that has gone.
  */
 export function keepAsked(held: Element | null = null): () => void {
   const lists = all(".asks").map((list) => {

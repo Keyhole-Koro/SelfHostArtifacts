@@ -1,0 +1,198 @@
+/** The screen of a project with nothing but a keyboard. */
+import { beforeAll, describe, it } from "@artifact/testing";
+import type { Locator, Page } from "playwright";
+import { DESK, expect, open, PHONE } from "./browser.ts";
+import {
+  askAtTheRight,
+  asked,
+  bar,
+  centre,
+  change,
+  follow,
+  left,
+  panel,
+  project,
+  right,
+  said,
+  UPRIGHT,
+} from "./project.ts";
+import { issue, type Person, person } from "./seed.ts";
+
+let mika: Person;
+beforeAll(async () => {
+  mika = await person("Mika", "root");
+});
+
+const beside = (page: Page, key: string) => page.getByRole("complementary", { name: key });
+const button = (where: Page | Locator, name: string) => where.getByRole("button", { name, exact: true });
+const link = (where: Page | Locator, name: string) => where.getByRole("link", { name, exact: true });
+const search = (page: Page) => centre(page).getByRole("searchbox");
+const titles = (page: Page) => centre(page).locator("[data-block=all] .row .w").allTextContents();
+
+/** Goes on with the Tab key until it is there, and presses it. */
+async function press(what: Locator, key = "Enter"): Promise<void> {
+  const page = what.page();
+  for (let i = 0; i < 40; i++) {
+    if (await what.evaluate((one) => one === document.activeElement)) return page.keyboard.press(key);
+    await page.keyboard.press("Tab");
+  }
+  throw new Error(`The Tab key does not lead to ${what}`);
+}
+
+describe("the focus", () => {
+  it("is in the centre at first, so that the keys scroll it", async () => {
+    await project("Harbor", "HAR");
+    for (let i = 1; i < 30; i++) await issue(`Repair crane ${i}`, { project: "Harbor", key: "HAR", state: "todo" });
+    const page = await open("/p/Harbor/issues", mika);
+    await expect(centre(page)).toBeFocused();
+    await page.keyboard.press("End");
+    await expect.poll(() => centre(page).evaluate((main) => main.scrollTop)).toBeGreaterThan(100);
+  });
+
+  it("goes back to what has opened an issue", async () => {
+    await project("Dock", "DOC");
+    const page = await open("/p/Dock", mika);
+    const row = centre(page).getByRole("link", { name: "Paint the pier" });
+    await press(row);
+    await expect(beside(page, "DOC-2")).toBeVisible();
+    await expect(row).toBeFocused();
+    await press(link(beside(page, "DOC-2"), "Close"));
+    await expect(beside(page, "DOC-2")).toHaveCount(0);
+    await expect(row).toBeFocused();
+  });
+
+  it("is on the next question after an answer, and in the centre after the last one", async () => {
+    await project("Pier", "PIE");
+    await issue("Which day?", { project: "Pier", key: "PIE", decision: "When do we light it?", choices: ["Friday"] });
+    const page = await open("/p/Pier", mika);
+    await press(centre(page).getByRole("button", { name: /Steel/ }));
+    await expect(centre(page).locator("summary", { hasText: "Which day?" })).toBeFocused();
+    await press(centre(page).getByRole("button", { name: /Friday/ }));
+    await expect(centre(page).getByRole("button", { name: /Friday/ })).toHaveCount(0);
+    await expect(centre(page)).toBeFocused();
+  });
+
+  it("stays on the button that moves a block, and in its bar where the block is the last", async () => {
+    await project("Quay", "QUA");
+    const page = await open("/p/Quay?arrange=1", mika);
+    const tools = bar(page, "Arrange the blocks");
+    await press(link(centre(page), "Waiting for you"));
+    const later = button(tools, "One place later");
+    await press(later);
+    await expect(button(tools, "One place earlier")).toBeEnabled();
+    await expect(later).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(later).toBeDisabled();
+    await expect(tools).toBeFocused();
+  });
+});
+
+describe("the ring around what has the focus", () => {
+  /** What stands in something that cuts off a part of it. */
+  const cutOff = (page: Page) =>
+    page.evaluate(async () => {
+      const cut = new Set<string>();
+      for (const one of document.querySelectorAll<HTMLElement>("a[href], button, summary")) {
+        one.focus();
+        if (one.tabIndex < 0 || document.activeElement !== one) continue;
+        await new Promise(requestAnimationFrame);
+        const { outlineWidth, outlineOffset } = getComputedStyle(one);
+        const by = Number.parseFloat(outlineWidth) + Number.parseFloat(outlineOffset) - 1;
+        const { left, right, top, bottom } = one.getBoundingClientRect();
+        for (let up = one.parentElement; up; up = up.parentElement) {
+          if (getComputedStyle(up).overflow === "visible") continue;
+          const its = up.getBoundingClientRect();
+          if (left - by < its.left || right + by > its.right || top - by < its.top || bottom + by > its.bottom)
+            cut.add(`${(one.ariaLabel ?? one.textContent)?.trim()} in ${up.className}`);
+        }
+      }
+      return [...cut];
+    });
+
+  it("is all there", async () => {
+    await project("Strand", "STR");
+    for (const [size, screen] of Object.entries({ desk: DESK, upright: UPRIGHT, phone: PHONE }))
+      for (const path of ["/p/Strand", "/p/Strand/issues?open=STR-2", "/p/Strand?arrange=1&block=ask", "/"]) {
+        const page = await open(path, mika, screen);
+        await page.keyboard.press("Tab");
+        expect(await cutOff(page), `${path} on ${size}`).toEqual([]);
+        await page.close();
+      }
+  });
+});
+
+describe("a button", () => {
+  it("folds a pane also with the space bar, and does nothing where there is no pane", async () => {
+    await project("Wharf", "WHA");
+    const page = await open("/p/Wharf", mika);
+    await press(button(page, "Left pane"), "Space");
+    await expect(left(page)).toBeHidden();
+    await press(button(page, "Right pane"));
+    await change("Wharf", 0, askAtTheRight, asked);
+    await page.reload();
+    await expect(right(page)).toBeVisible();
+    await expect(left(page)).toBeHidden();
+  });
+
+  it("does not go with its line while it has the focus", async () => {
+    await project("Slip", "SLI");
+    const page = await open("/p/Slip", mika);
+    await page.clock.install();
+    await press(centre(page).getByRole("button", { name: /Steel/ }));
+    await expect(said(page)).toBeVisible();
+    await link(said(page), "Open").focus();
+    await page.clock.fastForward(60_000);
+    await expect(said(page)).toBeVisible();
+    await centre(page).focus();
+    await page.clock.fastForward(60_000);
+    await expect(said(page)).toBeHidden();
+  });
+});
+
+describe("Escape", () => {
+  it("does one thing at a time: a search, a menu, then what stands beside the centre", async () => {
+    await project("Mole", "MOL");
+    const page = await open("/p/Mole/issues", mika);
+    await search(page).fill("pier");
+    await expect.poll(() => titles(page)).toEqual(["Paint the pier"]);
+    await follow(centre(page), "Paint the pier");
+    await expect(beside(page, "MOL-2")).toBeVisible();
+    await search(page).press("Escape");
+    await expect(search(page)).toHaveValue("");
+    await expect.poll(() => titles(page)).toHaveLength(3);
+    const states = button(beside(page, "MOL-2"), "In review");
+    await beside(page, "MOL-2").locator("summary", { hasText: "Not begun" }).click();
+    await expect(states).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(states).toBeHidden();
+    await expect(beside(page, "MOL-2")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(beside(page, "MOL-2")).toHaveCount(0);
+  });
+
+  it("closes nothing while it belongs to a word that is being composed", async () => {
+    await project("Creek", "CRE");
+    const page = await open("/p/Creek?panel=ask", mika);
+    const closed: string[] = [];
+    page.on("request", (request) => request.url().endsWith("/p/Creek") && closed.push(request.url()));
+    // In Safari the word is over before the key comes, which has only this number then.
+    for (const word of [{ isComposing: true }, { keyCode: 229 }])
+      await panel(page)
+        .getByRole("textbox")
+        .dispatchEvent("keydown", { key: "Escape", ...word });
+    expect(closed).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+  });
+});
+
+describe("a sheet on a phone", () => {
+  it("has the focus also when it was there from the beginning, and nothing behind it can be reached", async () => {
+    await project("Jetty", "JET");
+    const page = await open("/p/Jetty#left", mika, PHONE);
+    await expect(left(page)).toBeFocused();
+    await expect(page.locator("main")).toHaveJSProperty("inert", true);
+    await page.keyboard.press("Escape");
+    await expect(centre(page)).toBeFocused();
+  });
+});

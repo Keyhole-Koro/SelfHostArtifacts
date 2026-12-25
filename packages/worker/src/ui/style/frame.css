@@ -19,6 +19,10 @@
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+/* A part of the screen has the focus only so that the keys scroll it: it is nothing to press. */
+[tabindex="-1"]:focus {
+  outline: none;
+}
 
 /* ---- The rail ---- */
 .rail {
@@ -326,6 +330,12 @@ a.grab,
   background: var(--fill-2);
 }
 
+/* These stand at the edge of something that scrolls, which would cut off a ring around them. */
+:is(.facts, .tabs) a:focus-visible,
+.grab:focus-visible {
+  outline-offset: -4px;
+}
+
 /* ---- The bar that says that a screen is not shown as it is: a proposal, or how it was ---- */
 .mode {
   grid-area: mode;
@@ -612,9 +622,6 @@ form[aria-busy="true"] {
   }
   .sheet.pulled {
     transition: none;
-  }
-  .sheet:focus {
-    outline: none;
   }
   .sheet.left {
     padding-inline: 4px;

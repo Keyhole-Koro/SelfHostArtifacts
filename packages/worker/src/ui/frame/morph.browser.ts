@@ -31,9 +31,9 @@ function text(from: HTMLTextAreaElement, { defaultValue }: HTMLTextAreaElement):
   if (!isTheirs) from.value = defaultValue;
 }
 
-/** Only this page knows that a form is on its way, and what its reader has folded open. */
+/** Only this page knows that a form is on its way, where the focus is, and what its reader has folded open. */
 const isOurs = (element: Element, name: string) =>
-  name === "aria-busy" || (name === "open" && element instanceof HTMLDetailsElement);
+  name === "aria-busy" || name === "tabindex" || (name === "open" && element instanceof HTMLDetailsElement);
 
 function children(from: Element, to: Element): void {
   const old = new Map<string, Element>();

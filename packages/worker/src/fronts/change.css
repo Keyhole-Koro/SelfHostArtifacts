@@ -396,6 +396,9 @@
 .cell > .hold {
   inset: -9px;
 }
+.hold:focus-visible {
+  outline-offset: -3px;
+}
 .grip {
   position: absolute;
   top: 0;

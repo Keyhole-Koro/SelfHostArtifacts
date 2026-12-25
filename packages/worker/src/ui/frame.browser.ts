@@ -4,7 +4,7 @@
  * comfort: without this script every link and every form still works.
  */
 import { AHEAD_COOKIE } from "./cookies.ts";
-import { all, elementOf, remember } from "./dom.browser.ts";
+import { all, elementOf, on, remember } from "./dom.browser.ts";
 import { keepFresh } from "./frame/fresh.browser.ts";
 import { reveal } from "./frame/lines.browser.ts";
 import { closeSheet, dropSheet, fold, phone, told } from "./frame/sheets.browser.ts";
@@ -42,7 +42,8 @@ document.addEventListener("click", (event) => {
   const pane = target.closest<HTMLElement>("a[data-pane]");
   if (pane) {
     event.preventDefault();
-    return fold(pane.dataset["pane"] as "left" | "right");
+    if (pane.ariaDisabled !== "true") fold(pane.dataset["pane"] as "left" | "right");
+    return;
   }
   const link = target.closest<HTMLAnchorElement>("a[href]") ?? linkOfRow(target);
   if (!link || (link.target && link.target !== "_self") || link.hasAttribute("download")) return;
@@ -55,6 +56,13 @@ document.addEventListener("click", (event) => {
   // The sheet in which another project was chosen does not stand open when one comes back.
   else return dropSheet();
   event.preventDefault();
+});
+
+// A link that says that it is a button is pressed like one.
+on("keydown", "a[role=button]", (button: HTMLElement, event) => {
+  if (event.key !== " ") return;
+  event.preventDefault();
+  button.click();
 });
 
 /** A row of a table is a link as a whole. */
@@ -82,9 +90,12 @@ document.addEventListener("submit", (event) => {
 function find(form: HTMLFormElement): void {
   const query = new URLSearchParams(new FormData(form) as unknown as Record<string, string>);
   for (const [name, value] of [...query]) if (!value.trim()) query.delete(name);
+  const now = new URLSearchParams(location.search);
+  // What stands open beside the list need not be among what is found, but is among all.
+  if (now.has("open") && !query.has("q")) query.set("open", now.get("open")!);
   const url = new URL(form.action);
   url.search = query.toString();
-  if (url.href !== goingTo()) go(url.href, new URLSearchParams(location.search).has("q") ? "replace" : "push");
+  if (url.href !== goingTo()) go(url.href, now.has("q") ? "replace" : "push");
 }
 
 let soon: ReturnType<typeof setTimeout> | undefined;
@@ -97,7 +108,7 @@ for (const wrote of ["input", "compositionend"] as const)
     if (!(event as InputEvent).isComposing) soon = setTimeout(() => find(field.form!), 250);
   });
 
-// --- Menus (details[data-menu]) close with a choice, on a press elsewhere, and first of all on Escape ---
+// --- Menus (details[data-menu]) close with a choice, on a press elsewhere, and on Escape ---
 
 const menus = () => all<HTMLDetailsElement>("details[data-menu][open]");
 document.addEventListener("pointerdown", (event) => {
@@ -112,10 +123,17 @@ function shut(menu: HTMLDetailsElement): void {
   menu.querySelector("summary")?.focus({ preventScroll: true });
 }
 
+/** One thing at a time, the innermost first: the words of a search, a menu, a sheet, what stands beside the centre. */
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || event.defaultPrevented) return;
+  // While one composes a word the key belongs to that, which Safari says by the number alone.
+  if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+  const field = event.target as HTMLInputElement;
   const [menu] = menus();
-  if (menu) shut(menu);
+  if (field.matches("[data-live]") && field.value) {
+    event.preventDefault();
+    field.value = "";
+    find(field.form!);
+  } else if (menu) shut(menu);
   else if (!closeSheet()) document.querySelector<HTMLAnchorElement>("a[data-close]")?.click();
 });
 

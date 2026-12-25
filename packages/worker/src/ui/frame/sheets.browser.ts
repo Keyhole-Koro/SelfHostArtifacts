@@ -4,6 +4,7 @@
  */
 import { FOLDED_COOKIE } from "../cookies.ts";
 import { all, elementOf, ignoreClick, remember } from "../dom.browser.ts";
+import { focusOn, isLost } from "./focus.browser.ts";
 import { fades } from "./lines.browser.ts";
 import type { How } from "./turn.browser.ts";
 
@@ -25,7 +26,7 @@ export function fold(pane: "left" | "right"): void {
   told();
 }
 
-/** After the panes have come or gone in any way: the buttons say it, and a sheet is ready for the next pull. */
+/** After the panes have come or gone in any way: the buttons say it, the focus is where one is, and a sheet can be pulled. */
 export function told(): void {
   for (const button of all("a[data-pane]")) {
     const pane = project()?.querySelector(`.${button.dataset["pane"]}`);
@@ -36,6 +37,13 @@ export function told(): void {
   fades();
 }
 addEventListener("resize", told);
+addEventListener("load", told); // Only now a sheet that the address names is there.
+// Safari tells of a new size first, and only then what kind of screen that is.
+for (const kind of [phone, wide])
+  kind.addEventListener("change", () => {
+    left()?.classList.remove("open"); // What was a pane does not come up as a sheet.
+    told();
+  });
 
 /** Before the screen changes: what was asked for closes with the choice in it, and otherwise stays open. */
 export function keepSheet(how: How): () => void {
@@ -70,23 +78,27 @@ export function dropSheet(): void {
   history.replaceState(history.state, "", location.pathname + location.search);
 }
 
-/** What had the focus before a sheet came up. */
-let before: HTMLElement | undefined;
+/** What had the focus last outside of what has come up. */
+let opener: HTMLElement | undefined;
 
-/** What lies behind a sheet is out of reach, for the keyboard and for who hears the screen too. */
+/**
+ * What lies behind a sheet is out of reach, for the keyboard and for who hears the screen too. When a sheet has gone, or
+ * what stood beside the centre, the focus goes back to where it was.
+ */
 function cover(): void {
-  const sheets = phone.matches ? all(".sheet:is(:target, .open, .chosen, .panel)") : [];
-  const sheet = sheets.find((one) => one.matches(":target, .open")) ?? sheets[0];
+  const up = all(".sheet:is(:target, .open, .chosen, .panel)");
+  const sheet = up.find((one) => one.matches(":target, .open")) ?? up[0];
   const focused = document.activeElement as HTMLElement;
-  for (const part of all(".rail, .dock, .head, .pane, .panel, .foot, .mode")) part.inert = !!sheet && part !== sheet;
+  const covers = !!sheet && phone.matches;
+  for (const part of all(".rail, .dock, .head, .pane, .panel, .foot, .mode")) part.inert = covers && part !== sheet;
   if (sheet && !sheet.contains(focused)) {
-    before ??= focused;
-    sheet.tabIndex = -1;
-    sheet.focus({ preventScroll: true });
-  } else if (!sheet && before) {
-    if (before.isConnected) before.focus({ preventScroll: true });
-    before = undefined;
+    opener = focused;
+    if (covers) focusOn(sheet);
+  } else if (!sheet) {
+    if (isLost()) opener?.focus({ preventScroll: true });
+    opener = undefined;
   }
+  if (isLost()) focusOn(document.querySelector("main"));
 }
 
 /** A sheet that is pulled down at its upper edge. */

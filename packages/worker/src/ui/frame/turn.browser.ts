@@ -2,6 +2,7 @@ import { all, csrf, make } from "../dom.browser.ts";
 import type { Lang } from "../lang.ts";
 import { refusalWords } from "../refusal-words.ts";
 import { keepAsked } from "./asked.browser.ts";
+import { keepFocus } from "./focus.browser.ts";
 import { morph } from "./morph.browser.ts";
 import { dropSheet, keepSheet, phone } from "./sheets.browser.ts";
 import { keepSpots } from "./spots.browser.ts";
@@ -149,7 +150,7 @@ async function show({ url, text }: Answer, how: How, signal: AbortSignal, held?:
 
   const change = () => {
     if (signal.aborted) return;
-    const after = [keepAsked(held), keepSheet(how), keepSpots(how, held)];
+    const after = [keepAsked(held), keepFocus(), keepSheet(how), keepSpots(how, held)];
     morph(from, to);
     for (const settle of after) settle();
     // On the way back a search is again as it was, also for whoever has not left its field.

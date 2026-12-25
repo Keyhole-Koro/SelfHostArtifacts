@@ -83,6 +83,29 @@ describe("the left pane of an upright tablet", () => {
   });
 });
 
+describe("a window that becomes wider or narrower", () => {
+  it("can be used as a whole then, and no pane comes up as a sheet", async () => {
+    await project("Levee", "LEV");
+    const wide = (width: number) => ({ width, height: 834 });
+    const page = await open("/p/Levee?open=LEV-2", mika, { viewport: wide(507) });
+    await expect(page.locator("main")).toHaveJSProperty("inert", true);
+    // Without a screen WebKit draws only when it is asked to, and knows the new size only then.
+    await page.evaluate(() =>
+      requestAnimationFrame(function draw() {
+        requestAnimationFrame(draw);
+      }),
+    );
+    await page.setViewportSize(wide(834));
+    await expect(page.locator("main")).toHaveJSProperty("inert", false);
+    await follow(beside(page, "LEV-2"), "Close");
+    await press(page, "Left pane");
+    await expect(left(page)).toBeVisible();
+    await page.setViewportSize(wide(507));
+    await expect(left(page)).toBeHidden();
+    await expect(page.locator("main")).toHaveJSProperty("inert", false);
+  });
+});
+
 describe("the way back", () => {
   it("leads to the same spot of a list, and another list begins at its top", async () => {
     for (let k = 1; k <= 45; k++) await issue(`Barrel ${k}`, { project: "Strand", key: "STR", state: "todo" });
