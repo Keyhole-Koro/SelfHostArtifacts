@@ -1,7 +1,7 @@
 /** Writing in an issue: what is kept until it is sent, a look beforehand, pictures, and two people at the same text. */
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Page } from "playwright";
-import { expect, hold, mayLog, open } from "./browser.ts";
+import { answered, expect, hold, mayLog, open } from "./browser.ts";
 import { changed, issue, type Person, person, reworded } from "./seed.ts";
 
 let mika: Person;
@@ -332,14 +332,9 @@ describe("two people who write", () => {
     await rewrite(page, "Sail on Tuesday.");
     await changed(key, { body: "Sail on Friday." });
     await page.reload();
-    // The page is asked for twice: for what the other one wrote, and for what else has changed.
-    let times = 0;
-    const upToDate = page.waitForResponse(
-      (answer) => answer.url() === page.url() && answer.request().method() === "GET" && ++times === 2,
-    );
+    const upToDate = answered(page, /\/HAR-\d+$/, 3); // the refusal, what the other one wrote, and what else is new
     await save(page);
-    await (await upToDate).finished();
-    await page.evaluate(() => new Promise((done) => setTimeout(done)));
+    await upToDate;
     await expect(theirs(page)).toHaveText("Sail on Friday.");
     await expect(description(page)).toHaveValue("Sail on Tuesday.");
     await save(page);

@@ -94,6 +94,14 @@ export async function hold(page: Page, address: RegExp): Promise<() => void> {
   return goOn;
 }
 
+/** Resolves when the page has got so many answers from this address, and has done with them what it does. */
+export async function answered(page: Page, address: RegExp, times = 1): Promise<void> {
+  let missing = times;
+  const last = await page.waitForResponse((answer) => address.test(answer.url()) && --missing === 0);
+  await last.finished();
+  await page.evaluate(() => new Promise((done) => setTimeout(done)));
+}
+
 /** What is in the frame of this title: a page that an agent wrote, a paper, an editor. */
 export function inside(where: Page | Locator, title: string): FrameLocator {
   return where.frameLocator(`iframe[title="${title}"]`);

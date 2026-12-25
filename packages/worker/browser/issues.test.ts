@@ -1,7 +1,7 @@
 /** The issues of a project, as a list and as a board: finding them, moving them on, deciding what they ask. */
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator, Page } from "playwright";
-import { comeBack, expect, hold, mayLog, open, TABLET } from "./browser.ts";
+import { answered, comeBack, expect, hold, mayLog, open, TABLET } from "./browser.ts";
 import { issue, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -60,10 +60,9 @@ describe("the list of issues", () => {
     await search(page).fill("whales");
     await search(page).press("Enter");
     await expect(line(page, "Draw the seagulls")).toHaveCount(0);
-    const answer = page.waitForResponse(/q=seagulls/);
+    const late = answered(page, /q=seagulls/);
     goOn();
-    await (await answer).finished();
-    await page.evaluate(() => new Promise((done) => setTimeout(done)));
+    await late;
     await expect(line(page, "Draw the whales")).toBeVisible();
     await expect(page).toHaveURL(/q=whales$/);
     await search(page).fill("");
