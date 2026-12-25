@@ -60,10 +60,19 @@ function differences(session, old, now) {
   const add = (it, was, is) =>
     found.push({ session, number: it.number, group: it.group, about: it.about, ends: it.ends, old: was, new: is });
   const [asked, state] = [(it) => it.number, (it) => !it.number];
-  const [was, is] = [old.answers.filter(asked), now.answers.filter(asked)];
+  // A version that has more routes is asked for more, and what appears in the answers after that is counted from later on.
+  const isNew = ({ group }) => now.there.includes(group) && !old.there.includes(group);
+  const [was, is] = [old.answers.filter(asked), now.answers.filter((it) => asked(it) && !isNew(it))];
+  const numbers = new Map(is.map(({ number }, n) => [`${number}`, was[n]?.number]));
+  const asBefore = (text) =>
+    text.replace(
+      /(?<=\{(?:(?:hash of )?(?:id|token|code|signed)|the style sheet of answer) )\d+/g,
+      (number) => `${numbers.get(number) ?? number}`,
+    );
   for (let n = 0; n < Math.max(was.length, is.length); n++) {
     if (was[n] && is[n] && withoutNames(was[n].about) === withoutNames(is[n].about)) {
-      if (was[n].text !== is[n].text) add(is[n], was[n].text, is[n].text);
+      const text = asBefore(is[n].text);
+      if (was[n].text !== text) add(is[n], was[n].text, text);
       continue;
     }
     // From here on the answers belong to other questions, so comparing them says nothing.
