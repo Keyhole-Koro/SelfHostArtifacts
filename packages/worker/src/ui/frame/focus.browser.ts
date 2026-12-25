@@ -24,7 +24,7 @@ on("click", ":is(.other, .others, .rest) > summary", (line, event) => {
   const fold = line.parentElement as HTMLDetailsElement;
   fold.open = true;
   const first = fold.querySelector<HTMLElement>("textarea, a");
-  if (first) first.focus({ preventScroll: true });
+  if (first) first.focus();
   else focusOn(fold.previousElementSibling as HTMLElement);
 });
 
