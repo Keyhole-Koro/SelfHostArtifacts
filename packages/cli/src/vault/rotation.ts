@@ -18,10 +18,10 @@ interface RotateResult {
 const CHANGED_MEANWHILE = new Set(["key_rotated", "versions_missing", "members_changed"]);
 
 /** Replaces the key of a collection: whoever may read it gets the new one, and every value stays as it is. */
-export async function vaultRotate(collectionName: string): Promise<RotateResult> {
+export async function vaultRotate(collectionName: string, without?: string): Promise<RotateResult> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await rotateOnce(collectionName);
+      return await rotateOnce(collectionName, without);
     } catch (e) {
       // Someone put a value, or changed who can read, in between: plan again from the new state.
       if (e instanceof ArtifactError && CHANGED_MEANWHILE.has(e.code) && attempt < 3) continue;
@@ -30,7 +30,7 @@ export async function vaultRotate(collectionName: string): Promise<RotateResult>
   }
 }
 
-async function rotateOnce(collectionName: string): Promise<RotateResult> {
+async function rotateOnce(collectionName: string, without?: string): Promise<RotateResult> {
   const s = session();
   const key = await deviceKey(s, { create: false });
   const name = checkName("collection", collectionName);
@@ -51,6 +51,8 @@ async function rotateOnce(collectionName: string): Promise<RotateResult> {
   // The owner is in it also when the plan does not know one yet, and this computer with the key that it really has.
   const members = new Map(plan.members.map((m) => [m.id, m.public_key]));
   members.set(key.memberId, key.publicKey).set(owner.member_id, owner.public_key);
+  // It may have let itself in again since its grant was taken away: it still has the key that is replaced now.
+  if (without) members.delete(without);
   const grants = [];
   for (const [id, memberKey] of members) grants.push(await makeGrant(next, collectionKey, id, memberKey));
 
@@ -65,6 +67,7 @@ async function rotateOnce(collectionName: string): Promise<RotateResult> {
     public_key: publicKey,
     grants,
     versions,
+    without: without ? [without] : [],
   } satisfies VaultRotate);
   return { collection: name, key_version: rotated.key_version, members: grants.length, versions: versions.length };
 }
@@ -81,5 +84,5 @@ export async function vaultRevoke(collectionName: string, who: string): Promise<
   const { id } = await findDevice(s, who);
   const grant = `${collectionPath(name)}/grants/${encodeURIComponent(id)}`;
   const { removed } = await signedJson<{ removed: boolean }>(s, "DELETE", grant);
-  return { ...(await vaultRotate(name)), removed, member: id };
+  return { ...(await vaultRotate(name, id)), removed, member: id };
 }

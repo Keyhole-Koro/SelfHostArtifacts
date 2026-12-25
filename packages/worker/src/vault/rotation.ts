@@ -39,6 +39,8 @@ export async function rotateKey(
       `The collection key is at version ${collection.key_version}; a rotation must bring version ${next}. ${AGAIN}`,
     );
   await checkGrants(work, asked.grants, caller);
+  if (asked.grants.some((grant) => asked.without.includes(grant.member_id)))
+    throw new Refusal(400, "bad_request", "A member that gets the new key cannot be left out of it.");
   const versions = await rewrapped(work, collection, asked.versions);
   if (!(await replaceKey(work.db, collection, asked, versions, caller.device_id, new Date().toISOString())))
     throw await outdated(work, collection, asked);
@@ -80,12 +82,12 @@ async function rewrapped(
 }
 
 /** Why a new key was not taken although it was right a moment ago. */
-async function outdated(work: Reader, before: CollectionRow, { grants }: VaultRotate): Promise<Refusal> {
+async function outdated(work: Reader, before: CollectionRow, { grants, without }: VaultRotate): Promise<Refusal> {
   const now = await collectionNamed(work, before.name);
   if (now.key_version !== before.key_version)
     return new Refusal(409, "key_rotated", `Another rotation finished first. ${AGAIN}`);
   const members = grants.map((grant) => grant.member_id);
-  if (!(await isOpenedBy(work.db, before, members)))
+  if (!(await isOpenedBy(work.db, before, members, without)))
     return new Refusal(
       409,
       "members_changed",

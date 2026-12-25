@@ -8,7 +8,7 @@ import {
   vaultContext,
 } from "@artifact/shared";
 import { type Session, session, signedJson } from "../client.ts";
-import { generateKeyPair, packPrivateKey, unwrapWith, wrapTo } from "../crypto.ts";
+import { generateKeyPair, packPrivateKey, signWith, unwrapWith, wrapTo } from "../crypto.ts";
 import { ArtifactError } from "../error.ts";
 import { type DeviceKey, deviceKey } from "./device-key.ts";
 import { findDevice, requireOwner, type VaultDeviceInfo, withFingerprint } from "./members.ts";
@@ -65,7 +65,9 @@ export async function addGrant(
 ): Promise<void> {
   const { member_id, envelope } = await makeGrant(collection, collectionKey, memberId, publicKey);
   const { name, key_version } = collection;
-  const grant: VaultGrantCreate = { member_id, key_version, envelope };
+  // Without a grant of its own, as after `vault recover`, a computer shows with this that it has the key.
+  const proof = await signWith(collectionKey, vaultContext.selfGrant(name, key_version, member_id, envelope));
+  const grant: VaultGrantCreate = { member_id, key_version, envelope, proof };
   await signedJson(s, "POST", `${collectionPath(name)}/grants`, grant);
 }
 

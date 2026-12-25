@@ -81,6 +81,8 @@ export async function removeGrants(db: D1Database, c: CollectionRow, memberId: s
 export interface NewKey {
   public_key: string;
   grants: readonly VaultGrantInput[];
+  /** Who had the key before and gets the new one no more. */
+  without?: readonly string[];
 }
 
 /** False when there is a collection of this name. */
@@ -100,17 +102,22 @@ export async function insertCollection(
   return made > 0;
 }
 
-/** Whether these members, and no others, can open the collection. The owner may be new to it. */
-const openedBy = (c: CollectionRow, memberIds: readonly string[]): Sql => {
-  const present = sql`select g.member_id from ${holders(c.id, c.key_version)}`;
+/** Whether these members, and no others but those `without`, can open the collection. The owner may be new to it. */
+const openedBy = (c: CollectionRow, memberIds: readonly string[], without: readonly string[]): Sql => {
+  const present = sql`select g.member_id from ${holders(c.id, c.key_version)} where g.member_id not in ${among(without)}`;
   const owners = sql`select id from vault_members where kind = 'owner'`;
   return sql`not exists (select 1 from (${present}) where member_id not in ${among(memberIds)})
     and not exists (select 1 from json_each(${JSON.stringify(memberIds)})
       where value not in (${present}) and value not in (${owners}))`;
 };
 
-export async function isOpenedBy(db: D1Database, c: CollectionRow, memberIds: readonly string[]): Promise<boolean> {
-  return (await first(db, sql`select 1 where ${openedBy(c, memberIds)}`)) !== undefined;
+export async function isOpenedBy(
+  db: D1Database,
+  c: CollectionRow,
+  memberIds: readonly string[],
+  without: readonly string[],
+): Promise<boolean> {
+  return (await first(db, sql`select 1 where ${openedBy(c, memberIds, without)}`)) !== undefined;
 }
 
 /** The data key of a version, wrapped for a new key of its collection. */
@@ -140,7 +147,7 @@ export async function replaceKey(
   const memberIds = key.grants.map((grant) => grant.member_id);
   const leftOut = sql`select 1 from vault_versions v join vault_secrets s on s.id = v.secret_id
     where s.collection_id = ${c.id} and v.destroyed_at is null and v.key_version <> ${next}`;
-  const still = sql`key_version = ${c.key_version} and ${openedBy(c, memberIds)} and not exists (${leftOut})`;
+  const still = sql`key_version = ${c.key_version} and ${openedBy(c, memberIds, key.without ?? [])} and not exists (${leftOut})`;
   const done = await batchUnless(db, "NOT NULL constraint failed: vault_collections.key_version", [
     ...versions.map(
       (v) => sql`update vault_versions set key_version = ${next}, wrapped_dek = ${JSON.stringify(v.wrapped_dek)}

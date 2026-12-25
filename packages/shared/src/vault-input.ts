@@ -58,6 +58,11 @@ export type VaultCollectionCreate = z.infer<typeof vaultCollectionCreateSchema>;
 /** POST /api/v1/vault/collections/:name/grants */
 export const vaultGrantCreateSchema = vaultGrantInputSchema.extend({
   key_version: z.number().int().min(1),
+  /** ECDSA (P-256, SHA-256) over vaultContext.selfGrant, by the collection's private key: only who has it lets itself in. */
+  proof: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{86}$/, "proof must be a P-256 signature")
+    .optional(),
 });
 export type VaultGrantCreate = z.infer<typeof vaultGrantCreateSchema>;
 
@@ -69,6 +74,11 @@ export const vaultRotateSchema = z.object({
   key_version: z.number().int().min(2),
   public_key: publicKeySchema,
   grants: z.array(vaultGrantInputSchema).min(1).max(100),
+  /**
+   * Members that do not get the new key. Whoever is shut out still has the present one, and could give itself a grant
+   * until it is replaced.
+   */
+  without: z.array(z.string().max(100)).max(100).default([]),
   versions: z
     .array(
       z.object({

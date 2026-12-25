@@ -509,7 +509,8 @@ describe("vault collections and values", () => {
     expect((await json(list)).error.code).toBe("no_grant");
     expect((await read(stranger, name, "DROPPED")).status).toBe(403);
 
-    // Granting a third device needs a grant of one's own; a device may always add a grant for itself (recovery does that).
+    // Granting a third device needs a grant of one's own. For itself a device may make one only with a proof that it has
+    // the collection's key, as it does with the recovery key.
     const third = await member("desk");
     const bogus = {
       v: 1,
@@ -528,14 +529,8 @@ describe("vault collections and values", () => {
       key_version: 1,
       envelope: bogus,
     });
-    expect(forSelf.status).toBe(201);
-    // A bogus self-grant opens nothing: what the server then gives cannot be opened on the device.
-    const res = await signedFetch(
-      stranger.device,
-      "GET",
-      `/api/v1/vault/collections/${name}/secrets/DROPPED/versions/latest`,
-    );
-    expect(res.status).toBe(200);
+    expect(forSelf.status).toBe(403);
+    expect((await read(stranger, name, "DROPPED")).status).toBe(403);
   });
 
   it("grants another device, revokes it with a rotation plan, and after rotating only the new key works", async () => {
