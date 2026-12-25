@@ -123,7 +123,7 @@ describe("a PDF", () => {
     await expect(sails.getByText("1 / 2")).toBeVisible();
     await sails.getByRole("button", { name: "Next match" }).click();
     await expect(sails.getByText("Small sail")).toBeInViewport();
-    await expect(sails.getByText("3 / 3")).toBeVisible();
+    await expect(sails.getByText("2 / 2")).toBeVisible();
     await sails.getByRole("button", { name: "Previous match" }).click();
     await expect(sails.getByText("Main sail")).toBeInViewport();
     await box.press("Shift+Enter"); // from the first to the last
@@ -132,6 +132,7 @@ describe("a PDF", () => {
     await expect(sails.getByText("0", { exact: true })).toBeVisible();
     await box.fill("");
     await expect(sails.getByText("0", { exact: true })).toBeHidden();
+    await expect(sails.getByText("3 / 3")).toBeVisible(); // a paper this narrow has room for the pages again
   });
 
   it("asks for its password until it is right", async () => {

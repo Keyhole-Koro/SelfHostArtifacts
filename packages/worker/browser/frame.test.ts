@@ -246,7 +246,7 @@ describe("on the way back to a page, the frame", () => {
     const asked = await sleepFirst(page);
     await page.route(/\/lease$/, (route) => route.abort());
     await page.goto(boat);
-    await expect(inside(page, "Boat").getByText("This link has expired.")).toBeVisible();
+    await expect(inside(page, "Boat").getByText("The page could not be opened.")).toBeVisible();
     await page.waitForLoadState("networkidle");
     expect(asked()).toBe(1);
   });

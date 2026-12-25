@@ -34,15 +34,20 @@ const WORDS = inLanguages<Refused<About>>({
     bytes_missing: "このファイルは、サイトから失われています。",
   },
 });
-const OPEN = inLanguages({ en: { again: "Open the page again" }, ja: { again: "ページを開き直す" } });
+/** What helps when the address has run out: in a tab of its own, and in the frame of a screen that got no other address. */
+const RAN_OUT = inLanguages({
+  en: { again: "Open the page again", inFrame: "The page could not be opened. Reload the screen to try again." },
+  ja: { again: "ページを開き直す", inFrame: "ページを開けませんでした。画面を読み込み直してください。" },
+});
 
 export function refusedHtml({ code, message, extra }: Refusal, lang: Lang, isInFrame: boolean): string {
   const about = extra as About;
-  const known = WORDS[lang][code] ?? message;
-  const says = typeof known === "string" ? known : known(about);
-  // The screen around the frame knows the address that is good now, and opens it at once.
+  const t = RAN_OUT[lang];
+  // The screen around the frame asks for an address that is good, and opens it at once.
   const isLate = isInFrame && code === "ran_out";
-  const again = !isInFrame && about.page && html`<br><a href="${about.page}">${OPEN[lang].again}</a>`;
+  const known = isLate ? t.inFrame : (WORDS[lang][code] ?? message);
+  const says = typeof known === "string" ? known : known(about);
+  const again = !isInFrame && about.page && html`<br><a href="${about.page}">${t.again}</a>`;
   return frameDocument({
     lang,
     title: says,
