@@ -37,7 +37,6 @@ export function told(): void {
   fades();
 }
 addEventListener("resize", told);
-addEventListener("load", told); // Only now a sheet that the address names is there.
 // Safari tells of a new size first, and only then what kind of screen that is.
 for (const kind of [phone, wide])
   kind.addEventListener("change", () => {

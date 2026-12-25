@@ -147,5 +147,6 @@ function drawn(): void {
 }
 document.addEventListener("turned", drawn);
 drawn();
+addEventListener("load", drawn); // Only now the sheet is there that the address names, and in Safari the style.
 keepFresh();
 if (!matchMedia("(prefers-reduced-motion: reduce)").matches) root.classList.add("lively");

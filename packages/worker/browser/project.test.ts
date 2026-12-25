@@ -320,6 +320,12 @@ describe("changing the screen of a project", () => {
     expect(history[0]).toMatchObject({ state: "turned_down", answer: "I answer first" });
     await press(said(page), "Undo");
     await expect(centre(page).getByText("An agent proposes")).toBeVisible();
+
+    const phone = await open("/p/Ferry?idea=1", mika, PHONE);
+    await bar(phone, "Compare").getByText("No, thanks").first().click();
+    await bar(phone, "Compare").getByRole("textbox").fill("Not on a phone");
+    await press(bar(phone, "Compare"), "No, thanks");
+    await expect(said(phone)).toBeVisible();
   });
 
   it("uses an idea, and undoes that", async () => {

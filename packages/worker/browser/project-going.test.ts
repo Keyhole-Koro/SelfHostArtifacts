@@ -54,6 +54,16 @@ describe("a sheet on a phone", () => {
     await expect(page).toHaveURL(/\/p\/Dock$/);
   });
 
+  it("has room for its menu, also when it has little else", async () => {
+    await project("Sound", "SOU");
+    const page = await open("/p/Sound?open=SOU-2", mika, PHONE);
+    await beside(page, "SOU-2").locator("summary", { hasText: "Not begun" }).click();
+    const last = beside(page, "SOU-2").getByRole("button", { name: "Canceled" });
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await last.click();
+    await expect(said(page)).toContainText("The state of SOU-2 is changed");
+  });
+
   it("is not there any more when one comes back from another project", async () => {
     await project("Pier", "PIE");
     await project("Wharf", "WHA");

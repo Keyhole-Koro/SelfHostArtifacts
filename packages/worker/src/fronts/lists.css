@@ -87,6 +87,12 @@
 .stands .row {
   padding-inline: 8px;
 }
+/* A sheet with little in it is so low that the menu would hang out of the window. */
+@media (max-width: 700px) {
+  .sheet:has(.stands[open]) {
+    min-height: 350px;
+  }
+}
 .pop {
   position: absolute;
   z-index: 5;
