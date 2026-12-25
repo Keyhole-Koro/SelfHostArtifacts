@@ -130,6 +130,16 @@ function writeChanged(toRun) {
   };
 }
 
+/** Without a browser every test would fail, one after the other. */
+async function findBrowser() {
+  const { chromium } = await import("playwright");
+  const found = await chromium.launch().catch((e) => {
+    if (!e.message.includes("Executable doesn't exist")) throw e;
+    throw new Error("The browser for these tests is not here yet. To get it: npx playwright install chromium");
+  });
+  await found.close();
+}
+
 /**
  * The Node of the container that Playwright has for its browsers: WebKit needs libraries of Ubuntu that other systems
  * lack. The container sees this folder and `temp` at the same paths, and works as the user who started the tests.
@@ -201,7 +211,11 @@ async function run(bundles, temp) {
 }
 
 async function main() {
+  if (browser && runtime) throw new Error("--browser and --runtime are different tests. Run one after the other.");
+  if (webkit && !browser) throw new Error("--webkit is for the tests in a browser: --browser --webkit");
   const chosen = chosenFiles();
+  if (browser && !webkit) await findBrowser();
+  if ((browser || runtime) && words.length === 0) console.log("This takes a minute or two.");
 
   // On macOS it lies behind a link, and V8 names the folder itself.
   const temp = await realpath(mkdtempSync(join(tmpdir(), "artifact-tests-")));
