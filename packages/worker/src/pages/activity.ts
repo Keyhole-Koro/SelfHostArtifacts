@@ -92,8 +92,7 @@ export async function refreshUpdate(
   const last = await first<{ id: string }>(
     db,
     sql`select id from (select * from activity where artifact_id = ${artifactId} order by at desc limit 1)
-      where kind = 'updated' and actor_user = ${userId} and actor_device is null
-        and at >= ${new Date(now - SITTING_MS).toISOString()}`,
+      where kind = 'updated' and actor_user = ${userId} and at >= ${new Date(now - SITTING_MS).toISOString()}`,
   );
   if (!last) return false;
   const at = new Date(now).toISOString();
