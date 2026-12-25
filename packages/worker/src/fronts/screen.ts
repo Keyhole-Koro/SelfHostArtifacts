@@ -11,6 +11,7 @@ import type { Around } from "./around.ts";
 import arrangeScript from "./arrange.browser.ts?script";
 import { doneLine } from "./done.ts";
 import { placesOf } from "./regions.ts";
+import { NO_BLOCKS } from "./standard.ts";
 import { FRONT_WORDS } from "./words.ts";
 
 /** For whoever can arrange blocks. */
@@ -41,7 +42,7 @@ export function projectScreen(it: Around, drawn: Drawn): Html {
     project,
     heading: project.name,
     facts: regions.header,
-    tools: mayChange && !bar ? changeButton(it, at) : null,
+    tools: mayChange && it.front && !bar ? changeButton(it, at) : null,
     places: arranging ? [] : placesOf(it, shape, at),
     place: drawn.view ?? at,
     left: regions.left,
@@ -92,7 +93,7 @@ function dockPlaces(it: Around, { places = [], left }: Panes, at: Drawn["at"]): 
     { href: "/", icon: "home", label: t.home, waiting: screen.viewer.deciding },
     ...places.slice(0, more ? 2 : 3),
     ...(more ? [{ href: "#left", icon: "list" as const, label: t.more }] : []),
-    ...(mayChange
+    ...(mayChange && it.front
       ? [
           {
             href: toChange(it, at, { open: null }),
@@ -107,17 +108,7 @@ function dockPlaces(it: Around, { places = [], left }: Panes, at: Drawn["at"]): 
 
 /** A project in which there is nothing. It says how the first thing comes there. */
 export function emptyScreen(it: Around): Html {
-  const { screen, project, projects } = it;
-  const t = FRONT_WORDS[screen.lang];
-  return frame(screen, {
-    title: `${project.name} – ${screen.url.host}`,
-    at: { project: project.name },
-    projects,
-    body: panes(screen, {
-      project,
-      heading: project.name,
-      centre: html`<section class="block"><h2>${t.emptyTitle}</h2><p class="soft">${t.emptySay}</p></section>`,
-    }),
-    pulse: pulseOn(it),
-  });
+  const t = FRONT_WORDS[it.screen.lang];
+  const centre = html`<section class="block"><h2>${t.emptyTitle}</h2><p class="soft">${t.emptySay}</p></section>`;
+  return projectScreen(it, { at: "top", shape: NO_BLOCKS, regions: { centre } });
 }

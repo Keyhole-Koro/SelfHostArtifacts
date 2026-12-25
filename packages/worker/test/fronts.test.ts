@@ -63,7 +63,7 @@ const guides = put("guides", { show: "list", of: "pages" }, { in: "centre" });
 describe("the front that a project starts with", () => {
   it("is none while there is nothing", async () => {
     expect(await refusal(read("Empty"))).toBe(
-      '404 There is nothing in the project "Empty" yet, so it has no front. Publish a page in it, or start its issues, first.',
+      '404 There is nothing in the project "Empty" yet, so it has no front. Publish a page in it, or file an issue, first.',
     );
   });
 
@@ -85,6 +85,17 @@ describe("the front that a project starts with", () => {
     await startIssues("Almanac", "ALM");
     await issue("Almanac", "Print it");
     expect((await read("Almanac")).body).toMatchObject({ standard: "read", now: { issues: 1 } });
+    expect((await frontOf(workOf(owner), "Almanac"))!.fits, "today it would begin with another one").toBe("work");
+  });
+
+  it("is for working where there are issues, also when all of them are closed", async () => {
+    await page("Slip", "Rails");
+    await startIssues("Slip", "SLI");
+    expect((await frontOf(workOf(owner), "Slip"))!.standard, "nothing was filed yet").toBe("read");
+    await page("Ramp", "Plan");
+    await startIssues("Ramp", "RAM");
+    await issue("Ramp", "Clear it of ice", { state: "done" });
+    expect((await read("Ramp")).body).toMatchObject({ standard: "work", now: { issues: 0 } });
   });
 
   it("is for working where there are open issues", async () => {

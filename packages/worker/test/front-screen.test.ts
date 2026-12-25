@@ -76,9 +76,20 @@ describe("the screen of a project", () => {
     expect((await see("/p/Harbor?open=%27")).status).toBe(200);
   });
 
-  it("says how the first thing comes into a project without any", async () => {
+  it("says how the first thing comes into a project without any, and leads to its issues once it keeps some", async () => {
     await json("POST", "/api/v1/issues/trackers", { project: "Empty", key: "EMP" });
-    expect(read((await see("/p/Empty")).html, "centre")).toContain("Nothing here yet");
+    const { html } = await see("/p/Empty");
+    expect(read(html, "centre")).toContain("Nothing here yet");
+    expect(read(html, "left")).toBe("Top Issues 0");
+    expect(html, "there is no front to change").not.toContain("panel=ask");
+  });
+
+  it("keeps the way to the issues when none is open any more", async () => {
+    await json("POST", "/api/v1/issues/trackers", { project: "Buoy", key: "BUO" });
+    await issue("Buoy", "Paint it red", { state: "done" });
+    const { html } = await see("/p/Buoy");
+    expect(blocks(html, "centre")).toEqual(["work", "next"]);
+    expect(read(html, "left")).toContain("Top Issues 0");
   });
 
   it("speaks the language of the browser", async () => {

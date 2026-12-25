@@ -1,15 +1,18 @@
 import type { Shape } from "@artifact/shared";
+import type { FrontRow } from "./store.ts";
 
 export type Standard = "work" | "read";
 
 /**
- * The front that a project starts with, by what there is in it; none while there is nothing. It is chosen once and then
- * kept, so that a front never turns into another one under its reader because somebody filed an issue.
+ * The front that fits a project by what there is in it; none while there is nothing. The one that it starts with is kept,
+ * so that a front never turns into another one under its reader because somebody filed an issue.
  */
-export function standardFor({ pages, issues }: { pages: number; issues: number }): Standard | undefined {
-  if (issues) return "work";
-  return pages ? "read" : undefined;
+export function standardFor({ counts, hasIssues }: Pick<FrontRow, "counts" | "hasIssues">): Standard | undefined {
+  if (hasIssues) return "work";
+  return counts.pages ? "read" : undefined;
 }
+
+export const NO_BLOCKS: Shape = { v: 1, frame: {} };
 
 /** Their blocks have no titles: a block without one is named after what it shows, in the language of whoever reads it. */
 export const STANDARD_SHAPES: Record<Standard, Shape> = {

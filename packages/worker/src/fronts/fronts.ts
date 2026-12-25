@@ -25,14 +25,18 @@ import {
 
 /** A project's front as it stands. */
 export interface Front extends FrontRow {
+  /** The one that it began with. */
   standard: Standard;
+  /** The one that it would begin with today, which can be another one. */
+  fits: Standard;
   shape: Shape;
 }
 
 /** The front of a project by what is kept of it; none while there is nothing in the project. */
 export function frontIn(row: FrontRow): Front | undefined {
-  const standard = row.standard ?? standardFor(row.counts);
-  return standard && { ...row, standard, shape: row.shape ?? STANDARD_SHAPES[standard] };
+  const now = standardFor(row);
+  const standard = row.standard ?? now;
+  return standard && { ...row, standard, fits: now ?? standard, shape: row.shape ?? STANDARD_SHAPES[standard] };
 }
 
 /** The front of a project. The first time it is asked for, its standard front is chosen. */
@@ -49,7 +53,7 @@ export async function needFront(work: Work, project: string): Promise<Front> {
   throw new Refusal(
     404,
     "nothing_there",
-    `There is nothing in the project "${project}" yet, so it has no front. Publish a page in it, or start its issues, first.`,
+    `There is nothing in the project "${project}" yet, so it has no front. Publish a page in it, or file an issue, first.`,
   );
 }
 

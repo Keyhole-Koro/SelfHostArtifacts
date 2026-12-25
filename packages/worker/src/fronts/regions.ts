@@ -73,10 +73,13 @@ export function titleOf(block: FrontBlock, lang: Lang): string {
  * Where one can go inside a project: its top, and the full list of each kind that the left pane does not hold already.
  * None, when that leaves only the top.
  */
-export function placesOf({ screen: { lang }, look, there }: Around, shape: Shape, at: FrontKind | "top"): Place[] {
+export function placesOf(it: Around, shape: Shape, at: FrontKind | "top"): Place[] {
+  const { look, there } = it;
+  const { lang } = it.screen;
+  const isThere = { issues: it.keepsIssues, pages: there.pages > 0 };
   const inFull = (of: FrontKind) =>
     (shape.frame.left ?? []).some((block) => block.show === "list" && block.of === of && block.as === "tree");
-  const kinds = (["issues", "pages"] as const).filter((of) => at === of || (there[of] && !inFull(of)));
+  const kinds = (["issues", "pages"] as const).filter((of) => at === of || (isThere[of] && !inFull(of)));
   if (!kinds.length) return [];
   const address = (to: FrontKind | "top") =>
     placeAddress({ project: look.project, picked: lastingPicks(shape, look) }, to);
