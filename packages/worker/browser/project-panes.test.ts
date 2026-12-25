@@ -3,8 +3,10 @@ import { beforeAll, describe, it } from "@artifact/testing";
 import type { ViewportSize } from "playwright";
 import { BROWSER, expect, hold, holdAnswer, open, PHONE } from "./browser.ts";
 import {
+  asked,
   beside,
   centre,
+  change,
   choose,
   follow,
   heading,
@@ -185,6 +187,19 @@ describe("a pane that one folds", () => {
     goOn();
     await expect(heading(page, "Waiting for you")).toBeVisible();
     await expect(left(page)).toBeHidden();
+  });
+});
+
+describe("the left pane", () => {
+  it("marks the place where one is as the centre looks, and what one has picked less than that", async () => {
+    await project("Spit", "SPI");
+    await change("Spit", 0, [{ put: { id: "states", show: "pick", of: "issues", field: "state" }, in: "left" }], asked);
+    const page = await open("/p/Spit", mika);
+    const paper = await centre(page).evaluate((it) => getComputedStyle(it).backgroundColor);
+    await expect(left(page).getByRole("link", { name: "Top" })).toHaveCSS("background-color", paper);
+    const all = left(page).getByRole("link", { name: "All", exact: true });
+    await expect(all).toHaveAttribute("aria-current", "true");
+    await expect(all).not.toHaveCSS("background-color", paper);
   });
 });
 

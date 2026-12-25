@@ -123,6 +123,8 @@
   flex-direction: column;
 }
 .left {
+  --here: var(--paper);
+  --here-edge: var(--edge);
   grid-area: left;
   padding: 13px 12px 20px;
   gap: 24px;
@@ -316,9 +318,11 @@ a.grab,
 .left .rows {
   margin: 0;
 }
-.left .row[aria-current] {
-  background: var(--paper);
-  box-shadow: var(--edge);
+/* The place where one is; without places, the page that is shown. What is picked besides has the mark of any list. */
+.left .row[aria-current="page"],
+.left:not(:has(.places)) :is(.is-list, .branch) .row[aria-current] {
+  background: var(--here);
+  box-shadow: var(--here-edge);
   font-weight: 600;
 }
 .left .row[aria-current] .m {
@@ -702,11 +706,9 @@ form[aria-busy="true"] {
     transition: none;
   }
   .sheet.left {
+    --here: var(--fill-2);
+    --here-edge: none;
     padding-inline: 4px;
-  }
-  .sheet.left .row[aria-current] {
-    background: var(--fill);
-    box-shadow: none;
   }
   .sheet:is(.left, .rail):not(:target, .open),
   .right:not(.chosen) {
@@ -790,7 +792,7 @@ form[aria-busy="true"] {
     -webkit-line-clamp: 1;
   }
   .rail.sheet a[aria-current="page"] {
-    background: var(--fill);
+    background: var(--fill-2);
     box-shadow: none;
   }
   .rail.sheet .tile {
