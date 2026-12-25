@@ -64,7 +64,7 @@ describe("a project where it is named", () => {
       ["Harbor", "Ha"],
       ["tide-table", "TT"],
       ["TideTable", "TT"],
-      ["ISUCON 2026", "Is"],
+      ["REGATTA 2026", "Re"],
       ["潮見表", "潮"],
       ["𠮷野 plan", "𠮷"],
       ["x", "X"],

@@ -51,7 +51,7 @@ const byKey = (body: any, key: string) => body.pages.find((p: any) => p.key === 
 describe("page sets", () => {
   it("makes a page of each, the film under the map, and each version holds all the files", async () => {
     const device = await createDevice();
-    const source = { repo: "MyComputer", commit: "4a9a5f5", generator: "MyAtlas 3974836" };
+    const source = { repo: "Harbor", commit: "4a9a5f5", generator: "Chartroom 3974836" };
     const { status, body } = await publishSet(device, BUILD, { source });
     expect(status).toBe(200);
     expect(body.pages.map((p: any) => [p.key, p.status, p.version])).toEqual([
@@ -280,13 +280,13 @@ describe("page sets", () => {
     const device = await createDevice();
     const first = await publishSet(device, BUILD, {
       key: "resourced",
-      source: { repo: "MyComputer", commit: "a719efe", dirty: true },
+      source: { repo: "Harbor", commit: "a719efe", dirty: true },
     });
     expect(first.body.pages.map((p: any) => p.source)).toEqual([
-      { repo: "MyComputer", commit: "a719efe", dirty: true },
-      { repo: "MyComputer", commit: "a719efe", dirty: true },
+      { repo: "Harbor", commit: "a719efe", dirty: true },
+      { repo: "Harbor", commit: "a719efe", dirty: true },
     ]);
-    const source = { repo: "MyComputer", commit: "28adebb", generator: "MyAtlas e051dab" };
+    const source = { repo: "Harbor", commit: "28adebb", generator: "Chartroom e051dab" };
     const again = await publishSet(device, BUILD, { key: "resourced", source });
     expect(again.body.pages.map((p: any) => [p.status, p.version])).toEqual([
       ["unchanged", 1],
@@ -295,13 +295,13 @@ describe("page sets", () => {
     expect(again.body.pages.map((p: any) => p.source)).toEqual([source, source]);
     const { cookie } = await sessionCookie("root");
     const html = await (await browserGet(`/a/${byKey(again.body, "film/key").id}`, cookie)).text();
-    expect(html).toContain("from MyComputer 28adebb");
+    expect(html).toContain("from Harbor 28adebb");
     expect(html).not.toContain("+ changes");
     // A build that says nothing of its source leaves what the version says, and the answer says what is there.
     const silent = await publishSet(device, BUILD, { key: "resourced" });
     expect(silent.body.pages.map((p: any) => p.source)).toEqual([source, source]);
     expect(await (await browserGet(`/a/${byKey(again.body, "film/key").id}`, cookie)).text()).toContain(
-      "from MyComputer 28adebb",
+      "from Harbor 28adebb",
     );
     expect((await detail(device, byKey(again.body, "film/key").id)).versions[0].source).toEqual(source);
   });
@@ -357,12 +357,12 @@ describe("page sets", () => {
     const device = await createDevice();
     const { body } = await publishSet(device, BUILD, {
       key: "sourced",
-      source: { repo: "MyComputer", commit: "4a9a5f5", generator: "MyAtlas 3974836", dirty: true },
+      source: { repo: "Harbor", commit: "4a9a5f5", generator: "Chartroom 3974836", dirty: true },
     });
     const { cookie } = await sessionCookie("root");
     const html = await (await browserGet(`/a/${byKey(body, "map").id}`, cookie)).text();
-    expect(html).toContain("from MyComputer 4a9a5f5 + changes");
-    expect(html).toContain("Made by MyAtlas 3974836 from MyComputer 4a9a5f5, with changes not committed yet");
+    expect(html).toContain("from Harbor 4a9a5f5 + changes");
+    expect(html).toContain("Made by Chartroom 3974836 from Harbor 4a9a5f5, with changes not committed yet");
     const plain = await publish(device, { "index.html": "<p>plain</p>" });
     expect(await (await browserGet(`/a/${plain.body.id}`, cookie)).text()).not.toContain('class="meta source"');
   });
