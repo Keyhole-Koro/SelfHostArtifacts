@@ -60,14 +60,14 @@ describe("the steps that change a front", () => {
       (...steps: FrontStep[]) =>
       () =>
         takeSteps(HARBOR, [{ take_out: "next" }, ...steps]);
-    expect(say({ take_out: "nxt" })).toThrow('there is no block "nxt"');
+    expect(say({ take_out: "nxt" })).toThrow('There is no block "nxt". There are goals, work and done.');
     expect(say(put("runs", { show: "list" }))).toThrow(
       "say in which region it stands: header, left, centre, right, footer",
     );
     expect(say(put("work", { show: "facts" }))).toThrow("is a list and stays one");
-    expect(say(put("done", {}, { after: "next" }))).toThrow('there is no block "next" in centre');
+    expect(say(put("done", {}, { after: "next" }))).toThrow('There is no block "next" in centre');
     expect(say(put("done", {}, { after: "done" })), "a block after itself").toThrow(
-      'there is no block "done" in centre',
+      'There is no block "done" in centre. There are work.',
     );
   });
 });

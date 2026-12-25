@@ -127,8 +127,12 @@ describe("the history", () => {
   const back = { back: "/p/Harbor" };
 
   beforeAll(async () => {
-    await change("Harbor", 0, steps("ask", "next"), { asked: "Only the work in the middle", what: "Two at the right" });
-    await change("Harbor", 1, [{ put: { id: "next", limit: 3 } }], { asked: "Fewer", what: "Three are enough" });
+    const asked = (words: string) => ({ asked: words, why: undefined });
+    await change("Harbor", 0, steps("ask", "next"), {
+      ...asked("Only the work in the middle"),
+      what: "Two at the right",
+    });
+    await change("Harbor", 1, [{ put: { id: "next", limit: 3 } }], { ...asked("Fewer"), what: "Three are enough" });
     await change("Harbor", 2, [{ take_out: "changed" }], { what: "No pages at the left", why: "There is one" });
     await send("/p/Harbor/front/changes/3/refuse", { ...back, answer: "I need it" });
   });

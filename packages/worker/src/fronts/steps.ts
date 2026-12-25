@@ -1,6 +1,7 @@
-import { type FrontBlock, type FrontStep, REGIONS, type Region, type Shape } from "@artifact/shared";
+import { FRONT_BLOCKS, type FrontBlock, type FrontStep, REGIONS, type Region, type Shape } from "@artifact/shared";
 import { Refusal } from "../core/refusal.ts";
-import { differences, idsIn, movedIn, placeOf, written } from "./shape.ts";
+import { listed, notOne } from "./check.ts";
+import { blocksOf, differences, idsIn, movedIn, placeOf, written } from "./shape.ts";
 
 type Words = Record<string, unknown>;
 
@@ -12,13 +13,18 @@ export function takeSteps(shape: Shape, steps: readonly FrontStep[]): Shape {
 function takeStep(shape: Shape, step: FrontStep): Shape {
   if ("fold" in step) return tidy({ ...shape, folded: step.fold });
   if ("look" in step) return tidy({ ...shape, look: step.look });
+  const all = blocksOf(shape).map(({ block }) => block.id);
   if ("take_out" in step) {
-    if (!placeOf(shape, step.take_out)) throw refused(`take_out: there is no block "${step.take_out}".`);
+    if (!all.includes(step.take_out)) throw refused(`take_out: ${notOne("block", step.take_out, all)}`);
     return without(shape, step.take_out);
   }
 
   const { put } = step;
   const old = placeOf(shape, put.id);
+  if (!old && put["show"] === undefined)
+    throw refused(
+      `${put.id}: ${notOne("block", put.id, all)} A new one says what it shows: ${listed(Object.keys(FRONT_BLOCKS))}.`,
+    );
   const region = step.in ?? old?.region;
   if (!region) throw refused(`${put.id}: is a new block, so say in which region it stands: ${REGIONS.join(", ")}.`);
   if (old && put["show"] !== undefined && put["show"] !== old.block.show)
@@ -29,7 +35,7 @@ function takeStep(shape: Shape, step: FrontStep): Shape {
   const others = idsIn(without(shape, put.id), region);
   const stays = old?.region === region ? idsIn(shape, region).indexOf(put.id) : others.length;
   if (step.after && !others.includes(step.after))
-    throw refused(`${put.id}: there is no block "${step.after}" in ${region} that it could stand after.`);
+    throw refused(`${put.id}: ${notOne("block", step.after, others, ` in ${region}`)}`);
   const at = step.after === undefined ? stays : step.after === null ? 0 : others.indexOf(step.after) + 1;
   return withBlock(without(shape, put.id), region, at, patched(old?.block ?? {}, put) as unknown as FrontBlock);
 }

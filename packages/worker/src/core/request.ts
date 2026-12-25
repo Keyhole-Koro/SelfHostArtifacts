@@ -14,10 +14,36 @@ export async function jsonBody<T>({ req }: Asked, schema: z.ZodType<T>, message?
   }
   const parsed = schema.safeParse(body);
   if (parsed.success) return parsed.data;
-  const reasons = parsed.error.issues.map((issue) =>
-    issue.path.length ? `${issue.path.join(".")}: ${issue.message}` : issue.message,
-  );
-  throw new Refusal(400, "bad_request", message ?? reasons.join("; "));
+  throw new Refusal(400, "bad_request", message ?? reasons(parsed.error.issues).join("; "));
+}
+
+type Issues = readonly z.core.$ZodIssue[];
+
+/** What is wrong and where. Of a value that can have several forms, what is wrong with the one that was meant. */
+function reasons(issues: Issues, at: PropertyKey[] = []): string[] {
+  return issues.flatMap((issue) => {
+    const place = [...at, ...issue.path];
+    const meant = issue.code === "invalid_union" && nearest(issue.errors);
+    if (meant) return reasons(meant, place);
+    return place.length ? `${place.join(".")}: ${issue.message}` : issue.message;
+  });
+}
+
+/** The form that fits better than each of the others. */
+function nearest(forms: readonly Issues[]): Issues | undefined {
+  const [best, next] = forms.map((issues) => ({ issues, misses: misses(issues) })).sort((a, b) => a.misses - b.misses);
+  return best && next && best.misses < next.misses ? best.issues : undefined;
+}
+
+/** How much of a value a form does not take: words of an object, items of a list, or all of what is something else. */
+function misses(issues: Issues): number {
+  const words = new Set<PropertyKey>();
+  for (const issue of issues) {
+    if (issue.path.length) words.add(issue.path[0]!);
+    else if (issue.code === "unrecognized_keys") for (const key of issue.keys) words.add(key);
+    else return Number.POSITIVE_INFINITY;
+  }
+  return words.size;
 }
 
 /** A value that came in, if it is what `schema` says. */

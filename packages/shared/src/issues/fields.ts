@@ -33,8 +33,10 @@ export const state = z.string().transform((text, ctx) => {
   return z.NEVER;
 });
 
+const PRIORITY_IS = `a priority is ${PRIORITY_NAMES.join(", ")}`;
+
 /** By number or by name. */
-export const priority = z.union([z.number(), z.string()]).transform((given, ctx) => {
+export const priority = z.union([z.number(), z.string()], PRIORITY_IS).transform((given, ctx) => {
   const names: readonly string[] = PRIORITY_NAMES;
   const found =
     typeof given === "number"
@@ -43,7 +45,7 @@ export const priority = z.union([z.number(), z.string()]).transform((given, ctx)
         ? Number(given)
         : names.indexOf(given.trim().toLowerCase());
   if (Number.isInteger(found) && found >= 0 && found < names.length) return found;
-  ctx.addIssue({ code: "custom", message: `a priority is ${names.join(", ")}` });
+  ctx.addIssue({ code: "custom", message: PRIORITY_IS });
   return z.NEVER;
 });
 

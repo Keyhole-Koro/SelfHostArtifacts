@@ -54,20 +54,29 @@ const id = z
   .regex(/^[a-z][a-z0-9_-]{0,31}$/, "an id begins with a small letter and has only small letters, digits, - and _");
 const name = z.string().trim().min(1, "is empty").max(60, "is longer than 60 characters");
 const kind = z.enum(FRONT_KINDS);
-const value = z.union([z.string().max(100), z.boolean()]);
+const value = z.union([z.string().max(100), z.boolean()], "a value is a text, true or false");
 const where = z
-  .record(z.string(), z.union([value, z.array(value).min(1).max(20)]))
+  .record(
+    z.string(),
+    z.union([value, z.array(value).min(1).max(20)], "a value is a text, true or false, or a list of them"),
+  )
   .describe(
     'Only the rows that have this in these fields: { "state": ["in_review", "in_progress"], "milestone": "Launch" }',
   );
 
+/** Whoever reads an address sees where it leads: "https://github.com@evil.example" is not GitHub's. */
+const link = z
+  .url({ protocol: /^https$/, error: "a link is an https address", abort: true })
+  .max(500)
+  .refine((address) => {
+    const { username, password } = new URL(address);
+    return !username && !password;
+  }, "a link has no name or password before its host");
+
 const fact = z.strictObject({
   label: name.optional().describe("A number without one is named after what it counts"),
   text: z.string().trim().min(1).max(60).optional().describe("Something that always holds"),
-  link: z
-    .url({ protocol: /^https$/, error: "a link is an https address" })
-    .max(500)
-    .optional(),
+  link: link.optional(),
   of: kind.optional(),
   take: z
     .enum(["count", "done", "last"])
@@ -188,48 +197,49 @@ export interface Shape {
 // --- Changing a shape ---
 
 const region = z.enum(REGIONS);
-/** The steps by the word that tells which one it is. */
-const STEPS = {
-  put: z
-    .strictObject({ put: z.looseObject({ id }), in: region.optional(), after: id.nullable().optional() })
-    .describe(
-      "A new block with all that it says, or a block that is there with only what changes: null takes something away. " +
-        "in: the region, for a new block or to move it. after: the block before it, null for the first place; else it stays or comes last.",
-    ),
-  take_out: z.strictObject({ take_out: id }).describe("Removes a block. Its rows stay where they are."),
-  fold: z.strictObject({ fold: z.array(z.enum(["left", "right"])).max(2) }).describe("Which panes are folded at first"),
-  look: z.strictObject({ look }).describe("The sign and the colour that the project is known by"),
-};
-export const frontStepSchema = z.union([STEPS.put, STEPS.take_out, STEPS.fold, STEPS.look], {
-  error: ({ input, errors }) => {
-    const is = Object.keys(STEPS).findIndex((word) => typeof input === "object" && input !== null && word in input);
-    const reasons = errors[is]?.map(({ path, message }) => (path.length ? `${path.join(".")}: ${message}` : message));
-    return (
-      reasons?.join("; ") ??
-      'is no step. A step is { "put": { "id": … }, "in": …, "after": … }, { "take_out": <id> }, { "fold": [ … ] } or { "look": { … } }'
-    );
-  },
-});
+export const frontStepSchema = z.union(
+  [
+    z
+      .strictObject({ put: z.looseObject({ id }), in: region.optional(), after: id.nullable().optional() })
+      .describe(
+        "A new block with all that it says, or a block that is there with only what changes: null takes something away. " +
+          "in: the region, for a new block or to move it. after: the block before it, null for the first place; else it stays or comes last.",
+      ),
+    z.strictObject({ take_out: id }).describe("Removes a block. Its rows stay where they are."),
+    z.strictObject({ fold: z.array(z.enum(["left", "right"])).max(2) }).describe("Which panes are folded at first"),
+    z.strictObject({ look }).describe("The sign and the colour that the project is known by"),
+  ],
+  'is no step. A step is { "put": { "id": … }, "in": …, "after": … }, { "take_out": <id> }, { "fold": [ … ] } or { "look": { … } }',
+);
 export type FrontStep = z.infer<typeof frontStepSchema>;
 
 /** What an agent sends: steps, or the number of a change to take back, or neither, when nothing needs to change. */
-export const frontChangeSchema = z.object({
-  project: projectSchema,
-  base: z.int().min(0).describe("The number of the change that you have read (front_read), 0 when there was none"),
-  steps: z.array(frontStepSchema).min(1).max(20).optional(),
-  undo: z.int().min(1).optional().describe("Takes this change back, instead of steps"),
-  wish: z
-    .int()
-    .min(1)
-    .optional()
-    .describe("The number of the sentence that the user left on the site, if this answers it (front_read)"),
-  asked: z
-    .string()
-    .trim()
-    .max(500)
-    .optional()
-    .describe("The user's own words, if they asked for this. Leave it out for an idea of yours."),
-  what: z.string().trim().min(1).max(200).describe("What changes, in one sentence in the user's language"),
-  why: z.string().trim().max(500).optional().describe("Why, in one sentence. Needed for an idea of yours."),
-});
+export const frontChangeSchema = z
+  .strictObject({
+    project: projectSchema,
+    base: z.int().min(0).describe("The number of the change that you have read (front_read), 0 when there was none"),
+    steps: z.array(frontStepSchema).min(1).max(20).optional(),
+    undo: z.int().min(1).optional().describe("Takes this change back, instead of steps"),
+    wish: z
+      .int()
+      .min(1)
+      .optional()
+      .describe("The number of the sentence that the user left on the site, if this answers it (front_read)"),
+    asked: z
+      .string()
+      .trim()
+      .max(500)
+      .optional()
+      .describe("The user's own words, if they asked for this. Leave it out for an idea of yours."),
+    what: z.string().trim().min(1).max(200).describe("What changes, in one sentence in the user's language"),
+    why: z.string().trim().max(500).optional().describe("Why, in one sentence. Needed for an idea of yours."),
+  })
+  .refine(({ steps, undo }) => !steps || !undo, {
+    path: ["steps"],
+    error: "Send undo first, then the steps on what it left.",
+  })
+  .refine(({ why, asked, wish, undo }) => why || asked || wish || undo, {
+    path: ["why"],
+    error: "is missing. The user did not ask for this, so say in one sentence why.",
+  });
 export type FrontChange = z.infer<typeof frontChangeSchema>;

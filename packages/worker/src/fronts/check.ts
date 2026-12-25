@@ -184,27 +184,29 @@ function inWords(issue: z.core.$ZodIssue, block: FrontBlock): string {
 }
 
 /** `There is no field "status". Did you mean "state"? There are state, priority and label.` */
-function notOne(what: string, word: unknown, words: readonly unknown[]): string {
-  const near = nearest(String(word), words.map(String));
+export function notOne(what: string, word: unknown, words: readonly unknown[], place = ""): string {
+  const near = nearest(String(word), words);
   const some = words.length > 12 ? [...words.slice(0, 12), `${words.length - 12} more`] : words;
   return [
-    `There is no ${what} "${word}".`,
-    near && `Did you mean "${near}"?`,
+    `There is no ${what} ${JSON.stringify(word)}${place}.`,
+    near === undefined ? [] : `Did you mean ${JSON.stringify(near)}?`,
     words.length ? `There are ${listed(some)}.` : "There are none yet.",
   ]
-    .filter(Boolean)
+    .flat()
     .join(" ");
 }
 
-/** The word that begins most like another one: at least three letters. */
-function nearest(word: string, words: string[]): string | undefined {
+/** The one that begins most like a word: with at least three of its letters. */
+function nearest(word: string, words: readonly unknown[]): unknown {
   const alike = (other: string) => {
     let n = 0;
     while (n < word.length && word[n]!.toLowerCase() === other[n]?.toLowerCase()) n++;
     return n;
   };
-  const best = words.toSorted((one, other) => alike(other) - alike(one))[0];
-  return best && alike(best) >= 3 ? best : undefined;
+  const [best] = words
+    .map((other) => ({ other, letters: alike(String(other)) }))
+    .sort((one, other) => other.letters - one.letters);
+  return best && best.letters >= 3 ? best.other : undefined;
 }
 
 export const listed = (words: readonly unknown[]): string =>

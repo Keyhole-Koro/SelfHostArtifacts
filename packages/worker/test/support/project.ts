@@ -40,7 +40,7 @@ export const page = async (project: string, title: string, more: object = {}): P
   (await publish(agent, { "index.html": `<h1>${title}</h1>` }, { project, title, ...more })).body.id;
 /** Changes the front. With `asked` it counts at once, without it is an idea. */
 export const change = (project: string, base: number, steps: FrontStep[], more: object = {}) =>
-  json("POST", "/api/v1/fronts", { project, base, steps, what: "Changes the front", ...more });
+  json("POST", "/api/v1/fronts", { project, base, steps, what: "Changes the front", why: "It helps", ...more });
 export const front = async (project: string) =>
   (await signedFetch(agent, "GET", `/api/v1/fronts?project=${project}`)).json() as any;
 
