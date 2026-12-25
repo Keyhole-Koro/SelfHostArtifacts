@@ -13,6 +13,7 @@ import {
   owner,
   page,
   partOf,
+  read,
   see,
 } from "./support/project.ts";
 
@@ -58,5 +59,18 @@ describe("questions that stand beside the centre", () => {
     expect(await way("/p/Quay"), "which unfolds the pane").toBe("#right");
     expect(await way("/p/Quay?open=QUA-1", guest)).toBeUndefined();
     expect(await way("/p/Quay?issues.priority=high&open=QUA-1"), "there are none").toBeUndefined();
+  });
+});
+
+describe("an issue that waits without a question", () => {
+  it("says what it is about, and beside a list not twice", async () => {
+    await json("POST", "/api/v1/issues/trackers", { project: "Loft", key: "LOF" });
+    const key = await issue("Loft", "The big sail", { body: "It is torn at the foot." });
+    await json("PATCH", `/api/v1/issues/${key}`, { waiting: true });
+    const says = "It waits for you, but nobody has written a question.";
+    expect(read((await see("/p/Loft")).html, "centre")).toContain(`${says} It is torn at the foot. Answer`);
+    const beside = read((await see(`/p/Loft?open=${key}`)).html, "right");
+    expect(beside).toContain(`${says} Answer`);
+    expect(beside.split("It is torn at the foot.")).toHaveLength(2);
   });
 });

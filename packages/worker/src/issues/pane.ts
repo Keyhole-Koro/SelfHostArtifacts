@@ -22,7 +22,6 @@ import { ISSUE_WORDS } from "./screens/issue-words.ts";
 
 /** One row, or none: there is no such issue. Columns that hold several things have them as JSON. */
 export interface PaneRow extends AskedIssue, AgentOf {
-  body: string;
   state: IssueState;
   priority: number;
   milestone: string | null;

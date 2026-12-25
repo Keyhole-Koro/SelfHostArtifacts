@@ -364,6 +364,9 @@ td .cell {
 .ask > .md {
   max-width: 46em;
 }
+.ask > .soft + .md {
+  margin-top: 8px;
+}
 /* A long text shows its first lines, and the others at a press. */
 .md:has(+ .rest:not([open], .where-narrow)) {
   max-height: 8.5em;
