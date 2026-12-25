@@ -101,8 +101,12 @@ describe("an answer", () => {
       status: 400,
       text: `${key} is closed: Canceled. To answer, open it again first.`,
     });
-    expect((await send(`${key}/comments`, form, "ja")).text).toContain("「取りやめ」になっています");
-    expect((await read(key)).comments).toBe(1);
+    expect((await send(`${key}/comments`, { ...form, settle: "1" }, "ja")).text).toBe(
+      `${key}は取りやめになっています。答えるなら、先に状態を戻してください。`,
+    );
+    await json("PATCH", `${api}/${key}`, { state: "todo" });
+    expect((await read(key)).questions, "opened again, it asks as before").toMatchObject([{ id }]);
+    await json("PATCH", `${api}/${key}`, { state: "canceled" });
     await json("POST", `${api}/${key}/comments`, { body: "They said red.", settles: true });
     expect((await read(key)).comments, "an agent may still write down what was decided").toBe(2);
   });

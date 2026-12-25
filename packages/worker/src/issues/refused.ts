@@ -32,7 +32,7 @@ export const ISSUE_REFUSED = inLanguages<Refused<About>>({
     settled: ({ issue, decided }) =>
       decided ? `${issue}には、もう「${short(decided)}」と答えています。` : `${issue}は、もう判断不要になっています。`,
     closed: ({ issue, state }) =>
-      `${issue}は「${KIND_WORDS.ja.states[state]}」になっています。答えるなら、先に状態を戻してください。`,
+      `${issue}は${KIND_WORDS.ja.states[state]}になっています。答えるなら、先に状態を戻してください。`,
     which_question: "そのあいだに、ほかの質問が増えました。読んでから答えてください。",
     question_changed: "読んでいるあいだに、質問が書き直されました。もう一度読んでから答えてください。",
     nothing_asked: "判断を待っているものは、もうありません。",

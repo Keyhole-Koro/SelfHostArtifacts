@@ -2,7 +2,7 @@
  * What the owner has to decide. It is asked in a comment, and each question is settled by itself. The issue's decision_at
  * tells since when it waits for them, so that "waiting for you" cannot go stale the way a label does.
  */
-import { type IssueState, STATE_NAMES } from "@artifact/shared";
+import { type IssueState, isClosed, STATE_NAMES } from "@artifact/shared";
 import type { Role } from "../core/app.ts";
 import { Refusal } from "../core/refusal.ts";
 import { all, among, first, type Sql, sql } from "../core/sql.ts";
@@ -121,6 +121,7 @@ const decidedOn = async (db: D1Database, { issue_id, settled_at }: CommentRow): 
 /** Takes a question off the owner's list, or an issue that they put there themselves, without an answer. */
 export const nothingToDecide = (work: Work, issue: IssueRow, answered: Answered): Promise<void> =>
   changing(work, issue, async (change) => {
+    if (isClosed(change.issue.state)) throw closedAsk(change.issue, change.issue.state);
     const settled = await toSettle(work.db, change.issue, answered);
     change.statements.push(settle(settled, change.at), waitAgain(issue.id));
     tell(change, "settled", {});
