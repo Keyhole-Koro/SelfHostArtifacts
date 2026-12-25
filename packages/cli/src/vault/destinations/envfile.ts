@@ -1,14 +1,15 @@
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { parseEnv } from "node:util";
+import type { VaultTargetSpec } from "@artifact/shared";
 import { ArtifactError } from "../../error.ts";
 import { writePrivateFile } from "../../profile.ts";
 import { valueAsText } from "../value.ts";
-import type { Destination, SpecOf } from "./destination.ts";
+import type { Destination } from "./destination.ts";
 
 /** A line of an env file on this computer: the one destination that leaves the value readable here (see ../plaintext.ts). */
 
 /** The person approves a plaintext copy in this file, not wherever a link in its place points. */
-function refuseLink({ path }: SpecOf<"envfile">): void {
+function refuseLink({ path }: VaultTargetSpec<"envfile">): void {
   let to = "nothing";
   try {
     if (!lstatSync(path).isSymbolicLink()) return;

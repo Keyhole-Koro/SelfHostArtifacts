@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { devNull } from "node:os";
 import { resolve } from "node:path";
-import { formatVaultTarget } from "@artifact/shared";
+import { formatVaultTarget, type VaultTargetSpec } from "@artifact/shared";
 import { ArtifactError } from "../../error.ts";
 import { toolFailed } from "../printed.ts";
 import { listed, runTool } from "../tool.ts";
 import { valueAsText } from "../value.ts";
-import { cutBy, type Destination, type SpecOf } from "./destination.ts";
+import { cutBy, type Destination } from "./destination.ts";
 
 /**
  * A secret of a Cloudflare Worker, through wrangler, which deploys the Worker again with it. Whether one of that name
@@ -41,7 +41,7 @@ function workerIn(config: string): string | undefined {
 }
 
 /** The list and the ledger show the Worker of the address, so the value goes there or nowhere. */
-function refuseOtherWorker(spec: SpecOf<"wrangler">): void {
+function refuseOtherWorker(spec: VaultTargetSpec<"wrangler">): void {
   const { worker, config, cwd = "" } = spec;
   if (!config) return;
   const file = resolve(cwd, config);

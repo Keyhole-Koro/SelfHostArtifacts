@@ -2,6 +2,7 @@ import {
   parseVaultTarget,
   targetIsStale,
   VAULT_TARGET_KINDS,
+  type VaultDeliveryCreate,
   type VaultSecretStatus,
   type VaultStatusResponse,
   type VaultTarget,
@@ -15,7 +16,7 @@ import { unconfirmedPlaintext } from "./plaintext.ts";
 import { containsValue, WITHHELD } from "./printed.ts";
 import { type OpenedSecret, openSecret } from "./secrets.ts";
 import { toTheMinute, vaultStatus } from "./status.ts";
-import { type Delivery, recordDelivery } from "./targets.ts";
+import { recordDelivery } from "./targets.ts";
 
 /**
  * Delivery (`artifact vault push`): each secret's targets say where its value must go; this computer opens the value,
@@ -122,7 +123,7 @@ async function deliver(
   // What a tool said goes back to the caller and into the site's record: never with the value in it.
   const shown = (text: string) => (opened && containsValue(text, opened.value) ? WITHHELD : text);
   const reason = (e: unknown) => shown(e instanceof Error ? e.message : String(e));
-  const record = (delivery: Delivery) => recordDelivery(s, collection, item.secret, targetId, delivery);
+  const record = (delivery: VaultDeliveryCreate) => recordDelivery(s, collection, item.secret, targetId, delivery);
 
   let delivered: Delivered;
   try {

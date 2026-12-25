@@ -1,9 +1,10 @@
+import type { VaultTargetSpec } from "@artifact/shared";
 import { utf8 } from "../../bytes.ts";
 import { sha256Hex } from "../../client.ts";
 import { ArtifactError } from "../../error.ts";
 import { said, toolFailed } from "../printed.ts";
 import { type Ran, runTool } from "../tool.ts";
-import type { Destination, SpecOf } from "./destination.ts";
+import type { Destination } from "./destination.ts";
 
 /** Google's Secret Manager, through gcloud: each delivery is a new version, which can be read back. */
 
@@ -27,7 +28,7 @@ const PAYLOAD = "--format=json[private](payload.data)";
  * a read that failed late may have printed a part.
  */
 async function access(
-  { project, secret }: SpecOf<"gcp">,
+  { project, secret }: VaultTargetSpec<"gcp">,
   version: string,
 ): Promise<Ran & { value: Uint8Array | undefined }> {
   const ran = await gcloud(["access", version, "--secret", secret, "--project", project, PAYLOAD]);
@@ -59,7 +60,7 @@ export const gcp = {
 } satisfies Destination<"gcp">;
 
 /** The latest version that is there, for `vault import`. */
-export async function latestFromGcp(spec: SpecOf<"gcp">): Promise<{ value: Uint8Array; remoteRef: string }> {
+export async function latestFromGcp(spec: VaultTargetSpec<"gcp">): Promise<{ value: Uint8Array; remoteRef: string }> {
   const { project, secret } = spec;
   const described = await gcloud([
     "describe",

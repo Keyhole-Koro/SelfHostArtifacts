@@ -1,9 +1,10 @@
+import type { VaultTargetSpec } from "@artifact/shared";
 import { fromUtf8 } from "../../bytes.ts";
 import { session } from "../../client.ts";
 import { ArtifactError } from "../../error.ts";
 import { openSecret } from "../secrets.ts";
 import { valueAsText } from "../value.ts";
-import type { Destination, SpecOf } from "./destination.ts";
+import type { Destination } from "./destination.ts";
 
 /** A variable of a CircleCI context, through the v2 API. CircleCI gives it to nobody again, and only says when it was set. */
 
@@ -44,7 +45,7 @@ const TOKEN = /^(?:CCI[A-Z]+_[\w-]+|[0-9a-f]{40})$/i;
  * The token to use. A target can name any secret of the vault for it, so what does not look like a token of
  * CircleCI's is not sent there. The message says which secret it was, and nothing of what is in it.
  */
-async function tokenFor({ tokenFrom }: SpecOf<"circleci">): Promise<string> {
+async function tokenFor({ tokenFrom }: VaultTargetSpec<"circleci">): Promise<string> {
   const token = tokenFrom
     ? fromUtf8((await openSecret(session(), tokenFrom.collection, tokenFrom.name)).value).trim()
     : process.env["CIRCLECI_TOKEN"]?.trim();
@@ -62,7 +63,7 @@ async function tokenFor({ tokenFrom }: SpecOf<"circleci">): Promise<string> {
 }
 
 /** The id of a context, which has to be looked for by its name. */
-async function contextId(token: string, { owner, context }: SpecOf<"circleci">): Promise<string> {
+async function contextId(token: string, { owner, context }: VaultTargetSpec<"circleci">): Promise<string> {
   const [query, ownerName] =
     "id" in owner
       ? [`owner-id=${encodeURIComponent(owner.id)}`, `organization ${owner.id}`]

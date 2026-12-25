@@ -1,8 +1,5 @@
 import type { VaultTargetKind, VaultTargetSpec } from "@artifact/shared";
 
-/** An address of one kind of target, taken apart. */
-export type SpecOf<K extends VaultTargetKind> = Extract<VaultTargetSpec, { kind: K }>;
-
 export interface Delivered {
   /** What the destination called it (a version number, an updated_at). Never a value. */
   remoteRef?: string;
@@ -17,9 +14,9 @@ export interface Delivered {
  */
 export interface Destination<K extends VaultTargetKind> {
   /** Refuses an address that does not lead where it says, as far as this computer can see. Asked before it is stored. */
-  check?(spec: SpecOf<K>): void;
+  check?(spec: VaultTargetSpec<K>): void;
   /** Hands a value over, and looks for what can be known of its arrival. `verify`: read it back, where that is a step of its own. */
-  deliver(spec: SpecOf<K>, value: Uint8Array, verify: boolean): Promise<Delivered>;
+  deliver(spec: VaultTargetSpec<K>, value: Uint8Array, verify: boolean): Promise<Delivered>;
 }
 
 /** Some tools end a value before its end. It is delivered then, but not as it is in the vault, and the record says so. */
