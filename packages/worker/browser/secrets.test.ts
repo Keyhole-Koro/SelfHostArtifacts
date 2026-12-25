@@ -150,8 +150,8 @@ describe("a secret", () => {
     }
   });
 
-  it("is shown when it cannot be copied, and can be deleted at a second try", async () => {
-    mayLog(/500/);
+  it("is shown when it cannot be copied, and can be deleted at another try", async () => {
+    mayLog(/Failed to load resource/);
     const page = await open((await shared()).link);
     await show(page);
     await page.evaluate(() => (navigator.clipboard.writeText = () => Promise.reject(new Error("Not allowed."))));
@@ -162,6 +162,10 @@ describe("a secret", () => {
     const done = page.getByRole("button", { name: /delete it from the server$/ });
     await done.click();
     await expect(done).toBeEnabled();
+    await page.context().setOffline(true);
+    await done.click();
+    await expect(done).toBeEnabled();
+    await page.context().setOffline(false);
     await done.click();
     await expect(page.getByText("Deleted. You can close this page.")).toBeVisible();
   });

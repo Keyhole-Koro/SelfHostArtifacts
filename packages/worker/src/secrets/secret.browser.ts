@@ -201,9 +201,9 @@ async function showWaiting({ publicKey }: KeptKeys): Promise<void> {
 function showItems(items: SecretItem[]): void {
   const done = button("primary", words.done, async () => {
     done.disabled = true;
-    const { ok, status } = await post("/received", {});
-    if (!ok && status !== 404) {
-      done.disabled = false;
+    const received = await post("/received", {}).catch(() => undefined);
+    if (!received?.ok && received?.status !== 404) {
+      done.disabled = false; // for another try
       return;
     }
     await forgetKeys();
