@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
-import { pathOfPage, pdfFileOf, pdfOfLink, pdfPageOf, targetOf } from "../src/render/links.ts";
+import { inAddress, pathOfPage, pdfFileOf, pdfOfLink, pdfPageOf, targetOf } from "../src/render/links.ts";
 
 describe("which PDF a link or a #file= names", () => {
   it("takes a relative path to a .pdf of the page", () => {
@@ -38,6 +38,7 @@ describe("which PDF a link or a #file= names", () => {
     expect(at("files/a.pdf")).toBe("files/a.pdf");
     expect(at("/c/tok/files/a.pdf?download=0")).toBe("files/a.pdf");
     expect(at("files/form%203%20a%2Bb.pdf")).toBe("files/form 3 a+b.pdf");
+    expect(inAddress("files/form 3 a+b.pdf")).toBe("files/form%203%20a%2Bb.pdf");
     expect(at("FILES/A.PDF")).toBe("FILES/A.PDF");
     expect(at("files/a.html")).toBeUndefined();
     expect(at("/c/other-token/a.pdf")).toBeUndefined();

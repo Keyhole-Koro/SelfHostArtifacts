@@ -8,14 +8,6 @@ export { default as START_FRESH_FRAME } from "./frame/start-fresh-frame.browser.
 /** A name for a frame whose text is saved from the screen: a new one each time (start-fresh-frame.browser.ts). */
 export const freshName = randomId;
 
-/** openLine() of frame/line.browser.ts. */
-export const OPEN_LINE = `const openLine = () => {
-  const { port1, port2 } = new MessageChannel();
-  if (window.parent !== window) window.parent.postMessage({ type: "artifact:line", token: location.pathname.split("/")[2] }, "*", [port2]);
-  return port1;
-};
-`;
-
 /** takeLine() of frame/line.browser.ts. It goes with the inline scripts of the screens. */
 export const TAKE_LINE = `const takeLine = (frame, token, heard, again) => {
   const early = [];

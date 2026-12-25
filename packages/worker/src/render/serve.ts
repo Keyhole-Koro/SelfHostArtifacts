@@ -5,7 +5,6 @@ import type { Actor } from "../core/work.ts";
 import { blobKey } from "../pages/blobs.ts";
 import { setPages } from "../pages/sets.ts";
 import { shareActive } from "../pages/share.ts";
-import { editableFiles, RAW_PREFIX, SOURCE_JS, SOURCE_JS_PATH, SOURCE_PATH, sourceHtml } from "../pages/source.ts";
 import { getArtifact, getVersion } from "../pages/store.ts";
 import { jsonInScript } from "../ui/inline.ts";
 import { contentHeaders, readContentToken } from "./content.ts";
@@ -17,6 +16,8 @@ import { macroData } from "./macro-data.ts";
 import type { MacroData } from "./macros.ts";
 import nav from "./nav/nav.browser.ts?script";
 import { PDF_CONNECT, PDF_CSS, PDF_CSS_PATH, PDF_JS, PDF_JS_PATH, PDF_PATH, pdfHtml } from "./pdf.ts";
+import source from "./source/source.browser.ts?script";
+import { editableFiles, RAW_PREFIX, SOURCE_PATH, sourceHtml } from "./source.ts";
 
 /**
  * Serves an artifact's files at /c/:token/<path>. The token (from the viewer page) says which
@@ -109,7 +110,7 @@ content.on(["GET", "HEAD"], "/:token/*", async (c) => {
       viewerFrame && !version.entry.endsWith(".md")
         ? ["text/html; charset=utf-8", () => sourceHtml(editableFiles(version.files, version.entry), version.entry)]
         : undefined,
-    [SOURCE_JS_PATH]: viewerFrame ? ["text/javascript; charset=utf-8", () => SOURCE_JS] : undefined,
+    "!artifact/source.js": viewerFrame ? ["text/javascript; charset=utf-8", () => source] : undefined,
     // The PDF screen, for any of the artifact's PDFs (see pdf.ts).
     [PDF_PATH]: ["text/html; charset=utf-8", pdfHtml],
     [PDF_JS_PATH]: ["text/javascript; charset=utf-8", () => PDF_JS],

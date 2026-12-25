@@ -20,6 +20,9 @@ export function targetOf(url: URL, host: string, base: string, pages: ReadonlyMa
   return page ? { page, version: version ? Number(version) : undefined, hash: url.hash } : undefined;
 }
 
+/** The path of a file as an address has it. */
+export const inAddress = (path: string): string => path.split("/").map(encodeURIComponent).join("/");
+
 /** The address of a page. */
 export const pathOfPage = ({ page, version, hash }: { page: string; version?: number; hash: string }): string =>
   `/a/${page}${version ? `/v/${version}` : ""}${hash}`;

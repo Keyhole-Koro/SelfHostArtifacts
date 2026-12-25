@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
+import { changedIn, previewOf, type SourceFile } from "../src/render/source/files.ts";
 import {
   browserGet,
   contentSrc,
@@ -145,5 +146,43 @@ describe("changing an HTML page's source in the browser", () => {
     const wrong = await save(id, owner, { base_version: 1, file_bases: { "style.css": 99 }, files: mine, merge: true });
     expect(wrong.status).toBe(409);
     expect(await wrong.json()).not.toHaveProperty("merged_files");
+  });
+});
+
+describe("the files of a page while its source is changed", () => {
+  const file = (path: string, read: string, text = read): SourceFile => ({ path, read, text });
+
+  it("are saved when their text is another, or was put together with somebody else's", () => {
+    const files = [
+      file("same.html", "a"),
+      file("boat.css", "a", "b"),
+      { ...file("tide.js", "a"), merged: true },
+      { ...file("unread.txt", "", "b"), failed: true },
+    ];
+    expect(changedIn(files)).toEqual({ "boat.css": "b", "tide.js": "a" });
+  });
+
+  it("are in the preview as they are now, styles and scripts in the place of the links to them", () => {
+    const html = [
+      '<head lang="en">',
+      '<link rel="stylesheet" href="./boat.css">',
+      "<link rel=stylesheet href=same.css>",
+      "<script defer src='tide.js'></script>",
+      "<script src=../tide.js></script>",
+    ];
+    const files = [
+      file("sea side/index.html", "", html.join("\n")),
+      file("sea side/boat.css", "", "a { color: red }"),
+      file("sea side/same.css", "b { color: red }"),
+      file("sea side/tide.js", "", '"</script>$&"'),
+      file("tide.js", "", "another()"),
+    ];
+    expect(previewOf("sea side/index.html", files, "https://artifacts.example/c/tok/").split("\n")).toEqual([
+      '<head lang="en"><base href="https://artifacts.example/c/tok/sea%20side/">',
+      "<style>a { color: red }</style>",
+      html[2],
+      '<script defer >"<\\/script>$&"</script>',
+      html[4],
+    ]);
   });
 });
