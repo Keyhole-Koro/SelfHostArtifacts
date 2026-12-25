@@ -1,11 +1,12 @@
 /** A text to write in Markdown, and what its script asks for: a preview, and a place for the pictures that go into it. */
-import { MAX_ISSUE_FILE_BYTES, projectSchema } from "@artifact/shared";
+import { MAX_ISSUE_BODY, MAX_ISSUE_FILE_BYTES, projectSchema } from "@artifact/shared";
 import { Hono } from "hono";
 import type { Child } from "hono/jsx";
+import { z } from "zod";
 import { fromScript, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { Refusal } from "../../core/refusal.ts";
-import { checked } from "../../core/request.ts";
+import { checked, jsonBody } from "../../core/request.ts";
 import { addPicture, checkDailyPictures } from "../files.ts";
 import { trackerOf } from "../trackers.ts";
 import { ISSUES } from "../words.tsx";
@@ -57,8 +58,8 @@ export function Writer(props: {
 export const writerRequests = new Hono<AppEnv>();
 
 writerRequests.post("/preview", passkeyed, fromScript, async (c) => {
-  const { text } = (await c.req.json()) as { text?: unknown };
-  const md = typeof text === "string" ? text.slice(0, 100_000) : "";
+  const { text } = await jsonBody(c, z.object({ text: z.string().catch("") }));
+  const md = text.slice(0, MAX_ISSUE_BODY);
   const { render } = await namesIn(c, [md]);
   return c.json({ html: String(render(md)) });
 });

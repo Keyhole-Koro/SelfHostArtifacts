@@ -641,6 +641,8 @@ describe("pictures", () => {
     const no = await ask({ text: "x" }, "wrong");
     expect(no.status).toBe(403);
     await no.text();
+    const nothing = await ask(undefined);
+    expect([nothing.status, await nothing.json()]).toEqual([400, { error: "The body must be JSON." }]);
   });
 });
 
