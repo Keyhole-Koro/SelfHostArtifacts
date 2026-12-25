@@ -262,7 +262,7 @@ describe("what was done to an issue", () => {
     const answered = await send(`/issues/${key}/comments`, { ...hidden, choice: "Chain" });
     expect(answered.to).toBe(`/issues/${key}?${did(`answered.${key}`)}`);
     const after = (await see(answered.to)).html;
-    expect(wordsOf(toast(after))).toContain(`${key} is answered Undo`);
+    expect(wordsOf(toast(after))).toContain(`${key} is answered: “Chain” Undo`);
     expect(wordsOf(block(after, "talk"))).toMatch(
       /Question .* Rope or chain\? Rope Chain \( ?Taken ?\) You Decided .* Chain/,
     );

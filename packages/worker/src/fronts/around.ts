@@ -3,6 +3,7 @@ import type { Context } from "hono";
 import { isOwner } from "../access/access.ts";
 import type { AppEnv } from "../core/app.ts";
 import { allOf, type Sql, sql } from "../core/sql.ts";
+import { type JustAnswered, justAnsweredQuery } from "../issues/asked.ts";
 import { isSameName } from "../projects/projects.ts";
 import { type RailRow, railProjects, railQuery } from "../projects/rail.ts";
 import { projectAddress, type RailProject } from "../ui/frame.ts";
@@ -62,6 +63,7 @@ export interface Around {
   moves: number;
   /** For the owner: what they wrote for the next agent. */
   wishes: WishRow[];
+  answered: JustAnswered | undefined;
   /** By which the screen notices that something is new. */
   pulse: string;
 }
@@ -82,35 +84,40 @@ export async function around(c: Context<AppEnv>, name: string, list?: FrontKind)
   const ifNamed = (n: number | undefined, query: (project: string, n: number) => Sql) =>
     n === undefined ? NOTHING : forOwner(query(name, n));
 
-  const [[pulse], rail, [stored], [seen], counted, open, wishes, [change], [base], known, [moved]] = await allOf<
-    [
-      PulseRow,
-      RailRow,
-      StoredFront,
-      { pages: number },
-      CountRow,
-      StoredChange,
-      WishRow,
-      StoredChange,
-      StoredChange,
-      KnownRow,
-      { moves: number },
-    ]
-  >(work.db, [
-    // First: what changes from here on is noticed the next time.
-    pulseQuery(work, name),
-    railQuery(work),
-    frontQuery(name),
-    // Whoever sees a project sees all of its issues. The pages can be fewer than the front counts, but not for the owner.
-    owner ? NOTHING : sql`select count(*) as pages from artifacts a where ${rowsOf("pages", { ...look, picked: {} })}`,
-    (list && countQuery(list, { ...look, text: spot.text })) ?? NOTHING,
-    forOwner(openChangesQuery(name)),
-    forOwner(openWishesQuery(name)),
-    ifNamed(spot.idea ?? spot.look, changeQuery),
-    ifNamed(spot.idea, baseQuery),
-    ifNamed(spot.idea, knownQuery),
-    ifNamed(spot.arrange, (project, since) => movesQuery(project, since, screen.viewer.userId)),
-  ]);
+  const [[pulse], rail, [stored], [seen], counted, open, wishes, [change], [base], known, [moved], [answered]] =
+    await allOf<
+      [
+        PulseRow,
+        RailRow,
+        StoredFront,
+        { pages: number },
+        CountRow,
+        StoredChange,
+        WishRow,
+        StoredChange,
+        StoredChange,
+        KnownRow,
+        { moves: number },
+        JustAnswered,
+      ]
+    >(work.db, [
+      // First: what changes from here on is noticed the next time.
+      pulseQuery(work, name),
+      railQuery(work),
+      frontQuery(name),
+      // Whoever sees a project sees all of its issues. The pages can be fewer than the front counts, but not for the owner.
+      owner
+        ? NOTHING
+        : sql`select count(*) as pages from artifacts a where ${rowsOf("pages", { ...look, picked: {} })}`,
+      (list && countQuery(list, { ...look, text: spot.text })) ?? NOTHING,
+      forOwner(openChangesQuery(name)),
+      forOwner(openWishesQuery(name)),
+      ifNamed(spot.idea ?? spot.look, changeQuery),
+      ifNamed(spot.idea, baseQuery),
+      ifNamed(spot.idea, knownQuery),
+      ifNamed(spot.arrange, (project, since) => movesQuery(project, since, screen.viewer.userId)),
+      justAnsweredQuery(screen),
+    ]);
   const projects = railProjects(rail);
   const project = projects.find((it) => it.name === name);
   if (!project) return elsewhere(c, projects.find((it) => isSameName(it.name, name))?.name);
@@ -138,6 +145,7 @@ export async function around(c: Context<AppEnv>, name: string, list?: FrontKind)
       spot.idea && named?.state === "waits" && front && read ? proposed(front, named, read, knownOf(known)) : undefined,
     moves: moved?.moves ?? 0,
     wishes,
+    answered,
     pulse: pulseOf(pulse),
   };
   // From the first time that the owner opens it, a project keeps the front that it has.

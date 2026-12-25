@@ -4,6 +4,7 @@ import type { Page } from "playwright";
 import { env } from "../test/support/runtime.ts";
 import { DESK, expect, open, PHONE } from "./browser.ts";
 import { problems } from "./checks.ts";
+import { press, said } from "./project.ts";
 import { issue, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -34,6 +35,22 @@ describe("home", () => {
     await opened(page).getByRole("textbox").fill("On Friday.");
     await opened(page).getByRole("button", { name: "Answer" }).click();
     await expect(page.getByRole("main")).toContainText("Nothing waits for your answer.");
+  });
+
+  it("takes an answer back, and has its question open again", async () => {
+    const key = await issue("Which bell?", {
+      decision: "Brass or iron?",
+      choices: ["Brass", "Iron"],
+      priority: "urgent",
+    });
+    const page = await open("/", mika, PHONE);
+    await opened(page).getByRole("button", { name: /Iron/ }).click();
+    await expect(said(page)).toHaveText(`${key} is answered: “Iron”Undo`);
+    await expect(opened(page)).toHaveCount(0);
+    await press(said(page), "Undo");
+    await expect(opened(page)).toContainText("Brass or iron?");
+    await opened(page).getByRole("button", { name: /Brass/ }).click();
+    await expect(said(page)).toHaveText(`${key} is answered: “Brass”Undo`);
   });
 
   it("stays where one is after an answer, with the next question from its title on", async () => {

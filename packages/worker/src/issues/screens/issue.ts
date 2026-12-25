@@ -216,17 +216,13 @@ function edit({ screen, key, row: issue }: Shown): Html {
 
 /** The line that says what was just done, with the way to undo it. Undefined: it is one that every screen of a project has. */
 function done(shown: Shown): Piece {
-  const { screen, key, comments, history } = shown;
-  const { lang, viewer } = screen;
+  const { screen, key, history } = shown;
+  const { lang } = screen;
   const t = ISSUE_WORDS[lang];
   const { what, about = "" } = justDone(screen) ?? {};
   const back = addressAfter(screen, "undone");
   const undo = (action: string, values: Record<string, string>) =>
     form(screen, action, { ...values, back }, html`<button>${FRAME_WORDS[lang].undo}</button>`);
-  if (what === "answered") {
-    const own = comments.findLast(({ answers: is, author_user }) => is === 1 && author_user === viewer.userId);
-    return toast(t.answered(key), own && undo(`/issues/${key}/comments/${own.id}/delete`, {}));
-  }
   if (what === "unlinked") {
     const [kind, other = ""] = about.split(".");
     return toast(t.unlinked(other), isLinkKind(kind) && undo(`/issues/${key}`, { link_kind: kind, other }));

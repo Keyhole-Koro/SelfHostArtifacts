@@ -133,9 +133,11 @@ issueForms.post(`${KEY}/comments/:id`, passkeyed, fromForm, async (c) => {
   return c.redirect(`/issues/${keyOf(issue)}#c-${comment.id}`, 303);
 });
 
+/** `if_last`: in the line that says what was just answered, which takes nothing back from which somebody has gone on. */
 issueForms.post(`${KEY}/comments/:id/delete`, passkeyed, fromForm, async (c) => {
   const { issue, comment } = await itsComment(c);
+  const f = await formFields(c);
   if (c.var.viewer.role !== "root") checkWriter(c.var.work, comment);
-  await deleteComment(c.var.work, issue, comment.id);
-  return c.redirect(backTo(c, (await formFields(c)).one("back"), keyOf(issue)), 303);
+  await deleteComment(c.var.work, issue, comment.id, { ifLast: f.one("if_last") === "1" });
+  return c.redirect(backTo(c, f.one("back"), keyOf(issue)), 303);
 });

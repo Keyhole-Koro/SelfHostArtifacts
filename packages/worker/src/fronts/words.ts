@@ -45,9 +45,7 @@ interface FrontWords {
   emptyTitle: string;
   emptySay: string;
   emptyAsk: string;
-  answered: (key: string) => string;
-  /** Beside "HAR-12 is answered". */
-  open: string;
+  answered: (key: string, answer: string) => string;
   /** The issue has another state now. */
   settled: (key: string) => string;
   moved: (key: string, state: string) => string;
@@ -195,8 +193,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     emptyTitle: "Nothing here yet",
     emptySay: "Pages and issues of this project appear here as soon as there are some.",
     emptyAsk: "Tell your agent, for example:",
-    answered: (key) => `${key} is answered`,
-    open: "Open",
+    answered: (key, answer) => `${key} is answered: “${answer}”`,
     settled: (key) => `${key} is off your list`,
     moved: (key, state) => `${key} is now in “${state}”`,
     deleted: (key) => `${key} is deleted`,
@@ -356,8 +353,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     emptyTitle: "まだ何もありません",
     emptySay: "このプロジェクトのページや課題ができると、ここに表示されます。",
     emptyAsk: "エージェントに、たとえばこう頼んでください。",
-    answered: (key) => `${key}に答えました`,
-    open: "開く",
+    answered: (key, answer) => `${key}に「${answer}」と答えました`,
     settled: (key) => `${key}は判断不要にしました`,
     moved: (key, state) => `${key}を${state}にしました`,
     deleted: (key) => `${key}を削除しました`,

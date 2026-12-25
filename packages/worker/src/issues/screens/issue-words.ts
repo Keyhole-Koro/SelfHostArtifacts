@@ -59,7 +59,6 @@ export const ISSUE_WORDS = inLanguages({
     // Deciding
     waits: "Waits for your decision",
     toWaiting: "Put on my list",
-    answered: (key: string) => `${key} is answered`,
     remove: "Delete the issue",
 
     // Talking
@@ -157,7 +156,6 @@ export const ISSUE_WORDS = inLanguages({
 
     waits: "判断待ち",
     toWaiting: "判断待ちにする",
-    answered: (key) => `${key}に答えました`,
     remove: "課題を削除",
 
     talk: "コメントと履歴",

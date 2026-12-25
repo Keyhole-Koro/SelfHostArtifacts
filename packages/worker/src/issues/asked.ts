@@ -4,7 +4,7 @@ import { type Html, html, type Piece, raw } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import { inLanguages, type Lang } from "../ui/lang.ts";
 import { form as sends, title } from "../ui/parts.ts";
-import { addressAfter, type Screen } from "../ui/screen.ts";
+import { addressAfter, justDone, type Screen } from "../ui/screen.ts";
 import { ISSUES_BY_KEY, OPEN_QUESTION } from "./rows.ts";
 
 // What issues ask their owner, wherever it is shown: on the front of a project, at home, beside a list and on the issue.
@@ -45,6 +45,21 @@ export const askedQuery = (those: Sql, limit: number, skip = 0): Sql =>
       select i.id as row, row_number() over (order by ${FIRST_TO_ANSWER}) as at, count(*) over () as total
       from issues i where ${those} order by at limit ${limit} offset ${skip}
     ) one cross join ${ISSUES_BY_KEY} where i.id = one.row order by one.at`;
+
+/** The answer that whoever looks has just given. */
+export interface JustAnswered {
+  id: string;
+  body: string;
+}
+
+/** Their last answer to the issue of which the screen is to say that it is answered; nothing on any other screen. */
+export function justAnsweredQuery(screen: Screen): Sql {
+  const { what, about = "" } = justDone(screen) ?? {};
+  const [tracker, number] = what === "answered" ? about.split("-") : [];
+  return sql`select c.id, c.body from ${ISSUES_BY_KEY} join issue_comments c on c.issue_id = i.id
+    where t.key = ${tracker ?? null} and i.number = ${Number(number)} and c.answers = 1
+      and c.author_user = ${screen.viewer.userId} order by c.created_at desc, c.n desc limit 1`;
+}
 
 const WORDS = inLanguages({
   en: {

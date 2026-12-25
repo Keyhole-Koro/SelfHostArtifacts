@@ -13,6 +13,7 @@ import {
   place,
   press,
   project,
+  said,
   send,
   UPRIGHT,
 } from "./project.ts";
@@ -157,6 +158,25 @@ describe("an answer", () => {
       await expect(question(page, answered)).toHaveCount(0);
       expect(await opened(page), path).toEqual([next]);
       expect(await offFrom(0, titleOf(page, next)), path).toBeGreaterThan(-1);
+      await page.close();
+    }
+  });
+});
+
+describe("an answer that is taken back", () => {
+  it("in the line that says so has its question open again, in sight", async () => {
+    await ask("Sluice", "SLU", FIVE);
+    for (const path of ["/p/Sluice", "/p/Sluice/issues?issues.waiting=true"]) {
+      const page = await open(path, mika, low(PHONE));
+      await titleOf(page, "Second rope").click();
+      await choose(question(page, "Second rope"), "Wire");
+      await expect(said(page)).toHaveText("SLU-2 is answered: “Wire”Undo");
+      await expect(question(page, "Second rope")).toHaveCount(0);
+      expect(await opened(page), path).toEqual(["Third rope"]);
+      await press(said(page), "Undo");
+      await expect(said(page)).toHaveText("Undone");
+      expect(await opened(page), path).toEqual(["Second rope"]);
+      await expect(titleOf(page, "Second rope"), path).toBeInViewport({ ratio: 1 });
       await page.close();
     }
   });

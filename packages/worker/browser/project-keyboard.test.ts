@@ -169,7 +169,7 @@ describe("a button", () => {
     await page.clock.install();
     await press(centre(page).getByRole("button", { name: /Steel/ }));
     await expect(said(page)).toBeVisible();
-    await link(said(page), "Open").focus();
+    await button(said(page), "Undo").focus();
     await page.clock.fastForward(60_000);
     await expect(said(page)).toBeVisible();
     await centre(page).focus();

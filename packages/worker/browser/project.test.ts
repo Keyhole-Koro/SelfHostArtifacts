@@ -61,14 +61,12 @@ describe("the screen of a project", () => {
     await expect(centre(page).getByText("שלום!")).toHaveCSS("direction", "rtl");
   });
 
-  it("takes the answer to a question with one press, and says where it went", async () => {
+  it("takes the answer to a question with one press, and says which one it was", async () => {
     await project("Dock", "DOC");
     const page = await open("/p/Dock", mika);
     await choose(centre(page), "Steel");
-    await expect(said(page)).toContainText("DOC-3 is answered");
+    await expect(said(page)).toContainText("DOC-3 is answered: “Steel”");
     await expect(centre(page).getByText("Hemp or steel?")).toHaveCount(0);
-    await follow(said(page), "Open");
-    await expect(page.getByRole("complementary", { name: "DOC-3" })).toContainText("Steel");
   });
 
   it("is narrowed by what is picked, and shows what that is", async () => {

@@ -7,7 +7,6 @@ import {
   hiddenIn,
   issue,
   json,
-  linkTo,
   owner,
   page,
   see,
@@ -95,8 +94,11 @@ describe("home", () => {
     const after = (await see(answer.to)).html;
     expect(on(after, "waiting")).toMatch(/^Waiting for you 4 Which day\?/);
     const line = after.split('class="toast"')[1]!;
-    expect(wordsOf(line)).toContain("ALM-1");
-    expect(linkTo(line, "Open"), "nothing opens beside what stands here").toBe("/issues/ALM-1");
+    expect(wordsOf(line)).toContain("ALM-1 is answered: “This” Undo");
+    const [action] = /\/issues\/ALM-1\/comments\/[^"]+/.exec(line)!;
+    const undone = await send(action, hiddenIn(line, action));
+    expect(undone.to).toBe(`/?${did("undone")}`);
+    expect(on((await see(undone.to)).html, "waiting")).toMatch(/^Waiting for you 5 Which rope\?/);
   });
 
   it("asks nobody but the owner, and nobody in a session without a passkey", async () => {

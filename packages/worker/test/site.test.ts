@@ -109,7 +109,7 @@ describe("the lists over all projects", () => {
       choice: "Steel",
     });
     expect(answer.to).toBe(`/issues?open=HAR-2&${did("answered.HAR-2")}`);
-    expect(wordsOf(partOf((await see(answer.to)).html, 'class="toast"'))).toMatch(/HAR-2.* Open/);
+    expect(wordsOf(partOf((await see(answer.to)).html, 'class="toast"'))).toContain("HAR-2 is answered: “Steel” Undo");
   });
 
   it("change the state of an issue beside the list, and back again", async () => {
