@@ -105,7 +105,7 @@ describe("carrying an issue on a board", () => {
     });
     await page.route(/\/issues\/COV-2$/, (route) => route.abort());
     await carry(page, "Paint the oars", "Done");
-    await expect(said(page)).toContainText("Not sent. Is the network there?");
+    await expect(said(page)).toContainText("Not sent. Check your connection.");
     expect(await cards(page, "Not begun"), "to the place that it had").toEqual(["Paint the oars", "Coil the rope"]);
     expect(await cards(page, "Done")).toEqual([]);
     await page.unroute(/\/issues\/COV-2$/);

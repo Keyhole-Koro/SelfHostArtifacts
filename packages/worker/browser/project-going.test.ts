@@ -469,7 +469,7 @@ describe("a site that does not answer as it should", () => {
     await expect(said(page)).toHaveText("It did not work (502). Try again.");
     await page.context().setOffline(true);
     await follow(centre(page), "Paint the pier");
-    await expect(said(page)).toHaveText("The site cannot be reached. Is the network there?");
+    await expect(said(page)).toHaveText("The site cannot be reached. Check your connection.");
     await expect(centre(page).getByText("Hemp or steel?")).toBeVisible();
     await expect(page).toHaveURL(/\/p\/Weir$/);
   });

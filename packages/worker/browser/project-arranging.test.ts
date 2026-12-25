@@ -173,7 +173,7 @@ describe("pulling a block", () => {
     mayLog(/Failed to load resource/);
     await page.context().setOffline(true);
     await pull(grip(page, "Next up"), 0, -300);
-    await expect(said(page)).toHaveText("Not sent. Is the network there?");
+    await expect(said(page)).toHaveText("Not sent. Check your connection.");
     expect(await inOrder(centre(page))).toEqual(["Waiting for you", "In flight", "Next up"]);
   });
 });
