@@ -14,6 +14,9 @@ export function standardFor({ counts, hasIssues }: Pick<FrontRow, "counts" | "ha
 
 export const NO_BLOCKS: Shape = { v: 1, frame: {} };
 
+/** What counts of an issue that somebody works on, or will: a row says of these what there is to say. */
+const OF_WORK = ["title", "key", "waiting", "priority", "boxes", "pulls", "updated"];
+
 /** Their blocks have no titles: a block without one is named after what it shows, in the language of whoever reads it. */
 export const STANDARD_SHAPES: Record<Standard, Shape> = {
   work: {
@@ -33,12 +36,20 @@ export const STANDARD_SHAPES: Record<Standard, Shape> = {
           id: "work",
           show: "list",
           of: "issues",
+          fields: OF_WORK,
           where: { state: ["in_review", "in_progress"] },
           group: "state",
           limit: 20,
         },
         // Those that wait for an answer stand above already, and nobody can begin with them.
-        { id: "next", show: "list", of: "issues", where: { state: ["todo", "backlog"], waiting: false }, limit: 5 },
+        {
+          id: "next",
+          show: "list",
+          of: "issues",
+          fields: OF_WORK,
+          where: { state: ["todo", "backlog"], waiting: false },
+          limit: 5,
+        },
       ],
     },
   },

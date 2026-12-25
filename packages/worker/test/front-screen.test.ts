@@ -65,6 +65,26 @@ describe("the screen of a project", () => {
     expect((await see("/p/Harbor", guest)).html).not.toContain("Vault");
   });
 
+  it("says in the row of an issue what counts there, as far as there is something to say", async () => {
+    await json("POST", "/api/v1/issues/trackers", { project: "Quay", key: "QUA" });
+    const wall = { priority: "urgent", decision: "With stone?", body: "- [x] Drain it\n- [ ] Fill it" };
+    await issue("Quay", "Mend the wall", { state: "in_progress", ...wall });
+    const pull = { url: "https://github.com/x/quay/pull/12", title: "QUA-1", branch: "wall", state: "open", by: "sam" };
+    await json("POST", "/api/v1/issues/pulls", { pulls: [{ ...pull, body: "", into_default: true }] });
+    await issue("Quay", "Sweep", { state: "in_progress", priority: "low" });
+    await issue("Quay", "Buy stone", { state: "todo", priority: "high" });
+    const rows = (html: string) =>
+      read(html, "centre")
+        .replace(/ \d+:\d\d/g, "")
+        .split("In review 1 ")[1];
+    const { html } = await see("/p/Quay");
+    expect(rows(html)).toBe(
+      "Mend the wall QUA-1 Waiting for you Urgent 1 of 2 #12 In progress 1 Sweep QUA-2 Next up 1 Buy stone QUA-3 High priority",
+    );
+    const theirs = await see("/p/Quay", guest);
+    expect(rows(theirs.html), "what waits is no concern of others").toMatch(/^Mend the wall QUA-1 Urgent 1 of 2 #12/);
+  });
+
   it("shows an issue beside the blocks, and marks its row", async () => {
     const { html } = await see("/p/Harbor?open=HAR-1");
     expect(read(html, "right")).toMatch(/^In progress .*HAR-1 Repair the crane/);

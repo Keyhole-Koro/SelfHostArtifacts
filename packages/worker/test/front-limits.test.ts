@@ -19,13 +19,13 @@ const [ISSUES, OPEN, PAGES, COMMENTS, CHANGES] = [3000, 300, 300, 200, 40];
  */
 const MOST: Record<string, number> = {
   "/": 1_700,
-  "/p/Harbor": 7_000,
+  "/p/Harbor": 7_100,
   "/p/Harbor?issues.milestone=Stage+3&issues.label=kind+2": 6_400,
-  "/p/Harbor?open=HAR-7": 7_000,
-  "/p/Harbor?panel=ask": 7_000,
-  "/p/Harbor?panel=past": 7_200,
-  "/p/Harbor?look=3": 3_500,
-  "/p/Harbor?arrange=0": 7_050,
+  "/p/Harbor?open=HAR-7": 7_100,
+  "/p/Harbor?panel=ask": 7_100,
+  "/p/Harbor?panel=past": 7_300,
+  "/p/Harbor?look=3": 3_600,
+  "/p/Harbor?arrange=0": 7_100,
   "/p/Harbor/issues": 8_500,
   "/p/Harbor/issues?page=3": 8_500,
   "/p/Harbor/issues?issues.waiting=true": 6_300,
@@ -69,7 +69,7 @@ const MOST: Record<string, number> = {
 /** Somebody invited has the pages counted that they see, which costs three rows for each, and seven for each at the bell. */
 const MOST_FOR_GUESTS: Record<string, number> = {
   "/": 2_150,
-  "/p/Harbor": 9_500,
+  "/p/Harbor": 9_600,
   "/p/Harbor/issues": 11_500,
   "/p/Harbor/issues?as=board": 11_600,
   "/p/Harbor/pages": 8_000,
