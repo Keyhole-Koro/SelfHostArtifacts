@@ -2,7 +2,7 @@
 import type { FrontStep } from "@artifact/shared";
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator, Page } from "playwright";
-import { answered, DESK, expect, hold, holdAnswer, mayLog, open, PHONE } from "./browser.ts";
+import { answered, DESK, expect, hold, holdAnswer, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import {
   asked,
   beside,
@@ -12,8 +12,10 @@ import {
   follow,
   left,
   panel,
+  place,
   press,
   project,
+  pull,
   right,
   said,
   search,
@@ -354,6 +356,39 @@ describe("what is asked for last", () => {
     show();
     await expect(heading(page, "Issues")).toBeVisible();
     await expect(rail(page).getByRole("link", { name: /Ness/ })).not.toContainText("1");
+  });
+});
+
+describe("a press while the panes glide", () => {
+  /** Presses a link that has the panes glide, and stops them on their way. */
+  async function stopAfter(link: Locator): Promise<void> {
+    await link.click();
+    await link.page().waitForFunction(() => {
+      const glide = document
+        .getAnimations()
+        .filter(({ effect }) => (effect as KeyframeEffect).pseudoElement?.startsWith("::view-transition"));
+      for (const one of glide) one.pause();
+      return glide.length > 0;
+    });
+  }
+
+  it("ends that, and counts once for what lies there", async () => {
+    await project("Cape", "CAP");
+    for (const [size, screen] of Object.entries({ desk: DESK, tablet: TABLET })) {
+      const page = await open("/p/Cape", mika, { ...screen, reducedMotion: "no-preference" });
+      const counted: string[] = [];
+      page.on("request", (one) => /comments$|open=CAP-2$/.test(one.url()) && counted.push(one.url()));
+      await stopAfter(centre(page).getByRole("link", { name: "Repair the crane" }));
+      await pull(centre(page).getByRole("button", { name: /Hemp/ }), 0, 46); // It is let go on the answer below.
+      await stopAfter(beside(page, "CAP-1").getByRole("link", { name: "Close" }));
+      expect(counted, size).toHaveLength(0);
+      const { x, y } = await place(centre(page).getByRole("link", { name: "Paint the pier" }));
+      if (size === "tablet") await page.touchscreen.tap(x, y);
+      else await page.mouse.click(x, y);
+      await expect(beside(page, "CAP-2"), size).toBeVisible();
+      expect(counted, size).toHaveLength(1);
+      await page.close();
+    }
   });
 });
 

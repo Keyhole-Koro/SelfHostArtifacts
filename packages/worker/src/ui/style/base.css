@@ -224,7 +224,7 @@ svg {
   }
 }
 
-/* Panes that glide to their new size while a screen is turned (frame/turn.browser.ts) */
+/* Panes that glide to their new size while a screen is turned (frame/glide.browser.ts) */
 .glide .left {
   view-transition-name: left;
 }

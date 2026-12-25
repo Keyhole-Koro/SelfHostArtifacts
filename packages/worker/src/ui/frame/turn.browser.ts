@@ -4,8 +4,9 @@ import { type Answer, isSignedOut, pageOf, post, reach, sayWhy } from "../reach.
 import { keepAsked } from "./asked.browser.ts";
 import { keepScreen, type Look, screenBefore } from "./before.browser.ts";
 import { keepFocus } from "./focus.browser.ts";
+import { glide } from "./glide.browser.ts";
 import { morph } from "./morph.browser.ts";
-import { calm, dropSheet, isSheetUp, keepSheet, phone } from "./sheets.browser.ts";
+import { dropSheet, isSheetUp, keepSheet } from "./sheets.browser.ts";
 import { keepSpots } from "./spots.browser.ts";
 import { say } from "./toast.browser.ts";
 import { SCRIPT_WORDS } from "./words.ts";
@@ -160,22 +161,8 @@ async function put({ title, app: to }: Look, how: How, signal: AbortSignal, held
     // Only when it is gone to does the browser scroll to a part of the screen, and mark it (:target).
     if (how === "push" && location.hash) location.replace(location.hash);
   };
-  const isAlreadyThere = how === "back" && isDrawn;
-  if (!glides(from, to) || isAlreadyThere || !document.startViewTransition || calm.matches || phone.matches)
-    return change();
-  // Panes glide to their new size instead of jumping.
-  root.classList.add("glide");
-  const transition = document.startViewTransition(change);
-  transition.ready.catch(() => {}); // The browser had something better to do.
-  await transition.updateCallbackDone;
-  void transition.finished.finally(() => root.classList.remove("glide"));
+  await glide(from, to, how, change);
 }
-
-/** Safari draws the way back itself, under a finger that comes from the edge. Then nothing glides there once more. */
-let isDrawn = false;
-addEventListener("popstate", ({ hasUAVisualTransition }) => {
-  isDrawn = hasUAVisualTransition;
-});
 
 /** Writes the address of the screen that comes into the history of the browser. */
 function record(url: URL, how: How): void {
@@ -185,13 +172,6 @@ function record(url: URL, how: How): void {
     history.replaceState(null, "", url); // The way back does not lead to a sheet.
   }
 }
-
-/** The panes of a project change their size when others come or go beside them. */
-function glides(from: Element, to: Element): boolean {
-  const [project, next] = [from, to].map((root) => root.querySelector(".head > .line > .name")?.getAttribute("href"));
-  return !!project && project === next && panesOf(from) !== panesOf(to);
-}
-const panesOf = (root: Element) => root.querySelector(".proj")?.className;
 
 /** The style and the scripts of a page, each with its address, which is another one as soon as the file is. */
 const filesOf = (page: Document) =>
