@@ -73,15 +73,17 @@ export async function pair(options: Given<typeof LOGIN_OPTIONS>): Promise<void> 
   const deadline = Date.parse(start.expires_at);
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, POLL_MS));
-    const poll = (await (await fetch(`${origin}/api/v1/devices/pair/${start.code}`)).json()) as PairPollResponse;
-    if (poll.status === "approved") {
+    const poll = await fetch(`${origin}/api/v1/devices/pair/${start.code}`)
+      .then((res) => res.json() as Promise<PairPollResponse>)
+      .catch(() => undefined); // It is asked again anyway.
+    if (poll?.status === "approved") {
       writePrivateFile(paths.key(), privateKey.export({ format: "pem", type: "pkcs8" }).toString());
       saveConfig({ host, device_id: poll.device_id, device_name: name });
       console.log(`Approved. This computer can now publish to ${origin}.`);
       return;
     }
-    if (poll.status === "denied") throw new ArtifactError("The login request was denied.", "denied");
-    if (poll.status === "expired") break;
+    if (poll?.status === "denied") throw new ArtifactError("The login request was denied.", "denied");
+    if (poll?.status === "expired") break;
   }
   throw new ArtifactError("The login request expired. Run `artifact login` again.", "expired");
 }
