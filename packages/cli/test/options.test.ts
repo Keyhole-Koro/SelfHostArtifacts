@@ -47,6 +47,23 @@ describe("the options in the help", () => {
   });
 });
 
+describe("an option", () => {
+  it("may stand before the command as well as after it", () => {
+    const lines: [args: string[], command: string, options: object][] = [
+      [["--project", "Deck", "issue", "list"], "issue list", { project: "Deck" }],
+      [["--json", "--project", "Deck", "issues"], "issue list", { json: true, project: "Deck" }],
+      [["--profile", "work", "issue", "--state", "done", "edit", "APP-1"], "issue edit", { state: "done" }],
+      [["--limit", "3", "list", "--project", "Deck"], "list", { limit: "3", project: "Deck" }],
+      [["--profile", "work", "vault", "--json", "target", "list", "demo", "KEY"], "vault target list", { json: true }],
+    ];
+    for (const [args, name, options] of lines) {
+      const { command, line } = readLine(args);
+      expect(command.name, args.join(" ")).toBe(name);
+      expect(line.options, args.join(" ")).toMatchObject(options);
+    }
+  });
+});
+
 describe("a command line with a mistake", () => {
   let f: CliFixture;
   beforeEach(async () => {
