@@ -23,6 +23,9 @@ export function make<Tag extends keyof HTMLElementTagNameMap>(
   return made;
 }
 
+/** What somebody writes in, or picks. */
+export type Field = HTMLInputElement | HTMLTextAreaElement;
+
 /** The element that an event is about: what was clicked may be the text in it. */
 export const elementOf = (target: EventTarget | null): Element | null =>
   target instanceof Element ? target : target instanceof Node ? target.parentElement : null;

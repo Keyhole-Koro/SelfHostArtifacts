@@ -19,7 +19,7 @@ import { close, reopenAll } from "./actions.browser.ts";
 import { draw, drawSoon } from "./draw.browser.ts";
 import { tellFrames } from "./frames.browser.ts";
 import { letGo } from "./held.browser.ts";
-import { kept } from "./kept.browser.ts";
+import { keptPapers } from "./kept.browser.ts";
 import { area, narrow, papers } from "./viewer.browser.ts";
 
 new ResizeObserver(drawSoon).observe(area);
@@ -46,6 +46,6 @@ document.addEventListener("keydown", (e) => {
 });
 
 tellFrames();
-const last = kept();
+const last = keptPapers();
 if (last) reopenAll(last);
 draw();

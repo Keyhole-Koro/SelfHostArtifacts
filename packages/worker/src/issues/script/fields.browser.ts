@@ -2,8 +2,6 @@
 import { find } from "../../ui/dom.browser.ts";
 import { keyFor } from "./rules.ts";
 
-export type Field = HTMLInputElement | HTMLTextAreaElement;
-
 const growsByItself = CSS.supports("field-sizing", "content");
 
 /** Makes a field as high as its text, up to most of the window. */

@@ -3,11 +3,10 @@
  * or the session over. A draft's name says what it is for. What is picked in answer to a question has the question's
  * date in it too, so it never stands under another one.
  */
-import { all } from "../../ui/dom.browser.ts";
-import type { Field } from "./fields.browser.ts";
+import { all, type Field } from "./dom.browser.ts";
 import { keep, kept } from "./kept.browser.ts";
 
-const nameOf = (field: Field) => `draft:${field.dataset["draft"]}`;
+const nameOf = (field: Field) => `issues:draft:${field.dataset["draft"]}`;
 
 /** The text that a description was made from. It is sent too, and tells the site what else has changed meanwhile. */
 export const baseOf = (form: HTMLFormElement): HTMLTextAreaElement | null => form.querySelector("textarea[name=base]");

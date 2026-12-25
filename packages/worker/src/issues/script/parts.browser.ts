@@ -2,8 +2,7 @@
  * The page has parts (data-part). When the site sends the page again, those that changed take the place of the old ones,
  * and a part that somebody is writing in is left alone until they are done.
  */
-import { all } from "../../ui/dom.browser.ts";
-import type { Field } from "./fields.browser.ts";
+import { all, type Field } from "../../ui/dom.browser.ts";
 import { openAsBefore } from "./folds.browser.ts";
 
 /** A part as the site wrote it: without what the reader's clicks and our scripts have changed since. */

@@ -9,8 +9,8 @@
  * Here is what happens when; how it is done is in the files beside this one, each with the state that it needs.
  */
 import { all, elementOf, on } from "../../ui/dom.browser.ts";
+import { keepDraft, restoreDrafts } from "../../ui/drafts.browser.ts";
 import { dropCard, holdCard, letCardGo, liftCard, markColumn } from "./board.browser.ts";
-import { keepDraft, restoreDrafts } from "./drafts.browser.ts";
 import { fit, offerIssues, suggestKey } from "./fields.browser.ts";
 import { filter, filterSoon } from "./filters.browser.ts";
 import { keepFold, restoreFolds } from "./folds.browser.ts";
