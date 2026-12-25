@@ -95,7 +95,7 @@ export const drawList: Draw<ListBlock, ListRow[] | LeafRow[]> = (block, rows, sc
   const those = rows as ListRow[];
   const all = those[0]!.total;
   return html`${drawGroups(block, those, scene)}${
-    those.length < all && !block.group ? more(listAddress(scene.look, block.of, block.where), t.allOf(all)) : null
+    those.length < all && more(listAddress(scene.look, block.of, block.where), t.allOf(all))
   }`;
 };
 

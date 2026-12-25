@@ -67,6 +67,11 @@ export const wordsOf = (html: string): string =>
     .replace(/<[^>]*(>|$)/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+/** Where the link leads whose words begin with these. */
+export const linkTo = (html: string, words: string): string | undefined =>
+  [...html.matchAll(/<a [^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)]
+    .find(([, , inner]) => wordsOf(`>${inner}`).startsWith(words))?.[1]
+    ?.replaceAll("&amp;", "&");
 /** The blocks of a region by their ids. */
 export const blocks = (html: string, region: string): string[] =>
   [...partOf(html, `data-region="${region}"`).matchAll(/data-block="([^"]+)"/g)].map(([, id]) => id!);

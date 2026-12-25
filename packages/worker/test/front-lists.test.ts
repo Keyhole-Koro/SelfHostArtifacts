@@ -9,6 +9,7 @@ import {
   guest,
   issue,
   json,
+  linkTo,
   owner,
   page,
   partOf,
@@ -25,11 +26,6 @@ const chips = (html: string): string[] =>
   [...html.matchAll(/<a class="chip[^"]*"([^>]*)>([\s\S]*?)<\/a>/g)].map(([, about, inner]) =>
     about!.includes("aria-current") ? `[${wordsOf(`>${inner}`)}]` : wordsOf(`>${inner}`),
   );
-/** Where the link leads whose words begin with these. */
-const linkTo = (html: string, words: string): string | undefined =>
-  [...html.matchAll(/<a [^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)]
-    .find(([, , inner]) => wordsOf(`>${inner}`).startsWith(words))?.[1]
-    ?.replaceAll("&amp;", "&");
 /** The list itself: its headings, and the titles of its rows. */
 const listed = (html: string): string[] =>
   [
