@@ -113,4 +113,11 @@ describe("somebody invited", () => {
     const pulse = async (project: string) => (await see(`/p/${project}/pulse`, guest)).html;
     expect(await pulse("Shop"), "nor do they hear of the front").toBe(await pulse("Shed"));
   });
+
+  it("knows a project by the sign and colour that it has everywhere, also where it has nothing for them", async () => {
+    await change("Shop", 1, [{ look: { sign: "book", colour: "plum" } }], { asked: "Make it a book" });
+    const tile = async (path: string) => partOf((await see(path, guest)).html, 'href="/p/Shop"').split("</a>")[0]!;
+    expect(await tile("/p/Harbor")).toMatch(/--h:328[^>]*><svg/);
+    for (const path of ["/p/Shop", "/p/Shop/issues"]) expect(await tile(path), path).toMatch(/--h:328[^>]*><svg/);
+  });
 });
