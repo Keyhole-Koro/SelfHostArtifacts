@@ -438,7 +438,11 @@
 :is(.facts, .foot) > .slot::after {
   --long: 7px;
 }
-.takes > .slot {
+/* An empty region is not made lower by the line: then what the finger points at would be another one. */
+.takes > .slot::after {
+  --mark: var(--ink);
+}
+.slot + .here {
   display: none;
 }
 .here {

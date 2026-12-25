@@ -42,6 +42,17 @@ export function on<Type extends keyof DocumentEventMap, E extends Element>(
   });
 }
 
+/** The browser reports the end of a pull as a click, too. That one goes nowhere. */
+export function ignoreClick(): void {
+  const ignore = (event: Event) => {
+    if (!event.isTrusted) return; // It is one of our own.
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  addEventListener("click", ignore, true);
+  setTimeout(() => removeEventListener("click", ignore, true));
+}
+
 /** What the server asks of every change that a script sends, as the header x-csrf or in a form's data. */
 export const csrf = (page: Document = document): string =>
   page.querySelector<HTMLMetaElement>('meta[name="csrf"]')?.content ?? "";

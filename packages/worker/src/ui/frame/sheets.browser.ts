@@ -3,7 +3,7 @@
  * that is not the centre comes up as a sheet, which can be pulled down again.
  */
 import { FOLDED_COOKIE } from "../cookies.ts";
-import { all, elementOf, remember } from "../dom.browser.ts";
+import { all, elementOf, ignoreClick, remember } from "../dom.browser.ts";
 import { fades } from "./lines.browser.ts";
 import type { How } from "./turn.browser.ts";
 
@@ -109,16 +109,7 @@ for (const end of ["pointerup", "pointercancel"])
     const { sheet, grab, down } = pull;
     pull = undefined;
     sheet.classList.remove("pulled");
-    // The browser takes the end of a pull with a mouse for a click, too.
-    if (down) {
-      const drop = (event: Event) => {
-        if (!event.isTrusted) return; // our own, below
-        event.preventDefault();
-        event.stopPropagation();
-      };
-      addEventListener("click", drop, true);
-      setTimeout(() => removeEventListener("click", drop, true));
-    }
+    if (down) ignoreClick();
     const closes = end === "pointerup" && down > 80;
     sheet.style.translate = closes ? "0 100%" : "";
     if (!closes) return;

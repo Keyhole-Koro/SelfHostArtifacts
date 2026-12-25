@@ -86,8 +86,10 @@ export async function send(form: HTMLFormElement, button: HTMLElement | null): P
   try {
     const answer = await post(form.action, body);
     form.ariaBusy = null;
-    if (!answer) return say(t.notSent);
-    if (answer.url.pathname.startsWith("/auth/")) return say(t.signedOut, signIn());
+    if (!answer || answer.url.pathname.startsWith("/auth/")) {
+      form.dispatchEvent(new Event("unsent", { bubbles: true })); // What shows already as if it were done goes back.
+      return answer ? say(t.signedOut, signIn()) : say(t.notSent);
+    }
     if (answer.ok) arrived(form, body);
     if (answer.ok && !signal.aborted) return await show(answer, "replace", signal, form);
     // It is refused because something is not any more as this screen shows it. Or they have gone on to another screen
