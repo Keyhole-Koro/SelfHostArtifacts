@@ -359,7 +359,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     answered: (key) => `${key}に答えました`,
     open: "開く",
     settled: (key) => `${key}は判断不要にしました`,
-    moved: (key, state) => `${key}を「${state}」にしました`,
+    moved: (key, state) => `${key}を${state}にしました`,
     deleted: (key) => `${key}を削除しました`,
     trashed: "ページをごみ箱に入れました",
     change: {

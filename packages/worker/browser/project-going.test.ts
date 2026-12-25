@@ -2,7 +2,7 @@
 import type { FrontStep } from "@artifact/shared";
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator, Page } from "playwright";
-import { answered, DESK, expect, hold, holdAnswer, mayLog, open, TABLET } from "./browser.ts";
+import { answered, DESK, expect, hold, holdAnswer, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import {
   asked,
   beside,
@@ -14,6 +14,7 @@ import {
   panel,
   place,
   places,
+  press,
   project,
   pull,
   rail,
@@ -272,6 +273,26 @@ describe("a press whose answer takes a while", () => {
     await expect(panel(page).getByRole("listitem")).toHaveCount(1);
     await expect(onItsWay).toHaveCount(0);
     await expect(button).toBeFocused();
+  });
+});
+
+describe("the line that says what was done", () => {
+  it("ends as far from its edge as it begins from the other one", async () => {
+    await project("Haven", "HAV");
+    const page = await open("/p/Haven?open=HAV-2", mika, PHONE);
+    await beside(page, "HAV-2").locator("summary", { hasText: "Not begun" }).click();
+    await press(beside(page, "HAV-2"), "Done");
+    await expect(said(page)).toHaveText("HAV-2 is now in “Done”Undo");
+    const [start, end] = await said(page).evaluate((line) => {
+      const words = (of: string) => {
+        const range = document.createRange();
+        range.selectNodeContents(line.querySelector(of)!);
+        return range.getBoundingClientRect();
+      };
+      const { left, right } = line.getBoundingClientRect();
+      return [words("p").left - left, right - words("button").right];
+    });
+    expect(end).toBeCloseTo(start!, 1);
   });
 });
 

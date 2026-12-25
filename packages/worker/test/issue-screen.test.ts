@@ -207,7 +207,7 @@ describe("what was done to an issue", () => {
     expect(moved.to).toBe(`/issues/${key}?${did(`moved.${key}.in_progress.done`)}`);
     const said = await line(moved);
     expect(wordsOf(said)).toContain(`${key} is now in “Done” Undo`);
-    expect(wordsOf(toast((await see(moved.to, owner, JA)).html))).toContain(`${key}を「完了」にしました 元に戻す`);
+    expect(wordsOf(toast((await see(moved.to, owner, JA)).html))).toContain(`${key}を完了にしました 元に戻す`);
     expect(wordsOf(await line(await press(said, 'name="state"')))).toContain("Undone");
     expect((await whole(key)).state).toBe("in_progress");
     // Only whoever did it is told, and nobody who has only been given the address.

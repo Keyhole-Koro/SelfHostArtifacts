@@ -303,16 +303,17 @@ a.fact[target] {
   color: var(--on-bar);
   border-radius: 14px;
   box-shadow: var(--float);
-  padding: 0 6px 0 18px;
+  /* What it says begins and ends 18 px from its edges, with a button and without one. */
+  padding: 0 4px 0 18px;
   min-height: 48px;
   max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
   animation: rise 0.22s var(--ease);
 }
 .toast p {
-  padding: 10px 12px 10px 0;
+  padding: 10px 14px 10px 0;
 }
 .toast :is(a, button) {
   display: inline-flex;
