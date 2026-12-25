@@ -168,9 +168,14 @@ export function openD1(migrations: string): D1 {
       throw new Error(`not authorized to use function: ${name}`);
     });
   }
-  // Each file is a transaction, as it is for wrangler: a PRAGMA foreign_keys in it does nothing there either.
-  for (const file of readdirSync(migrations).sort())
-    sqlite.exec(`begin;\n${readFileSync(join(migrations, file), "utf8")}\n;commit`);
+  for (const file of readdirSync(migrations).sort()) {
+    try {
+      // Each file is a transaction, as it is for wrangler: a PRAGMA foreign_keys in it does nothing there either.
+      sqlite.exec(`begin;\n${readFileSync(join(migrations, file), "utf8")}\n;commit`);
+    } catch (e) {
+      throw new Error(`${file}: ${(e as Error).message}`);
+    }
+  }
   return new D1(sqlite);
 }
 
