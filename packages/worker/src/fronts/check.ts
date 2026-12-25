@@ -5,6 +5,7 @@ import {
   type FrontBlock,
   type FrontField,
   type FrontKind,
+  frontBlockSchemas,
   HEADER_FACTS,
   MAX_SHAPE_BYTES,
   REGION_BLOCKS,
@@ -91,10 +92,9 @@ function checkFrame(shape: Shape): string[] {
 /** What is wrong with one block. A stored block with a complaint is not drawn as it says; the others are. */
 export function checkBlock(block: FrontBlock, region: Region, known: Known): string[] {
   if (!Object.hasOwn(FRONT_BLOCKS, block.show)) return [notOne("block", block.show, Object.keys(FRONT_BLOCKS))];
-  const rule = FRONT_BLOCKS[block.show];
-  const regions: readonly Region[] = rule.in;
+  const regions: readonly Region[] = FRONT_BLOCKS[block.show];
   const wrong = regions.includes(region) ? [] : [`${block.show} stands in ${listed(regions)}, not in ${region}.`];
-  const read = rule.says.safeParse(block);
+  const read = frontBlockSchemas[block.show].safeParse(block);
   return read.success
     ? [...wrong, ...checkWords(block, known)]
     : [...wrong, ...read.error.issues.map((issue) => inWords(issue, block))];
@@ -172,10 +172,9 @@ const fieldsOf = (of: FrontKind): Record<string, FrontField> => FRONT_FIELDS[of]
 function inWords(issue: z.core.$ZodIssue, block: FrontBlock): string {
   const at = issue.path.length ? `${issue.path.join(".")}: ` : "";
   if (issue.code === "unrecognized_keys") {
-    const says = FRONT_BLOCKS[block.show].says.shape;
-    const known =
-      issue.path[0] === "items" ? Object.keys(FRONT_BLOCKS.facts.says.shape.items.element.shape) : Object.keys(says);
-    return at + issue.keys.map((key) => notOne("word", key, known)).join(" ");
+    const { facts, [block.show]: own } = frontBlockSchemas;
+    const { shape } = issue.path[0] === "items" ? facts.shape.items.element : own;
+    return at + issue.keys.map((key) => notOne("word", key, Object.keys(shape))).join(" ");
   }
   const given = issue.path.reduce<unknown>((value, step) => (value as Record<PropertyKey, unknown>)?.[step], block);
   if (given === undefined) return `${at}is missing.`;

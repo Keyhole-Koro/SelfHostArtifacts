@@ -1,4 +1,4 @@
-import { FRONT_BLOCKS, type FrontStep } from "@artifact/shared";
+import { type FrontStep, frontBlockSchemas } from "@artifact/shared";
 import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { batch } from "../src/core/sql.ts";
 import { check } from "../src/fronts/check.ts";
@@ -239,7 +239,7 @@ describe("the guide", () => {
   });
 
   it("names every word of every block", () => {
-    for (const [show, { says }] of Object.entries(FRONT_BLOCKS)) {
+    for (const [show, says] of Object.entries(frontBlockSchemas)) {
       const [, told] = new RegExp(`^  ${show} \\([^)]*\\): ([^]*?)(?=\\n  \\w|\\n\\w)`, "m").exec(GUIDE)!;
       for (const word of Object.keys(says.shape).filter((word) => !["id", "show"].includes(word)))
         expect(told, show).toMatch(new RegExp(`\\b${word}\\b`));

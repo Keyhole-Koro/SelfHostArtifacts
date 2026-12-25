@@ -76,5 +76,5 @@ An id is for ever: a new block gets a new one. Its name is its title, and that m
 `.trim();
 
 function where(show: keyof typeof FRONT_BLOCKS): string {
-  return FRONT_BLOCKS[show].in.join(", ");
+  return FRONT_BLOCKS[show].join(", ");
 }
