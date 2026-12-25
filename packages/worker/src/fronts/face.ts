@@ -4,9 +4,10 @@ import { type Sql, sql } from "../core/sql.ts";
 import { type Html, html, type Piece } from "../ui/html.ts";
 import type { Screen } from "../ui/screen.ts";
 import { KIND_WORDS } from "../ui/words.ts";
-import { barOf, type FactsRow, factsQuery, labelOf, says } from "./blocks/facts.ts";
+import { barOf, type FactsBlock, type FactsRow, factsQuery, labelOf, says } from "./blocks/facts.ts";
 import { isKnown } from "./check.ts";
 import type { Look } from "./kinds.ts";
+import { goneQuery } from "./milestones.ts";
 
 /** What says most about a project at a glance: a number, or how far something is. */
 export interface Face {
@@ -21,9 +22,11 @@ export function faceOf(shape: Shape, look: Look): Face {
   );
   const fact = facts.find(({ link }) => !link);
   if (!fact) return { query: readQuery(look), draw: drawRead };
+  const block: FactsBlock = { id: "face", show: "facts", items: [fact] };
   return {
-    query: factsQuery({ id: "face", show: "facts", items: [fact] }, look),
-    draw: (row, screen) => drawFact(fact, row?.["0"] ?? null, screen),
+    query: sql`select *, exists (${goneQuery(look.project, block)}) as gone from (${factsQuery(block, look)})`,
+    // There is no number for a milestone that is not there any more.
+    draw: (row, screen) => !row?.["gone"] && drawFact(fact, row?.["0"] ?? null, screen),
   };
 }
 

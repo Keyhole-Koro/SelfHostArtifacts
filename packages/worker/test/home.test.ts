@@ -67,6 +67,13 @@ describe("home", () => {
     const html = await home();
     expect(on(html, "cards")).toContain("All done 1 of 2");
     expect(html).toMatch(/<span class="bar"[^>]*><i style="[^"]*50%/);
+
+    const toSummer = { of: "issues", take: "done", where: { milestone: "Summer" } };
+    await json("POST", "/api/v1/issues/milestones", { project: "Harbor", name: "Summer" });
+    await change("Harbor", 1, [{ put: { id: "facts", items: [toSummer] } }] as never, { asked: "Only until summer" });
+    expect(on(await home(), "cards")).toContain("Paint the pier Summer 0 of 0 Al");
+    await env.DB.prepare("delete from issue_milestones where name = 'Summer'").run();
+    expect(on(await home(), "cards"), "no number of a milestone that is gone").toContain("Paint the pier Al");
   });
 
   it("puts what waits for the owner first, wherever it is, and lets them answer there", async () => {
@@ -95,7 +102,7 @@ describe("home", () => {
   it("asks nobody but the owner, and nobody in a session without a passkey", async () => {
     const waits = { of: "issues", take: "count", where: { waiting: true } };
     const facts = { id: "facts", items: [waits, { label: "Issues", of: "issues", take: "count" }] };
-    await change("Harbor", 1, [{ put: facts }] as never, { asked: "What waits, first of all" });
+    await change("Harbor", 2, [{ put: facts }] as never, { asked: "What waits, first of all" });
     expect(on(await home(), "cards")).toMatch(/Harbor .* 4 Waiting for you/);
     const theirs = await home(guest);
     expect(on(theirs, "cards")).toMatch(/Harbor .* 5 Issues/);
