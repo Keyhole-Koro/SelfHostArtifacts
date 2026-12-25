@@ -359,6 +359,10 @@ tr[aria-selected="true"] td:last-child {
 .asks + .more {
   margin-left: 14px;
 }
+/* The values of a long choice after the first ones */
+.others[open] > summary {
+  display: none;
+}
 .ask + .ask {
   margin-top: 16px;
   padding-top: 16px;

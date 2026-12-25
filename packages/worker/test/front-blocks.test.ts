@@ -86,3 +86,38 @@ describe("a list", () => {
     expect(linkTo(await put("Harbor", { limit: 10 }), "All")).toBeUndefined();
   });
 });
+
+describe("a choice", () => {
+  /** Its values with how many have each: those that stand there, and those that open under them. In brackets: picked. */
+  const values = (html: string): string[][] =>
+    html
+      .split("<details")
+      .map((part) =>
+        [...part.matchAll(/<a class="row"([^>]*)>([\s\S]*?)<\/a>/g)].map(([, about, inner]) =>
+          about!.includes("aria-current") ? `[${wordsOf(`>${inner}`)}]` : wordsOf(`>${inner}`),
+        ),
+      );
+
+  it("begins with what leads to something, and has more than thirty values under a button", async () => {
+    await json("POST", "/api/v1/issues/trackers", { project: "Quay", key: "QUA" });
+    const goals = Array.from({ length: 34 }, (_, i) => `Goal ${i + 1}`);
+    for (const [i, name] of goals.entries())
+      await milestone("Quay", name, { due: new Date(Date.UTC(2027, 0, i + 1)).toISOString().slice(0, 10) });
+    await issue("Quay", "Thing", { milestone: "Goal 34", labels: ["gear"] });
+    const html = await put("Quay", { show: "pick", of: "issues", field: "milestone" });
+    const empty = goals.slice(0, 33).map((name) => `${name} 0`);
+    expect(values(html)).toEqual([["[All]", "Goal 34 1", ...empty.slice(0, 29)], empty.slice(29)]);
+    expect(wordsOf(html)).toContain("Goal 29 0 4 more Goal 30 0");
+    expect(html).toContain('<details class="others"><summary');
+
+    const picked = await seen("/p/Quay?issues.milestone=Goal 32");
+    expect(values(picked)[1]).toEqual(["Goal 30 0", "Goal 31 0", "[Goal 32 0]", "Goal 33 0"]);
+    expect(picked, "it is in sight").toContain('<details class="others" open><summary');
+  });
+
+  it("keeps what is picked in sight when nothing has it any more", async () => {
+    await put("Quay", { field: "label" });
+    expect(values(await seen("/p/Quay?issues.label=gear"))).toEqual([["All", "[gear 1]"]]);
+    expect(values(await seen("/p/Quay?issues.label=rope"))).toEqual([["All", "gear 1", "[rope]"]]);
+  });
+});
