@@ -4,8 +4,8 @@
  * The screen on which somebody writes in a page (pages/screens/edit.ts): puts the editor there, and takes it away with the
  * screen. The frame's script (ui/frame.browser.ts) goes from screen to screen, and says when it has "turned".
  */
-import { Editor } from "./editor.browser.ts";
-import { stayAboveKeyboard } from "./keyboard.browser.ts";
+import { Editor } from "../editor.browser.ts";
+import { stayAboveKeyboard } from "../keyboard.browser.ts";
 import { TextSheet } from "./text.browser.ts";
 
 let editor: Editor | undefined;

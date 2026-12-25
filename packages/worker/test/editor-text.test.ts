@@ -6,10 +6,10 @@ import type { Node } from "prosemirror-model";
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from "prosemirror-schema-list";
 import type { Command } from "prosemirror-state";
 import { addColumnAfter, addRowAfter, deleteColumn, deleteRow } from "prosemirror-tables";
-import { making } from "../src/pages/editor/commands.ts";
-import { lookOf } from "../src/pages/editor/look.ts";
-import { read } from "../src/pages/editor/read.ts";
-import { schema } from "../src/pages/editor/schema.ts";
+import { making } from "../src/pages/editor/text/commands.ts";
+import { lookOf } from "../src/pages/editor/text/look.ts";
+import { read } from "../src/pages/editor/text/read.ts";
+import { schema } from "../src/pages/editor/text/schema.ts";
 import { MARKED } from "../src/render/doc.ts";
 import { Writing } from "./support/writing.ts";
 

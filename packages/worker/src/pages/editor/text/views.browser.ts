@@ -2,13 +2,13 @@
 import type { Node } from "prosemirror-model";
 import { Plugin, TextSelection } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorProps, type EditorView, type NodeView } from "prosemirror-view";
-import { includedId, macroAt } from "../../render/macros.ts";
-import { elementOf, make } from "../../ui/dom.browser.ts";
-import type { Lang } from "../../ui/lang.ts";
+import { includedId, macroAt } from "../../../render/macros.ts";
+import { elementOf, make } from "../../../ui/dom.browser.ts";
+import type { Lang } from "../../../ui/lang.ts";
+import { EDIT_WORDS } from "../words.ts";
 import type { Files } from "./files.browser.ts";
 import { isAddresses } from "./look.ts";
 import { schema } from "./schema.ts";
-import { EDIT_WORDS } from "./words.ts";
 
 const t = EDIT_WORDS[document.documentElement.lang as Lang];
 const { nodes } = schema;

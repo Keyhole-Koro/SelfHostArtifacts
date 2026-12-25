@@ -2,7 +2,7 @@
 import type { Slice } from "prosemirror-model";
 import { Plugin, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import { picturesIn } from "../../ui/pictures.browser.ts";
+import { picturesIn } from "../../../ui/pictures.browser.ts";
 import type { AsWritten } from "./as-written.ts";
 import { asItGoesIn, copied, pasted, pastedAsItIs } from "./clipboard.ts";
 import { setLink } from "./commands.ts";

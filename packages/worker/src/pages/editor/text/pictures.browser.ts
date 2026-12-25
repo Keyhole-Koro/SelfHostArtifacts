@@ -2,11 +2,11 @@
  * The pictures that somebody puts into a text. They stay in this browser, with the draft that shows them, and go to the
  * site only when the text is saved.
  */
-import { sha256Hex } from "../../core/encoding.ts";
-import { PICTURE_TYPES } from "../../core/pictures.ts";
-import { showable } from "../../ui/pictures.browser.ts";
-import { type Answer, isSignedOut, post } from "../../ui/reach.browser.ts";
-import { allDrafts } from "./drafts.browser.ts";
+import { sha256Hex } from "../../../core/encoding.ts";
+import { PICTURE_TYPES } from "../../../core/pictures.ts";
+import { showable } from "../../../ui/pictures.browser.ts";
+import { type Answer, isSignedOut, post } from "../../../ui/reach.browser.ts";
+import { allDrafts } from "../drafts.browser.ts";
 import { forgetPictures, keepPicture, keptPicture } from "./kept-pictures.browser.ts";
 import { pathForPicture } from "./picture-paths.ts";
 

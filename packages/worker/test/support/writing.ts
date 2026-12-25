@@ -2,12 +2,12 @@
 import type { Node, Slice } from "prosemirror-model";
 import { type Command, EditorState, type Plugin, TextSelection, type Transaction } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import { AsWritten } from "../../src/pages/editor/as-written.ts";
-import { copied, pasted } from "../../src/pages/editor/clipboard.ts";
-import { DEEDS, type DeedName } from "../../src/pages/editor/commands.ts";
-import { read } from "../../src/pages/editor/read.ts";
-import { TYPING } from "../../src/pages/editor/typing.ts";
-import { write } from "../../src/pages/editor/write.ts";
+import { AsWritten } from "../../src/pages/editor/text/as-written.ts";
+import { copied, pasted } from "../../src/pages/editor/text/clipboard.ts";
+import { DEEDS, type DeedName } from "../../src/pages/editor/text/commands.ts";
+import { read } from "../../src/pages/editor/text/read.ts";
+import { TYPING } from "../../src/pages/editor/text/typing.ts";
+import { write } from "../../src/pages/editor/text/write.ts";
 
 type Key = Parameters<NonNullable<Plugin["props"]["handleKeyDown"]>>[1];
 

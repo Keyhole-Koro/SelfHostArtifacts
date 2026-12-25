@@ -31,7 +31,7 @@ import {
   isInTable,
   selectedRect,
 } from "prosemirror-tables";
-import { commonLines } from "../../core/merge.ts";
+import { commonLines } from "../../../core/merge.ts";
 import type { AsWritten } from "./as-written.ts";
 import { read } from "./read.ts";
 import { schema } from "./schema.ts";

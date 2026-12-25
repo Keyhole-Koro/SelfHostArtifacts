@@ -1,12 +1,12 @@
 /** What opens under some of the tools: a field that finds pages, the link that one is in, and what can be put in. */
 import type { EditorView } from "prosemirror-view";
-import { all, find, make } from "../../ui/dom.browser.ts";
-import type { Lang } from "../../ui/lang.ts";
-import { reach } from "../../ui/reach.browser.ts";
+import { all, find, make } from "../../../ui/dom.browser.ts";
+import type { Lang } from "../../../ui/lang.ts";
+import { reach } from "../../../ui/reach.browser.ts";
+import { EDIT_WORDS } from "../words.ts";
 import { linkAt, putMacro, setLink } from "./commands.ts";
 import type { Files } from "./files.browser.ts";
 import { typedAddress } from "./links.ts";
-import { EDIT_WORDS } from "./words.ts";
 
 const t = EDIT_WORDS[document.documentElement.lang as Lang];
 

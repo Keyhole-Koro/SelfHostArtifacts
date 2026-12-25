@@ -4,8 +4,8 @@
  */
 import { Marked, type Token, type Tokens } from "marked";
 import type { Attrs, Mark, Node } from "prosemirror-model";
-import { FIELD_AT, valueIn } from "../../render/doc/fields.ts";
-import { MACRO_BLOCK } from "../../render/macros.ts";
+import { FIELD_AT, valueIn } from "../../../render/doc/fields.ts";
+import { MACRO_BLOCK } from "../../../render/macros.ts";
 import { AsWritten } from "./as-written.ts";
 import { schema } from "./schema.ts";
 

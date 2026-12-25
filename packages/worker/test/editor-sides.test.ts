@@ -1,9 +1,9 @@
 /** What the editor does with a text beside writing in it: goes on at the same place elsewhere, and puts two sides together. */
 import { describe, expect, it } from "@artifact/testing";
 import { merge3 } from "../src/core/merge.ts";
-import { placeInMarkdown, placeInText } from "../src/pages/editor/place.ts";
-import { read } from "../src/pages/editor/read.ts";
 import { type Choice, chosenLines, hasWords } from "../src/pages/editor/sides.ts";
+import { placeInMarkdown, placeInText } from "../src/pages/editor/text/place.ts";
+import { read } from "../src/pages/editor/text/read.ts";
 import { Writing } from "./support/writing.ts";
 
 describe("the place where one is", () => {

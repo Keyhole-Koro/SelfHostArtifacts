@@ -1,5 +1,5 @@
 /** Where the pictures are that a text shows, and the files that it names: beside it on the site, or still in this browser. */
-import { reach } from "../../ui/reach.browser.ts";
+import { reach } from "../../../ui/reach.browser.ts";
 import { urlToOpen } from "./links.ts";
 import { isPutIn } from "./picture-paths.ts";
 import type { Pictures } from "./pictures.browser.ts";

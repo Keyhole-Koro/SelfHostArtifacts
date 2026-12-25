@@ -5,13 +5,13 @@
 import { deleteSelection } from "prosemirror-commands";
 import { type Command, type EditorState, NodeSelection } from "prosemirror-state";
 import { isInTable } from "prosemirror-tables";
-import { written } from "../../render/doc/fields.ts";
-import { all, elementOf, find } from "../../ui/dom.browser.ts";
-import type { Lang } from "../../ui/lang.ts";
+import { written } from "../../../render/doc/fields.ts";
+import { all, elementOf, find } from "../../../ui/dom.browser.ts";
+import type { Lang } from "../../../ui/lang.ts";
+import { EDIT_WORDS } from "../words.ts";
 import { type Around, linkCard, thingsCard } from "./cards.browser.ts";
 import { DEEDS, type Deed, type DeedName, making, pictureAt, putMacro, setPictureWords, styleOf } from "./commands.ts";
 import { schema } from "./schema.ts";
-import { EDIT_WORDS } from "./words.ts";
 
 const t = EDIT_WORDS[document.documentElement.lang as Lang];
 const { nodes } = schema;

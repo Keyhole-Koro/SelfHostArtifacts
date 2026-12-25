@@ -4,7 +4,7 @@ import { selectAll } from "prosemirror-commands";
 import { Fragment, type Node } from "prosemirror-model";
 import type { Command } from "prosemirror-state";
 import { CellSelection } from "prosemirror-tables";
-import { pastedAsItIs } from "../src/pages/editor/clipboard.ts";
+import { pastedAsItIs } from "../src/pages/editor/text/clipboard.ts";
 import {
   DEEDS,
   linkAt,
@@ -14,9 +14,9 @@ import {
   setLink,
   styleOf,
   takeOver,
-} from "../src/pages/editor/commands.ts";
-import { asAddress, typedAddress } from "../src/pages/editor/links.ts";
-import { read } from "../src/pages/editor/read.ts";
+} from "../src/pages/editor/text/commands.ts";
+import { asAddress, typedAddress } from "../src/pages/editor/text/links.ts";
+import { read } from "../src/pages/editor/text/read.ts";
 import { Writing } from "./support/writing.ts";
 
 const cases = (all: [what: string, before: string, does: (one: Writing) => unknown, after: string][]) => {

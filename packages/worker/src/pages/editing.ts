@@ -17,7 +17,7 @@ import { mayChangeProject, projectNamed } from "../projects/projects.ts";
 import { editableFiles, MAX_SOURCE_BYTES } from "../render/source.ts";
 import type { Clock } from "../ui/when.ts";
 import { readText, storeText } from "./blobs.ts";
-import { folderOf, isPutIn } from "./editor/picture-paths.ts";
+import { folderOf, isPutIn } from "./editor/text/picture-paths.ts";
 import { homeOf } from "./lists.ts";
 import { instructsAgents, mayChange, noSuchVersion, pageToChange } from "./pages.ts";
 import { conflict, createPage, type How, type Made, resolveFiles, saveVersion } from "./publish.ts";
