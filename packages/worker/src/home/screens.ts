@@ -9,6 +9,7 @@ import type { Work } from "../core/work.ts";
 import type { FactsRow } from "../fronts/blocks/facts.ts";
 import { faceOf } from "../fronts/face.ts";
 import { STANDARD_SHAPES, type Standard } from "../fronts/standard.ts";
+import { shapeFor } from "../fronts/waiting.ts";
 import { type AskedIssue, askedQuery, drawAsked } from "../issues/asked.ts";
 import { OPEN } from "../issues/rows.ts";
 import { type RailRow, railProjects, railQuery } from "../projects/rail.ts";
@@ -95,7 +96,7 @@ async function cards(
     .sort((a, b) => ((a.last?.at ?? "") < (b.last?.at ?? "") ? 1 : -1));
 
   const faces = all.map(({ project, row }) =>
-    faceOf(shapeOf(row), { reader: work, project: project.name, picked: {} }),
+    faceOf(shapeFor(work.actor, shapeOf(row)), { reader: work, project: project.name, picked: {} }),
   );
   let numbers: (FactsRow[] | undefined)[] = [];
   await attempt("the numbers of the projects at home", async () => {
