@@ -1,4 +1,10 @@
-import { frontChangeSchema, projectSchema } from "@artifact/shared";
+import {
+  type FrontChangeResponse,
+  type FrontChangeSummary,
+  type FrontResponse,
+  frontChangeSchema,
+  projectSchema,
+} from "@artifact/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../core/app.ts";
 import { checked, jsonBody } from "../core/request.ts";
@@ -33,10 +39,9 @@ frontsApi.get("/", async (c) => {
   ]);
   const wrong = check(front.shape, known);
   const hint = hintFor(front);
-  return c.json({
+  return c.json<FrontResponse>({
     project,
     url: frontUrl(work, project),
-    // In the owner's words.
     ...(settings?.description ? { about: settings.description } : {}),
     change: front.n,
     standard: front.standard,
@@ -56,14 +61,14 @@ frontsApi.post("/", async (c) => {
   const work = c.var.work;
   const asked = await jsonBody(c, frontChangeSchema);
   const project = await projectNamed(work.db, asked.project);
-  const { n, became, because, before, after, stays, withdrew } = await changeFront(work, { ...asked, project });
+  const { n, became, marked, because, before, after, stays, withdrew } = await changeFront(work, { ...asked, project });
   const { filled } = await fill(after, { reader: work, project, picked: {} });
-  return c.json({
+  return c.json<FrontChangeResponse>({
     project,
-    // Where the user can look at it, and say yes to what waits.
     url: frontUrl(work, project) + (became === "waits" ? `?idea=${n}` : ""),
     change: n,
     became,
+    ...(marked ? { marked } : {}),
     ...(because ? { because } : {}),
     ...(withdrew ? { withdrew: { change: withdrew.n, what: withdrew.what } } : {}),
     changed: tellChanges(before, after),
@@ -74,8 +79,8 @@ frontsApi.post("/", async (c) => {
 
 const frontUrl = (work: Work, project: string): string => `${work.config.origin}/p/${encodeURIComponent(project)}`;
 
-function told(change: ChangeRow) {
-  const { n, state, what, why, asked, answer, undoes, author_name } = change;
+function told(change: ChangeRow): FrontChangeSummary {
+  const { n, state, what, why, asked, answer, undoes, author_name, author_device } = change;
   return {
     change: n,
     state,
@@ -85,6 +90,7 @@ function told(change: ChangeRow) {
     ...(answer ? { answer } : {}),
     ...(undoes ? { undoes } : {}),
     by: author_name,
+    by_agent: author_device !== null,
     at: dayOf(change),
   };
 }

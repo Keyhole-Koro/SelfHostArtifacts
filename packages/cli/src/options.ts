@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { type ArtifactError, badArgs } from "./error.ts";
+import { ArtifactError, badArgs } from "./error.ts";
 
 interface Value {
   readonly type: "string";
@@ -117,9 +118,19 @@ export const wordsIn = (args: string[], options: Options): string[] =>
   parseArgs({ args, options, allowPositionals: true, strict: false }).positionals;
 
 /** The number of --limit, --version, …; undefined when the option is not there. */
-export function numberOf(value: string | undefined, name: string): number | undefined {
+export function numberOf(value: string | undefined, name: string, least = 1): number | undefined {
   if (value === undefined) return undefined;
   const n = Number(value);
-  if (!Number.isInteger(n) || n < 1) throw badArgs(`--${name} takes a number.`);
+  if (!Number.isInteger(n) || n < least) throw badArgs(`--${name} takes a number.`);
   return n;
+}
+
+/** The text in the file of --body-file, --steps, … ("-": what is piped in); undefined when the option is not there. */
+export function fileOf(file: string | undefined, name: string): string | undefined {
+  if (file === undefined) return undefined;
+  try {
+    return readFileSync(file === "-" ? 0 : file, "utf8");
+  } catch {
+    throw new ArtifactError(`--${name}: ${file} cannot be read.`, "file_not_found");
+  }
 }

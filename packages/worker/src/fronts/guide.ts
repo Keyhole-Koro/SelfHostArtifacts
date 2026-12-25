@@ -40,10 +40,10 @@ asks again until something changes.
 - centre: what the user comes for. left: what they choose from. right: what they want beside it. header: at most three
   numbers that they would ask for. footer: what always holds, or the way to the next page.
 - Work and defects are issues, text is a page. Do not put into a front what belongs there.
-- Do what the user asks now, and give their own words in "asked". An idea of yours, offer once: one small addition at
-  the end of a region counts at once and is marked as new, at most one in ${DAYS_BETWEEN_ADDITIONS} days; everything else waits until they say
-  yes on the site, one idea at a time. What was taken off before waits too, and what they turned down comes back only
-  for a wish.
+- Do what the user asks now, and give their own words in "asked". An idea of yours, offer once. One small addition in
+  ${DAYS_BETWEEN_ADDITIONS} days counts at once and is marked as new: a block at the end of a region that has some, a fact at the end of the
+  header or the footer, or a sign for a project without one. Everything else waits until they say yes on the site, one
+  idea at a time. So does what was taken off before; and what they turned down comes back only for a wish.
 - "what" and "why" are one sentence each, in the user's language. They read them in the history. Titles and facts are
   read by everybody who sees the project.
 - "hint" is there when the project has outgrown the front that it began with. Think about it as about any other change.

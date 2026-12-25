@@ -35,6 +35,8 @@ export interface Outcome {
    * nothing was to change.
    */
   became: "counts" | "waits" | "withdrawn" | "noted";
+  /** It is in force without anybody having asked for it, so it stands there as something new. */
+  marked?: boolean;
   /** Why it waits. */
   because?: string;
   before: Shape;
@@ -113,6 +115,7 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
       ? { counts: "now", marked: false }
       : consentTo({ before, after, whose: wish ? "wrote" : asked ? "asked" : "agent" }, pastOf(decisions));
   const counts = consent.counts === "now";
+  const marked = counts && consent.marked;
   const instead = counts ? undefined : consent.instead;
   const written = await insertChange(
     work.db,
@@ -122,9 +125,9 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
       state: counts ? "counts" : "waits",
       steps,
       shape: after,
-      idea: counts && !consent.marked ? null : ideaOf(before, after),
+      idea: counts && !marked ? null : ideaOf(before, after),
       took_off: counts ? takenOff(before, after) : null,
-      mark: counts && consent.marked ? "new" : null,
+      mark: marked ? "new" : null,
       decided_at: counts ? now : null,
     },
     work.actor,
@@ -142,6 +145,7 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
     after,
     stays,
     became: counts ? "counts" : "waits",
+    marked,
     ...(counts ? {} : { because: consent.because }),
     ...(instead && waiting ? { withdrew: waiting } : {}),
   };

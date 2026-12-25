@@ -197,6 +197,22 @@ describe("the answer to a change", () => {
     const idea = await change("Lock", 1, [{ fold: [] }]);
     expect(idea.url).toMatch(/\/p\/Lock\?idea=2$/);
   });
+
+  it("says when it is marked as new there, as nobody has asked for it", async () => {
+    await page("Buoy", "Lights");
+    const list: FrontStep[] = [{ put: { id: "late", show: "list", of: "pages" }, in: "left" }];
+    expect(await change("Buoy", 0, list)).toMatchObject({ became: "counts", marked: true });
+    expect("marked" in (await change("Buoy", 1, [{ fold: ["left"] }], { asked: "Fold them" }))).toBe(false);
+  });
+});
+
+describe("the history that an agent reads", () => {
+  it("tells what the owner did by hand from what agents did", async () => {
+    await page("Quay", "Steps");
+    await change("Quay", 0, [{ fold: ["left"] }], { asked: "Fold the pages" });
+    await send("/p/Quay/front/arrange", { base: "1", block: "steps", off: "1" });
+    expect((await front("Quay")).history).toMatchObject([{ by_agent: false }, { by: "laptop", by_agent: true }]);
+  });
 });
 
 describe("a sentence that the owner leaves on the site", () => {

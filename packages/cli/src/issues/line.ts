@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
-import { ArtifactError, badArgs } from "../error.ts";
-import { type Given, orEmpty, value } from "../options.ts";
+import { badArgs } from "../error.ts";
+import { fileOf, type Given, orEmpty, value } from "../options.ts";
 
 /** How the commands under `artifact issue` are named, and how they read their lines. */
 
@@ -55,16 +54,11 @@ export function onlyIssue(verb: Verb, words: string[], needs = ""): string {
 /** The options for a text that is long. */
 export const BODY = { body: orEmpty(value), "body-file": value };
 
-/** The text of --body or --body-file ("-": what is piped in). */
+/** The text of --body or --body-file. */
 export function bodyOf(o: Given<typeof BODY>): string | undefined {
-  const file = o["body-file"];
-  if (file === undefined) return o.body;
-  if (o.body !== undefined) throw badArgs("Give the text with --body or with --body-file, not both.");
-  try {
-    return readFileSync(file === "-" ? 0 : file, "utf8");
-  } catch {
-    throw new ArtifactError(`--body-file: ${file} cannot be read.`, "file_not_found");
-  }
+  if (o.body !== undefined && o["body-file"] !== undefined)
+    throw badArgs("Give the text with --body or with --body-file, not both.");
+  return o.body ?? fileOf(o["body-file"], "body-file");
 }
 
 /** The issue and the text that a command writes under it: as words, or as above. */

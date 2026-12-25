@@ -38,6 +38,8 @@ const TOOLS = [
   "issue_update",
   "issue_comment",
   "issue_milestone",
+  "front_read",
+  "front_change",
 ];
 
 beforeEach(() => {
