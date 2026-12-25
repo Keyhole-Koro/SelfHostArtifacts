@@ -778,11 +778,13 @@ form[aria-busy="true"] {
     outline: 1px solid;
     outline-offset: -1px;
   }
-  :is([aria-current], [aria-pressed="true"], :focus-visible, .write:focus-within, .find:focus-within) {
+  .app :is([aria-current], [aria-pressed="true"]) {
     outline: 3px solid;
     outline-offset: -3px;
   }
-  :is(:focus-visible, .write:focus-within, .find:focus-within) {
-    outline-color: Highlight;
+  :is(.write, .find):focus-within,
+  :focus-visible:not([tabindex="-1"], textarea, input) {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
   }
 }
