@@ -32,7 +32,7 @@ export function serverName(): string {
   return profile === "default" ? "artifact" : `artifact-${profile}`;
 }
 
-/** How agents should start this CLI: `artifact mcp` when it is on PATH, else node + this script. */
+/** How agents are to start the MCP server: `artifact mcp` when that is on the PATH, else node with this script. */
 function launchCommand(): string[] {
   const profileArgs = profileName() === "default" ? [] : ["--profile", profileName()];
   if (onPath("artifact")) return ["artifact", ...profileArgs, "mcp"];

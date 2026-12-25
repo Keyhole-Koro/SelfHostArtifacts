@@ -37,7 +37,7 @@ export async function publishSet(input: PublishInput): Promise<PublishedSet> {
       `A set's pages take their titles, descriptions and labels from ${SET_FILE}, and its files from the folder.`,
     );
   const dir = resolve(input.file_path);
-  // Loaded here, because it brings zod along, which no other command needs.
+  // Loaded only now: it brings zod along, which nobody else needs but the MCP server.
   const { readSetFile } = await import("./set-file.ts");
   const set = readSetFile(dir);
   const s = session();

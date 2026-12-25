@@ -1,5 +1,5 @@
 {
-  // Used in the Worker and in the CLI, so with nothing that only one of them has.
+  // Used in the Worker and in the command, so with nothing that only one of them has.
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": { "lib": ["ES2023"], "types": [] },
   "include": ["."]
