@@ -20,7 +20,6 @@ export interface FrontRow {
   standard: Standard | null;
   n: number;
   newest: number;
-  hosts: string[];
   /** Null: the standard one. */
   shape: Shape | null;
   counts: Counts;
@@ -65,7 +64,7 @@ export type StoredChange = Stored & { readonly stored?: "change" };
 
 /** One row for every name; whether there is such a project is asked elsewhere. */
 export const frontQuery = (project: string): Sql =>
-  sql`select f.standard, coalesce(f.n, 0) as n, coalesce(f.newest, 0) as newest, coalesce(f.hosts, '[]') as hosts, c.shape,
+  sql`select f.standard, coalesce(f.n, 0) as n, coalesce(f.newest, 0) as newest, c.shape,
         (select count(*) from artifacts where project = p.name and deleted_at is null) as pages,
         (select count(*) from issues where project = p.name and state in ${OPEN} and deleted_at is null) as issues,
         (select count(*) from issues where project = p.name and state in ${OPEN} and deleted_at is null and decision_at is not null) as waiting
@@ -73,13 +72,12 @@ export const frontQuery = (project: string): Sql =>
         left join front_changes c on c.project = f.project and c.n = f.n`;
 
 export function frontOfRow(project: string, row: Stored): FrontRow {
-  const { standard, n, newest, hosts, shape, pages, issues, waiting } = row;
+  const { standard, n, newest, shape, pages, issues, waiting } = row;
   return {
     project,
     standard: standard as Standard | null,
     n: n as number,
     newest: newest as number,
-    hosts: JSON.parse(hosts as string),
     shape: shape ? JSON.parse(shape as string) : null,
     counts: { pages, issues, waiting } as Counts,
   };
@@ -161,8 +159,6 @@ export type NewChange = Omit<ChangeRow, "project" | "n" | "answer" | "author_use
 
 /** What goes with a new change. */
 interface Along {
-  /** The hosts that the front has led to, with it. */
-  hosts: string[];
   /** The change that has been waiting, and that it takes the place of. */
   instead?: number;
   /** The wish that it deals with. */
@@ -177,7 +173,7 @@ export async function insertChange(
   read: FrontRow,
   change: NewChange,
   by: Actor,
-  { hosts, instead, wish, unwanted }: Along,
+  { instead, wish, unwanted }: Along,
 ): Promise<boolean> {
   const { project } = read;
   const n = read.newest + 1;
@@ -196,7 +192,7 @@ export async function insertChange(
     sql`update front_changes set mark = ${unwanted === undefined ? null : "unwanted"}, answer = ${unwanted ?? null}
       where project = ${project} and n = ${change.undoes} and mark = 'new' and ${unchanged(read)}`,
     // Last, as from here on the front is not as it was read.
-    sql`update fronts set newest = ${n}, ${change.state === "counts" ? sql`n = ${n}, hosts = ${JSON.stringify(hosts)}` : sql`n = n`}
+    sql`update fronts set newest = ${n}, n = ${change.state === "counts" ? n : read.n}
       where project = ${project} and n = ${read.n} and newest = ${read.newest}`,
   ]);
   return added === 1;
@@ -207,13 +203,13 @@ export async function acceptChange(
   db: D1Database,
   read: FrontRow,
   change: Pick<ChangeRow, "n" | "steps" | "shape">,
-  { hosts, answer, now }: { hosts: string[]; answer: string | null; now: string },
+  { answer, now }: { answer: string | null; now: string },
 ): Promise<boolean> {
   const [accepted] = await batch(db, [
     sql`update front_changes set state = 'counts', base = ${read.n}, steps = ${JSON.stringify(change.steps)},
         shape = ${JSON.stringify(change.shape)}, answer = ${answer}, decided_at = ${now}
       where project = ${read.project} and n = ${change.n} and state = 'waits' and ${unchanged(read)}`,
-    sql`update fronts set n = ${change.n}, hosts = ${JSON.stringify(hosts)}
+    sql`update fronts set n = ${change.n}
       where project = ${read.project} and n = ${read.n} and newest = ${read.newest}
         and exists (select 1 from front_changes where project = ${read.project} and n = ${change.n} and state = 'counts')`,
   ]);

@@ -2,7 +2,7 @@
 import type { FrontStep, Shape } from "@artifact/shared";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";
-import { countedChange, type Front, hostsWith, mustBeRight, needFront, type Read, shapeAt, tell } from "./fronts.ts";
+import { countedChange, type Front, mustBeRight, needFront, type Read, shapeAt, tell } from "./fronts.ts";
 import { blocksOf, placeOf } from "./shape.ts";
 import { STANDARD_SHAPES } from "./standard.ts";
 import { mergeSteps, stepsBack, takeSteps } from "./steps.ts";
@@ -46,12 +46,7 @@ export async function decide(
         "The front has changed since this idea was made, and it does not fit any more.",
       );
     await mustBeRight(work, front, idea.shape);
-    const accepted = await acceptChange(
-      work.db,
-      front,
-      { ...change, ...idea },
-      { hosts: hostsWith(front, idea.shape), answer, now },
-    );
+    const accepted = await acceptChange(work.db, front, { ...change, ...idea }, { answer, now });
     if (!accepted) throw changedMeanwhile();
   } else {
     await closeChange(work.db, change, { state: "turned_down", answer, now });
@@ -133,7 +128,6 @@ async function putInForce(
   unwanted?: string | null,
 ): Promise<Front> {
   const now = new Date().toISOString();
-  const hosts = hostsWith(front, change.shape);
   const row = {
     ...change,
     state: "counts" as const,
@@ -146,11 +140,11 @@ async function putInForce(
     created_at: now,
     decided_at: now,
   };
-  const along = { hosts, ...(unwanted === undefined ? {} : { unwanted }) };
+  const along = unwanted === undefined ? {} : { unwanted };
   if (!(await insertChange(work.db, front, row, work.actor, along))) throw changedMeanwhile();
   const n = front.newest + 1;
   await tell(work, "front.change", front.project, n);
-  return { ...front, n, newest: n, shape: change.shape, hosts };
+  return { ...front, n, newest: n, shape: change.shape };
 }
 
 const changedMeanwhile = () =>

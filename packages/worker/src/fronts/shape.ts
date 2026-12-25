@@ -14,10 +14,16 @@ export const placeOf = (shape: Shape, id: string): Placed | undefined =>
   blocksOf(shape).find(({ block }) => block.id === id);
 
 /** The addresses outside this site that a shape leads to. */
-export const linksOf = (shape: Shape): URL[] =>
+const linksOf = (shape: Shape): URL[] =>
   blocksOf(shape).flatMap(({ block }) =>
     block.show === "facts" ? block.items.flatMap((fact) => (fact.link ? [new URL(fact.link)] : [])) : [],
   );
+
+/** The links of a shape that lead to a host to which no link of the one `before` leads. */
+export function newPlaces(before: Shape, after: Shape): URL[] {
+  const known = linksOf(before).map(({ host }) => host);
+  return linksOf(after).filter(({ host }) => !known.includes(host));
+}
 
 /**
  * The parts in which two shapes differ: `block:<id>` for what a block says and the region it stands in, `order:<region>`

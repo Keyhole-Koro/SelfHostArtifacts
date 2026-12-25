@@ -303,20 +303,23 @@ describe("a link to somewhere new", () => {
   const link = (address: string) =>
     put("site", { show: "facts", items: [{ label: "Site", link: address }] }, { in: "footer" });
 
-  it("waits for a yes even if the user asked for it; from then on that host is known", async () => {
+  it("waits for a yes even if the user asked for it; that host is known as long as a link to it stands", async () => {
     await page("Lights", "Lamps");
     const first = await asked("Lights", 0, [link("https://lights.example/a")]);
     expect(first.body).toMatchObject({
       became: "waits",
-      because: "it leads to lights.example, where this front never led before",
+      because: "it leads to lights.example, where this front does not lead yet",
     });
     await decide(workOf(owner), "Lights", 1, { yes: true, answer: null });
     expect((await asked("Lights", 1, [link("https://lights.example/b")])).body).toMatchObject({ became: "counts" });
-    expect((await asked("Lights", 2, [{ take_out: "site" }])).body).toMatchObject({ became: "counts" });
-    expect((await asked("Lights", 3, [link("https://lights.example/a")])).body).toMatchObject({ became: "counts" });
-    expect((await asked("Lights", 4, [link("https://lights.example.evil.example/a")])).body).toMatchObject({
-      became: "waits",
-    });
+    const evil = await asked("Lights", 2, [link("https://lights.example.evil.example/a")]);
+    expect(evil.body.became, "a host that only begins alike").toBe("waits");
+    await decide(workOf(owner), "Lights", 3, { yes: false, answer: null });
+
+    for (const n of [2, 1]) await takeBack(workOf(owner), "Lights", n, { what: () => "Not there" });
+    expect((await asked("Lights", 5, [link("https://lights.example/a")])).body.became, "the owner took it away").toBe(
+      "waits",
+    );
   });
 });
 

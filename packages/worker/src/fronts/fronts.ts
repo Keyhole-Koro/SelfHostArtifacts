@@ -4,7 +4,6 @@ import { Refusal } from "../core/refusal.ts";
 import { allOf, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { checkChange, type Known } from "./check.ts";
-import { linksOf } from "./shape.ts";
 import { STANDARD_SHAPES, type Standard, standardFor } from "./standard.ts";
 import { type ChangeRow, changeBy, type FrontRow, keepStandard, readFront } from "./store.ts";
 
@@ -60,10 +59,6 @@ export async function countedChange(work: Read, front: Front, n: number): Promis
     `${which}. The front of ${front.project} is at change ${front.n}: read it again (front_read).`,
   );
 }
-
-export const hostsWith = (front: Front, after: Shape): string[] => [
-  ...new Set([...front.hosts, ...linksOf(after).map((link) => link.host)]),
-];
 
 export async function mustBeRight(work: Work, front: Front, after: Shape): Promise<void> {
   const wrong = checkChange(front.shape, after, await knownIn(work.db, front.project));

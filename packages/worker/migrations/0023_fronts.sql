@@ -4,8 +4,7 @@ create table fronts (
   project text primary key,          -- the project's name, as in artifacts.project
   standard text not null,            -- work | read: the front it began with, chosen once by counting what there was
   n integer not null default 0,      -- the change in force; 0: none, so the standard front stands
-  newest integer not null default 0, -- the last number that a change was given, whatever became of it
-  hosts text not null default '[]'   -- JSON: the hosts of all links that it ever had
+  newest integer not null default 0  -- the last number that a change was given, whatever became of it
 );
 
 -- Nothing here is ever overwritten but what became of a change, so each can be looked at again, and taken back.

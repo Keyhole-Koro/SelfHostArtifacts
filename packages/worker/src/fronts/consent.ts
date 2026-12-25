@@ -1,14 +1,12 @@
 import type { Shape } from "@artifact/shared";
 import { Refusal } from "../core/refusal.ts";
-import { blocksOf, differences, idsIn, linksOf, placeOf, written } from "./shape.ts";
+import { blocksOf, differences, idsIn, newPlaces, placeOf, written } from "./shape.ts";
 
 /** An agent's own idea may count at once only this long after the last one that did. */
 export const DAYS_BETWEEN_ADDITIONS = 7;
 
 /** What a front has seen so far, for deciding on the next change. */
 export interface Past {
-  /** The hosts of all links that it ever had: the person has seen them. */
-  hosts: readonly string[];
   /** The change that waits for the person's answer. */
   waiting?: number;
   /** An agent's own idea that counted at once: when, and whether it still bears the mark of something new. */
@@ -38,7 +36,7 @@ export function consentTo(
   now: Date = new Date(),
 ): Consent {
   const { before, after, asked } = change;
-  const strange = linksOf(after).filter((link) => !past.hosts.includes(link.host));
+  const strange = newPlaces(before, after);
   if (asked) {
     if (!strange.length) return { counts: "now", marked: false };
     const instead = past.waiting === undefined ? {} : { instead: past.waiting };
@@ -68,7 +66,7 @@ export function consentTo(
 }
 
 const leadsTo = (links: URL[]) =>
-  `it leads to ${[...new Set(links.map((link) => link.host))].join(" and ")}, where this front never led before`;
+  `it leads to ${[...new Set(links.map((link) => link.host))].join(" and ")}, where this front does not lead yet`;
 
 /**
  * What a change is about, whatever its blocks are called: one text for each part of it. An idea that comes again under

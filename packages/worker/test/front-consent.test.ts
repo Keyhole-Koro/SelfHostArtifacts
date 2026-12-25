@@ -14,7 +14,7 @@ const HARBOR = {
     ],
   },
 } as Shape;
-const NOTHING: Past = { hosts: [], turnedDown: [] };
+const NOTHING: Past = { turnedDown: [] };
 
 const put = (id: string, says: object, more: object = {}): FrontStep =>
   ({ put: { id, ...says }, ...more }) as FrontStep;
@@ -30,7 +30,6 @@ describe("what the person asked for", () => {
   it("counts at once, whatever it changes", () => {
     const steps: FrontStep[] = [{ take_out: "next" }, put("work", { title: "Moving" }, { in: "right" }), guide];
     const past: Past = {
-      hosts: [],
       waiting: 7,
       added: { at: NOW.toISOString(), marked: true },
       turnedDown: [{ n: 3, idea: ideaOf(HARBOR, takeSteps(HARBOR, [guide])) }],
@@ -40,11 +39,14 @@ describe("what the person asked for", () => {
 
   it("waits for a yes when it leads somewhere new, and takes the place of what waited", () => {
     const steps = [put("launch", { items: [berths, site] })];
-    const because = "it leads to harbor.example, where this front never led before";
+    const because = "it leads to harbor.example, where this front does not lead yet";
     expect(consent(steps, {}, true)).toEqual({ counts: "after a yes", because });
     expect(consent(steps, { waiting: 7 }, true)).toEqual({ counts: "after a yes", because, instead: 7 });
-    expect(consent(steps, { hosts: ["harbor.example"] }, true)).toEqual({ counts: "now", marked: false });
-    expect(consent(steps, { hosts: ["example", "www.harbor.example"] }, true).counts).toBe("after a yes");
+
+    const leading = (link: string) => takeSteps(HARBOR, [put("launch", { items: [{ label: "Site", link }] })]);
+    const from = (before: Shape) => consentTo({ before, after: takeSteps(before, steps), asked: true }, NOTHING, NOW);
+    expect(from(leading("https://harbor.example/tides"))).toEqual({ counts: "now", marked: false });
+    expect(from(leading("https://www.harbor.example")).counts, "another host").toBe("after a yes");
   });
 });
 

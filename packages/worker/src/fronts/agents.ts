@@ -4,7 +4,7 @@ import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";
 import { listed } from "./check.ts";
 import { type Consent, consentTo, ideaOf, type Past } from "./consent.ts";
-import { countedChange, type Front, hostsWith, mustBeRight, needFront, shapeAt, tell } from "./fronts.ts";
+import { countedChange, type Front, mustBeRight, needFront, shapeAt, tell } from "./fronts.ts";
 import { differences } from "./shape.ts";
 import { mergeSteps, partName, stepsBack, takeSteps } from "./steps.ts";
 import { type ChangeRow, changesSince, closeChange, decisionsOf, insertChange, wishBy } from "./store.ts";
@@ -43,7 +43,7 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
   const front = await needFront(work, project);
   const before = front.shape;
   const decisions = await decisionsOf(work.db, project);
-  const past = pastOf(front, decisions);
+  const past = pastOf(decisions);
   const n = front.newest + 1;
   const outcome = { n, before, after: before, stays: [] };
 
@@ -71,7 +71,7 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
     created_at: now,
     decided_at: now,
   };
-  const along = { hosts: front.hosts, ...(wish ? { wish: wish.id } : {}) };
+  const along = wish ? { wish: wish.id } : {};
 
   if (!change.steps && undo === undefined) {
     const noted = await insertChange(work.db, front, { ...row, state: "looked" }, work.actor, along);
@@ -116,7 +116,7 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
       decided_at: counts ? now : null,
     },
     work.actor,
-    { ...along, hosts: hostsWith(front, after), ...(!counts && consent.instead ? { instead: consent.instead } : {}) },
+    { ...along, ...(!counts && consent.instead ? { instead: consent.instead } : {}) },
   );
   if (!written) return undefined;
   await tell(work, counts ? "front.change" : "front.propose", project, n);
@@ -146,11 +146,10 @@ async function merged(work: Work, front: Front, base: number, planned: FrontStep
   );
 }
 
-function pastOf(front: Front, decisions: ChangeRow[]): Past {
+function pastOf(decisions: ChangeRow[]): Past {
   const waiting = decisions.find((change) => change.state === "waits")?.n;
   const added = decisions.find((change) => change.mark === "new" || change.mark === "kept");
   return {
-    hosts: front.hosts,
     ...(waiting === undefined ? {} : { waiting }),
     ...(added ? { added: { at: added.created_at, marked: added.mark === "new" } } : {}),
     turnedDown: decisions
