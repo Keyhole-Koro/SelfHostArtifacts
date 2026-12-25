@@ -142,7 +142,7 @@ describe("the full list of issues", () => {
   it("shows what is closed when nothing open has the words", async () => {
     const html = await centre("/p/Harbor/issues?q=boats");
     expect(listed(html), "with its heading, as nobody asked for it").toEqual(["# Done 1", "Count the boats"]);
-    expect(chips(html)).toEqual(["Open 0", "[Done 1]"]);
+    expect(chips(html), "and nothing that leads here again").toEqual(["[Done 1]"]);
     expect(listed(await centre("/p/Harbor/issues?q=boats&issues.state=todo")), "unless a state is picked").toEqual([]);
   });
 

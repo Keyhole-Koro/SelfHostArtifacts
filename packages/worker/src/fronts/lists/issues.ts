@@ -44,7 +44,8 @@ export function issueList(it: Around): FullList {
   };
 
   const named = [picked["state"] ?? []].flat() as IssueState[];
-  // Whoever looks for words is often after something that is done already.
+  // Whoever looks for words is often after something that is done already. So these are shown even where "Filter" says 0,
+  // which is how many are open.
   const closed = look.text && !OPEN_STATES.some(inState) ? CLOSED_STATES.filter(inState) : [];
   /** The states that it shows, when these are not simply all open ones. */
   const only = named.length ? named : closed;
@@ -119,12 +120,14 @@ export function issueList(it: Around): FullList {
     const others = ["milestone", "label", "priority", ...(asks ? [] : ["waiting"])];
     return html`<div class="chips" role="group" aria-label="${t.states}">${[
       ...drawTakeOffs(it, "issues", others, scene),
-      chip({
-        name: t.open,
-        href: to(null, null),
-        count: sum(open.map(({ n }) => n)),
-        current: !only.length && !asks,
-      }),
+      // Where the closed ones stand in for them, it would lead to these again.
+      !closed.length &&
+        chip({
+          name: t.open,
+          href: to(null, null),
+          count: sum(open.map(({ n }) => n)),
+          current: !only.length && !asks,
+        }),
       (waits > 0 || asks) &&
         chip({ name: FRONT_WORDS[lang].waiting, href: to(null, "true"), count: waits, current: asks }),
       ...there
