@@ -2,8 +2,9 @@
 import type { MilestoneInput } from "@artifact/shared";
 import { randomId } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
-import { all, batch, first, sql } from "../core/sql.ts";
+import { all, batch, batchUnless, first, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
+import { renameOnFront } from "../fronts/milestones.ts";
 import { authorOf } from "./history.ts";
 import { BY_DUE, type MilestoneRow } from "./rows.ts";
 import { type Change, tell, untilWritten } from "./writing.ts";
@@ -24,12 +25,15 @@ export async function needMilestone(db: D1Database, project: string, name: strin
   );
 }
 
+/** Somebody else was faster: the name is taken (issue_milestones.name), or the front was changed (fronts.newest). */
+const OVERTAKEN = "NOT NULL constraint failed";
+
 /** Makes a milestone, or changes the one of that name. */
 export function saveMilestone(
-  db: D1Database,
+  work: Work,
   { project, name, rename, body, due, closed }: MilestoneInput,
-): Promise<{ row: MilestoneRow; created: boolean }> {
-  // Two can save one at the same moment. Each statement asks for itself whether the name is free, and writes only then.
+): Promise<Pick<MilestoneRow, "name" | "due" | "closed_at"> & { created: boolean }> {
+  const { db } = work;
   return untilWritten(async () => {
     const known = await listMilestones(db, project);
     const found = known.find((one) => sameName(one.name, name));
@@ -44,18 +48,17 @@ export function saveMilestone(
       due: due === undefined ? (found?.due ?? null) : due,
       closed_at: (closed ?? !!found?.closed_at) ? (found?.closed_at ?? now) : null,
     };
-    const free = sql`not exists (select 1 from issue_milestones
-      where project = ${project} and name = ${is.name} collate nocase and id <> ${is.id})`;
-    const row = await first<MilestoneRow>(
-      db,
-      found
-        ? sql`update issue_milestones set name = ${is.name}, body = ${is.body}, due = ${is.due},
-            closed_at = ${is.closed_at}, changed_at = ${now} where id = ${is.id} and ${free} returning *`
-        : sql`insert into issue_milestones (id, project, name, body, due, closed_at, created_at, changed_at)
-            select ${is.id}, ${project}, ${is.name}, ${is.body}, ${is.due}, ${is.closed_at}, ${now}, ${now}
-            where ${free} returning *`,
-    );
-    return row && { result: { row, created: !found } };
+    // Two can save one at the same moment: when the name is not free any more, it is null here, and nothing is written.
+    const free = sql`case when not exists (select 1 from issue_milestones
+      where project = ${project} and name = ${is.name} collate nocase and id <> ${is.id}) then ${is.name} end`;
+    const written = await batchUnless(db, OVERTAKEN, [
+      sql`insert into issue_milestones (id, project, name, body, due, closed_at, created_at, changed_at)
+          values (${is.id}, ${project}, ${free}, ${is.body}, ${is.due}, ${is.closed_at}, ${now}, ${now})
+        on conflict (id) do update set name = excluded.name, body = excluded.body, due = excluded.due,
+          closed_at = excluded.closed_at, changed_at = excluded.changed_at`,
+      ...(found && found.name !== is.name ? await renameOnFront(work, project, new Map([[found.name, is.name]])) : []),
+    ]);
+    return written && { result: { ...is, created: !found } };
   }, `The milestones of ${project} are being changed all the time. Try again.`);
 }
 

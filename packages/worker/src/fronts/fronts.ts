@@ -15,6 +15,7 @@ import {
   knownQuery,
   type Mark,
   type Marks,
+  type NewChange,
   readFront,
 } from "./store.ts";
 
@@ -79,6 +80,28 @@ export async function mustBeRight(work: Work, front: Front, after: Shape, earlie
   const already = earlier ? [front.shape, earlier] : [front.shape];
   const wrong = checkChange(already, after, await knownIn(work.db, front.project));
   if (wrong.length) throw new Refusal(400, after.frame.centre ? "bad_front" : "empty_centre", wrong.join("\n"));
+}
+
+/** A change that is in force at once, since nobody has to be asked about it. */
+export function countingNow(
+  { n, counts }: Front,
+  change: Pick<NewChange, "steps" | "shape" | "what"> & Partial<Pick<NewChange, "undoes" | "began">>,
+): NewChange {
+  const now = new Date().toISOString();
+  return {
+    undoes: null,
+    began: null,
+    ...change,
+    state: "counts",
+    base: n,
+    idea: null,
+    mark: null,
+    why: null,
+    asked: null,
+    counts,
+    created_at: now,
+    decided_at: now,
+  };
 }
 
 /** The steps that take a change back, what stays as somebody changed it since, and the front as it was before. */

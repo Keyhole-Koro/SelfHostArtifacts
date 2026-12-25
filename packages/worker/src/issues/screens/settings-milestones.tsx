@@ -106,7 +106,7 @@ milestoneSettings.post("/settings/milestone", onlyOwner, fromForm, async (c) => 
   });
   if (!(await trackerCalled(c.var.work, input.project)))
     throw new Refusal(404, "not_found", "There is no such project.");
-  await saveMilestone(c.var.work.db, input);
+  await saveMilestone(c.var.work, input);
   return c.redirect("/issues/settings", 303);
 });
 

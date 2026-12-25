@@ -5,6 +5,7 @@ import type { Actor, Work } from "../core/work.ts";
 import { checkChange, type Known } from "./check.ts";
 import {
   countedChange,
+  countingNow,
   type Front,
   knownIn,
   marksAfter,
@@ -27,7 +28,6 @@ import {
   dropMarked,
   insertChange,
   keepMarked,
-  type NewChange,
   refuseChange,
   reopenChange,
 } from "./store.ts";
@@ -195,26 +195,10 @@ async function becomes(work: Work, front: Front, shape: Shape, what: string): Pr
   return steps.length ? putInForce(work, front, { steps, shape, what }) : undefined;
 }
 
-type ByOwner = Pick<NewChange, "steps" | "shape" | "what"> & Partial<Pick<NewChange, "undoes" | "began">>;
-
 /** Gives the number of the new change. */
-async function putInForce(work: Work, front: Front, change: ByOwner): Promise<number> {
-  const now = new Date().toISOString();
-  const row = {
-    undoes: null,
-    began: null,
-    ...change,
-    state: "counts" as const,
-    base: front.n,
-    idea: null,
-    mark: null,
-    why: null,
-    asked: null,
-    counts: front.counts,
-    created_at: now,
-    decided_at: now,
-  };
+async function putInForce(work: Work, front: Front, change: Parameters<typeof countingNow>[1]): Promise<number> {
   const marks = await marksOf(work, front, change.shape, "new");
+  const row = countingNow(front, change);
   if (!(await insertChange(work.db, front, row, work.actor, { marks }))) throw changedMeanwhile();
   const n = front.newest + 1;
   await tell(work, "front.change", front.project, n);

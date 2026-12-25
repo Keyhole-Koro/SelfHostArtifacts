@@ -10,8 +10,10 @@
 import type { IssueImport, IssueImportReport } from "@artifact/shared";
 import { audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";
-import { all, among, batch, run, type Sql, sql } from "../core/sql.ts";
+import { all, among, batchUnless, run, type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
+import { renameOnFront } from "../fronts/milestones.ts";
+import { STALE } from "../fronts/store.ts";
 import { withCount } from "./boxes.ts";
 import { authorOf, event, type Stamp } from "./history.ts";
 import { addLabel } from "./labels.ts";
@@ -72,6 +74,7 @@ async function bringMilestones({ work, tracker, source, force, report }: Job, mi
   const here = await listMilestones(db, tracker.project);
   const now = new Date().toISOString();
   const statements: Sql[] = [];
+  const names = new Map<string, string>();
   for (const { id, name: wanted, body = "", due = null, closed_at = null, created_at } of milestones) {
     const own = here.find((has) => has.source === source(id));
     const adopted = own ?? here.find((has) => has.source === null && sameName(has.name, wanted));
@@ -100,12 +103,17 @@ async function bringMilestones({ work, tracker, source, force, report }: Job, mi
       adopted.source = source(id);
       statements.push(sql`update issue_milestones set source = ${adopted.source} where id = ${adopted.id}`);
     } else {
+      if (adopted.name !== name) names.set(adopted.name, name);
       Object.assign(adopted, { name, source: source(id) });
       statements.push(sql`update issue_milestones set name = ${name}, body = ${body}, due = ${due},
           closed_at = ${closed_at}, source = ${adopted.source}, imported_at = ${now} where id = ${adopted.id}`);
     }
   }
-  while (statements.length) await batch(db, statements.splice(0, BATCH));
+  await untilWritten(async () => {
+    const onFront = await renameOnFront(work, tracker.project, names);
+    const done = await batchUnless(db, STALE, [...statements, ...onFront]);
+    return done && { result: undefined };
+  }, BUSY);
 }
 
 /** An issue that is here already. */

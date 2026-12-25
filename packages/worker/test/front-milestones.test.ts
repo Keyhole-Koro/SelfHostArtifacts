@@ -1,0 +1,162 @@
+import type { FrontStep } from "@artifact/shared";
+import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { overtakenBy } from "./support/overtaken.ts";
+import { agent, begin, blocks, change, front, issue, json, read, see, send } from "./support/project.ts";
+
+// Blocks name milestones, which are renamed and deleted elsewhere.
+
+const how = { asked: "Show me how far it is" };
+const far = (milestone: string) => ({ label: "Sailing", of: "issues", take: "done", where: { milestone } });
+const numbers = (...items: object[]) => ({ put: { id: "far", show: "facts", items }, in: "header" }) as FrontStep;
+const next = {
+  put: { id: "next", show: "list", of: "issues", where: { milestone: "Launch" } },
+  in: "right",
+} as FrontStep;
+
+/** Two issues are in the milestone "Launch" of a project, and one of them is done. */
+async function plan(project: string): Promise<void> {
+  await json("POST", "/api/v1/issues/trackers", { project, key: project.toUpperCase() });
+  await save(project, { name: "Launch" });
+  await issue(project, "Paint the hull", { milestone: "Launch" });
+  await issue(project, "Sew the sails", { milestone: "Launch", state: "done" });
+}
+const save = (project: string, says: object) => json("POST", "/api/v1/issues/milestones", { project, ...says });
+const rename = (project: string, to: string) => save(project, { name: "Launch", rename: to });
+const shown = async (project: string, region: string) => read((await see(`/p/${project}`)).html, region);
+/** The number of the change in force, and what the block with this id says. */
+async function found(project: string, id: string) {
+  const { change: n, shape } = await front(project);
+  return {
+    n,
+    block: Object.values<any[]>(shape.frame)
+      .flat()
+      .find((block) => block.id === id),
+  };
+}
+
+beforeAll(begin);
+
+describe("a milestone that gets another name", () => {
+  it("is named so by the blocks of the front, which is a change like any other", async () => {
+    await plan("Dock");
+    await change("Dock", 0, [numbers(far("Launch")), next], how);
+    await rename("Dock", "First sail");
+
+    expect((await found("Dock", "far")).block.items[0].where).toEqual({ milestone: "First sail" });
+    expect(await found("Dock", "next")).toMatchObject({ n: 2, block: { where: { milestone: "First sail" } } });
+    const [last] = (await front("Dock")).history;
+    expect(last).toMatchObject({ change: 2, state: "counts", what: "Launch → First sail", by: "laptop" });
+    expect(await shown("Dock", "header")).toContain("Sailing 1 of 2");
+    expect(await shown("Dock", "right")).toContain("Paint the hull");
+  });
+
+  it("is so too when only its spelling is another, or when it stands among others", async () => {
+    await plan("Mole");
+    await save("Mole", { name: "Moorings" });
+    const where = { milestone: ["Moorings", "Launch"] };
+    await change("Mole", 0, [{ ...next, put: { ...(next as any).put, where } }], how);
+    await rename("Mole", "LAUNCH");
+    expect((await found("Mole", "next")).block.where).toEqual({ milestone: ["Moorings", "LAUNCH"] });
+  });
+
+  it("gives its name to what has the same one, and to nothing else", async () => {
+    await plan("Sound");
+    const items = [
+      { ...far("Launch"), label: "Launch" },
+      { label: "Launch", text: "in June" },
+    ];
+    await change("Sound", 0, [numbers(...items), { put: { ...(next as any).put, title: "Launch" }, in: "right" }], how);
+    await rename("Sound", "First sail");
+    expect(await shown("Sound", "header")).toContain("First sail 1 of 2 Launch in June");
+    expect((await found("Sound", "next")).block.title).toBe("First sail");
+  });
+
+  it("changes nothing on a front that does not name it", async () => {
+    await plan("Reef");
+    await change("Reef", 0, [numbers({ label: "Launch", text: "Launch" })], how);
+    await rename("Reef", "First sail");
+    await save("Reef", { name: "First sail", due: "2027-06-01" });
+    expect((await front("Reef")).change).toBe(1);
+  });
+
+  it("is known in what an agent has added by itself, so that it can be removed", async () => {
+    await plan("Wharf");
+    expect(await change("Wharf", 0, [numbers(far("Launch"))])).toMatchObject({ change: 1, became: "counts" });
+    await rename("Wharf", "First sail");
+    expect(blocks((await see("/p/Wharf")).html, "header")).toEqual(["now", "far"]);
+    expect((await send("/p/Wharf/front/changes/1/remove")).to).toContain("took.3");
+    expect(blocks((await see("/p/Wharf")).html, "header")).toEqual(["now"]);
+  });
+
+  it("is known in an idea that waits, also when it changes a block that names the milestone", async () => {
+    await plan("Cove");
+    await change("Cove", 0, [next], how);
+    const left = { ...far("Launch"), label: "Left", take: "count" };
+    const steps = [{ put: { id: "next", limit: 3 } }, numbers(far("Launch"), left)] as FrontStep[];
+    expect(await change("Cove", 1, steps)).toMatchObject({ change: 2, became: "waits" });
+    await rename("Cove", "First sail");
+    expect((await send("/p/Cove/front/changes/2/accept")).status).toBe(303);
+    expect(await shown("Cove", "header")).toContain("Sailing 1 of 2 Left 1");
+    expect((await found("Cove", "next")).block).toMatchObject({ limit: 3, where: { milestone: "First sail" } });
+  });
+
+  it("is known in an idea that waits, also when the front does not name the milestone", async () => {
+    await plan("Bay");
+    await change("Bay", 0, [{ take_out: "next" }, numbers(far("Launch"))]);
+    await rename("Bay", "First sail");
+    expect((await front("Bay")).change).toBe(0);
+    expect((await send("/p/Bay/front/changes/1/accept")).status).toBe(303);
+    expect(await shown("Bay", "header")).toContain("Sailing 1 of 2");
+  });
+
+  it("is known in an idea that the owner accepts in the same moment", async () => {
+    await plan("Ness");
+    await change("Ness", 0, [{ take_out: "next" }, next]);
+    const body = { project: "Ness", name: "Launch", rename: "First sail" };
+    const accepted = overtakenBy(() => send("/p/Ness/front/changes/1/accept"));
+    expect((await accepted(agent, "POST", "/api/v1/issues/milestones", body)).status).toBe(200);
+    expect(await found("Ness", "next")).toMatchObject({ n: 2, block: { where: { milestone: "First sail" } } });
+  });
+
+  it("is named so on a front that somebody else changes in the same moment", async () => {
+    await plan("Slip");
+    await change("Slip", 0, [next], how);
+    const crew = numbers({ label: "Crew", text: "4" });
+    const body = { project: "Slip", name: "Launch", rename: "First sail" };
+    const res = await overtakenBy(() => change("Slip", 1, [crew], how))(
+      agent,
+      "POST",
+      "/api/v1/issues/milestones",
+      body,
+    );
+    expect(res.status).toBe(200);
+    expect(await found("Slip", "next")).toMatchObject({ n: 3, block: { where: { milestone: "First sail" } } });
+    expect(await shown("Slip", "header")).toContain("Crew 4");
+  });
+
+  it("changes neither when another one gets the name in the same moment", async () => {
+    await plan("Weir");
+    await change("Weir", 0, [next], how);
+    const body = { project: "Weir", name: "Launch", rename: "First sail" };
+    const taken = overtakenBy(() => save("Weir", { name: "first SAIL" }));
+    expect((await taken(agent, "POST", "/api/v1/issues/milestones", body)).status).toBe(409);
+    expect(await found("Weir", "next")).toMatchObject({ n: 1, block: { where: { milestone: "Launch" } } });
+  });
+
+  it("is named so when it comes from another tracker", async () => {
+    const bring = (...names: string[]) =>
+      json("POST", "/api/v1/issues/import", {
+        from: "linear",
+        project: "Quay",
+        key: "QUAY",
+        highest: 1,
+        milestones: names.map((name, i) => ({ id: `m${i}`, name, created_at: "2027-01-01T00:00:00Z" })),
+      });
+    await bring("Launch", "Moorings");
+    await issue("Quay", "Paint the hull", { milestone: "Launch" });
+    await change("Quay", 0, [next], how);
+    await bring("First sail", "Berths");
+    expect(await found("Quay", "next")).toMatchObject({ n: 2, block: { where: { milestone: "First sail" } } });
+    expect((await front("Quay")).history[0].what, "only what the front names").toBe("Launch → First sail");
+  });
+});
