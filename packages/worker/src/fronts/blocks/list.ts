@@ -45,31 +45,34 @@ export function listQuery(block: ListBlock, look: Look): Sql {
   if (!group)
     return shownOf(
       block,
+      look,
       sql`select ${column(row, "row")} ${those} order by ${orderOf(block)} ${limit}`,
       sql`${countOf(of, look, where)} as total, null as in_group`,
     );
-  const by = value[group]!;
+  const by = value(look.reader)[group]!;
   const chosen = sql`select "row", "group" from (select ${column(row, "row")}, ${column(by, "group")}, ${rank[group] ?? sql`null`} as rank,
     row_number() over (partition by ${by} order by ${orderOf(block)}) as at ${those}) order by at, rank, "group" ${limit}`;
   return sql`with many as materialized (select ${column(by, "group")}, count(*) as n ${those} group by 1)
-    ${shownOf(block, chosen, sql`(select sum(n) from many) as total, (select n from many where "group" is one."group") as in_group`)}`;
+    ${shownOf(block, look, chosen, sql`(select sum(n) from many) as total, (select n from many where "group" is one."group") as in_group`)}`;
 }
 
 /** Some of all rows in their order, for the full list of a kind, which knows already how many there are. */
 export const partQuery = (block: ListBlock, look: Look, skip: number): Sql =>
   shownOf(
     block,
+    look,
     sql`select ${column(KINDS[block.of].row, "row")} from ${KINDS[block.of].from} where ${rowsOf(block.of, look, block.where)}
       order by ${orderOf(block)} limit ${block.limit ?? USUAL_LIMIT} offset ${skip}`,
   );
 
 /** What the list shows of the rows that are `chosen`. So nothing is looked up for a row that is left out. */
-function shownOf(block: ListBlock, chosen: Sql, ...counts: Sql[]): Sql {
+function shownOf(block: ListBlock, { reader }: Look, chosen: Sql, ...counts: Sql[]): Sql {
   const { id, row, from, value } = KINDS[block.of];
+  const values = value(reader);
   const wanted = new Set([...fieldsOf(block), "title"]);
   if (block.of === "issues") wanted.add("state");
   if (block.group) wanted.add(block.group);
-  const shown = [column(id, "id"), ...[...wanted].map((name) => column(value[name]!, name)), ...counts];
+  const shown = [column(id, "id"), ...[...wanted].map((name) => column(values[name]!, name)), ...counts];
   return sql`select ${columns(shown)} from (${chosen}) one cross join ${from} where ${row} = one."row" order by ${orderOf(block)}`;
 }
 

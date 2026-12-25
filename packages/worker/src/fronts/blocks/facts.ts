@@ -21,7 +21,7 @@ function factValue({ of, take, where }: Fact, look: Look): Sql {
   if (take === "count") return countOf(of, look, where);
   const { from, value } = KINDS[of];
   const rows = sql`from ${from} where ${rowsOf(of, look, where, { closed: true })}`;
-  if (take === "last") return sql`(select max(${value["updated"]!}) ${rows})`;
+  if (take === "last") return sql`(select max(${value(look.reader)["updated"]!}) ${rows})`;
   return sql`(select json_array(count(*) filter (where i.state = 'done'), count(*)) ${rows} and i.state <> 'canceled')`;
 }
 

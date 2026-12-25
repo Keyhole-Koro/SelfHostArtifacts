@@ -1,5 +1,5 @@
 import { type IssueState, isClosed, OPEN_STATES } from "@artifact/shared";
-import { isOwner, projectChangeableBy } from "../../access/access.ts";
+import { projectChangeableBy } from "../../access/access.ts";
 import { sql } from "../../core/sql.ts";
 import { html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
@@ -12,6 +12,7 @@ import { drawGroups, type ListBlock, type ListRow, partQuery } from "../blocks/l
 import { chip, type PickBlock, type PickRow, pickQuery } from "../blocks/pick.ts";
 import type { Look } from "../kinds.ts";
 import type { Scene } from "../scene.ts";
+import { blockFor } from "../waiting.ts";
 import { FRONT_WORDS } from "../words.ts";
 import { foundIn, MANY } from "./counts.ts";
 import type { FullList } from "./index.ts";
@@ -31,8 +32,7 @@ const pick = (field: string): PickBlock => ({ id: field, show: "pick", of: "issu
 export function issueList(it: Around): FullList {
   const { look, spot, counted } = it;
   const picked = look.picked.issues ?? {};
-  const forOwner = isOwner(look.reader.actor);
-  const asks = forOwner && picked["waiting"] === true;
+  const asks = picked["waiting"] === true;
   const named = [picked["state"] ?? []].flat() as IssueState[];
   const states = named.length ? named : OPEN_STATES;
   const shown: Look = {
@@ -50,15 +50,15 @@ export function issueList(it: Around): FullList {
   const size = asks ? QUESTIONS : ROWS;
   const skip = (spot.part - 1) * size;
   // What all of them have in common need not stand in every row.
-  const fields = ["title", "key", forOwner && "waiting", "priority", !picked["milestone"] && "milestone", "label"];
-  const block: ListBlock = {
+  const milestone = picked["milestone"] ? [] : ["milestone"];
+  const block = blockFor(look.reader.actor, {
     id: "all",
     show: "list",
     of: "issues",
-    fields: [...fields.filter((field) => field !== false), "blocked", "boxes", "pulls", "updated"],
+    fields: ["title", "key", "waiting", "priority", ...milestone, "label", "blocked", "boxes", "pulls", "updated"],
     limit: size,
     ...(states.length > 1 && { group: "state" }),
-  };
+  }) as ListBlock;
 
   return {
     total,

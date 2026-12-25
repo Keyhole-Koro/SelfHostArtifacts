@@ -1,4 +1,4 @@
-import type { FrontKind, Region, Shape } from "@artifact/shared";
+import type { FrontKind, Region } from "@artifact/shared";
 import type { Sql } from "../../core/sql.ts";
 import { drawPane, type PaneRow, paneQuery } from "../../issues/pane.ts";
 import type { Html, Piece } from "../../ui/html.ts";
@@ -8,6 +8,8 @@ import { type AnyRows, fill } from "../blocks/index.ts";
 import { drawRegion } from "../regions.ts";
 import { lastingPicks, placeAddress, type Scene } from "../scene.ts";
 import { projectScreen } from "../screen.ts";
+import { NO_BLOCKS } from "../standard.ts";
+import { shapeFor } from "../waiting.ts";
 import { issueList } from "./issues.ts";
 import { pageList } from "./pages.ts";
 
@@ -21,15 +23,13 @@ export interface FullList {
 }
 
 const LISTS: Record<FrontKind, (it: Around) => FullList> = { issues: issueList, pages: pageList };
-const EMPTY: Shape = { v: 1, frame: {} };
-
 /**
  * Everything of a kind that there is in a project. What stands around it is the front of the project, so that only the
  * centre changes when one goes there. Undefined: this part of the list is not there any more.
  */
 export async function listScreen(it: Around, kind: FrontKind): Promise<Html | undefined> {
   const { screen, spot, look, mayChange } = it;
-  const shape = it.front?.shape ?? EMPTY;
+  const shape = shapeFor(look.reader.actor, it.front?.shape ?? NO_BLOCKS);
   const inside = { ...look, text: spot.text };
   const list = LISTS[kind]({ ...it, look: inside });
   if (spot.part > 1 && (spot.part - 1) * list.size >= list.total) return undefined;

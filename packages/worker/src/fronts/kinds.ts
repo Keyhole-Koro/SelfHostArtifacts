@@ -1,5 +1,5 @@
 import { type FRONT_FIELDS, type FrontKind, PRIORITY_NAMES, type Where } from "@artifact/shared";
-import { visibleTo } from "../access/access.ts";
+import { projectVisibleTo, visibleTo } from "../access/access.ts";
 import { among, joined, Sql, type SqlValue, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
 import { saysAll, wordsOf } from "../issues/filter.ts";
@@ -31,8 +31,8 @@ interface KindSql {
   row: Sql;
   /** Those of a project, as far as whoever looks sees them. Whether they see the project itself is asked before. */
   inProject(look: Look): Sql;
-  /** What a list shows of a field. */
-  value: ByField<Sql>;
+  /** What a list shows of a field, as far as whoever reads it may know. */
+  value(reader: Reader): ByField<Sql>;
   /** That a row has one of these values in a field. */
   has: ByField<(values: Values) => Sql>;
   /** What a list is sorted by for a field, and in which order its groups come: the smallest first. */
@@ -43,7 +43,9 @@ interface KindSql {
   says(text: string, look: Look): Sql;
 }
 /** So that the compiler tells when a field that a front can name has nothing behind it. */
-type Complete<Kind extends FrontKind> = KindSql & { value: Record<keyof (typeof FRONT_FIELDS)[Kind], Sql> };
+type Complete<Kind extends FrontKind> = KindSql & {
+  value(reader: Reader): Record<keyof (typeof FRONT_FIELDS)[Kind], Sql>;
+};
 
 const STATE_RANK = sql`case i.state when 'in_review' then 0 when 'in_progress' then 1 when 'todo' then 2 when 'backlog' then 3
   when 'done' then 4 else 5 end`;
@@ -58,7 +60,7 @@ const ISSUES: Complete<"issues"> = {
   id: KEY,
   row: sql`i.n`,
   inProject: ({ project }) => sql`i.project = ${project} and i.deleted_at is null`,
-  value: {
+  value: ({ actor }) => ({
     title: sql`i.title`,
     key: KEY,
     state: sql`i.state`,
@@ -68,13 +70,14 @@ const ISSUES: Complete<"issues"> = {
     waiting: sql`i.decision_at is not null`,
     blocked: sql`(select json_group_array(key) from (select k.key || '-' || b.number as key from issue_links l
       join issues b on b.id = l.from_id join issue_trackers k on k.project = b.project
-      where l.to_id = i.id and l.kind = 'blocks' and b.deleted_at is null and b.state not in ${CLOSED} order by k.key, b.number))`,
+      where l.to_id = i.id and l.kind = 'blocks' and b.deleted_at is null and b.state not in ${CLOSED}
+        and ${projectVisibleTo(actor, sql`b.project`)} order by k.key, b.number))`,
     boxes: sql`case when i.boxes then json_array(i.boxes_done, i.boxes) end`,
     pulls: sql`(select json_group_array(json_object('url', url, 'title', title, 'state', state)) from (select url, title, state
       from issue_refs where issue_id = i.id and kind = 'pull' and unlinked = 0 order by created_at, url))`,
     opened: sql`i.created_at`,
     updated: CHANGED,
-  },
+  }),
   has: {
     state: (values) => sql`i.state in ${among(values)}`,
     priority: (values) => sql`i.priority in ${among(values.map(priorityOf))}`,
@@ -103,7 +106,7 @@ const PAGES: Complete<"pages"> = {
   row: sql`a.rowid`,
   inProject: ({ project, reader }) =>
     sql`a.project = ${project} and a.deleted_at is null and ${visibleTo(reader.actor)}`,
-  value: {
+  value: () => ({
     title: sql`a.title`,
     label: sql`(select json_group_array(label) from (select label from labels where artifact_id = a.id and label <> ${HOME_LABEL} order by label))`,
     version: sql`a.current_version`,
@@ -112,7 +115,7 @@ const PAGES: Complete<"pages"> = {
     comments: sql`(select count(*) from comments where artifact_id = a.id and reply_to is null and resolved_at is null)`,
     created: sql`a.created_at`,
     updated: sql`a.updated_at`,
-  },
+  }),
   has: {
     label: (values) => sql`exists (select 1 from labels l where l.artifact_id = a.id and l.label in ${among(values)})`,
   },

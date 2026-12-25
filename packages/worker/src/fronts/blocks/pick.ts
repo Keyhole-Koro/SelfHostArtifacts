@@ -35,7 +35,7 @@ export function pickQuery({ of, field }: PickBlock, look: Look): Sql {
     return sql`select l.label as value, count(*) as count from ${from} join ${labels} where ${rows}
       group by l.label order by count desc, l.label limit ${MOST}`;
   }
-  return sql`select ${value[field] ?? sql`null`} as value, count(*) as count from ${from} where ${rows} group by 1
+  return sql`select ${value(look.reader)[field] ?? sql`null`} as value, count(*) as count from ${from} where ${rows} group by 1
     order by min(${rank[field] ?? sql`0`}) limit ${MOST}`;
 }
 

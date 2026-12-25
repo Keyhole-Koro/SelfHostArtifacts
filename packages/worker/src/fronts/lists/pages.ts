@@ -76,7 +76,7 @@ export function pageList(it: Around): FullList {
 /** All of them in reading order, as the tree is not to be cut where a part ends; or a part of them, the latest first. */
 function pagesQuery(look: Look, order: "read" | "new", skip: number): Sql {
   const { value, usual } = KINDS.pages;
-  const shown = ["updated", "label", "comments"].map((name) => column(value[name]!, name));
+  const shown = ["updated", "label", "comments"].map((name) => column(value(look.reader)[name]!, name));
   const portion =
     order === "read" ? sql`a.position, a.title limit ${MOST}` : sql`${usual} limit ${ROWS} offset ${skip}`;
   return sql`select ${LEAVES.columns}, ${columns(shown)}, a.restriction is not null as for_some,
