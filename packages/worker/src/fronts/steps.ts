@@ -1,6 +1,6 @@
 import { type FrontBlock, type FrontStep, REGIONS, type Region, type Shape } from "@artifact/shared";
 import { Refusal } from "../core/refusal.ts";
-import { differences, idsIn, placeOf, written } from "./shape.ts";
+import { differences, idsIn, movedIn, placeOf, written } from "./shape.ts";
 
 type Words = Record<string, unknown>;
 
@@ -48,19 +48,17 @@ function patchTo(now: object, then: object): Words {
 }
 
 /**
- * Steps that somebody planned on the shape `read`, taken on the shape that has become `now` since. Changes of different
- * parts go together; where they meet, the second one is refused, and nothing happens.
+ * Steps that somebody planned on the shape `read`, for the shape that has become `now` since: only what they change, and
+ * not what they say again. Changes of different parts go together. Where they `meet`, they cannot.
  */
-export function mergeSteps(read: Shape, now: Shape, steps: readonly FrontStep[]): Shape {
-  const theirs = differences(read, now);
-  const both = differences(read, takeSteps(read, steps)).filter((part) => theirs.includes(part));
-  if (both.length)
-    throw new Refusal(
-      409,
-      "changed_meanwhile",
-      `Since you read this front, somebody else changed ${both.map(partName).join(" and ")}. Read it again (front_read), then decide.`,
-    );
-  return takeSteps(now, steps);
+export function mergeSteps(
+  read: Shape,
+  now: Shape,
+  planned: readonly FrontStep[],
+): { steps: FrontStep[]; shape: Shape; meet: string[] } {
+  // What they planned is there when the way from it to what was read is taken back.
+  const { steps, stays } = stepsBack(takeSteps(read, planned), read, now);
+  return { steps, shape: takeSteps(now, steps), meet: stays };
 }
 
 /**
@@ -68,26 +66,36 @@ export function mergeSteps(read: Shape, now: Shape, steps: readonly FrontStep[])
  * changed again since then `stays` as they left it.
  */
 export function stepsBack(before: Shape, after: Shape, now: Shape): { steps: FrontStep[]; stays: string[] } {
-  const changed = differences(before, after);
-  const since = differences(after, now);
+  const [left, since] = [differences(before, now), differences(after, now)];
+  const changed = differences(before, after).filter((part) => left.includes(part));
   const back = changed.filter((part) => !since.includes(part));
+  const ids = back.filter((part) => part.startsWith("block:")).map((part) => part.slice("block:".length));
 
   const steps: FrontStep[] = [];
-  const ids = back.filter((part) => part.startsWith("block:")).map((part) => part.slice("block:".length));
-  for (const id of ids.filter((id) => !placeOf(before, id))) steps.push({ take_out: id });
+  let shape = now;
+  const take = (step: FrontStep) => {
+    steps.push(step);
+    shape = takeSteps(shape, [step]);
+  };
+  // What was not there goes, and so does a block of another kind, since no step makes it into the one that was there.
+  for (const id of ids) {
+    const [was, is] = [placeOf(before, id), placeOf(now, id)];
+    if (is && is.block.show !== was?.block.show) take({ take_out: id });
+  }
   // From the first to the last, so that a block finds the one that it stood after.
   for (const region of REGIONS) {
     const order = idsIn(before, region);
-    const ordered = back.includes(`order:${region}`) ? idsIn(now, region) : [];
-    for (const id of order.filter((id) => ids.includes(id) || ordered.includes(id))) {
-      const there = idsIn(takeSteps(now, steps), region);
-      const neighbour = order.slice(0, order.indexOf(id)).findLast((other) => there.includes(other)) ?? null;
-      const says = ids.includes(id) ? patchTo(placeOf(now, id)?.block ?? {}, placeOf(before, id)!.block) : {};
-      steps.push({ put: { ...says, id }, in: region, after: neighbour });
+    const moved = back.includes(`order:${region}`) ? movedIn(idsIn(now, region), order) : [];
+    for (const id of order.filter((id) => ids.includes(id) || moved.includes(id))) {
+      const is = placeOf(shape, id);
+      const put = { ...(ids.includes(id) ? patchTo(is?.block ?? {}, placeOf(before, id)!.block) : {}), id };
+      const there = idsIn(shape, region);
+      const after = order.slice(0, order.indexOf(id)).findLast((other) => there.includes(other)) ?? null;
+      take(is?.region === region && !moved.includes(id) ? { put } : { put, in: region, after });
     }
   }
-  if (back.includes("folded")) steps.push({ fold: before.folded ?? [] });
-  if (back.includes("look")) steps.push({ look: before.look ?? {} });
+  if (back.includes("folded")) take({ fold: before.folded ?? [] });
+  if (back.includes("look")) take({ look: before.look ?? {} });
   return { steps, stays: changed.filter((part) => since.includes(part)) };
 }
 

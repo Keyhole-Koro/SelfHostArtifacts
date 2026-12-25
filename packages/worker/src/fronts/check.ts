@@ -182,7 +182,7 @@ function nearest(word: string, words: string[]): string | undefined {
   return best && alike(best) >= 3 ? best : undefined;
 }
 
-const listed = (words: readonly unknown[]): string =>
+export const listed = (words: readonly unknown[]): string =>
   words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : String(words[0]);
 
 const twice = <T>(values: T[]): Set<T> => new Set(values.filter((value, i) => values.indexOf(value) !== i));

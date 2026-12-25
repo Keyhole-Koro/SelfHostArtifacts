@@ -163,7 +163,7 @@ describe("an agent changes a front", () => {
   it("on what somebody else has changed since, unless both changed the same", async () => {
     await arrange(workOf(owner), "Boats", { base: 1, steps: () => [put("guides", { limit: 5 })], what: "By hand" });
     expect(await refusal(asked("Boats", 1, [put("guides", { title: "Guides" })]))).toContain(
-      '409 Since you read this front, somebody else changed the block "guides". Read it again',
+      '409 Since you read this front, somebody else changed the block "guides" (change 2, by Mio: "By hand"). Read it again',
     );
     expect((await asked("Boats", 1, [put("page", { title: null })])).body).toMatchObject({
       change: 3,
@@ -172,10 +172,30 @@ describe("an agent changes a front", () => {
     expect((await shapeOf("Boats")).frame.centre).toMatchObject([{ id: "guides", limit: 5 }, { id: "page" }]);
   });
 
+  it("only where its steps differ from what it had read, and only that is remembered", async () => {
+    await page("Bridge", "Bolts");
+    await asked("Bridge", 0, [guides, put("pages", { title: "All pages" })]);
+    await arrange(workOf(owner), "Bridge", {
+      base: 1,
+      steps: () => [put("pages", {}, { in: "right" })],
+      what: "By hand",
+    });
+    const { body } = await asked("Bridge", 1, [
+      put("guides", { title: "Guides" }),
+      put("pages", { title: "All pages" }, { in: "left", after: null }),
+    ]);
+    expect(body.changed).toEqual(['centre: "guides" says title "Guides".']);
+    const [stored] = await all<{ steps: string }>(
+      env.DB,
+      sql`select steps from front_changes where project = 'Bridge' and n = 3`,
+    );
+    expect(JSON.parse(stored!.steps)).toEqual([put("guides", { title: "Guides" })]);
+  });
+
   it("back again, but not what was changed since", async () => {
     const { body } = await change("Boats", { base: 3, undo: 1, asked: "As it was, please" });
     expect(body.changed).toEqual(["Folded at first: nothing."]);
-    expect(body.stays, "what was changed again stays").toEqual(['the block "guides"', 'the block "page"']);
+    expect(body.stays, "what was changed again stays, unless it is as it was").toEqual(['the block "guides"']);
     expect((await read("Boats")).body.history[0]).toMatchObject({ change: 4, undoes: 1 });
     expect(await refusal(change("Boats", { base: 4, undo: 9 }))).toContain("400 There is no change 9");
   });

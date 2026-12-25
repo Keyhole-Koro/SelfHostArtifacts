@@ -3,15 +3,16 @@ import { audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
 import { allOf, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
-import { checkChange, type Known } from "./check.ts";
+import { checkChange, type Known, listed } from "./check.ts";
 import { type Consent, consentTo, ideaOf, type Past } from "./consent.ts";
 import { blocksOf, differences, linksOf, placeOf } from "./shape.ts";
 import { STANDARD_SHAPES, type Standard, standardFor } from "./standard.ts";
-import { mergeSteps, stepsBack, takeSteps } from "./steps.ts";
+import { mergeSteps, partName, stepsBack, takeSteps } from "./steps.ts";
 import {
   acceptChange,
   type ChangeRow,
   changeBy,
+  changesSince,
   closeChange,
   decisionsOf,
   type FrontRow,
@@ -130,18 +131,17 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
 
   const { steps, stays } =
     undo === undefined
-      ? { steps: change.steps!, stays: [] }
+      ? { steps: await merged(work, front, base, change.steps!), stays: [] }
       : await backFrom(work, front, await countedChange(work, front, undo));
-  if (undo !== undefined && !steps.length)
-    throw new Refusal(
-      409,
-      "changed_since",
-      `Nothing is left to take back: all that change ${undo} did was changed again since.`,
-    );
-  const read = undo === undefined ? await shapeAt(work, front, base) : before;
-  const after = mergeSteps(read, before, steps);
-  if (!differences(before, after).length)
-    throw new Refusal(409, "nothing_changes", "This changes nothing: the front is like that already.");
+  if (!steps.length)
+    throw undo === undefined
+      ? new Refusal(409, "nothing_changes", "This changes nothing: the front is like that already.")
+      : new Refusal(
+          409,
+          "changed_since",
+          `Nothing is left to take back: all that change ${undo} did was changed again since.`,
+        );
+  const after = takeSteps(before, steps);
   await mustBeRight(work, front, after);
 
   // What the owner has not got used to yet, an agent may take away again.
@@ -176,6 +176,23 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
   };
 }
 
+/** What steps that were planned on an older front change in the one that is there now. */
+async function merged(work: Work, front: Front, base: number, planned: FrontStep[]): Promise<FrontStep[]> {
+  const read = await shapeAt(work, front, base);
+  const { steps, meet } = mergeSteps(read, front.shape, planned);
+  if (!meet.length) return steps;
+  const since = await changesSince(work.db, front.project, base);
+  const changed = meet.map((part) => {
+    const by = since.find(({ shape }, i) => differences(since[i + 1]?.shape ?? read, shape).includes(part));
+    return partName(part) + (by ? ` (change ${by.n}, by ${by.author_name}: "${by.what}")` : "");
+  });
+  throw new Refusal(
+    409,
+    "changed_meanwhile",
+    `Since you read this front, somebody else changed ${listed(changed)}. Read it again (front_read), then decide.`,
+  );
+}
+
 function pastOf(front: Front, decisions: ChangeRow[]): Past {
   const waiting = decisions.find((change) => change.state === "waits")?.n;
   const added = decisions.find((change) => change.mark === "new" || change.mark === "kept");
@@ -192,14 +209,13 @@ function pastOf(front: Front, decisions: ChangeRow[]): Past {
 // --- What the owner does ---
 
 /** The front as a change that waits would make it. None when it does not fit any more, because others changed the same since. */
-export async function proposed(work: Read, front: Front, change: ChangeRow): Promise<Shape | undefined> {
-  if (change.base === front.n) return change.shape;
-  try {
-    return mergeSteps(await shapeAt(work, front, change.base), front.shape, change.steps);
-  } catch (error) {
-    if (error instanceof Refusal) return undefined;
-    throw error;
-  }
+export async function proposed(
+  work: Read,
+  front: Front,
+  change: ChangeRow,
+): Promise<{ steps: FrontStep[]; shape: Shape } | undefined> {
+  const { meet, ...idea } = mergeSteps(await shapeAt(work, front, change.base), front.shape, change.steps);
+  return meet.length ? undefined : idea;
 }
 
 /** Yes or no to the change that waits. */
@@ -214,19 +230,19 @@ export async function decide(
   const now = new Date().toISOString();
   if (yes) {
     const front = await needFront(work, project);
-    const shape = await proposed(work, front, change);
-    if (!shape)
+    const idea = await proposed(work, front, change);
+    if (!idea)
       throw new Refusal(
         409,
         "does_not_fit",
         "The front has changed since this idea was made, and it does not fit any more.",
       );
-    await mustBeRight(work, front, shape);
+    await mustBeRight(work, front, idea.shape);
     const accepted = await acceptChange(
       work.db,
       front,
-      { ...change, shape },
-      { hosts: hostsWith(front, shape), answer, now },
+      { ...change, ...idea },
+      { hosts: hostsWith(front, idea.shape), answer, now },
     );
     if (!accepted) throw changedMeanwhile();
   } else {
@@ -249,9 +265,9 @@ export async function arrange(
 ): Promise<Front> {
   const front = await needFront(work, project);
   const read = await shapeAt(work, front, base);
-  const steps = stepsFor(read);
-  const shape = mergeSteps(read, front.shape, steps);
-  if (!differences(front.shape, shape).length) return front;
+  const { steps, shape, meet } = mergeSteps(read, front.shape, stepsFor(read));
+  if (meet.length) throw changedMeanwhile();
+  if (!steps.length) return front;
   await mustBeRight(work, front, shape);
   return putInForce(work, front, { steps, shape, undoes: null, what });
 }

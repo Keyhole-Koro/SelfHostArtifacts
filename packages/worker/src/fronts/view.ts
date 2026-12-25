@@ -34,7 +34,7 @@ export async function viewOf(it: Around, front: Front): Promise<View> {
     return { shape: front.shape, marks: none, bar: arrangeBar(it, front, spot.arrange), arranging: true };
 
   if (spot.idea !== undefined && named?.state === "waits") {
-    const idea = await proposed(look.reader, front, named);
+    const idea = (await proposed(look.reader, front, named))?.shape;
     const [shape, other] = idea && !spot.now ? [idea, front.shape] : [front.shape, idea ?? front.shape];
     return { shape, marks: tapeOn(shape, other), bar: compareBar(it, named, !!idea) };
   }

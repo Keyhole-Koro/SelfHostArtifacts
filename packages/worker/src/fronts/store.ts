@@ -124,6 +124,23 @@ export async function changeBy(db: D1Database, project: string, n: number): Prom
   return row && changeOf(row);
 }
 
+/** How far back `changesSince` goes: whoever read the front before that is told less about who changed it. */
+const MOST_SINCE = 100;
+
+/** The changes that came into force after change `n`, the newest first. Each was made on the one that comes next. */
+export async function changesSince(db: D1Database, project: string, n: number): Promise<ChangeRow[]> {
+  const rows = await all<Stored>(
+    db,
+    sql`with recursive since (at, place) as (
+        select n, 1 from fronts where project = ${project} and n <> ${n}
+        union all
+        select base, place + 1 from since join front_changes on project = ${project} and n = at
+          where base <> ${n} and place < ${MOST_SINCE})
+      select ${COLUMNS} from since join front_changes on project = ${project} and n = at order by place`,
+  );
+  return rows.map(changeOf);
+}
+
 /** What the rules of consent need to know: all that was turned down, what waits, and the last idea that counted at once. */
 export async function decisionsOf(db: D1Database, project: string): Promise<ChangeRow[]> {
   const rows = await all<Stored>(

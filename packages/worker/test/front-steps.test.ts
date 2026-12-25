@@ -80,20 +80,29 @@ describe("two changes of one front", () => {
 
   it("go together when they touch different parts", () => {
     const now = takeSteps(read, [rename, put("ask", { show: "ask" }, { in: "centre", after: null })]);
-    const both = mergeSteps(read, now, [put("next", { limit: 3 }), { take_out: "done" }]);
-    expect(idsIn(both, "centre")).toEqual(["ask", "work", "next"]);
-    expect(placeOf(both, "work")?.block).toMatchObject({ title: "Moving" });
-    expect(placeOf(both, "next")?.block).toMatchObject({ limit: 3 });
+    const { shape, meet } = mergeSteps(read, now, [put("next", { limit: 3 }), { take_out: "done" }]);
+    expect(meet).toEqual([]);
+    expect(idsIn(shape, "centre")).toEqual(["ask", "work", "next"]);
+    expect(placeOf(shape, "work")?.block).toMatchObject({ title: "Moving" });
+    expect(placeOf(shape, "next")?.block).toMatchObject({ limit: 3 });
   });
 
-  it("do not when they meet: the second one is told where", () => {
+  it("do not when they meet: the second one learns where", () => {
     const now = takeSteps(read, [rename]);
     for (const mine of [put("work", { limit: 5 }), put("work", {}, { in: "right" }), { take_out: "work" }])
-      expect(() => mergeSteps(read, now, [mine]), JSON.stringify(mine)).toThrow(
-        'somebody else changed the block "work"',
-      );
+      expect(mergeSteps(read, now, [mine]).meet.map(partName), JSON.stringify(mine)).toEqual(['the block "work"']);
     const ordered = takeSteps(read, [put("done", {}, { after: null })]);
-    expect(() => mergeSteps(read, ordered, [put("next", {}, { after: null })])).toThrow("changed the order in centre");
+    expect(mergeSteps(read, ordered, [put("next", {}, { after: null })]).meet.map(partName)).toEqual([
+      "the order in centre",
+    ]);
+    expect(mergeSteps(read, now, [rename]).meet, "both want the same").toEqual([]);
+  });
+
+  it("are only what they change: what one of them says again undoes nothing of the other one", () => {
+    const again = put("work", { title: "In flight", limit: 10, sort: "-updated" }, { in: "centre", after: null });
+    expect(mergeSteps(read, read, [again]).steps).toEqual([put("work", { sort: "-updated" })]);
+    const now = takeSteps(read, [put("work", {}, { after: "done" })]);
+    expect(idsIn(mergeSteps(read, now, [again]).shape, "centre")).toEqual(["next", "done", "work"]);
   });
 });
 
@@ -142,6 +151,29 @@ describe("taking a change back", () => {
     expect(idsIn(shape, "centre")).toEqual(["work", "done"]);
   });
 
+  it("brings back a block whose id another kind of block has by now", () => {
+    const facts = put("next", { show: "facts", items: [{ label: "Berths", text: "42" }] }, { in: "footer" });
+    expect(back([{ take_out: "next" }, facts]).shape).toEqual(HARBOR);
+    expect(back([{ take_out: "work" }], [{ take_out: "next" }, facts]).shape.frame.footer).toHaveLength(1);
+  });
+
+  it("does not move a block of which it takes back only the words", () => {
+    const { shape, stays } = back([put("work", { title: "Moving" })], [put("done", {}, { after: null })]);
+    expect(idsIn(shape, "centre")).toEqual(["done", "work", "next"]);
+    expect(placeOf(shape, "work")?.block).toMatchObject({ title: "In flight" });
+    expect(stays).toEqual([]);
+  });
+
+  it("has nothing to say of what somebody has made as it was before", () => {
+    const { steps, stays } = stepsBack(HARBOR, takeSteps(HARBOR, [put("work", { limit: 3 })]), HARBOR);
+    expect({ steps, stays }).toEqual({ steps: [], stays: [] });
+  });
+
+  it("takes one step for what one step did", () => {
+    const after = takeSteps(HARBOR, [put("done", {}, { after: null })]);
+    expect(stepsBack(HARBOR, after, after).steps).toEqual([{ put: { id: "done" }, in: "centre", after: "next" }]);
+  });
+
   it("does so for any change", () => {
     const random = numbers(20261225);
     for (let round = 0; round < 500; round++) {
@@ -157,6 +189,52 @@ describe("taking a change back", () => {
       expect(stays).toEqual([]);
       expect(differences(takeSteps(after, undo), before), JSON.stringify({ before, steps, undo })).toEqual([]);
     }
+  });
+});
+
+describe("any two changes", () => {
+  const ROUNDS = 1000;
+  const partsOf = (one: Shape, other: Shape) => new Set(differences(one, other));
+
+  it("are taken back in any order, and what the other one did stays", () => {
+    const random = numbers(7);
+    for (let round = 0; round < ROUNDS; round++) {
+      const mine = anySteps(HARBOR, random, 4);
+      const since = anySteps(mine.shape, random, 3);
+      const { steps, stays } = stepsBack(HARBOR, mine.shape, since.shape);
+      const say = JSON.stringify([mine.steps, since.steps, steps]);
+      const left = partsOf(HARBOR, takeSteps(since.shape, steps));
+      const theirs = partsOf(mine.shape, since.shape);
+      for (const part of partsOf(HARBOR, mine.shape)) {
+        if (stays.includes(part)) expect(theirs.has(part), `${part} ${say}`).toBe(true);
+        else expect(left.has(part), `${part} ${say}`).toBe(false);
+      }
+    }
+  });
+
+  it("go together or are refused, and neither undoes the other", () => {
+    const random = numbers(11);
+    let together = 0;
+    for (let round = 0; round < ROUNDS; round++) {
+      const mine = anySteps(HARBOR, random, 3);
+      const theirs = anySteps(HARBOR, random, 3);
+      // Who changes one thing often says again where another one stands.
+      const known = idsIn(HARBOR, "centre").find((id) => placeOf(mine.shape, id)?.region === "centre");
+      const steps = known ? [...mine.steps, put(known, {}, { in: "centre" })] : mine.steps;
+      const { shape, meet } = mergeSteps(HARBOR, theirs.shape, steps);
+      const say = JSON.stringify([steps, theirs.steps]);
+      for (const part of meet) expect(partsOf(HARBOR, theirs.shape).has(part), `${part} ${say}`).toBe(true);
+      if (meet.length) continue;
+      together++;
+      for (const [one, other] of [
+        [theirs.shape, mine.shape],
+        [mine.shape, theirs.shape],
+      ] as const)
+        for (const part of partsOf(HARBOR, one))
+          if (part.startsWith("block:") && !partsOf(HARBOR, other).has(part))
+            expect(partsOf(one, shape).has(part), `${part} ${say}`).toBe(false);
+    }
+    expect(together).toBeGreaterThan(ROUNDS / 3);
   });
 });
 
@@ -230,6 +308,22 @@ function numbers(seed: number): () => number {
     seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31;
     return seed / 2 ** 31;
   };
+}
+
+/** A few steps, some of which put a block of another kind where one with the same id has gone. */
+function anySteps(from: Shape, random: () => number, most: number): { steps: FrontStep[]; shape: Shape } {
+  let shape = from;
+  const steps: FrontStep[] = [];
+  for (let i = 0; i < 1 + Math.floor(random() * most); i++) {
+    const gone = idsIn(from, "centre").find((id) => !placeOf(shape, id));
+    const step =
+      gone && random() < 0.5
+        ? put(gone, { show: "facts", items: [{ label: "Berths", text: "42" }] }, { in: "footer" })
+        : anyStep(shape, random);
+    steps.push(step);
+    shape = takeSteps(shape, [step]);
+  }
+  return { steps, shape };
 }
 
 function anyStep(shape: Shape, random: () => number): FrontStep {
