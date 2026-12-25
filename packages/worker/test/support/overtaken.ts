@@ -9,14 +9,17 @@ const WRITES = /\b(?:insert|update|delete)\b/;
 /** What is written of every request of an agent, before it is looked at. */
 const SIGNATURE = /\b(?:nonces|last_used_at)\b/;
 
-/** Sends a change that is overtaken: `first` happens after it has read what it needs, before it writes. */
-export const overtakenBy = (first: Happens): Send => meeting({ first });
+/**
+ * Sends a change that is overtaken: `first` happens after it has read what it needs, before it writes. Of a change that
+ * writes several times, `at` tells which one is meant.
+ */
+export const overtakenBy = (first: Happens, at = WRITES): Send => meeting({ first }, at);
 
 /** Sends a change at whose heels something follows: `next` happens as soon as it has written. */
-export const followedBy = (next: Happens): Send => meeting({ next });
+export const followedBy = (next: Happens): Send => meeting({ next }, WRITES);
 
 const meeting =
-  (others: { first?: Happens; next?: Happens }): Send =>
+  (others: { first?: Happens; next?: Happens }, at: RegExp): Send =>
   async (by, method, path, body) => {
     let { first, next } = others;
     const writing = async <T>(write: () => Promise<T>): Promise<T> => {
@@ -30,7 +33,7 @@ const meeting =
     const writes = new Map<unknown, D1PreparedStatement>();
     const prepare = (sql: string) => {
       const statement = env.DB.prepare(sql);
-      if (!WRITES.test(sql) || SIGNATURE.test(sql)) return statement;
+      if (!at.test(sql) || SIGNATURE.test(sql)) return statement;
       return {
         bind(...values: unknown[]) {
           const bound = statement.bind(...values);

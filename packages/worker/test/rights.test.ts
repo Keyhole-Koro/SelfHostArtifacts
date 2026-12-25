@@ -18,6 +18,7 @@ import {
   browserPost,
   contentSrc,
   followLink,
+  frameSrcOf,
   ORIGIN,
   publish,
   sessionCookie,
@@ -144,6 +145,15 @@ it("a revoked computer's browsers are signed out, and its links end", async () =
   expect((await late()).ok).toBe(false);
 });
 
+it("a sign-in link signs one browser in, also when two open it at the same moment", async () => {
+  const { userId } = await sessionCookie("root");
+  const laptop = await computer("laptop", userId);
+  const { url } = (await laptop.api("POST", "/api/v1/login-links", { next: "/" })).body;
+  const opened = await Promise.all([followLink(url), followLink(url)]);
+  expect(opened.map((res) => res.status).sort()).toEqual([200, 403]);
+  expect(opened.filter((res) => cookieFrom(res, SESSION))).toHaveLength(1);
+});
+
 it("an invite makes one account, once", async () => {
   const mine = await sessionCookie("root");
   const token = await createInvite(env.DB, "viewer", null);
@@ -216,39 +226,78 @@ describe("a page of a set", () => {
     const alex = await sessionCookie("root");
     const robin = await sessionCookie("viewer");
     const laptop = await computer("laptop", alex.userId);
-    const files: Record<string, string> = {};
-    for (const [path, text] of Object.entries(FILES)) files[path] = `sha256:${await uploadBlob(laptop.device, text)}`;
-    const set = { key: `atlas-${laptop.device.id}`, project: "Harbor", files, pages: PAGES };
-    const [map, prices] = (await laptop.api("POST", "/api/v1/sets", set)).body.pages as { id: string }[];
-    const beside = async (path: string, cookie: string) => {
-      const src = await contentSrc(map!.id, cookie);
+    const build = async (contents: Record<string, string>, pages: object[]) => {
+      const files: Record<string, string> = {};
+      for (const [path, text] of Object.entries(contents))
+        files[path] = `sha256:${await uploadBlob(laptop.device, text)}`;
+      const set = { key: `atlas-${laptop.device.id}`, project: "Harbor", files, pages };
+      return (await laptop.api("POST", "/api/v1/sets", set)).body.pages.map((page: { id: string }) => page.id);
+    };
+    const [map, prices]: string[] = await build(FILES, PAGES);
+    /** A file as the frame of the map gets it. */
+    const beside = async (path: string, cookie: string, version?: number) => {
+      const src = await contentSrc(map!, cookie, version);
       return SELF.fetch(`${ORIGIN}${src.replace(/index\.html$/, path)}`);
     };
-    return { alex, robin, laptop, map: map!.id, prices: prices!.id, beside };
+    /** What somebody without an account gets of a file of the set, by the public link of one of its pages. */
+    const sharing = async (id: string) => {
+      await browserPost(`/a/${id}/share`, alex.cookie, { csrf: alex.csrf });
+      const viewer = await (await browserGet(`/a/${id}?share=1`, alex.cookie)).text();
+      const link = /value="(http[^"]+\/s\/[^"]+)"/.exec(viewer)![1]!;
+      return async (path: string) => {
+        const src = await frameSrcOf(await SELF.fetch(link));
+        return (await SELF.fetch(`${ORIGIN}${src.replace(/[^/]+\.html$/, path)}`)).status;
+      };
+    };
+    const close = (id: string) => browserPost(`/a/${id}/access`, alex.cookie, { csrf: alex.csrf, restriction: "view" });
+    return { alex, robin, laptop, build, map: map!, prices: prices!, beside, sharing, close };
   }
 
   it("is read through another page of the set only by those who see it", async () => {
-    const { alex, robin, map, prices, beside } = await atlas();
-    await browserPost(`/a/${map}/share`, alex.cookie, { csrf: alex.csrf });
-    const viewer = await (await browserGet(`/a/${map}?share=1`, alex.cookie)).text();
-    const link = /value="(http[^"]+\/s\/[^"]+)"/.exec(viewer)![1]!;
-    const shared = async () => {
-      const src = /<iframe id="frame" src="([^"]+)"/.exec(await (await SELF.fetch(link)).text())![1]!;
-      return (await SELF.fetch(`${ORIGIN}${src.replace(/index\.html$/, "prices.html")}`)).status;
-    };
+    const { alex, robin, map, prices, beside, sharing, close } = await atlas();
+    const shared = await sharing(map);
     expect((await beside("prices.html", robin.cookie)).status).toBe(200);
-    expect(await shared()).toBe(200);
-    await browserPost(`/a/${prices}/access`, alex.cookie, { csrf: alex.csrf, restriction: "view" });
+    expect(await shared("prices.html")).toBe(200);
+    await close(prices);
     expect((await beside("prices.html", robin.cookie)).status).toBe(404);
     expect((await beside("!artifact/raw/prices.html", robin.cookie)).status).toBe(404);
     expect(await (await beside("!artifact/nav.js", robin.cookie)).text()).not.toContain(prices);
-    expect(await shared()).toBe(404);
+    expect(await shared("prices.html")).toBe(404);
     expect((await beside("prices.html", alex.cookie)).status).toBe(200);
     expect(await (await beside("!artifact/nav.js", alex.cookie)).text()).toContain(prices);
     // A picture or a data file is said to belong to no page. The owner is told of it where they close a page.
     const panels = (await (await browserGet(`/a/${prices}?access=1`, alex.cookie)).text()).replace(/\s+/g, " ");
     expect(panels).toContain("Whoever may open one of those can still open");
     expect(panels).toContain("The link also opens the pictures and data that they share.");
+  });
+
+  it("opens with a public link of its own, also when it is closed otherwise", async () => {
+    const { prices, sharing, close } = await atlas();
+    await close(prices);
+    const shared = await sharing(prices);
+    expect([await shared("prices.html"), await shared("index.html")]).toEqual([200, 200]);
+  });
+
+  it("is not opened by a public link of another one once its project is for members", async () => {
+    const { alex, robin, laptop, map, prices, beside, sharing } = await atlas();
+    const shared = await sharing(map);
+    await laptop.api("PATCH", `/api/v1/artifacts/${prices}`, { project: "Chandlery" });
+    expect(await shared("prices.html")).toBe(200);
+    await browserPost("/projects/Chandlery", alex.cookie, { csrf: alex.csrf, access: "members" });
+    expect(await shared("prices.html")).toBe(404);
+    expect((await beside("prices.html", robin.cookie)).status).toBe(404);
+  });
+
+  it("does not show in an older version of another one what it began with then", async () => {
+    const { robin, build, prices, beside, close } = await atlas();
+    await build({ ...FILES, "prices.html": "", "costs.html": "<h1>Eight coins</h1>" }, [
+      PAGES[0]!,
+      { ...PAGES[1]!, entry: "costs.html" },
+    ]);
+    expect(await (await beside("prices.html", robin.cookie, 1)).text()).toContain(FILES["prices.html"]);
+    await close(prices);
+    expect((await beside("prices.html", robin.cookie, 1)).status).toBe(404);
+    expect((await beside("costs.html", robin.cookie)).status).toBe(404);
   });
 
   it("is gone there too when it is in the trash", async () => {

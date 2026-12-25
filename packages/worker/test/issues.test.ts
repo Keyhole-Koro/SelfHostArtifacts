@@ -12,6 +12,7 @@ import {
   signedJson,
   type TestDevice,
 } from "./support/helpers.ts";
+import { overtakenBy } from "./support/overtaken.ts";
 import { env } from "./support/runtime.ts";
 
 let device: TestDevice;
@@ -618,6 +619,15 @@ describe("pictures", () => {
     await cleanup(env, loadConfig(env), later);
     expect(await env.BLOBS.head(`blobs/${sha}`)).toBeNull();
     expect((await signedFetch(device, "GET", `/api/v1${body.path}`)).status).toBe(404);
+  });
+
+  it("are not shown when they go with the cleanup at the same moment", async () => {
+    const sha = await upload(new Uint8Array([...png, 2]));
+    const later = new Date(Date.now() + 2 * 864e5);
+    const gone = overtakenBy(() => cleanup(env, loadConfig(env), later));
+    const res = await gone(device, "POST", "/api/v1/issues/files", { project: PROJECT, sha256: sha, name: "late.png" });
+    expect([res.status, await res.json()]).toMatchObject([409, { error: { code: "overtaken" } }]);
+    expect(await env.DB.prepare("select 1 from issue_files where sha256 = ?").bind(sha).first()).toBeNull();
   });
 
   it("that nothing ever showed go after a while", async () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
+import { sha256Hex, utf8 } from "../src/core/encoding.ts";
 import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";
 import {
@@ -123,6 +124,22 @@ describe("daily cleanup", () => {
     await env.BLOBS.put("blobs/" + "c".repeat(64), "in flight");
     const report = await cleanup(env, loadConfig(env));
     expect(report.deletedBlobs).toBe(0);
+  });
+
+  it("asks nobody to send a file again that stays", async () => {
+    const device = await createDevice();
+    const missing = async (hash: string) => {
+      const res = await signedJson(device, "POST", "/api/v1/blobs/check", { hashes: [hash] });
+      return ((await res.json()) as { missing: string[] }).missing;
+    };
+    const fresh = await uploadBlob(device, "for a page that is still being published");
+    await cleanup(env, loadConfig(env));
+    expect(await missing(fresh)).toEqual([]);
+    const text = "of a page that is there";
+    await publish(device, { "index.html": text });
+    await cleanup(env, loadConfig(env), new Date(Date.now() + 2 * DAY));
+    expect(await missing(await sha256Hex(utf8(text)))).toEqual([]);
+    expect(await missing(fresh)).toEqual([fresh]);
   });
 
   it("keeps a file that somebody publishes again while it runs", async () => {

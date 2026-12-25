@@ -20,7 +20,7 @@ async function pages(project: string, ...titles: string[]) {
   const device = await createDevice();
   const ids: string[] = [];
   for (const title of titles) ids.push((await publish(device, { "index.html": title }, { project, title })).body.id);
-  return { device, ids: ids as [string, string, string] };
+  return { device, ids: ids as [string, string, string, string] };
 }
 
 const move = (device: TestDevice, id: string, to: object, by: Send = signedJson) =>
@@ -56,9 +56,17 @@ describe("pages at the same moment", () => {
     expect(await placeOf(left)).toEqual({ project: "Ferry", parent: null, gone: 0 });
   });
 
+  it("a page is not put under one that has left the project", async () => {
+    const { device, ids } = await pages("Pier", "Left", "Stays");
+    const [left, stays] = ids;
+    const away = overtakenBy(() => move(device, left, { project: "Ferry" }));
+    expect(await answer(await move(device, stays, { parent: left }, away))).toEqual([409, "overtaken"]);
+    expect(await placeOf(stays)).toEqual({ project: "Pier", parent: null, gone: 0 });
+  });
+
   it("a page that has just gone to the trash is not changed there", async () => {
-    const { device, ids } = await pages("Bin", "Moved", "Published", "Stays");
-    const [moved, published, stays] = ids;
+    const { device, ids } = await pages("Bin", "Moved", "Published", "Stays", "Read");
+    const [moved, published, stays, read] = ids;
     const gone = (id: string) => overtakenBy(() => trash(device, id));
     expect(await answer(await move(device, moved, { parent: stays }, gone(moved)))).toEqual([404, "not_found"]);
     expect(await placeOf(moved)).toEqual({ project: "Bin", parent: null, gone: 1 });
@@ -71,6 +79,11 @@ describe("pages at the same moment", () => {
     expect(
       await env.DB.prepare("select version from versions where artifact_id = ?").bind(published).all(),
     ).toMatchObject({ results: [{ version: 1 }] });
+    const text = { version: 1, text: "seahorse", links: [] };
+    expect(await answer(await gone(read)(device, "PUT", `/api/v1/artifacts/${read}/text`, text))).toEqual([
+      404,
+      "not_found",
+    ]);
   });
 
   it("a page is not made under one that has just gone to the trash: it would be open to all", async () => {

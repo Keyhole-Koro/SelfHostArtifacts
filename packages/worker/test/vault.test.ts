@@ -600,6 +600,17 @@ describe("vault collections and values", () => {
     });
     expect(incomplete.status).toBe(409);
     expect((await json(incomplete)).error.code).toBe("versions_missing");
+    const contrary = await signedJson(m.device, "POST", `/api/v1/vault/collections/${name}/rotate`, {
+      key_version: 2,
+      public_key: next.publicKey,
+      grants,
+      versions,
+      without: [m.memberId],
+    });
+    expect([contrary.status, (await json(contrary)).error.message]).toEqual([
+      400,
+      "A member that gets the new key cannot be left out of it.",
+    ]);
     const rotated = await signedJson(m.device, "POST", `/api/v1/vault/collections/${name}/rotate`, {
       key_version: 2,
       public_key: next.publicKey,

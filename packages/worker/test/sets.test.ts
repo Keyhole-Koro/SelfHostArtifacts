@@ -12,6 +12,7 @@ import {
   type TestDevice,
   uploadBlob,
 } from "./support/helpers.ts";
+import { overtakenBy } from "./support/overtaken.ts";
 import { env, SELF } from "./support/runtime.ts";
 
 /** A build: a map with a film of one flow under it, and a script they share. */
@@ -29,10 +30,11 @@ async function publishSet(
   device: TestDevice,
   files: Record<string, string>,
   body: Record<string, unknown> = {},
+  send = signedJson,
 ): Promise<{ status: number; body: any }> {
   const refs: Record<string, string> = {};
   for (const [path, text] of Object.entries(files)) refs[path] = `sha256:${await uploadBlob(device, text)}`;
-  const res = await signedJson(device, "POST", "/api/v1/sets", {
+  const res = await send(device, "POST", "/api/v1/sets", {
     key: "atlas",
     project: "Sets",
     files: refs,
@@ -320,7 +322,8 @@ describe("page sets", () => {
       const { labels, links_to } = await detail(device, id);
       return { labels, links: links_to.map((link: { id: string }) => link.id) };
     };
-    expect(await now(labeled(["final"], [other, id]))).toEqual({ labels: ["final"], links: [other] });
+    for (const _again of [1, 2])
+      expect(await now(labeled(["final"], [other, id]))).toEqual({ labels: ["final"], links: [other] });
     expect(await now(labeled())).toEqual({ labels: ["final"], links: [other] });
     expect(await now(labeled([], []))).toEqual({ labels: [], links: [] });
     const told = await env.DB.prepare(
@@ -332,6 +335,19 @@ describe("page sets", () => {
       { labels: 1, set: "labeled" },
       { labels: 0, set: "labeled" },
     ]);
+  });
+
+  it("says so when a page that would keep its version has just gone to the trash", async () => {
+    const device = await createDevice();
+    const [map] = PAGES;
+    const { id } = (await publishSet(device, BUILD, { key: "gone", pages: [map] })).body.pages[0];
+    const trashed = overtakenBy(
+      () => signedFetch(device, "DELETE", `/api/v1/artifacts/${id}`),
+      /update versions set source/,
+    );
+    const source = { repo: "Harbor", commit: "28adebb" };
+    const late = await publishSet(device, BUILD, { key: "gone", pages: [map], source }, trashed);
+    expect(late).toMatchObject({ status: 404, body: { error: { code: "not_found" } } });
   });
 
   it("in the viewer, a link to another page's file opens that page", async () => {
