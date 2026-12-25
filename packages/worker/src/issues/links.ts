@@ -9,7 +9,10 @@ import { type IssueRow, keyOf, type LinkRow } from "./rows.ts";
 import { issueEvenDeleted } from "./store.ts";
 import { type Change, tell } from "./writing.ts";
 
-/** The kinds of links, seen from one of the two issues: how it is kept, from there or from the other, and what it is there. */
+/**
+ * What an issue can say of its link to another one: as which kind the link is kept, whether it is kept from the other
+ * one's side, and what the other says of it.
+ */
 const KINDS = {
   blocks: { kept: "blocks", fromOther: false, there: "blocked_by" },
   blocked_by: { kept: "blocks", fromOther: true, there: "blocks" },

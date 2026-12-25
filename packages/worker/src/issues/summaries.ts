@@ -19,6 +19,10 @@ import {
 
 type Of<Row> = Row & { issue_id: string };
 
+/**
+ * For issues that whoever asks may see. An issue, its parent, its parts and its milestone are of one project, so they may
+ * see those too; only what blocks it can be of another.
+ */
 export async function summaries({ db, actor, config }: Work, issues: IssueRow[]): Promise<IssueSummary[]> {
   if (!issues.length) return [];
   const those = (of: (issue: IssueRow) => string | null) => among([...new Set(issues.flatMap((i) => of(i) ?? []))]);

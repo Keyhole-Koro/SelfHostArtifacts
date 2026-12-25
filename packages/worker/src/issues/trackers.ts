@@ -95,7 +95,7 @@ export async function needTracker(reader: Reader, project: string): Promise<Trac
 
 /** The keys that news from GitHub can name: that of one project, or all of them. */
 export async function keysFor(db: D1Database, project: string | null): Promise<string[]> {
-  const trackers = await all<TrackerRow>(
+  const trackers = await all<Pick<TrackerRow, "key">>(
     db,
     sql`select key from issue_trackers where ${project === null ? sql`true` : sql`project = ${project}`}`,
   );

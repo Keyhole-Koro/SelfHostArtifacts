@@ -72,12 +72,12 @@ async function bringMilestones({ work, tracker, source, force, report }: Job, mi
   const here = await listMilestones(db, tracker.project);
   const now = new Date().toISOString();
   const statements: Sql[] = [];
-  for (const { id, body = "", due = null, closed_at = null, created_at, ...one } of milestones) {
+  for (const { id, name: wanted, body = "", due = null, closed_at = null, created_at } of milestones) {
     const own = here.find((has) => has.source === source(id));
-    const adopted = own ?? here.find((has) => has.source === null && sameName(has.name, one.name));
+    const adopted = own ?? here.find((has) => has.source === null && sameName(has.name, wanted));
     const isTaken = (name: string) => here.some((has) => has !== own && sameName(has.name, name));
-    let name = one.name;
-    for (let n = 2; adopted === own && isTaken(name); n++) name = `${one.name.slice(0, 90)} (${n})`;
+    let name = wanted;
+    for (let n = 2; adopted === own && isTaken(name); n++) name = `${wanted.slice(0, 90)} (${n})`;
     report.milestones++;
     if (!adopted) {
       const row = {

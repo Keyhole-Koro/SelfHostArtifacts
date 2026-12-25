@@ -90,6 +90,7 @@ async function planUpdate(work: Work, change: Change, update: IssueUpdate): Prom
   const { issue, fields, statements } = change;
   const notes = await changeBody(db, change, update);
   changeTitle(change, update);
+  changePriority(change, update);
   const state = changeState(change, update);
   if (update.milestone !== undefined) await changeMilestone(db, change, update.milestone);
   await changeLabels(db, change, update);
@@ -150,16 +151,18 @@ async function ofOneSitting(db: D1Database, { issue, by, at }: Change): Promise<
   );
 }
 
-function changeTitle(change: Change, { title, priority }: IssueUpdate): void {
+function changeTitle(change: Change, { title }: IssueUpdate): void {
   const { issue, fields } = change;
-  if (title !== undefined && title !== issue.title) {
-    fields.title = title;
-    tell(change, "title", { from: issue.title, to: title });
-  }
-  if (priority !== undefined && priority !== issue.priority) {
-    fields.priority = priority;
-    tell(change, "priority", { from: issue.priority, to: priority });
-  }
+  if (title === undefined || title === issue.title) return;
+  fields.title = title;
+  tell(change, "title", { from: issue.title, to: title });
+}
+
+function changePriority(change: Change, { priority }: IssueUpdate): void {
+  const { issue, fields } = change;
+  if (priority === undefined || priority === issue.priority) return;
+  fields.priority = priority;
+  tell(change, "priority", { from: issue.priority, to: priority });
 }
 
 /** Where it stands, and on which branch the work is. Returns the state that it has then. */

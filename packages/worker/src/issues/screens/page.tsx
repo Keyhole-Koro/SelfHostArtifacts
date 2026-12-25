@@ -25,7 +25,7 @@ export function IssuePage(props: { c: C; title: string; full?: boolean; children
   return (
     <Page
       title={props.title}
-      viewer={props.c.get("viewer")}
+      viewer={props.c.var.viewer}
       width={props.full ? "full" : "wide"}
       scripts={["/assets/issues.js"]}
     >
