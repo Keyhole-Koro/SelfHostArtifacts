@@ -6,6 +6,7 @@ import {
   askAtTheRight,
   asked,
   bar,
+  beside,
   centre,
   change,
   follow,
@@ -14,6 +15,8 @@ import {
   project,
   right,
   said,
+  search,
+  titles,
   UPRIGHT,
 } from "./project.ts";
 import { issue, type Person, person } from "./seed.ts";
@@ -23,11 +26,8 @@ beforeAll(async () => {
   mika = await person("Mika", "root");
 });
 
-const beside = (page: Page, key: string) => page.getByRole("complementary", { name: key });
 const button = (where: Page | Locator, name: string) => where.getByRole("button", { name, exact: true });
 const link = (where: Page | Locator, name: string) => where.getByRole("link", { name, exact: true });
-const search = (page: Page) => centre(page).getByRole("searchbox");
-const titles = (page: Page) => centre(page).locator("[data-block=all] .row .w").allTextContents();
 
 /** Goes on with the Tab key until it is there, and presses it. */
 async function press(what: Locator, key = "Enter"): Promise<void> {

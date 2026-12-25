@@ -11,6 +11,8 @@ import type { How } from "./turn.browser.ts";
 /** Where the panes beside the centre are sheets, and so are the projects. */
 export const phone = matchMedia("(max-width: 700px)");
 const wide = matchMedia("(min-width: 1000px)");
+/** For whoever has asked for it nothing moves by itself. */
+export const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 const project = () => document.querySelector<HTMLElement>(".proj");
 const left = () => document.querySelector<HTMLElement>(".left");

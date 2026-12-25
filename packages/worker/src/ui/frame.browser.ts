@@ -7,7 +7,7 @@ import { AHEAD_COOKIE } from "./cookies.ts";
 import { all, elementOf, on, remember } from "./dom.browser.ts";
 import { keepFresh } from "./frame/fresh.browser.ts";
 import { reveal } from "./frame/lines.browser.ts";
-import { closeSheet, dropSheet, fold, phone, told } from "./frame/sheets.browser.ts";
+import { calm, closeSheet, dropSheet, fold, phone, told } from "./frame/sheets.browser.ts";
 import { toast } from "./frame/toast.browser.ts";
 import { goingTo, type How, isNear, isShown, send, turn } from "./frame/turn.browser.ts";
 import { writeOn } from "./frame/writing.browser.ts";
@@ -149,4 +149,4 @@ document.addEventListener("turned", drawn);
 drawn();
 addEventListener("load", drawn); // Only now the sheet is there that the address names, and in Safari the style.
 keepFresh();
-if (!matchMedia("(prefers-reduced-motion: reduce)").matches) root.classList.add("lively");
+if (!calm.matches) root.classList.add("lively");

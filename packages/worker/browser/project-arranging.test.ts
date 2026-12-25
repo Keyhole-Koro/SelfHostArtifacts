@@ -13,7 +13,7 @@ beforeAll(async () => {
 /** The blocks of a pane by their names, in their order. */
 const inOrder = (pane: Locator) =>
   pane.locator("[data-block] > a").evaluateAll((all) => all.map((one) => one.ariaLabel));
-const block = (page: Page, name: string) => page.getByRole("link", { name, exact: true });
+const block = (page: Page, name: string) => centre(page).getByRole("link", { name, exact: true });
 const grip = (page: Page, name: string) => block(page, name).locator(".grip");
 const tools = (page: Page) => bar(page, "Arrange the blocks");
 /** What the finger has of the block that it holds. */

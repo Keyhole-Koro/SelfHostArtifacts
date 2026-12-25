@@ -3,6 +3,7 @@
  * opens is in sight from its title on.
  */
 import { all, elementOf, on } from "../dom.browser.ts";
+import { calm } from "./sheets.browser.ts";
 
 type Question = HTMLDetailsElement;
 const questionsIn = (list: Element) => all<Question>(":scope > .q", list);
@@ -15,7 +16,6 @@ function openOnly(question: Question | undefined, list: Element): void {
   for (const one of questionsIn(list)) one.open = one === question;
 }
 
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
 on("click", ".q > summary", (title, event) => {
   if (elementOf(event.target)?.closest("a")) return;
   event.preventDefault();

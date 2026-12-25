@@ -3,7 +3,22 @@ import type { FrontStep } from "@artifact/shared";
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator, Page } from "playwright";
 import { answered, DESK, expect, hold, mayLog, open, PHONE } from "./browser.ts";
-import { asked, centre, change, choose, follow, left, panel, press, project, right, said, UPRIGHT } from "./project.ts";
+import {
+  asked,
+  beside,
+  centre,
+  change,
+  choose,
+  follow,
+  left,
+  panel,
+  press,
+  project,
+  right,
+  said,
+  search,
+  UPRIGHT,
+} from "./project.ts";
 import { issue, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -11,9 +26,7 @@ beforeAll(async () => {
   mika = await person("Mika", "root");
 });
 
-const beside = (page: Page, key: string) => page.getByRole("complementary", { name: key });
 const heading = (page: Page, name: string) => centre(page).getByRole("heading", { name });
-const field = (page: Page) => centre(page).getByRole("searchbox");
 const places = (page: Page) => page.getByRole("navigation", { name: "In this project" });
 /** How far the pane is scrolled in which something is. */
 const spot = (page: Page) => centre(page).evaluate((main) => main.scrollTop);
@@ -208,7 +221,7 @@ describe("what is asked for last", () => {
     await page.clock.pauseAt(Date.now() + 60_000);
     const searches: string[] = [];
     page.on("request", (request) => /q=/.test(request.url()) && searches.push(request.url()));
-    await field(page).pressSequentially("paint");
+    await search(page).pressSequentially("paint");
     await follow(places(page), "Top");
     await expect(heading(page, "Waiting for you")).toBeVisible();
     await page.clock.runFor(1000);
@@ -222,19 +235,19 @@ describe("what is asked for last", () => {
     const page = await open("/p/Jetty/issues", mika);
     const rows = centre(page).locator("[data-block=all] .row");
     const goOn = await hold(page, /q=paint/);
-    await field(page).pressSequentially("paint");
+    await search(page).pressSequentially("paint");
     await page.waitForRequest(/q=paint/);
-    await field(page).fill("");
+    await search(page).fill("");
     await page.waitForTimeout(400); // longer than it waits for the next letter
     await goOn();
     await expect(rows).toHaveCount(3);
     await expect(page).toHaveURL(/\/issues$/);
 
-    await field(page).pressSequentially("crane");
+    await search(page).pressSequentially("crane");
     await expect(rows).toHaveCount(1);
     await page.goBack();
     await expect(rows).toHaveCount(3);
-    await expect(field(page)).toHaveValue("");
+    await expect(search(page)).toHaveValue("");
   });
 
   it("is not where the answer to a form leads that comes late; what it changed shows all the same", async () => {

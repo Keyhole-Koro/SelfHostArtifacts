@@ -21,7 +21,9 @@ import {
   pull,
   right,
   said,
+  search,
   send,
+  titles,
   UPRIGHT,
 } from "./project.ts";
 import { agent, issue, type Person, person } from "./seed.ts";
@@ -201,27 +203,24 @@ describe("a screen that stays open", () => {
 });
 
 describe("the full lists of a project", () => {
-  const field = (page: Page) => centre(page).getByRole("searchbox");
-  const titles = (page: Page) => centre(page).locator("[data-block=all] .row .w").allTextContents();
-
   it("find while one writes, and one step back leads to where one began", async () => {
     await project("Jetty", "JET");
     const page = await open("/p/Jetty/issues", mika);
-    await field(page).pressSequentially("paint");
+    await search(page).pressSequentially("paint");
     await expect.poll(() => titles(page)).toEqual(["Paint the pier"]);
     await expect(page).toHaveURL(/\/issues\?q=paint$/);
-    await expect(field(page)).toBeFocused();
-    await field(page).pressSequentially(" crane");
+    await expect(search(page)).toBeFocused();
+    await search(page).pressSequentially(" crane");
     await expect(centre(page).getByText("Nothing fits.")).toBeVisible();
-    await expect(field(page)).toHaveValue("paint crane");
+    await expect(search(page)).toHaveValue("paint crane");
     await follow(centre(page), "Show all");
-    await expect(field(page)).toHaveValue("");
+    await expect(search(page)).toHaveValue("");
     await expect.poll(() => titles(page)).toHaveLength(3);
     await page.goBack();
-    await expect(field(page)).toHaveValue("paint crane");
+    await expect(search(page)).toHaveValue("paint crane");
     await page.goBack();
     await expect(page).toHaveURL(/\/issues$/);
-    await expect(field(page)).toHaveValue("");
+    await expect(search(page)).toHaveValue("");
   });
 
   it("wait for the end of a word that is still being put together", async () => {
@@ -229,7 +228,7 @@ describe("the full lists of a project", () => {
     const page = await open("/p/Landing/issues", mika);
     /** What the browser says while somebody writes Japanese. */
     const write = (value: string, event: string, isComposing: boolean) =>
-      field(page).evaluate(
+      search(page).evaluate(
         (field: HTMLInputElement, [value, event, isComposing]) => {
           field.value = value;
           field.dispatchEvent(new InputEvent(event, { bubbles: true, isComposing }));

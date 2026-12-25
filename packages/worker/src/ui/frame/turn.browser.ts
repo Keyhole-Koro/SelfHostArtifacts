@@ -4,7 +4,7 @@ import { refusalWords } from "../refusal-words.ts";
 import { keepAsked } from "./asked.browser.ts";
 import { keepFocus } from "./focus.browser.ts";
 import { morph } from "./morph.browser.ts";
-import { dropSheet, keepSheet, phone } from "./sheets.browser.ts";
+import { calm, dropSheet, keepSheet, phone } from "./sheets.browser.ts";
 import { keepSpots } from "./spots.browser.ts";
 import { say } from "./toast.browser.ts";
 import { SCRIPT_WORDS } from "./words.ts";
@@ -179,7 +179,6 @@ function record(url: URL, how: How): void {
   shown = addressNow();
 }
 
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const panesOf = (root: Element) => root.querySelector(".proj")?.className;
 const sameSize = (from: Element, to: Element) => panesOf(from) === panesOf(to);
 /** Of the scripts and the style: with another one, the page has to load anew. */

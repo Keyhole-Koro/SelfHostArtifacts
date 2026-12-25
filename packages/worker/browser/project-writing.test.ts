@@ -1,7 +1,7 @@
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Page } from "playwright";
 import { answered, expect, hold, mayLog, open, signIn } from "./browser.ts";
-import { centre, follow, panel, press, project, said } from "./project.ts";
+import { beside, centre, follow, panel, press, project, said } from "./project.ts";
 import { elsewhere, issue, type Person, person } from "./seed.ts";
 
 let mika: Person;
@@ -9,7 +9,6 @@ beforeAll(async () => {
   mika = await person("Mika", "root");
 });
 
-const beside = (page: Page, key: string) => page.getByRole("complementary", { name: key });
 const answer = (page: Page) => page.getByRole("textbox", { name: "Write your answer" });
 const wish = (page: Page) => panel(page).getByRole("textbox");
 
@@ -83,8 +82,9 @@ describe("what one writes on the screen of a project", () => {
     await examples.nth(1).click();
     await expect(wish(page)).toHaveValue(second!);
     await wish(page).fill("Put the map");
+    const address = await examples.first().getAttribute("href");
     await examples.first().click();
-    await expect(page).toHaveURL(new RegExp(encodeURIComponent(first!.split(" ")[0]!)));
+    await expect(page).toHaveURL(address!);
     await expect(wish(page)).toHaveValue("Put the map");
   });
 

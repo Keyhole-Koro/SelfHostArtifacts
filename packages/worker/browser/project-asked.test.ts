@@ -2,7 +2,7 @@
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator, Page } from "playwright";
 import { DESK, expect, open, PHONE, TABLET } from "./browser.ts";
-import { askAtTheRight, asked, centre, change, choose, place, project, UPRIGHT } from "./project.ts";
+import { askAtTheRight, asked, beside, centre, change, choose, place, project, UPRIGHT } from "./project.ts";
 import { issue, type Person, person } from "./seed.ts";
 
 let mika: Person;
@@ -79,7 +79,7 @@ describe("a question", () => {
     const row = centre(page).getByRole("link", { name: "Repair the crane" });
     const { y } = await place(row);
     await row.click();
-    await expect(page.getByRole("complementary", { name: "DOC-1" })).toBeVisible();
+    await expect(beside(page, "DOC-1")).toBeVisible();
     expect(await opened(page)).toEqual([]);
     expect((await place(row)).y).toBe(y);
   });

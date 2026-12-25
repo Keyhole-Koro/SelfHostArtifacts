@@ -25,13 +25,15 @@ export async function project(name: string, key: string): Promise<void> {
 
 /** An agent changes the front of a project: because it was asked to, or by itself. */
 export const change = (project: string, base: number, steps: FrontStep[], more: object = {}) =>
-  send("/fronts", { project, base, steps, what: "The questions at the right", ...more });
+  send("/fronts", { project, base, steps, what: "The questions at the right", why: "They come first", ...more });
 export const asked = { asked: "Do that, please" };
 export const askAtTheRight: FrontStep[] = [{ put: { id: "ask" }, in: "right" }];
 
 export const centre = (page: Page) => page.getByRole("main");
 export const left = (page: Page) => page.getByRole("complementary", { name: "Left pane" });
 export const right = (page: Page) => page.getByRole("complementary", { name: "Right pane" });
+/** The issue that is open beside the lists. */
+export const beside = (page: Page, key: string) => page.getByRole("complementary", { name: key });
 export const panel = (page: Page) => page.getByRole("region", { name: "Change this screen" });
 export const bar = (page: Page, name: string) => page.getByRole("group", { name });
 /** The line that says what was just done. */
@@ -42,6 +44,9 @@ export const choose = (where: Page | Locator, choice: string) =>
   where.getByRole("button", { name: new RegExp(`^\\d ${choice}`) }).click();
 export const follow = (where: Page | Locator, name: string | RegExp) => where.getByRole("link", { name }).click();
 export const blocks = (pane: Locator) => pane.getByRole("heading", { level: 2 });
+/** The field in which one searches a full list, and what is in the list then. */
+export const search = (page: Page) => centre(page).getByRole("searchbox");
+export const titles = (page: Page) => centre(page).locator("[data-block=all] .row .w").allTextContents();
 
 /** The middle of something. */
 export async function place(what: Locator): Promise<{ x: number; y: number }> {
