@@ -184,6 +184,21 @@ describe("an idea that waits", () => {
     expect(blocks((await see("/p/Harbor")).html, "centre")).toEqual(["ask", "work", "next"]);
   });
 
+  it("cannot wait again while another one does, and they are told that", async () => {
+    await page("Shoal", "Sand");
+    const titled = (title: string) => change("Shoal", 0, [put("page", { title })]);
+    await titled("Now");
+    await send("/p/Shoal/front/changes/1/refuse");
+    await titled("Today");
+    const reopen = async (lang: string) =>
+      (await send("/p/Shoal/front/changes/1/reopen", {}, owner, { "accept-language": lang })).text;
+    expect(await reopen("en")).toBe("Another idea waits. Answer that one first.");
+    expect(await reopen("ja")).toBe("ほかの提案が返事を待っています。先にそちらへ返事をしてください。");
+    await send("/p/Shoal/front/changes/2/refuse");
+    await send("/p/Shoal/front/changes/1/reopen");
+    expect(await reopen("en"), "from another window").toBe("The screen was changed in the meantime. Look at it again.");
+  });
+
   it("has an address that leads on when it is decided: to what became of it, and to the front for everybody else", async () => {
     await page("Dyke", "Sluice");
     await issue("Dyke", "Close the sluice", { key: "DYK" });

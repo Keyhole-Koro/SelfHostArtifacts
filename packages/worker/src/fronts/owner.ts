@@ -80,7 +80,12 @@ export async function refuse(work: Work, project: string, n: number, answer: str
 
 /** The no to a change was a slip: it waits again, unless another one does by now. */
 export async function reopen(work: Work, project: string, n: number): Promise<void> {
-  if (!(await reopenChange(work.db, { project, n }))) throw changedMeanwhile();
+  if (!(await reopenChange(work.db, { project, n }))) {
+    const still = (await changeBy(work.db, project, n))?.state === "turned_down";
+    throw still
+      ? new Refusal(409, "another_waits", "Another idea waits by now, and only one can.")
+      : changedMeanwhile();
+  }
   await tell(work, "front.reopen", project, n);
 }
 
