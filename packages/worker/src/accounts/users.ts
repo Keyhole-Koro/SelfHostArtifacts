@@ -6,6 +6,7 @@ import type { Work } from "../core/work.ts";
 import { deleteUser, getUser, insertFirstOwner, type NewUser, renameUser } from "./store.ts";
 
 /** People: the owner, and the viewers whom the owner invited. */
+
 export { getUser, listUsers } from "./store.ts";
 
 export const newUserId = (): string => randomBase32(20);

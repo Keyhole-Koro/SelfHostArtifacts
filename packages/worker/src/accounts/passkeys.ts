@@ -28,7 +28,7 @@ import {
 
 /** Passkeys (WebAuthn): making one, signing in with one. What a browser is asked in between is in ceremony.ts. */
 
-/** What a browser sends of a passkey. We look it up by its id. All the rest is checked by the library that verifies it. */
+/** What a browser sends of a passkey, which is found by its id. All the rest is for the library that verifies it. */
 const answerOf = <Answer extends { id: string }>() =>
   z.object({ response: z.custom<Answer>((value) => typeof (value as Partial<Answer> | null)?.id === "string") });
 export const registrationSchema = answerOf<RegistrationResponseJSON>();
