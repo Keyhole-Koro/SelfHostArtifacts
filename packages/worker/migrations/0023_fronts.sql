@@ -7,8 +7,8 @@ create table fronts (
   newest integer not null default 0  -- the last number that a change was given, whatever became of it
 );
 
--- Nothing here is ever overwritten but what became of a change, so each can be looked at again, and taken back. Only in an
--- idea the names of milestones are changed, when they are renamed (fronts/milestones.ts).
+-- Nothing here is ever overwritten but what became of a change, so each can be looked at again, and taken back. Only in
+-- ideas the names of milestones are changed, when they are renamed (fronts/milestones.ts).
 create table front_changes (
   project text not null,
   n integer not null,                -- 1, 2, … in each project
@@ -17,8 +17,10 @@ create table front_changes (
   steps text not null,               -- JSON: what it does to the front of `base`
   shape text not null,               -- JSON: the front with it
   idea text,                         -- JSON: what it is about, if it waited or nobody asked for it (ideaOf() in fronts/ideas.ts)
-  mark text,                         -- of an idea that counted at once: new | kept | unwanted (the owner took it away) |
-                                     -- withdrawn (an agent did)
+  took_off text,                     -- JSON: what it took off the front when it came into force, in the same words. No agent
+                                     -- brings that back by itself
+  mark text,                         -- of an idea that counted at once: new | kept | unwanted (the owner took it away on
+                                     -- the site) | withdrawn (an agent did, whoever wanted that)
   seen integer not null default 0,   -- on how many days the owner opened the front while it was marked as new,
   seen_on text,                      -- and the last one of them
   undoes integer,                    -- the change that it takes back

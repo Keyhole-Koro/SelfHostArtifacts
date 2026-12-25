@@ -16,7 +16,7 @@ const HARBOR = {
     ],
   },
 } as Shape;
-const NOTHING: Past = { turnedDown: [] };
+const NOTHING: Past = { turnedDown: [], takenOff: [] };
 
 const put = (id: string, says: object, more: object = {}): FrontStep =>
   ({ put: { id, ...says }, ...more }) as FrontStep;
@@ -36,6 +36,7 @@ describe("what the person asked for", () => {
       waiting: { n: 7, asked: true },
       added: { at: NOW.toISOString(), marked: true },
       turnedDown: [],
+      takenOff: [{ n: 4, idea: ideaOf(HARBOR, takeSteps(HARBOR, [guide])) }],
     };
     expect(consent(steps, past, "asked")).toEqual({ counts: "now", marked: false });
   });
@@ -92,10 +93,11 @@ describe("an agent's own idea", () => {
   });
 
   it("comes at most once in seven days, and not while the last one is still marked", () => {
-    const added = (at: string, marked = false) => consent([guide], { added: { at, marked } }).counts;
-    expect(added("2027-01-14T09:00:00Z")).toBe("after a yes");
-    expect(added("2027-01-13T09:00:00Z")).toBe("now");
-    expect(added("2027-01-01T09:00:00Z", true)).toBe("after a yes");
+    const added = (at: string, marked = false) => consent([guide], { added: { at, marked } });
+    const waits = (because: string) => ({ counts: "after a yes", because });
+    expect(added("2027-01-14T09:00:00Z")).toEqual(waits("the last addition by an agent was less than 7 days ago"));
+    expect(added("2027-01-13T09:00:00Z")).toEqual(COUNTS);
+    expect(added("2027-01-01T09:00:00Z", true)).toEqual(waits("the last addition by an agent is still new to them"));
   });
 
   it("waits alone: a second one is refused", () => {
@@ -140,7 +142,17 @@ describe("what the person turned down on the site", () => {
         [put("more", { show: "facts", items: [{ label: "Boats", text: "8" }] }, { in: "footer" })],
       ),
     ).toBe(true);
+    const elsewhere = [put("more", { show: "facts", items: [{ link: `${site.link}?from=agent` }] }, { in: "footer" })];
+    expect(isSame([put("launch", { items: [berths, site] })], elsewhere)).toBe(true);
     expect(isSame([{ look: { sign: "map", colour: "sky" } }], [{ look: { sign: "map", colour: "moss" } }])).toBe(true);
+  });
+
+  it("does not come again either by saying what a list is anyway", () => {
+    const pages = { show: "list", of: "pages" };
+    const inFull = { ...pages, as: "rows", where: {} };
+    expect(isSame([put("all", pages, { in: "centre" })], [put("more", inFull, { in: "left" })])).toBe(true);
+    const table = takeSteps(HARBOR, [put("work", { as: "table" })]);
+    expect(isSame([put("work", { as: null })], [put("work", { as: "rows" })], table)).toBe(true);
   });
 
   it("says nothing about other things of the same block", () => {
@@ -188,5 +200,22 @@ describe("what an agent has added by itself", () => {
     expect(stepsWithout(more, [additions["a fact after others"]!])).toEqual([put("now", { items: [open, boats] })]);
     const recoloured = takeSteps(work, [{ look: { sign: "map", colour: "moss" } }]);
     expect(stepsWithout(recoloured, [additions["a sign"]!])).toEqual([{ look: { colour: "moss" } }]);
+  });
+
+  it("is taken out from beside what is almost the same", () => {
+    const tide = (day: string) => ({ label: `Tide ${day}`, link: `https://tide.example/table?day=${day}` });
+    const others: [object, object][] = [
+      [tide("today"), tide("tomorrow")],
+      [done, { ...done, label: "How far it is" }],
+    ];
+    for (const [own, added] of others) {
+      const before = takeSteps(work, [put("site", { show: "facts", items: [own] }, { in: "footer" })]);
+      const step = put("site", { items: [own, added] });
+      const after = takeSteps(before, [step]);
+      expect(takeSteps(after, stepsWithout(after, [step]))).toEqual(before);
+      expect(stepsWithout(before, [step]), "what is left is the owner's").toEqual([]);
+      const renamed = takeSteps(after, [put("site", { items: [own, { ...added, label: "Another name" }] })]);
+      expect(takeSteps(renamed, stepsWithout(renamed, [step])), "whatever it is called by now").toEqual(before);
+    }
   });
 });

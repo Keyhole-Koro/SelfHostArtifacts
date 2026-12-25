@@ -5,6 +5,7 @@ import type { Refused } from "../ui/refused.ts";
 export const FRONT_REFUSED = inLanguages<Refused>({
   en: {
     decided: "This was decided already.",
+    another_waits: "Another idea waits. Answer that one first.",
     does_not_fit: "The screen has changed since, and this does not fit any more.",
     changed_meanwhile: "The screen was changed in the meantime. Look at it again.",
     bad_change: "There is no such screen any more.",
@@ -16,6 +17,7 @@ export const FRONT_REFUSED = inLanguages<Refused>({
   },
   ja: {
     decided: "この提案には、もう返事をしています。",
+    another_waits: "ほかの提案が返事を待っています。先にそちらへ返事をしてください。",
     does_not_fit: "提案のあとで画面が変わったため、もう適用できません。",
     changed_meanwhile: "その間に画面が変わりました。もう一度見てください。",
     bad_change: "その画面は、もうありません。",

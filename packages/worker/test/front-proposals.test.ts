@@ -109,6 +109,20 @@ describe("what an agent did by itself", () => {
     expect((await front("Cove")).shape.look).toBeUndefined();
   });
 
+  it("is said in the centre too when its pane is folded, and in narrow windows, which have no left one", async () => {
+    await page("Berth", "Bollards");
+    await change("Berth", 0, [guides], { what: "The guides at the left", why: "They look for them" });
+    const { html } = await see("/p/Berth");
+    const below = html.split('class="below"')[1]!;
+    expect(below).toMatch(/^><section class="block is-list tape" data-block="guides"/);
+    expect(wordsOf(below.split("</section>")[0]!)).toMatch(/Guides 1 Bollards .*They look for them Keep Remove$/);
+
+    const folding = { ...owner, cookie: `${owner.cookie}; ${FOLDED_COOKIE}=left:1` };
+    const folded = (await see("/p/Berth", folding)).html;
+    expect(read(folded, "centre")).toBe("Added by an agent The guides at the left They look for them Keep Remove");
+    expect(folded.match(/Added by an agent/g)).toHaveLength(1);
+  });
+
   it("is new until they have seen it on three days, and only what is drawn is seen", async () => {
     await page("Mole", "Stones");
     await change("Mole", 0, [guides]);
@@ -182,6 +196,39 @@ describe("an idea that waits", () => {
     });
     await send("/p/Harbor/front/changes/1/undo", { back: "/p/Harbor" });
     expect(blocks((await see("/p/Harbor")).html, "centre")).toEqual(["ask", "work", "next"]);
+  });
+
+  it("cannot wait again while another one does, and they are told that", async () => {
+    await page("Shoal", "Sand");
+    const titled = (title: string) => change("Shoal", 0, [put("page", { title })]);
+    await titled("Now");
+    await send("/p/Shoal/front/changes/1/refuse");
+    await titled("Today");
+    const reopen = async (lang: string) =>
+      (await send("/p/Shoal/front/changes/1/reopen", {}, owner, { "accept-language": lang })).text;
+    expect(await reopen("en")).toBe("Another idea waits. Answer that one first.");
+    expect(await reopen("ja")).toBe("ほかの提案が返事を待っています。先にそちらへ返事をしてください。");
+    await send("/p/Shoal/front/changes/2/refuse");
+    await send("/p/Shoal/front/changes/1/reopen");
+    expect(await reopen("en"), "from another window").toBe("The screen was changed in the meantime. Look at it again.");
+  });
+
+  it("has an address that leads on when it is decided: to what became of it, and to the front for everybody else", async () => {
+    await page("Dyke", "Sluice");
+    await issue("Dyke", "Close the sluice", { key: "DYK" });
+    await change("Dyke", 0, [put("work", { title: "At work" })]);
+    const looking = await sessionCookie({ userId: owner.userId });
+    await env.DB.prepare("update sessions set session_kind = 'device' where csrf = ?").bind(looking.csrf).run();
+    const { html } = await see("/p/Dyke?idea=1&open=DYK-1", looking);
+    expect(html, "to whom it is not shown, as they cannot answer").toContain('aria-label="DYK-1"');
+
+    await send("/p/Dyke/front/changes/1/refuse", { answer: "It says so already" });
+    const { to } = await see("/p/Dyke?idea=1&side=now");
+    expect(to).toBe("/p/Dyke?panel=past");
+    expect(read((await see(to!)).html, "panel")).toContain("Turned down");
+    expect((await see("/p/Dyke?idea=1&open=DYK-1")).to).toBe("/p/Dyke?open=DYK-1");
+    expect((await see("/p/Dyke?idea=1", guest)).to).toBe("/p/Dyke");
+    expect((await see("/p/Dyke?idea=99")).to, "there never was one").toBe("/p/Dyke");
   });
 
   it("can only be turned down when it does not fit any more", async () => {
@@ -268,5 +315,15 @@ describe("a link to a place where the front does not lead yet", () => {
       await send(`/p/Locks/front/changes/${n}/refuse`);
       await env.DB.prepare("update front_changes set state = 'lapsed' where project = 'Locks'").run();
     }
+  });
+
+  it("is not said of an idea that only knew it from the front as it was", async () => {
+    await page("Bight", "Depths");
+    await change("Bight", 0, [link("https://bight.example/")], { asked: "Link to it" });
+    await send("/p/Bight/front/changes/1/accept");
+    await change("Bight", 1, [put("page", { title: "Now" })]);
+    await send("/p/Bight/front/arrange", { base: "1", block: "more", off: "1" });
+    for (const path of ["/p/Bight", "/p/Bight?idea=2"])
+      expect((await see(path)).html, path).not.toContain("It adds a link");
   });
 });

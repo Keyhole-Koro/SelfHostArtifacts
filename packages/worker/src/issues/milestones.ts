@@ -5,6 +5,7 @@ import { Refusal } from "../core/refusal.ts";
 import { all, batch, batchUnless, first, type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { renameOnFront } from "../fronts/milestones.ts";
+import { STALE } from "../fronts/store.ts";
 import { authorOf } from "./history.ts";
 import { BY_DUE, type MilestoneRow } from "./rows.ts";
 import { type Change, newsIn, tell, untilWritten } from "./writing.ts";
@@ -34,8 +35,8 @@ export async function needMilestone(db: D1Database, project: string, name: strin
   );
 }
 
-/** Somebody else was faster: the name is taken (issue_milestones.name), or the front was changed (fronts.newest). */
-const OVERTAKEN = "NOT NULL constraint failed";
+/** Somebody else was faster: with this milestone or its name, or with the front that names it. */
+const OVERTAKEN = ["NOT NULL constraint failed: issue_milestones.name", STALE];
 
 /** Makes a milestone, or changes the one of that name. */
 export function saveMilestone(
@@ -57,12 +58,18 @@ export function saveMilestone(
       due: due === undefined ? (found?.due ?? null) : due,
       closed_at: (closed ?? !!found?.closed_at) ? (found?.closed_at ?? now) : null,
     };
-    // Two can save one at the same moment: when the name is not free any more, it is null here, and nothing is written.
-    const free = sql`case when not exists (select 1 from issue_milestones
-      where project = ${project} and name = ${is.name} collate nocase and id <> ${is.id}) then ${is.name} end`;
+    // Two can save one at the same moment. When it is not as it was read any more, or its new name is not free, the name
+    // is null here, and nothing is written.
+    const asRead = found
+      ? sql`exists (select 1 from issue_milestones where id = ${found.id} and name = ${found.name}
+          and body = ${found.body} and due is ${found.due} and closed_at is ${found.closed_at})`
+      : sql`true`;
+    const free = sql`not exists (select 1 from issue_milestones
+      where project = ${project} and name = ${is.name} collate nocase and id <> ${is.id})`;
     const written = await batchUnless(db, OVERTAKEN, [
       sql`insert into issue_milestones (id, project, name, body, due, closed_at, created_at, changed_at)
-          values (${is.id}, ${project}, ${free}, ${is.body}, ${is.due}, ${is.closed_at}, ${now}, ${now})
+          values (${is.id}, ${project}, case when ${asRead} and ${free} then ${is.name} end, ${is.body}, ${is.due},
+            ${is.closed_at}, ${now}, ${now})
         on conflict (id) do update set name = excluded.name, body = excluded.body, due = excluded.due,
           closed_at = excluded.closed_at, changed_at = excluded.changed_at`,
       newsIn(project, now),

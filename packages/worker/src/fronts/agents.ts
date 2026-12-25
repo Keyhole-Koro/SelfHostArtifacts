@@ -14,7 +14,7 @@ import {
   stepsBackFrom,
   tell,
 } from "./fronts.ts";
-import { ideaOf } from "./ideas.ts";
+import { ideaOf, stepsWithout, takenOff } from "./ideas.ts";
 import { differences } from "./shape.ts";
 import { mergeSteps, partName, takeSteps } from "./steps.ts";
 import {
@@ -78,6 +78,7 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
     steps: [],
     shape: before,
     idea: null,
+    took_off: null,
     mark: null,
     undoes: undo ?? null,
     began: null,
@@ -100,13 +101,13 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
 
   const undone = undo === undefined ? undefined : await countedChange(work, front, undo);
   const { steps, stays, earlier } = undone
-    ? await stepsBackFrom(work, front, undone)
+    ? await takenBack(work, front, undone)
     : await merged(work, front, base, change.steps!);
   if (!steps.length) throw undone ? nothingLeft(undone) : nothingChanges();
   const after = takeSteps(before, steps);
   await mustBeRight(work, front, after, earlier);
 
-  // What is still new to the owner, an agent may take away again.
+  // What is still new to the owner, an agent may take away again by itself.
   const consent: Consent =
     undone?.mark === "new"
       ? { counts: "now", marked: false }
@@ -122,16 +123,16 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
       steps,
       shape: after,
       idea: counts && !consent.marked ? null : ideaOf(before, after),
+      took_off: counts ? takenOff(before, after) : null,
       mark: counts && consent.marked ? "new" : null,
       decided_at: counts ? now : null,
     },
     work.actor,
     {
-      marks: counts
-        ? marksAfter(decisions, { before, after, gone: asked ? "unwanted" : "withdrawn", back: "kept" })
-        : [],
-      wish: wish?.id,
+      marks: counts ? marksAfter(decisions, { before, after, by: "agent" }) : [],
+      waiting: waiting?.n ?? null,
       instead,
+      wish: wish?.id,
     },
   );
   if (!written) return undefined;
@@ -162,17 +163,29 @@ async function needWish(work: Work, project: string, id: number): Promise<WishRo
   );
 }
 
+interface Planned {
+  /** For the front that is there now. */
+  steps: FrontStep[];
+  stays: string[];
+  /** The shape of which a part comes back. */
+  earlier?: Shape;
+}
+
+/** What takes a change back. An addition that is still new to the owner goes from wherever it stands by now. */
+const takenBack = async (work: Work, front: Front, change: ChangeRow): Promise<Planned> =>
+  change.mark === "new"
+    ? { steps: stepsWithout(front.shape, change.steps), stays: [] }
+    : stepsBackFrom(work, front, change);
+
+/** Among how many changes it is looked for who has changed something since an agent read the front. */
+const MOST_NAMED = 100;
+
 /** What steps that were planned on an older front change in the one that is there now. */
-async function merged(
-  work: Work,
-  front: Front,
-  base: number,
-  planned: FrontStep[],
-): Promise<{ steps: FrontStep[]; stays: string[]; earlier?: Shape }> {
+async function merged(work: Work, front: Front, base: number, planned: FrontStep[]): Promise<Planned> {
   const read = await shapeAt(work, front, base);
   const { steps, meet } = mergeSteps(read, front.shape, planned);
   if (!meet.length) return { steps, stays: [] };
-  const since = await changesSince(work.db, front.project, base);
+  const since = await changesSince(work.db, front.project, base, MOST_NAMED);
   const changed = meet.map((part) => {
     const by = since.find(({ shape }, i) => differences(since[i + 1]?.shape ?? read, shape).includes(part));
     return partName(part) + (by ? ` (change ${by.n}, by ${by.author_name}: "${by.what}")` : "");
@@ -194,5 +207,6 @@ function pastOf(decisions: readonly ChangeRow[]): Past {
     turnedDown: decisions
       .filter(({ idea, state, mark }) => idea && (state === "turned_down" || mark === "unwanted"))
       .map(({ n, idea, answer }) => ({ n, idea: idea!, ...(answer ? { answer } : {}) })),
+    takenOff: decisions.flatMap(({ n, took_off }) => (took_off ? [{ n, idea: took_off }] : [])),
   };
 }

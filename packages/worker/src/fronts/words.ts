@@ -133,6 +133,8 @@ interface FrontWords {
   did: Record<Exclude<Done, "answered" | "settled" | "moved" | "deleted">, string>;
   /** Something is undone, but not what was changed again since. */
   undoneExcept: (names: readonly string[]) => string;
+  /** Nothing is, as all of it was. */
+  notUndone: (names: readonly string[]) => string;
 }
 
 export const FRONT_WORDS = inLanguages<FrontWords>({
@@ -300,6 +302,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       nothing: "Nothing was left to undo",
     },
     undoneExcept: (names) => `Undone, except what was changed again since: ${names.join(", ")}`,
+    notUndone: (names) => `Not undone, since this was changed again: ${names.join(", ")}`,
   },
   ja: {
     top: "トップ",
@@ -455,5 +458,6 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       nothing: "元に戻すものは残っていません",
     },
     undoneExcept: (names) => `元に戻しました。あとで変わったものは、そのままです：${names.join("、")}`,
+    notUndone: (names) => `あとで変わったので、元に戻していません：${names.join("、")}`,
   },
 });

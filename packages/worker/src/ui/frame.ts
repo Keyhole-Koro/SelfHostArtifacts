@@ -3,7 +3,7 @@ import { attributes, type Html, html, type Piece } from "./html.ts";
 import { type Icon, icon } from "./icons.ts";
 import { hueOf, type KnownProject, tile } from "./looks.ts";
 import { breakable, count, newsCount } from "./parts.ts";
-import type { Screen } from "./screen.ts";
+import { isFolded, type Pane, type Screen } from "./screen.ts";
 import { FRAME_WORDS } from "./words.ts";
 
 /** A project at the rail, with how many of its issues wait for the owner. */
@@ -145,7 +145,7 @@ export interface Panes {
   /** What stands in the panes is being moved: all of them are there, and nothing in them leads anywhere. */
   arranging?: boolean | undefined;
   /** The panes that are folded unless the reader says otherwise. */
-  folded?: readonly ("left" | "right")[];
+  folded?: readonly Pane[];
 }
 
 /** What stands beside the centre for a while. On a phone it comes up as a sheet. */
@@ -164,7 +164,7 @@ export function panes(screen: Screen, all: Panes): Html {
   const right = chosen?.inner ?? all.right;
   const below = all.right && !chosen && !arranging ? html`<div class="below">${all.right}</div>` : null;
   const hasLeft = !!left;
-  const folds = (pane: "left" | "right") => !arranging && !parts && (screen.folded[pane] ?? folded.includes(pane));
+  const folds = (pane: Pane) => !arranging && !parts && isFolded(screen, pane, folded);
   const classes = [
     "proj",
     arranging && "arranging",
@@ -178,7 +178,7 @@ export function panes(screen: Screen, all: Panes): Html {
     right && !chosen && folds("right") && "folded-right",
   ];
   const grab = (href: string) => html`<a class="grab" href="${href}" aria-label="${t.close}"></a>`;
-  const toggle = (pane: "left" | "right", label: string, off: boolean) =>
+  const toggle = (pane: Pane, label: string, off: boolean) =>
     html`<a class="tool" href="#${pane}" role="button" data-pane="${pane}" aria-label="${label}" aria-expanded="${String(!off && !folds(pane))}"${attributes({ "aria-disabled": off && "true" })}>${icon(pane)}</a>`;
   return html`<div class="${classes.filter(Boolean).join(" ")}"${project ? html` style="--h:${hueOf(project)}"` : null}>
 <header class="head"><div class="line">${

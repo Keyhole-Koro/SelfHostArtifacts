@@ -15,7 +15,7 @@ import {
   stepsBackFrom,
   tell,
 } from "./fronts.ts";
-import { stepsWithout } from "./ideas.ts";
+import { stepsWithout, takenOff } from "./ideas.ts";
 import { differences } from "./shape.ts";
 import { STANDARD_SHAPES, type Standard } from "./standard.ts";
 import { mergeSteps, stepsBack, takeSteps } from "./steps.ts";
@@ -28,6 +28,7 @@ import {
   dropMarked,
   insertChange,
   keepMarked,
+  type Marks,
   refuseChange,
   reopenChange,
 } from "./store.ts";
@@ -64,9 +65,10 @@ export async function accept(work: Work, project: string, n: number): Promise<vo
       "does_not_fit",
       "The front has changed since this idea was made, and it does not fit any more.",
     );
-  const marks = await marksOf(work, front, idea.shape, "kept");
+  const marks = await marksOf(work, front, idea.shape, "agent");
+  const took_off = takenOff(front.shape, idea.shape);
   const now = new Date().toISOString();
-  if (!(await acceptChange(work.db, front, { ...change, ...idea }, { marks, now }))) throw changedMeanwhile();
+  if (!(await acceptChange(work.db, front, { ...idea, n, took_off }, { marks, now }))) throw changedMeanwhile();
   await tell(work, "front.accept", project, n);
 }
 
@@ -78,7 +80,12 @@ export async function refuse(work: Work, project: string, n: number, answer: str
 
 /** The no to a change was a slip: it waits again, unless another one does by now. */
 export async function reopen(work: Work, project: string, n: number): Promise<void> {
-  if (!(await reopenChange(work.db, { project, n }))) throw changedMeanwhile();
+  if (!(await reopenChange(work.db, { project, n }))) {
+    const still = (await changeBy(work.db, project, n))?.state === "turned_down";
+    throw still
+      ? new Refusal(409, "another_waits", "Another idea waits by now, and only one can.")
+      : changedMeanwhile();
+  }
   await tell(work, "front.reopen", project, n);
 }
 
@@ -102,7 +109,8 @@ export async function remove(work: Work, project: string, n: number, what: Says)
   }
   const shape = takeSteps(front.shape, steps);
   await mustBeRight(work, front, shape);
-  return putInForce(work, front, { steps, shape, undoes: n, what: what(change) });
+  // Also when something stands there still that says the same.
+  return putInForce(work, front, { steps, shape, undoes: n, what: what(change) }, [{ n, mark: "unwanted" }]);
 }
 
 // --- What they change themselves ---
@@ -205,18 +213,23 @@ async function becomes(work: Work, front: Front, shape: Shape, what: string): Pr
   return steps.length ? putInForce(work, front, { steps, shape, what }) : undefined;
 }
 
-/** Gives the number of the new change. */
-async function putInForce(work: Work, front: Front, change: Parameters<typeof countingNow>[1]): Promise<number> {
-  const marks = await marksOf(work, front, change.shape, "new");
-  const row = countingNow(front, change);
+/** Gives the number of the new change. `said`: what they say of earlier ideas with it. */
+async function putInForce(
+  work: Work,
+  front: Front,
+  change: Parameters<typeof countingNow>[1],
+  said: Marks = [],
+): Promise<number> {
+  const marks = [...(await marksOf(work, front, change.shape, "owner")), ...said];
+  const row = countingNow(front, { ...change, took_off: takenOff(front.shape, change.shape) });
   if (!(await insertChange(work.db, front, row, work.actor, { marks }))) throw changedMeanwhile();
   const n = front.newest + 1;
   await tell(work, "front.change", front.project, n);
   return n;
 }
 
-const marksOf = async (work: Work, front: Front, after: Shape, back: "new" | "kept") =>
-  marksAfter(await decisionsOf(work.db, front.project), { before: front.shape, after, gone: "unwanted", back });
+const marksOf = async (work: Work, front: Front, after: Shape, by: "owner" | "agent") =>
+  marksAfter(await decisionsOf(work.db, front.project), { before: front.shape, after, by });
 
 const decided = () => new Refusal(409, "decided", "This idea does not wait for an answer any more.");
 

@@ -215,7 +215,10 @@ describe("the history", () => {
     expect([blocks(html, "centre"), blocks(html, "right")]).toEqual([["ask", "work"], ["next"]]);
     expect(wordsOf(partOf(html, 'class="toast"'))).toBe("Undone, except what was changed again since: Next up");
     const again = await send("/p/Harbor/front/changes/1/undo", back);
-    expect(wordsOf(partOf((await see(again.to)).html, 'class="toast"'))).toBe("Nothing was left to undo");
+    const says = async (lang: string) =>
+      wordsOf(partOf((await see(again.to, owner, { "accept-language": lang })).html, 'class="toast"'));
+    expect(await says("en")).toBe("Not undone, since this was changed again: Next up");
+    expect(await says("ja")).toBe("あとで変わったので、元に戻していません：次の課題");
     const gone = (await see(`/p/Harbor?${did("undone.block:gone,order:left,folded,look")}`)).html;
     expect(wordsOf(partOf(gone, 'class="toast"'))).toMatch(
       /: a block that is gone, the order \(Left\), which panes are folded, sign and colour$/,
@@ -309,7 +312,12 @@ describe("arranging the blocks", () => {
     expect(partOf((await see(`/p/Yard?${did("arranged.0")}`)).html, 'class="toast"')).toContain("/changes/0/unarrange");
     await send("/p/Yard/front/changes/0/unarrange");
     expect(await at("centre")).toEqual(["ask", "work", "next"]);
-    expect(await bar(9), "it has its place before anything was moved").toContain(undoAll(" disabled"));
+
+    const { change: now } = await front("Yard");
+    const { change: older } = await change("Yard", now, [{ put: { id: "next", title: "Up next" } }]);
+    await move({ block: "ask", to: "right" });
+    await send(`/p/Yard/front/changes/${older}/accept`);
+    expect(await bar(older), "it has its place before anything was moved").toContain(undoAll(" disabled"));
   });
 });
 

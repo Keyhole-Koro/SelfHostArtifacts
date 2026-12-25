@@ -89,6 +89,15 @@ describe("a milestone that gets another name", () => {
     expect(blocks((await see("/p/Wharf")).html, "header")).toEqual(["now"]);
   });
 
+  it("is known in it to the agent too, which can still take it back", async () => {
+    await plan("Haven");
+    await change("Haven", 0, [numbers(far("Launch"))]);
+    await rename("Haven", "First sail");
+    const undo = { project: "Haven", base: 2, undo: 1, what: "Not needed" };
+    expect(await json("POST", "/api/v1/fronts", undo)).toMatchObject({ became: "counts" });
+    expect(blocks((await see("/p/Haven")).html, "header")).toEqual(["now"]);
+  });
+
   it("is known in an idea that waits, also when it changes a block that names the milestone", async () => {
     await plan("Cove");
     await change("Cove", 0, [next], how);
@@ -108,6 +117,44 @@ describe("a milestone that gets another name", () => {
     expect((await front("Bay")).change).toBe(0);
     expect((await send("/p/Bay/front/changes/1/accept")).status).toBe(303);
     expect(await shown("Bay", "header")).toContain("Sailing 1 of 2");
+  });
+
+  it("does not stand in the way of an idea about something else of the same block", async () => {
+    await plan("Shoal");
+    await change("Shoal", 0, [next], how);
+    const fewer = { put: { id: "next", limit: 3 } } as FrontStep;
+    expect(await change("Shoal", 1, [fewer])).toMatchObject({ change: 2, became: "waits" });
+    await rename("Shoal", "First sail");
+    expect((await send("/p/Shoal/front/changes/2/accept")).status).toBe(303);
+    expect((await found("Shoal", "next")).block).toMatchObject({ limit: 3, where: { milestone: "First sail" } });
+  });
+
+  it("is known in what the owner did not want, whenever they said so", async () => {
+    await plan("Firth");
+    const list = (id: string, milestone: string | string[]) =>
+      ({ put: { id, show: "list", of: "issues", where: { milestone } }, in: "left" }) as FrontStep;
+    const again = (step: FrontStep) => expect(change("Firth", 2, [step], how)).rejects.toThrow("turned this down");
+    await change("Firth", 0, [numbers(far("Launch"))]);
+    await send("/p/Firth/front/changes/1/remove");
+    await change("Firth", 2, [{ take_out: "changed" }, list("goals", "Launch")]);
+    await rename("Firth", "First sail");
+    await send("/p/Firth/front/changes/3/refuse");
+    await again(numbers(far("First sail")));
+    await again(list("goals", "First sail"));
+    await save("Firth", { name: "First sail", rename: "Maiden voyage" });
+    await again(numbers(far("Maiden voyage")));
+    await again(list("aims", ["Maiden voyage"]));
+  });
+
+  it("is known in what was taken off the front, and comes back only with a yes", async () => {
+    await plan("Sker");
+    await change("Sker", 0, [numbers(far("Launch"))], how);
+    await change("Sker", 1, [{ take_out: "far" }], how);
+    await rename("Sker", "First sail");
+    expect(await change("Sker", 2, [numbers(far("First sail"))])).toMatchObject({
+      became: "waits",
+      because: "it brings back what change 2 took off",
+    });
   });
 
   it("is known in an idea that the owner accepts in the same moment", async () => {
@@ -135,6 +182,14 @@ describe("a milestone that gets another name", () => {
     expect(await shown("Slip", "header")).toContain("Crew 4");
   });
 
+  it("is named so on a front that begins to name it in the same moment", async () => {
+    await plan("Groyne");
+    const body = { project: "Groyne", name: "Launch", rename: "First sail" };
+    const named = overtakenBy(() => change("Groyne", 0, [next], how));
+    expect((await named(agent, "POST", "/api/v1/issues/milestones", body)).status).toBe(200);
+    expect(await found("Groyne", "next")).toMatchObject({ n: 2, block: { where: { milestone: "First sail" } } });
+  });
+
   it("changes neither when another one gets the name in the same moment", async () => {
     await plan("Weir");
     await change("Weir", 0, [next], how);
@@ -159,6 +214,47 @@ describe("a milestone that gets another name", () => {
     await bring("First sail", "Berths");
     expect(await found("Quay", "next")).toMatchObject({ n: 2, block: { where: { milestone: "First sail" } } });
     expect((await front("Quay")).history[0].what, "only what the front names").toBe("Launch → First sail");
+  });
+});
+
+describe("a milestone that two people change in the same moment", () => {
+  const saveAfter = async (first: () => Promise<unknown>, says: object) =>
+    (await overtakenBy(first)(agent, "POST", "/api/v1/issues/milestones", says)).status;
+  const milestones = async (project: string) =>
+    (
+      await env.DB.prepare(
+        "select id, name, due, closed_at is not null as closed from issue_milestones where project = ? order by name",
+      )
+        .bind(project)
+        .all<{ id: string; name: string }>()
+    ).results;
+
+  it("becomes what both of them say", async () => {
+    await plan("Ebb");
+    const due = () => save("Ebb", { name: "Launch", due: "2027-03-01" });
+    expect(await saveAfter(due, { project: "Ebb", name: "Launch", closed: true })).toBe(200);
+    expect(await milestones("Ebb")).toMatchObject([{ name: "Launch", due: "2027-03-01", closed: 1 }]);
+  });
+
+  it("keeps the name that one of them gives it, on the front too", async () => {
+    await plan("Tide");
+    await change("Tide", 0, [next], how);
+    const { id } = (await milestones("Tide"))[0]!;
+    const says = { project: "Tide", name: "Launch", due: "2027-03-01" };
+    expect(await saveAfter(() => rename("Tide", "First sail"), says), "another one, as a moment later").toBe(201);
+    expect(await milestones("Tide")).toMatchObject([
+      { id, name: "First sail", due: null },
+      { name: "Launch", due: "2027-03-01" },
+    ]);
+    expect((await found("Tide", "next")).block.where).toEqual({ milestone: "First sail" });
+  });
+
+  it("does not come again when one of them deletes it", async () => {
+    await plan("Neap");
+    const { id } = (await milestones("Neap"))[0]!;
+    const remove = () => env.DB.prepare("delete from issue_milestones where id = ?").bind(id).run();
+    expect(await saveAfter(remove, { project: "Neap", name: "Launch", rename: "First sail" })).toBe(404);
+    expect(await milestones("Neap")).toEqual([]);
   });
 });
 

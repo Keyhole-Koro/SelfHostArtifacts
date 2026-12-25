@@ -203,7 +203,7 @@ export function isKnown(block: FrontBlock): boolean {
 function isKnownFact(fact: Fact): boolean {
   const { text, link, of, take, where } = fact;
   if (!isOfKnownForm(fact)) return false;
-  if (link) return URL.canParse(link);
+  if (link) return URL.canParse(link) && new URL(link).protocol === "https:";
   if (take) return FRONT_TAKES.includes(take) && isKind(of) && !checkWhere(of, where).length;
   return !!text;
 }

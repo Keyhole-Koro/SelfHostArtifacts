@@ -1,59 +1,99 @@
 /** What agents think of by themselves: what such an idea is about, and what of it stands on a front. */
-import type { Fact, FrontBlock, FrontStep, Region, Shape, Where } from "@artifact/shared";
-import { differences, factsIn, idsIn, type Placed, placeOf, written } from "./shape.ts";
+import type { Fact, FrontBlock, FrontStep, Region, Shape } from "@artifact/shared";
+import { blocksOf, differences, factsIn, idsIn, type Placed, placeOf, written } from "./shape.ts";
 import { patchTo } from "./steps.ts";
 
 /**
- * What a change is about: a text for each of the smallest things that it does. An idea that comes again has the same ones
- * whatever it is called by then, while a no to one thing about a block says nothing about the others.
+ * One of the smallest things that a change does, in the words of a front: a block by what it shows, a fact by what it says,
+ * `{ "block": "work", "title": "At sea" }`, or something of this that goes: `{ "without": … }`.
  */
-export function ideaOf(before: Shape, after: Shape): string[] {
+export type Part = Record<string, unknown>;
+
+/**
+ * What a change is about. An idea that comes again has the same parts whatever it is called by then, while a no to one
+ * thing about a block says nothing about the others.
+ */
+export function ideaOf(before: Shape, after: Shape): Part[] {
   return differences(before, after).flatMap((part) => {
     const [what, name = ""] = part.split(":");
-    if (what === "order") return `${part} ${idsIn(after, name as Region)}`;
-    if (what === "folded") return `${part} ${after.folded?.toSorted() ?? ""}`;
-    if (what === "look") return textsOf(patchTo(before.look ?? {}, after.look ?? {}));
+    if (what === "order") return [{ in: name, order: idsIn(after, name as Region) }];
+    if (what === "folded") return [{ folded: after.folded?.toSorted() ?? [] }];
+    if (what === "look") return wordsOf(patchTo(before.look ?? {}, after.look ?? {}));
 
     const [was, is] = [placeOf(before, name), placeOf(after, name)];
-    if (was && is && was.block.show === is.block.show) return changesOf(part, was, is);
-    return [...(was ? [`${part} is gone`] : []), ...(is ? shownBy(is.block) : [])];
+    if (was && is && was.block.show === is.block.show) return changesOf(name, was, is);
+    return [...(was ? shownBy(was.block).map(gone) : []), ...(is ? shownBy(is.block) : [])];
   });
 }
 
-/** What a new block shows, whatever its name, and however much of it, in which order and with which fields. */
-function shownBy(block: FrontBlock): string[] {
-  if (block.show === "facts") return factsIn(block).map(factText);
-  const { id, title, limit, sort, fields, where, ...shows } = block as Extract<FrontBlock, { show: "list" }>;
-  return [written({ ...shows, where: rowsWith(where) })];
+/** What stands on a front before a change and is gone after it; null when nothing is. */
+export function takenOff(before: Shape, after: Shape): Part[] | null {
+  const gone: Part[] = [];
+  const left = standingOn(after).map(textOf);
+  for (const part of standingOn(before)) {
+    // Two blocks can show the same, as the latest pages and all of them. Each that is left stands for one.
+    const at = left.indexOf(textOf(part));
+    if (at < 0) gone.push(part);
+    else left.splice(at, 1);
+  }
+  return gone.length ? gone : null;
 }
 
-function changesOf(part: string, was: Placed, is: Placed): string[] {
-  const { items, ...words } = patchTo(was.block, is.block);
-  const [had, has] = [factsIn(was.block).map(factText), factsIn(is.block).map(factText)];
-  const added = has.filter((fact) => !had.includes(fact));
-  const gone = had.filter((fact) => !has.includes(fact));
-  const others = [
-    ...(was.region === is.region ? [] : [`in ${is.region}`]),
-    ...textsOf(words),
-    ...gone.map((fact) => `without ${fact}`),
-    // The same facts in other words, or in another order.
-    ...(items && !added.length && !gone.length ? textsOf({ items }) : []),
-  ];
+const standingOn = (shape: Shape): Part[] => [
+  ...blocksOf(shape).flatMap(({ block }) => shownBy(block)),
+  ...wordsOf(shape.look ?? {}),
+];
+
+/** Whether two ideas have something in common. */
+export const overlap = (one: readonly Part[], other: readonly Part[]): boolean => !one.every(notIn(other));
+
+/** What a block shows, whatever its name, and however much of it, in which order and with which fields. */
+function shownBy(block: FrontBlock): Part[] {
+  if (block.show === "facts") return factsIn(block).map(factOf);
+  const { id, title, limit, sort, fields, ...shows } = inFull(block);
+  return [shows];
+}
+
+function changesOf(id: string, was: Placed, is: Placed): Part[] {
+  const { items, ...words } = patchTo(inFull(was.block), inFull(is.block));
+  const [had, has] = [factsIn(was.block).map(factOf), factsIn(is.block).map(factOf)];
   // A fact is the same one in whatever block it stands.
-  return [...added, ...others.map((text) => `${part} ${text}`)];
+  const facts = [...has.filter(notIn(had)), ...had.filter(notIn(has)).map(gone)];
+  const others = [
+    ...(was.region === is.region ? [] : [{ in: is.region }]),
+    ...wordsOf(words),
+    // The same facts in other words, or in another order.
+    ...(items && !facts.length ? [{ items }] : []),
+  ];
+  return [...facts, ...others.map((part) => ({ block: id, ...part }))];
 }
 
-const textsOf = (words: object): string[] => Object.entries(words).map(([word, value]) => `${word} ${written(value)}`);
+const gone = (part: Part): Part => ({ without: part });
+
+const wordsOf = (words: object): Part[] => Object.entries(words).map(([word, value]) => ({ [word]: value }));
+
+/** A block with what a list means where it says nothing. */
+const inFull = (block: FrontBlock): Part =>
+  block.show === "list" ? { as: "rows", where: {}, ...block } : { ...block };
 
 /** What a fact says, whatever it is called: what it counts, where it leads, or else its name. */
-function factText({ of, take, where, link, label, text }: Fact): string {
-  if (of) return `fact ${written({ of, take, where: rowsWith(where) })}`;
-  return `fact ${link?.replace(/[?#].*/, "") ?? label ?? text}`;
+const factOf = ({ of, take, where = {}, link, label, text }: Fact): Part =>
+  of ? { of, take, where } : link ? { link } : { label: label ?? text };
+
+function notIn(parts: readonly Part[]): (part: Part) => boolean {
+  const texts = new Set(parts.map(textOf));
+  return (part) => !texts.has(textOf(part));
 }
 
-/** The same for "todo" and ["todo"], and in whatever order the values stand. */
-const rowsWith = (where: Where = {}): Where =>
-  Object.fromEntries(Object.entries(where).map(([field, values]) => [field, [values].flat().toSorted()]));
+/** The same for "todo" and ["todo"], for the same values in another order, and whatever an address has behind its path. */
+const textOf = (part: Part): string =>
+  written(
+    JSON.parse(JSON.stringify(part), (word, it) => {
+      if (word === "link") return String(it).replace(/[?#].*/, "");
+      if (word !== "where" || !it) return it;
+      return Object.fromEntries(Object.entries(it).map(([field, values]) => [field, [values].flat().toSorted()]));
+    }),
+  );
 
 /**
  * Whether all that a change does is to put one thing where nothing else has to move for it: a block at the end of a region
@@ -94,11 +134,23 @@ export function stepsWithout(shape: Shape, [added]: readonly FrontStep[]): Front
   if (!("put" in added)) return [];
   const { id, show, items } = added.put as { id: string; show?: string; items?: Fact[] };
   const block = placeOf(shape, id)?.block;
-  if (!items) return block?.show === show ? [{ take_out: id }] : [];
+  // Another block can have got its id since.
+  if (!items) return block && overlap(shownBy(block), shownBy(added.put as FrontBlock)) ? [{ take_out: id }] : [];
   // Of a block that was there before, only the last fact is new.
-  const gave = (show ? items : items.slice(-1)).map(factText);
+  const [others, gave] = show ? [[], items] : [items.slice(0, -1), items.slice(-1)];
   const has = factsIn(block);
-  const left = has.filter((fact) => !gave.includes(factText(fact)));
+  const left = gave.reduce((facts, fact) => withoutFact(facts, fact, others), has);
   if (left.length === has.length) return [];
-  return [left.length ? { put: { id, items: left } } : { take_out: id }];
+  return [left.length ? { put: { id, items: [...left] } } : { take_out: id }];
+}
+
+/**
+ * Facts without the one that was `added` to `others`: the very same, or else the last that says the same by another name.
+ * All of them when no more say so than did before, since those are not the agent's.
+ */
+function withoutFact(facts: readonly Fact[], added: Fact, others: readonly Fact[]): readonly Fact[] {
+  const isLike = ({ label: _, ...fact }: Fact) => written(fact) === written({ ...added, label: undefined });
+  if (facts.filter(isLike).length <= others.filter(isLike).length) return facts;
+  const same = facts.findLastIndex((fact) => written(fact) === written(added));
+  return facts.toSpliced(same < 0 ? facts.findLastIndex(isLike) : same, 1);
 }

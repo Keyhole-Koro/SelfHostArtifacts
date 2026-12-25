@@ -52,7 +52,7 @@ export function roomFor(shape: Shape, { region, block }: Placed): Region[] {
   return REGIONS.filter((to) => {
     if (to === region) return true;
     const there = shape.frame[to] ?? [];
-    const may: readonly Region[] = FRONT_BLOCKS[block.show] ?? [];
+    const may: readonly Region[] = Object.hasOwn(FRONT_BLOCKS, block.show) ? FRONT_BLOCKS[block.show] : [];
     if (last || !may.includes(to) || there.length >= REGION_BLOCKS[to]) return false;
     return to !== "header" || [...there, block].flatMap(factsIn).length <= HEADER_FACTS;
   });

@@ -1,5 +1,33 @@
 import { type Fact, type FrontBlock, REGIONS, type Region, type Shape } from "@artifact/shared";
 
+/**
+ * A shape without what says nothing: regions without blocks, `folded` when no pane is, and an empty `look`.
+ *
+ * Every shape goes through this when it is read as well, since a newer version of the site can have written it in another
+ * form. What is no list, no block or no look is left out here, and nobody else has to ask. Only a fact that is none stays,
+ * as one that says nothing: its block is then one that cannot be shown (`isKnown`).
+ */
+export function tidy({ v, look, frame, folded }: Shape): Shape {
+  const regions = REGIONS.map((region) => [region, blocksIn(frame?.[region])] as const);
+  return {
+    v,
+    ...(isObject(look) && Object.keys(look).length ? { look } : {}),
+    frame: Object.fromEntries(regions.filter(([, blocks]) => blocks.length)),
+    ...(Array.isArray(folded) && folded.length ? { folded } : {}),
+  };
+}
+
+const isObject = (value: unknown): value is object => !!value && typeof value === "object" && !Array.isArray(value);
+
+const blocksIn = (region: readonly FrontBlock[] | undefined): FrontBlock[] =>
+  (Array.isArray(region) ? (region as FrontBlock[]) : [])
+    .filter((block) => isObject(block) && typeof block.id === "string" && typeof block.show === "string")
+    .map((block) =>
+      block.show === "facts" && Array.isArray(block.items)
+        ? { ...block, items: block.items.map((fact) => (isObject(fact) ? fact : {})) }
+        : block,
+    );
+
 /** A block and where it stands. */
 export interface Placed {
   region: Region;
@@ -17,16 +45,15 @@ export const placeOf = (shape: Shape, id: string): Placed | undefined =>
 export const factsIn = (block: FrontBlock | undefined): readonly Fact[] =>
   block?.show === "facts" && Array.isArray(block.items) ? block.items : [];
 
-/** The addresses outside this site that a shape leads to. */
-const linksOf = (shape: Shape): URL[] =>
-  blocksOf(shape)
-    .flatMap(({ block }) => factsIn(block))
-    .flatMap(({ link }) => (link && URL.canParse(link) ? [new URL(link)] : []));
+export const factsOn = (shape: Shape): Fact[] => blocksOf(shape).flatMap(({ block }) => factsIn(block));
 
-/** The links of a shape that lead to a host to which no link of the one `before` leads. */
-export function newPlaces(before: Shape, after: Shape): URL[] {
-  const known = linksOf(before).map(({ host }) => host);
-  return linksOf(after).filter(({ host }) => !known.includes(host));
+const linksIn = (facts: readonly Fact[]): URL[] =>
+  facts.flatMap(({ link }) => (link && URL.canParse(link) ? [new URL(link)] : []));
+
+/** The links among some facts that lead to a host to which nothing on a front leads. */
+export function newPlaces(front: Shape, facts: readonly Fact[]): URL[] {
+  const known = linksIn(factsOn(front)).map(({ host }) => host);
+  return linksIn(facts).filter(({ host }) => !known.includes(host));
 }
 
 /**
@@ -80,8 +107,6 @@ function longestIn([first, ...rest]: string[], other: string[]): string[] {
 /** A value as text that is the same whatever the order of its words. */
 export function written(value: unknown): string {
   return JSON.stringify(value, (_, it: unknown) =>
-    it && typeof it === "object" && !Array.isArray(it)
-      ? Object.fromEntries(Object.entries(it).toSorted(([a], [b]) => (a < b ? -1 : 1)))
-      : it,
+    isObject(it) ? Object.fromEntries(Object.entries(it).toSorted(([a], [b]) => (a < b ? -1 : 1))) : it,
   );
 }

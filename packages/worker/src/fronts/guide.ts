@@ -7,6 +7,7 @@ import {
   PROJECT_SIGNS,
   REGION_BLOCKS,
 } from "@artifact/shared";
+import { DAYS_BETWEEN_ADDITIONS } from "./consent.ts";
 import type { Front } from "./fronts.ts";
 import { written } from "./shape.ts";
 import { STANDARD_SHAPES } from "./standard.ts";
@@ -40,8 +41,9 @@ asks again until something changes.
   numbers that they would ask for. footer: what always holds, or the way to the next page.
 - Work and defects are issues, text is a page. Do not put into a front what belongs there.
 - Do what the user asks now, and give their own words in "asked". An idea of yours, offer once: one small addition at
-  the end of a region counts at once and is marked as new; everything else waits until they say yes on the site. What
-  they turned down comes back only for a wish.
+  the end of a region counts at once and is marked as new, at most one in ${DAYS_BETWEEN_ADDITIONS} days; everything else waits until they say
+  yes on the site, one idea at a time. What was taken off before waits too, and what they turned down comes back only
+  for a wish.
 - "what" and "why" are one sentence each, in the user's language. They read them in the history. Titles and facts are
   read by everybody who sees the project.
 - "hint" is there when the project has outgrown the front that it began with. Think about it as about any other change.

@@ -38,11 +38,21 @@ describe("the other front that a project could begin with", () => {
       what: "Switched to a screen for issues",
       by: "Owner",
     });
-    expect(await panel("Almanac"), "it is there now").not.toContain("Switch to");
     expect((await switchTo("Almanac", "work")).to).toContain("same");
 
     await send("/p/Almanac/front/changes/1/undo");
     expect((await front("Almanac")).shape).toEqual(STANDARD_SHAPES.read);
+  });
+
+  it("is the way back after a switch, however the blocks have been arranged since", async () => {
+    await switchTo("Almanac", "work");
+    expect(await panel("Almanac")).toContain(TO_READ);
+    await send("/p/Almanac/front/arrange", { base: "3", block: "next", to: "right" });
+    const offers = await panel("Almanac");
+    expect(offers).toContain(TO_READ);
+    expect(offers, "that would only undo what they arranged").not.toContain(TO_WORK);
+    await switchTo("Almanac", "read");
+    expect(await panel("Almanac")).toContain(TO_WORK);
   });
 
   it("is put there by the owner only, and is one of the two", async () => {

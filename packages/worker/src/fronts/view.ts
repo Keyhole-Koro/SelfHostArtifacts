@@ -1,8 +1,8 @@
-import { REGIONS, type Shape } from "@artifact/shared";
+import { REGIONS, type Region, type Shape } from "@artifact/shared";
 import { type Html, html, type Piece } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import { form, time, title } from "../ui/parts.ts";
-import { addressWith, type Pane } from "../ui/screen.ts";
+import { addressWith, isFolded, type Pane } from "../ui/screen.ts";
 import type { Around } from "./around.ts";
 import { arrangeBar, bar } from "./arranging.ts";
 import type { Front } from "./fronts.ts";
@@ -66,12 +66,14 @@ export const panesWith = (marks: Marks, { frame }: Shape): Pane[] =>
 
 /**
  * What agents did by themselves is said where it is: tape around what one of them added, and under it what can be said to
- * that. Where a line has no room for words, and for a sign, they stand in the centre, and so does the idea that waits:
- * under the questions that do, or else at the top. While the panel says all of it, the blocks do not.
+ * that. Where a line has no room for words, where a pane is folded, and for a sign, they stand in the centre, and so does
+ * the idea that waits: under the questions that do, or else at the top. While the panel says all of it, the blocks do not.
  */
 function marksOf(it: Around, shape: Shape): Pick<View, "marks" | "above" | "hasNew"> {
   const marks = new Map<string, Mark>();
   const inPanel = it.spot.panel === "ask";
+  const isAway = (region: Region) =>
+    (region === "left" || region === "right") && isFolded(it.screen, region, shape.folded);
   const say = (id: string, says: Piece) =>
     inPanel || marks.set(id, { ...marks.get(id), says: [marks.get(id)?.says, says] });
 
@@ -82,7 +84,8 @@ function marksOf(it: Around, shape: Shape): Pick<View, "marks" | "above" | "hasN
     const put = step && "put" in step ? step.put : undefined;
     const placed = put && placeOf(shape, put.id);
     if (placed) marks.set(put.id, { ...marks.get(put.id), tape: true });
-    if (placed && !isLine(placed.region)) say(put.id, drawAddition(it, change, "show" in put));
+    if (placed && !isLine(placed.region) && !isAway(placed.region))
+      say(put.id, drawAddition(it, change, "show" in put));
     else inCentre.push(drawAddition(it, change));
   }
   const asks = shape.frame.centre?.find(({ show }) => show === "ask")?.id;

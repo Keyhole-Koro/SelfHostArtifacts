@@ -89,12 +89,13 @@ export async function mustBeRight(work: Work, front: Front, after: Shape, earlie
 /** A change that is in force at once, since nobody has to be asked about it. */
 export function countingNow(
   { n, counts }: Front,
-  change: Pick<NewChange, "steps" | "shape" | "what"> & Partial<Pick<NewChange, "undoes" | "began">>,
+  change: Pick<NewChange, "steps" | "shape" | "what"> & Partial<Pick<NewChange, "undoes" | "began" | "took_off">>,
 ): NewChange {
   const now = new Date().toISOString();
   return {
     undoes: null,
     began: null,
+    took_off: null,
     ...change,
     state: "counts",
     base: n,
@@ -121,18 +122,23 @@ export async function stepsBackFrom(
 }
 
 /**
- * What agents have added by themselves bears a mark, which goes with it: when nothing of it stands there any more, the
- * mark is `gone`, which says who took it away, and when what was unwanted stands there again, it is `back`.
+ * The mark of what agents have added by themselves, when nothing of it stands there any more and when it does again: by
+ * the owner's hand on the site, or by an agent's change, which they asked for or said yes to.
  */
+const TURNS: Record<"owner" | "agent", { gone: Mark; back: Mark }> = {
+  owner: { gone: "unwanted", back: "new" },
+  agent: { gone: "withdrawn", back: "kept" },
+};
+
+/** What becomes of the marks of earlier ideas when a change comes into force. */
 export function marksAfter(
   ideas: readonly ChangeRow[],
-  { before, after, gone, back }: { before: Shape; after: Shape; gone: Mark; back: Mark },
+  { before, after, by }: { before: Shape; after: Shape; by: keyof typeof TURNS },
 ): Marks {
   return ideas.flatMap(({ n, mark, steps }) => {
+    if (!mark) return [];
     const [stood, stands] = [before, after].map((shape) => stepsWithout(shape, steps).length > 0);
-    if (!mark || stood === stands) return [];
-    if (!stands) return { n, mark: gone };
-    return mark === "unwanted" ? { n, mark: back } : [];
+    return stood === stands ? [] : { n, mark: TURNS[by][stands ? "back" : "gone"] };
   });
 }
 

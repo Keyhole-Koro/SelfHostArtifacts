@@ -7,8 +7,9 @@ import type { Around } from "./around.ts";
 import type { Front } from "./fronts.ts";
 import { mini } from "./mini.ts";
 import { frontAddress } from "./scene.ts";
-import { newPlaces, written } from "./shape.ts";
-import { STANDARD_SHAPES } from "./standard.ts";
+import { blocksOf, newPlaces, placeOf } from "./shape.ts";
+import { STANDARD_SHAPES, type Standard } from "./standard.ts";
+import { factsPut } from "./steps.ts";
 import { type ChangeRow, dayOf } from "./store.ts";
 import { FRONT_WORDS } from "./words.ts";
 
@@ -64,10 +65,14 @@ ${form(
 <details class="shape"><summary>${t.details}${icon("next", 16)}</summary><pre>${JSON.stringify(front.shape, null, 1)}</pre></details>`;
 }
 
-/** The way to the other front that the project could have begun with, once there is something for it to show. */
+/** The way to the other one of the two fronts that a project can begin with, once there is something for it to show. */
 function drawOther({ screen, project }: Around, { standard, shape, counts }: Front): Piece {
-  const other = standard === "work" ? "read" : "work";
-  if (!counts[other === "work" ? "issues" : "pages"] || written(shape) === written(STANDARD_SHAPES[other])) return null;
+  // It can have been switched since it began. Which one it is, its blocks tell, however they are arranged.
+  const has = (name: Standard) =>
+    blocksOf(STANDARD_SHAPES[name]).filter(({ block }) => placeOf(shape, block.id)).length;
+  const isForWork = has("work") === has("read") ? standard === "work" : has("work") > has("read");
+  const other = isForWork ? "read" : "work";
+  if (!counts[isForWork ? "pages" : "issues"]) return null;
   return form(
     screen,
     `${frontAddress(project.name)}/standard`,
@@ -94,8 +99,8 @@ export function drawOffer(it: Around, change: ChangeRow): Html {
  * Where an idea would lead that this screen does not lead to yet, in the site's own words and with the whole address: its
  * label and its sentence are an agent's, who may have them from anywhere.
  */
-export const drawNewPlaces = ({ screen, front }: Around, { shape }: ChangeRow): Piece =>
-  newPlaces(front!.shape, shape).map(
+export const drawNewPlaces = ({ screen, front }: Around, { steps }: ChangeRow): Piece =>
+  newPlaces(front!.shape, factsPut(steps)).map(
     ({ host, href }) =>
       html`<small class="leads">${FRONT_WORDS[screen.lang].change.leads(host)} <b>${href}</b></small>`,
   );

@@ -77,17 +77,17 @@ export async function batch(db: D1Database, queries: readonly Sql[]): Promise<nu
 /**
  * The same for a batch that is right only while things are as they were read. One of its statements then breaks a rule of
  * its table when they are not, such as a column that is "not null" and gets null. Nothing of the batch stays, and this
- * gives undefined where the database names the `broken` rule.
+ * gives undefined where the database names the `broken` rule, or one of them.
  */
 export async function batchUnless(
   db: D1Database,
-  broken: string,
+  broken: string | readonly string[],
   queries: readonly Sql[],
 ): Promise<number[] | undefined> {
   try {
     return await batch(db, queries);
   } catch (error) {
-    if (String(error).includes(broken)) return undefined;
+    if ([broken].flat().some((rule) => String(error).includes(rule))) return undefined;
     throw error;
   }
 }

@@ -1,7 +1,15 @@
-import { FRONT_BLOCKS, type FrontBlock, type FrontStep, REGIONS, type Region, type Shape } from "@artifact/shared";
+import {
+  type Fact,
+  FRONT_BLOCKS,
+  type FrontBlock,
+  type FrontStep,
+  REGIONS,
+  type Region,
+  type Shape,
+} from "@artifact/shared";
 import { Refusal } from "../core/refusal.ts";
 import { listed, notOne } from "./check.ts";
-import { blocksOf, differences, idsIn, movedIn, placeOf, written } from "./shape.ts";
+import { blocksOf, differences, idsIn, movedIn, placeOf, tidy, written } from "./shape.ts";
 
 type Words = Record<string, unknown>;
 
@@ -105,6 +113,10 @@ export function stepsBack(before: Shape, after: Shape, now: Shape): { steps: Fro
   return { steps, stays: changed.filter((part) => since.includes(part)) };
 }
 
+/** The facts that steps put into blocks. A block that has some gets all of them anew, also those that it has. */
+export const factsPut = (steps: readonly FrontStep[]): Fact[] =>
+  steps.flatMap((step) => ("put" in step && Array.isArray(step.put["items"]) ? (step.put["items"] as Fact[]) : []));
+
 /** A part of a shape (see `differences`) in words. */
 export function partName(part: string): string {
   const [what, name] = part.split(":");
@@ -124,16 +136,5 @@ const onRegions = (shape: Shape, change: (blocks: FrontBlock[], region: Region) 
     ...shape,
     frame: Object.fromEntries(REGIONS.map((region) => [region, change(shape.frame[region] ?? [], region)])),
   });
-
-/** Leaves out what says nothing: regions without blocks, `folded` when no pane is, and an empty `look`. */
-function tidy({ v, look, frame, folded }: Shape): Shape {
-  const filled = Object.fromEntries(Object.entries(frame).filter(([, blocks]) => blocks.length));
-  return {
-    v,
-    ...(look && Object.keys(look).length ? { look } : {}),
-    frame: filled,
-    ...(folded?.length ? { folded } : {}),
-  };
-}
 
 const refused = (say: string) => new Refusal(400, "bad_step", say);

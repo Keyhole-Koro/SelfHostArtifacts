@@ -74,9 +74,11 @@ export function doneLine({ screen, project, front, mayChange }: Around): Html | 
   if (line) return line;
 
   const t = FRONT_WORDS[screen.lang];
-  // "undone.block:work,order:left": what was changed again since, and stays.
-  if (what === "undone" && about && front)
-    return toast(t.undoneExcept(namesOf(front.shape, about.split(","), screen.lang)));
+  // "undone.block:work,order:left", or "nothing.…" of the same: what was changed again since, and stays.
+  if ((what === "undone" || what === "nothing") && about && front) {
+    const names = namesOf(front.shape, about.split(","), screen.lang);
+    return toast(what === "undone" ? t.undoneExcept(names) : t.notUndone(names));
+  }
 
   // About the screen: "changed.12", with the number of the change.
   if (!Object.hasOwn(t.did, what)) return null;
