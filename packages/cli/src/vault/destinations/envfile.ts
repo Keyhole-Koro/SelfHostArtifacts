@@ -61,7 +61,7 @@ export const envfile = {
     refuseLink(spec);
     const { created } = writeLine(path, key, text);
     // No remote ref: a file names nothing, and a hash of the value would let whoever sees the record
-    // (the agent, the Worker) test guesses of a weak value.
+    // (the agent, the site) test guesses of a weak value.
     if (parseEnv(readFileSync(path, "utf8"))[key] === text)
       return { verified: true, note: created ? "file created" : undefined };
     const hidden = "Node reads something else there: a line above may have a quotation mark that is not closed";

@@ -3,7 +3,7 @@ import { VAULT_NAME } from "./vault.ts";
 /**
  * Delivery (`artifact vault push`): each secret lists where its value must go, as
  * `<kind>://<address>` strings; the device that can open the value delivers it and records what
- * it delivered. The Worker stores targets and delivery records; it never holds a value or a
+ * it delivered. The site stores targets and delivery records; it never holds a value or a
  * credential for a destination. Design: docs/design.md, "vault push".
  *
  *   gcp://<project>/<secret id>                       Secret Manager, a new version via gcloud

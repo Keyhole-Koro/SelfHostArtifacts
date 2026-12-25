@@ -1,6 +1,8 @@
+import { pageIdAt } from "./pages.ts";
+
 /**
- * What a page says and what it links to, read from its HTML: by the CLI when it publishes, and by
- * the server when someone changes a page's source in the browser. With it, the server can search
+ * What a page says and what it links to, read from its HTML: by the command when it publishes, and by
+ * the site when someone changes a page's source in the browser. With it, the site can search
  * pages, show what links to each page and compare versions. Text that a page's scripts write at
  * run time is not seen.
  */
@@ -75,7 +77,7 @@ function pagesAt(addresses: string[], origin: string): string[] {
     } catch {
       continue;
     }
-    const id = /^\/a\/([0-9a-z]{16})(?:\/|$)/.exec(url.pathname)?.[1];
+    const id = pageIdAt(url.pathname);
     if (id && url.host === host) ids.add(id);
   }
   return [...ids].slice(0, MAX_LINKS);

@@ -18,8 +18,8 @@ const hostOf = (host: string) => host.replace(/^https?:\/\//, "").replace(/\/+$/
 const KEY_REFUSED = ["unknown_device", "bad_signature", "damaged_key"];
 
 /**
- * This computer's pairing with a deployment (the one it has, when none is named) if the site still accepts
- * its key. Pairing again would make it a new device, which can open nothing in the vault.
+ * This computer's pairing with a site (the one it has, when none is named) if that still accepts its key.
+ * Pairing again would make it a new device, which can open nothing in the vault.
  */
 export async function workingPairing(host?: string): Promise<ProfileConfig | undefined> {
   const config = loadConfig();
@@ -34,7 +34,7 @@ export async function workingPairing(host?: string): Promise<ProfileConfig | und
   }
 }
 
-/** Asks a deployment to let this computer in: with the code that comes back the owner approves it. */
+/** Asks a site to let this computer in: with the code that comes back the owner approves it. */
 async function startPairing(origin: string, name: string, publicKey: string): Promise<PairStartResponse> {
   try {
     const res = await fetch(`${origin}/api/v1/devices/pair`, {
@@ -54,7 +54,7 @@ async function startPairing(origin: string, name: string, publicKey: string): Pr
 export const LOGIN_OPTIONS = { host: value, name: value, ...BROWSER_OPTIONS };
 
 /**
- * Pairs this computer: makes a new Ed25519 key, asks the server for a code, and waits until
+ * Pairs this computer: makes a new Ed25519 key, asks the site for a code, and waits until
  * the owner approves it in the browser. Only the public key leaves this computer.
  */
 export async function pair(options: Given<typeof LOGIN_OPTIONS>): Promise<void> {

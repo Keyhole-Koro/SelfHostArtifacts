@@ -1,15 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { type ArtifactDetail, extensionOf, type PublishResponse, SET_FILE } from "@artifact/shared";
-import {
-  artifactIdFromUrl,
-  expectOk,
-  type Session,
-  session,
-  signedFetch,
-  signedJson,
-  uploadMissing,
-} from "../client.ts";
+import { expectOk, pageIdFrom, type Session, session, signedFetch, signedJson, uploadMissing } from "../client.ts";
 import { ArtifactError, badArgs } from "../error.ts";
 import { command, tool } from "../operation.ts";
 import { flag, orEmpty, value, values } from "../options.ts";
@@ -91,7 +83,7 @@ async function pageToUpdate(
   url: string | undefined,
   remembered: PublishedFile | undefined,
 ): Promise<ArtifactDetail | undefined> {
-  const id = url ? artifactIdFromUrl(s, url) : remembered?.id;
+  const id = url ? pageIdFrom(s, url) : remembered?.id;
   if (!id) return undefined;
   const res = await signedFetch(s, "GET", `/api/v1/artifacts/${id}`);
   // Deleted since this computer published it: it is published as a new one.
@@ -112,7 +104,7 @@ export async function publishPage(input: PublishInput): Promise<Published | Publ
 
   const others = files.filter((f) => f !== entry && f.published.endsWith(".html"));
   const sources = [entry, ...others].map((f) => f.bytes.toString("utf8"));
-  const parent = input.parent ? artifactIdFromUrl(s, input.parent) : undefined;
+  const parent = input.parent ? pageIdFrom(s, input.parent) : undefined;
   // Under a parent, the page goes into the parent's project; the repository's name is only a default.
   const project = existing || parent ? input.project : (input.project ?? detectProject());
   const manifest = {
@@ -126,7 +118,7 @@ export async function publishPage(input: PublishInput): Promise<Published | Publ
     labels: input.labels,
     ...contentsOf(sources, entry.published.endsWith(".md"), s.origin),
     // The version this computer last published, or read since. If someone else has saved another one
-    // after it, the server answers 409 instead of silently overwriting that work.
+    // after it, the site answers 409 instead of silently overwriting that work.
     base_version: isRemembered ? Math.max(remembered!.version, readHere(s, existing.id)) : existing?.version,
   };
 

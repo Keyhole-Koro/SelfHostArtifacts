@@ -1,7 +1,7 @@
 import type { Envelope, Sealed } from "./envelope.ts";
 
 /**
- * The vault: secrets kept so that only the owner's and the devices' keys can open them. The Worker
+ * The vault: secrets kept so that only the owner's and the devices' keys can open them. The site
  * stores ciphertexts, public keys and wrapped keys; it never holds a private key or a plaintext.
  * See docs/design.md, "金庫".
  *

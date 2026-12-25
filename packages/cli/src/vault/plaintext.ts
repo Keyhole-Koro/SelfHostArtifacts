@@ -9,7 +9,7 @@ import { shellQuote } from "./shell-quote.ts";
  * running as the user can read it. So this computer writes one only after a person added it here with
  * `artifact vault target add … --plaintext-ok`, which notes it in the profile directory. Addresses on
  * the site are not signed: one that comes only from there (added on another computer, or by a
- * Worker that was taken over) writes nothing until confirmed here. The MCP tools never add one.
+ * site that was taken over) writes nothing until confirmed here. The MCP tools never add one.
  */
 
 const notesFile = () => join(profileDir(), "vault-plaintext-targets.json");

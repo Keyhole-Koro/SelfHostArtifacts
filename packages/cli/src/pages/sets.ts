@@ -1,8 +1,8 @@
 import { join, resolve } from "node:path";
 import { SET_FILE, type SetPageResult, type SetPublishResponse, type Source, sourceText } from "@artifact/shared";
-import { artifactIdFromUrl, type Session, session, signedJson, uploadMissing } from "../client.ts";
+import { pageIdFrom, type Session, session, signedJson, uploadMissing } from "../client.ts";
 import { ArtifactError, badArgs } from "../error.ts";
-import { forgetArtifact } from "../profile.ts";
+import { forgetPage } from "../profile.ts";
 import { detectProject } from "../project.ts";
 import { contentsOf } from "./contents.ts";
 import { byHash, filesIn, readLocal } from "./files.ts";
@@ -44,8 +44,8 @@ export async function publishSet(input: PublishInput): Promise<PublishedSet> {
     return { ...p, text: p.text ?? text, links };
   });
   const topKey = set.pages.find((p) => !p.parent)!.key;
-  const adopt = input.url ? { [topKey]: artifactIdFromUrl(s, input.url) } : undefined;
-  const parent = input.parent ? artifactIdFromUrl(s, input.parent) : undefined;
+  const adopt = input.url ? { [topKey]: pageIdFrom(s, input.url) } : undefined;
+  const parent = input.parent ? pageIdFrom(s, input.parent) : undefined;
   // With url or parent the set is where that page is; otherwise in the project named after the git repository.
   const project = input.project ?? (adopt || parent ? undefined : detectProject());
   const uploaded = await uploadMissing(s, files);
@@ -85,7 +85,7 @@ async function moveToTrash(s: Session, pages: SetPublishResponse["left"]): Promi
     } catch (e) {
       if (!(e instanceof ArtifactError && e.code === "not_found")) throw e; // in the trash already
     }
-    forgetArtifact(id);
+    forgetPage(id);
   }
 }
 
@@ -116,7 +116,7 @@ export function formatSet(r: PublishedSet): string {
 /**
  * What the pages' bars say they were made from, as the site read it back after the publish. Every page should
  * name the build just sent; those that do not are listed. Nothing when the build names no source, or the site
- * does not say (servers older than CLI 0.8.0).
+ * does not say (one before 0.8.0).
  */
 function barLines(r: PublishedSet, width: number): string[] {
   const built = sourceText(r.source);

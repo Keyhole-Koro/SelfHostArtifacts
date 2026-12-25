@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { type ArtifactDetail, sourceText, type VersionSummary } from "@artifact/shared";
-import { artifactIdFromUrl, expectOk, type Session, session, signedFetch, signedJson } from "../client.ts";
+import { expectOk, pageIdFrom, type Session, session, signedFetch, signedJson } from "../client.ts";
 import { ArtifactError } from "../error.ts";
 import { operation } from "../operation.ts";
 import { numberOf, value } from "../options.ts";
@@ -45,7 +45,7 @@ const TEXT_TYPES = /^(text\/|application\/json|image\/svg\+xml)/;
 
 async function readPage(given: { url: string; path?: string; version?: number }): Promise<ReadFile> {
   const s = session();
-  const id = artifactIdFromUrl(s, given.url);
+  const id = pageIdFrom(s, given.url);
   const page = await signedJson<ArtifactDetail>(s, "GET", `/api/v1/artifacts/${id}`);
   const version = page.versions.find((v) => v.version === (given.version ?? page.version));
   if (!version) throw new ArtifactError(`Version ${given.version} does not exist.`, "not_found");

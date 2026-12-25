@@ -1,5 +1,5 @@
 import { type ArtifactDetail, type Source, sourceText } from "@artifact/shared";
-import { artifactIdFromUrl, session, signedJson } from "../client.ts";
+import { pageIdFrom, session, signedJson } from "../client.ts";
 
 /** A page as `artifact status <url>` shows it. */
 interface PageStatus {
@@ -9,7 +9,7 @@ interface PageStatus {
   project: string | null;
   version: number;
   updated_at: string;
-  /** What the current version says it was made from; null: nothing. Absent when the site does not say (older servers). */
+  /** What the current version says it was made from; null: nothing. Absent when the site does not say (one before 0.8.0). */
   source?: Source | null;
   /** The bar's words, "from <repo> <commit>" with " + changes" when the build had changes not committed; null: it says nothing. Absent like source. */
   bar?: string | null;
@@ -17,7 +17,7 @@ interface PageStatus {
 
 export async function pageStatus(url: string): Promise<PageStatus> {
   const s = session();
-  const page = await signedJson<ArtifactDetail>(s, "GET", `/api/v1/artifacts/${artifactIdFromUrl(s, url)}`);
+  const page = await signedJson<ArtifactDetail>(s, "GET", `/api/v1/artifacts/${pageIdFrom(s, url)}`);
   const { id, title, project, version, updated_at } = page;
   const source = page.versions.find((v) => v.version === version)?.source;
   const said = source === undefined ? {} : { source, bar: sourceText(source) ? `from ${sourceText(source)}` : null };

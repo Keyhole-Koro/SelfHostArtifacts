@@ -49,7 +49,7 @@ export const labelsSchema = z
   .max(MAX_LABELS, `at most ${MAX_LABELS} labels`)
   .transform((ls) => [...new Set(ls)]);
 
-/** An artifact's id, as in /a/<id>. */
+/** A page's id, as in /a/<id>. */
 export const artifactIdSchema = z
   .string()
   .regex(/^[0-9a-hjkmnp-tv-z]{16}$/, "an artifact id is the 16 characters after /a/ in its URL");
@@ -84,7 +84,7 @@ export const manifestSchema = z
     project: projectSchema.optional(),
     /** The page this one goes under, in the same project. On update, only sent to move the page. */
     parent: artifactIdSchema.optional(),
-    /** The page's text, as the CLI read it from its HTML: what search finds and what versions are compared by. */
+    /** The page's text, as the command read it from its HTML: what search finds and what versions are compared by. */
     text: textSchema.optional(),
     /** Labels. On update, sending them replaces the page's labels; leaving them out keeps them. */
     labels: labelsSchema.optional(),

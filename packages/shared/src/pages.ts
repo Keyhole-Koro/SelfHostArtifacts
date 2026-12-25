@@ -7,7 +7,7 @@ export const MAX_VERSION_BYTES = 100 * 1024 * 1024;
 export const MAX_FILES_PER_VERSION = 500;
 const MAX_PATH_LENGTH = 512;
 
-/** Extensions an artifact may contain, and the Content-Type each one is served with. */
+/** The extensions that a page's files may have, and the Content-Type each one is served with. */
 export const CONTENT_TYPES: Readonly<Record<string, string>> = {
   html: "text/html; charset=utf-8",
   css: "text/css; charset=utf-8",
@@ -56,6 +56,9 @@ export function invalidPathReason(path: string): string | undefined {
   }
   return undefined;
 }
+
+/** The id in the path of a page's address: /a/<id>, and what is under it. */
+export const pageIdAt = (path: string): string | undefined => /^\/a\/([0-9a-z]{16})(?:\/|$)/.exec(path)?.[1];
 
 /** Marks the Markdown pages with the owner's own design instructions, which agents get before they write a page. */
 export const DESIGN_LABEL = "design-instructions";

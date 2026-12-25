@@ -49,7 +49,7 @@ export const share = operation({
       expires_in_hours,
     });
     if (made.mode !== "share") {
-      // A Worker from before share links ignores `share` and makes an ordinary request: undo it.
+      // A site from before share links ignores `share` and makes an ordinary request: undo it.
       await signedJson(s, "DELETE", `/api/v1/secrets/${made.id}`).catch(() => undefined);
       throw new ArtifactError(
         "This deployment does not support share links yet. Update the Worker (pnpm run deploy), then try again.",
