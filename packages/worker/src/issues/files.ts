@@ -52,10 +52,14 @@ export async function addUploaded(
   project: string,
   { sha256, name }: { sha256: string; name: string },
 ): Promise<string> {
-  const file = await work.blobs.get(blobKey(sha256), { range: { offset: 0, length: HEAD } });
+  const { blobs } = work;
+  const file = await blobs.head(blobKey(sha256));
   if (!file) throw new Refusal(400, "missing_blobs", "The picture was not uploaded.");
-  const kind = acceptedKind(new Uint8Array(await file.arrayBuffer()), file.size);
-  return addToProject(work, project, { sha256, name, kind, size: file.size });
+  const { size } = file;
+  // R2 refuses to read a part of an empty file.
+  const head = size ? await blobs.get(blobKey(sha256), { range: { offset: 0, length: HEAD } }) : null;
+  const kind = acceptedKind(new Uint8Array(head ? await head.arrayBuffer() : []), size);
+  return addToProject(work, project, { sha256, name, kind, size });
 }
 
 /** The same for one that somebody puts into a text in their browser. */

@@ -613,6 +613,14 @@ describe("pictures", () => {
       (await call("POST", "/files", { project: PROJECT, sha256: "0".repeat(64), name: "x.png" })).body.error.code,
     ).toBe("missing_blobs");
   });
+
+  it("are not empty files", async () => {
+    const sha = await upload(new Uint8Array());
+    expect(await call("POST", "/files", { project: PROJECT, sha256: sha, name: "empty.png" })).toMatchObject({
+      status: 400,
+      body: { error: { code: "bad_picture" } },
+    });
+  });
 });
 
 it("forgets an issue some time after it was deleted, but not its number", async () => {
