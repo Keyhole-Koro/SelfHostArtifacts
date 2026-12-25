@@ -1,8 +1,8 @@
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Page } from "playwright";
-import { answered, expect, mayLog, open } from "./browser.ts";
+import { answered, expect, mayLog, open, signIn } from "./browser.ts";
 import { centre, follow, panel, press, project, said } from "./project.ts";
-import { issue, type Person, person } from "./seed.ts";
+import { elsewhere, issue, type Person, person } from "./seed.ts";
 
 let mika: Person;
 beforeAll(async () => {
@@ -89,6 +89,18 @@ describe("what one writes on the screen of a project", () => {
     await page.context().addCookies(cookies);
     await page.goto(new URL(page.url()).searchParams.get("next")!);
     await expect(answer(page)).toHaveValue("Hemp");
+  });
+
+  it("is sent as well when one has signed in again in another window since", async () => {
+    await issue("Which rope?", { project: "Jetty", key: "JET", decision: "What do you think?" });
+    const page = await open("/p/Jetty", mika);
+    await answer(page).fill("Hemp");
+    await signIn(page.context(), await elsewhere(mika));
+    mayLog(/status of 403/);
+    await press(page, "Answer");
+    await expect(said(page)).toContainText("JET-1 is answered");
+    await follow(said(page), "Open");
+    await expect(beside(page, "JET-1")).toContainText("Hemp");
   });
 
   it("stays in its field when there is no network", async () => {

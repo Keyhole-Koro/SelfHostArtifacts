@@ -72,13 +72,16 @@ export async function open(path: string, who?: Person, screen: BrowserContextOpt
   });
   window.on("weberror", (error) => errors.push(String(error.error())));
   await window.route((url) => url.origin !== ORIGIN, answerLikeCdn);
-  if (who) {
-    const [name, value] = who.cookie.replace("__Host-", "").split("=") as [string, string];
-    await window.addCookies([{ name, value, url: ORIGIN, httpOnly: true, sameSite: "Strict" }]);
-  }
+  if (who) await signIn(window, who);
   const page = await window.newPage();
   await page.goto(path);
   return page;
+}
+
+/** Whatever this window asks for from now on, it asks for as `who`. */
+export async function signIn(window: BrowserContext, { cookie }: Person): Promise<void> {
+  const [name, value] = cookie.replace("__Host-", "").split("=") as [string, string];
+  await window.addCookies([{ name, value, url: ORIGIN, httpOnly: true, sameSite: "Strict" }]);
 }
 
 /** For a test in which something has to go wrong: an error in the console that matches does not fail it. */

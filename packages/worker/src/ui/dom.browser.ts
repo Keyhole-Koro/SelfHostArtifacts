@@ -43,7 +43,8 @@ export function on<Type extends keyof DocumentEventMap, E extends Element>(
 }
 
 /** What the server asks of every change that a script sends, as the header x-csrf or in a form's data. */
-export const csrf = (): string => document.querySelector<HTMLMetaElement>('meta[name="csrf"]')?.content ?? "";
+export const csrf = (page: Document = document): string =>
+  page.querySelector<HTMLMetaElement>('meta[name="csrf"]')?.content ?? "";
 
 /** Keeps something in this browser that the server wants to know when it writes a page (cookies.ts). */
 export function remember(cookie: string, value: string): void {

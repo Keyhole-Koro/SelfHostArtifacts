@@ -1,4 +1,4 @@
-import { all, make } from "../dom.browser.ts";
+import { all, csrf, make } from "../dom.browser.ts";
 import type { Lang } from "../lang.ts";
 import { refusalWords } from "../refusal-words.ts";
 import { morph } from "./morph.browser.ts";
@@ -80,7 +80,7 @@ export async function send(form: HTMLFormElement, button: HTMLElement | null): P
   root.classList.add("turning");
   form.inert = true;
   try {
-    const answer = await reach(form.action, { method: "post", body });
+    const answer = await post(form.action, body);
     if (!answer) return say(t.notSent);
     if (answer.url.pathname.startsWith("/auth/")) return say(t.signedOut, signIn());
     if (answer.ok) arrived(form);
@@ -95,6 +95,16 @@ export async function send(form: HTMLFormElement, button: HTMLElement | null): P
   }
 }
 
+/** Whoever has signed in again since this screen was drawn has another token now than its forms. Then it goes once more. */
+async function post(address: string, body: URLSearchParams): Promise<Answer | undefined> {
+  const answer = await reach(address, { method: "post", body });
+  if (answer?.status !== 403) return answer;
+  const token = csrf(pageOf((await reach(location.href))?.text ?? ""));
+  if (!token || token === body.get("csrf")) return answer;
+  body.set("csrf", token);
+  return reach(address, { method: "post", body });
+}
+
 /** The way to sign in again, and back here. */
 const signIn = () => make("a", { href: `/auth/login?next=${encodeURIComponent(addressNow())}` }, t.signIn);
 
@@ -107,7 +117,7 @@ interface Answer {
 }
 
 /** Undefined when the site cannot be reached, or need not be any more. */
-async function reach(address: string, what: RequestInit): Promise<Answer | undefined> {
+async function reach(address: string, what: RequestInit = {}): Promise<Answer | undefined> {
   try {
     const answer = await fetch(address, { headers: { accept: "text/html" }, ...what });
     return { ok: answer.ok, status: answer.status, url: withoutDid(new URL(answer.url)), text: await answer.text() };
@@ -116,8 +126,10 @@ async function reach(address: string, what: RequestInit): Promise<Answer | undef
   }
 }
 
+const pageOf = (text: string): Document => new DOMParser().parseFromString(text, "text/html");
+
 async function show({ url, text }: Answer, how: How, signal: AbortSignal, held?: Element | null): Promise<void> {
-  const next = new DOMParser().parseFromString(text, "text/html");
+  const next = pageOf(text);
   const [from, to] = [app(), app(next)];
   // Somewhere else, as when one has to sign in again, or a newer version of the site.
   if (!isNear(url) || !from || !to || version(next) !== version(document))
