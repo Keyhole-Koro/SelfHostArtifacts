@@ -35,6 +35,8 @@ function children(from: Element, to: Element): void {
     while (at instanceof Element && keyOf(at) && !wanted.has(keyOf(at))) at = removed(at);
     const key = next instanceof Element ? keyOf(next) : "";
     const same = key ? old.get(key) : at && !keyOf(at) && isLike(at, next) ? at : undefined;
+    // What has no key gives way to what has one, which stays in its place: a frame that is moved loads anew.
+    if (key && same) while (at && at !== same && !keyOf(at)) at = removed(at);
     if (!same) {
       from.insertBefore(document.importNode(next, true), at);
       continue;
