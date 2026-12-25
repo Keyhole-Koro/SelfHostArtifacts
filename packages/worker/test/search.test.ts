@@ -89,6 +89,21 @@ describe("search", () => {
   });
 });
 
+describe("the search in the browser", () => {
+  it("finds issues too, but not when it is for pages with a label, however that is written", async () => {
+    const device = await createDevice();
+    const issue = { project: "Jetty", key: "JET", title: "What label:plan stands for" };
+    await signedJson(device, "POST", "/api/v1/issues", issue);
+    const { cookie } = await sessionCookie("viewer");
+    const found = async (q: string) =>
+      (await (await browserGet(`/search?q=${encodeURIComponent(q)}`, cookie)).text()).includes("/issues/JET-1");
+    expect(await found("stands")).toBe(true);
+    expect(await found("label:plan stands")).toBe(false);
+    // As the keyboard of a phone begins a line.
+    expect(await found("Label:plan stands")).toBe(false);
+  });
+});
+
 describe("text sent after publishing", () => {
   it("sets the current version's text and links without a new version, and refuses an old version", async () => {
     const device = await createDevice();
