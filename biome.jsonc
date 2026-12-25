@@ -27,7 +27,9 @@
       },
       "correctness": {
         // Node runs src/cli.ts as it is, and finds a file only by its whole name.
-        "useImportExtensions": "error"
+        "useImportExtensions": "error",
+        // TypeScript finds these too, but it does not look at scripts/compare and at the scripts of the packages.
+        "noUndeclaredVariables": "error"
       },
       "nursery": {
         // Biome infers types without TypeScript. It notices about two of three promises that nobody waits for, but not

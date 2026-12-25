@@ -160,7 +160,7 @@ insert into sessions (id, user_id, csrf, expires_at, session_kind) values ('scre
 function freePort() {
   return new Promise((ok) => {
     const server = createServer().listen(0, "127.0.0.1", () => {
-      const { port } = server.address();
+      const { port } = /** @type {import("node:net").AddressInfo} */ (server.address());
       server.close(() => ok(port));
     });
   });

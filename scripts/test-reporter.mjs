@@ -11,8 +11,12 @@ const SHOW_OUTPUT = process.env.TEST_OUTPUT === "all";
 const SOME_TESTS_ONLY = process.execArgv.some((arg) => /^--test-(name-pattern|skip-pattern|only)/.test(arg));
 
 export default async function* report(events) {
-  let [passed, failed, skipped, duration] = [0, 0, 0, 0];
+  let [passed, failed, duration] = [0, 0, 0];
+  /** For each skipped test its file. */
+  const skipped = [];
   const failedFiles = new Set();
+  /** The files that Node has started. */
+  const begun = new Set();
   /** For each file whose process came to its end, how many tests it had. */
   const ended = new Map();
   const output = new Map();
@@ -30,6 +34,7 @@ export default async function* report(events) {
 
   for await (const { type, data } of events) {
     const file = sourceOf(data.file);
+    begun.add(file);
     // For Node a file is a test too: it has this result when it has no tests, or when it ends with an error.
     const isFile = data.name?.endsWith(".test.js");
     if (type === "test:start") {
@@ -42,7 +47,7 @@ export default async function* report(events) {
       if (!SOME_TESTS_ONLY) yield failure(file, "  No test in it has run.");
     } else if (type === "test:pass" && data.details.type !== "suite") {
       if (data.skip === undefined && data.todo === undefined) passed++;
-      else skipped++;
+      else skipped.push(file);
     } else if (type === "test:fail" && isFile) {
       if (!failedFiles.has(file)) yield failure(file, `  ${endOf(data.details.error)}`);
     } else if (type === "test:fail" && data.details.error.failureType !== "subtestsFailed") {
@@ -58,11 +63,13 @@ export default async function* report(events) {
     } else if (type === "test:summary") duration = data.duration_ms;
   }
 
-  // For Node all is well when a test calls process.exit(0), although the tests after it do not run.
+  // For Node all is well when a test calls process.exit(0), although the tests after it do not run. And when it takes a
+  // file for something else, such as the value of an option.
   names.splice(0);
-  const files = process.argv.slice(1).map(sourceOf);
+  const files = [...process.execArgv, ...process.argv].filter((arg) => arg.endsWith(".test.js")).map(sourceOf);
   for (const file of files)
-    if (!ended.has(file) && !failedFiles.has(file))
+    if (!begun.has(file)) yield failure(file, "  Node has not run it.");
+    else if (!ended.has(file) && !failedFiles.has(file))
       yield failure(file, "  Its process ended before all its tests had run.");
 
   // When many files fail for the same reason, they print the same.
@@ -71,11 +78,12 @@ export default async function* report(events) {
   for (const [text, by] of printed) yield `Printed by ${by.join(", ")}:\n${text}\n`;
 
   const used = files.filter((file) => ended.get(file) || failedFiles.has(file));
-  if (used.length === 0) yield "There is no test of this name.\n";
+  if (used.length === 0) yield "There is no such test.\n";
   else {
     const counts = `${numberOf(passed + failed, "test")} in ${numberOf(used.length, "file")}`;
     const result = failed ? `${failed} of ${counts} failed` : `${counts} passed`;
-    yield `${result} in ${(duration / 1000).toFixed(1)} s${skipped ? `, ${skipped} skipped` : ""}\n`;
+    const rest = skipped.length ? `, ${skipped.length} skipped in ${[...new Set(skipped)].join(", ")}` : "";
+    yield `${result} in ${(duration / 1000).toFixed(1)} s${rest}\n`;
   }
   if (failed || used.length === 0) process.exitCode = 1;
 }
@@ -114,7 +122,7 @@ function sourceLine(place) {
   const [, path, line] = /(packages\/.*?):(\d+)/.exec(place) ?? [];
   try {
     const lines = readFileSync(ROOT + path, "utf8").split("\n");
-    return `\n      ${lines[line - 1].trim()}`;
+    return `\n      ${lines[Number(line) - 1].trim()}`;
   } catch {
     return ""; // the place is in a bundle, not in a source
   }

@@ -10,7 +10,8 @@
 //   pnpm test --browser --webkit the same in WebKit, the engine of Safari, in Playwright's container (Docker or Podman)
 //   pnpm test --runtime          the tests in packages/*/runtime instead, which need the real Workers runtime
 //
-// Every other option goes to node: --test-name-pattern="closes an issue", --test-concurrency=1, …
+// Every other option goes to node: --test-name-pattern="closes an issue", --test-concurrency=1, --test-only for the tests
+// that are marked with it.only, …
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -24,6 +25,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -39,10 +41,13 @@ const OWN_OPTIONS = ["--watch", "--coverage", "--browser", "--webkit", "--runtim
 const args = process.argv.slice(2).filter((arg) => arg !== "--");
 const [watch, coverage, browser, webkit, runtime] = OWN_OPTIONS.map((option) => args.includes(option));
 const nodeOptions = args.filter((arg) => arg.startsWith("--") && !OWN_OPTIONS.includes(arg));
-// ./test/issues.test.ts and /home/me/okiba/packages/… are paths, anything else is part of one.
+// ./test/issues.test.ts and /home/me/okiba/packages/… are paths, anything else is part of one. pnpm goes to the folder of
+// the package before it starts us, and says in INIT_CWD where it was called.
 const words = args
   .filter((arg) => !arg.startsWith("--"))
-  .map((arg) => (/^[./]/.test(arg) ? relative(ROOT, resolve(arg)) : arg));
+  .map((arg) => (/^[./]/.test(arg) ? relative(ROOT, resolve(process.env.INIT_CWD ?? "", arg)) : arg));
+/** The run that is under way. */
+let child;
 
 /** The test files to run, as paths from the root, by the folder of their package. */
 function chosenFiles() {
@@ -59,6 +64,14 @@ function chosenFiles() {
       .filter((file) => words.length === 0 || words.some((word) => file.includes(word)));
     if (files.length) chosen.set(home, files);
   }
+  const all = [...chosen.values()].flat();
+  const unknown = words.find((word) => !all.some((file) => file.includes(word)));
+  if (unknown)
+    throw new Error(
+      `No test file has "${unknown}" in its path. ` +
+        'The name of a test goes behind a =, like the value of any option: --test-name-pattern="closes an issue"',
+    );
+  if (all.length === 0) throw new Error("There are no such tests in this folder.");
   return chosen;
 }
 
@@ -121,6 +134,16 @@ function writeChanged(toRun) {
   };
 }
 
+/** Without a browser every test would fail, one after the other. */
+async function findBrowser() {
+  const { chromium } = await import("playwright");
+  const found = await chromium.launch().catch((e) => {
+    if (!e.message.includes("Executable doesn't exist")) throw e;
+    throw new Error("The browser for these tests is not here yet. To get it: npx playwright install chromium");
+  });
+  await found.close();
+}
+
 /**
  * The Node of the container that Playwright has for its browsers: WebKit needs libraries of Ubuntu that other systems
  * lack. The container sees this folder and `temp` at the same paths, and works as the user who started the tests.
@@ -164,14 +187,21 @@ async function run(bundles, temp) {
     "--disable-warning=ExperimentalWarning", // node:sqlite on Node 22
     "--test",
     `--test-reporter=${pathToFileURL(join(import.meta.dirname, "test-reporter.mjs"))}`,
-    "--test-timeout=120000", // for what waits for something that never comes
+    // For what waits for something that never comes. It is the limit of a whole file too, and one with a browser may
+    // take minutes.
+    `--test-timeout=${browser ? 300_000 : 120_000}`,
     ...nodeOptions,
+    "--", // without it an option that lacks its value takes the first file for it
   ];
   const written = join(temp, "coverage");
   const settings = {
     ARTIFACT_KEYRING: "file",
     XDG_CONFIG_HOME: join(temp, "config"),
     TMPDIR: temp,
+    // The same for everybody: the time zone of a Worker, and no settings for git.
+    TZ: "UTC",
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
     // Wrangler would ask Cloudflare where this computer is, and tell it what it does.
     CLOUDFLARE_CF_FETCH_ENABLED: "false",
     WRANGLER_SEND_METRICS: "false",
@@ -179,28 +209,33 @@ async function run(bundles, temp) {
     ...(runtime && { TEST_SITE: join(temp, "site") }),
     ...(coverage && { NODE_V8_COVERAGE: written }),
   };
-  // The tests must not find what this computer has for the CLI, nor add to it.
-  const others = Object.entries(process.env).filter(([name]) => !name.startsWith("ARTIFACT_"));
+  // The tests must not find what this computer has for the CLI, nor add to it. And when a hook of git starts them, GIT_DIR
+  // would let their commits go into this repository.
+  const others = Object.entries(process.env).filter(([name]) => !/^(ARTIFACT|GIT)_/.test(name));
   const env = { ...Object.fromEntries(others), ...settings };
   if (runtime) buildSite(env);
   const [program, ...first] = webkit ? nodeInContainer(settings, temp) : [process.execPath];
   rmSync(written, { recursive: true, force: true }); // from the run before, with --watch
-  const child = spawn(program, [...first, ...options, ...bundles], { cwd: ROOT, env, stdio: "inherit" });
-  const stop = () => child.kill();
-  process.on("exit", stop);
+  child = spawn(program, [...first, ...options, ...bundles], { cwd: ROOT, env, stdio: "inherit" });
   const [code] = await once(child, "exit");
-  process.off("exit", stop);
+  child = undefined;
   if (coverage) console.log(coverageReport(written, temp, ROOT));
   return code ?? 1;
 }
 
 async function main() {
+  if (browser && runtime) throw new Error("--browser and --runtime are different tests. Run one after the other.");
+  if (webkit && !browser) throw new Error("--webkit is for the tests in a browser: --browser --webkit");
   const chosen = chosenFiles();
-  if (chosen.size === 0) throw new Error("There is no such test file.");
+  if (browser && !webkit) await findBrowser();
+  if ((browser || runtime) && words.length === 0) console.log("This takes a minute or two.");
 
-  const temp = mkdtempSync(join(tmpdir(), "artifact-tests-"));
+  // On macOS it lies behind a link, and V8 names the folder itself.
+  const temp = await realpath(mkdtempSync(join(tmpdir(), "artifact-tests-")));
   process.on("exit", () => rmSync(temp, { recursive: true, force: true }));
-  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
+  // The tests write to that folder, so they end first.
+  const stop = () => (child ? child.once("exit", () => process.exit(1)).kill() : process.exit(1));
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, stop);
   // For the packages that are not in the bundles.
   for (const folder of ["", ...chosen.keys()]) {
     mkdirSync(join(temp, folder), { recursive: true });
@@ -215,7 +250,7 @@ async function main() {
 
   toRun.clear();
   for (const b of bundlers) await b.watch();
-  console.log("Waiting for changes. Start again to run a new test file.");
+  console.log("Waiting for changes. Start again for a new test file or a changed migration.");
   for (;;) {
     await sleep(200);
     if (toRun.size === 0) continue;

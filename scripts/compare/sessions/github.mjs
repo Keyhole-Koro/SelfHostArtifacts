@@ -121,7 +121,7 @@ export default async function github(open) {
   await tell(undefined, '"text"');
   await tell(undefined, { repository: APP });
   await tell("push", { ref: "refs/heads/main" });
-  const short = pull(8, "x", { title: "LAN-5", ...merged() }, { ...APP, default_branch: undefined });
+  const short = pull(14, "x", { title: "LAN-5", ...merged() }, { ...APP, default_branch: undefined });
   await tell("pull_request", { ...short, sender: undefined });
   await tell("ping", "zen=Keep+it+simple");
   await tell("ping", `"${"x".repeat(5 * 1024 * 1024)}"`);

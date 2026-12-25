@@ -38,7 +38,7 @@ describe("the runner", { concurrency: true }, () => {
     const { said, code } = await run(
       `${IMPORT} it("a", () => console.log("burning")); describe("lamp", () => { it("b", () => {}); it.skip("c", () => {}); });`,
     );
-    expect(said).toBe("2 tests in 1 file passed in … s, 1 skipped\n");
+    expect(said).toBe("2 tests in 1 file passed in … s, 1 skipped in packages/harbor/test/lamp.test.ts\n");
     expect(code).toBe(0);
   });
 
@@ -55,7 +55,7 @@ describe("the runner", { concurrency: true }, () => {
   it("fails a file in which there is no test, and a name that no test has", async () => {
     expect(await run(IMPORT)).toEqual({ said: expect.stringContaining("No test in it has run."), code: 1 });
     expect(await run(`${IMPORT} it("a", () => {});`, "--test-name-pattern=b")).toEqual({
-      said: "There is no test of this name.\n",
+      said: "There is no such test.\n",
       code: 1,
     });
   });
@@ -80,6 +80,14 @@ describe("the runner", { concurrency: true }, () => {
     const { said, code } = await run(`${IMPORT} it("a", () => {}); ${ends}`);
     expect(said).toMatch(/^FAILED packages\/harbor\/test\/lamp\.test\.ts\n {2}Its process ended before all its tests/);
     expect(code).toBe(1);
+  });
+
+  it("fails when Node leaves a file out, here because an option takes it for its value", async () => {
+    const taken = "/packages/harbor/test/wick.test.js";
+    expect(await run(`${IMPORT} it("a", () => {});`, "--test-concurrency", taken)).toEqual({
+      said: "FAILED packages/harbor/test/wick.test.ts\n  Node has not run it.\n\n1 of 2 tests in 2 files failed in … s\n",
+      code: 1,
+    });
   });
 
   it("ends a process that leaves something open, and says what", async () => {

@@ -18,12 +18,24 @@ export default async function rare(open, version) {
   at.repository("harbor");
   const agent = await at.mcp();
   await written(agent, at, laptop);
+  await outside(at);
   await talk(agent, at, laptop);
   await secrets(agent, at, site);
   await vault(agent, at, site, alex, version);
   await otherSites(agent, at);
   await agent.close();
   await site.noteTables("at the end");
+}
+
+/** Where there is no repository there is no project either. */
+async function outside(at) {
+  const { folder } = at;
+  at.folder = at.home;
+  const agent = await at.mcp();
+  for (const tool of ["design", "list", "activity"]) await agent.call(tool);
+  await agent.call("publish", { file_path: join(folder, "odd.md") });
+  await agent.close();
+  at.folder = folder;
 }
 
 /** Files and sets that are odd. */

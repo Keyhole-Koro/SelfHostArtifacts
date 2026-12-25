@@ -37,6 +37,7 @@ export function coverageReport(written, bundles, root) {
     run += lines.size - missed.length;
     if (missed.length) rows.push({ part: 1 - missed.length / lines.size, text: `${source}: ${ranges(missed)}` });
   }
+  if (all === 0) return "No line of the sources was run. Those of packages/testing do not count.";
   rows.sort((a, b) => a.part - b.part);
   const percent = (part) => `${(100 * part).toFixed(0).padStart(3)} %`;
   return [
@@ -50,7 +51,8 @@ function readBundle(path, root) {
   const bundle = readFileSync(path, "utf8");
   const lineStarts = [0, ...Array.from(bundle.matchAll(/\n/g), ({ index }) => index + 1)];
   const map = JSON.parse(readFileSync(`${path}.map`, "utf8"));
-  const names = map.sources.map((source) => relative(root, resolve(dirname(path), source)));
+  // Each source is an address, so in the name of a folder # and ö are written as %23 and %C3%B6.
+  const names = map.sources.map((source) => relative(root, resolve(dirname(path), decodeURIComponent(source))));
   const wanted = names.map((name) => /^packages\/(?!testing\/)[^/]+\/src\//.test(name));
   const places = [];
   let [source, line] = [0, 0];

@@ -71,7 +71,8 @@ async function send(event: string, payload: object, opts: { id?: string; secret?
   return { status: res.status, body: (await res.json()) as any };
 }
 
-let clock = Date.parse("2027-01-01T00:00:00Z");
+/** What time it is for GitHub: always later than what somebody here does by hand. */
+let clock = Date.parse("2999-01-01T00:00:00Z");
 function aMinuteLater(): string {
   clock += 60_000;
   return new Date(clock).toISOString();

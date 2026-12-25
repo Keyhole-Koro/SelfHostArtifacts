@@ -20,6 +20,7 @@ import {
 import { STATUS_CODES } from "node:http";
 import { dirname, join, relative } from "node:path";
 import { createInterface } from "node:readline";
+import { pathToFileURL } from "node:url";
 import { clock, shuffle } from "./fixed.mjs";
 import { json, lines, sha256 } from "./notes.mjs";
 import { MINUTE, SECOND } from "./site.mjs";
@@ -163,7 +164,7 @@ export class Terminal {
     const args = [
       "--disable-warning=ExperimentalWarning",
       "--import",
-      join(import.meta.dirname, "inside.mjs"),
+      pathToFileURL(join(import.meta.dirname, "inside.mjs")).href,
       this.#cli,
       ...words,
     ];

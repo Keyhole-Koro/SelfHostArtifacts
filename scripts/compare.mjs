@@ -14,6 +14,9 @@
 // stand-ins for D1 and R2, the sessions, and the installed packages. The same code gives the same answers, so those of
 // the other version are kept in node_modules/.cache/compare for the next time.
 //
+// This is there for the rebuild that leads to 1.0, which touches nearly all of the code and must not change an answer by
+// accident. After that it will be made smaller.
+//
 // The exit code is 0 when nothing differs, 1 when something does, and 2 when the versions cannot be compared.
 
 import { execFileSync, spawn } from "node:child_process";
@@ -25,6 +28,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -56,6 +60,14 @@ const PLACES = {
 const TOOLS = ["scripts/compare.mjs", "scripts/compare", "packages/worker/test/support", "pnpm-lock.yaml"];
 
 const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: "pipe" }).trim();
+
+function startOfBranch() {
+  try {
+    return git("merge-base", "HEAD", "origin/main");
+  } catch {
+    throw new Error("This shares no commit with origin/main. Say what to compare with: pnpm compare <commit or tag>");
+  }
+}
 
 /** Takes the files of a revision into a folder. */
 function takeOut(revision, folder) {
@@ -159,7 +171,8 @@ async function compare() {
     },
     allowPositionals: true,
   });
-  const revision = git("rev-parse", `${positionals[0] ?? git("merge-base", "HEAD", "origin/main")}^{commit}`);
+  const revision = git("rev-parse", `${positionals[0] ?? startOfBranch()}^{commit}`);
+  console.log("This takes a few minutes.");
   const kept = keptAt(revision);
   /** The answers of each version by session. */
   const results = { old: existsSync(kept) ? JSON.parse(readFileSync(kept, "utf8")) : {}, new: {} };
@@ -173,7 +186,7 @@ async function compare() {
   const every = readdirSync(join(ROOT, "scripts/compare/sessions")).map((file) => file.replace(".mjs", ""));
   const sessions = every.filter((session) => session.includes(values.session));
   // Those of the command line take longest, so they begin.
-  sessions.sort((one, other) => other.startsWith("cli-") - one.startsWith("cli-"));
+  sessions.sort((one, other) => Number(other.startsWith("cli-")) - Number(one.startsWith("cli-")));
   const jobs = sessions.flatMap((session) => Object.keys(sources).map((version) => [session, version]));
   const worker = async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
@@ -194,13 +207,14 @@ async function compare() {
   return report(sessions, results, { name, only: values.only, all: sessions.length === every.length, temp });
 }
 
-const temp = mkdtempSync(join(tmpdir(), "artifact-compare-"));
+// On macOS it lies behind a link, and what a command prints names the folder itself.
+const temp = realpathSync(mkdtempSync(join(tmpdir(), "artifact-compare-")));
 const running = new Set();
 process.on("exit", () => {
   for (const child of running) process.kill(-child.pid, "SIGKILL"); // a session with the commands that it has started
   rmSync(temp, { recursive: true, force: true });
 });
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(2));
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit(2));
 try {
   process.exitCode = (await compare()) ? 1 : 0;
 } catch (e) {

@@ -366,6 +366,9 @@ Node's own test runner runs the tests, bundled by `scripts/test.mjs`; `packages/
 `expect` they use. The Worker's tests run on Node too, with stand-ins for D1 and R2 that keep
 Cloudflare's limits (`packages/worker/test/support`).
 
+`pnpm compare` is there for the rebuild that leads to 1.0, which touches nearly all of the code and
+must not change an answer by accident; after that it will be made smaller.
+
 To retake the screenshots in this README after changing the UI:
 
 ```bash
