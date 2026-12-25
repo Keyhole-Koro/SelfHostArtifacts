@@ -161,6 +161,20 @@ describe("papers", () => {
     await expect(paper(page, "Boat")).toHaveCount(0);
   });
 
+  it("stay when Escape closes a menu, and are closed by the next one", async () => {
+    const page = await open(map, mika);
+    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    await expect(onPaper(page, "Boat").getByText("Red")).toBeVisible();
+    await page.getByLabel("More", { exact: true }).click();
+    const inMenu = page.getByText("How papers are arranged");
+    await expect(inMenu).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(inMenu).toBeHidden();
+    await expect(paper(page, "Boat")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(paper(page, "Boat")).toHaveCount(0);
+  });
+
   it("open for what a page can know of a person's click, and for nothing else that it says", async () => {
     const id = boat.slice("/a/".length);
     const tries: object[] = [

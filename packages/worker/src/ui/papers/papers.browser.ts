@@ -28,8 +28,18 @@ narrow.addEventListener("change", () => {
   tellFrames();
 });
 
+// Escape closes an open menu first, and a paper only when it is pressed again. ui.js, which closes the menu, hears of the
+// key before the second listener here does.
+let menuIsOpen = false;
+document.addEventListener(
+  "keydown",
+  () => {
+    menuIsOpen = document.querySelector("details[data-menu][open]") !== null;
+  },
+  true,
+);
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || e.defaultPrevented || letGo()) return;
+  if (e.key !== "Escape" || e.defaultPrevented || letGo() || menuIsOpen) return;
   // Where something is typed or picked, the key is meant for that.
   if (elementOf(e.target)?.closest("input, textarea, select, [contenteditable], details[open]")) return;
   if (papers.focused) close(papers.focused);
