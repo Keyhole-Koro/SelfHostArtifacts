@@ -159,6 +159,10 @@ describe("the way back", () => {
     await page.goForward();
     await expect(heading(page, "Pages")).toBeAttached();
     expect(await spot(page)).toBe(spots[1]);
+    await page.reload();
+    expect(await spot(page)).toBe(spots[1]);
+    await page.goto("/p/Strand/pages");
+    expect(await spot(page)).toBe(0);
   });
 
   it("leaves out the place that one is at already", async () => {

@@ -34,7 +34,7 @@ function withoutDid(address: URL | string): URL {
   if (url.searchParams.has("did")) url.searchParams.delete("did");
   return url;
 }
-history.replaceState(history.state, "", withoutDid(location.href));
+history.replaceState(null, "", withoutDid(location.href));
 
 /** The address without what only opens a sheet. */
 const addressNow = () => location.pathname + location.search;

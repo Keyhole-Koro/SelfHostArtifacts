@@ -76,7 +76,7 @@ export function closeSheet(): boolean {
 export function dropSheet(): void {
   if (!location.hash) return;
   location.replace("#");
-  history.replaceState(history.state, "", location.pathname + location.search);
+  history.replaceState(null, "", location.pathname + location.search);
 }
 
 /** What had the focus last outside of what has come up. */
