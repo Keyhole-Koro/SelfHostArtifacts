@@ -1,0 +1,36 @@
+/* ---- A line to write in, with its name above and what one has to know under it ---- */
+.field {
+  display: grid;
+  gap: 6px;
+}
+.field > label,
+.field > small {
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.field > input {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fill);
+  font-size: 1rem;
+  outline: none;
+  appearance: none;
+}
+.field > input:focus {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+/* What came of it, when it did not work. Our scripts write it there. */
+.said {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--fill);
+  line-height: 1.6;
+}
+.said:empty {
+  display: none;
+}

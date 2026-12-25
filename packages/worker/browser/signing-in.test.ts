@@ -37,7 +37,7 @@ async function join(invite: string, name: string): Promise<Page> {
   const page = await open(invite);
   await passkeysOn(page);
   await page.getByRole("textbox", { name: "Your name" }).fill(name);
-  await page.getByRole("button", { name: "Create passkey" }).click();
+  await page.getByRole("button", { name: "Create a passkey" }).click();
   await expect(page).toHaveURL("/");
   return page;
 }
@@ -75,11 +75,17 @@ describe("a passkey", () => {
     await expect((await open(invite)).getByText("This invite link has expired")).toBeVisible();
   });
 
-  it("that is not used is no way in", inChromium, async () => {
+  it("that is not used is no way in, and the page says how to get one", inChromium, async () => {
+    await person("Mika", "root");
     const page = await open("/auth/login");
     await passkeysOn(page, { isUserVerified: false });
+    const help = page.getByText("If you were invited, open the link that you were sent.");
+    await expect(help).toBeHidden();
     await page.getByRole("button", { name: "Sign in with a passkey" }).click();
-    await expect(page.getByRole("alert")).toContainText("No passkey was used.");
+    await expect(page.getByRole("alert")).toHaveText("No passkey was used.");
+    await expect(help).toBeVisible();
+    // The next try needs no pointer.
+    await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeFocused();
   });
 
   it("that was removed is none any more", inChromium, async () => {
@@ -96,15 +102,34 @@ describe("a passkey", () => {
     mayLog(/400/);
     const page = await open(await ownerInvite());
     await passkeysOn(page, { isUserVerified: false });
-    await page.getByRole("button", { name: "Create passkey" }).click();
-    await expect(page.getByRole("alert")).toHaveText("Enter your name first.");
-    await page.getByRole("textbox", { name: "Your name" }).fill("Mika");
-    await page.getByRole("button", { name: "Create passkey" }).click();
+    const name = page.getByRole("textbox", { name: "Your name" });
+    await page.getByRole("button", { name: "Create a passkey" }).click();
+    await expect(name).toBeFocused(); // The browser says that something is missing there, and nothing was sent.
+    expect((await page.requests()).filter((request) => request.method() === "POST")).toEqual([]);
+    await name.fill("  ");
+    await name.press("Enter");
+    await expect(page.getByRole("alert")).toHaveText("A name is 1 to 64 characters.");
+    await name.fill("Mika");
+    await name.press("Enter");
     await expect(page.getByRole("alert")).toHaveText("Cancelled. Try again when you are ready.");
-    await expect(page.getByRole("button", { name: "Create passkey" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Create a passkey" })).toBeEnabled();
+  });
+
+  it("speaks the reader's language, also where only the browser knows what is wrong", async () => {
+    mayLog(/ERR_|Failed to load|network|access control/i);
+    await person("Mika", "root");
+    const page = await open("/auth/login", undefined, { ...PHONE, locale: "ja" });
+    await page.route("**/passkey/login/options", (route) => route.abort());
+    await page.getByRole("button", { name: "パスキーでログイン" }).click();
+    await expect(page.getByRole("alert")).toHaveText(
+      BROWSER === "chromium"
+        ? "サイトにつながりません。通信を確かめて、もう一度お試しください。"
+        : /サイトにつながりません|パスキーに対応していません/,
+    );
   });
 
   it("needs a browser that knows passkeys", async () => {
+    await person("Mika", "root");
     const page = await open("about:blank");
     await page.addInitScript(() => Reflect.deleteProperty(window, "PublicKeyCredential"));
     await page.goto("/auth/login");

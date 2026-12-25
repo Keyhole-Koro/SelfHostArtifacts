@@ -45,8 +45,8 @@ describe("the settings of the site", () => {
   it("let a new computer publish until it is taken off", async () => {
     const page = await open(await asksToPublish("studio"), mika);
     await expect(page.getByRole("main")).toContainText("studio");
-    await page.getByRole("button", { name: "Approve" }).click();
-    await expect(page.getByText("studio can now publish")).toBeVisible();
+    await page.getByRole("button", { name: "Connect" }).click();
+    await expect(page.getByRole("heading", { name: "studio is connected" })).toBeVisible();
     await page.goto("/settings");
     const studio = page.getByRole("listitem").filter({ hasText: /^studio/ });
     await studio.getByRole("button", { name: "Revoke" }).click();

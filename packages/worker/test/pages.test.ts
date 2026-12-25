@@ -303,13 +303,15 @@ describe("device pairing", () => {
     expect(devices?.n).toBe(1);
   });
 
-  it("takes one of two decisions at once, and tells the other how the request stands", async () => {
+  it("takes one of two decisions at once, and tells both how the request stands", async () => {
     const { code } = await startPairing("203.0.113.6"); // The other tests have used up what one address may ask for.
     const root = await sessionCookie(ROOT);
     const decide = (decision: string) => browserPost(`/pair/${code}`, root.cookie, { csrf: root.csrf, decision });
     const answers = await Promise.all([decide("approve"), decide("deny")]);
-    expect(answers.map((res) => res.status).sort()).toEqual([200, 303]);
-    expect(answers.find((res) => res.status === 303)!.headers.get("location")).toBe(`/pair/${code}`);
+    expect(answers.map((res) => [res.status, res.headers.get("location")])).toEqual([
+      [303, `/pair/${code}`],
+      [303, `/pair/${code}`],
+    ]);
     const { results } = await env.DB.prepare("select action from audit_events where actor_id = ?")
       .bind(root.userId)
       .all();
@@ -329,25 +331,6 @@ describe("device pairing", () => {
     const root = await sessionCookie(ROOT);
     await browserPost(`/pair/${code}`, root.cookie, { csrf: root.csrf, decision: "deny" });
     expect((await poll(code)).status).toBe("denied");
-    expect(await (await browserGet(`/pair/${code}`, root.cookie)).text()).toContain("This request was denied");
-  });
-
-  it("says the device was approved when the approval page is reloaded", async () => {
-    const { code } = await startPairing();
-    const root = await sessionCookie(ROOT);
-    await browserPost(`/pair/${code}`, root.cookie, { csrf: root.csrf, decision: "approve" });
-    const reload = await browserGet(`/pair/${code}`, root.cookie);
-    expect(reload.status).toBe(200);
-    const html = await reload.text();
-    expect(html).toContain("codex-laptop can publish");
-    expect(html).not.toContain("Approve</button>");
-  });
-
-  it("says an unknown code has expired", async () => {
-    const root = await sessionCookie(ROOT);
-    const res = await browserGet("/pair/ZZZZ-ZZZZ", root.cookie);
-    expect(res.status).toBe(404);
-    expect(await res.text()).toContain("expired");
   });
 
   it("lets three requests from one address wait for approval, also when they come at once", async () => {

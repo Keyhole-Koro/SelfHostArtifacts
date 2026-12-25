@@ -3,8 +3,10 @@ import { raw } from "hono/html";
 import { renderSVG } from "uqr";
 import type { AppEnv, Viewer } from "../../core/app.ts";
 import { Refusal } from "../../core/refusal.ts";
-import { checked, formFields, jsonBody } from "../../core/request.ts";
+import { formFields, jsonBody } from "../../core/request.ts";
+import { html } from "../../ui/html.ts";
 import { CsrfField, Page, Time } from "../../ui/layout.tsx";
+import { inTheirWords } from "../../ui/refused.ts";
 import { beginCeremony, takeCeremony } from "../ceremony.ts";
 import { linkForPhone } from "../login-links.ts";
 import {
@@ -17,19 +19,22 @@ import {
 } from "../passkeys.ts";
 import { endOtherSessions, fromForm, fromScript, passkeyed } from "../session.ts";
 import { listPasskeys, type PasskeyRow } from "../store.ts";
-import { changeName, nameSchema } from "../users.ts";
+import { changeName, nameFrom } from "../users.ts";
+import { ACCOUNT_REFUSED } from "../words.ts";
+import { PASSKEY_SCRIPT, passkeyForm } from "./passkey-form.ts";
 
 /**
  * What people see and change of their own account, at /account: only whoever came in with a passkey, not a browser that a
  * computer signed in.
  */
 export const accountScreen = new Hono<AppEnv>();
+accountScreen.onError(inTheirWords(ACCOUNT_REFUSED));
 
 accountScreen.get("/account", passkeyed, async (c) => {
   const { viewer } = c.var;
   const passkeys = await listPasskeys(c.env.DB, viewer.userId);
   return c.html(
-    <Page title="Account" viewer={viewer} passkeys>
+    <Page title="Account" viewer={viewer} scripts={[PASSKEY_SCRIPT.url]}>
       <div class="page-head">
         <div>
           <h1>Account</h1>
@@ -69,8 +74,7 @@ const NameSection = ({ viewer }: { viewer: Viewer }) => (
 );
 
 accountScreen.post("/account/name", passkeyed, fromForm, async (c) => {
-  const name = checked(nameSchema, (await formFields(c)).one("name") ?? "");
-  await changeName(c.var.work, c.var.viewer.userId, name);
+  await changeName(c.var.work, c.var.viewer.userId, nameFrom((await formFields(c)).one("name")));
   return c.redirect("/account", 303);
 });
 
@@ -106,14 +110,11 @@ const PasskeysSection = ({ passkeys, csrf }: { passkeys: PasskeyRow[]; csrf: str
           your other devices.
         </p>
       </div>
-      <button
-        type="button"
-        data-passkey="register"
-        data-options="/account/passkeys/options"
-        data-verify="/account/passkeys/verify"
-      >
-        Add a passkey
-      </button>
+      {passkeyForm(
+        "register",
+        { options: "/account/passkeys/options", verify: "/account/passkeys/verify" },
+        html`<button>Add a passkey</button>`,
+      )}
     </div>
     <ul class="rows">
       {passkeys.length === 0 && <li class="empty">No passkeys yet. Add one to sign in without the CLI.</li>}

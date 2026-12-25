@@ -79,8 +79,13 @@ const FORMS: Record<string, string[]> = {
   "login 400 400 403 403": ["POST /a/:id/lease"],
   // Whoever comes to sign in, with an invite or for a secret.
   "200 200 200 403 200": ["POST /auth/passkey/login/options"],
-  "400 400 400 403 400": ["POST /auth/passkey/login/verify", "POST /invite/:token/verify"],
-  "404 404 404 403 404": ["POST /invite/:token/options", "POST /secret/:token/claim", "POST /secret/:token/received"],
+  "400 400 400 403 400": ["POST /auth/passkey/login/verify"],
+  "404 404 404 403 404": [
+    "POST /invite/:token/options",
+    "POST /invite/:token/verify",
+    "POST /secret/:token/claim",
+    "POST /secret/:token/received",
+  ],
 };
 
 const EXAMPLES: Record<string, string> = { project: "Harbor", name: "Harbor", key: "HAR-1", deed: "accept" };

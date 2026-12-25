@@ -1,8 +1,8 @@
 import { Hono } from "hono";
-import passkey from "./accounts/passkey.browser.ts?script";
 import { accountScreen } from "./accounts/screens/account.tsx";
-import { pairingScreen } from "./accounts/screens/pairing.tsx";
-import { auth, invites } from "./accounts/screens/sign-in.tsx";
+import { pairingScreen } from "./accounts/screens/pairing.ts";
+import { PASSKEY_SCRIPT } from "./accounts/screens/passkey-form.ts";
+import { auth, invites } from "./accounts/screens/sign-in.ts";
 import { signedIn } from "./accounts/session.ts";
 import { api } from "./api.ts";
 import type { AppEnv } from "./core/app.ts";
@@ -82,7 +82,6 @@ app.route("/c", content);
 app.route("/hooks", hooks);
 app.route("/issues/files", issueFiles);
 const scripts = {
-  "passkey.js": passkey,
   "secret.js": secret,
   "ui.js": ui,
   "issues.js": issues,
@@ -94,7 +93,7 @@ for (const [name, code] of Object.entries(scripts)) {
   const headers = { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" };
   app.get(`/assets/${name}`, (c) => c.body(code, 200, headers));
 }
-for (const file of [SITE_STYLE, FRAME_SCRIPT, PHRASES_SCRIPT, ARRANGE_SCRIPT])
+for (const file of [SITE_STYLE, FRAME_SCRIPT, PHRASES_SCRIPT, ARRANGE_SCRIPT, PASSKEY_SCRIPT])
   app.get(`/assets/${file.name}`, (c) => assetResponse(file, new URL(c.req.url)));
 
 // Our own pages.

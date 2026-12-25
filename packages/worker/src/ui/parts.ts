@@ -13,6 +13,10 @@ import { type Clock, fullTime, shortDay, shortTime, today } from "./when.ts";
 export const title = (text: string): Html =>
   html`<span class="w"${/[ぁ-ヿ]/.test(text) ? html` lang="ja"` : null}>${text.replace(/(\d) (?=[ぁ-ヿ一-鿿])/g, "$1\u00a0")}</span>`;
 
+/** A sentence in two halves, with a command between them as somebody has to type it. */
+export const withCommand = (command: string, [before = "", after = ""]: readonly string[]): Html =>
+  html`${title(before)}<code class="cmd">${command}</code>${title(after)}`;
+
 /** A time, short, with all of it for whoever points at it. */
 export const time = (iso: string, clock: Clock): Html =>
   html`<time datetime="${iso}" title="${fullTime(iso, clock)}">${shortTime(iso, clock)}</time>`;

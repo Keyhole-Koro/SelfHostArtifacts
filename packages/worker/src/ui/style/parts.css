@@ -75,6 +75,14 @@
   white-space: nowrap;
 }
 
+/* A command, within a sentence */
+.cmd {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--fill);
+  white-space: nowrap;
+}
+
 /* ---- What can be pressed ---- */
 .btn,
 .tool,

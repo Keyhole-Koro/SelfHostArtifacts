@@ -19,7 +19,7 @@ import {
  * counts (device.ts), until the owner revokes it.
  */
 
-const PAIRING_MINUTES = 10;
+export const PAIRING_MINUTES = 10;
 const MAX_WAITING_PER_ADDRESS = 3;
 
 const addressOf = ({ request }: Work): string => request.ip ?? "unknown";
