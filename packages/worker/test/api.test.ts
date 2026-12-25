@@ -148,7 +148,8 @@ describe("publishing", () => {
     const next = () => publish(device, { "index.html": "b" }, { id: body.id, base_version: 1, project: "Pier" });
     const now = async () => (await signedFetch(device, "GET", `/api/v1/artifacts/${body.id}`)).json();
     await env.DB.prepare(
-      "create trigger stuck before update of project on artifacts begin select raise(abort, 'stuck'); end",
+      `create trigger stuck before update on artifacts when new.project is not old.project
+        begin select raise(abort, 'stuck'); end`,
     ).run();
     const failed = await next().finally(() => env.DB.prepare("drop trigger stuck").run());
     expect(failed.status).toBe(500);
