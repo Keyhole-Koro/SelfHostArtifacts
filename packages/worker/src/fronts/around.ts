@@ -109,7 +109,8 @@ export async function around(c: Context<AppEnv>, name: string): Promise<Around |
     mayChange: owner && screen.viewer.sessionKind === "full",
     open: open.map(changeOf),
     named,
-    idea: named?.state === "waits" && front && read ? proposed(front, named, read, knownOf(known)) : undefined,
+    idea:
+      spot.idea && named?.state === "waits" && front && read ? proposed(front, named, read, knownOf(known)) : undefined,
     moves: moved?.moves ?? 0,
     wishes,
     pulse: pulseOf(screen.viewer, pulse),

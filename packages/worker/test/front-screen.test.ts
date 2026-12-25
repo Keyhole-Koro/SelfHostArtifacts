@@ -144,7 +144,7 @@ describe("the history", () => {
       /Now Three are enough “Fewer” .*Two at the right “Only the work in the middle” The first screen$/,
     );
 
-    expect(wordsOf(await bar(0))).toMatch(/^The first screen .* Close Go back to it$/);
+    expect(wordsOf(await bar(0))).toMatch(/^The first screen .* Go back to it$/);
     expect(blocks((await see("/p/Harbor?look=1")).html, "right")).toEqual(["ask", "next"]);
     expect(await bar(3), "what was turned down never was").toBe("");
 
@@ -158,7 +158,7 @@ describe("the history", () => {
   });
 
   it("can take back one change alone, and says what stays as it was changed since", async () => {
-    expect(wordsOf(await bar(1))).toMatch(/Two at the right Close Take only this back Go back to it$/);
+    expect(wordsOf(await bar(1))).toMatch(/Two at the right Undo only this Go back to it$/);
     const { to } = await send("/p/Harbor/front/changes/1/undo", back);
     expect(to).toBe(`/p/Harbor?${did("undone.block:next")}`);
     const { html } = await see(to);

@@ -3,6 +3,7 @@ import { type Html, html } from "../ui/html.ts";
 import { inLanguages, type Lang } from "../ui/lang.ts";
 import { KIND_WORDS } from "../ui/words.ts";
 import type { Done } from "./done.ts";
+import type { Standard } from "./standard.ts";
 
 interface FrontWords {
   top: string;
@@ -32,6 +33,9 @@ interface FrontWords {
   /** The priorities that a row names. */
   urgent: Record<string, string | undefined>;
   noMilestone: string;
+  /** Of milestones that a block names: in a list, and in place of a number. */
+  goneMilestone: (name: string) => string;
+  gone: (names: readonly string[]) => string;
   takeOff: (value: string) => string;
   // An empty project
   emptyTitle: string;
@@ -58,6 +62,7 @@ interface FrontWords {
     byHand: string;
     arrange: string;
     settings: string;
+    switch: Record<Standard, string>;
     details: string;
     offered: string;
     preview: string;
@@ -96,7 +101,13 @@ interface FrontWords {
     blocks: Record<string, string>;
   };
   /** What the history says of what the owner did by hand. */
-  deeds: { arranged: string; undid: (what: string) => string; returned: (what: string) => string; began: string };
+  deeds: {
+    arranged: string;
+    undid: (what: string) => string;
+    returned: (what: string) => string;
+    began: string;
+    switched: Record<Standard, string>;
+  };
   /** The parts of a screen that can change, and what can become of them (names.ts). */
   parts: {
     added: string;
@@ -161,6 +172,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     after: (keys) => `blocked by ${keys}`,
     urgent: { urgent: "urgent", high: "high priority" },
     noMilestone: "No milestone",
+    goneMilestone: (name) => `There is no milestone “${name}” any more.`,
+    gone: (names) => `${names.map((name) => `“${name}”`).join(", ")} ${names.length === 1 ? "is" : "are"} gone`,
     takeOff: (value) => `Show all again, not only ${value}`,
     emptyTitle: "Nothing here yet",
     emptySay: "Pages and issues of this project appear here as soon as there are some.",
@@ -187,6 +200,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       byHand: "By hand",
       arrange: "Arrange the blocks",
       settings: "Members, GitHub and other settings",
+      switch: { work: "Switch to a screen for issues", read: "Switch to a screen for reading" },
       details: "The shape of this screen (JSON)",
       offered: "An agent proposes",
       preview: "Preview",
@@ -220,7 +234,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       first: "The first screen",
       back: "Go back to it",
       close: "Close",
-      undo: "Take only this back",
+      undo: "Undo only this",
     },
     move: {
       label: "Arrange the blocks",
@@ -240,6 +254,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       undid: (what) => `Taken back: ${what}`,
       returned: (what) => `Back to “${what}”`,
       began: "Back to the first screen",
+      switched: { work: "Switched to a screen for issues", read: "Switched to a screen for reading" },
     },
     parts: {
       added: "New",
@@ -312,6 +327,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     after: (keys) => `${keys}の完了待ち`,
     urgent: { urgent: "緊急", high: "優先度高" },
     noMilestone: "マイルストーンなし",
+    goneMilestone: (name) => `マイルストーン「${name}」は、もうありません。`,
+    gone: (names) => `${names.map((name) => `「${name}」`).join("")}はもうありません`,
     takeOff: (value) => `${value}での絞り込みを外す`,
     emptyTitle: "まだ何もありません",
     emptySay: "このプロジェクトのページや課題ができると、ここに表示されます。",
@@ -334,6 +351,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       byHand: "自分で変える",
       arrange: "ブロックの配置を変える",
       settings: "メンバーやGitHubなどの設定",
+      switch: { work: "課題が中心の画面に切り替える", read: "ページが中心の画面に切り替える" },
       details: "画面の定義（JSON）",
       offered: "エージェントの提案",
       preview: "プレビュー",
@@ -387,6 +405,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       undid: (what) => `取り消し：${what}`,
       returned: (what) => `「${what}」の時点に戻した`,
       began: "最初の画面に戻した",
+      switched: { work: "課題が中心の画面に切り替えた", read: "ページが中心の画面に切り替えた" },
     },
     parts: {
       added: "追加",

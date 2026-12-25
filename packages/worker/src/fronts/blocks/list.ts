@@ -6,7 +6,7 @@ import { row as line, more, STATE_SIGNS, time, title } from "../../ui/parts.ts";
 import type { Screen } from "../../ui/screen.ts";
 import { KIND_WORDS } from "../../ui/words.ts";
 import { column, columns, KINDS, type Look, rowsOf } from "../kinds.ts";
-import { type Draw, listAddress, rowAddress, type Scene } from "../scene.ts";
+import { type Draw, goneIn, listAddress, rowAddress, type Scene } from "../scene.ts";
 import { FRONT_WORDS } from "../words.ts";
 import { drawTree, type LeafRow, leavesQuery } from "./tree.ts";
 
@@ -81,10 +81,11 @@ export function listQuery(block: ListBlock, look: Look, skip?: number): Sql {
 export const drawList: Draw<ListBlock, ListRow[] | LeafRow[]> = (block, rows, scene) => {
   if (block.as === "tree") return drawTree(rows as LeafRow[], scene);
   const t = FRONT_WORDS[scene.screen.lang];
-  if (!rows.length) return html`<p class="empty">${t.nothing[block.of]}</p>`;
+  const gone = goneIn(scene, block.where).map((name) => html`<p class="empty">${t.goneMilestone(name)}</p>`);
+  if (!rows.length) return gone.length ? gone : html`<p class="empty">${t.nothing[block.of]}</p>`;
   const those = rows as ListRow[];
   const all = those[0]!.total;
-  return html`${drawGroups(block, those, scene)}${
+  return html`${gone}${drawGroups(block, those, scene)}${
     those.length < all && !block.group ? more(listAddress(scene.look, block.of, block.where), t.allOf(all)) : null
   }`;
 };

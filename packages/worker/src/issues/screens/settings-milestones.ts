@@ -75,7 +75,7 @@ milestoneSettings.post("/:name/milestones", onlyOwner, fromForm, async (c) => {
     due: due === undefined ? undefined : due || null,
     closed: closed === undefined ? undefined : closed === "1",
   };
-  await saveMilestone(c.var.work.db, checked(milestoneSchema, asked, "bad_milestone"));
+  await saveMilestone(c.var.work, checked(milestoneSchema, asked, "bad_milestone"));
   return backTo(c, settingsAddress(project), closed === undefined ? "milestone" : closed === "1" ? "reached" : "again");
 });
 

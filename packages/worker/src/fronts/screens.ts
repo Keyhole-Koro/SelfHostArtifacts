@@ -15,6 +15,7 @@ import { drawPlaces } from "./arranging.ts";
 import { type Filled, fill, type Rows } from "./blocks/index.ts";
 import type { Front } from "./fronts.ts";
 import { listScreen } from "./lists/index.ts";
+import { goneQuery } from "./milestones.ts";
 import { drawPanel, HISTORY } from "./panel.ts";
 import { type PulseRow, pulseOf, pulseQuery } from "./pulse.ts";
 import { chipsOf, drawRegion } from "./regions.ts";
@@ -67,15 +68,15 @@ async function frontScreen(work: Work, it: Around, front: Front): Promise<Html> 
   const panel = mayChange && !bar ? spot.panel : undefined;
   const open = !panel && !arranging && spot.idea === undefined ? spot.open : undefined;
 
-  const also: Sql[] = open
-    ? [paneQuery(look.reader, look.project, open)]
-    : panel === "past"
-      ? [historyQuery(look.project, HISTORY)]
-      : [];
-  const { filled, also: beside } = await fill(shape, look, also);
+  const asked: Sql[] = [goneQuery(look.project, shape)];
+  if (open) asked.push(paneQuery(look.reader, look.project, open));
+  if (panel === "past") asked.push(historyQuery(look.project, HISTORY));
+  const { filled, also } = await fill(shape, look, asked);
+  const [milestones, beside = []] = also;
+  const gone = (milestones as { name: string }[]).map(({ name }) => name);
 
   const page = pageShown(shape, filled);
-  const scene = (region: Region): Scene => ({ screen, look, region, open, page, answers: mayChange });
+  const scene = (region: Region): Scene => ({ screen, look, region, open, page, answers: mayChange, gone });
   const draw = (region: Region) =>
     arranging ? drawPlaces(shape, filled, scene(region), spot.block) : drawRegion(shape, filled, scene(region), marks);
   const chips = !arranging && chipsOf(shape, filled, scene("centre"));
@@ -101,11 +102,11 @@ async function frontScreen(work: Work, it: Around, front: Front): Promise<Html> 
       chosen: open
         ? {
             label: open,
-            inner: drawPane((beside[0] as PaneRow[])[0], screen, { mayAnswer: mayChange }),
+            inner: drawPane((beside as PaneRow[])[0], screen, { mayAnswer: mayChange }),
             close: addressWith(screen.url, { open: null }),
           }
         : undefined,
-      panel: panel && drawPanel(it, front, ((beside[0] ?? []) as StoredChange[]).map(changeOf)),
+      panel: panel && drawPanel(it, front, (beside as StoredChange[]).map(changeOf)),
       bar,
       arranging,
     },

@@ -91,7 +91,7 @@ export function row({ href, title: called, sign, under, end, depth = 0, current,
 
 /** A line at the lower edge that says what was just done, and goes by itself. `act`: a link, or the way to undo it. */
 export const toast = (says: string, act?: Piece): Html =>
-  html`<div class="toast" role="status"><p>${says}</p>${act}</div>`;
+  html`<div class="toast" role="status"><p>${title(says)}</p>${act}</div>`;
 
 /** The way on from the end of a list. */
 export const more = (href: string, says: Piece): Html =>

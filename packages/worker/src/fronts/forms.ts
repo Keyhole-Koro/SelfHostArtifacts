@@ -22,6 +22,7 @@ import {
   refuse,
   remove,
   reopen,
+  switchTo,
   type TakenBack,
   takeBack,
   takeBackMoves,
@@ -141,6 +142,16 @@ frontForms.post(`${FRONT}/changes/:n{[0-9]+}/:deed`, onlyOwner, fromForm, async 
     fields,
     ...(await DEEDS[deed]!({ work: c.var.work, project, n: Number(n), fields, lang: langIn(c) })),
   );
+});
+
+// --- The other front that a project could begin with ---
+
+frontForms.post(`${FRONT}/standard`, onlyOwner, fromForm, async (c) => {
+  const fields = await formFields(c);
+  const to = checked(z.enum(["work", "read"]), fields.one("to"));
+  const { switched } = FRONT_WORDS[langIn(c)].deeds;
+  const change = await switchTo(c.var.work, c.req.param("project"), to, switched[to]);
+  return change ? saying(c, fields, "changed", change) : saying(c, fields, "same");
 });
 
 // --- Moving a block ---

@@ -29,6 +29,10 @@
   line-height: 20px;
   color: var(--ink-2);
 }
+/* An address has few places to break at, and all of it is to be seen. */
+.leads {
+  overflow-wrap: anywhere;
+}
 .offer .c {
   display: flex;
   gap: 2px;
@@ -588,6 +592,7 @@
     flex: 1 0 100%;
   }
   .moves > form {
+    flex-wrap: wrap;
     justify-content: space-between;
   }
   .mode .c.last {

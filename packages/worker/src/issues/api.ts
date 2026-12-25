@@ -136,8 +136,7 @@ issuesApi.post("/trackers", async (c) => {
 issuesApi.post("/milestones", async (c) => {
   const input = await jsonBody(c, milestoneSchema);
   const { project } = await needTracker(c.var.work, input.project);
-  const { row, created } = await saveMilestone(c.var.work.db, { ...input, project });
-  const { name, due, closed_at } = row;
+  const { name, due, closed_at, created } = await saveMilestone(c.var.work, { ...input, project });
   return c.json({ project, name, due, closed: closed_at !== null, created }, created ? 201 : 200);
 });
 

@@ -1,6 +1,6 @@
 import type { FrontStep, Shape } from "@artifact/shared";
 import { daysBefore } from "../core/days.ts";
-import { all, batch, first, run, type Sql, sql } from "../core/sql.ts";
+import { all, batch, batchUnless, first, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";
 import { OPEN } from "../issues/rows.ts";
 import type { Standard } from "./standard.ts";
@@ -181,19 +181,25 @@ export const knownQuery = (project: string): Sql =>
 
 // --- Changing ---
 
-/** Holds while the front is as it was read: nobody else's change came to count, and no number was given. */
-const unchanged = ({ project, n, newest }: Pick<FrontRow, "project" | "n" | "newest">): Sql =>
-  sql`exists (select 1 from fronts where project = ${project} and n = ${n} and newest = ${newest})`;
+/** The rule that is broken by a batch for a front that is not any more as it was read (`batchUnless`). */
+export const STALE = "NOT NULL constraint failed: fronts.newest";
+
+/**
+ * Change `now.n` is in force: every batch that changes a front begins with this. When the front is not as it was `read`,
+ * because of somebody else's change or number, it fails, and nothing of the batch is written.
+ */
+export const inForce = (read: FrontRow, now: Pick<FrontRow, "n" | "newest">, holds = sql`true`): Sql =>
+  sql`update fronts set n = ${now.n},
+      newest = case when n = ${read.n} and newest = ${read.newest} and ${holds} then ${now.newest} end
+    where project = ${read.project}`;
 
 export type NewChange = Omit<ChangeRow, "project" | "n" | "answer" | "author_user" | "author_device" | "author_name">;
 
 /** What becomes of the marks of earlier ideas when another front comes into force. */
 export type Marks = readonly { n: number; mark: Mark }[];
 
-const markAll = ({ project }: Pick<FrontRow, "project">, marks: Marks, holds: Sql): Sql[] =>
-  marks.map(
-    ({ n, mark }) => sql`update front_changes set mark = ${mark} where project = ${project} and n = ${n} and ${holds}`,
-  );
+const markAll = ({ project }: FrontRow, marks: Marks): Sql[] =>
+  marks.map(({ n, mark }) => sql`update front_changes set mark = ${mark} where project = ${project} and n = ${n}`);
 
 /** What goes with a new change. */
 interface Along {
@@ -204,55 +210,58 @@ interface Along {
   wish?: number;
 }
 
-/** Adds a change to a front, and puts it in force if it counts. False: the front is not any more as it was read, and nothing was written. */
-export async function insertChange(
+/** What adds a change to a front, and puts it in force if it counts: a batch that is right only while the front is as it was read. */
+export function adding(read: FrontRow, change: NewChange, by: Actor, { marks = [], instead, wish }: Along = {}): Sql[] {
+  const { project } = read;
+  const n = read.newest + 1;
+  const name = "name" in by ? by.name : "the site";
+  return [
+    inForce(read, { n: change.state === "counts" ? n : read.n, newest: n }),
+    sql`insert into front_changes (${COLUMNS})
+      values (${project}, ${n}, ${change.state}, ${change.base}, ${JSON.stringify(change.steps)}, ${JSON.stringify(change.shape)},
+        ${change.idea && JSON.stringify(change.idea)}, ${change.mark}, ${change.undoes}, ${change.began}, ${change.what}, ${change.why},
+        ${change.asked}, null, ${JSON.stringify(change.counts)}, ${by.type === "user" ? by.id : null},
+        ${by.type === "device" ? by.id : null}, ${name}, ${change.created_at}, ${change.decided_at})`,
+    sql`update front_changes set state = 'withdrawn', decided_at = ${change.created_at}
+      where project = ${project} and n = ${instead ?? null} and state = 'waits'`,
+    sql`update front_wishes set done_at = ${change.created_at}, change = ${n}
+      where project = ${project} and id = ${wish ?? null} and done_at is null`,
+    ...markAll(read, marks),
+  ];
+}
+
+/** False: the front is not any more as it was read, and nothing was written. */
+export const insertChange = async (
   db: D1Database,
   read: FrontRow,
   change: NewChange,
   by: Actor,
-  { marks = [], instead, wish }: Along,
-): Promise<boolean> {
-  const { project } = read;
-  const n = read.newest + 1;
-  const name = "name" in by ? by.name : "the site";
-  const [added] = await batch(db, [
-    sql`insert into front_changes (${COLUMNS})
-      select ${project}, ${n}, ${change.state}, ${change.base}, ${JSON.stringify(change.steps)}, ${JSON.stringify(change.shape)},
-        ${change.idea && JSON.stringify(change.idea)}, ${change.mark}, ${change.undoes}, ${change.began}, ${change.what}, ${change.why},
-        ${change.asked}, null, ${JSON.stringify(change.counts)}, ${by.type === "user" ? by.id : null},
-        ${by.type === "device" ? by.id : null}, ${name}, ${change.created_at}, ${change.decided_at}
-      where ${unchanged(read)}`,
-    sql`update front_changes set state = 'withdrawn', decided_at = ${change.created_at}
-      where project = ${project} and n = ${instead ?? null} and state = 'waits' and ${unchanged(read)}`,
-    sql`update front_wishes set done_at = ${change.created_at}, change = ${n}
-      where project = ${project} and id = ${wish ?? null} and done_at is null and ${unchanged(read)}`,
-    ...markAll(read, marks, unchanged(read)),
-    // Last, as from here on the front is not as it was read.
-    sql`update fronts set newest = ${n}, n = ${change.state === "counts" ? n : read.n}
-      where project = ${project} and n = ${read.n} and newest = ${read.newest}`,
-  ]);
-  return added === 1;
-}
+  along: Along,
+): Promise<boolean> => (await batchUnless(db, STALE, adding(read, change, by, along))) !== undefined;
 
-/** A change that waited begins to count, as it goes into the front that is there now. */
+/** A change that waited begins to count, as it goes into the front that is there now. False: as with `insertChange`. */
 export async function acceptChange(
   db: D1Database,
   read: FrontRow,
   { n, steps, shape }: Pick<ChangeRow, "n" | "steps" | "shape">,
   { marks, now }: { marks: Marks; now: string },
 ): Promise<boolean> {
-  const { project } = read;
-  const counts = sql`${unchanged(read)}
-    and exists (select 1 from front_changes where project = ${project} and n = ${n} and state = 'counts')`;
-  const [accepted] = await batch(db, [
+  const { project, newest } = read;
+  const waits = sql`exists (select 1 from front_changes where project = ${project} and n = ${n} and state = 'waits')`;
+  const accepted = await batchUnless(db, STALE, [
+    inForce(read, { n, newest }, waits),
     sql`update front_changes set state = 'counts', base = ${read.n}, steps = ${JSON.stringify(steps)},
         shape = ${JSON.stringify(shape)}, decided_at = ${now}
-      where project = ${project} and n = ${n} and state = 'waits' and ${unchanged(read)}`,
-    ...markAll(read, marks, counts),
-    sql`update fronts set n = ${n} where project = ${project} and ${counts}`,
+      where project = ${project} and n = ${n}`,
+    ...markAll(read, marks),
   ]);
-  return accepted === 1;
+  return accepted !== undefined;
 }
+
+/** What a change says from now on, since something that it names has got another name. */
+export const rewriting = ({ project, n, base, steps, shape }: ChangeRow): Sql =>
+  sql`update front_changes set base = ${base}, steps = ${JSON.stringify(steps)}, shape = ${JSON.stringify(shape)}
+    where project = ${project} and n = ${n}`;
 
 /** The owner says no to a change that waits. None changed: it did not wait any more. */
 export const refuseChange = (

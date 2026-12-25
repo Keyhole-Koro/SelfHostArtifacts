@@ -1,13 +1,18 @@
 /** What the parts of a front are called where people read about them. For agents, steps.ts and told.ts name them. */
 import { type FrontBlock, REGIONS, type Region, type Shape } from "@artifact/shared";
 import type { Lang } from "../ui/lang.ts";
+import { labelOf } from "./blocks/facts.ts";
+import { isKnown } from "./check.ts";
 import { titleOf } from "./regions.ts";
 import { differences, idsIn, movedIn, placeOf, written } from "./shape.ts";
 import { FRONT_WORDS } from "./words.ts";
 
-/** A block: its title, or what such blocks do. */
-export const nameOf = (block: FrontBlock, lang: Lang): string =>
-  titleOf(block, lang) || FRONT_WORDS[lang].move.blocks[block.show] || block.id;
+/** A block: its title; without one the names of its facts, or what such blocks do. */
+export function nameOf(block: FrontBlock, lang: Lang): string {
+  const facts = block.show === "facts" && isKnown(block) ? block.items : [];
+  const labels = facts.map((fact) => labelOf(fact, lang)).join(" / ");
+  return titleOf(block, lang) || labels || FRONT_WORDS[lang].move.blocks[block.show] || block.id;
+}
 
 /** Parts (see `differences`) of a shape. */
 export const namesOf = (shape: Shape, parts: readonly string[], lang: Lang): string[] =>

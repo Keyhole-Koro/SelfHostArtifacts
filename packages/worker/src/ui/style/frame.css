@@ -702,18 +702,29 @@ a.grab,
     padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
     gap: 12px;
   }
+  /* The cross stands beside the words, so that the buttons under them have the whole width. */
   .mode p {
-    flex: 1 0 100%;
+    flex: 1 0 calc(100% - 52px);
+  }
+  .mode > .tool {
+    align-self: flex-start;
+    margin: -8px -8px 0 0;
   }
   .mode .c {
     flex: 1;
   }
+  .mode > .c {
+    order: 1;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+  }
   .mode .seg {
     flex: 1;
+    grid-auto-columns: auto;
     margin: 0;
   }
   .mode .seg > * {
-    min-width: 0;
+    min-width: auto;
     min-height: 40px;
     line-height: 40px;
   }

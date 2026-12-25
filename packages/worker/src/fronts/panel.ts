@@ -7,7 +7,7 @@ import type { Around } from "./around.ts";
 import type { Front } from "./fronts.ts";
 import { mini } from "./mini.ts";
 import { frontAddress } from "./scene.ts";
-import { newPlaces } from "./shape.ts";
+import { newPlaces, written } from "./shape.ts";
 import { STANDARD_SHAPES } from "./standard.ts";
 import { type ChangeRow, dayOf } from "./store.ts";
 import { FRONT_WORDS } from "./words.ts";
@@ -59,12 +59,25 @@ ${form(
         )}</ul>`
       : null
   }<h3>${t.examples}</h3><div class="rows">${t.sentences.map((says, i) => leads(addressWith(screen.url, { panel: "ask", say: i + 1 }), says))}</div>
-<h3>${t.byHand}</h3><div class="rows">${leads(addressWith(screen.url, { panel: null, say: null, open: null, arrange: front.n }), t.arrange)}${leads(settingsAddress(project.name), t.settings)}</div>
+<h3>${t.byHand}</h3><div class="rows">${leads(addressWith(screen.url, { panel: null, say: null, open: null, arrange: front.n }), t.arrange)}${drawOther(it, front)}${leads(settingsAddress(project.name), t.settings)}</div>
 <details class="shape"><summary>${t.details}${icon("next", 16)}</summary><pre>${JSON.stringify(front.shape, null, 1)}</pre></details>`;
 }
 
-const leads = (href: string, says: string): Html =>
-  html`<a class="row" href="${href}"><span class="t">${title(says)}</span><span class="ic">${icon("next", 18)}</span></a>`;
+/** The way to the other front that the project could have begun with, once there is something for it to show. */
+function drawOther({ screen, project }: Around, { standard, shape, counts }: Front): Piece {
+  const other = standard === "work" ? "read" : "work";
+  if (!counts[other === "work" ? "issues" : "pages"] || written(shape) === written(STANDARD_SHAPES[other])) return null;
+  return form(
+    screen,
+    `${frontAddress(project.name)}/standard`,
+    { to: other, back: addressWith(screen.url, {}) },
+    html`<button class="row">${says(FRONT_WORDS[screen.lang].change.switch[other])}</button>`,
+  );
+}
+
+const leads = (href: string, to: string): Html => html`<a class="row" href="${href}">${says(to)}</a>`;
+const says = (text: string): Html =>
+  html`<span class="t">${title(text)}</span><span class="ic">${icon("next", 18)}</span>`;
 
 /** What an agent would like to change. It waits until the owner has looked at it. */
 export function drawOffer(it: Around, change: ChangeRow): Html {

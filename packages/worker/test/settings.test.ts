@@ -110,10 +110,12 @@ describe("the trash", () => {
       (kind) => new RegExp(`action="(/settings/trash/${kind}/[^/"]+/restore)"`).exec(html)![1]!,
     );
     const page_ = await see((await send(pages!)).to);
-    expect(partOf(page_.html, 'class="toast"')).toContain(`The page is back</p><a href="/a/${plan}">Open</a>`);
+    expect(partOf(page_.html, 'class="toast"')).toContain(`The page is back</span></p><a href="/a/${plan}">Open</a>`);
     expect(read(page_.html, "centre")).not.toContain("The plan");
     const issue_ = await see((await send(issues!)).to, owner, JAPANESE);
-    expect(partOf(issue_.html, 'class="toast"')).toContain(`課題を元に戻しました</p><a href="/issues/${key}">開く</a>`);
+    expect(partOf(issue_.html, 'class="toast"')).toContain(
+      `課題を元に戻しました</span></p><a href="/issues/${key}">開く</a>`,
+    );
     expect(read(issue_.html, "centre")).toContain("ゴミ箱は空です。");
     expect((await see(`/issues/${key}`)).status).toBe(200);
   });

@@ -290,6 +290,8 @@ function drawn(): void {
   toast();
 }
 document.addEventListener("turned", drawn);
-drawn();
+// Safari does not wait for the style before it runs this, and without it nothing is where it will be.
+if (document.styleSheets.length) drawn();
+else addEventListener("load", drawn);
 keepFresh();
 if (!calm.matches) root.classList.add("lively");

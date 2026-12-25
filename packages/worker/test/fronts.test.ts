@@ -270,7 +270,7 @@ describe("an agent's own idea", () => {
       change: 4,
       became: "waits",
     });
-    expect((await change("Harbor", { base: 1, undo: 4 })).body).toMatchObject({ change: 4, became: "noted" });
+    expect((await change("Harbor", { base: 1, undo: 4 })).body).toMatchObject({ change: 4, became: "withdrawn" });
     await expect(accept(workOf(owner), "Harbor", 4)).rejects.toThrow("does not wait");
   });
 
@@ -484,7 +484,7 @@ describe("what the blocks show", () => {
       v: 1,
       frame: {
         centre: [
-          { id: "bad", ...work, limit: "x" },
+          { id: "bad", ...work, limit: 1e300 }, // which the database refuses
           { id: "good", ...work },
           { id: "later", show: "hologram" },
         ],

@@ -2,9 +2,10 @@
 import type { FrontStep, Shape } from "@artifact/shared";
 import { Refusal } from "../core/refusal.ts";
 import type { Actor, Work } from "../core/work.ts";
-import { checkChange, type Known } from "./check.ts";
+import { checkChange, isKnownStep, type Known } from "./check.ts";
 import {
   countedChange,
+  countingNow,
   type Front,
   knownIn,
   marksAfter,
@@ -16,7 +17,7 @@ import {
 } from "./fronts.ts";
 import { stepsWithout } from "./ideas.ts";
 import { differences } from "./shape.ts";
-import { STANDARD_SHAPES } from "./standard.ts";
+import { STANDARD_SHAPES, type Standard } from "./standard.ts";
 import { mergeSteps, stepsBack, takeSteps } from "./steps.ts";
 import {
   acceptChange,
@@ -27,7 +28,6 @@ import {
   dropMarked,
   insertChange,
   keepMarked,
-  type NewChange,
   refuseChange,
   reopenChange,
 } from "./store.ts";
@@ -42,9 +42,11 @@ export interface Proposal {
 
 /**
  * A change that waits, in the front as it is now; `read` is the one that it was made for. None when it does not fit any
- * more, because others changed the same, or took the room or a name that it needs.
+ * more, because others changed the same, or took the room or a name that it needs, or because the site is an older
+ * version by now.
  */
 export function proposed(front: Front, change: ChangeRow, read: Shape, known: Known): Proposal | undefined {
+  if (!change.steps.every(isKnownStep)) return undefined;
   const { steps, shape, meet } = mergeSteps(read, front.shape, change.steps);
   return meet.length || checkChange([front.shape], shape, known).length ? undefined : { steps, shape };
 }
@@ -189,32 +191,24 @@ export async function goBackTo(
   return becomes(work, front, change?.shape ?? STANDARD_SHAPES[front.standard], what(change));
 }
 
+/** Puts one of the two standard fronts in force, whichever the project began with. Gives what `goBackTo` gives. */
+export const switchTo = async (
+  work: Work,
+  project: string,
+  standard: Standard,
+  what: string,
+): Promise<number | undefined> => becomes(work, await needFront(work, project), STANDARD_SHAPES[standard], what);
+
 /** Gives the number of the new change; none when the front is like that already. */
 async function becomes(work: Work, front: Front, shape: Shape, what: string): Promise<number | undefined> {
   const { steps } = stepsBack(shape, front.shape, front.shape);
   return steps.length ? putInForce(work, front, { steps, shape, what }) : undefined;
 }
 
-type ByOwner = Pick<NewChange, "steps" | "shape" | "what"> & Partial<Pick<NewChange, "undoes" | "began">>;
-
 /** Gives the number of the new change. */
-async function putInForce(work: Work, front: Front, change: ByOwner): Promise<number> {
-  const now = new Date().toISOString();
-  const row = {
-    undoes: null,
-    began: null,
-    ...change,
-    state: "counts" as const,
-    base: front.n,
-    idea: null,
-    mark: null,
-    why: null,
-    asked: null,
-    counts: front.counts,
-    created_at: now,
-    decided_at: now,
-  };
+async function putInForce(work: Work, front: Front, change: Parameters<typeof countingNow>[1]): Promise<number> {
   const marks = await marksOf(work, front, change.shape, "new");
+  const row = countingNow(front, change);
   if (!(await insertChange(work.db, front, row, work.actor, { marks }))) throw changedMeanwhile();
   const n = front.newest + 1;
   await tell(work, "front.change", front.project, n);

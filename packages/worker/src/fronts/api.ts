@@ -6,8 +6,9 @@ import type { Work } from "../core/work.ts";
 import { projectNamed } from "../projects/projects.ts";
 import { changeFront } from "./agents.ts";
 import { fill } from "./blocks/index.ts";
-import { needFront } from "./fronts.ts";
-import { GUIDE } from "./guide.ts";
+import { check } from "./check.ts";
+import { knownIn, needFront } from "./fronts.ts";
+import { GUIDE, hintFor } from "./guide.ts";
 import { partName } from "./steps.ts";
 import { type ChangeRow, dayOf, historyOf, openWishes } from "./store.ts";
 import { tellChanges, tellRows } from "./told.ts";
@@ -22,11 +23,14 @@ frontsApi.get("/", async (c) => {
   const work = c.var.work;
   const project = await projectNamed(work.db, checked(projectSchema, c.req.query("project")));
   const front = await needFront(work, project);
-  const [changes, wishes, { filled }] = await Promise.all([
+  const [changes, wishes, { filled }, known] = await Promise.all([
     historyOf(work.db, project, HISTORY),
     openWishes(work.db, project),
     fill(front.shape, { reader: work, project, picked: {} }),
+    knownIn(work.db, project),
   ]);
+  const wrong = check(front.shape, known);
+  const hint = hintFor(front);
   return c.json({
     project,
     url: frontUrl(work, project),
@@ -35,6 +39,8 @@ frontsApi.get("/", async (c) => {
     now: front.counts,
     at_last_change: changes[0]?.counts ?? null,
     shape: front.shape,
+    ...(wrong.length ? { wrong } : {}),
+    ...(hint ? { hint } : {}),
     shows: tellRows(front.shape, filled),
     wishes: wishes.map(({ id, text, created_at }) => ({ wish: id, text, since: created_at })),
     history: changes.map(told),
@@ -50,7 +56,8 @@ frontsApi.post("/", async (c) => {
   const { filled } = await fill(after, { reader: work, project, picked: {} });
   return c.json({
     project,
-    url: frontUrl(work, project),
+    // Where the user can look at it, and say yes to what waits.
+    url: frontUrl(work, project) + (became === "waits" ? `?idea=${n}` : ""),
     change: n,
     became,
     ...(because ? { because } : {}),
