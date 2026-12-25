@@ -260,7 +260,10 @@ describe("markdown of issues", () => {
       "🎉",
     ];
     let seed = 20261223;
-    const next = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+    const next = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    };
     for (let k = 0; k < 6000; k++) {
       const md = Array.from({ length: 1 + next(24) }, () => pieces[next(pieces.length)]).join("");
       const out = html(md, { boxes: next(2) === 0 });
