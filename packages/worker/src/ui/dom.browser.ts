@@ -27,5 +27,17 @@ export function make<Tag extends keyof HTMLElementTagNameMap>(
 export const elementOf = (target: EventTarget | null): Element | null =>
   target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
 
+/** Calls `act` for an event from an element that fits `selector`, or from inside it, whenever that came into the page. */
+export function on<Type extends keyof DocumentEventMap, E extends Element>(
+  type: Type,
+  selector: string,
+  act: (element: E, event: DocumentEventMap[Type]) => unknown,
+): void {
+  document.addEventListener(type, (event) => {
+    const element = elementOf(event.target)?.closest<E>(selector);
+    if (element) act(element, event);
+  });
+}
+
 /** What the server asks of every change that a script sends, as the header x-csrf or in a form's data. */
 export const csrf = (): string => document.querySelector<HTMLMetaElement>('meta[name="csrf"]')?.content ?? "";

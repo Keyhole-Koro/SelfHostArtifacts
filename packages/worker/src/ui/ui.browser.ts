@@ -8,47 +8,51 @@
  * - [data-copy] buttons copy their value;
  * - forms with data-confirm ask first.
  */
+import { all, elementOf, on } from "./dom.browser.ts";
 
-const lang = document.documentElement.lang || undefined;
-const exact = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" });
-const thisYear = new Intl.DateTimeFormat(lang, { month: "short", day: "numeric" });
-const withYear = new Intl.DateTimeFormat(lang, { year: "numeric", month: "short", day: "numeric" });
+// --- Times ---
+
+const clock = new Intl.DateTimeFormat(document.documentElement.lang || undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
 
 function localize(root: ParentNode): void {
-  for (const time of root.querySelectorAll<HTMLTimeElement>("time[datetime]")) {
+  for (const time of all<HTMLTimeElement>("time[datetime]", root)) {
     const at = new Date(time.dateTime);
     if (Number.isNaN(at.getTime())) continue;
-    time.title = exact.format(at);
-    const day = at.getFullYear() === new Date().getFullYear() ? thisYear : withYear;
-    if (time.hasAttribute("data-day")) time.textContent = day.format(at);
-    if (time.hasAttribute("data-exact")) time.textContent = exact.format(at);
+    time.title = clock.format(at);
+    if (time.hasAttribute("data-exact")) time.textContent = time.title;
   }
 }
 localize(document);
-document.addEventListener("parts", (e) => localize(e.target as ParentNode));
+document.addEventListener("parts", ({ target }) => localize(target as HTMLElement));
 
-function closeMenus(but: (menu: HTMLDetailsElement) => boolean = () => false): void {
-  for (const menu of document.querySelectorAll<HTMLDetailsElement>("details[data-menu][open]"))
-    if (!but(menu)) menu.open = false;
+// --- Menus ---
+
+function closeMenus(but?: Element | null): void {
+  for (const menu of all<HTMLDetailsElement>("details[data-menu][open]")) if (menu !== but) menu.open = false;
 }
 
+function closeOtherSections(section: HTMLDetailsElement): void {
+  const open = all<HTMLDetailsElement>(":scope > details[data-section][open]", section.parentElement!);
+  for (const other of open) if (other !== section) other.open = false;
+}
+
+// This event does not bubble.
 document.addEventListener(
   "toggle",
   ({ target: opened }) => {
     if (!(opened instanceof HTMLDetailsElement) || !opened.open) return;
-    if (opened.hasAttribute("data-menu")) closeMenus((menu) => menu.contains(opened) || opened.contains(menu));
-    if (opened.hasAttribute("data-section"))
-      for (const other of opened.parentElement!.querySelectorAll<HTMLDetailsElement>(
-        ":scope > details[data-section][open]",
-      ))
-        if (other !== opened) other.open = false;
+    if (opened.hasAttribute("data-menu")) closeMenus(opened);
+    if (opened.hasAttribute("data-section")) closeOtherSections(opened);
   },
   true,
 );
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeMenus();
+document.addEventListener("keydown", ({ key }) => {
+  if (key === "Escape") closeMenus();
 });
-document.addEventListener("click", (e) => closeMenus((menu) => menu.contains(e.target as Node)));
+document.addEventListener("click", ({ target }) => closeMenus(elementOf(target)?.closest("details[data-menu]")));
 // A click into a frame takes the focus there, and tells this window nothing else.
 window.addEventListener("blur", () =>
   setTimeout(() => {
@@ -56,21 +60,12 @@ window.addEventListener("blur", () =>
   }),
 );
 
-document.addEventListener(
-  "submit",
-  (e) => {
-    const question = e.target instanceof HTMLFormElement && e.target.dataset["confirm"];
-    if (question && !window.confirm(question)) e.preventDefault();
-  },
-  true,
-);
+// --- Buttons and forms ---
 
-document.addEventListener("click", async ({ target }) => {
-  const button = target instanceof Element && target.closest<HTMLButtonElement>("button[data-copy]");
-  if (!button) return;
+on("click", "button[data-copy]", async (button: HTMLButtonElement) => {
   const { copy = "", copied = "✓" } = button.dataset;
   const text = copy.startsWith("/") ? location.origin + copy : copy;
-  button.dataset["label"] ||= button.textContent ?? "";
+  button.dataset["label"] ||= button.textContent;
   try {
     await navigator.clipboard.writeText(text);
     button.textContent = copied;
@@ -81,3 +76,13 @@ document.addEventListener("click", async ({ target }) => {
     button.textContent = button.dataset["label"]!;
   }, 1500);
 });
+
+// This comes before the scripts that send a form in place. They leave it alone when the person has said no.
+document.addEventListener(
+  "submit",
+  (e) => {
+    const question = e.target instanceof HTMLFormElement && e.target.dataset["confirm"];
+    if (question && !window.confirm(question)) e.preventDefault();
+  },
+  true,
+);

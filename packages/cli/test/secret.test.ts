@@ -1,8 +1,14 @@
-import type { webcrypto } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SECRET_CRYPTO_JS, SECRET_LINK_KEY, secretEnvelopeSchema, secretShareEnvelopeSchema } from "@artifact/shared";
+import {
+  SECRET_LINK_KEY,
+  type SecretShareEnvelope,
+  secretEnvelopeSchema,
+  secretShareEnvelopeSchema,
+} from "@artifact/shared";
+// What the recipient's browser runs.
+import * as browser from "@artifact/shared/secret-crypto";
 import { describe, expect, it } from "@artifact/testing";
 import { ArtifactError } from "../src/client.ts";
 import {
@@ -15,16 +21,6 @@ import {
   selectItems,
   validateItems,
 } from "../src/secret.ts";
-
-/** The exact code the recipient's browser runs (/assets/secret.js), evaluated in Node. */
-interface BrowserCrypto {
-  generate(): Promise<{ privateKey: webcrypto.CryptoKey; publicKey: string }>;
-  fingerprint(publicKey: string): Promise<string>;
-  decrypt(privateKey: webcrypto.CryptoKey, publicKey: string, id: string, envelope: unknown): Promise<unknown>;
-  shareKey(linkSecret: string): Promise<webcrypto.CryptoKey>;
-  openShare(key: webcrypto.CryptoKey, inner: unknown): Promise<unknown>;
-}
-const browser = new Function(`${SECRET_CRYPTO_JS}; return secretCrypto;`)() as BrowserCrypto;
 
 const SECRET_VALUE = "s3cr3t-Value-0123456789";
 
@@ -40,7 +36,7 @@ function messageOf(fn: () => unknown): string {
 
 describe("encryption", () => {
   it("is decrypted by the browser's code, and both sides show the same fingerprint", async () => {
-    const recipient = await browser.generate();
+    const recipient = await browser.makeKeys();
     const plaintext = {
       items: [
         { name: "notify@example.com", value: SECRET_VALUE },
@@ -50,27 +46,23 @@ describe("encryption", () => {
     const envelope = await encryptForRecipient("abcdefghjkmnpqrs", recipient.publicKey, plaintext);
     expect(secretEnvelopeSchema.safeParse(envelope).success).toBe(true);
     expect(JSON.stringify(envelope)).not.toContain(SECRET_VALUE);
-    expect(await browser.decrypt(recipient.privateKey, recipient.publicKey, "abcdefghjkmnpqrs", envelope)).toEqual(
-      plaintext,
-    );
+    expect(await browser.openEnvelope(recipient, "abcdefghjkmnpqrs", envelope)).toEqual(plaintext);
     expect(await fingerprint(recipient.publicKey)).toBe(await browser.fingerprint(recipient.publicKey));
     expect(await fingerprint(recipient.publicKey)).toMatch(/^\d{4} \d{4} \d{4}$/);
   });
 
   it("cannot be opened for another request, by another key, or after tampering", async () => {
-    const recipient = await browser.generate();
-    const other = await browser.generate();
+    const recipient = await browser.makeKeys();
+    const other = await browser.makeKeys();
     const envelope = await encryptForRecipient("abcdefghjkmnpqrs", recipient.publicKey, {
       items: [{ name: "a", value: "b" }],
     });
-    await expect(
-      browser.decrypt(recipient.privateKey, recipient.publicKey, "zzzzzzzzzzzzzzzz", envelope),
-    ).rejects.toThrow();
-    await expect(browser.decrypt(other.privateKey, other.publicKey, "abcdefghjkmnpqrs", envelope)).rejects.toThrow();
+    await expect(browser.openEnvelope(recipient, "zzzzzzzzzzzzzzzz", envelope)).rejects.toThrow();
+    await expect(browser.openEnvelope(other, "abcdefghjkmnpqrs", envelope)).rejects.toThrow();
     const ct = Buffer.from(envelope.ct, "base64url");
     ct[0]! ^= 1;
     await expect(
-      browser.decrypt(recipient.privateKey, recipient.publicKey, "abcdefghjkmnpqrs", {
+      browser.openEnvelope(recipient, "abcdefghjkmnpqrs", {
         ...envelope,
         ct: ct.toString("base64url"),
       }),
@@ -78,7 +70,7 @@ describe("encryption", () => {
   });
 
   it("uses a fresh key and IV every time", async () => {
-    const recipient = await browser.generate();
+    const recipient = await browser.makeKeys();
     const a = await encryptForRecipient("abcdefghjkmnpqrs", recipient.publicKey, {
       items: [{ name: "a", value: "b" }],
     });
@@ -90,7 +82,7 @@ describe("encryption", () => {
   });
 
   it("refuses more than 16 KB", async () => {
-    const recipient = await browser.generate();
+    const recipient = await browser.makeKeys();
     const items = Array.from({ length: 5 }, (_, i) => ({ name: `k${i}`, value: "x".repeat(4000) }));
     await expect(encryptForRecipient("abcdefghjkmnpqrs", recipient.publicKey, { items })).rejects.toThrow(
       /at most 16384/,
@@ -105,13 +97,13 @@ describe("share links", () => {
     expect(linkSecret).toMatch(SECRET_LINK_KEY);
     expect(secretShareEnvelopeSchema.safeParse(envelope).success).toBe(true);
     expect(JSON.stringify(envelope)).not.toContain(SECRET_VALUE);
-    const key = await browser.shareKey(linkSecret);
+    const key = await browser.linkKey(linkSecret);
     expect(key.extractable).toBe(false);
     expect(await browser.openShare(key, envelope)).toEqual(plaintext);
 
     const other = await encryptForLink(plaintext);
     expect(other.linkSecret).not.toBe(linkSecret);
-    await expect(browser.openShare(await browser.shareKey(other.linkSecret), envelope)).rejects.toThrow();
+    await expect(browser.openShare(await browser.linkKey(other.linkSecret), envelope)).rejects.toThrow();
     const ct = Buffer.from(envelope.ct, "base64url");
     ct[0]! ^= 1;
     await expect(browser.openShare(key, { ...envelope, ct: ct.toString("base64url") })).rejects.toThrow();
@@ -121,10 +113,10 @@ describe("share links", () => {
     // The Worker wraps the inner envelope with envelope v1 for the browser's key (the same algorithm as encryptForRecipient).
     const plaintext = { items: [{ name: "a", value: SECRET_VALUE }] };
     const { linkSecret, envelope } = await encryptForLink(plaintext);
-    const recipient = await browser.generate();
+    const recipient = await browser.makeKeys();
     const wrapped = await encryptForRecipient("abcdefghjkmnpqrs", recipient.publicKey, envelope as never);
-    const inner = await browser.decrypt(recipient.privateKey, recipient.publicKey, "abcdefghjkmnpqrs", wrapped);
-    expect(await browser.openShare(await browser.shareKey(linkSecret), inner)).toEqual(plaintext);
+    const inner = await browser.openEnvelope<SecretShareEnvelope>(recipient, "abcdefghjkmnpqrs", wrapped);
+    expect(await browser.openShare(await browser.linkKey(linkSecret), inner)).toEqual(plaintext);
   });
 
   it("refuses more than 16 KB", async () => {

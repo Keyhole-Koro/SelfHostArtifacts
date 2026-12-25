@@ -1,5 +1,8 @@
+import { SECRET_INFO, SECRET_SHARE_INFO, type SecretEnvelope, type SecretShareEnvelope } from "@artifact/shared";
+// What the recipient's browser runs.
+import { linkKey, makeKeys, openEnvelope, openShare, type RecipientKeys } from "@artifact/shared/secret-crypto";
 import { describe, expect, it } from "@artifact/testing";
-import { base64url, sha256Hex } from "../src/core/encoding.ts";
+import { base64url, randomToken, sha256Hex, utf8 } from "../src/core/encoding.ts";
 import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";
 import {
@@ -15,12 +18,7 @@ import {
 } from "./support/helpers.ts";
 import { env, SELF } from "./support/runtime.ts";
 
-async function publicKey(): Promise<string> {
-  const pair = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, [
-    "deriveBits",
-  ])) as CryptoKeyPair;
-  return base64url(new Uint8Array((await crypto.subtle.exportKey("raw", pair.publicKey)) as ArrayBuffer));
-}
+const publicKey = async (): Promise<string> => (await makeKeys()).publicKey;
 
 const ENVELOPE = { v: 1, epk: "", iv: base64url(new Uint8Array(12)), ct: base64url(new Uint8Array(48)) };
 
@@ -160,7 +158,7 @@ describe("secret requests", () => {
     expect(await ja.text()).toContain("秘密の受け取り");
     const js = await browserGet("/assets/secret.js");
     expect(js.headers.get("content-type")).toContain("text/javascript");
-    expect(await js.text()).toContain("secretCrypto");
+    expect(await js.text()).toContain(SECRET_INFO);
   });
 
   it("can be deleted by the device or the owner, and lists in Settings", async () => {
@@ -211,84 +209,23 @@ describe("secret requests", () => {
 
 // --- Share mode: the sender puts the ciphertext first; its key is after the # of the link ---
 
-const SHARE_INFO = new TextEncoder().encode("artifact-secret share v1");
-
-async function linkKey(secret: Uint8Array<ArrayBuffer>, usage: "encrypt" | "decrypt"): Promise<CryptoKey> {
-  const ikm = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey(
-    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: SHARE_INFO },
-    ikm,
-    { name: "AES-GCM", length: 256 },
-    false,
-    [usage],
-  );
-}
-
 /** What `artifact secret share` does: a fresh link secret and the inner envelope. */
 async function shareEnvelope(items: { name: string; value: string }[]) {
   const secret = crypto.getRandomValues(new Uint8Array(32));
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const data = new TextEncoder().encode(JSON.stringify({ items }));
-  const ct = new Uint8Array(
-    (await crypto.subtle.encrypt(
-      { name: "AES-GCM", iv, additionalData: SHARE_INFO },
-      await linkKey(secret, "encrypt"),
-      data,
-    )) as ArrayBuffer,
-  );
-  return { secret, envelope: { v: 1, iv: base64url(iv), ct: base64url(ct) } };
+  const info = utf8(SECRET_SHARE_INFO);
+  const hkdf = { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info };
+  const material = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey(hkdf, material, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+  const gcm = { name: "AES-GCM", iv, additionalData: info };
+  const ct = await crypto.subtle.encrypt(gcm, key, utf8(JSON.stringify({ items })));
+  const envelope: SecretShareEnvelope = { v: 1, iv: base64url(iv), ct: base64url(new Uint8Array(ct)) };
+  return { secret: base64url(secret), envelope };
 }
 
-/** The recipient's browser: an ECDH key pair. */
-async function browserKeys() {
-  const pair = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, [
-    "deriveBits",
-  ])) as CryptoKeyPair;
-  const publicKey = base64url(new Uint8Array((await crypto.subtle.exportKey("raw", pair.publicKey)) as ArrayBuffer));
-  return { privateKey: pair.privateKey, publicKey };
-}
-
-/** The browser's decrypt() of envelope v1 (SECRET_CRYPTO_JS), then openShare(). */
-async function readShare(
-  keys: { privateKey: CryptoKey; publicKey: string },
-  id: string,
-  envelope: { epk: string; iv: string; ct: string },
-  secret: Uint8Array<ArrayBuffer>,
-) {
-  const epk = fromB64(envelope.epk);
-  const rpk = fromB64(keys.publicKey);
-  const sender = await crypto.subtle.importKey("raw", epk, { name: "ECDH", namedCurve: "P-256" }, false, []);
-  const ecdh = { name: "ECDH", public: sender } as unknown as SubtleCryptoDeriveKeyAlgorithm;
-  const bits = await crypto.subtle.deriveBits(ecdh, keys.privateKey, 256);
-  const ikm = await crypto.subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
-  const salt = new Uint8Array(epk.length + rpk.length);
-  salt.set(epk);
-  salt.set(rpk, epk.length);
-  const context = new TextEncoder().encode(`artifact-secret v1\0${id}`);
-  const key = await crypto.subtle.deriveKey(
-    { name: "HKDF", hash: "SHA-256", salt, info: context },
-    ikm,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["decrypt"],
-  );
-  const outer = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: fromB64(envelope.iv), additionalData: context },
-    key,
-    fromB64(envelope.ct),
-  );
-  const inner = JSON.parse(new TextDecoder().decode(outer)) as { iv: string; ct: string };
-  const plain = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: fromB64(inner.iv), additionalData: SHARE_INFO },
-    await linkKey(secret, "decrypt"),
-    fromB64(inner.ct),
-  );
-  return JSON.parse(new TextDecoder().decode(plain)) as { items: { name: string; value: string }[] };
-}
-
-function fromB64(s: string): Uint8Array<ArrayBuffer> {
-  const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
-  return Uint8Array.from(b, (c) => c.charCodeAt(0));
+/** What the recipient's browser reads: the Worker's envelope with its own key, the one inside with the link's. */
+async function readShare(keys: RecipientKeys, id: string, envelope: SecretEnvelope, secret: string) {
+  return openShare(await linkKey(secret), await openEnvelope<SecretShareEnvelope>(keys, id, envelope));
 }
 
 async function share(device: TestDevice, items = [{ name: "notify@example.com", value: "s3cr3t-value" }]) {
@@ -325,7 +262,7 @@ describe("share links", () => {
       { name: "日本語", value: "値 ✓" },
     ];
     const { id, path, secret, envelope } = await share(device, items);
-    const first = await browserKeys();
+    const first = await makeKeys();
     const res = await claim(path, first.publicKey);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: "sealed" });
@@ -339,17 +276,15 @@ describe("share links", () => {
     expect(row!["claimed_at"]).toBe(row!["sealed_at"]);
     expect((await status(device, id))["status"]).toBe("sealed");
 
-    const sealed = (await (await browserGet(`${path}/sealed`)).json()) as {
-      envelope: { epk: string; iv: string; ct: string };
-    };
+    const sealed = (await (await browserGet(`${path}/sealed`)).json()) as { envelope: SecretEnvelope };
     expect(await readShare(first, id, sealed.envelope, secret)).toEqual({ items });
 
     // A second browser with the whole link is refused, and its key cannot open the wrapped envelope.
-    const second = await browserKeys();
+    const second = await makeKeys();
     expect((await claim(path, second.publicKey)).status).toBe(409);
     await expect(readShare(second, id, sealed.envelope, secret)).rejects.toThrow();
     // The first browser without the link secret cannot read it either.
-    await expect(readShare(first, id, sealed.envelope, crypto.getRandomValues(new Uint8Array(32)))).rejects.toThrow();
+    await expect(readShare(first, id, sealed.envelope, randomToken())).rejects.toThrow();
 
     const done = await SELF.fetch(`${ORIGIN}${path}/received`, {
       method: "POST",
@@ -364,7 +299,7 @@ describe("share links", () => {
   it("lets only one of two browsers that press Show at the same time win", async () => {
     const device = await createDevice();
     const { path } = await share(device);
-    const keys = await Promise.all([browserKeys(), browserKeys(), browserKeys()]);
+    const keys = await Promise.all([makeKeys(), makeKeys(), makeKeys()]);
     const results = await Promise.all(keys.map((k) => claim(path, k.publicKey)));
     expect(results.map((r) => r.status).sort()).toEqual([200, 409, 409]);
     const winner = keys[results.findIndex((r) => r.status === 200)]!;
@@ -393,7 +328,7 @@ describe("share links", () => {
     await env.DB.prepare("update secrets set expires_at = ? where id = ?")
       .bind(new Date(Date.now() - 1000).toISOString(), id)
       .run();
-    expect((await claim(path, (await browserKeys()).publicKey)).status).toBe(404);
+    expect((await claim(path, (await makeKeys()).publicKey)).status).toBe(404);
     await cleanup(env, loadConfig(env));
     const row = await env.DB.prepare("select ciphertext, finished_by from secrets where id = ?")
       .bind(id)

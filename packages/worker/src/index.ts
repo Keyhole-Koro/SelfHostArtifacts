@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { PASSKEY_CLIENT_JS } from "./accounts/passkey-client.ts";
+import passkey from "./accounts/passkey.browser.ts?script";
 import { accountScreen } from "./accounts/screens/account.tsx";
 import { pairingScreen } from "./accounts/screens/pairing.tsx";
 import { auth, invites } from "./accounts/screens/sign-in.tsx";
@@ -14,9 +14,9 @@ import { cleanup } from "./cron.ts";
 import { frontForms } from "./fronts/forms.ts";
 import { ARRANGE_SCRIPT } from "./fronts/screen.ts";
 import { frontScreens } from "./fronts/screens.ts";
-import { ISSUES_JS } from "./issues/client.ts";
 import { issueFiles } from "./issues/screens/files.ts";
 import { issuePages } from "./issues/screens/index.ts";
+import issues from "./issues/script/issues.browser.ts?script";
 import { hooks } from "./issues/webhook.ts";
 import { commentAnswers } from "./pages/screens/comments.tsx";
 import { diffScreen } from "./pages/screens/diff.tsx";
@@ -30,8 +30,8 @@ import { searchScreen } from "./pages/screens/search.tsx";
 import { viewerScreen } from "./pages/screens/viewer.tsx";
 import { projectPages } from "./projects/settings.tsx";
 import { content } from "./render/serve.ts";
-import { SECRET_CLIENT_JS } from "./secrets/client.ts";
 import { secretPages } from "./secrets/page.tsx";
+import secret from "./secrets/secret.browser.ts?script";
 import { secretSettings } from "./secrets/settings.tsx";
 import { settingsScreen } from "./settings/page.tsx";
 import { assetResponse } from "./ui/assets.ts";
@@ -78,10 +78,10 @@ app.route("/c", content);
 app.route("/hooks", hooks);
 app.route("/issues/files", issueFiles);
 const scripts = {
-  "passkey.js": PASSKEY_CLIENT_JS,
-  "secret.js": SECRET_CLIENT_JS,
+  "passkey.js": passkey,
+  "secret.js": secret,
   "ui.js": ui,
-  "issues.js": ISSUES_JS,
+  "issues.js": issues,
   "paper.js": PAPER_JS,
   // paper-in-paper's layout for the papers, loaded only by readers who pick it (ui/paper-client.ts).
   "paper-pip.js": PAPER_PIP_JS,

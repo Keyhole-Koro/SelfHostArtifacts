@@ -1,9 +1,10 @@
 import type { Child } from "hono/jsx";
 import { HOME_LABEL } from "../pages/lists.ts";
 import { childrenOf, type TreeRow } from "../pages/tree.ts";
-import { Time } from "./layout.tsx";
+import { Icon } from "./icon.tsx";
+import { Time } from "./time.tsx";
 
-/** The pages of a project as a tree: in the list (with versions and times) and beside a page. */
+/** The pages of a project as a tree: in the list (with descriptions and times) and beside a page. */
 export const TREE_STYLES = `
 .tree, .tree ul { list-style: none; margin: 0; padding: 0; }
 .tree ul { padding-left: var(--space-4); border-left: 1px solid var(--border); margin-left: 7px; }
@@ -51,7 +52,7 @@ export function LabelChips(props: { labels?: string[]; project?: string | null }
 
 /**
  * `open`: the pages whose children show (the rest fold); undefined opens all. `meta` adds the
- * version and the time of the last change to each page.
+ * description and the time of the last change to each page.
  */
 export function PageTree(props: {
   rows: TreeRow[];
@@ -64,84 +65,86 @@ export function PageTree(props: {
   project?: string | null;
 }) {
   const kids = childrenOf(props.rows);
-  const node = (r: TreeRow): Child => {
-    const under = kids.get(r.id) ?? [];
-    const threads = props.threads?.get(r.id) ?? 0;
-    const desc = props.meta && r.description ? r.description : "";
-    const row = (
-      <span
-        class={`node${r.id === props.current ? " current" : ""}${desc ? " wrap" : ""}`}
-        data-text={`${r.title} ${r.description ?? ""}`.toLowerCase()}
-      >
-        <span class="twist" aria-hidden="true">
-          {under.length ? "▶" : ""}
-        </span>
-        <a href={`/a/${r.id}`} aria-current={r.id === props.current ? "page" : undefined} title={r.title}>
-          {r.title}
-        </a>
-        {r.restriction && (
-          <span
-            class="lock"
-            title={
-              r.restriction === "view" ? "Only some people can view this page" : "Only some people can edit this page"
-            }
-          >
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="4" y="11" width="16" height="10" rx="2" />
-              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-            </svg>
-          </span>
-        )}
-        {threads > 0 && (
-          <span class="threads" title={`${threads} open comment ${threads === 1 ? "thread" : "threads"}`}>
-            <svg
-              width="11"
-              height="11"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.4"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-            </svg>
-            {threads}
-          </span>
-        )}
-        <LabelChips labels={props.labels?.get(r.id)} project={props.project} />
-        {props.meta && (
-          <span class="meta">
-            <Time iso={r.updated_at} />
-          </span>
-        )}
-        {desc && <span class="desc">{desc}</span>}
-      </span>
+  const branch = (page: TreeRow): Child => {
+    const under = kids.get(page.id) ?? [];
+    const node = (
+      <PageNode
+        page={page}
+        folds={under.length > 0}
+        current={page.id === props.current}
+        meta={props.meta}
+        labels={props.labels?.get(page.id)}
+        threads={props.threads?.get(page.id) ?? 0}
+        project={props.project}
+      />
     );
-    if (!under.length) return <li>{row}</li>;
+    if (!under.length) return <li>{node}</li>;
     return (
       <li>
-        <details open={props.open ? props.open.has(r.id) : true}>
-          <summary>{row}</summary>
-          <ul>{under.map(node)}</ul>
+        <details open={props.open ? props.open.has(page.id) : true}>
+          <summary>{node}</summary>
+          <ul>{under.map(branch)}</ul>
         </details>
       </li>
     );
   };
   return (
     <ul class="tree" id={props.id}>
-      {(kids.get(null) ?? []).map(node)}
+      {(kids.get(null) ?? []).map(branch)}
     </ul>
+  );
+}
+
+function PageNode(props: {
+  page: TreeRow;
+  folds: boolean;
+  current: boolean;
+  meta?: boolean;
+  labels?: string[];
+  threads: number;
+  project?: string | null;
+}) {
+  const { page, current, threads } = props;
+  const desc = props.meta && page.description;
+  return (
+    <span
+      class={`node${current ? " current" : ""}${desc ? " wrap" : ""}`}
+      data-text={`${page.title} ${page.description ?? ""}`.toLowerCase()}
+    >
+      <span class="twist" aria-hidden="true">
+        {props.folds ? "▶" : ""}
+      </span>
+      <a href={`/a/${page.id}`} aria-current={current ? "page" : undefined} title={page.title}>
+        {page.title}
+      </a>
+      {page.restriction && (
+        <span
+          class="lock"
+          title={
+            page.restriction === "view" ? "Only some people can view this page" : "Only some people can edit this page"
+          }
+        >
+          <Icon size={12} line={2.2}>
+            <rect x="4" y="11" width="16" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          </Icon>
+        </span>
+      )}
+      {threads > 0 && (
+        <span class="threads" title={`${threads} open comment ${threads === 1 ? "thread" : "threads"}`}>
+          <Icon size={11} line={2.4}>
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          </Icon>
+          {threads}
+        </span>
+      )}
+      <LabelChips labels={props.labels} project={props.project} />
+      {props.meta && (
+        <span class="meta">
+          <Time iso={page.updated_at} />
+        </span>
+      )}
+      {desc && <span class="desc">{desc}</span>}
+    </span>
   );
 }

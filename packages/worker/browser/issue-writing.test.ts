@@ -1,0 +1,367 @@
+/** Writing in an issue: what is kept until it is sent, a look beforehand, pictures, and two people at the same text. */
+import { beforeAll, describe, it } from "@artifact/testing";
+import type { Page } from "playwright";
+import { answered, expect, hold, mayLog, open } from "./browser.ts";
+import { changed, issue, type Person, person, reworded } from "./seed.ts";
+
+let mika: Person;
+let noa: Person;
+beforeAll(async () => {
+  mika = await person("Mika", "root");
+  noa = await person("Noa", "root");
+});
+
+const see = async (title: string, more = {}) => open(`/issues/${await issue(title, more)}`, mika);
+const comment = (page: Page) => page.getByRole("textbox", { name: "Comment" });
+const description = (page: Page) => page.getByRole("textbox", { name: "Description" });
+/** What somebody else has written into the description meanwhile. */
+const theirs = (page: Page) => page.locator("pre");
+/** What the site says at the bottom of the window. */
+const said = (page: Page) => page.getByRole("status");
+
+const send = (page: Page) => page.getByRole("button", { name: "Comment", exact: true }).click();
+const save = (page: Page) => page.getByRole("button", { name: "Save" }).first().click();
+async function rewrite(page: Page, words: string): Promise<void> {
+  await page.getByText("Edit", { exact: true }).first().click();
+  await description(page).fill(words);
+}
+
+/** A picture as a phone or a screenshot tool hands it over, and one of a kind that not every browser shows. */
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+const BITMAP = Buffer.from(
+  "Qk06AAAAAAAAADYAAAAoAAAAAQAAAAEAAAABABgAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAyFAoAA==",
+  "base64",
+);
+const picture = (name: string) => ({ name, mimeType: "image/png", buffer: PNG });
+
+/** Pastes a picture, and what the clipboard has beside it. Returns whether that is left to the browser. */
+const paste = (page: Page, name: string, text = "") =>
+  comment(page).evaluate(
+    (area, { name, text, data }) => {
+      const files = new DataTransfer();
+      files.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type: "image/png" }));
+      if (text) files.setData("text/plain", text);
+      return area.dispatchEvent(new ClipboardEvent("paste", { clipboardData: files, bubbles: true, cancelable: true }));
+    },
+    { name, text, data: PNG.toString("base64") },
+  );
+
+describe("what is written in an issue", () => {
+  it("is kept until it is sent", async () => {
+    mayLog(/Failed to load resource/);
+    const page = await see("Write a song");
+    await comment(page).fill("It begins with the sea");
+    await page.reload();
+    await expect(comment(page)).toHaveValue("It begins with the sea");
+    await page.context().setOffline(true);
+    await send(page);
+    await expect(said(page)).toHaveText("The site cannot be reached. What you wrote is still here.");
+    await page.context().setOffline(false);
+    await page.context().clearCookies();
+    await send(page);
+    await expect(said(page)).toHaveText(/^You are signed out\. What you wrote is kept/);
+    const { pathname } = new URL(page.url());
+    await expect(said(page)).toHaveAttribute("href", `/auth/login?next=${encodeURIComponent(pathname)}`);
+    await expect(comment(page)).toHaveValue("It begins with the sea");
+  });
+
+  it("is kept with the text that it was made from, when it is a description", async () => {
+    const key = await issue("Plan the trip", { body: "Sail on Monday." });
+    const page = await open(`/issues/${key}`, mika);
+    await rewrite(page, "Sail on Tuesday.");
+    // As it has been kept in people's browsers since there are issues.
+    const kept = await page.evaluate((name) => localStorage.getItem(name), `issues:draft:body:${key}`);
+    expect(JSON.parse(kept!)).toEqual({ text: "Sail on Tuesday.", base: "Sail on Monday." });
+    await page.reload();
+    await expect(description(page)).toHaveValue("Sail on Tuesday.");
+    await save(page);
+    await expect(page.getByRole("paragraph").filter({ hasText: "Sail on Tuesday." })).toBeVisible();
+    await expect(description(page)).toBeHidden();
+  });
+
+  it("is kept with the question that it answers, and what is picked never stands under another one", async () => {
+    const key = await issue("Buy paint", { decision: "Red or blue?", choices: ["Red", "Blue"] });
+    const page = await open(`/issues/${key}`, mika);
+    const blue = page.getByRole("radio", { name: "Blue" });
+    const words = page.getByRole("textbox", { name: "Your decision" });
+    await blue.check();
+    await words.fill("Like the sky.");
+    await page.reload();
+    await expect(blue).toBeChecked();
+    await expect(words).toHaveValue("Like the sky.");
+    await reworded(key, "Green or blue?");
+    await page.reload();
+    await expect(page.getByText("Green or blue?").first()).toBeVisible();
+    await expect(words).toHaveValue("Like the sky.");
+    await expect(blue).not.toBeChecked();
+  });
+
+  it("is forgotten when it is given up", async () => {
+    const page = await see("Plan the trip", { body: "Sail on Monday." });
+    await rewrite(page, "Sail on Tuesday.");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(description(page)).toBeHidden();
+    await page.reload();
+    await page.getByText("Edit", { exact: true }).first().click();
+    await expect(description(page)).toHaveValue("Sail on Monday.");
+  });
+
+  it("stays where it is when the site does not take it, which says why for some seconds", async () => {
+    mayLog(/40\d|502/);
+    const page = await open("about:blank", mika);
+    await page.clock.install();
+    await page.goto(`/issues/${await issue("Get ready")}`);
+    await page.getByText("+ Link an issue").click();
+    const other = page.getByRole("combobox", { name: "Issue", exact: true });
+    await other.fill("HAR-9999");
+    await other.press("Enter");
+    await expect(said(page)).toHaveText(/HAR-9999/);
+    await page.clock.runFor(10_000);
+    await expect(said(page)).toHaveCount(0);
+    await expect(other).toHaveValue("HAR-9999");
+    // From something between here and the site.
+    const broken = { status: 502, contentType: "text/html", body: "<h1>Bad gateway</h1>" };
+    await page.route(page.url(), (route) => route.fulfill(broken));
+    await other.press("Enter");
+    await expect(said(page)).toHaveText("It did not work (502). Try again.");
+  });
+
+  it("can be looked at beforehand", async () => {
+    mayLog(/Failed to load resource/);
+    const page = await see("Write a song");
+    const look = page.getByRole("button", { name: "Preview" });
+    await comment(page).fill("It begins with the **sea**.");
+    await page.context().setOffline(true);
+    await look.click();
+    await expect(said(page)).toHaveText("The site cannot be reached. What you wrote is still here.");
+    await expect(comment(page)).toBeVisible();
+    await page.context().setOffline(false);
+    await look.click();
+    await expect(page.getByRole("strong")).toHaveText("sea");
+    await expect(comment(page)).toBeHidden();
+    await page.getByRole("button", { name: "Write" }).click();
+    await expect(comment(page)).toBeFocused();
+    await look.click();
+    await send(page);
+    await expect(page.getByRole("article")).toHaveText(/It begins with the sea\./);
+    await expect(comment(page)).toHaveValue("");
+
+    await look.click();
+    await expect(comment(page)).toBeHidden();
+    await send(page); // but there is nothing to send, and the browser shows where it is missing
+    await expect(comment(page)).toBeFocused();
+    await page.context().clearCookies();
+    await look.click();
+    await expect(said(page)).toHaveText(/^You are signed out/);
+  });
+
+  it("is looked at when the button is clicked twice, too, which then leads back to the text", async () => {
+    const page = await see("Write a song");
+    await comment(page).fill("It begins with the **sea**.");
+    const both = answered(page, /\/issues\/preview$/, 2);
+    await page.getByRole("button", { name: "Preview" }).dblclick();
+    await both;
+    await expect(page.getByRole("strong")).toHaveText("sea");
+    await page.getByRole("button", { name: "Write" }).click();
+    await expect(comment(page)).toBeFocused();
+    await expect(page.getByRole("button", { name: "Preview" })).toBeVisible();
+  });
+
+  it("has room to grow where the browser does not see to it by itself", async () => {
+    const page = await open("about:blank", mika);
+    await page.addInitScript(() => {
+      const supports = CSS.supports.bind(CSS) as (...asked: string[]) => boolean;
+      CSS.supports = (...asked: string[]) => asked[0] !== "field-sizing" && supports(...asked);
+    });
+    await page.goto(`/issues/${await issue("Write a song", { body: "la\n".repeat(20) })}`);
+    const height = (area = comment(page)) => area.evaluate((it) => Number.parseFloat(it.style.height));
+    const empty = await height();
+    await comment(page).fill("la\n".repeat(10));
+    expect(await height()).toBeGreaterThan(empty + 100);
+    await comment(page).fill("la\n".repeat(200));
+    expect(await height()).toBeCloseTo(0.7 * page.viewportSize()!.height);
+    await page.getByText("Edit", { exact: true }).first().click();
+    await expect(description(page)).toBeVisible();
+    await expect.poll(() => height(description(page))).toBeGreaterThan(empty + 200);
+  });
+});
+
+describe("a picture in an issue", () => {
+  it("is pasted, dropped or picked", async () => {
+    const page = await see("Draw the boat");
+    await comment(page).focus();
+    await paste(page, "sketch.png");
+    await expect(comment(page)).toHaveValue(/^!\[sketch\]\(\/issues\/files\//);
+    await comment(page).drop({ files: picture("map.png") });
+    await expect(comment(page)).toHaveValue(/!\[map\]\(\/issues\/files\//);
+    const picked = page.waitForEvent("filechooser");
+    await page.getByText("Add a picture").last().click();
+    await (await picked).setFiles(picture("photo.png"));
+    await expect(comment(page)).toHaveValue(/!\[photo\]\(\/issues\/files\//);
+    await send(page);
+    await expect(page.getByRole("img", { name: "sketch" })).toHaveJSProperty("naturalWidth", 1);
+    await expect(page.getByRole("img", { name: "photo" })).toBeVisible();
+  });
+
+  it("goes where the person is writing, who can go on while it is on its way", async () => {
+    const page = await see("Draw the harbor");
+    const goOn = await hold(page, /\/issues\/files\?/);
+    await comment(page).fill("Before and after");
+    await comment(page).evaluate((area: HTMLTextAreaElement) => area.setSelectionRange(6, 10));
+    await comment(page).drop({ files: [picture("map.png"), picture("[old] rope.png")] });
+    await expect(comment(page)).toHaveValue(
+      "Before\n![Uploading map.png (1)…]()\n![Uploading old rope.png (2)…]()\n after",
+    );
+    await page.keyboard.type("Then");
+    goOn();
+    const link = String.raw`\(/issues/files/[0-9a-f]{64}\.png\)`;
+    await expect(comment(page)).toHaveValue(
+      new RegExp(`^Before\n!\\[map\\]${link}\n!\\[old rope\\]${link}\nThen after$`),
+    );
+    await page.keyboard.type("!");
+    await expect(comment(page)).toHaveValue(/\nThen! after$/);
+  });
+
+  it("does not move the person who goes on before it", async () => {
+    const page = await see("Draw the harbor");
+    const goOn = await hold(page, /\/issues\/files\?/);
+    await comment(page).focus();
+    await comment(page).drop({ files: picture("map.png") });
+    await comment(page).evaluate((area: HTMLTextAreaElement) => area.setSelectionRange(0, 0));
+    await page.keyboard.type("Look");
+    goOn();
+    await expect(comment(page)).toHaveValue(/^Look!\[map\]\(\/issues\/files\//);
+    await page.keyboard.type(" here: ");
+    await expect(comment(page)).toHaveValue(/^Look here: !\[map\]\(\/issues\/files\//);
+  });
+
+  it("leaves nothing behind when it does not arrive, and takes nothing along", async () => {
+    mayLog(/Failed to load resource/);
+    const page = await see("Draw the harbor");
+    const goOn = await hold(page, /\/issues\/files\?/);
+    await comment(page).fill("Look:");
+    await comment(page).drop({ files: picture("map.png") });
+    await page.keyboard.press("Backspace"); // the new line behind it
+    await page.keyboard.type(" and so on");
+    await expect(comment(page)).toHaveValue("Look:\n![Uploading map.png (1)…]() and so on");
+    await page.context().setOffline(true);
+    goOn();
+    await expect(comment(page)).toHaveValue("Look:\n and so on");
+    await page.keyboard.type(".");
+    await expect(comment(page)).toHaveValue("Look:\n and so on.");
+  });
+
+  it("arrives before the comment is sent, once, however fast the person is", async () => {
+    const page = await see("Draw the harbor");
+    const goOn = await hold(page, /\/issues\/files\?/);
+    await comment(page).drop({ files: picture("map.png") });
+    await comment(page).press("ControlOrMeta+Enter");
+    await comment(page).press("ControlOrMeta+Enter");
+    goOn();
+    await expect(page.getByRole("img", { name: "map" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("article")).toHaveCount(1);
+  });
+
+  it("becomes a JPEG when it is of another kind, and what is none is refused", async () => {
+    mayLog(/Failed to load resource/);
+    const page = await see("Draw the boat");
+    await comment(page).drop({ files: { name: "boat.bmp", mimeType: "image/bmp", buffer: BITMAP } });
+    await expect(comment(page)).toHaveValue(/^!\[boat\]\(\/issues\/files\/[0-9a-f]{64}\.jpg\)\n$/);
+    const before = await comment(page).inputValue();
+    const list = Buffer.from("rope, lamp");
+    await comment(page).drop({ files: { name: "list.txt", mimeType: "text/plain", buffer: list } });
+    await expect(said(page)).toHaveText(
+      "list.txt is not a picture that can be shown here. Use PNG, JPEG, WebP or GIF.",
+    );
+    await comment(page).drop({ files: { name: "list.png", mimeType: "image/png", buffer: list } });
+    await expect(said(page)).toHaveText(/^A picture in an issue is a PNG, JPEG, WebP or GIF file\./);
+    await page.context().setOffline(true);
+    await comment(page).drop({ files: picture("map.png") });
+    await expect(said(page)).toHaveText("The picture did not arrive. Try again.");
+    await expect(comment(page)).toHaveValue(before);
+  });
+
+  it("is not taken when it only comes along with text, as from a spreadsheet", async () => {
+    const page = await see("Count the money");
+    expect(await paste(page, "cells.png", "1\t2")).toBe(true);
+    await expect(comment(page)).toHaveValue("");
+  });
+
+  it("is shown where it would go, while it is dragged over the page", async () => {
+    const page = await see("Draw the boat");
+    const dataTransfer = await page.evaluateHandle(() => {
+      const files = new DataTransfer();
+      files.items.add(new File(["…"], "map.png"));
+      return files;
+    });
+    await comment(page).dispatchEvent("dragover", { dataTransfer });
+    await expect(comment(page)).toHaveClass("drop");
+    await comment(page).dispatchEvent("dragleave", { dataTransfer });
+    await expect(comment(page)).not.toHaveClass("drop");
+  });
+});
+
+describe("two people who write", () => {
+  it("in the same place of a description see what the other one wrote, before it is replaced", async () => {
+    mayLog(/409/);
+    const page = await see("Plan the trip", { body: "Sail on Monday." });
+    const his = await open(page.url(), noa);
+    await rewrite(page, "Sail on Tuesday.");
+    await rewrite(his, "Sail on Friday.");
+    await save(page);
+    await expect(page.getByRole("paragraph").filter({ hasText: "Sail on Tuesday." })).toBeVisible();
+    await save(his);
+    await expect(his.getByText(/^Somebody changed the same place while you were writing/)).toBeVisible();
+    await expect(theirs(his)).toHaveText("Sail on Tuesday.");
+    await save(his);
+    await expect(his.getByRole("paragraph").filter({ hasText: "Sail on Friday." })).toBeVisible();
+  });
+
+  it("see it each time, until one of them gives up", async () => {
+    mayLog(/409/);
+    const key = await issue("Plan the trip", { body: "Sail on Monday." });
+    const page = await open(`/issues/${key}`, mika);
+    await rewrite(page, "Sail on Tuesday.");
+    for (const text of ["Sail on Friday.", "Sail on Sunday."]) {
+      await changed(key, { body: text });
+      await save(page);
+      await expect(theirs(page)).toHaveText(text);
+      await expect(description(page)).toHaveValue("Sail on Tuesday.");
+    }
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(theirs(page)).toHaveCount(0);
+    await expect(description(page)).toBeHidden();
+  });
+
+  it("see it also when the page was closed meanwhile, and it stays there", async () => {
+    mayLog(/409/);
+    const key = await issue("Plan the trip", { body: "Sail on Monday." });
+    const page = await open(`/issues/${key}`, mika);
+    await rewrite(page, "Sail on Tuesday.");
+    await changed(key, { body: "Sail on Friday." });
+    await page.reload();
+    const upToDate = answered(page, /\/HAR-\d+$/, 3); // the refusal, what the other one wrote, and what else is new
+    await save(page);
+    await upToDate;
+    await expect(theirs(page)).toHaveText("Sail on Friday.");
+    await expect(description(page)).toHaveValue("Sail on Tuesday.");
+    await save(page);
+    await expect(page.getByRole("paragraph").filter({ hasText: "Sail on Tuesday." })).toBeVisible();
+  });
+
+  it("are told so when the site cannot say what the other one wrote", async () => {
+    mayLog(/Failed to load resource/);
+    const key = await issue("Plan the trip", { body: "Sail on Monday." });
+    const page = await open(`/issues/${key}`, mika);
+    await rewrite(page, "Sail on Tuesday.");
+    await changed(key, { body: "Sail on Friday." });
+    await page.route(page.url(), (route) => (route.request().method() === "GET" ? route.abort() : route.continue()));
+    await save(page);
+    await expect(said(page)).toHaveText("The description changed meanwhile. Copy your text and reload the page.");
+    await expect(description(page)).toHaveValue("Sail on Tuesday.");
+  });
+});

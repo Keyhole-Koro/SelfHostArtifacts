@@ -1,5 +1,6 @@
 import { DESIGN_TEMPLATE, type DesignPage } from "../pages/design.ts";
-import { CsrfField, Time } from "./layout.tsx";
+import { CsrfField } from "./layout.tsx";
+import { Time } from "./time.tsx";
 
 /** The pages with the owner's design instructions: what each is for, and why one does not count. */
 export function DesignRows(props: { pages: DesignPage[] }) {
@@ -8,28 +9,28 @@ export function DesignRows(props: { pages: DesignPage[] }) {
       {props.pages.length === 0 && (
         <li class="empty">None yet: agents follow the design skill that comes with artifact.</li>
       )}
-      {props.pages.map((p) => (
+      {props.pages.map((page) => (
         <li>
           <div class="main">
-            <a class="title" href={`/a/${p.id}`}>
-              {p.title}
+            <a class="title" href={`/a/${page.id}`}>
+              {page.title}
             </a>{" "}
-            <span class="badge">{p.project ?? "Every page"}</span>{" "}
-            {p.unused && <span class="badge warn">Not followed</span>}
+            <span class="badge">{page.project ?? "Every page"}</span>{" "}
+            {page.unused && <span class="badge warn">Not followed</span>}
             <div class="desc">
-              {p.unused === "format" ? (
+              {page.unused === "format" ? (
                 "Agents follow Markdown pages only. Write it as one."
-              ) : p.unused === "author" ? (
-                `${p.by} saved it last. Read it, and save it yourself if agents should follow it.`
+              ) : page.unused === "author" ? (
+                `${page.by} saved it last. Read it, and save it yourself if agents should follow it.`
               ) : (
                 <>
-                  Version {p.version}, saved <Time iso={p.updated_at} />
+                  Version {page.version}, saved <Time iso={page.updated_at} />
                 </>
               )}
             </div>
           </div>
           <div class="side">
-            <a class="button" href={`/a/${p.id}/edit`}>
+            <a class="button" href={`/a/${page.id}/edit`}>
               Edit
             </a>
           </div>
@@ -41,30 +42,25 @@ export function DesignRows(props: { pages: DesignPage[] }) {
 
 /** Begins a page of instructions, for every page (null) or a project's. */
 export function WriteDesign(props: { csrf: string; projects: (string | null)[] }) {
-  const { projects } = props;
-  if (projects.length === 0) return null;
-  const only = projects.length === 1 ? projects[0]! : undefined;
+  const [first, ...more] = props.projects;
+  if (first === undefined) return null;
   return (
     <form method="post" action="/new" class="field-row" style="align-items:center;margin-top:var(--space-3)">
       <CsrfField token={props.csrf} />
       <input type="hidden" name="template" value={DESIGN_TEMPLATE.id} />
       <input type="hidden" name="title" value={DESIGN_TEMPLATE.name} />
       <input type="hidden" name="parent" value="-" />
-      {projects.length === 1 ? (
-        <input type="hidden" name="project" value={only ?? ""} />
-      ) : (
+      {more.length > 0 ? (
         <select name="project" aria-label="Which pages the instructions are for">
-          {projects.map((p) => (
-            <option value={p ?? ""}>{p ?? "Every page"}</option>
+          {props.projects.map((project) => (
+            <option value={project ?? ""}>{project ?? "Every page"}</option>
           ))}
         </select>
+      ) : (
+        <input type="hidden" name="project" value={first ?? ""} />
       )}
       <button type="submit">
-        {projects.length > 1
-          ? "Write instructions"
-          : only
-            ? `Write instructions for ${only}`
-            : "Write instructions for every page"}
+        {more.length > 0 ? "Write instructions" : `Write instructions for ${first ?? "every page"}`}
       </button>
     </form>
   );

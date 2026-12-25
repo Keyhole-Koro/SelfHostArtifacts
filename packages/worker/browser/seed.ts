@@ -5,6 +5,7 @@ import {
   createTestUser,
   publish,
   sessionCookie,
+  signedFetch,
   signedJson,
   type TestDevice,
 } from "../test/support/helpers.ts";
@@ -59,4 +60,19 @@ export async function issue(title: string, more: object = {}): Promise<string> {
   const body = (await response.json()) as { issue: { key: string } };
   if (response.status !== 201) throw new Error(JSON.stringify(body));
   return body.issue.key;
+}
+
+/** An agent changes an issue, for example its text: { body: "Sail on Friday." }. */
+export async function changed(key: string, change: object): Promise<void> {
+  const response = await signedJson(await agent(), "PATCH", `/api/v1/issues/${key}`, change);
+  if (!response.ok) throw new Error(await response.text());
+}
+
+/** An agent asks the question of an issue in other words. */
+export async function reworded(key: string, question: string): Promise<void> {
+  const api = `/api/v1/issues/${key}`;
+  const { questions } = (await (await signedFetch(await agent(), "GET", api)).json()) as {
+    questions: { id: string }[];
+  };
+  await signedJson(await agent(), "PATCH", `${api}/comments/${questions[0]!.id}`, { body: question });
 }

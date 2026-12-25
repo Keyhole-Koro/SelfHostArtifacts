@@ -2,9 +2,10 @@
 import { createCipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
 import { SECRET_INFO, SECRET_SHARE_INFO } from "@artifact/shared";
 import { describe, it } from "@artifact/testing";
+import type { Page, Route } from "playwright";
 import { base64url, fromBase64url } from "../src/core/encoding.ts";
 import { signedFetch, signedJson } from "../test/support/helpers.ts";
-import { expect, mayLog, open, PHONE } from "./browser.ts";
+import { expect, hold, mayLog, open, PHONE } from "./browser.ts";
 import { agent, person } from "./seed.ts";
 
 const GATE = { items: [{ name: "Gate", value: "4711 0815" }] };
@@ -18,18 +19,47 @@ function sealed(secret: Uint8Array, salt: Uint8Array, context: string) {
   return { v: 1, iv: base64url(iv), ct: base64url(Buffer.concat(parts)) };
 }
 
-async function handOver(more: object = {}): Promise<{ id: string; url: string }> {
-  const made = await signedJson(await agent(), "POST", "/api/v1/secrets", { label: "The harbor's gate", ...more });
-  return (await made.json()) as { id: string; url: string };
+interface Handover {
+  id: string;
+  url: string;
 }
+async function handOver(more: object = {}): Promise<Handover> {
+  const made = await signedJson(await agent(), "POST", "/api/v1/secrets", { label: "The harbor's gate", ...more });
+  return (await made.json()) as Handover;
+}
+
+/** A link that has the secret's key after its "#". */
+async function shared(): Promise<Handover & { link: string }> {
+  const key = randomBytes(32);
+  const made = await handOver({ share: sealed(key, new Uint8Array(), SECRET_SHARE_INFO) });
+  return { ...made, link: `${made.url}#${base64url(key)}` };
+}
+
+/** What the agent learns of a secret on its way. */
+async function standing(id: string): Promise<{ status: string; public_key: string }> {
+  const answer = await signedFetch(await agent(), "GET", `/api/v1/secrets/${id}`);
+  return (await answer.json()) as { status: string; public_key: string };
+}
+
+/** The agent encrypts the secret for the browser that has opened the link. */
+async function send(id: string): Promise<void> {
+  const recipient = fromBase64url((await standing(id)).public_key);
+  const sender = createECDH("prime256v1");
+  const epk = sender.generateKeys();
+  const salt = Buffer.concat([epk, recipient]);
+  const envelope = { epk: base64url(epk), ...sealed(sender.computeSecret(recipient), salt, `${SECRET_INFO}\0${id}`) };
+  await signedJson(await agent(), "PUT", `/api/v1/secrets/${id}/sealed`, { envelope });
+}
+
+/** All that this window's browser keeps. */
+const keptBy = async (page: Page) => JSON.stringify(await page.context().storageState({ indexedDB: true }));
+const show = (page: Page) => page.getByRole("button", { name: "Show" }).click();
 
 describe("a secret", () => {
   it("that is shared by a link is shown to the first browser alone, until it is deleted", async () => {
-    const key = randomBytes(32);
-    const { url } = await handOver({ share: sealed(key, new Uint8Array(), SECRET_SHARE_INFO) });
-    const link = `${url}#${base64url(key)}`;
+    const { url, link } = await shared();
     const phone = await open(link, undefined, PHONE);
-    await phone.getByRole("button", { name: "Show" }).click();
+    await show(phone);
     const gate = phone.getByRole("listitem").filter({ hasText: "Gate" });
     await expect(gate).not.toContainText("4711 0815");
     await gate.getByRole("button", { name: "Copy" }).click();
@@ -40,6 +70,8 @@ describe("a secret", () => {
     await expect(phone.getByRole("textbox")).toHaveValue("4711 0815");
     await gate.getByRole("button", { name: "Show" }).click();
     await expect(gate).toContainText("4711 0815");
+    await gate.getByRole("button", { name: "Hide" }).click();
+    await expect(gate).not.toContainText("4711 0815");
     await expect(phone).toHaveURL(url); // without the key, which would stay in the history
 
     await expect((await open(link)).getByText(/^This link was opened in another browser/)).toBeVisible();
@@ -47,8 +79,110 @@ describe("a secret", () => {
     await phone.reload();
     await phone.getByRole("button", { name: /delete it from the server$/ }).click();
     await expect(phone.getByText("Deleted. You can close this page.")).toBeVisible();
-    const left = JSON.stringify(await phone.context().storageState({ indexedDB: true }));
-    expect(left).toContain('"records":[]'); // the browser has thrown its key away
+    expect(await keptBy(phone)).toContain('"records":[]'); // the browser has thrown its key away
+  });
+
+  it("that is shared by a link is nobody's until somebody presses Show, whoever looks at the link", async () => {
+    const { id, url, link } = await shared();
+    await expect((await open(url)).getByText(/^The link is incomplete\./)).toBeVisible();
+    await expect((await open(link)).getByRole("button", { name: "Show" })).toBeVisible();
+    expect((await standing(id)).status).toBe("waiting");
+  });
+
+  it("cannot be read with another key than that of its link", async () => {
+    const { url } = await shared();
+    const page = await open(`${url}#${base64url(randomBytes(32))}`);
+    await show(page);
+    await expect(page.getByText(/^This browser could not decrypt the secret\./)).toBeVisible();
+  });
+
+  it("can still be read when the first try fails, even if only its answer was lost", async () => {
+    mayLog(/Failed to load resource/);
+    const page = await open((await shared()).link);
+    await page.route(/\/claim$/, (route) => route.fulfill({ status: 500, json: {} }), { times: 1 });
+    await show(page);
+    await expect(page.getByText("Something went wrong. Reload the page.")).toBeVisible();
+    await page.reload();
+    const lost = async (route: Route) => {
+      await route.fetch();
+      await route.abort();
+    };
+    await page.route(/\/claim$/, lost, { times: 1 });
+    await show(page);
+    await expect(page.getByText("Something went wrong. Reload the page.")).toBeVisible();
+    await page.reload(); // the site knows this browser's key now, which was kept before it was sent
+    await expect(page.getByText(/^Here is the secret\./)).toBeVisible();
+    await show(page);
+    await expect(page.getByText("4711 0815")).toBeVisible();
+  });
+
+  it("is not said to be gone when the site only has a moment of trouble", async () => {
+    mayLog(/500/);
+    const trouble = (route: Route) => route.fulfill({ status: 500, json: {} });
+    const page = await open("about:blank");
+    await page.route(/\/state$/, trouble, { times: 1 });
+    await page.goto((await shared()).link);
+    await expect(page.getByText("Something went wrong. Reload the page.")).toBeVisible();
+    await page.route(/\/sealed$/, trouble, { times: 1 });
+    await page.reload();
+    await show(page);
+    await expect(page.getByText("Something went wrong. Reload the page.")).toBeVisible();
+    await page.reload();
+    await expect(page.getByText(/^Here is the secret\./)).toBeVisible();
+  });
+
+  it("is not taken by a browser that cannot keep its key", async () => {
+    const { id, link } = await shared();
+    const page = await open("about:blank");
+    await page.addInitScript(() => {
+      IDBObjectStore.prototype.put = () => {
+        throw new DOMException("There is no room.", "QuotaExceededError");
+      };
+    });
+    await page.goto(link);
+    await show(page);
+    await expect(page.getByText(/^This browser cannot keep the key/)).toBeVisible();
+    await expect(page).toHaveURL(link); // to open it elsewhere
+    expect((await standing(id)).status).toBe("waiting");
+
+    const asked = await handOver();
+    await page.goto(asked.url);
+    await expect(page.getByText(/^This browser cannot keep the key/)).toBeVisible();
+    expect((await standing(asked.id)).status).toBe("waiting");
+  });
+
+  it("cannot be received where a site may keep nothing", async () => {
+    const page = await open("about:blank");
+    await page.addInitScript(() => {
+      IDBFactory.prototype.open = () => {
+        throw new DOMException("The person said no.", "SecurityError");
+      };
+    });
+    for (const { id, url } of [await shared(), await handOver()]) {
+      await page.goto(url);
+      await expect(page.getByText(/^This browser cannot keep the key/)).toBeVisible();
+      expect((await standing(id)).status).toBe("waiting");
+    }
+  });
+
+  it("is shown when it cannot be copied, and can be deleted at another try", async () => {
+    mayLog(/Failed to load resource/);
+    const page = await open((await shared()).link);
+    await show(page);
+    await page.evaluate(() => (navigator.clipboard.writeText = () => Promise.reject(new Error("Not allowed."))));
+    await page.getByRole("button", { name: "Copy" }).click();
+    await expect(page.getByText("4711 0815")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Hide" })).toBeVisible();
+    await page.route(/\/received$/, (route) => route.fulfill({ status: 500, json: {} }), { times: 1 });
+    const done = page.getByRole("button", { name: /delete it from the server$/ });
+    await done.click();
+    await expect(done).toBeEnabled();
+    await page.context().setOffline(true);
+    await done.click();
+    await expect(done).toBeEnabled();
+    await page.context().setOffline(false);
+    await done.click();
+    await expect(page.getByText("Deleted. You can close this page.")).toBeVisible();
   });
 
   it("that is asked for arrives by itself in the browser that waits for it", async () => {
@@ -56,18 +190,48 @@ describe("a secret", () => {
     const page = await open("about:blank");
     await page.clock.install(); // the page asks every five seconds
     await page.goto(url);
-    await expect(page.getByText(/^\d{4} \d{4} \d{4}$/)).toBeVisible();
+    const fingerprint = page.getByText(/^\d{4} \d{4} \d{4}$/);
+    const digits = await fingerprint.innerText();
+    await page.reload();
+    await expect(fingerprint).toHaveText(digits); // the key is that of the first visit
+    await expect((await open(url)).getByText(/^This link was opened in another browser/)).toBeVisible();
 
-    const state = await signedFetch(await agent(), "GET", `/api/v1/secrets/${id}`);
-    const recipient = fromBase64url(((await state.json()) as { public_key: string }).public_key);
-    const sender = createECDH("prime256v1");
-    const epk = sender.generateKeys();
-    const salt = Buffer.concat([epk, recipient]);
-    const envelope = { epk: base64url(epk), ...sealed(sender.computeSecret(recipient), salt, `${SECRET_INFO}\0${id}`) };
-    await signedJson(await agent(), "PUT", `/api/v1/secrets/${id}/sealed`, { envelope });
-
+    await send(id);
     await page.clock.runFor(5_000);
-    await page.getByRole("button", { name: "Show" }).click();
+    await show(page);
+    await expect(page.getByText("4711 0815")).toBeVisible();
+  });
+
+  it("that is asked for goes to one of two browsers that open the link together", async () => {
+    mayLog(/409/);
+    const { url } = await handOver();
+    const late = await open("about:blank");
+    const goOn = await hold(late, /\/claim$/);
+    await late.goto(url);
+    await expect(late.getByText("Preparing a key in this browser…")).toBeVisible();
+    await expect((await open(url)).getByText(/^This browser is ready\./)).toBeVisible();
+    goOn();
+    await expect(late.getByText(/^This link was opened in another browser/)).toBeVisible();
+    expect(await keptBy(late)).toContain('"records":[]');
+  });
+
+  it("that is taken back is gone for the browser that waits for it", async () => {
+    mayLog(/404/);
+    const { id, url } = await handOver();
+    const page = await open("about:blank");
+    await page.clock.install();
+    await page.goto(url);
+    await expect(page.getByText(/^This browser is ready\./)).toBeVisible();
+    await signedFetch(await agent(), "DELETE", `/api/v1/secrets/${id}`);
+    await page.clock.runFor(5_000);
+    await expect(page.getByText(/^This link has expired or was already used/)).toBeVisible();
+  });
+
+  it("is received in Japanese by who reads Japanese, with the time where they are", async () => {
+    const page = await open((await shared()).link, undefined, { locale: "ja-JP", timezoneId: "Asia/Tokyo" });
+    await expect(page.getByText(/^リンクの期限: \d{4}\/\d{2}\/\d{2} \d{1,2}:\d{2}$/)).toBeVisible();
+    await page.getByRole("button", { name: "表示する" }).click();
+    await page.getByRole("button", { name: "表示" }).click();
     await expect(page.getByText("4711 0815")).toBeVisible();
   });
 
