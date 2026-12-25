@@ -1,4 +1,4 @@
-import { createHash, createPrivateKey, type KeyObject, randomBytes, sign } from "node:crypto";
+import { createPrivateKey, type KeyObject, randomBytes, sign } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import {
   type ApiError,
@@ -8,13 +8,9 @@ import {
   formatSignatureHeader,
   pageIdAt,
 } from "@artifact/shared";
-import { utf8 } from "./bytes.ts";
+import { sha256Hex, utf8 } from "./bytes.ts";
 import { ArtifactError } from "./error.ts";
 import { loadConfig, originFor, type ProfileConfig, paths } from "./profile.ts";
-
-export function sha256Hex(data: Uint8Array | string): string {
-  return createHash("sha256").update(data).digest("hex");
-}
 
 export interface Session {
   config: Required<Pick<ProfileConfig, "host" | "device_id">> & ProfileConfig;

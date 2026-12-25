@@ -1,6 +1,5 @@
 import type { VaultTargetSpec } from "@artifact/shared";
-import { utf8 } from "../../bytes.ts";
-import { sha256Hex } from "../../client.ts";
+import { sha256Hex, utf8 } from "../../bytes.ts";
 import { ArtifactError } from "../../error.ts";
 import { said, toolFailed } from "../printed.ts";
 import { type Ran, runTool } from "../tool.ts";
