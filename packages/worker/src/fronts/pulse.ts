@@ -29,6 +29,7 @@ export function pulseQuery({ actor }: Pick<Reader, "actor">, project: string): S
   return sql`select ${issues},
       (select v.at from activity v join artifacts a on a.id = v.artifact_id where v.project = s.name
         and a.deleted_at is null and ${visibleTo(actor)} order by v.at desc limit 1) as page,
+      (select changed_at from issue_trackers where project = s.name) as other,
       coalesce(f.n, 0) as front${more}
     from spaces s left join fronts f on f.project = s.name where s.name = ${project} and ${projectVisibleTo(actor, sql`s.name`)}`;
 }

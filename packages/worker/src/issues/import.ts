@@ -25,7 +25,7 @@ import { mention, namedIn, refKind } from "./refs.ts";
 import { ISSUES_BY_KEY, type IssueRow, keyOf, type LinkRow, type TrackerRow } from "./rows.ts";
 import { indexComments, indexIssue, unindexComments } from "./search.ts";
 import { trackerStarted } from "./trackers.ts";
-import { type Fields, newIssue, setIssue, untilWritten, written } from "./writing.ts";
+import { type Fields, newIssue, newsIn, setIssue, untilWritten, written } from "./writing.ts";
 
 type Milestone = NonNullable<IssueImport["milestones"]>[number];
 type Issue = NonNullable<IssueImport["issues"]>[number];
@@ -61,6 +61,7 @@ export async function importIssues(work: Work, input: IssueImport, force: boolea
   if (milestones.length) await bringMilestones(job, milestones);
   if (issues.length) await bringIssues(job, issues);
   if (relations) await bringRelations(job, relations);
+  await run(work.db, newsIn(tracker.project, new Date().toISOString()));
   await audit(
     work,
     "issue.import",

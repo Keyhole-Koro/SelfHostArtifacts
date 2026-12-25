@@ -115,16 +115,18 @@ export async function overview(
 }
 
 /**
- * Changes with every change of an issue that they may see. Whoever shows issues compares it to know when to read them
- * again: it costs one row, a list thousands, and Cloudflare's free plan has 5 million a day.
+ * Changes with every change of an issue or a milestone that they may see. Whoever shows issues compares it to know when to
+ * read them again: it costs a row for each project, a list thousands, and Cloudflare's free plan has 5 million a day.
  */
 export async function pulse({ db, actor }: Reader): Promise<string> {
-  const newest = await first<{ updated_at: string }>(
+  const newest = await first<{ issue: string | null; other: string | null }>(
     db,
-    sql`select i.updated_at from issues i where ${projectVisibleTo(actor, sql`i.project`)}
-      order by i.updated_at desc limit 1`,
+    sql`select (select i.updated_at from issues i where ${projectVisibleTo(actor, sql`i.project`)}
+        order by i.updated_at desc limit 1) as issue,
+      (select max(coalesce(t.changed_at, t.created_at)) from issue_trackers t
+        where ${projectVisibleTo(actor, sql`t.project`)}) as other`,
   );
-  return newest?.updated_at ?? "0";
+  return [newest?.issue, newest?.other].map((at) => at ?? "-").join(" ");
 }
 
 /** The issues that a page belongs to: they link to it, or their texts do. */

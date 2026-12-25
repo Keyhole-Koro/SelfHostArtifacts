@@ -44,6 +44,10 @@ describe("whether something is new in a project", () => {
       everybody,
     );
     expect(await noticed(() => change("Harbor", 0, askAtTheRight, { asked: "Do that" }))).toEqual(everybody);
+    const launch = { project: "Harbor", name: "Launch" };
+    expect(await noticed(() => json("POST", "/api/v1/issues/milestones", launch))).toEqual(everybody);
+    const { id } = (await env.DB.prepare("select id from issue_milestones").first())!;
+    expect(await noticed(() => send("/projects/Harbor/milestones/delete", { id: String(id) }))).toEqual(everybody);
     expect(await noticed(async () => {})).toEqual([]);
   });
 

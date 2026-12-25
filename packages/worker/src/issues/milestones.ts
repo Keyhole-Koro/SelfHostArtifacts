@@ -7,7 +7,7 @@ import type { Work } from "../core/work.ts";
 import { renameOnFront } from "../fronts/milestones.ts";
 import { authorOf } from "./history.ts";
 import { BY_DUE, type MilestoneRow } from "./rows.ts";
-import { type Change, tell, untilWritten } from "./writing.ts";
+import { type Change, newsIn, tell, untilWritten } from "./writing.ts";
 
 export const listMilestones = (db: D1Database, project: string): Promise<MilestoneRow[]> =>
   all(db, sql`select m.* from issue_milestones m where m.project = ${project} order by ${BY_DUE}`);
@@ -56,6 +56,7 @@ export function saveMilestone(
           values (${is.id}, ${project}, ${free}, ${is.body}, ${is.due}, ${is.closed_at}, ${now}, ${now})
         on conflict (id) do update set name = excluded.name, body = excluded.body, due = excluded.due,
           closed_at = excluded.closed_at, changed_at = excluded.changed_at`,
+      newsIn(project, now),
       ...(found && found.name !== is.name ? await renameOnFront(work, project, new Map([[found.name, is.name]])) : []),
     ]);
     return written && { result: { ...is, created: !found } };
@@ -84,6 +85,7 @@ export async function deleteMilestone(work: Work, id: string): Promise<void> {
         json_object('from', m.name, 'to', null)
       from issues i join issue_milestones m on m.id = i.milestone where m.id = ${id}`,
     sql`update issues set milestone = null, updated_at = ${now}, version = version + 1 where milestone = ${id}`,
+    newsIn(sql`(select project from issue_milestones where id = ${id})`, now),
     sql`delete from issue_milestones where id = ${id}`,
   ]);
 }

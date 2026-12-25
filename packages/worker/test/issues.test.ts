@@ -503,6 +503,8 @@ describe("the list", () => {
           pulls: [{ url: "https://github.com/o/r/pull/7001", title: `${i.key}: x`, branch: "x", state: "open" }],
         }),
       () => make("Another"),
+      () => call("POST", "/milestones", { project: "Harbor", name: "Beat" }),
+      () => call("POST", "/milestones", { project: "Harbor", name: "Beat", due: "2027-02-01" }),
     ]) {
       await change();
       const after = await now();

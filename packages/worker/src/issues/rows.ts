@@ -12,6 +12,8 @@ export interface TrackerRow {
   /** The number of the next issue. */
   next: number;
   created_at: string;
+  /** When something changed that no issue tells by its own time (`newsIn`). */
+  changed_at: string | null;
 }
 
 export interface IssueRow {

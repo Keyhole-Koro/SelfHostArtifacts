@@ -1,7 +1,7 @@
 /**
- * What the screens of a large project ask of the database. Cloudflare's free plan has 5 million rows a day for all
- * requests together, and SQLite chooses how it finds them: a query that goes through a whole project for each of its
- * rows gives the right answer, and uses up the day.
+ * What the screens of a large project ask of the database, and the first screen of a site with two of them. Cloudflare's
+ * free plan has 5 million rows a day for all requests together, and SQLite chooses how it finds them: a query that goes
+ * through a whole project for each of its rows gives the right answer, and uses up the day.
  */
 import type { FrontStep } from "@artifact/shared";
 import { afterAll, beforeAll, describe, expect, it } from "@artifact/testing";
@@ -18,6 +18,7 @@ const [ISSUES, OPEN, PAGES, CHANGES] = [3000, 300, 300, 40];
  * may have the 2,700 read that are closed.
  */
 const MOST: Record<string, number> = {
+  "/": 1_200,
   "/p/Harbor": 6_500,
   "/p/Harbor?issues.milestone=Stage+3&issues.label=kind+2": 5_900,
   "/p/Harbor?open=HAR-7": 6_500,
@@ -38,6 +39,7 @@ const MOST: Record<string, number> = {
 };
 /** Somebody invited has the pages counted that they see, which costs three rows for each. */
 const MOST_FOR_GUESTS: Record<string, number> = {
+  "/": 500,
   "/p/Harbor": 8_000,
   "/p/Harbor/issues": 10_000,
   "/p/Harbor/pages": 6_500,
@@ -135,7 +137,7 @@ beforeAll(async () => {
   await send("/p/Harbor/front/wishes", { text: "Put the map first" });
 });
 
-describe("the screens of a large project", () => {
+describe("the screens of a large project, and the first one of its site", () => {
   it("ask the database a few times, and do not read what they do not show", async () => {
     const tooMuch: object[] = [];
     for (const [who, most] of [

@@ -422,4 +422,18 @@ describe("issues from another tracker", () => {
     expect((await send({ issues: many.slice(0, 20) })).body).toMatchObject({ issues: 20, comments: 500 });
     expect((await read("APP-119")).comment_list).toHaveLength(25);
   });
+
+  it("are noticed by whoever has the lists open, though they bring the times along that they had there", async () => {
+    const pulse = async () => (await signedFetch(device, "GET", "/api/v1/issues/pulse")).text();
+    await signedJson(device, "POST", "/api/v1/issues", {
+      project: "App",
+      key: "APP",
+      title: "Newer than all that comes",
+    });
+    for (const title of ["Fog horn", "Fog bell"]) {
+      const before = await pulse();
+      await send({ issues: [issue(970, { title })] });
+      expect(await pulse()).not.toBe(before);
+    }
+  });
 });
