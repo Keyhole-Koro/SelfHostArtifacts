@@ -4,8 +4,8 @@ import { commonLines, merge3 } from "../src/core/merge.ts";
 const L = { mine: "your text", theirs: "v3 by Sam" };
 const lines = (...l: string[]) => l.join("\n");
 
-describe("merge3", () => {
-  it("lines up equal lines", () => {
+describe("commonLines", () => {
+  it("pairs the lines that are the same", () => {
     expect(commonLines(["a", "b", "c"], ["a", "x", "c"])).toEqual([
       [0, 0],
       [2, 2],
@@ -17,6 +17,46 @@ describe("merge3", () => {
     ]);
   });
 
+  it("finds as many as there can be, whatever the texts", () => {
+    /** How many there can be, by trying it all. */
+    const most = (a: string[], b: string[]): number => {
+      let row = b.map(() => 0);
+      for (const line of a) {
+        const next: number[] = [];
+        for (const [j, other] of b.entries())
+          next.push(line === other ? (row[j - 1] ?? 0) + 1 : Math.max(row[j]!, next[j - 1] ?? 0));
+        row = next;
+      }
+      return row.at(-1) ?? 0;
+    };
+    let seed = 7;
+    const random = (below: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % below;
+    };
+    const text = () => Array.from({ length: random(14) }, () => "abcde"[random(5)]!);
+    for (let n = 0; n < 500; n++) {
+      const [a, b] = [text(), text()];
+      const pairs = commonLines(a, b)!;
+      const what = `${a.join("")} and ${b.join("")}`;
+      expect(pairs.length, what).toBe(most(a, b));
+      for (const [n, [i, j]] of pairs.entries()) {
+        expect(a[i], what).toBe(b[j]!);
+        const [before] = pairs.slice(n - 1, n);
+        if (n > 0) expect(i > before![0] && j > before![1], what).toBe(true);
+      }
+    }
+  });
+
+  it("is quick with a text that was written anew, and gives up on one that was turned upside down", () => {
+    const many = Array.from({ length: 20_000 }, (_, n) => `line ${n}`);
+    const anew = many.map((line, n) => (n % 4000 === 0 ? line : `another ${n}`));
+    expect(commonLines(many, anew)).toHaveLength(5);
+    expect(commonLines(many, many.toReversed())).toBe(undefined);
+  });
+});
+
+describe("merge3", () => {
   it("takes each side's change when they touch different lines", () => {
     const base = lines("# Plan", "", "one", "two", "three", "", "end");
     const mine = lines("# Plan", "", "ONE", "two", "three", "", "end");

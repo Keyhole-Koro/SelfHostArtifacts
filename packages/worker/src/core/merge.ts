@@ -6,63 +6,71 @@
  * git marks one.
  */
 
-/** Pairs of equal lines [i in a, j in b], increasing in both: a longest common subsequence (Myers). */
-export function commonLines(a: string[], b: string[], maxEdits = 4000): [number, number][] | undefined {
-  let pre = 0;
-  while (pre < a.length && pre < b.length && a[pre] === b[pre]) pre++;
-  let suf = 0;
-  while (suf < a.length - pre && suf < b.length - pre && a[a.length - 1 - suf] === b[b.length - 1 - suf]) suf++;
-  const A = a.slice(pre, a.length - suf);
-  const B = b.slice(pre, b.length - suf);
-  const n = A.length;
-  const m = B.length;
-  const middle: [number, number][] = [];
-  if (n > 0 && m > 0) {
-    const max = Math.min(n + m, maxEdits);
-    const off = max + 1;
-    const v = new Int32Array(2 * max + 3);
-    const trace: Int32Array[] = [];
-    let done = false;
-    for (let d = 0; d <= max && !done; d++) {
-      trace.push(v.slice());
-      for (let k = -d; k <= d; k += 2) {
-        let x = k === -d || (k !== d && v[k - 1 + off]! < v[k + 1 + off]!) ? v[k + 1 + off]! : v[k - 1 + off]! + 1;
-        let y = x - k;
-        while (x < n && y < m && A[x] === B[y]) {
-          x++;
-          y++;
-        }
-        v[k + off] = x;
-        if (x >= n && y >= m) {
-          done = true;
-          break;
-        }
-      }
+type Pair = [inA: number, inB: number];
+
+/** Which lines of two texts are the same one: as many pairs as there can be. Undefined for texts that differ too much. */
+export function commonLines(a: string[], b: string[]): Pair[] | undefined {
+  const shorter = Math.min(a.length, b.length);
+  let start = 0;
+  while (start < shorter && a[start] === b[start]) start++;
+  let end = 0;
+  while (end < shorter - start && a.at(-1 - end) === b.at(-1 - end)) end++;
+  // A line that the other text does not have is in no pair. Without those, a text that was written anew costs nothing.
+  const shared = (lines: string[], other: string[]): number[] => {
+    const known = new Set(other.slice(start, other.length - end));
+    return lines.flatMap((line, i) => (i >= start && i < lines.length - end && known.has(line) ? [i] : []));
+  };
+  const [inA, inB] = [shared(a, b), shared(b, a)];
+  const between = longestCommon(
+    inA.map((i) => a[i]!),
+    inB.map((j) => b[j]!),
+  );
+  return (
+    between && [
+      ...Array.from({ length: start }, (_, i): Pair => [i, i]),
+      ...between.map(([i, j]): Pair => [inA[i]!, inB[j]!]),
+      ...Array.from({ length: end }, (_, i): Pair => [a.length - end + i, b.length - end + i]),
+    ]
+  );
+}
+
+/** How many lines may be in only one of the two. Time and memory grow with the square of it: 16 MB for this many. */
+const MOST_EDITS = 2000;
+
+/** The longest list that is in both, as pairs of places (Eugene Myers, "An O(ND) Difference Algorithm", 1986). */
+function longestCommon(a: string[], b: string[]): Pair[] | undefined {
+  // Places with the same i - j are a diagonal, k. `furthest` has the largest i that so many edits reach on each.
+  const most = Math.min(a.length + b.length, MOST_EDITS);
+  const furthest = new Int32Array(2 * most + 3);
+  const middle = most + 1;
+  /** Of each step, what it started from, for the way back: the diagonals from -edits - 1 to edits + 1. */
+  const steps: Int32Array[] = [];
+  const isFromAbove = (k: number, edits: number, reached: Int32Array, zero: number) =>
+    k === -edits || (k !== edits && reached[zero + k - 1]! < reached[zero + k + 1]!);
+
+  const wayBack = (): Pair[] => {
+    const pairs: Pair[] = [];
+    let [i, j] = [a.length, b.length];
+    for (let edits = steps.length - 1; edits >= 0; edits--) {
+      const [reached, zero, k] = [steps[edits]!, edits + 1, i - j];
+      const from = isFromAbove(k, edits, reached, zero) ? k + 1 : k - 1;
+      const before = reached[zero + from]!;
+      while (i > before && j > before - from) pairs.push([--i, --j]);
+      [i, j] = [before, before - from];
     }
-    if (!done) return undefined; // too different to line up
-    let x = n;
-    let y = m;
-    for (let d = trace.length - 1; d >= 0; d--) {
-      const t = trace[d]!;
-      const k = x - y;
-      const prevK = k === -d || (k !== d && t[k - 1 + off]! < t[k + 1 + off]!) ? k + 1 : k - 1;
-      const prevX = t[prevK + off]!;
-      const prevY = prevX - prevK;
-      while (x > prevX && y > prevY) {
-        x--;
-        y--;
-        middle.push([x + pre, y + pre]);
-      }
-      x = prevX;
-      y = prevY;
+    return pairs.reverse();
+  };
+
+  for (let edits = 0; edits <= most; edits++) {
+    steps.push(furthest.slice(middle - edits - 1, middle + edits + 2));
+    for (let k = -edits; k <= edits; k += 2) {
+      let i = isFromAbove(k, edits, furthest, middle) ? furthest[middle + k + 1]! : furthest[middle + k - 1]! + 1;
+      while (i < a.length && i - k < b.length && a[i] === b[i - k]) i++;
+      furthest[middle + k] = i;
+      if (i >= a.length && i - k >= b.length) return wayBack();
     }
-    middle.reverse();
   }
-  const out: [number, number][] = [];
-  for (let i = 0; i < pre; i++) out.push([i, i]);
-  out.push(...middle);
-  for (let i = suf; i > 0; i--) out.push([a.length - i, b.length - i]);
-  return out;
+  return undefined;
 }
 
 const same = (x: string[], y: string[]) => x.length === y.length && x.every((l, i) => l === y[i]);
