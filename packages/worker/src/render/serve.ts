@@ -5,13 +5,15 @@
  */
 import type { VersionFile } from "@artifact/shared";
 import { Hono } from "hono";
+import { openBeside, visibleTo } from "../access/access.ts";
 import { getUser } from "../accounts/store.ts";
 import type { AppEnv } from "../core/app.ts";
 import { utf8 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
-import type { Work } from "../core/work.ts";
+import type { Sql } from "../core/sql.ts";
+import type { Actor, Work } from "../core/work.ts";
 import { blobKey } from "../pages/blobs.ts";
-import { setPages } from "../pages/sets.ts";
+import { closedEntries, setPages } from "../pages/sets.ts";
 import { shareActive } from "../pages/share.ts";
 import { type ArtifactRow, getArtifact, getVersion, type VersionRow } from "../pages/store.ts";
 import { contentHeaders, readContentToken } from "./content.ts";
@@ -40,8 +42,9 @@ export const content = new Hono<AppEnv>();
 content.on(["GET", "HEAD"], "/:token/*", async (c) => {
   const work = c.get("work");
   const token = c.req.param("token");
-  const shown = await shownBy(work, token);
-  const path = fileNamed(c.req.path.slice(`/c/${token}/`.length), shown.version.entry);
+  const named = await shownBy(work, token);
+  const path = fileNamed(c.req.path.slice(`/c/${token}/`.length), named.version.entry);
+  const shown = CAN_BE_A_PAGE.test(path) ? await withoutHiddenPages(work.db, named) : named;
   const file = ourFile(work, shown, path) ?? pageFile(work, shown, path, token);
   const hosts = shown.version.allow_connect.map((host) => `https://${host}`);
   const headers = contentHeaders(work.config.origin, file.type, [...hosts, ...(file.connect ?? [])]);
@@ -84,6 +87,31 @@ async function shownBy({ db, env }: Work, token: string): Promise<Shown> {
   if (!version) throw new Refusal(404, "not_found", "This version no longer exists.");
   return { page, version, isPublic, reader: claims.u };
 }
+
+/** Who has it open. A public link is for anybody. */
+async function readerOf(db: D1Database, { reader }: Shown): Promise<Actor> {
+  const user = reader === undefined ? null : await getUser(db, reader);
+  return user ? { type: "user", id: user.id, name: user.name, role: user.role } : { type: "anonymous" };
+}
+
+const CAN_BE_A_PAGE = /\.(html?|md)$/i;
+
+/**
+ * Pages that were published together share all files. What one of them begins with is taken out here if the reader may
+ * not see that page, or if it was deleted. Its other files stay: nothing says that they are only its own.
+ */
+async function withoutHiddenPages(db: D1Database, shown: Shown): Promise<Shown> {
+  const { page, version } = shown;
+  if (!page.set_id) return shown;
+  const closed = new Set(await closedEntries(db, page.set_id, await openThere(db, shown)));
+  closed.delete(version.entry);
+  const files = Object.entries(version.files).filter(([name]) => !closed.has(name));
+  return { ...shown, version: { ...version, files: Object.fromEntries(files) } };
+}
+
+/** The pages `a` that whoever has a page open may see. With a public link: what is as open as the page itself. */
+const openThere = async (db: D1Database, shown: Shown): Promise<Sql> =>
+  shown.isPublic ? openBeside(shown.page.project) : visibleTo(await readerOf(db, shown));
 
 /** The file that an address names: without a name, the first one of the page, or the index of a folder. */
 function fileNamed(address: string, entry: string): string {
@@ -153,18 +181,18 @@ function viewerFile(work: Work, shown: Shown, path: string): Served | undefined 
 }
 
 /** What the macros of a page in Markdown show to its reader. On a public link that is nothing beyond the page. */
-async function macros(work: Work, { page, version, isPublic, reader }: Shown): Promise<MacroData> {
+async function macros(work: Work, shown: Shown): Promise<MacroData> {
+  const { page, version, isPublic } = shown;
   if (isPublic) return { public: true };
-  const user = reader ? await getUser(work.db, reader) : null;
+  const actor = await readerOf(work.db, shown);
   const file = version.files[version.entry];
-  if (!user || !file) return {};
-  const { id, name, role } = user;
-  return macroData({ ...work, actor: { type: "user", id, name, role } }, page, file);
+  return actor.type === "user" && file ? macroData({ ...work, actor }, page, file) : {};
 }
 
-/** The other pages that were published together with this one, by the file that each begins with. They share all files. */
-async function otherPages(db: D1Database, { page, version }: Shown): Promise<Record<string, string>> {
-  const pages = page.set_id ? await setPages(db, page.set_id) : [];
+/** The other pages that were published together with this one and that the reader sees, by the file of each. */
+async function otherPages(db: D1Database, shown: Shown): Promise<Record<string, string>> {
+  const { page, version } = shown;
+  const pages = page.set_id ? await setPages(db, page.set_id, await openThere(db, shown)) : [];
   const others = pages.filter(({ id, entry }) => id !== page.id && entry in version.files);
   return Object.fromEntries(others.map(({ id, entry }) => [entry, id]));
 }

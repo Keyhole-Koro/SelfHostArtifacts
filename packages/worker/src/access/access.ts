@@ -41,6 +41,12 @@ export function visibleTo(who: Actor, a: Sql = sql`a`): Sql {
   return sql`(${projectVisibleTo(who, sql`${a}.project`)} and ${a}.id not in (${withThoseBelow(keptFromThem)}))`;
 }
 
+/** The page `a` of the query is as open as one in `project` that has a public link: kept from nobody who sees that one. */
+export const openBeside = (project: string | null, a: Sql = sql`a`): Sql =>
+  sql`((${a}.project is null or ${a}.project is ${project}
+      or ${a}.project not in (select s.name from spaces s where s.access = 'members'))
+    and ${a}.id not in (${withThoseBelow(sql`r.restriction = 'view'`)}))`;
+
 /** They may change the page `a` of the query, which they see. */
 export function changeableBy(who: Actor, a: Sql = sql`a`): Sql {
   if (isOwner(who)) return sql`true`;
