@@ -1,9 +1,10 @@
 import { ISSUE_STATES } from "@artifact/shared";
 import { type Html, html } from "../ui/html.ts";
 import { form, toast } from "../ui/parts.ts";
-import { addressWith, DID } from "../ui/screen.ts";
+import { addressAfter, addressWith, justDone } from "../ui/screen.ts";
 import { FRAME_WORDS } from "../ui/words.ts";
 import type { Around } from "./around.ts";
+import { namesOf } from "./names.ts";
 import { frontAddress } from "./scene.ts";
 import { FRONT_WORDS } from "./words.ts";
 
@@ -12,27 +13,31 @@ export type Done =
   | "changed"
   | "kept"
   | "took"
+  | "gone"
   | "refused"
   | "wished"
   | "unwished"
   | "returned"
+  | "same"
   | "arranged"
   | "answered"
   | "moved"
-  | "undone";
+  | "undone"
+  | "nothing";
 
 /** What undoes it, as the last word of the address of a form (forms.ts), for the change whose number stands behind it. */
 const UNDO: Partial<Record<string, string>> = {
   changed: "undo",
   took: "undo",
   returned: "undo",
-  arranged: "return",
+  arranged: "unarrange",
   refused: "reopen",
 };
 
 /** The line that says what was just done, with the way to undo it. */
-export function doneLine({ screen, spot, project, mayChange }: Around): Html | null {
-  const { what = "", about = "" } = spot.did ?? {};
+export function doneLine({ screen, project, front, mayChange }: Around): Html | null {
+  const { what, about } = justDone(screen) ?? {};
+  if (!what || about === undefined) return null;
   const t = FRONT_WORDS[screen.lang];
   const undo = (action: string, values: Record<string, string>): Html =>
     form(screen, action, values, html`<button>${FRAME_WORDS[screen.lang].undo}</button>`);
@@ -45,8 +50,12 @@ export function doneLine({ screen, spot, project, mayChange }: Around): Html | n
     return toast(
       t.moved(key),
       ISSUE_STATES.some((state) => state === was) &&
-        undo(`/issues/${key}`, { state: was!, back: addressWith(screen.url, { [DID]: "undone" }) }),
+        undo(`/issues/${key}`, { state: was!, back: addressAfter(screen, "undone") }),
     );
+
+  // "undone.block:work,order:left": what was changed again since, and stays.
+  if (what === "undone" && about && front)
+    return toast(t.undoneExcept(namesOf(front.shape, about.split(","), screen.lang)));
 
   // About the screen: "changed.12", with the number of the change.
   if (!Object.hasOwn(t.did, what)) return null;

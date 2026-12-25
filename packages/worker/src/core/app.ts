@@ -12,6 +12,8 @@ export interface Viewer {
   /** Device-link sessions can view artifacts but cannot change account or owner settings. */
   sessionKind: SessionKind;
   csrf: string;
+  /** Stands in addresses to which a form of this session leads (`addressAfter`). Unlike `csrf` it is no secret. */
+  tag: string;
   /** Notifications not read yet. */
   unread: number;
   /** For the owner: how many issues wait for a decision. */

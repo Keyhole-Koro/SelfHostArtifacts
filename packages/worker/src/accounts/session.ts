@@ -2,7 +2,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AppEnv, Role, SessionKind, Viewer } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
-import { randomToken } from "../core/encoding.ts";
+import { randomToken, sha256Hex } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
 import { first, sql } from "../core/sql.ts";
 import { actAs, type Work } from "../core/work.ts";
@@ -48,6 +48,9 @@ export async function endOtherSessions(work: Work, viewer: Viewer): Promise<void
   await audit(work, "session.revoke_others", { type: "user", id: viewer.userId }, { metadata: { count } });
 }
 
+/** What tells a session from others where its token must not stand. */
+export const tagOf = async (csrf: string): Promise<string> => (await sha256Hex(csrf)).slice(0, 8);
+
 /** The signed-in user. Removing a user deletes their sessions, so access ends at once. */
 export async function currentViewer(c: Context<AppEnv>): Promise<Viewer | undefined> {
   const id = getCookie(c, SESSION_COOKIE);
@@ -75,6 +78,7 @@ export async function currentViewer(c: Context<AppEnv>): Promise<Viewer | undefi
     sessionId: id,
     sessionKind: row.session_kind,
     csrf: row.csrf,
+    tag: await tagOf(row.csrf),
     unread: row.unread,
     deciding: row.deciding,
   };

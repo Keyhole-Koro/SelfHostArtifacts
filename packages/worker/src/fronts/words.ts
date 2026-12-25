@@ -72,10 +72,14 @@ interface FrontWords {
     withdrawn: string;
     waits: string;
     asked: (words: string) => string;
+    /** What the owner said to an idea. */
+    you: (words: string) => string;
+    /** Before the whole address: an idea leads to a host to which the screen does not lead yet. */
+    leads: (host: string) => string;
   };
   // The bar at the lower edge
   compare: { label: string; now: string; idea: string; use: string; not: string; close: string; doesNotFit: string };
-  look: { label: string; of: (when: Html) => Html; first: string; back: string; close: string };
+  look: { label: string; of: (when: Html) => Html; first: string; back: string; close: string; undo: string };
   move: {
     label: string;
     say: string;
@@ -92,10 +96,25 @@ interface FrontWords {
   };
   /** What the history says of what the owner did by hand. */
   deeds: { arranged: string; undid: (what: string) => string; returned: (what: string) => string; began: string };
+  /** The parts of a screen that can change, and what can become of them (names.ts). */
+  parts: {
+    added: string;
+    changed: string;
+    moved: string;
+    gone: string;
+    folded: string;
+    unfolded: string;
+    line: (became: string, names: readonly string[]) => string;
+    look: string;
+    order: (region: string) => string;
+    folds: string;
+    /** Of a block that does not stand there any more. */
+    lost: string;
+  };
   /** What was just done (done.ts). */
   did: Record<Exclude<Done, "answered" | "moved">, string>;
-  /** Why something could not be done, by the code of the refusal. */
-  problems: Record<string, string>;
+  /** Something is undone, but not what was changed again since. */
+  undoneExcept: (names: readonly string[]) => string;
 }
 
 export const FRONT_WORDS = inLanguages<FrontWords>({
@@ -181,6 +200,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       withdrawn: "Withdrawn",
       waits: "Waiting for you",
       asked: (words) => `“${words}”`,
+      you: (words) => `You: “${words}”`,
+      leads: (host) => `It adds a link to ${host}:`,
     },
     compare: {
       label: "Compare",
@@ -197,6 +218,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       first: "The first screen",
       back: "Go back to it",
       close: "Close",
+      undo: "Take only this back",
     },
     move: {
       label: "Arrange the blocks",
@@ -217,6 +239,19 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       returned: (what) => `Back to “${what}”`,
       began: "Back to the first screen",
     },
+    parts: {
+      added: "New",
+      changed: "Changed",
+      moved: "Moved",
+      gone: "Taken away",
+      folded: "Folded",
+      unfolded: "Unfolded",
+      line: (became, names) => `${became}: ${names.join(", ")}`,
+      look: "sign and colour",
+      order: (region) => `the order (${region})`,
+      folds: "which panes are folded",
+      lost: "a block that is gone",
+    },
     did: {
       changed: "The screen is changed",
       kept: "It stays",
@@ -227,16 +262,11 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       returned: "The earlier screen is back",
       arranged: "The new arrangement is in use",
       undone: "Undone",
+      gone: "It was gone already",
+      same: "The screen is like that already",
+      nothing: "Nothing was left to undo",
     },
-    problems: {
-      decided: "This was decided already.",
-      does_not_fit: "The screen has changed since, and this does not fit any more.",
-      changed_meanwhile: "The screen was changed in the meantime. Look at it again.",
-      bad_change: "There is no such screen any more.",
-      bad_front: "It does not fit there.",
-      nothing_there: "There is nothing in this project yet.",
-      stale_page: "This page is out of date. Load it again.",
-    },
+    undoneExcept: (names) => `Undone, except what was changed again since: ${names.join(", ")}`,
   },
   ja: {
     top: "トップ",
@@ -316,6 +346,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       withdrawn: "取り下げ",
       waits: "返事待ち",
       asked: (words) => `「${words}」`,
+      you: (words) => `あなた：「${words}」`,
+      leads: (host) => `${host}へのリンクが加わります：`,
     },
     compare: {
       label: "提案を見比べる",
@@ -332,6 +364,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       first: "最初の画面",
       back: "この画面に戻す",
       close: "閉じる",
+      undo: "この変更だけ取り消す",
     },
     move: {
       label: "配置を変える",
@@ -352,6 +385,19 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       returned: (what) => `「${what}」の時点に戻した`,
       began: "最初の画面に戻した",
     },
+    parts: {
+      added: "追加",
+      changed: "変更",
+      moved: "移動",
+      gone: "外す",
+      folded: "折りたたむ",
+      unfolded: "開く",
+      line: (became, names) => `${became}：${names.join("、")}`,
+      look: "マークと色",
+      order: (region) => `並び順（${region}）`,
+      folds: "ペインの開閉",
+      lost: "もうないブロック",
+    },
     did: {
       changed: "画面を変更しました",
       kept: "このまま残します",
@@ -362,16 +408,11 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       returned: "前の画面に戻しました",
       arranged: "配置を変更しました",
       undone: "元に戻しました",
+      gone: "もう外れています",
+      same: "もうその画面になっています",
+      nothing: "元に戻すものは残っていません",
     },
-    problems: {
-      decided: "この提案には、もう返事をしています。",
-      does_not_fit: "提案のあとで画面が変わったため、もう適用できません。",
-      changed_meanwhile: "その間に画面が変わりました。もう一度見てください。",
-      bad_change: "その画面は、もうありません。",
-      bad_front: "そこには置けません。",
-      nothing_there: "このプロジェクトには、まだ何もありません。",
-      stale_page: "ページが古くなっています。読み込み直してください。",
-    },
+    undoneExcept: (names) => `元に戻しました。あとで変わったものは、そのままです：${names.join("、")}`,
   },
 });
 

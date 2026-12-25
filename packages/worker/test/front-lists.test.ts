@@ -6,6 +6,7 @@ import {
   agent,
   begin,
   change,
+  did,
   guest,
   issue,
   json,
@@ -227,7 +228,7 @@ describe("the state of an issue", () => {
     expect(menu).toMatch(/value="todo" type="button" aria-current="true"/);
     const [, back] = /name="back" value="([^"]*)"/.exec(menu)!;
     const moved = await send("/issues/HAR-3", { state: "in_review", back: back!.replaceAll("&amp;", "&") });
-    expect(moved.to).toBe("/p/Harbor/issues?issues.state=todo&open=HAR-3&did=moved.HAR-3.todo");
+    expect(moved.to).toBe(`/p/Harbor/issues?issues.state=todo&open=HAR-3&${did("moved.HAR-3.todo")}`);
 
     const after = (await see(moved.to)).html;
     expect(read(after, "right")).toMatch(/^In review .*HAR-3 Paint the pier/);
@@ -236,7 +237,7 @@ describe("the state of an issue", () => {
     expect(line).toContain('action="/issues/HAR-3"');
     expect(line).toContain('name="state" value="todo"');
     await send("/issues/HAR-3", { state: "todo" });
-    expect(partOf((await see("/p/Harbor?did=moved.HAR-3.gone")).html, 'class="toast"')).not.toContain("<form");
+    expect(partOf((await see(`/p/Harbor?${did("moved.HAR-3.gone")}`)).html, 'class="toast"')).not.toContain("<form");
   });
 
   it("is only shown to who may not change it", async () => {

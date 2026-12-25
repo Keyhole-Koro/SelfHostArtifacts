@@ -7,7 +7,7 @@ import { attributes, type Html, html, type Piece, raw } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import { inLanguages } from "../ui/lang.ts";
 import { title as called, form, row, STATE_SIGNS, time } from "../ui/parts.ts";
-import { addressWith, DID, type Screen } from "../ui/screen.ts";
+import { addressAfter, addressWith, type Screen } from "../ui/screen.ts";
 import { KIND_WORDS } from "../ui/words.ts";
 import { type AskedIssue, answers, QUESTIONS } from "./asked.ts";
 
@@ -165,7 +165,7 @@ export function drawPane(issue: PaneRow | undefined, screen: Screen, { mayAnswer
   function stands({ key, state: now, changeable }: PaneRow): Html {
     const says = html`${STATE_SIGNS[now]}<span>${k.states[now]}</span>`;
     if (!changeable || screen.viewer.sessionKind !== "full") return says;
-    const back = addressWith(screen.url, { [DID]: `moved.${key}.${now}` });
+    const back = addressAfter(screen, "moved", `${key}.${now}`);
     const states = Object.entries(STATE_SIGNS).map(([state, sign]) => {
       const isNow = state === now;
       return html`<button class="row" name="state" value="${state}"${attributes({

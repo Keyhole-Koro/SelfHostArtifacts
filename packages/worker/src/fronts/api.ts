@@ -4,16 +4,18 @@ import type { AppEnv } from "../core/app.ts";
 import { checked, jsonBody } from "../core/request.ts";
 import type { Work } from "../core/work.ts";
 import { projectNamed } from "../projects/projects.ts";
+import { changeFront } from "./agents.ts";
 import { fill } from "./blocks/index.ts";
-import { changeFront, needFront } from "./fronts.ts";
+import { needFront } from "./fronts.ts";
 import { GUIDE } from "./guide.ts";
 import { partName } from "./steps.ts";
-import { type ChangeRow, changesOf, openWishes } from "./store.ts";
+import { type ChangeRow, dayOf, historyOf, openWishes } from "./store.ts";
 import { tellChanges, tellRows } from "./told.ts";
 
 /** The fronts of projects for agents. At /api/v1/fronts. */
 export const frontsApi = new Hono<AppEnv>();
 
+/** How many lines of the history an agent reads. */
 const HISTORY = 10;
 
 frontsApi.get("/", async (c) => {
@@ -21,7 +23,7 @@ frontsApi.get("/", async (c) => {
   const project = await projectNamed(work.db, checked(projectSchema, c.req.query("project")));
   const front = await needFront(work, project);
   const [changes, wishes, { filled }] = await Promise.all([
-    changesOf(work.db, project, HISTORY),
+    historyOf(work.db, project, HISTORY),
     openWishes(work.db, project),
     fill(front.shape, { reader: work, project, picked: {} }),
   ]);
@@ -44,7 +46,7 @@ frontsApi.post("/", async (c) => {
   const work = c.var.work;
   const asked = await jsonBody(c, frontChangeSchema);
   const project = await projectNamed(work.db, asked.project);
-  const { n, became, because, before, after, stays } = await changeFront(work, { ...asked, project });
+  const { n, became, because, before, after, stays, withdrew } = await changeFront(work, { ...asked, project });
   const { filled } = await fill(after, { reader: work, project, picked: {} });
   return c.json({
     project,
@@ -52,6 +54,7 @@ frontsApi.post("/", async (c) => {
     change: n,
     became,
     ...(because ? { because } : {}),
+    ...(withdrew ? { withdrew: { change: withdrew.n, what: withdrew.what } } : {}),
     changed: tellChanges(before, after),
     ...(stays.length ? { stays: stays.map(partName) } : {}),
     shows: tellRows(after, filled),
@@ -60,14 +63,17 @@ frontsApi.post("/", async (c) => {
 
 const frontUrl = (work: Work, project: string): string => `${work.config.origin}/p/${encodeURIComponent(project)}`;
 
-const told = ({ n, state, what, why, asked, answer, undoes, author_name, created_at }: ChangeRow) => ({
-  change: n,
-  state,
-  what,
-  ...(why ? { why } : {}),
-  ...(asked ? { asked } : {}),
-  ...(answer ? { answer } : {}),
-  ...(undoes ? { undoes } : {}),
-  by: author_name,
-  at: created_at,
-});
+function told(change: ChangeRow) {
+  const { n, state, what, why, asked, answer, undoes, author_name } = change;
+  return {
+    change: n,
+    state,
+    what,
+    ...(why ? { why } : {}),
+    ...(asked ? { asked } : {}),
+    ...(answer ? { answer } : {}),
+    ...(undoes ? { undoes } : {}),
+    by: author_name,
+    at: dayOf(change),
+  };
+}

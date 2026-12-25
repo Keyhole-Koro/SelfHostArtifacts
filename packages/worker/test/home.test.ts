@@ -1,5 +1,18 @@
 import { beforeAll, describe, expect, it } from "@artifact/testing";
-import { begin, change, guest, hiddenIn, issue, json, owner, page, see, send, wordsOf } from "./support/project.ts";
+import {
+  begin,
+  change,
+  did,
+  guest,
+  hiddenIn,
+  issue,
+  json,
+  owner,
+  page,
+  see,
+  send,
+  wordsOf,
+} from "./support/project.ts";
 import { env } from "./support/runtime.ts";
 
 const home = async (who = owner) => (await see("/", who)).html;
@@ -70,7 +83,7 @@ describe("home", () => {
     expect(html).toContain('href="/issues?waiting=true"');
     const form = hiddenIn(html, "/issues/ALM-1/comments");
     const answer = await send("/issues/ALM-1/comments", { ...form, choice: "This" });
-    expect(answer).toMatchObject({ status: 303, to: "/?did=answered.ALM-1" });
+    expect(answer).toMatchObject({ status: 303, to: `/?${did("answered.ALM-1")}` });
     expect(on(await home(), "waiting")).toMatch(/^Waiting for you 4 Which day\?/);
   });
 

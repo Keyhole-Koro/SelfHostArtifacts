@@ -239,9 +239,9 @@ describe("signing in with a passkey", () => {
     const key = await softPasskey();
     await acceptInvite(await createInvite(env.DB, "viewer", null), "Alex", key);
     const token = await createInvite(env.DB, "viewer", null);
-    expect((await acceptInvite(token, "Robin", key)).res.status).toBe(409);
+    expect((await acceptInvite(token, "Noa", key)).res.status).toBe(409);
     expect((await acceptInvite(token, "Sam", await softPasskey())).res.status).toBe(200);
-    expect(await env.DB.prepare("select 1 from users where name = 'Robin'").first()).toBeNull();
+    expect(await env.DB.prepare("select 1 from users where name = 'Noa'").first()).toBeNull();
   });
 
   it("keeps the last passkey, also when two are removed at once, and logs what was removed", async () => {

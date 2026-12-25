@@ -35,7 +35,6 @@ export const ISSUE_REFUSED = inLanguages<Refused<About>>({
     not_found: "この課題か質問は、もうありません。",
     not_owner: "答えられるのはオーナーだけです。",
     read_only: "この課題を変えられるのは、プロジェクトを編集できる人だけです。",
-    stale_page: "ページが古くなっています。読み込み直してください。",
     busy: "ほかの変更と重なりました。もう一度試してください。",
   },
 });

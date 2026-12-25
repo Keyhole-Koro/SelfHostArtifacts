@@ -3,11 +3,13 @@ import { type Context, Hono } from "hono";
 import { signedIn } from "../accounts/session.ts";
 import type { AppEnv } from "../core/app.ts";
 import { first, type Sql } from "../core/sql.ts";
+import type { Work } from "../core/work.ts";
 import { drawPane, type PaneRow, paneQuery } from "../issues/pane.ts";
 import { maySeeProject, projectNamed } from "../projects/projects.ts";
 import { projectAddress } from "../ui/frame.ts";
 import { type Html, html } from "../ui/html.ts";
 import { addressWith } from "../ui/screen.ts";
+import { dateNow } from "../ui/when.ts";
 import { type Around, around } from "./around.ts";
 import { drawPlaces } from "./arranging.ts";
 import { type Filled, fill, type Rows } from "./blocks/index.ts";
@@ -19,8 +21,8 @@ import { chipsOf, drawRegion } from "./regions.ts";
 import type { Scene } from "./scene.ts";
 import { emptyScreen, projectScreen } from "./screen.ts";
 import { blocksOf } from "./shape.ts";
-import { changeOf, changesQuery, type StoredChange } from "./store.ts";
-import { viewOf } from "./view.ts";
+import { changeOf, historyQuery, type StoredChange, seeMarked } from "./store.ts";
+import { panesWith, viewOf } from "./view.ts";
 
 /** The screens of projects. */
 export const frontScreens = new Hono<AppEnv>();
@@ -28,7 +30,7 @@ export const frontScreens = new Hono<AppEnv>();
 frontScreens.get("/p/:project", signedIn, async (c) => {
   const it = await around(c, c.req.param("project"));
   if (!it) return elsewhere(c);
-  return c.html(await (it.front ? frontScreen(it, it.front) : emptyScreen(it)));
+  return c.html(await (it.front ? frontScreen(c.var.work, it, it.front) : emptyScreen(it)));
 });
 
 frontScreens.get("/p/:project/:kind{issues|pages}", signedIn, async (c) => {
@@ -55,9 +57,12 @@ async function elsewhere(c: Context<AppEnv>) {
   return isThere ? c.redirect([projectAddress(name), ...inside].join("/") + search, 302) : c.notFound();
 }
 
-async function frontScreen(it: Around, front: Front): Promise<Html> {
-  const { screen, spot, look, mayChange } = it;
-  const { shape, marks, bar, arranging } = await viewOf(it, front);
+async function frontScreen(work: Work, it: Around, front: Front): Promise<Html> {
+  const { spot, look, mayChange } = it;
+  const { shape, marks, above, hasNew, bar, compares, arranging } = viewOf(it, front);
+  // While two fronts are compared, what is other is in sight, whatever is folded.
+  const unfolded = Object.fromEntries(compares ? panesWith(marks, shape).map((pane) => [pane, false]) : []);
+  const screen = { ...it.screen, folded: { ...it.screen.folded, ...unfolded } };
   // One thing at a time stands beside the centre, and nothing while two screens are compared.
   const panel = mayChange && !bar ? spot.panel : undefined;
   const open = !panel && !arranging && spot.idea === undefined ? spot.open : undefined;
@@ -65,7 +70,7 @@ async function frontScreen(it: Around, front: Front): Promise<Html> {
   const also: Sql[] = open
     ? [paneQuery(look.reader, look.project, open)]
     : panel === "past"
-      ? [changesQuery(look.project, HISTORY)]
+      ? [historyQuery(look.project, HISTORY)]
       : [];
   const { filled, also: beside } = await fill(shape, look, also);
 
@@ -74,28 +79,37 @@ async function frontScreen(it: Around, front: Front): Promise<Html> {
   const draw = (region: Region) =>
     arranging ? drawPlaces(shape, filled, scene(region), spot.block) : drawRegion(shape, filled, scene(region), marks);
   const chips = !arranging && chipsOf(shape, filled, scene("centre"));
+  // Narrow windows have no left pane in sight.
+  const left = compares ? shape.frame.left?.filter(({ id }) => marks.has(id)) : [];
+  const below = left?.length
+    ? html`<div class="below">${drawRegion({ ...shape, frame: { left } }, filled, scene("left"), marks)}</div>`
+    : null;
+  if (hasNew) work.later("front", () => seeMarked(work.db, look.project, dateNow(screen.clock)));
 
-  return projectScreen(it, {
-    at: "top",
-    shape,
-    regions: {
-      header: draw("header"),
-      left: draw("left"),
-      centre: html`${chips}${draw("centre")}`,
-      right: draw("right"),
-      footer: draw("footer"),
+  return projectScreen(
+    { ...it, screen },
+    {
+      at: "top",
+      shape,
+      regions: {
+        header: draw("header"),
+        left: draw("left"),
+        centre: html`${chips}${above}${below}${draw("centre")}`,
+        right: draw("right"),
+        footer: draw("footer"),
+      },
+      chosen: open
+        ? {
+            label: open,
+            inner: drawPane((beside[0] as PaneRow[])[0], screen, { mayAnswer: mayChange }),
+            close: addressWith(screen.url, { open: null }),
+          }
+        : undefined,
+      panel: panel && drawPanel(it, front, ((beside[0] ?? []) as StoredChange[]).map(changeOf)),
+      bar,
+      arranging,
     },
-    chosen: open
-      ? {
-          label: open,
-          inner: drawPane((beside[0] as PaneRow[])[0], screen, { mayAnswer: mayChange }),
-          close: addressWith(screen.url, { open: null }),
-        }
-      : undefined,
-    panel: panel && drawPanel(it, front, ((beside[0] ?? []) as StoredChange[]).map(changeOf)),
-    bar,
-    arranging,
-  });
+  );
 }
 
 /** The id of the page that stands in the centre. */

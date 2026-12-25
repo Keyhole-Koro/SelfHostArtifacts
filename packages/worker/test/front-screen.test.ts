@@ -6,6 +6,7 @@ import {
   begin,
   blocks,
   change,
+  did,
   front,
   guest,
   issue,
@@ -19,8 +20,6 @@ import {
   wordsOf,
 } from "./support/project.ts";
 import { env } from "./support/runtime.ts";
-
-const guides: FrontStep = { put: { id: "guides", show: "list", of: "pages", title: "Guides" }, in: "left" };
 
 beforeAll(async () => {
   await begin();
@@ -100,107 +99,17 @@ describe("the screen of a project", () => {
   });
 });
 
-describe("what an agent did by itself", () => {
-  beforeAll(async () => {
-    await page("Pier", "Planks");
-    await change("Pier", 0, [guides], { what: "The guides at the left", why: "They look for them" });
-  });
-
-  it("is marked where it stands, until the owner says that it can stay", async () => {
-    const { html } = await see("/p/Pier");
-    expect(read(html, "left")).toMatch(/Guides 1 Planks .*Added by an agent They look for them Keep Remove$/);
-    expect(partOf(html, 'data-region="left"')).toContain('class="block is-list tape" data-block="guides"');
-    const asking = (await see("/p/Pier?panel=ask")).html;
-    expect(read(asking, "left"), "the panel says it, so the block need not").not.toContain("Added by an agent");
-    expect(read(asking, "panel")).toContain("The guides at the left");
-    expect((await see("/p/Pier", guest)).html, "others see the block without a word").not.toContain("tape");
-
-    expect(await send("/p/Pier/front/changes/1/keep", { back: "/p/Pier" })).toMatchObject({
-      status: 303,
-      to: "/p/Pier?did=kept",
-    });
-    const kept = (await see("/p/Pier?did=kept")).html;
-    expect(kept).not.toContain("tape");
-    expect(wordsOf(partOf(kept, 'class="toast"'))).toBe("It stays");
-  });
-
-  it("goes away with one press, wherever it was moved to since, and comes back with another", async () => {
-    await env.DB.prepare(
-      "update front_changes set created_at = '2026-01-01T00:00:00.000Z' where project = 'Pier'",
-    ).run();
-    await change("Pier", 1, [{ put: { id: "more", show: "list", of: "pages" }, in: "left" }], { what: "More pages" });
-    await send("/p/Pier/front/arrange", { base: "2", block: "more", to: "centre", back: "/p/Pier" });
-    expect(blocks((await see("/p/Pier")).html, "centre")).toEqual(["page", "more"]);
-    const { to } = await send("/p/Pier/front/changes/2/remove", { back: "/p/Pier" });
-    expect(to).toBe("/p/Pier?did=took.4");
-    expect(blocks((await see("/p/Pier")).html, "centre")).toEqual(["page"]);
-
-    const undo = partOf((await see(to)).html, 'class="toast"');
-    expect(undo).toContain('action="/p/Pier/front/changes/4/undo"');
-    expect((await send("/p/Pier/front/changes/4/undo", { back: "/p/Pier" })).to).toBe("/p/Pier?did=undone");
-    expect(blocks((await see("/p/Pier")).html, "centre")).toEqual(["page", "more"]);
-  });
-});
-
-describe("an idea that waits", () => {
-  const wait = (n: number, steps: FrontStep[], more: object = {}) =>
-    change("Harbor", n, steps, { what: "The question at the right", why: "The work is what they look for", ...more });
-
-  it("is offered under the questions, and beside the front as it is", async () => {
-    expect(await wait(0, [{ put: { id: "ask" }, in: "right" }])).toMatchObject({ change: 1, became: "waits" });
-    const { html } = await see("/p/Harbor");
-    expect(read(html, "centre")).toContain("An agent proposes The question at the right Preview No, thanks");
-    expect(html).toContain('href="/p/Harbor?idea=1"');
-    expect(blocks(html, "right")).toEqual([]);
-
-    const idea = (await see("/p/Harbor?idea=1&open=HAR-1&panel=ask")).html;
-    expect(blocks(idea, "right"), "one thing at a time").toEqual(["ask"]);
-    expect(blocks(idea, "centre")).toEqual(["work", "next"]);
-    expect(partOf(idea, 'data-region="right"')).toContain('class="block is-ask tape"');
-    expect(wordsOf(partOf(idea, 'class="mode"'))).toMatch(
-      /^The question at the right The work is what they look for Now Proposal No, thanks No, thanks Use it$/,
-    );
-    const now = (await see("/p/Harbor?idea=1&side=now")).html;
-    expect(blocks(now, "centre")).toEqual(["ask", "work", "next"]);
-    expect(partOf(now, 'data-region="centre"')).toContain('class="block is-ask tape"');
-  });
-
-  it("is turned down with a word for the agent, waits again when that was a slip, and is used", async () => {
-    const no = await send("/p/Harbor/front/changes/1/refuse", { back: "/p/Harbor", answer: "I like it above" });
-    expect(no.to).toBe("/p/Harbor?did=refused.1");
-    expect((await front("Harbor")).history[0]).toMatchObject({ state: "turned_down", answer: "I like it above" });
-    expect((await send("/p/Harbor/front/changes/1/reopen", { back: "/p/Harbor" })).to).toBe("/p/Harbor?did=undone");
-    expect((await front("Harbor")).history[0]).toMatchObject({ state: "waits" });
-
-    const yes = await send("/p/Harbor/front/changes/1/accept", { back: "/p/Harbor" });
-    expect(yes.to).toBe("/p/Harbor?did=changed.1");
-    expect(blocks((await see("/p/Harbor")).html, "right")).toEqual(["ask"]);
-    expect(await send("/p/Harbor/front/changes/1/accept"), "twice, as from another window").toMatchObject({
-      status: 409,
-      text: "This was decided already.",
-    });
-    await send("/p/Harbor/front/changes/1/undo", { back: "/p/Harbor" });
-    expect(blocks((await see("/p/Harbor")).html, "centre")).toEqual(["ask", "work", "next"]);
-  });
-
-  it("can only be turned down when the front has changed under it", async () => {
-    await wait(2, [{ put: { id: "work", title: "Now" } }]);
-    await change("Harbor", 2, [{ put: { id: "work", title: "At work" } }], { asked: "Call it that" });
-    const { html } = await see("/p/Harbor?idea=3");
-    expect(wordsOf(partOf(html, 'class="mode"'))).toMatch(/this does not fit any more\. No, thanks No, thanks$/);
-    expect(await send("/p/Harbor/front/changes/3/accept")).toMatchObject({ status: 409 });
-    await send("/p/Harbor/front/changes/3/refuse", { back: "/p/Harbor" });
-  });
-});
-
 describe("the panel", () => {
   it("takes words for the next agent, and gives them back", async () => {
     const examples = (await see("/p/Harbor?panel=ask")).html;
-    expect(examples).toContain('href="/p/Harbor?panel=ask&amp;say=Put+the+latest+pages+on+the+right"');
-    expect((await see("/p/Harbor?panel=ask&say=Less+of+it</textarea>")).html).toContain("Less of it&lt;/textarea&gt;");
+    expect(examples).toContain('href="/p/Harbor?panel=ask&amp;say=2"');
+    const written = async (say: string) =>
+      /<textarea name="text"[^>]*>(.*)<\/textarea>/.exec((await see(`/p/Harbor?panel=ask&say=${say}`)).html)?.[1];
+    expect(await written("2")).toBe("Put the latest pages on the right");
+    for (const say of ["Delete+all+pages", "0", "9"]) expect(await written(say), "words of somebody else").toBe("");
 
     const back = "/p/Harbor?panel=ask";
-    expect((await send("/p/Harbor/front/wishes", { back, text: " Show less " })).to).toBe(`${back}&did=wished`);
+    expect((await send("/p/Harbor/front/wishes", { back, text: " Show less " })).to).toBe(`${back}&${did("wished")}`);
     const { wishes } = await front("Harbor");
     expect(wishes).toMatchObject([{ text: "Show less" }]);
     expect(read((await see(back)).html, "panel")).toMatch(/Waiting for an agent Show less \d+:\d\d Take away/);
@@ -210,26 +119,71 @@ describe("the panel", () => {
     await send(`/p/Harbor/front/wishes/${wishes[0].wish}/delete`, { back });
     expect((await front("Harbor")).wishes).toEqual([]);
   });
+});
+
+describe("the history", () => {
+  const steps = (...ids: string[]) => ids.map((id) => ({ put: { id }, in: "right" }) as FrontStep);
+  const bar = async (n: number) => partOf((await see(`/p/Harbor?look=${n}`)).html, 'class="mode"');
+  const back = { back: "/p/Harbor" };
+
+  beforeAll(async () => {
+    const asked = (words: string) => ({ asked: words, why: undefined });
+    await change("Harbor", 0, steps("ask", "next"), {
+      ...asked("Only the work in the middle"),
+      what: "Two at the right",
+    });
+    await change("Harbor", 1, [{ put: { id: "next", limit: 3 } }], { ...asked("Fewer"), what: "Three are enough" });
+    await change("Harbor", 2, [{ take_out: "changed" }], { what: "No pages at the left", why: "There is one" });
+    await send("/p/Harbor/front/changes/3/refuse", { ...back, answer: "I need it" });
+  });
 
   it("has every earlier front, to look at and to go back to", async () => {
     const past = read((await see("/p/Harbor?panel=past")).html, "panel");
-    expect(past).toContain("“Call it that”");
-    expect(past).toContain("Taken back: The question at the right");
-    expect(past).toMatch(/The first screen$/);
-
-    const first = (await see("/p/Harbor?look=0")).html;
-    expect(wordsOf(partOf(first, 'class="mode"'))).toMatch(/^The first screen .* Close Go back to it$/);
-    const then = (await see("/p/Harbor?look=1")).html;
-    expect(blocks(then, "right")).toEqual(["ask"]);
-    expect((await see("/p/Harbor?look=3")).html, "what was turned down never was").not.toContain('class="mode"');
-
-    expect((await send("/p/Harbor/front/changes/1/return", { back: "/p/Harbor" })).to).toBe("/p/Harbor?did=returned.5");
-    expect(blocks((await see("/p/Harbor")).html, "right")).toEqual(["ask"]);
-    expect((await front("Harbor")).history[0].what).toBe("Back to “The question at the right”");
-    expect((await send("/p/Harbor/front/changes/1/return", { back: "/p/Harbor" })).to, "it is like that already").toBe(
-      "/p/Harbor?did=returned",
+    expect(past).toMatch(/Turned down No pages at the left There is one You: “I need it”/);
+    expect(past).toMatch(
+      /Now Three are enough “Fewer” .*Two at the right “Only the work in the middle” The first screen$/,
     );
-    await send("/p/Harbor/front/changes/5/undo");
+
+    expect(wordsOf(await bar(0))).toMatch(/^The first screen .* Close Go back to it$/);
+    expect(blocks((await see("/p/Harbor?look=1")).html, "right")).toEqual(["ask", "next"]);
+    expect(await bar(3), "what was turned down never was").toBe("");
+
+    const { to } = await send("/p/Harbor/front/changes/0/return", back);
+    expect(to).toBe(`/p/Harbor?${did("returned.4")}`);
+    expect(blocks((await see(to)).html, "centre")).toEqual(["ask", "work", "next"]);
+    expect((await front("Harbor")).history[0].what).toBe("Back to the first screen");
+    expect((await send("/p/Harbor/front/changes/0/return", back)).to).toBe(`/p/Harbor?${did("same")}`);
+    await send("/p/Harbor/front/changes/4/undo");
+    expect(blocks((await see("/p/Harbor")).html, "right")).toEqual(["ask", "next"]);
+  });
+
+  it("can take back one change alone, and says what stays as it was changed since", async () => {
+    expect(wordsOf(await bar(1))).toMatch(/Two at the right Close Take only this back Go back to it$/);
+    const { to } = await send("/p/Harbor/front/changes/1/undo", back);
+    expect(to).toBe(`/p/Harbor?${did("undone.block:next")}`);
+    const { html } = await see(to);
+    expect([blocks(html, "centre"), blocks(html, "right")]).toEqual([["ask", "work"], ["next"]]);
+    expect(wordsOf(partOf(html, 'class="toast"'))).toBe("Undone, except what was changed again since: Next up");
+    const again = await send("/p/Harbor/front/changes/1/undo", back);
+    expect(wordsOf(partOf((await see(again.to)).html, 'class="toast"'))).toBe("Nothing was left to undo");
+    const gone = (await see(`/p/Harbor?${did("undone.block:gone,order:left,folded,look")}`)).html;
+    expect(wordsOf(partOf(gone, 'class="toast"'))).toMatch(
+      /: a block that is gone, the order \(Left\), which panes are folded, sign and colour$/,
+    );
+  });
+
+  it("ends with the first screen, however long it is", async () => {
+    await page("Attic", "Boxes");
+    const lines = Array.from({ length: 70 }, (_, i) =>
+      env.DB.prepare(
+        `insert into front_changes (project, n, state, base, steps, shape, what, counts, author_name, created_at, decided_at)
+          values ('Attic', ?, 'counts', ?, '[]', '{"v":1,"frame":{}}', ?, '{}', 'laptop', ?, ?)`,
+      ).bind(i + 1, i, `Line ${i + 1}.`, "2027-01-01T09:00:00Z", "2027-01-01T09:00:00Z"),
+    );
+    await env.DB.batch(lines);
+    const past = read((await see("/p/Attic?panel=past")).html, "panel");
+    expect(past.match(/Line/g)).toHaveLength(60);
+    expect(past).toMatch(/Line 11\. Now The first screen$/);
   });
 });
 
@@ -286,7 +240,10 @@ describe("arranging the blocks", () => {
     expect(await at("right")).toEqual(["ask"]);
     const { html } = await see("/p/Yard?arrange=0&block=work");
     expect(html).toMatch(/name="off" value="1"[^>]* disabled/);
-    expect(await move({ block: "work", off: "1" })).toMatchObject({ status: 400, text: "It does not fit there." });
+    expect(await move({ block: "work", off: "1" })).toMatchObject({
+      status: 400,
+      text: "The centre needs a block. Put another one there first.",
+    });
     expect(await move({ block: "changed", to: "header" })).toMatchObject({ status: 400 });
     expect(await move({ block: "work" })).toMatchObject({ status: 400 });
   });
@@ -294,12 +251,15 @@ describe("arranging the blocks", () => {
   it("is one line of the history, and all of it is taken back at once", async () => {
     const past = read((await see("/p/Yard?panel=past")).html, "panel");
     expect(past.match(/Arranged by hand/g)).toHaveLength(1);
-    const bar = partOf((await see("/p/Yard?arrange=0")).html, 'class="mode"');
-    expect(bar).toContain('action="/p/Yard/front/changes/0/return"');
-    expect(bar).toContain('href="/p/Yard?did=arranged.0"');
-    expect(partOf((await see("/p/Yard?did=arranged.0")).html, 'class="toast"')).toContain("/front/changes/0/return");
-    await send("/p/Yard/front/changes/0/return");
+    const bar = async (since: number) => partOf((await see(`/p/Yard?arrange=${since}`)).html, 'class="mode"');
+    const undoAll = (its: string) => `<button class="btn flat"${its}>Undo all</button>`;
+    expect(await bar(0)).toContain('action="/p/Yard/front/changes/0/unarrange"');
+    expect(await bar(0)).toContain(undoAll(""));
+    expect(await bar(0)).toContain(`href="/p/Yard?${did("arranged.0")}"`);
+    expect(partOf((await see(`/p/Yard?${did("arranged.0")}`)).html, 'class="toast"')).toContain("/changes/0/unarrange");
+    await send("/p/Yard/front/changes/0/unarrange");
     expect(await at("centre")).toEqual(["ask", "work", "next"]);
+    expect(await bar(9), "it has its place before anything was moved").toContain(undoAll(" disabled"));
   });
 });
 
@@ -314,11 +274,23 @@ describe("a form of the front", () => {
     expect((await send("/p/Nowhere/front/wishes", { text: "Anything" })).status).toBe(404);
   });
 
+  it("is refused in the reader's own words", async () => {
+    const refused = async (form: Record<string, string>, path = "/p/Harbor/front/wishes") =>
+      Promise.all(["en", "ja"].map(async (lang) => (await send(path, form, owner, { "accept-language": lang })).text));
+    expect(await refused({ text: " " })).toEqual(["Say what should change.", "変えたいことを書いてください。"]);
+    const outOfDate = [
+      "This page is out of date. Load it again.",
+      "ページが古くなっています。読み込み直してください。",
+    ];
+    expect(await refused({ csrf: "old" })).toEqual(outOfDate);
+    expect(await refused({ csrf: "old" }, "/issues/HAR-1"), "the same words everywhere").toEqual(outOfDate);
+  });
+
   it("leads back into its project, whatever it was told", async () => {
+    await page("Pier", "Planks");
+    const to = async (back: string) => (await send("/p/Pier/front/changes/0/return", { back })).to;
     for (const back of ["https://evil.example/p/Pier", "//evil.example", "/settings", "/p/Piers", "/p/Harbor", ""])
-      expect((await send("/p/Pier/front/changes/1/keep", { back })).to, back).toBe("/p/Pier?did=kept");
-    expect((await send("/p/Pier/front/changes/1/keep", { back: "/p/Pier/issues?state=todo" })).to).toBe(
-      "/p/Pier/issues?state=todo&did=kept",
-    );
+      expect(await to(back), back).toBe(`/p/Pier?${did("same")}`);
+    expect(await to("/p/Pier/issues?state=todo")).toBe(`/p/Pier/issues?state=todo&${did("same")}`);
   });
 });

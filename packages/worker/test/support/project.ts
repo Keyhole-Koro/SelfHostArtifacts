@@ -1,5 +1,6 @@
 /** A project as an agent fills it and as people see it in their browsers. */
 import type { FrontStep } from "@artifact/shared";
+import { tagOf } from "../../src/accounts/session.ts";
 import {
   browserGet,
   browserPost,
@@ -15,10 +16,12 @@ type Session = Awaited<ReturnType<typeof sessionCookie>>;
 export let agent: TestDevice;
 export let owner: Session;
 export let guest: Session;
+let tag: string;
 
 /** For beforeAll: an agent on a paired computer, and two people who are signed in. */
 export async function begin(): Promise<void> {
   [agent, owner, guest] = [await createDevice("laptop"), await sessionCookie("root"), await sessionCookie("viewer")];
+  tag = await tagOf(owner.csrf);
 }
 
 // --- What an agent does ---
@@ -43,7 +46,7 @@ export const page = async (project: string | null, title: string, more: object =
   ).body.id;
 /** Changes the front. With `asked` it counts at once, without it is an idea. */
 export const change = (project: string, base: number, steps: FrontStep[], more: object = {}) =>
-  json("POST", "/api/v1/fronts", { project, base, steps, what: "Changes the front", ...more });
+  json("POST", "/api/v1/fronts", { project, base, steps, what: "Changes the front", why: "It helps", ...more });
 export const front = async (project: string) =>
   (await signedFetch(agent, "GET", `/api/v1/fronts?project=${project}`)).json() as any;
 
@@ -54,11 +57,18 @@ export async function see(path: string, who = owner, headers: Record<string, str
   return { status: res.status, to: res.headers.get("location"), html: await res.text() };
 }
 /** Sends a form, and gives where it leads. */
-export async function send(path: string, form: Record<string, string> = {}, who = owner) {
-  const res = await browserPost(encodeURI(path), who.cookie, { csrf: who.csrf, ...form });
+export async function send(
+  path: string,
+  form: Record<string, string> = {},
+  who = owner,
+  headers: Record<string, string> = {},
+) {
+  const res = await browserPost(encodeURI(path), who.cookie, { csrf: who.csrf, ...form }, undefined, headers);
   return { status: res.status, to: decodeURIComponent(res.headers.get("location") ?? ""), text: await res.text() };
 }
 
+/** What the address says to the owner when they have done something: did("changed.12"). */
+export const did = (what: string): string => `did=${tag}.${what}`;
 /** What the form that leads to `path` sends along by itself. */
 export const hiddenIn = (html: string, path: string): Record<string, string> => {
   const [form] = html.split(`action="${path}"`)[1]!.split("</form>");
