@@ -5,6 +5,7 @@
  */
 import { AHEAD_COOKIE } from "./cookies.ts";
 import { all, elementOf, remember } from "./dom.browser.ts";
+import { fitAll } from "./fit.browser.ts";
 import { keepFresh } from "./frame/fresh.browser.ts";
 import { reveal } from "./frame/lines.browser.ts";
 import { phrases } from "./frame/phrases.browser.ts";
@@ -117,18 +118,11 @@ document.addEventListener("keydown", (event) => {
 
 // --- Whatever a screen has ---
 
-/** A field is as high as what is written in it, also where the browser cannot do that by itself. */
-function grow(field: Element | null): void {
-  if (!(field instanceof HTMLTextAreaElement) || CSS.supports("field-sizing", "content")) return;
-  field.style.height = "auto";
-  field.style.height = `${field.scrollHeight}px`;
-}
-document.addEventListener("input", (event) => grow(event.target as Element));
-
 function drawn(): void {
   told();
   reveal();
   toast();
+  fitAll(document);
 }
 document.addEventListener("turned", drawn);
 phrases(document);
