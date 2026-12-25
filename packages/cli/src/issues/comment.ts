@@ -7,7 +7,7 @@ import { formatChange, gist, issueLine, USER } from "./format.ts";
 import { choices, key, pictures } from "./input.ts";
 import { issue, keyOf } from "./issue.ts";
 import { BODY, given, issueAndText } from "./line.ts";
-import { withPictures } from "./pictures.ts";
+import { uploadPictures, withPictures } from "./pictures.ts";
 
 interface NewComment {
   body: string;
@@ -31,7 +31,7 @@ interface Commented {
 }
 
 const illustrated = async (key: string, text: string, pictures: string[] | undefined) =>
-  pictures?.length ? withPictures((await issue(key)).project, text, pictures) : text;
+  pictures?.length ? withPictures(text, await uploadPictures((await issue(key)).project, pictures)) : text;
 
 async function commentOnIssue(key: string, input: NewComment): Promise<Commented> {
   const { pictures, ...rest } = input;

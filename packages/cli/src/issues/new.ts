@@ -4,11 +4,11 @@ import { ArtifactError, badArgs } from "../error.ts";
 import { command, tool } from "../operation.ts";
 import { orEmpty, value, values } from "../options.ts";
 import { detectProject } from "../project.ts";
-import type { Written } from "./edit.ts";
+import { changeIssue, type Written } from "./edit.ts";
 import { formatChange, USER } from "./format.ts";
 import { choices, keys, links, pictures, priority } from "./input.ts";
 import { BODY, bodyOf, each, given, usage } from "./line.ts";
-import { withPictures } from "./pictures.ts";
+import { readPicture, uploadPictures, withPictures } from "./pictures.ts";
 
 type NewIssue = Written<Omit<IssueCreate, "project" | "title">> & {
   title: string;
@@ -16,20 +16,40 @@ type NewIssue = Written<Omit<IssueCreate, "project" | "title">> & {
   pictures?: string[];
 };
 
-async function createIssue(input: NewIssue): Promise<IssueChangeResponse> {
-  const { pictures, ...rest } = input;
+interface Made {
+  made: IssueChangeResponse;
+  /** The description as it was sent: with the addresses of pictures. */
+  body: string;
+}
+
+async function createIssue({ pictures: files = [], ...input }: NewIssue): Promise<Made> {
   const project = input.project ?? detectProject();
   if (!project)
     throw new ArtifactError(
       "Name the project the issue belongs to: this is not a git repository with one.",
       "no_project",
     );
-  const body = pictures?.length ? await withPictures(project, input.body ?? "", pictures) : input.body;
-  return signedJson<IssueChangeResponse>(session(), "POST", "/api/v1/issues", {
-    ...rest,
-    project,
-    ...(body !== undefined ? { body } : {}),
-  });
+  const { body = "" } = input;
+  const make = (more: { body?: string } = {}) =>
+    signedJson<IssueChangeResponse>(session(), "POST", "/api/v1/issues", { ...input, project, ...more });
+  if (!files.length) return { made: await make(), body };
+  if (input.key === undefined) {
+    const shown = withPictures(body, await uploadPictures(project, files));
+    return { made: await make({ body: shown }), body: shown };
+  }
+  // The site keeps pictures for a project that keeps issues, and with a key this may be the first one.
+  files.forEach(readPicture);
+  const made = await make();
+  try {
+    const { changed, pictures } = await changeIssue(made.issue.key, { body, base: body, pictures: files });
+    return {
+      made: { ...changed, notes: [...made.notes, ...changed.notes] },
+      body: withPictures(body, pictures),
+    };
+  } catch (e) {
+    const why = (e as Error).message;
+    throw new ArtifactError(`${made.issue.key} is made, but its pictures are not in it yet: ${why}`, "no_pictures");
+  }
 }
 
 export const create = {
@@ -66,7 +86,7 @@ export const create = {
       if (o.title !== undefined && said) throw badArgs("Give the title once: as words, or with --title.");
       const title = o.title ?? said;
       if (!title.trim()) throw usage("new <title…>");
-      return createIssue(
+      const { made } = await createIssue(
         given({
           title,
           project: o.project,
@@ -87,6 +107,7 @@ export const create = {
           choices: o.choice,
         }),
       );
+      return made;
     },
     text: (r) => formatChange(r, "Made"),
   }),
@@ -121,9 +142,9 @@ export const create = {
       pictures: pictures(z),
     }),
     run: async ({ question, ...input }, agent) => {
-      const r = await createIssue({ ...input, ...(question ? { decision: question } : {}) });
-      agent.descriptions.set(r.issue.key, input.body ?? "");
-      return formatChange(r, "Made", USER);
+      const { made, body } = await createIssue({ ...input, ...(question ? { decision: question } : {}) });
+      agent.descriptions.set(made.issue.key, body);
+      return formatChange(made, "Made", USER);
     },
   }),
 };

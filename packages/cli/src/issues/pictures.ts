@@ -12,7 +12,9 @@ export async function keepPicture(s: Session, project: string, name: string, byt
   return (await signedJson<{ path: string }>(s, "POST", "/api/v1/issues/files", { project, sha256, name })).path;
 }
 
-function readPicture(local: string): Uint8Array {
+/** Reads a picture, or says why it cannot be one. */
+export function readPicture(file: string): Uint8Array {
+  const local = resolve(file);
   let size: number;
   try {
     size = statSync(local).size;
@@ -27,18 +29,31 @@ function readPicture(local: string): Uint8Array {
   return readFileSync(local);
 }
 
+/** A picture that the site keeps: the file as it was named, and the address that shows it. */
+export interface Picture {
+  file: string;
+  path: string;
+}
+
 /**
- * Uploads pictures and puts each where the text shows it: ![what it shows](shot.png), by its name or its path; one that
- * the text does not show goes to the end. Only files that are named here are sent, never one that a text happens to name.
+ * Gives the site pictures for the texts of a project's issues. Only files that are named here are sent, never one that
+ * a text happens to name, and none of them when one cannot be read.
  */
-export async function withPictures(project: string, text: string, pictures: string[]): Promise<string> {
+export async function uploadPictures(project: string, files: string[]): Promise<Picture[]> {
   const s = session();
+  const read = files.map((file) => ({ file, name: basename(resolve(file)), bytes: readPicture(file) }));
+  const kept: Picture[] = [];
+  for (const { file, name, bytes } of read) kept.push({ file, path: await keepPicture(s, project, name, bytes) });
+  return kept;
+}
+
+/** Puts pictures where a text shows them: ![what it shows](shot.png), by name or path. One that it does not show goes to the end. */
+export function withPictures(text: string, pictures: Picture[]): string {
   let out = text;
-  for (const given of pictures) {
-    const local = resolve(given);
+  for (const { file, path } of pictures) {
+    const local = resolve(file);
     const name = basename(local);
-    const path = await keepPicture(s, project, name, readPicture(local));
-    const written = [given, local, name]
+    const written = [file, local, name]
       .flatMap((as) => [`](${as})`, `](<${as}>)`, `](${encodeURI(as)})`])
       .filter((link) => out.includes(link));
     for (const link of written) out = out.replaceAll(link, `](${path})`);
