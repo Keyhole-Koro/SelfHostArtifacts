@@ -141,6 +141,13 @@ type Session = Pick<Viewer, "userId" | "sessionId">;
 const otherSessions = ({ userId, sessionId }: Session): Sql =>
   sql`delete from sessions where user_id = ${userId} and id <> ${sessionId}`;
 
+export async function countOtherSessions(db: D1Database, viewer: Session, now: string): Promise<number> {
+  const { userId, sessionId } = viewer;
+  const query = sql`select count(*) as n from sessions
+    where user_id = ${userId} and id <> ${sessionId} and expires_at > ${now}`;
+  return (await first<{ n: number }>(db, query))!.n;
+}
+
 export const deleteOtherSessions = (db: D1Database, viewer: Session): Promise<number> => run(db, otherSessions(viewer));
 
 // --- Links that work once: invites, and those that sign a browser in ---

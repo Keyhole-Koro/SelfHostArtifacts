@@ -99,7 +99,7 @@ describe("a page that is refused", () => {
     });
     expect(nowhere.policy).toContain("default-src 'self'");
     expect(await screen("/a/0000000000000000", guest, {})).toMatchObject({ status: 404, ways: ["/", "/search"] });
-    expect(await screen("/settings", guest)).toMatchObject({
+    expect(await screen("/settings/people", guest)).toMatchObject({
       status: 403,
       words: "開けません サイトのオーナーだけが開けます。 ホーム 検索",
     });

@@ -64,7 +64,7 @@ describe("invites", () => {
     const user = await env.DB.prepare("select name, role from users where name = 'Aiko'").first();
     expect(user).toEqual({ name: "Aiko", role: "viewer" });
     expect((await browserGet("/", session)).status).toBe(200);
-    expect((await browserGet("/settings", session)).status).toBe(403);
+    expect((await browserGet("/settings/people", session)).status).toBe(403);
 
     expect((await browserGet(`/invite/${token}`)).status).toBe(404);
     const again = await postJson(`/invite/${token}/options`, { name: "Someone else" });
@@ -102,7 +102,7 @@ describe("invites", () => {
   it("makes an owner from an owner invite (the deploy script's link)", async () => {
     const token = await createInvite(env.DB, "root", null);
     const { session } = await acceptInvite(token, "Sam", await softPasskey());
-    expect((await browserGet("/settings", session)).status).toBe(200);
+    expect((await browserGet("/settings/people", session)).status).toBe(200);
   });
 
   it("refuses an answer to a different challenge", async () => {

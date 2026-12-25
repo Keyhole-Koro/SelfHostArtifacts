@@ -70,15 +70,16 @@ export async function askForHook(
   return { hook: (await first<HookRow>(db, sql`${HOOKS} where h.id = ${id}`))!, asked: true };
 }
 
-/** The owner says yes. */
-export async function approveHook(work: Work, id: string): Promise<void> {
+/** The owner says yes. To what. */
+export async function approveHook(work: Work, id: string): Promise<string> {
   const hook = await first<Pick<HookRow, "source" | "project">>(
     work.db,
     sql`update issue_hooks set approved_at = ${new Date().toISOString()} where id = ${id} and approved_at is null
       returning source, project`,
   );
-  if (!hook) throw new Refusal(404, "not_found", "Nobody asks for that any more.");
+  if (!hook) throw new Refusal(404, "no_hook", "Nobody asks for that any more.");
   await audit(work, "issue.hook_create", { type: "hook", id }, { metadata: { ...hook } });
+  return hook.source;
 }
 
 export async function removeHook(work: Work, id: string): Promise<void> {

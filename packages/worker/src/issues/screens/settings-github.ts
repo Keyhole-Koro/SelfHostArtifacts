@@ -1,0 +1,119 @@
+import { hookSourceSchema } from "@artifact/shared";
+import { type Context, Hono } from "hono";
+import { fromForm, onlyOwner } from "../../accounts/session.ts";
+import type { AppEnv } from "../../core/app.ts";
+import { checked, formFields } from "../../core/request.ts";
+import type { Work } from "../../core/work.ts";
+import { projectNamed } from "../../projects/projects.ts";
+import { backTo } from "../../settings/frame.ts";
+import { copyLine, field, item, items, select, sure } from "../../ui/forms.ts";
+import { settingsAddress } from "../../ui/frame.ts";
+import { type Html, html } from "../../ui/html.ts";
+import { icon } from "../../ui/icons.ts";
+import { form, time, title, withCommand } from "../../ui/parts.ts";
+import type { Screen } from "../../ui/screen.ts";
+import { FRAME_WORDS } from "../../ui/words.ts";
+import { approveHook, type HookRow, listHooks, makeHook, removeHook } from "../hooks.ts";
+import { needTracker, trackerCalled } from "../trackers.ts";
+import { hookSecret, hookUrl } from "../webhook.ts";
+import { ISSUE_SETTINGS_WORDS } from "./settings-words.ts";
+
+/** A part of a project's settings: the repositories on GitHub that move its issues. */
+export const githubSettings = new Hono<AppEnv>();
+
+/** Those of this project, and those that move the issues of every project. None before there are issues. */
+export async function githubSection(work: Work, screen: Screen, project: string): Promise<Html | null> {
+  const [tracker, hooks] = await Promise.all([trackerCalled(work, project), listHooks(work.db)]);
+  if (!tracker) return null;
+  const t = ISSUE_SETTINGS_WORDS[screen.lang];
+  const lines = hooks
+    .filter((hook) => hook.project === null || hook.project === project)
+    .map((hook) => (hook.approved_at ? connected(work, screen, project, hook) : askedFor(screen, project, hook)));
+  const connect = html`${field({
+    name: "source",
+    label: t.source,
+    hint: title(t.sourceIs),
+    more: { required: true, maxlength: 200, autocapitalize: "none", spellcheck: "false" },
+  })}<div class="inline">${select({
+    name: "of",
+    label: t.moves,
+    options: [
+      { value: "this", says: t.thisProject },
+      { value: "all", says: t.everyProject },
+    ],
+  })}<button class="btn">${t.connect}</button></div>`;
+  return html`<section id="github"><h3>GitHub</h3><p>${title(t.githubDoes(tracker.key))}</p><p>${withCommand("artifact issue connect", t.githubBy)}</p>${items(
+    await Promise.all(lines),
+  )}${form(screen, `${settingsAddress(project)}/hooks`, {}, connect)}</section>`;
+}
+
+/** One that a computer asks for, until the owner says yes or no. */
+function askedFor(screen: Screen, project: string, { id, source, device_name, created_at }: HookRow): Html {
+  const t = ISSUE_SETTINGS_WORDS[screen.lang];
+  const to = `${settingsAddress(project)}/hooks`;
+  return item({
+    sign: icon("branch", 18),
+    title: source,
+    under: [t.asked, time(created_at, screen.clock)],
+    more: html`<p>${title(t.asks(device_name ?? t.computer))}</p><div class="inline">${form(screen, `${to}/refuse`, { id }, html`<button class="btn">${t.refuse}</button>`)}${form(
+      screen,
+      `${to}/approve`,
+      { id },
+      html`<button class="btn go">${t.connect}</button>`,
+    )}</div>`,
+  });
+}
+
+async function connected(work: Work, screen: Screen, project: string, hook: HookRow): Promise<Html> {
+  const { env, config } = work;
+  const { id, source, last_at, last_result, device_id } = hook;
+  const { lang, clock } = screen;
+  const t = ISSUE_SETTINGS_WORDS[lang];
+  const f = FRAME_WORDS[lang];
+  const secret = await hookSecret(env.SESSION_SECRET, id);
+  // Whoever made it here enters it on GitHub now. The command does that by itself.
+  const isNew = !last_at && !device_id;
+  return item({
+    sign: icon("branch", 18),
+    title: source,
+    under: [
+      hook.project ? t.thisProject : t.everyProject,
+      last_at ? html`${t.heard} ${time(last_at, clock)}: ${last_result}` : t.notHeard,
+    ],
+    acts: sure(screen, {
+      does: t.end,
+      to: source,
+      says: t.ends(source),
+      action: `${settingsAddress(project)}/hooks/end`,
+      values: { id },
+    }),
+    more: html`<details class="fold"${isNew && html` open`}><summary>${t.enter}${icon("down", 16)}</summary><p>${title(t.where)}</p><h4>${t.address}</h4>${copyLine(hookUrl(config.origin, id), f)}<h4>${t.secret}</h4>${copyLine(secret, f, t.hidden)}</details>`,
+  });
+}
+
+const trackerIn = async (c: Context<AppEnv>) => (await needTracker(c.var.work, c.req.param("name")!)).project;
+/** One that is there no more ends as well, whatever became of the project's issues. */
+const projectIn = (c: Context<AppEnv>) => projectNamed(c.env.DB, c.req.param("name")!);
+const idIn = async (c: Context<AppEnv>) => (await formFields(c)).one("id") ?? "";
+
+githubSettings.post("/:name/hooks", onlyOwner, fromForm, async (c) => {
+  const [project, fields] = await Promise.all([trackerIn(c), formFields(c)]);
+  const source = checked(hookSourceSchema, fields.one("source"), "bad_source");
+  await makeHook(c.var.work, source, fields.one("of") === "all" ? null : project);
+  return backTo(c, settingsAddress(project), "connected", source);
+});
+
+githubSettings.post("/:name/hooks/approve", onlyOwner, fromForm, async (c) => {
+  const source = await approveHook(c.var.work, await idIn(c));
+  return backTo(c, settingsAddress(await projectIn(c)), "connected", source);
+});
+
+githubSettings.post("/:name/hooks/refuse", onlyOwner, fromForm, async (c) => {
+  await removeHook(c.var.work, await idIn(c));
+  return backTo(c, settingsAddress(await projectIn(c)), "refused");
+});
+
+githubSettings.post("/:name/hooks/end", onlyOwner, fromForm, async (c) => {
+  await removeHook(c.var.work, await idIn(c));
+  return backTo(c, settingsAddress(await projectIn(c)), "ended");
+});

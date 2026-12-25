@@ -1,4 +1,4 @@
-import type { Beside } from "../ui/frame.ts";
+import { type Beside, settingsAddress } from "../ui/frame.ts";
 import { attributes, type Html, html, type Piece } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import { form, time, title } from "../ui/parts.ts";
@@ -59,7 +59,7 @@ ${form(
         )}</ul>`
       : null
   }<h3>${t.examples}</h3><div class="rows">${t.sentences.map((says, i) => leads(addressWith(screen.url, { panel: "ask", say: i + 1 }), says))}</div>
-<h3>${t.byHand}</h3><div class="rows">${leads(addressWith(screen.url, { panel: null, say: null, open: null, arrange: front.n }), t.arrange)}</div>
+<h3>${t.byHand}</h3><div class="rows">${leads(addressWith(screen.url, { panel: null, say: null, open: null, arrange: front.n }), t.arrange)}${leads(settingsAddress(project.name), t.settings)}</div>
 <details class="shape"><summary>${t.details}${icon("next", 16)}</summary><pre>${JSON.stringify(front.shape, null, 1)}</pre></details>`;
 }
 

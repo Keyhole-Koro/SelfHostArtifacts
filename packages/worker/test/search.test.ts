@@ -168,7 +168,7 @@ describe("links between pages", () => {
     await signedFetch(device, "DELETE", `/api/v1/artifacts/${other}`);
     expect(await named()).toEqual([false, false, false]);
     const { cookie, csrf } = await sessionCookie("root");
-    await browserPost(`/settings/trash/${other}/restore`, cookie, { csrf });
+    await browserPost(`/settings/trash/pages/${other}/restore`, cookie, { csrf });
     expect(await named()).toEqual([true, true, true]);
   });
 

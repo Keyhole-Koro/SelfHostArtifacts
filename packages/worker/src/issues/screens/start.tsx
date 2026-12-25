@@ -1,11 +1,34 @@
-import { suggestKey } from "@artifact/shared";
+import { projectSchema, suggestKey, trackerKeySchema } from "@artifact/shared";
+import { Hono } from "hono";
+import { fromForm, onlyOwner } from "../../accounts/session.ts";
+import type { AppEnv } from "../../core/app.ts";
+import { checked, formFields } from "../../core/request.ts";
 import { listProjects } from "../../pages/lists.ts";
+import { settingsAddress } from "../../ui/frame.ts";
 import { CsrfField } from "../../ui/layout.tsx";
+import { listHooks } from "../hooks.ts";
+import { startTracker } from "../trackers.ts";
 import { ISSUES } from "../words.tsx";
-import { IssuePage, send } from "./page.tsx";
+import { IssuePage, query, send } from "./page.tsx";
 import { type C, isOwnerHere } from "./request.ts";
 
 const t = ISSUES;
+
+export const startForm = new Hono<AppEnv>();
+
+startForm.post("/settings/tracker", onlyOwner, fromForm, async (c) => {
+  const f = await formFields(c);
+  const project = checked(projectSchema, f.one("project"));
+  const tracker = await startTracker(c.var.work, project, checked(trackerKeySchema, f.one("key")));
+  return c.redirect(`/issues${query({ project: tracker.project })}`, 303);
+});
+
+/** The settings of issues are among those of their project. Links to where they were lead there. */
+startForm.get("/settings", onlyOwner, async (c) => {
+  const waiting = (await listHooks(c.env.DB)).find((hook) => hook.project && !hook.approved_at);
+  const project = c.req.query("project") ?? waiting?.project;
+  return c.redirect(project ? settingsAddress(project) : "/settings", 302);
+});
 
 /** Before the first issue. */
 export async function startPage(c: C) {

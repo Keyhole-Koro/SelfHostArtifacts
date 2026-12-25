@@ -155,7 +155,7 @@ const hookView = async (c: C, hook: HookRow): Promise<HookSummary> => {
     source,
     project,
     url: hookUrl(origin, id),
-    approve_url: approved_at ? null : `${origin}/issues/settings#github`,
+    approve_url: approved_at ? null : `${origin}/projects/${encodeURIComponent(project ?? "")}#github`,
     ...(approved_at && device_id === c.var.device.id && { secret: await hookSecret(c.env.SESSION_SECRET, id) }),
     last_at,
     last_result,

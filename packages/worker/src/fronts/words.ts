@@ -57,6 +57,7 @@ interface FrontWords {
     sentences: readonly string[];
     byHand: string;
     arrange: string;
+    settings: string;
     details: string;
     offered: string;
     preview: string;
@@ -185,6 +186,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       ],
       byHand: "By hand",
       arrange: "Arrange the blocks",
+      settings: "Members, GitHub and other settings",
       details: "The shape of this screen (JSON)",
       offered: "An agent proposes",
       preview: "Preview",
@@ -331,6 +333,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       sentences: ["マイルストーンの進み具合を、上に出して", "新しいページを、右に並べて", "進行中の課題だけにして"],
       byHand: "自分で変える",
       arrange: "ブロックの配置を変える",
+      settings: "メンバーやGitHubなどの設定",
       details: "画面の定義（JSON）",
       offered: "エージェントの提案",
       preview: "プレビュー",

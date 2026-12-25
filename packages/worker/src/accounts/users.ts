@@ -26,11 +26,12 @@ export async function changeName(work: Work, userId: string, name: string): Prom
   await audit(work, "user.name_update", { type: "user", id: userId });
 }
 
-/** Ends a person's access at once: that of their browsers, and that of the computers they approved. */
-export async function removeUser(work: Work, id: string, by: string): Promise<void> {
+/** Ends a person's access at once: that of their browsers, and that of the computers they approved. Who it was. */
+export async function removeUser(work: Work, id: string, by: string): Promise<string> {
   if (id === by) throw new Refusal(400, "bad_request", "You cannot remove yourself.");
   const user = await getUser(work.db, id);
   await deleteUser(work.db, id, new Date().toISOString());
   const { name, role } = user ?? { name: "unknown", role: "unknown" };
   await audit(work, "user.remove", { type: "user", id }, { metadata: { name, role } });
+  return name;
 }

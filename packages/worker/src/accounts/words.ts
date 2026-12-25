@@ -110,6 +110,153 @@ export const CONNECTING = inLanguages({
   },
 });
 
+/** One's own account, in the settings. */
+export const ACCOUNT_WORDS = inLanguages({
+  en: {
+    name: "Name",
+    nameStands: "It stands beside what you write.",
+    save: "Save",
+    passkeys: "Passkeys",
+    passkeysAre:
+      "The key with which a device or a password manager signs you in. Have one on each device that you use.",
+    addPasskey: "Add a passkey",
+    noPasskeys: "None yet. With one you sign in without a link from a computer.",
+    added: "Added",
+    lastUsed: "Last used",
+    notUsed: "Not used yet",
+    remove: "Remove",
+    removesPasskey: "It will not sign you in any more, and your other browsers are signed out.",
+    signedIn: "Where you are signed in",
+    thisBrowser: "This browser",
+    signOut: "Sign out",
+    others: (n: number) => (n === 1 ? "1 other browser" : `${n} other browsers`),
+    signOutOthers: "Sign out there",
+    onPhone: "Sign in on a phone",
+    phoneReads: `The camera of the phone reads a QR code, and the phone is signed in as you. The code works once, within ${LINK_MINUTES} minutes.`,
+    showCode: "Show the QR code",
+    scan: "Read this with the camera of the phone",
+    signsIn: (name: string) =>
+      `It signs the phone in as ${name}. It works once, within ${LINK_MINUTES} minutes. Then add a passkey on the phone.`,
+    codeIs: "QR code with a link that signs in once",
+    linkInstead: "Show the link instead",
+    did: {
+      renamed: "Name saved",
+      added: "Passkey added",
+      removed: "Passkey removed",
+      ended: "Signed out in the other browsers",
+    },
+  },
+  ja: {
+    name: "名前",
+    nameStands: "書いたものの横に出ます。",
+    save: "保存",
+    passkeys: "パスキー",
+    passkeysAre:
+      "端末やパスワードマネージャーが持っている、ログイン用の鍵です。使う端末ごとに1つあると、どれからでも入れます。",
+    addPasskey: "パスキーを追加",
+    noPasskeys: "まだありません。追加すると、パソコンからのリンクなしでログインできます。",
+    added: "追加",
+    lastUsed: "最後に使用",
+    notUsed: "まだ使っていません",
+    remove: "外す",
+    removesPasskey: "この鍵ではログインできなくなり、ほかのブラウザからもログアウトします。",
+    signedIn: "ログイン中のブラウザ",
+    thisBrowser: "このブラウザ",
+    signOut: "ログアウト",
+    others: (n: number) => `ほかのブラウザ ${n}つ`,
+    signOutOthers: "ログアウトさせる",
+    onPhone: "スマホでログイン",
+    phoneReads: `スマホのカメラでQRコードを読み取ると、あなたとしてログインします。使えるのは${LINK_MINUTES}分以内に1回だけです。`,
+    showCode: "QRコードを表示",
+    scan: "スマホのカメラで読み取ってください",
+    signsIn: (name: string) =>
+      `スマホが${name}としてログインします。使えるのは${LINK_MINUTES}分以内に1回だけです。入れたら、スマホでもパスキーを追加してください。`,
+    codeIs: "1回だけ使えるログイン用リンクのQRコード",
+    linkInstead: "リンクで表示",
+    did: {
+      renamed: "名前を保存しました",
+      added: "パスキーを追加しました",
+      removed: "パスキーを外しました",
+      ended: "ほかのブラウザからログアウトしました",
+    },
+  },
+});
+
+/** The people of the site and the computers of its agents, in the settings. */
+export const PEOPLE_WORDS = inLanguages({
+  en: {
+    see: "Whoever you invite can read every page, except in projects that are for their members only.",
+    you: "You",
+    root: "Owner",
+    viewer: "Guest",
+    passkeys: (n: number) => (n === 1 ? "1 passkey" : `${n} passkeys`),
+    joined: "Joined",
+    remove: "Remove",
+    removes: (name: string) =>
+      `${name} cannot open this site any more, and computers that they connected are removed too. What they wrote stays.`,
+    invite: "Create an invite link",
+    open: (n: number) => (n === 1 ? "1 invite link" : `${n} invite links`),
+    openAre: "Not used yet",
+    cancel: "Cancel",
+    cancels: "Whoever has such a link cannot use it any more.",
+    invited: "Invite link",
+    sendIt: `Send it to one person: it works once, within ${INVITE_DAYS} days. You see it only now.`,
+    back: "Back to the people",
+    did: {
+      removed: (name: string) => `${name} was removed`,
+      cancelled: "The links do not work any more",
+    },
+  },
+  ja: {
+    see: "招待した人は、メンバー限定のプロジェクトを除いて、すべてのページを読めます。",
+    you: "あなた",
+    root: "オーナー",
+    viewer: "ゲスト",
+    passkeys: (n: number) => `パスキー${n}個`,
+    joined: "参加",
+    remove: "外す",
+    removes: (name: string) => `${name}はこのサイトを開けなくなり、つないだパソコンも外れます。書いたものは残ります。`,
+    invite: "招待リンクを作る",
+    open: (n: number) => `招待リンク ${n}件`,
+    openAre: "まだ使われていません",
+    cancel: "無効にする",
+    cancels: "リンクを受け取った人も、もう使えなくなります。",
+    invited: "招待リンク",
+    sendIt: `招待する人に送ってください。${INVITE_DAYS}日以内に1人だけ使えます。表示されるのは、いまだけです。`,
+    back: "人の一覧に戻る",
+    did: {
+      removed: (name: string) => `${name}を外しました`,
+      cancelled: "招待リンクを無効にしました",
+    },
+  },
+});
+
+export const COMPUTER_WORDS = inLanguages({
+  en: {
+    may: ["Their agents read and write pages and issues here. To add a computer, run ", " on it."],
+    none: "None yet.",
+    connected: "Connected",
+    lastUsed: "Last used",
+    notUsed: "Not used yet",
+    remove: "Remove",
+    removes: (name: string) => [`${name} can do nothing here any more. To connect it again, run `, " on it."],
+    did: { removed: (name: string) => `${name} was removed` },
+  },
+  ja: {
+    may: [
+      "ここにあるパソコンのエージェントが、ページや課題を読み書きします。足すには、そのパソコンで",
+      "を実行します。",
+    ],
+    none: "まだありません。",
+    connected: "接続",
+    lastUsed: "最後に使用",
+    notUsed: "まだ使っていません",
+    remove: "外す",
+    removes: (name: string) => [`${name}からは、何もできなくなります。またつなぐときは、${name}で`, "を実行します。"],
+    did: { removed: (name: string) => `${name}を外しました` },
+  },
+});
+
 /** Accounts and passkeys. */
 export const ACCOUNT_REFUSED = inLanguages<Refused>({
   en: {},

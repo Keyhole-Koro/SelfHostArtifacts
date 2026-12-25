@@ -16,6 +16,7 @@ import {
   signedJson,
   type TestDevice,
 } from "./support/helpers.ts";
+import { wordsOf } from "./support/project.ts";
 import { env, SELF } from "./support/runtime.ts";
 
 const publicKey = async (): Promise<string> => (await makeKeys()).publicKey;
@@ -170,7 +171,7 @@ describe("secret requests", () => {
 
     const owner = await sessionCookie(ROOT);
     const b = await request(device, { label: "Deleted by the owner" });
-    const settings = await (await browserGet("/settings", owner.cookie)).text();
+    const settings = await (await browserGet("/settings/secrets", owner.cookie)).text();
     expect(settings).toContain("Deleted by the owner");
     expect(settings).toContain(`/settings/secrets/${b.id}/delete`);
     const res = await browserPost(`/settings/secrets/${b.id}/delete`, owner.cookie, { csrf: owner.csrf });
@@ -336,11 +337,17 @@ describe("share links", () => {
     expect(row).toEqual({ ciphertext: null, finished_by: "expiry" });
   });
 
-  it("lists as a share link in Settings", async () => {
+  it("reads as opened in Settings, although it is encrypted for that browser at once", async () => {
     const device = await createDevice();
-    await share(device);
+    const { id, path } = await share(device);
+    await env.DB.prepare("update secrets set label = 'Key of the shed' where id = ?").bind(id).run();
     const owner = await sessionCookie(ROOT);
-    const settings = await (await browserGet("/settings", owner.cookie)).text();
-    expect(settings).toContain("Share link");
+    const line = async () => {
+      const html = await (await browserGet("/settings/secrets", owner.cookie)).text();
+      return wordsOf(html.split("Key of the shed")[1]!.split("</small>")[0]!);
+    };
+    expect(await line()).toMatch(/^Not opened yet Made .* Until /);
+    await claim(path, (await makeKeys()).publicKey);
+    expect(await line()).toMatch(/^Opened Made .* Opened .* Until /);
   });
 });

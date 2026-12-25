@@ -209,7 +209,7 @@ describe("activity and notifications", () => {
     await browserPost(`/a/${restricted}/access`, owner.cookie, { csrf: owner.csrf, restriction: "view" });
     expect(await unread()).toBe(1);
     // Back from the trash, it is in the list and on the bell again.
-    await browserPost(`/settings/trash/${trashed}/restore`, owner.cookie, { csrf: owner.csrf });
+    await browserPost(`/settings/trash/pages/${trashed}/restore`, owner.cookie, { csrf: owner.csrf });
     expect(await unread()).toBe(2);
   });
 

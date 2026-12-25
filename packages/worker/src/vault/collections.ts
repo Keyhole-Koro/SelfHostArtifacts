@@ -6,7 +6,7 @@ import type {
   VaultGrantCreate,
   VaultGrantInput,
 } from "@artifact/shared";
-import { type AuditMetadata, audit } from "../core/audit.ts";
+import { type AuditAction, type AuditMetadata, audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Reader, Work } from "../core/work.ts";
 import {
@@ -189,7 +189,7 @@ export const keyRotated = (
 
 export const auditCollection = (
   work: Work,
-  action: string,
+  action: AuditAction,
   { id, name }: CollectionRow,
   metadata: AuditMetadata,
 ): Promise<void> => audit(work, action, { type: "vault_collection", id }, { metadata: { name, ...metadata } });

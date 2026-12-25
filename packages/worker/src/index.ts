@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { accountScreen } from "./accounts/screens/account.tsx";
 import { pairingScreen } from "./accounts/screens/pairing.ts";
 import { PASSKEY_SCRIPT } from "./accounts/screens/passkey-form.ts";
 import { auth, invites } from "./accounts/screens/sign-in.ts";
@@ -28,13 +27,13 @@ import { homeScreen } from "./pages/screens/home.tsx";
 import { manageAnswers } from "./pages/screens/manage.ts";
 import { publicScreens } from "./pages/screens/public.tsx";
 import { searchScreen } from "./pages/screens/search.tsx";
+import { INDEX_SCRIPT } from "./pages/screens/settings.ts";
 import { viewerScreen } from "./pages/screens/viewer.tsx";
-import { projectPages } from "./projects/settings.tsx";
+import { projectPages } from "./projects/settings.ts";
 import { content } from "./render/serve.ts";
 import { secretPages } from "./secrets/page.tsx";
 import secret from "./secrets/secret.browser.ts?script";
-import { secretSettings } from "./secrets/settings.tsx";
-import { settingsScreen } from "./settings/page.tsx";
+import { settingsScreens } from "./settings/screens.ts";
 import { assetResponse } from "./ui/assets.ts";
 import { FRAME_SCRIPT, PHRASES_SCRIPT, SITE_STYLE } from "./ui/document.ts";
 import paperInPaper from "./ui/papers/paper-in-paper.browser.ts?script";
@@ -93,7 +92,7 @@ for (const [name, code] of Object.entries(scripts)) {
   const headers = { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" };
   app.get(`/assets/${name}`, (c) => c.body(code, 200, headers));
 }
-for (const file of [SITE_STYLE, FRAME_SCRIPT, PHRASES_SCRIPT, ARRANGE_SCRIPT, PASSKEY_SCRIPT])
+for (const file of [SITE_STYLE, FRAME_SCRIPT, PHRASES_SCRIPT, ARRANGE_SCRIPT, PASSKEY_SCRIPT, INDEX_SCRIPT])
   app.get(`/assets/${file.name}`, (c) => assetResponse(file, new URL(c.req.url)));
 
 // Our own pages.
@@ -106,7 +105,6 @@ app.route("/invite", invites);
 app.route("/secret", secretPages);
 app.route("/projects", projectPages);
 app.route("/issues", issuePages);
-app.route("/settings/secrets", secretSettings);
 for (const screens of [
   homeScreen,
   viewerScreen,
@@ -118,9 +116,8 @@ for (const screens of [
   feedScreens,
   manageAnswers,
   publicScreens,
-  accountScreen,
   pairingScreen,
-  settingsScreen,
+  settingsScreens,
 ])
   app.route("/", screens);
 app.all("*", signedIn, (c) => c.notFound());

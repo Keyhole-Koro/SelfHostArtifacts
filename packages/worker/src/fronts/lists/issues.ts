@@ -1,6 +1,7 @@
 import { type IssueState, isClosed } from "@artifact/shared";
 import { isOwner, projectChangeableBy } from "../../access/access.ts";
 import { type Sql, sql } from "../../core/sql.ts";
+import { settingsAddress } from "../../ui/frame.ts";
 import { html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { more } from "../../ui/parts.ts";
@@ -78,7 +79,7 @@ export function issueList(it: Around): FullList {
         { block: pick("milestone"), rows: milestones },
         { block: pick("label"), rows: labels },
       ],
-      it.mayChange && more(`/issues/settings?project=${encodeURIComponent(look.project)}`, t.settings),
+      it.mayChange && more(`${settingsAddress(look.project)}#issues`, t.settings),
     );
     const first = rows[0]?.total ?? 0;
     const list = asks ? drawAskedIn(rows as AskRow[], scene) : drawGroups(block, rows as ListRow[], scene);
@@ -146,6 +147,6 @@ function countQuery(look: Look): Sql {
 /** The project keeps no issues. The owner can begin with them. */
 function drawBeginning({ screen, mayChange, project }: Around): Piece {
   const t = LIST_WORDS[screen.lang];
-  const start = html`<p><a class="btn go" href="/issues/settings?project=${encodeURIComponent(project.name)}">${t.begin}</a></p>`;
+  const start = html`<p><a class="btn go" href="${settingsAddress(project.name)}#issues">${t.begin}</a></p>`;
   return html`<section class="block"><h2>${KIND_WORDS[screen.lang].issues}</h2><p class="empty">${t.notUsed}</p>${mayChange && start}</section>`;
 }

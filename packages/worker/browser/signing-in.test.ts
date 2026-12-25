@@ -52,7 +52,6 @@ describe("a passkey", () => {
     // No script can read the session, and no other site can use it.
     expect(await page.context().cookies()).toMatchObject([{ httpOnly: true, sameSite: "Strict" }]);
     await page.goto("/account");
-    await page.getByText("Mika").click();
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await expect(page.getByText("Signed out")).toBeVisible();
 
@@ -64,13 +63,13 @@ describe("a passkey", () => {
 
   it("lets in who the owner invites, once", inChromium, async () => {
     mayLog(/403|404/);
-    const page = await open("/settings", await person("Mika", "root"));
-    await page.getByRole("button", { name: "Create invite link" }).click();
+    const page = await open("/settings/people", await person("Mika", "root"));
+    await page.getByRole("button", { name: "Create an invite link" }).click();
     const invite = await page.getByText("/invite/").innerText();
     const hers = await join(invite, "Noa");
-    await hers.goto("/settings");
+    await hers.goto("/settings/people");
     await expect(hers.getByText("Only the owner can open this page.")).toBeVisible();
-    await page.goto("/settings");
+    await page.goto("/settings/people");
     await expect(page.getByRole("listitem").filter({ hasText: /^Noa/ })).toContainText("1 passkey");
     await expect((await open(invite)).getByText("This invite link has expired")).toBeVisible();
   });
@@ -170,15 +169,15 @@ describe("a passkey", () => {
   it("is added to an account, and removed when there is another", inChromium, async () => {
     const page = await join(await ownerInvite(), "Mika");
     await page.goto("/account");
-    const passkeys = page.getByRole("button", { name: "Remove" });
+    const passkeys = page.locator("#passkeys").getByText(/^Remove ./);
     await expect(passkeys).toHaveCount(0);
     await page.getByRole("button", { name: "Add a passkey" }).click();
     await expect(page.getByRole("alert")).toContainText("already holds a passkey for you");
     await passkeysOn(page, { transport: "usb" });
     await page.getByRole("button", { name: "Add a passkey" }).click();
     await expect(passkeys).toHaveCount(2);
-    page.once("dialog", (question) => question.accept());
     await passkeys.first().click();
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
     await expect(passkeys).toHaveCount(0);
   });
 });
@@ -186,12 +185,13 @@ describe("a passkey", () => {
 describe("an invite", () => {
   it("lets nobody in once the owner has cancelled it", async () => {
     mayLog(/404/);
-    const page = await open("/settings", await person("Mika", "root"));
-    await page.getByRole("button", { name: "Create invite link" }).click();
+    const page = await open("/settings/people", await person("Mika", "root"));
+    await page.getByRole("button", { name: "Create an invite link" }).click();
     const invite = await page.getByText("/invite/").innerText();
-    await page.goto("/settings");
-    await page.getByRole("button", { name: "Cancel unused links" }).click();
-    await expect(page.getByRole("button", { name: "Cancel unused links" })).toHaveCount(0);
+    await page.getByRole("link", { name: "Back to the people" }).click();
+    await page.locator("summary", { hasText: "Cancel" }).click();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByText("Not used yet")).toHaveCount(0);
     await expect((await open(invite)).getByText("This invite link has expired")).toBeVisible();
   });
 });
@@ -200,8 +200,8 @@ describe("a phone", () => {
   it("is signed in by the link in a QR code, once", async () => {
     mayLog(/40\d/);
     const page = await open("/account", await person("Mika", "root"));
-    await page.getByRole("button", { name: "Show QR code" }).click();
-    await expect(page.getByRole("img", { name: "QR code with a one-time sign-in link" })).toBeVisible();
+    await page.getByRole("button", { name: "Show the QR code" }).click();
+    await expect(page.getByRole("img", { name: "QR code with a link that signs in once" })).toBeVisible();
     await page.getByText("Show the link instead").click();
     const link = await page.getByText("/auth/link/").innerText();
     const phone = await open(link, undefined, PHONE);

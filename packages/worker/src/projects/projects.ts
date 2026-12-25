@@ -94,32 +94,40 @@ export async function projectSettings(work: Work, asked: string): Promise<Projec
   return { name, description: row?.description ?? null, access: row?.access ?? "everyone", pages, members, others };
 }
 
-// Each answers with the name that the project goes by.
-
+/** Changes what is given. Answers with the name that the project goes by. */
 export async function changeProject(
   work: Work,
   asked: string,
-  { description, access }: Pick<ProjectSettings, "description" | "access">,
+  { description, access }: Partial<Pick<ProjectSettings, "description" | "access">>,
 ): Promise<string> {
-  const { name } = await projectThere(work, asked);
-  await saveProject(work.db, name, { description, access });
-  await audit(work, "project.update", { type: "project", id: name }, { metadata: { access } });
+  const { name, row } = await projectThere(work, asked);
+  await saveProject(work.db, name, {
+    description: description === undefined ? (row?.description ?? null) : description,
+    access: access ?? row?.access ?? "everyone",
+  });
+  await audit(work, "project.update", { type: "project", id: name }, { metadata: access ? { access } : {} });
   return name;
+}
+
+/** Who is a member of what, or was. */
+export interface Membership {
+  project: string;
+  person: string;
 }
 
 /** Makes somebody a member, or gives a member another role. The project need not have pages yet. */
-export async function setMember(work: Work, asked: string, userId: string, role: MemberRole): Promise<string> {
+export async function setMember(work: Work, asked: string, userId: string, role: MemberRole): Promise<Membership> {
   const name = await projectNamed(work.db, asked);
   const user = await getUser(work.db, userId);
-  if (!user || user.role === "root") throw new Refusal(400, "bad_request", "Choose one of the people you invited.");
+  if (!user || user.role === "root") throw new Refusal(400, "not_invited", "Choose one of the people you invited.");
   await saveMember(work.db, name, userId, role);
   await audit(work, "project.member", { type: "project", id: name }, { metadata: { user: userId, role } });
-  return name;
+  return { project: name, person: user.name };
 }
 
-export async function removeMember(work: Work, asked: string, userId: string): Promise<string> {
-  const name = await projectNamed(work.db, asked);
+export async function removeMember(work: Work, asked: string, userId: string): Promise<Membership> {
+  const [name, user] = await Promise.all([projectNamed(work.db, asked), getUser(work.db, userId)]);
   await deleteMember(work.db, name, userId);
   await audit(work, "project.member.remove", { type: "project", id: name }, { metadata: { user: userId } });
-  return name;
+  return { project: name, person: user?.name ?? "" };
 }

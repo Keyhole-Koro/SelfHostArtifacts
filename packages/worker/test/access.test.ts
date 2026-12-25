@@ -272,7 +272,9 @@ describe("page restrictions", () => {
       for (const id of ids) expect((await signedFetch(device, "DELETE", `/api/v1/artifacts/${id}`)).status).toBe(200);
     };
     const restore = async (id: string) => {
-      expect((await browserPost(`/settings/trash/${id}/restore`, owner.cookie, { csrf: owner.csrf })).status).toBe(303);
+      expect(
+        (await browserPost(`/settings/trash/pages/${id}/restore`, owner.cookie, { csrf: owner.csrf })).status,
+      ).toBe(303);
       return (await (await signedFetch(device, "GET", `/api/v1/artifacts/${id}`)).json()) as {
         parent: string | null;
         project: string;

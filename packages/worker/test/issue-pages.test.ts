@@ -391,12 +391,9 @@ describe("an issue's page", () => {
     const under = await make("Part of it", { parent: i.key });
     expect((await post(`/issues/${i.key}/delete`, {})).to).toBe(`/issues?project=${HARBOR}`);
     expect((await page(`/issues/${i.key}`)).status).toBe(404);
-    const { html } = await page("/issues/settings");
-    expect(part(html, "trash")).toContain("Throw me away");
-    const id = (await env.DB.prepare("select id from issues where title = 'Throw me away'").first<{ id: string }>())!
-      .id;
-    expect((await post("/issues/settings/restore", { id }, editor)).status).toBe(403);
-    expect((await post("/issues/settings/restore", { id })).to).toBe(`/issues/${i.key}`);
+    const id = await env.DB.prepare("select id from issues where title = 'Throw me away'").first("id");
+    expect((await post(`/settings/trash/issues/${id}/restore`, {}, editor)).status).toBe(403);
+    expect((await post(`/settings/trash/issues/${id}/restore`, {})).to).toContain("/settings/trash?did=");
     expect((await page(`/issues/${i.key}`)).status).toBe(200);
     expect((await read(i.key)).parts_list.map((p) => p.key)).toEqual([under.key]);
   });
@@ -666,8 +663,8 @@ describe("pictures", () => {
   });
 });
 
-describe("a new issue and the settings", () => {
-  it("are for who may write in a project, and for the owner", async () => {
+describe("a new issue", () => {
+  it("is for who may write in a project", async () => {
     expect((await page("/issues/new", member)).status).toBe(403);
     expect((await page(`/issues/new?project=${HARBOR}`, editor)).html).toContain('name="title"');
     expect((await post("/issues/new", { project: HARBOR, title: "By a member" }, member)).status).toBe(403);
@@ -695,51 +692,5 @@ describe("a new issue and the settings", () => {
       by_agent: false,
     });
     expect((await post("/issues/new", { project: HARBOR, title: " " }, editor)).status).toBe(400);
-    for (const who of [editor, member]) expect((await page("/issues/settings", who)).status).toBe(403);
-    for (const path of ["tracker", "milestone", "milestone/delete", "hook", "hook/approve", "hook/delete"])
-      expect(
-        (
-          await post(
-            `/issues/settings/${path}`,
-            { project: HARBOR, name: "x", key: "ZZZ", source: "x", id: "x" },
-            editor,
-          )
-        ).status,
-        path,
-      ).toBe(403);
-  });
-
-  it("start a project's issues, keep milestones and connect GitHub", async () => {
-    expect((await post("/issues/settings/tracker", { project: "Lighthouse", key: "lig" })).to).toBe(
-      "/issues?project=Lighthouse",
-    );
-    expect((await post("/issues/settings/tracker", { project: "Another", key: "LIG" })).status).toBe(409);
-    await post("/issues/settings/milestone", { project: "Lighthouse", name: "First light", due: "2027-03-01" });
-    let html = (await page("/issues/settings")).html;
-    expect(part(html, "milestones-LIG")).toContain("due 2027-03-01");
-    await post("/issues/settings/milestone", { project: "Lighthouse", name: "First light", closed: "1" });
-    html = (await page("/issues/settings")).html;
-    expect(part(html, "milestones-LIG")).toMatch(/closed<\/span>/);
-    expect(part(html, "milestones-LIG")).toContain("due 2027-03-01");
-    expect((await post("/issues/settings/hook", { source: "not a repository", project: "Lighthouse" })).status).toBe(
-      400,
-    );
-    expect((await post("/issues/settings/hook", { source: "x/harbor", project: "Nonesuch" })).status).toBe(404);
-    await post("/issues/settings/hook", { source: "https://github.com/x/harbor.git", project: "Lighthouse" });
-    expect(await env.DB.prepare("select source, project from issue_hooks").first()).toEqual({
-      source: "x/harbor",
-      project: "Lighthouse",
-    });
-    html = (await page("/issues/settings")).html;
-    const [, path] = /data-copy="http:\/\/[^"]+(\/hooks\/github\/[a-z0-9]+)"/.exec(html)!;
-    const ping = await SELF.fetch(`${ORIGIN}${path}`, {
-      method: "POST",
-      body: "{}",
-      headers: { "x-github-event": "ping" },
-    });
-    expect(ping.status).toBe(401);
-    await ping.text();
-    await post("/issues/settings/hook/delete", { id: path!.split("/").pop()! });
-    expect((await page("/issues/settings")).html).not.toContain(path);
   });
 });

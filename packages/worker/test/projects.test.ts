@@ -160,10 +160,10 @@ describe("projects", () => {
 
     const sale = await browserGet(settings("50% off"), owner.cookie);
     expect(sale.status).toBe(200);
-    expect(await sale.text()).toContain("<h1>50% off</h1>");
+    expect(await sale.text()).toContain("<title>50% off – Settings");
     const saved = await browserPost(settings("50% off"), owner.cookie, { csrf: owner.csrf, access: "members" });
     expect(saved.status).toBe(303);
-    expect(saved.headers.get("location")).toBe("/projects/50%25%20off");
+    expect(saved.headers.get("location")).toMatch(/^\/projects\/50%25%20off\?did=\w+\.closed$/);
     expect(await spaceAccess("50% off")).toBe("members");
     expect(
       (
@@ -204,7 +204,7 @@ describe("projects", () => {
     for (const name of ["a b", "a%20b"]) await publish(device, PAGE, { project: name });
     const owner = await sessionCookie("root");
 
-    expect(await (await browserGet(settings("a%20b"), owner.cookie)).text()).toContain("<h1>a%20b</h1>");
+    expect(await (await browserGet(settings("a%20b"), owner.cookie)).text()).toContain("<title>a%20b – Settings");
     expect((await browserPost(settings("a%20b"), owner.cookie, { csrf: owner.csrf, access: "members" })).status).toBe(
       303,
     );
@@ -218,6 +218,6 @@ describe("projects", () => {
     const owner = await sessionCookie("root");
     const res = await browserGet(settings("社内の資料"), owner.cookie);
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain("<h1>社内の資料</h1>");
+    expect(await res.text()).toContain("<title>社内の資料 – Settings");
   });
 });

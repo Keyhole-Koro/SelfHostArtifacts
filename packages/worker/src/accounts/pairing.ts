@@ -77,10 +77,11 @@ export async function deny(work: Work, { code, name }: PairingRow): Promise<bool
 
 /**
  * Ends what a computer can do here. What it could open in the vault it may have kept, so the keys of those collections
- * should be replaced (`artifact vault rotate`).
+ * should be replaced (`artifact vault rotate`). Which it was.
  */
-export async function revoke(work: Work, id: string): Promise<void> {
-  const device = await deviceById(work.db, id);
+export async function revoke(work: Work, id: string): Promise<string> {
+  const { name } = (await deviceById(work.db, id)) ?? { name: "unknown" };
   await revokeDevice(work.db, id, new Date().toISOString());
-  await audit(work, "device.revoke", { type: "device", id }, { metadata: { name: device?.name ?? "unknown" } });
+  await audit(work, "device.revoke", { type: "device", id }, { metadata: { name } });
+  return name;
 }

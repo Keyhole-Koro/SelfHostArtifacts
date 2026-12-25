@@ -310,9 +310,9 @@ describe("the page tree in a project", () => {
     ).toMatchObject({ project: "Wharf" });
     await browserPost("/projects/Wharf", owner.cookie, { csrf: owner.csrf, access: "members" });
     // By hand, and by a build that has the page again.
-    expect((await browserPost(`/settings/trash/${below}/restore`, owner.cookie, { csrf: owner.csrf })).status).toBe(
-      303,
-    );
+    expect(
+      (await browserPost(`/settings/trash/pages/${below}/restore`, owner.cookie, { csrf: owner.csrf })).status,
+    ).toBe(303);
     expect(await detail(below)).toMatchObject({ project: "Wharf" });
     expect((await build()).pages[0]).toMatchObject({ id: built, status: "restored" });
     expect(await detail(built)).toMatchObject({ project: "Wharf" });

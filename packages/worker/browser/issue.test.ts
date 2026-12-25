@@ -223,12 +223,9 @@ describe("an issue", () => {
     await page.getByRole("button", { name: "Delete the issue" }).click();
     await expect(page.getByRole("heading", { name: "Harbor · Issues" })).toBeVisible();
     await expect(page.getByText("Sell the boat")).toHaveCount(0);
-    await page.getByRole("link", { name: "Settings" }).click();
-    await page
-      .getByRole("listitem")
-      .filter({ hasText: "Sell the boat" })
-      .getByRole("button", { name: "Bring back" })
-      .click();
+    await page.goto("/settings/trash");
+    await page.getByRole("button", { name: /^Bring back .* Sell the boat$/ }).click();
+    await page.getByRole("status").getByRole("link", { name: "Open" }).click();
     await expect(page.getByRole("heading", { name: "Sell the boat" })).toBeVisible();
   });
 

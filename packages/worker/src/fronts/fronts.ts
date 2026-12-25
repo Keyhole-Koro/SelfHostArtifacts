@@ -1,5 +1,5 @@
 import type { FrontStep, Shape } from "@artifact/shared";
-import { audit } from "../core/audit.ts";
+import { type AuditAction, audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
 import { all } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
@@ -48,7 +48,7 @@ export async function needFront(work: Work, project: string): Promise<Front> {
   );
 }
 
-export const tell = (work: Work, action: string, project: string, change: number): Promise<void> =>
+export const tell = (work: Work, action: AuditAction, project: string, change: number): Promise<void> =>
   audit(work, action, { type: "project", id: project }, { metadata: { change } });
 
 export type Read = Pick<Work, "db">;

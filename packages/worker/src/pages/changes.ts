@@ -1,7 +1,7 @@
 import { DESIGN_LABEL, type LabelRequest, type MoveRequest } from "@artifact/shared";
 import { isOwner } from "../access/access.ts";
 import { type Can, type Restriction, setAccess, setRestriction } from "../access/restrictions.ts";
-import { type AuditMetadata, audit } from "../core/audit.ts";
+import { type AuditAction, type AuditMetadata, audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";
 import { projectNamed, spellingStays } from "../projects/projects.ts";
@@ -19,7 +19,7 @@ import { move, placeAmongSiblings, setProject, siblingsOf, subtreeOf, wholeTree 
  * pageToChange, or an agent named it.
  */
 
-const noted = (work: Work, action: string, id: string, metadata?: AuditMetadata) =>
+const noted = (work: Work, action: AuditAction, id: string, metadata?: AuditMetadata) =>
   audit(work, action, { type: "artifact", id }, { metadata });
 
 // --- Where it is ---

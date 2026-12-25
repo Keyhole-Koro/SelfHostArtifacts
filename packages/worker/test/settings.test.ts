@@ -1,0 +1,217 @@
+/** The settings: their parts, who has them, what is brought back from the trash, and the log. */
+import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { run, sql } from "../src/core/sql.ts";
+import { browserPost, ORIGIN, publish } from "./support/helpers.ts";
+import {
+  agent,
+  begin,
+  did,
+  guest,
+  issue,
+  json,
+  owner,
+  page,
+  partOf,
+  read,
+  see,
+  send,
+  wordsOf,
+} from "./support/project.ts";
+import { env } from "./support/runtime.ts";
+
+const JAPANESE = { "accept-language": "ja" };
+const heading = (html: string) => wordsOf(`>${partOf(html, 'data-region="centre"').split(/<\/?h2>/)[1]}`);
+const toast = (html: string) => wordsOf(partOf(html, 'class="toast"'));
+
+/** Each part of the site's settings, and what it is called. */
+const PARTS = {
+  "/account": ["Account", "アカウント"],
+  "/settings/people": ["People", "人"],
+  "/settings/devices": ["Computers", "パソコン"],
+  "/settings/design": ["How pages look", "ページの書き方"],
+  "/settings/secrets": ["Secrets", "秘密の受け渡し"],
+  "/settings/external": ["Outside contacts", "外部との通信"],
+  "/settings/search": ["Search", "検索"],
+  "/settings/trash": ["Trash", "ゴミ箱"],
+  "/settings/log": ["Log", "記録"],
+};
+
+beforeAll(begin);
+
+describe("the settings", () => {
+  it("are a screen for each part, in the reader's language, with the list of all of them beside it", async () => {
+    await page("Harbor", "Tide tables");
+    for (const [path, [english, japanese]] of Object.entries(PARTS)) {
+      const [en, ja] = [await see(path), await see(path, owner, JAPANESE)];
+      expect([en.status, heading(en.html), heading(ja.html)], path).toEqual([200, english, japanese]);
+      const list = partOf(en.html, 'data-region="left"');
+      expect([...list.matchAll(/href="([^"]+)"/g)].map(([, href]) => href)).toEqual([
+        ...Object.keys(PARTS),
+        "/projects/Harbor",
+      ]);
+      expect(/href="([^"]+)"[^>]* aria-current="true"/.exec(list)?.[1], path).toBe(path);
+    }
+    expect(heading((await see("/projects/Harbor", owner, JAPANESE)).html)).toBe("Harbor");
+  });
+
+  it("begin with the list on a phone, and with the account beside it elsewhere", async () => {
+    const begins = await see("/settings");
+    expect(heading(begins.html)).toBe("Account");
+    expect(begins.html).toContain('class="proj listed at-list');
+    expect((await see("/account")).html).toContain('class="proj listed has-left"');
+  });
+
+  it("are only an account for a guest, who can find nothing else there", async () => {
+    for (const path of ["/settings", "/account"]) {
+      const { status, html } = await see(path, guest);
+      expect([status, heading(html)]).toEqual([200, "Account"]);
+      expect(html).not.toContain('data-region="left"');
+      expect(html).not.toContain('href="/settings/');
+    }
+    for (const path of [...Object.keys(PARTS).slice(1), "/projects/Harbor"])
+      expect((await see(path, guest)).status, path).toBe(403);
+  });
+
+  it("say what was done, to whoever did it and to nobody else", async () => {
+    const { to } = await send("/account/name", { name: "Mika" });
+    expect(to).toBe(`/account?${did("renamed")}`);
+    expect(toast((await see(to)).html)).toBe("Name saved");
+    expect(toast((await see(to, owner, JAPANESE)).html)).toBe("名前を保存しました");
+    expect(toast((await see(to, guest)).html)).toBe("");
+    expect(toast((await see(`/account?${did("constructor")}`)).html)).toBe("");
+  });
+
+  it("show a new invite once, and cancel all that nobody has taken up", async () => {
+    const invites = async () => read((await see("/settings/people")).html, "centre");
+    expect(await invites()).not.toContain("invite link Not used yet");
+    const made = await browserPost("/settings/invites", owner.cookie, { csrf: owner.csrf });
+    const html = await made.text();
+    expect([made.status, heading(html)]).toEqual([200, "Invite link"]);
+    expect(html).toMatch(new RegExp(`data-copy="${ORIGIN}/invite/[A-Za-z0-9_-]{40,}"`));
+    await send("/settings/invites");
+    expect(await invites()).toContain("2 invite links Not used yet");
+    const { to } = await send("/settings/invites/revoke");
+    expect(toast((await see(to)).html)).toBe("The links do not work any more");
+    expect(await invites()).not.toContain("Not used yet");
+  });
+});
+
+describe("the trash", () => {
+  it("has pages and issues, what was deleted last first, and gives back each of them", async () => {
+    const [plan, key] = [await page("Pier", "The plan"), await issue("Pier", "Paint the rail", { key: "PIE" })];
+    const yesterday = new Date(Date.now() - 864e5).toISOString();
+    await run(env.DB, sql`update artifacts set deleted_at = ${yesterday} where id = ${plan}`);
+    await send(`/issues/${key}/delete`);
+    const { html } = await see("/settings/trash");
+    const there = read(html, "centre");
+    expect(there.indexOf(`${key} Paint the rail`)).toBeLessThan(there.indexOf("The plan"));
+
+    const [issues, pages] = ["issues", "pages"].map(
+      (kind) => new RegExp(`action="(/settings/trash/${kind}/[^/"]+/restore)"`).exec(html)![1]!,
+    );
+    const page_ = await see((await send(pages!)).to);
+    expect(partOf(page_.html, 'class="toast"')).toContain(`The page is back</p><a href="/a/${plan}">Open</a>`);
+    expect(read(page_.html, "centre")).not.toContain("The plan");
+    const issue_ = await see((await send(issues!)).to, owner, JAPANESE);
+    expect(partOf(issue_.html, 'class="toast"')).toContain(`課題を元に戻しました</p><a href="/issues/${key}">開く</a>`);
+    expect(read(issue_.html, "centre")).toContain("ゴミ箱は空です。");
+    expect((await see(`/issues/${key}`)).status).toBe(200);
+  });
+
+  it("knows what is not there any more", async () => {
+    expect(await send("/settings/trash/issues/0000000000000000/restore")).toMatchObject({
+      status: 404,
+      text: "There is no such issue any more.",
+    });
+  });
+});
+
+describe("the log", () => {
+  /** Its lines, as a person reads them, without the time. */
+  const lines = (html: string) =>
+    partOf(html, 'data-region="centre"')
+      .split("<li>")
+      .slice(1)
+      .map((line) => wordsOf(`>${line.split("</li>")[0]!.replace(/<time[^>]*>[^<]*<\/time>/g, "")}`));
+
+  it("says what was done to what, with a way there as long as it is there", async () => {
+    await run(env.DB, sql`delete from audit_events`);
+    const [chart, old] = [await page("Harbor", "Star chart"), await page("Harbor", "Old chart")];
+    await run(env.DB, sql`update artifacts set deleted_at = '2027-01-02T00:00:00.000Z' where id = ${old}`);
+    const key = await issue("Harbor", "Mend the net", { key: "HAR" });
+    await send(`/issues/${key}/delete`);
+    await send("/projects/Harbor/members", { user: guest.userId, role: "editor" });
+    await json("POST", "/api/v1/secrets", { label: "Key of the shed" });
+    await run(
+      env.DB,
+      sql`insert into audit_events (id, event_at, request_id, actor_type, action, target_type, result, ip_address)
+        values ('old', '2026-06-01T00:00:00.000Z', 'r', 'anonymous', 'of.another.version', 'thing', 'denied', '203.0.113.9')`,
+    );
+    const { html } = await see("/settings/log");
+    expect(lines(html).sort()).toEqual([
+      "Deleted an issue HAR-1 Mika",
+      "Made a link for a secret Key of the shed laptop",
+      "Made somebody a member Harbor : Viewer Mika",
+      "Published a page Old chart laptop",
+      "Published a page Star chart laptop",
+      "of.another.version Refused Somebody who is not signed in 203.0.113.9",
+    ]);
+    expect(html).toContain(`href="/a/${chart}"`);
+    expect(html).not.toContain(`href="/a/${old}"`);
+    expect(html).toContain('href="/p/Harbor"');
+    expect(lines((await see("/settings/log", owner, JAPANESE)).html)).toContain(
+      "ページを公開しました Star chart laptop",
+    );
+  });
+
+  it("goes on to what is older, also where many things happened at once", async () => {
+    await run(env.DB, sql`delete from audit_events`);
+    await run(
+      env.DB,
+      sql`with recursive n(i) as (select 1 union all select i + 1 from n where i < 120)
+        insert into audit_events (id, event_at, request_id, actor_type, actor_label, action, target_type, result)
+        select printf('%03d', i), '2026-06-01T00:00:00.000Z', 'r', 'device', printf('No. %03d', i), 'auth.login', 'user', 'success' from n`,
+    );
+    const seen: string[] = [];
+    let path: string | undefined = "/settings/log";
+    for (let i = 0; path && i < 4; i++) {
+      const { html } = await see(path);
+      seen.push(...lines(html));
+      path = /href="(\/settings\/log\?before=[^"]+)"/.exec(html)?.[1];
+    }
+    expect(seen.length).toBe(120);
+    expect(new Set(seen).size).toBe(120);
+  });
+
+  it("keeps an invite to itself", async () => {
+    await run(env.DB, sql`delete from audit_events`);
+    const { text } = await send("/settings/invites");
+    const token = /\/invite\/([A-Za-z0-9_-]+)/.exec(text)![1]!;
+    const { html } = await see("/settings/log");
+    expect(lines(html)).toEqual(["Made an invite link Mika"]);
+    expect(html).not.toContain(token);
+    const { results } = await env.DB.prepare("select metadata from audit_events").all<{ metadata: string | null }>();
+    expect(JSON.stringify(results)).not.toContain(token);
+  });
+});
+
+describe("pages that reach other sites", () => {
+  it("are listed with those sites, and can be stopped", async () => {
+    const files = { "index.html": "x" };
+    const { body } = await publish(agent, files, {
+      title: "Tides",
+      allow_connect: ["api.example.com", "tides.example"],
+    });
+    const { html } = await see("/settings/external");
+    expect(read(html, "centre")).toContain("Tides api.example.com tides.example");
+    const { to } = await send(`/settings/connect/${body.id}/revoke`);
+    const after = await see(to);
+    expect(toast(after.html)).toBe("The page cannot reach other sites any more");
+    expect(read(after.html, "centre")).toContain("No page talks to other sites.");
+    expect(
+      await env.DB.prepare("select allow_connect from versions where artifact_id = ?")
+        .bind(body.id)
+        .first("allow_connect"),
+    ).toBeNull();
+  });
+});

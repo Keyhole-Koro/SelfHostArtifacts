@@ -114,7 +114,7 @@ listScreen.get("/", signedIn, async (c) => {
             </a>
           </nav>
           {viewer.role === "root" && (
-            <a class="button" href="/issues/settings">
+            <a class="button" href={`/issues/settings${query({ project: tracker?.project })}`}>
               Settings
             </a>
           )}

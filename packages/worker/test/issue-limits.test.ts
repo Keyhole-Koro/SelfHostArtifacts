@@ -249,7 +249,7 @@ describe("what a request asks of the database", () => {
         );
       }
     }
-    await cost("owner: settings", get("/issues/settings"), 200);
+    await cost("owner: settings", get(`/projects/${P}`), 200);
 
     await cost(
       "form: decide",
