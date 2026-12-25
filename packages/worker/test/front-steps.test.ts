@@ -1,6 +1,6 @@
 import type { FrontBlock, FrontStep, Region, Shape } from "@artifact/shared";
 import { describe, expect, it } from "@artifact/testing";
-import { type Move, roomFor, stepsOf } from "../src/fronts/arranging.ts";
+import { type MoveTo, roomFor, stepsOf } from "../src/fronts/arranging.ts";
 import { differences, idsIn, movedIn, placeOf } from "../src/fronts/shape.ts";
 import { STANDARD_SHAPES } from "../src/fronts/standard.ts";
 import { mergeSteps, partName, stepsBack, takeSteps } from "../src/fronts/steps.ts";
@@ -237,21 +237,22 @@ describe("any two changes", () => {
 });
 
 describe("moving a block by hand", () => {
-  const moved = (id: string, move: Move) => idsIn(takeSteps(HARBOR, stepsOf(HARBOR, id, move)), "centre");
+  const moved = (id: string, to: MoveTo, after?: string) =>
+    idsIn(takeSteps(HARBOR, stepsOf(HARBOR, id, to, after)), "centre");
 
   it("takes it one place up or down, and no further than there are places", () => {
-    expect(moved("next", { by: -1 })).toEqual(["next", "work", "done"]);
-    expect(moved("next", { by: 1 })).toEqual(["work", "done", "next"]);
-    expect(stepsOf(HARBOR, "work", { by: -1 })).toEqual([]);
-    expect(stepsOf(HARBOR, "done", { by: 1 })).toEqual([]);
-    expect(stepsOf(HARBOR, "gone", { by: 1 }), "somebody took it out meanwhile").toEqual([]);
+    expect(moved("next", "up")).toEqual(["next", "work", "done"]);
+    expect(moved("next", "down")).toEqual(["work", "done", "next"]);
+    expect(stepsOf(HARBOR, "work", "up")).toEqual([]);
+    expect(stepsOf(HARBOR, "done", "down")).toEqual([]);
+    expect(stepsOf(HARBOR, "gone", "down"), "somebody took it out meanwhile").toEqual([]);
   });
 
   it("takes it where it was dropped", () => {
-    expect(moved("done", { to: "centre", after: null })).toEqual(["done", "work", "next"]);
-    expect(moved("goals", { to: "centre", after: "work" })).toEqual(["work", "goals", "next", "done"]);
-    expect(moved("goals", { to: "centre" })).toEqual(["work", "next", "done", "goals"]);
-    expect(moved("next", { off: true })).toEqual(["work", "done"]);
+    expect(moved("done", "centre", "")).toEqual(["done", "work", "next"]);
+    expect(moved("goals", "centre", "work")).toEqual(["work", "goals", "next", "done"]);
+    expect(moved("goals", "centre")).toEqual(["work", "next", "done", "goals"]);
+    expect(moved("next", "off")).toEqual(["work", "done"]);
   });
 
   it("is offered only where such a block can stand", () => {

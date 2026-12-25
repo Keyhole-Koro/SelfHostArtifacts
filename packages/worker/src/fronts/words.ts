@@ -3,6 +3,7 @@ import { type Html, html } from "../ui/html.ts";
 import { inLanguages } from "../ui/lang.ts";
 import type { Pane } from "../ui/screen.ts";
 import type { KindWords } from "../ui/words.ts";
+import type { MoveTo } from "./arranging.ts";
 import type { Done } from "./done.ts";
 import type { Standard } from "./standard.ts";
 
@@ -110,12 +111,20 @@ interface FrontWords {
   move: {
     label: string;
     say: string;
-    pick: string;
+    /** On the buttons; "earlier" and "later" for what stands beside others in a line. */
+    go: Record<Exclude<MoveTo, Region>, string>;
+    /** Of the regions, for a window with one column. */
+    wide: string;
+    onWide: string;
+    /** What was just done with the block. */
+    placed: Record<MoveTo, string>;
+    /** Where it can stand, and why not everywhere. */
+    anywhere: string;
+    last: string;
+    full: (regions: readonly string[]) => string;
+    unfit: (what: string, regions: readonly string[]) => string;
     done: string;
     undo: string;
-    earlier: string;
-    later: string;
-    off: string;
     here: string;
     regions: Record<Region, string>;
     /** What a block without a title is called, by what it shows, and which page. */
@@ -147,7 +156,7 @@ interface FrontWords {
     lost: string;
   };
   /** What was just done (done.ts). What they have "made" of the screen themselves, the history says in `deeds`. */
-  did: Record<Exclude<Done, "answered" | "settled" | "moved" | "deleted" | "made">, string>;
+  did: Record<Exclude<Done, "answered" | "settled" | "moved" | "deleted" | "made" | "placed">, string>;
   /** Something is undone, but not what was changed again since. */
   undoneExcept: (names: readonly string[]) => string;
   /** Nothing is, as all of it was. */
@@ -293,13 +302,28 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     },
     move: {
       label: "Arrange the blocks",
-      say: "Drag a block, or choose one and then its place",
-      pick: "Choose its place",
+      say: "Drag a block, or choose one and use the buttons",
+      go: { up: "Up", down: "Down", earlier: "Earlier", later: "Later", off: "Take off" },
+      wide: "On a wide screen",
+      onWide: " (on a wide screen)",
+      placed: {
+        header: "Moved to the header",
+        left: "Moved to the left",
+        centre: "Moved to the centre",
+        right: "Moved to the right",
+        footer: "Moved to the footer",
+        up: "Moved up",
+        down: "Moved down",
+        earlier: "One place earlier",
+        later: "One place later",
+        off: "Taken off the screen",
+      },
+      anywhere: "It can go anywhere",
+      last: "The last block of the centre has to stay there",
+      full: (regions) => `Full: ${regions.join(", ")}`,
+      unfit: (_, regions) => `Not for this kind: ${regions.join(", ")}`,
       done: "Done",
       undo: "Undo all",
-      earlier: "One place earlier",
-      later: "One place later",
-      off: "Take this block off the screen",
       here: "Place for a block",
       regions: { header: "Header", left: "Left", centre: "Centre", right: "Right", footer: "Footer" },
       blocks: {
@@ -482,13 +506,28 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     },
     move: {
       label: "配置を変える",
-      say: "ブロックをつかんで動かすか、選んでから移動先を選びます",
-      pick: "移動先を選んでください",
+      say: "ブロックをつかんで動かすか、選んでからボタンで動かします",
+      go: { up: "上へ", down: "下へ", earlier: "前へ", later: "後ろへ", off: "外す" },
+      wide: "広い画面での場所",
+      onWide: "（広い画面で）",
+      placed: {
+        header: "ヘッダーに移しました",
+        left: "左に移しました",
+        centre: "中央に移しました",
+        right: "右に移しました",
+        footer: "フッターに移しました",
+        up: "上に移しました",
+        down: "下に移しました",
+        earlier: "前に移しました",
+        later: "後ろに移しました",
+        off: "ブロックを外しました",
+      },
+      anywhere: "どこにでも置けます",
+      last: "中央の最後の1つなので、動かせません",
+      full: (regions) => `${regions.join("・")}はいっぱいです`,
+      unfit: (what, regions) => `${what}は${regions.join("・")}に置けません`,
       done: "完了",
       undo: "すべて取り消す",
-      earlier: "1つ前へ移動",
-      later: "1つ後ろへ移動",
-      off: "このブロックを外す",
       here: "ここに置けます",
       regions: { header: "ヘッダー", left: "左", centre: "中央", right: "右", footer: "フッター" },
       blocks: {

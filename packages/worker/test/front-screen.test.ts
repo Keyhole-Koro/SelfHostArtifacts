@@ -318,9 +318,9 @@ describe("arranging the blocks", () => {
     expect(html).toContain('class="proj arranging');
     for (const region of ["header", "left", "centre", "right", "footer"])
       expect(html).toContain(`data-region="${region}"`);
-    expect(read(html, "right")).toBe("Right Place for a block");
+    expect(read(html, "right")).toBe("Right (on a wide screen) Place for a block");
     expect(partOf(html, 'data-region="centre"')).toMatch(
-      /class="block is-ask chosen" data-block="ask" data-room="left centre right"/,
+      /class="movable block is-ask chosen" data-block="ask" data-room="left centre right"/,
     );
     expect(partOf(html, 'data-region="centre"'), "nothing in it can be pressed").not.toMatch(
       /<div class="as-is"(?! inert)/,
@@ -329,16 +329,16 @@ describe("arranging the blocks", () => {
   });
 
   it("puts a block into another region, before or after others", async () => {
-    expect((await move({ block: "ask", to: "right" })).to).toBe("/p/Yard?arrange=0&block=ask");
+    expect((await move({ block: "ask", to: "right" })).to).toBe(`/p/Yard?arrange=0&block=ask&${did("placed.right")}`);
     expect([await at("centre"), await at("right")]).toEqual([["work", "next"], ["ask"]]);
     await move({ block: "next", to: "right", after: "" });
     expect(await at("right")).toEqual(["next", "ask"]);
     await move({ block: "next", to: "right", after: "ask" });
     expect(await at("right")).toEqual(["ask", "next"]);
-    await move({ block: "next", by: "-1" });
+    await move({ block: "next", to: "up" });
     expect(await at("right")).toEqual(["next", "ask"]);
     const { newest } = (await env.DB.prepare("select newest from fronts where project = 'Yard'").first<any>())!;
-    await move({ block: "next", by: "-1" });
+    await move({ block: "next", to: "up" });
     expect(
       await env.DB.prepare("select newest from fronts where project = 'Yard'").first("newest"),
       "it is first",
@@ -346,16 +346,35 @@ describe("arranging the blocks", () => {
   });
 
   it("takes one off, but never the last of the centre", async () => {
-    expect((await move({ block: "next", off: "1" })).to).toBe("/p/Yard?arrange=0");
+    expect((await move({ block: "next", to: "off" })).to).toBe(`/p/Yard?arrange=0&${did("placed.off")}`);
     expect(await at("right")).toEqual(["ask"]);
     const { html } = await see("/p/Yard?arrange=0&block=work");
-    expect(html).toMatch(/name="off" value="1"[^>]* disabled/);
-    expect(await move({ block: "work", off: "1" })).toMatchObject({
+    expect(html).toMatch(/value="off"[^>]* disabled/);
+    expect(await move({ block: "work", to: "off" })).toMatchObject({
       status: 400,
       text: "The centre needs a block. Put another one there first.",
     });
     expect(await move({ block: "changed", to: "header" })).toMatchObject({ status: 400 });
     expect(await move({ block: "work" })).toMatchObject({ status: 400 });
+  });
+
+  it("says in the bar what was done with a block, and why it cannot go everywhere", async () => {
+    await issue("Lawn", "Mow", { state: "todo", key: "LAW" });
+    const says = async (address: string) => {
+      const [status] = partOf((await see(address)).html, 'aria-live="polite"').split("</p>");
+      return wordsOf(status!);
+    };
+    const lawn = "/p/Lawn?arrange=0";
+    expect(await says(lawn)).toBe("Arrange the blocks Drag a block, or choose one and use the buttons");
+    const kind = "Not for this kind: Header, Footer";
+    expect(await says(`${lawn}&block=next`)).toBe(`Next up ${kind}`);
+    expect(await says(`${lawn}&block=now`)).toBe("In flight It can go anywhere");
+    const list = (id: string) => ({ put: { id, show: "list", of: "issues" }, in: "left" }) as FrontStep;
+    await change("Lawn", 0, ["one", "two", "three"].map(list), { asked: "More lists" });
+    const { to } = await send("/p/Lawn/front/arrange", { base: "1", back: lawn, block: "next", to: "right" });
+    expect(await says(to)).toBe(`Next up Moved to the right Full: Left ${kind}`);
+    await change("Lawn", 2, [{ take_out: "ask" }], { asked: "Without the questions" });
+    expect(await says(`${lawn}&block=work`)).toMatch(/The last block of the centre has to stay there$/);
   });
 
   it("is one line of the history, and all of it is taken back at once", async () => {

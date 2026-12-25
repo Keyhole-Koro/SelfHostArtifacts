@@ -438,7 +438,7 @@ a.grab,
   min-width: 62px;
   padding-inline: 12px;
 }
-.mode .seg > [aria-current="true"],
+.mode .seg > :is([aria-current="true"], [aria-pressed="true"]),
 .mode .btn.go {
   background: #ffffff;
   color: #1c1b18;
@@ -542,7 +542,7 @@ form[aria-busy="true"] {
 }
 /* What is to be said only there */
 @media (min-width: 1000px) {
-  .mode .narrow {
+  :is(.mode, .region) .narrow {
     display: none;
   }
 }
@@ -832,7 +832,6 @@ form[aria-busy="true"] {
   }
 
   .mode {
-    position: relative; /* for what comes up from it (.no in fronts/change.css) */
     margin: 0;
     border-radius: 16px 16px 0 0;
     flex-wrap: wrap;

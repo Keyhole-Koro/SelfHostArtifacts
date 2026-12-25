@@ -21,6 +21,7 @@ export type Done =
   | "unwished"
   | "same"
   | "arranged"
+  | "placed"
   | "answered"
   | "settled"
   | "moved"

@@ -48,11 +48,11 @@ describe("the buttons for arranging", () => {
     const page = await arrange("Reef", "REE");
     await block(page, "Next up").press("Enter");
     await expect(tools(page)).toContainText("Next up");
-    await press(tools(page), "One place earlier");
+    await press(tools(page), "Up");
     await expect.poll(() => inOrder(centre(page))).toEqual(["Waiting for you", "Next up", "In review / In progress"]);
     await press(tools(page), "Right");
     await expect.poll(() => inOrder(right(page))).toEqual(["Next up"]);
-    await press(tools(page), "Take this block off the screen");
+    await press(tools(page), "Take off");
     await expect.poll(() => inOrder(right(page))).toEqual([]);
     await follow(tools(page), "Done");
     await expect(said(page)).toContainText("The new arrangement is in use");
@@ -64,7 +64,7 @@ describe("the buttons for arranging", () => {
     const page = await arrange("Quay", "QUA");
     await block(page, "Waiting for you").click();
     const goOn = await hold(page, /\/front\/arrange$/);
-    for (const _ of [1, 2]) await press(tools(page), "One place later");
+    for (const _ of [1, 2]) await press(tools(page), "Down");
     goOn();
     await expect.poll(() => inOrder(centre(page))).toEqual(["In review / In progress", "Next up", "Waiting for you"]);
   });
@@ -73,11 +73,26 @@ describe("the buttons for arranging", () => {
     const page = await arrange("Basin", "BAS");
     await block(page, "Waiting for you").click();
     const goOn = await hold(page, /\/front\/arrange$/);
-    for (const _ of [1, 2]) await press(tools(page), "One place later");
+    for (const _ of [1, 2]) await press(tools(page), "Down");
     await follow(tools(page), "Done");
     goOn();
     await expect(said(page)).toContainText("The new arrangement is in use");
     await expect(blocks(centre(page))).toContainText(["Next up", "Waiting for you"]);
+  });
+
+  it("keep it in sight on a phone, where the regions stand under each other", async () => {
+    const page = await arrange("Buoy", "BUO", { ...PHONE, viewport: { width: 390, height: 600 } });
+    await block(page, "Next up").click();
+    const isInSight = () =>
+      page.evaluate(() => {
+        const [it, bar] = [".chosen", ".mode"].map((one) => document.querySelector(one)!.getBoundingClientRect());
+        return it!.top >= 0 && it!.bottom <= bar!.top;
+      });
+    for (const to of ["Left", "Right"]) {
+      await press(tools(page), to);
+      await expect(tools(page)).toContainText(`Moved to the ${to.toLowerCase()}`);
+      expect(await isInSight(), to).toBe(true);
+    }
   });
 });
 
@@ -102,6 +117,18 @@ describe("pulling a block", () => {
     await expect.poll(() => inOrder(right(page))).toEqual(["In review / In progress"]);
     await page.reload();
     await expect.poll(() => inOrder(right(page))).toEqual(["In review / In progress"]);
+  });
+
+  it("has it in the hand as it was, with the same letters", async () => {
+    const page = await arrange("Mooring", "MOO");
+    const fact = page.locator("[data-block=now]");
+    const { x, y } = await place(fact.locator(".grip"));
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 30, y);
+    const width = (what: Locator) => what.locator(".as-is").evaluate((it) => (it as HTMLElement).offsetWidth);
+    expect(await width(ghost(page))).toBe(await width(fact.first()));
+    await page.mouse.up();
   });
 
   it("goes on with the next one while the last is on its way", async () => {

@@ -104,9 +104,9 @@ describe("the focus", () => {
     const page = await open("/p/Quay?arrange=1", mika);
     const tools = bar(page, "Arrange the blocks");
     await press(link(centre(page), "Waiting for you"));
-    const later = button(tools, "One place later");
+    const later = button(tools, "Down");
     await press(later);
-    await expect(button(tools, "One place earlier")).toBeEnabled();
+    await expect(button(tools, "Up")).toBeEnabled();
     await expect(later).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(later).toBeDisabled();

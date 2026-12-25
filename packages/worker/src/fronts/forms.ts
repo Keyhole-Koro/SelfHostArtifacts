@@ -1,4 +1,3 @@
-import { REGIONS, type Region } from "@artifact/shared";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { fromForm, onlyOwner } from "../accounts/session.ts";
@@ -10,9 +9,9 @@ import type { Work } from "../core/work.ts";
 import { projectAddress } from "../ui/frame.ts";
 import type { Lang } from "../ui/lang.ts";
 import { inTheirWords } from "../ui/refused.ts";
-import { addressAfter, addressWith, type Visit, visitOf } from "../ui/screen.ts";
+import { addressAfter, type Visit, visitOf } from "../ui/screen.ts";
 import { keptTime } from "../ui/when.ts";
-import { type Move, stepsOf } from "./arranging.ts";
+import { MOVES, stepsOf } from "./arranging.ts";
 import type { Done } from "./done.ts";
 import { needFront } from "./fronts.ts";
 import { namesGone } from "./names.ts";
@@ -164,21 +163,14 @@ frontForms.post(`${FRONT}/standard`, onlyOwner, fromForm, async (c) => {
 
 frontForms.post(`${FRONT}/arrange`, onlyOwner, fromForm, async (c) => {
   const fields = await formFields(c);
-  const [block, move] = [fields.one("block"), moveIn(fields)];
-  if (!block || !move) throw new Refusal(400, "bad_request", "Say which block goes where.");
+  const [block, after] = [fields.one("block"), fields.one("after")];
+  const to = MOVES.find((one) => one === fields.one("to"));
+  if (!block || !to) throw new Refusal(400, "bad_request", "Say which block goes where.");
   await arrange(c.var.work, c.req.param("project"), {
     base: Number(fields.one("base")) || 0,
-    steps: (read) => stepsOf(read, block, move),
+    steps: (read) => stepsOf(read, block, to, after),
     what: FRONT_WORDS[visitOf(c).lang].deeds.arranged,
   });
-  return c.redirect(addressWith(whence(c, fields), { block: "off" in move ? null : block }), 303);
+  const at = { url: whence(c, fields), viewer: c.var.viewer };
+  return c.redirect(addressAfter(at, "placed", to, { block: to === "off" ? null : block }), 303);
 });
-
-function moveIn(fields: Fields): Move | undefined {
-  if (fields.one("off")) return { off: true };
-  if (fields.one("by")) return { by: fields.one("by") === "-1" ? -1 : 1 };
-  const to = REGIONS.find((region: Region) => region === fields.one("to"));
-  if (!to) return undefined;
-  const after = fields.one("after");
-  return after === undefined ? { to } : { to, after: after || null };
-}

@@ -165,23 +165,33 @@ describe("the bar at the lower edge", () => {
   });
 });
 
-describe("arranging the blocks", () => {
-  it("leaves the buttons where they are when one of them is pressed for the first time", async () => {
+describe("the bar for arranging the blocks", () => {
+  it("and its buttons stay where they are, whatever is chosen and moved", async () => {
     await project("Cove", "COV");
-    for (const [size, screen] of SIZES) {
-      const page = await open("/p/Cove?panel=ask", mika, screen);
-      await page.getByRole("link", { name: "Arrange the blocks" }).click();
-      await page.getByRole("main").getByRole("link", { name: "In review / In progress" }).click();
-      const earlier = page.getByRole("button", { name: "One place earlier" });
-      const undo = page.getByRole("button", { name: "Undo all" });
-      await expect(undo).toBeDisabled();
-      const before = await earlier.boundingBox();
-      await earlier.click();
-      await expect(undo).toBeEnabled();
-      expect(await earlier.boundingBox(), size).toEqual(before);
-      await undo.click();
-      await expect(page.getByRole("status")).toHaveText("Undone");
-      await page.close();
-    }
+    const boxes = (all: Locator) =>
+      all.evaluateAll((those) => those.map((one) => JSON.stringify(one.getBoundingClientRect())));
+    for (const [size, screen] of SIZES)
+      for (const locale of ["en-US", "ja-JP"]) {
+        const page = await open("/p/Cove?arrange=0", mika, { ...screen, locale });
+        const bar = page.locator(".mode");
+        const buttons = bar.locator("button:visible, a");
+        const before = await boxes(buttons);
+        expect(before).toHaveLength(10);
+        const itself = await boxes(bar);
+        const pick = async (id: string) => {
+          await page.locator(`[data-block=${id}] > a`).click();
+          await expect(page.locator(`[data-block=${id}]`)).toHaveClass(/chosen/);
+          expect(await boxes(bar), `${id} on ${size} in ${locale}`).toEqual(itself);
+        };
+        await pick("now"); // It stands in a line, for which other words are on two of the buttons.
+        await pick("work");
+        expect(await boxes(buttons), size).toEqual(before);
+        await bar.locator("[value=up]").click();
+        await expect(bar.locator("[value=up]")).toBeDisabled();
+        expect([await boxes(bar), await boxes(buttons)], size).toEqual([itself, before]);
+        await bar.locator(".flat").click();
+        await expect(page.getByRole("status")).toHaveText(/Undone|元に戻しました/);
+        await page.close();
+      }
   });
 });

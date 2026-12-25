@@ -26,7 +26,7 @@ export function reveal(): void {
 const shows = (one: HTMLElement): boolean => one.getClientRects().length > 0;
 
 /** What was out of sight comes to the middle, with what stands around it. */
-function bring(one: HTMLElement): void {
+export function bring(one: HTMLElement): void {
   const { top } = one.getBoundingClientRect();
   one.scrollIntoView({ block: "nearest", inline: "nearest" });
   if (Math.abs(one.getBoundingClientRect().top - top) > one.offsetHeight) one.scrollIntoView({ block: "center" });

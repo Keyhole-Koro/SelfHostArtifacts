@@ -562,7 +562,7 @@ td .cell {
   z-index: 1;
 }
 .tape::after,
-.arranging [data-block]::after,
+.movable::after,
 .slot::after,
 .here::after {
   --mark: var(--shu);
