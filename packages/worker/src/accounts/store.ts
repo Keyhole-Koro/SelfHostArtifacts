@@ -98,9 +98,19 @@ export async function markPasskeyUsed(db: D1Database, id: string, counter: numbe
   await run(db, sql`update passkeys set counter = ${counter}, last_used_at = ${now} where id = ${id}`);
 }
 
-/** Ends the other sessions as well: which passkey one came from is not known. */
-export async function deletePasskey(db: D1Database, viewer: Session, id: string): Promise<void> {
-  await batch(db, [sql`delete from passkeys where id = ${id} and user_id = ${viewer.userId}`, otherSessions(viewer)]);
+/**
+ * Removes a passkey and ends the other sessions, for which passkey one came from is not known. False, and nothing is
+ * done, when it is the last one, or not theirs.
+ */
+export async function deletePasskey(db: D1Database, viewer: Session, id: string): Promise<boolean> {
+  const theirs = sql`select 1 from passkeys where user_id = ${viewer.userId}`;
+  const removable = sql`exists (${theirs} and id = ${id}) and exists (${theirs} and id <> ${id})`;
+  const [, removed = 0] = await batch(db, [
+    // First, for the condition holds only as long as the passkey is there.
+    sql`${otherSessions(viewer)} and ${removable}`,
+    sql`delete from passkeys where id = ${id} and ${removable}`,
+  ]);
+  return removed > 0;
 }
 
 // --- Sessions ---

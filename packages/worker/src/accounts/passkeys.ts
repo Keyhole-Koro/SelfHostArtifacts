@@ -126,11 +126,14 @@ export async function addPasskey(work: Work, passkey: NewPasskey): Promise<void>
 
 /** Removes one, and ends the sessions in all other browsers: one of them may have come in with it. */
 export async function removePasskey(work: Work, viewer: Viewer, id: string): Promise<void> {
+  if (await deletePasskey(work.db, viewer, id)) {
+    const metadata = { otherSessionsRevoked: true };
+    await audit(work, "passkey.remove", { type: "user", id: viewer.userId }, { metadata });
+    return;
+  }
+  // It was not there any more, which is as well, or it is all that they have.
   if ((await listPasskeys(work.db, viewer.userId)).length <= 1)
     throw new Refusal(400, "last_passkey", "Add another passkey before removing your last one.");
-  await deletePasskey(work.db, viewer, id);
-  const metadata = { otherSessionsRevoked: true };
-  await audit(work, "passkey.remove", { type: "user", id: viewer.userId }, { metadata });
 }
 
 /** What each says in its user agent. The first that fits counts: an iPhone says Mac OS X as well, and Edge says Chrome. */

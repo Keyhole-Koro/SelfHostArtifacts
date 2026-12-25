@@ -220,6 +220,33 @@ describe("signing in with a passkey", () => {
     expect(await env.DB.prepare("select 1 from users where name = 'Robin'").first()).toBeNull();
   });
 
+  it("keeps the last passkey, also when two are removed at once, and logs what was removed", async () => {
+    const key = await softPasskey();
+    const { session } = await acceptInvite(await createInvite(env.DB, "viewer", null), "Alex", key);
+    await env.DB.prepare(
+      "insert into passkeys (id, user_id, public_key, counter, label, created_at) select 'spare', user_id, public_key, 0, 'Mac', created_at from passkeys where id = ?",
+    )
+      .bind(key.id)
+      .run();
+    const csrf = /<meta name="csrf" content="([^"]+)"/.exec(await (await browserGet("/account", session)).text())![1]!;
+    const remove = (id: string) => browserPost(`/account/passkeys/${id}/remove`, session!, { csrf });
+
+    expect((await remove("somebody-elses")).status).toBe(303);
+    const answers = await Promise.all([remove(key.id), remove("spare")]);
+    expect(answers.map((res) => res.status).sort()).toEqual([303, 400]);
+    const late = answers.find((res) => res.status === 400)!;
+    expect(await late.text()).toBe("Add another passkey before removing your last one.");
+
+    const left = await env.DB.prepare(
+      `select (select count(*) from passkeys p where p.user_id = s.user_id) as passkeys,
+        (select count(*) from audit_events e where e.actor_id = s.user_id and e.action = 'passkey.remove') as logged
+        from sessions s where s.id = ?`,
+    )
+      .bind(session!.split("=")[1])
+      .first();
+    expect(left).toEqual({ passkeys: 1, logged: 1 });
+  });
+
   it("needs the CSRF token to add a passkey", async () => {
     const { cookie } = await sessionCookie("viewer");
     expect((await postJson("/account/passkeys/options", {}, { cookie })).status).toBe(403);
