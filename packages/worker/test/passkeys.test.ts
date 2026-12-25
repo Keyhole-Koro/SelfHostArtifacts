@@ -98,8 +98,8 @@ describe("invites", () => {
       const token = await createInvite(env.DB, "viewer", null);
       const answers = await Promise.all((await open(token)).map((send) => send()));
       expect(answers.map((res) => res.ok).sort()).toEqual([false, true]);
-      // The late one is told before the passkey is looked at (400), or when the account would be made (409).
-      expect([400, 409]).toContain(answers.find((res) => !res.ok)!.status);
+      // The late one is told before the passkey is looked at (404), or when the account would be made (409).
+      expect([404, 409]).toContain(answers.find((res) => !res.ok)!.status);
     }
     const { results } = await env.DB.prepare(
       "select p.user_id = u.id as own from users u left join passkeys p on p.user_id = u.id where u.name in ('Alex', 'Robin', 'Kim')",
