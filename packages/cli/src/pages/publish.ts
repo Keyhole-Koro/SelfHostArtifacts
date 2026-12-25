@@ -10,7 +10,7 @@ import {
   signedJson,
   uploadMissing,
 } from "../client.ts";
-import { ArtifactError } from "../error.ts";
+import { ArtifactError, badArgs } from "../error.ts";
 import { command, tool } from "../operation.ts";
 import { flag, orEmpty, value, values } from "../options.ts";
 import { loadState, type PublishedFile, rememberPublish, rememberRefused } from "../profile.ts";
@@ -103,10 +103,7 @@ export async function publishPage(input: PublishInput): Promise<Published | Publ
   const target = resolve(input.file_path);
   if (existsSync(join(target, SET_FILE))) return publishSet(input);
   if (input.prune)
-    throw new ArtifactError(
-      `--prune is for a folder with ${SET_FILE}: a set's pages that its build no longer makes.`,
-      "bad_args",
-    );
+    throw badArgs(`--prune is for a folder with ${SET_FILE}: a set's pages that its build no longer makes.`);
   const s = session();
   const { entry, files } = filesOf(input);
   const remembered = loadState().files[target];
@@ -156,11 +153,7 @@ function filesFrom(pairs: string[]): Record<string, string> {
   return Object.fromEntries(
     pairs.map((pair) => {
       const eq = pair.indexOf("=");
-      if (eq <= 0)
-        throw new ArtifactError(
-          `--file takes published=local, e.g. --file css/site.css=./site.css (got "${pair}")`,
-          "bad_args",
-        );
+      if (eq <= 0) throw badArgs(`--file takes published=local, e.g. --file css/site.css=./site.css (got "${pair}")`);
       return [pair.slice(0, eq), pair.slice(eq + 1)];
     }),
   );

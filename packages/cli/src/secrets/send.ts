@@ -2,6 +2,7 @@ import type { SecretSummary } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
 import { fingerprint } from "../crypto.ts";
 import { ArtifactError } from "../error.ts";
+import { plural } from "../format.ts";
 import { operation } from "../operation.ts";
 import { values } from "../options.ts";
 import { encryptForRecipient } from "./encrypt.ts";
@@ -62,7 +63,7 @@ export const send = operation({
   text: {
     person: (r) => `Sent ${r.names.join(", ")} to the browser with key fingerprint ${r.fingerprint}.`,
     agent: (r) =>
-      `Sent ${r.names.length} item${r.names.length === 1 ? "" : "s"} (${r.names.join(", ")}) to the browser whose key fingerprint is ${r.fingerprint}. ` +
+      `Sent ${plural(r.names.length, "item")} (${r.names.join(", ")}) to the browser whose key fingerprint is ${r.fingerprint}. ` +
       "The recipient's page shows them now and deletes them from the server when they are done.",
   },
 });

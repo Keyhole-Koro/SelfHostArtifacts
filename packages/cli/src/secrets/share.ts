@@ -1,6 +1,7 @@
 import type { SecretCreateResponse } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
 import { ArtifactError } from "../error.ts";
+import { plural } from "../format.ts";
 import { operation } from "../operation.ts";
 import { numberOf, value, values } from "../options.ts";
 import { encryptForLink } from "./encrypt.ts";
@@ -62,7 +63,7 @@ export const share = operation({
       `Share link ${r.id} (${r.names.join(", ")}). Give this whole link, including the part after #, to the recipient:\n${r.url}\n` +
       `The first browser that opens it and presses Show is the only one that can read it. It works until ${r.expires_at}.`,
     agent: (r) =>
-      `Created share link ${r.id} ("${r.label}") with ${r.names.length} item${r.names.length === 1 ? "" : "s"} (${r.names.join(", ")}). ` +
+      `Created share link ${r.id} ("${r.label}") with ${plural(r.names.length, "item")} (${r.names.join(", ")}). ` +
       `Give this whole link, including the part after #, to the user to pass on: ${r.url}\n` +
       `It works until ${r.expires_at}. The first browser that opens it and presses Show is the only one that can read it.`,
   },

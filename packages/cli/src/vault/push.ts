@@ -9,13 +9,14 @@ import {
   type VaultTargetKind,
 } from "@artifact/shared";
 import { type Session, session } from "../client.ts";
-import { ArtifactError } from "../error.ts";
+import { ArtifactError, badArgs } from "../error.ts";
+import { utcMinute } from "../format.ts";
 import type { Delivered } from "./destinations/destination.ts";
 import { destinationOf } from "./destinations/kinds.ts";
 import { unconfirmedPlaintext } from "./plaintext.ts";
 import { containsValue, WITHHELD } from "./printed.ts";
 import { type OpenedSecret, openSecret } from "./secrets.ts";
-import { toTheMinute, vaultStatus } from "./status.ts";
+import { vaultStatus } from "./status.ts";
 import { recordDelivery } from "./targets.ts";
 
 /**
@@ -60,10 +61,7 @@ export async function vaultPush(collectionName: string, options: PushOptions = {
   const { only, dryRun = false, force = false, verify = true } = options;
   const unknown = only?.find((kind) => !(VAULT_TARGET_KINDS as readonly string[]).includes(kind));
   if (unknown !== undefined)
-    throw new ArtifactError(
-      `"${unknown}" is not a kind of target. The kinds are ${VAULT_TARGET_KINDS.join(", ")}.`,
-      "bad_args",
-    );
+    throw badArgs(`"${unknown}" is not a kind of target. The kinds are ${VAULT_TARGET_KINDS.join(", ")}.`);
   const s = session();
   const status = await vaultStatus(collectionName);
   const { collection } = status;
@@ -102,7 +100,7 @@ function plan(collection: string, secret: VaultSecretStatus, target: VaultTarget
   const version = secret.current_version;
   const item = { secret: secret.name, version, target: address, kind };
   if (delivered && !force && !targetIsStale(target, version)) {
-    const detail = `v${delivered.version} already delivered ${toTheMinute(delivered.delivered_at)}`;
+    const detail = `v${delivered.version} already delivered ${utcMinute(delivered.delivered_at)}`;
     return { ...item, action: "skipped", detail };
   }
   const change = delivered ? `v${delivered.version} → v${version}` : "never delivered";

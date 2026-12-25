@@ -10,20 +10,12 @@ import {
   PRIORITY_NAMES,
   STATE_NAMES,
 } from "@artifact/shared";
+import { localMinute, plural } from "../format.ts";
 
 /** How issues are told in words, to a person or to an agent. */
 
 /** Who decides, as an agent is told of them; a person reads "you". */
 export const USER = "the user";
-
-/** "2027-01-31 09:30", in this computer's time zone. */
-export const minute = (at: string) => {
-  const d = new Date(at);
-  const two = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
-};
-
-export const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** The first line of a text, short enough to stand in another one. */
 export const gist = (text: string): string => {
@@ -77,7 +69,7 @@ function commentText(c: IssueCommentView, who: string): string {
   ].filter(Boolean);
   const choices = c.choices.map((x, n) => `  ${n + 1}. ${x}`);
   return [
-    `[${c.id}] ${by}, ${minute(c.created_at)}${marks.length ? ` — ${marks.join(", ")}` : ""}`,
+    `[${c.id}] ${by}, ${localMinute(c.created_at)}${marks.length ? ` — ${marks.join(", ")}` : ""}`,
     c.body.trim(),
     ...(choices.length ? ["Choices:", ...choices] : []),
   ].join("\n");
@@ -102,10 +94,10 @@ export function formatIssue(
   return [
     `${d.key} ${d.title}`,
     [STATE_NAMES[d.state], ...(d.priority ? [PRIORITY_NAMES[d.priority]!] : []), d.project, d.url].join(" · "),
-    `Made by ${d.author}${d.by_agent ? " (agent)" : ""} ${minute(d.created_at)}, last changed ${minute(d.updated_at)}`,
+    `Made by ${d.author}${d.by_agent ? " (agent)" : ""} ${localMinute(d.created_at)}, last changed ${localMinute(d.updated_at)}`,
     ...(d.decision_since
       ? [
-          `Waits for ${who === "you" ? "your" : `${who}'s`} decision since ${minute(d.decision_since)}${d.questions.length ? `; ${d.questions.length > 1 ? "the questions are comments" : "the question is comment"} ${d.questions.map((q) => q.id).join(", ")}` : ""}`,
+          `Waits for ${who === "you" ? "your" : `${who}'s`} decision since ${localMinute(d.decision_since)}${d.questions.length ? `; ${d.questions.length > 1 ? "the questions are comments" : "the question is comment"} ${d.questions.map((q) => q.id).join(", ")}` : ""}`,
         ]
       : []),
     ...list("Labels", d.labels.length ? [d.labels.join(", ")] : []),

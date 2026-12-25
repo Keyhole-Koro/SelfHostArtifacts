@@ -1,5 +1,5 @@
 import { session, signedJson } from "../client.ts";
-import { ArtifactError } from "../error.ts";
+import { ArtifactError, badArgs } from "../error.ts";
 import { operation } from "../operation.ts";
 import { flag, value } from "../options.ts";
 import { detectProject } from "../project.ts";
@@ -22,7 +22,7 @@ export const milestone = operation({
     input: ({ words, options: o }) => {
       const name = words.join(" ").trim();
       if (!name) throw usage("milestone <name>");
-      if (o.closed && o.reopen) throw new ArtifactError("Give --closed or --reopen, not both.", "bad_args");
+      if (o.closed && o.reopen) throw badArgs("Give --closed or --reopen, not both.");
       return given({
         name,
         project: o.project,

@@ -6,7 +6,7 @@ import {
 } from "@artifact/shared";
 import { type Session, session, signedJson } from "../client.ts";
 import { open, randomKey, seal, unpackPrivateKey, unwrapWith, wrapTo } from "../crypto.ts";
-import { ArtifactError } from "../error.ts";
+import { ArtifactError, badArgs } from "../error.ts";
 import { openGrant, readCollection } from "./collections.ts";
 import { deviceKey } from "./device-key.ts";
 import { checkName, collectionPath, secretPath } from "./names.ts";
@@ -131,6 +131,6 @@ export async function vaultDestroy(
   const s = session();
   const path = checkedPath(collectionName, secretName);
   if (version === undefined) return signedJson(s, "DELETE", path);
-  if (!Number.isInteger(version) || version < 1) throw new ArtifactError("The version is a number from 1.", "bad_args");
+  if (!Number.isInteger(version) || version < 1) throw badArgs("The version is a number from 1.");
   return signedJson(s, "DELETE", `${path}/versions/${version}`);
 }

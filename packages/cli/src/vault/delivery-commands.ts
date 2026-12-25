@@ -1,5 +1,6 @@
 import { VAULT_TARGET_KINDS, type VaultStatusResponse } from "@artifact/shared";
 import { ArtifactError } from "../error.ts";
+import { utcMinute } from "../format.ts";
 import { command, operation, tool } from "../operation.ts";
 import { flag, orEmpty, value } from "../options.ts";
 import { vaultImport } from "./import.ts";
@@ -48,7 +49,7 @@ export const listTargets = command({
     r
       .map(
         (t) =>
-          `${t.id}  ${t.address}${t.delivered ? `  v${t.delivered.version} delivered ${t.delivered.delivered_at.slice(0, 16).replace("T", " ")}` : "  not delivered"}${t.plaintext_ok ? "  [plaintext]" : ""}`,
+          `${t.id}  ${t.address}${t.delivered ? `  v${t.delivered.version} delivered ${utcMinute(t.delivered.delivered_at)}` : "  not delivered"}${t.plaintext_ok ? "  [plaintext]" : ""}`,
       )
       .join("\n") || `${collection}/${name} has no targets.`,
 });

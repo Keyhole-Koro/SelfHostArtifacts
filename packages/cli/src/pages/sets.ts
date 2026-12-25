@@ -1,7 +1,7 @@
 import { join, resolve } from "node:path";
 import { SET_FILE, type SetPageResult, type SetPublishResponse, type Source, sourceText } from "@artifact/shared";
 import { artifactIdFromUrl, type Session, session, signedJson, uploadMissing } from "../client.ts";
-import { ArtifactError } from "../error.ts";
+import { ArtifactError, badArgs } from "../error.ts";
 import { forgetArtifact } from "../profile.ts";
 import { detectProject } from "../project.ts";
 import { contentsOf } from "./contents.ts";
@@ -26,9 +26,8 @@ export interface PublishedSet extends Published {
  */
 export async function publishSet(input: PublishInput): Promise<PublishedSet> {
   if (input.title || input.description || input.labels || Object.keys(input.files ?? {}).length)
-    throw new ArtifactError(
+    throw badArgs(
       `A set's pages take their titles, descriptions and labels from ${SET_FILE}, and its files from the folder.`,
-      "bad_args",
     );
   const dir = resolve(input.file_path);
   // Loaded here, because it brings zod along, which no other command needs.

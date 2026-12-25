@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { ArtifactError } from "../error.ts";
 import { profileName } from "../profile.ts";
+import { onPath } from "./on-path.ts";
 
 /** The agents on this computer that are given the MCP server and the skills, by the names of their commands. */
 export const AGENTS = ["codex", "gemini", "claude"] as const;
@@ -19,12 +20,6 @@ export function agentsFrom(option: string | undefined, others: readonly AgentCom
     if (!isAgent(name)) throw new ArtifactError(`Unknown agent "${name}". Use ${AGENTS.join(", ")}.`, "bad_agent");
     return name;
   });
-}
-
-function onPath(command: string): boolean {
-  const probe =
-    process.platform === "win32" ? spawnSync("where", [command]) : spawnSync("sh", ["-c", `command -v ${command}`]);
-  return probe.status === 0;
 }
 
 export function detectAgents(): AgentCommand[] {

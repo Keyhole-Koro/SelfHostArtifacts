@@ -1,6 +1,7 @@
 import { createHash, createPrivateKey, type KeyObject, randomBytes, sign } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { type BlobCheckResponse, CONTENT_HASH_HEADER, canonicalRequest, formatSignatureHeader } from "@artifact/shared";
+import { utf8 } from "./bytes.ts";
 import { ArtifactError } from "./error.ts";
 import { loadConfig, originFor, type ProfileConfig, paths } from "./profile.ts";
 
@@ -51,7 +52,7 @@ export async function signedFetch(
   // fetch writes an address in its own way (' becomes %27, a/../b becomes b): what is signed is what it will send.
   const { origin, pathname, search } = new URL(`${s.origin}${pathWithQuery}`);
   const sent = `${pathname}${search}`;
-  const body = opts.json !== undefined ? new TextEncoder().encode(JSON.stringify(opts.json)) : opts.body;
+  const body = opts.json !== undefined ? utf8(JSON.stringify(opts.json)) : opts.body;
   const contentHash = opts.contentHash ?? sha256Hex(body ?? new Uint8Array());
   const ts = Math.floor(Date.now() / 1000);
   const nonce = randomBytes(18).toString("base64url");
