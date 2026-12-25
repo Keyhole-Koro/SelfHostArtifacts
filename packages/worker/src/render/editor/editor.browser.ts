@@ -35,7 +35,11 @@ void start();
 
 async function start(): Promise<void> {
   const place = find("#ed");
-  const md = await (await fetch(place.dataset["src"] ?? "")).text();
+  const file = place.dataset["src"] ?? "";
+  const md = await (await fetch(file)).text();
+  // From here on a path in the text counts from the file that it is in: so the pictures are found that are beside it. The
+  // links to a section, which this breaks, lead nowhere here anyway (keepOpen).
+  document.head.append(make("base", { href: file }));
   let editor: Editor;
   try {
     editor = await richEditor(place, md);

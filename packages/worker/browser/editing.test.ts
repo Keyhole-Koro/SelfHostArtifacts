@@ -94,6 +94,28 @@ describe("editing a page written in Markdown", () => {
     await expect(editor.getByRole("heading", { name: "Sail" }).filter({ visible: true })).toBeVisible();
   });
 
+  it("shows the pictures beside the text, and leaves their paths as they are", async () => {
+    const words = "The boat is red. ![Drawing](boat.svg) [Tide](../tide.txt)\n";
+    const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20" />`;
+    const files = { "docs/boat.md": words, "docs/boat.svg": drawing, "tide.txt": "High at noon." };
+    const boat = await published("Boat", "", { entry: "docs/boat.md", files });
+    const page = await open(`${boat}/edit`, mika);
+    const picture = inside(page, "Editor").getByRole("img", { name: "Drawing" }).filter({ visible: true });
+    await expect(picture).toHaveJSProperty("naturalWidth", 30);
+    await inside(page, "Editor").getByText("Markdown", { exact: true }).click();
+    await expect(picture).toHaveJSProperty("naturalWidth", 30);
+    const tab = page.context().waitForEvent("page");
+    await inside(page, "Editor").getByRole("link", { name: "Tide" }).filter({ visible: true }).click();
+    await expect((await tab).getByText("High at noon.")).toBeVisible();
+    await inside(page, "Editor").getByText("WYSIWYG", { exact: true }).click();
+    await line(page, "The boat is red.").click();
+    await page.keyboard.press("Home");
+    await page.keyboard.type("Look: ");
+    await save(page);
+    await expect(page).toHaveURL(boat);
+    expect(await stored(boat, "docs/boat.md")).toBe(`Look: ${words}`);
+  });
+
   it("is given up without a trace", async () => {
     const boat = await published("Boat", "The boat is red.");
     const page = await open(`${boat}/edit`, mika);
