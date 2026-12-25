@@ -1,7 +1,7 @@
 import { type Context, Hono } from "hono";
-import type { AppEnv, Role } from "../core/app.ts";
-import { first, sql } from "../core/sql.ts";
-import type { Reader } from "../core/work.ts";
+import { getUser } from "../accounts/users.ts";
+import type { AppEnv } from "../core/app.ts";
+import type { Actor } from "../core/work.ts";
 import { blobKey } from "../pages/blobs.ts";
 import { setPages } from "../pages/sets.ts";
 import { shareActive } from "../pages/share.ts";
@@ -9,8 +9,10 @@ import { editableFiles, RAW_PREFIX, SOURCE_JS, SOURCE_JS_PATH, SOURCE_PATH, sour
 import { getArtifact, getVersion } from "../pages/store.ts";
 import { jsonInScript } from "../ui/inline.ts";
 import { contentHeaders, readContentToken } from "./content.ts";
-import { DOC_CSS, DOC_JS, DOC_PATH, docHtml, EDITOR_JS, EDITOR_PATH, editorHtml } from "./doc.ts";
-import { MACROS_PATH, type MacroData, macroData } from "./macros.ts";
+import doc from "./doc/doc.browser.ts?script";
+import { DOC_CSS, DOC_PATH, docHtml, EDITOR_JS, EDITOR_PATH, editorHtml } from "./doc.ts";
+import { macroData } from "./macro-data.ts";
+import type { MacroData } from "./macros.ts";
 import nav from "./nav/nav.browser.ts?script";
 import { PDF_CONNECT, PDF_CSS, PDF_CSS_PATH, PDF_JS, PDF_JS_PATH, PDF_PATH, pdfHtml } from "./pdf.ts";
 
@@ -23,6 +25,7 @@ import { PDF_CONNECT, PDF_CSS, PDF_CSS_PATH, PDF_JS, PDF_JS_PATH, PDF_PATH, pdfH
 export const content = new Hono<AppEnv>();
 
 export const NAV_PATH = "!artifact/nav.js"; // "!" cannot start a published file's name, so no page can clash with it
+const MACROS_PATH = "!artifact/macros.json";
 
 /**
  * The script of every page (nav/nav.browser.ts). `pages` are the files that are the first one of another page, with that
@@ -93,7 +96,7 @@ content.on(["GET", "HEAD"], "/:token/*", async (c) => {
     [DOC_PATH]: version.entry.endsWith(".md")
       ? ["text/html; charset=utf-8", () => docHtml(version.entry, viewerFrame)]
       : undefined,
-    "!artifact/doc.js": ["text/javascript; charset=utf-8", () => DOC_JS],
+    "!artifact/doc.js": ["text/javascript; charset=utf-8", () => doc],
     "!artifact/doc.css": ["text/css; charset=utf-8", () => DOC_CSS],
     [EDITOR_PATH]:
       viewerFrame && version.entry.endsWith(".md")
@@ -125,21 +128,12 @@ content.on(["GET", "HEAD"], "/:token/*", async (c) => {
     const headers = contentHeaders(origin, "application/json; charset=utf-8", version.allow_connect);
     headers.set("cache-control", "no-store");
     if (c.req.method === "HEAD") return new Response(null, { headers });
-    let data: MacroData = { public: true };
-    const user =
-      viewerFrame && claims.u
-        ? await first<{ id: string; name: string; role: Role }>(
-            c.env.DB,
-            sql`select id, name, role from users where id = ${claims.u}`,
-          )
-        : undefined;
-    if (viewerFrame) data = {};
+    let data: MacroData = viewerFrame ? {} : { public: true };
+    const user = viewerFrame && claims.u ? await getUser(c.env.DB, claims.u) : null;
     const entry = version.files[version.entry];
     if (user && entry) {
-      const readText = async (sha256: string) => (await c.env.BLOBS.get(blobKey(sha256)))?.text() ?? null;
-      const md = await readText(entry.sha256);
-      const reader: Reader = { db: c.env.DB, actor: { type: "user", ...user } };
-      if (md !== null) data = await macroData(reader, readText, artifact, md);
+      const actor: Actor = { type: "user", id: user.id, name: user.name, role: user.role };
+      data = await macroData({ ...c.get("work"), actor }, artifact, entry);
     }
     return new Response(JSON.stringify(data), { headers });
   }

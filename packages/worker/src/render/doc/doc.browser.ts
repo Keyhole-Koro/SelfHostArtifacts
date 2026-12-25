@@ -1,0 +1,69 @@
+/**
+ * Shows a page that is written in Markdown (doc.html, which ../doc.ts makes): draws its text, puts in what its macros
+ * show, and lets those who may change the page fill in its fields.
+ */
+import { all, find, make } from "../../ui/dom.browser.ts";
+import { openLine, tell, tokenIn } from "../frame/line.browser.ts";
+import { drawer } from "./draw.browser.ts";
+import { letFillIn } from "./fill.browser.ts";
+import { showMacros } from "./macros.browser.ts";
+
+const main = find("#doc");
+const line = openLine(); // before the text is there, for that may have links in it
+void show();
+
+async function show(): Promise<void> {
+  let md: string;
+  try {
+    md = await (await fetch(main.dataset["src"] ?? "")).text();
+  } catch {
+    main.textContent = "This page could not be loaded.";
+    return;
+  }
+  const draw = drawer();
+  if (!draw) {
+    main.replaceChildren(make("pre", { className: "raw" }, md));
+    return;
+  }
+  const fields = draw(main, md);
+  nameSections();
+  await showMacros(main, draw);
+  openOtherSitesInTabs();
+  const title = main.querySelector("h1")?.textContent;
+  if (title && !document.title) document.title = title;
+  goToSection();
+  letFillIn(main, md, fields, line);
+  // Now that the text is there, the screen can say which passages have comments.
+  tell({ type: "artifact:ready", token: tokenIn(location.pathname) });
+}
+
+/** Headings get ids, for the table of contents and for links to a section. */
+function nameSections(): void {
+  const used = new Set<string>();
+  for (const heading of all("h1, h2, h3, h4", main)) {
+    if (!heading.id) {
+      const words = (heading.textContent ?? "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? ["section"];
+      const name = words.join("-");
+      let id = name;
+      for (let i = 2; used.has(id); i++) id = `${name}-${i}`;
+      heading.id = id;
+    }
+    used.add(heading.id);
+  }
+}
+
+function openOtherSitesInTabs(): void {
+  for (const link of all("a[href]", main)) {
+    if (!(link instanceof HTMLAnchorElement) || link.host === location.host) continue;
+    if (link.protocol === ":") continue; // that is no address
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+  }
+}
+
+/** The address may name a section, which was not there yet when the browser looked for it. */
+function goToSection(): void {
+  try {
+    document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+  } catch {} // a "%" that begins nothing
+}

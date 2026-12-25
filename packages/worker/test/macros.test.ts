@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@artifact/testing";
 import { fromTemplatePage } from "../src/pages/templates.ts";
-import { includedId, type MacroData, macrosIn } from "../src/render/macros.ts";
+import { includedId, type MacroData, macroAt, macrosIn } from "../src/render/macros.ts";
 import {
   browserGet,
   browserPost,
@@ -39,6 +39,13 @@ describe("macros", () => {
     expect(includedId("abcdefghijklmnop")).toBe("abcdefghijklmnop");
     expect(includedId("https://x.example/a/abcdefghijklmnop?v=1")).toBe("abcdefghijklmnop");
     expect(includedId("../a/abcdefghijklmnop")).toBeUndefined();
+  });
+
+  it("are taken out of a text one at a time, with the empty lines after them", () => {
+    expect(macroAt(" {{label  a b }} \n\nMore")).toEqual({ name: "label", arg: "a b", raw: " {{label  a b }} \n\n" });
+    expect(macroAt("{{toc}}")).toEqual({ name: "toc", arg: "", raw: "{{toc}}" });
+    for (const text of ["{{toc}} and more", "Text\n{{toc}}", "    {{toc}}", "{{unknown}}", "{{label a{b}}"])
+      expect(macroAt(text), text).toBeUndefined();
   });
 
   it("get their pages from macros.json, only what the viewer may see, and nothing on a public link", async () => {

@@ -1,36 +1,10 @@
 import { describe, expect, it } from "@artifact/testing";
-import { DOC_JS, FILL_CORE } from "../src/render/doc.ts";
+import { fieldsIn, haveSameFields, withMarks, withValues } from "../src/render/doc/fields.ts";
 import { browserGet, browserPost, createDevice, ORIGIN, publish, sessionCookie } from "./support/helpers.ts";
 import { env, SELF } from "./support/runtime.ts";
 
-interface Fill {
-  kind: "field" | "check";
-  start: number;
-  end: number;
-  value?: string;
-  checked?: boolean;
-}
-interface Core {
-  fillables(md: string): Fill[];
-  fieldText(value: string): string;
-  writeFillables(md: string, fills: Fill[], changes: Map<number, string | boolean>): string;
-  markFillables(md: string, fills: Fill[], key: string): string;
-  fillSpots(md: string, fills: Fill[]): string[];
-}
-// The same functions the page runs (they are part of doc.js).
-const core = new Function(
-  `${FILL_CORE}; return { fillables, fieldText, writeFillables, markFillables, fillSpots };`,
-)() as Core;
-const fields = (md: string) =>
-  core
-    .fillables(md)
-    .filter((f) => f.kind === "field")
-    .map((f) => f.value);
-const checks = (md: string) =>
-  core
-    .fillables(md)
-    .filter((f) => f.kind === "check")
-    .map((f) => f.checked);
+const valuesIn = (md: string) => fieldsIn(md).map(({ value }) => value);
+const written = (md: string, values: [number, string | boolean][]) => withValues(md, fieldsIn(md), new Map(values));
 
 describe("fill-in fields in Markdown pages", () => {
   it("finds fields in text, lists and table cells, and task boxes in lists, in the order of the text", () => {
@@ -51,24 +25,11 @@ describe("fill-in fields in Markdown pages", () => {
       "> - [ ] quoted",
       "- [] not a box, [ ] not at the start",
     ].join("\n");
-    const found = core.fillables(md);
-    expect(found.map((f) => f.kind)).toEqual([
-      "field",
-      "field",
-      "field",
-      "field",
-      "check",
-      "check",
-      "field",
-      "check",
-      "check",
-      "check",
-    ]);
-    expect(fields(md)).toEqual(["", "大阪市", "山田 太郎", "", "2026-12-10"]);
-    expect(checks(md)).toEqual([false, true, true, false, false]);
-    // Each range is exactly the text it stands for.
-    for (const f of found)
-      expect(md.slice(f.start, f.end)).toMatch(f.kind === "field" ? /^\{\{.*\}\}$/ : /^\[[ xX]\]$/);
+    expect(valuesIn(md)).toEqual(["", "大阪市", "山田 太郎", "", false, true, "2026-12-10", true, false, false]);
+    for (const { line, start, end, value } of fieldsIn(md)) {
+      expect(md.slice(start, end)).toMatch(typeof value === "string" ? /^\{\{.*\}\}$/ : /^\[[ xX]\]$/);
+      expect(md.split("\n")[line]).toContain(md.slice(start, end));
+    }
   });
 
   it("leaves code alone: fenced blocks and code spans", () => {
@@ -86,31 +47,24 @@ describe("fill-in fields in Markdown pages", () => {
       "",
       "Real: {{field}}",
     ].join("\n");
-    expect(core.fillables(md).map((f) => md.slice(f.start, f.end))).toEqual(["{{field}}"]);
-    expect(core.fillables(md)[0]!.start).toBe(md.lastIndexOf("{{field}}"));
+    expect(fieldsIn(md).map(({ start }) => start)).toEqual([md.lastIndexOf("{{field}}")]);
   });
 
   it("reads escaped values, and fields the rich editor saved with escaped braces", () => {
-    expect(fields(String.raw`{{field: a\|b\}c\\d}}`)).toEqual(["a|b}c\\d"]);
-    expect(fields(String.raw`\{\{field: 1 \* 2 \_ 3\}\} and \{\{field\}\}`)).toEqual(["1 * 2 _ 3", ""]);
+    expect(valuesIn(String.raw`{{field: a\|b\}c\\d}}`)).toEqual(["a|b}c\\d"]);
+    expect(valuesIn(String.raw`\{\{field: 1 \* 2 \_ 3\}\} and \{\{field\}\}`)).toEqual(["1 * 2 _ 3", ""]);
     // A brace the writer did not escape ends the field where it can: not taken as a field at all.
-    expect(fields("{{field: x}y}}")).toEqual([]);
+    expect(valuesIn("{{field: x}y}}")).toEqual([]);
   });
 
   it("writes only the changed places back, escaped, and reads them back the same", () => {
     const md = "| a | {{field:  keep  me }} |\n| b | {{field}} |\n\n- [ ] one\n- [x] two\n\nText {{field: old}} end\n";
-    const fills = core.fillables(md);
-    const tricky = "a|b } c\\d\nnext line";
-    const out = core.writeFillables(
-      md,
-      fills,
-      new Map<number, string | boolean>([
-        [1, tricky],
-        [2, true],
-        [3, false],
-        [4, "  "],
-      ]),
-    );
+    const out = written(md, [
+      [1, "a|b } c\\d\nnext line"],
+      [2, true],
+      [3, false],
+      [4, "  "],
+    ]);
     expect(out).toBe(String.raw`| a | {{field:  keep  me }} |
 | b | {{field: a\|b \} c\\d next line}} |
 
@@ -119,10 +73,9 @@ describe("fill-in fields in Markdown pages", () => {
 
 Text {{field}} end
 `);
-    expect(fields(out)).toEqual(["keep  me", "a|b } c\\d next line", ""]);
-    expect(checks(out)).toEqual([true, false]);
+    expect(valuesIn(out)).toEqual(["keep  me", "a|b } c\\d next line", true, false, ""]);
     // Nothing changed: the text stays as it was, to the byte.
-    expect(core.writeFillables(md, fills, new Map())).toBe(md);
+    expect(written(md, [])).toBe(md);
   });
 
   it("round-trips values with every character the syntax uses", () => {
@@ -143,54 +96,33 @@ Text {{field}} end
       "\\`",
     ]) {
       // Twice on a line: two values with a backtick each are no code span.
-      const md = `| {{field}} | {{field}} |\nafter`;
-      const out = core.writeFillables(
-        md,
-        core.fillables(md),
-        new Map([
-          [0, v],
-          [1, v],
-        ]),
-      );
-      expect(fields(out), JSON.stringify(v)).toEqual([v.trim(), v.trim()]);
+      const out = written("| {{field}} | {{field}} |\nafter", [
+        [0, v],
+        [1, v],
+      ]);
+      expect(valuesIn(out), JSON.stringify(v)).toEqual([v.trim(), v.trim()]);
       expect(out.endsWith("|\nafter"), JSON.stringify(v)).toBe(true);
     }
     // One that was written with its backticks as they are, by hand or before they were escaped, is read whole too.
-    expect(fields("{{field: run `npm test` first}}")).toEqual(["run `npm test` first"]);
+    expect(valuesIn("{{field: run `npm test` first}}")).toEqual(["run `npm test` first"]);
     // An escaped backtick begins no code span, and a backslash in one escapes nothing.
-    expect(fields("\\`{{field: a}}\\` and `\\`{{field: b}}`")).toEqual(["a", "b"]);
+    expect(valuesIn("\\`{{field: a}}\\` and `\\`{{field: b}}`")).toEqual(["a", "b"]);
   });
 
-  it("knows each place by its line and the heading before it, whatever is filled in", () => {
-    const spots = (md: string) => core.fillSpots(md, core.fillables(md));
+  it("knows each field by its line and the heading before it, whatever is filled in", () => {
     const list = "## Shopping\n\n- [ ] milk {{field}}\n- [x] eggs\n\n## Trip\n\n- [ ] milk {{field: 2}}\n";
-    expect(new Set(spots(list)).size).toBe(4 - 1); // the two on one line are told apart by their order alone
-    expect(
-      spots(list.replace("[ ] milk {{field}}", "[x] milk {{field: 6 | 7}}").replace("[x] eggs", "[ ] eggs")),
-    ).toEqual(spots(list));
-    expect(spots(list.replace("## Trip\n", "## Trip\n\nSome words.\n"))).toEqual(spots(list));
-    for (const [from, to] of [
-      ["eggs", "tea"],
-      ["## Trip", "## Party"],
-      ["- [x] eggs\n", ""],
-      ["- [ ] milk {{field}}\n- [x] eggs", "- [x] eggs\n- [ ] milk {{field}}"],
-    ] as const)
-      expect(spots(list.replace(from, to)), to).not.toEqual(spots(list));
+    const same = (from: string, to: string) => haveSameFields(list, list.replace(from, to));
+    expect(same("[ ] milk {{field}}\n- [x] eggs", "[x] milk {{field: 6 | 7}}\n- [ ] eggs")).toBe(true);
+    expect(same("## Trip\n", "## Trip\n\nSome words.\n")).toBe(true);
+    expect(same("eggs", "tea")).toBe(false);
+    expect(same("## Trip", "## Party")).toBe(false);
+    expect(same("- [x] eggs\n", "")).toBe(false);
+    expect(same("- [ ] milk {{field}}\n- [x] eggs", "- [x] eggs\n- [ ] milk {{field}}")).toBe(false);
   });
 
-  it("serves doc.js as JavaScript that parses", () => {
-    // The script is assembled from strings: a stray character breaks every Markdown page.
-    expect(() => new Function(DOC_JS)).not.toThrow();
-  });
-
-  it("marks each field and checkbox for the renderer, and the page runs these same functions", () => {
+  it("marks each field with its number for the renderer, a box behind it", () => {
     const md = "- [ ] box {{field: v}}\n";
-    // The key is made for each reader, so a page's text cannot write a mark itself.
-    const marked = core.markFillables(md, core.fillables(md), "77");
-    expect(marked).toBe("- [ ] \ue002770\ue003box \ue000771\ue001\n");
-    expect(DOC_JS).toContain(FILL_CORE);
-    for (const type of ["artifact:fill-on", "artifact:fill-change", "artifact:fill-saved", "artifact:fill-stale"])
-      expect(DOC_JS).toContain(type);
+    expect(withMarks(md, fieldsIn(md), "77")).toBe("- [ ] \ue000770\ue001box \ue000771\ue001\n");
   });
 
   it("offers filling in on the latest version of a Markdown page, to the people who may edit it", async () => {

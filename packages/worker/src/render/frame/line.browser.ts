@@ -10,9 +10,9 @@
  */
 import { type Arrived, arrived, type FromEditor, type FromFrame, type ToEditor, type ToFrame } from "../messages.ts";
 
-/** In the frame: says something to the screen around it. */
+/** In the frame: says something to the screen around it. In a tab of its own a document has none, and talks to nobody. */
 export function tell(message: FromFrame, ports: MessagePort[] = []): void {
-  window.parent.postMessage(message, "*", ports);
+  if (window.parent !== window) window.parent.postMessage(message, "*", ports);
 }
 
 /** In the frame: hears the messages of this type from the screen around it. */
@@ -33,10 +33,10 @@ export interface Line {
   hear(heard: (message: Arrived) => void): void;
 }
 
-/** In the frame: opens the line. In a tab of its own a document has no screen around it, and talks to nobody. */
+/** In the frame: opens the line. */
 export function openLine(): Line {
   const { port1: here, port2: there } = new MessageChannel();
-  if (window.parent !== window) tell({ type: "artifact:line", token: tokenIn(location.pathname) }, [there]);
+  tell({ type: "artifact:line", token: tokenIn(location.pathname) }, [there]);
   return {
     tell: (message) => here.postMessage(message),
     hear: (heard) => hearAt(here, heard),
