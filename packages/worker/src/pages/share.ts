@@ -1,6 +1,8 @@
 import { audit } from "../core/audit.ts";
-import { base64url, fromBase64url, randomToken, utf8 } from "../core/encoding.ts";
+import { daysFromNow } from "../core/days.ts";
+import { randomToken, utf8 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
+import { bytesOf, isSignatureOf, signatureOf } from "../core/signed.ts";
 import type { Work } from "../core/work.ts";
 import { type ArtifactRow, clearShare, getArtifact, getVersion, setShare, type VersionRow } from "./store.ts";
 
@@ -24,26 +26,15 @@ type Shared<Page extends Shareable> = Page & { share_nonce: string; share_expire
 export const shareActive = <Page extends Shareable>(page: Page, now = Date.now()): page is Shared<Page> =>
   page.share_nonce !== null && page.share_expires_at !== null && Date.parse(page.share_expires_at) > now;
 
-const hmacKey = (secret: string): Promise<CryptoKey> =>
-  crypto.subtle.importKey("raw", utf8(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
-
 /** Domain-separated from content tokens, which are signed with the same secret. */
-const message = (id: string, nonce: string) => utf8(`share-link\0${id}\0${nonce}`);
+const message = (id: string, nonce: string) => `share-link\0${id}\0${nonce}`;
 
-export async function shareKey(secret: string, id: string, nonce: string): Promise<string> {
-  const mac = await crypto.subtle.sign("HMAC", await hmacKey(secret), message(id, nonce));
-  return base64url(new Uint8Array(mac));
-}
+export const shareKey = (secret: string, id: string, nonce: string): Promise<string> =>
+  signatureOf(message(id, nonce), secret);
 
-/** Compares in constant time. */
 async function isKeyOf(secret: string, { id, share_nonce }: Shared<Shareable>, key: string): Promise<boolean> {
-  let mac: Uint8Array<ArrayBuffer>;
-  try {
-    mac = fromBase64url(key);
-  } catch {
-    return false;
-  }
-  return crypto.subtle.verify("HMAC", await hmacKey(secret), mac, message(id, share_nonce));
+  const signature = bytesOf(key);
+  return signature !== undefined && isSignatureOf(signature, utf8(message(id, share_nonce)), secret);
 }
 
 export function sharePath(id: string, key: string): string {
@@ -56,7 +47,7 @@ export function sharePath(id: string, key: string): string {
 export async function openLink(work: Work, id: string, { anew = false } = {}): Promise<void> {
   const page = await pageToShare(work, id);
   const kept = !anew && shareActive(page) ? page.share_nonce : undefined;
-  const expires_at = new Date(Date.now() + SHARE_DAYS * 864e5).toISOString();
+  const expires_at = daysFromNow(SHARE_DAYS);
   await setShare(work.db, id, kept ?? randomToken(), expires_at);
   const action = kept ? "share.extend" : anew ? "share.reset" : "share.enable";
   await audit(work, action, { type: "artifact", id }, { metadata: { expires_at } });

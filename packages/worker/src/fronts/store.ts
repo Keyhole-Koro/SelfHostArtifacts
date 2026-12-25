@@ -1,4 +1,5 @@
 import type { FrontStep, Shape } from "@artifact/shared";
+import { daysBefore } from "../core/days.ts";
 import { all, batch, first, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";
 import { OPEN } from "../issues/rows.ts";
@@ -274,11 +275,9 @@ export const visited = (db: D1Database, userId: string, pageId: string, now: str
 /** A change that waits this long without a word waits no longer. */
 const DAYS_WAITING = 30;
 
-export function frontCleanup(now: Date): Sql[] {
-  const before = (days: number) => new Date(now.getTime() - days * 864e5).toISOString();
-  return [
-    sql`update front_changes set state = 'lapsed', decided_at = ${now.toISOString()}
-      where state = 'waits' and created_at <= ${before(DAYS_WAITING)}`,
-    sql`delete from visits where at <= ${before(DAYS_REMEMBERED)} or artifact_id not in (select id from artifacts)`,
-  ];
-}
+export const expireFronts = (now: Date): Sql[] => [
+  sql`update front_changes set state = 'lapsed', decided_at = ${now.toISOString()}
+    where state = 'waits' and created_at <= ${daysBefore(now, DAYS_WAITING)}`,
+  sql`delete from visits where at <= ${daysBefore(now, DAYS_REMEMBERED)}
+    or artifact_id not in (select id from artifacts)`,
+];

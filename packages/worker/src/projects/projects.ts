@@ -1,5 +1,5 @@
 import { isOwner, projectChangeableBy, projectVisibleTo } from "../access/access.ts";
-import { getUser, listUsers } from "../accounts/users.ts";
+import { getUser, listUsers } from "../accounts/store.ts";
 import { audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
 import { all, first, type Sql, sql } from "../core/sql.ts";

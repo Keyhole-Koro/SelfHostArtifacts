@@ -1,13 +1,11 @@
 import { MAX_TEXT_CHARS, markdownLinks, pageLinks, pageText, projectSchema, type VersionFile } from "@artifact/shared";
 import { z } from "zod";
-import { isOwner, projectChangeableBy } from "../access/access.ts";
 import { utf8 } from "../core/encoding.ts";
 import { type Merged, merge3 } from "../core/merge.ts";
 import { Refusal } from "../core/refusal.ts";
 import { checked } from "../core/request.ts";
-import { first, sql } from "../core/sql.ts";
 import type { Reader, Work } from "../core/work.ts";
-import { projectNamed } from "../projects/spaces.ts";
+import { mayChangeProject, projectNamed } from "../projects/projects.ts";
 import { readText, storeText } from "./blobs.ts";
 import { homeOf } from "./lists.ts";
 import { instructsAgents, mayChange, pageToChange } from "./pages.ts";
@@ -68,7 +66,7 @@ export async function startPage(work: Work, asked: NewPage): Promise<Made> {
   const named = await projectNamed(work.db, asked.project || null);
   const parent = await parentFor(work, asked.parent, named);
   const project = parent ? parent.project : named;
-  if (!(await mayAddTo(work, project)))
+  if (!(await mayChangeProject(work, project)))
     throw new Refusal(403, "read_only", "Only the owner and this project's editors can add pages to it.");
   // A page under another one takes on its restrictions, so it needs a parent its writer may change.
   if (parent && !(await mayChange(work, parent.id)))
@@ -90,9 +88,6 @@ async function parentFor(work: Work, asked: string | undefined, project: string 
   const home = await homeOf(work.db, project);
   return home && (await mayChange(work, home.id)) ? home : undefined;
 }
-
-const mayAddTo = async ({ db, actor }: Reader, project: string | null): Promise<boolean> =>
-  isOwner(actor) || (await first(db, sql`select 1 where ${projectChangeableBy(actor, sql`${project}`)}`)) !== undefined;
 
 // --- The editors ---
 

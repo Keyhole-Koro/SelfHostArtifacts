@@ -3,7 +3,7 @@ import { hybridSearch } from "../src/pages/search.ts";
 import {
   chunksOf,
   type Embedder,
-  forgetPages,
+  forgetGonePages,
   indexPage,
   indexPending,
   type VectorStore,
@@ -87,7 +87,8 @@ describe("search by meaning", () => {
     await publish(device, { "index.html": "<p>y</p>" }, { id: page.body.id, title: "Long page", text: "short now" });
     expect(await indexPage(sem, page.body.id)).toBe(true);
     expect([...VECTORS.vectors.keys()].filter((k) => k.startsWith(page.body.id))).toEqual([`${page.body.id}:0`]);
-    await forgetPages(sem, [page.body.id]);
+    await env.DB.prepare("delete from artifacts where id = ?").bind(page.body.id).run();
+    await forgetGonePages(sem);
     expect([...VECTORS.vectors.keys()].filter((k) => k.startsWith(page.body.id))).toEqual([]);
   });
 

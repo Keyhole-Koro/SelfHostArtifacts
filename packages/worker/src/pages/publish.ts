@@ -2,17 +2,17 @@ import { contentTypeFor, hashOf, MAX_VERSION_BYTES, type Manifest } from "@artif
 import { attempt } from "../core/attempt.ts";
 import { type AuditMetadata, audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";
-import { semanticEnv } from "../core/env.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";
-import { projectNamed } from "../projects/spaces.ts";
-import { pageTarget, record, refreshUpdate, setWatch } from "./activity.ts";
+import { projectNamed } from "../projects/projects.ts";
+import { record, refreshUpdate } from "./activity.ts";
 import { blobKey } from "./blobs.ts";
 import { homeOf } from "./lists.ts";
 import { leave } from "./presence.ts";
 import { indexLater } from "./semantic.ts";
 import { type ArtifactRow, addVersion, createArtifact, getArtifact, type Maker, type NewVersion } from "./store.ts";
 import { moving, type Place, subtreeOf, wholeTree } from "./tree.ts";
+import { pageTarget, setWatch } from "./watches.ts";
 
 /**
  * How a version of a page is made, whoever makes it: an agent with a manifest, a build with a set of pages
@@ -102,15 +102,12 @@ async function versionMade(
     ...(autosave ? { autosave } : {}),
   };
   await audit(work, kind === "created" ? "artifact.create" : "artifact.update", { type: "artifact", id }, { metadata });
-  indexSoon(work, id);
+  indexLater(work, id);
   await attempt("activity", async () => {
-    if (by.type === "device") {
-      await record(db, { artifactId: id, project, kind, actor: { deviceId: by.id, name: by.name }, version });
-      return;
-    }
     // Filling in saves at every pause: the same person's "updated" of a moment ago is brought up to date.
     if (!(autosave && (await refreshUpdate(db, id, by.id, version))))
-      await record(db, { artifactId: id, project, kind, actor: { userId: by.id, name: by.name }, version });
+      await record(work, { artifactId: id, project, kind, version });
+    if (by.type === "device") return;
     await setWatch(db, by.id, pageTarget(id), true);
     await leave(db, id, by.id);
   });
@@ -119,11 +116,6 @@ async function versionMade(
 function makerOf({ actor }: Work): Maker {
   if (actor.type === "user" || actor.type === "device") return actor;
   throw new Error("Only a person or an agent makes a version.");
-}
-
-/** The search by meaning reads the page after the answer is sent. */
-export function indexSoon(work: Work, id: string): void {
-  indexLater(semanticEnv(work.env), { waitUntil: (done) => work.later("semantic index", () => done) }, id);
 }
 
 /** Looks up every file of a manifest in the bucket. */

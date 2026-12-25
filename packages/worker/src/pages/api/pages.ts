@@ -17,25 +17,18 @@ import { z } from "zod";
 import type { AppEnv } from "../../core/app.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { jsonBody, limitOf } from "../../core/request.ts";
-import type { Reader } from "../../core/work.ts";
-import { projectNamed } from "../../projects/spaces.ts";
+import { projectNamed } from "../../projects/projects.ts";
 import { blobKey } from "../blobs.ts";
 import { movePage, recordText, relabel, trashPage } from "../changes.ts";
 import { labelsOf } from "../labels.ts";
 import { artifactUrl } from "../links.ts";
 import { listArtifacts } from "../lists.ts";
+import { pageNamed } from "../pages.ts";
 import { type Made, publishPage, publishVersion } from "../publish.ts";
 import { type LinkedPage, linkedFrom, linksTo } from "../search.ts";
-import { type ArtifactRow, getArtifact, getVersion, listVersions } from "../store.ts";
+import { type ArtifactRow, getVersion, listVersions } from "../store.ts";
 
 export const pagesApi = new Hono<AppEnv>();
-
-/** The page that an agent names. It sees all of them. */
-async function pageNamed({ db }: Reader, id: string): Promise<ArtifactRow> {
-  const page = await getArtifact(db, id);
-  if (page) return page;
-  throw new Refusal(404, "not_found", "No artifact has this id (or it is in the trash).");
-}
 
 function summary(c: Context<AppEnv>, page: ArtifactRow, allowConnect: string[], labels: string[]): ArtifactSummary {
   return {

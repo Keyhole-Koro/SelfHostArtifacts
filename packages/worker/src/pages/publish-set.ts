@@ -3,7 +3,7 @@ import { audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";
-import { projectNamed } from "../projects/spaces.ts";
+import { projectNamed } from "../projects/projects.ts";
 import { checkParent, createPage, inProject, type Made, resolveFiles, saveVersion } from "./publish.ts";
 import { insertSet, leaveSet, memberOf, setPages, setsWithKey, touchSet } from "./sets.ts";
 import {

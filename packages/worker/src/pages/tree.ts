@@ -1,9 +1,10 @@
 import { visibleTo } from "../access/access.ts";
-import { all, run, type Sql, sql } from "../core/sql.ts";
+import { takeOver } from "../access/restrictions.ts";
+import { all, batch, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor, Reader } from "../core/work.ts";
-import { ensureSpace } from "../projects/spaces.ts";
+import { ensureProject } from "../projects/store.ts";
 import { homeOf } from "./lists.ts";
-import { type ArtifactRow, getArtifact, type Statement, takingOver, together } from "./store.ts";
+import { type ArtifactRow, getArtifact } from "./store.ts";
 
 export interface TreeRow {
   id: string;
@@ -89,13 +90,13 @@ export interface Place {
  * The statements that move a page, with the pages under it, to the end of those that are at that place already (none
  * when it is there). The caller has checked that the parent is in the project, and neither the page nor below it.
  */
-export async function moving(db: D1Database, page: ArtifactRow, { project, parent, set }: Place): Promise<Statement[]> {
+export async function moving(db: D1Database, page: ArtifactRow, { project, parent, set }: Place): Promise<Sql[]> {
   const leaves = project !== page.project;
   let above = parent;
   // The front page is looked for before the page is there too, which may be the one of the project it comes from.
   if (above === undefined) above = leaves ? ((await homeOf(db, project))?.id ?? null) : page.parent;
   return [
-    ...(leaves ? intoProject(db, page.id, project) : []),
+    ...(leaves ? intoProject(page.id, project) : []),
     ...(leaves || above !== page.parent ? [under(above, page.id)] : []),
     ...(set && (set.id !== page.set_id || set.key !== page.set_key)
       ? [sql`update artifacts set set_id = ${set.id}, set_key = ${set.key} where id = ${page.id}`]
@@ -104,8 +105,8 @@ export async function moving(db: D1Database, page: ArtifactRow, { project, paren
 }
 
 export async function move(db: D1Database, page: ArtifactRow, to: Place): Promise<void> {
-  const statements = await moving(db, page, to);
-  if (statements.length > 0) await together(db, statements);
+  const moves = await moving(db, page, to);
+  if (moves.length > 0) await batch(db, moves);
 }
 
 /** Moves a page to another project (null: to none), or says false when there is no such page. */
@@ -120,7 +121,7 @@ export async function setProject(db: D1Database, id: string, project: string | n
  * page that this one was under. The "+" keeps SQLite to the index on parent: with the one on project it reads the whole
  * project again for every page.
  */
-function intoProject(db: D1Database, id: string, project: string | null): Statement[] {
+function intoProject(id: string, project: string | null): Sql[] {
   const moved = sql`moved(id) as (select ${id} union
       select a.id from artifacts a join moved m on a.parent = m.id
         where +a.deleted_at is null and +a.project is (select project from artifacts where id = ${id}))`;
@@ -129,8 +130,8 @@ function intoProject(db: D1Database, id: string, project: string | null): Statem
       union all select u.page, a.parent from up u join artifacts a on a.id = u.id where u.id != ${id}
     ) select page, id from up`;
   return [
-    ...(project ? [ensureSpace(db, project)] : []),
-    ...takingOver(db, left),
+    ...(project ? [ensureProject(project)] : []),
+    ...takeOver(left),
     sql`with recursive ${moved} update artifacts set parent = (select parent from artifacts where id = ${id})
       where deleted_at is not null and parent in (select id from moved)`,
     sql`with recursive ${moved} update artifacts set project = ${project} where id in (select id from moved)`,

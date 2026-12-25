@@ -3,7 +3,7 @@ import { type Context, Hono } from "hono";
 import { raw } from "hono/html";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
-import { openIssues } from "../../issues/store.ts";
+import { openIssues } from "../../issues/trackers.ts";
 import { projectDescriptions } from "../../projects/store.ts";
 import { formatTime, Page, Time } from "../../ui/layout.tsx";
 import { TREE_STYLES } from "../../ui/tree.tsx";
@@ -38,7 +38,7 @@ async function startScreen(c: Context<AppEnv>) {
     listProjects(work),
     homePages(work),
     projectDescriptions(work.db),
-    openIssues(work.db),
+    openIssues(work),
     listArtifacts(work, { limit: 12 }),
     listLabels(work),
     openThreadCounts(work.db),

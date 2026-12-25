@@ -85,7 +85,7 @@ frameAnswers.get("/a/:id/text", signedIn, forScript, async (c) => {
 frameAnswers.get("/a/:id/state", signedIn, forScript, async (c) => {
   const page = await pageToSee(c.var.work, c.req.param("id"));
   const [[author], others] = await Promise.all([
-    versionAuthors(c.env.DB, page.id),
+    versionAuthors(c.env.DB, page.id, 1),
     editing(c.env.DB, page.id, c.var.viewer.userId),
   ]);
   return c.json({ version: page.current_version, by: authorLabel(author), editing: others });

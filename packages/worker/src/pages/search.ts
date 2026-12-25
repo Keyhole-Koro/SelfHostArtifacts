@@ -6,7 +6,7 @@
 
 import { labelSchema } from "@artifact/shared";
 import { visibleTo } from "../access/access.ts";
-import { all, among, type Sql, sql, statement } from "../core/sql.ts";
+import { all, among, type Sql, sql } from "../core/sql.ts";
 import type { Actor, Reader } from "../core/work.ts";
 import { withLabels } from "./labels.ts";
 import { nearestPassages, type Passage, type SemanticEnv } from "./semantic.ts";
@@ -14,42 +14,37 @@ import { purged } from "./trash.ts";
 
 // --- The index ---
 
-/** Statements that make the index describe a page's current version. `text` undefined keeps the old text. */
-export function indexStatements(
-  db: D1Database,
+/** Makes the index describe a page's current version. `text` undefined keeps the old text. */
+export function indexText(
   id: string,
   { title, description, text }: { title: string; description: string | null; text?: string },
-): D1PreparedStatement[] {
+): Sql[] {
   const add = (body: Sql) =>
     sql`insert into page_text (id, title, description, body) select ${id}, ${title}, ${description ?? ""}, ${body}`;
-  const queries =
-    text === undefined
-      ? [
-          add(sql`coalesce((select body from page_text where id = ${id}), '')`),
-          sql`delete from page_text where id = ${id}
-            and rowid != (select max(rowid) from page_text where id = ${id})`,
-        ]
-      : [sql`delete from page_text where id = ${id}`, add(sql`${text}`)];
-  return queries.map((query) => statement(db, query));
+  if (text !== undefined) return [sql`delete from page_text where id = ${id}`, add(sql`${text}`)];
+  return [
+    add(sql`coalesce((select body from page_text where id = ${id}), '')`),
+    sql`delete from page_text where id = ${id}
+      and rowid != (select max(rowid) from page_text where id = ${id})`,
+  ];
 }
 
-/** Statements that make these the page's links to other pages. `to` undefined keeps the old ones. */
-export const linkStatements = (db: D1Database, from: string, to: string[] | undefined): D1PreparedStatement[] =>
+/** Makes these the page's links to other pages. `to` undefined keeps the old ones. */
+export const setLinks = (from: string, to: string[] | undefined): Sql[] =>
   to === undefined
     ? []
     : [
         sql`delete from links where from_id = ${from}`,
         sql`insert or ignore into links (from_id, to_id)
           select ${from}, value from ${among(to)} where value != ${from}`,
-      ].map((query) => statement(db, query));
+      ];
 
 /** Pages emptied from the trash are forgotten here. */
-export const purgeStatements = (db: D1Database, cutoff: string): D1PreparedStatement[] =>
-  [
-    sql`delete from page_text where id in ${purged(cutoff)}`,
-    sql`delete from page_chunks where artifact_id in ${purged(cutoff)}`,
-    sql`delete from links where from_id in ${purged(cutoff)} or to_id in ${purged(cutoff)}`,
-  ].map((query) => statement(db, query));
+export const purgeIndex = (cutoff: string): Sql[] => [
+  sql`delete from page_text where id in ${purged(cutoff)}`,
+  sql`delete from page_chunks where artifact_id in ${purged(cutoff)}`,
+  sql`delete from links where from_id in ${purged(cutoff)} or to_id in ${purged(cutoff)}`,
+];
 
 // --- Links ---
 

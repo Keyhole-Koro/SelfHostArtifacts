@@ -21,8 +21,6 @@ import { issueById } from "./store.ts";
 import { trackerFor } from "./trackers.ts";
 import { type Change, changing, newIssue, tell } from "./writing.ts";
 
-export { purgeIssueStatements } from "./trash.ts";
-
 export async function createIssue(work: Work, input: IssueCreate): Promise<IssueRow> {
   const { db } = work;
   const { origin } = work.config;

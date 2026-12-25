@@ -3,9 +3,10 @@
  * one with `artifact issue connect` and the owner says yes: until then nothing that is sent there counts.
  */
 import { audit } from "../core/audit.ts";
+import { daysBefore } from "../core/days.ts";
 import { randomId } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
-import { all, first, run, sql, statement } from "../core/sql.ts";
+import { all, first, run, type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { authorOf } from "./history.ts";
 
@@ -93,12 +94,7 @@ export const heard = (db: D1Database, id: string, result: string): Promise<numbe
       where id = ${id}`,
   );
 
-/** How long a request waits for the owner before it is forgotten. */
-const REQUEST_MS = 864e5;
-
-export const hookCleanup = (db: D1Database, now: Date): D1PreparedStatement =>
-  statement(
-    db,
-    sql`delete from issue_hooks where approved_at is null
-      and created_at <= ${new Date(now.getTime() - REQUEST_MS).toISOString()}`,
-  );
+/** A request that the owner has not answered for a day is forgotten. */
+export const expireHooks = (now: Date): Sql[] => [
+  sql`delete from issue_hooks where approved_at is null and created_at <= ${daysBefore(now, 1)}`,
+];

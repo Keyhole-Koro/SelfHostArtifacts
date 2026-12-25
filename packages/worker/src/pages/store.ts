@@ -1,10 +1,12 @@
 import type { Manifest, Source, VersionFile } from "@artifact/shared";
 import { takeOver } from "../access/restrictions.ts";
-import { all, first, run, Sql, sql, statement } from "../core/sql.ts";
+import { all, batch, first, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";
-import { ensureSpace, projectNamed } from "../projects/spaces.ts";
-import { setLabelsStatements } from "./labels.ts";
-import { indexStatements, linkStatements } from "./search.ts";
+import { projectNamed } from "../projects/projects.ts";
+import { ensureProject } from "../projects/store.ts";
+import { setLabels } from "./labels.ts";
+import { indexText, setLinks } from "./search.ts";
+import { purged } from "./trash.ts";
 
 export interface ArtifactRow {
   id: string;
@@ -87,7 +89,7 @@ export async function versionText(db: D1Database, id: string, version: number): 
   return row?.text;
 }
 
-/** Who saved each version of a page: the device, and the person it belongs to. Newest first. */
+/** Who saved a version: the device, and the person it belongs to. */
 export interface VersionAuthor {
   version: number;
   created_at: string;
@@ -96,12 +98,17 @@ export interface VersionAuthor {
   owner_name: string | null;
 }
 
-export const versionAuthors = (db: D1Database, id: string): Promise<VersionAuthor[]> =>
+/** Who saved each version of a page, or each of the `newest` ones. The newest comes first. */
+export const versionAuthors = (
+  db: D1Database,
+  id: string,
+  newest = Number.MAX_SAFE_INTEGER,
+): Promise<VersionAuthor[]> =>
   all(
     db,
     sql`select v.version, v.created_at, v.created_by as device_id, d.name as device_name, u.name as owner_name
       from versions v left join devices d on d.id = v.created_by left join users u on u.id = d.user_id
-      where v.artifact_id = ${id} order by v.version desc`,
+      where v.artifact_id = ${id} order by v.version desc limit ${newest}`,
   );
 
 /** Who makes versions: an agent's computer, or a person in the browser. */
@@ -138,35 +145,23 @@ export interface NewVersion
   source?: Source;
 }
 
-/** A statement of a batch. What the neighbours add to one comes as D1's own (labels.ts, search.ts, spaces.ts, takeOver). */
-export type Statement = Sql | D1PreparedStatement;
-
-/** Runs them in one transaction, all or none. */
-export const together = (db: D1Database, statements: readonly Statement[]): Promise<D1Result[]> =>
-  db.batch(statements.map((it) => (it instanceof Sql ? statement(db, it) : it)));
-
-/** takeOver() for the pairs that a query written with sql`…` selects. Its values are ids and names of projects. */
-export const takingOver = (db: D1Database, gone: Sql): D1PreparedStatement[] =>
-  takeOver(db, gone.text, ...gone.values.map((value) => value as string | null));
-
 /** What is written with each version: itself, and what the search, the links and the labels have of its page. */
-function versionStatements(
-  db: D1Database,
+function writeVersion(
   id: string,
   number: number,
   { title, description, entry, files, allow_connect = [], text, links, labels, source }: NewVersion,
   by: Maker,
   now: string,
-): Statement[] {
+): Sql[] {
   return [
     ...(by.type === "user" ? [browserDevice(by, now)] : []),
     sql`insert into versions (artifact_id, version, entry, files, allow_connect, text, source, created_by, created_at)
       values (${id}, ${number}, ${entry}, ${JSON.stringify(files)},
         ${allow_connect.length ? JSON.stringify(allow_connect) : null}, ${text ?? null},
         ${source ? JSON.stringify(source) : null}, ${by.type === "user" ? BROWSER + by.id : by.id}, ${now})`,
-    ...indexStatements(db, id, { title, description: description ?? null, text }),
-    ...linkStatements(db, id, links),
-    ...(labels ? setLabelsStatements(db, id, labels) : []),
+    ...indexText(id, { title, description: description ?? null, text }),
+    ...setLinks(id, links),
+    ...(labels ? setLabels(id, labels) : []),
   ];
 }
 
@@ -179,15 +174,15 @@ export async function createArtifact(
   { project, parent, set }: { project: string | null; parent: string | null; set?: { id: string; key: string } },
 ): Promise<void> {
   const now = new Date().toISOString();
-  await together(db, [
-    ...(project ? [ensureSpace(db, project, now)] : []),
+  await batch(db, [
+    ...(project ? [ensureProject(project, now)] : []),
     sql`insert into artifacts (id, title, description, project, parent, position, current_version, created_at, updated_at,
         set_id, set_key)
       values (${id}, ${version.title}, ${version.description ?? null}, ${project}, ${parent},
         (select coalesce(max(position), 0) + 1 from artifacts
           where parent is ${parent} and project is ${project} and deleted_at is null), 1, ${now}, ${now},
         ${set?.id ?? null}, ${set?.key ?? null})`,
-    ...versionStatements(db, id, 1, version, by, now),
+    ...writeVersion(id, 1, version, by, now),
   ]);
 }
 
@@ -201,12 +196,12 @@ export async function addVersion(
   next: number,
   version: NewVersion,
   by: Maker,
-  also: Statement[],
+  also: Sql[],
 ): Promise<boolean> {
   const now = new Date().toISOString();
   try {
-    await together(db, [
-      ...versionStatements(db, id, next, version, by, now),
+    await batch(db, [
+      ...writeVersion(id, next, version, by, now),
       sql`update artifacts set current_version = ${next}, title = ${version.title},
         description = ${version.description ?? null}, updated_at = ${now} where id = ${id}`,
       ...also,
@@ -224,10 +219,10 @@ export async function replaceText(
   { id, title, description, current_version }: ArtifactRow,
   { text, links }: { text: string; links: string[] },
 ): Promise<void> {
-  await together(db, [
+  await batch(db, [
     sql`update versions set text = ${text} where artifact_id = ${id} and version = ${current_version}`,
-    ...indexStatements(db, id, { title, description, text }),
-    ...linkStatements(db, id, links),
+    ...indexText(id, { title, description, text }),
+    ...setLinks(id, links),
     // The vectors go by the version, which stays the same: without this one the page would seem to have them already.
     sql`delete from page_vectors where artifact_id = ${id}`,
   ]);
@@ -238,14 +233,14 @@ export async function replaceText(
  * under it move up to its parent, with its restriction, so the tree never points into the trash.
  */
 export async function trashArtifact(db: D1Database, id: string): Promise<boolean> {
-  const done = await together(db, [
-    ...takingOver(db, sql`select id, ${id} from artifacts where parent = ${id} and deleted_at is null`),
+  const done = await batch(db, [
+    ...takeOver(sql`select id, ${id} from artifacts where parent = ${id} and deleted_at is null`),
     sql`update artifacts set parent = (select parent from artifacts where id = ${id})
       where parent = ${id} and deleted_at is null`,
     sql`update artifacts set deleted_at = ${new Date().toISOString()}, share_nonce = null, share_expires_at = null
       where id = ${id} and deleted_at is null`,
   ]);
-  return done.at(-1)!.meta.changes === 1;
+  return done.at(-1) === 1;
 }
 
 /**
@@ -271,11 +266,8 @@ export async function restoreArtifact(db: D1Database, id: string, parent?: strin
     ), there(id) as (
       select id from place union select a.parent from there t join artifacts a on a.id = t.id
     )`;
-  await together(db, [
-    ...takingOver(
-      db,
-      sql`${tree} select ${id}, id from above where id not in (select id from there where id is not null)`,
-    ),
+  await batch(db, [
+    ...takeOver(sql`${tree} select ${id}, id from above where id not in (select id from there where id is not null)`),
     sql`${tree} update artifacts set deleted_at = null, project = ${project}, parent = (select id from place)
       where id = ${id}`,
   ]);
@@ -298,3 +290,20 @@ export async function setShare(db: D1Database, id: string, nonce: string, expire
 export async function clearShare(db: D1Database, id: string): Promise<void> {
   await run(db, sql`update artifacts set share_nonce = null, share_expires_at = null where id = ${id}`);
 }
+
+// --- The daily cleanup ---
+
+/** The pages that have been in the trash since before `cutoff`, with their versions. What else they have goes before. */
+export const purgePages = (cutoff: string): Sql[] => [
+  sql`delete from versions where artifact_id in ${purged(cutoff)}`,
+  sql`delete from artifacts where deleted_at is not null and deleted_at <= ${cutoff}`,
+];
+
+/** Leaves of each page its newest versions, `keep` of them. Among them is always the current one. */
+export const pruneVersions = (db: D1Database, keep: number): Promise<number> =>
+  run(
+    db,
+    sql`delete from versions where rowid in (select rowid from (
+      select rowid, row_number() over (partition by artifact_id order by version desc) as rank from versions
+    ) where rank > ${keep})`,
+  );

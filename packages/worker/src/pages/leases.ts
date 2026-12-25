@@ -1,4 +1,4 @@
-import { first, run, sql, statement } from "../core/sql.ts";
+import { first, run, type Sql, sql } from "../core/sql.ts";
 
 // Leases of content tokens: see render/content.ts, and migrations/0018_content_leases.sql.
 
@@ -19,5 +19,6 @@ export async function leaseLive(db: D1Database, lease: string, now = Date.now())
   return live !== undefined;
 }
 
-export const leaseCleanup = (db: D1Database, now: Date): D1PreparedStatement =>
-  statement(db, sql`delete from content_leases where expires_at <= ${now.toISOString()}`);
+export const expireLeases = (now: Date): Sql[] => [
+  sql`delete from content_leases where expires_at <= ${now.toISOString()}`,
+];

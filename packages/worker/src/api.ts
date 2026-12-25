@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { accountsApi, pairingApi } from "./accounts/api.ts";
-import { requireDevice } from "./accounts/device.ts";
+import { fromDevice } from "./accounts/device.ts";
 import type { AppEnv } from "./core/app.ts";
 import { Refusal } from "./core/refusal.ts";
 import { frontsApi } from "./fronts/api.ts";
@@ -20,7 +20,7 @@ export const api = new Hono<AppEnv>();
 api.route("/devices/pair", pairingApi);
 
 const signed = new Hono<AppEnv>();
-signed.use(requireDevice());
+signed.use(fromDevice);
 for (const part of [filesApi, pagesApi, setsApi, commentsApi, aroundApi, accountsApi]) signed.route("/", part);
 signed.route("/secrets", secretsApi);
 signed.route("/vault", vault);

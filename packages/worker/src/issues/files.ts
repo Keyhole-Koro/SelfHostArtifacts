@@ -1,9 +1,10 @@
 /** Pictures in issues and comments: kept among the pages' files (by content), and shown at /issues/files/<sha256>.<kind>. */
 import { MAX_ISSUE_FILE_BYTES } from "@artifact/shared";
 import { projectVisibleTo } from "../access/access.ts";
+import { daysBefore } from "../core/days.ts";
 import { sha256Hex } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
-import { first, run, sql, statement } from "../core/sql.ts";
+import { first, run, type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { blobKey } from "../pages/blobs.ts";
 
@@ -94,7 +95,7 @@ const MAX_PICTURES_A_DAY = 200;
 
 /** Refuses the next picture of somebody who has put in enough for a day. */
 export async function checkDailyPictures(db: D1Database, userId: string): Promise<void> {
-  const since = new Date(Date.now() - 864e5).toISOString();
+  const since = daysBefore(new Date(), 1);
   const today = await first<{ n: number }>(
     db,
     sql`select count(*) as n from issue_files where uploaded_by = ${userId} and created_at > ${since}`,
@@ -117,9 +118,7 @@ export async function findPicture({ db, blobs, actor }: Work, sha256: string): P
 }
 
 /** Forgets pictures that no issue uses, some time after they came; their files go with the next cleanup of unused ones. */
-export const unusedFilesStatement = (db: D1Database, cutoff: string): D1PreparedStatement =>
-  statement(
-    db,
-    sql`delete from issue_files where created_at <= ${cutoff}
-      and not exists (select 1 from issue_file_uses u where u.sha256 = issue_files.sha256)`,
-  );
+export const purgePictures = (cutoff: string): Sql[] => [
+  sql`delete from issue_files where created_at <= ${cutoff}
+    and not exists (select 1 from issue_file_uses u where u.sha256 = issue_files.sha256)`,
+];

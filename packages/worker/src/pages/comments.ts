@@ -3,7 +3,7 @@ import { attempt } from "../core/attempt.ts";
 import { audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
-import { all, among, batch, first, run, type Sql, sql, statement } from "../core/sql.ts";
+import { all, among, batch, first, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor, Work } from "../core/work.ts";
 import { doerOf, record } from "./activity.ts";
 import { mayChange } from "./pages.ts";
@@ -132,11 +132,10 @@ export async function addComment(
     );
   await audit(work, "comment.create", target(page), { metadata: { comment: id, reply: !!thread } });
   await attempt("activity", async () => {
-    await record(db, {
+    await record(work, {
       artifactId: page.id,
       project: page.project,
       kind: thread ? "replied" : "commented",
-      actor: author,
       commentId: id,
       mentions: await namedIn(db, body, mentions),
       thread: thread ? await peopleIn(db, page.id, thread) : [],
@@ -174,14 +173,13 @@ const notThere = () => new Refusal(404, "not_found", "404 Not Found");
 const resolve = (page: ArtifactRow, thread: string, at: string | null): Sql =>
   sql`update comments set resolved_at = ${at} where ${isThread(page.id, thread)}`;
 
-const recordSettled = async ({ db, actor }: Work, page: ArtifactRow, thread: string) =>
-  record(db, {
+const recordSettled = async (work: Work, page: ArtifactRow, thread: string) =>
+  record(work, {
     artifactId: page.id,
     project: page.project,
     kind: "resolved",
-    actor: doerOf(actor),
     commentId: thread,
-    thread: await peopleIn(db, page.id, thread),
+    thread: await peopleIn(work.db, page.id, thread),
   });
 
 /** The people who wrote in a thread. Agents are not told of anything. */
@@ -202,6 +200,6 @@ async function namedIn(db: D1Database, text: string, ids: string[]): Promise<str
 }
 
 /** Pages emptied from the trash lose their comments. */
-export const purgeCommentStatements = (db: D1Database, cutoff: string): D1PreparedStatement[] => [
-  statement(db, sql`delete from comments where artifact_id in ${purged(cutoff)}`),
+export const purgeComments = (cutoff: string): Sql[] => [
+  sql`delete from comments where artifact_id in ${purged(cutoff)}`,
 ];

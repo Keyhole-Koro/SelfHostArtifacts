@@ -44,9 +44,7 @@ export const joined = (pieces: readonly Sql[], between: string): Sql =>
     pieces.flatMap((piece) => piece.values),
   );
 
-/** For what still takes D1's own statements, such as a batch that is only partly written with sql`…`. */
-export const statement = (db: D1Database, query: Sql): D1PreparedStatement =>
-  db.prepare(query.text).bind(...query.values);
+const statement = (db: D1Database, query: Sql): D1PreparedStatement => db.prepare(query.text).bind(...query.values);
 
 export async function all<Row>(db: D1Database, query: Sql): Promise<Row[]> {
   return (await statement(db, query).all<Row>()).results;

@@ -1,5 +1,5 @@
 import { MAX_LABELS } from "@artifact/shared";
-import { all, among, batch, type Sql, sql, statement } from "../core/sql.ts";
+import { all, among, batch, type Sql, sql } from "../core/sql.ts";
 import { purged } from "./trash.ts";
 
 /** The pages `a` of a query have all of these labels. */
@@ -21,14 +21,11 @@ export async function labelsOf(db: D1Database, ids: string[]): Promise<Map<strin
   return labels;
 }
 
-const setTo = (id: string, labels: string[]): Sql[] => [
+/** The page has these labels from now on, and no other. */
+export const setLabels = (id: string, labels: string[]): Sql[] => [
   sql`delete from labels where artifact_id = ${id}`,
   sql`insert into labels (artifact_id, label) select ${id}, value from ${among([...new Set(labels)])}`,
 ];
-
-/** The page has these labels from now on, and no other. */
-export const setLabelsStatements = (db: D1Database, id: string, labels: string[]): D1PreparedStatement[] =>
-  setTo(id, labels).map((query) => statement(db, query));
 
 /** Adds and removes labels on a page, keeping at most MAX_LABELS. Returns the page's labels. */
 export async function changeLabels(
@@ -38,11 +35,9 @@ export async function changeLabels(
 ): Promise<string[]> {
   const now = set ?? (await labelsOf(db, [id])).get(id) ?? [];
   const labels = [...new Set([...now, ...add])].filter((label) => !remove.includes(label)).slice(0, MAX_LABELS);
-  await batch(db, setTo(id, labels));
+  await batch(db, setLabels(id, labels));
   return labels.sort();
 }
 
 /** Pages emptied from the trash lose their labels. */
-export const purgeLabelStatements = (db: D1Database, cutoff: string): D1PreparedStatement[] => [
-  statement(db, sql`delete from labels where artifact_id in ${purged(cutoff)}`),
-];
+export const purgeLabels = (cutoff: string): Sql[] => [sql`delete from labels where artifact_id in ${purged(cutoff)}`];

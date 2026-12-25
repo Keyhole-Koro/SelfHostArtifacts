@@ -3,7 +3,7 @@ import { changeableBy, isOwner, visibleTo } from "../access/access.ts";
 import { Refusal } from "../core/refusal.ts";
 import { first, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
-import { type ArtifactRow, getVersion, type VersionRow } from "./store.ts";
+import { type ArtifactRow, getArtifact, getVersion, type VersionRow } from "./store.ts";
 
 /** The page, if it is there and whoever asks sees it. */
 export const findPage = (reader: Reader, id: string): Promise<ArtifactRow | undefined> =>
@@ -17,6 +17,13 @@ export async function pageToSee(reader: Reader, id: string): Promise<ArtifactRow
   const page = await findPage(reader, id);
   if (page) return page;
   throw new Refusal(404, "not_found", "There is no such page. It may be in the trash, or not open to you.");
+}
+
+/** The page that an agent names. It sees all of them. */
+export async function pageNamed({ db }: Reader, id: string): Promise<ArtifactRow> {
+  const page = await getArtifact(db, id);
+  if (page) return page;
+  throw new Refusal(404, "not_found", "No artifact has this id (or it is in the trash).");
 }
 
 /** One of its versions, which is the current one unless the address asks for another (`?v=`). */

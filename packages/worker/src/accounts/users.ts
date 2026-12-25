@@ -7,8 +7,6 @@ import { deleteUser, getUser, insertFirstOwner, type NewUser, renameUser } from 
 
 /** People: the owner, and the viewers whom the owner invited. */
 
-export { getUser, listUsers } from "./store.ts";
-
 export const newUserId = (): string => randomBase32(20);
 
 /** What somebody writes as their name, tidied up. */

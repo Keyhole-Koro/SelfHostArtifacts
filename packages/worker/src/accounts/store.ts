@@ -1,4 +1,5 @@
 import type { Role, SessionKind, Viewer } from "../core/app.ts";
+import { daysBefore } from "../core/days.ts";
 import { all, batch, first, run, type Sql, sql } from "../core/sql.ts";
 import { revokeDeviceMembers } from "../vault/store/members.ts";
 
@@ -304,3 +305,14 @@ export async function denyPairing(db: D1Database, code: string, now: string): Pr
 export async function isFirstTime(db: D1Database, nonce: string, expires: string): Promise<boolean> {
   return (await run(db, sql`insert or ignore into nonces (nonce, expires_at) values (${nonce}, ${expires})`)) > 0;
 }
+
+// --- The daily cleanup ---
+
+/** What has ended. A request to pair says for another day that it came too late. */
+export const expireAccounts = (now: Date): Sql[] => [
+  sql`delete from nonces where expires_at <= ${now.toISOString()}`,
+  sql`delete from sessions where expires_at <= ${now.toISOString()}`,
+  sql`delete from pairings where expires_at <= ${daysBefore(now, 1)}`,
+  sql`delete from login_links where expires_at <= ${now.toISOString()}`,
+  sql`delete from invites where expires_at <= ${now.toISOString()}`,
+];

@@ -39,7 +39,7 @@ manageAnswers.post("/a/:id/order", passkeyed, fromForm, async (c) => {
 manageAnswers.post("/a/:id/access", passkeyed, fromForm, async (c) => {
   const page = await pageToChange(c.var.work, c.req.param("id"));
   const asked = (await formFields(c)).one("restriction");
-  await restrictPage(c.var.work, page, asked === "edit" || asked === "view" ? asked : null, c.var.viewer);
+  await restrictPage(c.var.work, page, asked === "edit" || asked === "view" ? asked : null);
   return c.redirect(`/a/${page.id}?access=1`, 303);
 });
 

@@ -4,6 +4,7 @@ import type { AppEnv, Role, SessionKind, Viewer } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { randomToken } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
+import { first, sql } from "../core/sql.ts";
 import { actAs, type Work } from "../core/work.ts";
 import { DECIDING } from "../issues/store.ts";
 import { UNREAD } from "../pages/notifications.ts";
@@ -51,23 +52,21 @@ export async function endOtherSessions(work: Work, viewer: Viewer): Promise<void
 export async function currentViewer(c: Context<AppEnv>): Promise<Viewer | undefined> {
   const id = getCookie(c, SESSION_COOKIE);
   if (!id) return undefined;
-  const row = await c.env.DB.prepare(
-    `select s.csrf, s.expires_at, s.session_kind, u.id as user_id, u.name, u.role,
-            ${UNREAD.text} as unread,
-            case when u.role = 'root' then (${DECIDING}) else 0 end as deciding
-     from sessions s join users u on u.id = s.user_id where s.id = ?`,
-  )
-    .bind(id)
-    .first<{
-      csrf: string;
-      expires_at: string;
-      session_kind: SessionKind;
-      user_id: string;
-      name: string;
-      role: Role;
-      unread: number;
-      deciding: number;
-    }>();
+  const row = await first<{
+    csrf: string;
+    expires_at: string;
+    session_kind: SessionKind;
+    user_id: string;
+    name: string;
+    role: Role;
+    unread: number;
+    deciding: number;
+  }>(
+    c.env.DB,
+    sql`select s.csrf, s.expires_at, s.session_kind, u.id as user_id, u.name, u.role, ${UNREAD} as unread,
+        case when u.role = 'root' then ${DECIDING} else 0 end as deciding
+      from sessions s join users u on u.id = s.user_id where s.id = ${id}`,
+  );
   if (!row || Date.parse(row.expires_at) <= Date.now()) return undefined;
   return {
     userId: row.user_id,

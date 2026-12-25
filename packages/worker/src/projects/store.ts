@@ -1,3 +1,4 @@
+import { whoSeesProject } from "../access/access.ts";
 import { all, batch, first, run, type Sql, sql } from "../core/sql.ts";
 
 // The tables are older than the word: they call a project a space.
@@ -95,10 +96,4 @@ export const peopleWhoCanSee = (
   db: D1Database,
   project: string | null,
 ): Promise<{ id: string; name: string; role: string }[]> =>
-  all(
-    db,
-    sql`select u.id, u.name, u.role from users u where u.role = 'root' or ${project} is null
-        or not exists (select 1 from spaces s where s.name = ${project} and s.access = 'members')
-        or exists (select 1 from space_members m where m.space = ${project} and m.user_id = u.id)
-      order by u.name`,
-  );
+  all(db, sql`select u.id, u.name, u.role from users u where ${whoSeesProject(project)} order by u.name`);

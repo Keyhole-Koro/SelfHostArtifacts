@@ -1,5 +1,6 @@
+import { daysBefore } from "./days.ts";
 import { randomId } from "./encoding.ts";
-import { all, run, sql } from "./sql.ts";
+import { all, run, type Sql, sql } from "./sql.ts";
 import type { Work } from "./work.ts";
 
 export type AuditActorType = "user" | "device" | "anonymous" | "system";
@@ -27,7 +28,8 @@ export type AuditMetadata = Record<string, string | number | boolean | null>;
 const MAX_LABEL_LENGTH = 128;
 const MAX_USER_AGENT_LENGTH = 256;
 const MAX_METADATA_LENGTH = 4096;
-export const AUDIT_RETENTION_DAYS = 180;
+/** So long its entries are kept. */
+const RETENTION_DAYS = 180;
 
 const limited = (value: string | null | undefined, max: number): string | null => value?.slice(0, max) || null;
 
@@ -63,3 +65,7 @@ export const listRecentAuditEvents = (db: D1Database, limit = 50): Promise<Audit
     db,
     sql`select * from audit_events order by event_at desc limit ${Math.min(Math.max(Math.trunc(limit), 1), 200)}`,
   );
+
+export const expireAudit = (now: Date): Sql[] => [
+  sql`delete from audit_events where event_at <= ${daysBefore(now, RETENTION_DAYS)}`,
+];

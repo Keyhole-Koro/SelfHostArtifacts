@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import type { AppEnv } from "../core/app.ts";
 import { checked, jsonBody } from "../core/request.ts";
 import type { Work } from "../core/work.ts";
-import { projectNamed } from "../projects/spaces.ts";
+import { projectNamed } from "../projects/projects.ts";
 import { fill } from "./blocks/index.ts";
 import { changeFront, needFront } from "./fronts.ts";
 import { GUIDE } from "./guide.ts";

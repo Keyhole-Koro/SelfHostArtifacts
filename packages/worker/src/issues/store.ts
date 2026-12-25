@@ -1,16 +1,13 @@
-/** Finding issues, and what others ask about them. */
+/** Finding issues and their comments. */
 import type { IssueRef } from "@artifact/shared";
 import { projectVisibleTo } from "../access/access.ts";
 import { all, first, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
 import { CLOSED, type CommentRow, ISSUE, ISSUES_BY_KEY, type IssueRow, issuesNamed } from "./rows.ts";
 
-export { issuesOfPage } from "./lists.ts";
-export { searchIssues } from "./search.ts";
-export { openIssues } from "./trackers.ts";
-
 /** How many open issues wait for the owner to decide something. */
-export const DECIDING = `select count(*) from issues where decision_at is not null and deleted_at is null and state not in ${CLOSED.text}`;
+export const DECIDING = sql`(select count(*) from issues
+  where decision_at is not null and deleted_at is null and state not in ${CLOSED})`;
 
 /** Those of these issues that are there, for whoever asks. */
 export async function findIssues({ db, actor }: Reader, refs: IssueRef[]): Promise<IssueRow[]> {

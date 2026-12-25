@@ -1,11 +1,10 @@
 import { projectVisibleTo, visibleTo, whoSees } from "../access/access.ts";
+import { daysBefore } from "../core/days.ts";
 import { randomId } from "../core/encoding.ts";
-import { all, among, batch, first, sql, statement } from "../core/sql.ts";
-import type { Actor, Reader } from "../core/work.ts";
+import { all, among, batch, first, type Sql, sql } from "../core/sql.ts";
+import type { Actor, Reader, Work } from "../core/work.ts";
 import { purged } from "./trash.ts";
 import { pageTarget, projectTarget } from "./watches.ts";
-
-export { pageTarget, setWatch } from "./watches.ts"; // To do: the editor's files take them from there.
 
 /**
  * What happened on pages. Every change to a page or its comments is a line of the feed, and a notification for the
@@ -19,8 +18,6 @@ export interface Happening {
   artifactId: string;
   project: string | null;
   kind: ActivityKind;
-  /** Who did it: a person, or an agent on a computer. */
-  actor: { userId?: string; deviceId?: string; name: string };
   version?: number;
   commentId?: string;
   /** People named in a comment. */
@@ -29,33 +26,37 @@ export interface Happening {
   thread?: string[];
 }
 
-/** Whoever does a piece of work, as the feed names them. */
-export function doerOf(who: Actor): Happening["actor"] {
+/** Whoever does a piece of work, as the feed and the comments name them: a person, or an agent on a computer. */
+export function doerOf(who: Actor): { userId?: string; deviceId?: string; name: string } {
   if (who.type === "user") return { userId: who.id, name: who.name };
   if (who.type === "device") return { deviceId: who.id, name: who.name };
   throw new Error(`The feed has no name for ${who.type}.`);
 }
 
-/** Records what happened and tells whoever it concerns. Returns the activity's id. */
-export async function record(db: D1Database, h: Happening): Promise<string> {
+/** Records what whoever works did, and tells those whom it concerns. */
+export async function record({ db, actor }: Work, h: Happening): Promise<void> {
   const id = randomId();
   const now = new Date().toISOString();
-  const told = await whomToTell(db, h);
+  const doer = doerOf(actor);
+  const told = await whomToTell(db, h, doer.userId);
   await batch(db, [
     sql`insert into activity (id, at, artifact_id, project, kind, actor_user, actor_device, actor_name, version, comment_id)
-      values (${id}, ${now}, ${h.artifactId}, ${h.project}, ${h.kind}, ${h.actor.userId ?? null},
-        ${h.actor.deviceId ?? null}, ${h.actor.name}, ${h.version ?? null}, ${h.commentId ?? null})`,
+      values (${id}, ${now}, ${h.artifactId}, ${h.project}, ${h.kind}, ${doer.userId ?? null},
+        ${doer.deviceId ?? null}, ${doer.name}, ${h.version ?? null}, ${h.commentId ?? null})`,
     ...told.map(
       ([userId, reason]) =>
         sql`insert into notifications (id, user_id, activity_id, reason, created_at)
           values (${randomId()}, ${userId}, ${id}, ${reason}, ${now})`,
     ),
   ]);
-  return id;
 }
 
-/** Those whom it concerns and who see the page, each with the most direct reason. */
-async function whomToTell(db: D1Database, h: Happening): Promise<[userId: string, reason: Reason][]> {
+/** Those whom it concerns and who see the page, each with the most direct reason. Nobody hears of what they did (`by`). */
+async function whomToTell(
+  db: D1Database,
+  h: Happening,
+  by: string | undefined,
+): Promise<[userId: string, reason: Reason][]> {
   const targets = [pageTarget(h.artifactId), ...(h.project ? [projectTarget(h.project)] : [])];
   const watchers = await all<{ id: string }>(
     db,
@@ -68,7 +69,7 @@ async function whomToTell(db: D1Database, h: Happening): Promise<[userId: string
   const readers = await all<{ id: string }>(
     db,
     sql`select u.id from users u
-      where u.id in ${among([...reasons.keys()])} and u.id is not ${h.actor.userId ?? null} and ${whoSees(h.artifactId)}`,
+      where u.id in ${among([...reasons.keys()])} and u.id is not ${by ?? null} and ${whoSees(h.artifactId)}`,
   );
   return [...reasons].filter(([id]) => readers.some((reader) => reader.id === id));
 }
@@ -154,19 +155,15 @@ const ACTIVITY_DAYS = 180;
 const NOTIFICATION_DAYS = 90;
 
 /** For the daily cleanup: what is too old for the feed, and for the bell. */
-export function cleanupStatements(db: D1Database, now: Date): D1PreparedStatement[] {
-  const before = (days: number) => new Date(now.getTime() - days * 864e5).toISOString();
-  return [
-    statement(db, sql`delete from activity where at <= ${before(ACTIVITY_DAYS)}`),
-    statement(db, sql`delete from notifications where created_at <= ${before(NOTIFICATION_DAYS)}`),
-  ];
-}
+export const expireActivity = (now: Date): Sql[] => [
+  sql`delete from activity where at <= ${daysBefore(now, ACTIVITY_DAYS)}`,
+  sql`delete from notifications where created_at <= ${daysBefore(now, NOTIFICATION_DAYS)}`,
+];
 
 /** Pages emptied from the trash lose their activity, its notifications and their watches. */
-export const purgeActivityStatements = (db: D1Database, cutoff: string): D1PreparedStatement[] =>
-  [
-    sql`delete from notifications
-      where activity_id in (select id from activity where artifact_id in ${purged(cutoff)})`,
-    sql`delete from activity where artifact_id in ${purged(cutoff)}`,
-    sql`delete from watches where target in (select ${pageTarget("")} || id from ${purged(cutoff)})`,
-  ].map((query) => statement(db, query));
+export const purgeActivity = (cutoff: string): Sql[] => [
+  sql`delete from notifications
+    where activity_id in (select id from activity where artifact_id in ${purged(cutoff)})`,
+  sql`delete from activity where artifact_id in ${purged(cutoff)}`,
+  sql`delete from watches where target in (select ${pageTarget("")} || id from ${purged(cutoff)})`,
+];

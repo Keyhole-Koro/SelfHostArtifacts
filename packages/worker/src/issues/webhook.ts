@@ -11,35 +11,25 @@
 import { pullSchema } from "@artifact/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../core/app.ts";
-import { base64url, utf8 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
+import { isSignatureOf, signatureOf } from "../core/signed.ts";
 import type { Work } from "../core/work.ts";
 import { approvedHook, type HookRow, heard } from "./hooks.ts";
 import { applyCommits, applyPulls } from "./pulls.ts";
 
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 
-const hmacKey = (secret: string) =>
-  crypto.subtle.importKey("raw", utf8(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
-
 /** What GitHub is given for a hook: where to write to, and the secret to sign it with. */
 export const hookUrl = (origin: string, id: string): string => `${origin}/hooks/github/${id}`;
 /** Domain-separated from the other things SESSION_SECRET signs. */
-export async function hookSecret(sessionSecret: string, id: string): Promise<string> {
-  return base64url(
-    new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(sessionSecret), utf8(`github-hook\0${id}`))),
-  );
-}
+export const hookSecret = (sessionSecret: string, id: string): Promise<string> =>
+  signatureOf(`github-hook\0${id}`, sessionSecret);
 
 async function signed(secret: string, header: string | undefined, body: ArrayBuffer): Promise<boolean> {
-  const mac = /^sha256=([0-9a-f]{64})$/.exec(header ?? "")?.[1];
-  if (!mac) return false;
-  return crypto.subtle.verify(
-    "HMAC",
-    await hmacKey(secret),
-    Uint8Array.from(mac.match(/../g)!, (h) => parseInt(h, 16)),
-    body,
-  );
+  const hex = /^sha256=([0-9a-f]{64})$/.exec(header ?? "")?.[1];
+  if (!hex) return false;
+  const signature = Uint8Array.from(hex.match(/../g)!, (byte) => parseInt(byte, 16));
+  return isSignatureOf(signature, body, secret);
 }
 
 interface Repo {

@@ -4,7 +4,7 @@ import { raw } from "hono/html";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { semanticEnv } from "../../core/env.ts";
-import { searchIssues } from "../../issues/store.ts";
+import { searchIssues } from "../../issues/search.ts";
 import { Page, Time } from "../../ui/layout.tsx";
 import { LabelChips, TREE_STYLES } from "../../ui/tree.tsx";
 import { labelsOf } from "../labels.ts";

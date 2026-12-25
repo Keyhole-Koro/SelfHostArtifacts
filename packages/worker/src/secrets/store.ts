@@ -1,4 +1,5 @@
 import type { SecretMode } from "@artifact/shared";
+import { daysBefore } from "../core/days.ts";
 import { all, first, run, type Sql, sql } from "../core/sql.ts";
 
 /** A row of `secrets`. The link's token is not in it, only its hash. */
@@ -120,5 +121,5 @@ const HISTORY_DAYS = 30;
 export const expireSecrets = (now: Date): Sql[] => [
   sql`update secrets set ciphertext = null, finished_at = ${now.toISOString()}, finished_by = 'expiry'
     where finished_at is null and expires_at <= ${now.toISOString()}`,
-  sql`delete from secrets where finished_at <= ${new Date(now.getTime() - HISTORY_DAYS * 864e5).toISOString()}`,
+  sql`delete from secrets where finished_at <= ${daysBefore(now, HISTORY_DAYS)}`,
 ];

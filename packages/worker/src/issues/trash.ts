@@ -1,6 +1,6 @@
 /** The trash: issues that the owner deleted, until the daily cleanup forgets them. */
 import { audit } from "../core/audit.ts";
-import { all, run, type Sql, sql, statement } from "../core/sql.ts";
+import { all, run, type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { ISSUE, ISSUES_BY_KEY, type IssueRow, keyOf } from "./rows.ts";
 import { unindexIssues } from "./search.ts";
@@ -28,9 +28,9 @@ export async function restoreIssue(work: Work, issue: IssueRow): Promise<void> {
   await audit(work, "issue.restore", { type: "issue", id: keyOf(issue) });
 }
 
-/** Statements that forget the issues which were deleted until then. Their numbers are not used again. */
-export function purgeIssueStatements(db: D1Database, until: string): D1PreparedStatement[] {
-  const purged = sql`select id from issues where deleted_at is not null and deleted_at <= ${until}`;
+/** Forgets the issues that were deleted until then. Their numbers are not used again. */
+export function purgeIssues(cutoff: string): Sql[] {
+  const purged = sql`select id from issues where deleted_at is not null and deleted_at <= ${cutoff}`;
   const theirs = (table: Sql) => sql`delete from ${table} where issue_id in (${purged})`;
   return [
     unindexIssues(purged),
@@ -41,6 +41,6 @@ export function purgeIssueStatements(db: D1Database, until: string): D1PreparedS
     theirs(sql`issue_file_uses`),
     sql`delete from issue_links where from_id in (${purged}) or to_id in (${purged})`,
     sql`update issues set parent = null where parent in (${purged})`,
-    sql`delete from issues where deleted_at is not null and deleted_at <= ${until}`,
-  ].map((query) => statement(db, query));
+    sql`delete from issues where deleted_at is not null and deleted_at <= ${cutoff}`,
+  ];
 }

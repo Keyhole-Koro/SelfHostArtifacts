@@ -1,6 +1,7 @@
-import type { Viewer } from "../core/app.ts";
-import { all, batch, run, type Sql, sql, statement } from "../core/sql.ts";
+import { all, batch, run, type Sql, sql } from "../core/sql.ts";
+import type { Work } from "../core/work.ts";
 import { purged } from "../pages/trash.ts";
+import { isOwner } from "./access.ts";
 
 /**
  * Restrictions: a page can be restricted for editing (only the people listed with "edit" change it), or for viewing
@@ -50,14 +51,10 @@ const letIn = (id: string, userId: string, can: Can): Sql =>
     on conflict (artifact_id, user_id) do update set can = excluded.can`;
 
 /** Sets how a page is restricted; whoever restricts it (unless the owner) stays able to change it. */
-export async function setRestriction(
-  db: D1Database,
-  id: string,
-  restriction: Restriction | null,
-  by: Pick<Viewer, "userId" | "role">,
-): Promise<void> {
+export async function setRestriction({ db, actor }: Work, id: string, restriction: Restriction | null): Promise<void> {
   const restrict = sql`update artifacts set restriction = ${restriction} where id = ${id}`;
-  await batch(db, restriction && by.role !== "root" ? [restrict, letIn(id, by.userId, "edit")] : [restrict]);
+  const themselves = restriction && actor.type === "user" && !isOwner(actor) ? [letIn(id, actor.id, "edit")] : [];
+  await batch(db, [restrict, ...themselves]);
 }
 
 /** Lets somebody in on a restricted page, or with null no longer. */
@@ -73,9 +70,9 @@ export async function setAccess(db: D1Database, id: string, userId: string, can:
  * nobody gains access to them: each gets the stronger restriction, and each person the least of what the
  * pages let them do. `gone` selects these pairs (page, above); run them before the tree changes.
  */
-export function takeOver(db: D1Database, gone: string, ...binds: (string | null)[]): D1PreparedStatement[] {
+export function takeOver(gone: Sql): Sql[] {
   // can: 2 change, 1 see, 0 nothing. A page's own restriction counts too, if it takes over another.
-  const rules = `with recursive gone(page, above) as (${gone}),
+  const rules = sql`with recursive gone(page, above) as (${gone}),
     taken(page, id, restriction) as (
       select g.page, a.id, a.restriction from gone g join artifacts a on a.id = g.above where a.restriction is not null),
     rules as (
@@ -87,15 +84,15 @@ export function takeOver(db: D1Database, gone: string, ...binds: (string | null)
       group by r.page, u.user_id),
     listed as (select * from least where can = 2 or (can = 1 and seeing))`;
   return [
-    `insert into page_access (artifact_id, user_id, can) select page, user_id, case can when 2 then 'edit' else 'view' end from listed
+    sql`${rules} insert into page_access (artifact_id, user_id, can) select page, user_id, case can when 2 then 'edit' else 'view' end from listed
      where true on conflict (artifact_id, user_id) do update set can = excluded.can`,
-    `delete from page_access where artifact_id in (select page from taken)
+    sql`${rules} delete from page_access where artifact_id in (select page from taken)
      and not exists (select 1 from listed l where l.page = page_access.artifact_id and l.user_id = page_access.user_id)`,
-    `update artifacts set restriction = s.restriction
+    sql`${rules} update artifacts set restriction = s.restriction
      from (select r.page, case when max(r.restriction = 'view') then 'view' else 'edit' end as restriction from rules r group by r.page) s where s.page = artifacts.id`,
-  ].map((change) => db.prepare(`${rules} ${change}`).bind(...binds));
+  ];
 }
 
-export const purgeAccessStatements = (db: D1Database, cutoff: string): D1PreparedStatement[] => [
-  statement(db, sql`delete from page_access where artifact_id in ${purged(cutoff)}`),
+export const purgeAccess = (cutoff: string): Sql[] => [
+  sql`delete from page_access where artifact_id in ${purged(cutoff)}`,
 ];

@@ -57,6 +57,11 @@ const withThoseBelow = (restricted: Sql): Sql => sql`with recursive shut(id) as 
     union select below.id from artifacts below join shut on below.parent = shut.id where +below.deleted_at is null
   ) select id from shut`;
 
+/** The people `u` of a query who see this project; null stands for none. */
+export const whoSeesProject = (project: string | null): Sql => sql`(u.role = 'root' or ${project} is null
+    or not exists (select 1 from spaces s where s.name = ${project} and s.access = 'members')
+    or exists (select 1 from space_members m where m.space = ${project} and m.user_id = u.id))`;
+
 /** The people `u` of a query who see the page with this id. */
 export const whoSees = (page: string): Sql => sql`(u.role = 'root' or (
     not exists (select 1 from artifacts a join spaces s on s.name = a.project and s.access = 'members'

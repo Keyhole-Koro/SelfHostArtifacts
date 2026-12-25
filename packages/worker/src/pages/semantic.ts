@@ -7,7 +7,9 @@
  * Everything here is optional: without the AI and VECTORS bindings, or when Workers AI refuses
  * (the free plan's daily allowance is used up), search answers from words alone.
  */
+import { semanticEnv } from "../core/env.ts";
 import { all, among, batch, first, sql } from "../core/sql.ts";
+import type { Work } from "../core/work.ts";
 
 const EMBED_MODEL = "@cf/baai/bge-m3";
 /** A passage is about this long; a page keeps at most this many (about 12,800 characters). */
@@ -122,10 +124,10 @@ export async function indexPage({ DB, AI, VECTORS }: Required<SemanticEnv>, id: 
   return true;
 }
 
-/** Embeds a page in the background, logging instead of failing the request that changed it. */
-export function indexLater(env: SemanticEnv, ctx: { waitUntil(p: Promise<unknown>): void }, id: string): void {
-  if (!semanticOn(env)) return;
-  ctx.waitUntil(indexPage(env, id).catch((e) => console.log("semantic index", id, String(e))));
+/** Embeds a page when the request that changed it has been answered. */
+export function indexLater(work: Work, id: string): void {
+  const env = semanticEnv(work.env);
+  if (semanticOn(env)) work.later(`semantic index of ${id}`, () => indexPage(env, id));
 }
 
 /** The pages whose vectors are missing or older than their current version: how many, and the newest `limit` of them. */
@@ -161,20 +163,21 @@ export async function indexPending(
   return { indexed, left: Math.max(0, left - indexed), total };
 }
 
-/** Forgets the vectors of pages that are deleted for good. */
-export async function forgetPages({ DB, VECTORS }: SemanticEnv, ids: string[]): Promise<void> {
-  if (ids.length === 0) return;
-  const pages = await all<{ id: string; chunks: number }>(
+/** Forgets the vectors of pages that are gone for good: those of today, and any that could not be forgotten before. */
+export async function forgetGonePages({ DB, VECTORS }: SemanticEnv): Promise<void> {
+  const gone = await all<{ id: string; chunks: number }>(
     DB,
-    sql`select artifact_id as id, chunks from page_vectors where artifact_id in ${among(ids)}`,
+    sql`select artifact_id as id, chunks from page_vectors where artifact_id not in (select id from artifacts)`,
   );
-  const vectors = pages.flatMap(({ id, chunks }) => vectorIds(id, 0, chunks));
+  if (gone.length === 0) return;
+  const vectors = gone.flatMap(({ id, chunks }) => vectorIds(id, 0, chunks));
   if (VECTORS)
     for (let k = 0; k < vectors.length; k += FORGET_BATCH)
       await VECTORS.deleteByIds(vectors.slice(k, k + FORGET_BATCH));
+  const ids = among(gone.map(({ id }) => id));
   await batch(DB, [
-    sql`delete from page_chunks where artifact_id in ${among(ids)}`,
-    sql`delete from page_vectors where artifact_id in ${among(ids)}`,
+    sql`delete from page_chunks where artifact_id in ${ids}`,
+    sql`delete from page_vectors where artifact_id in ${ids}`,
   ]);
 }
 

@@ -1,4 +1,5 @@
-import { all, run, sql, statement } from "../core/sql.ts";
+import { daysBefore } from "../core/days.ts";
+import { all, run, type Sql, sql } from "../core/sql.ts";
 
 /** Who is editing a page right now: open editors say so every BEAT_SECONDS. */
 export const BEAT_SECONDS = 20;
@@ -28,5 +29,4 @@ export async function editing(db: D1Database, artifactId: string, except: string
   return others.map((other) => other.name);
 }
 
-export const presenceCleanup = (db: D1Database, now: Date): D1PreparedStatement =>
-  statement(db, sql`delete from presence where at <= ${new Date(now.getTime() - 864e5).toISOString()}`);
+export const expirePresence = (now: Date): Sql[] => [sql`delete from presence where at <= ${daysBefore(now, 1)}`];

@@ -2,9 +2,10 @@
 import { projectChangeableBy, projectVisibleTo } from "../access/access.ts";
 import { audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
-import { all, allOf, first, sql, statement } from "../core/sql.ts";
+import { all, allOf, batch, first, sql } from "../core/sql.ts";
 import type { Reader, Work } from "../core/work.ts";
-import { ensureSpace, projectNamed } from "../projects/spaces.ts";
+import { projectNamed } from "../projects/projects.ts";
+import { ensureProject } from "../projects/store.ts";
 import { BY_DUE, CLOSED, type MilestoneRow, type TrackerRow } from "./rows.ts";
 
 /** A tracker with what its issues can be found by, and how many of them there are. */
@@ -63,11 +64,12 @@ export async function trackersInFull({ db, actor }: Reader): Promise<Tracker[]> 
   });
 }
 
-/** How many issues are open in each project. */
-export async function openIssues(db: D1Database): Promise<Map<string, number>> {
+/** How many issues are open in each project that whoever asks sees. */
+export async function openIssues({ db, actor }: Reader): Promise<Map<string, number>> {
   const rows = await all<{ project: string; n: number }>(
     db,
-    sql`select project, count(*) as n from issues where deleted_at is null and state not in ${CLOSED} group by project`,
+    sql`select project, count(*) as n from issues where deleted_at is null and state not in ${CLOSED}
+      group by project having ${projectVisibleTo(actor, sql`project`)}`,
   );
   return new Map(rows.map(({ project, n }) => [project, n]));
 }
@@ -147,12 +149,9 @@ async function createTracker(work: Work, project: string, key: string): Promise<
   const has = await started();
   if (has) return has;
   const now = new Date().toISOString();
-  await db.batch([
-    ensureSpace(db, name, now),
-    statement(
-      db,
-      sql`insert or ignore into issue_trackers (project, key, created_at) values (${name}, ${key}, ${now})`,
-    ),
+  await batch(db, [
+    ensureProject(name, now),
+    sql`insert or ignore into issue_trackers (project, key, created_at) values (${name}, ${key}, ${now})`,
   ]);
   const tracker = await started();
   if (tracker) return tracker;

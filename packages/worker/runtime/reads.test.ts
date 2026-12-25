@@ -1,13 +1,12 @@
 import { beforeEach, describe, expect, it } from "@artifact/testing";
 import { whoSees } from "../src/access/access.ts";
-import { accessFor } from "../src/access/lists.ts";
 import { all, first, sql } from "../src/core/sql.ts";
 import type { Work } from "../src/core/work.ts";
 import { UNREAD } from "../src/pages/notifications.ts";
 import { findPage, mayChange } from "../src/pages/pages.ts";
 import { searchPages } from "../src/pages/search.ts";
 import { trashArtifact } from "../src/pages/store.ts";
-import { setProject } from "../src/pages/tree.ts";
+import { setProject, treeFor } from "../src/pages/tree.ts";
 import { createTestUser } from "../test/support/helpers.ts";
 import { env } from "../test/support/runtime.ts";
 import { useRealD1 } from "./real-d1.ts";
@@ -90,12 +89,13 @@ describe("on a site with many pages, the rows that are read grow with the pages,
     expect(rows() / PAGES).toBeLessThan(250);
   });
 
-  it("when an invited person opens anything", async () => {
+  it("when an invited person may see none of a project's pages", async () => {
     await env.DB.prepare("update artifacts set restriction = 'view' where id = ?").bind(FRONT).run();
+    const id = await createTestUser("viewer");
     const { db, rows } = counted();
-    const access = await accessFor(db, { role: "viewer", userId: await createTestUser("viewer") });
-    expect(access.hiddenPages.size).toBe(PAGES + 1);
+    expect(await treeFor({ db, actor: { type: "user", id, name: "Ann", role: "viewer" } }, "Harbor")).toEqual([]);
     expect(rows() / PAGES).toBeLessThan(20);
+    expect(await treeFor({ db, actor: { type: "device", id: "d", name: "claude" } }, "Harbor")).toHaveLength(PAGES + 1);
   });
 
   it("when an invited person opens a page: only the restricted ones are read, and those under them", async () => {

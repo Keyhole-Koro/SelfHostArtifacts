@@ -2,7 +2,8 @@ import { DESIGN_LABEL, type IssueState } from "@artifact/shared";
 import { isOwner } from "../access/access.ts";
 import { type AccessRow, listAccess, type PathRestriction, restrictionsOn } from "../access/restrictions.ts";
 import type { Reader } from "../core/work.ts";
-import { issuesOfPage, openIssues } from "../issues/store.ts";
+import { issuesOfPage } from "../issues/lists.ts";
+import { openIssues } from "../issues/trackers.ts";
 import { mayChangeProject, maySeeProject } from "../projects/projects.ts";
 import { peopleWhoCanSee, projectByName } from "../projects/store.ts";
 import { type ActivityRow, listActivity } from "./activity.ts";
@@ -199,7 +200,7 @@ async function aroundProject(reader: Reader, name: string, passkeyed: boolean): 
   const [kept, homes, issues, recent, watched, change] = await Promise.all([
     seen ? projectByName(db, name) : undefined,
     homePages(reader),
-    seen ? openIssues(db) : undefined,
+    openIssues(reader),
     listActivity(reader, { project: name, limit: 8 }),
     watching(reader, [projectTarget(name)]),
     passkeyed && mayChangeProject(reader, name),
@@ -208,7 +209,7 @@ async function aroundProject(reader: Reader, name: string, passkeyed: boolean): 
     description: kept?.description ?? null,
     membersOnly: kept?.access === "members",
     home: homes.get(name),
-    openIssues: issues?.get(name),
+    openIssues: issues.get(name),
     recent,
     templates: change ? await listMarkdownPages(reader, name, TEMPLATE_LABEL) : [],
     watched: watched.size > 0,

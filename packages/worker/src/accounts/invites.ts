@@ -1,5 +1,6 @@
 import type { Role } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
+import { daysFromNow } from "../core/days.ts";
 import { randomToken, sha256Hex } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Reader, Work } from "../core/work.ts";
@@ -22,7 +23,7 @@ export const INVITE_DAYS = 7;
 /** The token of the link. The site keeps only its hash. */
 export async function createInvite(db: D1Database, role: Role, by: string | null): Promise<string> {
   const token = randomToken();
-  const expires_at = new Date(Date.now() + INVITE_DAYS * 864e5).toISOString();
+  const expires_at = daysFromNow(INVITE_DAYS);
   await insertInvite(db, { token_hash: await sha256Hex(token), role, created_by: by, expires_at });
   return token;
 }

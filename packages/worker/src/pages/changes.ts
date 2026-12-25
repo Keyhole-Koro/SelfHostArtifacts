@@ -1,14 +1,15 @@
 import { DESIGN_LABEL, type LabelRequest, type MoveRequest } from "@artifact/shared";
 import { isOwner } from "../access/access.ts";
 import { type Can, type Restriction, setAccess, setRestriction } from "../access/restrictions.ts";
-import type { Viewer } from "../core/app.ts";
 import { type AuditMetadata, audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";
-import { peopleWhoCanSee, projectNamed, spellingStays } from "../projects/spaces.ts";
+import { projectNamed, spellingStays } from "../projects/projects.ts";
+import { peopleWhoCanSee } from "../projects/store.ts";
 import { changeLabels } from "./labels.ts";
 import { mayChange } from "./pages.ts";
-import { checkParent, conflict, indexSoon } from "./publish.ts";
+import { checkParent, conflict } from "./publish.ts";
+import { indexLater } from "./semantic.ts";
 import { type ArtifactRow, getArtifact, replaceText, trashArtifact } from "./store.ts";
 import { move, placeAmongSiblings, setProject, siblingsOf, subtreeOf, wholeTree } from "./tree.ts";
 
@@ -76,13 +77,8 @@ export async function moveOnePlace({ db }: Work, page: ArtifactRow, direction: "
 // --- Who may see and change it ---
 
 /** Opens a page (null), or lets only those edit or see it, and the pages under it, whom it lists. */
-export async function restrictPage(
-  work: Work,
-  page: ArtifactRow,
-  restriction: Restriction | null,
-  by: Viewer,
-): Promise<void> {
-  await setRestriction(work.db, page.id, restriction, by);
+export async function restrictPage(work: Work, page: ArtifactRow, restriction: Restriction | null): Promise<void> {
+  await setRestriction(work, page.id, restriction);
   await noted(work, "artifact.restrict", page.id, { restriction });
 }
 
@@ -129,7 +125,7 @@ export async function recordText(
 ): Promise<void> {
   if (version !== page.current_version) throw conflict(work, page.current_version);
   await replaceText(work.db, page, { text, links });
-  indexSoon(work, page.id);
+  indexLater(work, page.id);
 }
 
 /** Moves a page to the trash. The pages under it move up, with its restriction. */
