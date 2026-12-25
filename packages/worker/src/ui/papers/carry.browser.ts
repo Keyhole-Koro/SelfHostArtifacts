@@ -6,7 +6,7 @@ import { elementOf, find } from "../dom.browser.ts";
 import { open } from "./actions.browser.ts";
 import type { Drop } from "./arrange.ts";
 import { dropUnder, frameOf } from "./draw.browser.ts";
-import { hideName, hold, letGo, showDrop, showName } from "./held.browser.ts";
+import { hideName, hold, keepStill, letGo, showDrop, showName } from "./held.browser.ts";
 import { fileName, type Item, type PageItem, pageOfPath } from "./items.ts";
 import type { Sheet } from "./state.ts";
 import { area, narrow } from "./viewer.browser.ts";
@@ -27,6 +27,8 @@ export function startCarry(item: Item, label: unknown, from?: Sheet): void {
     clearTimeout(silence);
     if (done && drop) open(item, drop.place);
   });
+  // A page that a link is carried out of has to go on hearing of the pointer.
+  if (!from) keepStill();
   const name = typeof label === "string" ? label.trim().slice(0, 80) : "";
   carry = { item, name: name || ("pdf" in item ? fileName(item.pdf) : "Page"), from };
   waitForNews();
@@ -35,11 +37,11 @@ export function startCarry(item: Item, label: unknown, from?: Sheet): void {
 export function moveCarry({ x, y }: Point, from?: Sheet): void {
   if (!carry || carry.from !== from) return;
   waitForNews();
-  const all = area.getBoundingClientRect();
-  const over = x >= all.left && x <= all.right && y >= all.top && y <= all.bottom;
+  const bounds = area.getBoundingClientRect();
+  const over = x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
   carry.drop = over ? dropUnder(x, y) : undefined;
   showDrop(carry.drop, "open");
-  if (over) showName(carry.name, x, y, all);
+  if (over) showName(carry.name, x, y, bounds);
   else hideName();
 }
 /** It is let go where it was last (`done`), or not carried any longer. */
@@ -93,7 +95,6 @@ list.addEventListener("pointermove", (e) => {
       link.setPointerCapture(e.pointerId);
     } catch {}
     startCarry(item, link.textContent);
-    area.classList.add("pp-still");
   }
   moveCarry(pointOf(e));
 });

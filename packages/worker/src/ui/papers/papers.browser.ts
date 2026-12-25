@@ -7,9 +7,9 @@
  * papers lie on each other, one to a screen.
  *
  * What is open is known in one place, state.ts. Whatever happens comes in through drag, carry, frames, choice or the
- * keys below, goes to a function in actions, which changes the state and then draws all of it anew: arrange.ts says
- * where everything goes, and draw puts it there. Only `load` writes into a paper what that shows. So nobody but `draw`
- * knows elements by papers, and nobody has to keep in mind what has changed.
+ * keys below, and changes that, mostly by a function in actions. Then all of it is drawn anew: arrange.ts says where
+ * everything goes, and draw puts it there. So nobody has to keep in mind what has changed. What a paper shows is written
+ * into it by load, once.
  */
 import "./carry.browser.ts";
 import "./choice.browser.ts";

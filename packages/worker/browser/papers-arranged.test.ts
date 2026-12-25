@@ -279,6 +279,15 @@ describe("papers", () => {
     await expect(choice).toBeChecked();
   });
 
+  it("are arranged the simple way when the browser remembers something that cannot be chosen", async () => {
+    const page = await open(map, mika);
+    await page.evaluate(() => localStorage.setItem("artifact.paperLayout", "auto"));
+    await page.reload();
+    await page.getByLabel("More", { exact: true }).click();
+    await page.getByText("How papers are arranged").click();
+    await expect(page.getByRole("radio", { name: SIMPLE })).toBeChecked();
+  });
+
   it("stay arranged the simple way when the other cannot be loaded, which is tried again", async () => {
     mayLog(/ERR_FAILED/);
     const page = await open(map, mika);

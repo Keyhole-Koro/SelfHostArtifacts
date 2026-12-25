@@ -1,6 +1,6 @@
 /** Where papers go: the two layouts, all canvases together, and what is dropped among them. */
 import { describe, expect, it } from "@artifact/testing";
-import { arrange, dropAt } from "../src/ui/papers/arrange.ts";
+import { arrange, dropAt, nothing, type Placed } from "../src/ui/papers/arrange.ts";
 import type { Box, Placement, Rect } from "../src/ui/papers/engine.ts";
 import { clampBox, floatNear, shares, simpleLayout } from "../src/ui/papers/layout.ts";
 import { createEngine } from "../src/ui/papers/paper-in-paper.ts";
@@ -347,6 +347,24 @@ describe("what is dropped in the frame's area", () => {
     expect(goes(papers, 10, 300)).toEqual([root, undefined, false]);
     const boat = open();
     expect(goes(papers, 10, 300)).toEqual([root, boat, false]);
+  });
+
+  it("goes above or below what lies there one above the other, however wide the room is", () => {
+    const { papers, root, open } = page();
+    const boat = open();
+    const at = (box: Rect, content: Rect): Placed => {
+      const room = { ...box, y: box.y + content.y, h: box.h - content.y };
+      return { canvas: papers.canvasOf(root), layer: 10, box, bar: false, content, room };
+    };
+    const all = nothing();
+    all.sheets.set(root, at({ x: 0, y: 0, w: 900, h: 600 }, { x: 0, y: 0, w: 900, h: 300 }));
+    expect(dropAt(papers, all, 10, 100)!.line).toEqual({ x: 2, y: 8, w: 4, h: 284 }); // nothing lies there yet
+    all.sheets.set(boat, at({ x: 0, y: 306, w: 900, h: 294 }, { x: 0, y: 34, w: 900, h: 260 }));
+    expect(dropAt(papers, all, 10, 100)!.line).toEqual({ x: 8, y: 2, w: 884, h: 4 });
+    expect(dropAt(papers, all, 890, 310)).toMatchObject({
+      place: { next: boat },
+      line: { x: 8, y: 303, w: 884, h: 4 },
+    });
   });
 
   it("is shown by a line in the room, in front of what comes next or at the end", () => {

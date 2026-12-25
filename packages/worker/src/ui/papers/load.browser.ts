@@ -70,7 +70,7 @@ async function renewLeases(): Promise<void> {
         headers: { "content-type": "application/json", "x-csrf": area.dataset.csrf ?? "" },
         body: JSON.stringify({ token: lease.token }),
       });
-      if (answer.ok) lease.exp = (await answer.json()).exp;
+      if (answer.ok) lease.exp = ((await answer.json()) as Pick<Shown, "exp">).exp;
     } catch {} // The next minute, or the reader's return, brings another try.
     lease.asking = false;
   }

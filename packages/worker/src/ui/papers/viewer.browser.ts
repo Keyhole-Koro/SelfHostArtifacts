@@ -10,6 +10,7 @@ export const narrow = window.matchMedia("(max-width: 720px)");
 const { id = "", version, base = "", title = "" } = area.dataset;
 export const papers = new Papers(title, { id, version: Number(version), base });
 
+/** Gives an element its place and its size. */
 export function put({ style }: HTMLElement, { x, y, w, h }: Rect): void {
   style.left = `${x}px`;
   style.top = `${y}px`;

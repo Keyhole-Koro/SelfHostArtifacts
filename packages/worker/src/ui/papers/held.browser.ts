@@ -23,6 +23,8 @@ export function hold(of: Sheet | undefined, end: (done: boolean) => void): void 
   letGo();
   held = { of, end };
 }
+/** Until the reader lets go, papers do not glide, and the pages in their frames do not hear of the pointer. */
+export const keepStill = (): void => area.classList.add("pp-still");
 /** Ends what is held. Says whether there was something. */
 export function letGo(done = false): boolean {
   if (!held) return false;

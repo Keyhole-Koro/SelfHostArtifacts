@@ -3,7 +3,7 @@ import { elementOf } from "../dom.browser.ts";
 import { close, float, move, putBack, show, touch } from "./actions.browser.ts";
 import { contentOf, type Drop } from "./arrange.ts";
 import { draw, dropUnder, placeOf, viewOf } from "./draw.browser.ts";
-import { hold, letGo, showDrop, showName } from "./held.browser.ts";
+import { hold, keepStill, letGo, showDrop, showName } from "./held.browser.ts";
 import { clamp } from "./layout.ts";
 import { divide, isPaper, type Paper, type Part, type Sheet } from "./state.ts";
 import { area, narrow, papers } from "./viewer.browser.ts";
@@ -62,7 +62,7 @@ function follow(
     following.abort();
     ended(done);
   });
-  area.classList.add("pp-still");
+  keepStill();
   try {
     handle.setPointerCapture(press.pointerId);
   } catch {} // The pointer is gone already.

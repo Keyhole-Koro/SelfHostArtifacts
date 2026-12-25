@@ -1,12 +1,11 @@
 /** All that can be done with papers. The pointer, the pages in the frames and the keys lead here. */
-import { find } from "../dom.browser.ts";
 import { draw, drawSoon, flash, placeOf } from "./draw.browser.ts";
 import type { Item } from "./items.ts";
-import { remember, remembered } from "./kept.browser.ts";
 import { floatNear } from "./layout.ts";
 import { load } from "./load.browser.ts";
 import { itemOf, type SavedPaper, type SavedPapers } from "./saved.ts";
 import { isPaper, type Paper, type Place, type Sheet } from "./state.ts";
+import { showTip } from "./tip.browser.ts";
 import { area, narrow, papers } from "./viewer.browser.ts";
 
 /** Opens something at a place. What is open in the same sheet already is shown instead. */
@@ -109,14 +108,3 @@ function reopen(saved: SavedPaper, parent: Sheet): void {
 function reopenWaiting(): void {
   for (const sheet of papers.sheets) for (const saved of sheet.waiting.splice(0)) reopen(saved, sheet);
 }
-
-const TIP = "artifact.paperTip";
-const tip = find("#paper-tip");
-/** Says what papers are, whenever one opens, until the reader has read it. */
-function showTip(): void {
-  if (!remembered(TIP)) tip.hidden = false;
-}
-find(".paper-tip-ok", tip).addEventListener("click", () => {
-  tip.hidden = true;
-  remember(TIP, "1");
-});
