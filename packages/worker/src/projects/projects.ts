@@ -27,6 +27,7 @@ import {
 
 /** A name without its letters' case, and with é as one character, as macOS does not always write it. */
 const folded = (name: string) => name.normalize("NFC").toLowerCase();
+export const isSameName = (one: string, other: string): boolean => folded(one) === folded(other);
 
 /**
  * The project that a name coming in means: the one in use, however its letters are cased (its own spelling first).
@@ -35,7 +36,7 @@ const folded = (name: string) => name.normalize("NFC").toLowerCase();
 export async function projectNamed<T extends string | null | undefined>(db: D1Database, name: T): Promise<T | string> {
   if (!name) return name;
   const names = await namesInUse(db);
-  return names.includes(name) ? name : (names.find((used) => folded(used) === folded(name)) ?? name);
+  return names.includes(name) ? name : (names.find((used) => isSameName(used, name)) ?? name);
 }
 
 /** The answer to a move that would only spell the page's project in another way, and so moves nothing. */

@@ -88,9 +88,14 @@ describe("home", () => {
   });
 
   it("asks nobody but the owner, and nobody in a session without a passkey", async () => {
+    const waits = { of: "issues", take: "count", where: { waiting: true } };
+    const facts = { id: "facts", items: [waits, { label: "Issues", of: "issues", take: "count" }] };
+    await change("Harbor", 1, [{ put: facts }] as never, { asked: "What waits, first of all" });
+    expect(on(await home(), "cards")).toMatch(/Harbor .* 4 Waiting for you/);
     const theirs = await home(guest);
+    expect(on(theirs, "cards")).toMatch(/Harbor .* 5 Issues/);
     expect(on(theirs, "waiting")).toBeNull();
-    for (const secret of ["Which day?", "One of these?", "<form"]) expect(theirs).not.toContain(secret);
+    for (const secret of ["Which day?", "One of these?", "<form", "Waiting"]) expect(theirs).not.toContain(secret);
   });
 
   it("does not let on that there is a project, an issue or a page that somebody may not see", async () => {

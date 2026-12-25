@@ -5,19 +5,18 @@ import { row, time } from "../../ui/parts.ts";
 import { addressWith } from "../../ui/screen.ts";
 import type { Around } from "../around.ts";
 import { type PickBlock, type PickRow, pickQuery } from "../blocks/pick.ts";
-import { inOrder, LEAVES, type LeafRow, type Placed, wayOf } from "../blocks/tree.ts";
+import { depthIn, type LeafRow, routeQuery, wayOf } from "../blocks/tree.ts";
 import { column, columns, KINDS, type Look, rowsOf } from "../kinds.ts";
 import type { Scene } from "../scene.ts";
 import { FRONT_WORDS } from "../words.ts";
+import { foundIn } from "./counts.ts";
 import type { FullList } from "./index.ts";
-import { drawHead, drawMenu, drawNothing, drawParts, drawSwitch, drawTakeOffs } from "./parts.ts";
+import { drawHead, drawMenu, drawNothing, drawPart, drawSwitch, drawTakeOffs } from "./parts.ts";
 import { LIST_WORDS } from "./words.ts";
 
 const ROWS = 100;
-/** Their order is only known when all of them are read. */
-const MOST = 1000;
 
-interface PageRow extends LeafRow {
+interface PageRow extends Pick<LeafRow, "id" | "title"> {
   updated: string;
   /** JSON. */
   label: string;
@@ -26,9 +25,8 @@ interface PageRow extends LeafRow {
   is_public: number;
   /** Not everybody who sees the project sees it, too. */
   for_some: number;
-  total: number;
 }
-type Answers = [PageRow[], PickRow[]];
+type Answers = [rows?: PageRow[], labels?: PickRow[]];
 
 const LABELS: PickBlock = { id: "label", show: "pick", of: "pages", field: "label" };
 
@@ -37,14 +35,16 @@ const LABELS: PickBlock = { id: "label", show: "pick", of: "pages", field: "labe
  * to be read they begin in the first order, elsewhere in the second.
  */
 export function pageList(it: Around): FullList {
-  const { look, spot, front } = it;
+  const { look, spot, front, there, counted } = it;
   const order = spot.order ?? (front?.standard === "read" ? "read" : "new");
   const skip = (spot.part - 1) * ROWS;
-  const isNarrowed = !!look.text || !!look.picked.pages;
+  const total = (counted[0] ?? { n: there.pages }).n;
+  const shown: Look = { ...look, found: look.text ? foundIn(counted) : undefined };
 
   return {
-    queries: [pagesQuery(look, order, skip), pickQuery(LABELS, look)],
-    isBeyond: ([rows]) => spot.part > 1 && rows!.length <= (order === "read" ? skip : 0),
+    total,
+    size: ROWS,
+    queries: [pagesQuery(shown, order, skip), pickQuery(LABELS, shown)],
     draw: (answers, scene) => draw(answers as Answers, scene),
   };
 
@@ -57,38 +57,43 @@ export function pageList(it: Around): FullList {
     ];
     const menu = drawMenu({ ...scene, region: "right" }, [{ block: LABELS, rows: labels }]);
     const picked = drawTakeOffs(it, "pages", ["label"], scene);
-    const all = rows[0]?.total ?? 0;
-    const shown = order === "read" ? inOrder(rows).slice(skip, skip + ROWS) : rows.map((one) => ({ ...one, depth: 0 }));
-    // What is left of a tree when only some of its pages are shown is a list.
-    const isTree = order === "read" && !isNarrowed;
-    return html`${drawHead(it, "pages", [menu, all > 1 && drawSwitch(t.order, choices)])}${
+    return html`${drawHead(it, "pages", [menu, total > 1 && drawSwitch(t.order, choices)])}${
       picked.length ? html`<div class="chips">${picked}</div>` : null
-    }<section class="block is-list" data-block="all">${
-      shown.length
-        ? html`<div class="rows${isTree ? " route" : ""}">${shown.map((page, i) => drawPage(page, isTree && { at: skip + i, all }, scene))}</div>`
-        : drawNothing(it, "pages", isNarrowed)
-    }${drawParts(it, ROWS, shown.length, all)}</section>`;
+    }${drawPart(it, { size: ROWS, total }, rows, (some) => drawPages(some, scene))}`;
+  }
+
+  function drawPages(rows: PageRow[], scene: Scene): Piece {
+    if (!rows.length) return drawNothing(it, "pages");
+    if (order === "new")
+      return html`<div class="rows">${rows.map((page) => drawPage(page, { sign: html`<span class="ic">${icon("page", 18)}</span>` }, scene))}</div>`;
+    const leaves = rows as (PageRow & LeafRow)[];
+    const depth = depthIn(leaves);
+    return html`<div class="rows route">${leaves.map((leaf, i) =>
+      drawPage(leaf, { sign: wayOf(leaf, skip + i, total), depth: depth(leaf) }, scene),
+    )}</div>`;
   }
 }
 
-/** All of them in reading order, as the tree is not to be cut where a part ends; or a part of them, the latest first. */
 function pagesQuery(look: Look, order: "read" | "new", skip: number): Sql {
   const { value, usual } = KINDS.pages;
-  const shown = ["updated", "label", "comments"].map((name) => column(value[name]!, name));
-  const portion =
-    order === "read" ? sql`a.position, a.title limit ${MOST}` : sql`${usual} limit ${ROWS} offset ${skip}`;
-  return sql`select ${LEAVES.columns}, ${columns(shown)}, a.restriction is not null as for_some, count(*) over () as total,
-      a.share_nonce is not null and a.share_expires_at > ${new Date().toISOString()} as is_public
-    from ${LEAVES.from(look.reader)} where ${rowsOf("pages", look)} order by ${portion}`;
+  const values = value(look.reader);
+  const shown = columns([
+    ...["updated", "label", "comments"].map((name) => column(values[name]!, name)),
+    sql`a.restriction is not null as for_some`,
+    sql`a.share_nonce is not null and a.share_expires_at > ${new Date().toISOString()} as is_public`,
+  ]);
+  const part = sql`limit ${ROWS} offset ${skip}`;
+  if (order === "new")
+    return sql`select a.id, a.title, ${shown} from artifacts a where ${rowsOf("pages", look)} order by ${usual} ${part}`;
+  return sql`select one.*, ${shown} from (${routeQuery(look, {}, part)}) one cross join artifacts a on a.id = one.id`;
 }
 
-function drawPage(page: PageRow & Placed, way: false | { at: number; all: number }, { screen }: Scene): Piece {
+function drawPage(page: PageRow, how: { sign: Piece; depth?: number }, { screen }: Scene): Piece {
   const t = LIST_WORDS[screen.lang];
   return row({
     href: `/a/${page.id}`,
     title: page.title,
-    sign: way ? wayOf(!!page.seen, way.at, way.all) : html`<span class="ic">${icon("page", 18)}</span>`,
-    depth: way ? page.depth : 0,
+    ...how,
     under: [
       (JSON.parse(page.label) as string[]).join(", "),
       page.comments > 0 && FRONT_WORDS[screen.lang].comments(page.comments),

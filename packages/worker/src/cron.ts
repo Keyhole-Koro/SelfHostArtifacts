@@ -18,6 +18,7 @@ import { expirePresence } from "./pages/presence.ts";
 import { purgeIndex } from "./pages/search.ts";
 import { forgetGonePages, indexPending, semanticOn } from "./pages/semantic.ts";
 import { pruneVersions, purgePages } from "./pages/store.ts";
+import { expireVisits } from "./pages/visits.ts";
 import { expireSecrets } from "./secrets/store.ts";
 
 /** What has had its time, for each thing that the site keeps. */
@@ -28,6 +29,7 @@ const EXPIRE = [
   expireFronts,
   expireActivity,
   expirePresence,
+  expireVisits,
   expireLeases,
   expireHooks,
 ];

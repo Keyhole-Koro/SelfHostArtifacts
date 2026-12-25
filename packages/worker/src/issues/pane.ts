@@ -42,8 +42,10 @@ const SAID = sql`issue_comments where issue_id = i.id and not (asks = 1 and sett
 
 export function paneQuery({ actor }: Reader, project: string, key: string): Sql {
   const [, tracker = "", number = ""] = /^([A-Za-z][A-Za-z0-9]*)-(\d{1,7})$/.exec(key) ?? [];
+  // With the "+" SQLite finds the parts by their index on parent, and not by reading the whole project.
   const other = (which: Sql) => sql`(select json_group_array(json_object('key', key, 'title', title, 'state', state))
-    from (select t.key || '-' || o.number as key, o.title, o.state from issues o where ${which} and o.deleted_at is null order by o.number))`;
+    from (select t.key || '-' || o.number as key, o.title, o.state from issues o where ${which} and +o.project = i.project and o.deleted_at is null
+      order by o.number))`;
   return sql`select t.key || '-' || i.number as key, i.title, i.body, i.state, i.priority, i.branch, i.created_at as opened,
       i.updated_at as updated, i.author_name as by, i.decision_at as since, ${QUESTIONS} as questions,
       (select name from issue_milestones where id = i.milestone) as milestone,
@@ -53,8 +55,8 @@ export function paneQuery({ actor }: Reader, project: string, key: string): Sql 
           left join artifacts a on a.id = r.page_id and a.deleted_at is null and ${visibleTo(actor)}
           where r.issue_id = i.id and r.unlinked = 0 and r.kind <> 'commit' and (r.page_id is null or a.id is not null)
           order by r.created_at, r.url)) as refs,
-      ${other(sql`o.id = i.parent and o.project = i.project`)} as above,
-      ${other(sql`o.parent = i.id and o.project = i.project`)} as parts,
+      ${other(sql`o.id = i.parent`)} as above,
+      ${other(sql`o.parent = i.id`)} as parts,
       ${projectChangeableBy(actor, sql`i.project`)} as changeable, (select count(*) from ${SAID}) as talks,
       (select json_group_array(json_object('by', author_name, 'at', created_at, 'body', substr(body, 1, 600)))
         from (select author_name, created_at, body from ${SAID} order by created_at desc, n desc limit ${LAST_COMMENTS})) as talk
@@ -79,6 +81,7 @@ const WORDS = inLanguages({
     partOf: "Part of",
     talk: "Comments",
     gone: "This issue is not in this project any more.",
+    unread: "This issue could not be loaded.",
     pull: { draft: "Draft", open: "Open", merged: "Merged", closed: "Closed" } as Record<string, string>,
   },
   ja: {
@@ -97,6 +100,7 @@ const WORDS = inLanguages({
     partOf: "上位の課題",
     talk: "コメント",
     gone: "この課題は、もうこのプロジェクトにありません。",
+    unread: "この課題を読み込めませんでした。",
     pull: { draft: "下書き", open: "未マージ", merged: "マージ済み", closed: "取り下げ" } as Record<string, string>,
   },
 });
@@ -114,12 +118,14 @@ interface Other {
   state: IssueState;
 }
 
-export function drawPane(issue: PaneRow | undefined, screen: Screen, { mayAnswer }: { mayAnswer: boolean }): Html {
+/** `rows` are the answer to paneQuery; undefined: the database gave none. */
+export function drawPane(rows: PaneRow[] | undefined, screen: Screen, { mayAnswer }: { mayAnswer: boolean }): Html {
+  const [issue] = rows ?? [];
   const t = WORDS[screen.lang];
   const k = KIND_WORDS[screen.lang];
   const close = html`<a class="tool" href="${addressWith(screen.url, { open: null })}" data-close aria-label="${t.close}">${icon("close", 20)}</a>`;
   if (!issue)
-    return html`<section class="block detail"><div class="over"><span class="k"></span>${close}</div><p class="empty">${t.gone}</p></section>`;
+    return html`<section class="block detail"><div class="over"><span class="k"></span>${close}</div><p class="empty">${rows ? t.gone : t.unread}</p></section>`;
 
   const refs = JSON.parse(issue.refs) as Ref[];
   const labels = JSON.parse(issue.labels) as string[];
@@ -152,7 +158,10 @@ export function drawPane(issue: PaneRow | undefined, screen: Screen, { mayAnswer
     t.links,
     refs
       .filter(({ kind }) => kind === "link")
-      .map(({ url, title }) => out(url, title ?? url.replace(/^https?:\/\//, ""))),
+      // A title is only what somebody wrote, so where the link leads stands under it.
+      .map(({ url, title }) =>
+        title ? out(url, title, [URL.parse(url)?.host ?? url]) : out(url, url.replace(/^https?:\/\//, "")),
+      ),
   )}${part(
     issue.talks > talk.length ? html`${t.talk}<span class="n">${issue.talks}</span>` : t.talk,
     talk.map(

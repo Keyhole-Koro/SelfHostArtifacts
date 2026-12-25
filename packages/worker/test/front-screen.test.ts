@@ -75,9 +75,31 @@ describe("the screen of a project", () => {
     expect((await see("/p/Harbor?open=%27")).status).toBe(200);
   });
 
-  it("says how the first thing comes into a project without any", async () => {
+  it("says beside an issue where a link leads, whatever the link calls itself", async () => {
+    const links = [
+      { url: "https://ropes.example/hemp?length=40", title: "The shop of the harbour" },
+      { url: "https://wiki.example/rope" },
+      { url: "http://[", title: "Nowhere" },
+    ];
+    await issue("Harbor", "Buy rope", { state: "backlog", links });
+    const beside = read((await see("/p/Harbor?open=HAR-4")).html, "right");
+    expect(beside).toMatch(/Nowhere http:\/\/\[ The shop of the harbour ropes.example wiki.example\/rope Open/);
+  });
+
+  it("says how the first thing comes into a project without any, and leads to its issues once it keeps some", async () => {
     await json("POST", "/api/v1/issues/trackers", { project: "Empty", key: "EMP" });
-    expect(read((await see("/p/Empty")).html, "centre")).toContain("Nothing here yet");
+    const { html } = await see("/p/Empty");
+    expect(read(html, "centre")).toContain("Nothing here yet");
+    expect(read(html, "left")).toBe("Top Issues 0");
+    expect(html, "there is no front to change").not.toContain("panel=ask");
+  });
+
+  it("keeps the way to the issues when none is open any more", async () => {
+    await json("POST", "/api/v1/issues/trackers", { project: "Buoy", key: "BUO" });
+    await issue("Buoy", "Paint it red", { state: "done" });
+    const { html } = await see("/p/Buoy");
+    expect(blocks(html, "centre")).toEqual(["work", "next"]);
+    expect(read(html, "left")).toContain("Top Issues 0");
   });
 
   it("speaks the language of the browser", async () => {
@@ -95,6 +117,34 @@ describe("the screen of a project", () => {
       );
       calls.mock.restore();
       expect(reads.length, path).toBeLessThanOrEqual(3);
+    }
+  });
+});
+
+describe("a screen for which the database gives out half way", () => {
+  it("says of each part that it could not be loaded, and of none that there is nothing", async (t) => {
+    const { batch, forOneRequest } = D1.prototype;
+    t.mock.method(console, "error", () => {});
+    t.mock.method(D1.prototype, "forOneRequest", function (this: D1) {
+      const db = forOneRequest.call(this);
+      let answers = 2; // who it is, and what is around the blocks
+      return Object.assign(db, {
+        batch: async (all: []) => (answers-- > 0 ? batch.call(db, all) : Promise.reject(new Error("gone"))),
+      });
+    });
+    const missing = "This could not be loaded. The rest of the screen is up to date.";
+    const parts: [path: string, mark: string, says: string][] = [
+      ["", 'data-block="ask"', `Waiting for you ${missing}`],
+      ["?open=HAR-1", 'data-region="right"', "This issue could not be loaded."],
+      ["?panel=past", 'data-region="panel"', `Change this screen Ask History ${missing}`],
+      ["/issues?q=pier", 'data-block="all"', missing],
+      ["/issues", 'class="pop"', `Milestone ${missing} Label ${missing} Settings of issues`],
+      ["/issues?open=HAR-1", 'data-region="right"', "This issue could not be loaded."],
+      ["/pages", 'data-block="all"', missing],
+    ];
+    for (const [path, mark, says] of parts) {
+      const { html } = await see(`/p/Harbor${path}`);
+      expect(wordsOf(partOf(html, mark)).slice(0, says.length), path).toBe(says);
     }
   });
 });

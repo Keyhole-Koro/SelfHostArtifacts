@@ -70,6 +70,9 @@ export function keepFresh(): void {
   setInterval(look, EVERY);
   for (const back of ["visibilitychange", "online"]) addEventListener(back, look, true);
   addEventListener("pageshow", ({ persisted }) => {
-    if (persisted) void look();
+    if (!persisted) return;
+    // It is as they left it, perhaps to read one of its pages, and the answer tells nothing of that.
+    drawn = 0;
+    void look();
   });
 }

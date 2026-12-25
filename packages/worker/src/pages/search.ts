@@ -176,8 +176,8 @@ export async function searchPages(
   const words = query.trim().split(/\s+/).filter(Boolean).slice(0, 8);
   if (words.length === 0) return [];
   const wanted = sql`a.deleted_at is null and ${withLabels(labels)} and ${visibleTo(actor)}`;
-  if (words.every((word) => [...word].length >= 3)) {
-    const match = words.map((word) => `"${word.replaceAll('"', '""')}"`).join(" ");
+  if (words.every(isIndexed)) {
+    const match = words.map(quoted).join(" ");
     return all(
       db,
       sql`select ${HIT}, snippet(page_text, -1, ${MARK_START}, ${MARK_END}, '…', 24) as snippet
@@ -204,6 +204,17 @@ export async function searchPages(
   );
   return hits.map((hit) => ({ ...hit, snippet: markAll(hit.snippet, words) }));
 }
+
+/** That the title or the description of a page `a` has a word. In the index Ä and ä are the same, for lower() only A and a. */
+export const namedWith = (word: string): Sql =>
+  isIndexed(word)
+    ? sql`a.id in (select id from page_text where page_text match ${`{title description} : ${quoted(word)}`})`
+    : sql`instr(lower(a.title || ' ' || coalesce(a.description, '')), lower(${word}))`;
+
+/** The index has any three characters in a row. */
+const isIndexed = (word: string): boolean => [...word].length >= 3;
+/** A word as it is, whatever it would mean in a query of the index. */
+const quoted = (word: string): string => `"${word.replaceAll('"', '""')}"`;
 
 const markAll = (text: string, words: string[]): string =>
   words.reduce((marked, word) => marked.split(word).join(`${MARK_START}${word}${MARK_END}`), text);

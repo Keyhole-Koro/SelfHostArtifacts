@@ -23,6 +23,10 @@ export interface FrontRow {
   /** Null: the standard one. */
   shape: Shape | null;
   counts: Counts;
+  /** It has a tracker, so issues can be filed in it. */
+  keepsIssues: boolean;
+  /** Some were, be they open or not. */
+  hasIssues: boolean;
 }
 
 export type ChangeState = "counts" | "waits" | "turned_down" | "lapsed" | "withdrawn" | "looked";
@@ -70,14 +74,16 @@ export type StoredChange = Stored & { readonly stored?: "change" };
 /** One row for every name; whether there is such a project is asked elsewhere. */
 export const frontQuery = (project: string): Sql =>
   sql`select f.standard, coalesce(f.n, 0) as n, coalesce(f.newest, 0) as newest, c.shape,
-        (select count(*) from artifacts where project = p.name and deleted_at is null) as pages,
-        (select count(*) from issues where project = p.name and state in ${OPEN} and deleted_at is null) as issues,
-        (select count(*) from issues where project = p.name and state in ${OPEN} and deleted_at is null and decision_at is not null) as waiting
+        (select count(*) from artifacts where project = p.name and deleted_at is null) as pages, i.issues, i.waiting,
+        exists (select 1 from issue_trackers where project = p.name) as tracked,
+        exists (select 1 from issues where project = p.name and deleted_at is null) as filed
       from (select ${project} as name) p left join fronts f on f.project = p.name
-        left join front_changes c on c.project = f.project and c.n = f.n`;
+        left join front_changes c on c.project = f.project and c.n = f.n
+        cross join (select count(*) as issues, count(decision_at) as waiting from issues
+          where project = ${project} and state in ${OPEN} and deleted_at is null) i`;
 
 export function frontOfRow(project: string, row: Stored): FrontRow {
-  const { standard, n, newest, shape, pages, issues, waiting } = row;
+  const { standard, n, newest, shape, pages, issues, waiting, tracked, filed } = row;
   return {
     project,
     standard: standard as Standard | null,
@@ -85,6 +91,8 @@ export function frontOfRow(project: string, row: Stored): FrontRow {
     newest: newest as number,
     shape: shape ? JSON.parse(shape as string) : null,
     counts: { pages, issues, waiting } as Counts,
+    keepsIssues: !!tracked,
+    hasIssues: !!filed,
   };
 }
 
@@ -346,17 +354,6 @@ export const insertWish = (db: D1Database, project: string, text: string, now: s
 export const deleteWish = (db: D1Database, project: string, id: number): Promise<number> =>
   run(db, sql`delete from front_wishes where project = ${project} and id = ${id} and done_at is null`);
 
-// --- Where somebody stopped ---
-
-const DAYS_REMEMBERED = 90;
-
-export const visited = (db: D1Database, userId: string, pageId: string, now: string): Promise<number> =>
-  run(
-    db,
-    sql`insert into visits (user_id, artifact_id, at) values (${userId}, ${pageId}, ${now})
-      on conflict (user_id, artifact_id) do update set at = excluded.at`,
-  );
-
 // --- The daily cleanup ---
 
 /** A change that waits this long without a word waits no longer. */
@@ -369,6 +366,4 @@ export const expireFronts = (now: Date): Sql[] => [
       and c.created_at <= ${daysBefore(now, DAYS_WAITING)})`,
   sql`update front_changes set state = 'lapsed', decided_at = ${now.toISOString()}
     where state = 'waits' and created_at <= ${daysBefore(now, DAYS_WAITING)}`,
-  sql`delete from visits where at <= ${daysBefore(now, DAYS_REMEMBERED)}
-    or artifact_id not in (select id from artifacts)`,
 ];

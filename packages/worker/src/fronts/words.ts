@@ -1,7 +1,7 @@
-import type { FrontKind, Region, Where } from "@artifact/shared";
+import type { Region } from "@artifact/shared";
 import { type Html, html } from "../ui/html.ts";
-import { inLanguages, type Lang } from "../ui/lang.ts";
-import { KIND_WORDS } from "../ui/words.ts";
+import { inLanguages } from "../ui/lang.ts";
+import type { KindWords } from "../ui/words.ts";
 import type { Done } from "./done.ts";
 import type { Standard } from "./standard.ts";
 
@@ -21,21 +21,25 @@ interface FrontWords {
   newerBlock: string;
   noPage: string;
   read: string;
+  readOn: string;
+  /** How many pages of all they have read. */
+  pagesRead: (n: number, all: number) => string;
   previous: string;
   next: string;
   doneOf: (done: number, all: number) => string;
   version: (n: number) => string;
   comments: (n: number) => string;
-  yourTurn: string;
   notWaiting: string;
   /** That other issues have to be done before. */
   after: (keys: string) => string;
-  /** The priorities that a row names. */
-  urgent: Record<string, string | undefined>;
+  /** Where nothing beside them says what "high" is about. */
+  priorities: KindWords["priorities"];
   noMilestone: string;
   /** Of milestones that a block names: in a list, and in place of a number. */
   goneMilestone: (name: string) => string;
   gone: (names: readonly string[]) => string;
+  /** What rows are called: what they are, if there is a word for that, and what narrows them. */
+  narrowed: (rows: string, by: readonly string[]) => string;
   takeOff: (value: string) => string;
   // An empty project
   emptyTitle: string;
@@ -162,18 +166,26 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     newerBlock: "This version of the site cannot show this block.",
     noPage: "There is no page to show here yet.",
     read: "Read",
+    readOn: "Read on",
+    pagesRead: (n, all) => (n < all ? `${n} of ${all} pages read` : `All ${all} pages read`),
     previous: "Previous",
     next: "Next",
     doneOf: (done, all) => `${done} of ${all}`,
     version: (n) => `v${n}`,
     comments: (n) => `${n} comment${n === 1 ? "" : "s"}`,
-    yourTurn: "Waiting for you",
     notWaiting: "Not waiting",
     after: (keys) => `blocked by ${keys}`,
-    urgent: { urgent: "urgent", high: "high priority" },
+    priorities: {
+      none: "No priority",
+      urgent: "Urgent",
+      high: "High priority",
+      medium: "Medium priority",
+      low: "Low priority",
+    },
     noMilestone: "No milestone",
     goneMilestone: (name) => `There is no milestone “${name}” any more.`,
     gone: (names) => `${names.map((name) => `“${name}”`).join(", ")} ${names.length === 1 ? "is" : "are"} gone`,
+    narrowed: (rows, by) => [rows, by.join(", ")].filter(Boolean).join(": "),
     takeOff: (value) => `Show all again, not only ${value}`,
     emptyTitle: "Nothing here yet",
     emptySay: "Pages and issues of this project appear here as soon as there are some.",
@@ -317,19 +329,21 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     newerBlock: "この版のサイトでは表示できないブロックです。",
     noPage: "ここに表示するページは、まだありません。",
     read: "読む",
+    readOn: "続きを読む",
+    pagesRead: (n, all) => (n < all ? `${all}ページ中${n}ページを読みました` : `${all}ページすべてを読みました`),
     previous: "前",
     next: "次",
     doneOf: (done, all) => `${done}/${all}`,
     version: (n) => `第${n}版`,
     comments: (n) => `コメント${n}件`,
-    yourTurn: "判断待ち",
     notWaiting: "判断待ちでない",
     after: (keys) => `${keys}の完了待ち`,
-    urgent: { urgent: "緊急", high: "優先度高" },
+    priorities: { none: "優先度なし", urgent: "緊急", high: "優先度高", medium: "優先度中", low: "優先度低" },
     noMilestone: "マイルストーンなし",
     goneMilestone: (name) => `マイルストーン「${name}」は、もうありません。`,
     gone: (names) => `${names.map((name) => `「${name}」`).join("")}はもうありません`,
-    takeOff: (value) => `${value}での絞り込みを外す`,
+    narrowed: (rows, by) => [rows, by.join("、")].filter(Boolean).join("："),
+    takeOff: (value) => `「${value}」の絞り込みを外す`,
     emptyTitle: "まだ何もありません",
     emptySay: "このプロジェクトのページや課題ができると、ここに表示されます。",
     emptyAsk: "エージェントに、たとえばこう頼んでください。",
@@ -437,17 +451,3 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     undoneExcept: (names) => `元に戻しました。あとで変わったものは、そのままです：${names.join("、")}`,
   },
 });
-
-/** What rows of a kind are called, by what they have in common: issues in review and in progress are "in flight". */
-export function nameOfRows(lang: Lang, of: FrontKind, where: Where = {}): string {
-  const t = FRONT_WORDS[lang];
-  const k = KIND_WORDS[lang];
-  if (of === "pages") return k.pages;
-  if (where["waiting"] === true) return t.waiting;
-  const states = [where["state"] ?? []].flat() as (keyof typeof k.states)[];
-  const allIn = (...some: string[]) => states.length > 0 && states.every((state) => some.includes(state));
-  if (states.length === 1) return k.states[states[0]!] ?? k.issues;
-  if (allIn("in_review", "in_progress")) return t.inFlight;
-  if (allIn("todo", "backlog")) return t.nextUp;
-  return k.issues;
-}

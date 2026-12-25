@@ -12,7 +12,7 @@ import { drawFacts, type FactsRow, factsQuery } from "./facts.ts";
 import { drawList, type ListRow, listQuery } from "./list.ts";
 import { drawPage, type PageRow, pageQuery } from "./page.ts";
 import { drawPick, type PickRow, pickQuery } from "./pick.ts";
-import { drawSteps, type LeafRow, leavesQuery } from "./tree.ts";
+import { allPages, drawSteps, type LeafRow } from "./tree.ts";
 
 /** What the database has for a block, by what the block shows. A list of pages as a tree has all of them, in their order. */
 export interface Rows {
@@ -42,7 +42,7 @@ function queryOf(block: FrontBlock, look: Look): Sql {
     case "page":
       return pageQuery(block, look);
     case "steps":
-      return leavesQuery(look);
+      return allPages(look);
   }
 }
 
@@ -68,18 +68,18 @@ export function drawBlock(block: FrontBlock, rows: AnyRows | undefined, scene: S
 
 /**
  * Asks for all blocks at once, and for whatever else the screen needs. When that fails, one by one: a block that cannot
- * be shown must not take the others along.
+ * be shown must not take the others along. What got no answer is undefined, which is not the same as no rows.
  */
 export async function fill(
   shape: Shape,
   look: Look,
   also: readonly Sql[] = [],
-): Promise<{ filled: Filled; also: AnyRows[] }> {
+): Promise<{ filled: Filled; also: (AnyRows | undefined)[] }> {
   const { db } = look.reader;
   const asked = blocksOf(shape).flatMap(({ block }) =>
     isKnown(block) ? [{ id: block.id, query: queryOf(block, look) }] : [],
   );
-  // The tree is often wanted twice, at the left and for the steps to the next page.
+  // All pages are often wanted three times: as a tree, for the steps to the next one, and to go on where one stopped.
   const wanted = [...also, ...asked.map(({ query }) => query)];
   const queries = [...new Map(wanted.map((query) => [keyOf(query), query])).values()];
   const place = new Map(queries.map((query, i) => [keyOf(query), i]));
@@ -101,7 +101,7 @@ export async function fill(
   const answerTo = (query: Sql) => answers[place.get(keyOf(query))!];
   return {
     filled: new Map(asked.map(({ id, query }) => [id, answerTo(query)])),
-    also: also.map((query) => answerTo(query) ?? []),
+    also: also.map(answerTo),
   };
 }
 

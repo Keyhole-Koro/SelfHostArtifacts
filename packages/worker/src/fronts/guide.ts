@@ -58,7 +58,7 @@ the reader's language.
   pick (${where("pick")}): the values of one field with their counts. The one that is picked narrows every block of its kind. of, field, title
   facts (${where("facts")}): numbers, texts and links. title, items, each with a label and one of: text; link (https); of and take
     (count, done: how many of all are done, last: when one changed last), with where
-  page (${where("page")}): one page. title, page: its id, "home", or "stopped" for the page that the reader read last
+  page (${where("page")}): one page. title, page: its id, "home", or "stopped": the next page that the reader has not read yet
   steps (${where("steps")}): the pages before and after the one that is shown
 
 Fields of issues (only open ones are shown, unless "where" names a closed state):

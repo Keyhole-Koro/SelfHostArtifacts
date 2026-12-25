@@ -16,6 +16,7 @@ import { versionToSee } from "../pages.ts";
 import { pageChoices, readPage } from "../reading.ts";
 import { shareActive, shareKey, sharePath } from "../share.ts";
 import { VIEWER } from "../viewer-words.tsx";
+import { visited } from "../visits.ts";
 import { authorLabel } from "../who.ts";
 import { frontHref, projectHref } from "./list-parts.tsx";
 import {
@@ -783,7 +784,13 @@ if (copy) copy.addEventListener("click", async () => {
   );
 }
 
-viewerScreen.get("/a/:id", signedIn, (c) => viewerPage(c, c.req.param("id")));
+viewerScreen.get("/a/:id", signedIn, async (c) => {
+  const { work, viewer } = c.var;
+  const id = c.req.param("id");
+  const answer = await viewerPage(c, id);
+  work.later("visit", () => visited(work.db, viewer.userId, id, new Date().toISOString()));
+  return answer;
+});
 
 viewerScreen.get("/a/:id/v/:version{[0-9]+}", signedIn, (c) =>
   viewerPage(c, c.req.param("id"), Number(c.req.param("version"))),

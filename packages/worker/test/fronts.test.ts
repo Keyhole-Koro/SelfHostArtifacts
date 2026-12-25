@@ -7,7 +7,8 @@ import { cleanup } from "../src/cron.ts";
 import { fill, type Rows } from "../src/fronts/blocks/index.ts";
 import { frontOf } from "../src/fronts/fronts.ts";
 import { accept, arrange, goBackTo, refuse, takeBack } from "../src/fronts/owner.ts";
-import { readFront, seeMarked, visited } from "../src/fronts/store.ts";
+import { readFront, seeMarked } from "../src/fronts/store.ts";
+import { visited } from "../src/pages/visits.ts";
 import { createTestUser, signedFetch, signedJson } from "./support/helpers.ts";
 import { agent, begin, issue, page } from "./support/project.ts";
 import { env } from "./support/runtime.ts";
@@ -65,7 +66,7 @@ const guides = put("guides", { show: "list", of: "pages" }, { in: "centre" });
 describe("the front that a project starts with", () => {
   it("is none while there is nothing", async () => {
     expect(await refusal(read("Empty"))).toBe(
-      '404 There is nothing in the project "Empty" yet, so it has no front. Publish a page in it, or start its issues, first.',
+      '404 There is nothing in the project "Empty" yet, so it has no front. Publish a page in it, or file an issue, first.',
     );
   });
 
@@ -87,6 +88,17 @@ describe("the front that a project starts with", () => {
     await startIssues("Almanac", "ALM");
     await issue("Almanac", "Print it");
     expect((await read("Almanac")).body).toMatchObject({ standard: "read", now: { issues: 1 } });
+    expect((await frontOf(workOf(owner), "Almanac"))!.fits, "today it would begin with another one").toBe("work");
+  });
+
+  it("is for working where there are issues, also when all of them are closed", async () => {
+    await page("Slip", "Rails");
+    await startIssues("Slip", "SLI");
+    expect((await frontOf(workOf(owner), "Slip"))!.standard, "nothing was filed yet").toBe("read");
+    await page("Ramp", "Plan");
+    await startIssues("Ramp", "RAM");
+    await issue("Ramp", "Clear it of ice", { state: "done" });
+    expect((await read("Ramp")).body).toMatchObject({ standard: "work", now: { issues: 0 } });
   });
 
   it("is for working where there are open issues", async () => {
@@ -383,7 +395,6 @@ describe("what the blocks show", () => {
     expect(first).toEqual({
       id: "QUA-2",
       state: "in_progress",
-      waiting: 0,
       title: "Hull",
       boxes: "[1,2]",
       label: "[]",
@@ -437,21 +448,22 @@ describe("what the blocks show", () => {
     }
   });
 
-  it("is the page that the reader read last, the home page before that, and the newest where there is none", async () => {
-    const shown = async (which: string, as?: Actor) =>
-      (await titles("Shelf", { show: "page", page: which }, { ...(as ? { as } : {}) }))[0];
+  it("are sorted by their titles as a reader would, for whom a and A are the same letter", async () => {
+    for (const title of ["buoy", "Chart", "Anchor"]) await page("Atlas", title);
+    const pages = { show: "list", of: "pages" };
+    expect(await titles("Atlas", { ...pages, sort: "title" })).toEqual(["Anchor", "buoy", "Chart"]);
+    expect(await titles("Atlas", { ...pages, sort: "-title" })).toEqual(["Chart", "buoy", "Anchor"]);
+  });
+
+  it("is a page of their choice, or the home page, and the newest where there is none", async () => {
+    const shown = async (which: string) => (await titles("Shelf", { show: "page", page: which }))[0];
     const first = await page("Shelf", "Old");
     await page("Shelf", "New");
-    expect(await shown("stopped")).toBe("New");
+    expect(await shown(first)).toBe("Old");
+    expect(await shown("home")).toBe("New");
     await page("Shelf", "Start", { labels: ["home", "sea"] });
     await page("Shelf", "Newest", { top: true });
-    expect(await shown("stopped")).toBe("Start");
-    await visited(env.DB, (owner as { id: string }).id, first, new Date().toISOString());
-    expect(await shown("stopped")).toBe("Old");
     expect(await shown("home")).toBe("Start");
-    expect(await shown(first)).toBe("Old");
-    const other = { type: "user", id: await createTestUser(), name: "Ren", role: "viewer" } as const;
-    expect(await shown("stopped", other), "where somebody else stopped is theirs").toBe("Start");
   });
 
   it("shows nobody a page or a question that they may not see", async () => {

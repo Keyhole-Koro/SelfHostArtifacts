@@ -34,9 +34,9 @@ export const breakable = (name: string): Html =>
 /** A day without a time. */
 export const day = (iso: string, clock: Clock): Html => html`<time datetime="${iso}">${shortDay(iso, clock)}</time>`;
 
-/** How far something is. A number beside it says the same. */
-export const bar = (done: number, all: number): Html =>
-  html`<span class="bar" aria-hidden="true"><i style="width:${all ? Math.round((done / all) * 100) : 0}%"></i></span>`;
+/** How far something is. A number beside it says the same. None where there is nothing to do. */
+export const bar = (done: number, all: number): Piece =>
+  all > 0 && html`<span class="bar" aria-hidden="true"><i style="width:${Math.round((done / all) * 100)}%"></i></span>`;
 
 /** How many things wait for the reader. Nothing else has this colour, so it always means "your turn". */
 export const count = (n: number): Piece => n > 0 && html`<span class="count">${n > 99 ? "99+" : n}</span>`;

@@ -3,12 +3,14 @@ import type { Context } from "hono";
 import { isOwner } from "../access/access.ts";
 import type { AppEnv } from "../core/app.ts";
 import { allOf, type Sql, sql } from "../core/sql.ts";
+import { isSameName } from "../projects/projects.ts";
 import { type RailRow, railProjects, railQuery } from "../projects/rail.ts";
-import type { RailProject } from "../ui/frame.ts";
+import { projectAddress, type RailProject } from "../ui/frame.ts";
 import { type Screen, screenOf } from "../ui/screen.ts";
 import { type KnownRow, knownOf } from "./check.ts";
 import { type Front, frontIn } from "./fronts.ts";
 import { type Look, rowsOf } from "./kinds.ts";
+import { type CountRow, countQuery } from "./lists/counts.ts";
 import { type Proposal, proposed } from "./owner.ts";
 import { type PulseRow, pulseOf, pulseQuery } from "./pulse.ts";
 import { type Spot, spotIn } from "./spot.ts";
@@ -29,10 +31,10 @@ import {
   type StoredFront,
   type WishRow,
 } from "./store.ts";
+import { pickedFor } from "./waiting.ts";
 
-/** How many of each kind the reader sees in the project. */
+/** How many pages the reader sees in the project, and how many open issues. */
 export type HowMany = Record<FrontKind, number>;
-type Moves = { moves: number };
 
 /** What every screen of a project needs to know. */
 export interface Around {
@@ -42,7 +44,11 @@ export interface Around {
   project: RailProject;
   projects: RailProject[];
   there: HowMany;
-  /** None while there is nothing in the project. */
+  /** Issues can be filed in it. */
+  keepsIssues: boolean;
+  /** For the full list of a kind: how many rows it has. */
+  counted: CountRow[];
+  /** None while there is nothing in the project for whoever looks. */
   front: Front | undefined;
   /** They may change the front: the owner, signed in with a passkey. They are also who can answer. */
   mayChange: boolean;
@@ -62,27 +68,42 @@ export interface Around {
 
 const NOTHING = sql`select null where false`;
 
-/** All of it in one round trip. Undefined: there is no such project, or they do not see it. */
-export async function around(c: Context<AppEnv>, name: string): Promise<Around | undefined> {
+/**
+ * All of it in one round trip, for the top of a project or for the full `list` of a kind; or what to answer when they see
+ * no project of this name.
+ */
+export async function around(c: Context<AppEnv>, name: string, list?: FrontKind): Promise<Around | Response> {
   const { work } = c.var;
   const owner = isOwner(work.actor);
   const forOwner = (query: Sql) => (owner ? query : NOTHING);
   const screen = screenOf(c);
   const spot = spotIn(screen.url);
-  const look = { reader: work, project: name, picked: spot.picked };
-  const everything = { ...look, picked: {} };
+  const look: Look = { reader: work, project: name, picked: pickedFor(work.actor, spot.picked) };
   const ifNamed = (n: number | undefined, query: (project: string, n: number) => Sql) =>
     n === undefined ? NOTHING : forOwner(query(name, n));
 
-  const [[pulse], rail, [stored], [there], open, wishes, [change], [base], known, [moved]] = await allOf<
-    [PulseRow, RailRow, StoredFront, HowMany, StoredChange, WishRow, StoredChange, StoredChange, KnownRow, Moves]
+  const [[pulse], rail, [stored], [seen], counted, open, wishes, [change], [base], known, [moved]] = await allOf<
+    [
+      PulseRow,
+      RailRow,
+      StoredFront,
+      { pages: number },
+      CountRow,
+      StoredChange,
+      WishRow,
+      StoredChange,
+      StoredChange,
+      KnownRow,
+      { moves: number },
+    ]
   >(work.db, [
     // First: what changes from here on is noticed the next time.
     pulseQuery(work, name),
     railQuery(work),
     frontQuery(name),
-    sql`select (select count(*) from issues i where ${rowsOf("issues", everything)}) as issues,
-      (select count(*) from artifacts a where ${rowsOf("pages", everything)}) as pages`,
+    // Whoever sees a project sees all of its issues. The pages can be fewer than the front counts, but not for the owner.
+    owner ? NOTHING : sql`select count(*) as pages from artifacts a where ${rowsOf("pages", { ...look, picked: {} })}`,
+    (list && countQuery(list, { ...look, text: spot.text })) ?? NOTHING,
     forOwner(openChangesQuery(name)),
     forOwner(openWishesQuery(name)),
     ifNamed(spot.idea ?? spot.look, changeQuery),
@@ -92,19 +113,23 @@ export async function around(c: Context<AppEnv>, name: string): Promise<Around |
   ]);
   const projects = railProjects(rail);
   const project = projects.find((it) => it.name === name);
-  if (!project) return undefined;
+  if (!project) return elsewhere(c, projects.find((it) => isSameName(it.name, name))?.name);
 
   const row = frontOfRow(name, stored!);
-  const front = frontIn(row);
+  const there = { issues: row.counts.issues, pages: (seen ?? row.counts).pages };
+  // A front where they see nothing would tell somebody invited that something is kept from them.
+  const front = owner || there.pages || row.hasIssues ? frontIn(row) : undefined;
   const named = change && changeOf(change);
   const read = base ? changeOf(base).shape : front && STANDARD_SHAPES[front.standard];
   const it = {
     screen,
     spot,
-    look,
+    look: { ...look, there },
     project,
     projects,
-    there: there!,
+    there,
+    keepsIssues: row.keepsIssues,
+    counted,
     front,
     mayChange: owner && screen.viewer.sessionKind === "full",
     open: open.map(changeOf),
@@ -118,4 +143,15 @@ export async function around(c: Context<AppEnv>, name: string): Promise<Around |
   // From the first time that the owner opens it, a project keeps the front that it has.
   if (owner && front && !row.standard) work.later("front", () => keepStandard(work.db, name, front.standard));
   return it;
+}
+
+/**
+ * Another spelling of a project's name leads to it. It is looked for among the projects that they see, so that nothing
+ * tells them of others.
+ */
+function elsewhere(c: Context<AppEnv>, name: string | undefined): Response | Promise<Response> {
+  if (!name) return c.notFound();
+  const { pathname, search } = new URL(c.req.url);
+  const [, , , ...inside] = pathname.split("/");
+  return c.redirect([projectAddress(name), ...inside].join("/") + search, 302);
 }

@@ -8,28 +8,39 @@ import { title } from "../../ui/parts.ts";
 import type { Look } from "../kinds.ts";
 import type { Draw } from "../scene.ts";
 import { FRONT_WORDS } from "../words.ts";
+import { allPages, type LeafRow } from "./tree.ts";
 
 export type PageBlock = Extract<FrontBlock, { show: "page" }>;
 
-/** No row: there is no such page, or whoever looks does not see it. */
-export interface PageRow {
-  id: string;
-  title: string;
-}
+/** The page itself; to go on where somebody stopped, all pages in their order. */
+export type PageRow = Pick<LeafRow, "id" | "title"> & Partial<LeafRow>;
 
-/** The page of its id; or the one that the reader read last; or the home page, and the newest where there is none. */
-export function pageQuery({ page }: PageBlock, { project, reader }: Look): Sql {
-  const me = reader.actor.type === "user" ? reader.actor.id : null;
-  const theirs = sql`a.project = ${project} and a.deleted_at is null and ${visibleTo(reader.actor)}`;
-  if (page !== "stopped" && page !== "home")
-    return sql`select a.id, a.title from artifacts a where a.id = ${page} and ${theirs}`;
+export function pageQuery({ page }: PageBlock, look: Look): Sql {
+  if (page === "stopped") return allPages(look);
+  const theirs = sql`a.project = ${look.project} and a.deleted_at is null and ${visibleTo(look.reader.actor)}`;
+  if (page !== "home") return sql`select a.id, a.title from artifacts a where a.id = ${page} and ${theirs}`;
   const home = sql`exists (select 1 from labels l where l.artifact_id = a.id and l.label = ${HOME_LABEL}) and a.parent is null`;
-  return sql`select a.id, a.title from artifacts a left join visits v on v.artifact_id = a.id and v.user_id = ${me}
-    where ${theirs} order by ${page === "stopped" ? sql`v.at` : sql`null`} desc nulls last, not (${home}), a.updated_at desc limit 1`;
+  return sql`select a.id, a.title from artifacts a where ${theirs} order by not (${home}), a.updated_at desc limit 1`;
 }
 
-export const drawPage: Draw<PageBlock, PageRow[]> = (_block, [page], { screen }) => {
+/**
+ * The page that a block shows; none: there is no such page, or whoever looks does not see it. Where they stopped it is the
+ * next one that they have not read, and when they have read all of them, simply the next. They begin with the home page.
+ */
+export function pageIn({ page }: PageBlock, rows: PageRow[]): PageRow | undefined {
+  if (page !== "stopped") return rows[0];
+  const last = rows.reduce((at, { read_at }, i) => ((read_at ?? "") > (rows[at]?.read_at ?? "") ? i : at), -1);
+  if (last < 0) return rows.find(({ is_home }) => is_home) ?? rows[0];
+  const ahead = [...rows.slice(last + 1), ...rows.slice(0, last + 1)];
+  return ahead.find(({ read_at }) => !read_at) ?? ahead[0];
+}
+
+export const drawPage: Draw<PageBlock, PageRow[]> = (block, rows, { screen }) => {
   const t = FRONT_WORDS[screen.lang];
+  const page = pageIn(block, rows);
   if (!page) return html`<p class="empty">${t.noPage}</p>`;
-  return html`<h2 class="cover">${title(page.title)}</h2><p><a class="btn go" href="/a/${page.id}">${t.read}${icon("next", 18)}</a></p>`;
+  const read = rows.filter(({ read_at }) => read_at).length;
+  return html`<h2 class="cover">${title(page.title)}</h2>${
+    read > 0 && html`<p class="soft">${t.pagesRead(read, rows.length)}</p>`
+  }<p><a class="btn go" href="/a/${page.id}">${read > 0 && read < rows.length ? t.readOn : t.read}${icon("next", 18)}</a></p>`;
 };

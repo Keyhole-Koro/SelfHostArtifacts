@@ -1,6 +1,7 @@
 import type { Fact, FrontBlock, Shape } from "@artifact/shared";
 import type { FactsRow } from "./blocks/facts.ts";
 import type { AnyRows, Filled, Rows } from "./blocks/index.ts";
+import { pageIn } from "./blocks/page.ts";
 import { blocksOf, differences, idsIn, placeOf, written } from "./shape.ts";
 
 // A front in words, for agents: they see no screen.
@@ -60,7 +61,7 @@ function tellBlock(block: FrontBlock, rows: AnyRows): string {
       return block.items.map((fact, i) => `${fact.label ?? fact.of} ${tellFact(fact, values[i])}`).join(", ");
     }
     case "page": {
-      const [page] = rows as Rows["page"];
+      const page = pageIn(block, rows as Rows["page"]);
       return page ? `the page "${page.title}"` : "no page";
     }
     default:

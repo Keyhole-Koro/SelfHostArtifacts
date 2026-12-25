@@ -51,7 +51,7 @@ export const FRAME_WORDS = inLanguages({
   },
 });
 
-interface KindWords {
+export interface KindWords {
   issues: string;
   pages: string;
   nIssues: (n: number) => string;

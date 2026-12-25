@@ -88,7 +88,11 @@ describe("what is wrong with a front", () => {
     expect(wrong({ ...work, sort: "-updated" })).toEqual([]);
     expect(wrong({ show: "pick", of: "issues", field: "title" }, "left")[0]).toContain('There is no field "title"');
     expect(wrong({ ...work, as: "tree" })).toEqual(["centre.work: as: only pages make a tree."]);
-    expect(wrong({ ...work, of: "pages", as: "tree", sort: "title" })[0]).toContain("a tree has an order of its own");
+    const tree = { ...work, of: "pages", as: "tree" };
+    for (const more of [{ sort: "title" }, { limit: 5 }])
+      expect(wrong({ ...tree, ...more })[0]).toContain("a tree has an order of its own");
+    expect(wrong({ ...tree, where: { label: "guide" } })).toEqual([]);
+    expect(wrong({ ...tree, where: { milestone: "Launch" } })[0]).toContain("where");
   });
 
   it("is a page that the project does not have", () => {

@@ -5,6 +5,7 @@ import { addressWith, type Screen } from "../ui/screen.ts";
 import type { AnyRows } from "./blocks/index.ts";
 import type { Look } from "./kinds.ts";
 import { blocksOf } from "./shape.ts";
+import type { Spot } from "./spot.ts";
 
 /** Where a block is drawn, for whom, and what they have chosen. */
 export interface Scene {
@@ -39,13 +40,17 @@ export const goneIn = ({ gone = [] }: Scene, where: Where = {}): string[] =>
 export const listAddress = ({ project, picked, text }: Look, of: FrontKind, where: Where = {}): string =>
   placeAddress({ project, picked: { ...picked, [of]: { ...picked[of], ...where } }, text }, of);
 
-/** The top of a project, or the full list of a kind, narrowed to what is picked. */
-export function placeAddress({ project, picked, text }: Omit<Look, "reader">, at: "top" | FrontKind): string {
+/** The top of a project, or the full list of a kind in some order, narrowed to what is picked. */
+export function placeAddress(
+  { project, picked, text, order }: Pick<Look, "project" | "picked" | "text"> & Pick<Spot, "order">,
+  at: "top" | FrontKind,
+): string {
   const query = new URLSearchParams();
   for (const [kind, where] of Object.entries(picked))
     for (const [field, values] of Object.entries(where))
       for (const value of [values].flat()) query.append(`${kind}.${field}`, String(value));
   if (text) query.set("q", text);
+  if (order) query.set("order", order);
   const place = projectAddress(project) + (at === "top" ? "" : `/${at}`);
   return query.size ? `${place}?${query}` : place;
 }

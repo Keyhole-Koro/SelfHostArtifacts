@@ -9,6 +9,7 @@ import type { Work } from "../core/work.ts";
 import type { FactsRow } from "../fronts/blocks/facts.ts";
 import { faceOf } from "../fronts/face.ts";
 import { STANDARD_SHAPES, type Standard } from "../fronts/standard.ts";
+import { shapeFor } from "../fronts/waiting.ts";
 import { type AskedIssue, askedQuery, drawAsked } from "../issues/asked.ts";
 import { OPEN } from "../issues/rows.ts";
 import { type RailRow, railProjects, railQuery } from "../projects/rail.ts";
@@ -95,7 +96,7 @@ async function cards(
     .sort((a, b) => ((a.last?.at ?? "") < (b.last?.at ?? "") ? 1 : -1));
 
   const faces = all.map(({ project, row }) =>
-    faceOf(shapeOf(row), { reader: work, project: project.name, picked: {} }),
+    faceOf(shapeFor(work.actor, shapeOf(row)), { reader: work, project: project.name, picked: {} }),
   );
   let numbers: (FactsRow[] | undefined)[] = [];
   await attempt("the numbers of the projects at home", async () => {
@@ -115,8 +116,8 @@ async function cards(
 }
 
 /** The front of a project as far as a card needs it: the stored one, or the standard one that it has or would get. */
-const shapeOf = ({ shape, standard, works }: ProjectRow): Shape =>
-  shape ? JSON.parse(shape) : STANDARD_SHAPES[(standard as Standard | null) ?? (works ? "work" : "read")];
+const shapeOf = ({ shape, standard, issue }: ProjectRow): Shape =>
+  shape ? JSON.parse(shape) : STANDARD_SHAPES[(standard as Standard | null) ?? (issue ? "work" : "read")];
 
 function latestPages(pages: readonly LatestPage[], screen: Screen, projects: readonly RailProject[]): Piece {
   const t = HOME_WORDS[screen.lang];

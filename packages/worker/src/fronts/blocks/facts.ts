@@ -5,9 +5,10 @@ import { icon } from "../../ui/icons.ts";
 import type { Lang } from "../../ui/lang.ts";
 import { bar, time } from "../../ui/parts.ts";
 import type { Screen } from "../../ui/screen.ts";
-import { column, columns, KINDS, type Look, rowsOf } from "../kinds.ts";
+import { column, columns, countOf, KINDS, type Look, rowsOf } from "../kinds.ts";
+import { nameOfRows } from "../row-names.ts";
 import { type Draw, goneIn, listAddress, type Scene } from "../scene.ts";
-import { FRONT_WORDS, nameOfRows } from "../words.ts";
+import { FRONT_WORDS } from "../words.ts";
 
 export type FactsBlock = Extract<FrontBlock, { show: "facts" }>;
 
@@ -20,11 +21,11 @@ export const factsQuery = ({ items }: FactsBlock, look: Look): Sql =>
 /** How many there are, as a number; how many of them are done, as JSON `[done, all]`; when one changed last, as a time. */
 function factValue({ of, take, where }: Fact, look: Look): Sql {
   if (!of || !take) return sql`null`;
+  if (take === "count") return countOf(of, look, where);
   const { from, value } = KINDS[of];
-  const rows = (closed: boolean) => sql`from ${from} where ${rowsOf(of, look, where, { closed })}`;
-  if (take === "count") return sql`(select count(*) ${rows(false)})`;
-  if (take === "last") return sql`(select max(${value["updated"]!}) ${rows(true)})`;
-  return sql`(select json_array(count(*) filter (where i.state = 'done'), count(*)) ${rows(true)} and i.state <> 'canceled')`;
+  const rows = sql`from ${from} where ${rowsOf(of, look, where, { closed: true })}`;
+  if (take === "last") return sql`(select max(${value(look.reader)["updated"]!}) ${rows})`;
+  return sql`(select json_array(count(*) filter (where i.state = 'done'), count(*)) ${rows} and i.state <> 'canceled')`;
 }
 
 /** On a line of its own in the header and the footer, in the centre as large numbers, at a side as a small table. */
@@ -68,7 +69,7 @@ export function says({ text, take }: Fact, value: FactsRow[string] | null, scree
 }
 
 /** How far it is, as a bar: `[done, all]` as JSON. */
-export const barOf = (value: FactsRow[string] | null): Html =>
+export const barOf = (value: FactsRow[string] | null): Piece =>
   bar(...(JSON.parse(String(value ?? "[0,0]")) as [number, number]));
 
 /** A link out of this site. It says where it leads to whoever points at it. */
