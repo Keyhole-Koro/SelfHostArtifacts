@@ -76,6 +76,17 @@ describe("the screen of a project", () => {
     expect((await see("/p/Harbor?open=%27")).status).toBe(200);
   });
 
+  it("says beside an issue where a link leads, whatever the link calls itself", async () => {
+    const links = [
+      { url: "https://ropes.example/hemp?length=40", title: "The shop of the harbour" },
+      { url: "https://wiki.example/rope" },
+      { url: "http://[", title: "Nowhere" },
+    ];
+    await issue("Harbor", "Buy rope", { state: "backlog", links });
+    const beside = read((await see("/p/Harbor?open=HAR-4")).html, "right");
+    expect(beside).toMatch(/Nowhere http:\/\/\[ The shop of the harbour ropes.example wiki.example\/rope Open/);
+  });
+
   it("says how the first thing comes into a project without any, and leads to its issues once it keeps some", async () => {
     await json("POST", "/api/v1/issues/trackers", { project: "Empty", key: "EMP" });
     const { html } = await see("/p/Empty");

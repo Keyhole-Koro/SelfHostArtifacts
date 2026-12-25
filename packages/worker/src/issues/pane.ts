@@ -154,7 +154,10 @@ export function drawPane(issue: PaneRow | undefined, screen: Screen, { mayAnswer
     t.links,
     refs
       .filter(({ kind }) => kind === "link")
-      .map(({ url, title }) => out(url, title ?? url.replace(/^https?:\/\//, ""))),
+      // A title is only what somebody wrote, so where the link leads stands under it.
+      .map(({ url, title }) =>
+        title ? out(url, title, [URL.parse(url)?.host ?? url]) : out(url, url.replace(/^https?:\/\//, "")),
+      ),
   )}${part(
     issue.talks > talk.length ? html`${t.talk}<span class="n">${issue.talks}</span>` : t.talk,
     talk.map(
