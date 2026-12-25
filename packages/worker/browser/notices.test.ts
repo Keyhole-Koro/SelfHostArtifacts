@@ -31,6 +31,7 @@ describe("what others did", () => {
     await phone.getByRole("link", { name: "Notifications 2" }).tap();
     await phone.getByRole("link", { name: /^Boat.*Why blue\?/ }).tap();
     await expect(phone.getByRole("article")).toContainText("Why blue?");
+    await phone.goto("/");
     await expect(phone.getByRole("link", { name: "Notifications", exact: true })).toBeVisible();
   });
 

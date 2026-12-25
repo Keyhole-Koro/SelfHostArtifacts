@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, describe, it, mock } from "@artifact/testing";
 import type { Page } from "playwright";
 import { comeBack, expect, inside, mayLog, open } from "./browser.ts";
+import { openBeside } from "./page.ts";
 import { type Person, person, published, stored } from "./seed.ts";
 
 let mika: Person;
@@ -234,8 +235,7 @@ describe("editing a page written in HTML", () => {
     };
     const boat = await published("Boat", "<!doctype html>\n<h1>Boat</h1>\n", { files });
     const page = await open(boat, mika);
-    await page.getByLabel("More", { exact: true }).click();
-    await page.getByRole("link", { name: "Edit HTML" }).click();
+    await (await openBeside(page, "Details")).getByRole("link", { name: "Edit the HTML" }).click();
     const drawing = "<img src=boat.svg alt=Drawing>";
     await rewrite(page, "Boat", `<!doctype html><link rel=stylesheet href=boat.css><h1>Ship</h1>${drawing}`);
     await showPreview(page);

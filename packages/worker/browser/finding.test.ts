@@ -1,6 +1,7 @@
 /** Finding pages: through their projects, by title, by label, and with the search. */
 import { beforeAll, describe, it } from "@artifact/testing";
 import { expect, inside, open, PHONE } from "./browser.ts";
+import { left, press } from "./project.ts";
 import { issue, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -79,24 +80,22 @@ describe("finding a page", () => {
     await expect(page.getByText("Nothing has all of these words.")).toBeVisible();
   });
 
-  it("goes from page to page by the list at the side, which stays as the person left it", async () => {
+  it("goes from page to page by the pages at the side, which stay as the person left them", async () => {
     const page = await open(guide, mika);
-    const list = page.getByRole("navigation", { name: "Pages in this project" });
-    await list.getByRole("link", { name: "Boat" }).click();
+    await left(page).getByRole("link", { name: "Boat", exact: true }).click();
     await expect(page).toHaveURL(boat);
-    await page.getByRole("button", { name: "Pages in this project" }).click();
-    await expect(list).toBeHidden();
+    await press(page, "Left pane");
+    await expect(left(page)).toBeHidden();
     await page.reload();
     await expect(inside(page, "Boat").getByText("red sail")).toBeVisible();
-    await expect(list).toBeHidden();
+    await expect(left(page)).toBeHidden();
   });
 
-  it("has the list at the side of a phone, too, closed at first", async () => {
+  it("has the pages at the side of a phone, too, closed at first", async () => {
     const page = await open(guide, mika, PHONE);
-    const list = page.getByRole("navigation", { name: "Pages in this project" });
-    await expect(list).toBeHidden();
-    await page.getByRole("button", { name: "Pages in this project" }).tap();
-    await list.getByRole("link", { name: "Boat" }).tap();
+    await expect(left(page)).toBeHidden();
+    await page.getByRole("link", { name: "All", exact: true }).tap();
+    await left(page).getByRole("link", { name: "Boat", exact: true }).tap();
     await expect(page).toHaveURL(boat);
   });
 });
@@ -111,7 +110,7 @@ describe("a new page", () => {
     await page.getByRole("button", { name: "Start writing" }).click();
     await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("First meeting");
     await page.getByRole("link", { name: "Cancel" }).click();
-    await expect(page.getByRole("navigation", { name: "Where this page is" })).toContainText("Harbor");
+    await expect(page.getByRole("banner")).toContainText("Harbor");
     await expect(inside(page, "First meeting").getByRole("heading").first()).toBeVisible();
   });
 });
