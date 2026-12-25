@@ -189,7 +189,7 @@ export async function goBackTo(
   return becomes(work, front, change?.shape ?? STANDARD_SHAPES[front.standard], what(change));
 }
 
-/** Puts one of the two fronts in force that a project can begin with, whichever this one had. It gives what `goBackTo` gives. */
+/** Puts one of the two standard fronts in force, whichever the project began with. Gives what `goBackTo` gives. */
 export const switchTo = async (
   work: Work,
   project: string,

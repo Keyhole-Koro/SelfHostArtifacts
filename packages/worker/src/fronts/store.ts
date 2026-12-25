@@ -258,7 +258,7 @@ export async function acceptChange(
   return accepted !== undefined;
 }
 
-/** What a change says is said otherwise now. */
+/** What a change says from now on, since something that it names has got another name. */
 export const rewriting = ({ project, n, base, steps, shape }: ChangeRow): Sql =>
   sql`update front_changes set base = ${base}, steps = ${JSON.stringify(steps)}, shape = ${JSON.stringify(shape)}
     where project = ${project} and n = ${n}`;
