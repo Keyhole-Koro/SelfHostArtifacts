@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { publishPage } from "../src/pages/publish.ts";
-import { type CliFixture, cliFixture } from "./cli-fixture.ts";
+import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
 
 const ID = "x7k2m9q4p1r8t3v6";
 
@@ -23,10 +23,8 @@ beforeEach(async () => {
     version++;
     return { json: page() };
   });
-  process.env["XDG_CONFIG_HOME"] = join(site.work, "config");
-  process.env["ARTIFACT_KEYRING"] = "file";
+  useProfile(site);
   process.env["ARTIFACT_PROJECT"] = "";
-  delete process.env["ARTIFACT_PROFILE"];
 });
 afterEach(() => site.close());
 
