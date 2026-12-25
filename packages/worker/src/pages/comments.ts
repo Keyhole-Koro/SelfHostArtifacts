@@ -30,7 +30,7 @@ export interface CommentRow {
 }
 
 /** With the person whose agent wrote it. */
-export type ListedComment = CommentRow & { agent_of: string | null };
+export type ListedComment = CommentRow & { agent_of: string | null; by_owner: number };
 
 export interface Thread {
   first: ListedComment;
@@ -46,7 +46,8 @@ export const MAX_QUOTE_CHARS = 500;
 export const listComments = (db: D1Database, page: string): Promise<ListedComment[]> =>
   all(
     db,
-    sql`select c.*, u.name as agent_of from comments c
+    sql`select c.*, u.name as agent_of,
+        exists (select 1 from users w where w.id = c.author_user and w.role = 'root') as by_owner from comments c
       left join devices d on d.id = c.author_device left join users u on u.id = d.user_id
       where c.artifact_id = ${page} order by c.created_at, c.id`,
   );

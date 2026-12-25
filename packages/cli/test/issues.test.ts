@@ -629,9 +629,9 @@ describe("issues for agents", () => {
     const { call } = await agent();
     const text = await call("issue_read", { issue: "DEC-1" });
     expect(text).toMatch(/Waits for the user's decision since .*; the question is comment q1/);
-    expect(text).toMatch(/\[q0\] laptop \(agent of Alex\), .* — asked the user to decide; settled\nAnd this\?/);
+    expect(text).toMatch(/\[q0\] laptop \(agent of Alex\), .* — asked the user to decide; settled\n {2}And this\?/);
     expect(text).toMatch(
-      /\[q1\] laptop \(agent of Alex\), .* — asks the user to decide\nWhich\?\nChoices:\n {2}1\. A\n {2}2\. B$/,
+      /\[q1\] laptop \(agent of Alex\), .* — asks the user to decide\n {2}Which\?\nChoices:\n {2}1\. A\n {2}2\. B$/,
     );
     const file = new RegExp(`/issues/files/${name} {2}(\\S+)`).exec(text)![1]!;
     expect(existsSync(file) && readFileSync(file).equals(PICTURE)).toBe(true);

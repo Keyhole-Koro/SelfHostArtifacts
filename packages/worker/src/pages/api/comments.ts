@@ -20,6 +20,7 @@ commentsApi.get("/artifacts/:id/comments", async (c) => {
       reply_to: comment.reply_to,
       author: comment.author_name,
       by_agent: comment.author_device !== null,
+      by_owner: comment.by_owner === 1,
       body: comment.body,
       quote: comment.quote,
       version: comment.version,

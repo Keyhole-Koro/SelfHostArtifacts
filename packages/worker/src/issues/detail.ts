@@ -33,6 +33,12 @@ export interface WholeIssue {
   own: Set<string>;
 }
 
+/** Who made the issue: the role of a person, or the person whose agent it was. */
+interface Maker {
+  role: Role | null;
+  agent_of: string | null;
+}
+
 /** A line of the history. When an agent did it, `agent_of` is the person whose agent that is. */
 export type HistoryRow = EventRow & { agent_of: string | null };
 
@@ -48,7 +54,7 @@ export async function wholeIssue(work: Work, row: IssueRow): Promise<WholeIssue>
   const { db, actor, config } = work;
   const { id } = row;
   const [summary] = await summaries(work, [row]);
-  const [near, refs, comments, history] = await allOf<[Neighbour, RefRow, CommentBy, HistoryRow]>(db, [
+  const [near, refs, comments, history, [maker]] = await allOf<[Neighbour, RefRow, CommentBy, HistoryRow, Maker]>(db, [
     neighbours(work, row),
     sql`select r.*, coalesce(a.title, r.title) as title from issue_refs r left join artifacts a on a.id = r.page_id
       where r.issue_id = ${id} and r.unlinked = 0
@@ -59,12 +65,16 @@ export async function wholeIssue(work: Work, row: IssueRow): Promise<WholeIssue>
       left join users w on w.id = c.author_user where c.issue_id = ${id} order by c.created_at, c.n`,
     sql`select e.*, u.name as agent_of from issue_events e left join devices d on d.id = e.actor_device
       left join users u on u.id = d.user_id where e.issue_id = ${id} order by e.at, e.rowid`,
+    sql`select (select role from users where id = ${row.author_user}) as role,
+      (select u.name from devices d join users u on u.id = d.user_id where d.id = ${row.author_device}) as agent_of`,
   ]);
   const issue: IssueDetail = {
     ...summary!,
     body: row.body,
     author: row.author_name,
     by_agent: row.author_device !== null && row.author_user === null,
+    by_owner: maker!.role === "root",
+    agent_of: row.author_user === null ? maker!.agent_of : null,
     started_at: row.started_at,
     ...linkedWith(near, config.origin),
     links: refs.flatMap(({ url, title, kind }) => (kind === "pull" ? [] : [{ url, title, kind }])),

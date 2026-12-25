@@ -9,6 +9,7 @@ import { SECRET_COMMANDS } from "./secrets/commands.ts";
 import { SETUP_COMMANDS } from "./setup/commands.ts";
 import { VAULT_COMMANDS } from "./vault/commands.ts";
 import { VERSION } from "./version.ts";
+import { printable } from "./words.ts";
 
 const mcp = command({
   name: "mcp",
@@ -98,6 +99,6 @@ export async function runCommand(args: string[]): Promise<void> {
   if (!command.text) return;
   if (json) console.log(JSON.stringify(command.json ? command.json(result) : result, null, 2));
   else if (command.raw) process.stdout.write(command.text(result, line));
-  else console.log(command.text(result, line));
+  else console.log(printable(String(command.text(result, line))));
   if (command.failed?.(result)) process.exitCode = 1;
 }

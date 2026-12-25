@@ -43,6 +43,8 @@ aroundApi.get("/activity", async (c) => {
       kind: a.kind,
       actor: a.actor_name,
       by_agent: a.actor_device !== null,
+      by_owner: a.by_owner === 1,
+      agent_of: a.agent_of,
       page: { id: a.artifact_id, url: artifactUrl(c, a.artifact_id), title: a.title, project: a.project },
       version: a.version,
       comment_id: a.comment_id,

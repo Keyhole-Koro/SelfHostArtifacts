@@ -119,6 +119,8 @@ export interface ActivityRow {
   page_project: string | null;
   /** For an agent's doing: the person whose agent it is. */
   agent_of: string | null;
+  /** 1 when the owner did it themselves. */
+  by_owner: number;
   /** For a comment, a reply or a resolution: the comment's text, and the thread it is in. */
   comment_body: string | null;
   thread_id: string | null;
@@ -126,7 +128,8 @@ export interface ActivityRow {
 
 /** What a line of the feed shows of the activity `v`: the page `a`, the agent's person, the comment and its thread. */
 export const LINE = {
-  columns: sql`v.*, a.title, a.project as page_project, du.name as agent_of, cm.body as comment_body,
+  columns: sql`v.*, a.title, a.project as page_project, du.name as agent_of,
+    exists (select 1 from users w where w.id = v.actor_user and w.role = 'root') as by_owner, cm.body as comment_body,
     coalesce(cm.reply_to, cm.id) as thread_id`,
   joins: sql`join artifacts a on a.id = v.artifact_id
     left join devices d on d.id = v.actor_device left join users du on du.id = d.user_id

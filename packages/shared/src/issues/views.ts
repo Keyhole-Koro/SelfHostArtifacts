@@ -85,8 +85,11 @@ export interface IssueCommentView {
 
 export interface IssueDetail extends IssueSummary {
   body: string;
+  /** Who made it, told as for a comment. Older sites do not say whether that was the owner. */
   author: string;
   by_agent: boolean;
+  by_owner?: boolean;
+  agent_of?: string | null;
   started_at: string | null;
   parent_issue: IssueLinked | null;
   parts_list: IssueLinked[];
