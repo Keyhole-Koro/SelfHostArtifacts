@@ -92,7 +92,8 @@ A project can keep issues: what is wrong or wanted, how far it is, and what hang
   Settings**. Without a webhook, `artifact issue sync` asks `gh`.
 - **They come over from Linear** with their numbers, states, labels, comments, links and pictures:
   `artifact issue import linear --team HAR --dry-run` says what would come, and without `--dry-run` it does. It only reads
-  there. Run it again to take in what changed since; an issue that you changed here meanwhile is left as it is.
+  there. Run it again to take in what changed since; an issue that you changed here meanwhile is left as it is, and one
+  that a pull request has moved here stays in its state.
 
 To begin, ask an agent to "make an issue for this", or run `artifact issue new "Search is slow" --key HAR` in a repository
 (the key is named once per project). There is a list, a board and a page for each issue at `/issues`; everything is in

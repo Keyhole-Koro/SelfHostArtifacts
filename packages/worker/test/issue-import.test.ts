@@ -98,7 +98,9 @@ describe("issues from another tracker", () => {
       milestones: 1,
       links: 0,
       kept: [],
+      moved: [],
       taken: [],
+      elsewhere: [],
     });
     expect((await send({ relations: between })).body.links).toBe(2);
     const i = await read("APP-7");
@@ -167,6 +169,81 @@ describe("issues from another tracker", () => {
     expect(await read("APP-10")).toMatchObject({ title: "New" });
     expect(await read("APP-11")).toMatchObject({ title: "Issue 11" });
     expect((await send({ key: "XYZ", issues: [issue(20)] })).body.error.code).toBe("tracker_exists");
+  });
+
+  it("stay where a pull request has moved them here, until their state there is another", async () => {
+    const t = tracker();
+    const [one, two] = [`${t.key}-1`, `${t.key}-2`];
+    const url = "https://github.com/o/app/pull/501";
+    const there = (more: object, query = "") =>
+      t.send({ issues: [of(t.key, 1, { state: "In Progress" as any, ...more }), of(t.key, 2)] }, query);
+    await there({ branch: "kim/one" });
+    await signedJson(device, "POST", "/api/v1/issues/pulls", {
+      pulls: [{ url, title: `${one}: here`, body: null, branch: "b", state: "merged" }],
+    });
+    const { closed_at } = await read(one);
+    expect(closed_at).not.toBeNull();
+    // There, nobody knows of it. Once and again, all else comes over.
+    for (const title of ["Renamed there", "And again"]) {
+      expect((await there({ title })).body).toMatchObject({ issues: 2, moved: [one], kept: [] });
+      expect(await read(one)).toMatchObject({ title, state: "done", closed_at });
+    }
+    // What happens to it there is news, unless a pull request has moved it here since.
+    expect((await there({ state: "Canceled", closed_at: T(9) })).body).toMatchObject({ issues: 2, moved: [] });
+    expect(await read(one)).toMatchObject({ state: "canceled", closed_at: T(9) });
+    await signedJson(device, "POST", "/api/v1/issues/pulls", {
+      pulls: [{ url: `${url}1`, title: `${two}: here`, body: null, branch: "b", state: "open" }],
+    });
+    const moved = { issues: [of(t.key, 2, { state: "Backlog" as any })] };
+    expect((await t.send(moved)).body).toMatchObject({ moved: [two] });
+    expect((await read(two)).state).toBe("in_review");
+    expect((await t.send(moved, "?force=1")).body).toMatchObject({ moved: [] });
+    expect((await read(two)).state).toBe("backlog");
+  });
+
+  it("are known by where they are from, when they get another number or project there", async () => {
+    const [t, u] = [tracker(), tracker()];
+    const at = (n: number) => `${t.key}-id-${n}`;
+    const comment = (body: string) => [{ id: `${t.key}-c`, author: "Kim", body, created_at: T(1) }];
+    await t.send({ issues: [of(t.key, 1, { comments: comment("One") }), of(t.key, 2)] });
+    const renumbered = of(t.key, 5, { id: at(1), title: "Moved away and back", comments: comment("One, edited") });
+    const elsewhere = [{ key: `${t.key}-5`, here: `${t.key}-1` }];
+    expect((await t.send({ issues: [renumbered, of(t.key, 2)] })).body).toMatchObject({ issues: 2, elsewhere });
+    expect(await read(`${t.key}-1`)).toMatchObject({
+      title: "Moved away and back",
+      comment_list: [{ body: "One, edited" }],
+    });
+    expect((await signedFetch(device, "GET", `/api/v1/issues/${t.key}-5`)).status).toBe(404);
+    // What holds between them holds here too.
+    await t.send({ relations: { parents: [{ child: at(2), parent: at(1) }], links: [] } });
+    expect((await read(`${t.key}-2`)).parent).toBe(`${t.key}-1`);
+    // Somebody changes it here: it is named with the key that it has here.
+    await patch(`${t.key}-1`, { priority: 1 });
+    expect((await t.send({ issues: [renumbered] })).body).toMatchObject({
+      issues: 0,
+      kept: [`${t.key}-1`],
+      elsewhere,
+    });
+    // One that belongs to another project there stays in this one here, with its comments.
+    const away = { issues: [of(t.key, 7, { id: at(2), title: "In another team" }), of(u.key, 8)] };
+    expect((await u.send(away)).body).toMatchObject({
+      issues: 1,
+      elsewhere: [{ key: `${u.key}-7`, here: `${t.key}-2` }],
+    });
+    expect((await read(`${t.key}-2`)).title).toBe("Issue 2");
+    expect((await signedFetch(device, "GET", `/api/v1/issues/${u.key}-7`)).status).toBe(404);
+  });
+
+  it("wait for the owner since the oldest question that is open here, whatever is brought", async () => {
+    const t = tracker();
+    const bring = (more: Partial<Issue>, query = "") => t.send({ issues: [of(t.key, 1, more)] }, query);
+    await bring({});
+    const asked = await signedJson(device, "PATCH", `/api/v1/issues/${t.key}-1`, { decision: "Left or right?" });
+    const { decision_since } = ((await asked.json()) as any).issue;
+    await bring({ decision_at: T(3) }, "?force=1");
+    expect(await read(`${t.key}-1`)).toMatchObject({ decision_since, questions: [{ body: "Left or right?" }] });
+    await bring({ state: "Done" as any, closed_at: T(5) }, "?force=1");
+    expect(await read(`${t.key}-1`)).toMatchObject({ state: "done", decision_since: null });
   });
 
   it("leaves the numbers that are coming to those that come", async () => {

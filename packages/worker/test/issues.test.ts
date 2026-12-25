@@ -78,6 +78,14 @@ describe("a project's issues", () => {
     });
   });
 
+  it("do not start with one that is refused: its key stays free", async () => {
+    const first = (project: string, key: string, more: object = {}) =>
+      call("POST", "", { project, key, title: "First", ...more });
+    expect((await first("Boat", "BOA", { milestone: "Nowhere" })).body.error.code).toBe("no_milestone");
+    expect((await first("Boathouse", "BOA")).body.issue.key).toBe("BOA-1");
+    expect((await first("Boat", "BOT")).body.issue.key).toBe("BOT-1");
+  });
+
   it("have their numbers to themselves, also when many come at once", async () => {
     const made = await Promise.all(Array.from({ length: 8 }, (_, i) => make(`At once ${i}`)));
     expect(new Set(made.map((m) => m.key)).size).toBe(8);
@@ -388,6 +396,10 @@ describe("what the owner has to decide", () => {
       decision_since: i.decision_since,
       questions: [{ body: "Now or later?" }],
     });
+    // One that is set waiting as it is opened again waits from then on, also without any question.
+    const quiet = await make("Without a question", { state: "done" });
+    const { issue } = (await call("PATCH", `/${quiet.key}`, { state: "todo", waiting: true })).body;
+    expect(issue).toMatchObject({ decision_since: issue.updated_at, questions: [] });
     await call("PATCH", `/${i.key}`, { state: "done" });
     expect(
       (await call("PATCH", `/${i.key}`, { decision: "Really?", state: "todo" })).body.issue.questions.map(

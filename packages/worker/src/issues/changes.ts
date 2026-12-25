@@ -3,7 +3,7 @@ import { type IssueCreate, type IssueState, type IssueUpdate, isClosed } from "@
 import { randomId } from "../core/encoding.ts";
 import { merge3 } from "../core/merge.ts";
 import { Refusal } from "../core/refusal.ts";
-import { batch, first, sql } from "../core/sql.ts";
+import { batchIf, first, type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { tick, withCount } from "./boxes.ts";
 import { question } from "./comments.ts";
@@ -17,14 +17,25 @@ import { addRefs, changeRefs, followText } from "./refs.ts";
 import { type EventRow, type IssueRow, keyOf } from "./rows.ts";
 import { indexIssue } from "./search.ts";
 import { checkFree, moveTo, stateFields } from "./states.ts";
-import { issueById } from "./store.ts";
+import { asItIs } from "./store.ts";
 import { trackerFor } from "./trackers.ts";
-import { type Change, changing, newIssue, tell } from "./writing.ts";
+import { type Change, changing, newIssue, tell, untilWritten } from "./writing.ts";
 
 export async function createIssue(work: Work, input: IssueCreate): Promise<IssueRow> {
   const { db } = work;
+  const id = randomId();
+  await untilWritten(async () => {
+    const { project, holds, begins } = await trackerFor(work, input.project, input.key);
+    const done = await batchIf(db, holds, [...begins, ...(await planIssue(work, id, project, input))]);
+    return done && { result: undefined };
+  }, `The issues of ${input.project} are being started. Try again.`);
+  return asItIs(db, id);
+}
+
+/** What writes a new issue down, in a project that keeps issues, or does with the first of them. */
+async function planIssue(work: Work, id: string, project: string, input: IssueCreate): Promise<Sql[]> {
+  const { db } = work;
   const { origin } = work.config;
-  const { project } = await trackerFor(work, input.project, input.key);
   const { state = "todo", body = "", blocks = [], blocked_by = [], related = [], decision } = input;
   if (decision && isClosed(state)) throw new Refusal(400, "closed", "A closed issue waits for no decision.");
   const others = await needIssues(work, [
@@ -38,11 +49,11 @@ export async function createIssue(work: Work, input: IssueCreate): Promise<Issue
   const milestone = input.milestone && (await needMilestone(db, project, input.milestone));
   const labels = await spelled(db, project, input.labels ?? []);
 
-  const stamp: Stamp = { issueId: randomId(), by: authorOf(work), at: new Date().toISOString() };
-  const { issueId: id, by, at } = stamp;
+  const stamp: Stamp = { issueId: id, by: authorOf(work), at: new Date().toISOString() };
+  const { by, at } = stamp;
   // One that is written down as already begun, or done, was put there by hand: older news of a pull request does not move it.
   const placed = state === "todo" || state === "backlog" ? undefined : { state };
-  await batch(db, [
+  return [
     newIssue(id, project, sql`next`, {
       ...withCount(body),
       ...stateFields(state, at),
@@ -68,8 +79,7 @@ export async function createIssue(work: Work, input: IssueCreate): Promise<Issue
     ...related.flatMap((ref) => link(stamp, "related", others(ref).id)),
     ...followText(origin, stamp, "", body),
     ...(decision ? question(origin, stamp, decision, input) : []),
-  ]);
-  return (await issueById(db, id))!;
+  ];
 }
 
 /** Returns the issue as it is then, and what else there is to say about the change. */
@@ -79,7 +89,7 @@ export async function updateIssue(
   update: IssueUpdate,
 ): Promise<{ row: IssueRow; notes: string[] }> {
   const notes = await changing(work, issue, (change) => planUpdate(work, change, update));
-  return { row: (await issueById(work.db, issue.id))!, notes };
+  return { row: await asItIs(work.db, issue.id), notes };
 }
 
 /** What each step finds wrong is told before what a later one would; the history tells what they do in this order too. */
@@ -98,7 +108,7 @@ async function planUpdate(work: Work, change: Change, update: IssueUpdate): Prom
 
   if (fields.title !== undefined || fields.body !== undefined) statements.push(...indexIssue(issue.id));
   if (fields.body !== undefined) statements.push(...followText(work.config.origin, change, issue.body, fields.body));
-  if (isClosed(issue.state) && !isClosed(state)) statements.push(waitAgain(issue.id));
+  if (isClosed(issue.state) && !isClosed(state)) statements.push(waitAgain(issue.id, fields.decision_at));
   return notes;
 }
 

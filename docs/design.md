@@ -713,6 +713,8 @@ alter table secrets add column mode text not null default 'request';  -- request
 `artifact issue import linear --team HAR` が、番号・状態・優先度・ラベル・親子・つながり・コメント・リンク・画像を移す。Linear の project はマイルストーンになる。Linear には読むだけで何も書かない。`--dry-run` は何が起きるかだけを出す。
 
 - 何度でもやり直せる。前に取り込んだ課題は、こちらで変えていなければ更新し、変えていれば残して知らせる（`--force` で上書き）
+- pull request がこちらで進めた課題は、状態（とブランチ、始めた時と終えた時）だけを残し、ほかは更新して、どれかを知らせる。向こうの状態が前の取り込みのときと違えば、それは新しい知らせなので、向こうに合わせる。ただし、前の取り込みより後に pull request が進めたものは残す
+- 課題は、番号ではなく向こうの id（`issues.source`）で見分ける。向こうで番号が変わった課題は、こちらの番号のまま更新する。こちらで別のプロジェクトにあるものには触れない。どちらも知らせる
 - 本文の中の Linear のアドレス（課題・コメント・画像）は、こちらのものに書き換える
 - 移さないもの: 担当者、動画などの添付、Linear の文書へのリンク先（リンクは残る）
 
@@ -730,7 +732,9 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 ### D1（0021_issues.sql）
 
-`issue_trackers`（プロジェクトとキー）、`issues`、`issue_labels`、`issue_links`、`issue_refs`（pull request・コミット・ページ・アドレス）、`issue_comments`、`issue_events`、`issue_milestones`、`issue_files`・`issue_file_uses`、`issue_hooks`、`issue_text`（FTS5）。
+`issue_trackers`（プロジェクトとキー）、`issues`、`issue_labels`、`issue_links`、`issue_refs`（pull request・コミット・ページ・アドレス）、`issue_comments`、`issue_events`、`issue_milestones`、`issue_files`・`issue_file_uses`、`issue_hooks`、`issue_text`（FTS5）。`0026_issue_sources.sql` は、よそから来た課題を向こうの id で引くための索引。
+
+プロジェクトの最初の課題は、`issue_trackers` の行と同じ `batch` で書く。断られた課題が、キーだけを残していくことはない。
 
 ### まだないもの
 
@@ -1156,7 +1160,7 @@ UI は英語。README と skills も英語にする（汎用の OSS として出
 - 公開・保存のたびに、応答を返した後（`waitUntil`）で埋め込む。版の変わっていないページはやり直さない。短くなったページの余った段落は消す。ゴミ箱を本当に空にするときに、ベクトルも消す
 - 前からあるページは、Settings の「Search by meaning」のボタンで 10 件ずつ埋め込む（ボタンは残りが無くなるまで繰り返す）。毎日の後片付けでも 10 件ずつ進める。1 回のリクエストで呼べる数に収めるため
   - 0009 より前のページは本文が D1 に無いので、先に `artifact reindex` で、CLI が今の版のファイルから本文とリンクを読み直して送る（`PUT /api/v1/artifacts/:id/text`。版は作らない）
-- 検索は、言葉の検索（FTS5）と、言葉をベクトルにして近い段落を 40 個引いたもの（cosine 0.5 未満は捨てる）を、順位の逆数（RRF、k = 60）で 1 つに並べる。意味だけで見つかったページには「by meaning」を付け、合った段落を抜粋にする。Members only の扱いとゴミ箱は言葉の検索と同じ
+- 検索は、言葉の検索（FTS5）と、言葉をベクトルにして近い段落を 100 個（中身を付けずに引ける上限。長いページは近い段落をいくつも持ち、少ないとほかのページの席が無くなる）引いたもの（cosine 0.5 未満は捨てる）を、順位の逆数（RRF、k = 60）で 1 つに並べる。意味だけで見つかったページには「by meaning」を付け、合った段落を抜粋にする。Members only の扱いとゴミ箱は言葉の検索と同じ
 - Workers AI と Vectorize の binding はデプロイの設定（`scripts/config.mjs` が書く `wrangler.local.toml`）にだけある。テストと `wrangler dev` は言葉だけで探し、意味の部分は偽物の AI と索引を渡して確かめる。binding が無いとき、Workers AI が断ったとき（無料プランで 1 日分を使い切ったなど）は、言葉の検索だけで答える
 - 費用: 埋め込みは 100 万トークンで 1,075 Neurons。無料の 1 日 10,000 Neurons で、毎日 900 万トークンほど埋め込める。保存は 1 段落 1,024 次元なので、無料プランの 500 万次元で約 4,900 段落。検索は 1 回 1,024 次元で、月 約 29,000 回
 - 索引は `scripts/deploy.mjs` が無ければ作る（`wrangler vectorize create artifacts-pages --dimensions=1024 --metric=cosine`）

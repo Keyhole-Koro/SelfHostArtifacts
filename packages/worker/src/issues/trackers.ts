@@ -2,11 +2,12 @@
 import { projectChangeableBy, projectVisibleTo } from "../access/access.ts";
 import { audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
-import { all, allOf, batch, first, sql } from "../core/sql.ts";
+import { all, allOf, batchIf, first, type Sql, sql } from "../core/sql.ts";
 import type { Reader, Work } from "../core/work.ts";
 import { projectNamed } from "../projects/projects.ts";
 import { ensureProject } from "../projects/store.ts";
 import { BY_DUE, CLOSED, type MilestoneRow, type TrackerRow } from "./rows.ts";
+import { untilWritten } from "./writing.ts";
 
 /** A tracker with what its issues can be found by, and how many of them there are. */
 export interface Tracker extends TrackerRow {
@@ -107,8 +108,16 @@ export async function keysFor(db: D1Database, project: string | null): Promise<s
   return trackers.map(({ key }) => key);
 }
 
+/** The issues of a project, or what starts them when it keeps none yet: that is written with the first of them (batchIf). */
+export interface TrackerToBe extends Pick<TrackerRow, "project" | "key"> {
+  /** What has to be true for it: nobody has started them meanwhile, nor taken the key. */
+  holds: Sql;
+  begins: Sql[];
+}
+
 /** Where a new issue of the project goes. When it keeps none yet, `key` starts them. */
-export async function trackerFor(work: Work, project: string, key?: string): Promise<TrackerRow> {
+export async function trackerFor(work: Work, project: string, key?: string): Promise<TrackerToBe> {
+  const { db } = work;
   const tracker = await trackerOf(work, project);
   if (tracker && key && key !== tracker.key)
     throw new Refusal(
@@ -116,45 +125,49 @@ export async function trackerFor(work: Work, project: string, key?: string): Pro
       "tracker_exists",
       `The issues of ${tracker.project} have the key ${tracker.key}, not ${key}.`,
     );
-  if (tracker) return tracker;
-  if (key) return createTracker(work, project, key);
-  const others = await listTrackers(work);
-  throw new Refusal(
-    400,
-    "no_tracker",
-    `The project ${project} keeps no issues yet. To start them, name a key for them too (key: HAR makes HAR-1, HAR-2, …).${others.length ? ` Projects that keep issues: ${others.map((t) => `${t.project} (${t.key})`).join(", ")}.` : ""}`,
-  );
+  if (tracker) return { project: tracker.project, key: tracker.key, holds: sql`true`, begins: [] };
+  if (!key) {
+    const others = await listTrackers(work);
+    throw new Refusal(
+      400,
+      "no_tracker",
+      `The project ${project} keeps no issues yet. To start them, name a key for them too (key: HAR makes HAR-1, HAR-2, …).${others.length ? ` Projects that keep issues: ${others.map((t) => `${t.project} (${t.key})`).join(", ")}.` : ""}`,
+    );
+  }
+  const other = await first<TrackerRow>(db, sql`select * from issue_trackers where key = ${key}`);
+  if (other) throw new Refusal(409, "key_taken", `${key} is the key of the project ${other.project}. Pick another.`);
+  const [name, now] = [await projectNamed(db, project), new Date().toISOString()];
+  return {
+    project: name,
+    key,
+    holds: sql`not exists (select 1 from issue_trackers where project = ${name} or key = ${key})`,
+    begins: [
+      ensureProject(name, now),
+      sql`insert into issue_trackers (project, key, created_at) values (${name}, ${key}, ${now})`,
+    ],
+  };
 }
 
-/** Starts the issues of a project for themselves, before there is one. */
-export async function startTracker(work: Work, project: string, key: string): Promise<TrackerRow> {
-  const tracker = await createTracker(work, project, key);
+/** The same, and starts them for themselves, before there is one. */
+export const trackerStarted = (
+  work: Work,
+  project: string,
+  key: string,
+): Promise<Pick<TrackerRow, "project" | "key">> =>
+  untilWritten(async () => {
+    const { holds, begins, ...its } = await trackerFor(work, project, key);
+    if (begins.length && !(await batchIf(work.db, holds, begins))) return undefined;
+    return { result: its };
+  }, `The issues of ${project} are being started. Try again.`);
+
+/** Starts the issues of a project because somebody says so. */
+export async function startTracker(
+  work: Work,
+  project: string,
+  key: string,
+): Promise<Pick<TrackerRow, "project" | "key">> {
+  const tracker = await trackerStarted(work, project, key);
   const { project: id } = tracker;
   await audit(work, "issue.tracker_create", { type: "project", id }, { metadata: { key: tracker.key } });
   return tracker;
-}
-
-async function createTracker(work: Work, project: string, key: string): Promise<TrackerRow> {
-  const { db } = work;
-  const name = await projectNamed(db, project);
-  const started = async () => {
-    const has = await trackerCalled(work, name);
-    if (!has || has.key === key) return has;
-    throw new Refusal(
-      409,
-      "tracker_exists",
-      `The project ${has.project} keeps its issues as ${has.key}-1, ${has.key}-2, …`,
-    );
-  };
-  const has = await started();
-  if (has) return has;
-  const now = new Date().toISOString();
-  await batch(db, [
-    ensureProject(name, now),
-    sql`insert or ignore into issue_trackers (project, key, created_at) values (${name}, ${key}, ${now})`,
-  ]);
-  const tracker = await started();
-  if (tracker) return tracker;
-  const other = await first<TrackerRow>(db, sql`select * from issue_trackers where key = ${key}`);
-  throw new Refusal(409, "key_taken", `${key} is the key of the project ${other?.project}. Pick another.`);
 }

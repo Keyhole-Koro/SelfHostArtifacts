@@ -1,4 +1,4 @@
-/** Pages that somebody else moves, changes or deletes at the moment in which a request is about to write. */
+/** What somebody else does at the very moment in which a request is about to write, or has just written. */
 import { describe, expect, it } from "@artifact/testing";
 import {
   browserGet,
@@ -11,7 +11,7 @@ import {
   type TestDevice,
   uploadBlob,
 } from "./support/helpers.ts";
-import { overtakenBy } from "./support/overtaken.ts";
+import { followedBy, overtakenBy } from "./support/overtaken.ts";
 import { env } from "./support/runtime.ts";
 
 type Send = typeof signedJson;
@@ -35,8 +35,8 @@ async function answer(res: Response) {
 const placeOf = (id: string) =>
   env.DB.prepare("select project, parent, deleted_at is not null as gone from artifacts where id = ?").bind(id).first();
 
-describe("at the same moment", () => {
-  it("two pages do not go under each other, nor one under a page that has just gone below it", async () => {
+describe("pages at the same moment", () => {
+  it("do not go under each other, nor under one that has just gone below them", async () => {
     const { device, ids } = await pages("Loop", "A", "B", "C");
     const [a, b, c] = ids;
     await move(device, c, { parent: a });
@@ -113,5 +113,34 @@ describe("at the same moment", () => {
       expect.stringContaining("That page cannot hold this one"),
     ]);
     expect((await browserGet(`/a/${ids[0]}`, owner.cookie)).status).toBe(200);
+  });
+});
+
+describe("issues at the same moment", () => {
+  const make = (device: TestDevice, project: string, key: string, by: Send = signedJson) =>
+    by(device, "POST", "/api/v1/issues", { project, key, title: "Work" });
+  const keyOf = async (res: Response) => ((await res.json()) as { issue: { key: string } }).issue.key;
+
+  it("both get a number, when they are the first two of their project", async () => {
+    const device = await createDevice();
+    const first = overtakenBy(async () => expect(await keyOf(await make(device, "Slip", "SLI"))).toBe("SLI-1"));
+    expect(await keyOf(await make(device, "Slip", "SLI", first))).toBe("SLI-2");
+  });
+
+  it("do not begin under a key that another project has just taken, and nothing is left of it", async () => {
+    const device = await createDevice();
+    const first = overtakenBy(() => make(device, "Dockyard", "DOC"));
+    expect(await answer(await make(device, "Dock", "DOC", first))).toEqual([409, "key_taken"]);
+    expect(await env.DB.prepare("select 1 from spaces where name = 'Dock'").first()).toBeNull();
+    expect(await keyOf(await make(device, "Dock", "DOK"))).toBe("DOK-1");
+  });
+
+  it("are answered as they were written, when somebody deletes one just then", async () => {
+    const [device, owner] = [await createDevice(), await sessionCookie("root")];
+    const key = await keyOf(await make(device, "Sluice", "SLU"));
+    const gone = () => browserPost(`/issues/${key}/delete`, owner.cookie, { csrf: owner.csrf });
+    const changed = await followedBy(gone)(device, "PATCH", `/api/v1/issues/${key}`, { state: "done" });
+    expect([changed.status, await changed.json()]).toMatchObject([200, { issue: { key, state: "done" } }]);
+    expect((await signedFetch(device, "GET", `/api/v1/issues/${key}`)).status).toBe(404);
   });
 });

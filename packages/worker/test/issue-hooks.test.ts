@@ -427,6 +427,14 @@ describe("a pull request", () => {
     expect(await state(closed)).toBe("in_progress");
   });
 
+  it("merged in the same second in which somebody moved the issue ends it: GitHub tells whole seconds", async () => {
+    const key = await make();
+    const { updated_at } = ((await (await patch(key, { state: "in_progress" })).json()) as any).issue;
+    const second = `${updated_at.slice(0, 19)}Z`;
+    await pull(33, { title: `${key}: x`, state: "merged", at: second });
+    expect(await state(key)).toBe("done");
+  });
+
   it("that somebody took off is not brought back by news of it", async () => {
     const key = await make();
     await pull(28, { title: `${key}: x` });

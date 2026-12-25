@@ -24,10 +24,10 @@ export const closedAsk = (issue: IssueRow, state: IssueState): Refusal =>
     { issue: keyOf(issue), state },
   );
 
-/** An open issue waits for the owner since its oldest question that is not settled. */
-export const waitAgain = (issueId: string): Sql =>
-  sql`update issues set decision_at = case when state not in ${CLOSED} then
-      (select min(c.created_at) from issue_comments c where c.issue_id = issues.id and ${OPEN_QUESTION}) end
+/** An open issue waits for the owner since its oldest question that is not settled. Without one, since `otherwise`. */
+export const waitAgain = (issueId: string, otherwise: string | null = null): Sql =>
+  sql`update issues set decision_at = case when state not in ${CLOSED} then coalesce((select min(c.created_at)
+      from issue_comments c where c.issue_id = issues.id and ${OPEN_QUESTION}), ${otherwise}) end
     where id = ${issueId}`;
 
 /** The same once a question is gone. An issue that the owner had put on top before it was asked stays there. */

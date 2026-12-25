@@ -40,7 +40,7 @@ import { saveMilestone } from "./milestones.ts";
 import { applyPulls } from "./pulls.ts";
 import { type IssueRow, issueUrl, keyOf } from "./rows.ts";
 import { pictureResponse } from "./screens/files.ts";
-import { findComment, issueById } from "./store.ts";
+import { asItIs, findComment } from "./store.ts";
 import { summaries } from "./summaries.ts";
 import { needTracker, startTracker, type Tracker, trackerOf, trackersInFull } from "./trackers.ts";
 import { hookSecret, hookUrl } from "./webhook.ts";
@@ -208,7 +208,7 @@ issuesApi.post("/:key/comments", async (c) => {
   const { work } = c.var;
   const issue = await needIssue(work, c.req.param("key"));
   const id = await commentFromComputer(work, issue, await jsonBody(c, issueCommentSchema));
-  const [now] = await summaries(work, [(await issueById(work.db, issue.id))!]);
+  const [now] = await summaries(work, [await asItIs(work.db, issue.id)]);
   return c.json({ id, url: `${issueUrl(work.config.origin, keyOf(issue))}#c-${id}`, issue: now! }, 201);
 });
 
@@ -221,5 +221,5 @@ issuesApi.patch("/:key/comments/:id", async (c) => {
   if (!comment) throw new Refusal(404, "not_found", `${keyOf(issue)} has no such comment.`);
   checkWriter(work, comment);
   await editComment(work, issue, comment.id, body);
-  return changed(c, (await issueById(work.db, issue.id))!);
+  return changed(c, await asItIs(work.db, issue.id));
 });

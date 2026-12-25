@@ -26,6 +26,9 @@ export const issueById = (db: D1Database, id: string): Promise<IssueRow | undefi
 export const issueEvenDeleted = (db: D1Database, id: string): Promise<IssueRow | undefined> =>
   first(db, sql`select ${ISSUE} from ${ISSUES_BY_KEY} where i.id = ${id}`);
 
+/** One that was here a moment ago, as it is after a change: somebody may have deleted it just then. */
+export const asItIs = async (db: D1Database, id: string): Promise<IssueRow> => (await issueEvenDeleted(db, id))!;
+
 /** One of an issue's comments. */
 export const findComment = (db: D1Database, issueId: string, id: string): Promise<CommentRow | undefined> =>
   first(db, sql`select * from issue_comments where id = ${id} and issue_id = ${issueId}`);
