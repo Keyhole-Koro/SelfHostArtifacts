@@ -4,7 +4,7 @@
  * comfort: without this script every link and every form still works.
  */
 import { AHEAD_COOKIE } from "./cookies.ts";
-import { all, elementOf, on, remember } from "./dom.browser.ts";
+import { all, elementOf, on, onceStyled, remember } from "./dom.browser.ts";
 import { keepFresh } from "./frame/fresh.browser.ts";
 import { reveal } from "./frame/lines.browser.ts";
 import { calm, closeSheet, dropSheet, fold, phone, told } from "./frame/sheets.browser.ts";
@@ -146,7 +146,7 @@ function drawn(): void {
   writeOn();
 }
 document.addEventListener("turned", drawn);
-drawn();
-addEventListener("load", drawn); // Only now the sheet is there that the address names, and in Safari the style.
+onceStyled(drawn);
+addEventListener("load", drawn); // Only now the sheet is there that the address names.
 keepFresh();
 if (!calm.matches) root.classList.add("lively");

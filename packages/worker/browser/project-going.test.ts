@@ -30,6 +30,11 @@ const heading = (page: Page, name: string) => centre(page).getByRole("heading", 
 const places = (page: Page) => page.getByRole("navigation", { name: "In this project" });
 /** How far the pane is scrolled in which something is. */
 const spot = (page: Page) => centre(page).evaluate((main) => main.scrollTop);
+/** Goes to a page whose style comes last. Safari does not wait for that before it runs the scripts. */
+async function withLateStyle(page: Page, go: () => Promise<unknown>): Promise<void> {
+  const goOn = await hold(page, /\/site\.css/);
+  await Promise.all([page.waitForResponse(/\/frame\.js/).then(goOn), go()]);
+}
 
 describe("a sheet on a phone", () => {
   const menu = (page: Page) => page.getByRole("navigation", { name: "Menu" });
@@ -145,7 +150,7 @@ describe("the way back", () => {
 
     await map.click();
     await expect(page).toHaveURL(/\/a\//);
-    await page.goBack();
+    await withLateStyle(page, () => page.goBack());
     await expect(map).toBeInViewport();
     expect(await spot(page)).toBe(spots[1]);
     await page.goBack();
@@ -292,13 +297,15 @@ describe("a press whose answer takes a while", () => {
 describe("a newer version of the site", () => {
   it("is loaded with the next press, and says all the same what that did", async () => {
     await project("Lock", "LOC");
-    const page = await open("/p/Lock", mika);
+    const page = await open("/p/Lock", mika, UPRIGHT);
     const style = page.locator("link[rel=stylesheet]");
     await style.first().evaluate((style: HTMLLinkElement) => {
       style.href += "#older";
     });
-    await choose(centre(page), "Steel");
+    await withLateStyle(page, () => choose(centre(page), "Steel"));
     await expect(said(page)).toContainText("LOC-3 is answered");
+    const { y, height } = (await said(page).boundingBox())!;
+    expect(UPRIGHT.viewport.height - y - height).toBeLessThan(40); // It is at the lower edge.
     await expect(style.first()).not.toHaveAttribute("href", /older/);
     await expect(page).toHaveURL(/\/p\/Lock$/);
   });

@@ -2,7 +2,7 @@
  * Where one is in a pane. A pane that shows something else begins at its top, and on the way back where one was. The
  * browser sees to that only for a page that scrolls as a whole.
  */
-import { all } from "../dom.browser.ts";
+import { all, onceStyled } from "../dom.browser.ts";
 import type { How } from "./turn.browser.ts";
 
 const panes = () => all(".pane");
@@ -18,7 +18,9 @@ addEventListener("pagehide", () => {
   note();
   history.replaceState({ spots: [...spots] }, "");
 });
-if (history.state?.spots) for (const pane of panes()) pane.scrollTop = spots.get(subjectOf(pane)) ?? 0;
+onceStyled(() => {
+  if (history.state?.spots) for (const pane of panes()) pane.scrollTop = spots.get(subjectOf(pane)) ?? 0;
+});
 
 /**
  * Notes where one is before the screen changes. What it returns puts that right afterwards: a pane that shows the same

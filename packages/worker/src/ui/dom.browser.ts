@@ -42,6 +42,12 @@ export function on<Type extends keyof DocumentEventMap, E extends Element>(
   });
 }
 
+/** Calls `act` when the page has its style. Safari runs our scripts before that, while nothing is where it will be. */
+export function onceStyled(act: () => void): void {
+  if (document.styleSheets.length) act();
+  else addEventListener("load", act);
+}
+
 /** The browser reports the end of a pull as a click, too. That one goes nowhere. */
 export function ignoreClick(): void {
   const ignore = (event: Event) => {
