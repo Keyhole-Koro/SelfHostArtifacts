@@ -15,7 +15,8 @@ const [ISSUES, OPEN, PAGES, COMMENTS, CHANGES] = [3000, 300, 300, 200, 40];
 
 /**
  * The rows that a screen may read, not far above what it does read. Only who looks for words, picks a label, or asks for
- * closed issues, may have the 2,700 read that are closed. No open issue has the label "over". Up to 450 are for the bell of somebody who has read nothing yet.
+ * closed issues, may have the 2,700 read that are closed. No open issue has the label "over". Up to 450 are for the bell of
+ * somebody who has read nothing yet.
  */
 const MOST: Record<string, number> = {
   "/": 1_700,

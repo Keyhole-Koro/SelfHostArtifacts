@@ -59,10 +59,10 @@ export interface JustSaid {
  */
 export function justSaidQuery(screen: Screen): Sql {
   const { what, about = "" } = justDone(screen) ?? {};
-  const isAnswer = what === "answered";
-  const [tracker, number] = isAnswer || what === "told" ? about.split("-") : [];
+  if (what !== "answered" && what !== "told") return sql`select null where false`;
+  const [tracker = "", number] = about.split("-");
   return sql`select c.id, c.body from ${ISSUES_BY_KEY} join issue_comments c on c.issue_id = i.id
-    where t.key = ${tracker ?? null} and i.number = ${Number(number)} and c.answers = ${isAnswer ? 1 : 0}
+    where t.key = ${tracker} and i.number = ${Number(number)} and c.answers = ${what === "answered" ? 1 : 0}
       and c.author_user = ${screen.viewer.userId} order by c.created_at desc, c.n desc limit 1`;
 }
 

@@ -37,6 +37,8 @@ export function drawRegion(shape: Shape, filled: Filled, scene: Scene, marks: Ma
     const inner = drawWhole(block, filled.get(block.id), scene);
     const taped = tape ? " tape" : "";
     if (isLine(scene.region)) return inner && html`<span class="cell${taped}" data-block="${block.id}">${inner}</span>`;
+    // Where nothing waits a line says so, unless there are ideas to look at. Any other empty block is left out; if something
+    // is said under it, its heading stays.
     const shown = inner ?? (asks(block) ? !ideas && drawNothingWaits(scene) : says && heading(block, [], scene));
     if (!shown && !says && !ideas) return null;
     return html`<section class="block is-${block.show}${taped}" data-block="${block.id}">${shown}${says}${ideas}</section>`;

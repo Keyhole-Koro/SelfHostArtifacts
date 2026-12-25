@@ -1,4 +1,4 @@
-/** What waits for the owner on the front of a project: where it stands, and what is said of an answer. */
+/** What waits for the owner on the front of a project: where it stands, and what it says. */
 import type { FrontStep } from "@artifact/shared";
 import { beforeAll, describe, expect, it } from "@artifact/testing";
 import {
