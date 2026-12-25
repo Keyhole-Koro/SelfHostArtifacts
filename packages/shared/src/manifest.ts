@@ -24,7 +24,7 @@ export function invalidPathReason(path: string): string | undefined {
 
 const HOSTNAME = /^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
-export const allowConnectSchema = z
+const allowConnectSchema = z
   .array(
     z
       .string()
@@ -136,10 +136,10 @@ export function hashOf(ref: string): string {
 
 /** The file a build writes beside its pages to publish them as a set (`artifact publish <dir>`). */
 export const SET_FILE = "artifact-set.json";
-export const MAX_SET_PAGES = 100;
+const MAX_SET_PAGES = 100;
 
 /** A page's name in its set, and the set's name in its project: what stays the same from build to build. */
-export const setKeySchema = z
+const setKeySchema = z
   .string()
   .trim()
   .min(1, "a key is empty")
@@ -147,7 +147,7 @@ export const setKeySchema = z
   .regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/, "a key is letters, digits and . _ / -, starting with a letter or digit");
 
 /** What a version was built from, as the build says: shown on the page, not checked. */
-export const sourceSchema = z
+const sourceSchema = z
   .object({
     repo: z.string().trim().max(200).optional(),
     commit: z.string().trim().max(80).optional(),
@@ -244,8 +244,6 @@ export const setFileSchema = z
   })
   .strict()
   .superRefine((s, ctx) => checkPages(s.pages, undefined, ctx));
-
-export type SetFile = z.infer<typeof setFileSchema>;
 
 /** POST /api/v1/sets: a set's pages with all of its files. Every page's version holds every file. */
 export const setRequestSchema = z

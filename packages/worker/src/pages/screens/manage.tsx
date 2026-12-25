@@ -1,4 +1,4 @@
-import { labelSchema, labelsSchema, MAX_LABELS, projectSchema } from "@artifact/shared";
+import { labelSchema, labelsSchema, MAX_LABELS, MAX_PROJECT_NAME, projectSchema } from "@artifact/shared";
 import { Hono } from "hono";
 import { fromForm, onlyOwner, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
@@ -15,7 +15,11 @@ manageAnswers.post("/a/:id/project", onlyOwner, fromForm, async (c) => {
   const id = c.req.param("id");
   const name = (await formFields(c)).one("project")?.trim() || null;
   if (name && !projectSchema.safeParse(name).success)
-    throw new Refusal(400, "bad_project", "A project name is one line of at most 60 characters, without slashes.");
+    throw new Refusal(
+      400,
+      "bad_project",
+      `A project name is one line of at most ${MAX_PROJECT_NAME} characters, without slashes.`,
+    );
   await moveToProject(c.var.work, id, name);
   return c.redirect(`/a/${id}?move=1`, 303);
 });
