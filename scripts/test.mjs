@@ -178,7 +178,9 @@ async function run(bundles, temp) {
     "--disable-warning=ExperimentalWarning", // node:sqlite on Node 22
     "--test",
     `--test-reporter=${pathToFileURL(join(import.meta.dirname, "test-reporter.mjs"))}`,
-    "--test-timeout=120000", // for what waits for something that never comes
+    // For what waits for something that never comes. It is the limit of a whole file too, and one with a browser may
+    // take minutes.
+    `--test-timeout=${browser ? 300_000 : 120_000}`,
     ...nodeOptions,
     "--", // without it an option that lacks its value takes the first file for it
   ];
