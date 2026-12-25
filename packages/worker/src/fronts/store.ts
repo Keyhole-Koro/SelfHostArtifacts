@@ -168,13 +168,13 @@ export const movesQuery = (project: string, n: number, userId: string): Sql =>
   sql`${since(project, n)} select count(*) as moves from since join front_changes on project = ${project} and n = at
     where began is not null and author_user = ${userId}`;
 
-/** What the rules of consent need to know: what waits, what was turned down or taken off, and the ideas that counted at once. */
+/** What the rules of consent go by: what waits and what was decided, then what was taken off, which can be much. */
 export async function decisionsOf(db: D1Database, project: string): Promise<ChangeRow[]> {
   const rows = await all<Stored>(
     db,
     sql`select ${COLUMNS} from front_changes where project = ${project}
         and (state in ('waits', 'turned_down') or mark is not null or took_off is not null)
-      order by n desc limit 100`,
+      order by state = 'counts' and mark is null, n desc limit 100`,
   );
   return rows.map(changeOf);
 }

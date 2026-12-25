@@ -206,6 +206,17 @@ describe("what stood on the front and was taken off", () => {
     await accept(mio, "Marsh", 2);
     expect(await idea("Marsh", 2, [guides]), "with a yes to another one").toMatchObject(brings(2));
   });
+
+  it("does not hide what they said no to, nor what waits, however much of it there is", async () => {
+    await page("Sluice", "Gates");
+    await idea("Sluice", 0, [guides]);
+    await remove(mio, "Sluice", 1, back);
+    await idea("Sluice", 2, [put("page", { title: "Now" })]);
+    const week = (n: number) => put("week", { show: "facts", items: [{ label: `Week ${n}`, text: "At sea" }] });
+    await asked("Sluice", 2, [{ ...week(4), in: "right" } as FrontStep]);
+    for (let n = 4; n < 105; n++) await asked("Sluice", n, [week(n + 1)]);
+    await expect(asked("Sluice", 105, [guides])).rejects.toThrow("turned this down");
+  });
 });
 
 describe("an idea that waits", () => {
