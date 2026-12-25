@@ -1,6 +1,7 @@
 /** The passages of the page that people comment on: what is selected now, and what has comments already. */
 import { all, make } from "../../ui/dom.browser.ts";
 import { hear, tell } from "../frame/line.browser.ts";
+import { linkAt } from "../frame/link.browser.ts";
 
 const MARKS = "mark.artifact-comment";
 const STYLE = `${MARKS}{background:rgba(245,196,0,.35);color:inherit;cursor:pointer;border-radius:2px}${MARKS}.on{background:rgba(245,196,0,.7)}`;
@@ -49,7 +50,7 @@ function mark(id: string, words: string): void {
     const at = text.data.indexOf(words);
     if (at < 0 || text.parentElement?.closest(`script,style,${MARKS}`)) continue;
     const onclick = (e: Event) => {
-      e.stopPropagation();
+      if (!linkAt(e)) e.stopPropagation(); // one in a link opens what the link leads to as well (links.browser.ts)
       tell({ type: "artifact:comment", id });
     };
     const marked = make("mark", { className: "artifact-comment", onclick });
