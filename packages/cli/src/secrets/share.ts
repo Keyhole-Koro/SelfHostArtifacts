@@ -3,8 +3,9 @@ import { session, signedJson } from "../client.ts";
 import { ArtifactError } from "../error.ts";
 import { operation } from "../operation.ts";
 import { numberOf, value, values } from "../options.ts";
-import { encryptForLink, readSecretItems } from "../secret.ts";
+import { encryptForLink } from "./encrypt.ts";
 import { file, hours, keys, keysFrom, label } from "./input.ts";
+import { readSecretItems } from "./items.ts";
 
 /** The first browser that opens the link and presses Show reads the values; no further step is needed. */
 export const share = operation({

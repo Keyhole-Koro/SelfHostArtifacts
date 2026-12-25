@@ -4,8 +4,9 @@ import { fingerprint } from "../crypto.ts";
 import { ArtifactError } from "../error.ts";
 import { operation } from "../operation.ts";
 import { values } from "../options.ts";
-import { encryptForRecipient, readSecretItems } from "../secret.ts";
+import { encryptForRecipient } from "./encrypt.ts";
 import { file, keys, keysFrom, secretId } from "./input.ts";
+import { readSecretItems } from "./items.ts";
 
 const NOT_READY: Record<string, string> = {
   waiting: "Nobody has opened the link yet. Send it to the recipient and wait until the status is claimed.",

@@ -6,15 +6,8 @@ import { SECRET_CRYPTO_JS, SECRET_LINK_KEY, secretEnvelopeSchema, secretShareEnv
 import { describe, expect, it } from "@artifact/testing";
 import { fingerprint } from "../src/crypto.ts";
 import { ArtifactError } from "../src/error.ts";
-import {
-  encryptForLink,
-  encryptForRecipient,
-  parseEnv,
-  parseJson,
-  readSecretItems,
-  selectItems,
-  validateItems,
-} from "../src/secret.ts";
+import { encryptForLink, encryptForRecipient } from "../src/secrets/encrypt.ts";
+import { parseEnv, parseJson, readSecretItems, selectItems, validateItems } from "../src/secrets/items.ts";
 
 /** The exact code the recipient's browser runs (/assets/secret.js), evaluated in Node. */
 interface BrowserCrypto {
