@@ -1,4 +1,12 @@
-import { FRONT_BLOCKS, type FrontBlock, type FrontStep, REGIONS, type Region, type Shape } from "@artifact/shared";
+import {
+  type Fact,
+  FRONT_BLOCKS,
+  type FrontBlock,
+  type FrontStep,
+  REGIONS,
+  type Region,
+  type Shape,
+} from "@artifact/shared";
 import { Refusal } from "../core/refusal.ts";
 import { listed, notOne } from "./check.ts";
 import { blocksOf, differences, idsIn, movedIn, placeOf, written } from "./shape.ts";
@@ -104,6 +112,10 @@ export function stepsBack(before: Shape, after: Shape, now: Shape): { steps: Fro
   if (back.includes("look")) take({ look: before.look ?? {} });
   return { steps, stays: changed.filter((part) => since.includes(part)) };
 }
+
+/** The facts that steps put into blocks. A block that has some gets all of them anew, also those that it has. */
+export const factsPut = (steps: readonly FrontStep[]): Fact[] =>
+  steps.flatMap((step) => ("put" in step && Array.isArray(step.put["items"]) ? (step.put["items"] as Fact[]) : []));
 
 /** A part of a shape (see `differences`) in words. */
 export function partName(part: string): string {

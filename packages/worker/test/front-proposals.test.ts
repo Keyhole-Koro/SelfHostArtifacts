@@ -287,4 +287,14 @@ describe("a link to a place where the front does not lead yet", () => {
       await env.DB.prepare("update front_changes set state = 'lapsed' where project = 'Locks'").run();
     }
   });
+
+  it("is not said of an idea that only knew it from the front as it was", async () => {
+    await page("Bight", "Depths");
+    await change("Bight", 0, [link("https://bight.example/")], { asked: "Link to it" });
+    await send("/p/Bight/front/changes/1/accept");
+    await change("Bight", 1, [put("page", { title: "Now" })]);
+    await send("/p/Bight/front/arrange", { base: "1", block: "more", off: "1" });
+    for (const path of ["/p/Bight", "/p/Bight?idea=2"])
+      expect((await see(path)).html, path).not.toContain("It adds a link");
+  });
 });

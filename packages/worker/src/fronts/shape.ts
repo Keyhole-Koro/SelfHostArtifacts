@@ -17,16 +17,15 @@ export const placeOf = (shape: Shape, id: string): Placed | undefined =>
 export const factsIn = (block: FrontBlock | undefined): readonly Fact[] =>
   block?.show === "facts" && Array.isArray(block.items) ? block.items : [];
 
-/** The addresses outside this site that a shape leads to. */
-const linksOf = (shape: Shape): URL[] =>
-  blocksOf(shape)
-    .flatMap(({ block }) => factsIn(block))
-    .flatMap(({ link }) => (link && URL.canParse(link) ? [new URL(link)] : []));
+export const factsOn = (shape: Shape): Fact[] => blocksOf(shape).flatMap(({ block }) => factsIn(block));
 
-/** The links of a shape that lead to a host to which no link of the one `before` leads. */
-export function newPlaces(before: Shape, after: Shape): URL[] {
-  const known = linksOf(before).map(({ host }) => host);
-  return linksOf(after).filter(({ host }) => !known.includes(host));
+const linksIn = (facts: readonly Fact[]): URL[] =>
+  facts.flatMap(({ link }) => (link && URL.canParse(link) ? [new URL(link)] : []));
+
+/** The links among some facts that lead to a host to which nothing on a front leads. */
+export function newPlaces(front: Shape, facts: readonly Fact[]): URL[] {
+  const known = linksIn(factsOn(front)).map(({ host }) => host);
+  return linksIn(facts).filter(({ host }) => !known.includes(host));
 }
 
 /**

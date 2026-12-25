@@ -1,7 +1,7 @@
 import type { Shape } from "@artifact/shared";
 import { Refusal } from "../core/refusal.ts";
 import { ideaOf, onlyAdds, overlap, type Part } from "./ideas.ts";
-import { newPlaces } from "./shape.ts";
+import { factsOn, newPlaces } from "./shape.ts";
 
 /** An agent's own idea may count at once only this long after the last one that did, whatever became of that one. */
 export const DAYS_BETWEEN_ADDITIONS = 7;
@@ -74,7 +74,7 @@ export function consentTo(
 }
 
 function whereItLeads(before: Shape, after: Shape): string | undefined {
-  const hosts = new Set(newPlaces(before, after).map(({ host }) => host));
+  const hosts = new Set(newPlaces(before, factsOn(after)).map(({ host }) => host));
   return hosts.size ? `it leads to ${[...hosts].join(" and ")}, where this front does not lead yet` : undefined;
 }
 

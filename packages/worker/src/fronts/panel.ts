@@ -9,6 +9,7 @@ import { mini } from "./mini.ts";
 import { frontAddress } from "./scene.ts";
 import { newPlaces, written } from "./shape.ts";
 import { STANDARD_SHAPES } from "./standard.ts";
+import { factsPut } from "./steps.ts";
 import { type ChangeRow, dayOf } from "./store.ts";
 import { FRONT_WORDS } from "./words.ts";
 
@@ -93,8 +94,8 @@ export function drawOffer(it: Around, change: ChangeRow): Html {
  * Where an idea would lead that this screen does not lead to yet, in the site's own words and with the whole address: its
  * label and its sentence are an agent's, who may have them from anywhere.
  */
-export const drawNewPlaces = ({ screen, front }: Around, { shape }: ChangeRow): Piece =>
-  newPlaces(front!.shape, shape).map(
+export const drawNewPlaces = ({ screen, front }: Around, { steps }: ChangeRow): Piece =>
+  newPlaces(front!.shape, factsPut(steps)).map(
     ({ host, href }) =>
       html`<small class="leads">${FRONT_WORDS[screen.lang].change.leads(host)} <b>${href}</b></small>`,
   );
