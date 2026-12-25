@@ -4,6 +4,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { buffer } from "node:stream/consumers";
 import type { DesignResponse } from "@artifact/shared";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -35,27 +36,23 @@ beforeEach(async () => {
   answer = { pages: [], left_out: [] };
   asked = [];
   server = createServer(async (req, res) => {
-    let body = "";
-    for await (const part of req) body += part;
+    await buffer(req);
     res.setHeader("content-type", "application/json");
     const url = req.url!;
     if (url.startsWith("/api/v1/design")) {
-      if (!answer)
-        return (
-          (res.statusCode = 302), res.setHeader("location", `/auth/login?next=${encodeURIComponent(url)}`), res.end()
-        );
-      return (asked.push(new URL(url, "http://x").searchParams.get("project") ?? ""), res.end(JSON.stringify(answer)));
+      if (!answer) return res.writeHead(302, { location: `/auth/login?next=${encodeURIComponent(url)}` }).end();
+      asked.push(new URL(url, "http://x").searchParams.get("project") ?? "");
+      return res.end(JSON.stringify(answer));
     }
     if (url.startsWith("/auth/login"))
-      return (
-        res.setHeader("content-type", "text/html; charset=UTF-8"), res.end("<!doctype html><title>Sign in</title>")
-      );
+      return res
+        .writeHead(200, { "content-type": "text/html; charset=UTF-8" })
+        .end("<!doctype html><title>Sign in</title>");
     if (url === "/api/v1/blobs/check") return res.end(JSON.stringify({ missing: [] }));
     if (url === "/api/v1/artifacts")
-      return (
-        (res.statusCode = 201),
-        res.end(JSON.stringify({ id: "c".repeat(16), url: `http://${host}/a/${"c".repeat(16)}`, version: 1 }))
-      );
+      return res
+        .writeHead(201)
+        .end(JSON.stringify({ id: "c".repeat(16), url: `http://${host}/a/${"c".repeat(16)}`, version: 1 }));
     if (req.method === "GET" && url === `/api/v1/artifacts/${"c".repeat(16)}`)
       return res.end(
         JSON.stringify({

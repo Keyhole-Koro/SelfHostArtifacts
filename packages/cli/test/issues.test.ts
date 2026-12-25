@@ -134,9 +134,8 @@ beforeEach(async () => {
         ? (JSON.parse(raw.toString()) as Record<string, unknown>)
         : {};
     sent.push({ method: req.method!, path: url, body: json });
-    const answer = (body: unknown, status = 200) => (
-      (res.statusCode = status), res.setHeader("content-type", "application/json"), res.end(JSON.stringify(body))
-    );
+    const answer = (body: unknown, status = 200) =>
+      res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
     const check = (schema: { safeParse(v: unknown): { success: boolean; error?: { message: string } } }) => {
       const r = schema.safeParse(json);
       if (!r.success) throw new Error(`The site would refuse this: ${r.error!.message}\n${JSON.stringify(json)}`);
@@ -146,20 +145,11 @@ beforeEach(async () => {
         return answer({ error: { code: refuse.code, message: refuse.message } }, refuse.status);
       if (url === "/issues/trackers") return answer({ trackers: [deck] });
       if (url === "/issues/pulse") return answer({ v: "2026-12-24T01:02:03.004Z" });
-      if (url === "/issues/milestones")
-        return (
-          check(milestoneSchema),
-          answer(
-            {
-              project: "Deck",
-              name: json["name"],
-              due: json["due"] ?? null,
-              closed: json["closed"] === true,
-              created: true,
-            },
-            201,
-          )
-        );
+      if (url === "/issues/milestones") {
+        check(milestoneSchema);
+        const { name, due = null, closed = false } = json;
+        return answer({ project: "Deck", name, due, closed, created: true }, 201);
+      }
       if (url === "/issues/files") return answer({ path: `/issues/files/${json["sha256"] as string}.png` }, 201);
       if (url.startsWith("/issues/files/") && breaks) return void req.socket.destroy();
       if (url === "/issues/pulls") {
@@ -171,7 +161,7 @@ beforeEach(async () => {
           })),
         });
       }
-      if (url.startsWith("/issues/files/")) return (res.setHeader("content-type", "image/png"), res.end(PICTURE));
+      if (url.startsWith("/issues/files/")) return res.writeHead(200, { "content-type": "image/png" }).end(PICTURE);
       if (url === "/blobs/check") return answer({ missing: json["hashes"] });
       if (url.startsWith("/blobs/")) return answer({});
       if (req.method === "GET" && /^\/issues(\?|$)/.test(url)) {
@@ -183,29 +173,21 @@ beforeEach(async () => {
         });
       }
       if (req.method === "GET" && url === "/issues/DEC-1") return answer(detail);
-      if (req.method === "POST" && url === "/issues")
-        return (
-          check(issueCreateSchema), answer({ issue: summary({ title: json["title"] as string }), notes: [] }, 201)
-        );
-      if (req.method === "PATCH" && url === "/issues/DEC-1")
-        return (
-          check(issueUpdateSchema),
-          answer({ issue: summary({ state: (json["state"] as "todo" | undefined) ?? "todo" }), notes: [] })
-        );
+      if (req.method === "POST" && url === "/issues") {
+        check(issueCreateSchema);
+        return answer({ issue: summary({ title: json["title"] as string }), notes: [] }, 201);
+      }
+      if (req.method === "PATCH" && url === "/issues/DEC-1") {
+        check(issueUpdateSchema);
+        return answer({ issue: summary({ state: (json["state"] as "todo" | undefined) ?? "todo" }), notes: [] });
+      }
       if (req.method === "PATCH" && url.startsWith("/issues/DEC-1/comments/"))
         return answer({ issue: summary(), notes: [] });
-      if (req.method === "POST" && url === "/issues/DEC-1/comments")
-        return (
-          check(issueCommentSchema),
-          answer(
-            {
-              id: "c1",
-              url: `${origin}/issues/DEC-1#c-c1`,
-              issue: summary(json["ask"] ? { decision_since: "2026-12-02T00:00:00.000Z" } : {}),
-            },
-            201,
-          )
-        );
+      if (req.method === "POST" && url === "/issues/DEC-1/comments") {
+        check(issueCommentSchema);
+        const issue = summary(json["ask"] ? { decision_since: "2026-12-02T00:00:00.000Z" } : {});
+        return answer({ id: "c1", url: `${origin}/issues/DEC-1#c-c1`, issue }, 201);
+      }
       answer({ error: { code: "not_found", message: `There is no ${url}` } }, 404);
     } catch (e) {
       answer({ error: { code: "test", message: (e as Error).message } }, 500);
@@ -695,7 +677,7 @@ describe("issues for agents", () => {
     breaks = true;
     const { call } = await agent();
     expect(await call("issue_read", { issue: "DEC-1" })).toMatch(
-      /\.png {2}\(it could not be fetched; read the issue again for it\)\n[^]*A long text/,
+      /\.png {2}\(it could not be fetched; read the issue again for it\)\n[\s\S]*A long text/,
     );
   });
 

@@ -5,7 +5,7 @@ import { type Answer, type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 /** What the site answers a signed request, when it is not to accept the key; pairing it always approves, as dev2. */
 let refusal: { status: number; json: unknown } | undefined;
-const answer: Answer = (method, url) => {
+const answer: Answer = (_, url) => {
   if (url === "/api/v1/devices/pair")
     return {
       json: {

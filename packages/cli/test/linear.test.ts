@@ -513,7 +513,10 @@ describe("the move from Linear", () => {
       return answer({});
     }) as typeof fetch;
     // It waits before it asks Linear again; here it does not have to.
-    mock.method(globalThis, "setTimeout", (then: () => void) => (queueMicrotask(then), 0));
+    mock.method(globalThis, "setTimeout", (then: () => void) => {
+      queueMicrotask(then);
+      return 0;
+    });
   });
 
   afterEach(() => {
