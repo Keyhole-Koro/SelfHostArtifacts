@@ -140,18 +140,21 @@ describe("links between pages", () => {
     const device = await createDevice();
     const read = async (path: string) => (await signedFetch(device, "GET", `/api/v1/${path}`)).json();
     const target = (await publish(device, PAGE, { title: "Tide table" })).body.id;
-    const source = (await publish(device, PAGE, { title: "Ferry times", links: [target] })).body.id;
+    const other = (await publish(device, PAGE, { title: "Ferry times", links: [target] })).body.id;
+    await publish(device, PAGE, { id: target, title: "Tide table", links: [other] });
     const named = async () => {
-      const { linked_from } = (await read(`artifacts/${target}`)) as { linked_from: { id: string }[] };
+      const { linked_from, links_to } = (await read(`artifacts/${target}`)) as Record<string, { id: string }[]>;
       const { activity } = (await read("activity")) as { activity: { page: { id: string } }[] };
-      return [linked_from.some((page) => page.id === source), activity.some(({ page }) => page.id === source)];
+      return [linked_from!, links_to!, activity.map(({ page }) => page)].map((pages) =>
+        pages.some(({ id }) => id === other),
+      );
     };
-    expect(await named()).toEqual([true, true]);
-    await signedFetch(device, "DELETE", `/api/v1/artifacts/${source}`);
-    expect(await named()).toEqual([false, false]);
+    expect(await named()).toEqual([true, true, true]);
+    await signedFetch(device, "DELETE", `/api/v1/artifacts/${other}`);
+    expect(await named()).toEqual([false, false, false]);
     const { cookie, csrf } = await sessionCookie("root");
-    await browserPost(`/settings/trash/${source}/restore`, cookie, { csrf });
-    expect(await named()).toEqual([true, true]);
+    await browserPost(`/settings/trash/${other}/restore`, cookie, { csrf });
+    expect(await named()).toEqual([true, true, true]);
   });
 
   it("appends the link script to HTML opened in the viewer, and not to public links or other files", async () => {

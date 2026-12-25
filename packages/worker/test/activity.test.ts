@@ -105,6 +105,44 @@ describe("activity and notifications", () => {
     expect((await inbox(dave.userId)).every((n) => n.read_at)).toBe(true);
   });
 
+  it("tells a person once, for the most direct reason, and that they are named only if the text still names them", async () => {
+    const { id } = (await publish(await createDevice(), PAGE)).body;
+    const owner = await sessionCookie("root");
+    const robin = await sessionCookie({ userId: await namedUser("Robin Park") });
+    // Whoever comments on a page watches it from then on.
+    const asked = await browserPost(`/a/${id}/comments`, robin.cookie, { csrf: robin.csrf, body: "Is this still so?" });
+    const reply_to = asked.headers.get("location")!.split("#c-")[1]!;
+    const say = (form: Record<string, string>) =>
+      browserPost(`/a/${id}/comments`, owner.cookie, { csrf: owner.csrf, mentions: robin.userId, ...form });
+    await say({ body: "It is, @Robin Park", reply_to });
+    await say({ body: "Since the spring", reply_to });
+    await say({ body: "Another matter" });
+    const reasons = (await inbox(robin.userId)).map(({ reason }) => reason);
+    expect(reasons.sort()).toEqual(["mentioned", "thread", "watching"]);
+  });
+
+  it("marks read what somebody has seen of a page or opened, and nothing of anybody else", async () => {
+    const device = await createDevice();
+    const { id } = (await publish(device, PAGE)).body;
+    const [sam, alex] = [await sessionCookie("viewer"), await sessionCookie("viewer")];
+    for (const { cookie, csrf } of [sam, alex]) await browserPost("/watch", cookie, { csrf, page: id });
+    await publish(device, PAGE, { id });
+    await signedJson(device, "POST", `/api/v1/artifacts/${id}/comments`, { body: "Please look" });
+    const unread = async ({ userId }: { userId: string }) =>
+      (await inbox(userId)).flatMap((n) => (n.read_at ? [] : [n.kind])).sort();
+    expect([await unread(sam), await unread(alex)]).toEqual(Array(2).fill(["commented", "updated"]));
+    await browserGet(`/a/${id}`, sam.cookie);
+    expect(await unread(sam)).toEqual(["commented"]);
+    await browserGet(`/a/${id}?comments=1`, sam.cookie);
+    expect([await unread(sam), await unread(alex)]).toEqual([[], ["commented", "updated"]]);
+    await signedJson(device, "POST", `/api/v1/artifacts/${id}/comments`, { body: "And here" });
+    await browserPost("/notifications/read", sam.cookie, { csrf: sam.csrf });
+    expect([await unread(sam), await unread(alex)]).toEqual([[], ["commented", "commented", "updated"]]);
+    const list = await (await browserGet("/notifications", alex.cookie)).text();
+    await browserGet(/\/notifications\/[0-9a-z]{16}\/open/.exec(list)![0], alex.cookie);
+    expect((await unread(alex)).length).toBe(2);
+  });
+
   it("counts on the bell what the list shows, without pages that are in the trash or were closed to them", async () => {
     const device = await createDevice();
     const owner = await sessionCookie("root");

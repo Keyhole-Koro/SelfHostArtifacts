@@ -393,7 +393,10 @@ describe("who sees a project", () => {
 
   it("shows others a members-only project like one that does not exist", async () => {
     const device = await createDevice();
-    await publish(device, PAGE, { project: "Boathouse", title: "Spare keys", labels: ["plan"] });
+    const kept = (await publish(device, PAGE, { project: "Boathouse", title: "Spare keys", labels: ["plan"] })).body.id;
+    const moved = (await publish(device, PAGE, { project: "Boathouse", title: "Tide table" })).body.id;
+    await signedJson(device, "PATCH", `/api/v1/artifacts/${moved}`, { project: "Jetty" });
+    await signedJson(device, "POST", "/api/v1/issues", { project: "Boathouse", key: "BOAT", title: "Oil the locks" });
     const owner = await sessionCookie("root");
     const settings = { csrf: owner.csrf, access: "members", description: "Where the spare oars are" };
     await browserPost("/projects/Boathouse", owner.cookie, settings);
@@ -402,10 +405,16 @@ describe("who sees a project", () => {
       const html = await (await browserGet(path + project, stranger.cookie)).text();
       return html.replace(/ nonce="[^"]+"/g, "").replaceAll(project, "it");
     };
+    expect((await browserGet(`/a/${moved}`, stranger.cookie)).status).toBe(200);
     for (const path of ["/?project=", "/?label=plan&project=", "/activity?project="])
       expect(await shown(path, "Boathouse")).toBe(await shown(path, "Nowhere"));
-    for (const project of ["Boathouse", "Nowhere"])
-      expect((await browserPost("/watch", stranger.cookie, { csrf: stranger.csrf, project })).status).toBe(404);
+    for (const [kind, name] of [
+      ["project", "Boathouse"],
+      ["project", "Nowhere"],
+      ["page", kept],
+      ["page", "nowhere"],
+    ])
+      expect((await browserPost("/watch", stranger.cookie, { csrf: stranger.csrf, [kind]: name })).status).toBe(404);
   });
 
   it("lets only the owner change a project's settings", async () => {

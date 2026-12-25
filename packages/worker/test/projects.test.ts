@@ -188,6 +188,19 @@ describe("projects", () => {
     expect(await spaceMembers("50% off")).toEqual([]);
   });
 
+  it("has settings only for a project that is there, and only people who were invited as its members", async () => {
+    await publish(await createDevice(), PAGE, { project: "Theta" });
+    const { cookie, csrf, userId } = await sessionCookie("root");
+    expect((await browserGet(settings("Iota"), cookie)).status).toBe(404);
+    expect((await browserPost(settings("Iota"), cookie, { csrf, access: "members" })).status).toBe(404);
+    expect(await spaceAccess("Iota")).toBeUndefined();
+    for (const user of [userId, "nobody"]) {
+      const added = await browserPost(`${settings("Theta")}/members`, cookie, { csrf, user, role: "editor" });
+      expect([added.status, await added.text()]).toEqual([400, "Choose one of the people you invited."]);
+    }
+    expect(await spaceMembers("Theta")).toEqual([]);
+  });
+
   it("does not take a project named a%20b for the project a b", async () => {
     const device = await createDevice();
     for (const name of ["a b", "a%20b"]) await publish(device, PAGE, { project: name });

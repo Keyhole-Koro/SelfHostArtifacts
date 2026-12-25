@@ -122,6 +122,20 @@ describe("comments", () => {
     ).toBe(400);
   });
 
+  it("has 1 to 4,000 characters, from people and agents alike", async () => {
+    const device = await createDevice();
+    const { cookie, csrf } = await sessionCookie("root");
+    const { id } = (await publish(device, PAGE)).body;
+    for (const [body, forPeople, forAgents] of [
+      [" ", 400, 400],
+      ["x".repeat(4001), 400, 400],
+      ["x".repeat(4000), 303, 201],
+    ] as const) {
+      expect((await browserPost(`/a/${id}/comments`, cookie, { csrf, body })).status).toBe(forPeople);
+      expect((await signedJson(device, "POST", `/api/v1/artifacts/${id}/comments`, { body })).status).toBe(forAgents);
+    }
+  });
+
   it("takes a reply only to a thread of the page, not to a reply or on another page", async () => {
     const device = await createDevice();
     const { cookie, csrf } = await sessionCookie("root");
