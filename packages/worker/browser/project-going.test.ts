@@ -2,7 +2,7 @@
 import type { FrontStep } from "@artifact/shared";
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator, Page } from "playwright";
-import { answered, DESK, expect, hold, mayLog, open, PHONE } from "./browser.ts";
+import { answered, DESK, expect, hold, holdAnswer, mayLog, open, PHONE } from "./browser.ts";
 import {
   asked,
   beside,
@@ -28,6 +28,7 @@ beforeAll(async () => {
 
 const heading = (page: Page, name: string) => centre(page).getByRole("heading", { name });
 const places = (page: Page) => page.getByRole("navigation", { name: "In this project" });
+const rail = (page: Page) => page.getByRole("navigation", { name: "Projects" });
 /** How far the pane is scrolled in which something is. */
 const spot = (page: Page) => centre(page).evaluate((main) => main.scrollTop);
 /** Goes to a page whose style comes last. Safari does not wait for that before it runs the scripts. */
@@ -82,17 +83,53 @@ describe("a sheet on a phone", () => {
     await expect(said(page)).toContainText("SOU-2 is now in “Canceled”");
   });
 
+  it("leads where one goes in it, also while one still waits for the way back", async () => {
+    await project("Fjord", "FJO");
+    const page = await open("/p/Fjord", mika, PHONE);
+    await follow(menu(page), "Issues");
+    await expect(heading(page, "Issues")).toBeVisible();
+    await page.reload(); // It has not kept the screen before any more.
+    await hold(page, /\/p\/Fjord$/);
+    await page.goBack();
+    await follow(menu(page), "All");
+    await follow(left(page), "Pages");
+    await expect(heading(page, "Pages")).toBeVisible();
+    await expect(page).toHaveURL(/\/pages$/);
+    await expect(left(page)).toBeHidden();
+  });
+
   it("is not there any more when one comes back from another project", async () => {
     await project("Pier", "PIE");
     await project("Wharf", "WHA");
     const page = await open("/p/Pier", mika, PHONE);
-    const projects = page.getByRole("navigation", { name: "Projects" });
     await page.getByRole("banner").getByRole("link", { name: "Pier" }).click();
-    await follow(projects, "Wharf");
+    await follow(rail(page), "Wharf");
     await expect(page).toHaveURL(/\/p\/Wharf$/);
     await page.goBack();
     await expect(page).toHaveURL(/\/p\/Pier$/);
-    await expect(projects).toBeHidden();
+    await expect(rail(page)).toBeHidden();
+  });
+});
+
+describe("a pane that one folds", () => {
+  it("stays folded on the screen that is on its way, and on the way back", async () => {
+    await project("Haven", "HAV");
+    const page = await open("/p/Haven", mika);
+    await follow(places(page), "Issues");
+    await expect(heading(page, "Issues")).toBeVisible();
+    const show = await holdAnswer(page, /open=HAV-2$/, () => follow(centre(page), "Paint the pier"));
+    await press(page, "Left pane");
+    await expect(left(page)).toBeHidden();
+    show();
+    await expect(beside(page, "HAV-2")).toBeVisible();
+    await expect(left(page)).toBeHidden();
+
+    const goOn = await hold(page, /\/p\/Haven$/);
+    for (const _ of [1, 2]) await page.goBack();
+    await expect(left(page)).toBeHidden();
+    goOn();
+    await expect(heading(page, "Waiting for you")).toBeVisible();
+    await expect(left(page)).toBeHidden();
   });
 });
 
@@ -163,6 +200,22 @@ describe("the way back", () => {
     expect(await spot(page)).toBe(spots[1]);
     await page.goto("/p/Strand/pages");
     expect(await spot(page)).toBe(0);
+  });
+
+  it("is not taken any more by whoever has gone forward again before it was there", async () => {
+    await project("Bight", "BIG");
+    const page = await open("/p/Bight", mika);
+    await follow(places(page), "Issues");
+    await expect(heading(page, "Issues")).toBeVisible();
+    await page.reload(); // It has not kept the screen before any more.
+    const goOn = await hold(page, /\/p\/Bight$/);
+    await page.goBack();
+    await page.goForward();
+    const came = answered(page, /\/p\/Bight$/);
+    goOn();
+    await came;
+    await expect(heading(page, "Issues")).toBeVisible();
+    await expect(page).toHaveURL(/\/issues$/);
   });
 
   it("leaves out the place that one is at already", async () => {
@@ -283,11 +336,24 @@ describe("what is asked for last", () => {
     await choose(centre(page), "Steel");
     await follow(places(page), "Issues");
     await expect(heading(page, "Issues")).toBeVisible();
-    const waits = page.getByRole("navigation", { name: "Projects" }).getByRole("link", { name: /Mole/ });
+    const waits = rail(page).getByRole("link", { name: /Mole/ });
     await expect(waits).toContainText("1");
     goOn();
     await expect(waits).not.toContainText("1");
     await expect(heading(page, "Issues")).toBeVisible();
+
+    // Also when the site had made that other screen before.
+    await project("Ness", "NES");
+    await page.goto("/p/Ness");
+    const send = await hold(page, /\/NES-3\/comments$/);
+    await choose(centre(page), "Steel");
+    const show = await holdAnswer(page, /\/p\/Ness\/issues$/, () => follow(places(page), "Issues"));
+    const isSent = answered(page, /\/p\/Ness\?/);
+    send();
+    await isSent;
+    show();
+    await expect(heading(page, "Issues")).toBeVisible();
+    await expect(rail(page).getByRole("link", { name: /Ness/ })).not.toContainText("1");
   });
 });
 

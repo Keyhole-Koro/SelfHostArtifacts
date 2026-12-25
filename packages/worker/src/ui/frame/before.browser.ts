@@ -12,10 +12,12 @@ export interface Look {
 }
 
 const MANY = 12;
-/** Each with its address, the last one at the end. */
+/** The last one at the end. */
 const before = new Map<string, Look>();
+/** One that was drawn with other panes folded (cookies.ts) is another one. */
+const nameOf = (address: string) => `${document.cookie} ${address}`;
 
-export const screenBefore = (address: string): Look | undefined => before.get(address);
+export const screenBefore = (address: string): Look | undefined => before.get(nameOf(address));
 
 export function keepScreen(address: string, app: Element): void {
   const focused = document.activeElement;
@@ -24,7 +26,7 @@ export function keepScreen(address: string, app: Element): void {
   focused?.removeAttribute(HAD_FOCUS);
   copy.querySelector(".toast")?.remove(); // What was done is not said again.
   for (const form of all("[aria-busy]", copy)) form.removeAttribute("aria-busy"); // Its answer comes to the other one.
-  before.delete(address);
-  before.set(address, { title: document.title, app: copy });
+  before.delete(nameOf(address));
+  before.set(nameOf(address), { title: document.title, app: copy });
   if (before.size > MANY) before.delete(before.keys().next().value!);
 }

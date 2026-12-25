@@ -68,14 +68,18 @@ export type How = "push" | "replace" | "back" | "refresh";
 /** `held` is an element whose place on the screen stays the same, as it is under the finger. */
 export async function turn(address: string, how: How = "push", held?: Element | null): Promise<void> {
   const signal = ask(address);
-  const before = how === "back" ? screenBefore(addressNow()) : undefined;
+  const [at, folded] = [addressNow(), document.cookie];
+  const before = how === "back" ? screenBefore(at) : undefined;
   if (before) await put(before, how, signal);
   if (signal.aborted) return;
   const isAsked = how !== "refresh" && !before;
   root.classList.toggle("turning", isAsked);
   try {
     const answer = await reach(address, { signal });
-    if (signal.aborted) return;
+    // Whoever has gone forward again before the way back was there stays where they are.
+    if (signal.aborted || (how === "back" && at !== addressNow())) return;
+    // They have folded a pane meanwhile, and this one was drawn without knowing that.
+    if (document.cookie !== folded) return turn(address, how, held);
     if (!answer) return isAsked ? say(t.unreachable) : undefined;
     const isThere = answer.ok && isNear(answer.url);
     // The answer does not tell to which part of the screen the link leads.
@@ -109,8 +113,10 @@ export async function send(form: HTMLFormElement, button: HTMLElement | null): P
     if (answer.ok) arrived(form, body);
     if (answer.ok && !signal.aborted) return await show(answer, "replace", signal, form);
     // It is refused because something is not any more as this screen shows it. Or they have gone on to another screen
-    // meanwhile, and stay there: what has changed shows on that one too, unless a third one is on its way.
-    if (!signal.aborted || !isGoingOn()) await turn(location.href, "refresh");
+    // meanwhile, and stay there: what has changed shows on that one too, as soon as it is there.
+    const look = () => turn(location.href, "refresh");
+    if (!signal.aborted || !isGoingOn()) await look();
+    else document.addEventListener("turned", look, { once: true });
     if (answer.ok) return;
     sayWhy(answer);
     form.dispatchEvent(new CustomEvent("refused", { bubbles: true, detail: answer.refused }));
@@ -137,6 +143,8 @@ async function show(answer: Answer, how: How, signal: AbortSignal, held?: Elemen
 async function put({ title, app: to }: Look, how: How, signal: AbortSignal, held?: Element | null): Promise<void> {
   const from = app()!;
   shown = addressNow();
+  // The sheet in which something was chosen closes. A form leaves it open.
+  if (!location.hash) dropSheet();
   const change = () => {
     if (signal.aborted) return;
     if (standing !== shown) keepScreen(standing, from);
@@ -173,10 +181,8 @@ addEventListener("popstate", ({ hasUAVisualTransition }) => {
 function record(url: URL, how: How): void {
   if (how === "push" && !isSheetUp() && url.href !== location.href) history.pushState(null, "", url);
   else if (how === "push" || how === "replace") {
-    // The sheet in which something was chosen closes, and the way back does not lead to it. A form leaves it open.
     if (how === "replace" && url.pathname === location.pathname) url.hash = location.hash;
-    else dropSheet();
-    history.replaceState(null, "", url);
+    history.replaceState(null, "", url); // The way back does not lead to a sheet.
   }
 }
 
