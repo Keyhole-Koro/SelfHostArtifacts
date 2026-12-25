@@ -144,7 +144,7 @@ describe("the full list of issues", () => {
 
   it("shows what waits for the owner with its questions, to nobody else", async () => {
     const asked = await centre("/p/Harbor/issues?issues.waiting=true");
-    expect(wordsOf(asked)).toMatch(/Which rope\? HAR-4 Hemp or steel\? Hemp Steel/);
+    expect(wordsOf(asked)).toMatch(/Which rope\? HAR-4 Hemp or steel\? 1 Hemp 2 Steel/);
     expect(chips(asked)).toContain("[Waiting for you 1]");
     for (const path of [
       "/p/Harbor/issues",

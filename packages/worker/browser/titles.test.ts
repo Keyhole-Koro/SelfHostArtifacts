@@ -1,0 +1,73 @@
+/** Lines of Japanese break between phrases, never inside a word: Chromium does it by itself, the others with our script. */
+import { beforeAll, describe, it } from "@artifact/testing";
+import type { Locator } from "playwright";
+import { DESK, expect, open, PHONE } from "./browser.ts";
+import { issue, type Person, person, published } from "./seed.ts";
+
+const QUESTION = "キャンセル料を、いつから、いくら取りますか";
+
+let mika: Person;
+beforeAll(async () => {
+  mika = await person("Mika", "root");
+});
+
+/** What stands in each line of a text. */
+const linesOf = (text: Locator): Promise<string[]> =>
+  text.evaluate((element) => {
+    const lines: { top: number; says: string }[] = [];
+    const letter = document.createRange();
+    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode())
+      for (const [i, says] of [...texts.currentNode.nodeValue!].entries()) {
+        letter.setStart(texts.currentNode, i);
+        letter.setEnd(texts.currentNode, i + 1);
+        const { top } = letter.getBoundingClientRect();
+        const line = lines.at(-1);
+        if (line && Math.abs(line.top - top) < 5) line.says += says;
+        else lines.push({ top, says });
+      }
+    return lines.map(({ says }) => says);
+  });
+
+describe("a title in Japanese", () => {
+  it("breaks between phrases, in a question and in a list", async () => {
+    await issue(QUESTION, { project: "Harbor", key: "HAR", decision: "決めてください。" });
+    await issue("ログインの上限回数を超えたら、メールでお知らせする", {
+      project: "Harbor",
+      key: "HAR",
+      state: "in_progress",
+    });
+    const page = await open("/p/Harbor", mika, PHONE);
+    const main = page.getByRole("main");
+    expect(await linesOf(main.getByText(QUESTION))).toEqual(["キャンセル料を、いつから、", "いくら取りますか"]);
+    expect(await linesOf(main.getByText("ログインの"))).toEqual([
+      "ログインの上限回数を超えたら、",
+      "メールでお知らせする",
+    ]);
+  });
+
+  it("breaks so in the narrow left pane, where nothing stands beside it", async () => {
+    for (const title of ["リリースノートの書き方", "画面の一覧と、それぞれの役割"])
+      await published(title, `# ${title}`, { project: "Pier" });
+    await issue("Paint it", { project: "Pier", key: "PIE", state: "todo" });
+    const page = await open("/p/Pier", mika);
+    const left = page.getByRole("complementary", { name: "Left pane" });
+    expect(await linesOf(left.getByText("リリースノートの"))).toEqual(["リリースノートの", "書き方"]);
+    expect(await linesOf(left.getByText("画面の一覧と"))).toEqual(["画面の一覧と、", "それぞれの役割"]);
+  });
+
+  it("stays untouched when something else on the screen changes, and is right where it is new", async () => {
+    for (const title of [QUESTION, "決済サービスの切り替え"])
+      await issue(title, { project: "Dock", key: "DOC", state: "todo" });
+    const page = await open("/p/Dock", mika, { ...DESK, viewport: { width: 1000, height: 800 } });
+    const title = page.getByRole("main").getByText(QUESTION);
+    const end = await title.evaluateHandle((element) => element.lastChild);
+    await title.click();
+    const beside = page.getByRole("complementary", { name: "DOC-1" });
+    expect(await linesOf(beside.getByRole("heading", { name: QUESTION }))).toEqual([
+      "キャンセル料を、いつから、",
+      "いくら取りますか",
+    ]);
+    expect(await title.evaluate((element, end) => element.lastChild === end, end)).toBe(true);
+  });
+});

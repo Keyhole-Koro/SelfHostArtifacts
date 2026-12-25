@@ -1,7 +1,9 @@
 /** Fills a paper with what it shows, and keeps a page's files within reach for as long as it is open. */
+
+import { pathOfPage } from "../../render/links.ts";
 import { find } from "../dom.browser.ts";
 import { viewOf } from "./draw.browser.ts";
-import { type PageItem, type PdfItem, pathOfPage } from "./items.ts";
+import type { PageItem, PdfItem } from "./items.ts";
 import type { Paper } from "./state.ts";
 import { area, papers } from "./viewer.browser.ts";
 

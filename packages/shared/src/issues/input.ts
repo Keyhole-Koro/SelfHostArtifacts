@@ -4,8 +4,9 @@ import { projectSchema } from "../manifest.ts";
 import {
   body,
   branch,
-  choices,
+  choosing,
   day,
+  isAChoice,
   issueCommentBody,
   issueKey,
   issueKeys,
@@ -14,6 +15,7 @@ import {
   MAX_ISSUE_BODY,
   milestone,
   milestoneName,
+  NO_CHOICE,
   NO_QUESTION,
   priority,
   pullState,
@@ -43,9 +45,10 @@ export const issueCreateSchema = z
     links: links.optional(),
     /** What the owner has to decide before it can go on, and what there is to choose from. */
     decision: issueCommentBody.optional(),
-    choices: choices.optional(),
+    ...choosing,
   })
-  .refine((issue) => !issue.choices?.length || issue.decision !== undefined, NO_QUESTION);
+  .refine((issue) => !issue.choices?.length || issue.decision !== undefined, NO_QUESTION)
+  .refine(isAChoice, NO_CHOICE);
 export type IssueCreate = z.infer<typeof issueCreateSchema>;
 
 /** Some of the boxes, by their texts. */
@@ -81,7 +84,7 @@ export const issueUpdateSchema = z
     uncheck: boxes.optional(),
     /** A question for the owner, and what there is to choose from; null: nothing is left to decide, whatever was asked. */
     decision: issueCommentBody.nullable().optional(),
-    choices: choices.optional(),
+    ...choosing,
     /** The owner puts it among what they have to decide, without a question. */
     waiting: z.literal(true).optional(),
   })
@@ -89,7 +92,8 @@ export const issueUpdateSchema = z
     (update) => Object.entries(update).some(([k, v]) => k !== "base" && k !== "take" && v !== undefined),
     "there is nothing to change",
   )
-  .refine((update) => !update.choices?.length || typeof update.decision === "string", NO_QUESTION);
+  .refine((update) => !update.choices?.length || typeof update.decision === "string", NO_QUESTION)
+  .refine(isAChoice, NO_CHOICE);
 export type IssueUpdate = z.infer<typeof issueUpdateSchema>;
 
 export const issueCommentSchema = z
@@ -98,7 +102,7 @@ export const issueCommentSchema = z
     reply_to: z.string().max(40).optional(),
     /** It asks the owner to decide something: the issue waits for them, at the top of the list. */
     ask: z.boolean().optional(),
-    choices: choices.optional(),
+    ...choosing,
     /** The person whose computer this is wrote it (in Agent Deck, or with --as-me), not an agent. */
     as_me: z.boolean().optional(),
     /**
@@ -110,7 +114,8 @@ export const issueCommentSchema = z
     /** An agent tells what was decided elsewhere: the question it replies to is settled; without reply_to, all that is asked. */
     settles: z.boolean().optional(),
   })
-  .refine((comment) => !comment.choices?.length || comment.ask === true, NO_QUESTION);
+  .refine((comment) => !comment.choices?.length || comment.ask === true, NO_QUESTION)
+  .refine(isAChoice, NO_CHOICE);
 export type IssueCommentInput = z.infer<typeof issueCommentSchema>;
 
 /** A picture whose file has been uploaded. */

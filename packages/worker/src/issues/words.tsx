@@ -83,13 +83,6 @@ export const ISSUES = {
   everyProject: "every project",
   readOnly: "You can read and comment here. To change issues, ask the owner to make you an editor of this project.",
   viewOnly: "This browser only looks: it was signed in by a link from a computer. Sign in with your passkey to write.",
-  /** What a refusal says to somebody at the page, where the message is one for agents. */
-  problems: {
-    which_question: "Something was asked here meanwhile. Read it before you decide.",
-    settled: "That was decided already. The page shows what was said.",
-    question_changed: "The question was changed while you were reading it. Read it again before you decide.",
-    nothing_asked: "Nothing waits for a decision here any more.",
-  } as Record<string, string>,
   // Beside it
   state: "State",
   priority: "Priority",
@@ -208,6 +201,8 @@ export function happened(
       return <>pushed {target(d["url"], d["title"])}</>;
     case "comment_deleted":
       return <>deleted a comment of {text(d["author"]) || "somebody"}</>;
+    case "unanswered":
+      return <>took back an answer of {text(d["author"])}</>;
     case "waiting":
       return <>put it among what the owner has to decide</>;
     case "settled":

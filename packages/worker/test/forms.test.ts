@@ -115,7 +115,9 @@ it("each form asks for the session, the right and the origin that it needs", asy
       const res = await SELF.fetch(ORIGIN + at, { method, headers, body: `csrf=${csrf}`, redirect: "manual" });
       answers.push(res.headers.get("location")?.startsWith("/auth/login") ? "login" : `${res.status}`);
     }
-    (found[answers.join(" ")] ??= new Set()).add(`${method} ${form}`);
+    const all = answers.join(" ");
+    found[all] ??= new Set();
+    found[all].add(`${method} ${form}`);
   }
   expect(Object.fromEntries(Object.entries(found).map(([answers, forms]) => [answers, [...forms].sort()]))).toEqual(
     FORMS,

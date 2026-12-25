@@ -35,7 +35,7 @@ import secret from "./secrets/secret.browser.ts?script";
 import { secretSettings } from "./secrets/settings.tsx";
 import { settingsScreen } from "./settings/page.tsx";
 import { assetResponse } from "./ui/assets.ts";
-import { FRAME_SCRIPT, SITE_STYLE } from "./ui/frame.ts";
+import { FRAME_SCRIPT, PHRASES_SCRIPT, SITE_STYLE } from "./ui/frame.ts";
 import paperInPaper from "./ui/papers/paper-in-paper.browser.ts?script";
 import papers from "./ui/papers/papers.browser.ts?script";
 import ui from "./ui/ui.browser.ts?script";
@@ -90,7 +90,7 @@ for (const [name, code] of Object.entries(scripts)) {
   const headers = { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" };
   app.get(`/assets/${name}`, (c) => c.body(code, 200, headers));
 }
-for (const file of [SITE_STYLE, FRAME_SCRIPT, ARRANGE_SCRIPT])
+for (const file of [SITE_STYLE, FRAME_SCRIPT, PHRASES_SCRIPT, ARRANGE_SCRIPT])
   app.get(`/assets/${file.name}`, (c) => assetResponse(file, new URL(c.req.url)));
 
 // Our own pages.

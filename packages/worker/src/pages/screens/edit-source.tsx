@@ -3,9 +3,9 @@ import { raw } from "hono/html";
 import type { AppEnv } from "../../core/app.ts";
 import { mintContentToken, SANDBOX_FLAGS } from "../../render/content.ts";
 import { freshName, START_FRESH_FRAME, TAKE_LINE } from "../../render/frame.ts";
+import { editableFiles, SOURCE_PATH } from "../../render/source.ts";
 import { TOKENS } from "../../ui/layout.tsx";
 import { BEAT_SECONDS } from "../presence.ts";
-import { editableFiles, SOURCE_PATH } from "../source.ts";
 import type { ArtifactRow, VersionRow } from "../store.ts";
 import { EDIT_STYLES, NEW_TITLE } from "./editor.ts";
 

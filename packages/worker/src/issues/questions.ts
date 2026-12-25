@@ -5,7 +5,7 @@
 import { type IssueState, STATE_NAMES } from "@artifact/shared";
 import type { Role } from "../core/app.ts";
 import { Refusal } from "../core/refusal.ts";
-import { all, among, type Sql, sql } from "../core/sql.ts";
+import { all, among, first, type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { needComment } from "./issues.ts";
 import { asOf, CLOSED, type CommentRow, type IssueRow, keyOf, OPEN_QUESTION } from "./rows.ts";
@@ -21,6 +21,7 @@ export const closedAsk = (issue: IssueRow, state: IssueState): Refusal =>
     400,
     "closed",
     `${keyOf(issue)} is ${STATE_NAMES[state]}, and a closed issue waits for no decision. Open it again first, or ask in another one.`,
+    { issue: keyOf(issue), state },
   );
 
 /** An open issue waits for the owner since its oldest question that is not settled. */
@@ -32,6 +33,16 @@ export const waitAgain = (issueId: string): Sql =>
 /** The same once a question is gone. An issue that the owner had put on top before it was asked stays there. */
 export const waitWithout = ({ issue_id, created_at }: CommentRow): Sql =>
   sql`${waitAgain(issue_id)} and decision_at >= ${created_at}`;
+
+/** The same once the owner takes an answer back: what it had settled is asked again. */
+export const askAgain = ({ issue_id, created_at, reply_to }: CommentRow): Sql[] => [
+  sql`update issue_comments set settled_at = null where issue_id = ${issue_id} and settled_at = ${created_at}`,
+  // An answer that stands in no thread was to no question, but to an issue that waited without one.
+  reply_to
+    ? waitAgain(issue_id)
+    : sql`update issues set decision_at = coalesce(decision_at, ${created_at})
+        where id = ${issue_id} and state not in ${CLOSED}`,
+];
 
 export const openQuestions = (db: D1Database, issueId: string): Promise<CommentRow[]> =>
   all(
@@ -84,7 +95,10 @@ async function questionFor(db: D1Database, issue: IssueRow, id: string, read?: s
       "That comment asks nothing. Reply to it without deciding, or name the question.",
     );
   if (question.settled_at)
-    throw new Refusal(409, "settled", "That question is settled already. Read what was decided first.");
+    throw new Refusal(409, "settled", "That question is settled already. Read what was decided first.", {
+      issue: keyOf(issue),
+      decided: await decidedOn(db, question),
+    });
   if (read !== undefined && read !== asOf(question))
     throw new Refusal(
       409,
@@ -93,6 +107,16 @@ async function questionFor(db: D1Database, issue: IssueRow, id: string, read?: s
     );
   return question;
 }
+
+/** What settled a question: the answer is of the same moment. None, if somebody found that there was nothing to decide. */
+const decidedOn = async (db: D1Database, { issue_id, settled_at }: CommentRow): Promise<string | null> =>
+  (
+    await first<{ body: string }>(
+      db,
+      sql`select body from issue_comments where issue_id = ${issue_id} and created_at = ${settled_at} and asks = 0
+      order by n limit 1`,
+    )
+  )?.body ?? null;
 
 /** Takes a question off the owner's list, or an issue that they put there themselves, without an answer. */
 export const nothingToDecide = (work: Work, issue: IssueRow, answered: Answered): Promise<void> =>

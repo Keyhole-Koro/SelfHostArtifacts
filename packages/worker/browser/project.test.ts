@@ -25,7 +25,7 @@ async function project(name: string, key: string): Promise<void> {
   const at = { project: name, key };
   await issue("Repair the crane", { ...at, state: "in_progress" });
   await issue("Paint the pier", { ...at, state: "todo" });
-  await issue("Which rope?", { ...at, decision: "Hemp or steel?", choices: ["Hemp", "Steel"] });
+  await issue("Which rope?", { ...at, decision: "Hemp or steel?", choices: ["Hemp", "Steel"], recommended: "Steel" });
   await issue("Count the boats", { ...at, state: "done" });
   await published("Map of the harbour", "# Map\n\nEast is right.", { project: name });
 }
@@ -43,6 +43,9 @@ const bar = (page: Page, name: string) => page.getByRole("group", { name });
 /** The line that says what was just done. */
 const said = (page: Page) => page.getByRole("status");
 const press = (where: Page | Locator, name: string) => where.getByRole("button", { name, exact: true }).click();
+/** Takes one of the choices that a question has. They are numbered, and one may be recommended. */
+const choose = (where: Page | Locator, choice: string) =>
+  where.getByRole("button", { name: new RegExp(`^\\d ${choice}`) }).click();
 const follow = (where: Page | Locator, name: string | RegExp) => where.getByRole("link", { name }).click();
 const blocks = (pane: Locator) => pane.getByRole("heading", { level: 2 });
 
@@ -69,7 +72,7 @@ describe("the screen of a project", () => {
   it("takes the answer to a question with one press, and says where it went", async () => {
     await project("Dock", "DOC");
     const page = await open("/p/Dock", mika);
-    await press(centre(page), "Steel");
+    await choose(centre(page), "Steel");
     await expect(said(page)).toContainText("DOC-3 is answered");
     await expect(centre(page).getByText("Hemp or steel?")).toHaveCount(0);
     await follow(said(page), "Open");
@@ -468,7 +471,7 @@ describe("without scripts", () => {
     const page = await open("/p/Skerry", mika, { ...DESK, javaScriptEnabled: false });
     await centre(page).getByRole("link", { name: "Paint the pier" }).click();
     await expect(page.getByRole("complementary", { name: "SKE-2" })).toBeVisible();
-    await press(centre(page), "Hemp");
+    await choose(centre(page), "Hemp");
     await expect(said(page)).toContainText("SKE-3 is answered");
     await follow(page, /^Change/);
     await follow(panel(page), "Preview");
@@ -497,7 +500,13 @@ describe("every state of it", () => {
       body: `# Which one\n\nAny of \`https://lamps.example/${LONG}/${LONG}\`.\n\n| Lamp | Range |\n|---|---|\n| ${LONG} | 20 |\n\n- [x] Ask\n- [ ] Order`,
       links: [{ url: "https://github.com/example/lighthouse/pull/7", title: `Lamp of ${LONG}` }],
     });
-    await issue("Who keeps the key?", { ...at, decision: `The one of the ${LONG}.`, milestone });
+    await issue("Who keeps the key?", {
+      ...at,
+      decision: `The one of the ${LONG}, or somebody near:\n\n${"- Whoever has it lights the lamp.\n".repeat(9)}`,
+      choices: [`${LONG} ${LONG}`, "Nobody"],
+      recommended: "Nobody",
+      milestone,
+    });
     await change(
       "Lighthouse",
       0,

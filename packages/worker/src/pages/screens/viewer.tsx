@@ -591,7 +591,7 @@ selBtn.addEventListener("click", () => {
   selBtn.hidden = true;
 });
 for (const q of document.querySelectorAll("[data-focus]")) q.addEventListener("click", () => frame.contentWindow.postMessage({ type: "artifact:focus", id: q.dataset.focus }, "*"));
-// The page's fields are filled in where it is read (FILL_DOM in doc.ts) and saved by themselves: a
+// The page's fields are filled in where it is read (src/render/doc/fill.browser.ts) and saved by themselves: a
 // moment after the typing stops, and when the page is left or hidden. Each save is a new version,
 // saved and merged the way the editor's are; the bar under the page says how it went.
 if (${JSON.stringify(fillable)}) {
@@ -648,7 +648,7 @@ if (${JSON.stringify(fillable)}) {
     if (res && res.type === "opaqueredirect") return stop(${jsonInScript(t.fillSignedOut)});
     show(out.error || ${jsonInScript(t.fillFailed)}, "retry");
   }
-  // Heard through the page's own line (src/render/frame.ts): what another page in the frame says is not saved.
+  // Heard through the page's own line (src/render/frame/line.browser.ts): what another page in the frame says is not saved.
   const tell = takeLine(frame, lease.token, (d) => {
     if (d.type === "artifact:fill-change" && d.version === base && typeof d.markdown === "string" && Number.isInteger(d.count) && !stopped) {
       if (d.count > 0) { text = d.markdown; show(SAVING); later(PAUSE); }
@@ -719,9 +719,9 @@ for (const b of document.querySelectorAll(".c-body")) {
   }
   b.replaceChildren(...parts);
 }
-// A link to another artifact, clicked inside the page (see NAV_JS in content.ts), opens it as a
+// A link to another artifact, clicked inside the page (src/render/nav/), opens it as a
 // paper inside the page (ui/papers/); the paper's "Go to page" goes there.
-// The page's #fragment and the address bar's go together (see NAV_JS), and "Open" and the newer
+// The page's #fragment and the address bar's go together (src/render/nav/place.browser.ts), and "Open" and the newer
 // version open the page at the same place.
 const placeLinks = (hash) => {
   document.getElementById("open").href = ${JSON.stringify(openHref)} + hash;
