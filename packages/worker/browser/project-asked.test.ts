@@ -2,7 +2,20 @@
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator, Page } from "playwright";
 import { DESK, expect, open, PHONE, TABLET } from "./browser.ts";
-import { askAtTheRight, asked, beside, centre, change, choose, place, project, UPRIGHT } from "./project.ts";
+import {
+  askAtTheRight,
+  asked,
+  beside,
+  centre,
+  change,
+  choose,
+  panel,
+  place,
+  press,
+  project,
+  send,
+  UPRIGHT,
+} from "./project.ts";
 import { issue, type Person, person } from "./seed.ts";
 
 let mika: Person;
@@ -112,21 +125,63 @@ describe("an answer", () => {
       await page.close();
     }
   });
+});
 
-  it("is given once, however often one taps", async () => {
-    await ask("Wharf", "WHA", FIVE);
-    const page = await open("/p/Wharf", mika, TABLET);
+describe("a double tap", () => {
+  /** At what the first tap brings under the finger, the second does nothing. After a look at it one means it. */
+  async function isMeantOnce(page: Page, first: () => Promise<void>, second: Locator): Promise<void> {
     await page.clock.pauseAt(Date.now() + 1000);
-    const hemp = (title: string) => question(page, title).getByRole("button", { name: /Hemp/ });
-    await hemp("First rope").click();
-    await expect(hemp("Second rope")).toBeVisible();
-    const { x, y } = await place(hemp("Second rope"));
-    const answers: string[] = [];
-    page.on("request", (request) => request.method() === "POST" && answers.push(request.url()));
+    await first();
+    await second.scrollIntoViewIfNeeded(); // which waits until it has come to its place
+    const { x, y } = await place(second);
+    const sent: string[] = [];
+    page.on("request", (request) => request.method() === "POST" && sent.push(request.url()));
     await page.mouse.click(x, y);
     await page.clock.runFor(1000);
-    expect(answers).toEqual([]);
+    expect(sent).toEqual([]);
     await page.mouse.click(x, y);
-    await expect(question(page, "Second rope")).toHaveCount(0);
+    await expect.poll(() => sent).toHaveLength(1);
+  }
+  const hemp = (where: Locator) => where.getByRole("button", { name: /Hemp/ });
+
+  it("on an answer does not answer what is asked next", async () => {
+    await ask("Wharf", "WHA", FIVE);
+    const list = await open("/p/Wharf", mika, TABLET);
+    await isMeantOnce(list, () => hemp(question(list, "First rope")).click(), hemp(question(list, "Second rope")));
+
+    await project("Slip", "SLI");
+    await send("/issues/SLI-3/comments", { body: "Which colour?", ask: true, choices: ["Red", "Blue"] });
+    const page = await open("/p/Slip?open=SLI-3", mika);
+    const pane = beside(page, "SLI-3");
+    await isMeantOnce(page, () => hemp(pane).click(), pane.getByRole("button", { name: /Red/ }));
+  });
+
+  it("on what opens a question does not answer it", async () => {
+    await ask("Creek", "CRE", FIVE);
+    const list = await open("/p/Creek", mika);
+    await isMeantOnce(list, () => titleOf(list, "Second rope").click(), hemp(question(list, "Second rope")));
+
+    const page = await open("/p/Creek/issues", mika, PHONE);
+    const row = centre(page).getByRole("link", { name: "First rope" });
+    await isMeantOnce(page, () => row.click(), hemp(beside(page, "CRE-1")));
+  });
+
+  it("on what takes a sentence for an agent back leaves the next one there", async () => {
+    await project("Jetty", "JET");
+    const page = await open("/p/Jetty?panel=ask", mika, TABLET);
+    await page.clock.install();
+    const [first, second] = ["Put the map", "Hide the boats"].map((wish) =>
+      panel(page).getByRole("listitem").filter({ hasText: wish }).getByRole("button", { name: "Take away" }),
+    ) as [Locator, Locator];
+    for (const wish of ["Put the map", "Hide the boats"]) {
+      await panel(page).getByRole("textbox").fill(wish);
+      await press(panel(page), "Send");
+      await expect(panel(page).getByRole("textbox")).toHaveValue("");
+    }
+    const takeBack = async () => {
+      await first.click();
+      await expect(first).toHaveCount(0);
+    };
+    await isMeantOnce(page, takeBack, second);
   });
 });
