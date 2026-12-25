@@ -52,6 +52,8 @@ export interface Row {
   under?: readonly Piece[] | undefined;
   /** What stands at the end of the line, small. */
   end?: Piece;
+  /** How far it stands in, in a tree. */
+  depth?: number;
   /** It is the one that is open, or picked. */
   current?: boolean | undefined;
   /** What the script needs to know about it (ui/frame.browser.ts). */
@@ -59,9 +61,10 @@ export interface Row {
 }
 
 /** A line of a list, which is a link as a whole. */
-export function row({ href, title: called, sign, under, end, current, data = {} }: Row): Html {
+export function row({ href, title: called, sign, under, end, depth = 0, current, data = {} }: Row): Html {
   const small = under?.filter((one) => one || one === 0);
-  return html`<a class="row" href="${href}"${attributes({ ...data, "aria-current": current && "true" })}>${sign}<span class="t">${title(called)}${
+  const style = depth > 0 && `--d:${Math.min(depth, 5)}`;
+  return html`<a class="row" href="${href}"${attributes({ ...data, "aria-current": current && "true", style })}>${sign}<span class="t">${title(called)}${
     small?.length ? html`<small>${small.map((one) => html`<span>${one}</span>`)}</small>` : null
   }</span>${end || end === 0 ? html`<span class="m">${end}</span>` : null}</a>`;
 }

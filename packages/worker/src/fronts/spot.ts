@@ -9,6 +9,10 @@ import type { Look } from "./kinds.ts";
 export interface Spot {
   /** `issues.milestone=Launch` narrows every block of issues to those. */
   picked: Look["picked"];
+  /** On the full list of a kind: the words that they look for, which part of a long list, and in which order. */
+  text?: string;
+  part: number;
+  order?: "read" | "new";
   /** The key of the issue beside the blocks. */
   open?: string;
   panel?: "ask" | "past";
@@ -31,10 +35,13 @@ export interface Spot {
 export function spotIn({ searchParams: asked }: URL): Spot {
   const number = (name: string) => (/^\d{1,9}$/.test(asked.get(name) ?? "") ? Number(asked.get(name)) : undefined);
   const word = (name: string) => asked.get(name) || undefined;
-  const panel = asked.get("panel");
+  const [panel, order] = [asked.get("panel"), asked.get("order")];
   const [what, ...about] = (asked.get(DID) ?? "").split(".");
   return {
     picked: pickedIn(asked),
+    text: asked.get("q")?.trim().slice(0, 200) || undefined,
+    part: number("page") || 1,
+    order: order === "read" || order === "new" ? order : undefined,
     open: word("open"),
     panel: panel === "ask" || panel === "past" ? panel : undefined,
     idea: number("idea"),

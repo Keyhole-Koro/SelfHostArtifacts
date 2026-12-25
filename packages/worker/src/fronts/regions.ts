@@ -1,14 +1,13 @@
 import type { FrontBlock, FrontKind, Region, Shape } from "@artifact/shared";
 import type { Place } from "../ui/frame.ts";
-import { projectAddress } from "../ui/frame.ts";
 import { type Html, html, type Piece } from "../ui/html.ts";
 import type { Lang } from "../ui/lang.ts";
 import { count } from "../ui/parts.ts";
 import { KIND_WORDS } from "../ui/words.ts";
-import type { HowMany } from "./around.ts";
+import type { Around } from "./around.ts";
 import { type AnyRows, drawBlock, type Filled, type Rows } from "./blocks/index.ts";
 import { drawChips, type PickBlock, takeOff } from "./blocks/pick.ts";
-import type { Scene } from "./scene.ts";
+import { isPickedIn, lastingPicks, placeAddress, type Scene } from "./scene.ts";
 import { blocksOf } from "./shape.ts";
 import { FRONT_WORDS, nameOfRows } from "./words.ts";
 
@@ -74,23 +73,25 @@ export function titleOf(block: FrontBlock, lang: Lang): string {
  * Where one can go inside a project: its top, and the full list of each kind that the left pane does not hold already.
  * None, when that leaves only the top.
  */
-export function placesOf(project: string, shape: Shape, there: HowMany, at: FrontKind | "top" | undefined, lang: Lang) {
-  const k = KIND_WORDS[lang];
+export function placesOf({ screen: { lang }, look, there }: Around, shape: Shape, at: FrontKind | "top"): Place[] {
   const inFull = (of: FrontKind) =>
     (shape.frame.left ?? []).some((block) => block.show === "list" && block.of === of && block.as === "tree");
-  const kinds = (["issues", "pages"] as const).filter((of) => there[of] && (!inFull(of) || at === of));
+  const kinds = (["issues", "pages"] as const).filter((of) => at === of || (there[of] && !inFull(of)));
   if (!kinds.length) return [];
-  const address = projectAddress(project);
+  const address = (to: FrontKind | "top") =>
+    placeAddress({ project: look.project, picked: lastingPicks(shape, look) }, to);
   return [
-    { href: address, icon: "front", label: FRONT_WORDS[lang].top, current: at === "top" },
-    ...kinds.map((of) => ({
-      href: `${address}/${of}`,
-      icon: of === "issues" ? "issues" : "page",
-      label: k[of],
-      n: there[of],
-      current: at === of,
-    })),
-  ] as Place[];
+    { href: address("top"), icon: "front", label: FRONT_WORDS[lang].top, current: at === "top" },
+    ...kinds.map(
+      (of): Place => ({
+        href: address(of),
+        icon: of === "issues" ? "issues" : "page",
+        label: KIND_WORDS[lang][of],
+        n: there[of],
+        current: at === of,
+      }),
+    ),
+  ];
 }
 
 /** Chips above the lists: for each choice at the left while that pane is folded, and for whatever else is picked. */
@@ -98,10 +99,9 @@ export function chipsOf(shape: Shape, filled: Filled, scene: Scene): Piece {
   const picks = blocksOf(shape).filter(
     (placed): placed is { region: Region; block: PickBlock } => placed.block.show === "pick",
   );
-  const shown = new Set(picks.map(({ block }) => `${block.of}.${block.field}`));
   const others: Html[] = Object.entries(scene.look.picked).flatMap(([of, where]) =>
     Object.entries(where)
-      .filter(([field]) => !shown.has(`${of}.${field}`))
+      .filter(([field]) => !isPickedIn(shape, of, field))
       .map(([field, value]) => takeOff({ of: of as FrontKind, field }, [value].flat().join(", "), scene)),
   );
   return [

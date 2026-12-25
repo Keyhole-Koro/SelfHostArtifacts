@@ -1,70 +1,29 @@
 import type { FrontStep } from "@artifact/shared";
 import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { D1 } from "./support/d1.ts";
+import { browserGet, browserPost } from "./support/helpers.ts";
 import {
-  browserGet,
-  browserPost,
-  createDevice,
-  ORIGIN,
-  publish,
-  sessionCookie,
-  signedFetch,
-  signedJson,
-  type TestDevice,
-} from "./support/helpers.ts";
+  begin,
+  blocks,
+  change,
+  front,
+  guest,
+  issue,
+  json,
+  owner,
+  page,
+  partOf,
+  read,
+  see,
+  send,
+  wordsOf,
+} from "./support/project.ts";
 import { env } from "./support/runtime.ts";
 
-type Session = Awaited<ReturnType<typeof sessionCookie>>;
-let agent: TestDevice;
-let owner: Session;
-let guest: Session;
-
-const json = async (method: string, path: string, body: object) => {
-  const res = await signedJson(agent, method, path, body);
-  const answer = (await res.json()) as any;
-  if (!res.ok) throw new Error(JSON.stringify(answer));
-  return answer;
-};
-const issue = async (project: string, title: string, more: object = {}): Promise<string> =>
-  (await json("POST", "/api/v1/issues", { project, title, ...more })).issue.key;
-const page = async (project: string, title: string, more: object = {}): Promise<string> =>
-  (await publish(agent, { "index.html": `<h1>${title}</h1>` }, { project, title, ...more })).body.id;
-/** Changes the front as an agent. With `asked` it counts at once, without it is an idea. */
-const change = (project: string, base: number, steps: FrontStep[], more: object = {}) =>
-  json("POST", "/api/v1/fronts", { project, base, steps, what: "Changes the front", ...more });
-const front = async (project: string) =>
-  (await signedFetch(agent, "GET", `/api/v1/fronts?project=${project}`)).json() as any;
-
-const see = async (path: string, who: Session = owner) => {
-  const res = await browserGet(encodeURI(path), who.cookie);
-  return { status: res.status, to: res.headers.get("location"), html: await res.text() };
-};
-/** Sends a form as the owner, and gives where it leads. */
-const send = async (path: string, form: Record<string, string> = {}, who: Session = owner) => {
-  const res = await browserPost(encodeURI(path), who.cookie, { csrf: who.csrf, ...form });
-  return { status: res.status, to: decodeURIComponent(res.headers.get("location") ?? ""), text: await res.text() };
-};
-
-/** What stands in a region, as somebody reads it. */
-const read = (html: string, region: string): string => wordsOf(partOf(html, `data-region="${region}"`));
-/** What follows a mark, up to the next region. What stands at the right is under the centre too, for narrow windows. */
-const partOf = (html: string, mark: string): string =>
-  html.split(mark)[1]?.split(/data-region=|class="below"|class="shade"/)[0] ?? "";
-const wordsOf = (html: string): string =>
-  html
-    .replace(/^[^>]*>/, "")
-    .replace(/<(svg|textarea|pre)[\s\S]*?<\/\1>/g, "")
-    .replace(/<[^>]*(>|$)/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-/** The blocks of a region by their ids. */
-const blocks = (html: string, region: string): string[] =>
-  [...partOf(html, `data-region="${region}"`).matchAll(/data-block="([^"]+)"/g)].map(([, id]) => id!);
 const guides: FrontStep = { put: { id: "guides", show: "list", of: "pages", title: "Guides" }, in: "left" };
 
 beforeAll(async () => {
-  agent = await createDevice("laptop");
-  [owner, guest] = [await sessionCookie("root"), await sessionCookie("viewer")];
+  await begin();
   await json("POST", "/api/v1/issues/trackers", { project: "Harbor", key: "HAR" });
   await issue("Harbor", "Repair the crane", { state: "in_progress", milestone: undefined });
   await issue("Harbor", "Paint the pier", { state: "todo" });
@@ -109,7 +68,7 @@ describe("the screen of a project", () => {
 
   it("shows an issue beside the blocks, and marks its row", async () => {
     const { html } = await see("/p/Harbor?open=HAR-1");
-    expect(read(html, "right")).toMatch(/In progress HAR-1 .*Repair the crane/);
+    expect(read(html, "right")).toMatch(/^In progress .*HAR-1 Repair the crane/);
     expect(partOf(html, 'data-region="centre"')).toMatch(
       /<a class="row[^"]*" href="[^"]*open=HAR-1"[^>]* aria-current="true"/,
     );
@@ -123,9 +82,9 @@ describe("the screen of a project", () => {
   });
 
   it("speaks the language of the browser", async () => {
-    const res = await fetchAs("/p/Harbor", { "accept-language": "ja,en;q=0.5" });
-    expect(res).toContain('<html lang="ja"');
-    expect(read(res, "centre")).toContain("判断待ち 1");
+    const { html } = await see("/p/Harbor", owner, { "accept-language": "ja,en;q=0.5" });
+    expect(html).toContain('<html lang="ja"');
+    expect(read(html, "centre")).toContain("判断待ち 1");
   });
 
   it("asks the database at most three times", async (t) => {
@@ -140,11 +99,6 @@ describe("the screen of a project", () => {
     }
   });
 });
-
-const fetchAs = async (path: string, headers: Record<string, string>): Promise<string> => {
-  const { SELF } = await import("./support/runtime.ts");
-  return (await SELF.fetch(ORIGIN + path, { headers: { cookie: owner.cookie, ...headers } })).text();
-};
 
 describe("what an agent did by itself", () => {
   beforeAll(async () => {

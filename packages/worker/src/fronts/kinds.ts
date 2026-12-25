@@ -2,6 +2,8 @@ import { type FRONT_FIELDS, type FrontKind, PRIORITY_NAMES, type Where } from "@
 import { visibleTo } from "../access/access.ts";
 import { among, Sql, type SqlValue, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
+import { fits, wordsOf } from "../issues/filter.ts";
+import { HOME_LABEL } from "../pages/lists.ts";
 
 /** Who looks at the front of which project, and what they have picked in it. */
 export interface Look {
@@ -9,6 +11,8 @@ export interface Look {
   project: string;
   /** By kind, the values of fields that narrow every block of that kind. */
   picked: Partial<Record<FrontKind, Where>>;
+  /** On the full list of a kind: only the rows that have these words. */
+  text?: string | undefined;
 }
 
 type Values = readonly SqlValue[];
@@ -29,6 +33,8 @@ interface KindSql {
   rank: ByField<Sql>;
   /** The order of a list that says none. */
   usual: Sql;
+  /** That a row has all of some words. */
+  says(text: string, look: Look): Sql;
 }
 /** So that the compiler tells when a field that a front can name has nothing behind it. */
 type Complete<Kind extends FrontKind> = KindSql & { value: Record<keyof (typeof FRONT_FIELDS)[Kind], Sql> };
@@ -36,6 +42,8 @@ type Complete<Kind extends FrontKind> = KindSql & { value: Record<keyof (typeof 
 const STATE_RANK = sql`case i.state when 'in_review' then 0 when 'in_progress' then 1 when 'todo' then 2 when 'backlog' then 3
   when 'done' then 4 else 5 end`;
 const PRIORITY_RANK = sql`case i.priority when 0 then 5 else i.priority end`;
+/** When something last happened to an issue. What is said about a closed one afterwards does not count. */
+const CHANGED = sql`coalesce(i.closed_at, i.updated_at)`;
 const priorityOf = (name: SqlValue): number => (PRIORITY_NAMES as readonly SqlValue[]).indexOf(name);
 
 const ISSUES: Complete<"issues"> = {
@@ -50,11 +58,14 @@ const ISSUES: Complete<"issues"> = {
     milestone: sql`(select name from issue_milestones where id = i.milestone)`,
     label: sql`(select json_group_array(label) from (select label from issue_labels where issue_id = i.id order by label))`,
     waiting: sql`i.decision_at is not null`,
+    blocked: sql`(select json_group_array(key) from (select k.key || '-' || b.number as key from issue_links l
+      join issues b on b.id = l.from_id join issue_trackers k on k.project = b.project
+      where l.to_id = i.id and l.kind = 'blocks' and b.deleted_at is null and b.state not in ('done', 'canceled') order by k.key, b.number))`,
     boxes: sql`case when i.boxes then json_array(i.boxes_done, i.boxes) end`,
     pulls: sql`(select json_group_array(json_object('url', url, 'title', title, 'state', state)) from (select url, title, state
       from issue_refs where issue_id = i.id and kind = 'pull' and unlinked = 0 order by created_at, url))`,
     opened: sql`i.created_at`,
-    updated: sql`i.updated_at`,
+    updated: CHANGED,
   },
   has: {
     state: (values) => sql`i.state in ${among(values)}`,
@@ -71,9 +82,11 @@ const ISSUES: Complete<"issues"> = {
     milestone: sql`coalesce((select coalesce(due, '~') || created_at from issue_milestones where id = i.milestone), '~~')`,
     waiting: sql`i.decision_at is null`,
     opened: sql`i.created_at`,
-    updated: sql`i.updated_at`,
+    updated: CHANGED,
   },
-  usual: sql`${STATE_RANK}, ${PRIORITY_RANK}, i.updated_at desc, i.number desc`,
+  // Of those that are closed, nobody asks any more how urgent they were.
+  usual: sql`${STATE_RANK}, case when i.closed_at is null then ${PRIORITY_RANK} end, ${CHANGED} desc, i.number desc`,
+  says: (text, { reader }) => fits(reader.actor, { text }),
 };
 
 const PAGES: Complete<"pages"> = {
@@ -83,7 +96,7 @@ const PAGES: Complete<"pages"> = {
     sql`a.project = ${project} and a.deleted_at is null and ${visibleTo(reader.actor)}`,
   value: {
     title: sql`a.title`,
-    label: sql`(select json_group_array(label) from (select label from labels where artifact_id = a.id order by label))`,
+    label: sql`(select json_group_array(label) from (select label from labels where artifact_id = a.id and label <> ${HOME_LABEL} order by label))`,
     version: sql`a.current_version`,
     by: sql`(select coalesce(u.name, d.name) from versions v left join devices d on d.id = v.created_by
       left join users u on u.id = d.user_id where v.artifact_id = a.id and v.version = a.current_version)`,
@@ -96,6 +109,10 @@ const PAGES: Complete<"pages"> = {
   },
   rank: { title: sql`a.title`, created: sql`a.created_at`, updated: sql`a.updated_at` },
   usual: sql`a.updated_at desc`,
+  says: (text) =>
+    wordsOf(text)
+      .map((word) => sql`instr(lower(a.title || ' ' || coalesce(a.description, '')), lower(${word}))`)
+      .reduce((all, one) => sql`${all} and ${one}`, sql`true`),
 };
 
 export const KINDS: Record<FrontKind, KindSql> = { issues: ISSUES, pages: PAGES };
@@ -112,11 +129,12 @@ export function rowsOf(
   where: Where = {},
   { but, closed }: { but?: string; closed?: boolean } = {},
 ): Sql {
-  const { inProject, has } = KINDS[kind];
+  const { inProject, has, says } = KINDS[kind];
   const picked = Object.entries(look.picked[kind] ?? {}).filter(([field]) => field !== but);
   const wanted = [...Object.entries(where), ...picked];
   const conditions = wanted.flatMap(([field, values]) => has[field]?.([values].flat().map(bound)) ?? []);
   if (kind === "issues" && !closed && !wanted.some(([field]) => field === "state")) conditions.push(OPEN);
+  if (look.text) conditions.push(says(look.text, look));
   return [inProject(look), ...conditions].reduce((all, one) => sql`${all} and ${one}`);
 }
 

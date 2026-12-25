@@ -18,8 +18,10 @@ const ICONS = {
   issues: '<rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="m8.6 12.2 2.4 2.4 4.6-5"/>',
   left: '<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M9.5 5v14"/>',
   list: '<path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>',
+  narrow: '<path d="M4.5 7h15M7.5 12h9M10.5 17h3"/>',
   next: '<path d="m10 6.5 5.5 5.5-5.5 5.5"/>',
   out: '<path d="M7.5 16.5l9-9M9.5 7.5h7v7"/>',
+  plus: '<path d="M12 5.5v13M5.5 12h13"/>',
   right: '<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M14.5 5v14"/>',
   send: '<path d="M12 19V6M6.5 11.5 12 6l5.5 5.5"/>',
   settings:

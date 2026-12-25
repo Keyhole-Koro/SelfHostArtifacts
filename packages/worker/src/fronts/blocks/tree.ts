@@ -1,7 +1,9 @@
 import { visibleTo } from "../../access/access.ts";
 import { type Sql, sql } from "../../core/sql.ts";
-import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
+import type { Reader } from "../../core/work.ts";
+import { type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
+import { row } from "../../ui/parts.ts";
 import type { Look } from "../kinds.ts";
 import type { Scene } from "../scene.ts";
 import { FRONT_WORDS } from "../words.ts";
@@ -16,41 +18,47 @@ export interface LeafRow {
   seen: number;
 }
 
-export function leavesQuery({ reader, project }: Look): Sql {
-  const me = reader.actor.type === "user" ? reader.actor.id : null;
-  return sql`select a.id, a.title, a.parent, v.at is not null as seen from artifacts a
-    left join visits v on v.artifact_id = a.id and v.user_id = ${me}
-    where a.project = ${project} and a.deleted_at is null and ${visibleTo(reader.actor)} order by a.position, a.title`;
-}
+/** What a query needs for rows like these. */
+export const LEAVES = {
+  columns: sql`a.id, a.title, a.parent, v.at is not null as seen`,
+  from: ({ actor }: Reader): Sql =>
+    sql`artifacts a left join visits v on v.artifact_id = a.id and v.user_id = ${actor.type === "user" ? actor.id : null}`,
+};
 
-/** A page, and how deep it stands. */
-interface Leaf extends LeafRow {
+export const leavesQuery = ({ reader, project }: Look): Sql => sql`select ${LEAVES.columns} from ${LEAVES.from(reader)}
+  where a.project = ${project} and a.deleted_at is null and ${visibleTo(reader.actor)} order by a.position, a.title`;
+
+/** How deep a page stands. */
+export interface Placed {
   depth: number;
 }
 
 /** All pages from first to last. One page above all others, as a cover is, does not push them in. */
-export function inOrder(rows: LeafRow[]): Leaf[] {
+export function inOrder<Leaf extends LeafRow>(rows: Leaf[]): (Leaf & Placed)[] {
   const there = new Set(rows.map(({ id }) => id));
   const below = Map.groupBy(rows, ({ parent }) => (parent !== null && there.has(parent) ? parent : null));
   const top = below.get(null) ?? [];
   const pushedIn = top.length === 1 ? 1 : 0;
-  const leaves: Leaf[] = [];
-  const add = (row: LeafRow, depth: number) => {
-    leaves.push({ ...row, depth: Math.max(0, depth - pushedIn) });
-    for (const child of below.get(row.id) ?? []) add(child, depth + 1);
+  const leaves: (Leaf & Placed)[] = [];
+  const add = (leaf: Leaf, depth: number) => {
+    leaves.push({ ...leaf, depth: Math.max(0, depth - pushedIn) });
+    for (const child of below.get(leaf.id) ?? []) add(child, depth + 1);
   };
-  for (const row of top) add(row, 0);
+  for (const leaf of top) add(leaf, 0);
   return leaves;
 }
 
-/** A line through all pages, in the project's colour as far as one has read. */
 export function drawTree(rows: LeafRow[], { screen, page }: Scene): Html {
   if (!rows.length) return html`<p class="empty">${FRONT_WORDS[screen.lang].nothing.pages}</p>`;
-  const leaves = inOrder(rows);
-  return html`<div class="rows route">${leaves.map(({ id, title, seen, depth }, i) => {
-    const way = ["way", seen && "done", i === 0 && "first", i === leaves.length - 1 && "last"];
-    return html`<a class="row" href="/a/${id}"${attributes({ "aria-current": id === page && "true", style: depth > 0 && `--d:${Math.min(depth, 5)}` })}><span class="${way.filter(Boolean).join(" ")}"></span><span class="t w">${title}</span></a>`;
-  })}</div>`;
+  return html`<div class="rows route">${inOrder(rows).map(({ id, title, seen, depth }, i) =>
+    row({ href: `/a/${id}`, title, sign: wayOf(!!seen, i, rows.length), depth, current: id === page }),
+  )}</div>`;
+}
+
+/** The stop of a page on a line through all pages, which has the project's colour as far as one has read. */
+export function wayOf(seen: boolean, at: number, all: number): Html {
+  const classes = ["way", seen && "done", at === 0 && "first", at === all - 1 && "last"];
+  return html`<span class="${classes.filter(Boolean).join(" ")}"></span>`;
 }
 
 /** The page before the one that is shown, and the one after it. */

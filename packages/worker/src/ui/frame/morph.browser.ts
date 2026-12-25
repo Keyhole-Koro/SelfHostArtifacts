@@ -11,8 +11,12 @@ export function morph(from: Element, to: Element): void {
 function attributes(from: Element, to: Element): void {
   for (const { name } of [...from.attributes])
     if (!to.hasAttribute(name) && !isTheirs(from, name)) from.removeAttribute(name);
-  for (const { name, value } of to.attributes)
-    if (from.getAttribute(name) !== value && !isTheirs(from, name)) from.setAttribute(name, value);
+  for (const { name, value } of to.attributes) {
+    if (from.getAttribute(name) === value || isTheirs(from, name)) continue;
+    from.setAttribute(name, value);
+    // What somebody has written in a field stands there whatever its attribute says.
+    if (name === "value" && from instanceof HTMLInputElement && from !== document.activeElement) from.value = value;
+  }
 }
 
 /** Whether something is folded open is the reader's business. */

@@ -1,0 +1,71 @@
+import type { FrontKind } from "@artifact/shared";
+import { inLanguages } from "../../ui/lang.ts";
+
+interface ListWords {
+  find: Record<FrontKind, string>;
+  narrow: string;
+  /** All issues that are not closed. */
+  open: string;
+  newIssue: string;
+  settings: string;
+  notUsed: string;
+  begin: string;
+  readingOrder: string;
+  newest: string;
+  order: string;
+  states: string;
+  nothingFits: string;
+  showAll: string;
+  parts: string;
+  before: string;
+  after: string;
+  part: (from: number, to: number, all: number) => string;
+  isPublic: string;
+  forSome: string;
+}
+
+/** What the full lists of a project say, besides what its front says too. */
+export const LIST_WORDS = inLanguages<ListWords>({
+  en: {
+    find: { issues: "Find an issue", pages: "Find a page" },
+    narrow: "Filter",
+    open: "Open",
+    newIssue: "New issue",
+    settings: "Settings of issues",
+    notUsed: "This project has no issues yet.",
+    begin: "Begin with issues",
+    readingOrder: "Reading order",
+    newest: "Newest first",
+    order: "Order",
+    states: "States",
+    nothingFits: "Nothing fits.",
+    showAll: "Show all",
+    parts: "Parts of the list",
+    before: "Previous",
+    after: "Next",
+    part: (from, to, all) => `${from}–${to} of ${all}`,
+    isPublic: "Public link",
+    forSome: "Only for some",
+  },
+  ja: {
+    find: { issues: "課題を検索", pages: "ページを検索" },
+    narrow: "絞り込み",
+    open: "未完了",
+    newIssue: "新しい課題",
+    settings: "課題の設定",
+    notUsed: "このプロジェクトでは、まだ課題を使っていません。",
+    begin: "課題を使い始める",
+    readingOrder: "読む順",
+    newest: "新しい順",
+    order: "並べ方",
+    states: "状態",
+    nothingFits: "条件に合うものはありません。",
+    showAll: "すべて表示",
+    parts: "一覧の続き",
+    before: "前へ",
+    after: "次へ",
+    part: (from, to, all) => `${from}〜${to}件目（全${all}件）`,
+    isPublic: "公開リンクあり",
+    forSome: "一部の人だけ",
+  },
+});

@@ -36,7 +36,11 @@ const USUAL_LIMIT = 20;
 export const fieldsOf = ({ of, fields }: ListBlock): readonly string[] =>
   (fields ?? USUAL_FIELDS[of]).filter((field) => Object.hasOwn(FRONT_FIELDS[of], field));
 
-export function listQuery(block: ListBlock, look: Look): Sql {
+/**
+ * A block in a front has the first rows; of groups the first rows of each, so that a long one does not push the others
+ * off the list. The full list of a kind goes through all of them in their order: `skip` is how many come before.
+ */
+export function listQuery(block: ListBlock, look: Look, skip?: number): Sql {
   const { of, where, group, sort } = block;
   if (block.as === "tree") return leavesQuery(look);
 
@@ -55,15 +59,16 @@ export function listQuery(block: ListBlock, look: Look): Sql {
       .filter((name) => of === "pages" || !["state", "waiting"].includes(name))
       .map((name) => column(kind.value[name]!, name)),
   ];
-  const place = sql`row_number() over (order by ${columns(order)}) as at, count(*) over () as total`;
-  const from = sql`from ${kind.from} where ${rowsOf(of, look, where)}`;
-  const first = sql`limit ${block.limit ?? USUAL_LIMIT}`;
-  // Of groups the first rows of each, so that a long one does not push the others off the list.
   const by = group ? kind.value[group] : undefined;
-  const chosen = by
-    ? sql`select "row", at, total, of_group from (select ${column(kind.id, "row")}, ${place}, count(*) over (partition by ${by}) as of_group,
-        row_number() over (partition by ${by} order by ${columns(order)}) as at_in_group ${from}) order by at_in_group, at ${first}`
-    : sql`select ${column(kind.id, "row")}, ${place}, null as of_group ${from} order by at ${first}`;
+  const place = sql`${column(kind.id, "row")}, row_number() over (order by ${columns(order)}) as at,
+    count(*) over () as total, ${by ? sql`count(*) over (partition by ${by})` : sql`null`} as of_group`;
+  const from = sql`from ${kind.from} where ${rowsOf(of, look, where)}`;
+  const limit = sql`limit ${block.limit ?? USUAL_LIMIT}`;
+  const chosen =
+    by && skip === undefined
+      ? sql`select "row", at, total, of_group from (select ${place}, row_number() over (partition by ${by}
+          order by ${columns(order)}) as at_in_group ${from}) order by at_in_group, at ${limit}`
+      : sql`select ${place} ${from} order by at ${limit} offset ${skip ?? 0}`;
   // First which rows, then what they show, so that nothing is looked up for a row that is left out.
   return sql`select ${columns(shown)}, one.total, one.of_group as in_group from (${chosen}) one
     cross join ${kind.from} where ${kind.id} = one."row" order by one.at`;
@@ -77,17 +82,18 @@ export const drawList: Draw<ListBlock, ListRow[] | LeafRow[]> = (block, rows, sc
   if (!rows.length) return html`<p class="empty">${t.nothing[block.of]}</p>`;
   const those = rows as ListRow[];
   const all = those[0]!.total;
-  const draw = block.as === "table" ? drawTable : drawRows;
-  return html`${groupsOf(block, those).map((group) => {
-    const heading = group.name !== undefined && drawHeading(block, group, scene);
-    const some = heading && draw(block, group.rows, scene);
-    return some ? html`${heading}${some}` : draw(block, group.rows, scene);
-  })}${
-    rows.length < all && !block.group
-      ? more(listAddress(scene.look.project, block.of, block.where), t.allOf(all))
-      : null
+  return html`${drawGroups(block, those, scene)}${
+    those.length < all && !block.group ? more(listAddress(scene.look, block.of, block.where), t.allOf(all)) : null
   }`;
 };
+
+export function drawGroups(block: ListBlock, rows: ListRow[], scene: Scene): Html[] {
+  const draw = block.as === "table" ? drawTable : drawRows;
+  return groupsOf(block, rows).map((group) => {
+    const heading = group.name === undefined ? null : drawHeading(block, group, scene);
+    return html`${heading}${draw(block, group.rows, scene)}`;
+  });
+}
 
 interface Group {
   /** Undefined: the list has no groups. Null: these have nothing in the field. */
@@ -113,13 +119,13 @@ function drawHeading({ of, group, where }: ListBlock, { name, rows }: Group, sce
   if (count === rows.length || name === null || name === undefined)
     return html`<h3 class="h">${says}<span class="n">${count}</span></h3>`;
   const value = field === "waiting" ? !!name : field === "priority" ? PRIORITY_NAMES[Number(name)]! : String(name);
-  const all = listAddress(scene.look.project, of, { ...where, [field]: value });
+  const all = listAddress(scene.look, of, { ...where, [field]: value });
   return html`<h3 class="h"><a href="${all}">${says}<span class="n">${count}</span>${icon("next", 16)}</a></h3>`;
 }
 
 const TIMES = ["updated", "opened", "created"];
 /** These say what people have written, which may be long. All others stay on one line. */
-const WORDS = ["milestone", "label", "by", "pulls"];
+const WORDS = ["milestone", "label", "by", "blocked", "pulls"];
 /** One time stands at the end of the line, where all of them make a column. */
 const timeAtEnd = (fields: readonly string[]) => fields.findLast((field) => TIMES.includes(field));
 
@@ -132,7 +138,7 @@ function drawRows(block: ListBlock, rows: ListRow[], scene: Scene): Html {
       href: rowAddress(scene, block.of, row.id),
       title: row.title,
       sign: row.state ? STATE_SIGNS[row.state] : html`<span class="ic">${icon("page", 18)}</span>`,
-      under: under.map((field) => drawValue(field, row, scene)),
+      under: under.map((field) => (field === "priority" ? drawUrgency(row, scene) : drawValue(field, row, scene))),
       end: last && drawValue(last, row, scene),
       current: isChosen(block, row, scene),
       data: opens(block),
@@ -180,6 +186,12 @@ function drawValue(field: string, row: ListRow, { screen }: Scene): Piece {
     case "created":
     case "updated":
       return time(String(value), screen.clock);
+    case "waiting":
+      return html`<span class="yours">${t.yourTurn}</span>`;
+    case "blocked": {
+      const keys = (JSON.parse(String(value)) as string[]).join(", ");
+      return keys && t.after(keys);
+    }
     case "label":
       return (JSON.parse(String(value)) as string[]).join(", ") || null;
     case "boxes": {
@@ -196,6 +208,10 @@ function drawValue(field: string, row: ListRow, { screen }: Scene): Piece {
       return valueName(field, value, screen);
   }
 }
+
+/** In a row nothing says what "high" is about, and only what is above the ordinary is worth a word. */
+const drawUrgency = (row: ListRow, { screen }: Scene): Piece =>
+  FRONT_WORDS[screen.lang].urgent[PRIORITY_NAMES[Number(row["priority"])] ?? "none"];
 
 /** "#12", or the whole address if it is no pull request of GitHub. */
 const pullName = (url: string): string => /\/pull\/(\d+)/.exec(url)?.[1]?.replace(/^/, "#") ?? url;

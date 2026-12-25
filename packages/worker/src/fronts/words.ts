@@ -27,15 +27,21 @@ interface FrontWords {
   comments: (n: number) => string;
   yourTurn: string;
   notWaiting: string;
+  /** That other issues have to be done before. */
+  after: (keys: string) => string;
+  /** The priorities that a row names. */
+  urgent: Record<string, string | undefined>;
   noMilestone: string;
   takeOff: (value: string) => string;
   // An empty project
   emptyTitle: string;
   emptySay: string;
   emptyAsk: string;
-  /** Beside "HAR-12 is answered". */
   answered: (key: string) => string;
+  /** Beside "HAR-12 is answered". */
   open: string;
+  /** The issue has another state now. */
+  moved: (key: string) => string;
   // Changing the screen
   change: {
     title: string;
@@ -87,7 +93,7 @@ interface FrontWords {
   /** What the history says of what the owner did by hand. */
   deeds: { arranged: string; undid: (what: string) => string; returned: (what: string) => string; began: string };
   /** What was just done (done.ts). */
-  did: Record<Exclude<Done, "answered">, string>;
+  did: Record<Exclude<Done, "answered" | "moved">, string>;
   /** Why something could not be done, by the code of the refusal. */
   problems: Record<string, string>;
 }
@@ -108,6 +114,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       milestone: "Milestone",
       label: "Label",
       waiting: "Your turn",
+      blocked: "Blocked by",
       boxes: "Tasks",
       pulls: "Pull requests",
       opened: "Opened",
@@ -131,6 +138,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     comments: (n) => `${n} comment${n === 1 ? "" : "s"}`,
     yourTurn: "Waiting for you",
     notWaiting: "Not waiting",
+    after: (keys) => `blocked by ${keys}`,
+    urgent: { urgent: "urgent", high: "high priority" },
     noMilestone: "No milestone",
     takeOff: (value) => `Show all again, not only ${value}`,
     emptyTitle: "Nothing here yet",
@@ -138,6 +147,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     emptyAsk: "Tell your agent, for example:",
     answered: (key) => `${key} is answered`,
     open: "Open",
+    moved: (key) => `The state of ${key} is changed`,
     change: {
       title: "Change this screen",
       close: "Close",
@@ -243,6 +253,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       milestone: "マイルストーン",
       label: "ラベル",
       waiting: "判断待ち",
+      blocked: "先にする課題",
       boxes: "作業",
       pulls: "PR",
       opened: "作成",
@@ -266,6 +277,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     comments: (n) => `コメント${n}件`,
     yourTurn: "判断待ち",
     notWaiting: "判断待ちでない",
+    after: (keys) => `${keys}の完了待ち`,
+    urgent: { urgent: "緊急", high: "優先度高" },
     noMilestone: "マイルストーンなし",
     takeOff: (value) => `${value}での絞り込みを外す`,
     emptyTitle: "まだ何もありません",
@@ -273,6 +286,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     emptyAsk: "エージェントに、たとえばこう頼んでください。",
     answered: (key) => `${key}に答えました`,
     open: "開く",
+    moved: (key) => `${key}の状態を変えました`,
     change: {
       title: "画面を変える",
       close: "閉じる",

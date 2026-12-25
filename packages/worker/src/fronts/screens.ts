@@ -1,4 +1,4 @@
-import type { Region, Shape } from "@artifact/shared";
+import type { FrontKind, Region, Shape } from "@artifact/shared";
 import { type Context, Hono } from "hono";
 import { projectVisibleTo } from "../access/access.ts";
 import { signedIn } from "../accounts/session.ts";
@@ -13,6 +13,7 @@ import { type Around, around } from "./around.ts";
 import { drawPlaces } from "./arranging.ts";
 import { type Filled, fill, type Rows } from "./blocks/index.ts";
 import type { Front } from "./fronts.ts";
+import { listScreen } from "./lists/index.ts";
 import { drawPanel, HISTORY } from "./panel.ts";
 import { chipsOf, drawRegion } from "./regions.ts";
 import type { Scene } from "./scene.ts";
@@ -30,6 +31,13 @@ frontScreens.get("/p/:project", signedIn, async (c) => {
   return c.html(await (it.front ? frontScreen(it, it.front) : emptyScreen(it)));
 });
 
+frontScreens.get("/p/:project/:kind{issues|pages}", signedIn, async (c) => {
+  const it = await around(c, c.req.param("project"));
+  if (!it) return elsewhere(c);
+  const list = await listScreen(it, c.req.param("kind") as FrontKind);
+  return list ? c.html(list) : c.redirect(addressWith(it.screen.url, { page: null }), 302);
+});
+
 /** Another spelling of a project's name leads to it, unless they may not know that it exists. */
 async function elsewhere(c: Context<AppEnv>) {
   const { db, actor } = c.var.work;
@@ -37,7 +45,9 @@ async function elsewhere(c: Context<AppEnv>) {
   const name = await projectNamed(db, asked);
   const isThere =
     name !== asked && (await first(db, sql`select 1 as yes where ${projectVisibleTo(actor, sql`${name}`)}`));
-  return isThere ? c.redirect(projectAddress(name) + new URL(c.req.url).search, 302) : c.notFound();
+  const { pathname, search } = new URL(c.req.url);
+  const [, , , ...inside] = pathname.split("/");
+  return isThere ? c.redirect([projectAddress(name), ...inside].join("/") + search, 302) : c.notFound();
 }
 
 async function frontScreen(it: Around, front: Front): Promise<Html> {

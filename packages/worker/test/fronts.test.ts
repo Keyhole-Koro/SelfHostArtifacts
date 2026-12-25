@@ -5,14 +5,14 @@ import type { Actor, Work } from "../src/core/work.ts";
 import { fill, type Rows } from "../src/fronts/blocks/index.ts";
 import { arrange, decide, frontOf, goBackTo, takeBack } from "../src/fronts/fronts.ts";
 import { insertWish, readFront, seeMarked, visited } from "../src/fronts/store.ts";
-import { createDevice, createTestUser, publish, signedFetch, signedJson, type TestDevice } from "./support/helpers.ts";
+import { createTestUser, signedFetch, signedJson } from "./support/helpers.ts";
+import { agent, begin, issue, page } from "./support/project.ts";
 import { env } from "./support/runtime.ts";
 
-let agent: TestDevice;
 let owner: Actor;
 
 beforeAll(async () => {
-  agent = await createDevice("laptop");
+  await begin();
   owner = { type: "user", id: await createTestUser("root", "Mio"), name: "Mio", role: "root" };
 });
 
@@ -39,16 +39,8 @@ const refusal = async (answer: Promise<{ status: number; body: any }>) => {
   return `${status} ${body.error?.message}`;
 };
 
-const issue = async (project: string, title: string, more: object = {}): Promise<string> => {
-  const res = await signedJson(agent, "POST", "/api/v1/issues", { project, title, ...more });
-  const body = (await res.json()) as any;
-  if (res.status !== 201) throw new Error(JSON.stringify(body));
-  return body.issue.key;
-};
 const startIssues = (project: string, key: string) =>
   signedJson(agent, "POST", "/api/v1/issues/trackers", { project, key });
-const page = async (project: string, title: string, more: object = {}): Promise<string> =>
-  (await publish(agent, { "index.html": `<h1>${title}</h1>` }, { project, title, ...more })).body.id;
 
 // --- As the owner, or somebody invited ---
 
@@ -411,8 +403,8 @@ describe("what the blocks show", () => {
     expect(await titles("Quay", work, { picked })).toEqual(["Mast", "Hull"]);
     const goals = await look("Quay", { show: "pick", of: "issues", field: "milestone" }, { picked });
     expect(goals).toEqual([
-      { value: "Summer", count: 2, done: 1, all: 3 },
-      { value: "Autumn", count: 1, done: 0, all: 1 },
+      { value: "Summer", count: 2 },
+      { value: "Autumn", count: 1 },
     ]);
     expect(await look("Quay", { show: "pick", of: "issues", field: "label" }, { picked })).toMatchObject([
       { value: "Gear", count: 1 },
@@ -455,7 +447,7 @@ describe("what the blocks show", () => {
     const first = await page("Shelf", "Old");
     await page("Shelf", "New");
     expect(await shown("stopped")).toBe("New");
-    await page("Shelf", "Start", { labels: ["home"] });
+    await page("Shelf", "Start", { labels: ["home", "sea"] });
     await page("Shelf", "Newest", { top: true });
     expect(await shown("stopped")).toBe("Start");
     await visited(env.DB, (owner as { id: string }).id, first, new Date().toISOString());
@@ -475,9 +467,9 @@ describe("what the blocks show", () => {
     const seen = await look("Shelf", pages, { as: guest });
     expect(seen.map((row) => row.title)).not.toContain("Letters");
     expect(seen[0].total, "the number tells nothing either").toBe(seen.length);
-    expect(await look("Shelf", { show: "pick", of: "pages", field: "label" }, { as: guest })).toMatchObject([
-      { value: "home" },
-    ]);
+    const labels = { show: "pick", of: "pages", field: "label" };
+    expect((await look("Shelf", labels)).map(({ value }) => value).sort()).toEqual(["private", "sea"]);
+    expect(await look("Shelf", labels, { as: guest })).toEqual([{ value: "sea", count: 1 }]);
     expect(await look("Shelf", { show: "page", page: secret }, { as: guest })).toEqual([]);
     expect(await titles("Shelf", { ...pages, as: "tree" }, { as: guest })).not.toContain("Letters");
     const [facts] = (await look(

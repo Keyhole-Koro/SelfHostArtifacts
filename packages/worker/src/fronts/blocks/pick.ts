@@ -1,5 +1,6 @@
 import { type FrontBlock, PRIORITY_NAMES } from "@artifact/shared";
 import { type Sql, sql } from "../../core/sql.ts";
+import { HOME_LABEL } from "../../pages/lists.ts";
 import { attributes, type Html, html } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { addressWith } from "../../ui/screen.ts";
@@ -10,34 +11,32 @@ import { valueName } from "./list.ts";
 
 export type PickBlock = Extract<FrontBlock, { show: "pick" }>;
 
-/** A value of the field, with how many rows have it: of issues the open ones, and how many of all that there were are done. */
+/** A value of the field, with how many rows have it. Of issues those that are open, unless a state is picked. */
 export interface PickRow {
   value: string | number;
   count: number;
-  done: number | null;
-  all: number | null;
 }
 
 const MOST = 30;
 
 export function pickQuery({ of, field }: PickBlock, look: Look): Sql {
   const { from, value, rank } = KINDS[of];
-  if (of === "issues") {
-    const rows = rowsOf("issues", look, {}, { but: field, closed: true });
-    const counts = sql`count(*) filter (where i.state not in ('done', 'canceled')) as count,
-      count(*) filter (where i.state = 'done') as done, count(*) filter (where i.state <> 'canceled') as "all"`;
-    if (field === "milestone")
-      return sql`select m.name as value, coalesce(n.count, 0) as count, coalesce(n.done, 0) as done, coalesce(n."all", 0) as "all"
-        from issue_milestones m left join (select i.milestone, ${counts} from ${from} where ${rows} group by i.milestone) n on n.milestone = m.id
-        where m.project = ${look.project} and m.closed_at is null order by m.due is null, m.due, m.created_at limit ${MOST}`;
-    if (field === "label")
-      return sql`select l.label as value, ${counts} from ${from} join issue_labels l on l.issue_id = i.id
-        where ${rows} group by l.label having count > 0 order by count desc, l.label limit ${MOST}`;
-    return sql`select ${value[field] ?? sql`null`} as value, ${counts} from ${from} where ${rows} group by 1
-      having count > 0 order by min(${rank[field] ?? sql`0`}) limit ${MOST}`;
+  const rows = rowsOf(of, look, {}, { but: field });
+  // A goal that nobody works on any more is still a goal, so that one can be picked as well.
+  if (field === "milestone")
+    return sql`select m.name as value, coalesce(n.count, 0) as count from issue_milestones m
+      left join (select i.milestone, count(*) as count from ${from} where ${rows} group by i.milestone) n on n.milestone = m.id
+      where m.project = ${look.project} and m.closed_at is null order by m.due is null, m.due, m.created_at limit ${MOST}`;
+  if (field === "label") {
+    const labels =
+      of === "issues"
+        ? sql`issue_labels l on l.issue_id = i.id`
+        : sql`labels l on l.artifact_id = a.id and l.label <> ${HOME_LABEL}`;
+    return sql`select l.label as value, count(*) as count from ${from} join ${labels} where ${rows}
+      group by l.label order by count desc, l.label limit ${MOST}`;
   }
-  return sql`select l.label as value, count(*) as count, null as done, null as "all" from ${from} join labels l on l.artifact_id = a.id
-    where ${rowsOf(of, look, {}, { but: field })} group by l.label order by count desc, l.label limit ${MOST}`;
+  return sql`select ${value[field] ?? sql`null`} as value, count(*) as count from ${from} where ${rows} group by 1
+    order by min(${rank[field] ?? sql`0`}) limit ${MOST}`;
 }
 
 // --- Drawing ---
@@ -54,7 +53,7 @@ interface Choice {
 function choicesOf({ of, field }: PickBlock, rows: PickRow[], { screen, look }: Scene): Choice[] {
   const name = `${of}.${field}`;
   const picked = look.picked[of]?.[field];
-  const to = (value: string | null) => addressWith(screen.url, { [name]: value, open: null });
+  const to = (value: string | null) => addressWith(screen.url, { [name]: value, open: null, page: null });
   const plain = (value: string | number) =>
     field === "priority" ? PRIORITY_NAMES[Number(value)]! : field === "waiting" ? String(!!value) : String(value);
   return [
@@ -94,8 +93,13 @@ export function drawChips(block: PickBlock, rows: PickRow[], scene: Scene): Html
 export const chip = ({ name, href, count, current }: Choice): Html =>
   html`<a class="chip" href="${href}"${attributes({ "aria-current": current && "true" })}>${name}${count === undefined ? null : html`<span class="m">${count}</span>`}</a>`;
 
-/** What is picked in a field that no block on the screen shows, as a chip that takes it off. */
-export function takeOff({ of, field }: Pick<PickBlock, "of" | "field">, value: string, { screen }: Scene): Html {
-  const href = addressWith(screen.url, { [`${of}.${field}`]: null, open: null });
-  return html`<a class="chip" aria-current="true" href="${href}" aria-label="${FRONT_WORDS[screen.lang].takeOff(value)}">${value}${icon("close", 14)}</a>`;
+/** What is picked in a field, as a chip that takes it off. `beside`: a block in the left pane shows it too, if that is there. */
+export function takeOff(
+  { of, field }: Pick<PickBlock, "of" | "field">,
+  value: string,
+  { screen }: Scene,
+  beside = false,
+): Html {
+  const href = addressWith(screen.url, { [`${of}.${field}`]: null, open: null, page: null });
+  return html`<a class="chip${beside ? " picks" : ""}" aria-current="true" href="${href}" aria-label="${FRONT_WORDS[screen.lang].takeOff(value)}">${value}${icon("close", 14)}</a>`;
 }

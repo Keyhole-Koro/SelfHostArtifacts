@@ -105,8 +105,21 @@ describe("the screen of a project", () => {
     await expect(left(page)).toBeVisible();
   });
 
+  it("opens on a phone with the sheet that the address names", async () => {
+    await project("Strand", "STR");
+    for (const [name, sheet] of [
+      ["left", left],
+      ["projects", (page: Page) => page.getByRole("navigation", { name: "Projects" })],
+    ] as const) {
+      const page = await open(`/p/Strand#${name}`, mika, PHONE);
+      await expect(sheet(page)).toBeInViewport();
+      await page.close();
+    }
+  });
+
   it("has its panes as sheets on a phone, which are pulled down", async () => {
     await project("Marina", "MAR");
+    await project("Inlet", "INL");
     const page = await open("/p/Marina", mika, PHONE);
     await expect(left(page)).toBeHidden();
     const menu = page.getByRole("navigation", { name: "Menu" });
@@ -122,8 +135,8 @@ describe("the screen of a project", () => {
     await expect(sheet).toHaveCount(0);
 
     await page.getByRole("banner").getByRole("link", { name: "Marina" }).click();
-    await follow(page.getByRole("navigation", { name: "Projects" }), "Harbor");
-    await expect(page).toHaveURL(/\/p\/Harbor$/);
+    await follow(page.getByRole("navigation", { name: "Projects" }), "Inlet");
+    await expect(page).toHaveURL(/\/p\/Inlet$/);
   });
 });
 
@@ -136,6 +149,93 @@ async function pull(what: Locator, right: number, down: number): Promise<void> {
   await page.mouse.move(x + width / 2 + right, y + height / 2 + down, { steps: 8 });
   await page.mouse.up();
 }
+
+describe("the full lists of a project", () => {
+  const field = (page: Page) => centre(page).getByRole("searchbox");
+  const titles = (page: Page) => centre(page).locator("[data-block=all] .row .w").allTextContents();
+
+  it("find while one writes, and one step back leads to where one began", async () => {
+    await project("Jetty", "JET");
+    const page = await open("/p/Jetty/issues", mika);
+    await field(page).pressSequentially("paint");
+    await expect.poll(() => titles(page)).toEqual(["Paint the pier"]);
+    await expect(page).toHaveURL(/\/issues\?q=paint$/);
+    await expect(field(page)).toBeFocused();
+    await field(page).pressSequentially(" crane");
+    await expect(centre(page).getByText("Nothing fits.")).toBeVisible();
+    await expect(field(page)).toHaveValue("paint crane");
+    await follow(centre(page), "Show all");
+    await expect(field(page)).toHaveValue("");
+    await expect.poll(() => titles(page)).toHaveLength(3);
+    await page.goBack();
+    await expect(field(page)).toHaveValue("paint crane");
+    await page.goBack();
+    await expect(page).toHaveURL(/\/issues$/);
+    await expect(field(page)).toHaveValue("");
+  });
+
+  it("wait for the end of a word that is still being put together", async () => {
+    await project("Landing", "LAN");
+    const page = await open("/p/Landing/issues", mika);
+    /** What the browser says while somebody writes Japanese. */
+    const write = (value: string, event: string, isComposing: boolean) =>
+      field(page).evaluate(
+        (field: HTMLInputElement, [value, event, isComposing]) => {
+          field.value = value;
+          field.dispatchEvent(new InputEvent(event, { bubbles: true, isComposing }));
+        },
+        [value, event, isComposing] as const,
+      );
+    await write("くれ", "input", true);
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL(/\/issues$/);
+    await write("クレーン", "compositionend", false);
+    await expect(page).toHaveURL(`/p/Landing/issues?q=${encodeURIComponent("クレーン")}`);
+  });
+
+  it("are narrowed in a menu, which closes with the choice", async () => {
+    await project("Mole", "MOL");
+    await issue("Sweep the deck", { project: "Mole", key: "MOL", labels: ["Cleaning"], state: "todo" });
+    const page = await open("/p/Mole/issues", mika);
+    const filter = centre(page).locator("summary", { hasText: "Filter" });
+    await filter.click();
+    await follow(centre(page), /^Cleaning/);
+    await expect.poll(() => titles(page)).toEqual(["Sweep the deck"]);
+    await expect(centre(page).getByRole("region", { name: "Label" })).toBeHidden();
+    await expect(filter).toBeFocused();
+    await follow(centre(page), "Show all again, not only Cleaning");
+    await expect.poll(() => titles(page)).toHaveLength(4);
+    await filter.click();
+    await page.keyboard.press("Escape");
+    await expect(centre(page).getByRole("region", { name: "Label" })).toBeHidden();
+  });
+
+  it("stay beside an issue whose state is changed, and undone", async () => {
+    await project("Slip", "SLI");
+    const page = await open("/p/Slip/issues?issues.state=todo", mika);
+    await follow(centre(page), "Paint the pier");
+    const beside = page.getByRole("complementary", { name: "SLI-2" });
+    await beside.locator("summary", { hasText: "Not begun" }).click();
+    await press(beside, "In review");
+    await expect(said(page)).toContainText("The state of SLI-2 is changed");
+    await expect(beside.locator("summary", { hasText: "In review" })).toBeVisible();
+    await expect.poll(() => titles(page)).toEqual(["Which rope?"]);
+    await press(said(page), "Undo");
+    await expect(said(page)).toHaveText("Undone");
+    await expect.poll(() => titles(page)).toEqual(["Paint the pier", "Which rope?"]);
+  });
+
+  it("go on in parts, each of which begins at its top", async () => {
+    await project("Weir", "WEI");
+    for (let i = 1; i <= 50; i++) await issue(`Stone ${i}`, { project: "Weir", key: "WEI", state: "backlog" });
+    const page = await open("/p/Weir/issues", mika);
+    await follow(centre(page), "Next");
+    await expect.poll(() => titles(page)).toEqual(["Stone 3", "Stone 2", "Stone 1"]);
+    await expect(centre(page).getByRole("heading", { name: "Issues" })).toBeInViewport();
+    await follow(centre(page), "Previous");
+    await expect.poll(() => titles(page)).toHaveLength(50);
+  });
+});
 
 describe("changing the screen of a project", () => {
   it("leaves words for the next agent, which can be taken away again", async () => {
@@ -387,7 +487,18 @@ describe("every state of it", () => {
     arranging: () => "?arrange=2",
     "arranging a block": () => "?arrange=1&block=ask",
     "what was done": () => "?did=changed.1",
+    "all issues": () => "/issues",
+    "the questions": () => "/issues?issues.waiting=true",
+    "issues that are picked": () => `/issues?open=LIG-5&issues.label=${LONG}&issues.state=in_review`,
+    "nothing that fits": () => `/issues?q=${LONG}%20whale`,
+    "all pages": () => "/pages",
+    "all pages as they are read": () => "/pages?order=read",
   };
+  /** Where a menu is, and its name. */
+  const MENUS = {
+    "what narrows a list": ["/issues", "Filter"],
+    "the states of an issue": ["?open=LIG-5", "In review"],
+  } as const;
 
   for (const [size, screen] of Object.entries({
     "a desk": DESK,
@@ -398,10 +509,18 @@ describe("every state of it", () => {
     it(`fits on ${size}, and can be read and used there`, async () => {
       const page = await open("/p/Lighthouse", mika, screen);
       const wrong: string[] = [];
+      const check = async (name: string, small?: string) => {
+        const found = await problems(page, { byFinger: screen !== DESK, ...(small ? { small } : {}) });
+        wrong.push(...found.map((problem) => `${name}: ${problem}`));
+      };
       for (const [name, address] of Object.entries(STATES)) {
         await page.goto(`/p/Lighthouse${address()}`);
-        const found = await problems(page, { byFinger: screen !== DESK });
-        wrong.push(...found.map((problem) => `${name}: ${problem}`));
+        await check(name);
+      }
+      for (const [name, [address, menu]] of Object.entries(MENUS)) {
+        await page.goto(`/p/Lighthouse${address}`);
+        await page.locator("summary", { hasText: menu }).first().click();
+        await check(name, ":not(.pop *)"); // What lies under a menu is not to be hit now.
       }
       expect(wrong).toEqual([]);
     });

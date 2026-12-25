@@ -70,6 +70,25 @@ it("looks", { timeout: 300_000 }, async () => {
   ])
     await published(t, `# ${t}\n\n本文`, { project: "Almanac", parent: home.slice(3) });
   await published("潮見表の読み方", "# 潮見表", { project: "TideTable" });
+  if (!only || /list|many/.test(only)) {
+    const kinds = ["設計", "提案", "運用", "手順"];
+    for (let i = 0; i < 80; i++)
+      await issue(`${titles[i % titles.length]}（${i + 1}）`, {
+        project: "Pier",
+        key: "PIE",
+        state: ["backlog", "todo", "backlog", "done", "in_progress"][i % 5],
+        priority: ["none", "low", "medium", "high", "urgent"][(i * 3) % 5],
+        labels: i % 3 ? [] : [kinds[i % 4]!, "Backend"],
+        body: `- [x] 調べる\n${"- [ ] 直す\n".repeat(i % 4)}`,
+        blocked_by: i % 11 === 10 ? [`PIE-${i}`] : undefined,
+      });
+    for (let i = 0; i < 9; i++)
+      await published(`${titles[i % titles.length]}の説明`, `# ${i}\n\n本文`, {
+        project: "Pier",
+        labels: i % 2 ? [kinds[i % 4]!] : [],
+        description: "説明",
+      });
+  }
   const mio = await person("Mio", "root");
   const front = (body: object) => post("/api/v1/fronts", { project: "Harbor", ...body });
   const said = async (answer: Promise<Response>) => {
@@ -160,11 +179,41 @@ it("looks", { timeout: 300_000 }, async () => {
     ["en-panel", "/p/Harbor?panel=ask", { ...TABLET, locale: "en-US" }],
     ["en-idea", "/p/Harbor?idea=4", { ...TABLET, locale: "en-US" }],
     ["read", "/p/Almanac", { ...TABLET, ...ja }],
+    ["list", "/p/Harbor/issues", { ...TABLET, ...ja }],
+    ["list-dark", "/p/Harbor/issues", { ...TABLET, ...ja, ...dark }],
+    ["list-open", "/p/Harbor/issues?open=HAR-1", { ...TABLET, ...ja }],
+    ["list-asks", "/p/Harbor/issues?issues.waiting=true", { ...TABLET, ...ja }],
+    ["list-picked", "/p/Harbor/issues?issues.milestone=公開&issues.label=運用", { ...TABLET, ...ja }],
+    ["list-nothing", "/p/Harbor/issues?q=zzz", { ...TABLET, ...ja }],
+    ["list-up", "/p/Harbor/issues", { ...TABLET, ...up, ...ja }],
+    ["list-phone", "/p/Harbor/issues", { ...PHONE, ...ja }],
+    ["list-phone-asks", "/p/Harbor/issues?issues.waiting=true", { ...PHONE, ...ja }],
+    ["list-phone-picked", "/p/Harbor/issues?issues.milestone=公開&issues.label=運用", { ...PHONE, ...ja }],
+    ["many", "/p/Pier/issues", { ...DESK, ...ja }],
+    ["many-next", "/p/Pier/issues?page=2", { ...TABLET, ...ja }],
+    ["many-state", "/p/Pier/issues?issues.state=backlog", { ...TABLET, ...ja }],
+    ["many-phone", "/p/Pier/issues", { ...PHONE, ...ja }],
+    ["list-pages", "/p/Pier/pages", { ...TABLET, ...ja }],
+    ["list-pages-read", "/p/Almanac/pages", { ...TABLET, ...ja }],
+    ["list-pages-phone", "/p/Pier/pages", { ...PHONE, ...ja }],
+    ["list-pages-read-phone", "/p/Almanac/pages", { ...PHONE, ...ja }],
+    ["list-en", "/p/Harbor/issues", { ...TABLET, locale: "en-US" }],
+    ["state", "/p/Harbor/issues?open=HAR-1", { ...TABLET, ...ja }],
+    ["state-dark", "/p/Harbor?open=HAR-4", { ...TABLET, ...ja, ...dark }],
+    ["state-phone", "/p/Harbor/issues?open=HAR-1", { ...PHONE, ...ja }],
+    ["state-did", "/p/Harbor/issues?open=HAR-1&did=moved.HAR-1.in_review", { ...TABLET, ...ja }],
   ];
   for (const [name, path, screen] of shots) {
     if (only && !name.match(only)) continue;
     const page = await open(path, mio, { ...screen, deviceScaleFactor: 2 });
     await page.waitForTimeout(250);
+    await page.evaluate(async () => {
+      const moving = document.getAnimations().filter(({ effect }) => effect?.getComputedTiming().endTime !== Infinity);
+      await Promise.allSettled(moving.map(({ finished }) => finished));
+    });
+    if (/^many|^list/.test(name) && process.env["LOOK_MENU"]) await page.locator(".menu > summary").click();
+    if (/next/.test(name)) await page.locator(".parts").scrollIntoViewIfNeeded();
+    if (/^state/.test(name) && !/did/.test(name)) await page.locator(".stands > summary").click();
     await page.screenshot({ path: `${out}/${name}.png` });
     await page.close();
   }

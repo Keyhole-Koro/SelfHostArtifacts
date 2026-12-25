@@ -1,6 +1,7 @@
-import { type Html, html, type Piece } from "../ui/html.ts";
+import { ISSUE_STATES } from "@artifact/shared";
+import { type Html, html } from "../ui/html.ts";
 import { form, toast } from "../ui/parts.ts";
-import { addressWith } from "../ui/screen.ts";
+import { addressWith, DID } from "../ui/screen.ts";
 import { FRAME_WORDS } from "../ui/words.ts";
 import type { Around } from "./around.ts";
 import { frontAddress } from "./scene.ts";
@@ -8,7 +9,17 @@ import { FRONT_WORDS } from "./words.ts";
 
 /** What can be done on the screen of a project. Its forms lead back to the screen with one of these in the address. */
 export type Done =
-  "changed" | "kept" | "took" | "refused" | "wished" | "unwished" | "returned" | "arranged" | "answered" | "undone";
+  | "changed"
+  | "kept"
+  | "took"
+  | "refused"
+  | "wished"
+  | "unwished"
+  | "returned"
+  | "arranged"
+  | "answered"
+  | "moved"
+  | "undone";
 
 /** What undoes it, as the last word of the address of a form (forms.ts), for the change whose number stands behind it. */
 const UNDO: Partial<Record<string, string>> = {
@@ -23,21 +34,25 @@ const UNDO: Partial<Record<string, string>> = {
 export function doneLine({ screen, spot, project, mayChange }: Around): Html | null {
   const { what = "", about = "" } = spot.did ?? {};
   const t = FRONT_WORDS[screen.lang];
-  if (what === "answered" && /^[A-Z][A-Z0-9]*-\d+$/.test(about))
+  const undo = (action: string, values: Record<string, string>): Html =>
+    form(screen, action, values, html`<button>${FRAME_WORDS[screen.lang].undo}</button>`);
+
+  // About an issue: "answered.HAR-3", or "moved.HAR-3.todo" with the state that it had.
+  const [, key, was] = /^([A-Z][A-Z0-9]*-\d+)(?:\.(\w+))?$/.exec(about) ?? [];
+  if (key && what === "answered")
+    return toast(t.answered(key), html`<a href="${addressWith(screen.url, { open: key, panel: null })}">${t.open}</a>`);
+  if (key && what === "moved")
     return toast(
-      t.answered(about),
-      html`<a href="${addressWith(screen.url, { open: about, panel: null })}">${t.open}</a>`,
+      t.moved(key),
+      ISSUE_STATES.some((state) => state === was) &&
+        undo(`/issues/${key}`, { state: was!, back: addressWith(screen.url, { [DID]: "undone" }) }),
     );
+
+  // About the screen: "changed.12", with the number of the change.
   if (!Object.hasOwn(t.did, what)) return null;
-  const undo: Piece =
-    mayChange &&
-    UNDO[what] &&
-    /^\d+$/.test(about) &&
-    form(
-      screen,
-      `${frontAddress(project.name)}/changes/${about}/${UNDO[what]}`,
-      { back: addressWith(screen.url, {}) },
-      html`<button>${FRAME_WORDS[screen.lang].undo}</button>`,
-    );
-  return toast(t.did[what as keyof typeof t.did], undo);
+  const change = mayChange && /^\d+$/.test(about) && UNDO[what];
+  return toast(
+    t.did[what as keyof typeof t.did],
+    change && undo(`${frontAddress(project.name)}/changes/${about}/${change}`, { back: addressWith(screen.url, {}) }),
+  );
 }

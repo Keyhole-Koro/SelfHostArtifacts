@@ -1,9 +1,10 @@
-import type { FrontBlock, FrontKind, Region, Where } from "@artifact/shared";
+import type { FrontBlock, FrontKind, Region, Shape, Where } from "@artifact/shared";
 import { projectAddress } from "../ui/frame.ts";
 import type { Piece } from "../ui/html.ts";
 import { addressWith, type Screen } from "../ui/screen.ts";
 import type { AnyRows } from "./blocks/index.ts";
 import type { Look } from "./kinds.ts";
+import { blocksOf } from "./shape.ts";
 
 /** Where a block is drawn, for whom, and what they have chosen. */
 export interface Scene {
@@ -28,10 +29,30 @@ export const rowAddress = ({ screen }: Scene, of: FrontKind, id: string): string
 /** Where the forms go that change the front of a project. */
 export const frontAddress = (project: string): string => `${projectAddress(project)}/front`;
 
-/** The full list of a kind, narrowed like a block. */
-export function listAddress(project: string, of: FrontKind, where: Where = {}): string {
+/** The full list of a kind, narrowed like a block and by what is picked already. */
+export const listAddress = ({ project, picked, text }: Look, of: FrontKind, where: Where = {}): string =>
+  placeAddress({ project, picked: { ...picked, [of]: { ...picked[of], ...where } }, text }, of);
+
+/** The top of a project, or the full list of a kind, narrowed to what is picked. */
+export function placeAddress({ project, picked, text }: Omit<Look, "reader">, at: "top" | FrontKind): string {
   const query = new URLSearchParams();
-  for (const [field, values] of Object.entries(where))
-    for (const value of [values].flat()) query.append(`${of}.${field}`, String(value));
-  return `${projectAddress(project)}/${of}${query.size ? `?${query}` : ""}`;
+  for (const [kind, where] of Object.entries(picked))
+    for (const [field, values] of Object.entries(where))
+      for (const value of [values].flat()) query.append(`${kind}.${field}`, String(value));
+  if (text) query.set("q", text);
+  const place = projectAddress(project) + (at === "top" ? "" : `/${at}`);
+  return query.size ? `${place}?${query}` : place;
 }
+
+/** Whether a block of the shape is there to pick a value of this field. */
+export const isPickedIn = (shape: Shape, of: string, field: string): boolean =>
+  blocksOf(shape).some(({ block }) => block.show === "pick" && block.of === of && block.field === field);
+
+/** What was picked in the blocks of a shape: it stays picked in every place of the project. All else is of one list. */
+export const lastingPicks = (shape: Shape, { picked }: Pick<Look, "picked">): Look["picked"] =>
+  Object.fromEntries(
+    Object.entries(picked).flatMap(([of, where]) => {
+      const kept = Object.entries(where).filter(([field]) => isPickedIn(shape, of, field));
+      return kept.length ? [[of, Object.fromEntries(kept)]] : [];
+    }),
+  );

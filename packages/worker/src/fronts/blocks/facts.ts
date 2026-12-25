@@ -45,7 +45,7 @@ function drawFact(fact: Fact, value: FactsRow[string] | null, scene: Scene): Pie
   if (fact.link) return out(fact);
   const label = labelOf(fact, scene);
   const inner = html`${label ? html`<span>${label}</span>` : null}${fact.take === "done" ? progress(value) : null}<b>${says(fact, value, scene, false)}</b>`;
-  const leads = fact.of && fact.take !== "last" && listAddress(scene.look.project, fact.of, fact.where);
+  const leads = fact.of && fact.take !== "last" && listAddress(scene.look, fact.of, fact.where);
   return leads ? html`<a class="fact" href="${leads}">${inner}</a>` : html`<span class="fact">${inner}</span>`;
 }
 

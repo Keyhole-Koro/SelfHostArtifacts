@@ -32,6 +32,7 @@ export const FRONT_FIELDS = {
     milestone: { narrows: "one" },
     label: { narrows: "many" },
     waiting: { narrows: "one", values: [true, false] },
+    blocked: {},
     boxes: {},
     pulls: {},
     opened: { sorts: true },

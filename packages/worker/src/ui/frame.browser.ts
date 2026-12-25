@@ -74,14 +74,30 @@ document.addEventListener("submit", (event) => {
   const form = event.target as HTMLFormElement;
   if (event.defaultPrevented || !form.matches("[data-soft]")) return;
   event.preventDefault();
-  const button = event.submitter as HTMLElement | null;
-  if (form.method === "get") {
-    const query = new URLSearchParams(new FormData(form, button) as unknown as Record<string, string>);
-    for (const [name, value] of [...query]) if (!value) query.delete(name);
-    return void turn(`${form.action.split("?")[0]}?${query}`);
-  }
-  void send(form, button);
+  if (form.method === "get") return find(form);
+  void send(form, event.submitter as HTMLElement | null);
 });
+
+/** A form that asks for another screen. While one goes on writing in it, the way back leads to where one began. */
+function find(form: HTMLFormElement): void {
+  clearTimeout(soon);
+  const query = new URLSearchParams(new FormData(form) as unknown as Record<string, string>);
+  for (const [name, value] of [...query]) if (!value.trim()) query.delete(name);
+  const url = new URL(form.action);
+  url.search = query.toString();
+  if (url.href !== location.href)
+    void turn(url.href, { how: new URLSearchParams(location.search).has("q") ? "replace" : "push" });
+}
+
+let soon: ReturnType<typeof setTimeout> | undefined;
+/** Some fields find while one writes: as soon as one stops for a moment, and never in the middle of a Japanese word. */
+for (const wrote of ["input", "compositionend"] as const)
+  document.addEventListener(wrote, (event) => {
+    const field = event.target as HTMLInputElement;
+    if (!field.matches("[data-live]")) return;
+    clearTimeout(soon);
+    if (!(event as InputEvent).isComposing) soon = setTimeout(() => find(field.form!), 250);
+  });
 
 // --- Panes ---
 
@@ -183,20 +199,25 @@ document.addEventListener("dragstart", (event) => {
   if (pull) event.preventDefault();
 });
 
-// --- Menus (details[data-menu]) close on a press elsewhere, and first of all on Escape ---
+// --- Menus (details[data-menu]) close with a choice, on a press elsewhere, and first of all on Escape ---
 
 const menus = () => all<HTMLDetailsElement>("details[data-menu][open]");
 document.addEventListener("pointerdown", (event) => {
   for (const menu of menus()) if (!menu.contains(event.target as Node)) menu.open = false;
 });
+document.addEventListener("click", (event) => {
+  const menu = elementOf(event.target)?.closest("a, button")?.closest<HTMLDetailsElement>("details[data-menu]");
+  if (menu) shut(menu);
+});
+function shut(menu: HTMLDetailsElement): void {
+  menu.open = false;
+  menu.querySelector("summary")?.focus({ preventScroll: true });
+}
 
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || event.defaultPrevented) return;
   const [menu] = menus();
-  if (menu) {
-    menu.open = false;
-    return menu.querySelector("summary")?.focus();
-  }
+  if (menu) return shut(menu);
   if (location.hash || document.querySelector(".left.open")) return closeSheet();
   document.querySelector<HTMLAnchorElement>("a[data-close]")?.click();
 });

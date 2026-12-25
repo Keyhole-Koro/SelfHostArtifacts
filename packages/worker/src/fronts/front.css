@@ -72,10 +72,21 @@
 .left .h {
   padding: 0 12px;
 }
+/* A line of this pane has room for a phrase or two: broken between phrases it would be mostly empty. */
+@media (min-width: 701px) {
+  .left .row .w {
+    word-break: normal;
+  }
+}
 .boxes {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+}
+/* The reader's turn, in a row */
+.yours {
+  color: var(--shu);
+  font-weight: 600;
 }
 
 /* ---- Tables ---- */
@@ -163,6 +174,9 @@ tr[aria-selected="true"] td:last-child {
   align-self: center;
   padding-block: 9px;
   padding-left: calc(var(--d, 0) * 14px);
+}
+.route .m {
+  align-self: center;
 }
 .way {
   position: relative;
@@ -661,17 +675,17 @@ pre,
 
 /* ---- The choices at the left as chips: only while that pane is not there ---- */
 @media (min-width: 1000px) {
-  .has-left:not(.folded-left, .has-panel) .picks.chips {
+  .has-left:not(.folded-left, .has-panel) :is(.chips.picks, .chip.picks) {
     display: none;
   }
 }
 @media (min-width: 1100px) {
-  .has-left.has-panel:not(.folded-left) .picks.chips {
+  .has-left.has-panel:not(.folded-left) :is(.chips.picks, .chip.picks) {
     display: none;
   }
 }
 @media (min-width: 701px) and (max-width: 999px) {
-  .proj:has(> .left:is(:target, .open)) .picks.chips {
+  .proj:has(> .left:is(:target, .open)) :is(.chips.picks, .chip.picks) {
     display: none;
   }
 }

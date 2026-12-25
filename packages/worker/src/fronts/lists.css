@@ -1,0 +1,151 @@
+/* The full lists of a project: a line for finding and narrowing, a line of chips, and the rows. */
+
+.list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.block.list-head > h2 {
+  margin: 0 10px 0 0;
+}
+/* At the end of the line; where there is no room for it, in one of its own, like the chips. */
+.list-head > .seg {
+  margin-right: 0;
+}
+.find {
+  position: relative;
+  flex: 1 1 150px;
+  max-width: 420px;
+  margin-right: auto;
+}
+.find > svg {
+  position: absolute;
+  left: 12px;
+  top: 11px;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+.find input[type="search"] {
+  width: 100%;
+  height: 40px;
+  padding: 0 10px 0 38px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fill);
+  font-size: 1rem;
+  outline: none;
+  appearance: none;
+}
+.find input::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+.find input:focus {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+/* The line of chips belongs to the head, and the rows to it. */
+.list-head + .chips,
+.list-head + .is-list {
+  margin-top: -20px;
+}
+.chips + .is-list {
+  margin-top: -6px;
+}
+
+/* ---- What opens under a button ---- */
+.menu {
+  position: relative;
+}
+/* The state of an issue, for whoever may change it: a button that looks like what it says. */
+.stands > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  margin: -7px 0 -7px -8px;
+  padding: 0 6px 0 8px;
+  border-radius: 8px;
+  color: var(--ink);
+}
+.stands > summary > svg:last-child {
+  margin-left: -3px;
+  color: var(--ink-3);
+}
+.stands[open] > summary {
+  background: var(--fill);
+}
+.stands > .pop {
+  left: -12px;
+  right: auto;
+  width: 180px;
+  padding: 4px;
+  color: var(--ink);
+  font-size: var(--t3);
+}
+.stands .row {
+  padding-inline: 8px;
+}
+.pop {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  top: calc(100% + 6px);
+  width: 270px;
+  max-height: min(440px, 56vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 18px 8px;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: var(--float);
+}
+.pop > section + section {
+  margin-top: 14px;
+}
+.pop h3 {
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.pop > .more {
+  margin-top: 6px;
+}
+
+/* ---- The parts of a long list ---- */
+.parts {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+.parts p {
+  font-size: var(--t2);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.parts > :last-child {
+  justify-self: end;
+}
+.parts > :first-child {
+  justify-self: start;
+}
+.parts .btn {
+  padding-inline: 10px 16px;
+}
+.parts .btn[rel="next"] {
+  padding-inline: 16px 10px;
+}
+
+/* Where there is little room, a button is its sign. */
+@container sheet (max-width: 580px) {
+  .list-head .btn:has(svg) > span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .list-head .btn:has(svg) {
+    padding: 0 11px;
+  }
+}

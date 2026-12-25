@@ -1,13 +1,13 @@
 import { type IssueState, PRIORITY_NAMES } from "@artifact/shared";
-import { visibleTo } from "../access/access.ts";
+import { projectChangeableBy, visibleTo } from "../access/access.ts";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
 import { firstLine, renderMarkdown } from "../render/markdown.ts";
-import { type Html, html, type Piece, raw } from "../ui/html.ts";
+import { attributes, type Html, html, type Piece, raw } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import { inLanguages } from "../ui/lang.ts";
-import { title as called, row, STATE_SIGNS, time } from "../ui/parts.ts";
-import { addressWith, type Screen } from "../ui/screen.ts";
+import { title as called, form, row, STATE_SIGNS, time } from "../ui/parts.ts";
+import { addressWith, DID, type Screen } from "../ui/screen.ts";
 import { KIND_WORDS } from "../ui/words.ts";
 import { type AskedIssue, answers, QUESTIONS } from "./asked.ts";
 
@@ -32,6 +32,8 @@ export interface PaneRow extends AskedIssue {
   /** The last ones, the newest first: `{ by, at, body }`. */
   talk: string;
   talks: number;
+  /** The reader may change it. */
+  changeable: number;
 }
 
 const LAST_COMMENTS = 3;
@@ -53,7 +55,7 @@ export function paneQuery({ actor }: Reader, project: string, key: string): Sql 
           order by r.created_at, r.url)) as refs,
       ${other(sql`o.id = i.parent and o.project = i.project`)} as above,
       ${other(sql`o.parent = i.id and o.project = i.project`)} as parts,
-      (select count(*) from ${SAID}) as talks,
+      ${projectChangeableBy(actor, sql`i.project`)} as changeable, (select count(*) from ${SAID}) as talks,
       (select json_group_array(json_object('by', author_name, 'at', created_at, 'body', substr(body, 1, 600)))
         from (select author_name, created_at, body from ${SAID} order by created_at desc, n desc limit ${LAST_COMMENTS})) as talk
     from issue_trackers t join issues i on i.project = t.project and i.number = ${Number(number)}
@@ -64,6 +66,7 @@ const WORDS = inLanguages({
   en: {
     close: "Close",
     whole: "Open the issue",
+    state: "State",
     milestone: "Milestone",
     priority: "Priority",
     labels: "Labels",
@@ -81,6 +84,7 @@ const WORDS = inLanguages({
   ja: {
     close: "閉じる",
     whole: "課題を開く",
+    state: "状態",
     milestone: "マイルストーン",
     priority: "優先度",
     labels: "ラベル",
@@ -122,7 +126,7 @@ export function drawPane(issue: PaneRow | undefined, screen: Screen, { mayAnswer
   const talk = JSON.parse(issue.talk) as { by: string; at: string; body: string }[];
   const texts = { origin: screen.url.origin };
 
-  return html`<section class="block detail" data-key="${issue.key}"><div class="over">${STATE_SIGNS[issue.state]}<span>${k.states[issue.state]}</span><span class="k">${issue.key}</span>${close}</div>
+  return html`<section class="block detail" data-key="${issue.key}"><div class="over">${stands(issue)}<span class="k">${issue.key}</span>${close}</div>
 <h2>${called(issue.title)}</h2>${
     issue.since && mayAnswer ? html`<div class="now">${answers(issue, screen, { mayAnswer })}</div>` : null
   }${pulls(refs.filter(({ kind }) => kind === "pull"))}${
@@ -157,6 +161,20 @@ export function drawPane(issue: PaneRow | undefined, screen: Screen, { mayAnswer
     ),
   )}<a class="more" href="/issues/${issue.key}">${t.whole}${icon("next", 16)}</a></section>`;
 
+  /** Its state, and for whoever may change it all others to choose from. */
+  function stands({ key, state: now, changeable }: PaneRow): Html {
+    const says = html`${STATE_SIGNS[now]}<span>${k.states[now]}</span>`;
+    if (!changeable || screen.viewer.sessionKind !== "full") return says;
+    const back = addressWith(screen.url, { [DID]: `moved.${key}.${now}` });
+    const states = Object.entries(STATE_SIGNS).map(([state, sign]) => {
+      const isNow = state === now;
+      return html`<button class="row" name="state" value="${state}"${attributes({
+        type: isNow && "button", // which changes nothing
+        "aria-current": isNow && "true",
+      })}>${sign}<span class="t">${k.states[state as IssueState]}</span></button>`;
+    });
+    return html`<details class="menu stands" data-menu><summary aria-label="${t.state}: ${k.states[now]}">${says}${icon("down", 16)}</summary><div class="pop">${form(screen, `/issues/${key}`, { back }, states)}</div></details>`;
+  }
   function pulls(all: Ref[]): Piece {
     return part(
       t.pulls,
