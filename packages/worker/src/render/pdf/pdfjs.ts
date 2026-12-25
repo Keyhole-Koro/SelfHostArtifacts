@@ -23,15 +23,26 @@ export const PDFJS_MODULES = {
   },
 };
 
+/** For the pages, and what is selected or found in them */
+export const PDFJS_STYLE = {
+  url: "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/web/pdf_viewer.css",
+  integrity: "sha384-hluVn3jZnyK+DEGuU61LpUJcRa7k2hZ7tWlgu4f+7F0gitQhLUAAjOWkDqLNRCrP",
+};
+
 /** The module `lib`. */
 export interface PdfJs {
   GlobalWorkerOptions: { workerSrc: string };
   AnnotationMode: { ENABLE: number };
   PasswordResponses: { INCORRECT_PASSWORD: number };
   getDocument(options: object): {
-    promise: Promise<object>;
+    promise: Promise<PdfDocument>;
     onPassword: (answer: (password: string) => void, reason: number) => void;
   };
+}
+
+export interface PdfDocument {
+  /** The file as it came. */
+  getData(): Promise<Uint8Array<ArrayBuffer>>;
 }
 
 /** The module `viewer`, which shows the pages of a document. */
@@ -40,7 +51,7 @@ export interface PdfJsViewer {
   LinkTarget: { BLANK: number };
   PDFLinkService: new (
     options: object,
-  ) => { setViewer(viewer: Pages): void; setDocument(document: object, base: null): void };
+  ) => { setViewer(viewer: Pages): void; setDocument(document: PdfDocument, base: null): void };
   PDFFindController: new (options: object) => object;
   PDFViewer: new (options: object) => Pages;
 }
@@ -52,7 +63,7 @@ export interface Pages {
   currentScaleValue: string;
   increaseScale(): void;
   decreaseScale(): void;
-  setDocument(document: object): void;
+  setDocument(document: PdfDocument): void;
 }
 
 export interface EventBus {

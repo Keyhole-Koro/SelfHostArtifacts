@@ -1,6 +1,6 @@
 /** Fills a paper with what it shows. */
 import { tokenIn } from "../../render/frame/line.browser.ts";
-import { pathOfPage } from "../../render/links.ts";
+import { pathOfPage, pdfScreen } from "../../render/links.ts";
 import { find, make } from "../../ui/dom.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
 import { isSignedOut, reach } from "../../ui/reach.browser.ts";
@@ -21,13 +21,12 @@ export async function load(desk: Desk, paper: Paper): Promise<void> {
 /** A PDF is shown by a screen of ours that is among the files of the page. */
 function loadPdf(desk: Desk, paper: Paper, { pdf, source, page }: PdfItem): void {
   const { section, frame, over } = desk.viewOf(paper);
-  const file = encodeURIComponent(pdf);
   const download = find<HTMLAnchorElement>(".pp-download", section);
-  download.href = `/a/${source.id}/file?v=${source.version}&path=${file}`;
+  download.href = `/a/${source.id}/file?v=${source.version}&path=${encodeURIComponent(pdf)}`;
   download.download = paper.title;
   download.hidden = false;
-  frame.src = `${source.base}!artifact/pdf.html#file=${file}${page ? `&page=${page}` : ""}`;
-  keepOpen(frame, source.id, tokenIn(source.base), over.signal);
+  frame.src = pdfScreen(source.base, { pdf, page });
+  keepOpen(frame, `/a/${source.id}`, tokenIn(source.base), over.signal);
 }
 
 /** What the server answers for a page that is to be shown. */
@@ -65,5 +64,5 @@ async function loadPage(desk: Desk, paper: Paper, item: PageItem): Promise<void>
   link.hidden = false;
   say();
   frame.src = src + item.hash;
-  keepOpen(frame, item.page, token, over.signal);
+  keepOpen(frame, `/a/${item.page}`, token, over.signal);
 }

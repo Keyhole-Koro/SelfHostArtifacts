@@ -13,7 +13,9 @@ import {
   ranOut,
   sessionCookie,
   tokenOf,
+  withoutNav,
 } from "./support/helpers.ts";
+import { wordsOf } from "./support/project.ts";
 import { env, SELF } from "./support/runtime.ts";
 
 async function publishPage(html = "<h1>hello public</h1>") {
@@ -43,7 +45,7 @@ describe("public links", () => {
     const src = await frameSrcOf(res);
     const content = await browserGet(src);
     expect(content.status).toBe(200);
-    expect(await content.text()).toBe("<h1>hello public</h1>");
+    expect(withoutNav(await content.text())).toBe("<h1>hello public</h1>");
     // Relative files resolve under the same token.
     expect(await (await browserGet(src.replace(/index\.html$/, "data.json"))).text()).toBe('{"ok":true}');
 
@@ -58,8 +60,37 @@ describe("public links", () => {
     const res = await browserGet(await share(id, owner));
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain('<iframe id="frame"');
-    for (const owners of ["History", `/a/${id}`, "Turn off"]) expect(html).not.toContain(owners);
+    expect(html).toContain('<div class="shared"><header><h1 dir="auto">Shared page</h1>');
+    for (const owners of ["Versions", `/a/${id}`, "Turn off", 'name="csrf"']) expect(html).not.toContain(owners);
+  });
+
+  it("speaks the language of whoever opens it", async () => {
+    const { id } = await publishPage();
+    const res = await browserGet(await share(id, await sessionCookie(ROOT)), "", { "accept-language": "ja" });
+    const html = await res.text();
+    expect(html).toContain('<html lang="ja"');
+    expect(html).toContain("<small>更新 <time ");
+    expect(html).toContain("<span>新しいタブで開く</span></a>");
+  });
+
+  it("says to whoever has an old one that it ended, and what they can do", async () => {
+    const owner = await sessionCookie(ROOT);
+    const { id } = await publishPage();
+    const path = await share(id, owner);
+    await share(id, owner, "/reset");
+    const read = async (lang: string) => {
+      const res = await browserGet(path, "", { accept: "text/html", "accept-language": lang });
+      return [res.status, wordsOf(await res.text())];
+    };
+    const { host } = new URL(ORIGIN);
+    expect(await read("en")).toEqual([
+      404,
+      `Nothing here – ${host} ${host} Nothing here This link has expired or was turned off. Ask the person who sent it for a new one.`,
+    ]);
+    expect(await read("ja")).toEqual([
+      404,
+      `見つかりません – ${host} ${host} 見つかりません このリンクは、オフにされたか、期限が切れています。送ってくれた人に、新しいリンクを頼んでください。`,
+    ]);
   });
 
   it("refuses a wrong key and an artifact without a link", async () => {
@@ -79,7 +110,7 @@ describe("public links", () => {
     const path = await share(id, owner);
     await publish(device, { "index.html": "<p>v2</p>" }, { id, base_version: 1 } as never);
     const src = await frameSrcOf(await browserGet(path));
-    expect(await (await browserGet(src)).text()).toBe("<p>v2</p>");
+    expect(withoutNav(await (await browserGet(src)).text())).toBe("<p>v2</p>");
   });
 
   it("turning it off closes the page and the content it already handed out", async () => {
@@ -206,7 +237,7 @@ describe("public links", () => {
       expect([res.status, await res.json()]).toEqual([400, { error: "That is not the lease of this page." }]);
     }
     expect((await renew(tokenOf(late))).status).toBe(200);
-    expect(await (await browserGet(late)).text()).toBe("<h1>hello public</h1>");
+    expect(withoutNav(await (await browserGet(late)).text())).toBe("<h1>hello public</h1>");
     // Another page's public link does not renew it.
     const other = await publishPage();
     expect((await renew(tokenOf(late), await share(other.id, owner))).status).toBe(400);
@@ -220,11 +251,11 @@ describe("public links", () => {
     const owner = await sessionCookie(ROOT);
     const { id } = await publishPage();
     const path = await share(id, owner);
-    expect(await (await browserGet(path)).text()).toContain(`id="open" href="${path}/open"`);
+    expect(await (await browserGet(path)).text()).toContain(`<a class="tool text" href="${path}/open" target="_blank"`);
     const res = await browserGet(`${path}/open`);
     expect(res.status).toBe(302);
     const src = res.headers.get("location")!;
     expect(claimsOf(src)).not.toHaveProperty("l");
-    expect(await (await browserGet(src)).text()).toBe("<h1>hello public</h1>");
+    expect(withoutNav(await (await browserGet(src)).text())).toBe("<h1>hello public</h1>");
   });
 });

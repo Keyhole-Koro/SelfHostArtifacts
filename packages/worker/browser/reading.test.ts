@@ -1,11 +1,10 @@
 /** Reading a page: in its frame, beside the list of its project, and through its versions. */
 import { afterEach, beforeAll, describe, it, mock } from "@artifact/testing";
 import type { Page } from "playwright";
-import { browserGet, browserPost } from "../test/support/helpers.ts";
 import { BROWSER, comeBack, DESK, expect, inside, mayLog, open, paper } from "./browser.ts";
 import { beside, openBeside, strip } from "./page.ts";
 import { said } from "./project.ts";
-import { type Person, person, published } from "./seed.ts";
+import { type Person, person, published, shared } from "./seed.ts";
 
 let mika: Person;
 beforeAll(async () => {
@@ -13,13 +12,6 @@ beforeAll(async () => {
 });
 
 afterEach(() => mock.timers.reset());
-
-/** Makes a public link to a page. */
-async function shared(address: string): Promise<string> {
-  await browserPost(`${address}/share`, mika.cookie, { csrf: mika.csrf });
-  const [link] = /\/s\/[\w-]+\/[\w-]+/.exec(await (await browserGet(`${address}?share=1`, mika.cookie)).text())!;
-  return link;
-}
 
 describe("reading a page", () => {
   it("runs a page's own scripts, and lets them reach nothing of the site", async () => {
@@ -111,7 +103,7 @@ describe("reading a page", () => {
     await expect(text.getByRole("list").first()).toHaveText("Oars");
     await expect(text.getByRole("link", { name: "Oars" }).first()).toHaveAttribute("href", oars);
     const last = text.getByRole("list").last().getByRole("listitem");
-    await expect(last).toHaveText(["Shed · 3/2/2027", "Oars · 3/1/2027"]);
+    await expect(last).toHaveText(["Shed Mar 2, 2027", "Oars Mar 1, 2027"]);
     await expect(text.getByText("No pages yet.")).toHaveCount(2);
   });
 
@@ -136,7 +128,7 @@ describe("reading a page", () => {
 
   it("shows no other pages on a public link", async () => {
     const guide = await published("Guide", "{{toc}}\n\n{{children}}\n\n## Ropes\n\nMade by {{field: Sam}}.");
-    const text = inside(await open(await shared(guide)), "Guide");
+    const text = inside(await open(await shared(guide, mika)), "Guide");
     await expect(text.getByRole("link", { name: "Ropes" })).toBeVisible();
     await expect(text.getByText("Not shown on a public link.")).toBeVisible();
     await expect(text.getByText("Made by Sam.")).toBeVisible();
@@ -351,7 +343,7 @@ describe("the files of a page in Markdown", () => {
       "tide.txt": "High at noon.",
     };
     const boat = await published("Boat", "", { entry: "docs/boat.md", files });
-    for (const page of [await open(boat, mika), await open(await shared(boat))]) {
+    for (const page of [await open(boat, mika), await open(await shared(boat, mika))]) {
       await expect(picture(page, "Boat")).toHaveCount(4);
       const pictures = await picture(page, "Boat").all();
       const widths = [30, 40, 30, 30];

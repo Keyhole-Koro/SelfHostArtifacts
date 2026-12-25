@@ -94,12 +94,12 @@
 .tablebox .short {
   white-space: nowrap;
 }
-table {
+:where(.tablebox) table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
 }
-th {
+:where(.tablebox) th {
   text-align: left;
   font-weight: 400;
   font-size: var(--t2);
@@ -108,27 +108,27 @@ th {
   white-space: nowrap;
   border-bottom: 1px solid var(--line);
 }
-td {
+:where(.tablebox) td {
   padding: 11px 8px 10px;
   vertical-align: top;
   border-bottom: 1px solid var(--line);
 }
-td:not(:first-child) {
+:where(.tablebox) td:not(:first-child) {
   font-size: var(--t2);
   line-height: 22px;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
-tr:last-child td {
+:where(.tablebox) tr:last-child td {
   border-bottom-color: transparent;
 }
-:is(th, td):first-child {
+:where(.tablebox) :is(th, td):first-child {
   padding-left: 12px;
 }
-:is(th, td):last-child {
+:where(.tablebox) :is(th, td):last-child {
   padding-right: 12px;
 }
-:is(th, td).r {
+:where(.tablebox) :is(th, td).r {
   text-align: right;
   white-space: nowrap;
 }
@@ -140,21 +140,21 @@ td .cell {
   gap: 10px;
   align-items: flex-start;
 }
-tr[data-row] {
+:where(.tablebox) tr[data-row] {
   cursor: pointer;
 }
-tr[aria-selected="true"] td {
+:where(.tablebox) tr[aria-selected="true"] td {
   background: var(--fill);
   border-bottom-color: transparent;
 }
-tr[aria-selected="true"] td:first-child {
+:where(.tablebox) tr[aria-selected="true"] td:first-child {
   border-radius: 10px 0 0 10px;
 }
-tr[aria-selected="true"] td:last-child {
+:where(.tablebox) tr[aria-selected="true"] td:last-child {
   border-radius: 0 10px 10px 0;
 }
 @media (hover: hover) {
-  tr[data-row]:hover:not([aria-selected="true"]) td {
+  :where(.tablebox) tr[data-row]:hover:not([aria-selected="true"]) td {
     background: var(--fill);
   }
 }
@@ -499,85 +499,6 @@ tr[aria-selected="true"] td:last-child {
   font-size: var(--t2);
   font-weight: 400;
   color: var(--ink-2);
-}
-
-/* ---- Text that somebody wrote ---- */
-.md {
-  font-size: var(--t3);
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-}
-.md > * + * {
-  margin-top: 0.7em;
-}
-.md :is(h1, h2, h3, h4) {
-  font-size: var(--t3);
-  color: var(--ink);
-}
-.md > * + :is(h1, h2, h3, h4) {
-  margin-top: 1.3em;
-}
-.md :is(ul, ol) {
-  padding-left: 1.4em;
-  list-style: disc;
-}
-.md ol {
-  list-style: decimal;
-}
-.md li + li {
-  margin-top: 0.25em;
-}
-/* A list of tasks has its boxes in the place of the dots. */
-.md li:has(> input[type="checkbox"]) {
-  list-style: none;
-  text-indent: -1.4em;
-}
-.md li > input[type="checkbox"] {
-  width: 14px;
-  height: 14px;
-  margin: 0 calc(1.4em - 14px - 0.22em) 0 0; /* and a space */
-  vertical-align: -1px;
-  accent-color: var(--ink-2);
-}
-.md a {
-  text-decoration: underline;
-  text-decoration-color: var(--line-2);
-  text-underline-offset: 3px;
-}
-.md blockquote {
-  padding-left: 12px;
-  border-left: 2px solid var(--line-2);
-  color: var(--ink-2);
-}
-.md img {
-  max-width: 100%;
-  height: auto;
-  border-radius: 8px;
-}
-.md table {
-  font-size: var(--t2);
-}
-code,
-pre {
-  font-family: var(--mono);
-  font-size: 0.86em;
-}
-.md code {
-  background: var(--fill);
-  border-radius: 5px;
-  padding: 1px 5px;
-}
-pre,
-.md pre {
-  background: var(--fill);
-  border-radius: 10px;
-  padding: 12px 14px;
-  overflow-x: auto;
-  line-height: 1.6;
-}
-.md pre code {
-  background: none;
-  padding: 0;
 }
 
 /* ---- An issue beside the lists ---- */

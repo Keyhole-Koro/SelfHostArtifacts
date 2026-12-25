@@ -54,6 +54,9 @@ export interface MacroPage {
   updated_at?: string;
 }
 
+/** Why a page is not shown inside another: it is not in the same project, or the reader does not see it; it is that page itself; it is not in Markdown; it is too long. */
+export type WhyNotEmbedded = "elsewhere" | "itself" | "html" | "large";
+
 /** What the macros of a page show: only pages that the reader may see. */
 export interface MacroData {
   /** On a public link: nothing beyond the page itself is shown. */
@@ -63,5 +66,5 @@ export interface MacroData {
   /** Keyed by the label as written in the macro. */
   labels?: Record<string, MacroPage[]>;
   /** Keyed by the page as written in the macro. */
-  include?: Record<string, { title: string; href: string; markdown: string } | { error: string }>;
+  include?: Record<string, { title: string; href: string; markdown: string } | { error: WhyNotEmbedded }>;
 }

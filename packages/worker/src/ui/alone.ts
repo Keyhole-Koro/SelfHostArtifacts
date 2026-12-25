@@ -20,5 +20,5 @@ export const aloneScreen = (visit: Visit, { heading, inner, under, ...more }: Al
   documentOf(visit, {
     ...more,
     title: `${heading} – ${visit.url.host}`,
-    body: html`<main class="alone"><p class="where">${icon("front", 18)}${visit.url.host}</p><section class="paper"><h1>${title(heading)}</h1>${inner}</section>${under && html`<div class="soft">${under}</div>`}</main>`,
+    body: html`<main class="alone${more.goesOn && " late"}"><p class="where">${icon("front", 18)}${visit.url.host}</p><section class="paper"><h1>${title(heading)}</h1>${inner}</section>${under && html`<div class="soft">${under}</div>`}</main>`,
   });

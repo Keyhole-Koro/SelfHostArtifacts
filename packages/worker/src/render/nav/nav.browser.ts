@@ -1,24 +1,33 @@
 /**
- * Loaded at the end of every page that is open in the viewer or in a paper (serve.ts puts it there). The sandbox keeps
- * a page from doing anything outside its frame, so this asks the screen around it to: to open what a link leads to, to
- * show the page's place in the address bar, to take a comment on what is selected. The screen checks what it is asked
- * (messages.ts). A page in a tab of its own has no screen around it, and this does nothing.
+ * Loaded at the end of every page (serve.ts puts it there). The sandbox keeps a page from doing anything outside its
+ * frame, so this asks the screen around it to: to open what a link leads to, to show the page's place in the address bar,
+ * to take a comment on what is selected. The screen checks what it is asked (messages.ts).
+ *
+ * Whoever has the page's public link has a screen around it that only keeps its place. In a tab of its own a page has none.
  */
 import { tell } from "../frame/line.browser.ts";
 import { passKeysOn, tellOfTouches } from "../frame/touch.browser.ts";
 import { letLinksBeCarried } from "./carry.browser.ts";
-import { openLinks, token } from "./links.browser.ts";
+import { leadLinks, openLinks, token } from "./links.browser.ts";
 import { markPassages } from "./passages.browser.ts";
 import { keepPlace } from "./place.browser.ts";
 
-if (window.parent !== window) {
+/** Written before this script (../nav.ts). */
+declare const IS_PUBLIC: boolean;
+
+const isInFrame = window.parent !== window;
+if (isInFrame && !IS_PUBLIC) {
   openLinks();
   letLinksBeCarried();
   tellOfTouches();
   passKeysOn();
-  keepPlace();
   markPassages();
-  // The token says that this is the page which the viewer has opened: it tells no other what people have commented on.
+} else {
+  leadLinks(isInFrame);
+}
+if (isInFrame) {
+  keepPlace();
+  // The token says that this is the page which the screen has opened: it tells no other what people have commented on.
   const ready = () => tell({ type: "artifact:ready", token });
   if (document.readyState === "complete") ready();
   else window.addEventListener("load", ready);

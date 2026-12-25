@@ -28,6 +28,7 @@ const ICONS = {
   left: '<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M9.5 5v14"/>',
   list: '<path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>',
   log: '<path d="M4.6 9.2A8 8 0 1 1 4 12.6"/><path d="M4.2 4.8v4.6h4.6M12 8v4.5l3 1.8"/>',
+  minus: '<path d="M5.5 12h13"/>',
   move: '<path d="M5 5v6.5a3 3 0 0 0 3 3h11"/><path d="m15 10.5 4 4-4 4"/>',
   narrow: '<path d="M4.5 7h15M7.5 12h9M10.5 17h3"/>',
   next: '<path d="m10 6.5 5.5 5.5-5.5 5.5"/>',
@@ -44,6 +45,7 @@ const ICONS = {
     '<path d="M4 8h8.5M17.5 8H20M4 16h2.5M11.5 16H20"/><circle cx="15" cy="8" r="2.5"/><circle cx="9" cy="16" r="2.5"/>',
   share: '<path d="M12 14.5V4M8 7.5 12 4l4 3.5M7 11H5.5v9h13v-9H17"/>',
   up: '<path d="m6.5 14 5.5-5.5 5.5 5.5"/>',
+  width: '<path d="M4 5.5v13M20 5.5v13M7.5 12h9M9.7 9.3 7 12l2.7 2.7M14.3 9.3 17 12l-2.7 2.7"/>',
   write: '<path d="m5 19 .9-3.9L15.8 5.2a1.4 1.4 0 0 1 2 0l1 1a1.4 1.4 0 0 1 0 2L8.9 18.1zM14 7l3 3"/>',
 } as const;
 

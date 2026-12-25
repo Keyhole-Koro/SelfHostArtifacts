@@ -1,0 +1,140 @@
+/* Text in Markdown, as people and agents write it: an issue, a comment, an answer, and a page (render/doc/doc.css). */
+.md {
+  font-size: var(--t3);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.md > * + * {
+  margin-top: 0.7em;
+}
+.md :is(h1, h2, h3, h4) {
+  font-size: var(--t3);
+  color: var(--ink);
+}
+.md > * + :is(h1, h2, h3, h4) {
+  margin-top: 1.3em;
+}
+.md a {
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+}
+.md blockquote {
+  padding-left: 12px;
+  border-left: 2px solid var(--line-2);
+  color: var(--ink-2);
+}
+.md hr {
+  margin-block: 1.6em;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.md img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+/* ---- Lists ---- */
+.md :is(ul, ol) {
+  padding-left: 1.4em;
+  list-style: disc;
+}
+.md ol {
+  list-style: decimal;
+}
+.md li + li,
+.md li > :is(ul, ol) {
+  margin-top: 0.25em;
+}
+/* A list of tasks has its boxes in the place of the dots. */
+.md li:is(:has(> input[type="checkbox"]:first-child), :has(> p:first-child > input[type="checkbox"]:first-child)) {
+  list-style: none;
+}
+.md li > input[type="checkbox"]:first-child,
+.md li > p:first-child > input[type="checkbox"]:first-child {
+  width: 1em;
+  height: 1em;
+  margin: 0 0.18em 0 -1.4em; /* and a space */
+  vertical-align: -0.125em;
+  accent-color: var(--ink-2);
+}
+/* One that can be ticked has more for the finger than one sees. */
+.md input[type="checkbox"]:not(:disabled) {
+  position: relative;
+  cursor: pointer;
+}
+.md input[type="checkbox"]:not(:disabled)::after {
+  content: "";
+  position: absolute;
+  inset: -6px -8px;
+}
+@media (pointer: coarse) {
+  .md li:has(> input[type="checkbox"]:not(:disabled)) {
+    padding-block: 5px;
+  }
+  .md input[type="checkbox"]:not(:disabled)::after {
+    inset: -11px -15px;
+  }
+}
+/* Without scripts nothing comes of it. */
+@media (scripting: none) {
+  .md input[type="checkbox"] {
+    pointer-events: none;
+  }
+}
+
+/* ---- Code ---- */
+.md code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--fill);
+}
+.md pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+
+/* ---- Tables, and what folds ---- */
+.md .table {
+  overflow-x: auto;
+}
+.md table {
+  border-collapse: collapse;
+}
+.md :is(th, td) {
+  padding: 7px 20px 6px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--t2);
+  line-height: 1.6;
+  vertical-align: top;
+}
+.md th {
+  font-weight: 400;
+  text-align: left;
+  color: var(--ink-2);
+}
+.md tr:last-child td {
+  border-bottom-color: transparent;
+}
+.md :is(.to-end, [align="right"]) {
+  text-align: right;
+}
+.md :is(.to-middle, [align="center"]) {
+  text-align: center;
+}
+.md summary {
+  display: list-item;
+  list-style: disclosure-closed inside;
+  font-weight: 600;
+}
+.md summary::-webkit-details-marker {
+  display: inline-block;
+}
+.md details[open] > summary {
+  list-style-type: disclosure-open;
+}
+.md details > * + * {
+  margin-top: 0.5em;
+}

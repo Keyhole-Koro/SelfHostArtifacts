@@ -3,11 +3,22 @@
  * it: pdf.html#file=plans/sails.pdf&page=3. PDF.js draws it; here are the bar above it and all that is said about it.
  */
 import { find } from "../../ui/dom.browser.ts";
+import type { Lang } from "../../ui/lang.ts";
 import { tell } from "../frame/line.browser.ts";
 import { tellOfTouches } from "../frame/touch.browser.ts";
 import { inAddress, pdfFileOf, pdfPage } from "../links.ts";
-import { type EventBus, type Pages, PDFJS_FOLDER, PDFJS_MODULES, type PdfJs, type PdfJsViewer } from "./pdfjs.ts";
+import {
+  type EventBus,
+  type Pages,
+  PDFJS_FOLDER,
+  PDFJS_MODULES,
+  type PdfDocument,
+  type PdfJs,
+  type PdfJsViewer,
+} from "./pdfjs.ts";
+import { PDF_WORDS } from "./words.ts";
 
+const t = PDF_WORDS[document.documentElement.lang as Lang];
 const container = find("#container");
 const query = find<HTMLInputElement>("#query");
 const passwordForm = find<HTMLFormElement>("#password");
@@ -18,7 +29,7 @@ void start();
 async function start(): Promise<void> {
   const asked = new URLSearchParams(location.hash.slice(1));
   const file = pdfFileOf(asked.get("file"));
-  if (!file) return say("This is not a PDF of this page.", "error");
+  if (!file) return say(t.notOfPage);
   document.title = file.slice(file.lastIndexOf("/") + 1);
   // The paper shows another PDF by changing only what comes after the "#".
   window.addEventListener("hashchange", () => location.reload());
@@ -30,25 +41,27 @@ async function start(): Promise<void> {
     modules = await loadPdfJs();
   } catch (error) {
     console.error(error);
-    return say("PDF.js did not load. Check the connection, then open the PDF again.", "error");
+    return say(t.noViewer);
   }
   const show = prepare(modules, pdfPage(asked.get("page")) ?? 1);
   try {
-    show(await load(modules.lib, `../${inAddress(file)}`));
+    const pdf = await load(modules.lib, `../${inAddress(file)}`);
+    show(pdf);
     say("");
+    // A paper has a button for this in its own bar.
+    if (window.parent === window) letSave(pdf);
   } catch (error) {
     console.error(error);
-    say(whyNot(error, file), "error");
+    say(whyNot(error, file));
   }
   passwordForm.hidden = true;
 }
 
 /** Puts a line in the place of the pages; an empty one takes it away. */
-function say(words: string, kind?: "error"): void {
+function say(words: string): void {
   const status = find("#status");
   status.textContent = words;
   status.hidden = !words;
-  status.classList.toggle("error", kind === "error");
 }
 
 /** Escape closes the paper even while this frame has the keys, and Ctrl+F (Cmd+F) finds words in the PDF. */
@@ -75,7 +88,7 @@ async function loadPdfJs(): Promise<Modules> {
 }
 
 /** Makes the place for the pages, and the bar for them. Gives the function that shows a document there. */
-function prepare({ lib, viewer }: Modules, firstPage: number): (document: object) => void {
+function prepare({ lib, viewer }: Modules, firstPage: number): (pdf: PdfDocument) => void {
   const eventBus = new viewer.EventBus();
   const linkService = new viewer.PDFLinkService({
     eventBus,
@@ -106,9 +119,9 @@ function prepare({ lib, viewer }: Modules, firstPage: number): (document: object
     if (firstPage > 1 && firstPage <= pages.pagesCount) pages.currentPageNumber = firstPage;
     showNumber(pages.currentPageNumber);
   });
-  return (document) => {
-    pages.setDocument(document);
-    linkService.setDocument(document, null);
+  return (pdf) => {
+    pages.setDocument(pdf);
+    linkService.setDocument(pdf, null);
   };
 }
 
@@ -167,6 +180,7 @@ function letSearch(eventBus: EventBus): void {
     e.preventDefault();
     search("next");
   });
+  find("#next").addEventListener("click", () => search("next"));
   find("#prev").addEventListener("click", () => search("previous"));
   query.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && e.shiftKey) {
@@ -182,8 +196,21 @@ function letSearch(eventBus: EventBus): void {
   });
 }
 
+/** A link to the file itself would open it here, where not every browser shows one. */
+function letSave(pdf: PdfDocument): void {
+  const button = find("#save");
+  button.hidden = false;
+  button.addEventListener("click", async () => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([await pdf.getData()], { type: "application/pdf" }));
+    link.download = document.title;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000); // when the browser surely has it
+  });
+}
+
 /** Loads the document. One with a password asks for it here, and asks again while it is wrong. */
-function load(lib: PdfJs, url: string): Promise<object> {
+function load(lib: PdfJs, url: string): Promise<PdfDocument> {
   const task = lib.getDocument({
     url,
     cMapUrl: `${PDFJS_FOLDER}cmaps/`,
@@ -195,7 +222,7 @@ function load(lib: PdfJs, url: string): Promise<object> {
   });
   task.onPassword = (answer, reason) => {
     const wrong = reason === lib.PasswordResponses.INCORRECT_PASSWORD;
-    find("#secret-label").textContent = wrong ? "That password is not right. Try again." : "This PDF needs a password.";
+    find("#password label").textContent = wrong ? t.wrongPassword : t.password;
     say("");
     passwordForm.hidden = false;
     password.value = "";
@@ -203,7 +230,7 @@ function load(lib: PdfJs, url: string): Promise<object> {
     passwordForm.onsubmit = (e) => {
       e.preventDefault();
       passwordForm.hidden = true;
-      say("Opening…");
+      say(t.opening);
       answer(password.value);
     };
   };
@@ -213,7 +240,6 @@ function load(lib: PdfJs, url: string): Promise<object> {
 /** PDF.js names what went wrong. */
 function whyNot(error: unknown, file: string): string {
   const { name, missing, status } = error as { name?: string; missing?: boolean; status?: number };
-  if (name === "ResponseException" && (missing || status === 404)) return `This page has no file ${file}.`;
-  if (name === "InvalidPDFException") return "This file is not a PDF, or it is damaged.";
-  return "This PDF could not be opened.";
+  if (name === "ResponseException" && (missing || status === 404)) return t.noFile(file);
+  return name === "InvalidPDFException" ? t.damaged : t.notOpened;
 }

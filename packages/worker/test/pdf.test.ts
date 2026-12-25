@@ -58,6 +58,6 @@ describe("the PDF screen", () => {
     for (const { url } of Object.values(PDFJS_MODULES)) expect(text).toContain(JSON.stringify(url).slice(1, -1));
     const css = await file("!artifact/pdf.css");
     expect(css.headers.get("content-type")).toBe("text/css; charset=utf-8");
-    expect(await css.text()).toContain(".container {");
+    expect(await css.text()).toContain("#container {");
   });
 });

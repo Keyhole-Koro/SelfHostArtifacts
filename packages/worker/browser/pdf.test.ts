@@ -1,8 +1,9 @@
 /** A PDF of a page opens in a paper: at the page that the link names, to find words in, to make bigger and to keep. */
+import { readFile } from "node:fs/promises";
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Page } from "playwright";
 import { expect, inside, kept, mayLog, onPaper, open, paper } from "./browser.ts";
-import { type Person, person, published } from "./seed.ts";
+import { type Person, person, published, shared } from "./seed.ts";
 
 let mika: Person;
 beforeAll(async () => {
@@ -97,6 +98,20 @@ describe("a PDF", () => {
     const saved = page.waitForEvent("download");
     await paper(page, "sails.pdf").getByRole("link", { name: "Download" }).click();
     expect((await saved).suggestedFilename()).toBe("sails.pdf");
+  });
+
+  it("opens in a tab on a public link, where it can be saved as well", async () => {
+    const files = { "plans/sails.pdf": pdf(["Main sail", "Engine", "Small sail"]) };
+    const address = await published("Plans", "The [sails](plans/sails.pdf#page=3).", { files });
+    const page = await open(await shared(address, mika));
+    const link = inside(page, "Plans").getByRole("link", { name: "sails" });
+    const [tab] = await Promise.all([page.context().waitForEvent("page"), link.click()]);
+    await expect(tab.getByText("Small sail")).toBeInViewport();
+    await expect(tab).toHaveTitle("sails.pdf");
+    const saved = tab.waitForEvent("download");
+    await tab.getByRole("button", { name: "Download" }).click();
+    expect((await saved).suggestedFilename()).toBe("sails.pdf");
+    expect(await readFile(await (await saved).path(), "utf8")).toBe(files["plans/sails.pdf"]);
   });
 
   it("goes through the places with the words, forward and back, and says when there are none", async () => {

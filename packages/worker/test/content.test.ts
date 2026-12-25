@@ -14,16 +14,10 @@ import {
   sessionCookie,
   signedFetch,
   tokenOf,
+  withoutNav,
 } from "./support/helpers.ts";
+import { partOf, wordsOf } from "./support/project.ts";
 import { env, SELF } from "./support/runtime.ts";
-
-/** A page's own bytes: the HTML the viewer gets ends with the link script. */
-function withoutNav(body: string): string {
-  const at = body.lastIndexOf("\n<script src=");
-  expect(at).toBeGreaterThan(-1);
-  expect(body.slice(at)).toMatch(/^\n<script src="\/c\/[^"]+\/!artifact\/nav\.js"><\/script>\n$/);
-  return body.slice(0, at);
-}
 
 const SECRET = "test-content-secret";
 
@@ -95,11 +89,35 @@ describe("artifact content", () => {
     expect((await SELF.fetch(`${ORIGIN}/c/${expired}/index.html`)).status).toBe(403);
     const forged = await sign({ a: id, v: 1, exp: Math.floor(Date.now() / 1000) + 60 }, "wrong secret");
     expect((await SELF.fetch(`${ORIGIN}/c/${forged}/index.html`)).status).toBe(403);
-    // In a frame it is a page, which tells the one around it; as sandboxed as any other.
-    const framed = await SELF.fetch(`${ORIGIN}/c/${expired}/index.html`, { headers: { "sec-fetch-dest": "iframe" } });
-    expect([framed.status, framed.headers.get("content-type")]).toEqual([403, "text/html; charset=utf-8"]);
-    expect(framed.headers.get("content-security-policy")).toMatch(/^sandbox allow-scripts .*frame-ancestors 'self'/);
-    expect(await framed.text()).toContain('parent.postMessage({ type: "artifact:ran-out" }, "*")');
+  });
+
+  it("says in the reader's words why there is nothing to see, on a page as sandboxed as any other", async () => {
+    const { id, cookie, device } = await published();
+    const open = await contentSrc(id, cookie);
+    const late = await ranOut(open);
+    const read = async (src: string, dest: string, lang = "en") => {
+      const res = await SELF.fetch(ORIGIN + src, { headers: { "sec-fetch-dest": dest, "accept-language": lang } });
+      expect(res.headers.get("content-security-policy")).toMatch(/^sandbox allow-scripts .*frame-ancestors 'self'/);
+      const html = await res.text();
+      return { status: res.status, type: res.headers.get("content-type"), html, says: wordsOf(partOf(html, "<body")) };
+    };
+    // The screen around a frame opens the page again.
+    const framed = await read(late, "iframe");
+    expect(framed).toMatchObject({ status: 403, type: "text/html; charset=utf-8" });
+    expect(framed.html).toContain('parent.postMessage({ type: "artifact:ran-out" }, "*")');
+    expect(framed.html).not.toContain(`/a/${id}`);
+    // In a tab of its own nothing does, so there is a way back.
+    const alone = await read(late, "document", "ja");
+    expect(alone.html).toContain('<html lang="ja">');
+    expect(alone.says).toBe("このアドレスで開けるのは 10 分間だけです。 ページを開き直す");
+    expect(alone.html).toContain(`<a href="/a/${id}">ページを開き直す</a>`);
+    expect(alone.html).not.toContain("<script>");
+    const other = await read(new URL("oars.html", ORIGIN + open).pathname, "iframe");
+    expect(other).toMatchObject({ status: 404, says: "This page has no file oars.html." });
+    // What a script of the page asks for is no page.
+    expect(await read(late, "empty")).toMatchObject({ status: 403, type: "text/plain; charset=utf-8" });
+    await signedFetch(device, "DELETE", `/api/v1/artifacts/${id}`);
+    expect(await read(open, "document")).toMatchObject({ status: 404, says: "This page was deleted." });
   });
 
   it("serves only the files of the token's version", async () => {
@@ -122,7 +140,6 @@ describe("artifact content", () => {
   it("stops serving a deleted artifact", async () => {
     const { id, cookie, device } = await published();
     const src = await contentSrc(id, cookie);
-    const { signedFetch } = await import("./support/helpers.ts");
     await signedFetch(device, "DELETE", `/api/v1/artifacts/${id}`);
     expect((await SELF.fetch(`${ORIGIN}${src}`)).status).toBe(404);
   });

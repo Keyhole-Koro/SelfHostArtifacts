@@ -27,8 +27,8 @@ import { frameAnswers } from "./pages/screens/frame.ts";
 import { manageAnswers } from "./pages/screens/manage.ts";
 import { newPageScreens } from "./pages/screens/new.ts";
 import { pageScreen } from "./pages/screens/page.ts";
-import { PAGE_SCRIPT, PIP_SCRIPT } from "./pages/screens/page-scripts.ts";
-import { publicScreens } from "./pages/screens/public.tsx";
+import { PAGE_SCRIPT, PIP_SCRIPT, PUBLIC_SCRIPT } from "./pages/screens/page-scripts.ts";
+import { publicScreens } from "./pages/screens/public.ts";
 import { searchScreen } from "./pages/screens/search.ts";
 import { INDEX_SCRIPT } from "./pages/screens/settings.ts";
 import { projectPages } from "./projects/settings.ts";
@@ -101,6 +101,7 @@ const ASSETS = [
   INDEX_SCRIPT,
   PAGE_SCRIPT,
   PIP_SCRIPT,
+  PUBLIC_SCRIPT,
 ];
 for (const file of ASSETS) app.get(`/assets/${file.name}`, (c) => assetResponse(file, new URL(c.req.url)));
 

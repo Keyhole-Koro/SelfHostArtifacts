@@ -62,13 +62,13 @@ type Included = NonNullable<MacroData["include"]>[string];
 async function included(reader: PageReader, page: ArtifactRow, arg: string): Promise<Included> {
   const id = includedId(arg);
   const target = id ? await findPage(reader, id) : undefined;
-  if (target?.project !== page.project) return { error: "Only a page of the same project can be embedded." };
-  if (target.id === page.id) return { error: "A page cannot embed itself." };
+  if (target?.project !== page.project) return { error: "elsewhere" };
+  if (target.id === page.id) return { error: "itself" };
   const version = await getVersion(reader.db, target.id, target.current_version);
   const file = version?.entry.endsWith(".md") ? version.files[version.entry] : undefined;
-  if (!file) return { error: "Only a page written in Markdown can be embedded." };
+  if (!file) return { error: "html" };
   const markdown = file.size <= MAX_INCLUDE_BYTES ? await textOf(reader, file) : undefined;
-  if (markdown === undefined) return { error: "That page is too large to embed." };
+  if (markdown === undefined) return { error: "large" };
   return { title: target.title, href: href(target.id), markdown };
 }
 

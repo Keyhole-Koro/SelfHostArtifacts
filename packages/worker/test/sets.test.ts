@@ -4,17 +4,20 @@ import {
   browserPost,
   contentSrc,
   createDevice,
+  frameSrcOf,
   ORIGIN,
+  publicLinkOf,
   publish,
   sessionCookie,
   signedFetch,
   signedJson,
   type TestDevice,
+  tokenOf,
   uploadBlob,
 } from "./support/helpers.ts";
 import { overtakenBy } from "./support/overtaken.ts";
 import { wordsOf } from "./support/project.ts";
-import { env, SELF } from "./support/runtime.ts";
+import { env } from "./support/runtime.ts";
 
 /** A build: a map with a film of one flow under it, and a script they share. */
 const BUILD: Record<string, string> = {
@@ -349,23 +352,23 @@ describe("page sets", () => {
     expect(late).toMatchObject({ status: 404, body: { error: { code: "not_found" } } });
   });
 
-  it("in the viewer, a link to another page's file opens that page", async () => {
+  it("names the pages to which links between its files lead, but not by a public link of one of them", async () => {
     const device = await createDevice();
     const { body } = await publishSet(device, BUILD, { key: "linked" });
     const map = byKey(body, "map").id,
       film = byKey(body, "film/key").id;
-    const { cookie } = await sessionCookie("root");
-    const navOf = async (id: string) => {
-      const src = await contentSrc(id, cookie);
-      return (
-        await SELF.fetch(`${ORIGIN}${src.slice(0, src.lastIndexOf("/c/") + 3)}${src.split("/")[2]}/!artifact/nav.js`)
-      ).text();
-    };
-    expect(await navOf(map)).toContain(`const PAGES = {"film/key.html":"${film}"};`);
-    expect(await navOf(film)).toContain(`const PAGES = {"index.html":"${map}"};`);
+    const owner = await sessionCookie("root");
+    const scriptBeside = async (src: string) => (await browserGet(`/c/${tokenOf(src)}/!artifact/nav.js`)).text();
+    const navOf = async (id: string) => scriptBeside(await contentSrc(id, owner.cookie));
+    expect(await navOf(map)).toContain(`const PAGES = {"film/key.html":"${film}"}, IS_PUBLIC = false;`);
+    expect(await navOf(film)).toContain(`const PAGES = {"index.html":"${map}"}, IS_PUBLIC = false;`);
     // A page outside any set knows of no other pages.
     const lone = await publish(device, { "index.html": "<p>lone</p>" });
-    expect(await navOf(lone.body.id)).toContain("const PAGES = {};");
+    expect(await navOf(lone.body.id)).toContain("const PAGES = {}, IS_PUBLIC = false;");
+
+    await browserPost(`/a/${map}/share`, owner.cookie, { csrf: owner.csrf });
+    const shared = await frameSrcOf(await browserGet(await publicLinkOf(map, owner)));
+    expect(await scriptBeside(shared)).toContain("const PAGES = {}, IS_PUBLIC = true;");
   });
 
   it("says beside the page what the version was made from", async () => {

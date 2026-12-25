@@ -1,6 +1,5 @@
 import { bar } from "../../fronts/arranging.ts";
 import { MOST_LEAVES } from "../../fronts/blocks/tree.ts";
-import { SANDBOX_FLAGS } from "../../render/content.ts";
 import { type Beside, type DockPlace, type Panes, pagesAddress, type Step } from "../../ui/frame.ts";
 import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
@@ -15,6 +14,7 @@ import { childrenOf, type TreeRow } from "../tree.ts";
 import { whoSaved } from "../who.ts";
 import { PIP_SCRIPT } from "./page-scripts.ts";
 import { besideAddress, isRestricted, type PageShown, type Tab } from "./page-shown.ts";
+import { stage } from "./stage.ts";
 
 /** What is drawn of a page wherever it is, in a project or in none. */
 export interface PageView extends Required<Pick<Panes, "trail" | "tools" | "centre" | "opens" | "filled">> {
@@ -38,7 +38,7 @@ export function pageView(shown: PageShown, src: string, inner: Piece): PageView 
     ],
     tools: tools(shown),
     acts: acts(shown),
-    centre: stage(shown, src),
+    centre: opened(shown, src),
     filled: true,
     panel: beside.tab && panel(shown, beside.tab, inner),
     opens: { label: t.thisPage, href: besideAddress(shown, "about") },
@@ -52,31 +52,19 @@ const saverOf = ({ authors, version, screen }: PageShown): string => {
   return author ? whoSaved(author, screen) : "";
 };
 
-/**
- * Where the script opens the page in a frame, which no answer of ours touches again. What the frame is for stands at its
- * place, so that the script notices when that changes, as when somebody else saves the page (pages/script/).
- */
-function stage(shown: PageShown, src: string): Html {
+function opened(shown: PageShown, src: string): Html {
   const { screen, page, version, isLatest, may, open } = shown;
-  const isMarkdown = version.entry.endsWith(".md");
-  const about = attributes({
-    "data-own": true,
-    "data-page": page.id,
-    "data-title": page.title,
-    "data-src": src,
-    "data-version": version.version,
+  const more = {
     "data-by": saverOf(shown),
     // They have just gone back to an older version, and see it at once.
     "data-asked": justDone(screen)?.what === "restored",
     // The fields of a Markdown page are filled in where it is read, by whoever may edit it.
-    "data-fill": isLatest && isMarkdown && may.change,
+    "data-fill": isLatest && version.entry.endsWith(".md") && may.change,
     "data-say": may.join,
     "data-quotes": JSON.stringify(open.flatMap(({ id, quote }) => (quote ? [{ id, text: quote }] : []))),
-    "data-sandbox": SANDBOX_FLAGS,
     "data-engine": PIP_SCRIPT.url,
-  });
-  const frame = html`<iframe src="${src}" sandbox="${SANDBOX_FLAGS}" title="${page.title}"></iframe>`;
-  return html`<div class="stage"${about}></div><noscript>${frame}</noscript>${paperTemplate(screen.lang)}`;
+  };
+  return html`${stage({ at: `/a/${page.id}`, page, version: version.version, src, more })}${paperTemplate(screen.lang)}`;
 }
 
 // --- The header, and the bar of a phone ---

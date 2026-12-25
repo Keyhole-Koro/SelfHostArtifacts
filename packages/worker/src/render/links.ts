@@ -27,6 +27,10 @@ export const inAddress = (path: string): string => path.split("/").map(encodeURI
 export const pathOfPage = ({ page, version, hash }: { page: string; version?: number; hash: string }): string =>
   `/a/${page}${version ? `/v/${version}` : ""}${hash}`;
 
+/** The address of our screen for a PDF of the page whose files are at `base` (pdf.ts). */
+export const pdfScreen = (base: string, { pdf, page }: { pdf: string; page?: number | undefined }): string =>
+  `${base}!artifact/pdf.html#file=${encodeURIComponent(pdf)}${page ? `&page=${page}` : ""}`;
+
 /** The PDF that `url` opens, if it is one of the page whose files are at `base` (/c/<token>/) on `host`. */
 export function pdfOfLink(url: URL, host: string, base: string): string | undefined {
   return pdfFileOf(fileOfLink(url, host, base));

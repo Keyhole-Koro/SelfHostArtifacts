@@ -2,9 +2,9 @@
 import { describe, it } from "@artifact/testing";
 import type { Page } from "playwright";
 import { sha256Hex } from "../src/core/encoding.ts";
-import { env } from "../test/support/runtime.ts";
+import { env, ORIGIN } from "../test/support/runtime.ts";
 import { BROWSER, expect, inside, mayLog, open, PHONE } from "./browser.ts";
-import { person, published } from "./seed.ts";
+import { issue, person, published } from "./seed.ts";
 
 /** The link that the deployment prints for whoever becomes the owner. */
 async function ownerInvite(): Promise<string> {
@@ -193,6 +193,24 @@ describe("an invite", () => {
     await page.getByRole("button", { name: "Cancel" }).click();
     await expect(page.getByText("Not used yet")).toHaveCount(0);
     await expect((await open(invite)).getByText("This invite link has expired")).toBeVisible();
+  });
+});
+
+describe("a link on another site", () => {
+  it("leads whoever is signed in to where it goes, and asks others first who they are", async () => {
+    const key = await issue("Repair the pier");
+    for (const [who, title] of [
+      [await person("Mika", "root"), /Repair the pier/],
+      [undefined, /^Sign in/],
+    ] as const) {
+      const page = await open("about:blank", who);
+      await page.setContent(`<a href="${ORIGIN}/issues/${key}?edit=1">Closes ${key}</a>`);
+      await page.getByRole("link").click();
+      await expect(page).toHaveTitle(title);
+      await expect(page).toHaveURL(who ? `/issues/${key}?edit=1` : /\/auth\/login\?next=.*edit%3D1$/);
+      await page.goBack(); // to the other site, and not to what lies between
+      await expect(page).toHaveURL("about:blank");
+    }
   });
 });
 

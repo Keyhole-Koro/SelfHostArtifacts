@@ -96,12 +96,8 @@ describe("macros", () => {
       href: `/a/${other.body.id}`,
       markdown: "# Shared part\n\nSome **shared** text.\n",
     });
-    expect(forOwner.include?.[`/a/${html.body.id}`]).toEqual({
-      error: "Only a page written in Markdown can be embedded.",
-    });
-    expect(forOwner.include?.[elsewhere.body.id]).toEqual({
-      error: "Only a page of the same project can be embedded.",
-    });
+    expect(forOwner.include?.[`/a/${html.body.id}`]).toEqual({ error: "html" });
+    expect(forOwner.include?.[elsewhere.body.id]).toEqual({ error: "elsewhere" });
     const viewer = await sessionCookie("viewer");
     const forViewer = await macrosFor(await contentSrc(page.body.id, viewer.cookie));
     expect(forViewer.labels?.["decision"]?.map((p) => p.title)).toEqual(["Shared part"]);

@@ -11,7 +11,7 @@ const LONGER_AFTER = 8 * 60_000;
 const LOOK_EVERY = 60_000;
 
 interface Lease {
-  page: string;
+  at: string;
   since: number;
   /** So many frames here show files of the page. */
   frames: number;
@@ -20,17 +20,18 @@ interface Lease {
 const held = new Map<string, Lease>();
 
 /**
- * Keeps the address with this token open until `over`, for a frame that shows what is there. If it has run out before
- * that could come, it is opened once more, at the place that `hash` says.
+ * Keeps the address with this token open until `over`, for a frame that shows what is there. Below `at`, where the page
+ * itself is, the site does that. If it has run out before that could come, it is opened once more, at the place that
+ * `hash` says.
  */
 export function keepOpen(
   frame: HTMLIFrameElement,
-  page: string,
+  at: string,
   token: string,
   over: AbortSignal,
   hash = () => new URL(frame.src).hash,
 ): void {
-  const lease = held.get(token) ?? { page, since: Date.now(), frames: 0 };
+  const lease = held.get(token) ?? { at, since: Date.now(), frames: 0 };
   lease.frames++;
   held.set(token, lease);
   over.addEventListener("abort", () => {
@@ -49,9 +50,9 @@ export function keepOpen(
 
 /** Opens the address for longer, also when it has run out. Tells whether it is open. */
 async function renew(token: string, lease: Lease): Promise<boolean> {
-  const { page, since } = lease;
+  const { at, since } = lease;
   lease.since = Date.now(); // Nobody else asks for it meanwhile.
-  const answer = await post(`/a/${page}/lease`, (csrf) => ({
+  const answer = await post(`${at}/lease`, (csrf) => ({
     headers: { "x-csrf": csrf, "content-type": "application/json" },
     body: JSON.stringify({ token }),
   }));

@@ -59,6 +59,15 @@ describe("the screen for signing in", () => {
       expect((await look("/auth/login", undefined, {})).sheet).toBe("Sign in Sign in with a passkey");
     });
 
+    it("asks nobody whom another site has led here before it knows that they are not signed in", async () => {
+      const headers = { ...JAPANESE, "sec-fetch-site": "cross-site", "sec-fetch-dest": "document" };
+      const screen = await look("/auth/login?next=/p/Harbor", undefined, headers);
+      expect(screen).toMatchObject({ status: 200, sheet: "開いています… 続ける", ways: ["/p/Harbor"] });
+      expect(screen.html).toContain('<meta http-equiv="refresh" content="0;url=/p/Harbor">');
+      const back = { ...headers, "sec-fetch-site": "same-origin" }; // as nobody is, and what comes now is from here
+      expect((await look("/auth/login?next=/p/Harbor", undefined, back)).sheet).toBe("ログイン パスキーでログイン");
+    });
+
     it("tells whoever came in by a computer's link why they are asked", async () => {
       const { cookie, userId } = await sessionCookie("root");
       expect((await look("/auth/login?next=/settings", cookie)).sheet).toBe("ログイン パスキーでログイン");

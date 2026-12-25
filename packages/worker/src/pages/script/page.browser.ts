@@ -9,7 +9,7 @@ import { fillIn } from "./filling.browser.ts";
 import "./mentions.browser.ts";
 import { markPassages } from "./passages.browser.ts";
 import { keepPlace } from "./place.browser.ts";
-import { Stage } from "./stage.browser.ts";
+import { Stage, takeKeys } from "./stage.browser.ts";
 import { PAGE_SCRIPT_WORDS } from "./words.ts";
 
 const t = PAGE_SCRIPT_WORDS[document.documentElement.lang as Lang];
@@ -22,14 +22,6 @@ function offerNewer(stage: Stage): void {
     if (version <= stage.open.version) return stage.strip.say("newer");
     if (isAsked) return void stage.showLatest();
     stage.strip.say("newer", { words: t.newer(version, by), act: { says: t.show, does: () => stage.showLatest() } });
-  });
-}
-
-/** The keys scroll the page as soon as it is there, unless they are at work somewhere else. */
-function takeKeys(stage: Stage): void {
-  stage.when("ready", () => {
-    const focused = document.activeElement;
-    if (focused === document.body || focused?.matches("main")) stage.open.frame.focus({ preventScroll: true });
   });
 }
 

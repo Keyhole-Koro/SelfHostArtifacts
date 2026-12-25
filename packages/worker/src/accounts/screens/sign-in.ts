@@ -49,6 +49,14 @@ async function signIn(
   await audit(c.var.work, "auth.login", { type: "session" }, { metadata: { method } });
 }
 
+/** A screen that leads on by itself. */
+const goingOn = (visit: Visit, heading: string, goesOn: string): Html =>
+  aloneScreen(visit, {
+    heading,
+    inner: html`<p class="acts"><a class="btn go" href="${goesOn}">${COMING_IN[visit.lang].goOn}</a></p>`,
+    goesOn,
+  });
+
 /** A link that does not work any more. Whoever has a passkey can still come in. */
 const ended = (visit: Visit, heading: string, why: string): Html =>
   aloneScreen(visit, {
@@ -61,14 +69,18 @@ const ended = (visit: Visit, heading: string, why: string): Html =>
 auth.get("/login", async (c) => {
   const { config, work } = c.var;
   const next = safeNext(c.req.query("next"), config.origin);
+  const visit = visitOf(c);
+  const t = COMING_IN[visit.lang];
+  // Another site led here, or a page of ours in its sandbox. Then the browser keeps our SameSite=Strict cookie back, and
+  // nobody seems to be signed in. It sends the cookie when a page of ours goes on by itself.
+  if (c.req.header("sec-fetch-site") === "cross-site" && c.req.header("sec-fetch-dest") === "document")
+    return c.html(goingOn(visit, t.opening, next));
   if (config.devLogin) await makeOwner(work, null);
   const owner = await firstOwner(c.env.DB);
   if (config.devLogin && owner) {
     await signIn(c, owner.id, "full", "development");
     return c.redirect(next);
   }
-  const visit = visitOf(c);
-  const t = COMING_IN[visit.lang];
   if (!owner) {
     const inner = html`<p>${withCommand("pnpm run deploy", t.noOwner)}</p>`;
     return c.html(aloneScreen(visit, { heading: t.signIn, inner }));
@@ -144,10 +156,8 @@ async function follow(c: Context<AppEnv>, token: string, { asks, agreed }: { ask
   // Whoever is signed in already, and may do as much, stays so: a link of a computer is only for looking.
   if (!here || isOther || (here.sessionKind === "device" && link.session_kind === "full"))
     await signIn(c, link.user_id, link.session_kind, link.session_kind === "device" ? "device_link" : "phone_link");
-  // Whoever follows a link comes from outside the site (the terminal, a QR code), and then the browser does not send our
-  // SameSite=Strict cookie on a redirect. It does when a page of ours goes on by itself.
-  const inner = html`<p class="acts"><a class="btn go" href="${goesOn}">${t.goOn}</a></p>`;
-  return c.html(aloneScreen(visit, { heading: t.signedIn, inner, goesOn }));
+  // They come from the terminal, or with a QR code. On a redirect the browser would keep the new cookie back, as above.
+  return c.html(goingOn(visit, t.signedIn, goesOn));
 }
 
 // When another site led here, the browser keeps the cookie of its session back, and we do not know who is signed in.

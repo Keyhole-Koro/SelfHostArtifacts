@@ -5,7 +5,7 @@ import { browserGet, browserPost, signedFetch, signedJson } from "../test/suppor
 import { env } from "../test/support/runtime.ts";
 import { DESK, expect, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import { problems } from "./checks.ts";
-import { agent, asksToPublish, changed, issue, type Person, person, published } from "./seed.ts";
+import { agent, asksToPublish, changed, issue, type Person, person, published, shared } from "./seed.ts";
 import { STILL_OLD, TOO_FAINT, TOO_SMALL } from "./todays-look.ts";
 
 let mika: Person;
@@ -54,8 +54,7 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
   await signedFetch(device, "DELETE", `/api/v1/artifacts/${(await published(`Old ${long}`, "Gone.")).slice(3)}`);
   const alone = await published("Adrift", "Nobody knows where.");
   await browserPost("/watch", mika.cookie, { csrf: mika.csrf, page: id });
-  await browserPost(`${page}/share`, mika.cookie, { csrf: mika.csrf });
-  const [shared] = /\/s\/[\w-]+\/[\w-]+/.exec(await (await browserGet(`${page}?share=1`, mika.cookie)).text())!;
+  const link = await shared(page, mika);
   await send("POST", `/artifacts/${id}/comments`, { body: `Who has the ${long}?`, quote: "take the lamp" });
 
   const key = await issue("Paint the boat", {
@@ -126,7 +125,7 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
     ["The log", "/settings/log", "Published a page"],
     ["Settings of a project", "/projects/Harbor", "Milestones"],
     ["A computer that asks to publish", await asksToPublish("studio"), "studio"],
-    ["A public page", shared, "Leave on Tuesday"],
+    ["A public page", link, "Leave on Tuesday"],
     ["Signing in", "/auth/login", "Sign in with a passkey"],
     ["An invite", `/invite/${invite}`, "Your name"],
     ["A secret", new URL(((await secret.json()) as { url: string }).url).pathname, "The gate of the harbor"],

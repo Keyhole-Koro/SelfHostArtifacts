@@ -16,17 +16,21 @@ import { blobKey } from "../pages/blobs.ts";
 import { closedEntries, setPages } from "../pages/sets.ts";
 import { shareActive } from "../pages/share.ts";
 import { type ArtifactRow, getArtifact, getVersion, type VersionRow } from "../pages/store.ts";
-import { contentHeaders, readContentToken } from "./content.ts";
+import { type Lang, langOf } from "../ui/lang.ts";
+import { contentHeaders, readContentToken, signedContentClaims } from "./content.ts";
 import doc from "./doc/doc.browser.ts?script";
-import { DOC_CSS, DOC_PATH, docHtml } from "./doc.ts";
+import docStyle from "./doc/doc.css?style";
+import { DOC_PATH, docHtml } from "./doc.ts";
 import editor from "./editor/editor.browser.ts?script";
 import { EDITOR_PATH, editorHtml } from "./editor.ts";
 import { macroData } from "./macro-data.ts";
 import type { MacroData } from "./macros.ts";
 import { NAV_PATH, navJs } from "./nav.ts";
 import pdf from "./pdf/pdf.browser.ts?script";
+import pdfStyle from "./pdf/pdf.css?style";
 import { PDFJS_FOLDER } from "./pdf/pdfjs.ts";
-import { PDF_CSS, pdfHtml } from "./pdf.ts";
+import { pdfHtml } from "./pdf.ts";
+import { refusedHtml } from "./refused.ts";
 import source from "./source/source.browser.ts?script";
 import { editableFiles, RAW_PREFIX, SOURCE_PATH, sourceHtml } from "./source.ts";
 
@@ -42,7 +46,7 @@ export const content = new Hono<AppEnv>();
 content.on(["GET", "HEAD"], "/:token/*", async (c) => {
   const work = c.get("work");
   const token = c.req.param("token");
-  const named = await shownBy(work, token);
+  const named = await shownBy(work, token, langOf(c.req.header("accept-language")));
   const path = fileNamed(c.req.path.slice(`/c/${token}/`.length), named.version.entry);
   const shown = CAN_BE_A_PAGE.test(path) ? await withoutHiddenPages(work.db, named) : named;
   const file = ourFile(work, shown, path) ?? pageFile(work, shown, path, token);
@@ -54,15 +58,15 @@ content.on(["GET", "HEAD"], "/:token/*", async (c) => {
 
 content.onError((error, c) => {
   if (!(error instanceof Refusal)) throw error;
-  const { status, code, message } = error;
-  // The screen around the frame knows the address that is good now.
-  const inFrame = code === "ran_out" && c.req.header("sec-fetch-dest") === "iframe";
-  const headers = contentHeaders(c.get("config").origin, inFrame ? HTML : TEXT);
-  return new Response(inFrame ? ranOutHtml(message) : message, { status, headers });
+  const { status, message } = error;
+  const { origin } = c.get("config");
+  const whereto = c.req.header("sec-fetch-dest") ?? "";
+  // What a page asks for by itself is not read by anybody.
+  if (!["iframe", "document"].includes(whereto))
+    return new Response(message, { status, headers: contentHeaders(origin, TEXT) });
+  const says = refusedHtml(error, langOf(c.req.header("accept-language")), whereto === "iframe");
+  return new Response(says, { status, headers: contentHeaders(origin, HTML) });
 });
-
-const ranOutHtml = (message: string): string =>
-  `<!doctype html><html lang="en"><meta charset="utf-8"><title>Expired</title><p>${message}</p><script>parent.postMessage({ type: "artifact:ran-out" }, "*");</script></html>`;
 
 /** What a token leads to. */
 interface Shown {
@@ -72,20 +76,29 @@ interface Shown {
   isPublic: boolean;
   /** The id of who has it open there. */
   reader: string | undefined;
+  /** What our own words in it are written in. */
+  lang: Lang;
 }
 
-async function shownBy({ db, env }: Work, token: string): Promise<Shown> {
+async function shownBy({ db, env }: Work, token: string, lang: Lang): Promise<Shown> {
   const claims = await readContentToken(db, env.CONTENT_TOKEN_SECRET, token);
-  if (!claims) throw new Refusal(403, "ran_out", "This link has expired. Reopen the artifact from its page.");
+  if (!claims) throw await ranOut(env.CONTENT_TOKEN_SECRET, token);
   const page = await getArtifact(db, claims.a);
-  if (!page) throw new Refusal(404, "not_found", "This artifact was deleted.");
+  if (!page) throw new Refusal(404, "page_gone", "This page was deleted.");
   const isPublic = claims.s !== undefined;
   // A token from a public link dies with the link: turned off, replaced or expired.
   if (isPublic && !(shareActive(page) && page.share_nonce === claims.s))
     throw new Refusal(403, "link_ended", "This public link was turned off or has expired.");
   const version = await getVersion(db, claims.a, claims.v);
-  if (!version) throw new Refusal(404, "not_found", "This version no longer exists.");
-  return { page, version, isPublic, reader: claims.u };
+  if (!version) throw new Refusal(404, "version_gone", "This version no longer exists.");
+  return { page, version, isPublic, reader: claims.u, lang };
+}
+
+/** In a tab of its own a page has no screen around it which makes the time longer. Of a public link this knows only half. */
+async function ranOut(secret: string, token: string): Promise<Refusal> {
+  const claims = await signedContentClaims(secret, token);
+  const page = claims && claims.s === undefined ? `/a/${claims.a}` : undefined;
+  return new Refusal(403, "ran_out", "This address has expired. Open the page again from the site.", { page });
 }
 
 /** Who has it open. A public link is for anybody. */
@@ -135,38 +148,39 @@ interface Served {
 
 /** Our own files, which are beside those of every page. No name of a page's file can begin with "!". */
 function ourFile(work: Work, shown: Shown, path: string): Served | undefined {
+  const { isPublic, lang } = shown;
   const { entry } = shown.version;
   const isMarkdown = entry.endsWith(".md");
   switch (path) {
     case DOC_PATH:
-      return isMarkdown ? { type: HTML, body: () => docHtml(entry, !shown.isPublic) } : undefined;
+      return isMarkdown ? { type: HTML, body: () => docHtml(entry, lang) } : undefined;
     case "!artifact/doc.js":
       return { type: SCRIPT, body: () => doc };
     case "!artifact/doc.css":
-      return { type: STYLES, body: () => DOC_CSS };
+      return { type: STYLES, body: () => docStyle };
+    case NAV_PATH:
+      return { type: SCRIPT, body: async () => navJs({ pages: await otherPages(work.db, shown), isPublic }) };
     case "!artifact/macros.json":
       return isMarkdown
         ? { type: JSON_TEXT, body: async () => JSON.stringify(await macros(work, shown)), headers: NOT_KEPT }
         : undefined;
     case "!artifact/pdf.html":
-      return { type: HTML, body: pdfHtml, connect: [PDFJS_FOLDER] };
+      return { type: HTML, body: () => pdfHtml(lang), connect: [PDFJS_FOLDER] };
     case "!artifact/pdf.js":
       return { type: SCRIPT, body: () => pdf };
     case "!artifact/pdf.css":
-      return { type: STYLES, body: () => PDF_CSS };
+      return { type: STYLES, body: () => pdfStyle };
     default:
-      return shown.isPublic ? undefined : viewerFile(work, shown, path);
+      return isPublic ? undefined : editorFile(work, shown, path);
   }
 }
 
-/** What is there only in the viewer: the script of every page, and the two editors. */
-function viewerFile(work: Work, shown: Shown, path: string): Served | undefined {
+/** The two editors, which are not for a public link. */
+function editorFile(work: Work, shown: Shown, path: string): Served | undefined {
   const { entry, files } = shown.version;
   const isMarkdown = entry.endsWith(".md");
   if (path.startsWith(RAW_PREFIX)) return rawFile(work, shown.version, path.slice(RAW_PREFIX.length));
   switch (path) {
-    case NAV_PATH:
-      return { type: SCRIPT, body: async () => navJs(await otherPages(work.db, shown)) };
     case EDITOR_PATH:
       return isMarkdown ? { type: HTML, body: () => editorHtml(entry) } : undefined;
     case "!artifact/editor.js":
@@ -189,10 +203,13 @@ async function macros(work: Work, shown: Shown): Promise<MacroData> {
   return actor.type === "user" && file ? macroData({ ...work, actor }, page, file) : {};
 }
 
-/** The other pages that were published together with this one and that the reader sees, by the file of each. */
+/**
+ * The other pages that were published together with this one and that the reader sees, by the file of each. A public link
+ * shows one page, and names no other.
+ */
 async function otherPages(db: D1Database, shown: Shown): Promise<Record<string, string>> {
-  const { page, version } = shown;
-  const pages = page.set_id ? await setPages(db, page.set_id, await openThere(db, shown)) : [];
+  const { page, version, isPublic } = shown;
+  const pages = page.set_id && !isPublic ? await setPages(db, page.set_id, await openThere(db, shown)) : [];
   const others = pages.filter(({ id, entry }) => id !== page.id && entry in version.files);
   return Object.fromEntries(others.map(({ id, entry }) => [entry, id]));
 }
@@ -200,19 +217,19 @@ async function otherPages(db: D1Database, shown: Shown): Promise<Record<string, 
 /** For the editor of a page's source: the very bytes of a file, without the script that comes with a page. */
 function rawFile(work: Work, { files, entry }: VersionRow, name: string): Served {
   const file = editableFiles(files, entry).includes(name) ? files[name] : undefined;
-  if (!file) throw new Refusal(404, "not_found", `No file ${name} to edit in this artifact.`);
+  if (!file) throw new Refusal(404, "no_file", `No file ${name} to edit in this page.`, { file: name });
   return { type: TEXT, body: () => stored(work, file, name), headers: NOT_KEPT };
 }
 
 /** A file of the page itself. */
-function pageFile(work: Work, { version, isPublic }: Shown, path: string, token: string): Served {
+function pageFile(work: Work, { version }: Shown, path: string, token: string): Served {
   // Only its own names: every object also answers to "constructor".
   const file = Object.hasOwn(version.files, path) ? version.files[path] : undefined;
-  if (!file) throw new Refusal(404, "not_found", `No file ${path} in this artifact.`);
-  // In the viewer an HTML page gets our script after its last byte: nothing is parsed, so it takes no CPU time to speak
-  // of. What comes after </html> still runs, in the body.
-  const inViewer = !isPublic && file.type.startsWith("text/html");
-  const tail = utf8(inViewer ? `\n<script src="/c/${token}/${NAV_PATH}"></script>\n` : "");
+  if (!file) throw new Refusal(404, "no_file", `No file ${path} in this page.`, { file: path });
+  // An HTML page gets our script after its last byte: nothing is parsed, so it takes no CPU time to speak of. What comes
+  // after </html> still runs, in the body.
+  const isHtml = file.type.startsWith("text/html");
+  const tail = utf8(isHtml ? `\n<script src="/c/${token}/${NAV_PATH}"></script>\n` : "");
   return {
     type: file.type,
     headers: { "content-length": String(file.size + tail.length) },

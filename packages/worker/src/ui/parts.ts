@@ -1,7 +1,7 @@
 import type { IssueState } from "@artifact/shared";
 import { attributes, type Html, html, type Piece, raw } from "./html.ts";
 import { icon } from "./icons.ts";
-import type { Lang } from "./lang.ts";
+import { isJapanese, type Lang } from "./lang.ts";
 import { justDone, type Screen } from "./screen.ts";
 import { type Clock, dayName, fullTime, shortDay, shortTime, timeOfDay, today } from "./when.ts";
 import { KIND_WORDS } from "./words.ts";
@@ -14,7 +14,7 @@ import { KIND_WORDS } from "./words.ts";
  * runs its own way.
  */
 export const title = (text: string): Html =>
-  html`<span class="w" dir="auto"${/[ぁ-ヿ]/.test(text) ? html` lang="ja"` : null}>${text.replace(/(\d) (?=[ぁ-ヿ一-鿿])/g, "$1\u00a0")}</span>`;
+  html`<span class="w" dir="auto"${isJapanese(text) && html` lang="ja"`}>${text.replace(/(\d) (?=[ぁ-ヿ一-鿿])/g, "$1\u00a0")}</span>`;
 
 /** A sentence in two halves, with a command between them as somebody has to type it. */
 export const withCommand = (command: string, [before = "", after = ""]: readonly string[]): Html =>

@@ -1,8 +1,10 @@
 /** Who and what is on the site before a test begins. */
 import { base64url } from "../src/core/encoding.ts";
 import {
+  browserPost,
   createDevice,
   createTestUser,
+  publicLinkOf,
   publish,
   sessionCookie,
   signedFetch,
@@ -51,6 +53,12 @@ export async function published(
   const { status, body } = await publish(await agent(), { [entry]: text, ...files }, all);
   if (status >= 300) throw new Error(JSON.stringify(body));
   return `/a/${body.id}`;
+}
+
+/** Its owner makes a public link to a page. Returns the link's address. */
+export async function shared(address: string, owner: Person): Promise<string> {
+  await browserPost(`${address}/share`, owner.cookie, { csrf: owner.csrf });
+  return publicLinkOf(address.slice("/a/".length), owner);
 }
 
 /** What the site has of a page's file by now. */

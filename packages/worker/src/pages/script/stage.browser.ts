@@ -53,9 +53,11 @@ export class Stage {
 
   /** What the server has said last. */
   get about() {
-    const { page = "", title = "", src = "", version, by = "", quotes = "[]", engine = "" } = this.box.dataset;
+    const { at = "", page = "", title = "", src = "", version, by = "", quotes = "[]", engine = "" } = this.box.dataset;
     const is = (what: string) => this.box.dataset[what] !== undefined;
     return {
+      /** The address below which the page is opened for longer. */
+      at,
       page,
       title,
       /** An address of its files, for ten minutes. */
@@ -107,13 +109,13 @@ export class Stage {
     this.open?.frame.remove();
     this.#closing = new AbortController();
     const { signal: over } = this.#closing;
-    const { page, title } = this.about;
+    const { at, title } = this.about;
     // A browser opens a frame that comes back at the address which it had there the last time. It knows it by its name.
     const frame = make("iframe", { title, name: crypto.randomUUID(), src: src + this.hash });
     frame.setAttribute("sandbox", this.box.dataset["sandbox"] ?? "");
     const token = tokenIn(src);
     this.open = { frame, token, base: `/c/${token}/`, version, over };
-    keepOpen(frame, page, token, over, () => this.hash);
+    keepOpen(frame, at, token, over, () => this.hash);
     this.hears("artifact:ready", (message) => message["token"] === token && this.happened("ready"), over);
     this.area.prepend(frame);
     this.happened("opened");
@@ -121,7 +123,7 @@ export class Stage {
 
   /** Opens the latest version. The reader stays where they are in the page. */
   async showLatest(): Promise<void> {
-    const answer = await reach(`/a/${this.about.page}/token?lease=1`, { headers: { accept: "application/json" } });
+    const answer = await reach(`${this.about.at}/token?lease=1`, { headers: { accept: "application/json" } });
     if (this.over.aborted) return;
     if (!answer?.ok || isSignedOut(answer)) return sayWhy(answer);
     const { src, version } = JSON.parse(answer.text) as { src: string; version: number };
@@ -131,4 +133,12 @@ export class Stage {
   end(): void {
     this.#end.abort();
   }
+}
+
+/** The keys scroll the page as soon as it is there, unless they are at work somewhere else. */
+export function takeKeys(stage: Stage): void {
+  stage.when("ready", () => {
+    const focused = document.activeElement;
+    if (focused === document.body || focused?.matches("main")) stage.open.frame.focus({ preventScroll: true });
+  });
 }

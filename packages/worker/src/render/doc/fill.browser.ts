@@ -1,7 +1,11 @@
 /** The fields of a Markdown page (fields.ts), as they stand in the page: everybody reads them, and some fill them in. */
 import { make } from "../../ui/dom.browser.ts";
+import type { Lang } from "../../ui/lang.ts";
 import type { Line } from "../frame/line.browser.ts";
 import { type Field, fieldsIn, haveSameFields, marksWith, oneLine, withValues } from "./fields.ts";
+import { DOC_WORDS } from "./words.ts";
+
+const t = DOC_WORDS[document.documentElement.lang as Lang];
 
 /**
  * Puts the values in place of the marks in what was drawn into `root`. Gives what stands there for each field, by its
@@ -125,7 +129,7 @@ function labelOf(place: HTMLElement): string {
   const cell = place.closest("td");
   const first = cell?.closest("tr")?.cells[0];
   const about = first && first !== cell ? first : (place.closest("li, p, td, th, h1, h2, h3, h4") ?? place);
-  return (about.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || "Fill in";
+  return (about.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || t.fillIn;
 }
 
 /** Keeps the text boxes in shape while somebody types, and says when anything has changed. */

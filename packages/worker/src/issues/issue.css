@@ -49,7 +49,7 @@
   margin-left: 2px;
 }
 
-/* ---- What a text can have besides: names of issues, pictures, tables, and what folds ---- */
+/* ---- What the text of an issue can have besides: names of other issues, and pictures ---- */
 .md .issue-key {
   white-space: nowrap;
 }
@@ -64,57 +64,6 @@
   display: block;
   max-height: 480px;
 }
-.md .table {
-  overflow-x: auto;
-}
-.md :is(th, td) {
-  padding: 7px 12px 6px 0;
-  font-size: var(--t2);
-  line-height: 1.6;
-  color: inherit;
-}
-.md th {
-  color: var(--ink-2);
-}
-.md .to-end {
-  text-align: right;
-}
-.md .to-middle {
-  text-align: center;
-}
-.md summary {
-  display: list-item;
-  list-style: disclosure-closed inside;
-  font-weight: 600;
-}
-.md summary::-webkit-details-marker {
-  display: inline-block;
-}
-.md details[open] > summary {
-  list-style-type: disclosure-open;
-}
-.md details > * + * {
-  margin-top: 0.5em;
-}
-/* A box that can be ticked: it has more for the finger than one sees. */
-.md input[data-box] {
-  position: relative;
-  cursor: pointer;
-}
-.md input[data-box]::after {
-  content: "";
-  position: absolute;
-  inset: -6px -8px;
-}
-@media (pointer: coarse) {
-  .md li:has(> input[data-box]) {
-    padding-block: 5px;
-  }
-  .md input[data-box]::after {
-    inset: -11px -15px;
-  }
-}
-
 /* ---- What it belongs together with: rows with a cross that takes them off, and two ways to add one ---- */
 .held {
   display: flex;
@@ -458,8 +407,5 @@ textarea.title {
 @media (scripting: none) {
   .ends > .tool {
     display: none;
-  }
-  .md input[data-box] {
-    pointer-events: none;
   }
 }

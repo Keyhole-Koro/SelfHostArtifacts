@@ -28,6 +28,14 @@ export const PAGE_REFUSED = inLanguages<Refused>({
   },
 });
 
+/** For whoever has a public link. They may not know the site. */
+export const PUBLIC_REFUSED = inLanguages<Refused>({
+  en: {},
+  ja: {
+    link_gone: "このリンクは、オフにされたか、期限が切れています。送ってくれた人に、新しいリンクを頼んでください。",
+  },
+});
+
 /** The words of the screen of a page, in the order in which they stand there. */
 export const PAGE_WORDS = inLanguages({
   en: {

@@ -165,6 +165,13 @@ export async function publicLinkOf(id: string, owner: { cookie: string }): Promi
   return new URL(link).pathname;
 }
 
+/** The bytes of a page itself: after them it gets our script. */
+export function withoutNav(body: string): string {
+  const [bytes, ...after] = body.split(/\n<script src="\/c\/[^"]+\/!artifact\/nav\.js"><\/script>\n$/);
+  if (after.length !== 1) throw new Error(`Our script does not stand after it: ${body.slice(-200)}`);
+  return bytes!;
+}
+
 /** The token of a /c/<token>/... URL. */
 export function tokenOf(src: string): string {
   return src.split("/")[2]!;

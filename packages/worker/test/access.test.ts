@@ -215,7 +215,7 @@ describe("page restrictions", () => {
       return Object.values(((await (await browserGet(macros)).json()) as MacroData).include ?? {});
     };
     expect(JSON.stringify(await included(owner))).toContain("Secret plan");
-    expect(await included(reader)).toEqual([{ error: "Only a page of the same project can be embedded." }]);
+    expect(await included(reader)).toEqual([{ error: "elsewhere" }]);
   });
 
   it("decide which pages an open page names, in the tree and among those that link to it", async () => {

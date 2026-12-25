@@ -3,14 +3,19 @@
  * show, and lets those who may change the page fill in its fields.
  */
 import { all, find, make } from "../../ui/dom.browser.ts";
+import { isJapanese, type Lang } from "../../ui/lang.ts";
 import { textOf } from "../frame/file.browser.ts";
 import { openLine, tell, tokenIn } from "../frame/line.browser.ts";
 import { urlOf } from "../frame/link.browser.ts";
 import { drawer } from "./draw.browser.ts";
 import { letFillIn } from "./fill.browser.ts";
 import { showMacros } from "./macros.browser.ts";
+import { DOC_WORDS } from "./words.ts";
 
+const page = document.documentElement;
 const main = find("#doc");
+/** The server has written what the reader speaks. From here on the page says what its text is written in. */
+const t = DOC_WORDS[page.lang as Lang];
 const line = openLine(); // before the text is there, for that may have links in it
 void show();
 
@@ -20,9 +25,10 @@ async function show(): Promise<void> {
   try {
     md = await textOf(file);
   } catch {
-    main.textContent = "This page could not be loaded.";
+    main.textContent = t.notLoaded;
     return;
   }
+  page.lang = isJapanese(md) ? "ja" : "en";
   const draw = drawer();
   if (!draw) {
     main.replaceChildren(make("pre", { className: "raw" }, md));

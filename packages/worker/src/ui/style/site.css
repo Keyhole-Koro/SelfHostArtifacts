@@ -7,12 +7,14 @@
  * Text has seven sizes (--t1 to --t7) and two weights, 400 and 600. All that begins a line begins at the same edge.
  */
 @import "./base.css";
+@import "./controls.css";
 @import "./parts.css";
 @import "./frame.css";
 @import "./forms.css";
 @import "./menus.css";
 @import "./pieces.css";
 @import "./comment.css";
+@import "./md.css";
 @import "./alone.css";
 @import "../../fronts/front.css";
 @import "../../fronts/lists.css";

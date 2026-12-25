@@ -1,7 +1,7 @@
 /** The links in the page: what they lead to, and a click on one. */
 import { tell, tokenIn } from "../frame/line.browser.ts";
 import { isPlain, linkAt, urlOf } from "../frame/link.browser.ts";
-import { pathOfPage, type Target, targetOf } from "../links.ts";
+import { pathOfPage, pdfScreen, type Target, targetOf } from "../links.ts";
 import { step } from "./place.browser.ts";
 
 /** The files of this page that are the first one of another, with that page's id. The Worker puts them in (../nav.ts). */
@@ -11,10 +11,20 @@ const pages = new Map(Object.entries(PAGES));
 /** By the address of this script, for the page may have given itself another path. */
 export const token = tokenIn(new URL((document.currentScript as HTMLScriptElement).src).pathname);
 
-/** What the screen around the page can open for this link. */
+const base = `/c/${token}/`;
+
+/** What the site has for this link: a PDF of the page, or another page. */
 export function targetOfLink(link: Element): Target | undefined {
   const url = urlOf(link);
-  return url && targetOf(url, location.host, `/c/${token}/`, pages);
+  return url && targetOf(url, location.host, base, pages);
+}
+
+const isForHere = (link: Element): boolean => ["", "_self"].includes(link.getAttribute("target") ?? "");
+
+/** Goes where the link leads if that is another part of the page. */
+function stepTo(link: Element): boolean {
+  const url = urlOf(link);
+  return url !== undefined && step(url);
 }
 
 /**
@@ -26,16 +36,37 @@ export function openLinks(): void {
     const link = linkAt(e);
     if (!link || e.defaultPrevented || !isPlain(e)) return;
     const target = targetOfLink(link);
-    const isForHere = ["", "_self"].includes(link.getAttribute("target") ?? "");
     if (target && "pdf" in target) {
       if (link.hasAttribute("download")) return;
       tell({ type: "artifact:paper", file: target.pdf, page: target.page });
-    } else if (target && isForHere) {
+    } else if (!isForHere(link)) {
+      return;
+    } else if (target) {
       tell({ type: "artifact:navigate", path: pathOfPage(target) });
-    } else {
-      const url = urlOf(link);
-      if (target || !isForHere || !url || !step(url)) return;
+    } else if (!stepTo(link)) {
+      return;
     }
     e.preventDefault();
   });
+}
+
+/**
+ * Where nothing opens papers beside the page, the browser follows a link. But one to a PDF leads to our screen for it, as
+ * not every browser shows one in this sandbox; and out of a frame what the site has opens in a tab, for no screen of the
+ * site lets itself be put into one.
+ */
+export function leadLinks(isInFrame: boolean): void {
+  const lead = (e: MouseEvent) => {
+    const link = linkAt(e);
+    if (!link || e.defaultPrevented || link.hasAttribute("download")) return;
+    const target = targetOfLink(link);
+    if (target) {
+      if ("pdf" in target) link.setAttribute("href", pdfScreen(base, target));
+      if (isInFrame) link.setAttribute("target", "_blank");
+    } else if (isPlain(e) && isForHere(link) && stepTo(link)) {
+      e.preventDefault();
+    }
+  };
+  document.addEventListener("click", lead);
+  document.addEventListener("auxclick", lead); // the middle button
 }
