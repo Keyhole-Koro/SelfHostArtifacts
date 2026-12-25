@@ -17,17 +17,15 @@ beforeAll(async () => {
 describe("finding a page", () => {
   it("goes through the projects, and back", async () => {
     const page = await open("/", mika);
-    await page
-      .getByRole("navigation", { name: "Projects" })
-      .getByRole("link", { name: /^Harbor/ })
-      .click();
+    const cards = page.getByRole("main").getByRole("navigation", { name: "Projects" });
+    await cards.getByRole("link", { name: /^Harbor/ }).click();
     await expect(page.getByRole("heading", { name: "Harbor", exact: true })).toBeVisible();
     await page.getByRole("link", { name: "Boat" }).first().click();
     await expect(inside(page, "Boat").getByText("It has a red sail.")).toBeVisible();
     await page.goBack();
     await expect(page.getByRole("heading", { name: "Harbor", exact: true })).toBeVisible();
     await page.goBack();
-    await expect(page.getByRole("navigation", { name: "Projects" })).toBeVisible();
+    await expect(cards).toBeVisible();
     await page.goForward();
     await page.goForward();
     await expect(page).toHaveURL(boat);
@@ -47,6 +45,7 @@ describe("finding a page", () => {
 
   it("shows the pages that have a label", async () => {
     const page = await open("/", mika);
+    await page.getByRole("link", { name: "All pages" }).click();
     await page
       .getByRole("navigation", { name: "Labels" })
       .getByRole("link", { name: /^plants/ })

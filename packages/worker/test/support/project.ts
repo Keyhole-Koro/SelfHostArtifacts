@@ -35,9 +35,15 @@ export async function json(method: string, path: string, body: object): Promise<
 /** Files an issue, and gives its key. */
 export const issue = async (project: string, title: string, more: object = {}): Promise<string> =>
   (await json("POST", "/api/v1/issues", { project, title, ...more })).issue.key;
-/** Publishes a page, and gives its id. */
-export const page = async (project: string, title: string, more: object = {}): Promise<string> =>
-  (await publish(agent, { "index.html": `<h1>${title}</h1>` }, { project, title, ...more })).body.id;
+/** Publishes a page, and gives its id. With `null` it is in no project. */
+export const page = async (project: string | null, title: string, more: object = {}): Promise<string> =>
+  (
+    await publish(
+      agent,
+      { "index.html": `<h1>${title}</h1>` },
+      { ...(project !== null && { project }), title, ...more },
+    )
+  ).body.id;
 /** Changes the front. With `asked` it counts at once, without it is an idea. */
 export const change = (project: string, base: number, steps: FrontStep[], more: object = {}) =>
   json("POST", "/api/v1/fronts", { project, base, steps, what: "Changes the front", why: "It helps", ...more });
@@ -63,6 +69,12 @@ export async function send(
 
 /** What the address says to the owner when they have done something: did("changed.12"). */
 export const did = (what: string): string => `did=${tag}.${what}`;
+/** What the form that leads to `path` sends along by itself. */
+export const hiddenIn = (html: string, path: string): Record<string, string> => {
+  const [form] = html.split(`action="${path}"`)[1]!.split("</form>");
+  const fields = form!.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g);
+  return Object.fromEntries([...fields].map(([, name, value]) => [name, value!.replaceAll("&amp;", "&")]));
+};
 
 // --- What they read ---
 

@@ -15,6 +15,30 @@
   -webkit-user-select: none;
 }
 
+/* It stands for nothing. */
+.tile.none {
+  background: var(--fill-2);
+  color: var(--ink-2);
+}
+
+/* A sheet on the floor of a screen that has no panes */
+.paper {
+  container-type: inline-size;
+  min-width: 0;
+  padding: 18px 24px 14px;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: var(--edge);
+}
+.paper > h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: var(--t4);
+  line-height: 26px;
+}
+
 /* How many things wait for the reader */
 .count {
   display: inline-block;
@@ -394,6 +418,9 @@ a.fact[target] {
   }
 }
 @media (max-width: 700px) {
+  .paper {
+    padding: 16px 16px 12px;
+  }
   .chips {
     padding: 4px 16px;
     margin-inline: -16px;

@@ -107,15 +107,13 @@ describe("projects", () => {
     );
   });
 
-  it("shows project buttons on the list and narrows it", async () => {
+  it("narrows the list of all pages", async () => {
     const device = await createDevice();
     await publish(device, PAGE, { project: "Gamma", title: "Gamma page" });
     await publish(device, PAGE, { project: "Delta", title: "Delta page" });
     const owner = await sessionCookie("root");
 
-    const all = await (await browserGet("/", owner.cookie)).text();
-    expect(all).toContain('aria-label="Projects"');
-    expect(all).toContain('href="/?project=Gamma"');
+    const all = await (await browserGet("/?all=1", owner.cookie)).text();
     expect(all).toContain("Gamma page");
     expect(all).toContain("Delta page");
 

@@ -42,10 +42,11 @@ async function itsComment(c: C): Promise<{ issue: IssueRow; comment: CommentRow 
   throw new Refusal(404, "not_found", "There is no such comment (any more).");
 }
 
-/** Where a form goes back to: the screen it was sent from (`back`), one of the issues or of a project, or the issue's own page. */
-function backTo(c: C, back: string | undefined, key: string): string {
-  const next = back ? safeNext(back, origin(c)) : "";
-  return /^\/(?:issues|p\/)/.test(next) ? next : `/issues/${key}`;
+/** Where a form goes back to: the screen it was sent from (`back`): home, one of the issues or of a project. Else the issue. */
+function backTo(c: C, back = "", key: string): string {
+  const next = safeNext(back, origin(c));
+  const isHome = /^\/(?:$|\?)/.test(back); // `next` is that for everything that leads elsewhere, too.
+  return isHome || /^\/(?:issues|p\/)/.test(next) ? next : `/issues/${key}`;
 }
 
 /** Changes beside an issue or in its text: those fields that the form has. What was only shown in it, and left as it was, is no change. */

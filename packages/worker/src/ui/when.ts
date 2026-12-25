@@ -9,6 +9,8 @@ export interface Clock {
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const LONG_MONTHS = "January February March April May June July August September October November December".split(" ");
+const WEEKDAYS = "Sunday Monday Tuesday Wednesday Thursday Friday Saturday".split(" ");
 const two = (n: number) => String(n).padStart(2, "0");
 
 /**
@@ -32,11 +34,19 @@ export function fullTime(iso: string, { ahead, lang }: Clock): string {
 }
 
 /** The day where the reader is: "2027-01-31". */
-export const today = ({ now, ahead }: Clock): string => new Date(now + ahead * 6e4).toISOString().slice(0, 10);
+export const dateNow = ({ now, ahead }: Clock): string => new Date(now + ahead * 6e4).toISOString().slice(0, 10);
 
 /** A day that belongs to no clock, as when a milestone is due: "2027-01-31". */
 export const shortDay = (day: string, { now, ahead, lang }: Clock): string =>
   dayOf(new Date(`${day}T00:00:00Z`), lang, Number(day.slice(0, 4)) !== new Date(now + ahead * 6e4).getUTCFullYear());
+
+/** Today as a heading says it: "December 25", and "Friday". */
+export function today({ now, ahead, lang }: Clock): [day: string, weekday: string] {
+  const at = new Date(now + ahead * 6e4);
+  const [month, day, weekday] = [at.getUTCMonth(), at.getUTCDate(), at.getUTCDay()];
+  if (lang === "ja") return [`${month + 1}月${day}日`, `${"日月火水木金土"[weekday]}曜日`];
+  return [`${LONG_MONTHS[month]} ${day}`, WEEKDAYS[weekday]!];
+}
 
 const clockTime = (at: Date) => `${at.getUTCHours()}:${two(at.getUTCMinutes())}`;
 

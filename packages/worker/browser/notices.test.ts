@@ -28,7 +28,7 @@ describe("what others did", () => {
 
   it("is told to the person whom it concerns, until they have seen it", async () => {
     const phone = await open("/", mika, PHONE);
-    await phone.getByRole("link", { name: "Notifications, 2 unread" }).tap();
+    await phone.getByRole("link", { name: "Notifications 2" }).tap();
     const comment = phone.getByRole("listitem").filter({ hasText: "Why blue?" });
     await comment.getByRole("link", { name: "Boat" }).tap();
     await expect(phone.getByRole("article")).toContainText("Why blue?");

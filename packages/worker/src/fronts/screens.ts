@@ -9,7 +9,7 @@ import { maySeeProject, projectNamed } from "../projects/projects.ts";
 import { projectAddress } from "../ui/frame.ts";
 import { type Html, html } from "../ui/html.ts";
 import { addressWith } from "../ui/screen.ts";
-import { today } from "../ui/when.ts";
+import { dateNow } from "../ui/when.ts";
 import { type Around, around } from "./around.ts";
 import { drawPlaces } from "./arranging.ts";
 import { type Filled, fill, type Rows } from "./blocks/index.ts";
@@ -84,7 +84,7 @@ async function frontScreen(work: Work, it: Around, front: Front): Promise<Html> 
   const below = left?.length
     ? html`<div class="below">${drawRegion({ ...shape, frame: { left } }, filled, scene("left"), marks)}</div>`
     : null;
-  if (hasNew) work.later("front", () => seeMarked(work.db, look.project, today(screen.clock)));
+  if (hasNew) work.later("front", () => seeMarked(work.db, look.project, dateNow(screen.clock)));
 
   return projectScreen(
     { ...it, screen },
