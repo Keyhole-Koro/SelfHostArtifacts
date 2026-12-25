@@ -41,12 +41,15 @@ export const targetsOfCollection = (db: D1Database, collectionId: string): Promi
 
 export type NewTarget = Pick<TargetRow, "secret_id" | "kind" | "address" | "plaintext_ok" | "added_by" | "added_at">;
 
-export async function insertTarget(db: D1Database, t: NewTarget): Promise<void> {
-  await run(
+/** False when the secret has a target with this address. */
+export async function insertTarget(db: D1Database, t: NewTarget): Promise<boolean> {
+  const changed = await run(
     db,
     sql`insert into vault_targets (id, secret_id, kind, address, plaintext_ok, added_by, added_at)
-      values (${randomId()}, ${t.secret_id}, ${t.kind}, ${t.address}, ${t.plaintext_ok}, ${t.added_by}, ${t.added_at})`,
+      values (${randomId()}, ${t.secret_id}, ${t.kind}, ${t.address}, ${t.plaintext_ok}, ${t.added_by}, ${t.added_at})
+      on conflict (secret_id, address) where removed_at is null do nothing`,
   );
+  return changed > 0;
 }
 
 /** What was delivered to it stays on record. */

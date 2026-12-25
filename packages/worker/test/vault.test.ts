@@ -271,23 +271,28 @@ const overtakenBy =
   (first: () => Promise<unknown>): typeof signedJson =>
   async (by, method, path, body) => {
     let held = false;
-    const db = {
-      prepare: (sql: string) => {
-        if (/vault_\w+/.test(sql) && !/^\s*select/.test(sql)) held = true;
-        return env.DB.prepare(sql);
-      },
-      batch: async (list: D1PreparedStatement[]) => {
-        if (held) {
-          held = false;
-          await first();
-        }
-        return env.DB.batch(list);
-      },
+    const batch = async (list: D1PreparedStatement[]) => {
+      if (held) {
+        held = false;
+        await first();
+      }
+      return env.DB.batch(list);
+    };
+    const prepare = (sql: string) => {
+      const statement = env.DB.prepare(sql);
+      if (!/vault_\w+/.test(sql) || /^\s*select/.test(sql)) return statement;
+      held = true;
+      return {
+        bind(...values: unknown[]) {
+          const bound = statement.bind(...values);
+          return Object.assign(bound, { run: async () => (await batch([bound]))[0] });
+        },
+      };
     };
     const ctx = createExecutionContext();
     const res = await app.fetch(
       await signedRequest(by, method, path, { body: JSON.stringify(body) }),
-      { ...env, DB: db as unknown as D1Database },
+      { ...env, DB: { prepare, batch } as unknown as D1Database },
       ctx,
     );
     await waitOnExecutionContext(ctx);
@@ -873,6 +878,24 @@ describe("vault collections and values", () => {
     expect(gone.status).toBe(409);
     expect(await json(gone)).toMatchObject({ error: { code: "version_conflict" }, current_version: 0 });
     expect((await put(m.device, detail, "A", 1, "anew")).status).toBe(201);
+  });
+
+  it("of two equal delivery targets at once one is added, and both are told which", async () => {
+    const m = await member();
+    const { detail } = await createCollection(m, await owner(m.device), unique("race"));
+    expect((await put(m.device, detail, "A", 1, "a1")).status).toBe(201);
+    const add = (send = signedJson) =>
+      send(m.device, "POST", `/api/v1/vault/collections/${detail.name}/secrets/A/targets`, {
+        address: "gcp://harbor-123456/harbor-api-key",
+      });
+    let first: Response | undefined;
+    const second = await add(
+      overtakenBy(async () => {
+        first = await add();
+      }),
+    );
+    expect([first?.status, second.status]).toEqual([201, 200]);
+    expect(await json(second)).toEqual(await json(first!));
   });
 
   it("destroys a version for good and deletes a whole secret", async () => {

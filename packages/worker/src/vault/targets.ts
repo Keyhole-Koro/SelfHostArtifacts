@@ -87,9 +87,7 @@ export async function addTarget(
     );
   const { kind } = spec;
   const address = formatVaultTarget(spec);
-  const known = await targetByAddress(work.db, secret.id, address);
-  if (known) return { target: targetView(known), created: false };
-  await insertTarget(work.db, {
+  const created = await insertTarget(work.db, {
     secret_id: secret.id,
     kind,
     address,
@@ -97,8 +95,8 @@ export async function addTarget(
     added_by: caller.device_id,
     added_at: new Date().toISOString(),
   });
-  await auditSecret(work, "vault.target_add", collection, secret, { kind, address });
-  return { target: targetView((await targetByAddress(work.db, secret.id, address))!), created: true };
+  if (created) await auditSecret(work, "vault.target_add", collection, secret, { kind, address });
+  return { target: targetView((await targetByAddress(work.db, secret.id, address))!), created };
 }
 
 function targetSpec(address: string): VaultTargetSpec {
