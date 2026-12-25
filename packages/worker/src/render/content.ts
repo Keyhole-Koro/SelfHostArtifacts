@@ -1,3 +1,7 @@
+/**
+ * What goes with every answer under /c/<token>/…, where a frame finds what it shows: the token, by which somebody may
+ * read one version of a page for some minutes, and the policy that keeps the page in its sandbox. serve.ts answers.
+ */
 import { randomId } from "../core/encoding.ts";
 import { sign, verify } from "../core/signed.ts";
 import { leaseLive, renewLease } from "../pages/leases.ts";
@@ -79,8 +83,8 @@ export const SANDBOX_FLAGS =
   "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals";
 
 /**
- * `origin` is the site's own. That is what 'self' means, but Safari's engine does not find it there in a sandboxed page:
- * WebKit 26.6 and 27.2 refuse what such a page fetches from its own site (26.0 did not), so no Markdown page showed its
+ * `origin` is the site's own, which is what 'self' means. But in a sandboxed page Safari's engine does not take the site
+ * for it: WebKit 26.6 and 27.2 refuse what such a page fetches from there (26.0 did not), so no Markdown page showed its
  * text, and no editor and no PDF opened. So the site stands by name beside every 'self'.
  */
 function contentSecurityPolicy(origin: string, connect: string[]): string {

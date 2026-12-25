@@ -3,7 +3,7 @@ import { tell, tokenIn } from "../frame/line.browser.ts";
 import { isPlain, linkAt, urlOf } from "../frame/link.browser.ts";
 import { pathOfPage, type Target, targetOf } from "../links.ts";
 
-/** The files of this page that are the first one of another, with that page's id. The Worker puts them in (serve.ts). */
+/** The files of this page that are the first one of another, with that page's id. The Worker puts them in (../nav.ts). */
 declare const PAGES: Record<string, string>;
 const pages = new Map(Object.entries(PAGES));
 

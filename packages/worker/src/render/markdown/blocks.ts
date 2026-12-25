@@ -8,8 +8,8 @@ import { escapeHtml } from "./escape.ts";
 /** How deep lists, quotes and folds may nest. */
 const MAX_NESTING = 16;
 
-// None of these takes longer than its line is long: no two parts in a row may match the same signs, but for a last one that
-// takes all that is left. (It does: with the flag "s" a "." is also a line separator, U+2028.)
+// However a line is written, these take no longer than it is long: no two parts in a row match the same signs, except a
+// last one that takes all that is left (with the flag "s" past a U+2028, too, which "." stops at otherwise).
 const FENCE = /^(\s{0,3})(`{3,}|~{3,})([^`]*)$/;
 const FENCE_END = /^\s{0,3}(`+|~+)\s*$/;
 const HEADING = /^\s{0,3}(#{1,6})\s+(\S.*)$/s;

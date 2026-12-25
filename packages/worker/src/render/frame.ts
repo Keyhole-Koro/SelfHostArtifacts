@@ -1,8 +1,7 @@
-/** What the screens put beside the frame that they show a page in. */
+/** What the screens put beside the frame that they show a page in. Its first two scripts stand right after the frame. */
 import { randomId } from "../core/encoding.ts";
 
 export { default as START_FRAME } from "./frame/start-frame.browser.ts?script";
-// These run right after the frame.
 export { default as START_FRESH_FRAME } from "./frame/start-fresh-frame.browser.ts?script";
 
 /** A name for a frame whose text is saved from the screen: a new one each time (start-fresh-frame.browser.ts). */

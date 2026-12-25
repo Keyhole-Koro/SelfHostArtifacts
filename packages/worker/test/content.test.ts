@@ -51,7 +51,7 @@ describe("artifact content", () => {
     const src = await contentSrc(id, cookie);
     const page = await SELF.fetch(`${ORIGIN}${src}`);
     expect(page.status).toBe(200);
-    // The viewer's link script follows the page's own bytes (see NAV_JS in content.ts).
+    // In the viewer our script follows the page's own bytes (render/nav.ts).
     expect(withoutNav(await page.text())).toBe("<h1>hi</h1>");
     const css = await SELF.fetch(new URL("css/site.css", `${ORIGIN}${src}`));
     expect(css.headers.get("content-type")).toBe("text/css; charset=utf-8");
