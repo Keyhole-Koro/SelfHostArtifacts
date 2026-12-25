@@ -216,6 +216,14 @@ describe("a milestone that is gone", () => {
     expect((await front("Buoy")).wrong).toBe(undefined);
   });
 
+  it("is no reason to keep a block where it is, by hand or by an agent", async () => {
+    const byHand = await send("/p/Pier/front/arrange", { base: "1", block: "next", to: "centre" });
+    expect(byHand.status, byHand.text).toBe(303);
+    const { n } = await found("Pier", "next");
+    expect(await change("Pier", n, [{ put: { id: "next" }, in: "left" }], how)).toMatchObject({ became: "counts" });
+    expect(blocks((await see("/p/Pier")).html, "left")).toContain("next");
+  });
+
   it("is said in an earlier screen, which has the name of that time", async () => {
     await plan("Strand");
     await change("Strand", 0, [next], how);
