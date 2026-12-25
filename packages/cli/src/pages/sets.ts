@@ -12,7 +12,7 @@ import { ArtifactError, badArgs } from "../error.ts";
 import { forgetPage } from "../profile.ts";
 import { detectProject } from "../project.ts";
 import { contentsOf } from "./contents.ts";
-import { byHash, filesIn, readLocal } from "./files.ts";
+import { byHash, filesIn, leftOutLine, readLocal } from "./files.ts";
 import type { Published, PublishInput } from "./publish.ts";
 
 /** What came of publishing a set; what is said of a single page is that of its first top page. */
@@ -41,9 +41,8 @@ export async function publishSet(input: PublishInput): Promise<PublishedSet> {
   const { readSetFile } = await import("./set-file.ts");
   const set = readSetFile(dir);
   const s = session();
-  const files = filesIn(dir)
-    .filter((path) => path !== SET_FILE)
-    .map((path) => readLocal(path, join(dir, path)));
+  const { files: paths, left_out } = filesIn(dir);
+  const files = paths.filter((path) => path !== SET_FILE).map((path) => readLocal(path, join(dir, path)));
   const pages = set.pages.map((p) => {
     const entry = files.find((f) => f.published === p.entry);
     if (!entry) throw new ArtifactError(`${p.key}: ${p.entry} is not in ${dir}.`, "no_entry");
@@ -81,6 +80,7 @@ export async function publishSet(input: PublishInput): Promise<PublishedSet> {
     left: input.prune ? [] : r.left,
     trashed: input.prune ? r.left : [],
     source: set.source,
+    ...(left_out && { left_out }),
   };
 }
 
@@ -92,7 +92,7 @@ async function moveToTrash(s: Session, pages: SetPublishResponse["left"]): Promi
     } catch (e) {
       if (!(e instanceof ArtifactError && e.code === "not_found")) throw e; // in the trash already
     }
-    forgetPage(id);
+    await forgetPage(id);
   }
 }
 
@@ -116,6 +116,7 @@ export function formatSet(r: PublishedSet): string {
     ...(r.trashed.length
       ? ["Not in this build any more, so moved to the trash (restorable for 30 days):", ...listed(r.trashed)]
       : []),
+    ...leftOutLine(r),
     ...barLines(r, width),
   ].join("\n");
 }

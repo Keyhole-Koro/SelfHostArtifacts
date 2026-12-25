@@ -16,13 +16,10 @@ const seenHere = new Map<string, number>();
 const addressOf = (s: Session, id: string) => `${s.origin}/a/${id}`;
 export const readHere = (s: Session, id: string): number => seenHere.get(addressOf(s, id)) ?? 0;
 
-function noteSeen(s: Session, id: string, version: number): void {
+async function noteSeen(s: Session, id: string, version: number): Promise<void> {
   seenHere.set(addressOf(s, id), version);
-  try {
-    rememberSeen(id, version);
-  } catch {
-    // The page was read all the same. What is wrong with the notes, the next publish says.
-  }
+  // The page was read all the same. What is wrong with the notes, the next publish says.
+  await rememberSeen(id, version).catch(() => undefined);
 }
 
 /** A file of a page, as the site has it. */
@@ -57,7 +54,7 @@ async function readPage(given: { url: string; path?: string; version?: number })
   if (TEXT_TYPES.test(res.headers.get("content-type") ?? "")) {
     const text = await res.text();
     // Who has read the latest version of the page itself has seen what others saved, and may publish on top of it.
-    if (version.version === page.version && path === version.entry) noteSeen(s, id, page.version);
+    if (version.version === page.version && path === version.entry) await noteSeen(s, id, page.version);
     return { page, version, path, text };
   }
   const saved_to = join(mkdtempSync(join(tmpdir(), "artifact-")), basename(path));

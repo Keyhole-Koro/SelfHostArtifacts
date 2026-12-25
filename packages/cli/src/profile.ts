@@ -14,12 +14,14 @@ import {
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { ArtifactError } from "./error.ts";
+import { alone } from "./lock.ts";
 
 /**
  * What the command keeps on this computer is in a folder for each profile, ~/.config/artifact/<profile>/:
  *   config.json                   the site's host, this device's id, and its public key for the vault
  *   key.pem                       the device's Ed25519 private key, which signs its requests (0600)
  *   state.json                    which local file was published as which page
+ *   state.lock                    there while a command changes that
  *   vault-key.json                the device's key for the vault, where there is no keyring (vault/keystore.ts)
  *   vault-key.lock                there while a command looks for that key or makes it (vault/device-key.ts)
  *   vault-plaintext-targets.json  the env files that a person lets the vault write (vault/plaintext.ts)
@@ -111,42 +113,50 @@ export function loadState(): State {
   );
 }
 
-export function rememberPublish(localPath: string, published: PublishedFile): void {
-  const state = loadState();
-  state.files[localPath] = published;
-  writeJson(paths.state(), state);
-}
+/** One command at a time changes the notes: each reads all of them, and writes all of them back. */
+const changeState = (change: (files: State["files"]) => void): Promise<void> =>
+  alone(join(profileDir(), "state.lock"), () => {
+    const state = loadState();
+    change(state.files);
+    writeJson(paths.state(), state);
+  });
+
+export const rememberPublish = (localPath: string, published: PublishedFile): Promise<void> =>
+  changeState((files) => {
+    files[localPath] = published;
+  });
 
 /** Notes that a file's publish was refused, as someone else had saved the page since. */
-export function rememberRefused(localPath: string): void {
-  const state = loadState();
-  const file = state.files[localPath];
-  if (!file) return;
-  file.refused = true;
-  writeJson(paths.state(), state);
-}
+export const rememberRefused = (localPath: string): Promise<void> =>
+  changeState((files) => {
+    const file = files[localPath];
+    if (file) file.refused = true;
+  });
 
 /**
  * Notes that a page's latest version was read here. The files whose publish was refused go on top of it now. The
  * others do not: another agent on this computer may have read the page, and whoever holds the file has to hear once
  * that the page holds something that the file does not.
  */
-export function rememberSeen(id: string, version: number): void {
-  const state = loadState();
-  const files = Object.values(state.files).filter((f) => f.id === id && f.refused);
-  if (!files.length) return;
-  for (const file of files) {
-    file.version = version;
-    delete file.refused;
-  }
-  writeJson(paths.state(), state);
+export async function rememberSeen(id: string, version: number): Promise<void> {
+  const refused = (files: State["files"]) => Object.values(files).filter((f) => f.id === id && f.refused);
+  if (!refused(loadState().files).length) return;
+  await changeState((files) => {
+    for (const file of refused(files)) {
+      file.version = version;
+      delete file.refused;
+    }
+  });
 }
 
-export function forgetPage(id: string): void {
-  const state = loadState();
-  for (const [path, entry] of Object.entries(state.files)) if (entry.id === id) delete state.files[path];
-  writeJson(paths.state(), state);
-}
+/**
+ * Forgets which files were published as a page that is gone now. It does no harm when that cannot be noted: the next
+ * publish of such a file finds the page gone, and makes a new one.
+ */
+export const forgetPage = (id: string): Promise<void> =>
+  changeState((files) => {
+    for (const [path, file] of Object.entries(files)) if (file.id === id) delete files[path];
+  }).catch(() => undefined);
 
 /**
  * Writes `contents` to a 0600 file. An existing file is made 0600 before anything goes in: the mode

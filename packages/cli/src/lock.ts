@@ -1,8 +1,10 @@
-import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { pause } from "../pause.ts";
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { pause } from "./pause.ts";
 
 /** Runs `task` while no other command holds the lock: a file that has the number of the holder's process in it. */
-export async function alone<T>(lock: string, task: () => Promise<T>): Promise<T> {
+export async function alone<T>(lock: string, task: () => T | Promise<T>): Promise<T> {
+  mkdirSync(dirname(lock), { recursive: true, mode: 0o700 });
   while (!take(lock)) await pause(50);
   try {
     return await task();

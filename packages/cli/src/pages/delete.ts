@@ -21,7 +21,7 @@ export const remove = operation({
     const s = session();
     const id = pageIdFrom(s, url);
     const r = await signedJson<{ restore: string }>(s, "DELETE", `/api/v1/artifacts/${id}`);
-    forgetPage(id);
+    await forgetPage(id);
     return r;
   },
   text: {

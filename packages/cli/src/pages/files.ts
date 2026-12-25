@@ -12,13 +12,39 @@ export interface LocalFile {
   sha256: string;
 }
 
-/** The files of a folder that can be published, by their paths in it. */
-export function filesIn(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    if (entry.name.startsWith(".") || entry.name === "node_modules") return [];
-    if (entry.isDirectory()) return filesIn(join(dir, entry.name)).map((path) => `${entry.name}/${path}`);
-    return entry.isFile() && contentTypeFor(entry.name) ? [entry.name] : [];
-  });
+export interface LeftOut {
+  /** What is in the folder and is not published, as a page cannot have it. */
+  left_out?: string[];
+}
+
+/**
+ * The files of a folder that can be published, by their paths in it. Nothing is said of hidden files and node_modules,
+ * nor of the paths that something else is published as.
+ */
+export function filesIn(dir: string, taken: string[] = []): { files: string[] } & LeftOut {
+  const files: string[] = [];
+  const left_out: string[] = [];
+  const look = (folder: string) => {
+    for (const entry of readdirSync(join(dir, folder), { withFileTypes: true })) {
+      if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
+      const path = `${folder}${entry.name}`;
+      if (entry.isDirectory()) look(`${path}/`);
+      else if (entry.isFile() && contentTypeFor(entry.name)) files.push(path);
+      // A link is not followed: it can lead to anything on this computer.
+      else if (!taken.includes(path)) left_out.push(entry.isSymbolicLink() ? `${path} (a link)` : path);
+    }
+  };
+  look("");
+  return { files, ...(left_out.length && { left_out }) };
+}
+
+const MOST_NAMED = 10;
+
+/** The line that says so, if there is anything to say. */
+export function leftOutLine({ left_out: names = [] }: LeftOut): string[] {
+  const more = names.length - MOST_NAMED;
+  const named = names.slice(0, MOST_NAMED).join(", ") + (more > 0 ? `, and ${more} more` : "");
+  return names.length ? [`Not published, as a page cannot have them: ${named}`] : [];
 }
 
 export function readLocal(published: string, local: string): LocalFile {
