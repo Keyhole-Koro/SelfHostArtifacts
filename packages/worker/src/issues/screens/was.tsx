@@ -49,8 +49,9 @@ wasScreen.get(`${KEY}/was/:event`, signedIn, async (c) => {
 
 function changedLines(before: string[], after: string[]): Child[] {
   const lines: Child[] = [];
+  const end: [number, number] = [before.length, after.length];
   let [i, j] = [0, 0];
-  for (const [x, y] of [...(commonLines(before, after) ?? []), [before.length, after.length]] as [number, number][]) {
+  for (const [x, y] of [...(commonLines(before, after) ?? []), end]) {
     while (i < x) lines.push(<div class="del">{before[i++]}</div>);
     while (j < y) lines.push(<div class="add">{after[j++]}</div>);
     if (x < before.length) lines.push(<div class="same">{before[x] || " "}</div>);
