@@ -5,6 +5,7 @@ import { createHmac, generateKeyPairSync, sign } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
+import { Allowance } from "../../packages/worker/test/support/allowance.ts";
 import { softPasskey } from "../../packages/worker/test/support/authenticator.ts";
 import { openD1 } from "../../packages/worker/test/support/d1.ts";
 import { R2 } from "../../packages/worker/test/support/r2.ts";
@@ -60,7 +61,8 @@ export class Site {
       background.push(work);
       work.then(done, done);
     };
-    const DB = this.env.DB.forOneRequest();
+    const allowance = new Allowance();
+    const [DB, BLOBS] = [this.env.DB.forOneRequest(allowance), this.env.BLOBS.forOneRequest(allowance)];
     const batch = DB.batch.bind(DB); // every statement goes through it
     DB.batch = async (statements) => {
       asked++;
@@ -68,7 +70,7 @@ export class Site {
       return batch(statements).finally(() => asked--);
     };
     const context = { waitUntil, passThroughOnException() {}, props: {} };
-    const answer = await this.#worker.default.fetch(request, { ...this.env, DB }, context);
+    const answer = await this.#worker.default.fetch(request, { ...this.env, DB, BLOBS }, context);
     // Once it has answered, Cloudflare may stop the Worker. What it did not "await" is lost then.
     if (asked > later) remarks.push("It answers before the database is done.");
     await Promise.all(background);

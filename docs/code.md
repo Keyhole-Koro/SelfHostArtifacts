@@ -79,7 +79,8 @@ export async function sealRequest(db: D1Database, id: string, ciphertext: string
    pages of a query, `projectVisibleTo(work.actor, column)` for what belongs to a project; `pages/lists.ts` is full of
    examples. A filter after a `limit` makes a list short for some readers, and a count tells them what they may not see.
 5. **A change says in its `where` what it was made for**, and everything that belongs to it is in one `batch()`. When
-   nothing was changed, something else came first: that is a 409, and nothing was written.
+   nothing was changed, something else came first: that is a 409, and nothing was written. What has to be true of other
+   rows too, such as that the page above is still there, is asked in the same batch with `batchIf()`.
 6. **What follows a change does not hold it up.** The feed, the watches and the search index come `later()` or in an
    `attempt()`, and their failure goes to the log. What is stored is stored.
 7. **There is one way to do a thing.** When a second place needs it, it moves to where both can use it.

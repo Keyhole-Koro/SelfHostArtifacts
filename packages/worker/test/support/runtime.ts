@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { buffer } from "node:stream/consumers";
 import type { Env } from "../../src/core/env.ts";
 import worker from "../../src/index.ts";
+import { Allowance } from "./allowance.ts";
 import { D1, openD1 } from "./d1.ts";
 import { R2 } from "./r2.ts";
 
@@ -62,8 +63,10 @@ export async function waitOnExecutionContext(ctx: TestContext): Promise<void> {
 
 async function answer(request: Request): Promise<Response> {
   const ctx = createExecutionContext();
-  const DB = env.DB instanceof D1 ? (env.DB.forOneRequest() as unknown as D1Database) : env.DB;
-  const response = await worker.fetch(request, { ...env, DB }, ctx);
+  const allowance = new Allowance();
+  const DB = env.DB instanceof D1 ? (env.DB.forOneRequest(allowance) as unknown as D1Database) : env.DB;
+  const BLOBS = env.BLOBS instanceof R2 ? (env.BLOBS.forOneRequest(allowance) as unknown as R2Bucket) : env.BLOBS;
+  const response = await worker.fetch(request, { ...env, DB, BLOBS }, ctx);
   await waitOnExecutionContext(ctx);
   if ((DB as unknown as D1).running)
     throw new Error(

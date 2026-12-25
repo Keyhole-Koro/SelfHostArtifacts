@@ -91,3 +91,14 @@ export async function batchUnless(
     throw error;
   }
 }
+
+/**
+ * The same for a batch that is right only while `holds` is true, whatever that asks of the tables. It is asked in the
+ * batch, into which nobody else comes: when it is not true, nothing of the batch is done, and this gives undefined.
+ */
+export async function batchIf(db: D1Database, holds: Sql, queries: readonly Sql[]): Promise<number[] | undefined> {
+  // SQLite has no word for "stop here", but json() fails for what is not JSON.
+  const asked = sql`select json(case when ${holds} then 'true' else 'no' end)`;
+  const done = await batchUnless(db, "malformed JSON", [asked, ...queries]);
+  return done?.slice(1);
+}

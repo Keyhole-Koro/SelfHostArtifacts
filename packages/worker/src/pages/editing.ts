@@ -72,7 +72,7 @@ export async function startPage(work: Work, asked: NewPage): Promise<Made> {
   if (parent && !(await mayChange(work, parent.id)))
     throw new Refusal(403, "read_only", "Only the people who may change that page can add pages under it.");
   const { markdown, labels } = await startingFrom(work, asked.template ?? "blank", title, project);
-  const files = { "index.md": await storeText(work.blobs, markdown, MARKDOWN) };
+  const files = { "index.md": await storeText(work, markdown, MARKDOWN) };
   const version = { title, entry: "index.md", files, labels, ...saidInMarkdown(work, markdown) };
   return createPage(work, version, { project, parent: parent?.id ?? null });
 }
@@ -148,7 +148,7 @@ async function saveMarkdown(work: Work, edited: Edited, save: Save, written: str
   const merged = save.base_version !== version.version;
   const markdown = merged ? await mergeMarkdown(work, version, save, written) : written;
   if (save.merge) await refuseMarks(work, "text", markdown, version.files[version.entry]!);
-  const files = { ...version.files, [version.entry]: await storeText(work.blobs, markdown, MARKDOWN) };
+  const files = { ...version.files, [version.entry]: await storeText(work, markdown, MARKDOWN) };
   const how = { notes: { merged }, autosave: save.autosave };
   const number = await saveIfNew(work, edited, save, files, async () => saidInMarkdown(work, markdown), how);
   return { version: number, merged, ...(merged ? { markdown } : {}) };
@@ -167,7 +167,7 @@ async function saveFiles(work: Work, edited: Edited, save: Save, written: Record
   for (const [path, text] of Object.entries(texts)) {
     const now = version.files[path]!;
     if (save.merge) await refuseMarks(work, "source", text, now);
-    files[path] = await storeText(work.blobs, text, now.type);
+    files[path] = await storeText(work, text, now.type);
   }
   const said = () => saidInHtml(work, version.entry, files, texts);
   const notes = { merged, files: Object.keys(texts).length };

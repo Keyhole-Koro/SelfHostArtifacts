@@ -1,22 +1,24 @@
 import type { SetPageResult, SetRequest } from "@artifact/shared";
-import { audit } from "../core/audit.ts";
+import { type AuditMetadata, audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
+import { batchIf, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { projectNamed } from "../projects/projects.ts";
+import { setLabels } from "./labels.ts";
 import { checkParent, createPage, inProject, type Made, resolveFiles, saveVersion } from "./publish.ts";
-import { insertSet, leaveSet, memberOf, setPages, setsWithKey, touchSet } from "./sets.ts";
+import { setLinks } from "./search.ts";
+import { inSet, insertSet, leaveSet, setPages, setsWithKey, touchSet } from "./sets.ts";
 import {
   type ArtifactRow,
   getArtifact,
-  getVersion,
   type NewVersion,
   restoreArtifact,
   setVersionSource,
-  type VersionRow,
-  versionText,
+  type WholePage,
+  wholePage,
 } from "./store.ts";
-import { move } from "./tree.ts";
+import { moving, overtaken, type Place } from "./tree.ts";
 
 type BuildPage = SetRequest["pages"][number];
 type Parent = Pick<ArtifactRow, "id" | "project">;
@@ -146,9 +148,8 @@ function parentsFirst(pages: BuildPage[]): BuildPage[] {
   return [...placed];
 }
 
-/** Does what one page of a build needs: makes it, brings it back, moves it, or gives it a version or only a source. */
+/** Does what one page of a build needs: makes it, brings it back, moves it, or gives it a version. */
 async function publishMember(work: Work, build: Build, page: BuildPage, parent?: Parent): Promise<Published> {
-  const { db } = work;
   const { asked, files, project, setId } = build;
   const { key, title, description, entry, text, links, labels } = page;
   const allow_connect = (asked.allow_connect ?? []).toSorted();
@@ -160,20 +161,17 @@ async function publishMember(work: Work, build: Build, page: BuildPage, parent?:
     const place = { project: parent ? parent.project : project, parent: parent?.id, set };
     return { ...(await createPage(work, next, place, { notes })), status: "created" };
   }
+  const now = member.page;
   // Once somebody has moved the page, or the one it goes under, to another project, it stays where it is.
-  const above = member.project === project && parent?.project === project ? parent.id : undefined;
-  if (above && above !== member.parent) await checkParent(work, above, project, member);
-  const place = { project: member.project, parent: above, set };
-  const now = await getVersion(db, member.id, member.current_version);
-  if (now && (await shows(work, build, member, now, next))) {
-    await move(db, member, place);
-    // The same files from this build: the version says what this build was made from.
-    if (asked.source && JSON.stringify(now.source) !== JSON.stringify(asked.source))
-      await setVersionSource(db, member.id, now.version, asked.source);
-    const kept = { id: member.id, version: now.version, project: member.project };
+  const above = now.project === project && parent?.project === project ? parent.id : undefined;
+  if (above && above !== now.parent) await checkParent(work, above, project, now);
+  const place = { project: now.project, parent: above, set };
+  if (shows(build, member, next)) {
+    await keepUp(work, member, next, place, notes);
+    const kept = { id: now.id, version: now.current_version, project: now.project };
     return { ...kept, status: restored ? "restored" : "unchanged" };
   }
-  const made = await saveVersion(work, member, next, { place, notes });
+  const made = await saveVersion(work, now, next, { place, notes });
   return { ...made, status: restored ? "restored" : "updated" };
 }
 
@@ -188,36 +186,60 @@ async function memberWith(
   { asked, setId, adopted }: Build,
   key: string,
   parent?: Parent,
-): Promise<{ member?: ArtifactRow; restored?: boolean }> {
-  const member = await memberOf(work.db, setId, key);
-  if (member && !member.deleted_at) return { member };
+): Promise<{ member?: WholePage; restored?: boolean }> {
+  const { db } = work;
+  const withId = (id: string) => wholePage(db, sql`a.id = ${id} and a.deleted_at is null`);
+  const member = await wholePage(db, inSet(setId, key));
+  if (member && !member.page.deleted_at) return { member };
   const newcomer = adopted.get(key);
   if (newcomer) {
-    if (member) await leaveSet(work.db, member.id);
-    return { member: await getArtifact(work.db, newcomer.id) };
+    if (member) await leaveSet(db, member.page.id);
+    return { member: await withId(newcomer.id) };
   }
   if (!member) return {};
-  await restoreArtifact(work.db, member.id, parent?.id);
-  await audit(work, "artifact.restore", { type: "artifact", id: member.id }, { metadata: { set: asked.key } });
-  return { member: await getArtifact(work.db, member.id), restored: true };
+  const { id } = member.page;
+  await restoreArtifact(db, id, parent?.id);
+  await audit(work, "artifact.restore", { type: "artifact", id }, { metadata: { set: asked.key } });
+  return { member: await withId(id), restored: true };
 }
 
 /** Whether a page is already as the build has it. The own files of the other pages may differ: only they show them. */
-async function shows(
-  { db }: Work,
-  { asked, files }: Build,
-  page: ArtifactRow,
-  now: VersionRow,
-  next: NewVersion,
-): Promise<boolean> {
+function shows({ asked, files }: Build, { page, version, text }: WholePage, next: NewVersion): boolean {
   const others = new Set(asked.pages.map(({ entry }) => entry).filter((entry) => entry !== next.entry));
   return (
-    now.entry === next.entry &&
-    Object.entries(files).every(([path, { sha256 }]) => others.has(path) || now.files[path]?.sha256 === sha256) &&
-    Object.keys(now.files).every((path) => path in files) &&
+    version.entry === next.entry &&
+    Object.entries(files).every(([path, { sha256 }]) => others.has(path) || version.files[path]?.sha256 === sha256) &&
+    Object.keys(version.files).every((path) => path in files) &&
     page.title === next.title &&
     (page.description ?? undefined) === next.description &&
-    JSON.stringify(now.allow_connect.toSorted()) === JSON.stringify(next.allow_connect) &&
-    (next.text === undefined || next.text === (await versionText(db, page.id, now.version)))
+    JSON.stringify(version.allow_connect.toSorted()) === JSON.stringify(next.allow_connect) &&
+    (next.text === undefined || next.text === text)
   );
+}
+
+/** Gives a page that needs no new version what else is new: its place, its source, its links and labels. */
+async function keepUp(
+  work: Work,
+  { page, version, ...has }: WholePage,
+  { source, ...next }: NewVersion,
+  place: Place,
+  notes: AuditMetadata,
+): Promise<void> {
+  const { id } = page;
+  const { holds, statements } = await moving(work.db, page, place);
+  if (source && JSON.stringify(version.source) !== JSON.stringify(source))
+    statements.push(setVersionSource(id, version.version, source));
+  const links = next.links?.filter((link) => link !== id);
+  if (links && !alike(links, has.links)) statements.push(...setLinks(id, links));
+  const labels = next.labels && !alike(next.labels, has.labels) ? [...new Set(next.labels)] : undefined;
+  if (labels) statements.push(...setLabels(id, labels));
+  if (statements.length && !(await batchIf(work.db, holds, statements))) throw await overtaken(work.db, id);
+  const metadata = { labels: labels?.length ?? 0, ...notes };
+  if (labels) await audit(work, "artifact.labels", { type: "artifact", id }, { metadata });
+}
+
+/** The same ones, in whatever order. */
+function alike(some: string[], others: string[]): boolean {
+  const [a, b] = [new Set(some), new Set(others)];
+  return a.size === b.size && [...a].every((one) => b.has(one));
 }

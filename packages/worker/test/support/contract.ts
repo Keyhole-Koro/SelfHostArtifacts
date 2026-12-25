@@ -357,6 +357,16 @@ export function describeD1(db: () => D1Database, limits = true): void {
         expect(await names()).toEqual(["b-1", "b-3"]);
       });
 
+      it("ends where a question has the wrong answer, and nothing of it stays", async () => {
+        // batchIf() in core/sql.ts: json() fails for what is not JSON.
+        const only = (when: string) => db().prepare(`select json(case when ${when} then 'true' else 'no' end)`);
+        const [, right] = await db().batch([only("exists (select 1 from pier where name = 'b-1')"), add("if-1")]);
+        expect(right!.meta.changes).toBe(1);
+        const wrong = [add("if-2"), only("not exists (select 1 from pier where name = 'if-2')"), add("if-3")];
+        await expect(db().batch(wrong)).rejects.toThrow("malformed JSON");
+        expect(await all("select name from pier where name like 'if-%'")).toEqual([{ name: "if-1" }]);
+      });
+
       it("has room for 200 statements, also for the same one again and again", async () => {
         const results = await db().batch(Array(200).fill(bound("insert into log values ('again')")));
         expect(results.map((r) => r.meta.changes)).toEqual(Array(200).fill(1));

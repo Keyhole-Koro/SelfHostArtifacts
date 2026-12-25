@@ -3,8 +3,7 @@
  * name for it, each of its pages by its name in the set.
  */
 import type { Source } from "@artifact/shared";
-import { all, first, run, type Sql, sql } from "../core/sql.ts";
-import type { ArtifactRow } from "./store.ts";
+import { all, run, type Sql, sql } from "../core/sql.ts";
 
 interface SetRow {
   id: string;
@@ -35,11 +34,10 @@ export async function touchSet(db: D1Database, id: string, title: string | null)
 }
 
 /**
- * The page with a key of a set. It may be in the trash: the key stays its own until the trash is emptied, so that a
- * build that has the key again gets it back.
+ * The page `a` of a query has this key in the set. It may be in the trash: the key stays its own until the trash is
+ * emptied, so that a build that has the key again gets it back.
  */
-export const memberOf = (db: D1Database, setId: string, key: string): Promise<ArtifactRow | undefined> =>
-  first(db, sql`select * from artifacts where set_id = ${setId} and set_key = ${key}`);
+export const inSet = (setId: string, key: string): Sql => sql`(a.set_id = ${setId} and a.set_key = ${key})`;
 
 /** Takes a page out of its set, which frees its key for another page. */
 export async function leaveSet(db: D1Database, id: string): Promise<void> {

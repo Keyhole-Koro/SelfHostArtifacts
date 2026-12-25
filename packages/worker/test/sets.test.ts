@@ -306,6 +306,34 @@ describe("page sets", () => {
     expect((await detail(device, byKey(again.body, "film/key").id)).versions[0].source).toEqual(source);
   });
 
+  it("a page that keeps its version takes new labels and links, and keeps those of which the build says nothing", async () => {
+    const device = await createDevice();
+    const other = (await publish(device, { "index.html": "tides" }, { project: "Sets" })).body.id;
+    const labeled = (labels?: string[], links?: string[]) => ({
+      key: "labeled",
+      pages: [{ ...PAGES[0]!, labels, links }],
+    });
+    const { body } = await publishSet(device, BUILD, labeled(["draft"]));
+    const { id } = body.pages[0];
+    const now = async (more: Record<string, unknown>) => {
+      expect((await publishSet(device, BUILD, more)).body.pages[0]).toMatchObject({ status: "unchanged", version: 1 });
+      const { labels, links_to } = await detail(device, id);
+      return { labels, links: links_to.map((link: { id: string }) => link.id) };
+    };
+    expect(await now(labeled(["final"], [other, id]))).toEqual({ labels: ["final"], links: [other] });
+    expect(await now(labeled())).toEqual({ labels: ["final"], links: [other] });
+    expect(await now(labeled([], []))).toEqual({ labels: [], links: [] });
+    const told = await env.DB.prepare(
+      "select metadata from audit_events where target_id = ? and action = 'artifact.labels' order by event_at",
+    )
+      .bind(id)
+      .all<{ metadata: string }>();
+    expect(told.results.map(({ metadata }) => JSON.parse(metadata))).toEqual([
+      { labels: 1, set: "labeled" },
+      { labels: 0, set: "labeled" },
+    ]);
+  });
+
   it("in the viewer, a link to another page's file opens that page", async () => {
     const device = await createDevice();
     const { body } = await publishSet(device, BUILD, { key: "linked" });

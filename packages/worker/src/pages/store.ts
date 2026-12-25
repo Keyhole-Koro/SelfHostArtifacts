@@ -1,9 +1,10 @@
 import type { Manifest, Source, VersionFile } from "@artifact/shared";
 import { takeOver } from "../access/restrictions.ts";
-import { all, batch, batchUnless, first, run, type Sql, sql } from "../core/sql.ts";
+import { all, allOf, batch, batchIf, first, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";
 import { projectNamed } from "../projects/projects.ts";
 import { ensureProject } from "../projects/store.ts";
+import { stillKept } from "./blobs.ts";
 import { setLabels } from "./labels.ts";
 import { indexText, setLinks } from "./search.ts";
 import { purged } from "./trash.ts";
@@ -67,9 +68,40 @@ export async function getVersion(db: D1Database, id: string, version: number): P
 }
 
 /** What a version was made from, said again by a build that made the same files from another commit. */
-export async function setVersionSource(db: D1Database, id: string, version: number, source: Source): Promise<void> {
-  const said = JSON.stringify(source);
-  await run(db, sql`update versions set source = ${said} where artifact_id = ${id} and version = ${version}`);
+export const setVersionSource = (id: string, version: number, source: Source): Sql =>
+  sql`update versions set source = ${JSON.stringify(source)} where artifact_id = ${id} and version = ${version}`;
+
+/** A page with its current version, and all else that publishing it can change. */
+export interface WholePage {
+  page: ArtifactRow;
+  version: VersionRow;
+  text: string | null;
+  labels: string[];
+  links: string[];
+}
+
+/** The page `a` of which `which` is true, also when it is in the trash. */
+export async function wholePage(db: D1Database, which: Sql): Promise<WholePage | undefined> {
+  const its = (id: Sql): Sql => sql`${id} = (select a.id from artifacts a where ${which})`;
+  const [pages, versions, labels, links] = await allOf<
+    [ArtifactRow, RawVersionRow & { text: string | null }, { label: string }, { to_id: string }]
+  >(db, [
+    sql`select a.* from artifacts a where ${which}`,
+    sql`select ${VERSION}, text from versions where ${its(sql`artifact_id`)}
+      and version = (select current_version from artifacts where id = artifact_id)`,
+    sql`select label from labels where ${its(sql`artifact_id`)}`,
+    sql`select to_id from links where ${its(sql`from_id`)}`,
+  ]);
+  const [[page], [version]] = [pages, versions];
+  if (!page || !version) return undefined;
+  const { text, ...row } = version;
+  return {
+    page,
+    version: parsed(row),
+    text,
+    labels: labels.map(({ label }) => label),
+    links: links.map(({ to_id }) => to_id),
+  };
 }
 
 export async function listVersions(db: D1Database, id: string): Promise<VersionRow[]> {
@@ -165,16 +197,22 @@ function writeVersion(
   ];
 }
 
-/** Makes a page with its first version, the last of the pages under `parent`. */
+const filesKept = ({ files }: NewVersion): Sql => stillKept(Object.values(files).map(({ sha256 }) => sha256));
+
+/**
+ * Makes a page with its first version, the last of the pages under `parent`. False when `holds` is not true, or one of
+ * its files has just gone.
+ */
 export async function createArtifact(
   db: D1Database,
   id: string,
   version: NewVersion,
   by: Maker,
   { project, parent, set }: { project: string | null; parent: string | null; set?: { id: string; key: string } },
-): Promise<void> {
+  holds: Sql,
+): Promise<boolean> {
   const now = new Date().toISOString();
-  await batch(db, [
+  const done = await batchIf(db, sql`${holds} and ${filesKept(version)}`, [
     ...(project ? [ensureProject(project, now)] : []),
     sql`insert into artifacts (id, title, description, project, parent, position, current_version, created_at, updated_at,
         set_id, set_key)
@@ -184,11 +222,16 @@ export async function createArtifact(
         ${set?.id ?? null}, ${set?.key ?? null})`,
     ...writeVersion(id, 1, version, by, now),
   ]);
+  return done !== undefined;
 }
 
+/** The page is not in the trash, and this is still its current version. */
+const stillAt = (id: string, version: number): Sql =>
+  sql`exists (select 1 from artifacts where id = ${id} and deleted_at is null and current_version = ${version})`;
+
 /**
- * Makes `next` the current version of a page, and does `also` with it. False when another one got there first: that
- * version is there then, so that the insert violates the primary key, and nothing of the batch stays.
+ * Makes `next` the current version of a page, and runs `statements` with it. False when another one got there first, the
+ * page went to the trash, one of the files has just gone, or `holds` is not true.
  */
 export async function addVersion(
   db: D1Database,
@@ -196,31 +239,32 @@ export async function addVersion(
   next: number,
   version: NewVersion,
   by: Maker,
-  also: Sql[],
+  { holds, statements }: { holds: Sql; statements: Sql[] },
 ): Promise<boolean> {
   const now = new Date().toISOString();
-  const done = await batchUnless(db, "UNIQUE constraint failed: versions.", [
+  const done = await batchIf(db, sql`${stillAt(id, next - 1)} and ${holds} and ${filesKept(version)}`, [
     ...writeVersion(id, next, version, by, now),
     sql`update artifacts set current_version = ${next}, title = ${version.title},
       description = ${version.description ?? null}, updated_at = ${now} where id = ${id}`,
-    ...also,
+    ...statements,
   ]);
   return done !== undefined;
 }
 
-/** Records the text and the links of a page's current version anew, for the search too. */
+/** Records the text and the links of a page's current version anew, for the search too. False when it has another one by now. */
 export async function replaceText(
   db: D1Database,
   { id, title, description, current_version }: ArtifactRow,
   { text, links }: { text: string; links: string[] },
-): Promise<void> {
-  await batch(db, [
+): Promise<boolean> {
+  const done = await batchIf(db, stillAt(id, current_version), [
     sql`update versions set text = ${text} where artifact_id = ${id} and version = ${current_version}`,
     ...indexText(id, { title, description, text }),
     ...setLinks(id, links),
     // The vectors go by the version, which stays the same: without this one the page would seem to have them already.
     sql`delete from page_vectors where artifact_id = ${id}`,
   ]);
+  return done !== undefined;
 }
 
 /**

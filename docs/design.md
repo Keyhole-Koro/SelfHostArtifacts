@@ -202,9 +202,9 @@ Codex と Gemini を同じ端末で使うなら、鍵は1つで共有する。�
 
 | メソッド | パス | 内容 |
 |---|---|---|
-| `POST` | `/api/v1/blobs/check` | `{hashes: [...]}` を受け、R2 にまだないハッシュを返す |
+| `POST` | `/api/v1/blobs/check` | `{hashes: [...]}` を受け、まだ届いていないハッシュを返す |
 | `PUT` | `/api/v1/blobs/:sha256` | ファイル1つを生のまま送る。Worker は R2 へそのまま流し込み、R2 がハッシュを検証する |
-| `POST` | `/api/v1/artifacts` | 新規作成。本文は `manifest`（JSON）だけ。参照するハッシュが全部 R2 にあることを確かめ、`{id, url, version, project}` を返す（`project` はページが入ったプロジェクト。0.10.1 から） |
+| `POST` | `/api/v1/artifacts` | 新規作成。本文は `manifest`（JSON）だけ。参照するファイルが全部届いていることを確かめ、`{id, url, version, project}` を返す（`project` はページが入ったプロジェクト。0.10.1 から） |
 | `PUT` | `/api/v1/artifacts/:id` | 新しい版を作る。`base_version` が最新と違えば 409 と最新の版番号を返す |
 | `GET` | `/api/v1/artifacts` | 一覧（更新日時の新しい順）。`?project=<名前>` でそのプロジェクトだけ、`?project=` で属さないものだけ |
 | `PATCH` | `/api/v1/artifacts/:id` | 版を作らずに動かす。`{project}` で別のプロジェクトへ（下のページごと。`null` で外す）、`{parent}` で同じプロジェクトの別のページの下へ（`null` で一番上）、`{position}` で兄弟の中の何番目か（1 から） |
@@ -235,7 +235,7 @@ Codex と Gemini を同じ端末で使うなら、鍵は1つで共有する。�
 }
 ```
 
-公開の流れ: `blobs/check` → 足りないファイルだけ `PUT /api/v1/blobs/:sha256` → `manifest` を `POST`（新規）か `PUT`（更新）。すでに R2 にあるファイルは送らない。
+公開の流れ: `blobs/check` → 足りないファイルだけ `PUT /api/v1/blobs/:sha256` → `manifest` を `POST`（新規）か `PUT`（更新）。すでに届いているファイルは送らない。
 
 ### 束（ページの組）
 
@@ -309,6 +309,12 @@ create table versions (
   created_by text not null references devices(id),
   created_at text not null,
   primary key (artifact_id, version)
+);
+
+create table blobs (            -- 0025。R2 にあるファイル
+  sha256 text primary key,
+  size integer not null,
+  kept_at text not null         -- いつから。どこからも使われないまま1日たつと、毎日の掃除で消える
 );
 
 create table spaces (           -- 0008。プロジェクトの説明と見せる相手。行の無いプロジェクトは everyone と同じ
@@ -448,7 +454,9 @@ create table audit_events (     -- セキュリティ操作の追記専用ログ
 ### R2
 
 - キーは内容ハッシュ: `blobs/<sha256>`。版の `files` がそれを指す
-- 同じ内容は1回だけ保存される。どの版からも参照されなくなった blob は、Cron Trigger で毎日消す
+- 同じ内容は1回だけ保存される。どの版からも課題からも参照されなくなった blob は、Cron Trigger で毎日消す（届いてから1日は、これから使われるかもしれないので残す）
+- どれが届いているかは `blobs` 表（0025）が覚えている。R2 には1つずつしか聞けず、1回の処理が D1 や R2 に聞けるのは、無料プランでは合わせて 1,000 回まで（2026-12-25 に [Limits](https://developers.cloudflare.com/workers/platform/limits/) で確認）。100ページ・500ファイルの束は、それを超えていた。表なら1回で済む
+- 掃除は先に表から消し、それから R2 を消す。版を保存するときは、その束ねた書き込みの中で、ファイルがまだあることをもう一度確かめる（`stillKept()`）。調べてから保存するまでの間に掃除されたファイルを、版が指すことはない
 
 ### 削除と版の保存
 
@@ -715,7 +723,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 | 上限 | どう収めているか | 実測（課題 245 件・コメント 441 件） |
 |---|---|---|
 | CPU 時間 1 回 10 ms | 一覧は増え続けるものの最初の 20 件だけを描く。決めてほしいことは 10 件ずつ。取り込みは 1 回 5 件 | 一覧 7.7 ms、ボード 7.9 ms、1 件 3〜6 ms、取り込み 1 回 8 ms 以下（手元の PC の workerd で。本番では測っていない） |
-| D1 への問い合わせ 1 リクエスト 50 回（`batch` は 1 回と数える） | 課題ごと・プロジェクトごとに聞かず、まとめて聞く | 画面は 11 回まで、API は 14 回まで、取り込みは 20 件で 28 回 |
+| D1 と R2 への問い合わせ、合わせて 1 リクエスト 1,000 回（`batch` は 1 回と数える。2026-12-25 に確かめた） | 課題ごと・プロジェクトごとに聞かず、まとめて聞く | 画面は 11 回まで、API は 14 回まで、取り込みは 20 件で 28 回 |
 | D1 で読む行 1 日 500 万行 | 繰り返し聞くのは `pulse` だけにして、変わったときだけ読み直す。集計は課題を 1 回なめるだけで済ませる | 一覧 1 回で約 8,000 行、1 件で約 3,400 行、`pulse` は 10 行まで |
 
 問い合わせの回数と行数は `packages/worker/test/issue-limits.test.ts` が全部の画面と API で数え、上限に近づくと失敗する。
@@ -755,7 +763,7 @@ R2 は無料プランでも Paid でも無料枠が同じで、超えた分だ�
 1回の操作で使う量:
 
 - 閲覧1回: Worker 6リクエスト（外枠1 + ページ本体とその付属ファイル5）、R2 get 5回、D1 はセッションの読み取り数行
-- 公開1回: Worker 4リクエスト（check・ファイルの put 2・manifest）、R2 put 2回と head 数回、D1 書き込み 約10行（版・Artifact の更新・署名の nonce の記録と掃除）
+- 公開1回: Worker 4リクエスト（check・ファイルの put 2・manifest）、R2 put 2回、D1 書き込み 約12行（ファイル・版・Artifact の更新・署名の nonce の記録と掃除）
 - 保存量は、公開1回で増える分（重複を除いた新しいファイル）で数える
 
 ### 個人で使う場合
