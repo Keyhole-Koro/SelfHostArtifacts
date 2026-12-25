@@ -102,6 +102,7 @@ describe("the bar at the lower edge", () => {
       for (const [path, count] of [
         ["/p/Quay?look=1", 3],
         ["/p/Quay?idea=3", 5],
+        ["/p/Quay?arrange=2&block=work", 10],
       ] as const) {
         const page = await open(path, mika, { ...SMALL, locale });
         const all = await page.locator(".mode :is(a, summary, button):visible").all();
