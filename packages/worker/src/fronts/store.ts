@@ -141,18 +141,24 @@ export async function changeBy(db: D1Database, project: string, n: number): Prom
   return row && changeOf(row);
 }
 
-/** How far back `changesSince` goes: whoever read the front before that is told less about who changed it. */
-const MOST_SINCE = 100;
+/**
+ * What came into force after change `n`, `place` by place from the newest, but not more than the last `most`. Each change
+ * tells on which one it was made; their numbers tell nothing, as an idea can be older than what it was accepted into.
+ */
+const since = (project: string, n: number, most: number): Sql =>
+  sql`with recursive since (at, place) as (
+      select n, 1 from fronts where project = ${project} and n <> ${n}
+      union all
+      select base, place + 1 from since join front_changes on project = ${project} and n = at where base <> ${n}
+      limit ${most})`;
+
+const ALL = -1;
 
 /** The changes that came into force after change `n`, the newest first. Each was made on the one that comes next. */
-export async function changesSince(db: D1Database, project: string, n: number): Promise<ChangeRow[]> {
+export async function changesSince(db: D1Database, project: string, n: number, most = ALL): Promise<ChangeRow[]> {
   const rows = await all<Stored>(
     db,
-    sql`with recursive since (at, place) as (
-        select n, 1 from fronts where project = ${project} and n <> ${n}
-        union all
-        select base, place + 1 from since join front_changes on project = ${project} and n = at
-          where base <> ${n} and place < ${MOST_SINCE})
+    sql`${since(project, n, most)}
       select ${COLUMNS} from since join front_changes on project = ${project} and n = at order by place`,
   );
   return rows.map(changeOf);
@@ -160,8 +166,8 @@ export async function changesSince(db: D1Database, project: string, n: number): 
 
 /** How many blocks somebody has moved by hand since change `n`. */
 export const movesQuery = (project: string, n: number, userId: string): Sql =>
-  sql`select count(*) as moves from front_changes
-    where project = ${project} and n > ${n} and began is not null and author_user = ${userId}`;
+  sql`${since(project, n, ALL)} select count(*) as moves from since join front_changes on project = ${project} and n = at
+    where began is not null and author_user = ${userId}`;
 
 /** What the rules of consent need to know: what waits, what was turned down or taken off, and the ideas that counted at once. */
 export async function decisionsOf(db: D1Database, project: string): Promise<ChangeRow[]> {

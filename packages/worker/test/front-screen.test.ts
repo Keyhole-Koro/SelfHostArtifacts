@@ -262,7 +262,12 @@ describe("arranging the blocks", () => {
     expect(partOf((await see(`/p/Yard?${did("arranged.0")}`)).html, 'class="toast"')).toContain("/changes/0/unarrange");
     await send("/p/Yard/front/changes/0/unarrange");
     expect(await at("centre")).toEqual(["ask", "work", "next"]);
-    expect(await bar(9), "it has its place before anything was moved").toContain(undoAll(" disabled"));
+
+    const { change: now } = await front("Yard");
+    const { change: older } = await change("Yard", now, [{ put: { id: "next", title: "Up next" } }]);
+    await move({ block: "ask", to: "right" });
+    await send(`/p/Yard/front/changes/${older}/accept`);
+    expect(await bar(older), "it has its place before anything was moved").toContain(undoAll(" disabled"));
   });
 });
 

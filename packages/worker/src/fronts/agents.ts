@@ -176,12 +176,15 @@ const takenBack = async (work: Work, front: Front, change: ChangeRow): Promise<P
     ? { steps: stepsWithout(front.shape, change.steps), stays: [] }
     : stepsBackFrom(work, front, change);
 
+/** Among how many changes it is looked for who has changed something since an agent read the front. */
+const MOST_NAMED = 100;
+
 /** What steps that were planned on an older front change in the one that is there now. */
 async function merged(work: Work, front: Front, base: number, planned: FrontStep[]): Promise<Planned> {
   const read = await shapeAt(work, front, base);
   const { steps, meet } = mergeSteps(read, front.shape, planned);
   if (!meet.length) return { steps, stays: [] };
-  const since = await changesSince(work.db, front.project, base);
+  const since = await changesSince(work.db, front.project, base, MOST_NAMED);
   const changed = meet.map((part) => {
     const by = since.find(({ shape }, i) => differences(since[i + 1]?.shape ?? read, shape).includes(part));
     return partName(part) + (by ? ` (change ${by.n}, by ${by.author_name}: "${by.what}")` : "");

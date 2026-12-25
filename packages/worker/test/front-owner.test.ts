@@ -309,4 +309,12 @@ describe("moving blocks by hand", () => {
     expect(frame.footer, "that was not them").toBeUndefined();
     expect(await takeBackMoves(mio, "Mews", 1, "Taken back"), "once").toEqual({ stays: ["block:more"] });
   });
+
+  it("is taken back so also after more than a hundred moves", async () => {
+    await page("Row", "Boats");
+    await asked("Row", 0, [guides]);
+    for (let i = 0; i <= 100; i++) await move(mio, "Row", put("guides", {}, { in: i % 2 ? "centre" : "right" }));
+    await takeBackMoves(mio, "Row", 0, "Taken back");
+    expect([await idsOf("Row"), await idsOf("Row", "right")]).toEqual([["page", "guides"], []]);
+  });
 });
