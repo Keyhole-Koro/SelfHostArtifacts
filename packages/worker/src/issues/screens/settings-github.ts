@@ -66,7 +66,7 @@ function askedFor(screen: Screen, project: string, { id, source, device_name, cr
 
 async function connected(work: Work, screen: Screen, project: string, hook: HookRow): Promise<Html> {
   const { env, config } = work;
-  const { id, source, last_at, last_result, device_id } = hook;
+  const { id, source, last_at, last_result, device_id, device_revoked_at } = hook;
   const { lang, clock } = screen;
   const t = ISSUE_SETTINGS_WORDS[lang];
   const f = FRAME_WORDS[lang];
@@ -87,7 +87,7 @@ async function connected(work: Work, screen: Screen, project: string, hook: Hook
       action: `${settingsAddress(project)}/hooks/end`,
       values: { id },
     }),
-    more: html`<details class="fold"${isNew && html` open`}><summary>${t.enter}${icon("down", 16)}</summary><p>${title(t.where)}</p><h4>${t.address}</h4>${copyLine(hookUrl(config.origin, id), f)}<h4>${t.secret}</h4>${copyLine(secret, f, t.hidden)}</details>`,
+    more: html`${device_revoked_at && html`<p>${title(t.known(hook.device_name ?? t.computer))}</p>`}<details class="fold"${isNew && html` open`}><summary>${t.enter}${icon("down", 16)}</summary><p>${title(t.where)}</p><h4>${t.address}</h4>${copyLine(hookUrl(config.origin, id), f)}<h4>${t.secret}</h4>${copyLine(secret, f, t.hidden)}</details>`,
   });
 }
 

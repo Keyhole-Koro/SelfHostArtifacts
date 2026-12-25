@@ -42,6 +42,8 @@ export const ISSUE_SETTINGS_WORDS = inLanguages({
     notHeard: "Nothing heard from GitHub yet",
     everyProject: "Issues of every project",
     thisProject: "Issues of this project",
+    known: (who: string) =>
+      `${who} connected this and was removed since. It knows the secret, and can still move these issues with it. Disconnect, and connect again.`,
     enter: "What to enter on GitHub",
     where:
       "In the repository: Settings → Webhooks → Add webhook. Content type: application/json. Events: Pull requests and Pushes.",
@@ -101,6 +103,8 @@ export const ISSUE_SETTINGS_WORDS = inLanguages({
     notHeard: "GitHubからの知らせは、まだありません",
     everyProject: "すべてのプロジェクトの課題",
     thisProject: "このプロジェクトの課題",
+    known: (who: string) =>
+      `つないだ${who}は、もう外されています。Secretを知っているので、まだ課題を動かせます。一度やめて、つなぎ直してください。`,
     enter: "GitHubに入れるもの",
     where:
       "リポジトリの Settings → Webhooks → Add webhook を開きます。Content type は application/json、Events は Pull requests と Pushes です。",

@@ -20,12 +20,14 @@ export interface HookRow {
   /** The computer that asked for it; null: it was made in the settings. */
   device_id: string | null;
   device_name: string | null;
+  /** That computer may do nothing here any more, but it knows the secret. */
+  device_revoked_at: string | null;
   approved_at: string | null;
   last_at: string | null;
   last_result: string | null;
 }
 
-const HOOKS = sql`select h.*, d.name as device_name from issue_hooks h left join devices d on d.id = h.device_id`;
+const HOOKS = sql`select h.*, d.name as device_name, d.revoked_at as device_revoked_at from issue_hooks h left join devices d on d.id = h.device_id`;
 
 /** What waits for the owner first. */
 export const listHooks = (db: D1Database): Promise<HookRow[]> =>
