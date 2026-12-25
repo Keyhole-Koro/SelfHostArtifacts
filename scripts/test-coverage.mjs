@@ -37,6 +37,7 @@ export function coverageReport(written, bundles, root) {
     run += lines.size - missed.length;
     if (missed.length) rows.push({ part: 1 - missed.length / lines.size, text: `${source}: ${ranges(missed)}` });
   }
+  if (all === 0) return "No line of the sources was run. Those of packages/testing do not count.";
   rows.sort((a, b) => a.part - b.part);
   const percent = (part) => `${(100 * part).toFixed(0).padStart(3)} %`;
   return [

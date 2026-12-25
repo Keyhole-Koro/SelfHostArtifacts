@@ -38,7 +38,7 @@ describe("the runner", { concurrency: true }, () => {
     const { said, code } = await run(
       `${IMPORT} it("a", () => console.log("burning")); describe("lamp", () => { it("b", () => {}); it.skip("c", () => {}); });`,
     );
-    expect(said).toBe("2 tests in 1 file passed in … s, 1 skipped\n");
+    expect(said).toBe("2 tests in 1 file passed in … s, 1 skipped in packages/harbor/test/lamp.test.ts\n");
     expect(code).toBe(0);
   });
 
@@ -55,7 +55,7 @@ describe("the runner", { concurrency: true }, () => {
   it("fails a file in which there is no test, and a name that no test has", async () => {
     expect(await run(IMPORT)).toEqual({ said: expect.stringContaining("No test in it has run."), code: 1 });
     expect(await run(`${IMPORT} it("a", () => {});`, "--test-name-pattern=b")).toEqual({
-      said: "There is no test of this name.\n",
+      said: "There is no such test.\n",
       code: 1,
     });
   });

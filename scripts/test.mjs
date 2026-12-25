@@ -10,7 +10,8 @@
 //   pnpm test --browser --webkit the same in WebKit, the engine of Safari, in Playwright's container (Docker or Podman)
 //   pnpm test --runtime          the tests in packages/*/runtime instead, which need the real Workers runtime
 //
-// Every other option goes to node: --test-name-pattern="closes an issue", --test-concurrency=1, …
+// Every other option goes to node: --test-name-pattern="closes an issue", --test-concurrency=1, --test-only for the tests
+// that are marked with it.only, …
 
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -239,7 +240,7 @@ async function main() {
 
   toRun.clear();
   for (const b of bundlers) await b.watch();
-  console.log("Waiting for changes. Start again to run a new test file.");
+  console.log("Waiting for changes. Start again for a new test file or a changed migration.");
   for (;;) {
     await sleep(200);
     if (toRun.size === 0) continue;

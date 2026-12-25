@@ -11,7 +11,9 @@ const SHOW_OUTPUT = process.env.TEST_OUTPUT === "all";
 const SOME_TESTS_ONLY = process.execArgv.some((arg) => /^--test-(name-pattern|skip-pattern|only)/.test(arg));
 
 export default async function* report(events) {
-  let [passed, failed, skipped, duration] = [0, 0, 0, 0];
+  let [passed, failed, duration] = [0, 0, 0];
+  /** For each skipped test its file. */
+  const skipped = [];
   const failedFiles = new Set();
   /** The files that Node has started. */
   const begun = new Set();
@@ -45,7 +47,7 @@ export default async function* report(events) {
       if (!SOME_TESTS_ONLY) yield failure(file, "  No test in it has run.");
     } else if (type === "test:pass" && data.details.type !== "suite") {
       if (data.skip === undefined && data.todo === undefined) passed++;
-      else skipped++;
+      else skipped.push(file);
     } else if (type === "test:fail" && isFile) {
       if (!failedFiles.has(file)) yield failure(file, `  ${endOf(data.details.error)}`);
     } else if (type === "test:fail" && data.details.error.failureType !== "subtestsFailed") {
@@ -76,11 +78,12 @@ export default async function* report(events) {
   for (const [text, by] of printed) yield `Printed by ${by.join(", ")}:\n${text}\n`;
 
   const used = files.filter((file) => ended.get(file) || failedFiles.has(file));
-  if (used.length === 0) yield "There is no test of this name.\n";
+  if (used.length === 0) yield "There is no such test.\n";
   else {
     const counts = `${numberOf(passed + failed, "test")} in ${numberOf(used.length, "file")}`;
     const result = failed ? `${failed} of ${counts} failed` : `${counts} passed`;
-    yield `${result} in ${(duration / 1000).toFixed(1)} s${skipped ? `, ${skipped} skipped` : ""}\n`;
+    const rest = skipped.length ? `, ${skipped.length} skipped in ${[...new Set(skipped)].join(", ")}` : "";
+    yield `${result} in ${(duration / 1000).toFixed(1)} s${rest}\n`;
   }
   if (failed || used.length === 0) process.exitCode = 1;
 }
