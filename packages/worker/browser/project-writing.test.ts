@@ -168,6 +168,21 @@ describe("the field for the agent beside a list", () => {
     }
   });
 
+  it("does not push the issue away when there is more to read than room", async () => {
+    const key = await issue("Mend the net", { ...strand, body: "Knot by knot." });
+    const page = await open(`/p/Strand?open=${key}`, mika, TABLET);
+    const pane = page.locator(".chosen");
+    const free = await pane.evaluate((it) => it.clientHeight - it.querySelector(".detail")!.clientHeight);
+    const { width, height } = page.viewportSize()!;
+    await page.setViewportSize({ width, height: height - free + 10 });
+    await field(page, key).fill("With the strong thread");
+    await press(beside(page, key), "Comment");
+    await expect(said(page)).toContainText("Sent");
+    const [top, more] = await pane.evaluate((it) => [it.scrollTop, it.scrollHeight - it.clientHeight]);
+    expect(more).toBeGreaterThan(0);
+    expect(top).toBe(0);
+  });
+
   it("has the words again that one takes back, and no line lies over them", async () => {
     const words = "With the strong thread,\nwhich lies on the shelf,\nand not before the tide is in";
     for (const [size, screen] of Object.entries({ phone: PHONE, upright: UPRIGHT })) {

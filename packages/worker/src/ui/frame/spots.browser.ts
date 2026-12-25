@@ -45,7 +45,9 @@ export function keepSpots(how: How, held: Element | null = null): () => void {
   note();
   const before = new Map(
     panes().map((pane) => {
-      const fixed = held && pane.contains(held) ? held : how === "refresh" ? firstInSight(pane) : undefined;
+      // What stays at the foot of a pane does not move with the rest.
+      const isHeld = held && pane.contains(held) && !held.closest(".tell");
+      const fixed = isHeld ? held : how === "refresh" ? firstInSight(pane) : undefined;
       return [pane, { subject: subjectOf(pane), fixed, top: fixed && topOf(fixed) }];
     }),
   );
