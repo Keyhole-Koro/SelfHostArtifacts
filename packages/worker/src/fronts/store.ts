@@ -27,7 +27,7 @@ export interface FrontRow {
 
 export type ChangeState = "counts" | "waits" | "turned_down" | "lapsed" | "withdrawn" | "looked";
 
-/** `unwanted`: the owner took it away. `withdrawn`: an agent did. */
+/** `unwanted`: the owner took it away on the site. `withdrawn`: an agent did, whoever wanted that. */
 export type Mark = "new" | "kept" | "unwanted" | "withdrawn";
 
 export interface ChangeRow {

@@ -65,7 +65,7 @@ export async function accept(work: Work, project: string, n: number): Promise<vo
       "does_not_fit",
       "The front has changed since this idea was made, and it does not fit any more.",
     );
-  const marks = await marksOf(work, front, idea.shape, "kept");
+  const marks = await marksOf(work, front, idea.shape, "agent");
   const now = new Date().toISOString();
   if (!(await acceptChange(work.db, front, { ...change, ...idea }, { marks, now }))) throw changedMeanwhile();
   await tell(work, "front.accept", project, n);
@@ -214,7 +214,7 @@ async function putInForce(
   change: Parameters<typeof countingNow>[1],
   said: Marks = [],
 ): Promise<number> {
-  const marks = [...(await marksOf(work, front, change.shape, "new")), ...said];
+  const marks = [...(await marksOf(work, front, change.shape, "owner")), ...said];
   const row = countingNow(front, change);
   if (!(await insertChange(work.db, front, row, work.actor, { marks }))) throw changedMeanwhile();
   const n = front.newest + 1;
@@ -222,8 +222,8 @@ async function putInForce(
   return n;
 }
 
-const marksOf = async (work: Work, front: Front, after: Shape, back: "new" | "kept") =>
-  marksAfter(await decisionsOf(work.db, front.project), { before: front.shape, after, gone: "unwanted", back });
+const marksOf = async (work: Work, front: Front, after: Shape, by: "owner" | "agent") =>
+  marksAfter(await decisionsOf(work.db, front.project), { before: front.shape, after, by });
 
 const decided = () => new Refusal(409, "decided", "This idea does not wait for an answer any more.");
 

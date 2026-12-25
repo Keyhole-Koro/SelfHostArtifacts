@@ -127,9 +127,7 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
     },
     work.actor,
     {
-      marks: counts
-        ? marksAfter(decisions, { before, after, gone: asked ? "unwanted" : "withdrawn", back: "kept" })
-        : [],
+      marks: counts ? marksAfter(decisions, { before, after, by: "agent" }) : [],
       wish: wish?.id,
       instead,
     },

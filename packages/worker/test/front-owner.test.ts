@@ -135,10 +135,22 @@ describe("what an agent has added by itself", () => {
     expect(await idea("Raft", 2, [guides])).toMatchObject({ became: "waits" });
   });
 
-  it("is gone for good when the owner has an agent take it away", async () => {
+  it("can be asked for again when they had an agent take it away: that was no word on the site", async () => {
     await withGuides("Buoy");
     await asked("Buoy", 1, [{ take_out: "guides" }]);
-    expect(await markOf("Buoy", 1)).toBe("unwanted");
+    expect(await markOf("Buoy", 1)).toBe("withdrawn");
+    expect(await asked("Buoy", 2, [guides])).toMatchObject({ became: "counts" });
+    expect(await markOf("Buoy", 1), "it is not new to them").toBe("kept");
+  });
+
+  it("goes with a yes to an idea that has no place for it, and is back when they undo that", async () => {
+    await withGuides("Float");
+    const better = put("latest", { show: "list", of: "pages", sort: "-updated", title: "Latest" }, { in: "right" });
+    await idea("Float", 1, [{ take_out: "guides" }, better]);
+    await accept(mio, "Float", 2);
+    expect(await markOf("Float", 1), "that is no word against it").toBe("withdrawn");
+    await takeBack(mio, "Float", 2, back);
+    expect(await markOf("Float", 1)).toBe("new");
   });
 });
 
