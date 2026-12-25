@@ -24,6 +24,7 @@ export function drawPanel(it: Around, front: Front, history: readonly ChangeRow[
   const tab = (panel: "ask" | "past", label: string) =>
     html`<a href="${addressWith(screen.url, { panel, say: null })}"${attributes({ "aria-current": spot.panel === panel && "true" })}>${label}</a>`;
   return {
+    label: t.title,
     close,
     inner: html`<header><h2>${t.title}</h2><a class="tool" href="${close}" data-close aria-label="${t.close}">${icon("close")}</a></header>
 <nav class="seg" aria-label="${t.title}">${tab("ask", t.ask)}${tab("past", t.past)}</nav>

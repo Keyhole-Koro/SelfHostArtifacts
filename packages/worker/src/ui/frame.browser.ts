@@ -17,7 +17,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 const remember = (name: string, value: string) => {
   // biome-ignore lint/suspicious/noDocumentCookie: Safari has no cookieStore before 18.4, and nothing in it needs escaping.
-  document.cookie = `${name}=${value}; path=/; max-age=34560000; samesite=lax; secure`;
+  document.cookie = `${name}=${value}; path=/; max-age=34560000; samesite=lax`;
 };
 
 // --- Times: the server writes them for the clock that the browser told it last ---
@@ -101,14 +101,17 @@ function fold(pane: "left" | "right"): void {
   told();
 }
 
-/** The buttons say whether their panes are there. */
+/** After the panes have come or gone in any way: the buttons say it, and a sheet is ready for the next pull. */
 function told(): void {
   for (const button of all("a[data-pane]")) {
     const pane = project()?.querySelector(`.${button.dataset["pane"]}`);
     button.ariaExpanded = String(!!pane && getComputedStyle(pane).display !== "none");
   }
+  if (!pull) for (const sheet of all(".sheet")) sheet.style.translate = "";
+  cover();
   fades();
 }
+addEventListener("hashchange", told);
 
 // --- Sheets on a phone ---
 
@@ -120,33 +123,64 @@ function closeSheet(): void {
   else if (location.hash) history.back();
 }
 
-let grabbed: { sheet: HTMLElement; from: number; moved: number; grab: HTMLAnchorElement } | undefined;
+/** What had the focus before a sheet came up. */
+let before: HTMLElement | undefined;
+
+/** What lies behind a sheet is out of reach, for the keyboard and for who hears the screen too. */
+function cover(): void {
+  const sheets = phone.matches ? all(".sheet:is(:target, .open, .chosen, .panel)") : [];
+  const sheet = sheets.find((one) => one.matches(":target, .open")) ?? sheets[0];
+  const focused = document.activeElement as HTMLElement;
+  for (const part of all(".rail, .dock, .head, .pane, .panel, .foot, .mode")) part.inert = !!sheet && part !== sheet;
+  if (sheet && !sheet.contains(focused)) {
+    before ??= focused;
+    sheet.tabIndex = -1;
+    sheet.focus({ preventScroll: true });
+  } else if (!sheet && before) {
+    if (before.isConnected) before.focus({ preventScroll: true });
+    before = undefined;
+  }
+}
+
+/** A sheet that is pulled down at its upper edge. */
+let pull: { sheet: HTMLElement; grab: HTMLAnchorElement; from: number; down: number } | undefined;
 document.addEventListener("pointerdown", (event) => {
   const grab = elementOf(event.target)?.closest<HTMLAnchorElement>(".grab");
-  const sheet = grab?.closest<HTMLElement>(".sheet, .panel");
-  if (!grab || !sheet) return;
+  if (!grab) return;
   grab.setPointerCapture(event.pointerId);
-  grabbed = { sheet, from: event.clientY, moved: 0, grab };
+  pull = { sheet: grab.closest<HTMLElement>(".sheet")!, grab, from: event.clientY, down: 0 };
+  pull.sheet.classList.add("pulled");
 });
 document.addEventListener("pointermove", (event) => {
-  if (!grabbed) return;
-  grabbed.moved = Math.max(0, event.clientY - grabbed.from);
-  grabbed.sheet.style.translate = `0 ${grabbed.moved}px`;
+  if (!pull) return;
+  pull.down = Math.max(0, event.clientY - pull.from);
+  pull.sheet.style.translate = `0 ${pull.down}px`;
 });
 for (const end of ["pointerup", "pointercancel"])
-  document.addEventListener(end, () => {
-    if (!grabbed) return;
-    const { sheet, moved, grab } = grabbed;
-    grabbed = undefined;
-    sheet.style.translate = "";
-    if (moved > 80 && end === "pointerup") {
-      sheet.classList.add("still");
-      grab.click();
+  document.addEventListener(end, async () => {
+    if (!pull) return;
+    const { sheet, grab, down } = pull;
+    pull = undefined;
+    sheet.classList.remove("pulled");
+    // The browser takes the end of a pull with a mouse for a click, too.
+    if (down) {
+      const drop = (event: Event) => {
+        if (!event.isTrusted) return; // our own, below
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      addEventListener("click", drop, true);
+      setTimeout(() => removeEventListener("click", drop, true));
     }
+    const closes = end === "pointerup" && down > 80;
+    sheet.style.translate = closes ? "0 100%" : "";
+    if (!closes) return;
+    await Promise.allSettled(sheet.getAnimations().map(({ finished }) => finished));
+    grab.click();
   });
-// The click that ends a pull is not a tap.
+// With a mouse, and with a long press on an iPad, a link would be carried away instead.
 document.addEventListener("dragstart", (event) => {
-  if (elementOf(event.target)?.closest(".grab")) event.preventDefault();
+  if (pull) event.preventDefault();
 });
 
 // --- Menus (details[data-menu]) close on a press elsewhere, and first of all on Escape ---

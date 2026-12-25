@@ -134,9 +134,12 @@ export interface Panes {
   folded?: readonly ("left" | "right")[];
 }
 
-/** What stands beside the centre for a while. On a phone it comes up as a sheet. `close` is the address without it. */
+/** What stands beside the centre for a while. On a phone it comes up as a sheet. */
 export interface Beside {
+  /** What it is, for whoever hears it. */
+  label: string;
   inner: Piece;
+  /** The address without it. */
   close: string;
 }
 
@@ -170,15 +173,15 @@ export function panes(screen: Screen, all: Panes): Html {
   }${(all.right || project) && !panel && !arranging && toggle("right", t.rightPane, !right)}</div></header>
 ${places.length ? html`<nav class="tabs" aria-label="${t.places}">${places.map(tab)}</nav>` : null}${
   hasLeft || places.length
-    ? html`<aside class="pane left${arranging ? "" : " sheet"}" id="left" data-region="left">${arranging ? null : grab("#")}${
+    ? html`<aside class="pane left${arranging ? "" : " sheet"}" id="left" data-region="left" aria-label="${t.leftPane}">${arranging ? null : grab("#")}${
         places.length ? html`<nav class="places" aria-label="${t.places}">${places.map(placeRow)}</nav>` : null
       }${left}</aside>`
     : null
 }<main class="pane centre" data-region="centre"${attributes({ "data-place": all.place })}>${all.centre}${all.right && !chosen && !arranging ? html`<div class="below">${all.right}</div>` : null}</main>${
     right && !panel
-      ? html`<aside class="pane right${chosen ? " sheet chosen" : ""}" id="right" data-region="right">${chosen && grab(chosen.close)}${right}</aside>`
+      ? html`<aside class="pane right${chosen ? " sheet chosen" : ""}" id="right" data-region="right" aria-label="${chosen?.label ?? t.rightPane}">${chosen && grab(chosen.close)}${right}</aside>`
       : null
-  }${panel ? html`<section class="panel sheet" data-region="panel">${grab(panel.close)}${panel.inner}</section>` : null}${
+  }${panel ? html`<section class="panel sheet" data-region="panel" aria-label="${panel.label}">${grab(panel.close)}${panel.inner}</section>` : null}${
     all.footer ? html`<footer class="foot" data-region="footer">${all.footer}</footer>` : null
   }${all.mode}<a class="shade" href="${(panel ?? chosen)?.close ?? "#"}" tabindex="-1" aria-label="${t.close}"></a></div>`;
 }

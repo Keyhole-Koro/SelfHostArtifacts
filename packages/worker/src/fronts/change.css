@@ -252,7 +252,7 @@
 }
 .map {
   display: grid;
-  grid-template: "h h h" 30px "l c r" 36px "f f f" 30px / 58px 70px 58px;
+  grid-template: "h h h" 32px "l c r" 36px "f f f" 32px / 58px 70px 58px;
   gap: 3px;
   margin-block: -2px;
 }
@@ -316,7 +316,7 @@
 .arranging .block {
   --ground-of-it: var(--paper);
   max-height: 156px;
-  overflow: hidden;
+  overflow: clip;
   padding: 12px 40px 12px 14px;
   border-radius: 0;
   background: var(--ground-of-it);
@@ -327,6 +327,7 @@
   --ground-of-it: var(--ground);
 }
 .as-is > :is(h2, .h:first-child) {
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -340,7 +341,7 @@
 .as-is > :is(h2, .props, .empty) {
   padding: 0;
 }
-.arranging .block :is(.rows, .more, .tablebox) {
+.arranging .block :is(.rows, .more) {
   margin-inline: -10px;
 }
 .arranging .block :is(.row, .more) {

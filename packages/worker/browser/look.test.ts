@@ -1,7 +1,7 @@
 // Not a test: draws the screens for looking at them. LOOK_AT=<folder> node scripts/test.mjs --browser look
 import { it } from "@artifact/testing";
 import { signedJson } from "../test/support/helpers.ts";
-import { DESK, PHONE, TABLET, open } from "./browser.ts";
+import { DESK, open, PHONE, TABLET } from "./browser.ts";
 import { agent, issue, person, published } from "./seed.ts";
 
 const out = process.env["LOOK_AT"];
@@ -10,31 +10,116 @@ const only = process.env["LOOK_ONLY"];
 it("looks", { timeout: 300_000 }, async () => {
   if (!out) return;
   const post = async (path: string, body: object) => signedJson(await agent(), "POST", path, body);
-  await issue("予約フォームで日付が 1 日ずれる", { project: "Harbor", state: "in_review", priority: "high", labels: ["不具合"], body: "タイムゾーンの変換が 2 回かかっています。\n\n- [x] 原因を調べる\n- [ ] 直す\n- [ ] テストを足す" });
+  await issue("予約フォームで日付が 1 日ずれる", {
+    project: "Harbor",
+    state: "in_review",
+    priority: "high",
+    labels: ["不具合"],
+    body: "タイムゾーンの変換が 2 回かかっています。\n\n- [x] 原因を調べる\n- [ ] 直す\n- [ ] テストを足す",
+  });
   await post("/api/v1/issues/milestones", { project: "Harbor", name: "公開", due: "2027-01-31" });
   await post("/api/v1/issues/milestones", { project: "Harbor", name: "監視・バックアップ" });
   const mile = (n: number) => (n % 3 ? "公開" : "監視・バックアップ");
-  const titles = ["予約の確認メールに地図を付ける", "決済の失敗を 24 時間以内に知らせる", "問い合わせフォームの入力を保存する", "バックアップから戻す手順を試す", "管理画面の検索を速くする", "ログの保存期間を 90 日にする", "スマートフォンで表が横に切れる", "利用規約の改定をお知らせする"];
+  const titles = [
+    "予約の確認メールに地図を付ける",
+    "決済の失敗を 24 時間以内に知らせる",
+    "問い合わせフォームの入力を保存する",
+    "バックアップから戻す手順を試す",
+    "管理画面の検索を速くする",
+    "ログの保存期間を 90 日にする",
+    "スマートフォンで表が横に切れる",
+    "利用規約の改定をお知らせする",
+  ];
   for (const [i, title] of titles.entries())
-    await issue(title, { milestone: mile(i), state: ["in_review", "in_progress", "in_progress", "todo", "backlog", "todo", "in_review", "backlog"][i], labels: i % 2 ? ["運用"] : [], links: i === 1 ? [{ url: "https://github.com/example/harbor/pull/128", title: "決済の失敗を通知する" }] : undefined });
-  await issue("決済の本番切り替えはいつにしますか", { milestone: "公開", decision: "本番の決済に切り替える日を決めてください。切り替えの前後 1 時間は、予約を受け付けられません。\n\nテストは 12/20 にすべて通っています。", choices: ["1月10日（土）の早朝", "1月17日（土）の早朝", "まだ決めない"] });
-  await issue("ログインの上限回数は 5 回でよいですか", { decision: "いまは上限がありません。5 回間違えたら 15 分待つ、という案です。" });
-  await issue("写真の保存先を変えますか", { milestone: "監視・バックアップ", decision: "費用が月に 3 割ほど下がります。", choices: ["変える", "このまま"] });
+    await issue(title, {
+      milestone: mile(i),
+      state: ["in_review", "in_progress", "in_progress", "todo", "backlog", "todo", "in_review", "backlog"][i],
+      labels: i % 2 ? ["運用"] : [],
+      links:
+        i === 1 ? [{ url: "https://github.com/example/harbor/pull/128", title: "決済の失敗を通知する" }] : undefined,
+    });
+  await issue("決済の本番切り替えはいつにしますか", {
+    milestone: "公開",
+    decision:
+      "本番の決済に切り替える日を決めてください。切り替えの前後 1 時間は、予約を受け付けられません。\n\nテストは 12/20 にすべて通っています。",
+    choices: ["1月10日（土）の早朝", "1月17日（土）の早朝", "まだ決めない"],
+  });
+  await issue("ログインの上限回数は 5 回でよいですか", {
+    decision: "いまは上限がありません。5 回間違えたら 15 分待つ、という案です。",
+  });
+  await issue("写真の保存先を変えますか", {
+    milestone: "監視・バックアップ",
+    decision: "費用が月に 3 割ほど下がります。",
+    choices: ["変える", "このまま"],
+  });
   await published("公開までの手順", "# 公開までの手順\n\n本文です。", { project: "Harbor", labels: ["手順"] });
   await published("決済のしくみ", "# 決済のしくみ\n\n本文です。", { project: "Harbor" });
   await published("監視の一覧", "# 監視の一覧\n\n本文です。", { project: "Harbor" });
-  const home = await published("コンピューターを作る", "# コンピューターを作る", { project: "Almanac", labels: ["home"] });
-  for (const t of ["電気とトランジスタ", "論理ゲート", "足し算をする回路", "記憶する回路", "クロックとレジスタ", "命令を読む", "メモリとアドレス"])
+  const home = await published("コンピューターを作る", "# コンピューターを作る", {
+    project: "Almanac",
+    labels: ["home"],
+  });
+  for (const t of [
+    "電気とトランジスタ",
+    "論理ゲート",
+    "足し算をする回路",
+    "記憶する回路",
+    "クロックとレジスタ",
+    "命令を読む",
+    "メモリとアドレス",
+  ])
     await published(t, `# ${t}\n\n本文`, { project: "Almanac", parent: home.slice(3) });
   await published("潮見表の読み方", "# 潮見表", { project: "TideTable" });
   const mio = await person("Mio", "root");
   const front = (body: object) => post("/api/v1/fronts", { project: "Harbor", ...body });
-  const said = async (answer: Promise<Response>) => { const r = await answer; const t = await r.text(); if (!r.ok) throw new Error(t); return JSON.parse(t); };
+  const said = async (answer: Promise<Response>) => {
+    const r = await answer;
+    const t = await r.text();
+    if (!r.ok) throw new Error(t);
+    return JSON.parse(t);
+  };
   // Asked for: the milestone in the header, a choice at the left, a block at the right.
-  await said(front({ base: 0, asked: "公開までの進み具合を上に出して", what: "公開の進み具合をヘッダーに追加", steps: [{ put: { id: "launch", show: "facts", items: [{ label: "公開", of: "issues", take: "done", where: { milestone: "公開" } }] }, in: "header" }] }));
-  await said(front({ base: 1, asked: "マイルストーンで絞り込みたい", what: "マイルストーンの絞り込みを左に追加", steps: [{ put: { id: "goals", show: "pick", of: "issues", field: "milestone" }, in: "left", after: null }] }));
-  const three = await said(front({ base: 2, what: "手順のページを左に追加", why: "公開の前に、手順のページを 5 回開いていました。", steps: [{ put: { id: "howto", show: "list", title: "手順", of: "pages", where: { label: "手順" } }, in: "left" }] }));
-  const four = await said(front({ base: 3, what: "判断待ちを右ペインに移動", why: "レビュー待ちを、画面の上から見られるようになります。", steps: [{ put: { id: "ask" }, in: "right" }] }));
+  await said(
+    front({
+      base: 0,
+      asked: "公開までの進み具合を上に出して",
+      what: "公開の進み具合をヘッダーに追加",
+      steps: [
+        {
+          put: {
+            id: "launch",
+            show: "facts",
+            items: [{ label: "公開", of: "issues", take: "done", where: { milestone: "公開" } }],
+          },
+          in: "header",
+        },
+      ],
+    }),
+  );
+  await said(
+    front({
+      base: 1,
+      asked: "マイルストーンで絞り込みたい",
+      what: "マイルストーンの絞り込みを左に追加",
+      steps: [{ put: { id: "goals", show: "pick", of: "issues", field: "milestone" }, in: "left", after: null }],
+    }),
+  );
+  const three = await said(
+    front({
+      base: 2,
+      what: "手順のページを左に追加",
+      why: "公開の前に、手順のページを 5 回開いていました。",
+      steps: [{ put: { id: "howto", show: "list", title: "手順", of: "pages", where: { label: "手順" } }, in: "left" }],
+    }),
+  );
+  const four = await said(
+    front({
+      base: 3,
+      what: "判断待ちを右ペインに移動",
+      why: "レビュー待ちを、画面の上から見られるようになります。",
+      steps: [{ put: { id: "ask" }, in: "right" }],
+    }),
+  );
   console.log(three.became, four.became, four.because);
   const dark = { colorScheme: "dark" as const };
   const ja = { locale: "ja-JP", timezoneId: "Asia/Tokyo" };

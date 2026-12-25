@@ -90,7 +90,7 @@ export async function serve(): Promise<() => void> {
   const server = createServer(async (asked, reply) => {
     try {
       const headers = new Headers(asked.headers as Record<string, string>);
-      if (headers.has("cookie")) headers.set("cookie", headers.get("cookie")!.replace(/^|(?<=; )/g, "__Host-"));
+      if (headers.has("cookie")) headers.set("cookie", headers.get("cookie")!.replace(/\b(?=artifact_)/g, "__Host-"));
       const body = asked.method === "GET" || asked.method === "HEAD" ? null : await buffer(asked);
       const response = await answer(
         new Request(`http://${asked.headers.host}${asked.url}`, { method: asked.method!, headers, body }),

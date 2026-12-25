@@ -118,11 +118,14 @@ function drawHeading({ of, group, where }: ListBlock, { name, rows }: Group, sce
 }
 
 const TIMES = ["updated", "opened", "created"];
+/** These say what people have written, which may be long. All others stay on one line. */
+const WORDS = ["milestone", "label", "by", "pulls"];
+/** One time stands at the end of the line, where all of them make a column. */
+const timeAtEnd = (fields: readonly string[]) => fields.findLast((field) => TIMES.includes(field));
 
 function drawRows(block: ListBlock, rows: ListRow[], scene: Scene): Html {
   const fields = fieldsOf(block).filter((field) => field !== "title");
-  // One time stands at the end of the line, where all of them make a column.
-  const last = fields.findLast((field) => TIMES.includes(field));
+  const last = timeAtEnd(fields);
   const under = fields.filter((field) => field !== last);
   return html`<div class="rows">${rows.map((row) =>
     line({
@@ -137,19 +140,25 @@ function drawRows(block: ListBlock, rows: ListRow[], scene: Scene): Html {
   )}</div>`;
 }
 
+/** Where there is no room for columns, the style makes such rows of it as above. */
 function drawTable(block: ListBlock, rows: ListRow[], scene: Scene): Html {
   const t = FRONT_WORDS[scene.screen.lang];
   const fields = fieldsOf(block).filter((field) => field !== "title");
-  const kind = (field: string, i: number) =>
-    [TIMES.includes(field) || field === "version" || field === "comments" ? "r" : "", i > 1 && "w3"]
+  const last = timeAtEnd(fields);
+  const kind = (field: string) =>
+    [
+      !WORDS.includes(field) && "short",
+      (TIMES.includes(field) || field === "version" || field === "comments") && "r",
+      field === last && "at",
+    ]
       .filter(Boolean)
       .join(" ");
   return html`<div class="tablebox"><table><thead><tr><th>${t.fields["title"]}</th>${fields.map(
-    (field, i) => html`<th class="${kind(field, i)}">${t.fields[field]}</th>`,
+    (field) => html`<th class="${kind(field)}">${t.fields[field]}</th>`,
   )}</tr></thead><tbody>${rows.map(
     (row) =>
       html`<tr data-row aria-selected="${String(isChosen(block, row, scene))}"><td><div class="cell">${row.state ? STATE_SIGNS[row.state] : null}<a href="${rowAddress(scene, block.of, row.id)}"${opens(block)["data-open"] ? html` data-open` : null}>${title(row.title)}</a></div></td>${fields.map(
-        (field, i) => html`<td class="${kind(field, i)}">${drawValue(field, row, scene)}</td>`,
+        (field) => html`<td class="${kind(field)}">${drawValue(field, row, scene)}</td>`,
       )}</tr>`,
   )}</tbody></table></div>`;
 }

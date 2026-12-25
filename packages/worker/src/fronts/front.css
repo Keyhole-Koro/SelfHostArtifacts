@@ -83,6 +83,12 @@
   margin: 0 -12px;
   overflow-x: auto;
 }
+.tablebox td:first-child {
+  width: 55%;
+}
+.tablebox .short {
+  white-space: nowrap;
+}
 table {
   width: 100%;
   border-collapse: separate;
@@ -603,11 +609,53 @@ pre,
 
 /* ---- A narrow sheet, on whatever screen ---- */
 @container sheet (max-width: 470px) {
-  .w3 {
-    display: none;
-  }
   .numbers dd {
     font-size: 2.125rem;
+  }
+}
+/* There a table is a list of rows: the title with the time at the end of its line, and all else under it. */
+@container (max-width: 470px) {
+  .tablebox thead,
+  .tablebox td:empty {
+    display: none;
+  }
+  .tablebox :is(table, tbody, tr) {
+    display: block;
+  }
+  .tablebox tr {
+    position: relative;
+    min-height: 44px;
+    padding: 11px 12px 10px;
+    border-radius: 10px;
+  }
+  .tablebox tr:has(.cell > svg) {
+    padding-left: 38px;
+  }
+  .tablebox tr:is([aria-selected="true"], :active) {
+    background: var(--fill);
+  }
+  .tablebox tr td {
+    display: inline-block;
+    padding: 0 12px 0 0;
+    border: 0;
+    line-height: 20px;
+    background: none;
+  }
+  .tablebox tr td:first-child {
+    display: block;
+    width: auto;
+    padding-right: 56px;
+    line-height: inherit;
+  }
+  .tablebox .cell > svg {
+    margin-left: -26px;
+  }
+  .tablebox tr td.at {
+    position: absolute;
+    top: 11px;
+    right: 12px;
+    padding: 0;
+    line-height: 22px;
   }
 }
 

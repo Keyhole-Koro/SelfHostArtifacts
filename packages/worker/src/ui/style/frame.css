@@ -32,7 +32,7 @@
 .rail a {
   position: relative;
   width: 74px;
-  padding: 8px 0 7px;
+  padding: 8px 0 5px;
   border-radius: 14px;
   display: grid;
   justify-items: center;
@@ -52,6 +52,7 @@
   font-weight: 600;
 }
 .rail .label {
+  padding-bottom: 2px; /* for the tail of a g, which would be cut off */
   max-width: 70px;
   text-align: center;
   overflow: hidden;
@@ -121,6 +122,9 @@
   gap: 24px;
   scrollbar-width: none;
 }
+:is(.left, .right) {
+  container-type: inline-size;
+}
 .centre {
   container: sheet / inline-size;
   grid-area: centre;
@@ -151,7 +155,7 @@
 .below {
   display: none;
 }
-.grab,
+a.grab,
 .shade {
   display: none;
 }
@@ -539,8 +543,8 @@
   }
   .facts {
     flex: none;
-    margin: -6px -8px -8px -16px;
-    padding: 12px 16px;
+    margin: -4px -8px -8px -16px;
+    padding: 10px 16px 12px;
     gap: 20px;
   }
   .facts .seg {
@@ -581,6 +585,10 @@
     background: var(--paper);
     box-shadow: var(--float);
     animation: from-below 0.28s var(--ease);
+    transition: translate 0.2s var(--ease);
+  }
+  .sheet.pulled {
+    transition: none;
   }
   .sheet:focus {
     outline: none;
@@ -595,9 +603,6 @@
   .sheet:is(.left, .rail):not(:target, .open),
   .right:not(.chosen) {
     display: none;
-  }
-  .sheet.still {
-    animation: none;
   }
   .shade {
     position: fixed;
@@ -616,7 +621,7 @@
     top: 0;
     left: 50%;
     width: 140px;
-    height: 28px;
+    height: 32px;
     margin-left: -70px;
     touch-action: none;
   }
