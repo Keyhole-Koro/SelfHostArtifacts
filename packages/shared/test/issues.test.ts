@@ -31,6 +31,7 @@ describe("states and keys", () => {
       "canceled",
     ]);
     expect(stateFrom("someday")).toBeUndefined();
+    expect(stateFrom("constructor")).toBeUndefined();
   });
 
   it("reads an issue's key and addresses that end in one", () => {
