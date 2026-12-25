@@ -138,26 +138,30 @@ interface Narrowing {
 }
 
 /** The rows of a kind in a project that a block is about. */
-export const rowsOf = (kind: FrontKind, look: Look, where?: Where, how?: Narrowing): Sql =>
-  sql`${KINDS[kind].inProject(look)} and ${fitting(kind, look, where, how)}`;
+export function rowsOf(kind: FrontKind, look: Look, where?: Where, how?: Narrowing): Sql {
+  const inProject = KINDS[kind].inProject(look);
+  // With the "+" SQLite takes the rows that were found, and does not read the whole project to come upon them.
+  const there = isFound(kind, look, how) ? sql`+(${inProject})` : inProject;
+  return sql`${there} and ${fitting(kind, look, where, how)}`;
+}
+
+/** Whether Look.found holds: without one of the fields that are picked, more rows can have the words. */
+const isFound = (kind: FrontKind, { found, picked }: Look, { but }: Narrowing = {}): boolean =>
+  !!found && !(but && but in (picked[kind] ?? {}));
 
 /**
  * That a row fits the `where` of a block and what is picked, except in the field `but`. What a block names itself is not
  * narrowed by what is picked in the same field. Of the issues only the open ones fit, unless a state is named or `closed`
  * ones are wanted as well.
  */
-export function fitting(kind: FrontKind, look: Look, where: Where = {}, { but, closed }: Narrowing = {}): Sql {
+export function fitting(kind: FrontKind, look: Look, where: Where = {}, how: Narrowing = {}): Sql {
   const { has, says, row } = KINDS[kind];
-  const picked = look.picked[kind] ?? {};
-  const wanted = Object.entries({ ...picked, ...where }).filter(([field]) => field !== but);
+  const wanted = Object.entries({ ...look.picked[kind], ...where }).filter(([field]) => field !== how.but);
   const conditions = wanted.flatMap(([field, values]) => has[field]?.([values].flat().map(bound)) ?? []);
-  if (kind === "issues" && !closed && !wanted.some(([field]) => field === "state"))
+  if (kind === "issues" && !how.closed && !wanted.some(([field]) => field === "state"))
     conditions.push(sql`i.state in ${OPEN}`);
-  if (look.text) {
-    // Without one of the fields that are picked, more rows can have the words than were found.
-    const isKnown = look.found && !(but && but in picked);
-    conditions.push(isKnown ? sql`${row} in ${among(look.found!)}` : says(look.text, look));
-  }
+  if (look.text)
+    conditions.push(isFound(kind, look, how) ? sql`${row} in ${among(look.found!)}` : says(look.text, look));
   return conditions.length ? joined(conditions, " and ") : sql`true`;
 }
 

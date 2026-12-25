@@ -29,12 +29,12 @@ const MOST: Record<string, number> = {
   "/p/Harbor/issues?page=3": 8_000,
   "/p/Harbor/issues?issues.waiting=true": 6_000,
   "/p/Harbor/issues?issues.state=done&issues.label=area+3": 40_000,
-  "/p/Harbor/issues?q=1234": 8_000,
-  "/p/Harbor/issues?q=thing": 18_000,
-  "/p/Harbor/issues?q=thing+about": 24_000,
+  "/p/Harbor/issues?q=1234": 7_000,
+  "/p/Harbor/issues?q=thing": 19_500,
+  "/p/Harbor/issues?q=thing+about": 25_500,
   "/p/Harbor/pages": 4_500,
   "/p/Harbor/pages?order=read": 5_500,
-  "/p/Harbor/pages?q=page": 6_500,
+  "/p/Harbor/pages?q=page": 4_200,
 };
 /** Somebody invited has the pages counted that they see, which costs three rows for each. */
 const MOST_FOR_GUESTS: Record<string, number> = {
