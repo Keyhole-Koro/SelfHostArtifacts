@@ -71,7 +71,7 @@ describe("the screen of a project", () => {
     expect(partOf(html, 'data-region="centre"')).toMatch(
       /<a class="row[^"]*" href="[^"]*open=HAR-1"[^>]* aria-current="true"/,
     );
-    expect(read((await see("/p/Harbor?open=HAR-99")).html, "right")).toContain("not in this project any more");
+    expect(read((await see("/p/Harbor?open=HAR-99")).html, "right")).toContain("not here any more");
     expect((await see("/p/Harbor?open=%27")).status).toBe(200);
   });
 

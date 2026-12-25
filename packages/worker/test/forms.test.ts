@@ -27,7 +27,6 @@ const FORMS: Record<string, string[]> = {
     "POST /a/:id/share/reset",
     "POST /issues/:key/delete",
     "POST /issues/new",
-    "POST /issues/settings/tracker",
     "POST /p/:project/front/arrange",
     "POST /p/:project/front/changes/:n/:deed",
     "POST /p/:project/front/standard",

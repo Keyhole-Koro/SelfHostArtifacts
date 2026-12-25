@@ -1,7 +1,7 @@
 import { type FrontKind, type IssueState, isClosed } from "@artifact/shared";
 import { isOwner } from "../../access/access.ts";
 import { type Sql, sql } from "../../core/sql.ts";
-import { KINDS, type Look, rowsOf } from "../kinds.ts";
+import { KINDS, rowsOf, type WideLook } from "../kinds.ts";
 
 /**
  * How many rows the full list of a kind has: of issues for each state, of pages in all. It is asked together with what
@@ -26,15 +26,15 @@ export const MANY = 100;
 
 /**
  * Whichever state is picked, it counts the others too, as each of them is a place to go to. Undefined: these are all pages
- * of the project, which are counted for its front.
+ * of a project, which are counted for its front.
  */
-export function countQuery(kind: FrontKind, look: Look): Sql | undefined {
+export function countQuery(kind: FrontKind, look: WideLook): Sql | undefined {
   const { from, row } = KINDS[kind];
   const { state, waiting: _, ...others } = look.picked[kind] ?? {};
   const free = { ...look, picked: { [kind]: others } };
   const found = look.text ? sql`json_group_array(${row})` : sql`null`;
   if (kind === "pages") {
-    if (!look.text && !look.picked.pages) return undefined;
+    if (look.project && !look.text && !look.picked.pages) return undefined;
     return sql`select null as state, count(*) as n, 0 as waits, ${found} as found from ${from} where ${rowsOf(kind, free)}`;
   }
 

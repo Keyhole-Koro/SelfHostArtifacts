@@ -86,10 +86,10 @@ describe("comments", () => {
 
     const hers = await open("/", noa);
     await hers.getByRole("link", { name: "Notifications 1" }).click();
-    await expect(hers.getByRole("listitem").filter({ hasText: "mentioned you" })).toContainText(
-      "Mika commented on Menu",
-    );
-    await hers.getByRole("link", { name: "Menu" }).click();
+    const news = hers.locator("main .row.news");
+    await expect(news).toContainText("Mika commented");
+    await expect(news).toContainText("Names you");
+    await news.click();
     await expect(hers.getByRole("article")).toContainText("@Noa with bread?");
     await hers.goto("/");
     await expect(hers.getByRole("link", { name: "Notifications", exact: true })).toBeVisible();

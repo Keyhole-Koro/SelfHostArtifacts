@@ -7,8 +7,8 @@ import { type Frame, frame, panes, type RailProject, settingsAddress } from "../
 import { type Html, html, type Piece } from "../ui/html.ts";
 import { type Icon, icon } from "../ui/icons.ts";
 import { hueOf, tile } from "../ui/looks.ts";
-import { row, title, toast } from "../ui/parts.ts";
-import { addressAfter, justDone, type Screen, screenOf } from "../ui/screen.ts";
+import { row, title } from "../ui/parts.ts";
+import { addressAfter, type Screen, screenOf } from "../ui/screen.ts";
 import { SETTINGS_WORDS } from "./words.ts";
 
 /** The parts of the settings that are about the site. Whoever is not its owner has only an account. */
@@ -97,10 +97,3 @@ export const addressIn = (c: Context<AppEnv>, path: string, done: string, about?
 
 export const backTo = (c: Context<AppEnv>, path: string, done: string, about?: string): Response =>
   c.redirect(addressIn(c, path, done, about), 303);
-
-/** The line about that, in the words that the part has for it. */
-export function saysDone(screen: Screen, did: Readonly<Record<string, string | ((about: string) => string)>>): Piece {
-  const { what = "", about = "" } = justDone(screen) ?? {};
-  const says = Object.hasOwn(did, what) && did[what];
-  return says && toast(typeof says === "string" ? says : says(about));
-}

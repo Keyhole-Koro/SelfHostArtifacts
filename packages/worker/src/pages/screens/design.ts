@@ -34,7 +34,8 @@ export function writeDesign(screen: Screen, projects: readonly (string | null)[]
   const t = PAGE_SETTINGS_WORDS[screen.lang].design;
   const [first, ...more] = projects;
   if (first === undefined) return null;
-  const values = { template: DESIGN_TEMPLATE.id, title: DESIGN_TEMPLATE.name, parent: "-" };
+  const { id, name } = DESIGN_TEMPLATE[screen.lang];
+  const values = { template: id, title: name, parent: "-" };
   if (!more.length) {
     const button = html`<button class="btn">${icon("plus", 18)}${t.writeFor(first)}</button>`;
     return formOf(screen, "/new", { ...values, project: first ?? "" }, button);

@@ -14,7 +14,6 @@ import { IssueCard, IssueGroup, IssueRowItem } from "./list-parts.tsx";
 import { find, lookOf } from "./look.ts";
 import { IssuePage, namesIn, query, send } from "./page.tsx";
 import { isOwnerHere, mayWrite } from "./request.ts";
-import { startPage } from "./start.tsx";
 
 export const listScreen = new Hono<AppEnv>();
 
@@ -23,7 +22,7 @@ const t = ISSUES;
 listScreen.get("/", signedIn, async (c) => {
   const { viewer, work } = c.var;
   const [trackers, version] = await Promise.all([trackersInFull(work), pulse(work)]);
-  if (!trackers.length) return startPage(c);
+  if (!trackers.length) return c.redirect("/issues", 302);
   const look = lookOf(c, trackers);
   const { tracker, board, text, label, milestone, page } = look;
   const deciding = look.only === "deciding";

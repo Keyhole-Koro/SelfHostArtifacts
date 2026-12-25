@@ -1,6 +1,6 @@
 import type { FrontKind, Region, Shape } from "@artifact/shared";
 import { Hono } from "hono";
-import { signedIn } from "../accounts/session.ts";
+import { signedIn, stillSignedIn } from "../accounts/session.ts";
 import type { AppEnv } from "../core/app.ts";
 import { first, type Sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
@@ -43,9 +43,9 @@ frontScreens.get("/p/:project/:kind{issues|pages}", signedIn, async (c) => {
 });
 
 /** Whether anything is new on a screen of it that stays open. */
-frontScreens.get("/p/:project/pulse", signedIn, async (c) => {
+frontScreens.get("/p/:project/pulse", stillSignedIn, async (c) => {
   const row = await first<PulseRow>(c.var.work.db, pulseQuery(c.var.work, c.req.param("project")));
-  return row ? c.json({ pulse: pulseOf(c.var.viewer, row) }) : c.notFound();
+  return row ? c.json({ pulse: pulseOf(row) }) : c.notFound();
 });
 
 async function frontScreen(work: Work, it: Around, front: Front): Promise<Html> {

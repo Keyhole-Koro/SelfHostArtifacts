@@ -137,7 +137,6 @@ describe("activity and notifications", () => {
     const feed = await (await browserGet("/activity", dave.cookie)).text();
     expect(feed).toContain(`/a/${open.body.id}`);
     expect(feed).not.toContain(`/a/${shut.body.id}`);
-    expect(await (await browserGet("/?project=FeedOpen", dave.cookie)).text()).toContain("Recent activity");
     await publish(device, PAGE, { project: "FeedOpen", title: "Third open page" });
     const unread = async () => (await inbox(dave.userId)).filter((n) => !n.read_at).length;
     expect(await unread()).toBe(1);
@@ -197,8 +196,8 @@ describe("activity and notifications", () => {
     }
     const unread = async () => {
       const list = await (await browserGet("/notifications", mika.cookie)).text();
-      const bell = Number(/class="bell-count">(\d+)</.exec(list)?.[1] ?? 0);
-      expect(list.split('<li class="unread">').length - 1).toBe(bell);
+      const bell = Number(/class="count quiet">(\d+)</.exec(list)?.[1] ?? 0);
+      expect(list.split('class="row news"').length - 1).toBe(bell);
       return bell;
     };
     expect(await unread()).toBe(4);

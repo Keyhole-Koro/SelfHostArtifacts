@@ -3,8 +3,9 @@ import { type Sql, sql } from "../../core/sql.ts";
 import { HOME_LABEL } from "../../pages/lists.ts";
 import { attributes, type Html, html } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
+import type { Lang } from "../../ui/lang.ts";
 import { addressWith } from "../../ui/screen.ts";
-import { KINDS, type Look, rowsOf, wordOf } from "../kinds.ts";
+import { KINDS, rowsOf, type WideLook, wordOf } from "../kinds.ts";
 import { nameOfRows, nameOfValue } from "../row-names.ts";
 import type { Draw, Scene } from "../scene.ts";
 import { FRONT_WORDS } from "../words.ts";
@@ -23,11 +24,11 @@ const FIRST = 30;
 const MOST = 200;
 
 /** The values that lead to something come first. */
-export function pickQuery({ of, field }: PickBlock, look: Look): Sql {
+export function pickQuery({ of, field }: PickBlock, look: WideLook): Sql {
   const { from, value, rank } = KINDS[of];
   const rows = rowsOf(of, look, {}, { but: field });
   // A goal that nobody works on any more is still a goal, so that one can be picked as well.
-  if (field === "milestone")
+  if (field === "milestone" && look.project)
     return sql`select m.name as value, coalesce(n.count, 0) as count from issue_milestones m
       left join (select i.milestone, count(*) as count from ${from} where ${rows} group by i.milestone) n on n.milestone = m.id
       where m.project = ${look.project} and m.closed_at is null
@@ -113,9 +114,17 @@ export function drawChips(block: PickBlock, rows: PickRow[], scene: Scene): Html
 export const chip = (choice: Choice): Html =>
   html`<a class="chip" href="${choice.href}"${now(choice)}>${choice.name}${choice.count === undefined ? null : html`<span class="m">${choice.count}</span>`}</a>`;
 
-/** What is picked in a field, as a chip that takes it off. `beside`: a block in the left pane shows it too, if that is there. */
+/** A chip for what narrows a list, which leads to where it does not. `beside`: a block in the left pane shows it too, if that is there. */
+export const chipOff = (lang: Lang, says: string, href: string, beside = false): Html =>
+  html`<a class="chip${beside ? " picks" : ""}" aria-current="true" href="${href}" aria-label="${FRONT_WORDS[lang].takeOff(says)}">${says}${icon("close", 14)}</a>`;
+
+/** The same for what is picked in a field. */
 export function takeOff(of: FrontKind, field: string, { screen, look }: Scene, beside = false): Html {
   const says = nameOfRows(screen.lang, of, { [field]: look.picked[of]![field]! });
-  const href = addressWith(screen.url, { [`${of}.${field}`]: null, open: null, page: null });
-  return html`<a class="chip${beside ? " picks" : ""}" aria-current="true" href="${href}" aria-label="${FRONT_WORDS[screen.lang].takeOff(says)}">${says}${icon("close", 14)}</a>`;
+  return chipOff(
+    screen.lang,
+    says,
+    addressWith(screen.url, { [`${of}.${field}`]: null, open: null, page: null }),
+    beside,
+  );
 }

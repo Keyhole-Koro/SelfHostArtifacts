@@ -7,12 +7,12 @@ import { githubSection, issueSettings, issuesSection } from "../issues/screens/s
 import { ISSUE_SETTINGS_REFUSED, ISSUE_SETTINGS_WORDS } from "../issues/screens/settings-words.ts";
 import { type DesignPage, designPages } from "../pages/design.ts";
 import { designPagesOf, writeDesign } from "../pages/screens/design.ts";
-import { backTo, saysDone, settings } from "../settings/frame.ts";
+import { backTo, settings } from "../settings/frame.ts";
 import { card, item, items, longText, radios, select } from "../ui/forms.ts";
 import { settingsAddress } from "../ui/frame.ts";
 import { type Html, html, type Piece } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
-import { form, more, title } from "../ui/parts.ts";
+import { form, more, saysDone, title } from "../ui/parts.ts";
 import { inTheirWords } from "../ui/refused.ts";
 import type { Screen } from "../ui/screen.ts";
 import { changeProject, type ProjectSettings, projectSettings, removeMember, setMember } from "./projects.ts";

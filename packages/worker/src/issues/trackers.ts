@@ -65,16 +65,6 @@ export async function trackersInFull({ db, actor }: Reader): Promise<Tracker[]> 
   });
 }
 
-/** How many issues are open in each project that whoever asks sees. */
-export async function openIssues({ db, actor }: Reader): Promise<Map<string, number>> {
-  const rows = await all<{ project: string; n: number }>(
-    db,
-    sql`select project, count(*) as n from issues where deleted_at is null and state not in ${CLOSED}
-      group by project having ${projectVisibleTo(actor, sql`project`)}`,
-  );
-  return new Map(rows.map(({ project, n }) => [project, n]));
-}
-
 export const listTrackers = ({ db, actor }: Reader): Promise<TrackerRow[]> =>
   all(
     db,

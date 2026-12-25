@@ -3,17 +3,17 @@ import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { addressWith } from "../../ui/screen.ts";
 import { KIND_WORDS } from "../../ui/words.ts";
-import type { Around } from "../around.ts";
 import { drawBlock } from "../blocks/index.ts";
 import { type PickBlock, type PickRow, takeOff } from "../blocks/pick.ts";
-import { isPickedIn, type Scene } from "../scene.ts";
+import type { Scene } from "../scene.ts";
 import { FRONT_WORDS } from "../words.ts";
+import type { ListPlace } from "./index.ts";
 import { LIST_WORDS } from "./words.ts";
 
 // What the full lists of issues and of pages have in common.
 
 /** The name of the list, a field for finding something in it, and what else there is to press. */
-export function drawHead({ screen, spot }: Around, kind: FrontKind, acts: Piece): Html {
+export function drawHead({ screen, spot }: ListPlace, kind: FrontKind, acts: Piece): Html {
   const t = LIST_WORDS[screen.lang];
   // Everything that narrows the list stays when one looks for words in it.
   const kept = [...screen.url.searchParams].filter(([name]) => !["q", "page", "open", "did"].includes(name));
@@ -42,21 +42,26 @@ export function drawMenu(scene: Scene, narrowings: Narrowing[], end?: Piece): Ht
 }
 
 /** What is picked in these fields, each as a chip that takes it off. Where the pane at the left shows it, it is left out. */
-export function drawTakeOffs({ front }: Around, of: FrontKind, fields: string[], scene: Scene): Html[] {
+export function drawTakeOffs({ isBeside }: ListPlace, of: FrontKind, fields: string[], scene: Scene): Html[] {
   const picked = scene.look.picked[of] ?? {};
-  return fields
-    .filter((field) => field in picked)
-    .map((field) => takeOff(of, field, scene, !!front && isPickedIn(front.shape, of, field)));
+  return fields.filter((field) => field in picked).map((field) => takeOff(of, field, scene, isBeside(of, field)));
 }
 
 /**
  * Nothing in the list. The way on takes away no more than it has to: the fields that are `inTheWay`, without which there is
  * something; else the words that one looks for; else all that is picked.
  */
-export function drawNothing({ screen, spot, look }: Around, kind: FrontKind, inTheWay: readonly string[] = []): Html {
+export function drawNothing(
+  { screen, spot, look, mayChange }: ListPlace,
+  kind: FrontKind,
+  inTheWay: readonly string[] = [],
+): Html {
   const t = LIST_WORDS[screen.lang];
   const picked = Object.keys(look.picked[kind] ?? {});
-  if (!picked.length && !spot.text) return html`<p class="empty">${FRONT_WORDS[screen.lang].nothing[kind]}</p>`;
+  if (!picked.length && !spot.text) {
+    const isNew = kind === "pages" && mayChange;
+    return html`<p class="empty">${isNew ? t.noPages : FRONT_WORDS[screen.lang].nothing[kind]}</p>`;
+  }
   const named = (fields: readonly string[]) => fields.map((field) => `${kind}.${field}`);
   const off = inTheWay.length ? named(inTheWay) : spot.text ? ["q"] : named(picked);
   const without = Object.fromEntries([...off, "page", "open"].map((name) => [name, null]));
@@ -65,7 +70,7 @@ export function drawNothing({ screen, spot, look }: Around, kind: FrontKind, inT
 
 /** The rows that are shown, and the way to those before and after them. Undefined: the database gave no answer. */
 export function drawPart<Row>(
-  it: Around,
+  it: ListPlace,
   { size, total }: { size: number; total: number },
   rows: Row[] | undefined,
   draw: (rows: Row[]) => Piece,
@@ -77,7 +82,7 @@ export function drawPart<Row>(
 }
 
 /** Which rows of a long list these are, and the way to those before and after them. */
-function drawWays({ screen, spot: { part } }: Around, size: number, shown: number, all: number): Html | null {
+function drawWays({ screen, spot: { part } }: ListPlace, size: number, shown: number, all: number): Html | null {
   if (all <= size && part === 1) return null;
   const t = LIST_WORDS[screen.lang];
   const from = (part - 1) * size;

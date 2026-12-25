@@ -19,8 +19,8 @@ const comment = (page: Page) => page.getByRole("textbox", { name: "Comment" });
 describe("an issue", () => {
   it("is written from the keyboard, with a look at how it will be", async () => {
     await issue("The first one");
-    const page = await open("/issues", mika);
-    await page.keyboard.press("c");
+    const page = await open("/p/Harbor/issues", mika);
+    await page.getByRole("link", { name: "New issue" }).press("Enter");
     await page.getByRole("textbox", { name: "Title" }).fill("Paint the boat");
     const text = page.getByRole("textbox", { name: "Description" });
     await text.fill("It has to be **blue**.");
@@ -68,8 +68,8 @@ describe("an issue", () => {
     await expect(page.getByText("Mika moved it from Todo to In Progress")).toBeVisible();
     await page.getByRole("combobox", { name: "Priority" }).selectOption("Urgent");
     await expect(page.getByText("Mika set its priority to urgent")).toBeVisible();
-    await page.goto("/issues");
-    await expect(page.getByRole("button", { name: /: In Progress\. Change$/ })).toBeVisible();
+    await page.goto("/p/Harbor/issues?issues.state=in_progress");
+    await expect(page.locator("main .is-list .row")).toContainText("Mend the sail");
   });
 
   it("is talked about: a comment is written, answered, corrected and deleted", async () => {
@@ -221,7 +221,7 @@ describe("an issue", () => {
     await page.reload();
     page.once("dialog", (question) => question.accept());
     await page.getByRole("button", { name: "Delete the issue" }).click();
-    await expect(page.getByRole("heading", { name: "Harbor · Issues" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Issues", exact: true })).toBeVisible();
     await expect(page.getByText("Sell the boat")).toHaveCount(0);
     await page.goto("/settings/trash");
     await page.getByRole("button", { name: /^Bring back .* Sell the boat$/ }).click();
@@ -236,7 +236,7 @@ describe("an issue", () => {
     const his = await open(page.url(), noa);
     his.once("dialog", (question) => question.accept());
     await his.getByRole("button", { name: "Delete the issue" }).click();
-    await expect(his.getByRole("heading", { name: "Harbor · Issues" })).toBeVisible();
+    await expect(his.getByRole("heading", { name: "Issues", exact: true })).toBeVisible();
     await comeBack(page);
     await page.getByRole("button", { name: "Comment", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText("There is no such issue (any more).");

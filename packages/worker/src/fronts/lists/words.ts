@@ -14,6 +14,8 @@ interface ListWords {
   newest: string;
   order: string;
   states: string;
+  /** Said to whoever has agents that could make some. */
+  noPages: string;
   nothingFits: string;
   showAll: string;
   parts: string;
@@ -22,6 +24,7 @@ interface ListWords {
   part: (from: number, to: number, all: number) => string;
   isPublic: string;
   forSome: string;
+  noProject: string;
 }
 
 /** What the full lists of a project say, besides what its front says too. */
@@ -38,6 +41,7 @@ export const LIST_WORDS = inLanguages<ListWords>({
     newest: "Newest first",
     order: "Order",
     states: "States",
+    noPages: "There are no pages yet. Tell an agent “make a page of this”, and it publishes the first one here.",
     nothingFits: "Nothing fits.",
     showAll: "Show all",
     parts: "Parts of the list",
@@ -46,6 +50,7 @@ export const LIST_WORDS = inLanguages<ListWords>({
     part: (from, to, all) => `${from}–${to} of ${all}`,
     isPublic: "Public link",
     forSome: "Only for some",
+    noProject: "Without a project",
   },
   ja: {
     find: { issues: "課題を検索", pages: "ページを検索" },
@@ -59,6 +64,7 @@ export const LIST_WORDS = inLanguages<ListWords>({
     newest: "新しい順",
     order: "並べ方",
     states: "状態",
+    noPages: "まだページがありません。「これをページにして」のように頼むと、エージェントが最初のページを公開します。",
     nothingFits: "条件に合うものはありません。",
     showAll: "すべて表示",
     parts: "一覧の続き",
@@ -67,5 +73,6 @@ export const LIST_WORDS = inLanguages<ListWords>({
     part: (from, to, all) => `${from}〜${to}件目（全${all}件）`,
     isPublic: "公開リンクあり",
     forSome: "一部の人だけ",
+    noProject: "プロジェクトなし",
   },
 });

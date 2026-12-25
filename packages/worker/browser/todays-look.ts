@@ -2,9 +2,6 @@
 
 /** The screens that still look like that. One that is new has to do without the exceptions below. */
 export const STILL_OLD = new Set([
-  "All pages",
-  "A project",
-  "A label",
   "A search",
   "A search without an answer",
   "A page",
@@ -14,12 +11,9 @@ export const STILL_OLD = new Set([
   "A comparison",
   "The editor",
   "The editor of HTML",
-  "Issues",
   "The board",
   "A new issue",
   "An issue",
-  "Notifications",
-  "Activity",
   "A public page",
   "A secret",
 ]);

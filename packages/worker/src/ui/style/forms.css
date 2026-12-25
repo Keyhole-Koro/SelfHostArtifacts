@@ -70,6 +70,22 @@
   display: none;
 }
 
+/* ---- A screen that is there for one form ---- */
+.centre > .begin {
+  max-width: 640px;
+}
+.begin > form {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+}
+.begin > form > .field {
+  justify-self: stretch;
+}
+.begin > form > .btn {
+  margin-top: 6px;
+}
+
 /* ---- Something to take along ---- */
 .copy {
   display: flex;

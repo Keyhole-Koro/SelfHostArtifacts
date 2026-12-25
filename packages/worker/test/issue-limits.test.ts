@@ -229,9 +229,9 @@ describe("what a request asks of the database", () => {
       for (const path of [
         "/issues",
         "/issues?view=board",
-        `/issues?project=${P}`,
-        `/issues?project=${P}&state=todo`,
-        "/issues?state=deciding",
+        `/p/${P}/issues`,
+        `/p/${P}/issues?issues.state=todo`,
+        "/issues?issues.waiting=true",
         "/issues?q=thing",
         "/issues/pulse",
         "/issues/options",

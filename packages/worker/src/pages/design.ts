@@ -9,6 +9,7 @@
 
 import { DESIGN_LABEL, type VersionFile } from "@artifact/shared";
 import { all, sql } from "../core/sql.ts";
+import { inLanguages } from "../ui/lang.ts";
 import { isBrowser, nameOfPerson } from "./store.ts";
 import type { Template } from "./templates.ts";
 
@@ -72,10 +73,19 @@ export async function designPages(db: D1Database, scope?: { project: string | nu
 }
 
 /** What the owner starts from when they write some (Settings, or a project's settings). */
-export const DESIGN_TEMPLATE: Template = {
-  id: "design",
-  name: "Design instructions",
-  labels: [DESIGN_LABEL],
-  body: (t) =>
-    `# ${t}\n\nHow pages should look and read, for the agents that make them: for example the language and tone, colours and fonts, how much fits on a screen, when to draw a figure, what to leave out.\n\n## Words\n\n- \n\n## Look\n\n- \n\n## Never\n\n- \n`,
-};
+export const DESIGN_TEMPLATE = inLanguages<Template>({
+  en: {
+    id: "design",
+    name: "Design instructions",
+    labels: [DESIGN_LABEL],
+    body: (t) =>
+      `# ${t}\n\nHow pages should look and read, for the agents that make them: for example the language and tone, colours and fonts, how much fits on a screen, when to draw a figure, what to leave out.\n\n## Words\n\n- \n\n## Look\n\n- \n\n## Never\n\n- \n`,
+  },
+  ja: {
+    id: "design",
+    name: "ページの書き方",
+    labels: [DESIGN_LABEL],
+    body: (t) =>
+      `# ${t}\n\nページを作るエージェントへの指示です。たとえば、言葉と調子、色と書体、1画面に入れる量、図にするもの、書かないこと。\n\n## 言葉\n\n- \n\n## 見た目\n\n- \n\n## しないこと\n\n- \n`,
+  },
+});

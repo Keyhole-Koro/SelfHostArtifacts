@@ -9,7 +9,6 @@
 .block.list-head > h2 {
   margin: 0 10px 0 0;
 }
-/* At the end of the line; where there is no room for it, in one of its own, like the chips. */
 .list-head > .seg {
   margin-right: 0;
 }
@@ -141,7 +140,14 @@
 @container sheet (max-width: 580px) {
   .list-head .btn:has(svg) > span {
     position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
     clip-path: inset(50%);
+  }
+  /* In a line of its own, like the chips. */
+  .list-head > .seg {
+    order: 1;
   }
   .list-head .btn:has(svg) {
     padding: 0 11px;

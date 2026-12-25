@@ -7,16 +7,18 @@ import { attempt } from "../core/attempt.ts";
 import { allOf, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import type { FactsRow } from "../fronts/blocks/facts.ts";
+import { issueLine } from "../fronts/done.ts";
 import { faceOf } from "../fronts/face.ts";
+import { type PulseRow, pulseOf, sitePulseQuery } from "../fronts/pulse.ts";
 import { STANDARD_SHAPES, type Standard } from "../fronts/standard.ts";
 import { shapeFor } from "../fronts/waiting.ts";
 import { type AskedIssue, askedQuery, drawAsked } from "../issues/asked.ts";
 import { OPEN } from "../issues/rows.ts";
 import { type RailRow, railProjects, railQuery } from "../projects/rail.ts";
-import { frame, projectAddress, type RailProject } from "../ui/frame.ts";
+import { addressNow } from "../site/before.ts";
+import { frame, pagesAddress, projectAddress, type RailProject } from "../ui/frame.ts";
 import { type Html, html, type Piece } from "../ui/html.ts";
-import { icon } from "../ui/icons.ts";
-import { hueOf, tile } from "../ui/looks.ts";
+import { hueOf, projectSign, tile } from "../ui/looks.ts";
 import { count, dayHeading, more, row, STATE_SIGNS, time, title } from "../ui/parts.ts";
 import { type Screen, screenOf } from "../ui/screen.ts";
 import { FRAME_WORDS, KIND_WORDS } from "../ui/words.ts";
@@ -30,24 +32,27 @@ const QUESTIONS = 4;
 const PAGES = 8;
 
 type AskedRow = AskedIssue & { total: number };
+/** Nothing opens beside what stands here. */
+const addressOf = (key: string): string => `/issues/${key}`;
 
-homeScreens.get("/", signedIn, async (c, next) => {
-  // The lists of pages with this address are in pages/screens/home.tsx.
-  if (["all", "label", "project"].some((name) => c.req.query(name) !== undefined)) return next();
+homeScreens.get("/", signedIn, async (c) => {
+  const now = addressNow(new URL(c.req.url));
+  if (now) return c.redirect(now, 302);
   const { work } = c.var;
   const owner = isOwner(work.actor);
-  const [rail, rows, latest, [loose], asked] = await allOf<[RailRow, ProjectRow, LatestPage, { n: number }, AskedRow]>(
-    work.db,
-    [
-      railQuery(work),
-      projectsQuery(work),
-      latestQuery(work, PAGES),
-      looseQuery(work),
-      owner
-        ? askedQuery(sql`i.decision_at is not null and i.deleted_at is null and i.state in ${OPEN}`, QUESTIONS)
-        : sql`select null where false`,
-    ],
-  );
+  const [[pulse], rail, rows, latest, [loose], asked] = await allOf<
+    [PulseRow, RailRow, ProjectRow, LatestPage, { n: number }, AskedRow]
+  >(work.db, [
+    // First: what changes from here on is noticed the next time.
+    sitePulseQuery(work),
+    railQuery(work),
+    projectsQuery(work),
+    latestQuery(work, PAGES),
+    looseQuery(work),
+    owner
+      ? askedQuery(sql`i.decision_at is not null and i.deleted_at is null and i.state in ${OPEN}`, QUESTIONS)
+      : sql`select null where false`,
+  ]);
   const screen = screenOf(c);
   const projects = railProjects(rail);
   const isEmpty = !projects.length && !latest.length;
@@ -65,6 +70,8 @@ homeScreens.get("/", signedIn, async (c, next) => {
       at: "home",
       projects,
       body: html`<main class="home"><header class="head"><div class="line">${dayHeading(screen.clock)}</div></header>${body}</main>`,
+      pulse: { now: pulseOf(pulse), at: "/pulse" },
+      toast: issueLine(screen, addressOf),
     }),
   );
 });
@@ -77,9 +84,9 @@ function waiting(asked: AskedRow[], screen: Screen, works: boolean): Piece {
   const mayAnswer = screen.viewer.sessionKind === "full";
   return html`<section class="paper waiting"><h2>${t.waiting}${count(total)}</h2>${drawAsked(asked, screen, {
     mayAnswer,
-    leadsTo: (key) => `/issues/${key}`,
+    leadsTo: addressOf,
     named: true,
-  })}${total > asked.length && more("/issues?waiting=true", t.moreWait(total - asked.length))}</section>`;
+  })}${total > asked.length && more("/issues?issues.waiting=true", t.moreWait(total - asked.length))}</section>`;
 }
 
 /** A card for each project, the one in which something happened last first. */
@@ -112,7 +119,7 @@ async function cards(
       html`<a class="card" href="${projectAddress(project.name)}" style="--h:${hueOf(project)}">${tile(project)}${count(project.waiting)}<span class="what"><b><span>${project.name}</span>${last && time(last.at, screen.clock)}</b>${
         last && html`<span class="last">${last.state && STATE_SIGNS[last.state]}${title(last.title)}</span>`
       }</span>${numbers[i] && faces[i]!.draw(numbers[i][0], screen)}</a>`,
-  )}${loose > 0 && html`<a class="card loose" href="/?project="><span class="what">${t.noProject}</span><span class="face">${KIND_WORDS[screen.lang].nPages(loose)}</span></a>`}</nav>`;
+  )}${loose > 0 && html`<a class="card loose" href="${pagesAddress(null)}"><span class="what">${t.noProject}</span><span class="face">${KIND_WORDS[screen.lang].nPages(loose)}</span></a>`}</nav>`;
 }
 
 /** The front of a project as far as a card needs it: the stored one, or the standard one that it has or would get. */
@@ -121,21 +128,18 @@ const shapeOf = ({ shape, standard, issue }: ProjectRow): Shape =>
 
 function latestPages(pages: readonly LatestPage[], screen: Screen, projects: readonly RailProject[]): Piece {
   const t = HOME_WORDS[screen.lang];
-  const known = new Map(projects.map((project) => [project.name, project]));
   if (!pages.length) return null;
   return html`<section class="paper latest"><h2>${t.latest}</h2><div class="rows">${pages.map(
     ({ id, title, project, updated_at }) =>
       row({
         href: `/a/${id}`,
         title,
-        sign: project === null ? NO_TILE : tile(known.get(project) ?? { name: project }, 17),
+        sign: projectSign(projects, project),
         under: [project ?? t.noProject],
         end: time(updated_at, screen.clock),
       }),
-  )}</div><p class="ways">${more("/?all=1", t.allPages)}${more("/activity", t.activity)}</p></section>`;
+  )}</div><p class="ways">${more("/pages", t.allPages)}${more("/activity", t.activity)}</p></section>`;
 }
-
-const NO_TILE = html`<span class="tile none">${icon("page", 17)}</span>`;
 
 /** A site in which there is nothing for them. The owner reads how the first thing comes here. */
 function nothing(screen: Screen, owner: boolean, host: string): Html {

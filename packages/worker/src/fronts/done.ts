@@ -1,7 +1,7 @@
 import { ISSUE_STATES } from "@artifact/shared";
 import { type Html, html } from "../ui/html.ts";
 import { form, toast } from "../ui/parts.ts";
-import { addressAfter, addressWith, justDone } from "../ui/screen.ts";
+import { addressAfter, addressWith, justDone, type Screen } from "../ui/screen.ts";
 import { FRAME_WORDS } from "../ui/words.ts";
 import type { Around } from "./around.ts";
 import { namesOf } from "./names.ts";
@@ -34,25 +34,38 @@ const UNDO: Partial<Record<string, string>> = {
   refused: "reopen",
 };
 
-/** The line that says what was just done, with the way to undo it. */
-export function doneLine({ screen, project, front, mayChange }: Around): Html | null {
-  const { what, about } = justDone(screen) ?? {};
-  if (!what || about === undefined) return null;
+/**
+ * The line that says what was just done to an issue: "answered.HAR-3", or "moved.HAR-3.todo" with the state that it had, and
+ * the way to undo it. `leadsTo`: where the issue opens, if that is not beside what is there.
+ */
+export function issueLine(screen: Screen, leadsTo?: (key: string) => string): Html | null {
+  const { what, about = "" } = justDone(screen) ?? {};
   const t = FRONT_WORDS[screen.lang];
-  const undo = (action: string, values: Record<string, string>): Html =>
-    form(screen, action, values, html`<button>${FRAME_WORDS[screen.lang].undo}</button>`);
-
-  // About an issue: "answered.HAR-3", or "moved.HAR-3.todo" with the state that it had.
   const [, key, was] = /^([A-Z][A-Z0-9]*-\d+)(?:\.(\w+))?$/.exec(about) ?? [];
-  if (key && what === "answered")
-    return toast(t.answered(key), html`<a href="${addressWith(screen.url, { open: key, panel: null })}">${t.open}</a>`);
+  if (key && what === "answered") {
+    const href = leadsTo?.(key) ?? addressWith(screen.url, { open: key, panel: null });
+    return toast(t.answered(key), html`<a href="${href}">${t.open}</a>`);
+  }
   if (key && what === "moved")
     return toast(
       t.moved(key),
       ISSUE_STATES.some((state) => state === was) &&
-        undo(`/issues/${key}`, { state: was!, back: addressAfter(screen, "undone") }),
+        undo(screen, `/issues/${key}`, { state: was!, back: addressAfter(screen, "undone") }),
     );
+  return what === "undone" && !about ? toast(t.did.undone) : null;
+}
 
+const undo = (screen: Screen, action: string, values: Record<string, string>): Html =>
+  form(screen, action, values, html`<button>${FRAME_WORDS[screen.lang].undo}</button>`);
+
+/** The line that says what was just done on the screen of a project. */
+export function doneLine({ screen, project, front, mayChange }: Around): Html | null {
+  const { what, about } = justDone(screen) ?? {};
+  if (!what || about === undefined) return null;
+  const line = issueLine(screen);
+  if (line) return line;
+
+  const t = FRONT_WORDS[screen.lang];
   // "undone.block:work,order:left": what was changed again since, and stays.
   if (what === "undone" && about && front)
     return toast(t.undoneExcept(namesOf(front.shape, about.split(","), screen.lang)));
@@ -62,6 +75,7 @@ export function doneLine({ screen, project, front, mayChange }: Around): Html | 
   const change = mayChange && /^\d+$/.test(about) && UNDO[what];
   return toast(
     t.did[what as keyof typeof t.did],
-    change && undo(`${frontAddress(project.name)}/changes/${about}/${change}`, { back: addressWith(screen.url, {}) }),
+    change &&
+      undo(screen, `${frontAddress(project.name)}/changes/${about}/${change}`, { back: addressWith(screen.url, {}) }),
   );
 }

@@ -1,8 +1,7 @@
 import { ISSUE_STATES } from "@artifact/shared";
 import { isOwner, projectVisibleTo, visibleTo } from "../access/access.ts";
-import type { Viewer } from "../core/app.ts";
 import { type Sql, sql } from "../core/sql.ts";
-import type { Reader } from "../core/work.ts";
+import type { Actor, Reader } from "../core/work.ts";
 
 /**
  * A few words that change when something changes that the screens of a project show. A screen that stays open asks for
@@ -12,13 +11,27 @@ import type { Reader } from "../core/work.ts";
  */
 export type PulseRow = Record<string, string | number | null>;
 
+/** When an issue changed last: anywhere, and in the project `s` of a query. */
+const ANY_ISSUE = sql`(select updated_at from issues order by updated_at desc limit 1)`;
+const ITS_ISSUE = sql`(select max(at) from (select (select updated_at from issues where project = s.name and state = value
+  order by updated_at desc limit 1) as at from json_each(${JSON.stringify(ISSUE_STATES)})))`;
+/** What no issue tells by its own time, such as a new day for a milestone. */
+const ITS_NEWS = sql`(select changed_at from issue_trackers where project = s.name)`;
+/** By which the number at the bell changes: what they were told last, and when they read any of it. */
+const itsBell = (actor: Actor): Sql => {
+  const theirs = sql`from notifications where user_id = ${actor.type === "user" ? actor.id : null}`;
+  return sql`(select created_at ${theirs} and read_at is null order by created_at desc limit 1) as told,
+    (select max(read_at) ${theirs}) as read`;
+};
+/** When something happened last on a page that they see. */
+const pageIn = (actor: Actor, project: Sql): Sql =>
+  sql`(select v.at from activity v join artifacts a on a.id = v.artifact_id where v.project is ${project}
+    and a.deleted_at is null and ${visibleTo(actor)} order by v.at desc limit 1)`;
+
 /** No row: there is no such project, or they do not see it. */
 export function pulseQuery({ actor }: Pick<Reader, "actor">, project: string): Sql {
   // The owner has the numbers of all projects at the rail, and is the only one who hears of ideas and wishes.
-  const issues = isOwner(actor)
-    ? sql`(select updated_at from issues order by updated_at desc limit 1) as issue`
-    : sql`(select max(at) from (select (select updated_at from issues where project = s.name and state = value
-        order by updated_at desc limit 1) as at from json_each(${JSON.stringify(ISSUE_STATES)}))) as issue`;
+  const issue = isOwner(actor) ? ANY_ISSUE : ITS_ISSUE;
   const more = isOwner(actor)
     ? sql`, (select deleted_at from artifacts where project = s.name and deleted_at is not null
           order by deleted_at desc limit 1) as trashed,
@@ -26,13 +39,23 @@ export function pulseQuery({ actor }: Pick<Reader, "actor">, project: string): S
         (select count(*) from front_changes where state = 'waits' and project = s.name) as waits,
         (select count(*) from front_wishes where done_at is null and project = s.name) as wishes`
     : sql``;
-  return sql`select ${issues},
-      (select v.at from activity v join artifacts a on a.id = v.artifact_id where v.project = s.name
-        and a.deleted_at is null and ${visibleTo(actor)} order by v.at desc limit 1) as page,
-      (select changed_at from issue_trackers where project = s.name) as other,
+  return sql`select ${itsBell(actor)}, ${issue} as issue, ${pageIn(actor, sql`s.name`)} as page, ${ITS_NEWS} as other,
       coalesce(f.n, 0) as front${more}
     from spaces s left join fronts f on f.project = s.name where s.name = ${project} and ${projectVisibleTo(actor, sql`s.name`)}`;
 }
 
-export const pulseOf = ({ unread }: Pick<Viewer, "unread">, row: PulseRow | undefined): string =>
-  [unread, ...Object.values(row ?? {})].map((word) => word ?? "-").join(" ");
+/** The same for the screens of the whole site. Whoever does not see all of it is told of each project that they see. */
+export const sitePulseQuery = ({ actor }: Pick<Reader, "actor">): Sql =>
+  isOwner(actor)
+    ? sql`select ${itsBell(actor)}, ${ANY_ISSUE} as issue, (select at from activity order by at desc limit 1) as page,
+        (select max(changed_at) from issue_trackers) as other,
+        (select deleted_at from artifacts where deleted_at is not null order by deleted_at desc limit 1) as trashed`
+    : sql`select ${itsBell(actor)}, max(issue) as issue, max(page) as page, max(other) as other from (
+        select ${ITS_ISSUE} as issue, ${pageIn(actor, sql`s.name`)} as page, ${ITS_NEWS} as other
+          from spaces s where ${projectVisibleTo(actor, sql`s.name`)}
+        union all select null, ${pageIn(actor, sql`null`)}, null)`;
+
+export const pulseOf = (row: PulseRow | undefined): string =>
+  Object.values(row ?? {})
+    .map((word) => word ?? "-")
+    .join(" ");

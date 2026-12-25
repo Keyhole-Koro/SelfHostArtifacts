@@ -53,12 +53,3 @@ export function pairingCode(): string {
   const chars = Array.from(bytes, (b) => PAIR_ALPHABET[b % PAIR_ALPHABET.length]).join("");
   return `${chars.slice(0, 4)}-${chars.slice(4)}`;
 }
-
-export function timingSafeEqual(a: string, b: string): boolean {
-  const x = utf8(a);
-  const y = utf8(b);
-  if (x.length !== y.length) return false;
-  let diff = 0;
-  for (let i = 0; i < x.length; i++) diff |= x[i]! ^ y[i]!;
-  return diff === 0;
-}

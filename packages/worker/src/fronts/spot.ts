@@ -1,6 +1,9 @@
 import { FRONT_FIELDS, type FrontField, type FrontKind } from "@artifact/shared";
 import type { Look } from "./kinds.ts";
 
+/** The orders of all pages: as they are read, or the latest first. */
+export type Order = "read" | "new";
+
 /**
  * Where somebody is on the screen of a project: what they picked, what they opened, and whether they look at a proposal,
  * at an earlier screen or arrange this one. All of it is in the address, so that a link, a reload and the way back work.
@@ -11,7 +14,7 @@ export interface Spot {
   /** On the full list of a kind: the words that they look for, which part of a long list, and in which order. */
   text?: string;
   part: number;
-  order?: "read" | "new";
+  order?: Order;
   /** The key of the issue beside the blocks. */
   open?: string;
   panel?: "ask" | "past";

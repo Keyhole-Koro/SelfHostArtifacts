@@ -18,10 +18,10 @@ beforeAll(async () => {
 describe("what others did", () => {
   it("is listed for all projects, or for one, and leads to what changed", async () => {
     const page = await open("/activity", mika);
-    await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(4);
-    await page.getByRole("navigation", { name: "Projects" }).getByRole("link", { name: "Harbor" }).click();
-    await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(3);
-    await page.getByRole("link", { name: "see changes" }).click();
+    await expect(page.locator("main .row")).toHaveCount(4);
+    await page.getByRole("group", { name: "Projects" }).getByRole("link", { name: "Harbor" }).click();
+    await expect(page.locator("main .row")).toHaveCount(3);
+    await page.getByRole("link", { name: "Changes" }).click();
     await expect(page.getByText("Red.")).toBeVisible();
     await expect(page.getByText("Blue.")).toBeVisible();
   });
@@ -29,18 +29,20 @@ describe("what others did", () => {
   it("is told to the person whom it concerns, until they have seen it", async () => {
     const phone = await open("/", mika, PHONE);
     await phone.getByRole("link", { name: "Notifications 2" }).tap();
-    const comment = phone.getByRole("listitem").filter({ hasText: "Why blue?" });
-    await comment.getByRole("link", { name: "Boat" }).tap();
+    await phone.getByRole("link", { name: /^Boat.*Why blue\?/ }).tap();
     await expect(phone.getByRole("article")).toContainText("Why blue?");
     await expect(phone.getByRole("link", { name: "Notifications", exact: true })).toBeVisible();
   });
 
-  it("is told about every page of a project that a person watches", async () => {
-    const page = await open("/?project=Garden", mika);
-    await page.getByRole("button", { name: "Watch this project" }).click();
-    await expect(page.getByRole("button", { name: "Watching" })).toBeVisible();
+  it("is told about every page of a project that a person follows, until they have read of it", async () => {
+    const page = await open("/activity?project=Garden", mika);
+    await page.getByRole("button", { name: "Notify me" }).click();
+    await expect(page.getByRole("button", { name: "Notifying you" })).toBeVisible();
     await published("Orchard", "Apples.", { project: "Garden" });
     await page.goto("/notifications");
-    await expect(page.getByRole("listitem").filter({ hasText: "you watch it" }).first()).toContainText("Orchard");
+    await expect(page.locator("main .row.news").first()).toContainText("Orchard");
+    await page.getByRole("button", { name: "Mark all as read" }).click();
+    await expect(page.locator("main .row.news")).toHaveCount(0);
+    await expect(page.locator("main .row").first()).toContainText("Orchard");
   });
 });

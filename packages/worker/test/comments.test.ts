@@ -18,6 +18,10 @@ async function threadId(id: string): Promise<string> {
   return comments.filter((c) => !c.reply_to).at(-1)!.id;
 }
 
+/** The row of a page in a list, and not in what stands beside that. */
+const rowOf = (html: string, id: string): string =>
+  html.split('data-block="all"')[1]!.split(`href="/a/${id}"`)[1]!.split("</a>")[0]!;
+
 describe("comments", () => {
   it("takes a comment on a passage and a reply, shows them escaped, counts open threads, and settles them", async () => {
     const device = await createDevice();
@@ -46,7 +50,7 @@ describe("comments", () => {
     expect(html).toContain("Yes, 32.");
     expect(html).toContain("thirty-two \\u003c/script\\u003e slots");
     expect(html).not.toContain('thirty-two </script> slots"');
-    expect(await (await browserGet("/?all=1", bob.cookie)).text()).toContain("1 comment");
+    expect(rowOf(await (await browserGet("/pages", bob.cookie)).text(), page.body.id)).toContain("1 comment");
 
     // Settling: not by someone else, but by the thread's author or the owner.
     expect(
@@ -181,9 +185,8 @@ describe("comments", () => {
     // An older version stored the "" as it was, and nobody could settle the thread, nor find it in a list.
     await env.DB.prepare("update comments set reply_to = '' where id = ?").bind(id).run();
     const { cookie, csrf } = await sessionCookie("root");
-    const project = await (await browserGet("/?project=Pier", cookie)).text();
-    expect(project).toContain('title="1 open comment thread"');
-    expect(project).toContain(`?comments=1#c-${id}"`);
+    const pages = await (await browserGet("/p/Pier/pages", cookie)).text();
+    expect(rowOf(pages, new URL(url).pathname.slice("/a/".length))).toContain("1 comment");
     await browserPost(`${new URL(url).pathname}/comments/${id}/resolve`, cookie, { csrf });
     expect(await (await signedFetch(device, "GET", path)).json()).toMatchObject({ comments: [{ id, resolved: true }] });
   });

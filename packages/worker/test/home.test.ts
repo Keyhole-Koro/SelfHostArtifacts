@@ -7,6 +7,7 @@ import {
   hiddenIn,
   issue,
   json,
+  linkTo,
   owner,
   page,
   see,
@@ -80,11 +81,15 @@ describe("home", () => {
     expect(on(html, "waiting")).toMatch(/^Waiting for you 5 Which rope\? Almanac ALM-1 One of these\? 1 This 2 That/);
     expect(on(html, "waiting")).toMatch(/Which port\? .* 1 more$/);
     expect(on(html, "waiting")).not.toContain("Which crew?");
-    expect(html).toContain('href="/issues?waiting=true"');
+    expect(html).toContain('href="/issues?issues.waiting=true"');
     const form = hiddenIn(html, "/issues/ALM-1/comments");
     const answer = await send("/issues/ALM-1/comments", { ...form, choice: "This" });
     expect(answer).toMatchObject({ status: 303, to: `/?${did("answered.ALM-1")}` });
-    expect(on(await home(), "waiting")).toMatch(/^Waiting for you 4 Which day\?/);
+    const after = (await see(answer.to)).html;
+    expect(on(after, "waiting")).toMatch(/^Waiting for you 4 Which day\?/);
+    const line = after.split('class="toast"')[1]!;
+    expect(wordsOf(line)).toContain("ALM-1");
+    expect(linkTo(line, "Open"), "nothing opens beside what stands here").toBe("/issues/ALM-1");
   });
 
   it("asks nobody but the owner, and nobody in a session without a passkey", async () => {
@@ -122,8 +127,10 @@ describe("home", () => {
     expect(html).toMatch(/<h1 data-today><span>\d+月\d+日<\/span><small>.曜日<\/small><\/h1>/);
   });
 
-  it("leaves the lists of all pages where they were", async () => {
-    for (const path of ["/?all=1", "/?label=home", "/?project=Harbor"])
-      expect((await see(path)).html, path).not.toContain('class="home"');
+  it("follows what is new while it stays open", async () => {
+    for (const who of [owner, guest]) {
+      const { pulse } = JSON.parse((await see("/pulse", who)).html);
+      expect(await home(who)).toContain(`data-pulse="${pulse}" data-pulse-at="/pulse"`);
+    }
   });
 });

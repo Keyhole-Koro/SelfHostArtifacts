@@ -35,6 +35,12 @@ export function tile(project: KnownProject, size = 22): Html {
   return html`<span class="tile" style="--h:${hueOf(project)}" aria-hidden="true">${sign ? icon(sign, size) : lettersOf(project.name)}</span>`;
 }
 
+/** Before a row that is about something in a project, or in none: its tile, smaller. */
+export function projectSign(known: readonly KnownProject[], name: string | null | undefined): Html {
+  if (!name) return html`<span class="tile none">${icon("page", 17)}</span>`;
+  return tile(known.find((project) => project.name === name) ?? { name }, 17);
+}
+
 /** One or two letters: "Harbor" is Ha, "tide-table" and "TideTable" are TT, "潮見表" is 潮. */
 export function lettersOf(name: string): string {
   const words = name.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2").match(/\p{L}[\p{L}\p{M}\p{N}]*/gu) ?? [name.trim()];

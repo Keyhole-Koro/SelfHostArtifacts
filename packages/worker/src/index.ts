@@ -21,10 +21,10 @@ import { hooks } from "./issues/webhook.ts";
 import { commentAnswers } from "./pages/screens/comments.tsx";
 import { diffScreen } from "./pages/screens/diff.tsx";
 import { editScreen } from "./pages/screens/edit.tsx";
-import { feedScreens } from "./pages/screens/feed.tsx";
+import { feedScreens } from "./pages/screens/feed.ts";
 import { frameAnswers } from "./pages/screens/frame.ts";
-import { homeScreen } from "./pages/screens/home.tsx";
 import { manageAnswers } from "./pages/screens/manage.ts";
+import { newPageScreens } from "./pages/screens/new.ts";
 import { publicScreens } from "./pages/screens/public.tsx";
 import { searchScreen } from "./pages/screens/search.tsx";
 import { INDEX_SCRIPT } from "./pages/screens/settings.ts";
@@ -34,6 +34,8 @@ import { content } from "./render/serve.ts";
 import { secretPages } from "./secrets/page.tsx";
 import secret from "./secrets/secret.browser.ts?script";
 import { settingsScreens } from "./settings/screens.ts";
+import { oldAddresses } from "./site/before.ts";
+import { siteLists } from "./site/lists.ts";
 import { assetResponse } from "./ui/assets.ts";
 import { FRAME_SCRIPT, PHRASES_SCRIPT, SITE_STYLE } from "./ui/document.ts";
 import paperInPaper from "./ui/papers/paper-in-paper.browser.ts?script";
@@ -100,13 +102,15 @@ app.use(pageSecurity);
 app.route("/", frontScreens);
 app.route("/", frontForms);
 app.route("/", homeScreens);
+app.route("/", siteLists);
+app.route("/", oldAddresses);
 app.route("/auth", auth);
 app.route("/invite", invites);
 app.route("/secret", secretPages);
 app.route("/projects", projectPages);
 app.route("/issues", issuePages);
 for (const screens of [
-  homeScreen,
+  newPageScreens,
   viewerScreen,
   frameAnswers,
   diffScreen,

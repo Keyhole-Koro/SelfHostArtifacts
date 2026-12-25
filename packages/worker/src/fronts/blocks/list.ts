@@ -3,9 +3,9 @@ import { type Sql, sql } from "../../core/sql.ts";
 import { type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { row as line, more, STATE_SIGNS, time, title } from "../../ui/parts.ts";
-import { column, columns, countOf, KINDS, type Look, rowsOf, wordOf } from "../kinds.ts";
+import { column, columns, countOf, KINDS, type Look, rowsOf, type WideLook, wordOf } from "../kinds.ts";
 import { nameOfRows, nameOfValue } from "../row-names.ts";
-import { type Draw, goneIn, listAddress, rowAddress, type Scene } from "../scene.ts";
+import { type Draw, goneIn, listAddress, rowAddress, type Scene, signOf } from "../scene.ts";
 import { FRONT_WORDS } from "../words.ts";
 import { drawTree, type LeafRow, routeQuery } from "./tree.ts";
 
@@ -59,7 +59,7 @@ export function listQuery(block: ListBlock, look: Look): Sql {
 }
 
 /** Some of all rows in their order, for the full list of a kind, which knows already how many there are. */
-export const partQuery = (block: ListBlock, look: Look, skip: number): Sql =>
+export const partQuery = (block: ListBlock, look: WideLook, skip: number): Sql =>
   shownOf(
     block,
     look,
@@ -68,11 +68,12 @@ export const partQuery = (block: ListBlock, look: Look, skip: number): Sql =>
   );
 
 /** What the list shows of the rows that are `chosen`. So nothing is looked up for a row that is left out. */
-function shownOf(block: ListBlock, { reader }: Look, chosen: Sql, ...counts: Sql[]): Sql {
+function shownOf(block: ListBlock, { reader, project }: WideLook, chosen: Sql, ...counts: Sql[]): Sql {
   const { id, row, from, value } = KINDS[block.of];
   const values = value(reader);
   const wanted = new Set([...fieldsOf(block), "title"]);
   if (block.of === "issues") wanted.add("state");
+  if (project === undefined) wanted.add("project");
   if (block.group) wanted.add(block.group);
   const shown = [column(id, "id"), ...[...wanted].map((name) => column(values[name]!, name)), ...counts];
   return sql`select ${columns(shown)} from (${chosen}) one cross join ${from} where ${row} = one."row" order by ${orderOf(block)}`;
@@ -153,8 +154,14 @@ function drawRows(block: ListBlock, rows: ListRow[], scene: Scene): Html {
     line({
       href: rowAddress(scene, block.of, row.id),
       title: row.title,
-      sign: row.state ? STATE_SIGNS[row.state] : html`<span class="ic">${icon("page", 18)}</span>`,
-      under: under.map((field) => (field === "priority" ? drawUrgency(row, scene) : drawValue(field, row, scene))),
+      // Of which project it is counts more there than its state, which the heading above it says.
+      sign:
+        signOf(scene, row["project"] as string | null) ??
+        (row.state ? STATE_SIGNS[row.state] : html`<span class="ic">${icon("page", 18)}</span>`),
+      under: [
+        scene.projects && row["project"],
+        ...under.map((field) => (field === "priority" ? drawUrgency(row, scene) : drawValue(field, row, scene))),
+      ],
       end: last && drawValue(last, row, scene),
       current: isChosen(block, row, scene),
       data: opens(block),

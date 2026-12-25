@@ -189,8 +189,8 @@ describe("public links", () => {
     const owner = await sessionCookie(ROOT);
     const { id } = await publishPage();
     await share(id, owner);
-    const list = await (await browserGet("/?all=1", owner.cookie)).text();
-    expect(list).toMatch(/Shared page<\/a>[\s\S]{0,400}public/);
+    const list = await (await browserGet("/pages", owner.cookie)).text();
+    expect(list.split(`href="/a/${id}"`)[1]!.split("</a>")[0]).toContain("Public link");
   });
 
   it("keeps the frame's URL while the public page renews its lease, and still closes it when the link is turned off", async () => {

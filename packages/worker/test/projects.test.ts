@@ -107,32 +107,13 @@ describe("projects", () => {
     );
   });
 
-  it("narrows the list of all pages", async () => {
-    const device = await createDevice();
-    await publish(device, PAGE, { project: "Gamma", title: "Gamma page" });
-    await publish(device, PAGE, { project: "Delta", title: "Delta page" });
-    const owner = await sessionCookie("root");
-
-    const all = await (await browserGet("/?all=1", owner.cookie)).text();
-    expect(all).toContain("Gamma page");
-    expect(all).toContain("Delta page");
-
-    const gamma = await (await browserGet("/?project=Gamma", owner.cookie)).text();
-    expect(gamma).toContain("Gamma page");
-    expect(gamma).not.toContain("Delta page");
-    // One project shows as the tree of its pages.
-    expect(gamma).toContain('class="tree"');
-    expect(gamma).toContain("1 page");
-    expect(await (await browserGet("/?project=Nothing", owner.cookie)).text()).toContain("No page here.");
-  });
-
   it("lets the owner move a page from its viewer, and not a viewer", async () => {
     const device = await createDevice();
     const page = await publish(device, PAGE, { project: "Epsilon" });
     const owner = await sessionCookie("root");
     const html = await (await browserGet(`/a/${page.body.id}`, owner.cookie)).text();
     expect(html).toContain(`action="/a/${page.body.id}/project"`);
-    expect(html).toContain('href="/?project=Epsilon"');
+    expect(html).toContain('href="/p/Epsilon"');
 
     const res = await browserPost(`/a/${page.body.id}/project`, owner.cookie, { csrf: owner.csrf, project: "Zeta" });
     expect(res.status).toBe(303);

@@ -7,16 +7,15 @@ import { icon } from "../../ui/icons.ts";
 import { more } from "../../ui/parts.ts";
 import { addressWith } from "../../ui/screen.ts";
 import { KIND_WORDS } from "../../ui/words.ts";
-import type { Around } from "../around.ts";
 import { type AskRow, askQuery, drawAskedIn } from "../blocks/ask.ts";
 import { drawGroups, type ListBlock, type ListRow, partQuery } from "../blocks/list.ts";
 import { chip, type PickBlock, type PickRow, pickQuery } from "../blocks/pick.ts";
-import type { Look } from "../kinds.ts";
+import type { WideLook } from "../kinds.ts";
 import type { Scene } from "../scene.ts";
 import { blockFor } from "../waiting.ts";
 import { FRONT_WORDS } from "../words.ts";
 import { foundIn, MANY } from "./counts.ts";
-import type { FullList } from "./index.ts";
+import type { FullList, ListPlace } from "./index.ts";
 import { drawHead, drawMenu, drawNothing, drawPart, drawTakeOffs } from "./parts.ts";
 import { LIST_WORDS } from "./words.ts";
 
@@ -28,13 +27,14 @@ const STATES = ["in_review", "in_progress", "todo", "backlog", "done", "canceled
 type Rows = (ListRow | AskRow)[];
 type Answers = [rows?: Rows, milestones?: PickRow[], labels?: PickRow[], may?: { changeable: number }[]];
 
+const NO_ROWS = sql`select null where false`;
 const pick = (field: string): PickBlock => ({ id: field, show: "pick", of: "issues", field });
 
 /**
- * All issues of a project: the open ones by state, or those that are picked; closed ones too, when somebody looks for words
- * that only these have. Those that wait for the owner stand there with their questions.
+ * All issues of a project, or of all projects: the open ones by state, or those that are picked; closed ones too, when
+ * somebody looks for words that only these have. Those that wait for the owner stand there with their questions.
  */
-export function issueList(it: Around): FullList {
+export function issueList(it: ListPlace): FullList {
   const { look, spot, counted } = it;
   const picked = look.picked.issues ?? {};
   const asks = picked["waiting"] === true;
@@ -51,7 +51,7 @@ export function issueList(it: Around): FullList {
   const only = named.length ? named : closed;
   const states = only.length ? only : OPEN_STATES;
   const total = sum(states.map(inState));
-  const shown: Look = {
+  const shown: WideLook = {
     ...look,
     picked: { ...look.picked, issues: { ...picked, state: states } },
     found: look.text ? foundIn(counted.filter(({ state }) => states.includes(state!))) : undefined,
@@ -74,23 +74,24 @@ export function issueList(it: Around): FullList {
     size,
     queries: [
       asks ? askQuery({ limit: size }, shown, skip) : partQuery(block, shown, skip),
-      pickQuery(pick("milestone"), shown),
+      // Two projects can have a milestone of the same name, which are not one.
+      look.project ? pickQuery(pick("milestone"), shown) : NO_ROWS,
       pickQuery(pick("label"), shown),
-      sql`select ${projectChangeableBy(look.reader.actor, sql`${look.project}`)} as changeable`,
+      sql`select exists (select 1 from issue_trackers k where ${look.project ? sql`k.project = ${look.project}` : sql`true`}
+        and ${projectChangeableBy(look.reader.actor, sql`k.project`)}) as changeable`,
     ],
     draw: (answers, scene) => draw(answers as Answers, scene),
   };
 
   function draw([rows, milestones, labels, may]: Answers, scene: Scene): Piece {
     const t = LIST_WORDS[scene.screen.lang];
-    if (!it.keepsIssues) return drawBeginning(it);
     const menu = drawMenu(
       { ...scene, region: "right" },
       [
         { block: pick("milestone"), rows: milestones },
         { block: pick("label"), rows: labels },
       ],
-      it.mayChange && more(`${settingsAddress(look.project)}#issues`, t.settings),
+      it.mayChange && look.project && more(`${settingsAddress(look.project)}#issues`, t.settings),
     );
     const mayAdd = !!may?.[0]?.changeable && it.screen.viewer.sessionKind === "full";
     return html`${drawHead(it, "issues", [menu, mayAdd && addButton()])}${drawChips(scene)}${drawPart(it, { size, total }, rows, (some) => drawRows(some, scene))}`;
@@ -143,18 +144,11 @@ export function issueList(it: Around): FullList {
 
   /** The screen for a new issue begins with what the list is narrowed to. */
   function addButton(): Piece {
-    const query = new URLSearchParams({ project: look.project });
+    const query = new URLSearchParams(look.project ? { project: look.project } : {});
     for (const field of ["milestone", "label", "state"])
       if (typeof picked[field] === "string") query.set(field, picked[field]);
-    return html`<a class="btn" href="/issues/new?${String(query)}">${icon("plus", 18)}<span>${LIST_WORDS[it.screen.lang].newIssue}</span></a>`;
+    return html`<a class="btn" href="/issues/new${query.size > 0 && `?${query}`}">${icon("plus", 18)}<span>${LIST_WORDS[it.screen.lang].newIssue}</span></a>`;
   }
 }
 
 const sum = (numbers: number[]): number => numbers.reduce((all, n) => all + n, 0);
-
-/** The project keeps no issues. The owner can begin with them. */
-function drawBeginning({ screen, mayChange, project }: Around): Piece {
-  const t = LIST_WORDS[screen.lang];
-  const start = html`<p><a class="btn go" href="${settingsAddress(project.name)}#issues">${t.begin}</a></p>`;
-  return html`<section class="block"><h2>${KIND_WORDS[screen.lang].issues}</h2><p class="empty">${t.notUsed}</p>${mayChange && start}</section>`;
-}

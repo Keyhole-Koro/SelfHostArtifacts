@@ -6,7 +6,7 @@ import { allOf, type Sql, sql } from "../core/sql.ts";
 import { isSameName } from "../projects/projects.ts";
 import { type RailRow, railProjects, railQuery } from "../projects/rail.ts";
 import { projectAddress, type RailProject } from "../ui/frame.ts";
-import { type Screen, screenOf } from "../ui/screen.ts";
+import { addressWith, type Screen, screenOf } from "../ui/screen.ts";
 import { type KnownRow, knownOf } from "./check.ts";
 import { type Front, frontIn } from "./fronts.ts";
 import { type Look, rowsOf } from "./kinds.ts";
@@ -138,7 +138,7 @@ export async function around(c: Context<AppEnv>, name: string, list?: FrontKind)
       spot.idea && named?.state === "waits" && front && read ? proposed(front, named, read, knownOf(known)) : undefined,
     moves: moved?.moves ?? 0,
     wishes,
-    pulse: pulseOf(screen.viewer, pulse),
+    pulse: pulseOf(pulse),
   };
   // From the first time that the owner opens it, a project keeps the front that it has.
   if (owner && front && !row.standard) work.later("front", () => keepStandard(work.db, name, front.standard));
@@ -146,12 +146,13 @@ export async function around(c: Context<AppEnv>, name: string, list?: FrontKind)
 }
 
 /**
- * Another spelling of a project's name leads to it. It is looked for among the projects that they see, so that nothing
- * tells them of others.
+ * Another spelling of a project's name leads to it: in the path ("/p/harbor/issues"), or in "?project=harbor". It is
+ * looked for among the projects that they see, so that nothing tells them of others.
  */
 function elsewhere(c: Context<AppEnv>, name: string | undefined): Response | Promise<Response> {
   if (!name) return c.notFound();
-  const { pathname, search } = new URL(c.req.url);
-  const [, , , ...inside] = pathname.split("/");
-  return c.redirect([projectAddress(name), ...inside].join("/") + search, 302);
+  const url = new URL(c.req.url);
+  if (!c.req.param("project")) return c.redirect(addressWith(url, { project: name }), 302);
+  const [, , , ...inside] = url.pathname.split("/");
+  return c.redirect([projectAddress(name), ...inside].join("/") + url.search, 302);
 }

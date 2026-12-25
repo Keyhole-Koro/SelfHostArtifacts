@@ -13,7 +13,6 @@ import { ISSUES } from "../words.tsx";
 import { LabelPick } from "./label-pick.tsx";
 import { IssuePage, query, send } from "./page.tsx";
 import { type C, canChange } from "./request.ts";
-import { startPage } from "./start.tsx";
 import { Writer } from "./writer.tsx";
 
 export const newScreen = new Hono<AppEnv>();
@@ -24,7 +23,7 @@ newScreen.get("/new", passkeyed, async (c) => {
   const { work } = c.var;
   const all = await trackersInFull(work);
   const trackers = all.filter(({ changeable }) => changeable);
-  if (!all.length) return startPage(c);
+  if (!all.length) return c.redirect("/issues", 302);
   if (!trackers.length) throw new Refusal(403, "read_only", t.readOnly);
   const ref = issueRef(c.req.query("parent") ?? "");
   const parent = ref && (await findIssue(work, ref));

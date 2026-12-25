@@ -11,7 +11,7 @@
 import { all, elementOf, on } from "../../ui/dom.browser.ts";
 import { dropCard, holdCard, letCardGo, liftCard, markColumn } from "./board.browser.ts";
 import { keepDraft, restoreDrafts } from "./drafts.browser.ts";
-import { fit, offerIssues, suggestKey } from "./fields.browser.ts";
+import { fit, offerIssues } from "./fields.browser.ts";
 import { filter, filterSoon } from "./filters.browser.ts";
 import { keepFold, restoreFolds } from "./folds.browser.ts";
 import { dropPictures, holdPictures, markField, pastePictures, pickPictures } from "./pictures.browser.ts";
@@ -46,7 +46,6 @@ on("click", "[data-close]", giveUp);
 
 on("input", "[data-draft]", keepDraft);
 on("input", "textarea", fit);
-on("input", "[data-suggest-key]", suggestKey);
 on("focusin", "[data-options]", offerIssues);
 on("click", "[data-toggle-preview]", togglePreview);
 on("paste", "textarea[data-upload]", pastePictures);

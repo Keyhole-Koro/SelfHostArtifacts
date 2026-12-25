@@ -1,6 +1,5 @@
 /** What single fields do for whoever writes in them. */
 import { find } from "../../ui/dom.browser.ts";
-import { keyFor } from "./rules.ts";
 
 export type Field = HTMLInputElement | HTMLTextAreaElement;
 
@@ -25,13 +24,4 @@ export async function offerIssues(field: HTMLInputElement): Promise<void> {
   } catch {
     delete field.dataset["ready"]; // the next time, then
   }
-}
-
-/** Gives the project that is being named a key, as long as the person has not written another one. */
-export function suggestKey(project: HTMLInputElement): void {
-  const key = find<HTMLInputElement>("[name=key]", project.form!);
-  if (key.value && key.value !== key.dataset["guess"]) return;
-  const known = [...project.list!.options].find(({ value }) => value === project.value);
-  key.value = known?.dataset["key"] ?? keyFor(project.value);
-  key.dataset["guess"] = key.value;
 }

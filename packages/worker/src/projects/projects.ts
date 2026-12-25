@@ -1,8 +1,8 @@
-import { isOwner, projectChangeableBy, projectVisibleTo } from "../access/access.ts";
+import { isOwner, projectChangeableBy } from "../access/access.ts";
 import { getUser, listUsers } from "../accounts/store.ts";
 import { audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
-import { all, first, type Sql, sql } from "../core/sql.ts";
+import { first, sql } from "../core/sql.ts";
 import type { Reader, Work } from "../core/work.ts";
 import {
   countPages,
@@ -44,29 +44,9 @@ export const spellingStays = (project: string) =>
   `The page is in ${project} already: a project is the same however its name's letters are cased, and keeps the spelling it has. ` +
   "To change that, move all its pages to another project, and then back under the new name (not while the project keeps issues or is limited to its members).";
 
-// --- Who sees and changes a project. Null stands for no project. ---
-
-export const maySeeProject = (reader: Reader, project: string | null): Promise<boolean> =>
-  holds(reader, projectVisibleTo(reader.actor, sql`${project}`));
-
-/** Whether they may add pages to it, and move them about in it. */
-export const mayChangeProject = (reader: Reader, project: string | null): Promise<boolean> =>
-  holds(reader, projectChangeableBy(reader.actor, sql`${project}`));
-
-/** Whether a condition of access.ts holds for whoever asks. For the owner each does. */
-const holds = async ({ db, actor }: Reader, condition: Sql): Promise<boolean> =>
-  isOwner(actor) || (await first(db, sql`select 1 where ${condition}`)) !== undefined;
-
-/** Those among some projects that they may change. */
-export async function changeableProjects({ db, actor }: Reader, projects: string[]): Promise<Set<string>> {
-  if (isOwner(actor) || projects.length === 0) return new Set(projects);
-  const rows = await all<{ name: string }>(
-    db,
-    sql`select p.value as name from json_each(${JSON.stringify(projects)}) p
-      where ${projectChangeableBy(actor, sql`p.value`)}`,
-  );
-  return new Set(rows.map((row) => row.name));
-}
+/** Whether they may add pages to a project (null: to none), and move them about in it. */
+export const mayChangeProject = async ({ db, actor }: Reader, project: string | null): Promise<boolean> =>
+  isOwner(actor) || (await first(db, sql`select 1 where ${projectChangeableBy(actor, sql`${project}`)}`)) !== undefined;
 
 // --- What the owner sets ---
 

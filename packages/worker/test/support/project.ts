@@ -92,6 +92,16 @@ export const linkTo = (html: string, words: string): string | undefined =>
   [...html.matchAll(/<a [^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)]
     .find(([, , inner]) => wordsOf(`>${inner}`).startsWith(words))?.[1]
     ?.replaceAll("&amp;", "&");
+/** The chips above a list; those that are picked in brackets. */
+export const chips = (html: string): string[] =>
+  [...html.matchAll(/<a class="chip[^"]*"([^>]*)>([\s\S]*?)<\/a>/g)].map(([, about, inner]) =>
+    about!.includes("aria-current") ? `[${wordsOf(`>${inner}`)}]` : wordsOf(`>${inner}`),
+  );
+/** A full list: its headings, and the titles of its rows. */
+export const listed = (html: string): string[] =>
+  [
+    ...(html.split('data-block="all"')[1] ?? "").matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>|<span class="w"[^>]*>([^<]*)</g),
+  ].map(([, heading, title]) => (heading === undefined ? title! : `# ${wordsOf(`>${heading}`)}`));
 /** The blocks of a region by their ids. */
 export const blocks = (html: string, region: string): string[] =>
   [...partOf(html, `data-region="${region}"`).matchAll(/data-block="([^"]+)"/g)].map(([, id]) => id!);

@@ -68,53 +68,27 @@ beforeAll(async () => {
   await signedJson(device, "POST", "/api/v1/issues", { project: OPEN, key: "OPEN", title: "Everyone sees this" });
 });
 
-describe("the list of issues", () => {
-  it("shows what waits for the owner first, then what is open by state", async () => {
-    const asked = await make("Pick a colour", {
-      decision: "Red or **blue**?",
-      choices: ["Red", "Blue"],
-      state: "in_progress",
-    });
-    const plain = await make("An ordinary one", { labels: ["Bug"], priority: 2 });
-    const { status, html } = await page(`/issues?project=${HARBOR}`);
-    expect(status).toBe(200);
-    expect(html.startsWith("<!doctype html>")).toBe(true);
-    expect(part(html, `decide-${asked.key}`)).toContain("Pick a colour");
-    const decide = part(html, `ask-${asked.questions[0]!.id}`);
-    expect(decide).toContain("Red or <strong>blue</strong>?");
-    expect(decide).toContain('value="Blue"');
-    expect(part(html, "groups")).toContain(`/issues/${plain.key}`);
-    expect(part(html, "issues-link")).toContain('class="bell-count warn"');
-    // The start page tells the owner how many wait, and nobody else.
-    expect(await (await browserGet("/?all=1", owner.cookie)).text()).toContain("need your decision");
-    expect(await (await browserGet("/?all=1", member.cookie)).text()).not.toContain("need your decision");
-  });
-
-  it("is narrowed by words, label, milestone and state, on a board too", async () => {
+describe("the board", () => {
+  it("is narrowed by words, label, milestone and state", async () => {
     const one = await make("Whales in the harbour", { labels: ["Animals"], milestone: undefined });
     const two = await make("Seagulls on the roof", { labels: ["Animals"], state: "done" });
     for (const [query, sees, not] of [
       ["q=whales", one, two],
       ["label=Animals&state=done", two, one],
-      ["view=board&q=whales", one, two],
       ["milestone=none&q=whales", one, two],
     ] as const) {
-      const { html } = await page(`/issues?project=${HARBOR}&${query}`);
+      const { html } = await page(`/issues?view=board&project=${HARBOR}&${query}`);
       expect(html, query).toContain(`href="/issues/${sees.key}"`);
       expect(html, query).not.toContain(`href="/issues/${not.key}"`);
     }
-    expect((await page(`/issues?project=${HARBOR}&state=deciding`)).html).not.toContain(`href="/issues/${one.key}"`);
-    expect((await page(`/issues?project=${HARBOR}&q=nothing-like-this`)).html).toContain("No issue here.");
   });
 
   it("hides what a reader may not see, and offers changes only to who may make them", async () => {
     const secret = await make("Only for members");
-    const listed = async (who: Session) => (await page("/issues", who)).html;
-    expect(await listed(member)).toContain("Only for members");
-    expect(await listed(stranger)).not.toContain("Only for members");
-    expect(await listed(stranger)).toContain("Everyone sees this");
-    expect(await listed(member)).not.toContain(`data-state-of="${secret.key}"`);
-    expect(await listed(editor)).toContain(`data-state-of="${secret.key}"`);
+    const board = async (who: Session) => (await page("/issues?view=board", who)).html;
+    expect(await board(member)).toContain("Only for members");
+    expect(await board(stranger)).not.toContain("Only for members");
+    expect(await board(stranger)).toContain("Everyone sees this");
     expect((await page(`/issues/${secret.key}`, stranger)).status).toBe(404);
     expect((await post(`/issues/${secret.key}`, { state: "done" }, stranger)).status).toBe(404);
     expect((await post(`/issues/${secret.key}/comments`, { body: "Hello?" }, stranger)).status).toBe(404);
@@ -133,7 +107,7 @@ describe("the list of issues", () => {
     expect(JSON.stringify(await options.json())).not.toContain("Only for members");
   });
 
-  it("shows the first of what only grows, and the rest a page at a time", async () => {
+  it("shows the first of what only grows", async () => {
     // 30 in the backlog, of which 12 wait for a decision and one of those asks; 130 done, and 5 to do.
     await env.DB.batch([
       env.DB.prepare(
@@ -153,49 +127,22 @@ describe("the list of issues", () => {
     ]);
     const keys = (html: string) => [...html.matchAll(/class="ititle" href="\/issues\/(LONG-\d+)"/g)].map((m) => m[1]!);
     const waits = (html: string) => [...html.matchAll(/data-part="decide-(LONG-\d+)"/g)].map((m) => m[1]!);
-    const list = (query = "") => page(`/issues?project=Long${query}`);
-
-    for (const view of ["", "&view=board"]) {
-      const { html } = await list(view);
-      const listed = keys(html);
-      expect(listed.length, view).toBe(20 + 20 + 5);
-      // The newest of the backlog, and what was closed last.
-      expect(listed.filter((k) => Number(k.slice(5)) <= 30).sort(), view).toEqual(
-        Array.from({ length: 20 }, (_, i) => `LONG-${11 + i}`).sort(),
-      );
-      expect(listed, view).toContain("LONG-160");
-      expect(listed, view).not.toContain("LONG-140");
-      expect(html, view).toMatch(/state=backlog">\s*All 30/);
-      expect(html, view).toMatch(/state=done">\s*All 130/);
-      // Who asked comes first, then what has waited longest, wherever they stand in their own list.
-      expect(waits(html), view).toEqual(["LONG-9", "LONG-1", "LONG-2", "LONG-3", "LONG-4"]);
-      expect(html, view).toMatch(/state=deciding">\s*7 more/);
-      expect(html, view).toContain("What thing 1 is.");
-      expect(html, view).toContain("35 open");
-    }
-
-    const first = (await list("&state=done")).html,
-      second = (await list("&state=done&page=2")).html;
-    expect([keys(first).length, keys(second).length]).toEqual([100, 30]);
-    expect(new Set([...keys(first), ...keys(second)]).size).toBe(130);
-    expect(keys(first)[0]).toBe("LONG-160");
-    expect(first).toMatch(/rel="next" href="[^"]*page=2"/);
-    expect(first).not.toContain('rel="prev"');
-    expect(second).toMatch(/rel="prev" href="\/issues\?project=Long&amp;state=done"/);
-    expect(second).not.toContain('rel="next"');
-
-    const pages = [(await list("&state=deciding")).html, (await list("&state=deciding&page=2")).html];
-    expect(pages.map((html) => waits(html).length)).toEqual([10, 2]);
-    expect(pages.flatMap(waits)).toEqual(["LONG-9", ...[1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12].map((n) => `LONG-${n}`)]);
-    expect(pages[1]).toContain("What thing 12 is.");
-
-    // Past the end, as when the last ones of a page were decided: back to the first.
-    expect(await list("&state=deciding&page=3")).toMatchObject({
-      status: 302,
-      to: "/issues?project=Long&state=deciding",
-    });
-    for (const odd of ["0", "-1", "x", "1.5", "1e9"])
-      expect((await list(`&state=backlog&page=${odd}`)).status, odd).toBeLessThan(400);
+    const { html } = await page("/issues?view=board&project=Long");
+    const listed = keys(html);
+    expect(listed.length).toBe(20 + 20 + 5);
+    // The newest of the backlog, and what was closed last.
+    expect(listed.filter((k) => Number(k.slice(5)) <= 30).sort()).toEqual(
+      Array.from({ length: 20 }, (_, i) => `LONG-${11 + i}`).sort(),
+    );
+    expect(listed).toContain("LONG-160");
+    expect(listed).not.toContain("LONG-140");
+    expect(html).toMatch(/state=backlog">\s*All 30/);
+    expect(html).toMatch(/state=done">\s*All 130/);
+    // Who asked comes first, then what has waited longest, wherever they stand in their own list.
+    expect(waits(html)).toEqual(["LONG-9", "LONG-1", "LONG-2", "LONG-3", "LONG-4"]);
+    expect(html).toMatch(/state=deciding">\s*7 more/);
+    expect(html).toContain("What thing 1 is.");
+    expect(html).toContain("35 open");
   });
 
   it("has room for three pull requests in a row: the open ones, then the newest", async () => {
@@ -218,7 +165,7 @@ describe("the list of issues", () => {
     ]) {
       expect((await signedJson(device, "POST", "/api/v1/issues/pulls", { pulls: [p] })).status).toBe(200);
     }
-    const row = (await page(`/issues?project=${HARBOR}&q=Much+done`)).html
+    const row = (await page(`/issues?view=board&project=${HARBOR}&q=Much+done`)).html
       .split(`href="/issues/${i.key}"`)[1]!
       .split("</li>")[0]!;
     expect([...row.matchAll(/#(70\d)/g)].map((m) => m[1])).toEqual(["701", "704", "703"]);
@@ -389,7 +336,7 @@ describe("an issue's page", () => {
   it("goes to the trash and comes back by the owner's hand", async () => {
     const i = await make("Throw me away");
     const under = await make("Part of it", { parent: i.key });
-    expect((await post(`/issues/${i.key}/delete`, {})).to).toBe(`/issues?project=${HARBOR}`);
+    expect((await post(`/issues/${i.key}/delete`, {})).to).toBe(`/p/${HARBOR}/issues`);
     expect((await page(`/issues/${i.key}`)).status).toBe(404);
     const id = await env.DB.prepare("select id from issues where title = 'Throw me away'").first("id");
     expect((await post(`/settings/trash/issues/${id}/restore`, {}, editor)).status).toBe(403);
@@ -457,10 +404,13 @@ describe("what the reader may not see", () => {
 
   it("is not named in a list as what another one waits for", async () => {
     await signedJson(device, "PATCH", `/api/v1/issues/${mine}`, { blocked_by: [hidden.key] });
-    expect((await page(`/issues?project=${OPEN}`)).html).toContain(`Blocked by ${hidden.key}`);
-    const { html } = await page(`/issues?project=${OPEN}`, outsider);
-    expect(html).toContain(`href="/issues/${mine}"`);
-    for (const word of [hidden.key, "Blocked by"]) expect(html, word).not.toContain(word);
+    for (const list of [`/p/${OPEN}/issues`, "/issues", "/issues?view=board"]) {
+      expect((await page(list)).html, list).toMatch(new RegExp(`blocked by.{0,20}${hidden.key}`, "i"));
+      const { html } = await page(list, outsider);
+      expect(html, list).toContain(mine);
+      expect(html, list).not.toContain(hidden.key);
+      expect(html, list).not.toMatch(/blocked by/i);
+    }
   });
 
   it("leaves its key a word like any other in a search", async () => {
@@ -468,9 +418,8 @@ describe("what the reader may not see", () => {
       project: OPEN,
       title: `Boats like ${hidden.key}`,
     });
-    const { key } = ((await res.json()) as { issue: IssueSummary }).issue;
-    const finds = async (who: Session) =>
-      (await page(`/issues?q=${hidden.key}`, who)).html.includes(`href="/issues/${key}"`);
+    expect(res.status).toBe(201);
+    const finds = async (who: Session) => (await page(`/issues?q=${hidden.key}`, who)).html.includes(">Boats like");
     // To the owner it is that issue, and not a word.
     expect([await finds(outsider), await finds(owner)]).toEqual([true, false]);
   });
@@ -564,10 +513,12 @@ describe("talking on an issue", () => {
     await post(`/issues/${i.key}/comments`, { body: evil }, member);
     for (const path of [
       `/issues/${i.key}`,
-      `/issues?project=${HARBOR}`,
+      `/p/${HARBOR}/issues`,
+      `/p/${HARBOR}/issues?open=${i.key}`,
+      "/issues?issues.waiting=true",
       `/issues?project=${HARBOR}&view=board`,
       "/search?q=alert",
-      `/issues?project=${HARBOR}&q=${encodeURIComponent('"><script>alert(3)</script>')}`,
+      `/issues?q=${encodeURIComponent('"><script>alert(3)</script>')}`,
     ]) {
       const { html } = await page(path);
       expect(html, path).not.toMatch(/<script>alert|<img[^>]*onerror|href="javascript:|src="https:\/\/evil/i);

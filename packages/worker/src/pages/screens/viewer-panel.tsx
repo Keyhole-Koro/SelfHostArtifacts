@@ -9,7 +9,6 @@ import type { ArtifactRow } from "../store.ts";
 import { siblingsOf, type TreeRow } from "../tree.ts";
 import { COMMENTS, PANELS, VIEWER, WHO } from "../viewer-words.tsx";
 import { parentChoices, TemplateChoice } from "./choices.tsx";
-import { projectHref } from "./list-parts.tsx";
 
 /** Watching a page: a toggle, or a note that the whole project is watched. */
 export function WatchControl(props: {
@@ -25,7 +24,7 @@ export function WatchControl(props: {
     return (
       <a
         class={`tool on ${props.class}`}
-        href={projectHref(props.project)}
+        href={`/activity?project=${encodeURIComponent(props.project)}`}
         title={t.watchingProjectTitle(props.project)}
       >
         {t.watchingProject(props.project)}
@@ -406,7 +405,7 @@ export function LabelSection(props: { id: string; labels: string[]; choices: str
         <ul class="chips-edit">
           {labels.map((l) => (
             <li>
-              <a class="chip" href={`/?label=${encodeURIComponent(l)}`}>
+              <a class="chip" href={`/pages?pages.label=${encodeURIComponent(l)}`}>
                 {l}
               </a>
               <form method="post" action={`/a/${id}/labels/remove`}>

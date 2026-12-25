@@ -1,5 +1,5 @@
 /**
- * What the screens of a large project ask of the database, and the first screen of a site with two of them. Cloudflare's
+ * What the screens of a large project ask of the database, and those of a site with two of them. Cloudflare's
  * free plan has 5 million rows a day for all requests together, and SQLite chooses how it finds them: a query that goes
  * through a whole project for each of its rows gives the right answer, and uses up the day.
  */
@@ -15,34 +15,50 @@ const [ISSUES, OPEN, PAGES, CHANGES] = [3000, 300, 300, 40];
 
 /**
  * The rows that a screen may read, not far above what it does read. Only who looks for words, or asks for closed issues,
- * may have the 2,700 read that are closed.
+ * may have the 2,700 read that are closed. Up to 450 are for the bell of somebody who has read nothing yet.
  */
 const MOST: Record<string, number> = {
-  "/": 1_200,
-  "/p/Harbor": 6_500,
-  "/p/Harbor?issues.milestone=Stage+3&issues.label=kind+2": 5_900,
-  "/p/Harbor?open=HAR-7": 6_500,
-  "/p/Harbor?panel=ask": 6_500,
-  "/p/Harbor?panel=past": 6_700,
-  "/p/Harbor?look=3": 3_000,
-  "/p/Harbor?arrange=0": 6_500,
-  "/p/Harbor/issues": 8_000,
-  "/p/Harbor/issues?page=3": 8_000,
-  "/p/Harbor/issues?issues.waiting=true": 5_800,
+  "/": 1_700,
+  "/p/Harbor": 7_000,
+  "/p/Harbor?issues.milestone=Stage+3&issues.label=kind+2": 6_400,
+  "/p/Harbor?open=HAR-7": 7_000,
+  "/p/Harbor?panel=ask": 7_000,
+  "/p/Harbor?panel=past": 7_200,
+  "/p/Harbor?look=3": 3_500,
+  "/p/Harbor?arrange=0": 7_050,
+  "/p/Harbor/issues": 8_500,
+  "/p/Harbor/issues?page=3": 8_500,
+  "/p/Harbor/issues?issues.waiting=true": 6_300,
   "/p/Harbor/issues?issues.state=done&issues.label=area+3": 39_500,
-  "/p/Harbor/issues?q=1234": 7_000,
-  "/p/Harbor/issues?q=thing": 19_500,
-  "/p/Harbor/issues?q=thing+about": 25_500,
-  "/p/Harbor/pages": 4_200,
-  "/p/Harbor/pages?order=read": 4_700,
-  "/p/Harbor/pages?q=page": 4_200,
+  "/p/Harbor/issues?q=1234": 7_500,
+  "/p/Harbor/issues?q=thing": 20_000,
+  "/p/Harbor/issues?q=thing+about": 26_000,
+  "/p/Harbor/pages": 4_700,
+  "/p/Harbor/pages?order=read": 5_200,
+  "/p/Harbor/pages?q=page": 4_700,
+  "/new?project=Harbor": 5_600,
+  "/issues": 11_400,
+  "/issues?open=HAR-7": 11_400,
+  "/issues?issues.waiting=true": 7_000,
+  "/issues?q=1234": 8_800,
+  "/pages": 6_000,
+  "/pages?pages.label=part+3": 7_900,
+  "/pages?project=": 2_700,
+  "/activity": 2_900,
+  "/activity?project=Harbor": 2_900,
+  "/notifications": 1_200,
 };
-/** Somebody invited has the pages counted that they see, which costs three rows for each. */
+/** Somebody invited has the pages counted that they see, which costs three rows for each, and seven for each at the bell. */
 const MOST_FOR_GUESTS: Record<string, number> = {
-  "/": 500,
-  "/p/Harbor": 8_000,
-  "/p/Harbor/issues": 10_000,
-  "/p/Harbor/pages": 6_500,
+  "/": 2_100,
+  "/p/Harbor": 9_500,
+  "/p/Harbor/issues": 11_500,
+  "/p/Harbor/pages": 8_000,
+  "/issues": 13_600,
+  "/pages": 10_900,
+  "/activity": 5_300,
+  "/activity?project=Harbor": 5_400,
+  "/notifications": 2_350,
 };
 
 /** Rows for each k from 1 to n. */
@@ -86,6 +102,18 @@ async function fillProject(name: string, key: string): Promise<void> {
       `'${key}page' || k, 'Page ' || k, '${name}', k, 1, ${day("k")}, ${day("k")}`,
     ),
     rows(PAGES, "labels (artifact_id, label)", `'${key}page' || k, 'part ' || (k % 6)`),
+    rows(
+      ISSUES,
+      "activity (id, at, artifact_id, project, kind, actor_name)",
+      `'${key}did' || k, ${day("k")}, '${key}page' || (k % ${PAGES} + 1), '${name}', 'updated', 'Kim'`,
+    ),
+    ...[owner, guest].map(({ userId }) =>
+      rows(
+        ISSUES,
+        "notifications (id, user_id, activity_id, reason, created_at)",
+        `'${key}told${userId}' || k, '${userId}', '${key}did' || k, 'watching', ${day("k")}`,
+      ),
+    ),
     env.DB.prepare("insert or ignore into spaces (name, created_at) values (?, '2026-01-01T09:00:00.000Z')").bind(name),
   ]);
 }
@@ -137,7 +165,7 @@ beforeAll(async () => {
   await send("/p/Harbor/front/wishes", { text: "Put the map first" });
 });
 
-describe("the screens of a large project, and the first one of its site", () => {
+describe("the screens of a large project, and those of its site", () => {
   it("ask the database a few times, and do not read what they do not show", async () => {
     const tooMuch: object[] = [];
     for (const [who, most] of [
@@ -152,7 +180,7 @@ describe("the screens of a large project, and the first one of its site", () => 
   });
 
   it("asks next to nothing whether there is anything new", async () => {
-    // Most of them are the questions that wait, which are counted for every request of the owner.
-    for (const who of [owner, guest]) expect((await cost("/p/Harbor/pulse", who)).read).toBeLessThan(100);
+    for (const pulse of ["/p/Harbor/pulse", "/pulse"])
+      for (const who of [owner, guest]) expect((await cost(pulse, who)).read, pulse).toBeLessThan(50);
   });
 });

@@ -6,11 +6,13 @@ import {
   agent,
   begin,
   change,
+  chips,
   did,
   guest,
   issue,
   json,
   linkTo,
+  listed,
   owner,
   page,
   partOf,
@@ -22,16 +24,6 @@ import {
 import { env } from "./support/runtime.ts";
 
 const centre = async (path: string, who = owner) => partOf((await see(path, who)).html, 'data-region="centre"');
-/** The chips above the list; those that are picked in brackets. */
-const chips = (html: string): string[] =>
-  [...html.matchAll(/<a class="chip[^"]*"([^>]*)>([\s\S]*?)<\/a>/g)].map(([, about, inner]) =>
-    about!.includes("aria-current") ? `[${wordsOf(`>${inner}`)}]` : wordsOf(`>${inner}`),
-  );
-/** The list itself: its headings, and the titles of its rows. */
-const listed = (html: string): string[] =>
-  [
-    ...(html.split('data-block="all"')[1] ?? "").matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>|<span class="w"[^>]*>([^<]*)</g),
-  ].map(([, heading, title]) => (heading === undefined ? title! : `# ${wordsOf(`>${heading}`)}`));
 
 beforeAll(async () => {
   await begin();

@@ -28,6 +28,7 @@ import { z } from "zod";
 import type { AppEnv } from "../core/app.ts";
 import { Refusal } from "../core/refusal.ts";
 import { jsonBody, limitOf } from "../core/request.ts";
+import { projectAddress } from "../ui/frame.ts";
 import { createIssue, updateIssue } from "./changes.ts";
 import { checkWriter, commentFromComputer, editComment } from "./comments.ts";
 import { wholeIssue } from "./detail.ts";
@@ -109,7 +110,7 @@ issuesApi.get("/pulse", async (c) => c.json({ v: await pulse(c.var.work) }));
 const trackerView = (c: C, { project, key, open, deciding, milestones, labels }: Tracker): TrackerSummary => ({
   project,
   key,
-  url: `${c.var.config.origin}/issues?project=${encodeURIComponent(project)}`,
+  url: `${c.var.config.origin}${projectAddress(project)}/issues`,
   open,
   deciding,
   milestones: milestones.map(({ name, due, closed_at, done, total }) => ({

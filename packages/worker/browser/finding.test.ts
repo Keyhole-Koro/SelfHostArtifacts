@@ -31,33 +31,38 @@ describe("finding a page", () => {
     await expect(page).toHaveURL(boat);
   });
 
-  it("narrows a list while the title is typed", async () => {
-    const page = await open("/?project=Harbor", mika);
-    const list = page.getByRole("main").getByRole("list").first();
-    await page.getByRole("searchbox", { name: "Filter by title" }).fill("boa");
-    await expect(list.getByRole("link", { name: "Boat" })).toBeVisible();
-    await page.getByRole("searchbox", { name: "Filter by title" }).fill("whale");
-    await expect(page.getByText("No page matches.")).toBeVisible();
-    await expect(list.getByRole("link", { name: "Boat" })).toBeHidden();
-    await page.getByRole("searchbox", { name: "Filter by title" }).fill("");
-    await expect(list.getByRole("link", { name: "Harbor guide" })).toBeVisible();
+  it("narrows the list of all pages to words of their titles", async () => {
+    const page = await open("/pages", mika);
+    const [field, rows] = [page.getByRole("searchbox", { name: "Find a page" }), page.locator("main .is-list .row .t")];
+    await field.fill("boa");
+    await field.press("Enter");
+    await expect(rows).toHaveText([/^Boat/]);
+    await field.fill("whale");
+    await field.press("Enter");
+    await expect(page.getByText("Nothing fits.")).toBeVisible();
+    await page.getByRole("link", { name: "Show all" }).click();
+    await expect(rows).toHaveCount(3);
+    await expect(field).toHaveValue("");
   });
 
   it("shows the pages that have a label", async () => {
     const page = await open("/", mika);
     await page.getByRole("link", { name: "All pages" }).click();
+    await page.locator("summary", { hasText: "Filter" }).click();
     await page
-      .getByRole("navigation", { name: "Labels" })
+      .getByRole("region", { name: "Label" })
       .getByRole("link", { name: /^plants/ })
       .click();
-    await expect(page.getByRole("heading", { name: "Pages labeled plants" })).toBeVisible();
-    await expect(page.getByRole("main").getByRole("list").getByRole("link", { name: "Garden" })).toBeVisible();
-    await expect(page.getByRole("main").getByRole("link", { name: "Boat" })).toHaveCount(0);
+    await expect(page.locator("main .is-list .row .t")).toHaveText([/^Garden/]);
+    await page.getByRole("link", { name: "Show all again, not only plants" }).click();
+    await expect(page.locator("main .is-list .row .t")).toHaveCount(3);
   });
 
   it("finds the words of pages and issues, from any page and without a mouse", async () => {
     const page = await open("/activity", mika);
-    await page.getByRole("searchbox", { name: "Search pages" }).focus();
+    await page.getByRole("link", { name: "Search" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("main").getByRole("searchbox").focus();
     await page.keyboard.type("sail");
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { name: "Search" })).toBeVisible();
@@ -96,10 +101,11 @@ describe("finding a page", () => {
 
 describe("a new page", () => {
   it("starts from a template, in the project where it was begun", async () => {
-    const page = await open("/?project=Harbor", mika);
-    await page.getByText("+ New page").click();
-    await page.getByRole("textbox", { name: "Title of the new page" }).fill("First meeting");
-    await page.getByRole("combobox", { name: "Start from a template" }).selectOption("Meeting notes");
+    const page = await open("/p/Harbor/pages", mika);
+    await page.getByRole("link", { name: "New page" }).click();
+    await expect(page.getByRole("textbox", { name: "Title" })).toBeFocused();
+    await page.keyboard.type("First meeting");
+    await page.getByRole("combobox", { name: "Start from" }).selectOption("Meeting notes");
     await page.getByRole("button", { name: "Start writing" }).click();
     await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("First meeting");
     await page.getByRole("link", { name: "Cancel" }).click();

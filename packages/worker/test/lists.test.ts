@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from "@artifact/testing";
-import { batch, sql } from "../src/core/sql.ts";
+import { all, batch, sql } from "../src/core/sql.ts";
 import type { Actor, Reader } from "../src/core/work.ts";
 import { listActivity } from "../src/pages/activity.ts";
 import { homePages, listArtifacts, listLabels, listMarkdownPages, listProjects } from "../src/pages/lists.ts";
-import { listNotifications } from "../src/pages/notifications.ts";
+import { type NotificationRow, notificationsQuery } from "../src/pages/notifications.ts";
 import { linkedFrom, linksTo, search } from "../src/pages/search.ts";
 import { treeFor, wholeTree } from "../src/pages/tree.ts";
 import { env } from "./support/runtime.ts";
@@ -54,7 +54,9 @@ describe("what somebody invited gets to see", () => {
     expect(ids(await listArtifacts(forAnn, { label: "river", limit: 2 }))).toEqual(["o2", "o1"]);
     expect(ids(await listArtifacts(forAgents, { limit: 2 }))).toEqual(["c5", "c4"]);
     expect((await listActivity(forAnn, { limit: 2 })).map((line) => line.artifact_id)).toEqual(["o2", "o1"]);
-    expect((await listNotifications(forAnn, 2)).map((line) => line.artifact_id)).toEqual(["o2", "o1"]);
+    expect((await all<NotificationRow>(env.DB, notificationsQuery(forAnn, 2))).map((line) => line.artifact_id)).toEqual(
+      ["o2", "o1"],
+    );
   });
 
   it("finds what they may see, however much else the words match", async () => {

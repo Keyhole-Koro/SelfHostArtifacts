@@ -68,15 +68,9 @@ const STARTS_THREAD = sql`coalesce(reply_to, '') = ''`;
 
 const isThread = (page: string, id: string): Sql => sql`${isHere(page, id)} and ${STARTS_THREAD}`;
 
-/** How many threads of each page wait to be settled. */
-export async function openThreadCounts(db: D1Database): Promise<Map<string, number>> {
-  const rows = await all<{ page: string; threads: number }>(
-    db,
-    sql`select artifact_id as page, count(*) as threads from comments
-      where ${STARTS_THREAD} and resolved_at is null group by artifact_id`,
-  );
-  return new Map(rows.map((row) => [row.page, row.threads]));
-}
+/** How many threads of the page `a` of a query wait to be settled. */
+export const OPEN_THREADS = sql`(select count(*) from comments
+  where artifact_id = a.id and ${STARTS_THREAD} and resolved_at is null)`;
 
 /** Who can be named in a comment on this page: everybody who sees it. */
 export const peopleToName = (db: D1Database, page: string): Promise<{ id: string; name: string }[]> =>

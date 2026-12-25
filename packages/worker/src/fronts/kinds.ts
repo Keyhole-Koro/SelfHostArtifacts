@@ -4,13 +4,20 @@ import { among, joined, Sql, type SqlValue, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
 import { saysAll, wordsOf } from "../issues/filter.ts";
 import { CLOSED, OPEN } from "../issues/rows.ts";
+import { OPEN_THREADS } from "../pages/comments.ts";
 import { HOME_LABEL } from "../pages/lists.ts";
 import { namedWith } from "../pages/search.ts";
 
 /** Who looks at the front of which project, and what they have picked in it. */
-export interface Look {
-  reader: Reader;
+export interface Look extends WideLook {
   project: string;
+}
+
+/** The same for the full lists, which there are for more than one project, too. */
+export interface WideLook {
+  reader: Reader;
+  /** Null: what is in no project. Undefined: all that the reader sees, wherever it is. */
+  project: string | null | undefined;
   /** By kind, the values of fields that narrow every block of that kind. */
   picked: Partial<Record<FrontKind, Where>>;
   /** How many pages the reader sees in the project, and how many open issues, once that is known. */
@@ -30,8 +37,8 @@ interface KindSql {
   /** What tells one of its rows from the others: for the reader, and as the database numbers them. */
   id: Sql;
   row: Sql;
-  /** Those of a project, as far as whoever looks sees them. Whether they see the project itself is asked before. */
-  inProject(look: Look): Sql;
+  /** Those of the project, as far as whoever looks sees them. Whether they see the project itself is asked before. */
+  inProject(look: WideLook): Sql;
   /** What a list shows of a field, as far as whoever reads it may know. */
   value(reader: Reader): ByField<Sql>;
   /** That a row has one of these values in a field. */
@@ -41,7 +48,7 @@ interface KindSql {
   /** The order of a list that says none. */
   usual: Sql;
   /** That a row has all of some words. */
-  says(text: string, look: Look): Sql;
+  says(text: string, look: WideLook): Sql;
 }
 /** So that the compiler tells when a field that a front can name has nothing behind it. */
 type Complete<Kind extends FrontKind> = KindSql & {
@@ -65,8 +72,14 @@ const ISSUES: Complete<"issues"> = {
   from: sql`issues i join issue_trackers t on t.project = i.project`,
   id: KEY,
   row: sql`i.n`,
-  inProject: ({ project }) => sql`i.project = ${project} and i.deleted_at is null`,
+  // Every issue is in a project. So SQLite takes the index by project and state for all of them, too.
+  inProject: ({ project, reader }) =>
+    project === undefined
+      ? sql`i.project in (select project from issue_trackers k where ${projectVisibleTo(reader.actor, sql`k.project`)})
+          and i.deleted_at is null`
+      : sql`i.project = ${project} and i.deleted_at is null`,
   value: ({ actor }) => ({
+    project: sql`i.project`,
     title: sql`i.title`,
     key: KEY,
     state: sql`i.state`,
@@ -111,14 +124,15 @@ const PAGES: Complete<"pages"> = {
   id: sql`a.id`,
   row: sql`a.rowid`,
   inProject: ({ project, reader }) =>
-    sql`a.project = ${project} and a.deleted_at is null and ${visibleTo(reader.actor)}`,
+    sql`${project === undefined ? sql`true` : sql`a.project is ${project}`} and a.deleted_at is null and ${visibleTo(reader.actor)}`,
   value: () => ({
+    project: sql`a.project`,
     title: sql`a.title`,
     label: sql`(select json_group_array(label) from (select label from labels where artifact_id = a.id and label <> ${HOME_LABEL} order by label))`,
     version: sql`a.current_version`,
     by: sql`(select coalesce(u.name, d.name) from versions v left join devices d on d.id = v.created_by
       left join users u on u.id = d.user_id where v.artifact_id = a.id and v.version = a.current_version)`,
-    comments: sql`(select count(*) from comments where artifact_id = a.id and reply_to is null and resolved_at is null)`,
+    comments: OPEN_THREADS,
     created: sql`a.created_at`,
     updated: sql`a.updated_at`,
   }),
@@ -141,7 +155,7 @@ interface Beyond {
 }
 
 /** The rows of a kind in a project that a block is about. */
-export function rowsOf(kind: FrontKind, look: Look, where?: Where, beyond?: Beyond): Sql {
+export function rowsOf(kind: FrontKind, look: WideLook, where?: Where, beyond?: Beyond): Sql {
   const inProject = KINDS[kind].inProject(look);
   // With the "+" SQLite takes the rows that were found, and does not read the whole project to come upon them.
   const there = isFound(kind, look, beyond) ? sql`+(${inProject})` : inProject;
@@ -149,14 +163,14 @@ export function rowsOf(kind: FrontKind, look: Look, where?: Where, beyond?: Beyo
 }
 
 /** Whether Look.found has all rows with the words: without one of the fields that are picked there can be more. */
-const isFound = (kind: FrontKind, { found, picked }: Look, { but }: Beyond = {}): boolean =>
+const isFound = (kind: FrontKind, { found, picked }: WideLook, { but }: Beyond = {}): boolean =>
   !!found && !(but && but in (picked[kind] ?? {}));
 
 /**
  * That a row fits the `where` of a block and what is picked. What a block names itself is not narrowed by what is picked in
  * the same field. Of the issues only the open ones fit, unless a state is named.
  */
-export function fitting(kind: FrontKind, look: Look, where: Where = {}, beyond: Beyond = {}): Sql {
+export function fitting(kind: FrontKind, look: WideLook, where: Where = {}, beyond: Beyond = {}): Sql {
   const { has, says, row } = KINDS[kind];
   const wanted = Object.entries({ ...look.picked[kind], ...where }).filter(([field]) => field !== beyond.but);
   const conditions = wanted.flatMap(([field, values]) => has[field]?.([values].flat().map(bound)) ?? []);
@@ -168,7 +182,7 @@ export function fitting(kind: FrontKind, look: Look, where: Where = {}, beyond: 
 }
 
 /** How many rows a block is about. How many a project has of a kind in all is known already, and costs much to count. */
-export function countOf(kind: FrontKind, look: Look, where: Where = {}): Sql {
+export function countOf(kind: FrontKind, look: WideLook, where: Where = {}): Sql {
   const isAll = !look.text && !Object.keys({ ...look.picked[kind], ...where }).length;
   if (isAll && look.there) return sql`${look.there[kind]}`;
   return sql`(select count(*) from ${KINDS[kind].from} where ${rowsOf(kind, look, where)})`;

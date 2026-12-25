@@ -12,6 +12,9 @@ export interface RailProject extends KnownProject {
 }
 
 export const projectAddress = (name: string): string => `/p/${encodeURIComponent(name)}`;
+/** Where all pages of a project are; null: those that are in none. */
+export const pagesAddress = (project: string | null): string =>
+  project === null ? "/pages?project=" : `${projectAddress(project)}/pages`;
 /** Where the owner says what a project is, and who sees it. */
 export const settingsAddress = (project: string): string => `/projects/${encodeURIComponent(project)}`;
 
@@ -115,8 +118,10 @@ export interface Panes {
   trail?: readonly Step[] | undefined;
   /** Beside the heading: a few numbers or links. */
   facts?: Piece;
-  /** At the end of the header: buttons. */
+  /** At the end of the header: buttons. A phone has them in its dock, */
   tools?: Piece;
+  /** or in the header as well. */
+  keepTools?: boolean;
   places?: readonly Place[];
   /**
    * The left pane is a list of parts, and the centre is one of them: neither can be folded. A phone shows either the
@@ -178,7 +183,7 @@ export function panes(screen: Screen, all: Panes): Html {
     project
       ? html`<a class="name" href="${projectAddress(project.name)}" data-choose-project>${tile(project, 19)}${trail.length ? html`<span>${all.heading}</span>` : html`<h1>${all.heading}</h1>`}${icon("down", 18)}</a>`
       : html`<h1>${all.heading}</h1>`
-  }${trail.length ? html`<nav class="trail" aria-label="${t.trail}">${trail.map(step)}</nav>` : null}${all.facts ? html`<div class="facts" data-region="header">${all.facts}</div>` : null}</div><div class="acts">${all.tools}${
+  }${trail.length ? html`<nav class="trail" aria-label="${t.trail}">${trail.map(step)}</nav>` : null}${all.facts ? html`<div class="facts" data-region="header">${all.facts}</div>` : null}</div><div class="acts${all.keepTools ? " kept" : ""}">${all.tools}${
     hasLeft && !arranging && !parts && toggle("left", t.leftPane, false)
   }${(all.right || project) && !panel && !arranging && toggle("right", t.rightPane, !right)}</div></header>
 ${places.length ? html`<nav class="tabs" aria-label="${t.places}">${places.map(tab)}</nav>` : null}${

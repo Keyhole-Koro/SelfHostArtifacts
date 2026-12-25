@@ -6,6 +6,7 @@ import type { AppEnv } from "../../core/app.ts";
 import { safeNext } from "../../core/internal-path.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { checked, formFields } from "../../core/request.ts";
+import { projectAddress } from "../../ui/frame.ts";
 import { setBoxAt } from "../boxes.ts";
 import { updateIssue } from "../changes.ts";
 import { addComment, answer, checkWriter, deleteComment, editComment } from "../comments.ts";
@@ -14,7 +15,6 @@ import { type CommentRow, type IssueRow, keyOf } from "../rows.ts";
 import { findComment } from "../store.ts";
 import { trashIssue } from "../trash.ts";
 import { ISSUES } from "../words.tsx";
-import { query } from "./page.tsx";
 import { type C, canChange, KEY, origin, theIssue } from "./request.ts";
 
 export const issueForms = new Hono<AppEnv>();
@@ -90,7 +90,7 @@ issueForms.post(`${KEY}/box`, passkeyed, fromForm, async (c) => {
 issueForms.post(`${KEY}/delete`, onlyOwner, fromForm, async (c) => {
   const issue = await issueToChange(c);
   await trashIssue(c.var.work, issue);
-  return c.redirect(`/issues${query({ project: issue.project })}`, 303);
+  return c.redirect(`${projectAddress(issue.project)}/issues`, 303);
 });
 
 /** A comment, or (`decides`) what the owner decided: a choice, a word of their own, or that there is nothing to decide. */

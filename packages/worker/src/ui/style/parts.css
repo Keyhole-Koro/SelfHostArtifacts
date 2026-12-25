@@ -315,6 +315,86 @@
 .row > svg {
   margin-top: 3px;
 }
+/* The tile of a project before a row that is about something in it */
+.row > .tile {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  font-size: var(--t2);
+  margin-top: 5px;
+}
+/* What somebody said, or the words that were found */
+.row .quote {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin-top: 2px;
+  font-size: var(--t2);
+  line-height: 20px;
+}
+/* The reader has not seen it yet. */
+.row.news {
+  position: relative;
+}
+.row.news::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 18px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.row.news .t > .w {
+  font-weight: 600;
+}
+/* A row with a second way: its title is the link, and reaches over all of it but that one. */
+.row.both {
+  position: relative;
+}
+.row.both > .t::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.row .also {
+  position: relative;
+  color: var(--ink-2);
+  font-size: var(--t2);
+  line-height: 22px;
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.row .also::after {
+  content: "";
+  position: absolute;
+  inset: -11px -8px;
+}
+@container sheet (max-width: 580px) {
+  .row.both {
+    display: grid;
+    grid-template: "sign text end" auto "sign text also" 1fr / auto minmax(0, 1fr) auto;
+    gap: 0 10px;
+  }
+  .row.both > .t {
+    grid-area: text;
+  }
+  .row.both > .m {
+    grid-area: end;
+    justify-self: end;
+  }
+  .row.both > .also {
+    grid-area: also;
+    justify-self: end;
+    align-self: start;
+  }
+}
 .row .ic {
   color: var(--ink-3);
   margin-top: 2px;

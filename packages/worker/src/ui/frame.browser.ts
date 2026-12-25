@@ -26,6 +26,8 @@ const remember = (name: string, value: string) => {
 const ahead = -new Date().getTimezoneOffset();
 if (root.dataset["ahead"] !== String(ahead)) {
   remember(AHEAD_COOKIE, String(ahead));
+  // What stands under the names of days has to be asked for again, unless the site cannot be told.
+  if (document.querySelector("[data-days]") && document.cookie.includes(`${AHEAD_COOKIE}=${ahead}`)) location.reload();
   const clock = { now: Date.now(), ahead, lang: root.lang as Lang };
   for (const time of all<HTMLTimeElement>("time[title]")) {
     time.textContent = shortTime(time.dateTime, clock);

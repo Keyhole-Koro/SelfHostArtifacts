@@ -1,11 +1,11 @@
 import { Hono } from "hono";
 import { fromForm, onlyOwner } from "../accounts/session.ts";
 import type { AppEnv } from "../core/app.ts";
-import { backTo, saysDone, settings } from "../settings/frame.ts";
+import { backTo, settings } from "../settings/frame.ts";
 import { item, items, sure } from "../ui/forms.ts";
 import { type Html, html } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
-import { time, withCommand } from "../ui/parts.ts";
+import { saysDone, time, withCommand } from "../ui/parts.ts";
 import type { Screen } from "../ui/screen.ts";
 import { deleteSecret, inLife, statusOf } from "./secrets.ts";
 import { newestSecrets, type SecretRow } from "./store.ts";
