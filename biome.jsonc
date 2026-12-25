@@ -46,7 +46,9 @@
         // TypeScript takes every list[0] for possibly undefined. The "!" says that it is there.
         "noNonNullAssertion": "off",
         // Two strings can be joined with a +.
-        "useTemplate": "off"
+        "useTemplate": "off",
+        // In a style sheet the rules for one part of a page stand together, whichever of them weighs more.
+        "noDescendingSpecificity": "off"
       },
       "suspicious": {
         "noImportCycles": "error",

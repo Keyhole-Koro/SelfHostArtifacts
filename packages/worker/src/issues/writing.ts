@@ -4,7 +4,7 @@
  * read. When somebody was faster, none of it is written, and it is planned again from what they left.
  */
 import { Refusal } from "../core/refusal.ts";
-import { batch, joined, Sql, sql } from "../core/sql.ts";
+import { batchUnless, joined, Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { authorOf, event, type Happening, type Stamp } from "./history.ts";
 import { type IssueRow, keyOf } from "./rows.ts";
@@ -33,14 +33,7 @@ export function setIssue({ id, version }: Pick<IssueRow, "id" | "version">, fiel
 
 /** Runs statements as one. False: nothing was written, as an issue among them has changed since it was read. */
 export async function written(db: D1Database, statements: Sql[]): Promise<boolean> {
-  if (!statements.length) return true;
-  try {
-    await batch(db, statements);
-    return true;
-  } catch (e) {
-    if (String(e).includes(STALE)) return false;
-    throw e;
-  }
+  return !statements.length || (await batchUnless(db, STALE, statements)) !== undefined;
 }
 
 /** How often a change is planned anew. Each time somebody else's went through. */

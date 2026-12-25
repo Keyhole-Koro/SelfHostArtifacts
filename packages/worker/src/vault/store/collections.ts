@@ -1,6 +1,6 @@
 import type { VaultCollectionSummary, VaultEnvelope, VaultGrantInput, VaultMember } from "@artifact/shared";
 import { randomId } from "../../core/encoding.ts";
-import { all, among, batch, first, run, type Sql, sql } from "../../core/sql.ts";
+import { all, among, batch, batchUnless, first, run, type Sql, sql } from "../../core/sql.ts";
 import { ITS_DEVICE, MEMBER, OWNER_FIRST } from "./members.ts";
 
 export interface CollectionRow {
@@ -141,20 +141,15 @@ export async function replaceKey(
   const leftOut = sql`select 1 from vault_versions v join vault_secrets s on s.id = v.secret_id
     where s.collection_id = ${c.id} and v.destroyed_at is null and v.key_version <> ${next}`;
   const still = sql`key_version = ${c.key_version} and ${openedBy(c, memberIds)} and not exists (${leftOut})`;
-  try {
-    await batch(db, [
-      ...versions.map(
-        (v) => sql`update vault_versions set key_version = ${next}, wrapped_dek = ${JSON.stringify(v.wrapped_dek)}
-          where secret_id = ${v.secret_id} and version = ${v.version} and destroyed_at is null`,
-      ),
-      sql`update vault_collections set public_key = ${key.public_key}, updated_at = ${now},
-        key_version = case when ${still} then ${next} end where id = ${c.id}`,
-      sql`delete from vault_grants where collection_id = ${c.id}`,
-      ...key.grants.map((grant) => insertGrant(c.id, next, grant, by, now)),
-    ]);
-    return true;
-  } catch (error) {
-    if (String(error).includes("NOT NULL constraint failed: vault_collections.key_version")) return false;
-    throw error;
-  }
+  const done = await batchUnless(db, "NOT NULL constraint failed: vault_collections.key_version", [
+    ...versions.map(
+      (v) => sql`update vault_versions set key_version = ${next}, wrapped_dek = ${JSON.stringify(v.wrapped_dek)}
+        where secret_id = ${v.secret_id} and version = ${v.version} and destroyed_at is null`,
+    ),
+    sql`update vault_collections set public_key = ${key.public_key}, updated_at = ${now},
+      key_version = case when ${still} then ${next} end where id = ${c.id}`,
+    sql`delete from vault_grants where collection_id = ${c.id}`,
+    ...key.grants.map((grant) => insertGrant(c.id, next, grant, by, now)),
+  ]);
+  return done !== undefined;
 }

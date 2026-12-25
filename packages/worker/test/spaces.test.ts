@@ -9,6 +9,7 @@ import {
   signedJson,
   uploadBlob,
 } from "./support/helpers.ts";
+import { overtakenBy } from "./support/overtaken.ts";
 import { env } from "./support/runtime.ts";
 
 const PAGE = { "index.html": "<p>hi</p>" };
@@ -147,6 +148,30 @@ describe("the page tree in a project", () => {
       name: string;
     }>();
     expect(results).toEqual([{ name: "Harbor" }]);
+  });
+
+  it("is one project, also when its first two pages come at once and spell it in two ways", async () => {
+    const device = await createDevice();
+    const files = { "index.html": `sha256:${await uploadBlob(device, "<p>pier</p>")}` };
+    const first = async (project: string, send = signedJson) => {
+      const answer = await send(device, "POST", "/api/v1/artifacts", {
+        title: "Pier",
+        entry: "index.html",
+        project,
+        files,
+      });
+      return [answer.status, await answer.json()];
+    };
+    const late = await first(
+      "lagoon",
+      overtakenBy(async () => expect((await first("Lagoon"))[0]).toBe(201)),
+    );
+    expect(late).toMatchObject([409, { error: { code: "overtaken" } }]);
+    expect(await first("lagoon")).toMatchObject([201, { project: "Lagoon" }]);
+    const { results } = await env.DB.prepare(
+      "select project, count(*) as pages from artifacts where project like 'lagoon' group by project",
+    ).all();
+    expect(results).toEqual([{ project: "Lagoon", pages: 2 }]);
   });
 
   /** Two projects that differ in their letters' case only, as versions before 0.10.1 made them. */

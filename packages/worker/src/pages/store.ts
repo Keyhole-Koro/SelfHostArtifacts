@@ -1,6 +1,6 @@
 import type { Manifest, Source, VersionFile } from "@artifact/shared";
 import { takeOver } from "../access/restrictions.ts";
-import { all, batch, first, run, type Sql, sql } from "../core/sql.ts";
+import { all, batch, batchUnless, first, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";
 import { projectNamed } from "../projects/projects.ts";
 import { ensureProject } from "../projects/store.ts";
@@ -199,18 +199,13 @@ export async function addVersion(
   also: Sql[],
 ): Promise<boolean> {
   const now = new Date().toISOString();
-  try {
-    await batch(db, [
-      ...writeVersion(id, next, version, by, now),
-      sql`update artifacts set current_version = ${next}, title = ${version.title},
-        description = ${version.description ?? null}, updated_at = ${now} where id = ${id}`,
-      ...also,
-    ]);
-    return true;
-  } catch (e) {
-    if (String(e).includes("UNIQUE constraint failed: versions.")) return false;
-    throw e;
-  }
+  const done = await batchUnless(db, "UNIQUE constraint failed: versions.", [
+    ...writeVersion(id, next, version, by, now),
+    sql`update artifacts set current_version = ${next}, title = ${version.title},
+      description = ${version.description ?? null}, updated_at = ${now} where id = ${id}`,
+    ...also,
+  ]);
+  return done !== undefined;
 }
 
 /** Records the text and the links of a page's current version anew, for the search too. */

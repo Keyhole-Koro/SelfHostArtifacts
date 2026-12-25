@@ -72,6 +72,7 @@
   box-sizing: border-box;
 }
 [hidden] {
+  /* biome-ignore lint/complexity/noImportantStyles: what is hidden stays so, whatever else the element is */
   display: none !important;
 }
 html {
@@ -210,9 +211,11 @@ svg {
   *,
   *::before,
   *::after {
+    /* biome-ignore-start lint/complexity/noImportantStyles: no part of a page moves for whoever asked for that */
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition: none !important;
+    /* biome-ignore-end lint/complexity/noImportantStyles: until here */
   }
 }
 

@@ -60,6 +60,11 @@ app.use(async (c, next) => {
 
 app.onError((error, c) => {
   if (error instanceof Refusal) return refuse(c, error);
+  // A rule of a table was broken: what this request found has changed before it could write (as in ensureProject).
+  if (String(error).includes("constraint failed")) {
+    console.warn("overtaken", String(error)); // and not where: some addresses hold a key
+    return refuse(c, new Refusal(409, "overtaken", "Something else was stored at the same moment. Try again."));
+  }
   console.error("unhandled", error);
   if (!c.req.path.startsWith("/api/")) return c.text("Something went wrong.", 500);
   const message = "The server failed. Try again; if it keeps failing, check the Worker logs.";

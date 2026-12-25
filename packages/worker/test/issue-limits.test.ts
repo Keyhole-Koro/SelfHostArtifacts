@@ -6,6 +6,7 @@
 
 import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { app } from "../src/index.ts";
+import { counted, type Spent } from "./support/counted.ts";
 import {
   createDevice,
   ORIGIN,
@@ -17,43 +18,11 @@ import {
 } from "./support/helpers.ts";
 import { createExecutionContext, env, waitOnExecutionContext } from "./support/runtime.ts";
 
-/** The database, with what is asked of it. */
-function counted(db: D1Database): { db: D1Database; spent: { asked: number; read: number } } {
-  const spent = { asked: 0, read: 0 };
-  const note = <R extends D1Result>(r: R): R => {
-    spent.read += r.meta.rows_read ?? 0; // only the real D1 tells, on which runtime/issue-limits.test.ts runs this
-    return r;
-  };
-  const own = new WeakMap<object, D1PreparedStatement>();
-  const wrap = (s: D1PreparedStatement): D1PreparedStatement => {
-    const run = async () => {
-      spent.asked++;
-      return note(await s.all<Record<string, unknown>>());
-    };
-    const outer = {
-      bind: (...values: unknown[]) => wrap(s.bind(...values)),
-      all: run,
-      run,
-      first: async (column?: string) => {
-        const row = (await run()).results[0];
-        return row === undefined ? null : column === undefined ? row : row[column];
-      },
-    } as unknown as D1PreparedStatement;
-    own.set(outer, s);
-    return outer;
-  };
-  const batch = async (all: D1PreparedStatement[]) => {
-    spent.asked++;
-    return (await db.batch(all.map((s) => own.get(s)!))).map(note);
-  };
-  return { db: { prepare: (sql: string) => wrap(db.prepare(sql)), batch } as unknown as D1Database, spent };
-}
-
 let device: TestDevice;
 let owner: { cookie: string; csrf: string; userId: string };
 let viewer: { cookie: string; csrf: string; userId: string };
 const P = "Limits";
-const costs: { name: string; asked: number; read: number }[] = [];
+const costs: ({ name: string } & Spent)[] = [];
 
 async function cost(name: string, request: Request, status: number): Promise<string> {
   const { db, spent } = counted(env.DB);

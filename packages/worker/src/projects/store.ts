@@ -21,9 +21,24 @@ export interface MemberRow {
   role: MemberRole;
 }
 
-/** Makes the project's row, if it has none: with its first page, issue or member. */
+/**
+ * What goes by a name: pages, issues, or a limit to members. A spelling whose pages were all moved away keeps its row, and
+ * leads nowhere any more.
+ */
+const IN_USE = sql`select s.name, s.access from spaces s where s.access = 'members'
+  or exists (select 1 from artifacts a where a.project = s.name and a.deleted_at is null)
+  or exists (select 1 from issue_trackers t where t.project = s.name)`;
+
+/**
+ * Makes the project's row, if it has none: with its first page, issue or member. When the name has come into use in
+ * another spelling since projectNamed looked, the whole batch fails: "harbor" beside "Harbor" would be another project.
+ * It fails because created_at takes no null. (SQLite folds the case of A to Z only.)
+ */
 export const ensureProject = (name: string, now = new Date().toISOString()): Sql =>
-  sql`insert or ignore into spaces (name, created_at) values (${name}, ${now})`;
+  sql`insert into spaces (name, created_at)
+    select ${name}, case when max(used.name = ${name}) = 0 then null else ${now} end
+      from (${IN_USE}) used where lower(used.name) = lower(${name})
+    on conflict (name) do nothing`;
 
 export const projectByName = (db: D1Database, name: string): Promise<ProjectRow | undefined> =>
   first(db, sql`select * from spaces where name = ${name}`);
@@ -39,18 +54,9 @@ export async function saveProject(
   ]);
 }
 
-/**
- * The names that something goes by: pages, issues, or a limit to members (those first). A spelling whose pages were all
- * moved away keeps its row, and leads nowhere any more.
- */
+/** The names that something goes by, those of members-only projects first. */
 export async function namesInUse(db: D1Database): Promise<string[]> {
-  const rows = await all<{ name: string }>(
-    db,
-    sql`select s.name from spaces s where s.access = 'members'
-        or exists (select 1 from artifacts a where a.project = s.name and a.deleted_at is null)
-        or exists (select 1 from issue_trackers t where t.project = s.name)
-      order by s.access = 'members' desc, s.name`,
-  );
+  const rows = await all<{ name: string }>(db, sql`${IN_USE} order by s.access = 'members' desc, s.name`);
   return rows.map((row) => row.name);
 }
 

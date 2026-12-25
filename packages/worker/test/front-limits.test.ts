@@ -68,7 +68,7 @@ const full: FrontStep[] = [
 ];
 
 /** To see them: SHOW_COSTS=1 node scripts/test.mjs --runtime front-limits */
-export const costs: ({ name: string } & Spent)[] = [];
+const costs: ({ name: string } & Spent)[] = [];
 async function cost(path: string, who = owner): Promise<Spent> {
   const name = `${who === guest ? "guest" : "owner"}: ${path}`;
   const { db, spent } = counted(env.DB);

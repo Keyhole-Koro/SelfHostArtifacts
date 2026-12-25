@@ -1,7 +1,6 @@
 import { vaultContext } from "@artifact/shared";
 import { describe, expect, it } from "@artifact/testing";
 import { base64url, fromBase64url, utf8 } from "../src/core/encoding.ts";
-import { app } from "../src/index.ts";
 import { addGrant, collectionByName } from "../src/vault/store/collections.ts";
 import {
   browserPost,
@@ -10,10 +9,10 @@ import {
   sessionCookie,
   signedFetch,
   signedJson,
-  signedRequest,
   type TestDevice,
 } from "./support/helpers.ts";
-import { createExecutionContext, env, waitOnExecutionContext } from "./support/runtime.ts";
+import { overtakenBy } from "./support/overtaken.ts";
+import { env } from "./support/runtime.ts";
 
 /**
  * The device's side of the vault, as the CLI does it (packages/cli/src/vault-crypto.ts), in Web
@@ -265,46 +264,6 @@ async function admit(by: Member, to: Member, name: string, key: KeyPair, key_ver
     ).status,
   ).toBe(201);
 }
-
-/** Sends a change of the vault that is overtaken: `first` happens after it has read what it needs, before it writes. */
-const overtakenBy =
-  (first: () => Promise<unknown>): typeof signedJson =>
-  async (by, method, path, body) => {
-    let overtaken = false;
-    const letPass = async () => {
-      if (overtaken) return;
-      overtaken = true;
-      await first();
-    };
-    const writes = new Map<unknown, D1PreparedStatement>();
-    const prepare = (sql: string) => {
-      const statement = env.DB.prepare(sql);
-      if (!/vault_\w+/.test(sql) || /^\s*select/.test(sql)) return statement;
-      return {
-        bind(...values: unknown[]) {
-          const bound = statement.bind(...values);
-          const write = {
-            run: () => letPass().then(() => bound.run()),
-            first: () => letPass().then(() => bound.first()),
-          };
-          writes.set(write, bound);
-          return write;
-        },
-      };
-    };
-    const batch = async (list: unknown[]) => {
-      if (list.some((it) => writes.has(it))) await letPass();
-      return env.DB.batch(list.map((it) => writes.get(it) ?? (it as D1PreparedStatement)));
-    };
-    const ctx = createExecutionContext();
-    const res = await app.fetch(
-      await signedRequest(by, method, path, { body: JSON.stringify(body) }),
-      { ...env, DB: { prepare, batch } as unknown as D1Database },
-      ctx,
-    );
-    await waitOnExecutionContext(ctx);
-    return res;
-  };
 
 /** `artifact vault use`: grant → collection key → data key → value. */
 async function read(

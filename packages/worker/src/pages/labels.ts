@@ -1,4 +1,5 @@
 import { MAX_LABELS } from "@artifact/shared";
+import { Refusal } from "../core/refusal.ts";
 import { all, among, batch, type Sql, sql } from "../core/sql.ts";
 import { purged } from "./trash.ts";
 
@@ -27,17 +28,33 @@ export const setLabels = (id: string, labels: string[]): Sql[] => [
   sql`insert into labels (artifact_id, label) select ${id}, value from ${among([...new Set(labels)])}`,
 ];
 
-/** Adds and removes labels on a page, keeping at most MAX_LABELS. Returns the page's labels. */
+/**
+ * Gives a page these labels (`set`), or adds some to those it has, and removes some. Says which it has then. Only what is
+ * named here changes, so that a label which somebody else adds at the same moment stays.
+ */
 export async function changeLabels(
   db: D1Database,
   id: string,
   { set, add = [], remove = [] }: { set?: string[]; add?: string[]; remove?: string[] },
 ): Promise<string[]> {
-  const now = set ?? (await labelsOf(db, [id])).get(id) ?? [];
-  const labels = [...new Set([...now, ...add])].filter((label) => !remove.includes(label)).slice(0, MAX_LABELS);
-  await batch(db, setLabels(id, labels));
-  return labels.sort();
+  const has = await labelsOfPage(db, id);
+  const on = [...(set ?? []), ...add].filter((label) => !remove.includes(label));
+  const count = new Set([...(set ? [] : has.filter((label) => !remove.includes(label))), ...on]).size;
+  if (count > MAX_LABELS && count > has.length)
+    throw new Refusal(
+      400,
+      "too_many_labels",
+      `A page has at most ${MAX_LABELS} labels. With these it would have ${count}.`,
+    );
+  await batch(db, [
+    sql`delete from labels where artifact_id = ${id}
+      and ${set ? sql`label not in ${among(on)}` : sql`label in ${among(remove)}`}`,
+    sql`insert or ignore into labels (artifact_id, label) select ${id}, value from ${among(on)}`,
+  ]);
+  return labelsOfPage(db, id);
 }
+
+const labelsOfPage = async (db: D1Database, id: string) => (await labelsOf(db, [id])).get(id) ?? [];
 
 /** Pages emptied from the trash lose their labels. */
 export const purgeLabels = (cutoff: string): Sql[] => [sql`delete from labels where artifact_id in ${purged(cutoff)}`];

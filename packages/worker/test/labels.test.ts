@@ -83,13 +83,38 @@ describe("labels", () => {
     const fifteenFrom = (first: number) => Array.from({ length: 15 }, (_, n) => `berth-${first + n}`);
     const { id } = (await publish(device, PAGE, { labels: fifteenFrom(10) })).body;
     await publish(device, PAGE, { labels: ["berth-10"] });
-    const more = await call<{ labels: string[] }>(device, "POST", `/api/v1/artifacts/${id}/labels`, {
-      add: fifteenFrom(25),
-    });
-    expect(more.body.labels).toEqual([...fifteenFrom(10), ...fifteenFrom(25).slice(0, 5)]);
+    const change = (body: object) =>
+      call<{ labels: string[]; error?: { message: string } }>(device, "POST", `/api/v1/artifacts/${id}/labels`, body);
+    const more = await change({ add: fifteenFrom(25) });
+    expect([more.status, more.body.error?.message]).toEqual([
+      400,
+      "A page has at most 20 labels. With these it would have 30.",
+    ]);
+    expect((await change({ add: fifteenFrom(20) })).status, "of which it has five").toBe(400);
+    expect((await change({ add: fifteenFrom(15) })).body.labels).toEqual([
+      ...fifteenFrom(10),
+      ...fifteenFrom(25).slice(0, 5),
+    ]);
+    expect((await change({ add: ["ebb"], remove: ["berth-29"] })).body.labels).toHaveLength(20);
     const query = encodeURIComponent("label:berth-10 label:berth-11");
     const found = await call<{ results: { id: string }[] }>(device, "GET", `/api/v1/search?q=${query}`);
     expect(found.body.results.map((page) => page.id)).toEqual([id]);
+  });
+
+  it("stay when somebody else adds or removes others at the same moment", async () => {
+    const device = await createDevice();
+    const { id } = (await publish(device, PAGE, { labels: ["ebb", "flood"] })).body;
+    await env.DB.prepare(
+      `create trigger meanwhile before insert on labels when new.label = 'slack' begin
+         delete from labels where artifact_id = '${id}' and label = 'ebb';
+         insert into labels (artifact_id, label) values ('${id}', 'neap');
+       end`,
+    ).run();
+    const changed = await call<{ labels: string[] }>(device, "POST", `/api/v1/artifacts/${id}/labels`, {
+      add: ["slack"],
+    });
+    await env.DB.prepare("drop trigger meanwhile").run();
+    expect(changed.body.labels).toEqual(["flood", "neap", "slack"]);
   });
 
   it("are added and removed by editors in the browser, and filter the list", async () => {
