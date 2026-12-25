@@ -1,4 +1,4 @@
-/** What the blocks of a front say on a screen: what they are called, how many rows there are besides those that they show, and where to. */
+/** What the blocks of a front say on a screen: what they are called, how many rows there are in all, and where they lead. */
 import { type FrontKind, type FrontStep, OPEN_STATES, type Region, type Where } from "@artifact/shared";
 import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { nameOfRows } from "../src/fronts/row-names.ts";
