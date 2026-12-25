@@ -19,10 +19,12 @@ export interface FullList {
   size: number;
   total: number;
   queries: Sql[];
-  draw(answers: AnyRows[], scene: Scene): Piece;
+  /** An answer is undefined where the database gave none. */
+  draw(answers: (AnyRows | undefined)[], scene: Scene): Piece;
 }
 
 const LISTS: Record<FrontKind, (it: Around) => FullList> = { issues: issueList, pages: pageList };
+
 /**
  * Everything of a kind that there is in a project. What stands around it is the front of the project, so that only the
  * centre changes when one goes there. Undefined: this part of the list is not there any more.
@@ -56,7 +58,7 @@ export async function listScreen(it: Around, kind: FrontKind): Promise<Html | un
     chosen: spot.open
       ? {
           label: spot.open,
-          inner: drawPane((also.at(-1) as PaneRow[])[0], screen, { mayAnswer: mayChange }),
+          inner: drawPane(also.at(-1) as PaneRow[] | undefined, screen, { mayAnswer: mayChange }),
           close: addressWith(screen.url, { open: null }),
         }
       : undefined,

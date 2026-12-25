@@ -79,11 +79,11 @@ async function frontScreen(it: Around, front: Front): Promise<Html> {
     chosen: open
       ? {
           label: open,
-          inner: drawPane((beside[0] as PaneRow[])[0], screen, { mayAnswer: mayChange }),
+          inner: drawPane(beside[0] as PaneRow[] | undefined, screen, { mayAnswer: mayChange }),
           close: addressWith(screen.url, { open: null }),
         }
       : undefined,
-    panel: panel && drawPanel(it, front, ((beside[0] ?? []) as StoredChange[]).map(changeOf)),
+    panel: panel && drawPanel(it, front, (beside[0] as StoredChange[] | undefined)?.map(changeOf)),
     bar,
     arranging,
   });

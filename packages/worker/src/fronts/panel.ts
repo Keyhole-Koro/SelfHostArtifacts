@@ -17,7 +17,8 @@ import { FRONT_WORDS } from "./words.ts";
 /** How many changes the history shows. */
 export const HISTORY = 60;
 
-export function drawPanel(it: Around, front: Front, history: readonly ChangeRow[]): Beside {
+/** `history` is undefined when nobody wants to see it, and when the database did not answer. */
+export function drawPanel(it: Around, front: Front, history: readonly ChangeRow[] | undefined): Beside {
   const { screen, spot } = it;
   const t = FRONT_WORDS[screen.lang].change;
   const close = addressWith(screen.url, { panel: null, say: null });
@@ -98,7 +99,8 @@ const deed = ({ screen, project }: Around, n: number, name: string, says: string
 
 // --- What it was before ---
 
-function drawPast({ screen }: Around, front: Front, history: readonly ChangeRow[]): Html {
+function drawPast({ screen }: Around, front: Front, history: readonly ChangeRow[] | undefined): Html {
+  if (!history) return html`<p class="empty">${FRONT_WORDS[screen.lang].cannotShow}</p>`;
   const t = FRONT_WORDS[screen.lang].change;
   const to = (says: Record<string, number>) => addressWith(screen.url, { panel: null, say: null, open: null, ...says });
   const isAll = history.length < HISTORY;

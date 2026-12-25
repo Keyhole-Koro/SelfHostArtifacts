@@ -16,7 +16,7 @@ import { blockFor } from "../waiting.ts";
 import { FRONT_WORDS } from "../words.ts";
 import { foundIn, MANY } from "./counts.ts";
 import type { FullList } from "./index.ts";
-import { drawHead, drawMenu, drawNothing, drawParts, drawTakeOffs } from "./parts.ts";
+import { drawHead, drawMenu, drawNothing, drawPart, drawTakeOffs } from "./parts.ts";
 import { LIST_WORDS } from "./words.ts";
 
 const ROWS = 50;
@@ -24,7 +24,8 @@ const QUESTIONS = 20;
 /** The states in the order in which the list has them. */
 const STATES = ["in_review", "in_progress", "todo", "backlog", "done", "canceled"] as const;
 
-type Answers = [ListRow[] | AskRow[], PickRow[], PickRow[], { changeable: number }[]];
+type Rows = (ListRow | AskRow)[];
+type Answers = [rows?: Rows, milestones?: PickRow[], labels?: PickRow[], may?: { changeable: number }[]];
 
 const pick = (field: string): PickBlock => ({ id: field, show: "pick", of: "issues", field });
 
@@ -79,7 +80,7 @@ export function issueList(it: Around): FullList {
     draw: (answers, scene) => draw(answers as Answers, scene),
   };
 
-  function draw([rows, milestones, labels, [may]]: Answers, scene: Scene): Piece {
+  function draw([rows, milestones, labels, may]: Answers, scene: Scene): Piece {
     const t = LIST_WORDS[scene.screen.lang];
     if (!it.keepsIssues) return drawBeginning(it);
     const menu = drawMenu(
@@ -90,14 +91,13 @@ export function issueList(it: Around): FullList {
       ],
       it.mayChange && more(`/issues/settings?project=${encodeURIComponent(look.project)}`, t.settings),
     );
-    const mayAdd = !!may?.changeable && it.screen.viewer.sessionKind === "full";
-    const inTheWay = counted.some(({ n }) => n) ? ["state", "waiting"].filter((field) => field in picked) : [];
-    return html`${drawHead(it, "issues", [menu, mayAdd && addButton()])}${drawChips(scene)}<section class="block is-list" data-block="all">${
-      rows.length ? drawRows(rows, scene) : drawNothing(it, "issues", inTheWay)
-    }${drawParts(it, size, rows.length, total)}</section>`;
+    const mayAdd = !!may?.[0]?.changeable && it.screen.viewer.sessionKind === "full";
+    return html`${drawHead(it, "issues", [menu, mayAdd && addButton()])}${drawChips(scene)}${drawPart(it, { size, total }, rows, (some) => drawRows(some, scene))}`;
   }
 
-  function drawRows(rows: ListRow[] | AskRow[], scene: Scene): Piece {
+  function drawRows(rows: Rows, scene: Scene): Piece {
+    const inTheWay = counted.some(({ n }) => n) ? ["state", "waiting"].filter((field) => field in picked) : [];
+    if (!rows.length) return drawNothing(it, "issues", inTheWay);
     if (asks) return drawAskedIn(rows as AskRow[], scene);
     return drawGroups(
       block,

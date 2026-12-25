@@ -81,6 +81,7 @@ const WORDS = inLanguages({
     partOf: "Part of",
     talk: "Comments",
     gone: "This issue is not in this project any more.",
+    unread: "This issue could not be loaded.",
     pull: { draft: "Draft", open: "Open", merged: "Merged", closed: "Closed" } as Record<string, string>,
   },
   ja: {
@@ -99,6 +100,7 @@ const WORDS = inLanguages({
     partOf: "上位の課題",
     talk: "コメント",
     gone: "この課題は、もうこのプロジェクトにありません。",
+    unread: "この課題を読み込めませんでした。",
     pull: { draft: "下書き", open: "未マージ", merged: "マージ済み", closed: "取り下げ" } as Record<string, string>,
   },
 });
@@ -116,12 +118,14 @@ interface Other {
   state: IssueState;
 }
 
-export function drawPane(issue: PaneRow | undefined, screen: Screen, { mayAnswer }: { mayAnswer: boolean }): Html {
+/** `rows` are the answer to paneQuery; undefined: the database gave none. */
+export function drawPane(rows: PaneRow[] | undefined, screen: Screen, { mayAnswer }: { mayAnswer: boolean }): Html {
+  const [issue] = rows ?? [];
   const t = WORDS[screen.lang];
   const k = KIND_WORDS[screen.lang];
   const close = html`<a class="tool" href="${addressWith(screen.url, { open: null })}" data-close aria-label="${t.close}">${icon("close", 20)}</a>`;
   if (!issue)
-    return html`<section class="block detail"><div class="over"><span class="k"></span>${close}</div><p class="empty">${t.gone}</p></section>`;
+    return html`<section class="block detail"><div class="over"><span class="k"></span>${close}</div><p class="empty">${rows ? t.gone : t.unread}</p></section>`;
 
   const refs = JSON.parse(issue.refs) as Ref[];
   const labels = JSON.parse(issue.labels) as string[];

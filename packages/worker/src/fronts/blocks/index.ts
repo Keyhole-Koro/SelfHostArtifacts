@@ -68,13 +68,13 @@ export function drawBlock(block: FrontBlock, rows: AnyRows | undefined, scene: S
 
 /**
  * Asks for all blocks at once, and for whatever else the screen needs. When that fails, one by one: a block that cannot
- * be shown must not take the others along.
+ * be shown must not take the others along. What got no answer is undefined, which is not the same as no rows.
  */
 export async function fill(
   shape: Shape,
   look: Look,
   also: readonly Sql[] = [],
-): Promise<{ filled: Filled; also: AnyRows[] }> {
+): Promise<{ filled: Filled; also: (AnyRows | undefined)[] }> {
   const { db } = look.reader;
   const asked = blocksOf(shape).flatMap(({ block }) => {
     const query = queryOf(block, look);
@@ -102,7 +102,7 @@ export async function fill(
   const answerTo = (query: Sql) => answers[place.get(keyOf(query))!];
   return {
     filled: new Map(asked.map(({ id, query }) => [id, answerTo(query)])),
-    also: also.map((query) => answerTo(query) ?? []),
+    also: also.map(answerTo),
   };
 }
 

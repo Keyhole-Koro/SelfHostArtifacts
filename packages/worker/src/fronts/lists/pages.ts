@@ -11,7 +11,7 @@ import type { Scene } from "../scene.ts";
 import { FRONT_WORDS } from "../words.ts";
 import { foundIn } from "./counts.ts";
 import type { FullList } from "./index.ts";
-import { drawHead, drawMenu, drawNothing, drawParts, drawSwitch, drawTakeOffs } from "./parts.ts";
+import { drawHead, drawMenu, drawNothing, drawPart, drawSwitch, drawTakeOffs } from "./parts.ts";
 import { LIST_WORDS } from "./words.ts";
 
 const ROWS = 100;
@@ -26,7 +26,7 @@ interface PageRow extends Pick<LeafRow, "id" | "title"> {
   /** Not everybody who sees the project sees it, too. */
   for_some: number;
 }
-type Answers = [PageRow[], PickRow[]];
+type Answers = [rows?: PageRow[], labels?: PickRow[]];
 
 const LABELS: PickBlock = { id: "label", show: "pick", of: "pages", field: "label" };
 
@@ -59,12 +59,11 @@ export function pageList(it: Around): FullList {
     const picked = drawTakeOffs(it, "pages", ["label"], scene);
     return html`${drawHead(it, "pages", [menu, total > 1 && drawSwitch(t.order, choices)])}${
       picked.length ? html`<div class="chips">${picked}</div>` : null
-    }<section class="block is-list" data-block="all">${
-      rows.length ? drawPages(rows, scene) : drawNothing(it, "pages")
-    }${drawParts(it, ROWS, rows.length, total)}</section>`;
+    }${drawPart(it, { size: ROWS, total }, rows, (some) => drawPages(some, scene))}`;
   }
 
   function drawPages(rows: PageRow[], scene: Scene): Piece {
+    if (!rows.length) return drawNothing(it, "pages");
     if (order === "new")
       return html`<div class="rows">${rows.map((page) => drawPage(page, { sign: html`<span class="ic">${icon("page", 18)}</span>` }, scene))}</div>`;
     const leaves = rows as (PageRow & LeafRow)[];

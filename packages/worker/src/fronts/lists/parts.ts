@@ -4,7 +4,8 @@ import { icon } from "../../ui/icons.ts";
 import { addressWith } from "../../ui/screen.ts";
 import { KIND_WORDS } from "../../ui/words.ts";
 import type { Around } from "../around.ts";
-import { drawPick, type PickBlock, type PickRow, takeOff } from "../blocks/pick.ts";
+import { drawBlock } from "../blocks/index.ts";
+import { type PickBlock, type PickRow, takeOff } from "../blocks/pick.ts";
 import { isPickedIn, type Scene } from "../scene.ts";
 import { FRONT_WORDS } from "../words.ts";
 import { LIST_WORDS } from "./words.ts";
@@ -22,21 +23,21 @@ export function drawHead({ screen, spot }: Around, kind: FrontKind, acts: Piece)
   )}${icon("find", 18)}<input type="search" name="q" value="${spot.text ?? ""}" placeholder="${t.find[kind]}" aria-label="${t.find[kind]}" enterkeyhint="search" autocomplete="off" data-live></form>${acts}</section>`;
 }
 
-/** A field that a list can be narrowed by, with the values that there are. */
+/** A field that a list can be narrowed by, with the values that there are. Undefined: the database gave no answer. */
 export interface Narrowing {
   block: PickBlock;
-  rows: PickRow[];
+  rows: PickRow[] | undefined;
 }
 
 /** What opens under "Filter": the values of each field, and a way to where they are made. */
 export function drawMenu(scene: Scene, narrowings: Narrowing[], end?: Piece): Html | null {
   const t = LIST_WORDS[scene.screen.lang];
   const { fields } = FRONT_WORDS[scene.screen.lang];
-  const some = narrowings.filter(({ rows }) => rows.length);
+  const some = narrowings.filter(({ rows }) => !rows || rows.length);
   if (!some.length && !end) return null;
   return html`<details class="menu" data-menu><summary class="btn">${icon("narrow", 18)}<span>${t.narrow}</span></summary><div class="pop">${some.map(
     ({ block, rows }) =>
-      html`<section aria-label="${fields[block.field]}"><h3>${fields[block.field]}</h3>${drawPick(block, rows, scene)}</section>`,
+      html`<section aria-label="${fields[block.field]}"><h3>${fields[block.field]}</h3>${drawBlock(block, rows, scene)}</section>`,
   )}${end}</div></details>`;
 }
 
@@ -62,8 +63,21 @@ export function drawNothing({ screen, spot, look }: Around, kind: FrontKind, inT
   return html`<p class="empty">${t.nothingFits}</p><p><a class="btn" href="${addressWith(screen.url, without)}">${t.showAll}</a></p>`;
 }
 
+/** The rows that are shown, and the way to those before and after them. Undefined: the database gave no answer. */
+export function drawPart<Row>(
+  it: Around,
+  { size, total }: { size: number; total: number },
+  rows: Row[] | undefined,
+  draw: (rows: Row[]) => Piece,
+): Html {
+  const inner = rows
+    ? html`${draw(rows)}${drawWays(it, size, rows.length, total)}`
+    : html`<p class="empty">${FRONT_WORDS[it.screen.lang].cannotShow}</p>`;
+  return html`<section class="block is-list" data-block="all">${inner}</section>`;
+}
+
 /** Which rows of a long list these are, and the way to those before and after them. */
-export function drawParts({ screen, spot: { part } }: Around, size: number, shown: number, all: number): Html | null {
+function drawWays({ screen, spot: { part } }: Around, size: number, shown: number, all: number): Html | null {
   if (all <= size && part === 1) return null;
   const t = LIST_WORDS[screen.lang];
   const from = (part - 1) * size;
