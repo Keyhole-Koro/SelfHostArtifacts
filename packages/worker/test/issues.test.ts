@@ -445,6 +445,7 @@ describe("the list", () => {
       expect(keys(await list(`label=Watch&state=${s}`)), s).toEqual([a.key, b.key]);
     expect(keys(await list("label=Watch&state=Closed"))).toEqual([c.key]);
     expect((await call("GET", "?state=someday")).status).toBe(400);
+    expect(await list("label=Watch&state=all&limit=2.5")).toMatchObject({ issues: [{}, {}], more: true });
     expect(keys(await list("project=Nowhere"))).toEqual([]);
   });
 

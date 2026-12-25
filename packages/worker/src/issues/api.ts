@@ -27,7 +27,7 @@ import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../core/app.ts";
 import { Refusal } from "../core/refusal.ts";
-import { jsonBody } from "../core/request.ts";
+import { jsonBody, limitOf } from "../core/request.ts";
 import { createIssue, updateIssue } from "./changes.ts";
 import { checkWriter, commentFromComputer, editComment } from "./comments.ts";
 import { wholeIssue } from "./detail.ts";
@@ -87,7 +87,7 @@ issuesApi.get("/", async (c) => {
       text: q["q"],
       since: q["since"],
     },
-    { limit: Math.min(Math.max(Number(q["limit"] ?? 50) || 50, 1), 500) },
+    { limit: limitOf(c, 50, 500) },
   );
   return c.json<IssueListResponse>({ issues: await summaries(work, rows), counts, more });
 });
