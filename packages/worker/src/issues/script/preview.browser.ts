@@ -15,7 +15,7 @@ export async function togglePreview(button: HTMLButtonElement): Promise<void> {
   }
   const text = JSON.stringify({ text: field.value });
   const shown = await ask<{ html: string }>("/issues/preview", "application/json", text);
-  if (!shown) return;
+  if (!shown || !preview.hidden) return; // it is there already after a double click
   preview.innerHTML = shown.html;
   preview.hidden = false;
   field.hidden = true;

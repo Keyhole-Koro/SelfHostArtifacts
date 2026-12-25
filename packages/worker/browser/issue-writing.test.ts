@@ -158,6 +158,18 @@ describe("what is written in an issue", () => {
     await expect(said(page)).toHaveText(/^You are signed out/);
   });
 
+  it("is looked at when the button is clicked twice, too, which then leads back to the text", async () => {
+    const page = await see("Write a song");
+    await comment(page).fill("It begins with the **sea**.");
+    const both = answered(page, /\/issues\/preview$/, 2);
+    await page.getByRole("button", { name: "Preview" }).dblclick();
+    await both;
+    await expect(page.getByRole("strong")).toHaveText("sea");
+    await page.getByRole("button", { name: "Write" }).click();
+    await expect(comment(page)).toBeFocused();
+    await expect(page.getByRole("button", { name: "Preview" })).toBeVisible();
+  });
+
   it("has room to grow where the browser does not see to it by itself", async () => {
     const page = await open("about:blank", mika);
     await page.addInitScript(() => {
