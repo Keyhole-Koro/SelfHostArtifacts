@@ -213,42 +213,12 @@
   margin-top: 2px;
 }
 
-/* ---- In the bar: a no with room for a word, and the moves of a block ---- */
-.no {
-  position: relative;
+/* Where one begins to look at an idea */
+[data-first] {
+  scroll-margin-top: 24px;
 }
-.no > form {
-  position: absolute;
-  z-index: 5;
-  right: 0;
-  bottom: calc(100% + 18px);
-  width: 320px;
-  display: grid;
-  gap: 8px;
-  padding: 12px;
-  border-radius: 14px;
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: var(--float);
-}
-.no textarea {
-  width: 100%;
-  min-height: 72px;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--fill);
-  font-size: 1rem;
-  resize: none;
-}
-.no textarea::placeholder {
-  color: var(--ink-2);
-  opacity: 1;
-}
-.no form .btn {
-  background: var(--ink);
-  color: var(--on-ink);
-}
+
+/* ---- In the bar: the moves of a block ---- */
 .moves > form {
   display: flex;
   align-items: center;
@@ -576,13 +546,6 @@
   }
   .panel > .body {
     padding-bottom: calc(28px + env(safe-area-inset-bottom));
-  }
-  .no {
-    position: static;
-  }
-  .no > form {
-    inset: auto 10px calc(100% + 10px);
-    width: auto;
   }
   .arranging > .head {
     padding-top: 6px;

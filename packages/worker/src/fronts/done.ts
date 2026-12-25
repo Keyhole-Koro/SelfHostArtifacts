@@ -1,4 +1,5 @@
 import { ISSUE_STATES, type IssueState } from "@artifact/shared";
+import { card, message } from "../ui/forms.ts";
 import { type Html, html } from "../ui/html.ts";
 import { form, toast } from "../ui/parts.ts";
 import { addressAfter, addressWith, justDone, type Screen } from "../ui/screen.ts";
@@ -15,6 +16,7 @@ export type Done =
   | "kept"
   | "gone"
   | "refused"
+  | "explained"
   | "wished"
   | "unwished"
   | "same"
@@ -32,6 +34,7 @@ const UNDO: Partial<Record<string, string>> = {
   made: "undo",
   arranged: "unarrange",
   refused: "reopen",
+  explained: "reopen",
 };
 
 const isState = (word: string | undefined): word is IssueState => ISSUE_STATES.some((state) => state === word);
@@ -70,8 +73,8 @@ const undo = (screen: Screen, action: string, values: Record<string, string>): H
 export function doneLine({ screen, project, front, mayChange }: Around): Html | null {
   const { what, about } = justDone(screen) ?? {};
   if (!what || about === undefined) return null;
-  const line = thingLine(screen);
-  if (line) return line;
+  const ofThing = thingLine(screen);
+  if (ofThing) return ofThing;
 
   const t = FRONT_WORDS[screen.lang];
   // "undone.block:work,order:left", or "nothing.…" of the same: what was changed again since, and stays.
@@ -86,10 +89,18 @@ export function doneLine({ screen, project, front, mayChange }: Around): Html | 
   if (!Object.hasOwn(t.did, says)) return null;
   const n = mayChange && /^\d+$/.test(about) ? Number(about) : undefined;
   const own = what === "made" && front && front.n === n && front.what;
-  return toast(
-    own || t.did[says as keyof typeof t.did],
-    n !== undefined &&
-      UNDO[what] &&
-      undo(screen, `${frontAddress(project.name)}/changes/${n}/${UNDO[what]}`, { back: addressWith(screen.url, {}) }),
-  );
+  const line = own || t.did[says as keyof typeof t.did];
+  if (n === undefined || !UNDO[what]) return toast(line);
+  const [change, back] = [`${frontAddress(project.name)}/changes/${n}`, addressWith(screen.url, {})];
+  const why = {
+    name: "answer",
+    max: 300,
+    says: t.change.whyNot,
+    send: t.change.send,
+    draft: `no:${project.name}.${n}`,
+  };
+  return toast(line, [
+    what === "refused" && card({ does: t.change.sayWhy }, form(screen, `${change}/explain`, { back }, message(why))),
+    undo(screen, `${change}/${UNDO[what]}`, { back }),
+  ]);
 }

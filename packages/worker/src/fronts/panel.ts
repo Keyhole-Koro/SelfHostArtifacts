@@ -1,3 +1,4 @@
+import { message } from "../ui/forms.ts";
 import { type Beside, settingsAddress } from "../ui/frame.ts";
 import { attributes, type Html, html, type Piece } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
@@ -46,7 +47,14 @@ function drawAsking(it: Around, front: Front): Html {
     screen,
     action,
     { back },
-    html`<div class="write tall"><textarea name="text" required maxlength="500" data-draft="wish:${project.name}" aria-label="${t.write}" placeholder="${t.write}">${t.sentences[(spot.say ?? 0) - 1]}</textarea><button class="btn go" aria-label="${t.send}">${icon("send", 20)}</button></div>`,
+    message({
+      name: "text",
+      max: 500,
+      says: t.write,
+      send: t.send,
+      draft: `wish:${project.name}`,
+      value: t.sentences[(spot.say ?? 0) - 1],
+    }),
   )}<p class="hint">${title(t.hint)}</p>
 ${waits && drawOffer(it, waits)}${open.filter(({ mark }) => mark === "new").map((change) => drawAddition(it, change))}${
   wishes.length

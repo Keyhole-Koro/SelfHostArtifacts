@@ -13,7 +13,7 @@ export const FRONT_REFUSED = inLanguages<Refused>({
     empty_centre: "The centre needs a block. Put another one there first.",
     nothing_there: "There is nothing in this project yet.",
     no_wish: "An agent has taken this up already.",
-    empty: "Say what should change.",
+    empty: "Write something first.",
   },
   ja: {
     decided: "この提案には、もう返事をしています。",
@@ -25,6 +25,6 @@ export const FRONT_REFUSED = inLanguages<Refused>({
     empty_centre: "中央にはブロックが必要です。先に別のブロックを置いてください。",
     nothing_there: "このプロジェクトには、まだ何もありません。",
     no_wish: "エージェントがもう引き受けています。",
-    empty: "変えたいことを書いてください。",
+    empty: "先に内容を書いてください。",
   },
 });

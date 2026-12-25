@@ -26,6 +26,7 @@ import {
   changesSince,
   decisionsOf,
   dropMarked,
+  explainRefusal,
   insertChange,
   keepMarked,
   type Marks,
@@ -72,10 +73,15 @@ export async function accept(work: Work, project: string, n: number): Promise<vo
   await tell(work, "front.accept", project, n);
 }
 
-/** The owner says no to the change that waits, with a word for the agent if they like. */
-export async function refuse(work: Work, project: string, n: number, answer: string | null): Promise<void> {
-  if (!(await refuseChange(work.db, { project, n }, answer, new Date().toISOString()))) throw decided();
+/** The owner says no to the change that waits. */
+export async function refuse(work: Work, project: string, n: number): Promise<void> {
+  if (!(await refuseChange(work.db, { project, n }, new Date().toISOString()))) throw decided();
   await tell(work, "front.refuse", project, n);
+}
+
+/** …and why, if they like. Agents read it in the history, and when they try the same again. */
+export async function explain(work: Work, project: string, n: number, answer: string): Promise<void> {
+  if (!(await explainRefusal(work.db, { project, n }, answer))) throw changedMeanwhile();
 }
 
 /** The no to a change was a slip: it waits again, unless another one does by now. */

@@ -224,16 +224,16 @@ describe("an idea that waits", () => {
   it("is answered once: a yes and a no at the same moment do not both count", async () => {
     await page("Yard", "Weeds");
     await idea("Yard", 0, [put("page", { title: "Now" })]);
-    const answers = await Promise.allSettled([refuse(mio, "Yard", 1, null), accept(ren, "Yard", 1)]);
+    const answers = await Promise.allSettled([refuse(mio, "Yard", 1), accept(ren, "Yard", 1)]);
     expect(answers.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
-    await expect(refuse(mio, "Yard", 1, null)).rejects.toThrow("does not wait for an answer any more");
+    await expect(refuse(mio, "Yard", 1)).rejects.toThrow("does not wait for an answer any more");
     await expect(accept(mio, "Yard", 1)).rejects.toThrow("does not wait for an answer any more");
 
     await page("Lawn", "Moss");
     await idea("Lawn", 0, [put("page", { title: "Now" })]);
     // The no of the other one comes when all is read for the yes, and nothing is written.
     const batch = async (writes: D1PreparedStatement[]) => {
-      await refuse(ren, "Lawn", 1, null);
+      await refuse(ren, "Lawn", 1);
       return env.DB.batch(writes);
     };
     const db = { prepare: (query: string) => env.DB.prepare(query), batch } as D1Database;
@@ -257,7 +257,7 @@ describe("an idea that waits", () => {
     await idea("Shed", 0, [put("map", { show: "page", page: "home" }, { in: "centre" }), { take_out: "page" }]);
     await asked("Shed", 0, [put("page", { title: "Tools" })]);
     await expect(accept(mio, "Shed", 1), "the same block was changed").rejects.toThrow("does not fit any more");
-    await refuse(mio, "Shed", 1, null);
+    await refuse(mio, "Shed", 1);
 
     const lists = (...ids: string[]) => ids.map((id) => put(id, { show: "list", of: "pages" }, { in: "right" }));
     await idea("Shed", 2, lists("a"));
@@ -276,7 +276,7 @@ describe("an idea that waits", () => {
       what: "A title",
       why: "x",
     });
-    await refuse(mio, "Loft", 3, "No titles");
+    await refuse(mio, "Loft", 3);
     await reopen(mio, "Loft", 3);
     await accept(mio, "Loft", 3);
     expect(await markOf("Loft", 1), "a yes to one thing says nothing about another").toBe("unwanted");

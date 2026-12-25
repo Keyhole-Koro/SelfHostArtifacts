@@ -5,7 +5,8 @@
 import { foldedCookie } from "../cookies.ts";
 import { all, elementOf, ignoreClick, remember } from "../dom.browser.ts";
 import { focusOn, isLost } from "./focus.browser.ts";
-import { fades, reveal } from "./lines.browser.ts";
+import { fades } from "./lines.browser.ts";
+import { reveal } from "./sight.browser.ts";
 import type { How } from "./turn.browser.ts";
 
 /** Where the panes beside the centre are sheets, and so are the projects. */

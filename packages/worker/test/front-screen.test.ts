@@ -217,7 +217,8 @@ describe("the history", () => {
     });
     await change("Harbor", 1, [{ put: { id: "next", limit: 3 } }], { ...asked("Fewer"), what: "Three are enough" });
     await change("Harbor", 2, [{ take_out: "changed" }], { what: "No pages at the left", why: "There is one" });
-    await send("/p/Harbor/front/changes/3/refuse", { ...back, answer: "I need it" });
+    await send("/p/Harbor/front/changes/3/refuse", back);
+    await send("/p/Harbor/front/changes/3/explain", { ...back, answer: "I need it" });
   });
 
   it("has every earlier front, to look at and to go back to", async () => {
@@ -391,7 +392,7 @@ describe("a form of the front", () => {
   it("is refused in the reader's own words", async () => {
     const refused = async (form: Record<string, string>, path = "/p/Harbor/front/wishes") =>
       Promise.all(["en", "ja"].map(async (lang) => (await send(path, form, owner, { "accept-language": lang })).text));
-    expect(await refused({ text: " " })).toEqual(["Say what should change.", "変えたいことを書いてください。"]);
+    expect(await refused({ text: " " })).toEqual(["Write something first.", "先に内容を書いてください。"]);
     const outOfDate = [
       "This page is out of date. Load it again.",
       "ページが古くなっています。読み込み直してください。",

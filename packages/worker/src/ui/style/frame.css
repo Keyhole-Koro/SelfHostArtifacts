@@ -403,6 +403,7 @@ a.grab,
   border-radius: 16px;
   background: var(--bar);
   color: var(--on-bar);
+  --fill: var(--bar-fill);
   display: flex;
   align-items: center;
   gap: 10px 16px;
@@ -536,6 +537,12 @@ form[aria-busy="true"] {
     gap: 34px;
   }
   .acts [data-pane="right"] {
+    display: none;
+  }
+}
+/* What is to be said only there */
+@media (min-width: 1000px) {
+  .mode .narrow {
     display: none;
   }
 }

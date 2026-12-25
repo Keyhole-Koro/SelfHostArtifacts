@@ -78,10 +78,10 @@ async function frontScreen(work: Work, it: Around, front: Front): Promise<Html> 
   const draw = (region: Region) =>
     arranging ? drawPlaces(shape, filled, scene(region), spot.block) : drawRegion(shape, filled, scene(region), marks);
   const chips = !arranging && chipsOf(shape, filled, scene("centre"));
-  // Narrow windows have no left pane in sight, so what is marked there stands in the centre too.
-  const left = shape.frame.left?.filter(({ id }) => marks.has(id)) ?? [];
-  const marked = drawRegion({ ...shape, frame: { left } }, filled, scene("left"), marks);
-  const below = marked && html`<div class="below">${marked}</div>`;
+  // Narrow windows have no left pane in sight, so what has tape around it there stands in the centre too.
+  const left = shape.frame.left?.filter(({ id }) => marks.get(id)?.tape) ?? [];
+  const taped = drawRegion({ ...shape, frame: { left } }, filled, scene("left"), marks);
+  const below = taped && html`<div class="below">${taped}</div>`;
   const pages = !arranging && pagesOf(shape, filled, scene("centre"), marks);
   if (hasNew) work.later("front", () => seeMarked(work.db, look.project, dateNow(screen.clock)));
 

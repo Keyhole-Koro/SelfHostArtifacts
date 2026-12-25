@@ -1,6 +1,7 @@
 import type { Region } from "@artifact/shared";
 import { type Html, html } from "../ui/html.ts";
 import { inLanguages } from "../ui/lang.ts";
+import type { Pane } from "../ui/screen.ts";
 import type { KindWords } from "../ui/words.ts";
 import type { Done } from "./done.ts";
 import type { Standard } from "./standard.ts";
@@ -75,6 +76,7 @@ interface FrontWords {
     keep: string;
     unwanted: string;
     whyNot: string;
+    sayWhy: string;
     current: string;
     began: string;
     turnedDown: string;
@@ -88,7 +90,17 @@ interface FrontWords {
     leads: (host: string) => string;
   };
   // The bar at the lower edge
-  compare: { label: string; now: string; idea: string; use: string; not: string; close: string; doesNotFit: string };
+  compare: {
+    label: string;
+    now: string;
+    idea: string;
+    use: string;
+    not: string;
+    close: string;
+    doesNotFit: string;
+    /** What becomes of the panes in a window that has no room for them. */
+    narrow: Record<Pane | "folded", string>;
+  };
   look: { label: string; of: (when: Html) => Html; first: string; back: string; close: string; undo: string };
   move: {
     label: string;
@@ -237,7 +249,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       isNew: "Added by an agent",
       keep: "Keep",
       unwanted: "Remove",
-      whyNot: "Why not? (optional)",
+      whyNot: "Why not?",
+      sayWhy: "Say why",
       current: "Now",
       began: "The screen that every project begins with",
       turnedDown: "Turned down",
@@ -256,6 +269,11 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       not: "No, thanks",
       close: "Close",
       doesNotFit: "The screen has changed since, and this does not fit any more.",
+      narrow: {
+        left: "At this width, blocks at the left show when you open the left pane.",
+        right: "At this width, blocks at the right stand below the centre.",
+        folded: "At this width, folding a pane changes nothing.",
+      },
     },
     look: {
       label: "An earlier screen",
@@ -307,6 +325,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       changed: "The screen is changed",
       kept: "It stays",
       refused: "Turned down",
+      explained: "The next agent will read why",
       wished: "Kept for the next agent",
       unwished: "Taken away",
       arranged: "The new arrangement is in use",
@@ -407,7 +426,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       isNew: "エージェントが追加",
       keep: "残す",
       unwanted: "外す",
-      whyNot: "見送る理由（書かなくてもかまいません）",
+      whyNot: "見送る理由",
+      sayWhy: "理由を書く",
       current: "現在",
       began: "どのプロジェクトも、この画面から始まります",
       turnedDown: "見送り",
@@ -426,6 +446,11 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       not: "見送る",
       close: "閉じる",
       doesNotFit: "提案のあとで画面が変わったため、もう適用できません。",
+      narrow: {
+        left: "この幅では、左のブロックは、左のペインを開くと出ます。",
+        right: "この幅では、右のブロックは中央の下に並びます。",
+        folded: "この幅では、ペインを折りたたんでも変わりません。",
+      },
     },
     look: {
       label: "前の画面",
@@ -477,6 +502,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       changed: "画面を変更しました",
       kept: "このまま残します",
       refused: "提案を見送りました",
+      explained: "理由を次のエージェントに伝えます",
       wished: "次のエージェントに伝えます",
       unwished: "依頼を取り消しました",
       arranged: "配置を変更しました",

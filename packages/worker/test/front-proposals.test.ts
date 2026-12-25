@@ -183,20 +183,26 @@ describe("an idea that waits", () => {
     expect(blocks(idea, "centre")).toEqual(["work", "next"]);
     expect(partOf(idea, 'data-region="right"')).toContain('class="block is-ask tape"');
     expect(bar(idea)).toBe(
-      "An agent proposes The question at the right The work is what they look for Moved: Waiting for you → Right Now Proposal No, thanks No, thanks Use it",
+      "An agent proposes The question at the right The work is what they look for Moved: Waiting for you → Right At this width, blocks at the right stand below the centre. Now Proposal No, thanks Use it",
     );
     const now = (await see("/p/Harbor?idea=1&side=now")).html;
     expect(blocks(now, "centre")).toEqual(["ask", "work", "next"]);
     expect(partOf(now, 'data-region="centre"')).toContain('class="block is-ask tape"');
   });
 
-  it("is turned down with a word for the agent, waits again when that was a slip, and is used", async () => {
-    const no = await send("/p/Harbor/front/changes/1/refuse", { back: "/p/Harbor", answer: "I like it above" });
-    expect(no.to).toBe(`/p/Harbor?${did("refused.1")}`);
+  it("is turned down at once, with a word for the agent afterwards, waits again when that was a slip, and is used", async () => {
+    const deed = (name: string, more: object = {}) =>
+      send(`/p/Harbor/front/changes/1/${name}`, { back: "/p/Harbor", ...more });
+    const line = async (to: string) => toast((await see(to)).html);
+    expect(await deed("explain", { answer: "Too early" }), "it waits still").toMatchObject({ status: 409 });
+    const { to: turnedDown } = await deed("refuse");
+    expect(turnedDown).toBe(`/p/Harbor?${did("refused.1")}`);
+    expect(await line(turnedDown!)).toBe("Turned down Say why Undo");
+    expect((await front("Harbor")).history[0].answer).toBe(undefined);
+    const { to: explained } = await deed("explain", { answer: " I like it above " });
+    expect(await line(explained!)).toBe("The next agent will read why Undo");
     expect((await front("Harbor")).history[0]).toMatchObject({ state: "turned_down", answer: "I like it above" });
-    expect((await send("/p/Harbor/front/changes/1/reopen", { back: "/p/Harbor" })).to).toBe(
-      `/p/Harbor?${did("undone")}`,
-    );
+    expect((await deed("reopen")).to).toBe(`/p/Harbor?${did("undone")}`);
     expect((await front("Harbor")).history[0]).toMatchObject({ state: "waits" });
 
     const yes = await send("/p/Harbor/front/changes/1/accept", { back: "/p/Harbor" });
@@ -245,7 +251,7 @@ describe("an idea that waits", () => {
     const { html } = await see("/p/Dyke?idea=1&open=DYK-1", looking);
     expect(html, "to whom it is not shown, as they cannot answer").toContain('aria-label="DYK-1"');
 
-    await send("/p/Dyke/front/changes/1/refuse", { answer: "It says so already" });
+    await send("/p/Dyke/front/changes/1/refuse");
     const { to } = await see("/p/Dyke?idea=1&side=now");
     expect(to).toBe("/p/Dyke?panel=past");
     expect(read((await see(to!)).html, "panel")).toContain("Turned down");
@@ -261,7 +267,7 @@ describe("an idea that waits", () => {
     expect(bar((await see("/p/Basin?idea=1")).html)).toContain("Use it");
     await change("Basin", 0, lists("b", "c", "d"), { asked: "Three lists" });
     const { html } = await see("/p/Basin?idea=1");
-    expect(bar(html), "there is no room any more").toMatch(/this does not fit any more\. No, thanks No, thanks$/);
+    expect(bar(html), "there is no room any more").toMatch(/this does not fit any more\. No, thanks$/);
     expect(blocks(html, "right")).toEqual(["b", "c", "d"]);
     expect(await send("/p/Basin/front/changes/1/accept")).toMatchObject({
       status: 409,
@@ -295,7 +301,7 @@ describe("an idea that waits", () => {
     ] as FrontStep[];
     await change("Wharf", 0, steps, { what: "Tidied up", why: "x" });
     expect(bar((await see("/p/Wharf?idea=1")).html)).toContain(
-      "Changed: At work, sign and colour New: Tide / Pages Taken away: Recent pages Moved: At work Folded: Left",
+      "Changed: At work, sign and colour New: Tide / Pages Taken away: Recent pages Moved: At work Folded: Left At this width, folding a pane changes nothing.",
     );
     const ja = await see("/p/Wharf?idea=1", owner, { "accept-language": "ja" });
     expect(bar(ja.html)).toContain(
@@ -317,6 +323,19 @@ describe("an idea that waits", () => {
       /^><section class="[^"]* tape" data-block="guides"/,
     );
     expect(below, "and only what is other in it").not.toMatch(/^[\s\S]*data-block="pages"[\s\S]*data-region="right"/);
+    expect(bar(html)).toContain(
+      "At this width, blocks at the left show when you open the left pane. At this width, blocks at the right stand below the centre.",
+    );
+  });
+
+  it("begins in every region with the first block that is other, or that has come to where one was", async () => {
+    await forWork("Spit", "SPI");
+    await change("Spit", 0, [{ take_out: "work" }, put("changed", { title: "New pages" })]);
+    const first = async (side: string) =>
+      [...(await see(`/p/Spit?idea=1${side}`)).html.matchAll(/data-block="(\w+)" data-first/g)].map(([, id]) => id);
+    // What stands at the left is in the centre too, for narrow windows.
+    expect(await first("")).toEqual(["changed", "changed", "next"]);
+    expect(await first("&side=now")).toEqual(["changed", "changed", "work"]);
   });
 });
 

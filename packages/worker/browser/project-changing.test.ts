@@ -84,11 +84,28 @@ describe("an idea of an agent", () => {
         await page.context().addCookies([{ name: foldedCookie("Pier"), value: "left:1,right:1", url: page.url() }]);
         await page.goto(`/p/Pier?idea=${i + 1}`);
         const changed = page.locator(".tape:visible").getByRole("heading", { name });
-        await changed.scrollIntoViewIfNeeded();
         expect(await isInSight(changed), `${name} on ${size}`).toBe(true);
         await page.close();
       }
       await change("Pier", { undo: i + 1 });
+    }
+  });
+
+  it("begins where something is other, on both sides", async () => {
+    await project("Weir", "WEI");
+    for (const title of ["Paint the pier", "Count the boats", "Mend the nets", "Fill the tanks", "Sort the ropes"])
+      for (const state of ["in_progress", "todo"]) await issue(title, { project: "Weir", key: "WEI", state });
+    await change("Weir", { steps: [{ put: { id: "next", title: "What to do next" } }] });
+    for (const [size, screen] of SIZES) {
+      const page = await open("/p/Weir?idea=1", mika, screen);
+      const heading = page.locator(".tape").getByRole("heading");
+      await expect(heading).toContainText("What to do next");
+      expect(await isInSight(heading), size).toBe(true);
+      await page.locator(".centre").evaluate((centre) => centre.scrollTo(0, 0));
+      await page.getByRole("link", { name: "Now", exact: true }).click();
+      await expect(heading).toContainText("Next up");
+      expect(await isInSight(heading), size).toBe(true);
+      await page.close();
     }
   });
 });

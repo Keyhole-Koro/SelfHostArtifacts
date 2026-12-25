@@ -321,7 +321,7 @@ a.fact[target] {
 .toast p {
   padding: 10px 12px 10px 0;
 }
-.toast :is(a, button) {
+.toast :is(a, button, .btn):not(.pop *) {
   display: inline-flex;
   align-items: center;
   font-weight: 600;
@@ -330,6 +330,16 @@ a.fact[target] {
   border-radius: 10px;
   background: var(--bar-fill);
   white-space: nowrap;
+}
+/* A card opens above it, and is as wide. */
+.toast > .menu {
+  position: static;
+}
+.toast .pop {
+  inset: auto 0 calc(100% + 8px);
+  width: auto;
+  padding: 8px;
+  color: var(--ink);
 }
 @keyframes rise {
   from {
@@ -343,6 +353,8 @@ a.fact[target] {
   }
   .toast {
     width: 100%;
-    justify-content: space-between;
+  }
+  .toast p {
+    flex: 1;
   }
 }

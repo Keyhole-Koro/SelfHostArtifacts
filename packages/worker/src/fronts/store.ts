@@ -311,13 +311,22 @@ export const rewriting = ({ project, n, base, steps, shape, idea, took_off }: Ch
 export const refuseChange = (
   db: D1Database,
   { project, n }: Pick<ChangeRow, "project" | "n">,
-  answer: string | null,
   now: string,
 ): Promise<number> =>
   run(
     db,
-    sql`update front_changes set state = 'turned_down', answer = ${answer}, decided_at = ${now}
+    sql`update front_changes set state = 'turned_down', decided_at = ${now}
       where project = ${project} and n = ${n} and state = 'waits'`,
+  );
+
+export const explainRefusal = (
+  db: D1Database,
+  { project, n }: Pick<ChangeRow, "project" | "n">,
+  answer: string,
+): Promise<number> =>
+  run(
+    db,
+    sql`update front_changes set answer = ${answer} where project = ${project} and n = ${n} and state = 'turned_down'`,
   );
 
 /** An agent takes a change back that waits, as an answer to a `wish` if it says so. False: it did not wait any more. */

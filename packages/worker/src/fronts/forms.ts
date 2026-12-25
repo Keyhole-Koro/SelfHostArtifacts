@@ -19,6 +19,7 @@ import { namesGone } from "./names.ts";
 import {
   accept,
   arrange,
+  explain,
   goBackTo,
   keep,
   refuse,
@@ -57,17 +58,20 @@ const saying = (c: C, fields: Fields, ...did: Did): Response =>
 /** What was done, and about what: the number of the change with which it can be undone, or the parts that stay. */
 type Did = [done: Done, about?: number | string];
 
-// --- Sentences for the next agent ---
+/** What somebody has written for agents. */
+function textIn(fields: Fields, name: string, max: number): string {
+  const text = fields.one(name)?.trim();
+  if (!text) throw new Refusal(400, "empty", "Write something first.");
+  return checked(z.string().max(max), text);
+}
 
-const wish = z.string().max(500);
+// --- Sentences for the next agent ---
 
 frontForms.post(`${FRONT}/wishes`, onlyOwner, fromForm, async (c) => {
   const { work } = c.var;
   const fields = await formFields(c);
   const { project } = await needFront(work, c.req.param("project"));
-  const text = fields.one("text")?.trim();
-  if (!text) throw new Refusal(400, "empty", "Say what should change.");
-  await insertWish(work.db, project, checked(wish, text), new Date().toISOString());
+  await insertWish(work.db, project, textIn(fields, "text", 500), new Date().toISOString());
   return saying(c, fields, "wished");
 });
 
@@ -102,9 +106,13 @@ const DEEDS: Record<string, (asked: Asked) => Promise<Did>> = {
     await accept(work, project, n);
     return ["changed", n];
   },
-  refuse: async ({ work, project, n, fields }) => {
-    await refuse(work, project, n, fields.one("answer")?.trim().slice(0, 300) || null);
+  refuse: async ({ work, project, n }) => {
+    await refuse(work, project, n);
     return ["refused", n];
+  },
+  explain: async ({ work, project, n, fields }) => {
+    await explain(work, project, n, textIn(fields, "answer", 300));
+    return ["explained", n];
   },
   reopen: async ({ work, project, n }) => {
     await reopen(work, project, n);

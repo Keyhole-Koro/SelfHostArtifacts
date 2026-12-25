@@ -6,7 +6,7 @@ import type { Actor, Work } from "../src/core/work.ts";
 import { cleanup } from "../src/cron.ts";
 import { fill, type Rows } from "../src/fronts/blocks/index.ts";
 import { frontOf } from "../src/fronts/fronts.ts";
-import { accept, arrange, goBackTo, refuse, takeBack } from "../src/fronts/owner.ts";
+import { accept, arrange, explain, goBackTo, refuse, takeBack } from "../src/fronts/owner.ts";
 import { readFront, seeMarked } from "../src/fronts/store.ts";
 import { visited } from "../src/pages/visits.ts";
 import { createTestUser, signedFetch, signedJson } from "./support/helpers.ts";
@@ -275,7 +275,8 @@ describe("an agent's own idea", () => {
 
   it("is not in force after a no, and an agent can take it back before", async () => {
     await change("Harbor", { base: 1, steps: [{ take_out: "work" }] });
-    await refuse(workOf(owner), "Harbor", 3, "I need it");
+    await refuse(workOf(owner), "Harbor", 3);
+    await explain(workOf(owner), "Harbor", 3, "I need it");
     expect(await refusal(change("Harbor", { base: 1, steps: [{ take_out: "work" }] }))).toContain('"I need it"');
     expect((await change("Harbor", { base: 1, steps: [put("ask", { limit: 1 })] })).body).toMatchObject({
       change: 4,
@@ -312,7 +313,7 @@ describe("a link to somewhere new", () => {
     expect((await asked("Lights", 1, [link("https://lights.example/b")])).body).toMatchObject({ became: "counts" });
     const evil = await asked("Lights", 2, [link("https://lights.example.evil.example/a")]);
     expect(evil.body.became, "a host that only begins alike").toBe("waits");
-    await refuse(workOf(owner), "Lights", 3, null);
+    await refuse(workOf(owner), "Lights", 3);
 
     for (const n of [2, 1]) await takeBack(workOf(owner), "Lights", n, () => "Not there");
     expect((await asked("Lights", 5, [link("https://lights.example/a")])).body.became, "the owner took it away").toBe(

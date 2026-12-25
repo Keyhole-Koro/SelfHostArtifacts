@@ -1,6 +1,6 @@
 import type { FrontBlock, FrontKind, Region, Shape } from "@artifact/shared";
 import type { Place } from "../ui/frame.ts";
-import { type Html, html, type Piece } from "../ui/html.ts";
+import { attributes, type Html, html, type Piece } from "../ui/html.ts";
 import type { Lang } from "../ui/lang.ts";
 import { count } from "../ui/parts.ts";
 import { KIND_WORDS } from "../ui/words.ts";
@@ -21,6 +21,8 @@ export interface Mark {
   tape?: boolean;
   /** Stands under it. In the header and the footer there is no room for that. */
   says?: Piece;
+  /** It comes into sight as soon as the screen is there (ui/frame/sight.browser.ts). */
+  isFirst?: boolean;
 }
 export type Marks = ReadonlyMap<string, Mark>;
 
@@ -30,12 +32,13 @@ export const isLine = (region: Region): boolean => region === "header" || region
 /** The blocks of one region; null when none of them has anything to show. */
 export function drawRegion(shape: Shape, filled: Filled, scene: Scene, marks: Marks = new Map()): Piece {
   const drawn = (shape.frame[scene.region] ?? []).map((block) => {
-    const { tape, says } = marks.get(block.id) ?? {};
+    const { tape, says, isFirst } = marks.get(block.id) ?? {};
     const inner = drawWhole(block, filled.get(block.id), scene);
     const taped = tape ? " tape" : "";
-    if (isLine(scene.region)) return inner && html`<span class="cell${taped}" data-block="${block.id}">${inner}</span>`;
+    const its = attributes({ "data-block": block.id, "data-first": isFirst });
+    if (isLine(scene.region)) return inner && html`<span class="cell${taped}"${its}>${inner}</span>`;
     if (!inner && !says) return null;
-    return html`<section class="block is-${block.show}${taped}" data-block="${block.id}">${inner || heading(block, [], scene)}${says}</section>`;
+    return html`<section class="block is-${block.show}${taped}"${its}>${inner || heading(block, [], scene)}${says}</section>`;
   });
   return drawn.some(Boolean) ? drawn : null;
 }
@@ -140,7 +143,7 @@ export function chipsOf(shape: Shape, filled: Filled, scene: Scene): Piece {
 
 /** Under a page that stands in the centre: the other pages, which the left pane has, while that is folded or away. */
 export function pagesOf(shape: Shape, filled: Filled, scene: Scene, marks: Marks): Piece {
-  const isWanted = (block: FrontBlock) => block.show === "list" && block.of === "pages" && !marks.has(block.id);
+  const isWanted = (block: FrontBlock) => block.show === "list" && block.of === "pages" && !marks.get(block.id)?.tape;
   const centre = scene.page ? shape.frame.left?.filter(isWanted) : [];
   const drawn = drawRegion({ ...shape, frame: { centre } }, filled, scene);
   return drawn && html`<div class="of-left">${drawn}</div>`;
