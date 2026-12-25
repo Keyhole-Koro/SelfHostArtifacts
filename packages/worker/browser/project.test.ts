@@ -349,7 +349,7 @@ describe("changing the screen of a project", () => {
     await expect(panel(page)).toBeVisible();
     await follow(panel(page), "The first screen");
     await press(look, "Go back to it");
-    await expect(said(page)).toContainText("The earlier screen is back");
+    await expect(said(page)).toContainText("Back to the first screen");
     await expect(blocks(centre(page))).toContainText(["Waiting for you"]);
   });
 });

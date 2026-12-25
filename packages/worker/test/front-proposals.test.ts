@@ -80,8 +80,12 @@ describe("what an agent did by itself", () => {
     await send("/p/Pier/front/arrange", { base: "2", block: "more", to: "centre", back: "/p/Pier" });
     expect(blocks((await see("/p/Pier")).html, "centre")).toEqual(["page", "more"]);
     const { to } = await send("/p/Pier/front/changes/2/remove", { back: "/p/Pier" });
-    expect(to).toBe(`/p/Pier?${did("took.4")}`);
+    expect(to).toBe(`/p/Pier?${did("made.4")}`);
     expect(blocks((await see("/p/Pier")).html, "centre")).toEqual(["page"]);
+    expect(toast((await see(to)).html), "what went, by its name").toBe("Removed “Pages” Undo");
+    expect(toast((await see(`/p/Pier?${did("made.3")}`)).html), "changed again since").toBe(
+      "The screen is changed Undo",
+    );
     const again = await send("/p/Pier/front/changes/2/remove", { back: "/p/Pier" });
     expect(toast((await see(again.to)).html), "from another window").toBe("It was gone already");
 
@@ -99,13 +103,16 @@ describe("what an agent did by itself", () => {
     const { html } = await see("/p/Slip");
     expect(partOf(html, 'data-region="header"')).toContain('class="cell tape" data-block="now"');
     expect(partOf(html, 'data-block="ask"')).toMatch(/Added by an agent.*How much is done.*Keep.*Remove/s);
+    const off = async (project: string) =>
+      toast((await see((await send(`/p/${project}/front/changes/1/remove`, { back: `/p/${project}` })).to)).html);
+    expect(await off("Slip"), "that alone, and not the number beside it").toBe("Removed “Done” Undo");
 
     await page("Cove", "Sand");
     await change("Cove", 0, [{ look: { sign: "map", colour: "sky" } }], { what: "A map as its sign" });
     expect(read((await see("/p/Cove")).html, "centre")).toMatch(
       /^Added by an agent A map as its sign .*Keep Remove Sand/,
     );
-    await send("/p/Cove/front/changes/1/remove", { back: "/p/Cove" });
+    expect(await off("Cove")).toBe("Removed “sign and colour” Undo");
     expect((await front("Cove")).shape.look).toBeUndefined();
   });
 

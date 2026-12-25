@@ -98,7 +98,12 @@ export async function keep(work: Work, project: string, n: number): Promise<void
  * The owner does not want what an agent has added by itself. It goes, wherever it stands by now, and the no is remembered
  * in any case. Gives the number of the new change; none when nothing of it was left.
  */
-export async function remove(work: Work, project: string, n: number, what: Says): Promise<number | undefined> {
+export async function remove(
+  work: Work,
+  project: string,
+  n: number,
+  what: (before: Shape, after: Shape) => string,
+): Promise<number | undefined> {
   const front = await needFront(work, project);
   const change = await countedChange(work, front, n);
   if (!change.mark) throw decided();
@@ -110,7 +115,8 @@ export async function remove(work: Work, project: string, n: number, what: Says)
   const shape = takeSteps(front.shape, steps);
   await mustBeRight(work, front, shape);
   // Also when something stands there still that says the same.
-  return putInForce(work, front, { steps, shape, undoes: n, what: what(change) }, [{ n, mark: "unwanted" }]);
+  const row = { steps, shape, undoes: n, what: what(front.shape, shape) };
+  return putInForce(work, front, row, [{ n, mark: "unwanted" }]);
 }
 
 // --- What they change themselves ---

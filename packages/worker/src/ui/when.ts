@@ -27,6 +27,12 @@ export function shortTime(iso: string, { now, ahead, lang }: Clock): string {
   return dayOf(at, lang, at.getUTCFullYear() !== today.getUTCFullYear());
 }
 
+/** The same in a sentence that is kept, where "yesterday" would be wrong tomorrow: 15:20 of the same day, or else the day. */
+export function keptTime(iso: string, clock: Clock): string {
+  const day = dateNow({ ...clock, now: Date.parse(iso) });
+  return day === dateNow(clock) ? timeOfDay(iso, clock) : shortDay(day, clock);
+}
+
 /** The time of day alone, for what stands under the name of its day. */
 export function timeOfDay(iso: string, { ahead }: Pick<Clock, "ahead">): string {
   const at = new Date(Date.parse(iso) + ahead * 6e4);

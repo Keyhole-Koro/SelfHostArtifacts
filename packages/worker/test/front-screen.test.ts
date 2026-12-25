@@ -199,12 +199,35 @@ describe("the history", () => {
     expect(await bar(3), "what was turned down never was").toBe("");
 
     const { to } = await send("/p/Harbor/front/changes/0/return", back);
-    expect(to).toBe(`/p/Harbor?${did("returned.4")}`);
+    expect(to).toBe(`/p/Harbor?${did("made.4")}`);
     expect(blocks((await see(to)).html, "centre")).toEqual(["ask", "work", "next"]);
     expect((await front("Harbor")).history[0].what).toBe("Back to the first screen");
     expect((await send("/p/Harbor/front/changes/0/return", back)).to).toBe(`/p/Harbor?${did("same")}`);
     await send("/p/Harbor/front/changes/4/undo");
     expect(blocks((await see("/p/Harbor")).html, "right")).toEqual(["ask", "next"]);
+  });
+
+  it("says in one sentence what was gone back to, taken back, and done again after that", async () => {
+    await page("Ferry", "Times");
+    for (const [n, title] of ["Now", "Today"].entries())
+      await change("Ferry", n, [{ put: { id: "page", title } }], { asked: "It", what: `Says “${title}”` });
+    await env.DB.prepare(
+      "update front_changes set decided_at = '2020-01-05T09:00' where project = 'Ferry' and n = 1",
+    ).run();
+    const newest = async () => (await front("Ferry")).history[0].what;
+    const said = async (deed: string, lang = "en") => {
+      const { to } = await send(`/p/Ferry/front/changes/${deed}`, {}, owner, { "accept-language": lang });
+      return wordsOf(partOf((await see(to, owner, { "accept-language": lang })).html, 'class="toast"'));
+    };
+    expect(await said("1/return")).toBe("Back to the screen as of Jan 5, 2020 Undo");
+    expect(await said("3/undo")).toBe("Undone");
+    expect(await newest()).toBe("Taken back: Back to the screen as of Jan 5, 2020");
+    await said("4/undo");
+    expect(await newest(), "it is as it was after the first of these").toBe("Back to the screen as of Jan 5, 2020");
+    expect(await said("1/return"), "nothing has changed since").toBe("The screen is like that already");
+    expect(await said("2/return", "ja"), "the time tells it from the others of the day").toMatch(
+      /^\d+:\d\dの画面に戻しました 元に戻す$/,
+    );
   });
 
   it("can take back one change alone, and says what stays as it was changed since", async () => {

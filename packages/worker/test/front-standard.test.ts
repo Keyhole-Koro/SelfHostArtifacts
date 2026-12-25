@@ -28,7 +28,8 @@ describe("the other front that a project could begin with", () => {
 
   it("comes into force like any other change, which can be undone", async () => {
     const { to } = await switchTo("Almanac", "work");
-    expect(to).toBe(`/p/Almanac?panel=ask&${did("changed.1")}`);
+    expect(to).toBe(`/p/Almanac?panel=ask&${did("made.1")}`);
+    expect(wordsOf(partOf((await see(to)).html, 'class="toast"'))).toBe("Switched to a screen for issues Undo");
     const { shape, standard, history } = await front("Almanac");
     expect(shape).toEqual(STANDARD_SHAPES.work);
     expect(standard, "the one that it began with").toBe("read");

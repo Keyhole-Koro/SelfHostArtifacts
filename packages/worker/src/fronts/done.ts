@@ -11,13 +11,12 @@ import { FRONT_WORDS } from "./words.ts";
 /** What can be done on the screen of a project. Its forms lead back to the screen with one of these in the address. */
 export type Done =
   | "changed"
+  | "made"
   | "kept"
-  | "took"
   | "gone"
   | "refused"
   | "wished"
   | "unwished"
-  | "returned"
   | "same"
   | "arranged"
   | "answered"
@@ -30,8 +29,7 @@ export type Done =
 /** What undoes it, as the last word of the address of a form (forms.ts), for the change whose number stands behind it. */
 const UNDO: Partial<Record<string, string>> = {
   changed: "undo",
-  took: "undo",
-  returned: "undo",
+  made: "undo",
   arranged: "unarrange",
   refused: "reopen",
 };
@@ -82,12 +80,16 @@ export function doneLine({ screen, project, front, mayChange }: Around): Html | 
     return toast(what === "undone" ? t.undoneExcept(names) : t.notUndone(names));
   }
 
-  // About the screen: "changed.12", with the number of the change.
-  if (!Object.hasOwn(t.did, what)) return null;
-  const change = mayChange && /^\d+$/.test(about) && UNDO[what];
+  // About the screen: "changed.12", with the number of the change. What they have "made" of it themselves is said as the
+  // history says it, unless somebody has changed the screen since.
+  const says = what === "made" ? "changed" : what;
+  if (!Object.hasOwn(t.did, says)) return null;
+  const n = mayChange && /^\d+$/.test(about) ? Number(about) : undefined;
+  const own = what === "made" && front && front.n === n && front.what;
   return toast(
-    t.did[what as keyof typeof t.did],
-    change &&
-      undo(screen, `${frontAddress(project.name)}/changes/${about}/${change}`, { back: addressWith(screen.url, {}) }),
+    own || t.did[says as keyof typeof t.did],
+    n !== undefined &&
+      UNDO[what] &&
+      undo(screen, `${frontAddress(project.name)}/changes/${n}/${UNDO[what]}`, { back: addressWith(screen.url, {}) }),
   );
 }

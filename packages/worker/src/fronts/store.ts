@@ -24,6 +24,8 @@ export interface FrontRow {
   newest: number;
   /** Null: the standard one. */
   shape: Shape | null;
+  /** What the change in force says of itself, if there is one. */
+  what: string | null;
   counts: Counts;
   /** It has a tracker, so issues can be filed in it. */
   keepsIssues: boolean;
@@ -76,7 +78,7 @@ export type StoredChange = Stored & { readonly stored?: "change" };
 
 /** One row for every name; whether there is such a project is asked elsewhere. */
 export const frontQuery = (project: string): Sql =>
-  sql`select f.standard, coalesce(f.n, 0) as n, coalesce(f.newest, 0) as newest, c.shape,
+  sql`select f.standard, coalesce(f.n, 0) as n, coalesce(f.newest, 0) as newest, c.shape, c.what,
         (select count(*) from artifacts where project = p.name and deleted_at is null) as pages, i.issues, i.waiting,
         exists (select 1 from issue_trackers where project = p.name) as tracked,
         exists (select 1 from issues where project = p.name and deleted_at is null) as filed
@@ -86,13 +88,14 @@ export const frontQuery = (project: string): Sql =>
           where project = ${project} and state in ${OPEN} and deleted_at is null) i`;
 
 export function frontOfRow(project: string, row: Stored): FrontRow {
-  const { standard, n, newest, shape, pages, issues, waiting, tracked, filed } = row;
+  const { standard, n, newest, shape, what, pages, issues, waiting, tracked, filed } = row;
   return {
     project,
     standard: standard as Standard | null,
     n: n as number,
     newest: newest as number,
     shape: shape ? tidy(JSON.parse(shape as string)) : null,
+    what: what as string | null,
     counts: { pages, issues, waiting } as Counts,
     keepsIssues: !!tracked,
     hasIssues: !!filed,

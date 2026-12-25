@@ -111,7 +111,9 @@ interface FrontWords {
   deeds: {
     arranged: string;
     undid: (what: string) => string;
-    returned: (what: string) => string;
+    /** What an agent had added. */
+    removed: (names: readonly string[]) => string;
+    returned: (when: string) => string;
     began: string;
     switched: Record<Standard, string>;
   };
@@ -130,8 +132,8 @@ interface FrontWords {
     /** Of a block that does not stand there any more. */
     lost: string;
   };
-  /** What was just done (done.ts). */
-  did: Record<Exclude<Done, "answered" | "settled" | "moved" | "deleted">, string>;
+  /** What was just done (done.ts). What they have "made" of the screen themselves, the history says in `deeds`. */
+  did: Record<Exclude<Done, "answered" | "settled" | "moved" | "deleted" | "made">, string>;
   /** Something is undone, but not what was changed again since. */
   undoneExcept: (names: readonly string[]) => string;
   /** Nothing is, as all of it was. */
@@ -272,7 +274,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     deeds: {
       arranged: "Arranged by hand",
       undid: (what) => `Taken back: ${what}`,
-      returned: (what) => `Back to “${what}”`,
+      removed: (names) => `Removed ${names.map((name) => `“${name}”`).join(", ")}`,
+      returned: (when) => `Back to the screen as of ${when}`,
       began: "Back to the first screen",
       switched: { work: "Switched to a screen for issues", read: "Switched to a screen for reading" },
     },
@@ -292,11 +295,9 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     did: {
       changed: "The screen is changed",
       kept: "It stays",
-      took: "Removed",
       refused: "Turned down",
       wished: "Kept for the next agent",
       unwished: "Taken away",
-      returned: "The earlier screen is back",
       arranged: "The new arrangement is in use",
       undone: "Undone",
       gone: "It was gone already",
@@ -427,11 +428,12 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       blocks: { ask: "判断待ち", list: "一覧", pick: "絞り込み", facts: "数字", page: "ページ", steps: "前後のページ" },
     },
     deeds: {
-      arranged: "配置を変更",
+      arranged: "配置を変更しました",
       undid: (what) => `取り消し：${what}`,
-      returned: (what) => `「${what}」の時点に戻した`,
-      began: "最初の画面に戻した",
-      switched: { work: "課題が中心の画面に切り替えた", read: "ページが中心の画面に切り替えた" },
+      removed: (names) => `「${names.join("」「")}」を外しました`,
+      returned: (when) => `${when}の画面に戻しました`,
+      began: "最初の画面に戻しました",
+      switched: { work: "課題が中心の画面に切り替えました", read: "ページが中心の画面に切り替えました" },
     },
     parts: {
       added: "追加",
@@ -449,11 +451,9 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     did: {
       changed: "画面を変更しました",
       kept: "このまま残します",
-      took: "外しました",
       refused: "提案を見送りました",
       wished: "次のエージェントに伝えます",
       unwished: "依頼を取り消しました",
-      returned: "前の画面に戻しました",
       arranged: "配置を変更しました",
       undone: "元に戻しました",
       gone: "もう外れています",
