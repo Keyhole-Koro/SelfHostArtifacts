@@ -194,7 +194,7 @@ process.on("exit", () => {
   for (const child of running) process.kill(-child.pid, "SIGKILL"); // a session with the commands that it has started
   rmSync(temp, { recursive: true, force: true });
 });
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(2));
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit(2));
 try {
   process.exitCode = (await compare()) ? 1 : 0;
 } catch (e) {

@@ -44,6 +44,8 @@ const nodeOptions = args.filter((arg) => arg.startsWith("--") && !OWN_OPTIONS.in
 const words = args
   .filter((arg) => !arg.startsWith("--"))
   .map((arg) => (/^[./]/.test(arg) ? relative(ROOT, resolve(process.env.INIT_CWD ?? "", arg)) : arg));
+/** The run that is under way. */
+let child;
 
 /** The test files to run, as paths from the root, by the folder of their package. */
 function chosenFiles() {
@@ -201,11 +203,9 @@ async function run(bundles, temp) {
   const env = { ...Object.fromEntries(others), ...settings };
   const [program, ...first] = webkit ? nodeInContainer(settings, temp) : [process.execPath];
   rmSync(written, { recursive: true, force: true }); // from the run before, with --watch
-  const child = spawn(program, [...first, ...options, ...bundles], { cwd: ROOT, env, stdio: "inherit" });
-  const stop = () => child.kill();
-  process.on("exit", stop);
+  child = spawn(program, [...first, ...options, ...bundles], { cwd: ROOT, env, stdio: "inherit" });
   const [code] = await once(child, "exit");
-  process.off("exit", stop);
+  child = undefined;
   if (coverage) console.log(coverageReport(written, temp, ROOT));
   return code ?? 1;
 }
@@ -220,7 +220,9 @@ async function main() {
   // On macOS it lies behind a link, and V8 names the folder itself.
   const temp = await realpath(mkdtempSync(join(tmpdir(), "artifact-tests-")));
   process.on("exit", () => rmSync(temp, { recursive: true, force: true }));
-  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
+  // The tests write to that folder, so they end first.
+  const stop = () => (child ? child.once("exit", () => process.exit(1)).kill() : process.exit(1));
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, stop);
   // For the packages that are not in the bundles.
   for (const folder of ["", ...chosen.keys()]) {
     mkdirSync(join(temp, folder), { recursive: true });
