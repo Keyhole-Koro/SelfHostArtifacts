@@ -11,7 +11,7 @@ import {
   PRIORITY_NAMES,
   STATE_NAMES,
 } from "@artifact/shared";
-import { localMinute, plural } from "../format.ts";
+import { localMinute, plural, withNote } from "../format.ts";
 import { writtenBy } from "../words.ts";
 
 /** How issues are told in words, to a person or to an agent. */
@@ -149,5 +149,5 @@ export function formatIssue(
 
 /** What came of a change: where the issue stands now, and what else there is to say. */
 export function formatChange(r: IssueChangeResponse, verb = "Now", who = "you"): string {
-  return [`${verb}: ${issueLine(r.issue, who)}  ${r.issue.url}`, ...r.notes].join("\n");
+  return withNote([`${verb}: ${issueLine(r.issue, who)}  ${r.issue.url}`, ...r.notes].join("\n"), r);
 }

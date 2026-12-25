@@ -17,6 +17,7 @@ import { z } from "zod";
 import type { AppEnv } from "../../core/app.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { jsonBody, limitOf } from "../../core/request.ts";
+import { noteOn } from "../../fronts/note.ts";
 import { projectNamed } from "../../projects/projects.ts";
 import { blobKey } from "../blobs.ts";
 import { movePage, recordText, relabel, trashPage } from "../changes.ts";
@@ -47,20 +48,23 @@ function summary(c: Context<AppEnv>, page: ArtifactRow, allowConnect: string[], 
   };
 }
 
-const published = (c: Context<AppEnv>, { id, version, project }: Made): PublishResponse => ({
+const published = async (c: Context<AppEnv>, { id, version, project }: Made): Promise<PublishResponse> => ({
   id,
   url: artifactUrl(c, id),
   version,
   project,
+  ...(await noteOn(c.var.work, project, "change")),
 });
 
-pagesApi.post("/artifacts", async (c) =>
-  c.json(published(c, await publishPage(c.var.work, await jsonBody(c, manifestSchema))), 201),
-);
+pagesApi.post("/artifacts", async (c) => {
+  const made = await publishPage(c.var.work, await jsonBody(c, manifestSchema));
+  return c.json(await published(c, made), 201);
+});
 
 pagesApi.put("/artifacts/:id", async (c) => {
   const page = await pageNamed(c.var.work, c.req.param("id"));
-  return c.json(published(c, await publishVersion(c.var.work, page, await jsonBody(c, manifestSchema))));
+  const made = await publishVersion(c.var.work, page, await jsonBody(c, manifestSchema));
+  return c.json(await published(c, made));
 });
 
 /** `?project=<name>` lists one project; `?project=` (empty) lists pages without a project; `?label=` those with a label. */

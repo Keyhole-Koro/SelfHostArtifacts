@@ -6,6 +6,7 @@ import type { AppEnv } from "../core/app.ts";
 import { safeNext } from "../core/internal-path.ts";
 import { Refusal } from "../core/refusal.ts";
 import { checked, type Fields, formFields } from "../core/request.ts";
+import { shortened } from "../core/text.ts";
 import type { Work } from "../core/work.ts";
 import { projectAddress } from "../ui/frame.ts";
 import { type Lang, langOf } from "../ui/lang.ts";
@@ -87,10 +88,7 @@ interface Asked {
 }
 
 /** A sentence of the history inside of another one. */
-const inside = (what: string): string => {
-  const letters = [...what];
-  return letters.length > 60 ? `${letters.slice(0, 59).join("")}…` : what;
-};
+const inside = (what: string): string => shortened(what, 60);
 
 const undid = ({ n, stays }: TakenBack): Did => [n ? "undone" : "nothing", stays.join()];
 

@@ -1,7 +1,12 @@
+import type { Noted } from "@artifact/shared";
+
 /** What several commands tell, in the same words. */
 
 /** "1 comment", "2 comments" */
 export const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** With what the site says besides, about the project. It is always the last line, where no page and no issue can say a thing. */
+export const withNote = (text: string, { note }: Noted): string => (note ? `${text}\n${note}` : text);
 
 /** "2027-01-31 09:30", as the site says it: in UTC. */
 export const utcMinute = (at: string) => at.slice(0, 16).replace("T", " ");

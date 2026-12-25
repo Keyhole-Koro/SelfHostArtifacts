@@ -1,5 +1,6 @@
 import type { IssueListResponse } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
+import { withNote } from "../format.ts";
 import { command, tool } from "../operation.ts";
 import { flag, numberOf, orEmpty, value, values } from "../options.ts";
 import { detectProject } from "../project.ts";
@@ -79,8 +80,11 @@ export const list = {
       return { found, none };
     },
     text: ({ found, none }) =>
-      none ||
-      `${formatIssues(found) || "No issue matches."}\n\n${found.project ?? "Everywhere"}: ${formatCounts(found.counts)}.`,
+      withNote(
+        none ||
+          `${formatIssues(found) || "No issue matches."}\n\n${found.project ?? "Everywhere"}: ${formatCounts(found.counts)}.`,
+        found,
+      ),
     json: ({ found }) => found,
   }),
 
@@ -112,14 +116,15 @@ export const list = {
         trackers(),
       ]);
       const none = r.project !== null && noIssuesIn(r.project, all);
-      if (none) return none;
+      if (none) return withNote(none, r);
       const of = all.find((t) => r.project !== null && same(t.project, r.project));
-      return [
+      const lines = [
         formatIssues(r, USER) || "No issue matches.",
         "",
         `In all: ${formatCounts(r.counts)}.`,
         ...(of ? [formatTracker(of)] : all.map((t) => `${t.project} (${t.key}): ${t.open} open`)),
-      ].join("\n");
+      ];
+      return withNote(lines.join("\n"), r);
     },
   }),
 };

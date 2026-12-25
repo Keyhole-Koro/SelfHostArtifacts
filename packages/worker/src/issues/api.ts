@@ -5,6 +5,7 @@ import {
   hookSourceSchema,
   ISSUE_STATES,
   type IssueChangeResponse,
+  type IssueCommentResponse,
   type IssueDetail,
   type IssueListResponse,
   type IssueState,
@@ -28,6 +29,7 @@ import { z } from "zod";
 import type { AppEnv } from "../core/app.ts";
 import { Refusal } from "../core/refusal.ts";
 import { jsonBody, limitOf } from "../core/request.ts";
+import { noteOn } from "../fronts/note.ts";
 import { projectAddress } from "../ui/frame.ts";
 import { createIssue, updateIssue } from "./changes.ts";
 import { checkWriter, commentFromComputer, editComment } from "./comments.ts";
@@ -90,13 +92,15 @@ issuesApi.get("/", async (c) => {
     },
     { limit: limitOf(c, 50, 500) },
   );
-  return c.json<IssueListResponse>({ issues: await summaries(work, rows), counts, more });
+  const [issues, noted] = await Promise.all([summaries(work, rows), noteOn(work, project, "list")]);
+  return c.json<IssueListResponse>({ issues, counts, more, ...noted });
 });
 
 /** The answer to a change: the issue as it stands now. */
 async function changed(c: C, row: IssueRow, notes: string[] = [], status: 200 | 201 = 200): Promise<Response> {
-  const [issue] = await summaries(c.var.work, [row]);
-  return c.json<IssueChangeResponse>({ issue: issue!, notes }, status);
+  const { work } = c.var;
+  const [[issue], noted] = await Promise.all([summaries(work, [row]), noteOn(work, row.project, "change")]);
+  return c.json<IssueChangeResponse>({ issue: issue!, notes, ...noted }, status);
 }
 
 issuesApi.post("/", async (c) => {
@@ -207,9 +211,15 @@ issuesApi.patch("/:key", async (c) => {
 issuesApi.post("/:key/comments", async (c) => {
   const { work } = c.var;
   const issue = await needIssue(work, c.req.param("key"));
-  const id = await commentFromComputer(work, issue, await jsonBody(c, issueCommentSchema));
-  const [now] = await summaries(work, [await asItIs(work.db, issue.id)]);
-  return c.json({ id, url: `${issueUrl(work.config.origin, keyOf(issue))}#c-${id}`, issue: now! }, 201);
+  const input = await jsonBody(c, issueCommentSchema);
+  const id = await commentFromComputer(work, issue, input);
+  const [[now], noted] = await Promise.all([
+    summaries(work, [await asItIs(work.db, issue.id)]),
+    // What a person wrote themselves is answered to them, and the note is for agents.
+    input.as_me ? {} : noteOn(work, issue.project, "change"),
+  ]);
+  const url = `${issueUrl(work.config.origin, keyOf(issue))}#c-${id}`;
+  return c.json<IssueCommentResponse>({ id, url, issue: now!, ...noted }, 201);
 });
 
 /** An agent corrects what it wrote itself. */

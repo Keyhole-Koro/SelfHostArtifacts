@@ -89,7 +89,7 @@ function where(show: keyof typeof FRONT_BLOCKS): string {
   return FRONT_BLOCKS[show].join(", ");
 }
 
-const IS_FOR = { work: "work", read: "reading" };
+export const IS_FOR = { work: "work", read: "reading" };
 
 /** What to think about in a project that still has the front that it began with, though it would begin with another one today. */
 export function hintFor({ standard, fits, shape }: Front): { say: string; steps: FrontStep[] } | undefined {

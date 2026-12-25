@@ -2,6 +2,12 @@
 import type { Shape } from "./front.ts";
 import type { FrontStep } from "./front-input.ts";
 
+/** What an answer about something else in a project says besides. */
+export interface Noted {
+  /** A line for the agent: that the owner left a wish for the project's front, or a hint. An older site has none. */
+  note?: string;
+}
+
 /** How much there is in a project: pages, open issues, and those of them that wait for the owner. */
 export interface FrontCounts {
   pages: number;

@@ -1,7 +1,18 @@
 /** Issues brought from another tracker, with their numbers, times and authors. */
 import { z } from "zod";
 import { projectSchema } from "../manifest.ts";
-import { body, day, labels, milestone, priority, pullState, state, trackerKeySchema, webAddress } from "./fields.ts";
+import {
+  body,
+  day,
+  labels,
+  milestoneName,
+  oneLine,
+  priority,
+  pullState,
+  state,
+  trackerKeySchema,
+  webAddress,
+} from "./fields.ts";
 import { MAX_ISSUE_BODY } from "./limits.ts";
 
 /** What each thing is called in the other tracker, by which it is found again. */
@@ -12,7 +23,7 @@ const maybe = z.string().nullable().optional();
 
 const broughtMilestone = z.object({
   id,
-  name: milestone,
+  name: milestoneName,
   body: body.optional(),
   due: day.nullable().optional(),
   closed_at: maybe,
@@ -39,14 +50,14 @@ const broughtRef = z.object({
 const broughtIssue = z.object({
   id: id.min(1),
   number,
-  title: z.string().min(1).max(1000),
+  title: oneLine.pipe(z.string().min(1).max(1000)),
   body,
   state,
   priority,
   labels,
   decision_at: maybe,
   milestone: id.nullable().optional(),
-  branch: z.string().max(250).nullable().optional(),
+  branch: oneLine.pipe(z.string().max(250)).nullable().optional(),
   author: z.string().max(200),
   created_at: z.string(),
   updated_at: z.string(),

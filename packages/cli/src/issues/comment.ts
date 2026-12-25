@@ -2,11 +2,12 @@ import type {
   IssueChangeResponse,
   IssueCommentEdit,
   IssueCommentInput,
+  IssueCommentResponse,
   IssueQuestion,
-  IssueSummary,
 } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
 import { ArtifactError, badArgs } from "../error.ts";
+import { withNote } from "../format.ts";
 import { command, tool } from "../operation.ts";
 import { flag, value, values } from "../options.ts";
 import { choicesOf, formatChange, gist, issueLine, USER } from "./format.ts";
@@ -31,16 +32,10 @@ interface NewComment {
   pictures?: string[];
 }
 
-interface Commented {
-  id: string;
-  url: string;
-  issue: IssueSummary;
-}
-
 const illustrated = async (key: string, text: string, pictures: string[] | undefined) =>
   pictures?.length ? withPictures(text, await uploadPictures((await issue(key)).project, pictures)) : text;
 
-async function commentOnIssue(key: string, input: NewComment): Promise<Commented> {
+async function commentOnIssue(key: string, input: NewComment): Promise<IssueCommentResponse> {
   const { pictures, ...rest } = input;
   const k = await keyOf(key);
   const body = await illustrated(k, rest.body, pictures);
@@ -76,7 +71,7 @@ export const comment = {
       recommend: value,
       picture: values,
     },
-    run: async (line): Promise<Commented | IssueChangeResponse> => {
+    run: async (line): Promise<IssueCommentResponse | IssueChangeResponse> => {
       const [key, body] = issueAndText("comment", "text", line);
       const o = line.options;
       const said = { body, choices: o.choice, recommended: o.recommend, pictures: o.picture };
@@ -95,7 +90,7 @@ export const comment = {
     },
     text: (r, { options: { settles } }) =>
       "url" in r
-        ? `Commented: ${r.url}${settles ? `\n${issueLine(r.issue)}` : ""}`
+        ? withNote(`Commented: ${r.url}${settles ? `\n${issueLine(r.issue)}` : ""}`, r)
         : formatChange(r, "Changed the comment on"),
   }),
 
@@ -128,7 +123,7 @@ export const comment = {
         return formatChange(changed, "Changed the comment on", USER);
       }
       const r = await commentOnIssue(named, input);
-      return `Commented: ${r.url}\n${issueLine(r.issue, USER)}`;
+      return withNote(`Commented: ${r.url}\n${issueLine(r.issue, USER)}`, r);
     },
   }),
 };
@@ -154,7 +149,7 @@ export const ask = command({
       }),
     );
   },
-  text: (r) => `Asked: ${r.url}\n${issueLine(r.issue)}`,
+  text: (r) => withNote(`Asked: ${r.url}\n${issueLine(r.issue)}`, r),
 });
 
 /**
@@ -166,7 +161,7 @@ async function answerIssue(
   body: string,
   question?: string,
   pictures?: string[],
-): Promise<Commented & { question?: IssueQuestion }> {
+): Promise<IssueCommentResponse & { question?: IssueQuestion }> {
   const say = (reply_to: string | undefined, as_of: string | undefined) =>
     commentOnIssue(key, given({ body, as_me: true, decides: true, reply_to, as_of, pictures }));
   const at = question?.indexOf("@") ?? -1;

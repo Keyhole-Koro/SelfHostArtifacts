@@ -19,7 +19,7 @@ const INSTRUCTIONS =
   'Write "Closes HAR-12" in the pull request ("Part of HAR-12" when more remains): opening it moves the issue to In Review, merging it to Done. ' +
   "When only the user can decide how to go on, ask with issue_comment and ask: the issue then waits at the top of their list. " +
   "Give two to four choices whenever the question can be answered by choosing, and name the one you would take (recommended).\n" +
-  "What the user sees first of a project is its front. Change it (front_read, front_change) when they ask for that or an answer tells of a wish that they left for you.";
+  "What the user sees first of a project is its front. Change it (front_read, front_change) when they ask for that, or when the last line of an answer says that the owner left a wish for it.";
 
 export function createServer(): McpServer {
   const server = new McpServer({ name: "artifact", version: VERSION }, { instructions: INSTRUCTIONS });
