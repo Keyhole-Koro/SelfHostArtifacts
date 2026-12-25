@@ -1,4 +1,4 @@
-import { all } from "../dom.browser.ts";
+import { all, make } from "../dom.browser.ts";
 import type { Lang } from "../lang.ts";
 import { refusalWords } from "../refusal-words.ts";
 import { morph } from "./morph.browser.ts";
@@ -7,6 +7,7 @@ import { dropSheet, keepSheet, phone } from "./sheets.browser.ts";
 import { keepSpots } from "./spots.browser.ts";
 import { say } from "./toast.browser.ts";
 import { SCRIPT_WORDS } from "./words.ts";
+import { arrived } from "./writing.browser.ts";
 
 /**
  * Going to another address of the same project without loading the page anew: the server draws the whole screen as always,
@@ -82,7 +83,8 @@ export async function send(form: HTMLFormElement, button: HTMLElement | null): P
   try {
     const answer = await reach(form.action, { method: "post", body });
     if (!answer) return say(t.notSent);
-    if (answer.ok) form.reset();
+    if (answer.url.pathname.startsWith("/auth/")) return say(t.signedOut, signIn());
+    if (answer.ok) arrived(form);
     if (answer.ok && !signal.aborted) return await show(answer, "replace", signal);
     // It is refused because something is not any more as this screen shows it. Or they have gone on to another screen
     // meanwhile, and stay there: what has changed shows on that one too, unless a third one is on its way.
@@ -93,6 +95,9 @@ export async function send(form: HTMLFormElement, button: HTMLElement | null): P
     isDone(signal);
   }
 }
+
+/** The way to sign in again, and back here. */
+const signIn = () => make("a", { href: `/auth/login?next=${encodeURIComponent(addressNow())}` }, t.signIn);
 
 interface Answer {
   ok: boolean;

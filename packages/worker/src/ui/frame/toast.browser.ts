@@ -13,10 +13,11 @@ export function toast(): void {
   going = setTimeout(() => line.remove(), line.querySelector("button, a") ? 8000 : 4000);
 }
 
-/** Says something that no screen says. */
-export function say(text: string): void {
+/** Says something that no screen says. `act` is what can be done about it. */
+export function say(text: string, act?: HTMLAnchorElement): void {
   document.querySelector(".toast")?.remove();
   const line = make("div", { className: "toast", role: "status" }, make("p", {}, text.trim().slice(0, 300)));
+  if (act) line.append(act);
   document.querySelector(".app")?.append(line);
   toast();
 }

@@ -45,7 +45,7 @@ ${form(
   screen,
   action,
   { back },
-  html`<div class="write tall"><textarea name="text" required maxlength="500" aria-label="${t.write}" placeholder="${t.write}">${spot.say}</textarea><button class="btn go" aria-label="${t.send}">${icon("send", 20)}</button></div>`,
+  html`<div class="write tall"><textarea name="text" required maxlength="500" data-draft="wish:${project.name}" aria-label="${t.write}" placeholder="${t.write}">${spot.say}</textarea><button class="btn go" aria-label="${t.send}">${icon("send", 20)}</button></div>`,
 )}<p class="hint">${title(t.hint)}</p>${
     wishes.length
       ? html`<h3>${t.left}</h3><ul class="wishes">${wishes.map(

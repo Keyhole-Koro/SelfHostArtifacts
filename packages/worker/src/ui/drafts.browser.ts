@@ -36,6 +36,6 @@ function restore(field: Field, draft: string): void {
     field.value = written.text;
     base.value = written.base;
   } else field.value = draft;
-  const fold = field.closest<HTMLDetailsElement>("details.edit");
+  const fold = field.closest<HTMLDetailsElement>("details.edit, details.other");
   if (fold) fold.open = true;
 }

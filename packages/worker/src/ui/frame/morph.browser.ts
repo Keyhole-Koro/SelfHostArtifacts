@@ -5,7 +5,8 @@
 export function morph(from: Element, to: Element): void {
   if (from.isEqualNode(to)) return;
   attributes(from, to);
-  children(from, to);
+  if (from instanceof HTMLTextAreaElement) text(from, to as HTMLTextAreaElement);
+  else children(from, to);
 }
 
 function attributes(from: Element, to: Element): void {
@@ -17,6 +18,14 @@ function attributes(from: Element, to: Element): void {
     // What somebody has written in a field stands there whatever its attribute says.
     if (name === "value" && from instanceof HTMLInputElement && from !== document.activeElement) from.value = value;
   }
+}
+
+/** What the server has written in a field stands there as long as the reader has written nothing in it. */
+function text(from: HTMLTextAreaElement, { defaultValue }: HTMLTextAreaElement): void {
+  if (from.defaultValue === defaultValue) return;
+  const isTheirs = from.value && from.value !== from.defaultValue;
+  from.defaultValue = defaultValue;
+  if (!isTheirs) from.value = defaultValue;
 }
 
 /** Whether something is folded open is the reader's business. */

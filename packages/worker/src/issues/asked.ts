@@ -60,8 +60,8 @@ export function answers(issue: AskedIssue, screen: Screen, { mayAnswer }: { mayA
         mayAnswer
           ? form(
               question.choices.length
-                ? html`<div class="choices">${question.choices.map((choice) => html`<button class="btn" name="choice" value="${choice}">${choice}</button>`)}</div>${own(true)}`
-                : html`${own(false)}${settle()}`,
+                ? html`<div class="choices">${question.choices.map((choice) => html`<button class="btn" name="choice" value="${choice}">${choice}</button>`)}</div>${own(true, question)}`
+                : html`${own(false, question)}${settle()}`,
               question,
             )
           : null
@@ -75,8 +75,9 @@ export function answers(issue: AskedIssue, screen: Screen, { mayAnswer }: { mayA
   }
 
   /** An answer in one's own words: at once, or behind the choices. */
-  function own(behind: boolean): Html {
-    const field = html`<div class="write"><textarea name="body" rows="1" aria-label="${t.write}" placeholder="${t.write}"></textarea><button class="btn go">${t.answer}</button></div>`;
+  function own(behind: boolean, question?: Question): Html {
+    const draft = `answer:${question?.id ?? issue.key}`;
+    const field = html`<div class="write"><textarea name="body" rows="1" data-draft="${draft}" aria-label="${t.write}" placeholder="${t.write}"></textarea><button class="btn go">${t.answer}</button></div>`;
     return behind ? html`<details class="other"><summary>${t.other}</summary>${field}</details>` : field;
   }
 

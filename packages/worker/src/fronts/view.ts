@@ -81,7 +81,7 @@ function compareBar({ screen, project, spot }: Around, { n, what, why }: ChangeR
     html`<a href="${addressWith(screen.url, { side: now ? "now" : null })}"${spot.now === now ? html` aria-current="true"` : null}>${label}</a>`;
   const answer = (deed: string, inner: Piece) =>
     form(screen, `${frontAddress(project.name)}/changes/${n}/${deed}`, { back: without }, inner);
-  const reason = html`<textarea name="answer" rows="2" maxlength="300" aria-label="${t.change.whyNot}" placeholder="${t.change.whyNot}"></textarea><button class="btn">${t.compare.not}</button>`;
+  const reason = html`<textarea name="answer" rows="2" maxlength="300" data-draft="no:${project.name}.${n}" aria-label="${t.change.whyNot}" placeholder="${t.change.whyNot}"></textarea><button class="btn">${t.compare.not}</button>`;
   return bar(
     t.compare.label,
     html`<p>${title(what)}<small>${title(fits ? (why ?? "") : t.compare.doesNotFit)}</small></p><div class="c">${

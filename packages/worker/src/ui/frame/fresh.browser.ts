@@ -1,4 +1,4 @@
-import { all } from "../dom.browser.ts";
+import { all, type Field } from "../dom.browser.ts";
 import { isGoingOn, isShown, turn } from "./turn.browser.ts";
 
 /**
@@ -29,15 +29,14 @@ for (const sign of ["pointerdown", "pointermove", "keydown", "input", "wheel", "
     { capture: true, passive: true },
   );
 
-/** They are in the middle of something: another screen is on its way, a menu is open, a text is not sent yet. */
+/** They are in the middle of something: another screen is on its way, a menu is open, a text is being written. */
 const isBusy = (): boolean =>
   isGoingOn() ||
   Date.now() - touched < STILL ||
   getSelection()?.isCollapsed === false ||
   !!document.querySelector("details[data-menu][open], .toast, .lifted, .pulled") ||
-  all<HTMLInputElement | HTMLTextAreaElement>("textarea, input:not([type=hidden])").some(
-    ({ value, defaultValue }) => value !== defaultValue,
-  );
+  isWriting(document.activeElement as Field);
+const isWriting = (field: Field) => field.matches("textarea, input") && field.value !== field.defaultValue;
 
 let asking = false;
 async function look(): Promise<void> {

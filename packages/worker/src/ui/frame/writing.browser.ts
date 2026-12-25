@@ -1,0 +1,31 @@
+/**
+ * What one writes. It is kept on this device until it has arrived (drafts.browser.ts), for one may look at something else
+ * meanwhile, the network may be gone or the session over.
+ */
+import { all, type Field, on } from "../dom.browser.ts";
+import { forgetDrafts, keepDraft, restoreDrafts } from "../drafts.browser.ts";
+import { fitAll } from "../fit.browser.ts";
+
+on("input", "[data-draft]", (field: Field) => {
+  keepDraft(field);
+  alike(field);
+});
+
+/** A question can stand twice on a screen, beside the centre and for a phone below it. So does the answer, then. */
+function alike(field: Field): void {
+  for (const twin of all<Field>(`[data-draft="${CSS.escape(field.dataset["draft"]!)}"]`))
+    if (twin !== field) twin.value = field.value;
+}
+
+/** What was in a form has arrived, and is no draft any more. */
+export function arrived(form: HTMLFormElement): void {
+  forgetDrafts(form);
+  form.reset();
+  all<Field>("[data-draft]", form).forEach(alike);
+}
+
+/** The fields that have come with a screen hold what was written in them the last time. */
+export function writeOn(): void {
+  restoreDrafts(document);
+  fitAll(document);
+}
