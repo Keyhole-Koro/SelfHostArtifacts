@@ -97,8 +97,9 @@ setInterval(refresh, 60000);`)}
 /** Renews the lease of a public page's frame URL. It still stops at once when the link is turned off. */
 publicScreens.post("/s/:id/:key/lease", unlisted, forScript, async (c) => {
   const page = await sharedPage(c.var.work, c.req.param("id"), c.req.param("key"));
-  const { token }: { token?: unknown } = await c.req.json().catch(() => ({}));
-  const claims = typeof token === "string" ? await signedContentClaims(c.env.CONTENT_TOKEN_SECRET, token) : undefined;
+  const body: { token?: unknown } | null = await c.req.json().catch(() => null);
+  const claims =
+    typeof body?.token === "string" ? await signedContentClaims(c.env.CONTENT_TOKEN_SECRET, body.token) : undefined;
   if (!claims?.l || claims.a !== page.id || claims.s !== page.share_nonce)
     throw new Refusal(400, "bad_lease", "That is not the lease of this page.");
   return c.json({ exp: await renewContentLease(c.env.DB, claims.l) });
