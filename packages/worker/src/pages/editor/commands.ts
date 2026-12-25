@@ -12,7 +12,14 @@ import {
   Slice,
 } from "prosemirror-model";
 import { liftListItem, wrapRangeInList } from "prosemirror-schema-list";
-import { type Command, type EditorState, NodeSelection, TextSelection, type Transaction } from "prosemirror-state";
+import {
+  AllSelection,
+  type Command,
+  type EditorState,
+  NodeSelection,
+  TextSelection,
+  type Transaction,
+} from "prosemirror-state";
 import {
   addColumnAfter,
   addColumnBefore,
@@ -213,12 +220,12 @@ const unlink = making((tr, state) => {
 
 /** Puts a block after the one in which one is writing, or in its place while that is empty, and goes on after it. */
 export function putBlock(tr: Transaction, ...blocks: Node[]): Transaction {
-  const { $from, to } = tr.selection;
+  const { $to } = tr.selection;
   // Nothing but words fits into a table: it comes after that.
-  const table = around($from, [nodes.table]);
-  const isNew = !table && $from.parent.type === nodes.paragraph && !$from.parent.content.size;
-  const after = table ? table.at + table.node.nodeSize : $from.depth ? $from.after() : to;
-  const start = isNew ? $from.before() : after;
+  const table = around($to, [nodes.table]);
+  const isNew = !table && $to.parent.type === nodes.paragraph && !$to.parent.content.size;
+  const after = table ? table.at + table.node.nodeSize : $to.depth ? $to.after() : $to.pos;
+  const start = isNew ? $to.before() : after;
   tr.replaceWith(start, after, blocks);
   if (blocks[0]?.type === nodes.table) return tr.setSelection(TextSelection.near(tr.doc.resolve(start + 1)));
   const end = start + blocks.reduce((size, { nodeSize }) => size + nodeSize, 0);
@@ -309,8 +316,17 @@ const style = (name: Style, does: Command): Deed => ({ does, isOn: (state) => st
 const heading = (level: 1 | 2 | 3): Deed => style(`h${level}`, toBlocks(nodes.heading, { level }));
 const align = (to: Align): Deed => ({ does: setAlign(to), isOn: (state) => alignAt(state) === to });
 
-/** By the name that a button has for it (data-does). */
-export const DEEDS = {
+/**
+ * What is done with all selected is done with all words: the ends of the document itself are in no block, and in no
+ * list either.
+ */
+function onWords(state: EditorState): EditorState {
+  const { doc, selection, tr } = state;
+  if (!(selection instanceof AllSelection)) return state;
+  return state.apply(tr.setSelection(TextSelection.between(doc.resolve(0), doc.resolve(doc.content.size))));
+}
+
+const ALL = {
   undo: { does: undo },
   redo: { does: redo },
   strong: mark(marks.strong),
@@ -345,4 +361,15 @@ export const DEEDS = {
   right: align("right"),
 } satisfies Record<string, Deed>;
 
-export type DeedName = keyof typeof DEEDS;
+export type DeedName = keyof typeof ALL;
+
+/** By the name that a button has for it (data-does). */
+export const DEEDS = Object.fromEntries(
+  Object.entries<Deed>(ALL).map(([name, { does, isOn }]) => [
+    name,
+    {
+      does: (state, take, view) => does(onWords(state), take, view),
+      ...(isOn && { isOn: (state) => isOn(onWords(state)) }),
+    } satisfies Deed,
+  ]),
+) as Record<DeedName, Deed>;

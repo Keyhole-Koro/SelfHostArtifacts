@@ -4,6 +4,7 @@
  */
 
 import { MAX_FILE_BYTES } from "@artifact/shared/pages";
+import { closeHistory } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
 import { type Command, EditorState, Plugin, TextSelection, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
@@ -73,7 +74,7 @@ export class TextSheet implements Sheet<Body> {
       state: this.#begin([
         pasting({ asWritten: this.#asWritten, takePictures }),
         presses(files, () => this.#tools.open("kinds")),
-        keymap({ "Mod-k": this.#toTools("link"), "Alt-F10": this.#toTools() }),
+        keymap({ "Mod-k": this.#toTools("link"), "Alt-F10": this.#toTools(), Escape: () => this.#tools.shut() }),
         notes,
         selected,
         ...TYPING,
@@ -177,7 +178,8 @@ export class TextSheet implements Sheet<Body> {
 
   /** `isStep`: one can go back to what stood there before. */
   #putIn(markdown: string, base?: number, isStep = true): void {
-    const { tr } = this.#view.state;
+    // It is a step of its own, however soon it comes after the last letter.
+    const tr = closeHistory(this.#view.state.tr);
     this.#take(tr, markdown, base);
     this.#view.dispatch(tr.setMeta("addToHistory", isStep));
     this.#field.value = markdown;
@@ -185,11 +187,12 @@ export class TextSheet implements Sheet<Body> {
 
   takeUp({ base, body }: Draft<Body>): void {
     if (!body) return;
-    this.#putIn(body.markdown, base, false);
     const paths = pathsPutIn(body.markdown).filter((path) => !this.#came.markdown.includes(path));
+    // The text shows them, so it has to know first that they are coming.
     void this.#pictures.takeUp(paths).then((isWhole) => {
       if (!isWhole) this.#editor.say("pictures", { words: t.lostPictures });
     });
+    this.#putIn(body.markdown, base, false);
   }
 
   drop(): () => void {
@@ -283,12 +286,14 @@ export class TextSheet implements Sheet<Body> {
     }));
   }
 
-  saved({ version, markdown }: Saved): void {
+  saved({ version, merged, markdown }: Saved): void {
+    for (const about of ["clash", "pictures"] as const) this.#editor.say(about);
+    // Nothing but the title was sent, and others have changed the text: what stands here is still from before that.
+    if (merged && markdown === undefined) return;
     // A field has one sign for the end of a line, and so has the editor.
     const text = markdown?.replace(/\r\n?/g, "\n") ?? this.#markdown;
     this.#came = { markdown: text, base: version };
     this.#putIn(text, version);
-    for (const about of ["clash", "pictures"] as const) this.#editor.say(about);
   }
 
   // --- Others have changed the same ---

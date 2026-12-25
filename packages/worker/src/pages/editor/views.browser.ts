@@ -149,7 +149,6 @@ const boxAt = ({ target }: Event) => elementOf(target)?.closest<HTMLElement>('in
 
 /** Ticks the box of a task, or takes the tick away. */
 function tick(view: EditorView, box: HTMLElement): void {
-  if (!view.editable) return;
   const $in = view.state.doc.resolve(view.posAtDOM(box.parentElement!, 0));
   const at = $in.before();
   const item = view.state.doc.nodeAt(at);
@@ -181,10 +180,11 @@ export const presses = (files: Files, fill: () => void): Plugin =>
           const link = elementOf(event.target)?.closest<HTMLElement>("a[data-href]");
           const isField = !!elementOf(event.target)?.closest("[data-field]");
           if (box) tick(view, box);
-          else if (isField && view.editable) fill();
-          else if (link && (event.ctrlKey || event.metaKey))
-            open(files.linkTo(link.dataset["href"]!), "_blank", "noopener");
-          else return false;
+          else if (isField) fill();
+          else if (link && (event.ctrlKey || event.metaKey)) {
+            const url = files.linkTo(link.dataset["href"]!);
+            if (url) open(url, "_blank", "noopener");
+          } else return false;
           event.preventDefault();
           return true;
         },
@@ -198,7 +198,7 @@ export const presses = (files: Files, fill: () => void): Plugin =>
       handleClick(view, _, event) {
         const last = view.dom.lastElementChild;
         const isBelow = event.target === view.dom && !!last && event.clientY > last.getBoundingClientRect().bottom;
-        return isBelow && view.editable && goBelow(view);
+        return isBelow && goBelow(view);
       },
     },
   });

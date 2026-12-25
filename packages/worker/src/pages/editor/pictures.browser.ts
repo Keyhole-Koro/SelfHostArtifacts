@@ -7,20 +7,8 @@ import { PICTURE_TYPES } from "../../core/pictures.ts";
 import { showable } from "../../ui/pictures.browser.ts";
 import { type Answer, isSignedOut, post } from "../../ui/reach.browser.ts";
 import { allDrafts } from "./drafts.browser.ts";
+import { forgetPictures, keepPicture, keptPicture } from "./kept-pictures.browser.ts";
 import { pathForPicture } from "./picture-paths.ts";
-
-/** Where the browser keeps them, each under the name of its draft and its path. */
-const STORE = "write";
-
-/** Gives nothing where the browser keeps no files: in a private window, or on a site without encryption. */
-async function store(): Promise<Cache | undefined> {
-  try {
-    return await caches.open(STORE);
-  } catch {
-    return undefined;
-  }
-}
-const addressOf = (draft: string, path: string) => `/${STORE}/${encodeURIComponent(draft)}/${path}`;
 
 export interface Picture {
   blob: Blob;
@@ -41,7 +29,8 @@ export class Pictures {
   constructor(page: string, draft: string) {
     this.#page = page;
     this.#draft = draft;
-    void this.#forgetOthers();
+    // Those whose draft is saved or dropped by now. Where nothing can be kept there are none.
+    forgetPictures(allDrafts()).catch(() => {});
   }
 
   async at(path: string): Promise<Picture | undefined> {
@@ -63,11 +52,10 @@ export class Pictures {
   /** Whether the browser keeps this one for the draft. */
   async keep(path: string): Promise<boolean> {
     try {
-      const all = await store();
-      await all!.put(addressOf(this.#draft, path), new Response(this.#all.get(path)!.blob));
+      await keepPicture([this.#draft, path], this.#all.get(path)!.blob);
       return true;
     } catch {
-      return false; // There is no room, or nothing can be kept.
+      return false;
     }
   }
 
@@ -78,13 +66,11 @@ export class Pictures {
     return coming.catch(() => false);
   }
   async #takeUp(paths: readonly string[]): Promise<boolean> {
-    const all = await store();
     const found = await Promise.all(
       paths.map(async (path) => {
-        const kept = await all?.match(addressOf(this.#draft, path));
-        if (!kept) return false;
-        this.#all.set(path, await pictureOf(await kept.blob()));
-        return true;
+        const blob = await keptPicture([this.#draft, path]);
+        if (blob) this.#all.set(path, await pictureOf(blob));
+        return !!blob;
       }),
     );
     return found.every(Boolean);
@@ -110,14 +96,6 @@ export class Pictures {
   /** The site does not have them any more: it throws away what no page shows. */
   sendAnew(): void {
     this.#sent.clear();
-  }
-
-  /** Those whose draft is saved or dropped by now. */
-  async #forgetOthers(): Promise<void> {
-    const drafts = [this.#draft, ...allDrafts()].map((draft) => addressOf(draft, ""));
-    const all = await store();
-    for (const { url } of (await all?.keys()) ?? [])
-      if (!drafts.some((draft) => new URL(url).pathname.startsWith(draft))) await all!.delete(url);
   }
 }
 

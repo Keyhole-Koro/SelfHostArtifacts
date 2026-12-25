@@ -1,5 +1,6 @@
 /** Where the pictures are that a text shows, and the files that it names: beside it on the site, or still in this browser. */
 import { reach } from "../../ui/reach.browser.ts";
+import { urlToOpen } from "./links.ts";
 import { isPutIn } from "./picture-paths.ts";
 import type { Pictures } from "./pictures.browser.ts";
 
@@ -22,9 +23,9 @@ export class Files {
     return isPutIn(src) ? ((await this.#pictures.at(src))?.url ?? this.#at(src)) : this.#at(src);
   }
 
-  /** Where a link in the text leads: to a file of the page, another page or another site. */
-  linkTo(href: string): string {
-    return this.#at(href) ?? href;
+  /** Where a link in the text leads: to a place in the page, a file of it, another page or another site. */
+  linkTo(href: string): string | undefined {
+    return href.startsWith("#") ? `/a/${this.#page}${href}` : urlToOpen(this.#at(href) ?? href);
   }
 
   #at(address: string): string | undefined {

@@ -32,8 +32,9 @@ function tooSmall(known: string): string[] {
       const row = at.closest("tr[data-row]"); // which is a link as a whole
       const isHit =
         target.contains(at) || at.closest("label")?.control === target || row?.querySelector("a") === target;
-      // The line that says what was done goes by itself.
-      return isHit || at.closest("[role=status]") ? undefined : nameOf(at);
+      // The line that says what was done goes by itself, and a card with the next press.
+      const isAbove = at.closest("[role=status]") || (at.closest(".pop") && !target.closest(".pop"));
+      return isHit || isAbove ? undefined : nameOf(at);
     };
     const there = other(-15.5, 0) ?? other(15.5, 0) ?? other(0, -15.5) ?? other(0, 15.5);
     if (there) missed.push(`${nameOf(target)} is ${width | 0} x ${height | 0} px, and a finger hits ${there}`);

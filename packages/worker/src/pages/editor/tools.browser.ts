@@ -190,6 +190,13 @@ export class Tools {
     this.#opens[name]!();
   }
 
+  /** Escape in the text closes the card that is still open above it. Whether there was one. */
+  shut(): boolean {
+    if (!this.#opened) return false;
+    this.#close();
+    return true;
+  }
+
   /** Closes what is open, and goes on in the text. On a touch screen that brings up the keyboard, if it is not there yet. */
   #close(): void {
     const { view } = this.#box;

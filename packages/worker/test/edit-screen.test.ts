@@ -151,7 +151,8 @@ describe("what the editor asks the site for", () => {
       headers: { cookie: owner.cookie, origin: ORIGIN, "x-csrf": owner.csrf, "content-type": "application/json" },
       body: JSON.stringify({ merge: true, ...more }),
     });
-    return { status: answer.status, ...((await answer.json()) as { version: number; error?: string }) };
+    type Saved = { version: number; merged?: boolean; markdown?: string; to?: string; error?: string };
+    return { status: answer.status, ...((await answer.json()) as Saved) };
   };
 
   it("keeps a picture for the page, which has it as long as its text shows it", async () => {
@@ -172,6 +173,25 @@ describe("what the editor asks the site for", () => {
     const lost = { [path]: "0".repeat(64) };
     const missing = await saveWith(id, { base_version: 3, markdown: `![Boat](${path})\n`, added: lost });
     expect(missing.status).toBe(400);
+  });
+
+  it("takes a title alone, and leaves in the page what is there by now", async () => {
+    const id = await text("Tilte", "# Harbour\n");
+    expect(await saveWith(id, { base_version: 1, title: "Title" })).toMatchObject({ version: 2, merged: false });
+    await publish(agent, { "index.md": "# Lighthouse\n" }, { id, entry: "index.md", title: "Title" });
+    // Whoever has opened it before that has not seen the other text, and is told that it is there.
+    const { version, merged, markdown, to } = await saveWith(id, { base_version: 2, title: "A title" });
+    expect({ version, merged, markdown, to }).toEqual({ version: 4, merged: true, to: `/a/${id}?${did("joined")}` });
+    expect(await read(id)).toBe("# Lighthouse\n");
+    const found = await signedFetch(agent, "GET", "/api/v1/search?q=lighthouse");
+    expect(((await found.json()) as { results: object[] }).results).toMatchObject([{ id, title: "A title" }]);
+    // Nothing at all is no version.
+    expect(await saveWith(id, { base_version: 4 })).toMatchObject({ version: 4, to: `/a/${id}` });
+
+    const drawn = await publish(agent, { "index.html": "<p>Mole</p>" }, { project: "Harbor", title: "Tilte" });
+    const { id: html } = drawn.body;
+    expect(await saveWith(html, { base_version: 1, title: "Drawn" })).toMatchObject({ version: 2, merged: false });
+    expect(await read(html, "index.html")).toBe("<p>Mole</p>");
   });
 
   it("takes no file that could do something in the page", async () => {

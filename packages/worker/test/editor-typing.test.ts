@@ -1,5 +1,6 @@
 /** What the editor makes of what somebody types and presses: signs of Markdown, Enter, Tab, Backspace, the buttons. */
 import { describe, expect, it } from "@artifact/testing";
+import { selectAll } from "prosemirror-commands";
 import { Fragment, type Node } from "prosemirror-model";
 import type { Command } from "prosemirror-state";
 import { CellSelection } from "prosemirror-tables";
@@ -297,6 +298,23 @@ describe("the buttons of the editor", () => {
     ],
     ["undone and done again", "a\n", (one) => one.goes("a").types("b").does("undo", "redo", "undo"), "a\n"],
   ]);
+
+  it("work with all of a text selected, once more and back again", () => {
+    const one = new Writing("# Tide\n\nhigh\n\nlow\n").selects("high");
+    one.tries(selectAll);
+    for (const { does, isOn } of Object.values(DEEDS)) {
+      does(one.state);
+      isOn?.(one.state);
+    }
+    expect(one.does("bullets").md).toBe("- # Tide\n- high\n- low\n");
+    one.tries(selectAll);
+    expect(DEEDS.bullets.isOn!(one.state)).toBe(true);
+    expect(one.does("bullets").md).toBe("# Tide\n\nhigh\n\nlow\n");
+    one.tries(selectAll);
+    expect(one.does("text", "quote").md).toBe("> Tide\n>\n> high\n>\n> low\n");
+    one.tries(selectAll);
+    expect(one.does("text", "rule").md).toBe("Tide\n\nhigh\n\nlow\n\n---\n");
+  });
 
   it("tell what one is writing in", () => {
     const one = new Writing("# a\n\n> b\n\n- [ ] c\n\n1. d\n\n**e** f [g h](/a/x)\n");

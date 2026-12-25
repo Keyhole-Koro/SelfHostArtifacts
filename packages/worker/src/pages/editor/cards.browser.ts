@@ -29,9 +29,15 @@ class Finder {
   readonly #ask: string;
   readonly #choose: (goal: Goal) => void;
   readonly #takesAddresses: boolean;
-  #goals: Goal[] = [];
+  /** The address that they have written themselves, and the pages that fit their words. */
+  #own: Goal | undefined;
+  #found: Goal[] = [];
   #chosen = 0;
   #waiting: ReturnType<typeof setTimeout> | undefined;
+  /** What stands there was found for the words before these. */
+  #isOld = false;
+  /** Whoever has pressed Enter before the answer to their words has come gets the first of it. */
+  #isAwaited = false;
   /** Of two answers, the one to the older question may come later. */
   #asked = 0;
 
@@ -44,7 +50,9 @@ class Finder {
     field.addEventListener("input", () => {
       clearTimeout(this.#waiting);
       this.#waiting = setTimeout(() => this.#look(), PAUSE);
-      this.#show(this.#goals.filter(({ href }) => href.startsWith("/a/")));
+      this.#asked++; // An answer that is on its way is none to these words.
+      [this.#isOld, this.#isAwaited] = [true, false];
+      this.#show(this.#found);
     });
     field.addEventListener("keydown", (event) => this.#pressed(event));
   }
@@ -52,6 +60,7 @@ class Finder {
   /** Begins anew, with the pages that have changed last. */
   open(): void {
     this.field.value = "";
+    [this.#isOld, this.#isAwaited] = [true, false];
     this.#show([]);
     void this.#look();
   }
@@ -61,15 +70,22 @@ class Finder {
     const answer = await reach(`${this.#ask}q=${encodeURIComponent(this.field.value.trim())}`);
     if (asked !== this.#asked || !answer?.ok || !answer.text.startsWith("{")) return;
     const { pages } = JSON.parse(answer.text) as { pages: (Pick<Goal, "title" | "project"> & { id: string })[] };
+    this.#isOld = false;
     this.#show(pages.map(({ id, title, project }) => ({ href: `/a/${id}`, title, project })));
+    const [first] = this.#goals;
+    if (this.#isAwaited && first && document.activeElement === this.field) this.#choose(first);
   }
 
-  #show(pages: Goal[]): void {
+  #show(found: Goal[]): void {
+    this.#found = found;
     const title = this.field.value.trim();
     const href = this.#takesAddresses && typedAddress(title);
-    this.#goals = href ? [{ href, title }, ...pages] : pages;
+    this.#own = href ? { href, title } : undefined;
     this.#chosen = 0;
     this.#draw();
+  }
+  get #goals(): Goal[] {
+    return this.#own ? [this.#own, ...this.#found] : this.#found;
   }
 
   #draw(): void {
@@ -81,7 +97,7 @@ class Finder {
       item.addEventListener("click", () => this.#choose(goal));
       return item;
     });
-    if (!items.length && this.field.value.trim())
+    if (!items.length && !this.#isOld && this.field.value.trim())
       items.push(make("li", { role: "option", ariaDisabled: "true", className: "soft" }, t.noPages));
     this.#list.replaceChildren(...items);
     this.field.ariaExpanded = String(items.length > 0);
@@ -100,7 +116,8 @@ class Finder {
     } else if (event.key === "Enter") {
       // It sends no form, also while there is nothing to choose.
       const goal = this.#goals[this.#chosen];
-      if (goal) this.#choose(goal);
+      if (this.#isOld && !this.#own && !this.#chosen) this.#isAwaited = true;
+      else if (goal) this.#choose(goal);
     } else return;
     event.preventDefault();
   }
@@ -133,7 +150,9 @@ export function linkCard(card: HTMLElement, { view, files, page, close }: Around
     now.hidden = !link;
     if (link) {
       find("p", now).textContent = link["href"];
-      find<HTMLAnchorElement>("a", now).href = files.linkTo(link["href"]);
+      const [open, url] = [find<HTMLAnchorElement>("a", now), files.linkTo(link["href"])];
+      open.hidden = !url;
+      open.href = url ?? "";
     }
     finder.open();
     finder.field.focus();

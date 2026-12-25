@@ -33,6 +33,8 @@ type About = (typeof ABOUT)[number];
 /** What the site says to a save (pages/editing.ts). */
 export interface Saved {
   version: number;
+  /** Whether that has changes of others in it, too. */
+  merged: boolean;
   /** The text that is saved, if it is another one than what was sent. */
   markdown?: string;
   /** Where to go from here. */

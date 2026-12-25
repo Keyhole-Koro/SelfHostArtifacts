@@ -58,6 +58,12 @@ async function saidInHtml(
   };
 }
 
+/** The same of a version as it is kept. */
+const saidIn = async (work: Work, { entry, files }: Pick<VersionRow, "entry" | "files">): Promise<Said> =>
+  entry.endsWith(".md")
+    ? saidInMarkdown(work, (await readText(work.blobs, files[entry]!)) ?? "")
+    : saidInHtml(work, entry, files, {});
+
 /**
  * Makes an older version the latest again, as a version of its own, so that those after it stay to go back to. The page
  * keeps its title, its labels and its place, which no version has.
@@ -67,9 +73,6 @@ export async function bringBack(work: Work, page: ArtifactRow, number: number): 
   if (!old) throw noSuchVersion(number);
   if (number === page.current_version) return { id: page.id, version: number, project: page.project };
   const { entry, files, allow_connect, source } = old;
-  const said = entry.endsWith(".md")
-    ? saidInMarkdown(work, (await readText(work.blobs, files[entry]!)) ?? "")
-    : await saidInHtml(work, entry, files, {});
   const { title, description } = page;
   const version = {
     title,
@@ -77,7 +80,7 @@ export async function bringBack(work: Work, page: ArtifactRow, number: number): 
     entry,
     files,
     allow_connect,
-    ...said,
+    ...(await saidIn(work, old)),
     ...(source && { source }),
   };
   return saveVersion(work, page, version, { notes: { from: number } });
@@ -167,18 +170,27 @@ export interface Saved {
   version: number;
   /** Whether that has changes that somebody else saved meanwhile. */
   merged: boolean;
-  /** A Markdown page's text after such a merge, for whoever fills in the page to go on from. */
+  /** A Markdown page's text after such a merge, for whoever wrote in it to go on from. */
   markdown?: string;
 }
 
 /** Makes the next version of a page from what somebody wrote in its editor. */
 export async function saveEdit(work: Work, edited: Edited, save: Save): Promise<Saved> {
   const { page, version } = edited;
-  if (version.entry.endsWith(".md") && save.markdown !== undefined)
-    return saveMarkdown(work, edited, save, save.markdown);
-  if (!version.entry.endsWith(".md") && save.files) return saveFiles(work, edited, save, save.files);
+  const isMarkdown = version.entry.endsWith(".md");
+  if (isMarkdown && save.markdown !== undefined) return saveMarkdown(work, edited, save, save.markdown);
+  if (!isMarkdown && save.files) return saveFiles(work, edited, save, save.files);
+  if (save.markdown === undefined && !save.files) return saveTitle(work, edited, save);
   // The page became HTML after it was opened, or Markdown: it has no place for what was written.
   throw conflict(work, page.current_version, { by: await savedBy(work.db, page.id, page.current_version) });
+}
+
+/** Nothing but the title was written, so the page keeps what is in it by now, whoever that is from. */
+async function saveTitle(work: Work, edited: Edited, save: Save): Promise<Saved> {
+  const { version } = edited;
+  const merged = save.base_version !== version.version;
+  const number = await saveIfNew(work, edited, save, version.files, () => saidIn(work, version), { notes: { merged } });
+  return { version: number, merged };
 }
 
 async function saveMarkdown(work: Work, edited: Edited, save: Save, written: string): Promise<Saved> {
