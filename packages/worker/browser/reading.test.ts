@@ -141,6 +141,17 @@ describe("reading a page", () => {
     await expect(page.getByRole("region")).toHaveCount(0);
   });
 
+  it("follows a link in a drawing like any other", async () => {
+    const drawing = (href: string) => `<svg><a href="${href}"><text y="20">Boat</text></a></svg>`;
+    const desk = await published("Desk", `<!doctype html>${drawing(await published("Boat", "Red."))}`);
+    const page = await open(desk, mika);
+    await inside(page, "Desk").getByText("Boat").click();
+    await expect(page.getByRole("region", { name: "Boat" })).toBeVisible();
+
+    await page.goto(await published("Shed", `The ${drawing("https://example.com/")} is there.`)); // in Markdown
+    await expect(inside(page, "Shed").locator("svg a")).toHaveAttribute("target", "_blank");
+  });
+
   it("shows Markdown as it was written when its renderer does not load", async () => {
     mayLog(/Failed to load resource/);
     const page = await open("/", mika);

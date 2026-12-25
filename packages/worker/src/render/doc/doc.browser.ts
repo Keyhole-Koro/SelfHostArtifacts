@@ -4,6 +4,7 @@
  */
 import { all, find, make } from "../../ui/dom.browser.ts";
 import { openLine, tell, tokenIn } from "../frame/line.browser.ts";
+import { urlOf } from "../frame/link.browser.ts";
 import { drawer } from "./draw.browser.ts";
 import { letFillIn } from "./fill.browser.ts";
 import { showMacros } from "./macros.browser.ts";
@@ -54,10 +55,10 @@ function nameSections(): void {
 
 function openOtherSitesInTabs(): void {
   for (const link of all("a[href]", main)) {
-    if (!(link instanceof HTMLAnchorElement) || link.host === location.host) continue;
-    if (link.protocol === ":") continue; // that is no address
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
+    const url = urlOf(link);
+    if (!url || url.host === location.host) continue;
+    link.setAttribute("target", "_blank");
+    link.setAttribute("rel", "noopener noreferrer");
   }
 }
 

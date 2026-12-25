@@ -5,12 +5,13 @@
  * these links is off, and the click that ends a carry is none.
  */
 import { hear, tell } from "../frame/line.browser.ts";
+import { isPlain, linkAt } from "../frame/link.browser.ts";
 import type { Carried } from "../messages.ts";
-import { isPlain, linkAt, targetOfLink } from "./links.browser.ts";
+import { targetOfLink } from "./links.browser.ts";
 
 /** The link that the pointer is pressed on, and where that was. */
 interface Held {
-  link: HTMLAnchorElement;
+  link: Element;
   item: Carried;
   pointer: number;
   x: number;

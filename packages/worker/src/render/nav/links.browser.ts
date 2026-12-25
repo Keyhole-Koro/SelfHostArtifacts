@@ -1,6 +1,6 @@
 /** The links in the page: what they lead to, and a click on one. */
-import { elementOf } from "../../ui/dom.browser.ts";
 import { tell, tokenIn } from "../frame/line.browser.ts";
+import { isPlain, linkAt, urlOf } from "../frame/link.browser.ts";
 import { pathOfPage, type Target, targetOf } from "../links.ts";
 
 /** The files of this page that are the first one of another, with that page's id. The Worker puts them in (serve.ts). */
@@ -10,22 +10,11 @@ const pages = new Map(Object.entries(PAGES));
 /** By the address of this script, for the page may have given itself another path. */
 export const token = tokenIn(new URL((document.currentScript as HTMLScriptElement).src).pathname);
 
-export const linkAt = (e: Event): HTMLAnchorElement | undefined =>
-  elementOf(e.target)?.closest<HTMLAnchorElement>("a[href]") ?? undefined;
-
-/** What the screen around the page can open for this link, whose address counts as the browser reads it, <base> included. */
-export function targetOfLink(link: HTMLAnchorElement): Target | undefined {
-  try {
-    const url = new URL(link.getAttribute("href") ?? "", document.baseURI);
-    return targetOf(url, location.host, `/c/${token}/`, pages);
-  } catch {
-    return undefined; // that is no address
-  }
+/** What the screen around the page can open for this link. */
+export function targetOfLink(link: Element): Target | undefined {
+  const url = urlOf(link);
+  return url && targetOf(url, location.host, `/c/${token}/`, pages);
 }
-
-/** With a key held or another button, the person asks the browser for something, such as a new tab. */
-export const isPlain = (e: MouseEvent): boolean =>
-  e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
 /**
  * A click on a link to another page, or to a PDF of this one, opens a paper. For a PDF it does so wherever the link
@@ -40,7 +29,8 @@ export function openLinks(): void {
       if (link.hasAttribute("download")) return;
       tell({ type: "artifact:paper", file: target.pdf, page: target.page });
     } else {
-      if (link.target && link.target !== "_self") return;
+      const place = link.getAttribute("target");
+      if (place && place !== "_self") return;
       tell({ type: "artifact:navigate", path: pathOfPage(target) });
     }
     e.preventDefault();
