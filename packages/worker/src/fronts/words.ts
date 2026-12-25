@@ -39,6 +39,11 @@ interface FrontWords {
   gone: (names: readonly string[]) => string;
   /** What rows are called: what they are, if there is a word for that, and what narrows them. */
   narrowed: (rows: string, by: readonly string[]) => string;
+  /** …and if they stand in groups, by what: a field, or a month. */
+  inGroups: (rows: string, by: string) => string;
+  month: string;
+  /** Names of what stands side by side. */
+  beside: (names: readonly string[]) => string;
   takeOff: (value: string) => string;
   // An empty project
   /** In a project in which there is nothing yet; `sentences` are for an agent. */
@@ -113,7 +118,7 @@ interface FrontWords {
     off: string;
     here: string;
     regions: Record<Region, string>;
-    /** What a block without a title is called, by what it shows. */
+    /** What a block without a title is called, by what it shows, and which page. */
     blocks: Record<string, string>;
   };
   /** What the history says of what the owner did by hand. */
@@ -201,6 +206,9 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     goneMilestone: (name) => `There is no milestone “${name}” any more.`,
     gone: (names) => `${names.map((name) => `“${name}”`).join(", ")} ${names.length === 1 ? "is" : "are"} gone`,
     narrowed: (rows, by) => [rows, by.join(", ")].filter(Boolean).join(": "),
+    inGroups: (rows, by) => `${rows} by ${by.toLowerCase()}`,
+    month: "Month",
+    beside: (names) => names.join(" / "),
     takeOff: (value) => `Show all again, not only ${value}`,
     empty: {
       title: "Nothing here yet",
@@ -294,7 +302,16 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       off: "Take this block off the screen",
       here: "Place for a block",
       regions: { header: "Header", left: "Left", centre: "Centre", right: "Right", footer: "Footer" },
-      blocks: { ask: "What waits", list: "List", pick: "Choice", facts: "Numbers", page: "Page", steps: "Next page" },
+      blocks: {
+        ask: "What waits",
+        list: "List",
+        pick: "Choice",
+        facts: "Numbers",
+        page: "Page",
+        stopped: "The page to read next",
+        newest: "The newest page",
+        steps: "Next page",
+      },
     },
     deeds: {
       arranged: "Arranged by hand",
@@ -382,6 +399,9 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     goneMilestone: (name) => `マイルストーン「${name}」は、もうありません。`,
     gone: (names) => `${names.map((name) => `「${name}」`).join("")}はもうありません`,
     narrowed: (rows, by) => [rows, by.join("、")].filter(Boolean).join("："),
+    inGroups: (rows, by) => `${rows}（${by}別）`,
+    month: "月",
+    beside: (names) => names.join("・"),
     takeOff: (value) => `「${value}」の絞り込みを外す`,
     empty: {
       title: "まだ何もありません",
@@ -471,7 +491,16 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       off: "このブロックを外す",
       here: "ここに置けます",
       regions: { header: "ヘッダー", left: "左", centre: "中央", right: "右", footer: "フッター" },
-      blocks: { ask: "判断待ち", list: "一覧", pick: "絞り込み", facts: "数字", page: "ページ", steps: "前後のページ" },
+      blocks: {
+        ask: "判断待ち",
+        list: "一覧",
+        pick: "絞り込み",
+        facts: "数字",
+        page: "ページ",
+        stopped: "次に読むページ",
+        newest: "最新のページ",
+        steps: "前後のページ",
+      },
     },
     deeds: {
       arranged: "配置を変更しました",

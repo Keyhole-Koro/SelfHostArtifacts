@@ -171,7 +171,7 @@ describe("arranging the blocks", () => {
     for (const [size, screen] of SIZES) {
       const page = await open("/p/Cove?panel=ask", mika, screen);
       await page.getByRole("link", { name: "Arrange the blocks" }).click();
-      await page.getByRole("main").getByRole("link", { name: "In flight" }).click();
+      await page.getByRole("main").getByRole("link", { name: "In review / In progress" }).click();
       const earlier = page.getByRole("button", { name: "One place earlier" });
       const undo = page.getByRole("button", { name: "Undo all" });
       await expect(undo).toBeDisabled();

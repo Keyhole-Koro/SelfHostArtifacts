@@ -372,7 +372,7 @@ describe("without scripts", () => {
     await expect(said(page)).toContainText("The screen is changed");
     await page.goto("/p/Skerry?arrange=1&block=work");
     await press(bar(page, "Arrange the blocks"), "Right");
-    await expect(right(page).getByRole("link", { name: "In flight" })).toBeAttached();
+    await expect(right(page).getByRole("link", { name: "In review / In progress" })).toBeAttached();
   });
 });
 

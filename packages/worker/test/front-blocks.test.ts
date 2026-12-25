@@ -1,6 +1,14 @@
 /** What the blocks of a front say on a screen: what they are called, how many rows there are in all, and where they lead. */
-import { type FrontKind, type FrontStep, OPEN_STATES, type Region, type Where } from "@artifact/shared";
+import {
+  type FrontBlock,
+  type FrontKind,
+  type FrontStep,
+  OPEN_STATES,
+  type Region,
+  type Where,
+} from "@artifact/shared";
 import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { nameOf } from "../src/fronts/names.ts";
 import { nameOfRows } from "../src/fronts/row-names.ts";
 import { begin, change, issue, json, linkTo, partOf, see, wordsOf } from "./support/project.ts";
 
@@ -40,6 +48,27 @@ describe("a block without words of its own", () => {
     ];
     for (const [where, en, ja, of = "issues"] of names)
       expect([nameOfRows("en", of, where), nameOfRows("ja", of, where)], JSON.stringify(where)).toEqual([en, ja]);
+  });
+
+  it("is named after the headings in it, or after what its groups are when only its rows can tell", () => {
+    const state = ["in_review", "in_progress"];
+    const names: [FrontKind, string, Where, string, string][] = [
+      ["issues", "state", { state }, "In review / In progress", "レビュー待ち・進行中"],
+      ["issues", "state", { state, label: "rust" }, "In review / In progress: rust", "レビュー待ち・進行中：rust"],
+      ["issues", "milestone", {}, "Issues by milestone", "課題（マイルストーン別）"],
+      ["issues", "priority", { state }, "In flight by priority", "動いている課題（優先度別）"],
+      ["pages", "created", {}, "Pages by month", "ページ（月別）"],
+    ];
+    for (const [of, group, where, en, ja] of names) {
+      const list = { id: "one", show: "list", of, group, where } as FrontBlock;
+      expect([nameOf(list, "en"), nameOf(list, "ja")]).toEqual([en, ja]);
+    }
+    const page = (which: string) => nameOf({ id: "one", show: "page", page: which } as FrontBlock, "en");
+    expect(["newest", "stopped", "0123456789abcdef"].map(page)).toEqual([
+      "The newest page",
+      "The page to read next",
+      "Page",
+    ]);
   });
 });
 

@@ -9,9 +9,12 @@ import { FRONT_WORDS } from "./words.ts";
 
 /** A block: its title; without one the names of its facts, or what such blocks do. */
 export function nameOf(block: FrontBlock, lang: Lang): string {
+  const { beside, move } = FRONT_WORDS[lang];
   const facts = block.show === "facts" && isKnown(block) ? block.items : [];
-  const labels = facts.map((fact) => labelOf(fact, lang)).join(" / ");
-  return titleOf(block, lang) || labels || FRONT_WORDS[lang].move.blocks[block.show] || block.id;
+  const labels = beside(facts.map((fact) => labelOf(fact, lang)));
+  const kind =
+    block.show === "page" && Object.hasOwn(move.blocks, String(block.page)) ? String(block.page) : block.show;
+  return titleOf(block, lang) || labels || move.blocks[kind] || block.id;
 }
 
 /** Parts (see `differences`) of a shape. */

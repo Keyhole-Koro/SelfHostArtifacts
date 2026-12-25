@@ -10,7 +10,7 @@ import type { ListBlock, ListRow } from "./blocks/list.ts";
 import { drawChips, type PickBlock, takeOff } from "./blocks/pick.ts";
 import { type LeafRow, MOST_LEAVES, readOf } from "./blocks/tree.ts";
 import { isKnown } from "./check.ts";
-import { nameOfRows } from "./row-names.ts";
+import { nameOfGroups, nameOfRows } from "./row-names.ts";
 import { isPickedIn, lastingPicks, placeAddress, type Scene } from "./scene.ts";
 import { blocksOf } from "./shape.ts";
 import { FRONT_WORDS } from "./words.ts";
@@ -77,6 +77,7 @@ export function titleOf(block: FrontBlock, lang: Lang): string {
       return t.fields[block.field] ?? "";
     case "list": {
       const isLatest = block.of === "pages" && block.as !== "tree" && block.sort === "-updated" && !block.where;
+      if (block.group) return nameOfGroups(lang, block.of, block.group, block.where);
       return isLatest ? t.recentPages : nameOfRows(lang, block.of, block.where);
     }
     default:

@@ -305,7 +305,7 @@ describe("an idea that waits", () => {
     );
     const ja = await see("/p/Wharf?idea=1", owner, { "accept-language": "ja" });
     expect(bar(ja.html)).toContain(
-      "変更：At work、マークと色 追加：Tide / ページ 外す：最近のページ 移動：At work 折りたたむ：左",
+      "変更：At work、マークと色 追加：Tide・ページ 外す：最近のページ 移動：At work 折りたたむ：左",
     );
   });
 
