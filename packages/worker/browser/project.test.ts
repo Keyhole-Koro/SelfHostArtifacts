@@ -200,6 +200,21 @@ describe("a screen that stays open", () => {
     await expect(centre(page).getByText("Repair the crane")).toBeVisible();
     await expect(page).toHaveURL(/\/p\/Shoal$/);
   });
+
+  it("is there with the network when the way back could not reach it", async () => {
+    await project("Mooring", "MOO");
+    const page = await stays("/p/Mooring");
+    await follow(page.getByRole("navigation", { name: "In this project" }), "Issues");
+    await expect(search(page)).toBeVisible();
+    await page.reload(); // It has not kept the screen before any more.
+    mayLog(/Failed to load resource/);
+    await page.context().setOffline(true);
+    await page.goBack();
+    await expect(said(page)).toContainText("cannot be reached");
+    await page.context().setOffline(false);
+    await halfAMinute(page);
+    await expect(centre(page).getByText("Hemp or steel?")).toBeVisible();
+  });
 });
 
 describe("the full lists of a project", () => {

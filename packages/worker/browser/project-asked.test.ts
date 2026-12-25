@@ -1,7 +1,7 @@
 /** The questions that wait, one under the other: opening them, and answering one after the other. */
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator, Page } from "playwright";
-import { DESK, expect, open, PHONE, TABLET } from "./browser.ts";
+import { comeBack, DESK, expect, open, PHONE, TABLET } from "./browser.ts";
 import {
   askAtTheRight,
   asked,
@@ -95,6 +95,17 @@ describe("a question", () => {
     await expect(beside(page, "DOC-1")).toBeVisible();
     expect(await opened(page)).toEqual([]);
     expect((await place(row)).y).toBe(y);
+  });
+
+  it("that comes after one has folded them all is folded as well, however urgent it is", async () => {
+    await project("Cove", "COV");
+    const page = await open("/p/Cove", mika);
+    await titleOf(page, "Which rope?").click();
+    const urgent = { project: "Cove", key: "COV", decision: "When?", choices: ["Friday"], priority: "urgent" };
+    await issue("Which day?", urgent);
+    await comeBack(page);
+    await expect(questions(page).first()).toContainText("Which day?");
+    expect(await opened(page)).toEqual([]);
   });
 
   it("is open where one sees it, wherever the questions stand", async () => {

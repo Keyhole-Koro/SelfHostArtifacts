@@ -1,7 +1,7 @@
 /** The screen of a project with nothing but a keyboard. */
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator, Page } from "playwright";
-import { DESK, expect, open, PHONE } from "./browser.ts";
+import { DESK, expect, hold, open, PHONE } from "./browser.ts";
 import {
   askAtTheRight,
   asked,
@@ -203,14 +203,16 @@ describe("Escape", () => {
     const page = await open("/p/Creek?panel=ask", mika);
     const closed: string[] = [];
     page.on("request", (request) => request.url().endsWith("/p/Creek") && closed.push(request.url()));
+    const goOn = await hold(page, /\/p\/Creek$/);
     // In Safari the word is over before the key comes, which has only this number then.
     for (const word of [{ isComposing: true }, { keyCode: 229 }])
       await panel(page)
         .getByRole("textbox")
         .dispatchEvent("keydown", { key: "Escape", ...word });
-    expect(closed).toEqual([]);
     await page.keyboard.press("Escape");
+    goOn();
     await expect(panel(page)).toBeHidden();
+    expect(closed).toHaveLength(1);
   });
 });
 
