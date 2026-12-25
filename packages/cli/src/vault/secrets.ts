@@ -9,7 +9,7 @@ import {
 import { type Session, session, signedJson } from "../client.ts";
 import { open, randomKey, seal, unpackPrivateKey, unwrapWith, wrapTo } from "../crypto.ts";
 import { ArtifactError, badArgs } from "../error.ts";
-import { openGrant, readCollection } from "./collections.ts";
+import { openMyGrant, readCollection } from "./collections.ts";
 import { deviceKey } from "./device-key.ts";
 import { checkName, collectionPath, secretPath } from "./names.ts";
 import { readValue, type ValueSource } from "./value.ts";
@@ -104,7 +104,7 @@ export async function openSecret(
   const key = await deviceKey(s, { create: false });
   const path = `${secretPath(collection, name)}/versions/${version ?? "latest"}`;
   const sealed = await signedJson<VaultVersionResponse>(s, "GET", path);
-  const grant = await openGrant({ name: collection, key_version: sealed.key_version }, sealed.grant, key);
+  const grant = await openMyGrant({ name: collection, key_version: sealed.key_version }, sealed.grant, key);
   const dataKey = await unwrapWith(
     await unpackPrivateKey(grant),
     sealed.collection_public_key,

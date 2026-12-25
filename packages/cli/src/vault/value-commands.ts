@@ -26,6 +26,13 @@ export const show = command({
       .join("\n"),
 });
 
+/** Of several options that exclude each other: a second one that did nothing would look as if it had worked. */
+function onlyOne(options: Record<string, unknown>, names: string[]): void {
+  const given = names.filter((name) => options[name] !== undefined).map((name) => `--${name}`);
+  const last = given.pop();
+  if (given.length) throw badArgs(`Give only one of ${given.join(", ")} and ${last}.`);
+}
+
 /** Where `vault put` takes the value from. */
 async function sourceFrom(o: {
   from?: string;
@@ -33,6 +40,9 @@ async function sourceFrom(o: {
   bytes?: string;
   stdin?: boolean;
 }): Promise<ValueSource> {
+  onlyOne(o, ["from", "generate", "stdin"]);
+  if (o.bytes !== undefined && !o.generate)
+    throw badArgs("--bytes goes with --generate: it says how many random bytes to make.");
   if (o.from) return { file: o.from };
   if (o.generate) return { generate: numberOf(o.bytes, "bytes") ?? 0 };
   if (o.stdin) return { bytes: withoutNewline(await buffer(process.stdin)) };
@@ -88,8 +98,10 @@ export const put = {
         .describe('What reads it, e.g. "Cloud Run harbor-web (MAIL_API_KEY), CircleCI context harbor-prod"'),
     }),
     run: async ({ collection, name, file_path, generate, bytes = 0, description, used_by }) => {
-      if (!file_path && !generate)
-        throw badArgs("Pass file_path (a file holding the value) or generate: true. Never pass the value itself.");
+      if (!file_path === !generate)
+        throw badArgs(
+          "Pass either file_path (a file holding the value) or generate: true. Never pass the value itself.",
+        );
       const source = file_path ? { file: file_path } : { generate: bytes };
       return formatStored(await vaultPut(collection, name, source, { description, usedBy: used_by }));
     },
@@ -98,6 +110,7 @@ export const put = {
 
 /** Where `vault use` puts the value. */
 function sinkFrom(o: { out?: string; run?: boolean; reveal?: boolean }, words: string[]): ValueSink {
+  onlyOne(o, ["out", "run", "reveal"]);
   if (words.length && !o.run)
     throw badArgs("Only --run takes a command: artifact vault use <collection> <name> --run -- <command…>");
   if (o.out) return { file: o.out };

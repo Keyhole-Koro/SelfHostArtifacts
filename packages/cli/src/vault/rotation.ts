@@ -105,5 +105,13 @@ export async function vaultRevoke(collectionName: string, who: string): Promise<
   const { id } = await findDevice(s, who);
   const grant = `${collectionPath(name)}/grants/${encodeURIComponent(id)}`;
   const { removed } = await signedJson<{ removed: boolean }>(s, "DELETE", grant);
-  return { ...(await vaultRotate(name, id)), removed, member: id };
+  try {
+    return { ...(await vaultRotate(name, id)), removed, member: id };
+  } catch (e) {
+    throw new ArtifactError(
+      `The grant of ${who} for "${name}" is taken away, but the key of the collection, which that device may have copied, is not replaced yet: ` +
+        `${(e as Error).message} Run \`artifact vault revoke ${name} ${id}\` again.`,
+      "not_rotated",
+    );
+  }
 }

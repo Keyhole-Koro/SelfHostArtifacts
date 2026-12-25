@@ -164,6 +164,16 @@ describe("artifact vault rotate, while another computer changes the collection",
     expect(f.requests.filter((r) => r.startsWith("DELETE"))).toHaveLength(1);
   });
 
+  it("says of a device whose grant went that the key it may have copied is still the same, and what to do", async () => {
+    refuse = Array.from({ length: 3 }, () => ({ code: "key_rotated", change: () => undefined }));
+    await expect(vaultRevoke(NAME, "phone")).rejects.toThrow(
+      `The grant of phone for "${NAME}" is taken away, but the key of the collection, which that device may have copied, is not replaced yet: ` +
+        `refused: key_rotated Run \`artifact vault revoke ${NAME} member2\` again.`,
+    );
+    expect(await vaultRevoke(NAME, "member2")).toMatchObject({ key_version: 2, member: "member2" });
+    expect(sent.at(-1)!.grants.map((g) => g.member_id)).not.toContain("member2");
+  });
+
   it("says by name who has the new key, and which is which where two have one name", async () => {
     const [phone] = members.filter((m) => m.id === "member2");
     members.push({ ...phone!, id: "member3" }, { ...phone!, id: "member4", device_name: "this computer" });

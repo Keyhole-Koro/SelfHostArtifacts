@@ -4,13 +4,20 @@ import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { formatError } from "../src/error.ts";
 import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
+/** A page that no pipe takes in one go. */
+const LONG = "A line of a long page.\n".repeat(200_000);
+const ID = "abcdefgh23456789";
+
 let f: CliFixture;
 beforeEach(async () => {
-  f = await cliFixture((_, url) =>
-    url === "/api/v1/projects"
-      ? { status: 503, json: { error: { code: "busy", message: "Try again later." } } }
-      : undefined,
-  );
+  f = await cliFixture((_, url) => {
+    if (url === "/api/v1/projects")
+      return { status: 503, json: { error: { code: "busy", message: "Try again later." } } };
+    if (url === `/api/v1/artifacts/${ID}`)
+      return { json: { id: ID, version: 1, versions: [{ version: 1, entry: "index.html" }] } };
+    if (url.startsWith(`/api/v1/artifacts/${ID}/files/`)) return { text: LONG };
+    return undefined;
+  });
 });
 afterEach(() => f.close());
 
@@ -77,6 +84,15 @@ describe("a mistake that can be expected", () => {
     chmodSync(config(), 0o600);
     // Whoever is root may read it all the same.
     if (r.code) expect(r.stderr).toBe(`EACCES: permission denied, open '${config()}'\n`);
+  });
+});
+
+describe("output that is not read to its end", () => {
+  it("is no fault: the command stops, as it has to before `| head`", async () => {
+    expect((await f.run(["read", ID])).stdout.trimEnd()).toBe(LONG.trimEnd());
+    const left = await f.run(["read", ID], { leavesAfter: 1 });
+    expect(left).toMatchObject({ code: 0, stderr: "" });
+    expect(left.bytes.length).toBeLessThan(LONG.length);
   });
 });
 
