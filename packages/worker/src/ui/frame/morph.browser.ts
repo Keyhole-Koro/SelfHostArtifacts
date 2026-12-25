@@ -26,9 +26,14 @@ function attributes(from: Element, to: Element): void {
 /** What the server has written in a field stands there as long as the reader has written nothing in it. */
 function text(from: HTMLTextAreaElement, { defaultValue }: HTMLTextAreaElement): void {
   if (from.defaultValue === defaultValue) return;
-  const isTheirs = from.value && from.value !== from.defaultValue;
+  // Beside a text that somebody writes stands the one from which they began: with a newer one there, the site would take
+  // what others have written meanwhile for something that they have taken out.
+  const written = from.name === "base" ? (from.form!.elements.namedItem("body") as HTMLTextAreaElement) : from;
+  const isTheirs = written.value && written.value !== written.defaultValue;
+  const stays = isTheirs ? from.value : defaultValue;
   from.defaultValue = defaultValue;
-  if (!isTheirs) from.value = defaultValue;
+  // The value of a field in which nobody has written follows by itself, also where it should not.
+  if (from.value !== stays) from.value = stays;
 }
 
 /** Only this page knows that a form is on its way, where the focus is, and what its reader has folded open. */

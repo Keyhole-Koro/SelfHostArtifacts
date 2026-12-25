@@ -1,8 +1,9 @@
 /** Writing in an issue: what is kept until it is sent, a look beforehand, pictures, and two people at the same text. */
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Page } from "playwright";
-import { answered, expect, hold, mayLog, open } from "./browser.ts";
-import { changed, issue, type Person, person, reworded } from "./seed.ts";
+import { answered, comeBack, expect, hold, mayLog, open, signIn } from "./browser.ts";
+import { centre, follow, press, right, said } from "./project.ts";
+import { changed, elsewhere, issue, type Person, person, reworded } from "./seed.ts";
 
 let mika: Person;
 let noa: Person;
@@ -15,14 +16,13 @@ const see = async (title: string, more = {}) => open(`/issues/${await issue(titl
 const comment = (page: Page) => page.getByRole("textbox", { name: "Comment" });
 const description = (page: Page) => page.getByRole("textbox", { name: "Description" });
 /** What somebody else has written into the description meanwhile. */
-const theirs = (page: Page) => page.locator("pre");
-/** What the site says at the bottom of the window. */
-const said = (page: Page) => page.getByRole("status");
+const theirs = (page: Page) => page.locator("[data-clash] pre");
+const paragraph = (page: Page, words: string) => page.getByRole("paragraph").filter({ hasText: words });
 
-const send = (page: Page) => page.getByRole("button", { name: "Comment", exact: true }).click();
-const save = (page: Page) => page.getByRole("button", { name: "Save" }).first().click();
+const send = (page: Page) => press(page, "Comment");
+const save = (page: Page) => press(page, "Save");
 async function rewrite(page: Page, words: string): Promise<void> {
-  await page.getByText("Edit", { exact: true }).first().click();
+  await follow(page, "Edit");
   await description(page).fill(words);
 }
 
@@ -58,14 +58,25 @@ describe("what is written in an issue", () => {
     await expect(comment(page)).toHaveValue("It begins with the sea");
     await page.context().setOffline(true);
     await send(page);
-    await expect(said(page)).toHaveText("The site cannot be reached. What you wrote is still here.");
+    await expect(said(page)).toHaveText("Not sent. Is the network there?");
     await page.context().setOffline(false);
     await page.context().clearCookies();
     await send(page);
-    await expect(said(page)).toHaveText(/^You are signed out\. What you wrote is kept/);
+    await expect(said(page)).toHaveText(/you are signed out\. What you wrote is kept/);
     const { pathname } = new URL(page.url());
-    await expect(said(page)).toHaveAttribute("href", `/auth/login?next=${encodeURIComponent(pathname)}`);
+    const signIn = said(page).getByRole("link", { name: "Sign in" });
+    await expect(signIn).toHaveAttribute("href", `/auth/login?next=${encodeURIComponent(pathname)}`);
     await expect(comment(page)).toHaveValue("It begins with the sea");
+  });
+
+  it("is sent all the same when the person has signed in again meanwhile, whose forms have another token then", async () => {
+    mayLog(/403/);
+    const page = await see("Write a song");
+    await comment(page).fill("It begins with the sea");
+    await signIn(page.context(), await elsewhere(mika));
+    await send(page);
+    await expect(page.getByRole("article")).toHaveText(/It begins with the sea/);
+    await expect(comment(page)).toHaveValue("");
   });
 
   it("is kept with the text that it was made from, when it is a description", async () => {
@@ -78,35 +89,61 @@ describe("what is written in an issue", () => {
     await page.reload();
     await expect(description(page)).toHaveValue("Sail on Tuesday.");
     await save(page);
-    await expect(page.getByRole("paragraph").filter({ hasText: "Sail on Tuesday." })).toBeVisible();
-    await expect(description(page)).toBeHidden();
+    await expect(paragraph(page, "Sail on Tuesday.")).toBeVisible();
+    await expect(description(page)).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Go on editing" })).toHaveCount(0);
   });
 
-  it("is kept with the question that it answers, and what is picked never stands under another one", async () => {
+  it("is found again by whoever has left it in the middle", async () => {
+    const page = await see("Plan the trip", { body: "Sail on Monday." });
+    const goOn = page.getByRole("link", { name: "Go on editing" });
+    await rewrite(page, "Sail on Tuesday.");
+    await page.getByRole("textbox", { name: "Title" }).fill("Plan the long trip");
+    await page.goBack();
+    await expect(paragraph(page, "Sail on Monday.")).toBeVisible();
+    await goOn.click();
+    await expect(description(page)).toHaveValue("Sail on Tuesday.");
+    await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Plan the long trip");
+    await save(page);
+    await expect(page.getByRole("heading", { name: "Plan the long trip" })).toBeVisible();
+    await expect(goOn).toHaveCount(0);
+  });
+
+  it("is kept with the question that it answers, also when that is asked in other words meanwhile", async () => {
     const key = await issue("Buy paint", { decision: "Red or blue?", choices: ["Red", "Blue"] });
     const page = await open(`/issues/${key}`, mika);
-    const blue = page.getByRole("radio", { name: "Blue" });
-    const words = page.getByRole("textbox", { name: "Your decision" });
-    await blue.check();
+    const words = page.getByRole("textbox", { name: "Write your answer" });
+    await page.getByText("Write another answer").click();
     await words.fill("Like the sky.");
     await page.reload();
-    await expect(blue).toBeChecked();
     await expect(words).toHaveValue("Like the sky.");
     await reworded(key, "Green or blue?");
     await page.reload();
     await expect(page.getByText("Green or blue?").first()).toBeVisible();
     await expect(words).toHaveValue("Like the sky.");
-    await expect(blue).not.toBeChecked();
   });
 
   it("is forgotten when it is given up", async () => {
     const page = await see("Plan the trip", { body: "Sail on Monday." });
     await rewrite(page, "Sail on Tuesday.");
-    await page.getByRole("button", { name: "Cancel" }).click();
-    await expect(description(page)).toBeHidden();
-    await page.reload();
-    await page.getByText("Edit", { exact: true }).first().click();
+    await follow(page, "Cancel");
+    await expect(paragraph(page, "Sail on Monday.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Go on editing" })).toHaveCount(0);
+    await follow(page, "Edit");
     await expect(description(page)).toHaveValue("Sail on Monday.");
+    await follow(page, "Cancel");
+
+    await comment(page).fill("What about Friday?");
+    await send(page);
+    const said = page.getByRole("article");
+    await said.getByText("Reply").first().click();
+    const reply = said.getByRole("textbox", { name: /^Reply to/ });
+    await reply.fill("Better not");
+    await press(said, "Cancel");
+    await expect(reply).toBeHidden();
+    await page.reload();
+    await said.getByText("Reply").first().click();
+    await expect(reply).toHaveValue("");
   });
 
   it("stays where it is when the site does not take it, which says why for some seconds", async () => {
@@ -114,11 +151,11 @@ describe("what is written in an issue", () => {
     const page = await open("about:blank", mika);
     await page.clock.install();
     await page.goto(`/issues/${await issue("Get ready")}`);
-    await page.getByText("+ Link an issue").click();
+    await right(page).getByText("Link an issue").click();
     const other = page.getByRole("combobox", { name: "Issue", exact: true });
     await other.fill("HAR-9999");
     await other.press("Enter");
-    await expect(said(page)).toHaveText(/HAR-9999/);
+    await expect(said(page)).toHaveText(/HAR-9999|no such issue/);
     await page.clock.runFor(10_000);
     await expect(said(page)).toHaveCount(0);
     await expect(other).toHaveValue("HAR-9999");
@@ -136,7 +173,7 @@ describe("what is written in an issue", () => {
     await comment(page).fill("It begins with the **sea**.");
     await page.context().setOffline(true);
     await look.click();
-    await expect(said(page)).toHaveText("The site cannot be reached. What you wrote is still here.");
+    await expect(said(page)).toHaveText("Not sent. Is the network there?");
     await expect(comment(page)).toBeVisible();
     await page.context().setOffline(false);
     await look.click();
@@ -155,7 +192,7 @@ describe("what is written in an issue", () => {
     await expect(comment(page)).toBeFocused();
     await page.context().clearCookies();
     await look.click();
-    await expect(said(page)).toHaveText(/^You are signed out/);
+    await expect(said(page)).toHaveText(/you are signed out/);
   });
 
   it("is looked at when the button is clicked twice, too, which then leads back to the text", async () => {
@@ -183,7 +220,7 @@ describe("what is written in an issue", () => {
     expect(await height()).toBeGreaterThan(empty + 100);
     await comment(page).fill("la\n".repeat(200));
     expect(await height()).toBeCloseTo(0.7 * page.viewportSize()!.height);
-    await page.getByText("Edit", { exact: true }).first().click();
+    await follow(page, "Edit");
     await expect(description(page)).toBeVisible();
     await expect.poll(() => height(description(page))).toBeGreaterThan(empty + 200);
   });
@@ -198,7 +235,7 @@ describe("a picture in an issue", () => {
     await comment(page).drop({ files: picture("map.png") });
     await expect(comment(page)).toHaveValue(/!\[map\]\(\/issues\/files\//);
     const picked = page.waitForEvent("filechooser");
-    await page.getByText("Add a picture").last().click();
+    await page.getByTitle("Add a picture").click();
     await (await picked).setFiles(picture("photo.png"));
     await expect(comment(page)).toHaveValue(/!\[photo\]\(\/issues\/files\//);
     await send(page);
@@ -274,14 +311,13 @@ describe("a picture in an issue", () => {
     const before = await comment(page).inputValue();
     const list = Buffer.from("rope, lamp");
     await comment(page).drop({ files: { name: "list.txt", mimeType: "text/plain", buffer: list } });
-    await expect(said(page)).toHaveText(
-      "list.txt is not a picture that can be shown here. Use PNG, JPEG, WebP or GIF.",
-    );
+    await expect(said(page)).toHaveText("“list.txt” is no picture that can be shown here. Use PNG, JPEG, WebP or GIF.");
     await comment(page).drop({ files: { name: "list.png", mimeType: "image/png", buffer: list } });
-    await expect(said(page)).toHaveText(/^A picture in an issue is a PNG, JPEG, WebP or GIF file\./);
+    await expect(said(page)).toHaveText(/PNG, JPEG, WebP or GIF/);
+    await expect(said(page)).not.toHaveText(/list\.txt/);
     await page.context().setOffline(true);
     await comment(page).drop({ files: picture("map.png") });
-    await expect(said(page)).toHaveText("The picture did not arrive. Try again.");
+    await expect(said(page)).toHaveText("Not sent. Is the network there?");
     await expect(comment(page)).toHaveValue(before);
   });
 
@@ -309,16 +345,17 @@ describe("two people who write", () => {
   it("in the same place of a description see what the other one wrote, before it is replaced", async () => {
     mayLog(/409/);
     const page = await see("Plan the trip", { body: "Sail on Monday." });
-    const his = await open(page.url(), noa);
+    const other = await open(page.url(), noa);
     await rewrite(page, "Sail on Tuesday.");
-    await rewrite(his, "Sail on Friday.");
+    await rewrite(other, "Sail on Friday.");
     await save(page);
-    await expect(page.getByRole("paragraph").filter({ hasText: "Sail on Tuesday." })).toBeVisible();
-    await save(his);
-    await expect(his.getByText(/^Somebody changed the same place while you were writing/)).toBeVisible();
-    await expect(theirs(his)).toHaveText("Sail on Tuesday.");
-    await save(his);
-    await expect(his.getByRole("paragraph").filter({ hasText: "Sail on Friday." })).toBeVisible();
+    await expect(paragraph(page, "Sail on Tuesday.")).toBeVisible();
+    await save(other);
+    await expect(other.getByText(/^Somebody changed the same place while you were writing\. This is/)).toBeInViewport();
+    await expect(theirs(other)).toHaveText("Sail on Tuesday.");
+    await expect(description(other)).toHaveValue("Sail on Friday.");
+    await save(other);
+    await expect(paragraph(other, "Sail on Friday.")).toBeVisible();
   });
 
   it("see it each time, until one of them gives up", async () => {
@@ -332,9 +369,9 @@ describe("two people who write", () => {
       await expect(theirs(page)).toHaveText(text);
       await expect(description(page)).toHaveValue("Sail on Tuesday.");
     }
-    await page.getByRole("button", { name: "Cancel" }).click();
-    await expect(theirs(page)).toHaveCount(0);
-    await expect(description(page)).toBeHidden();
+    await follow(page, "Cancel");
+    await expect(paragraph(page, "Sail on Sunday.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Go on editing" })).toHaveCount(0);
   });
 
   it("see it also when the page was closed meanwhile, and it stays there", async () => {
@@ -344,13 +381,14 @@ describe("two people who write", () => {
     await rewrite(page, "Sail on Tuesday.");
     await changed(key, { body: "Sail on Friday." });
     await page.reload();
-    const upToDate = answered(page, /\/HAR-\d+$/, 3); // the refusal, what the other one wrote, and what else is new
+    await expect(description(page)).toHaveValue("Sail on Tuesday.");
+    const upToDate = answered(page, /\/HAR-\d+(\?edit=1)?$/, 2); // the refusal, and what the other one wrote
     await save(page);
     await upToDate;
     await expect(theirs(page)).toHaveText("Sail on Friday.");
     await expect(description(page)).toHaveValue("Sail on Tuesday.");
     await save(page);
-    await expect(page.getByRole("paragraph").filter({ hasText: "Sail on Tuesday." })).toBeVisible();
+    await expect(paragraph(page, "Sail on Tuesday.")).toBeVisible();
   });
 
   it("are told so when the site cannot say what the other one wrote", async () => {
@@ -359,9 +397,42 @@ describe("two people who write", () => {
     const page = await open(`/issues/${key}`, mika);
     await rewrite(page, "Sail on Tuesday.");
     await changed(key, { body: "Sail on Friday." });
-    await page.route(page.url(), (route) => (route.request().method() === "GET" ? route.abort() : route.continue()));
+    await page.route(/\/issues\/HAR-/, (route) =>
+      route.request().method() === "GET" ? route.abort() : route.continue(),
+    );
     await save(page);
-    await expect(said(page)).toHaveText("The description changed meanwhile. Copy your text and reload the page.");
+    await expect(said(page)).toHaveText(
+      "Somebody changed the same place while you were writing, so nothing is saved yet.",
+    );
     await expect(description(page)).toHaveValue("Sail on Tuesday.");
+    await expect(theirs(page)).toBeHidden();
+  });
+
+  it("do not take out what the other one wrote, when the screen has followed that meanwhile", async () => {
+    mayLog(/409/);
+    const key = await issue("Plan the trip", { body: "Sail on Monday.\n\nWith Sam.\n\nTo the island." });
+    const page = await open(`/issues/${key}`, mika);
+    await rewrite(page, "Sail on Tuesday.\n\nWith Sam.\n\nTo the island.");
+    await description(page).blur();
+    await changed(key, { body: "Sail on Monday.\n\nWith Sam.\n\nTo the lighthouse.", state: "in_progress" });
+    await comeBack(page);
+    await expect(right(page).getByText("In progress")).toHaveCount(0); // The state stands in the centre, which is all fields.
+    await expect
+      .poll(() => page.locator("textarea[name=base]").evaluate((it) => (it as HTMLTextAreaElement).defaultValue))
+      .toMatch(/lighthouse/);
+    await save(page);
+    for (const words of ["Sail on Tuesday.", "To the lighthouse."]) await expect(paragraph(page, words)).toBeVisible();
+
+    // In the same place it is a question for the person, as always.
+    await rewrite(page, "Stay at home.");
+    await description(page).blur();
+    await changed(key, { body: "Sail at once." });
+    await comeBack(page);
+    await expect
+      .poll(() => page.locator("textarea[name=base]").evaluate((it) => (it as HTMLTextAreaElement).defaultValue))
+      .toMatch(/at once/);
+    await save(page);
+    await expect(theirs(page)).toHaveText("Sail at once.");
+    await expect(centre(page).getByRole("textbox", { name: "Description" })).toHaveValue("Stay at home.");
   });
 });

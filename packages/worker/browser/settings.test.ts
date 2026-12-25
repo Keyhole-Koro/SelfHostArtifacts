@@ -3,6 +3,7 @@ import { beforeAll, describe, it } from "@artifact/testing";
 import type { Page } from "playwright";
 import { signedFetch, signedJson } from "../test/support/helpers.ts";
 import { expect, inside, mayLog, open, PHONE } from "./browser.ts";
+import { right } from "./project.ts";
 import { agent, asksToPublish, elsewhere, issue, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -159,8 +160,11 @@ describe("the settings of a project", () => {
     await milestones.getByRole("button", { name: "Add" }).click();
     await expect(line(page, /^Summer trip/)).toBeVisible();
     await page.goto(`/issues/${key}`);
-    await page.getByRole("combobox", { name: "Milestone" }).selectOption("Summer trip");
-    await expect(page.getByText(/^Mika .* Summer trip/)).toBeVisible();
+    await right(page)
+      .getByLabel(/^Milestone: /)
+      .click();
+    await right(page).getByRole("button", { name: "Summer trip" }).click();
+    await expect(page.getByText(/You put it in .Summer trip/)).toBeVisible();
     await page.goto("/projects/Harbor");
     const trip = line(page, /^Summer trip/);
     await expect(trip).toContainText("0 of 1 done");

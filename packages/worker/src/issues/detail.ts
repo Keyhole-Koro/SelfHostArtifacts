@@ -10,11 +10,10 @@ import { projectVisibleTo, visibleTo } from "../access/access.ts";
 import type { Role } from "../core/app.ts";
 import { allOf, joined, type Sql, sql } from "../core/sql.ts";
 import type { Reader, Work } from "../core/work.ts";
-import { wrote } from "./comments.ts";
+import { type AgentOf, HISTORY, type HistoryRow } from "./history.ts";
 import {
   type CommentRow,
   choicesOf,
-  type EventRow,
   ISSUES_BY_KEY,
   type IssueRow,
   issueUrl,
@@ -26,25 +25,19 @@ import { summaries } from "./summaries.ts";
 /** An issue as an agent is told of it, and what its page shows beside that. */
 export interface WholeIssue {
   issue: IssueDetail;
+  maker: Maker;
   /** What belongs to it as it is kept, which tells what can be taken off by hand. */
   refs: RefRow[];
+  comments: CommentBy[];
   history: HistoryRow[];
-  /** The ids of those comments that whoever asks wrote. */
-  own: Set<string>;
 }
 
 /** Who made the issue: the role of a person, or the person whose agent it was. */
-interface Maker {
+export interface Maker extends AgentOf {
   role: Role | null;
-  agent_of: string | null;
 }
 
-/** A line of the history. When an agent did it, `agent_of` is the person whose agent that is. */
-export type HistoryRow = EventRow & { agent_of: string | null };
-
-interface CommentBy extends CommentRow {
-  /** The person whose agent wrote it. */
-  agent_of: string | null;
+export interface CommentBy extends CommentRow, AgentOf {
   /** The role of the person who wrote it, and the computer that it came through. */
   role: Role | null;
   device_name: string | null;
@@ -53,20 +46,22 @@ interface CommentBy extends CommentRow {
 export async function wholeIssue(work: Work, row: IssueRow): Promise<WholeIssue> {
   const { db, actor, config } = work;
   const { id } = row;
-  const [summary] = await summaries(work, [row]);
-  const [near, refs, comments, history, [maker]] = await allOf<[Neighbour, RefRow, CommentBy, HistoryRow, Maker]>(db, [
-    neighbours(work, row),
-    sql`select r.*, coalesce(a.title, r.title) as title from issue_refs r left join artifacts a on a.id = r.page_id
-      where r.issue_id = ${id} and r.unlinked = 0
-        and (r.page_id is null or (a.id is not null and a.deleted_at is null and ${visibleTo(actor)}))
-      order by r.created_at, r.url`,
-    sql`select c.*, u.name as agent_of, w.role, d.name as device_name from issue_comments c
-      left join devices d on d.id = c.author_device left join users u on u.id = d.user_id
-      left join users w on w.id = c.author_user where c.issue_id = ${id} order by c.created_at, c.n`,
-    sql`select e.*, u.name as agent_of from issue_events e left join devices d on d.id = e.actor_device
-      left join users u on u.id = d.user_id where e.issue_id = ${id} order by e.at, e.rowid`,
-    sql`select (select role from users where id = ${row.author_user}) as role,
-      (select u.name from devices d join users u on u.id = d.user_id where d.id = ${row.author_device}) as agent_of`,
+  const [[summary], [near, refs, comments, history, [maker]]] = await Promise.all([
+    summaries(work, [row]),
+    allOf<[Neighbour, RefRow, CommentBy, HistoryRow, Maker]>(db, [
+      neighbours(work, row),
+      sql`select r.*, coalesce(a.title, r.title) as title from issue_refs r left join artifacts a on a.id = r.page_id
+        where r.issue_id = ${id} and r.unlinked = 0
+          and (r.page_id is null or (a.id is not null and a.deleted_at is null and ${visibleTo(actor)}))
+        order by r.created_at, r.url`,
+      sql`select c.*, u.name as agent_of, u.id as agent_of_id, w.role, d.name as device_name from issue_comments c
+        left join devices d on d.id = c.author_device left join users u on u.id = d.user_id
+        left join users w on w.id = c.author_user where c.issue_id = ${id} order by c.created_at, c.n`,
+      sql`${HISTORY} where e.issue_id = ${id} order by e.at, e.rowid`,
+      sql`select w.role, u.name as agent_of, u.id as agent_of_id from (select 1)
+        left join users w on w.id = ${row.author_user}
+        left join devices d on d.id = ${row.author_device} left join users u on u.id = d.user_id`,
+    ]),
   ]);
   const issue: IssueDetail = {
     ...summary!,
@@ -80,8 +75,7 @@ export async function wholeIssue(work: Work, row: IssueRow): Promise<WholeIssue>
     links: refs.flatMap(({ url, title, kind }) => (kind === "pull" ? [] : [{ url, title, kind }])),
     comment_list: comments.map(commentView),
   };
-  const own = new Set(comments.filter((comment) => wrote(work, comment)).map((comment) => comment.id));
-  return { issue, refs, history, own };
+  return { issue, maker: maker!, refs, comments, history };
 }
 
 /** An issue that is linked with this one: it is a part or the parent of it, or at the other end of a link `to` or `from` it. */

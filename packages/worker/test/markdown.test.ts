@@ -89,7 +89,7 @@ describe("markdown of issues", () => {
       ),
     );
     expect(html("```ts\nif (a < b) {}\n```")).toBe('<pre data-lang="ts"><code>if (a &lt; b) {}</code></pre>');
-    expect(html("| a | b |\n|---|--:|\n| 1 | `x\\|y` |")).toContain('<td class="right"><code>x|y</code></td>');
+    expect(html("| a | b |\n|---|--:|\n| 1 | `x\\|y` |")).toContain('<td class="to-end"><code>x|y</code></td>');
     expect(html("|a|b|c|\n|-|-|-|\n|1|\n|1|2|3|4|")).toContain(
       '<tr><td>1</td><td colspan="2"></td></tr><tr><td>1</td><td>2</td><td>3</td></tr>',
     );

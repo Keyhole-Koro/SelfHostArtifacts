@@ -240,16 +240,22 @@ describe("the state of an issue", () => {
     expect(menu).toMatch(/value="todo" type="button" aria-current="true"/);
     const [, back] = /name="back" value="([^"]*)"/.exec(menu)!;
     const moved = await send("/issues/HAR-3", { state: "in_review", back: back!.replaceAll("&amp;", "&") });
-    expect(moved.to).toBe(`/p/Harbor/issues?issues.state=todo&open=HAR-3&${did("moved.HAR-3.todo")}`);
+    expect(moved.to).toBe(`/p/Harbor/issues?issues.state=todo&open=HAR-3&${did("moved.HAR-3.todo.in_review")}`);
 
     const after = (await see(moved.to)).html;
     expect(read(after, "right")).toMatch(/^In review .*HAR-3 Paint the pier/);
     const line = partOf(after, 'class="toast"');
-    expect(wordsOf(line)).toContain("The state of HAR-3 is changed Undo");
+    expect(wordsOf(line)).toContain("HAR-3 is now in “In review” Undo");
     expect(line).toContain('action="/issues/HAR-3"');
     expect(line).toContain('name="state" value="todo"');
+    // Nothing to undo where nothing was changed, and no line for a state that there is not.
+    const same = await send("/issues/HAR-3", { state: "in_review", back: `/p/Harbor?${did("moved.HAR-3.in_review")}` });
+    const said = partOf((await see(same.to)).html, 'class="toast"');
+    expect(said).toContain("HAR-3 is now in “In review”");
+    expect(said).not.toContain("<form");
     await send("/issues/HAR-3", { state: "todo" });
-    expect(partOf((await see(`/p/Harbor?${did("moved.HAR-3.gone")}`)).html, 'class="toast"')).not.toContain("<form");
+    for (const odd of ["moved.HAR-3.gone.todo", "moved.HAR-3.todo", "moved.HAR-3"])
+      expect((await see(`/p/Harbor?${did(odd)}`)).html, odd).not.toContain('class="toast"');
   });
 
   it("is only shown to who may not change it", async () => {

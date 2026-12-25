@@ -2,7 +2,7 @@
 import type { MilestoneInput } from "@artifact/shared";
 import { randomId } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
-import { all, batch, batchUnless, first, sql } from "../core/sql.ts";
+import { all, batch, batchUnless, first, type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { renameOnFront } from "../fronts/milestones.ts";
 import { authorOf } from "./history.ts";
@@ -11,6 +11,15 @@ import { type Change, newsIn, tell, untilWritten } from "./writing.ts";
 
 export const listMilestones = (db: D1Database, project: string): Promise<MilestoneRow[]> =>
   all(db, sql`select m.* from issue_milestones m where m.project = ${project} order by ${BY_DUE}`);
+
+export interface MilestoneName {
+  name: string;
+}
+
+/** Those that an issue of the project can be put in: the open ones, and the one that it is in (`own`, its id). */
+export const milestonesToChoose = (project: string, own: string | null = null): Sql =>
+  sql`select m.name from issue_milestones m where m.project = ${project} and (m.closed_at is null or m.id = ${own})
+    order by ${BY_DUE}`;
 
 export const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 

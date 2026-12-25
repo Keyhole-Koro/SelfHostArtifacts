@@ -37,6 +37,9 @@ const MOST: Record<string, number> = {
   "/p/Harbor/pages?order=read": 5_200,
   "/p/Harbor/pages?q=page": 4_700,
   "/new?project=Harbor": 5_600,
+  "/issues/HAR-7": 7_200,
+  "/issues/HAR-7?edit=1": 7_200,
+  "/issues/new?project=Harbor": 6_600,
   "/issues": 11_400,
   "/issues?open=HAR-7": 11_400,
   "/issues?issues.waiting=true": 7_000,
@@ -57,6 +60,7 @@ const MOST_FOR_GUESTS: Record<string, number> = {
   "/p/Harbor": 9_500,
   "/p/Harbor/issues": 11_500,
   "/p/Harbor/pages": 8_000,
+  "/issues/HAR-7": 10_300,
   "/issues": 13_600,
   "/pages": 10_900,
   "/activity": 5_300,
@@ -179,8 +183,8 @@ describe("the screens of a large project, and those of its site", () => {
     ] as const)
       for (const [path, allowed] of Object.entries(most)) {
         const spent = await cost(path, who);
-        // A search asks for pages and for issues at the same time, each by itself.
-        const times = path.startsWith("/search?") ? 4 : 3;
+        // A search asks for pages and for issues at the same time, each by itself; an issue for all that hangs on it.
+        const times = path.startsWith("/search?") ? 4 : path.startsWith("/issues/") ? 6 : 3;
         if (spent.asked > times || spent.read > allowed) tooMuch.push({ path, allowed, ...spent });
       }
     expect(tooMuch).toEqual([]);

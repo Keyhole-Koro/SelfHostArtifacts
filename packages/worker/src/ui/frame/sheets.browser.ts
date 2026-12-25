@@ -54,10 +54,13 @@ export function keepSheet(how: How): () => void {
   };
 }
 
-/** A sheet in the address (:target) that was opened here closes with a step back. One that was there has none before it. */
+/** The address names a sheet, which the style opens (:target), and not only a place on the screen. */
+export const isSheetUp = (): boolean => !!document.querySelector(".sheet:target");
+
+/** One that was opened here closes with a step back. One that was there has none before it. */
 let openedHere = false;
 addEventListener("hashchange", ({ oldURL }) => {
-  openedHere = !new URL(oldURL).hash && !!location.hash;
+  openedHere = !new URL(oldURL).hash && isSheetUp();
   told();
 });
 
@@ -67,14 +70,14 @@ export function closeSheet(): boolean {
     left()!.classList.remove("open");
     told();
   } else if (openedHere) history.back();
-  else if (location.hash) dropSheet();
+  else if (isSheetUp()) dropSheet();
   else return false;
   return true;
 }
 
 /** Takes the sheet out of the address, which closes it without a step in the history of the browser. */
 export function dropSheet(): void {
-  if (!location.hash) return;
+  if (!isSheetUp()) return;
   location.replace("#");
   history.replaceState(null, "", location.pathname + location.search);
 }
@@ -99,7 +102,8 @@ function cover(): void {
     if (isLost()) opener?.focus({ preventScroll: true });
     opener = undefined;
   }
-  if (isLost()) focusOn(document.querySelector("main"));
+  // A field that asks for it gets it from the browser, which may come to that only after this.
+  if (isLost() && !document.querySelector("[autofocus]")) focusOn(document.querySelector("main"));
 }
 
 /** A sheet that is pulled down at its upper edge. */

@@ -14,7 +14,7 @@ export interface Field {
   value?: string | undefined;
   /** Under it, small: what somebody has to know before they write. */
   hint?: Piece;
-  /** Where two forms of a screen have a field of this name. */
+  /** Where two forms of a screen have a field of this name. With neither a label nor a hint it has none. */
   id?: string;
   /** More for the <input>: type, required, maxlength, autocomplete … */
   more?: More;
@@ -23,7 +23,7 @@ export interface Field {
 /** A line to write in, with its name. */
 export const field = ({ name, label, value, hint, id = `field-${name}`, more }: Field): Html =>
   html`<div class="field">${label && html`<label for="${id}">${label}</label>`}<input${attributes({
-    id,
+    id: (label || hint) && id,
     name,
     value,
     "aria-describedby": hint ? `${id}-hint` : undefined,
@@ -38,7 +38,7 @@ export interface Select extends Pick<Field, "name" | "label" | "id" | "more"> {
 
 /** One of many, which the browser shows in its own way. */
 export const select = ({ name, label, value, options, id = `field-${name}`, more }: Select): Html =>
-  html`<div class="field">${label && html`<label for="${id}">${label}</label>`}<span class="select"><select${attributes({ id, name, ...more })}>${options.map(
+  html`<div class="field">${label && html`<label for="${id}">${label}</label>`}<span class="select"><select${attributes({ id: label && id, name, ...more })}>${options.map(
     (one) => html`<option${attributes({ value: one.value, selected: one.value === value })}>${one.says}</option>`,
   )}</select>${icon("down", 16)}</span></div>`;
 

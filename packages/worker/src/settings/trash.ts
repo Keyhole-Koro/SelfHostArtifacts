@@ -2,7 +2,9 @@ import { Hono } from "hono";
 import { fromForm, onlyOwner } from "../accounts/session.ts";
 import type { AppEnv } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
+import { safeNext } from "../core/internal-path.ts";
 import { Refusal } from "../core/refusal.ts";
+import { formFields } from "../core/request.ts";
 import { type IssueRow, keyOf } from "../issues/rows.ts";
 import { issueEvenDeleted } from "../issues/store.ts";
 import { restoreIssue, trashedIssues } from "../issues/trash.ts";
@@ -95,5 +97,7 @@ trashSettings.post("/trash/issues/:id/restore", onlyOwner, fromForm, async (c) =
   const issue = await issueEvenDeleted(c.env.DB, c.req.param("id"));
   if (!issue) throw new Refusal(404, "not_found", "There is no such issue any more.");
   await restoreIssue(c.var.work, issue);
-  return backTo(c, HERE, "issue", keyOf(issue));
+  // The list from which it was just deleted has the way to undo that.
+  const back = safeNext((await formFields(c)).one("back"), c.var.config.origin);
+  return back.startsWith("/p/") ? c.redirect(back, 303) : backTo(c, HERE, "issue", keyOf(issue));
 });

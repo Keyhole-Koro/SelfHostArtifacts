@@ -131,8 +131,9 @@ export interface Panes {
   /** What the centre is about, in a word: with another one it begins at its top. */
   place?: string;
   left?: Piece;
-  centre: Piece;
-  /** Where there is no room for a third pane it stands under the centre. */
+  /** As a function it says itself where in it the right pane stands while there is no room beside it. */
+  centre: Piece | ((below: Piece) => Piece);
+  /** Where there is no room for a third pane it stands under the centre: what is in it is drawn twice, so it has no ids. */
   right?: Piece;
   /** In the place of the right pane: what was chosen in a list. */
   chosen?: Beside | undefined;
@@ -158,9 +159,10 @@ export interface Beside {
 
 export function panes(screen: Screen, all: Panes): Html {
   const t = FRAME_WORDS[screen.lang];
-  const { project, trail = [], places = [], left, parts, panel, arranging = false, folded = [] } = all;
+  const { project, trail = [], places = [], left, centre, parts, panel, arranging = false, folded = [] } = all;
   const chosen = panel ? undefined : all.chosen;
   const right = chosen?.inner ?? all.right;
+  const below = all.right && !chosen && !arranging ? html`<div class="below">${all.right}</div>` : null;
   const hasLeft = !!left;
   const folds = (pane: "left" | "right") => !arranging && !parts && (screen.folded[pane] ?? folded.includes(pane));
   const classes = [
@@ -192,7 +194,7 @@ ${places.length ? html`<nav class="tabs" aria-label="${t.places}">${places.map(t
         places.length ? html`<nav class="places" aria-label="${t.places}">${places.map(placeRow)}</nav>` : null
       }${left}</aside>`
     : null
-}<main class="pane centre" data-region="centre"${attributes({ "data-place": all.place })}>${all.centre}${all.right && !chosen && !arranging ? html`<div class="below">${all.right}</div>` : null}</main>${
+}<main class="pane centre" data-region="centre"${attributes({ "data-place": all.place })}>${typeof centre === "function" ? centre(below) : [centre, below]}</main>${
     right && !panel
       ? html`<aside class="pane right${chosen ? " sheet chosen" : ""}" id="right" data-region="right" aria-label="${chosen?.label ?? t.rightPane}">${chosen && grab(chosen.close)}${right}</aside>`
       : null

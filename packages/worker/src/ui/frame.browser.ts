@@ -131,6 +131,13 @@ document.addEventListener(
   },
   true,
 );
+// What was written in one, and did not go through, is in sight again.
+for (const failed of ["refused", "unsent"])
+  document.addEventListener(failed, (event) => {
+    const form = event.target as HTMLFormElement;
+    const menu = form.closest<HTMLDetailsElement>("details[data-menu]");
+    if (menu && form.querySelector("textarea, input:not([type=hidden])")) menu.open = true;
+  });
 function shut(menu: HTMLDetailsElement): void {
   menu.open = false;
   menu.querySelector("summary")?.focus({ preventScroll: true });

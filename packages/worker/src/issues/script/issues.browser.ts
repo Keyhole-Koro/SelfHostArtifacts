@@ -3,21 +3,17 @@
  * With it
  * - a form (data-send) is sent in place, and the parts of the page (data-part) that changed are replaced;
  * - what others change arrives by itself;
- * - what is being written is kept until it is sent, and can have pictures and a preview;
  * - a state is changed from an issue's icon in a list, or by dragging its card on the board.
  *
  * Here is what happens when; how it is done is in the files beside this one, each with the state that it needs.
  */
-import { all, elementOf, on } from "../../ui/dom.browser.ts";
+import { elementOf, on } from "../../ui/dom.browser.ts";
 import { keepDraft, restoreDrafts } from "../../ui/drafts.browser.ts";
 import { fitAll } from "../../ui/fit.browser.ts";
 import { dropCard, holdCard, letCardGo, liftCard, markColumn } from "./board.browser.ts";
-import { offerIssues } from "./fields.browser.ts";
 import { filter, filterSoon } from "./filters.browser.ts";
 import { keepFold, restoreFolds } from "./folds.browser.ts";
-import { dropPictures, holdPictures, markField, pastePictures, pickPictures } from "./pictures.browser.ts";
-import { leavePreview, togglePreview } from "./preview.browser.ts";
-import { giveUp, sendForm, tick } from "./send.browser.ts";
+import { sendForm } from "./send.browser.ts";
 import { closeStateMenu, stateMenuKey, toggleStateMenu } from "./states.browser.ts";
 import { look } from "./watch.browser.ts";
 
@@ -36,28 +32,7 @@ on("submit", "[data-send]", (form: HTMLFormElement, e) => {
   e.preventDefault();
   return sendForm(form, e.submitter);
 });
-on("change", "[data-auto]", (field: HTMLSelectElement) => {
-  field.blur(); // done with it, so that its part can be replaced
-  field.form!.requestSubmit();
-});
-on("change", "input[data-box]", tick);
-on("click", "[data-close]", giveUp);
-
-// --- Writing ---
-
 on("input", "[data-draft]", keepDraft);
-on("focusin", "[data-options]", offerIssues);
-on("click", "[data-toggle-preview]", togglePreview);
-on("paste", "textarea[data-upload]", pastePictures);
-on("change", "[data-pick]", pickPictures);
-document.addEventListener(
-  "invalid",
-  ({ target }) => {
-    // Something is missing in a text that is behind its preview.
-    if (target instanceof HTMLTextAreaElement && target.hidden) leavePreview(target.form!);
-  },
-  true, // It does not bubble.
-);
 
 // --- Lists ---
 
@@ -80,23 +55,15 @@ document.addEventListener("click", ({ target }) => {
   if (!elementOf(target)?.closest("[data-state-of], .menu-state")) closeStateMenu();
 });
 
-// --- Dragging: cards on the board, and pictures into a text ---
+// --- Dragging: cards on the board ---
 
 on("dragstart", ".card-issue[draggable=true]", liftCard);
 document.addEventListener("dragend", letCardGo);
-document.addEventListener("dragover", (e) => {
-  holdCard(e);
-  holdPictures(e);
-});
+document.addEventListener("dragover", holdCard);
 document.addEventListener("dragleave", ({ relatedTarget }) => {
-  if (relatedTarget) return;
-  markColumn(); // out of the window
-  markField();
+  if (!relatedTarget) markColumn(); // out of the window
 });
-document.addEventListener("drop", (e) => {
-  dropCard(e);
-  dropPictures(e);
-});
+document.addEventListener("drop", dropCard);
 
 // --- Keys ---
 
@@ -122,8 +89,6 @@ document.addEventListener("keydown", (e) => {
 
 function ready(root: ParentNode): void {
   restoreFolds(root);
-  // They would do nothing without this script, so the site hides them.
-  for (const control of all("label.pictures, [data-toggle-preview]", root)) control.hidden = false;
   restoreDrafts(root);
   fitAll(root);
 }

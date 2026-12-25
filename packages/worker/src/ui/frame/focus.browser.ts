@@ -17,10 +17,16 @@ export function focusOn(part: HTMLElement | null): void {
 }
 
 const PARTS = [".mode", ".panel", ".chosen", ".left", ".right"];
-/** Notes before the screen changes in which part of it the focus is. What it returns keeps it there. */
+const asking = () => document.querySelector<HTMLElement>("[autofocus]");
+/**
+ * Notes before the screen changes in which part of it the focus is. What it returns keeps it there, or gives it to a field
+ * that has come and asks for it: the browser does that only for a page that loads.
+ */
 export function keepFocus(): () => void {
   const part = PARTS.find((one) => document.activeElement?.closest(one));
+  const asked = asking();
   return () => {
-    if (part && isLost()) focusOn(document.querySelector<HTMLElement>(part));
+    if (asking() !== asked) asking()?.focus();
+    else if (part && isLost()) focusOn(document.querySelector<HTMLElement>(part));
   };
 }

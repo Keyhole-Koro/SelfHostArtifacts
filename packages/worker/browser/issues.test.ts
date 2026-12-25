@@ -62,9 +62,13 @@ describe("the issues of several projects", () => {
   it("are written after their project is chosen", async () => {
     await issue("Paint the tower", { project: "Lighthouse", key: "LIG" });
     const page = await open("/issues/new", mika);
-    await page.getByRole("combobox", { name: "Project" }).selectOption("Lighthouse");
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: /Lighthouse/ })
+      .click();
     await page.getByRole("textbox", { name: "Title" }).fill("Clean the lamp");
-    await page.getByRole("button", { name: "Create the issue" }).click();
-    await expect(page.getByText(/^LIG-2/).first()).toBeVisible();
+    await page.getByRole("button", { name: "Create" }).click();
+    await expect(page.getByRole("heading", { name: "Clean the lamp" })).toBeVisible();
+    await expect(page).toHaveURL(/\/issues\/LIG-2$/);
   });
 });

@@ -1,4 +1,4 @@
-import { all, type Field } from "../dom.browser.ts";
+import { all } from "../dom.browser.ts";
 import { isGoingOn, isShown, turn } from "./turn.browser.ts";
 
 /**
@@ -34,9 +34,12 @@ const isBusy = (): boolean =>
   isGoingOn() ||
   Date.now() - touched < STILL ||
   getSelection()?.isCollapsed === false ||
-  !!document.querySelector("details[data-menu][open], .toast, .lifted, .pulled") ||
-  isWriting(document.activeElement as Field);
-const isWriting = (field: Field) => field.matches("textarea, input") && field.value !== field.defaultValue;
+  !!document.querySelector("details[data-menu][open], [data-preview]:not([hidden]), .toast, .lifted, .pulled") ||
+  isWriting(document.activeElement as HTMLInputElement);
+const isWriting = (field: HTMLInputElement) =>
+  field.matches("[type=checkbox], [type=radio]")
+    ? field.checked !== field.defaultChecked
+    : field.matches("textarea, input") && field.value !== field.defaultValue;
 
 let asking = false;
 async function look(): Promise<void> {
@@ -68,7 +71,11 @@ function firstInSight(): Element | undefined {
 
 export function keepFresh(): void {
   setInterval(look, EVERY);
-  for (const back of ["visibilitychange", "online"]) addEventListener(back, look, true);
+  addEventListener("online", look);
+  addEventListener("visibilitychange", () => {
+    touched = 0; // Whoever comes back to it has no finger on it yet.
+    void look();
+  });
   addEventListener("pageshow", ({ persisted }) => {
     if (!persisted) return;
     // It is as they left it, perhaps to read one of its pages, and the answer tells nothing of that.

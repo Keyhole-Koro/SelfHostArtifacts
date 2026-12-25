@@ -7,6 +7,19 @@ import { type Change, tell } from "./writing.ts";
 export const addLabel = (issueId: string, label: string): Sql =>
   sql`insert or ignore into issue_labels (issue_id, label) values (${issueId}, ${label})`;
 
+/** The latest issues of a project tell which labels are in use there. To count all of them costs more than it tells. */
+const LATEST = 300;
+
+export interface UsedLabel {
+  label: string;
+}
+
+/** Labels to choose from, the most used first. */
+export const labelsInUse = (project: string): Sql =>
+  sql`select label from issue_labels
+      where issue_id in (select id from issues where project = ${project} order by number desc limit ${LATEST})
+    group by label order by count(*) desc, label limit 40`;
+
 /** The labels as the project already spells them: "bug" becomes "Bug" where there is one. */
 export async function spelled(db: D1Database, project: string, labels: string[]): Promise<string[]> {
   if (!labels.length) return [];

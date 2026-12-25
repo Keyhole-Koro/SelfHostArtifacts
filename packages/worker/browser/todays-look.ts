@@ -10,8 +10,6 @@ export const STILL_OLD = new Set([
   "The editor",
   "The editor of HTML",
   "The board",
-  "A new issue",
-  "An issue",
   "A public page",
   "A secret",
 ]);

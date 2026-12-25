@@ -1,8 +1,8 @@
-import { ISSUE_STATES } from "@artifact/shared";
+import { ISSUE_STATES, type IssueState } from "@artifact/shared";
 import { type Html, html } from "../ui/html.ts";
 import { form, toast } from "../ui/parts.ts";
 import { addressAfter, addressWith, justDone, type Screen } from "../ui/screen.ts";
-import { FRAME_WORDS } from "../ui/words.ts";
+import { FRAME_WORDS, KIND_WORDS } from "../ui/words.ts";
 import type { Around } from "./around.ts";
 import { namesOf } from "./names.ts";
 import { frontAddress } from "./scene.ts";
@@ -21,7 +21,9 @@ export type Done =
   | "same"
   | "arranged"
   | "answered"
+  | "settled"
   | "moved"
+  | "deleted"
   | "undone"
   | "nothing";
 
@@ -34,24 +36,30 @@ const UNDO: Partial<Record<string, string>> = {
   refused: "reopen",
 };
 
+const isState = (word: string | undefined): word is IssueState => ISSUE_STATES.some((state) => state === word);
+
 /**
- * The line that says what was just done to an issue: "answered.HAR-3", or "moved.HAR-3.todo" with the state that it had, and
- * the way to undo it. `leadsTo`: where the issue opens, if that is not beside what is there.
+ * The line that says what was just done to an issue, with the way to undo it: "answered.HAR-3", "settled.HAR-3",
+ * "moved.HAR-3.todo.done" with the state that it had and the one that it has now, "deleted.HAR-3.<its id>".
+ * `leadsTo`: where the issue opens, if that is not beside what is there.
  */
 export function issueLine(screen: Screen, leadsTo?: (key: string) => string): Html | null {
   const { what, about = "" } = justDone(screen) ?? {};
   const t = FRONT_WORDS[screen.lang];
-  const [, key, was] = /^([A-Z][A-Z0-9]*-\d+)(?:\.(\w+))?$/.exec(about) ?? [];
+  const [, key, was, is] = /^([A-Z][A-Z0-9]*-\d+)(?:\.([\w-]+))?(?:\.(\w+))?$/.exec(about) ?? [];
+  const back = addressAfter(screen, "undone");
   if (key && what === "answered") {
     const href = leadsTo?.(key) ?? addressWith(screen.url, { open: key, panel: null });
     return toast(t.answered(key), html`<a href="${href}">${t.open}</a>`);
   }
-  if (key && what === "moved")
+  if (key && what === "settled") return toast(t.settled(key));
+  if (key && what === "moved" && isState(was) && isState(is))
     return toast(
-      t.moved(key),
-      ISSUE_STATES.some((state) => state === was) &&
-        undo(screen, `/issues/${key}`, { state: was!, back: addressAfter(screen, "undone") }),
+      t.moved(key, KIND_WORDS[screen.lang].states[is]),
+      was !== is && undo(screen, `/issues/${key}`, { state: was, back }),
     );
+  if (key && was && what === "deleted")
+    return toast(t.deleted(key), undo(screen, `/settings/trash/issues/${was}/restore`, { back }));
   return what === "undone" && !about ? toast(t.did.undone) : null;
 }
 

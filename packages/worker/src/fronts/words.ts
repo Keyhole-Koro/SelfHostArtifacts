@@ -49,7 +49,9 @@ interface FrontWords {
   /** Beside "HAR-12 is answered". */
   open: string;
   /** The issue has another state now. */
-  moved: (key: string) => string;
+  settled: (key: string) => string;
+  moved: (key: string, state: string) => string;
+  deleted: (key: string) => string;
   // Changing the screen
   change: {
     title: string;
@@ -128,7 +130,7 @@ interface FrontWords {
     lost: string;
   };
   /** What was just done (done.ts). */
-  did: Record<Exclude<Done, "answered" | "moved">, string>;
+  did: Record<Exclude<Done, "answered" | "settled" | "moved" | "deleted">, string>;
   /** Something is undone, but not what was changed again since. */
   undoneExcept: (names: readonly string[]) => string;
 }
@@ -192,7 +194,9 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     emptyAsk: "Tell your agent, for example:",
     answered: (key) => `${key} is answered`,
     open: "Open",
-    moved: (key) => `The state of ${key} is changed`,
+    settled: (key) => `${key} is off your list`,
+    moved: (key, state) => `${key} is now in “${state}”`,
+    deleted: (key) => `${key} is deleted`,
     change: {
       title: "Change this screen",
       close: "Close",
@@ -349,7 +353,9 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     emptyAsk: "エージェントに、たとえばこう頼んでください。",
     answered: (key) => `${key}に答えました`,
     open: "開く",
-    moved: (key) => `${key}の状態を変えました`,
+    settled: (key) => `${key}は判断不要にしました`,
+    moved: (key, state) => `${key}を「${state}」にしました`,
+    deleted: (key) => `${key}を削除しました`,
     change: {
       title: "画面を変える",
       close: "閉じる",

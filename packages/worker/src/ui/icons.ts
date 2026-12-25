@@ -10,6 +10,7 @@ const ICONS = {
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   close: '<path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/>',
   computer: '<rect x="5" y="5.5" width="14" height="9.5" rx="1.8"/><path d="M2.8 18.5h18.4"/>',
+  dots: '<path d="M6 12h.01M12 12h.01M18 12h.01"/>',
   down: '<path d="m6.5 10 5.5 5.5 5.5-5.5"/>',
   find: '<circle cx="11" cy="11" r="6.25"/><path d="m20 20-4.5-4.5"/>',
   flag: '<path d="M6 20.5V4.2M6 5h11.2l-2.6 4 2.6 4H6"/>',
@@ -28,6 +29,8 @@ const ICONS = {
   people:
     '<circle cx="9.5" cy="8.75" r="3.4"/><path d="M3.2 19c.6-3.1 3.1-4.9 6.3-4.9s5.7 1.8 6.3 4.9M15.2 5.6a3.4 3.4 0 0 1 0 6.3M17.6 14.6c1.8.7 2.9 2.2 3.2 4.4"/>',
   phone: '<rect x="7" y="3.5" width="10" height="17" rx="2.4"/><path d="M11 17.6h2"/>',
+  picture:
+    '<rect x="4" y="5" width="16" height="14" rx="2.5"/><circle cx="9" cy="9.9" r="1.5"/><path d="m4.6 17.6 4.9-4.4 3 2.6 3-3 4.2 3.8"/>',
   plus: '<path d="M12 5.5v13M5.5 12h13"/>',
   right: '<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M14.5 5v14"/>',
   send: '<path d="M12 19V6M6.5 11.5 12 6l5.5 5.5"/>',
@@ -82,6 +85,6 @@ export const icon = (name: Icon, size = 22): Html =>
     `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width(name, size)}" ${name === "front" ? SQUARE : ROUND} aria-hidden="true">${ALL[name]}</svg>`,
   );
 
-const width = (name: Icon, size: number) => (((name === "grip" ? 2.6 : 1.6) * 24) / size).toFixed(2);
+const width = (name: Icon, size: number) => (((name === "grip" || name === "dots" ? 2.6 : 1.6) * 24) / size).toFixed(2);
 const ROUND = 'stroke-linecap="round" stroke-linejoin="round"';
 const SQUARE = 'stroke-linecap="butt" stroke-linejoin="miter"';

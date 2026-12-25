@@ -39,6 +39,15 @@ describe("whether something is new in a project", () => {
     const everybody = ["owner", "guest"];
     expect(await noticed(() => issue("Harbor", "Paint the pier"))).toEqual(everybody);
     expect(await noticed(() => json("PATCH", "/api/v1/issues/HAR-1", { state: "done" }))).toEqual(everybody);
+    let comment = "";
+    const talk = "/api/v1/issues/HAR-1/comments";
+    expect(
+      await noticed(async () => {
+        comment = (await json("POST", talk, { body: "It lifts agian." })).id;
+      }),
+    ).toEqual(everybody);
+    expect(await noticed(() => json("PATCH", `${talk}/${comment}`, { body: "It lifts again." }))).toEqual(everybody);
+    expect(await noticed(() => send(`/issues/HAR-1/comments/${comment}/delete`))).toEqual(everybody);
     expect(await noticed(() => page("Harbor", "Tides"))).toEqual(everybody);
     expect(await noticed(() => json("POST", `/api/v1/artifacts/${map}/comments`, { body: "East?" }))).toEqual(
       everybody,

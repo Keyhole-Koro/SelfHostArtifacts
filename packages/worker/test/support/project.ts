@@ -53,7 +53,7 @@ export async function see(path: string, who = owner, headers: Record<string, str
   const res = await browserGet(encodeURI(path), who.cookie, headers);
   return { status: res.status, to: res.headers.get("location"), html: await res.text() };
 }
-/** Sends a form, and gives where it leads. */
+/** Sends a form, and gives where it leads: `to` as one reads it, `location` as the browser follows it. */
 export async function send(
   path: string,
   form: Record<string, string> = {},
@@ -61,7 +61,8 @@ export async function send(
   headers: Record<string, string> = {},
 ) {
   const res = await browserPost(encodeURI(path), who.cookie, { csrf: who.csrf, ...form }, undefined, headers);
-  return { status: res.status, to: decodeURIComponent(res.headers.get("location") ?? ""), text: await res.text() };
+  const location = res.headers.get("location") ?? "";
+  return { status: res.status, to: decodeURIComponent(location), location, text: await res.text() };
 }
 
 /** What the address says to the owner when they have done something: did("changed.12"). */
@@ -84,6 +85,7 @@ export const wordsOf = (html: string): string =>
   html
     .replace(/^[^>]*>/, "")
     .replace(/<(svg|textarea|pre)[\s\S]*?<\/\1>/g, "")
+    .replace(/<(\w+)(?: [^>]*)? hidden[ >][\s\S]*?<\/\1>/g, "") // which only a script brings up
     .replace(/<[^>]*(>|$)/g, " ")
     .replace(/\s+/g, " ")
     .trim();

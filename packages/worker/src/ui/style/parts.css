@@ -376,6 +376,12 @@
   font-size: var(--t2);
   margin-top: 5px;
 }
+.row:has(> .tile):not(:has(small)) {
+  align-items: center;
+}
+.row:not(:has(small)) > .tile {
+  margin-top: 0;
+}
 /* What somebody said, or the words that were found */
 .row .quote {
   display: -webkit-box;
@@ -471,6 +477,9 @@ mark {
   border-radius: 10px;
   color: var(--ink-2);
   font-size: var(--t2);
+}
+.more > svg:first-child {
+  margin-right: 4px;
 }
 .more:active {
   background: var(--fill-2);

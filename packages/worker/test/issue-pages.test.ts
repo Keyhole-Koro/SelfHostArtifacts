@@ -42,8 +42,10 @@ const post = async (path: string, form: Record<string, string>, who: Session = o
   const res = await browserPost(path, who.cookie, { csrf: who.csrf, ...form });
   return { status: res.status, text: await res.text(), to: res.headers.get("location") };
 };
-/** What stands between a part's mark and the next part's. */
-const part = (html: string, name: string) => html.split(`data-part="${name}"`)[1]?.split("data-part=")[0] ?? "";
+/** What stands in a part of an issue's screen. */
+const part = (html: string, name: string) => html.split(`data-block="${name}"`)[1]?.split("data-block=")[0] ?? "";
+/** What waits for the owner there. */
+const asked = (html: string) => html.split('id="ask"')[1]?.split("</section>")[0] ?? "";
 
 beforeAll(async () => {
   device = await createDevice("laptop");
@@ -170,11 +172,9 @@ describe("the board", () => {
       .split("</li>")[0]!;
     expect([...row.matchAll(/#(70\d)/g)].map((m) => m[1])).toEqual(["701", "704", "703"]);
     expect(row).toContain('title="2 more pull requests">+2<');
-    // Its page has them all.
-    expect(
-      [...new Set([...part((await page(`/issues/${i.key}`)).html, "refs").matchAll(/harbor#(70\d)/g)].map((m) => m[1]))]
-        .length,
-    ).toBe(5);
+    // Its own screen has them all.
+    const links = part((await page(`/issues/${i.key}`)).html, "together");
+    expect(new Set([...links.matchAll(/<span>#(70\d)</g)].map((m) => m[1])).size).toBe(5);
   });
 
   it("asks who is not signed in to sign in", async () => {
@@ -209,12 +209,10 @@ describe("an issue's page", () => {
       ],
     });
     const { html } = await page(`/issues/${i.key}`);
-    expect(part(html, "body")).toContain('data-box="0"');
-    expect(part(html, "refs")).toContain("Measured notes");
-    expect(part(html, "refs")).toContain("harbor#7");
-    expect(part(html, "head")).toContain("The whole");
-    expect(part(html, "talk")).toContain("moved it from Todo to <b>In Review</b>");
-    expect(part(html, "talk")).toContain("<b>sam</b> opened");
+    expect(part(html, "issue")).toContain('data-box="0"');
+    for (const other of ["Measured notes", "<span>#7</span><span>Open</span>", "The whole"])
+      expect(part(html, "together")).toContain(other);
+    expect(part(html, "talk")).toMatch(/sam opened <a [^>]*>harbor#7<\/a>, moved it to In review \(/);
     // The page lists the issue in its turn.
     expect((await page(`/a/${p.body.id}`)).html).toContain(`/issues/${i.key}`);
     // Small letters lead to the same page.
@@ -308,7 +306,7 @@ describe("an issue's page", () => {
     // What it said before each rewrite can be read, by who sees the issue.
     const was = /\/issues\/[A-Z]+-\d+\/was\/[a-z0-9]+/.exec((await page(`/issues/${i.key}`)).html)![0];
     const diff = await page(was);
-    expect(diff.html).toContain('<div class="del">');
+    expect(diff.html).toContain("<del>three</del><ins>three by the agent</ins>");
     expect((await page(was, stranger)).status).toBe(404);
   });
 
@@ -336,7 +334,9 @@ describe("an issue's page", () => {
   it("goes to the trash and comes back by the owner's hand", async () => {
     const i = await make("Throw me away");
     const under = await make("Part of it", { parent: i.key });
-    expect((await post(`/issues/${i.key}/delete`, {})).to).toBe(`/p/${HARBOR}/issues`);
+    expect((await post(`/issues/${i.key}/delete`, {})).to).toMatch(
+      new RegExp(`^/p/${HARBOR}/issues\\?did=\\w+\\.deleted\\.${i.key}\\.[a-z0-9]+$`),
+    );
     expect((await page(`/issues/${i.key}`)).status).toBe(404);
     const id = await env.DB.prepare("select id from issues where title = 'Throw me away'").first("id");
     expect((await post(`/settings/trash/issues/${id}/restore`, {}, editor)).status).toBe(403);
@@ -394,7 +394,7 @@ describe("what the reader may not see", () => {
     });
     await signedJson(device, "PATCH", `/api/v1/issues/${mine}`, { remove_links: [secret.url] });
     const { html } = await page(`/issues/${mine}`, outsider);
-    expect(html).toContain("noted that an issue blocks it");
+    expect(html).toContain("noted that another issue blocks it");
     expect(html).toContain("linked a page");
     for (const word of [hidden.key, "Salaries", secret.id]) expect(html, word).not.toContain(word);
     const owners = (await page(`/issues/${mine}`)).html;
@@ -443,9 +443,7 @@ describe("talking on an issue", () => {
     expect((await page(`/issues/${i.key}`, editor)).html).not.toContain('name="decides"');
     const q = i.questions[0]!;
     const { html } = await page(`/issues/${i.key}`);
-    expect(part(html, `ask-${q.id}`)).toMatch(
-      new RegExp(`name="reply_to" value="${q.id}"[^]*name="as_of" value="${q.as_of}"`),
-    );
+    expect(asked(html)).toMatch(new RegExp(`name="reply_to" value="${q.id}"[^]*name="as_of" value="${q.as_of}"`));
     // Neither a choice nor a word is no decision, and one has to be to what was read.
     const answer = { decides: "1", reply_to: q.id, as_of: q.as_of };
     expect((await post(`/issues/${i.key}/comments`, { ...answer, body: " " })).status).toBe(400);
@@ -473,7 +471,9 @@ describe("talking on an issue", () => {
     // Put there by hand it asks nothing: the question of before is not shown again.
     await post(`/issues/${i.key}`, { waiting: "1" });
     expect(await read(i.key)).toMatchObject({ decision_since: expect.any(String), questions: [] });
-    expect(part((await page(`/issues/${i.key}`)).html, "ask")).not.toContain("Still?");
+    const { html } = await page(`/issues/${i.key}`);
+    expect(asked(html)).toContain('name="settle"');
+    expect(asked(html)).not.toContain("Still?");
     expect((await settle()).status).toBe(303);
     expect((await read(i.key)).decision_since).toBeNull();
   });
@@ -534,7 +534,7 @@ describe("talking on an issue", () => {
       .bind(new Date().toISOString(), JSON.stringify({ url: "vscode://evil/x", title: "Click" }))
       .run();
     const { html } = await page(`/issues/${i.key}`);
-    expect(html).toContain("unlinked vscode://evil/x");
+    expect(html).toContain("took off the link to vscode://evil/x");
     expect(html).not.toContain('href="vscode:');
   });
 });

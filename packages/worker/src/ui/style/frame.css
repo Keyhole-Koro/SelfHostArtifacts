@@ -629,8 +629,10 @@ form[aria-busy="true"] {
   .head .name:has(+ .trail) {
     width: auto;
   }
+  /* Of what stands above it there is room for one step, and none for the list, to which the bar leads. */
   .head .name:has(+ .trail) > svg,
-  .trail > :not(h1) {
+  .trail > :is(a:first-of-type, a:not(:last-of-type), svg:not(:last-of-type)),
+  .trail:not(:has(a ~ a)) > svg {
     display: none;
   }
   .head .name:has(+ .trail) > :not(.tile) {

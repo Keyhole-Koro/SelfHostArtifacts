@@ -5,7 +5,7 @@ import { browserGet, browserPost, signedFetch, signedJson } from "../test/suppor
 import { env } from "../test/support/runtime.ts";
 import { DESK, expect, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import { problems } from "./checks.ts";
-import { agent, asksToPublish, issue, type Person, person, published } from "./seed.ts";
+import { agent, asksToPublish, changed, issue, type Person, person, published } from "./seed.ts";
 import { STILL_OLD, TOO_FAINT, TOO_SMALL } from "./todays-look.ts";
 
 let mika: Person;
@@ -67,6 +67,10 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
   await issue(`Mend the sail before anything else is done with ${long}`, { state: "in_progress", priority: "high" });
   await issue("Count whales", { state: "backlog", parent: key });
   await send("POST", `/issues/${key}/comments`, { body: `Blue is ${long}.` });
+  await issue("Light the lamp", { project: "Lantern", key: "LAN" });
+  const empty = await issue("Look at the sky", { body: `Bring ${long}.` });
+  await changed(empty, { body: "" });
+  const was = /\/was\/[\w-]+/.exec(await (await browserGet(`/issues/${empty}`, mika.cookie)).text())![0];
 
   const invite = crypto.randomUUID();
   await env.DB.prepare("insert into invites (token_hash, role, expires_at) values (?, 'viewer', '2999-01-01')")
@@ -93,8 +97,13 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
     ["Issues that wait", "/issues?issues.waiting=true", "Red or blue"],
     ["An issue beside the list", `/issues?open=${key}`, "Paint the boat"],
     ["The board", "/issues?view=board", "Paint the boat"],
+    ["The issues of a project", "/p/Harbor/issues", "Paint the boat"],
     ["A new issue", "/issues/new?project=Harbor", "New issue"],
+    ["A new issue of some project", "/issues/new", "In which project?"],
     ["An issue", `/issues/${key}`, "Paint the boat"],
+    ["An issue while one rewrites it", `/issues/${key}?edit=1`, "Paint the boat"],
+    ["An issue that says nothing yet", `/issues/${empty}`, "Write a description"],
+    ["A description from before", `/issues/${empty}${was}`, "Put this back"],
     ["Notifications", "/notifications", "Who has the"],
     ["Activity", "/activity", "Sailing plan"],
     ["The activity of a project", "/activity?project=Harbor", "Sailing plan"],

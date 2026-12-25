@@ -1,30 +1,29 @@
-import { all, csrf, make } from "../dom.browser.ts";
+import { all, csrf, find } from "../dom.browser.ts";
 import type { Lang } from "../lang.ts";
-import { refusalWords } from "../refusal-words.ts";
+import { type Answer, isSignedOut, pageOf, post, reach, sayWhy } from "../reach.browser.ts";
 import { keepAsked } from "./asked.browser.ts";
 import { keepFocus } from "./focus.browser.ts";
 import { morph } from "./morph.browser.ts";
-import { calm, dropSheet, keepSheet, phone } from "./sheets.browser.ts";
+import { calm, dropSheet, isSheetUp, keepSheet, phone } from "./sheets.browser.ts";
 import { keepSpots } from "./spots.browser.ts";
 import { say } from "./toast.browser.ts";
 import { SCRIPT_WORDS } from "./words.ts";
 import { arrived } from "./writing.browser.ts";
 
 /**
- * Going to another address of the same project without loading the page anew, or to home after an answer there: the server
- * draws the whole screen as always, and only what differs in it changes here. Without this script the same links and forms
- * load the same screens.
+ * Going to another address of the same project without loading the page anew, or to home after an answer there, or to an
+ * issue after a change of it: the server draws the whole screen as always, and only what differs in it changes here.
+ * Without this script the same links and forms load the same screens.
  */
 
 const root = document.documentElement;
-const lang = root.lang as Lang;
-const t = SCRIPT_WORDS[lang];
+const t = SCRIPT_WORDS[root.lang as Lang];
 const app = (from: ParentNode = document) => from.querySelector<HTMLElement>(".app");
 
-/** The part of the site within which screens are turned this way: home, or a project ("/p/Harbor"). */
+/** The part of the site within which screens are turned this way: home, a project ("/p/Harbor"), or an issue ("/issues/HAR-12"). */
 function placeOf({ origin, pathname, search }: URL): string | undefined {
   if (origin !== location.origin) return undefined;
-  return pathname + search === "/" ? "/" : /^\/p\/[^/]+/.exec(pathname)?.[0];
+  return pathname + search === "/" ? "/" : /^\/p\/[^/]+|^\/issues\/[A-Z0-9]+-\d+$/.exec(pathname)?.[0];
 }
 export const isNear = (url: URL): boolean => !!placeOf(url) && placeOf(url) === placeOf(new URL(location.href));
 
@@ -90,55 +89,27 @@ export async function send(form: HTMLFormElement, button: HTMLElement | null): P
   root.classList.add("turning");
   form.ariaBusy = "true";
   try {
-    const answer = await post(form.action, body);
+    const answer = await post(form.action, (token) => {
+      body.set("csrf", token);
+      return { body };
+    });
     form.ariaBusy = null;
-    if (!answer || answer.url.pathname.startsWith("/auth/")) {
+    if (!answer || isSignedOut(answer)) {
       form.dispatchEvent(new Event("unsent", { bubbles: true })); // What shows already as if it were done goes back.
-      return answer ? say(t.signedOut, signIn()) : say(t.notSent);
+      return sayWhy(answer);
     }
     if (answer.ok) arrived(form, body);
     if (answer.ok && !signal.aborted) return await show(answer, "replace", signal, form);
     // It is refused because something is not any more as this screen shows it. Or they have gone on to another screen
     // meanwhile, and stay there: what has changed shows on that one too, unless a third one is on its way.
     if (!signal.aborted || !isGoingOn()) await turn(location.href, "refresh");
-    if (!answer.ok) say(refusalWords(answer.status, answer.text, lang));
+    if (answer.ok) return;
+    sayWhy(answer);
+    form.dispatchEvent(new CustomEvent("refused", { bubbles: true, detail: answer.refused }));
   } finally {
     isDone(signal);
   }
 }
-
-/** Whoever has signed in again since this screen was drawn has another token now than its forms. Then it goes once more. */
-async function post(address: string, body: URLSearchParams): Promise<Answer | undefined> {
-  const answer = await reach(address, { method: "post", body });
-  if (answer?.status !== 403) return answer;
-  const token = csrf(pageOf((await reach(location.href))?.text ?? ""));
-  if (!token || token === body.get("csrf")) return answer;
-  body.set("csrf", token);
-  return reach(address, { method: "post", body });
-}
-
-/** The way to sign in again, and back here. */
-const signIn = () => make("a", { href: `/auth/login?next=${encodeURIComponent(addressNow())}` }, t.signIn);
-
-interface Answer {
-  ok: boolean;
-  status: number;
-  /** Where it has led to. */
-  url: URL;
-  text: string;
-}
-
-/** Undefined when the site cannot be reached, or need not be any more. */
-async function reach(address: string, what: RequestInit = {}): Promise<Answer | undefined> {
-  try {
-    const answer = await fetch(address, { headers: { accept: "text/html" }, ...what });
-    return { ok: answer.ok, status: answer.status, url: new URL(answer.url), text: await answer.text() };
-  } catch {
-    return undefined;
-  }
-}
-
-const pageOf = (text: string): Document => new DOMParser().parseFromString(text, "text/html");
 
 async function show(answer: Answer, how: How, signal: AbortSignal, held?: Element | null): Promise<void> {
   const next = pageOf(answer.text);
@@ -148,6 +119,7 @@ async function show(answer: Answer, how: How, signal: AbortSignal, held?: Elemen
   if (!isNear(url) || !from || !to || version(next) !== version(document))
     return how === "refresh" ? location.reload() : location.assign(answer.url);
   document.title = next.title;
+  find<HTMLMetaElement>('meta[name="csrf"]').content = csrf(next);
   record(url, how);
 
   const change = () => {
@@ -171,7 +143,7 @@ async function show(answer: Answer, how: How, signal: AbortSignal, held?: Elemen
 
 /** Writes the address of the screen that comes into the history of the browser. */
 function record(url: URL, how: How): void {
-  if (how === "push" && !location.hash && url.href !== location.href) history.pushState(null, "", url);
+  if (how === "push" && !isSheetUp() && url.href !== location.href) history.pushState(null, "", url);
   else if (how === "push" || how === "replace") {
     // The sheet in which something was chosen closes, and the way back does not lead to it. A form leaves it open.
     if (how === "push") dropSheet();

@@ -37,16 +37,18 @@ export interface Drawn {
   trail?: readonly Step[] | undefined;
   /** What can be done with it, at the end of the header. Without it: the way to change the screen. */
   tools?: Piece;
-  /** The same for a phone, which has it at the lower edge. */
-  dock?: readonly DockPlace[] | undefined;
+  /** The same for a phone, which has it at the lower edge, beside the ways out. */
+  acts?: readonly DockPlace[] | undefined;
   /** What tells this screen from others of the same place, if that is to begin at its top. */
   view?: string;
   shape: Shape;
-  regions: Partial<Record<Region, Piece>>;
+  regions: Partial<Record<Exclude<Region, "centre">, Piece>> & { centre?: Panes["centre"] };
   chosen?: Beside | undefined;
   panel?: Beside | undefined;
   bar?: Html | undefined;
   arranging?: boolean | undefined;
+  /** The line that says what was just done, if this screen has its own words for it. */
+  toast?: Piece;
   scripts?: Frame["scripts"];
 }
 
@@ -81,8 +83,8 @@ export function projectScreen(it: Around, drawn: Drawn): Html {
     at: { project: project.name },
     projects,
     body: panes(screen, all),
-    dock: bar ? null : dockOf(screen, drawn.dock ?? dockPlaces(it, all, at)),
-    toast: doneLine(it),
+    dock: bar ? null : dockOf(screen, trail ? dockInside(it, all, drawn) : dockPlaces(it, all, at)),
+    toast: drawn.toast ?? doneLine(it),
     pulse: pulseOn(it),
     scripts: [...(mayChange ? [ARRANGE_SCRIPT] : []), ...(drawn.scripts ?? [])],
   });
@@ -124,6 +126,17 @@ function dockPlaces(it: Around, { places = [], left }: Panes, at: Drawn["at"]): 
           },
         ]
       : []),
+  ];
+}
+
+/** The same where one thing of the project stands: home, the list that it is in, all else at the left, and what one does. */
+function dockInside({ screen }: Around, { places = [], left }: Panes, { acts = [] }: Drawn): DockPlace[] {
+  const t = FRAME_WORDS[screen.lang];
+  return [
+    { href: "/", icon: "home", label: t.home, waiting: screen.viewer.deciding },
+    ...places.filter(({ current }) => current),
+    ...(left || places.length ? [{ href: "#left", icon: "list" as const, label: t.more }] : []),
+    ...acts,
   ];
 }
 

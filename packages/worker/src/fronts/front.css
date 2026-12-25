@@ -561,7 +561,7 @@ tr[aria-selected="true"] td:last-child {
 .md li > input[type="checkbox"] {
   width: 14px;
   height: 14px;
-  margin: 0 calc(1.4em - 14px) 0 0;
+  margin: 0 calc(1.4em - 14px - 0.22em) 0 0; /* and a space */
   vertical-align: -1px;
   accent-color: var(--ink-2);
 }

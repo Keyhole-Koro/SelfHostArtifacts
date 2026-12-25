@@ -4,8 +4,7 @@ import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { firstLine } from "../../render/markdown.ts";
 import { Time } from "../../ui/layout.tsx";
-import { listIssues, openOf, pulse } from "../lists.ts";
-import { keyOf } from "../rows.ts";
+import { openOf, pulse } from "../lists.ts";
 import { trackersInFull } from "../trackers.ts";
 import { ISSUES } from "../words.tsx";
 import { Asks } from "./asks.tsx";
@@ -272,9 +271,3 @@ listScreen.get("/", signedIn, async (c) => {
 });
 
 listScreen.get("/pulse", signedIn, async (c) => c.json({ v: await pulse(c.var.work) }));
-
-/** The issues of a project by key and title, to pick one when linking. */
-listScreen.get("/options", signedIn, async (c) => {
-  const { rows } = await listIssues(c.var.work, { project: c.req.query("project") }, { limit: 500 });
-  return c.json({ issues: rows.map((r) => ({ key: keyOf(r), title: r.title })) });
-});

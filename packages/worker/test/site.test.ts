@@ -119,9 +119,9 @@ describe("the lists over all projects", () => {
     const menu = partOf(html, 'class="menu stands"').split("</details>")[0]!;
     const [, back] = /name="back" value="([^"]*)"/.exec(menu)!;
     const moved = await send("/issues/PIE-1", { state: "in_review", back: back!.replaceAll("&amp;", "&") });
-    expect(moved.to).toBe(`/issues?open=PIE-1&${did("moved.PIE-1.todo")}`);
+    expect(moved.to).toBe(`/issues?open=PIE-1&${did("moved.PIE-1.todo.in_review")}`);
     const line = partOf((await see(moved.to)).html, 'class="toast"');
-    expect(wordsOf(line)).toContain("The state of PIE-1 is changed Undo");
+    expect(wordsOf(line)).toContain("PIE-1 is now in “In review” Undo");
     const undone = await send("/issues/PIE-1", { state: "todo", ...hiddenIn(line, "/issues/PIE-1") });
     expect(wordsOf(partOf((await see(undone.to)).html, 'class="toast"'))).toMatch(/^role="status"> Undone|^Undone/);
   });

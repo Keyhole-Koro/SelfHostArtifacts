@@ -34,7 +34,7 @@ const PROGRAMS = /^\/(?:api|hooks)\//;
 /**
  * Answers a request that is refused, in the form that whoever asked can use. A program gets the words as they are: they
  * name fields and commands. A person gets words of their own language, from `own` or from those above, on a screen when
- * the browser has asked for one, and else as text for the script that asks.
+ * the browser has asked for one, and else as text for the script that asks, with the code beside it.
  */
 export function refuse(c: Context<AppEnv>, refusal: Refusal, own?: Record<Lang, Refused<never>>): Response {
   const { status, code, message, extra } = refusal;
@@ -44,7 +44,7 @@ export function refuse(c: Context<AppEnv>, refusal: Refusal, own?: Record<Lang, 
   const known = Object.hasOwn(words, code) ? words[code]! : message;
   const says = typeof known === "string" ? known : known(extra as never);
   if (c.get("forScript")) return c.json({ error: says, ...extra }, status);
-  if (!asksForScreen(c)) return c.text(says, status);
+  if (!asksForScreen(c)) return c.text(says, status, { "x-refused": code });
   const ways = c.req.method === "GET" ? waysOn(c, visit, status) : wayBack(c, visit);
   return c.html(
     aloneScreen(visit, { heading: headingOf(c, visit, status), inner: html`<p>${title(says)}</p>${ways}` }),

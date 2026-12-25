@@ -7,6 +7,7 @@ import { safeNext } from "../../core/internal-path.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { checked, formFields } from "../../core/request.ts";
 import { projectAddress } from "../../ui/frame.ts";
+import { addressAfter } from "../../ui/screen.ts";
 import { setBoxAt } from "../boxes.ts";
 import { updateIssue } from "../changes.ts";
 import { addComment, answer, checkWriter, deleteComment, editComment } from "../comments.ts";
@@ -14,12 +15,10 @@ import { checkOwner, nothingToDecide } from "../questions.ts";
 import { type CommentRow, type IssueRow, keyOf } from "../rows.ts";
 import { findComment } from "../store.ts";
 import { trashIssue } from "../trash.ts";
-import { ISSUES } from "../words.tsx";
+import { isLinkKind } from "./facts.ts";
 import { type C, canChange, KEY, origin, theIssue } from "./request.ts";
 
 export const issueForms = new Hono<AppEnv>();
-
-const t = ISSUES;
 
 /** The issue that a form is about. */
 async function itsIssue(c: C): Promise<IssueRow> {
@@ -32,7 +31,7 @@ async function itsIssue(c: C): Promise<IssueRow> {
 async function issueToChange(c: C): Promise<IssueRow> {
   const issue = await itsIssue(c);
   if (await canChange(c, issue.project)) return issue;
-  throw new Refusal(403, "read_only", t.readOnly);
+  throw new Refusal(403, "read_only", "Only who can edit a project changes its issues.");
 }
 
 async function itsComment(c: C): Promise<{ issue: IssueRow; comment: CommentRow }> {
@@ -41,6 +40,14 @@ async function itsComment(c: C): Promise<{ issue: IssueRow; comment: CommentRow 
   if (comment) return { issue, comment };
   throw new Refusal(404, "not_found", "There is no such comment (any more).");
 }
+
+/**
+ * A form says in `back` what the screen is to say when it is done (addressAfter): what it is about, but not yet what
+ * became of it. That stands here: "moved.HAR-3.todo" was in "todo", and "moved.HAR-3.todo.done" is in "done" now.
+ */
+const settledInstead = (back: string | undefined): string | undefined => back?.replace(/\.answered\./, ".settled.");
+const movedTo = (back: string | undefined, key: string, state: string): string | undefined =>
+  back?.replace(new RegExp(`(\\.moved\\.${key}\\.\\w+)$`), `$1.${state}`);
 
 /** Where a form goes back to: the screen it was sent from (`back`): home, one of the issues or of a project. Else the issue. */
 function backTo(c: C, back = "", key: string): string {
@@ -67,16 +74,18 @@ issueForms.post(KEY, passkeyed, fromForm, async (c) => {
     milestone: f.one("milestone") === undefined ? undefined : f.one("milestone") || null,
     add_labels: labels?.filter((label) => !had.includes(label)),
     remove_labels: labels && had.filter((label) => !labels.includes(label)),
+    // An empty field takes it out of what it is a part of.
+    parent: f.one("parent") === "" ? null : undefined,
     unlink: f.one("unlink") ? [f.one("unlink")] : undefined,
     links: link ? [{ url: link, title: f.one("link_title") || undefined }] : undefined,
     remove_links: f.one("remove_link") ? [f.one("remove_link")] : undefined,
     waiting: f.one("waiting") ? true : undefined,
   };
-  if (other && kind && kind in t.linkKinds)
-    change[kind] = kind === "parent" || kind === "duplicate_of" ? other : [other];
+  if (other && isLinkKind(kind)) change[kind] = kind === "parent" || kind === "duplicate_of" ? other : [other];
   if (change["waiting"]) checkOwner(c.var.viewer.role);
   const { row } = await updateIssue(c.var.work, issue, checked(issueUpdateSchema, change));
-  return c.redirect(backTo(c, f.one("back"), keyOf(row)), 303);
+  const key = keyOf(row);
+  return c.redirect(backTo(c, movedTo(f.one("back"), key, row.state), key), 303);
 });
 
 issueForms.post(`${KEY}/box`, passkeyed, fromForm, async (c) => {
@@ -87,10 +96,12 @@ issueForms.post(`${KEY}/box`, passkeyed, fromForm, async (c) => {
   return c.redirect(`/issues/${keyOf(issue)}`, 303);
 });
 
+/** Leads to the list that it was in, which has the way to bring it back. */
 issueForms.post(`${KEY}/delete`, onlyOwner, fromForm, async (c) => {
   const issue = await issueToChange(c);
   await trashIssue(c.var.work, issue);
-  return c.redirect(`${projectAddress(issue.project)}/issues`, 303);
+  const list = new URL(`${projectAddress(issue.project)}/issues`, c.req.url);
+  return c.redirect(addressAfter({ url: list, viewer: c.var.viewer }, "deleted", `${keyOf(issue)}.${issue.id}`), 303);
 });
 
 /** A comment, or (`decides`) what the owner decided: a choice, a word of their own, or that there is nothing to decide. */
@@ -104,7 +115,7 @@ issueForms.post(`${KEY}/comments`, passkeyed, fromForm, async (c) => {
   const back = f.one("back");
   if (decides && f.one("settle")) {
     await nothingToDecide(work, issue, { replyTo, asOf });
-    return c.redirect(backTo(c, back, keyOf(issue)), 303);
+    return c.redirect(backTo(c, settledInstead(back), keyOf(issue)), 303);
   }
   const text = [decides ? f.one("choice")?.trim() : "", f.one("body")?.trim()].filter(Boolean).join("\n\n");
   if (!text && decides) throw new Refusal(400, "empty", "Pick a choice or write what you decided.");

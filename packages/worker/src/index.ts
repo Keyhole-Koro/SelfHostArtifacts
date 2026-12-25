@@ -16,6 +16,7 @@ import { frontScreens } from "./fronts/screens.ts";
 import { homeScreens } from "./home/screens.ts";
 import { issueFiles } from "./issues/screens/files.ts";
 import { issuePages } from "./issues/screens/index.ts";
+import { ISSUE_SCRIPT } from "./issues/screens/writer.ts";
 import issues from "./issues/script/issues.browser.ts?script";
 import { hooks } from "./issues/webhook.ts";
 import { commentAnswers } from "./pages/screens/comments.tsx";
@@ -94,8 +95,8 @@ for (const [name, code] of Object.entries(scripts)) {
   const headers = { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" };
   app.get(`/assets/${name}`, (c) => c.body(code, 200, headers));
 }
-for (const file of [SITE_STYLE, FRAME_SCRIPT, PHRASES_SCRIPT, ARRANGE_SCRIPT, PASSKEY_SCRIPT, INDEX_SCRIPT])
-  app.get(`/assets/${file.name}`, (c) => assetResponse(file, new URL(c.req.url)));
+const ASSETS = [SITE_STYLE, FRAME_SCRIPT, PHRASES_SCRIPT, ARRANGE_SCRIPT, ISSUE_SCRIPT, PASSKEY_SCRIPT, INDEX_SCRIPT];
+for (const file of ASSETS) app.get(`/assets/${file.name}`, (c) => assetResponse(file, new URL(c.req.url)));
 
 // Our own pages.
 app.use(pageSecurity);
