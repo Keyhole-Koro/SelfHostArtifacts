@@ -2,7 +2,7 @@ import { FRONT_FIELDS, type FrontBlock, type FrontKind, type IssueState, PRIORIT
 import { type Sql, sql } from "../../core/sql.ts";
 import { type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
-import { row as line, more, STATE_SIGNS, time, title } from "../../ui/parts.ts";
+import { row as line, more, stateSign, time, title } from "../../ui/parts.ts";
 import type { Screen } from "../../ui/screen.ts";
 import { KIND_WORDS } from "../../ui/words.ts";
 import { column, columns, KINDS, type Look, rowsOf } from "../kinds.ts";
@@ -140,7 +140,7 @@ function drawRows(block: ListBlock, rows: ListRow[], scene: Scene): Html {
     line({
       href: rowAddress(scene, block.of, row.id),
       title: row.title,
-      sign: row.state ? STATE_SIGNS[row.state] : html`<span class="ic">${icon("page", 18)}</span>`,
+      sign: row.state ? stateSign(row.state, scene.screen.lang) : html`<span class="ic">${icon("page", 18)}</span>`,
       under: under.map((field) => (field === "priority" ? drawUrgency(row, scene) : drawValue(field, row, scene))),
       end: last && drawValue(last, row, scene),
       current: isChosen(block, row, scene),
@@ -166,7 +166,7 @@ function drawTable(block: ListBlock, rows: ListRow[], scene: Scene): Html {
     (field) => html`<th class="${kind(field)}">${t.fields[field]}</th>`,
   )}</tr></thead><tbody>${rows.map(
     (row) =>
-      html`<tr data-row aria-selected="${String(isChosen(block, row, scene))}"><td><div class="cell">${row.state ? STATE_SIGNS[row.state] : null}<a href="${rowAddress(scene, block.of, row.id)}"${opens(block)["data-open"] ? html` data-open` : null}>${title(row.title)}</a></div></td>${fields.map(
+      html`<tr data-row aria-selected="${String(isChosen(block, row, scene))}"><td><div class="cell">${row.state ? stateSign(row.state, scene.screen.lang) : null}<a href="${rowAddress(scene, block.of, row.id)}"${opens(block)["data-open"] ? html` data-open` : null}>${title(row.title)}</a></div></td>${fields.map(
         (field) => html`<td class="${kind(field)}">${drawValue(field, row, scene)}</td>`,
       )}</tr>`,
   )}</tbody></table></div>`;

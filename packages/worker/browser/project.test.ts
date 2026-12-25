@@ -51,6 +51,14 @@ describe("the screen of a project", () => {
     await expect(beside).toBeVisible();
   });
 
+  it("tells whoever only hears it where an issue stands, and runs a title in its own direction", async () => {
+    await project("Berth", "BER");
+    await issue("שלום!", { project: "Berth", key: "BER", state: "todo" });
+    const page = await open("/p/Berth", mika);
+    await expect(centre(page).getByRole("link", { name: "In progress Repair the crane" })).toBeVisible();
+    await expect(centre(page).getByText("שלום!")).toHaveCSS("direction", "rtl");
+  });
+
   it("takes the answer to a question with one press, and says where it went", async () => {
     await project("Dock", "DOC");
     const page = await open("/p/Dock", mika);

@@ -771,3 +771,18 @@ form[aria-busy="true"] {
     opacity: 0;
   }
 }
+
+/* ---- Where the system has all colours: no ground and no shadow tells things apart there, so lines do ---- */
+@media (forced-colors: active) {
+  :is(.btn, .write, .find, .pop, .toast, .mode, .sheet, .paper, .centre, .hold, [tabindex="-1"]:focus) {
+    outline: 1px solid;
+    outline-offset: -1px;
+  }
+  :is([aria-current], [aria-pressed="true"], :focus-visible, .write:focus-within, .find:focus-within) {
+    outline: 3px solid;
+    outline-offset: -3px;
+  }
+  :is(:focus-visible, .write:focus-within, .find:focus-within) {
+    outline-color: Highlight;
+  }
+}
