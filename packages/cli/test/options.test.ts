@@ -16,12 +16,19 @@ function accepts(words: string[], option: string) {
   }
 }
 
-/** Every command, with as many words as it needs, and the options that its lines in the help name. */
-const commands = SECTIONS.flatMap((s) => s.commands).map(({ name, words: [least] = [0], help }) => ({
-  name,
-  words: [...name.split(" "), ...Array<string>(least).fill("x")],
-  options: [...new Set(help.match(/(?<![\w-])--[a-z][a-z-]*/g) ?? [])],
-}));
+const optionsIn = (help: string) => [...new Set(help.match(/(?<![\w-])--[a-z][a-z-]*/g))];
+/**
+ * Every command, with as many words as it needs, and the options that its lines in the help name. Not those of the last
+ * section: they name --help and --version, which ask for the same.
+ */
+const commands = SECTIONS.slice(0, -1)
+  .flatMap((s) => s.commands)
+  .map(({ name, words: [least] = [0], help, options = {} }) => ({
+    name,
+    words: [...name.split(" "), ...Array<string>(least).fill("x")],
+    options: optionsIn(help),
+    takes: Object.keys(options).map((option) => `--${option}`),
+  }));
 
 describe("the options in the help", () => {
   for (const { name, words, options } of commands)
@@ -38,10 +45,34 @@ describe("the options in the help", () => {
     expect(of("issue edit")).toContain("--duplicate-of");
   });
 
+  it("are all that a command takes, but for other ways to write what stands there", () => {
+    // They stand for the words of the command, or for an option of which the help tells.
+    const other: Record<string, string[]> = {
+      move: ["--project"],
+      "issue list": ["--all", "--labels"],
+      "issue new": ["--title", "--label", "--add-label"],
+      "issue comment": ["--body"],
+      "issue ask": ["--body"],
+      "issue answer": ["--body"],
+    };
+    const last = optionsIn(helpOn([]).split("\nOptions\n")[1]!);
+    const edit = commands.find((c) => c.name === "issue edit")!.options;
+    for (const { name, options, takes } of commands) {
+      // The help says of these two that they take what `issue edit` takes.
+      const named = [...options, ...last, ...(name === "issue start" || name === "issue done" ? edit : [])];
+      expect(
+        takes.filter((option) => !named.includes(option)),
+        name,
+      ).toEqual(other[name] ?? []);
+    }
+  });
+
   it("of its last section are taken by the commands that it names", () => {
     expect(helpOn([])).toContain("--agent <a,b>      Limit setup/install-skills/uninstall to");
     expect(helpOn([])).toContain("--browser <name>   Browser for login and open:");
+    expect(helpOn([])).toContain("--name <name>      What setup and login call");
     for (const command of ["setup", "install-skills", "uninstall"]) accepts([command], "--agent");
+    for (const command of ["setup", "login"]) accepts([command], "--name");
     for (const command of ["setup", "login", "open"])
       for (const option of ["--browser", "--no-browser"]) accepts([command], option);
   });

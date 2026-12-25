@@ -92,7 +92,7 @@ const changeFrom = (o: Given<typeof CHANGES>): IssueChange =>
 const editCommand = command({
   name: "issue edit",
   help: `  artifact issue edit <key> [--title <t>] [--body … | --body-file …] [--state <s>] [--priority <p>] [--labels <a,b>]
-                      [--add-label <l>]… [--remove-label <l>]… [--parent <key>|none] [--milestone <m>|none] [--branch <b>|none]
+                      [--add-label <l>]… [--remove-label <l>]… [--parent <key>|none] [--milestone <m>|none] [--branch <b>|none] [--take]
                       [--check <box>]… [--uncheck <box>]… [--blocks|--blocked-by|--related|--unlink <key>]… [--duplicate-of <key>]
                       [--link <url>]… [--unlink-url <url>]… [--picture <file>]… [--ask <question> [--choice <c>]…]`,
   words: [0, Infinity],

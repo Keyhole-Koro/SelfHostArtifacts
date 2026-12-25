@@ -19,14 +19,14 @@ const mcp = command({
 
 const help = command({
   name: "help",
-  help: "  artifact help [command]           This text, or the part of it about a command, as with --help",
+  help: "  artifact help [command]           This text, or the part of it on a command, as with --help",
   words: [0, Infinity],
   run: async ({ words }) => console.log(helpOn(words)),
 });
 
 const version = command({
   name: "version",
-  help: "  artifact version                  The version of this command",
+  help: "  artifact version                  The version of this command, as with --version",
   run: async () => console.log(VERSION),
 });
 
@@ -38,8 +38,9 @@ export const SECTIONS: readonly Section[] = [
   { heading: "Secrets (only the recipient's browser can decrypt)", commands: SECRET_COMMANDS },
   { heading: "Vault (secrets only this computer's key and the owner's key can open)", commands: VAULT_COMMANDS },
   { heading: "Agents", commands: [mcp] },
+  { heading: "Help", commands: [help, version] },
 ];
-const COMMANDS = [...SECTIONS.flatMap((s) => s.commands), help, version];
+const COMMANDS = SECTIONS.flatMap((s) => s.commands);
 const OTHER_COMMANDS = COMMANDS.filter((c) => !ISSUE_COMMANDS.includes(c));
 
 const onIssues = ([word]: string[]) => word === "issue" || word === "issues";

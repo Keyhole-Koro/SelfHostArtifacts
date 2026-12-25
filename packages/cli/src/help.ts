@@ -11,6 +11,7 @@ export interface Section {
 /** The lines about the options that several commands take, or all. */
 const OPTIONS = {
   profile: "  --profile <name>   Use another profile (separate deployment or device key)",
+  name: "  --name <name>      What setup and login call this computer on the site (its own name, unless given)",
   agent: "  --agent <a,b>      Limit setup/install-skills/uninstall to codex, gemini, claude",
   json: "  --json             Machine-readable output",
   browser: `  --browser <name>   Browser for login and open: chrome, firefox, edge, safari, a command, or none

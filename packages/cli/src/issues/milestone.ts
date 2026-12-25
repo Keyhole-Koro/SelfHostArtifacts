@@ -16,7 +16,7 @@ interface Milestone {
 export const milestone = operation({
   name: "issue milestone",
   command: {
-    help: "  artifact issue milestone <name> [--project <name>] [--rename <n>] [--body …] [--due <2027-01-31>|none] [--closed | --reopen]",
+    help: "  artifact issue milestone <name> [--project <name>] [--rename <n>] [--body … | --body-file …] [--due <2027-01-31>|none] [--closed | --reopen]",
     words: [0, Infinity],
     options: { project: value, rename: value, ...BODY, due: value, closed: flag, reopen: flag },
     input: ({ words, options: o }) => {

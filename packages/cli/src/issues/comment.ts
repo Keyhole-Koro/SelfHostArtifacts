@@ -125,7 +125,7 @@ export const comment = {
 
 export const ask = command({
   name: "issue ask",
-  help: `  artifact issue ask <key> <question…> [--choice <c>]…
+  help: `  artifact issue ask <key> <question…|--body-file …> [--choice <c>]… [--reply-to <id>] [--picture <file>]…
                                     Put it among what the owner has to decide`,
   words: [0, Infinity],
   options: { ...BODY, choice: values, "reply-to": value, picture: values },
@@ -172,7 +172,7 @@ async function answerIssue(
 
 export const answer = command({
   name: "issue answer",
-  help: `  artifact issue answer <key> <decision…> [--question <id>]
+  help: `  artifact issue answer <key> <decision…|--body-file …> [--question <id>] [--picture <file>]…
                                     The owner's decision, in your name; --question says of what, when several things are asked`,
   words: [0, Infinity],
   options: { ...BODY, question: value, picture: values },

@@ -177,7 +177,7 @@ export const push = {
 
 export const importValue = command({
   name: "vault import",
-  help: `  artifact vault import <collection> <name> gcp://<project>/<secret id>
+  help: `  artifact vault import <collection> <name> gcp://<project>/<secret id> [--description <d>] [--used-by <w>]
                                     Bring a Secret Manager value into the vault and record it as delivered`,
   words: [3, 3],
   usage: "vault import <collection> <name> gcp://<project>/<secret id> [--description <d>] [--used-by <w>]",

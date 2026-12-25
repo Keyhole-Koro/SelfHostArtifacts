@@ -51,7 +51,7 @@ function formatSecret(x: SecretState): string {
 export const status = {
   command: command({
     name: "secret status",
-    help: "  artifact secret status [id]                       Who opened it and the key fingerprint; without id, recent requests",
+    help: "  artifact secret status [id] [--limit n]           Who opened it and the key fingerprint; without id, recent requests",
     words: [0, 1],
     options: { limit: value },
     run: async ({ words: [id], options: { limit } }) =>

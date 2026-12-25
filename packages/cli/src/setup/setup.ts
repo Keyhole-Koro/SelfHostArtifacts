@@ -7,7 +7,8 @@ import { installSkillsFor, uninstallSkills } from "./skills.ts";
 
 export const setup = command({
   name: "setup",
-  help: "  artifact setup --host <host>      Log in, register the MCP server with Codex / Gemini CLI / Claude Code, install skills",
+  help: `  artifact setup --host <host>      Log in, register the MCP server with Codex / Gemini CLI / Claude Code, install skills
+                                    (--skip-login: only the last two)`,
   options: { ...LOGIN_OPTIONS, "skip-login": flag, agent: value },
   run: async ({ options: o }) => {
     const agents = agentsFrom(o.agent, detectAgents());
