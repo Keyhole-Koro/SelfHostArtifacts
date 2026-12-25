@@ -88,16 +88,12 @@ export function arrangeBar({ screen, project, spot, moves }: Around, front: Fron
   return bar(
     t.label,
     html`<p>${placed ? nameOf(placed.block, screen.lang) : t.label}<small>${title(placed ? t.pick : t.say)}</small></p>${placed ? drawMoves(placed) : null}
-<div class="c last">${
-      moves
-        ? form(
-            screen,
-            `${action}/changes/${since}/unarrange`,
-            { back: addressWith(screen.url, without) },
-            html`<button class="btn flat">${t.undo}</button>`,
-          )
-        : null
-    }<a class="btn go" href="${done}" data-close>${t.done}</a></div>
+<div class="c last">${form(
+      screen,
+      `${action}/changes/${since}/unarrange`,
+      { back: addressWith(screen.url, without) },
+      html`<button class="btn flat"${attributes({ disabled: !moves })}>${t.undo}</button>`,
+    )}<a class="btn go" href="${done}" data-close>${t.done}</a></div>
 ${moving("", html`<input type="hidden" name="block"><input type="hidden" name="to"><input type="hidden" name="after">`, { id: "drop", hidden: true })}`,
   );
 

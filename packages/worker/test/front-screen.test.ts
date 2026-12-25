@@ -251,14 +251,15 @@ describe("arranging the blocks", () => {
   it("is one line of the history, and all of it is taken back at once", async () => {
     const past = read((await see("/p/Yard?panel=past")).html, "panel");
     expect(past.match(/Arranged by hand/g)).toHaveLength(1);
-    const bar = partOf((await see("/p/Yard?arrange=0")).html, 'class="mode"');
-    expect(bar).toContain('action="/p/Yard/front/changes/0/unarrange"');
-    expect(bar).toContain(`href="/p/Yard?${did("arranged.0")}"`);
+    const bar = async (since: number) => partOf((await see(`/p/Yard?arrange=${since}`)).html, 'class="mode"');
+    const undoAll = (its: string) => `<button class="btn flat"${its}>Undo all</button>`;
+    expect(await bar(0)).toContain('action="/p/Yard/front/changes/0/unarrange"');
+    expect(await bar(0)).toContain(undoAll(""));
+    expect(await bar(0)).toContain(`href="/p/Yard?${did("arranged.0")}"`);
     expect(partOf((await see(`/p/Yard?${did("arranged.0")}`)).html, 'class="toast"')).toContain("/changes/0/unarrange");
     await send("/p/Yard/front/changes/0/unarrange");
     expect(await at("centre")).toEqual(["ask", "work", "next"]);
-    const again = partOf((await see("/p/Yard?arrange=9")).html, 'class="mode"');
-    expect(wordsOf(again), "nothing has been moved yet").not.toContain("Undo all");
+    expect(await bar(9), "it has its place before anything was moved").toContain(undoAll(" disabled"));
   });
 });
 
