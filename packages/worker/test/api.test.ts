@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@artifact/testing";
 import { sha256Hex, utf8 } from "../src/core/encoding.ts";
+import { loadConfig } from "../src/core/env.ts";
+import { cleanup } from "../src/cron.ts";
 import {
   createDevice,
   ORIGIN,
@@ -36,10 +38,21 @@ describe("signed requests", () => {
     expect(((await again.json()) as any).error.code).toBe("replayed");
   });
 
-  it("rejects a stale timestamp", async () => {
+  it("rejects a timestamp that is far behind or far ahead", async () => {
     const device = await createDevice();
-    const res = await signedFetch(device, "GET", "/api/v1/artifacts", { ts: Math.floor(Date.now() / 1000) - 600 });
-    expect(((await res.json()) as any).error.code).toBe("clock_skew");
+    for (const minutes of [-10, 10]) {
+      const ts = Math.floor(Date.now() / 1000) + minutes * 60;
+      const res = await signedFetch(device, "GET", "/api/v1/artifacts", { ts });
+      expect([res.status, ((await res.json()) as any).error.code]).toEqual([401, "clock_skew"]);
+    }
+  });
+
+  it("remembers a request for as long as its timestamp would be taken", async () => {
+    const device = await createDevice();
+    const ahead = { ts: Math.floor(Date.now() / 1000) + 290, nonce: "n".repeat(43) };
+    expect((await signedFetch(device, "GET", "/api/v1/artifacts", ahead)).status).toBe(200);
+    await cleanup(env, loadConfig(env), new Date(Date.now() + 580_000)); // what is over by then is forgotten
+    expect((await signedFetch(device, "GET", "/api/v1/artifacts", ahead)).status).toBe(401);
   });
 
   it("rejects a body that does not match its declared hash", async () => {

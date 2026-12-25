@@ -242,10 +242,18 @@ describe("paper-in-paper's layout", () => {
     expect(closed.gone).toEqual([]);
     // In a canvas far too small, it folds and then closes papers on its own: the viewer closes them too.
     const small = opened(9).engine;
-    for (let round = 0; round < 40; round++) small.focus(`p${round % 2}`);
-    const crowded = small.layout(420, 300, false);
-    expect(crowded.gone.length + crowded.labels.length).toBeGreaterThan(0);
-    for (const id of crowded.gone) expect(crowded.boxes.has(id)).toBe(false);
+    expect(small.layout(420, 300, false).labels.length).toBeGreaterThan(0);
+    const gone = new Set<string>();
+    for (let round = 0; round < 100; round++) {
+      small.focus(`p${round % 2}`);
+      const crowded = small.layout(420, 300, false);
+      for (const id of crowded.gone) {
+        gone.add(id);
+        expect(crowded.boxes.has(id)).toBe(false);
+      }
+    }
+    expect(gone.size).toBeGreaterThan(0);
+    for (const used of ["p0", "p1"]) expect(gone.has(used)).toBe(false);
   });
 
   it("lays out a floating paper's canvas with its bar", () => {

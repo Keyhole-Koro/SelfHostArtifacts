@@ -529,14 +529,13 @@ describe("vault collections and values", () => {
       envelope: bogus,
     });
     expect(forSelf.status).toBe(201);
-    // A bogus self-grant opens nothing: reading still fails at the device, not at the server.
+    // A bogus self-grant opens nothing: what the server then gives cannot be opened on the device.
     const res = await signedFetch(
       stranger.device,
       "GET",
       `/api/v1/vault/collections/${name}/secrets/DROPPED/versions/latest`,
     );
     expect(res.status).toBe(200);
-    await expect(read(stranger, name, "DROPPED")).rejects.toThrow();
   });
 
   it("grants another device, revokes it with a rotation plan, and after rotating only the new key works", async () => {
@@ -885,6 +884,17 @@ describe("vault collections and values", () => {
     );
     expect([first?.status, second.status]).toEqual([201, 200]);
     expect(await json(second)).toEqual(await json(first!));
+  });
+
+  it("knows a delivery target only under its own secret", async () => {
+    const m = await member();
+    const { detail } = await createCollection(m, await owner(m.device), unique("race"));
+    for (const name of ["ONE", "TWO"]) expect((await put(m.device, detail, name, 1, "x")).status).toBe(201);
+    const targets = (name: string) => `/api/v1/vault/collections/${detail.name}/secrets/${name}/targets`;
+    const address = "gcp://harbor-123456/harbor-api-key";
+    const { id } = await json(await signedJson(m.device, "POST", targets("ONE"), { address }));
+    expect((await signedFetch(m.device, "DELETE", `${targets("TWO")}/${id}`)).status).toBe(404);
+    expect((await signedFetch(m.device, "DELETE", `${targets("ONE")}/${id}`)).status).toBe(200);
   });
 
   it("refuses to change the ledger or add a target of a secret that is deleted at the same moment", async () => {

@@ -71,6 +71,15 @@ describe("invites", () => {
     expect(again.status).toBe(404);
   });
 
+  it("ends an invite after its days", async () => {
+    const path = `/invite/${await createInvite(env.DB, "viewer", null)}`;
+    expect((await browserGet(path)).status).toBe(200);
+    await env.DB.prepare("update invites set expires_at = ?")
+      .bind(new Date(Date.now() - 1000).toISOString())
+      .run();
+    expect((await browserGet(path)).status).toBe(404);
+  });
+
   it("makes one account with an invite, also when two answers come at once", async () => {
     const twoPeople = async (token: string) => [
       await openInvite(token, "Alex", await softPasskey()),
@@ -238,6 +247,8 @@ describe("signing in with a passkey", () => {
   it("keeps the last passkey, also when two are removed at once, and logs what was removed", async () => {
     const key = await softPasskey();
     const { session } = await acceptInvite(await createInvite(env.DB, "viewer", null), "Alex", key);
+    const others = await softPasskey();
+    await acceptInvite(await createInvite(env.DB, "viewer", null), "Sam", others);
     await env.DB.prepare(
       "insert into passkeys (id, user_id, public_key, counter, label, created_at) select 'spare', user_id, public_key, 0, 'Mac', created_at from passkeys where id = ?",
     )
@@ -246,7 +257,8 @@ describe("signing in with a passkey", () => {
     const csrf = /<meta name="csrf" content="([^"]+)"/.exec(await (await browserGet("/account", session)).text())![1]!;
     const remove = (id: string) => browserPost(`/account/passkeys/${id}/remove`, session!, { csrf });
 
-    expect((await remove("somebody-elses")).status).toBe(303);
+    expect((await remove(others.id)).status).toBe(303);
+    expect((await signInWith(others)).status).toBe(200);
     const answers = await Promise.all([remove(key.id), remove("spare")]);
     expect(answers.map((res) => res.status).sort()).toEqual([303, 400]);
     const late = answers.find((res) => res.status === 400)!;

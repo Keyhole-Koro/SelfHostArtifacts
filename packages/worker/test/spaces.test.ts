@@ -79,6 +79,12 @@ describe("the page tree in a project", () => {
     expect(await detail(leaf.body.id)).toMatchObject({ project: "TreeF", parent: mid.body.id });
     expect((await signedFetch(device, "DELETE", `/api/v1/artifacts/${mid.body.id}`)).status).toBe(200);
     expect(await detail(leaf.body.id)).toMatchObject({ project: "TreeF", parent: null });
+
+    // Up to the page above the one that goes, where there is one.
+    const [upper, middle] = [top.body.id, (await publish(device, PAGE, { parent: top.body.id })).body.id];
+    const lower = (await publish(device, PAGE, { parent: middle })).body.id;
+    expect((await signedFetch(device, "DELETE", `/api/v1/artifacts/${middle}`)).status).toBe(200);
+    expect(await detail(lower)).toMatchObject({ project: "TreeE", parent: upper });
   });
 
   it("puts a front page that comes from another project under the one that is there", async () => {

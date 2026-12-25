@@ -112,6 +112,17 @@ describe("page sets", () => {
     expect((await detail(device, byKey(retitled.body, "film/key").id)).title).toBe("Typing x");
   });
 
+  it("a file that the build no longer has is gone from its pages", async () => {
+    const device = await createDevice();
+    await publishSet(device, BUILD, { key: "less" });
+    const { "shared.js": _, ...rest } = BUILD;
+    const less = await publishSet(device, rest, { key: "less" });
+    expect(less.body.pages.map((p: any) => [p.key, p.status, p.version])).toEqual([
+      ["map", "updated", 2],
+      ["film/key", "updated", 2],
+    ]);
+  });
+
   it("takes a page that exists into the set, keeping its URL", async () => {
     const device = await createDevice();
     const old = await publish(device, { "index.html": "<h1>Old map</h1>" }, { title: "Old map", project: "Sets" });

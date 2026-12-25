@@ -64,8 +64,28 @@ export class D1 {
     return new Statement(this, sql);
   }
 
+  /** How many queries have not been answered yet. */
+  running = 0;
+  #begun = 0;
+
   /** All of them or none, as one transaction. */
   async batch(statements: Statement[]) {
+    this.running++;
+    // D1 is elsewhere, and of queries that run at the same time any may end first: here it is the one that began last.
+    // So one that nobody waits for is still running when the request is answered.
+    this.#begun++;
+    for (let before = -1; before !== this.#begun; ) {
+      before = this.#begun;
+      await new Promise((done) => setImmediate(done));
+    }
+    try {
+      return this.#batch(statements);
+    } finally {
+      this.running--;
+    }
+  }
+
+  #batch(statements: Statement[]) {
     if (statements.length === 0) throw problem("No SQL statements detected.");
     if (--this.#queriesLeft < 0)
       throw problem(`Too many API requests by single Worker invocation (${MAX_QUERIES} queries).`);

@@ -36,9 +36,39 @@ describe("activity and notifications", () => {
     ]);
     const home = await (await browserGet("/", alice.cookie)).text();
     expect(home).toContain('class="bell-count">1<');
-    // Her own comment does not come back to her; it makes her watch the page anyway.
-    await browserPost(`/a/${page.body.id}/comments`, alice.cookie, { csrf: alice.csrf, body: "Looks good" });
+    // Her own comment does not come back to her.
+    const comment = (who: typeof alice) =>
+      browserPost(`/a/${page.body.id}/comments`, who.cookie, { csrf: who.csrf, body: "Looks good" });
+    expect((await comment(alice)).status).toBe(303);
     expect((await inbox(alice.userId)).length).toBe(1);
+    // Whoever writes one watches the page from then on.
+    const kim = await sessionCookie("viewer");
+    expect((await comment(kim)).status).toBe(303);
+    await publish(device, PAGE, { id: page.body.id, title: "Watched page" });
+    expect(await inbox(kim.userId)).toEqual([expect.objectContaining({ kind: "updated", reason: "watching" })]);
+  });
+
+  it("tells of what somebody saves an hour later once more, and of what they save in one sitting once", async () => {
+    const [owner, sam] = [await sessionCookie("root"), await sessionCookie("viewer")];
+    const page = await publish(await createDevice(), { "index.md": "a" }, { entry: "index.md" });
+    await browserPost("/watch", sam.cookie, { csrf: sam.csrf, page: page.body.id });
+    const save = async (base_version: number, markdown: string) => {
+      const res = await SELF.fetch(`${ORIGIN}/a/${page.body.id}/edit`, {
+        method: "POST",
+        headers: { cookie: owner.cookie, origin: ORIGIN, "x-csrf": owner.csrf, "content-type": "application/json" },
+        body: JSON.stringify({ base_version, title: "T", markdown, autosave: true }),
+      });
+      expect(res.status).toBe(200);
+    };
+    await save(1, "b");
+    await save(2, "c");
+    expect((await inbox(sam.userId)).length).toBe(1);
+    // An hour goes by. All else is long ago, so that it is the time since the last save that counts.
+    await env.DB.prepare("update activity set at = iif(kind = 'updated', ?, '2020-01-01') where artifact_id = ?")
+      .bind(new Date(Date.now() - 36e5).toISOString(), page.body.id)
+      .run();
+    await save(3, "d");
+    expect((await inbox(sam.userId)).length).toBe(2);
   });
 
   it("tells whoever a comment names, and the people in a thread about replies, if they may see the page", async () => {
@@ -108,8 +138,11 @@ describe("activity and notifications", () => {
     expect(feed).toContain(`/a/${open.body.id}`);
     expect(feed).not.toContain(`/a/${shut.body.id}`);
     expect(await (await browserGet("/?project=FeedOpen", dave.cookie)).text()).toContain("Recent activity");
+    await publish(device, PAGE, { project: "FeedOpen", title: "Third open page" });
+    const unread = async () => (await inbox(dave.userId)).filter((n) => !n.read_at).length;
+    expect(await unread()).toBe(1);
     await browserPost("/notifications/read", dave.cookie, { csrf: dave.csrf });
-    expect((await inbox(dave.userId)).every((n) => n.read_at)).toBe(true);
+    expect(await unread()).toBe(0);
   });
 
   it("tells a person once, for the most direct reason, and that they are named only if the text still names them", async () => {

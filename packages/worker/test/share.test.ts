@@ -62,10 +62,11 @@ describe("public links", () => {
   it("does not show the list, versions or the owner's controls on the public page", async () => {
     const owner = await sessionCookie(ROOT);
     const { id } = await publishPage();
-    const html = await (await browserGet(await share(id, owner))).text();
-    expect(html).not.toContain("Versions");
-    expect(html).not.toContain(`/a/${id}`);
-    expect(html).not.toContain("Turn off");
+    const res = await browserGet(await share(id, owner));
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('<iframe id="frame"');
+    for (const owners of ["History", `/a/${id}`, "Turn off"]) expect(html).not.toContain(owners);
   });
 
   it("refuses a wrong key and an artifact without a link", async () => {
@@ -111,6 +112,16 @@ describe("public links", () => {
     expect(second).not.toBe(first);
     expect((await browserGet(first)).status).toBe(404);
     expect((await browserGet(second)).status).toBe(200);
+  });
+
+  it("a new link ends the frames that were opened with the old one, and none gives the page's source", async () => {
+    const owner = await sessionCookie(ROOT);
+    const { id } = await publishPage();
+    const old = await iframeSrc(await browserGet(await share(id, owner)));
+    expect((await browserGet(old)).status).toBe(200);
+    const now = await iframeSrc(await browserGet(await share(id, owner, "/reset")));
+    expect([(await browserGet(old)).status, (await browserGet(now)).status]).toEqual([403, 200]);
+    expect((await browserGet(now.replace(/index\.html$/, "!artifact/raw/index.html"))).status).toBe(404);
   });
 
   it("expires after 30 days", async () => {

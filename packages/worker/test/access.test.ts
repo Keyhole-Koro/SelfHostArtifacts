@@ -2,18 +2,21 @@ import { describe, expect, it } from "@artifact/testing";
 import { changeableBy, visibleTo } from "../src/access/access.ts";
 import { first, sql } from "../src/core/sql.ts";
 import type { Actor } from "../src/core/work.ts";
+import { app } from "../src/index.ts";
 import type { MacroData } from "../src/render/macros.ts";
 import {
   browserGet,
   browserPost,
   contentSrc,
   createDevice,
+  frameSrcOf,
   ORIGIN,
   publish,
   sessionCookie,
   signedFetch,
   signedJson,
   type TestDevice,
+  tokenOf,
 } from "./support/helpers.ts";
 import { env, SELF } from "./support/runtime.ts";
 
@@ -164,6 +167,80 @@ describe("page restrictions", () => {
     const people = JSON.parse(/const people = (\[.*?\]);/.exec(page)![1]!) as { id: string }[];
     expect(people.map((p) => p.id)).toContain(editor.userId);
     expect(people.map((p) => p.id)).not.toContain(other.userId);
+  });
+
+  it("are asked at every address of a page, also of somebody who was taken off while it was open", async () => {
+    const { owner, editor: sam, child } = await setup("Asked");
+    const token = tokenOf(await frameSrcOf(await browserGet(`/a/${child}`, sam.cookie)));
+    await browserPost(`/a/${child}/comments`, sam.cookie, { csrf: sam.csrf, body: "Mine" });
+    const comment = await first<{ id: string }>(env.DB, sql`select id from comments where artifact_id = ${child}`);
+    await browserPost(`/a/${child}/access`, owner.cookie, { csrf: owner.csrf, restriction: "view" });
+    const addresses = app.routes
+      .filter(({ method, path }) => method !== "ALL" && path.startsWith("/a/:id"))
+      .map(({ method, path }) => `${method} ${path}`);
+    expect(addresses.length).toBeGreaterThan(20);
+    const let_in: string[] = [];
+    for (const address of new Set([...addresses, "POST /watch"])) {
+      const [method, path] = address.split(" ") as [string, string];
+      const at = path
+        .replace(":id", child)
+        .replace(":cid", comment!.id)
+        .replace(/:\w+(\{.*?\})?/g, "1");
+      // As a form, and as what a script sends, for those that take only that.
+      const form = { csrf: sam.csrf, page: child, user: sam.userId, can: "edit" };
+      let res = method === "GET" ? await browserGet(at, sam.cookie) : await browserPost(at, sam.cookie, form);
+      if (method !== "GET" && res.status === 403)
+        res = await SELF.fetch(ORIGIN + at, {
+          method,
+          headers: { cookie: sam.cookie, origin: ORIGIN, "x-csrf": sam.csrf, "content-type": "application/json" },
+          body: JSON.stringify({ token }),
+          redirect: "manual",
+        });
+      if (res.status !== 403 && res.status !== 404) let_in.push(address);
+    }
+    // This one only takes away that Sam was editing.
+    expect(let_in).toEqual(["DELETE /a/:id/presence"]);
+  });
+
+  it("decide what is embedded in another page", async () => {
+    const { device, owner, reader } = await setup("Embedded");
+    const markdown = async (text: string) =>
+      (await publish(device, { "index.md": text }, { entry: "index.md", project: "Embedded" })).body.id as string;
+    const plan = await markdown("Secret plan");
+    const hub = await markdown(`{{include /a/${plan}}}`);
+    await browserPost(`/a/${plan}/access`, owner.cookie, { csrf: owner.csrf, restriction: "view" });
+    const included = async (who: Who) => {
+      const macros = (await contentSrc(hub, who.cookie)).replace(/doc\.html$/, "macros.json");
+      return Object.values(((await (await browserGet(macros)).json()) as MacroData).include ?? {});
+    };
+    expect(JSON.stringify(await included(owner))).toContain("Secret plan");
+    expect(await included(reader)).toEqual([{ error: "Only a page of the same project can be embedded." }]);
+  });
+
+  it("decide which pages an open page names, in the tree and among those that link to it", async () => {
+    const { device, owner, reader, parent } = await setup("Named");
+    const shut = (await publish(device, PAGE, { project: "Named", title: "Payroll", links: [parent] })).body
+      .id as string;
+    const seen = async () => (await browserGet(`/a/${parent}`, reader.cookie)).text();
+    expect(await seen()).toContain("Linked from");
+    await browserPost(`/a/${shut}/access`, owner.cookie, { csrf: owner.csrf, restriction: "view" });
+    expect(await seen()).not.toContain("Payroll");
+    expect(await seen()).not.toContain("Linked from");
+  });
+
+  it("leave everybody the lesser of two rights when the page above goes to the trash", async () => {
+    const { device, owner, editor, parent, child } = await setup("Lesser");
+    for (const [id, can] of [
+      [parent, "view"],
+      [child, "edit"],
+    ] as const) {
+      await browserPost(`/a/${id}/access`, owner.cookie, { csrf: owner.csrf, restriction: "view" });
+      await browserPost(`/a/${id}/access/people`, owner.cookie, { csrf: owner.csrf, user: editor.userId, can });
+    }
+    expect((await signedFetch(device, "DELETE", `/api/v1/artifacts/${parent}`)).status).toBe(200);
+    expect(await sees(editor, child)).toBe(true);
+    const label = await browserPost(`/a/${child}/labels`, editor.cookie, { csrf: editor.csrf, label: "draft" });
+    expect(label.status).toBe(403);
   });
 
   it("stay on the pages under a restricted page when it goes to the trash", async () => {

@@ -8,8 +8,16 @@ import {
   indexPending,
   type VectorStore,
 } from "../src/pages/semantic.ts";
-import { createDevice, publish, signedFetch } from "./support/helpers.ts";
-import { env } from "./support/runtime.ts";
+import {
+  browserPost,
+  createDevice,
+  ORIGIN,
+  publish,
+  sessionCookie,
+  signedFetch,
+  signedJson,
+} from "./support/helpers.ts";
+import { env, SELF } from "./support/runtime.ts";
 
 // Agents see every page.
 const agent = { type: "device", id: "d1", name: "claude" } as const;
@@ -119,6 +127,33 @@ describe("search by meaning", () => {
     // A page in the trash is not found by meaning either.
     await signedFetch(device, "DELETE", `/api/v1/artifacts/${reworded.body.id}`);
     expect((await hybridSearch(sem, agent, "passkey", { limit: 20 })).map((h) => h.id)).not.toContain(reworded.body.id);
+  });
+
+  it("reads a page again after each way to change it", async () => {
+    const read: string[] = [];
+    const reading = fakeAI();
+    const run = reading.run.bind(reading);
+    reading.run = (model, input) => {
+      read.push(input.text.join().split("\n").at(-1)!);
+      return run(model, input);
+    };
+    Object.assign(env, { AI: reading, VECTORS: fakeIndex() });
+    try {
+      const [device, owner] = [await createDevice(), await sessionCookie("root")];
+      const page = await publish(device, { "index.md": "one" }, { entry: "index.md", text: "one" });
+      const { id } = page.body;
+      await publish(device, { "index.md": "two" }, { id, entry: "index.md", text: "two" });
+      await SELF.fetch(`${ORIGIN}/a/${id}/edit`, {
+        method: "POST",
+        headers: { cookie: owner.cookie, origin: ORIGIN, "x-csrf": owner.csrf, "content-type": "application/json" },
+        body: JSON.stringify({ base_version: 2, title: "T", markdown: "three" }),
+      });
+      await signedJson(device, "PUT", `/api/v1/artifacts/${id}/text`, { version: 3, text: "four", links: [] });
+      await browserPost("/new", owner.cookie, { csrf: owner.csrf, title: "five" });
+    } finally {
+      Object.assign(env, { AI: undefined, VECTORS: undefined });
+    }
+    expect(read).toEqual(["one", "two", "three", "four", "# five"]);
   });
 
   it("answers from words alone when Workers AI refuses, and indexes what is pending a batch at a time", async () => {

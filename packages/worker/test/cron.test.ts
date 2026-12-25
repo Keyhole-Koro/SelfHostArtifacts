@@ -123,6 +123,12 @@ describe("daily cleanup", () => {
     expect(report.deletedBlobs).toBe(0);
   });
 
+  it("looks at every file, also past the first thousand", async () => {
+    for (let n = 0; n < 1001; n++) await env.BLOBS.put(`blobs/${n.toString(16).padStart(64, "0")}`, "x");
+    await cleanup(env, loadConfig(env), new Date(Date.now() + 2 * DAY));
+    expect((await env.BLOBS.list({ prefix: "blobs/0000" })).objects).toEqual([]);
+  });
+
   it("prunes to KEEP_VERSIONS and never drops the current version", async () => {
     const device = await createDevice();
     const first = await publish(device, { "index.html": "1" });

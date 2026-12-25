@@ -65,6 +65,10 @@ async function answer(request: Request): Promise<Response> {
   const DB = env.DB instanceof D1 ? (env.DB.forOneRequest() as unknown as D1Database) : env.DB;
   const response = await worker.fetch(request, { ...env, DB }, ctx);
   await waitOnExecutionContext(ctx);
+  if ((DB as unknown as D1).running)
+    throw new Error(
+      `${request.method} ${request.url}: a query was still running after the answer. Is an await missing?`,
+    );
   return response;
 }
 

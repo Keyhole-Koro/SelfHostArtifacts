@@ -126,6 +126,18 @@ describe("sign-in and roles", () => {
     expect((await browserGet("/", viewer.cookie)).status).toBe(302);
   });
 
+  it("ends a session after its time, and when somebody signs out, also for whoever kept its cookie", async () => {
+    const [late, gone] = [await sessionCookie("viewer"), await sessionCookie("viewer")];
+    expect((await browserGet("/", late.cookie)).status).toBe(200);
+    await env.DB.prepare("update sessions set expires_at = ? where user_id = ?")
+      .bind(new Date(Date.now() - 1000).toISOString(), late.userId)
+      .run();
+    expect((await browserGet("/", late.cookie)).headers.get("location")).toMatch(/^\/auth\/login/);
+
+    expect((await browserPost("/auth/logout", gone.cookie, { csrf: gone.csrf })).status).toBe(200);
+    expect((await browserGet("/", gone.cookie)).headers.get("location")).toMatch(/^\/auth\/login/);
+  });
+
   it("refuses requests for another host", async () => {
     const res = await SELF.fetch("http://evil.example/", { redirect: "manual" });
     expect(res.status).toBe(421);

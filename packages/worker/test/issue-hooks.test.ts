@@ -450,6 +450,11 @@ describe("a pull request", () => {
     await pull(29, { title: `${key}: x`, state: "merged", at: same });
     await pull(29, { title: `${key}: x`, state: "open", at: same });
     expect((await read(key)).pulls[1]).toMatchObject({ state: "merged" });
+    // Nor is one that was closed open again.
+    const before = aMinuteLater();
+    await pull(31, { title: `${key}: x`, state: "closed" });
+    await pull(31, { title: `${key}: x`, state: "open", at: before });
+    expect((await read(key)).pulls[2]).toMatchObject({ state: "closed" });
   });
 
   it("among several whose news comes in the same moment leaves the issue where it belongs", async () => {
