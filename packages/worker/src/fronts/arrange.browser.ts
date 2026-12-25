@@ -176,16 +176,14 @@ function drop(block: HTMLElement, place: Place): void {
   form.requestSubmit();
 }
 
-/** The buttons of the bar move a block, too. */
-document.addEventListener(
-  "submit",
-  (event) => {
-    if (!(event.target as Element).matches(".arranging > .mode form") || !isOnItsWay()) return;
-    event.preventDefault();
-    waiting.push(() => event.submitter?.click());
-  },
-  true,
-);
+/** What one presses in the bar waits as well: a button moves a block too, and "Done" would leave the moves behind. */
+function wait(event: Event, pressed: HTMLElement | null | undefined): void {
+  if (!pressed?.closest(".arranging > .mode") || !isOnItsWay()) return;
+  event.preventDefault();
+  waiting.push(() => pressed.click());
+}
+document.addEventListener("submit", (event) => wait(event, event.submitter), true);
+document.addEventListener("click", (event) => wait(event, elementOf(event.target)?.closest("a")), true);
 
 document.addEventListener("turned", () => {
   undo.length = 0;
