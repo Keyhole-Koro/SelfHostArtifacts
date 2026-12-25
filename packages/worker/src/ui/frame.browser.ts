@@ -45,8 +45,9 @@ document.addEventListener("click", (event) => {
     if (pane.ariaDisabled !== "true") fold(pane.dataset["pane"] as "left" | "right");
     return;
   }
-  const link = target.closest<HTMLAnchorElement>("a[href]") ?? linkOfRow(target);
-  if (!link || (link.target && link.target !== "_self") || link.hasAttribute("download")) return;
+  const link = target.closest<HTMLAnchorElement>("a[href]");
+  if (!link) return linkOfRow(target)?.click();
+  if ((link.target && link.target !== "_self") || link.hasAttribute("download")) return;
   const href = link.getAttribute("href")!;
   if (href === "#") closeSheet();
   else if (href.startsWith("#"))

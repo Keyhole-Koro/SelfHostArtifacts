@@ -176,6 +176,23 @@ describe("the way back", () => {
   });
 });
 
+describe("a row of a table", () => {
+  it("leads as a whole where its title does, in the project and out of it", async () => {
+    await project("Isle", "ISL");
+    const table = (of: "issues" | "pages"): FrontStep => ({
+      put: { id: of, show: "list", of, as: "table", fields: ["title", "updated"] },
+      in: "centre",
+    });
+    await change("Isle", 0, [table("issues"), table("pages")], asked);
+    const page = await open("/p/Isle", mika);
+    const besideTitle = (title: string) => centre(page).getByRole("row", { name: title }).getByRole("cell").last();
+    await besideTitle("Paint the pier").click();
+    await expect(beside(page, "ISL-2")).toBeVisible();
+    await besideTitle("Map of the harbour").click();
+    await expect(page).toHaveURL(/\/a\//);
+  });
+});
+
 describe("an issue beside the lists", () => {
   it("begins at its top after another one, and leaves the pane as it was", async () => {
     const more = { project: "Delta", key: "DEL", state: "todo", body: "Rowed on.\n\n".repeat(60) };
