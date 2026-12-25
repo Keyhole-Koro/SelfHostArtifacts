@@ -15,6 +15,9 @@ export interface FrontCounts {
   waiting: number;
 }
 
+/** The two standard fronts, one of which a project begins with, and what agents are told that each is for. */
+export const STANDARD_IS_FOR = { work: "work", read: "reading" } as const;
+
 /** A line of the history. */
 export interface FrontChangeSummary {
   change: number;
@@ -42,8 +45,8 @@ export interface FrontResponse {
   about?: string;
   /** The change in force, on which the next one is based; 0 while the standard front stands. */
   change: number;
-  /** The standard front that it began with: for work, or for reading. */
-  standard: "work" | "read";
+  /** The standard front that it began with. */
+  standard: keyof typeof STANDARD_IS_FOR;
   now: FrontCounts;
   at_last_change: FrontCounts | null;
   shape: Shape;

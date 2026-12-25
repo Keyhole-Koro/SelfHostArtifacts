@@ -14,12 +14,13 @@ let dir: string;
 beforeEach(async () => {
   site = await cliFixture((method, url) => {
     const page = { id: "x7k2m9q4p1r8t3v6", url: `${site.origin}/a/x7k2m9q4p1r8t3v6`, version: 1, project: "Harbor" };
+    const nothingInIt = { labels: [], blocked_by: [], pulls: [], questions: [], parts: null, boxes: null };
     const issue = {
       key: "HAR-1",
       url: `${site.origin}/issues/HAR-1`,
       title: `Paint the crane ${NOTE}`,
       state: "todo",
-      ...{ labels: [], blocked_by: [], pulls: [], questions: [], parts: null, boxes: null },
+      ...nothingInIt,
     };
     const answers: Record<string, object> = {
       "POST /blobs/check": { missing: [] },

@@ -3,14 +3,13 @@
  * front of the project, or else that something about the project is worth a thought. An agent that never asks for the front
  * would hear of neither. Only the API gives such answers, and whoever signs a request to it works for the owner.
  */
-import type { Noted } from "@artifact/shared";
+import { type Noted, STANDARD_IS_FOR } from "@artifact/shared";
 import { attempt } from "../core/attempt.ts";
 import { daysBefore } from "../core/days.ts";
 import { first, run, type Sql, sql } from "../core/sql.ts";
 import { shortened } from "../core/text.ts";
 import type { Work } from "../core/work.ts";
 import { OPEN_QUESTION } from "../issues/rows.ts";
-import { IS_FOR } from "./guide.ts";
 import { type Standard, standardFor } from "./standard.ts";
 
 /** A sentence of the owner's is told until somebody has dealt with it, but a hint only once in so many days. */
@@ -69,7 +68,7 @@ function hintIn(project: string, { standard, newest, pages, filed, typed }: Omit
   const fits = standardFor({ counts: { pages }, hasIssues: !!filed });
   // Once somebody has changed the front, or found that it is good as it is, that holds.
   if (!newest && fits && fits !== standard)
-    return `${project} still has the screen for ${IS_FOR[standard]} that it began with, though the one for ${IS_FOR[fits]} may fit better by now. front_read tells how to judge that.`;
+    return `${project} still has the screen for ${STANDARD_IS_FOR[standard]} that it began with, though the one for ${STANDARD_IS_FOR[fits]} may fit better by now. front_read tells how to judge that.`;
   if (typed === MANY)
     return `In ${project}, ${MANY} or more questions wait for the owner with no choices to tap (issue_list with waiting). Where an answer can be picked, give yours some: issue_comment with edit, choices and recommended.`;
   return undefined;

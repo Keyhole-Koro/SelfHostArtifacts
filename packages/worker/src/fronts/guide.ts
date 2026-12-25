@@ -6,6 +6,7 @@ import {
   PROJECT_COLOURS,
   PROJECT_SIGNS,
   REGION_BLOCKS,
+  STANDARD_IS_FOR,
 } from "@artifact/shared";
 import { DAYS_BETWEEN_ADDITIONS } from "./consent.ts";
 import type { Front } from "./fronts.ts";
@@ -89,13 +90,11 @@ function where(show: keyof typeof FRONT_BLOCKS): string {
   return FRONT_BLOCKS[show].join(", ");
 }
 
-export const IS_FOR = { work: "work", read: "reading" };
-
 /** What to think about in a project that still has the front that it began with, though it would begin with another one today. */
 export function hintFor({ standard, fits, shape }: Front): { say: string; steps: FrontStep[] } | undefined {
   if (fits === standard || written(shape) !== written(STANDARD_SHAPES[standard])) return undefined;
   return {
-    say: `It still has the front for ${IS_FOR[standard]} that it began with. With what is in it now, it would begin with the one for ${IS_FOR[fits]}, to which these steps lead.`,
+    say: `It still has the front for ${STANDARD_IS_FOR[standard]} that it began with. With what is in it now, it would begin with the one for ${STANDARD_IS_FOR[fits]}, to which these steps lead.`,
     steps: stepsBack(STANDARD_SHAPES[fits], shape, shape).steps,
   };
 }

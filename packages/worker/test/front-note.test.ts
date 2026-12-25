@@ -93,7 +93,8 @@ describe("a hint", () => {
   it("says that the other front may fit better, once in 14 days until somebody has judged it", async () => {
     await page("Mole", "Stones");
     expect((await front("Mole")).standard).toBe("read");
-    const told = `Mole still has the screen for reading that it began with, though the one for work may fit better by now. front_read tells how to judge that.`;
+    const told =
+      "Mole still has the screen for reading that it began with, though the one for work may fit better by now. front_read tells how to judge that.";
     expect(await noteIn("Mole", { key: "MOL" })).toBe(told);
     expect(await noteIn("Mole")).toBeUndefined();
     await daysLater("Mole", 13);

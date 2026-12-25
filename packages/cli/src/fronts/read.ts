@@ -1,4 +1,10 @@
-import { type FrontChangeSummary, type FrontCounts, type FrontResponse, REGIONS } from "@artifact/shared";
+import {
+  type FrontChangeSummary,
+  type FrontCounts,
+  type FrontResponse,
+  REGIONS,
+  STANDARD_IS_FOR,
+} from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
 import { ArtifactError } from "../error.ts";
 import { localMinute, plural } from "../format.ts";
@@ -22,8 +28,6 @@ export const quoted = (text: string): string => JSON.stringify(text);
 export const under = (heading: string, lines: readonly string[] = []): string[] =>
   lines.length ? ["", heading, ...lines.map((line) => `  ${line}`)] : [];
 
-const IS_FOR = { work: "work", read: "reading" };
-
 const amount = ({ pages, issues, waiting }: FrontCounts): string =>
   `${plural(pages, "page")}, ${plural(issues, "open issue")} (${waiting || "none"} waiting for the user)`;
 
@@ -35,7 +39,7 @@ function formatFront(r: FrontResponse): string {
     `The front of ${r.project}: ${r.url}`,
     r.change
       ? `It is at change ${r.change}, the "base" of yours.`
-      : `It is the standard front for ${IS_FOR[r.standard]}, which nobody has changed: the "base" of yours is 0.`,
+      : `It is the standard front for ${STANDARD_IS_FOR[r.standard]}, which nobody has changed: the "base" of yours is 0.`,
     `In the project now: ${amount(r.now)}.${r.at_last_change ? ` At the last change: ${amount(r.at_last_change)}.` : ""}`,
     ...(r.about ? [`What the project is about, in the user's words: ${quoted(r.about)}`] : []),
     ...under(
