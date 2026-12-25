@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { runCommand } from "./commands.ts";
 import { formatError } from "./error.ts";
 
