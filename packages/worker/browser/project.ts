@@ -2,7 +2,7 @@
 import type { FrontStep } from "@artifact/shared";
 import type { Locator, Page } from "playwright";
 import { signedJson } from "../test/support/helpers.ts";
-import { TABLET } from "./browser.ts";
+import { answered, hold, TABLET } from "./browser.ts";
 import { agent, issue, published } from "./seed.ts";
 
 export const UPRIGHT = { ...TABLET, viewport: { width: 834, height: 1194 } };
@@ -29,6 +29,10 @@ export const change = (project: string, base: number, steps: FrontStep[], more: 
 export const asked = { asked: "Do that, please" };
 export const askAtTheRight: FrontStep[] = [{ put: { id: "ask" }, in: "right" }];
 
+/** The projects at the edge, which are a sheet on a phone, the bar that is there instead, and the places of a project. */
+export const rail = (page: Page) => page.getByRole("navigation", { name: "Projects" });
+export const menu = (page: Page) => page.getByRole("navigation", { name: "Menu" });
+export const places = (page: Page) => page.getByRole("navigation", { name: "In this project" });
 export const centre = (page: Page) => page.getByRole("main");
 export const left = (page: Page) => page.getByRole("complementary", { name: "Left pane" });
 export const right = (page: Page) => page.getByRole("complementary", { name: "Right pane" });
@@ -43,10 +47,17 @@ export const press = (where: Page | Locator, name: string) => where.getByRole("b
 export const choose = (where: Page | Locator, choice: string) =>
   where.getByRole("button", { name: new RegExp(`^\\d ${choice}`) }).click();
 export const follow = (where: Page | Locator, name: string | RegExp) => where.getByRole("link", { name }).click();
+export const heading = (page: Page, name: string) => centre(page).getByRole("heading", { name });
 export const blocks = (pane: Locator) => pane.getByRole("heading", { level: 2 });
 /** The field in which one searches a full list, and what is in the list then. */
 export const search = (page: Page) => centre(page).getByRole("searchbox");
 export const titles = (page: Page) => centre(page).locator("[data-block=all] .row .w").allTextContents();
+
+/** Goes to a page whose style comes last. Safari does not wait for that before it runs the scripts. */
+export async function withLateStyle(page: Page, go: () => Promise<unknown>): Promise<void> {
+  const goOn = await hold(page, /\/site\.css/);
+  await Promise.all([answered(page, /\/frame\.js/).then(goOn), go()]);
+}
 
 /** The middle of something. */
 export async function place(what: Locator): Promise<{ x: number; y: number }> {

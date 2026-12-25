@@ -3,8 +3,8 @@ import { inLanguages } from "../lang.ts";
 /** What the script of the frame says by itself, when the site does not answer as it should. */
 export const SCRIPT_WORDS = inLanguages({
   en: {
-    unreachable: "The site cannot be reached. Is the network there?",
-    notSent: "Not sent. Is the network there?",
+    unreachable: "The site cannot be reached. Check your connection.",
+    notSent: "Not sent. Check your connection.",
     signedOut: "Not sent: you are signed out. What you wrote is kept on this device.",
     signIn: "Sign in",
   },

@@ -4,7 +4,8 @@ import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator } from "playwright";
 import { FOLDED_COOKIE } from "../src/ui/cookies.ts";
 import { signedJson } from "../test/support/helpers.ts";
-import { answered, DESK, expect, hold, open, PHONE, TABLET } from "./browser.ts";
+import { DESK, expect, open, PHONE, TABLET } from "./browser.ts";
+import { withLateStyle } from "./project.ts";
 import { agent, issue, type Person, person, published } from "./seed.ts";
 
 const SMALL = { ...PHONE, viewport: { width: 320, height: 568 } };
@@ -137,12 +138,7 @@ describe("the bar at the lower edge", () => {
       await issue(title, { project: "Dock", key: "DOC", state: "in_progress" });
     await change("Dock", { steps: [{ take_out: "next" }], asked: "Only what is in hand" });
     const page = await open("/p/Dock", mika, SMALL);
-    const sendStyle = await hold(page, /site\.css/);
-    const script = answered(page, /frame\.js/);
-    const shown = page.goto(`/p/Dock?did=${mika.tag}.changed.1`);
-    await script;
-    sendStyle();
-    await shown;
+    await withLateStyle(page, () => page.goto(`/p/Dock?did=${mika.tag}.changed.1`));
     const between = () =>
       page.evaluate(() => {
         const [line, bar] = [".toast", ".dock"].map((one) => document.querySelector(one)!.getBoundingClientRect());

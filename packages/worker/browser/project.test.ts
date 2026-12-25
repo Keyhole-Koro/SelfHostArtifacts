@@ -16,9 +16,9 @@ import {
   follow,
   left,
   panel,
+  places,
   press,
   project,
-  pull,
   right,
   said,
   search,
@@ -84,54 +84,6 @@ describe("the screen of a project", () => {
     await page.setViewportSize(PHONE.viewport);
     await follow(centre(page).getByRole("group", { name: "Label" }), /^All/);
     await expect(centre(page).getByRole("link", { name: "Paint the pier" })).toBeVisible();
-  });
-
-  it("folds its panes, and keeps them so in this browser", async () => {
-    await project("Wharf", "WHA");
-    const page = await open("/p/Wharf", mika);
-    const fold = page.getByRole("button", { name: "Left pane" });
-    await expect(fold).toHaveAttribute("aria-expanded", "true");
-    await fold.click();
-    await expect(left(page)).toBeHidden();
-    await expect(fold).toHaveAttribute("aria-expanded", "false");
-    await page.reload();
-    await expect(left(page)).toBeHidden();
-    await fold.click();
-    await expect(left(page)).toBeVisible();
-  });
-
-  it("opens on a phone with the sheet that the address names", async () => {
-    await project("Strand", "STR");
-    for (const [name, sheet] of [
-      ["left", left],
-      ["projects", (page: Page) => page.getByRole("navigation", { name: "Projects" })],
-    ] as const) {
-      const page = await open(`/p/Strand#${name}`, mika, PHONE);
-      await expect(sheet(page)).toBeInViewport();
-      await page.close();
-    }
-  });
-
-  it("has its panes as sheets on a phone, which are pulled down", async () => {
-    await project("Marina", "MAR");
-    await project("Inlet", "INL");
-    const page = await open("/p/Marina", mika, PHONE);
-    await expect(left(page)).toBeHidden();
-    const menu = page.getByRole("navigation", { name: "Menu" });
-    await follow(menu, "All");
-    await expect(left(page).getByText("Map of the harbour")).toBeInViewport();
-    await pull(left(page).getByRole("link", { name: "Close" }), 0, 220);
-    await expect(left(page)).toBeHidden();
-
-    await centre(page).getByRole("link", { name: "Repair the crane" }).click();
-    const sheet = page.getByRole("complementary", { name: "MAR-1" });
-    await expect(sheet).toBeInViewport();
-    await pull(sheet.getByRole("link", { name: "Close" }).first(), 0, 260);
-    await expect(sheet).toHaveCount(0);
-
-    await page.getByRole("banner").getByRole("link", { name: "Marina" }).click();
-    await follow(page.getByRole("navigation", { name: "Projects" }), "Inlet");
-    await expect(page).toHaveURL(/\/p\/Inlet$/);
   });
 });
 
@@ -199,6 +151,21 @@ describe("a screen that stays open", () => {
     await halfAMinute(page);
     await expect(centre(page).getByText("Repair the crane")).toBeVisible();
     await expect(page).toHaveURL(/\/p\/Shoal$/);
+  });
+
+  it("is there with the network when the way back could not reach it", async () => {
+    await project("Mooring", "MOO");
+    const page = await stays("/p/Mooring");
+    await follow(places(page), "Issues");
+    await expect(search(page)).toBeVisible();
+    await page.reload(); // It has not kept the screen before any more.
+    mayLog(/Failed to load resource/);
+    await page.context().setOffline(true);
+    await page.goBack();
+    await expect(said(page)).toContainText("cannot be reached");
+    await page.context().setOffline(false);
+    await halfAMinute(page);
+    await expect(centre(page).getByText("Hemp or steel?")).toBeVisible();
   });
 });
 

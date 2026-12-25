@@ -47,6 +47,7 @@ addEventListener("resize", told);
 for (const kind of [phone, wide])
   kind.addEventListener("change", () => {
     left()?.classList.remove("open"); // What was a pane does not come up as a sheet.
+    if (location.hash === "#projects") closeSheet(); // Only on a phone they are one.
     told();
   });
 
@@ -130,7 +131,7 @@ for (const end of ["pointerup", "pointercancel"])
     const { sheet, grab, down } = pull;
     pull = undefined;
     sheet.classList.remove("pulled");
-    if (down) ignoreClick();
+    if (down >= 5) ignoreClick(); // Less is a press: a hand is never quite still.
     const closes = end === "pointerup" && down > 80;
     sheet.style.translate = closes ? "0 100%" : "";
     if (!closes) return;

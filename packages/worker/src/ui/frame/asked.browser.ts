@@ -24,22 +24,29 @@ on("click", ".q > summary", (title, event) => {
   openOnly(question.open ? undefined : question, question.parentElement!);
   // It stays under the finger, whatever has folded above it.
   paneOf(question).scrollTop += title.getBoundingClientRect().top - top;
-  if (question.open && bringUp(question, calm.matches ? "instant" : "smooth")) letRead(question);
+  if (!question.open) return;
+  bringUp(question, calm.matches ? "instant" : "smooth");
+  letRead(question);
 });
 
 /** Scrolls until all of a question is in sight, or as much from its title on as there is room for. */
-function bringUp(question: Question, behavior: ScrollBehavior): boolean {
+function bringUp(question: Question, behavior: ScrollBehavior): void {
   const pane = paneOf(question);
   const [sight, { top, bottom }] = [pane.getBoundingClientRect(), question.getBoundingClientRect()];
   const by = Math.min(top - sight.top, Math.max(0, bottom - sight.bottom));
   pane.scrollBy({ top: by, behavior });
-  return by !== 0;
 }
 
-/** Its answers may have come under the finger just now: the second tap of a double tap was not meant for them. */
-function letRead(question: Question): void {
-  question.classList.add("just-opened");
-  setTimeout(() => question.classList.remove("just-opened"), 1000);
+/** What else takes an answer at one tap: what one issue asks, what agents would like to change, and what they are told. */
+const AT_ONE_TAP = ".now, .offer, .wishes";
+
+/**
+ * What has come into sight takes no answer for a moment. It may have come under the finger just now, and the second tap
+ * of a double tap was not meant for it.
+ */
+function letRead(part: Element): void {
+  part.classList.add("just-come");
+  setTimeout(() => part.classList.remove("just-come"), 1000);
 }
 
 /**
@@ -56,7 +63,9 @@ export function keepAsked(held: Element | null = null): () => void {
     return { list, open, after, said: open?.textContent, hasFocus: !!open?.contains(document.activeElement) };
   });
   const pressed = held?.closest(".q");
+  const others = new Map(all(AT_ONE_TAP).map((one) => [one, one.textContent]));
   return () => {
+    for (const one of all(AT_ONE_TAP)) if (others.get(one) !== one.textContent) letRead(one);
     for (const { list, open, after, said, hasFocus } of lists) {
       const next = open && after.find((one) => one.isConnected);
       if (open && !next) continue; // The whole list is another one.

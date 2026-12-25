@@ -1,7 +1,7 @@
 /** The screen of a project with nothing but a keyboard. */
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator, Page } from "playwright";
-import { DESK, expect, open, PHONE } from "./browser.ts";
+import { DESK, expect, hold, open, PHONE } from "./browser.ts";
 import {
   askAtTheRight,
   asked,
@@ -13,11 +13,14 @@ import {
   left,
   panel,
   project,
+  rail,
   right,
   said,
   search,
+  send,
   titles,
   UPRIGHT,
+  withLateStyle,
 } from "./project.ts";
 import { issue, type Person, person } from "./seed.ts";
 
@@ -72,6 +75,30 @@ describe("the focus", () => {
     await expect(centre(page)).toBeFocused();
   });
 
+  it("is on no answer to the next question of an issue", async () => {
+    await project("Reef", "REE");
+    await send("/issues/REE-3/comments", { body: "Which colour?", ask: true, choices: ["Red", "Blue"] });
+    const page = await open("/p/Reef?open=REE-3", mika);
+    const pane = beside(page, "REE-3");
+    await press(pane.getByRole("button", { name: /Hemp/ }));
+    await expect(pane.getByRole("button", { name: /Hemp/ })).toHaveCount(0);
+    await expect(pane).toBeFocused();
+  });
+
+  it("goes on where a line unfolds: in the text, and in the field for an answer", async () => {
+    const decision = "The rope of the crane is worn.\n\n".repeat(9);
+    await issue("Which rope?", { project: "Cape", key: "CAP", decision, choices: ["Hemp"] });
+    const page = await open("/p/Cape", mika);
+    const line = (words: string) => centre(page).locator("summary", { hasText: words });
+    await press(line("Read on"));
+    await expect(centre(page).locator(".ask .md")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(centre(page).getByRole("button", { name: /Hemp/ })).toBeFocused();
+    await press(line("Write another answer"));
+    await page.keyboard.type("Steel");
+    await expect(centre(page).getByRole("textbox")).toHaveValue("Steel");
+  });
+
   it("stays on the button that moves a block, and in its bar where the block is the last", async () => {
     await project("Quay", "QUA");
     const page = await open("/p/Quay?arrange=1", mika);
@@ -122,10 +149,12 @@ describe("the ring around what has the focus", () => {
 });
 
 describe("a button", () => {
-  it("folds a pane also with the space bar, and does nothing where there is no pane", async () => {
+  it("folds a pane also with the space bar, once however long that is held, and does nothing where there is no pane", async () => {
     await project("Wharf", "WHA");
     const page = await open("/p/Wharf", mika);
-    await press(button(page, "Left pane"), "Space");
+    await button(page, "Left pane").focus();
+    for (const _ of [1, 2]) await page.keyboard.down("Space");
+    await page.keyboard.up("Space");
     await expect(left(page)).toBeHidden();
     await press(button(page, "Right pane"));
     await change("Wharf", 0, askAtTheRight, asked);
@@ -175,14 +204,16 @@ describe("Escape", () => {
     const page = await open("/p/Creek?panel=ask", mika);
     const closed: string[] = [];
     page.on("request", (request) => request.url().endsWith("/p/Creek") && closed.push(request.url()));
+    const goOn = await hold(page, /\/p\/Creek$/);
     // In Safari the word is over before the key comes, which has only this number then.
     for (const word of [{ isComposing: true }, { keyCode: 229 }])
       await panel(page)
         .getByRole("textbox")
         .dispatchEvent("keydown", { key: "Escape", ...word });
-    expect(closed).toEqual([]);
     await page.keyboard.press("Escape");
+    goOn();
     await expect(panel(page)).toBeHidden();
+    expect(closed).toHaveLength(1);
   });
 });
 
@@ -211,10 +242,18 @@ describe("a single key", () => {
 describe("a sheet on a phone", () => {
   it("has the focus also when it was there from the beginning, and nothing behind it can be reached", async () => {
     await project("Jetty", "JET");
-    const page = await open("/p/Jetty#left", mika, PHONE);
+    const page = await open("/", mika, PHONE);
+    await withLateStyle(page, () => page.goto("/p/Jetty#left"));
     await expect(left(page)).toBeFocused();
     await expect(page.locator("main")).toHaveJSProperty("inert", true);
     await page.keyboard.press("Escape");
     await expect(centre(page)).toBeFocused();
+  });
+
+  it("has no ring around it, not even when the browser gave it the focus, as it does with one that scrolls", async () => {
+    await project("Canal", "CAN");
+    const page = await open("/p/Canal#projects", mika, { ...PHONE, viewport: { width: 390, height: 300 } });
+    await expect(rail(page)).toBeFocused();
+    await expect(rail(page)).toHaveCSS("outline-style", "none");
   });
 });

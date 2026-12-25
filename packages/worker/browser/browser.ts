@@ -97,6 +97,26 @@ export async function hold(page: Page, address: RegExp): Promise<() => void> {
   return goOn;
 }
 
+/**
+ * Holds back what the site answers at this address to a page that asks for it with `ask`. Resolves when the site has made
+ * that answer, to the function that lets it go.
+ */
+export async function holdAnswer(page: Page, address: RegExp, ask: () => Promise<unknown>): Promise<() => void> {
+  let goOn = () => {};
+  const later = new Promise<void>((done) => (goOn = done));
+  const isMade = new Promise<void>((done) =>
+    page.route(address, async (route) => {
+      const response = await route.fetch();
+      done();
+      await later;
+      await route.fulfill({ response });
+    }),
+  );
+  await ask();
+  await isMade;
+  return goOn;
+}
+
 /** Resolves when the page has got so many answers from this address, and has done with them what it does. */
 export async function answered(page: Page, address: RegExp, times = 1): Promise<void> {
   let missing = times;

@@ -58,7 +58,7 @@ describe("what is written in an issue", () => {
     await expect(comment(page)).toHaveValue("It begins with the sea");
     await page.context().setOffline(true);
     await send(page);
-    await expect(said(page)).toHaveText("Not sent. Is the network there?");
+    await expect(said(page)).toHaveText("Not sent. Check your connection.");
     await page.context().setOffline(false);
     await page.context().clearCookies();
     await send(page);
@@ -173,7 +173,7 @@ describe("what is written in an issue", () => {
     await comment(page).fill("It begins with the **sea**.");
     await page.context().setOffline(true);
     await look.click();
-    await expect(said(page)).toHaveText("Not sent. Is the network there?");
+    await expect(said(page)).toHaveText("Not sent. Check your connection.");
     await expect(comment(page)).toBeVisible();
     await page.context().setOffline(false);
     await look.click();
@@ -317,7 +317,7 @@ describe("a picture in an issue", () => {
     await expect(said(page)).not.toHaveText(/list\.txt/);
     await page.context().setOffline(true);
     await comment(page).drop({ files: picture("map.png") });
-    await expect(said(page)).toHaveText("Not sent. Is the network there?");
+    await expect(said(page)).toHaveText("Not sent. Check your connection.");
     await expect(comment(page)).toHaveValue(before);
   });
 

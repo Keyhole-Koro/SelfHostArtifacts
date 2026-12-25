@@ -1,8 +1,8 @@
-/** Going from one screen of a project to the next: links, sheets, the way back, and what is asked for last. */
+/** Going from one screen of a project to the next: links, the way back, and what is asked for last. */
 import type { FrontStep } from "@artifact/shared";
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator, Page } from "playwright";
-import { answered, DESK, expect, hold, mayLog, open, PHONE } from "./browser.ts";
+import { answered, DESK, expect, hold, holdAnswer, mayLog, open, TABLET } from "./browser.ts";
 import {
   asked,
   beside,
@@ -10,14 +10,18 @@ import {
   change,
   choose,
   follow,
-  left,
+  heading,
   panel,
-  press,
+  place,
+  places,
   project,
+  pull,
+  rail,
   right,
   said,
   search,
   UPRIGHT,
+  withLateStyle,
 } from "./project.ts";
 import { issue, type Person, person, published } from "./seed.ts";
 
@@ -26,113 +30,8 @@ beforeAll(async () => {
   mika = await person("Mika", "root");
 });
 
-const heading = (page: Page, name: string) => centre(page).getByRole("heading", { name });
-const places = (page: Page) => page.getByRole("navigation", { name: "In this project" });
 /** How far the pane is scrolled in which something is. */
 const spot = (page: Page) => centre(page).evaluate((main) => main.scrollTop);
-/** Goes to a page whose style comes last. Safari does not wait for that before it runs the scripts. */
-async function withLateStyle(page: Page, go: () => Promise<unknown>): Promise<void> {
-  const goOn = await hold(page, /\/site\.css/);
-  await Promise.all([page.waitForResponse(/\/frame\.js/).then(goOn), go()]);
-}
-
-describe("a sheet on a phone", () => {
-  const menu = (page: Page) => page.getByRole("navigation", { name: "Menu" });
-
-  it("closes when something in it is chosen, and the way back leads to where it was opened", async () => {
-    await project("Harbor", "HAR");
-    const page = await open("/p/Harbor", mika, PHONE);
-    await follow(menu(page), "All");
-    await follow(left(page), "Issues");
-    await expect(heading(page, "Issues")).toBeVisible();
-    await expect(left(page)).toBeHidden();
-    await follow(centre(page), "Paint the pier");
-    await expect(beside(page, "HAR-2")).toBeInViewport();
-    await page.goBack();
-    await expect(beside(page, "HAR-2")).toHaveCount(0);
-    await page.goBack();
-    await expect(heading(page, "Waiting for you")).toBeVisible();
-    await expect(left(page)).toBeHidden();
-    await expect(page).toHaveURL(/\/p\/Harbor$/);
-    await page.goForward();
-    await expect(heading(page, "Issues")).toBeVisible();
-  });
-
-  it("closes in place when its address has opened it, and needs no network for that", async () => {
-    await project("Dock", "DOC");
-    const page = await open("/p/Dock#left", mika, PHONE);
-    await page.context().setOffline(true);
-    await page.keyboard.press("Escape");
-    await expect(left(page)).toBeHidden();
-    await expect(page).toHaveURL(/\/p\/Dock$/);
-    await follow(menu(page), "All");
-    await expect(left(page)).toBeInViewport();
-    await page.keyboard.press("Escape");
-    await expect(left(page)).toBeHidden();
-    await expect(page).toHaveURL(/\/p\/Dock$/);
-  });
-
-  it("has room for its menu, also when it has little else", async () => {
-    await project("Sound", "SOU");
-    const page = await open("/p/Sound?open=SOU-2", mika, PHONE);
-    await beside(page, "SOU-2").locator("summary", { hasText: "Not begun" }).click();
-    const last = beside(page, "SOU-2").getByRole("button", { name: "Canceled" });
-    await expect(last).toBeInViewport({ ratio: 1 });
-    await last.click();
-    await expect(said(page)).toContainText("SOU-2 is now in “Canceled”");
-  });
-
-  it("is not there any more when one comes back from another project", async () => {
-    await project("Pier", "PIE");
-    await project("Wharf", "WHA");
-    const page = await open("/p/Pier", mika, PHONE);
-    const projects = page.getByRole("navigation", { name: "Projects" });
-    await page.getByRole("banner").getByRole("link", { name: "Pier" }).click();
-    await follow(projects, "Wharf");
-    await expect(page).toHaveURL(/\/p\/Wharf$/);
-    await page.goBack();
-    await expect(page).toHaveURL(/\/p\/Pier$/);
-    await expect(projects).toBeHidden();
-  });
-});
-
-describe("the left pane of an upright tablet", () => {
-  it("is closed by its button, also when it was a sheet before the screen was turned", async () => {
-    await project("Marina", "MAR");
-    const page = await open("/p/Marina#left", mika, UPRIGHT);
-    await expect(left(page)).toBeVisible();
-    await press(page, "Left pane");
-    await expect(left(page)).toBeHidden();
-    await press(page, "Left pane");
-    await expect(left(page)).toBeVisible();
-    await follow(left(page), "Pages");
-    await expect(heading(page, "Pages")).toBeVisible();
-    await expect(left(page)).toBeHidden();
-  });
-});
-
-describe("a window that becomes wider or narrower", () => {
-  it("can be used as a whole then, and no pane comes up as a sheet", async () => {
-    await project("Levee", "LEV");
-    const wide = (width: number) => ({ width, height: 834 });
-    const page = await open("/p/Levee?open=LEV-2", mika, { viewport: wide(507) });
-    await expect(page.locator("main")).toHaveJSProperty("inert", true);
-    // Without a screen WebKit draws only when it is asked to, and knows the new size only then.
-    await page.evaluate(() =>
-      requestAnimationFrame(function draw() {
-        requestAnimationFrame(draw);
-      }),
-    );
-    await page.setViewportSize(wide(834));
-    await expect(page.locator("main")).toHaveJSProperty("inert", false);
-    await follow(beside(page, "LEV-2"), "Close");
-    await press(page, "Left pane");
-    await expect(left(page)).toBeVisible();
-    await page.setViewportSize(wide(507));
-    await expect(left(page)).toBeHidden();
-    await expect(page.locator("main")).toHaveJSProperty("inert", false);
-  });
-});
 
 describe("the way back", () => {
   it("leads to the same spot of a list, and another list begins at its top", async () => {
@@ -148,8 +47,7 @@ describe("the way back", () => {
     await map.scrollIntoViewIfNeeded();
     spots.push(await spot(page));
 
-    await map.click();
-    await expect(page).toHaveURL(/\/a\//);
+    await page.goto("/auth/login"); // It is no screen in the frame: from there the way back loads the list anew.
     await withLateStyle(page, () => page.goBack());
     await expect(map).toBeInViewport();
     expect(await spot(page)).toBe(spots[1]);
@@ -163,6 +61,22 @@ describe("the way back", () => {
     expect(await spot(page)).toBe(spots[1]);
     await page.goto("/p/Strand/pages");
     expect(await spot(page)).toBe(0);
+  });
+
+  it("is not taken any more by whoever has gone forward again before it was there", async () => {
+    await project("Bight", "BIG");
+    const page = await open("/p/Bight", mika);
+    await follow(places(page), "Issues");
+    await expect(heading(page, "Issues")).toBeVisible();
+    await page.reload(); // It has not kept the screen before any more.
+    const goOn = await hold(page, /\/p\/Bight$/);
+    await page.goBack();
+    await page.goForward();
+    const came = answered(page, /\/p\/Bight$/);
+    goOn();
+    await came;
+    await expect(heading(page, "Issues")).toBeVisible();
+    await expect(page).toHaveURL(/\/issues$/);
   });
 
   it("leaves out the place that one is at already", async () => {
@@ -283,11 +197,57 @@ describe("what is asked for last", () => {
     await choose(centre(page), "Steel");
     await follow(places(page), "Issues");
     await expect(heading(page, "Issues")).toBeVisible();
-    const waits = page.getByRole("navigation", { name: "Projects" }).getByRole("link", { name: /Mole/ });
+    const waits = rail(page).getByRole("link", { name: /Mole/ });
     await expect(waits).toContainText("1");
     goOn();
     await expect(waits).not.toContainText("1");
     await expect(heading(page, "Issues")).toBeVisible();
+
+    // Also when the site had made that other screen before.
+    await project("Ness", "NES");
+    await page.goto("/p/Ness");
+    const send = await hold(page, /\/NES-3\/comments$/);
+    await choose(centre(page), "Steel");
+    const show = await holdAnswer(page, /\/p\/Ness\/issues$/, () => follow(places(page), "Issues"));
+    const isSent = answered(page, /\/p\/Ness\?/);
+    send();
+    await isSent;
+    show();
+    await expect(heading(page, "Issues")).toBeVisible();
+    await expect(rail(page).getByRole("link", { name: /Ness/ })).not.toContainText("1");
+  });
+});
+
+describe("a press while the panes glide", () => {
+  /** Presses a link that has the panes glide, and stops them on their way. */
+  async function stopAfter(link: Locator): Promise<void> {
+    await link.click();
+    await link.page().waitForFunction(() => {
+      const glide = document
+        .getAnimations()
+        .filter(({ effect }) => (effect as KeyframeEffect).pseudoElement?.startsWith("::view-transition"));
+      for (const one of glide) one.pause();
+      return glide.length > 0;
+    });
+  }
+
+  it("ends that, and counts once for what lies there", async () => {
+    await project("Cape", "CAP");
+    for (const [size, screen] of Object.entries({ desk: DESK, tablet: TABLET })) {
+      const page = await open("/p/Cape", mika, { ...screen, reducedMotion: "no-preference" });
+      const counted: string[] = [];
+      page.on("request", (one) => /comments$|open=CAP-2$/.test(one.url()) && counted.push(one.url()));
+      await stopAfter(centre(page).getByRole("link", { name: "Repair the crane" }));
+      await pull(centre(page).getByRole("button", { name: /Hemp/ }), 0, 46); // It is let go on the answer below.
+      await stopAfter(beside(page, "CAP-1").getByRole("link", { name: "Close" }));
+      expect(counted, size).toHaveLength(0);
+      const { x, y } = await place(centre(page).getByRole("link", { name: "Paint the pier" }));
+      if (size === "tablet") await page.touchscreen.tap(x, y);
+      else await page.mouse.click(x, y);
+      await expect(beside(page, "CAP-2"), size).toBeVisible();
+      expect(counted, size).toHaveLength(1);
+      await page.close();
+    }
   });
 });
 
@@ -343,7 +303,7 @@ describe("a site that does not answer as it should", () => {
     await expect(said(page)).toHaveText("It did not work (502). Try again.");
     await page.context().setOffline(true);
     await follow(centre(page), "Paint the pier");
-    await expect(said(page)).toHaveText("The site cannot be reached. Is the network there?");
+    await expect(said(page)).toHaveText("The site cannot be reached. Check your connection.");
     await expect(centre(page).getByText("Hemp or steel?")).toBeVisible();
     await expect(page).toHaveURL(/\/p\/Weir$/);
   });

@@ -63,11 +63,11 @@ document.addEventListener("click", (event) => {
   event.preventDefault();
 });
 
-// A link that says that it is a button is pressed like one.
+// A link that says that it is a button is pressed like one: once, however long one holds the key.
 on("keydown", "a[role=button]", (button: HTMLElement, event) => {
   if (event.key !== " ") return;
   event.preventDefault();
-  button.click();
+  if (!event.repeat) button.click();
 });
 
 /** Shows a pane, or folds it. Where there is no room beside a panel, that closes for it. */
@@ -189,5 +189,6 @@ function drawn(): void {
 }
 document.addEventListener("turned", drawn);
 onceStyled(drawn);
-addEventListener("load", drawn); // Only now the sheet is there that the address names.
+// Only after that the sheet is there that the address names. Where the style has come late, Safari takes until then.
+addEventListener("load", () => setTimeout(drawn));
 keepFresh();

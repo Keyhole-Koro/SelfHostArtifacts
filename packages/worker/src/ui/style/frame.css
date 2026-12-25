@@ -22,7 +22,7 @@
   -webkit-touch-callout: none;
 }
 /* A part of the screen has the focus only so that the keys scroll it: it is nothing to press. */
-[tabindex="-1"]:focus {
+:is([tabindex="-1"], .sheet):focus {
   outline: none;
 }
 
@@ -686,7 +686,7 @@ form[aria-busy="true"] {
   .sheet {
     position: fixed;
     z-index: 21;
-    inset: auto 0 0;
+    inset: auto env(safe-area-inset-right) 0 env(safe-area-inset-left);
     width: auto;
     max-height: 88%;
     margin: 0;

@@ -150,7 +150,8 @@ function attend(root: HTMLElement, inputs: Input[], changed: () => void): void {
   root.addEventListener("change", changed);
   // Enter goes to the next box, as in a form: a value has no line breaks.
   root.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" || e.isComposing || !(e.target instanceof HTMLTextAreaElement)) return;
+    // The Enter that ends a word in Japanese is not meant so, and in Safari it says that by its number alone.
+    if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || !(e.target instanceof HTMLTextAreaElement)) return;
     const at = boxes.indexOf(e.target);
     if (at < 0) return;
     e.preventDefault();

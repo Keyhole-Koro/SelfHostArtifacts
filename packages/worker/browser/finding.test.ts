@@ -67,6 +67,8 @@ describe("finding a page", () => {
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { name: "Search" })).toBeVisible();
     await expect(page.getByRole("link", { name: /Mend the sail/ })).toBeVisible();
+    // The browser gives the focus to the field, and may come to that only now.
+    await expect(page.getByRole("main").getByRole("searchbox")).toBeFocused();
     await page.getByRole("link", { name: /Boat/ }).focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(boat);

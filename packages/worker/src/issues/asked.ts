@@ -99,7 +99,7 @@ export function answers(
     return html`<p class="soft">${t.asksNothing}</p>${mayAnswer ? form(html`${field(key)}${settle()}`) : null}`;
   return questions.map((question) => {
     const inner = question.choices.length ? choose(question) : html`${field(question.id)}${settle()}`;
-    return html`<div class="ask">${folded(question.body, render(question.body), screen.lang)}${mayAnswer ? form(inner, question) : null}</div>`;
+    return html`<div class="ask" data-key="${question.id}">${folded(question.body, render(question.body), screen.lang)}${mayAnswer ? form(inner, question) : null}</div>`;
   });
 
   function form(inner: Html, question?: Question): Html {

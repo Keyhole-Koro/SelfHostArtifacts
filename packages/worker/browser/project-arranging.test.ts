@@ -2,7 +2,22 @@
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator, Page } from "playwright";
 import { answered, BROWSER, DESK, expect, hold, mayLog, open, PHONE, TABLET } from "./browser.ts";
-import { bar, blocks, centre, follow, left, panel, place, press, project, pull, right, said } from "./project.ts";
+import {
+  asked,
+  bar,
+  blocks,
+  centre,
+  change,
+  follow,
+  left,
+  panel,
+  place,
+  press,
+  project,
+  pull,
+  right,
+  said,
+} from "./project.ts";
 import { type Person, person } from "./seed.ts";
 
 let mika: Person;
@@ -53,6 +68,17 @@ describe("the buttons for arranging", () => {
     goOn();
     await expect.poll(() => inOrder(centre(page))).toEqual(["In flight", "Next up", "Waiting for you"]);
   });
+
+  it("count each press also for whoever is done before the moves are", async () => {
+    const page = await arrange("Basin", "BAS");
+    await block(page, "Waiting for you").click();
+    const goOn = await hold(page, /\/front\/arrange$/);
+    for (const _ of [1, 2]) await press(tools(page), "One place later");
+    await follow(tools(page), "Done");
+    goOn();
+    await expect(said(page)).toContainText("The new arrangement is in use");
+    await expect(blocks(centre(page))).toContainText(["Next up", "Waiting for you"]);
+  });
 });
 
 describe("pulling a block", () => {
@@ -96,6 +122,23 @@ describe("pulling a block", () => {
     await expect.poll(() => inOrder(centre(page))).toEqual(["Next up", "In flight", "Waiting for you"]);
   });
 
+  it("leaves alone what somebody else has moved or taken off meanwhile", async () => {
+    const page = await arrange("Haven", "HAV");
+    const goOn = await hold(page, /\/front\/arrange$/);
+    const top = (await place(grip(page, "Waiting for you"))).y - 30;
+    for (const name of ["In flight", "Next up"]) {
+      await take(page, name, { at: top });
+      await page.mouse.up();
+    }
+    await take(page, "In flight", { down: 30 });
+    await change("Haven", 0, [{ put: { id: "ask" }, in: "right" }, { take_out: "work" }], asked);
+    goOn();
+    await expect(ghost(page)).toHaveCount(0);
+    await page.mouse.up();
+    await expect.poll(() => inOrder(centre(page))).toEqual(["Next up"]);
+    await expect.poll(() => inOrder(right(page))).toEqual(["Waiting for you"]);
+  });
+
   it("is given up on Escape, which closes nothing then", async () => {
     const page = await arrange("Dock", "DOC");
     await take(page, "Next up", { down: -300 });
@@ -130,7 +173,7 @@ describe("pulling a block", () => {
     mayLog(/Failed to load resource/);
     await page.context().setOffline(true);
     await pull(grip(page, "Next up"), 0, -300);
-    await expect(said(page)).toHaveText("Not sent. Is the network there?");
+    await expect(said(page)).toHaveText("Not sent. Check your connection.");
     expect(await inOrder(centre(page))).toEqual(["Waiting for you", "In flight", "Next up"]);
   });
 });
