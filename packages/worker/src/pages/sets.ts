@@ -3,7 +3,7 @@
  * name for it, each of its pages by its name in the set.
  */
 import type { Source } from "@artifact/shared";
-import { all, run, sql } from "../core/sql.ts";
+import { all, first, run, sql } from "../core/sql.ts";
 import type { ArtifactRow } from "./store.ts";
 
 interface SetRow {
@@ -35,11 +35,11 @@ export async function touchSet(db: D1Database, id: string, title: string | null)
 }
 
 /**
- * The pages of a set, the oldest first. A page in the trash is still one: its key stays its own until the trash is
- * emptied, so that a build that has the key again gets it back.
+ * The page with a key of a set. It may be in the trash: the key stays its own until the trash is emptied, so that a
+ * build that has the key again gets it back.
  */
-export const membersOf = (db: D1Database, setId: string): Promise<(ArtifactRow & { set_key: string })[]> =>
-  all(db, sql`select * from artifacts where set_id = ${setId} order by created_at`);
+export const memberOf = (db: D1Database, setId: string, key: string): Promise<ArtifactRow | undefined> =>
+  first(db, sql`select * from artifacts where set_id = ${setId} and set_key = ${key}`);
 
 /** Takes a page out of its set, which frees its key for another page. */
 export async function leaveSet(db: D1Database, id: string): Promise<void> {
@@ -54,7 +54,7 @@ export interface SetPage {
   source: Source | null;
 }
 
-/** The pages of a set that are not in the trash, as they are now. */
+/** The pages of a set that are not in the trash, the oldest first. */
 export async function setPages(db: D1Database, setId: string): Promise<SetPage[]> {
   const rows = await all<Omit<SetPage, "source"> & { source: string | null }>(
     db,

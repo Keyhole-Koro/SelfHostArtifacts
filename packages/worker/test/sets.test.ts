@@ -144,6 +144,27 @@ describe("page sets", () => {
     expect((await detail(device, cpu.id)).title).toBe("CPU time");
   });
 
+  it("goes on from what another build of the set stored meanwhile", async () => {
+    const device = await createDevice();
+    const { body } = await publishSet(device, BUILD, { key: "busy" });
+    const [map, film] = [byKey(body, "map").id, byKey(body, "film/key").id];
+    // The other build gets to the film while this one stores the map.
+    await env.DB.prepare(
+      `create trigger meanwhile after insert on versions when new.artifact_id = '${map}' begin
+         insert into versions (artifact_id, version, entry, files, created_by, created_at)
+           select artifact_id, 2, entry, files, created_by, created_at from versions where artifact_id = '${film}';
+         update artifacts set current_version = 2 where id = '${film}';
+       end`,
+    ).run();
+    const again = await publishSet(device, { ...BUILD, "shared.js": "console.log(2)" }, { key: "busy" });
+    await env.DB.prepare("drop trigger meanwhile").run();
+    expect(again.status).toBe(200);
+    expect(again.body.pages.map((page: any) => [page.key, page.version])).toEqual([
+      ["map", 2],
+      ["film/key", 3],
+    ]);
+  });
+
   it("leaves a page in the project that somebody moved it to, and still gives it what the build has", async () => {
     const device = await createDevice();
     const first = await publishSet(device, BUILD, { key: "moved" });

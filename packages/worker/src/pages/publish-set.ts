@@ -5,7 +5,7 @@ import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";
 import { projectNamed } from "../projects/spaces.ts";
 import { checkParent, createPage, inProject, type Made, resolveFiles, saveVersion } from "./publish.ts";
-import { insertSet, leaveSet, membersOf, setPages, setsWithKey, touchSet } from "./sets.ts";
+import { insertSet, leaveSet, memberOf, setPages, setsWithKey, touchSet } from "./sets.ts";
 import {
   type ArtifactRow,
   getArtifact,
@@ -29,14 +29,12 @@ export interface PublishedSet {
   left: { key: string; id: string }[];
 }
 
-/** A build, with what the site has of it already. */
 interface Build {
   asked: SetRequest;
   files: NewVersion["files"];
   project: string | null;
   setId: string;
-  /** The pages of the set by key, also those in the trash. */
-  members: Map<string, ArtifactRow>;
+  /** The pages that it adopts, by the key that each is to have. */
   adopted: Map<string, ArtifactRow>;
 }
 
@@ -50,28 +48,25 @@ interface Build {
  * check that every page names the build it just sent.
  */
 export async function publishSet(work: Work, asked: SetRequest): Promise<PublishedSet> {
-  const { db } = work;
   const { project, top, adopted } = await projectOf(work, asked);
   const files = await resolveFiles(work, asked.files);
   const setId = await setFor(work, asked, project, adopted);
-  const members = new Map((await membersOf(db, setId)).map((page) => [page.set_key, page]));
-  const build = { asked, files, project, setId, members, adopted };
+  const build = { asked, files, project, setId, adopted };
   const done = new Map<string, Published>();
   for (const page of parentsFirst(asked.pages)) {
     // A page under another page of the set goes under that page; a top page under the request's parent, if it names one.
     const parent = page.parent ? done.get(page.parent) : top;
     done.set(page.key, await publishMember(work, build, page, parent));
   }
-  const sources = new Map((await setPages(db, setId)).map((page) => [page.id, page.source]));
+  const members = await setPages(work.db, setId);
+  const sources = new Map(members.map(({ id, source }) => [id, source]));
   return {
     project,
     pages: asked.pages.map(({ key }) => {
       const { id, version, status } = done.get(key)!;
       return { key, id, version, status, source: sources.get(id) ?? null };
     }),
-    left: [...members]
-      .filter(([key, page]) => !page.deleted_at && !done.has(key))
-      .map(([key, page]) => ({ key, id: page.id })),
+    left: members.filter(({ set_key }) => !done.has(set_key)).map(({ set_key, id }) => ({ key: set_key, id })),
   };
 }
 
@@ -183,22 +178,25 @@ async function publishMember(work: Work, build: Build, page: BuildPage, parent?:
 }
 
 /**
- * The page with a key of the set, if there is one. When it is in the trash (deleted by hand, or pruned when a build no
- * longer had it), it comes back at its URL, since the build has it again; unless a page is adopted for the key, which
- * takes it, and the page in the trash stays there, out of the set.
+ * The page with a key of the set, if there is one, as it is by now: another build may be at work on the same pages.
+ * When it is in the trash (deleted by hand, or pruned when a build no longer had it), it comes back at its URL, since
+ * the build has it again; unless a page is adopted for the key, which takes it, and the page in the trash stays there,
+ * out of the set.
  */
 async function memberWith(
   work: Work,
-  { asked, members, adopted }: Build,
+  { asked, setId, adopted }: Build,
   key: string,
   parent?: Parent,
 ): Promise<{ member?: ArtifactRow; restored?: boolean }> {
-  const member = members.get(key);
-  if (!member?.deleted_at) return { member: member ?? adopted.get(key) };
-  if (adopted.has(key)) {
-    await leaveSet(work.db, member.id);
-    return { member: adopted.get(key) };
+  const member = await memberOf(work.db, setId, key);
+  if (member && !member.deleted_at) return { member };
+  const newcomer = adopted.get(key);
+  if (newcomer) {
+    if (member) await leaveSet(work.db, member.id);
+    return { member: await getArtifact(work.db, newcomer.id) };
   }
+  if (!member) return {};
   await restoreArtifact(work.db, member.id, parent?.id);
   await audit(work, "artifact.restore", { type: "artifact", id: member.id }, { metadata: { set: asked.key } });
   return { member: await getArtifact(work.db, member.id), restored: true };
