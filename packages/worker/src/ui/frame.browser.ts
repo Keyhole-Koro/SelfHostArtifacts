@@ -168,5 +168,6 @@ function drawn(): void {
 }
 document.addEventListener("turned", drawn);
 onceStyled(drawn);
-addEventListener("load", drawn); // Only now the sheet is there that the address names.
+// Only after that the sheet is there that the address names. Where the style has come late, Safari takes until then.
+addEventListener("load", () => setTimeout(drawn));
 keepFresh();

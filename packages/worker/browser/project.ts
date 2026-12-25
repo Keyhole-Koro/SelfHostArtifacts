@@ -2,7 +2,7 @@
 import type { FrontStep } from "@artifact/shared";
 import type { Locator, Page } from "playwright";
 import { signedJson } from "../test/support/helpers.ts";
-import { TABLET } from "./browser.ts";
+import { answered, hold, TABLET } from "./browser.ts";
 import { agent, issue, published } from "./seed.ts";
 
 export const UPRIGHT = { ...TABLET, viewport: { width: 834, height: 1194 } };
@@ -47,6 +47,12 @@ export const blocks = (pane: Locator) => pane.getByRole("heading", { level: 2 })
 /** The field in which one searches a full list, and what is in the list then. */
 export const search = (page: Page) => centre(page).getByRole("searchbox");
 export const titles = (page: Page) => centre(page).locator("[data-block=all] .row .w").allTextContents();
+
+/** Goes to a page whose style comes last. Safari does not wait for that before it runs the scripts. */
+export async function withLateStyle(page: Page, go: () => Promise<unknown>): Promise<void> {
+  const goOn = await hold(page, /\/site\.css/);
+  await Promise.all([answered(page, /\/frame\.js/).then(goOn), go()]);
+}
 
 /** The middle of something. */
 export async function place(what: Locator): Promise<{ x: number; y: number }> {

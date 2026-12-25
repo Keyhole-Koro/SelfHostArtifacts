@@ -19,6 +19,7 @@ import {
   send,
   titles,
   UPRIGHT,
+  withLateStyle,
 } from "./project.ts";
 import { issue, type Person, person } from "./seed.ts";
 
@@ -236,7 +237,8 @@ describe("a single key", () => {
 describe("a sheet on a phone", () => {
   it("has the focus also when it was there from the beginning, and nothing behind it can be reached", async () => {
     await project("Jetty", "JET");
-    const page = await open("/p/Jetty#left", mika, PHONE);
+    const page = await open("/", mika, PHONE);
+    await withLateStyle(page, () => page.goto("/p/Jetty#left"));
     await expect(left(page)).toBeFocused();
     await expect(page.locator("main")).toHaveJSProperty("inert", true);
     await page.keyboard.press("Escape");

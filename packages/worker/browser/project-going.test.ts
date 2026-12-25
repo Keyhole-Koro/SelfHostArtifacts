@@ -20,6 +20,7 @@ import {
   said,
   search,
   UPRIGHT,
+  withLateStyle,
 } from "./project.ts";
 import { issue, type Person, person, published } from "./seed.ts";
 
@@ -33,11 +34,6 @@ const places = (page: Page) => page.getByRole("navigation", { name: "In this pro
 const rail = (page: Page) => page.getByRole("navigation", { name: "Projects" });
 /** How far the pane is scrolled in which something is. */
 const spot = (page: Page) => centre(page).evaluate((main) => main.scrollTop);
-/** Goes to a page whose style comes last. Safari does not wait for that before it runs the scripts. */
-async function withLateStyle(page: Page, go: () => Promise<unknown>): Promise<void> {
-  const goOn = await hold(page, /\/site\.css/);
-  await Promise.all([page.waitForResponse(/\/frame\.js/).then(goOn), go()]);
-}
 
 describe("a sheet on a phone", () => {
   const menu = (page: Page) => page.getByRole("navigation", { name: "Menu" });
