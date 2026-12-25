@@ -116,6 +116,21 @@ describe("a secret", () => {
     await expect(page.getByText("4711 0815")).toBeVisible();
   });
 
+  it("is not said to be gone when the site only has a moment of trouble", async () => {
+    mayLog(/500/);
+    const trouble = (route: Route) => route.fulfill({ status: 500, json: {} });
+    const page = await open("about:blank");
+    await page.route(/\/state$/, trouble, { times: 1 });
+    await page.goto((await shared()).link);
+    await expect(page.getByText("Something went wrong. Reload the page.")).toBeVisible();
+    await page.route(/\/sealed$/, trouble, { times: 1 });
+    await page.reload();
+    await show(page);
+    await expect(page.getByText("Something went wrong. Reload the page.")).toBeVisible();
+    await page.reload();
+    await expect(page.getByText(/^Here is the secret\./)).toBeVisible();
+  });
+
   it("is not taken by a browser that cannot keep its key", async () => {
     const { id, link } = await shared();
     const page = await open("about:blank");

@@ -105,7 +105,8 @@ const link = location.pathname.replace(/\/+$/, "");
 /** It is the link that counts here, and not who is signed in: no cookies. */
 async function answer<T>(step: string): Promise<T> {
   const res = await fetch(link + step, { credentials: "omit", cache: "no-store" });
-  if (!res.ok) throw new NothingToShow("gone");
+  if (res.status === 404) throw new NothingToShow("gone");
+  if (!res.ok) throw new Error(`The site answered with ${res.status}.`);
   return res.json();
 }
 
