@@ -1,7 +1,3 @@
-import { generateKeyPairSync } from "node:crypto";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { type IssueImport, type IssueImportReport, type IssueListResponse, issueImportSchema } from "@artifact/shared";
 import { afterEach, beforeEach, describe, expect, it, mock } from "@artifact/testing";
 import { differences } from "../src/issues/linear/compare.ts";
@@ -9,7 +5,7 @@ import { convert, stateOf } from "../src/issues/linear/convert.ts";
 import { formatLinear, importLinear, portions } from "../src/issues/linear/import.ts";
 import type { LinearIssue, LinearProject, LinearTeam } from "../src/issues/linear/read.ts";
 import { filesOf, textFrom } from "../src/issues/linear/text.ts";
-import { paths, saveConfig } from "../src/profile.ts";
+import { pairedHome, useProfile } from "./cli-fixture.ts";
 
 const at = (day: number) => `2026-12-${String(day).padStart(2, "0")}T00:00:00.000Z`;
 const issue = (number: number, more: Partial<LinearIssue> = {}): LinearIssue => ({
@@ -403,13 +399,9 @@ describe("the move from Linear", () => {
   const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
   beforeEach(() => {
-    process.env["XDG_CONFIG_HOME"] = mkdtempSync(join(tmpdir(), "artifact-linear-"));
-    process.env["ARTIFACT_KEYRING"] = "file";
+    useProfile(pairedHome("site.example"));
     process.env["ARTIFACT_PROJECT"] = "Deck";
     process.env["LINEAR_API_KEY"] = "lin_secret";
-    saveConfig({ host: "site.example", device_id: "dev1" });
-    mkdirSync(join(paths.key(), ".."), { recursive: true });
-    writeFileSync(paths.key(), generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }));
     sent = [];
     keys = [];
     issues = [

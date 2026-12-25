@@ -1,9 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { generateKeyPairSync } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   type IssueCommentView,
@@ -18,19 +14,16 @@ import {
   type TrackerSummary,
 } from "@artifact/shared";
 import { afterEach, beforeEach, describe, expect, it, mock } from "@artifact/testing";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { runCommand } from "../src/commands.ts";
 import { workingBranch } from "../src/git.ts";
 import { withEdits } from "../src/issues/edit.ts";
 import { formatIssue, issueLine } from "../src/issues/format.ts";
 import { pullOf } from "../src/issues/sync.ts";
-import { createServer as createMcp } from "../src/mcp.ts";
-import { paths, saveConfig } from "../src/profile.ts";
+import { type CliFixture, cliFixture, type Reply, useProfile } from "./cli-fixture.ts";
+import { agent } from "./mcp-fixture.ts";
 
-/** A stand-in for the site: one project, Deck, with the issue DEC-1. It checks what it is sent against the real schemas and keeps it in `sent`. */
-let server: Server;
-let origin = "";
+/** A site with one project, Deck, that has the issue DEC-1. It checks what it is sent against the real schemas and keeps it in `sent`. */
+let f: CliFixture;
 let sent: { method: string; path: string; body: Record<string, unknown> }[];
 let detail: IssueDetail;
 let refuse: { status: number; code: string; message: string } | undefined;
@@ -40,7 +33,7 @@ const PICTURE = Buffer.from("89504e470d0a1a0a00", "hex");
 
 const summary = (more: Partial<IssueSummary> = {}): IssueSummary => ({
   key: "DEC-1",
-  url: `${origin}/issues/DEC-1`,
+  url: `${f.origin}/issues/DEC-1`,
   project: "Deck",
   title: "The bell rings twice",
   state: "todo",
@@ -117,100 +110,84 @@ const deck: TrackerSummary = {
   labels: ["Bug"],
 };
 
+/** What it says to a request: the path is that after /api/v1, and `json` what was sent. */
+function answer(method: string, path: string, json: Record<string, unknown>): Reply | "hang up" {
+  const check = (schema: { safeParse(v: unknown): { success: boolean; error?: { message: string } } }) => {
+    const r = schema.safeParse(json);
+    if (!r.success) throw new Error(`The site would refuse this: ${r.error!.message}\n${JSON.stringify(json)}`);
+  };
+  if (refuse && method !== "GET")
+    return { status: refuse.status, json: { error: { code: refuse.code, message: refuse.message } } };
+  if (path === "/issues/trackers") return { json: { trackers: [deck] } };
+  if (path === "/issues/pulse") return { json: { v: "2026-12-24T01:02:03.004Z" } };
+  if (path === "/issues/milestones") {
+    check(milestoneSchema);
+    const { name, due = null, closed = false } = json;
+    return { status: 201, json: { project: "Deck", name, due, closed, created: true } };
+  }
+  if (path === "/issues/files") return { status: 201, json: { path: `/issues/files/${json["sha256"] as string}.png` } };
+  if (path.startsWith("/issues/files/")) return breaks ? "hang up" : { picture: PICTURE };
+  if (path === "/issues/pulls") {
+    const pulls = (json["pulls"] as unknown[]).map((p) => pullSchema.parse(p));
+    const closes = [{ key: "DEC-1", state: "done", relation: "closes" }];
+    return { json: { pulls: pulls.map((p) => ({ url: p.url, issues: p.title.includes("DEC-1") ? closes : [] })) } };
+  }
+  if (path === "/blobs/check") return { json: { missing: json["hashes"] } };
+  if (path.startsWith("/blobs/")) return { json: {} };
+  if (method === "GET" && /^\/issues(\?|$)/.test(path)) {
+    const mine = ["Deck", null].includes(new URLSearchParams(path.split("?")[1] ?? "").get("project"));
+    return {
+      json: {
+        issues: mine ? [summary({ priority: 2, labels: ["Bug"], decision_since: "2026-12-02T00:00:00.000Z" })] : [],
+        counts: { backlog: 0, todo: mine ? 1 : 0, in_progress: 0, in_review: 0, done: 0, canceled: 0 },
+        more: false,
+      },
+    };
+  }
+  if (method === "GET" && path === "/issues/DEC-1") return { json: detail };
+  if (method === "POST" && path === "/issues") {
+    check(issueCreateSchema);
+    return { status: 201, json: { issue: summary({ title: json["title"] as string }), notes: [] } };
+  }
+  if (method === "PATCH" && path === "/issues/DEC-1") {
+    check(issueUpdateSchema);
+    return { json: { issue: summary({ state: (json["state"] as "todo" | undefined) ?? "todo" }), notes: [] } };
+  }
+  if (method === "PATCH" && path.startsWith("/issues/DEC-1/comments/"))
+    return { json: { issue: summary(), notes: [] } };
+  if (method === "POST" && path === "/issues/DEC-1/comments") {
+    check(issueCommentSchema);
+    const issue = summary(json["ask"] ? { decision_since: "2026-12-02T00:00:00.000Z" } : {});
+    return { status: 201, json: { id: "c1", url: `${f.origin}/issues/DEC-1#c-c1`, issue } };
+  }
+  return { status: 404, json: { error: { code: "not_found", message: `There is no ${path}` } } };
+}
+
 beforeEach(async () => {
-  process.env["XDG_CONFIG_HOME"] = mkdtempSync(join(tmpdir(), "artifact-issues-"));
-  process.env["ARTIFACT_KEYRING"] = "file";
-  process.env["ARTIFACT_PROJECT"] = "Deck";
   sent = [];
   refuse = undefined;
   breaks = false;
-  server = createServer(async (req, res) => {
-    const parts: Buffer[] = [];
-    for await (const part of req) parts.push(part as Buffer);
-    const raw = Buffer.concat(parts);
-    const url = req.url!.replace("/api/v1", "");
-    const json =
-      req.headers["content-type"] === "application/json" && raw.length
-        ? (JSON.parse(raw.toString()) as Record<string, unknown>)
-        : {};
-    sent.push({ method: req.method!, path: url, body: json });
-    const answer = (body: unknown, status = 200) =>
-      res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
-    const check = (schema: { safeParse(v: unknown): { success: boolean; error?: { message: string } } }) => {
-      const r = schema.safeParse(json);
-      if (!r.success) throw new Error(`The site would refuse this: ${r.error!.message}\n${JSON.stringify(json)}`);
-    };
-    try {
-      if (refuse && req.method !== "GET")
-        return answer({ error: { code: refuse.code, message: refuse.message } }, refuse.status);
-      if (url === "/issues/trackers") return answer({ trackers: [deck] });
-      if (url === "/issues/pulse") return answer({ v: "2026-12-24T01:02:03.004Z" });
-      if (url === "/issues/milestones") {
-        check(milestoneSchema);
-        const { name, due = null, closed = false } = json;
-        return answer({ project: "Deck", name, due, closed, created: true }, 201);
-      }
-      if (url === "/issues/files") return answer({ path: `/issues/files/${json["sha256"] as string}.png` }, 201);
-      if (url.startsWith("/issues/files/") && breaks) return void req.socket.destroy();
-      if (url === "/issues/pulls") {
-        for (const p of json["pulls"] as unknown[]) pullSchema.parse(p);
-        return answer({
-          pulls: (json["pulls"] as { url: string; title: string }[]).map((p) => ({
-            url: p.url,
-            issues: p.title.includes("DEC-1") ? [{ key: "DEC-1", state: "done", relation: "closes" }] : [],
-          })),
-        });
-      }
-      if (url.startsWith("/issues/files/")) return res.writeHead(200, { "content-type": "image/png" }).end(PICTURE);
-      if (url === "/blobs/check") return answer({ missing: json["hashes"] });
-      if (url.startsWith("/blobs/")) return answer({});
-      if (req.method === "GET" && /^\/issues(\?|$)/.test(url)) {
-        const mine = ["Deck", null].includes(new URLSearchParams(url.split("?")[1] ?? "").get("project"));
-        return answer({
-          issues: mine ? [summary({ priority: 2, labels: ["Bug"], decision_since: "2026-12-02T00:00:00.000Z" })] : [],
-          counts: { backlog: 0, todo: mine ? 1 : 0, in_progress: 0, in_review: 0, done: 0, canceled: 0 },
-          more: false,
-        });
-      }
-      if (req.method === "GET" && url === "/issues/DEC-1") return answer(detail);
-      if (req.method === "POST" && url === "/issues") {
-        check(issueCreateSchema);
-        return answer({ issue: summary({ title: json["title"] as string }), notes: [] }, 201);
-      }
-      if (req.method === "PATCH" && url === "/issues/DEC-1") {
-        check(issueUpdateSchema);
-        return answer({ issue: summary({ state: (json["state"] as "todo" | undefined) ?? "todo" }), notes: [] });
-      }
-      if (req.method === "PATCH" && url.startsWith("/issues/DEC-1/comments/"))
-        return answer({ issue: summary(), notes: [] });
-      if (req.method === "POST" && url === "/issues/DEC-1/comments") {
-        check(issueCommentSchema);
-        const issue = summary(json["ask"] ? { decision_since: "2026-12-02T00:00:00.000Z" } : {});
-        return answer({ id: "c1", url: `${origin}/issues/DEC-1#c-c1`, issue }, 201);
-      }
-      answer({ error: { code: "not_found", message: `There is no ${url}` } }, 404);
-    } catch (e) {
-      answer({ error: { code: "test", message: (e as Error).message } }, 500);
-    }
+  f = await cliFixture((method, url, body) => {
+    const path = url.replace("/api/v1", "");
+    // What is PUT is the bytes of a picture.
+    const json = body && method !== "PUT" ? JSON.parse(body) : {};
+    sent.push({ method, path, body: json });
+    return answer(method, path, json);
   });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
-  origin = `http://${host}`;
   detail = whole({ body: "It rings.\n\n- [ ] Look\n- [ ] Fix" });
-  saveConfig({ host, device_id: "dev1" });
-  mkdirSync(join(paths.key(), ".."), { recursive: true });
-  writeFileSync(paths.key(), generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }));
+  useProfile(f);
+  process.env["ARTIFACT_PROJECT"] = "Deck";
 });
 
 afterEach(() => {
   delete process.env["ARTIFACT_PROJECT"];
   mock.restoreAll();
-  return new Promise<void>((done) => server.close(() => done()));
+  return f.close();
 });
 
 const changes = () => sent.filter((x) => x.method !== "GET");
 const picture = (name = "shot.png") => {
-  const path = join(mkdtempSync(join(tmpdir(), "artifact-issues-picture-")), name);
+  const path = join(mkdtempSync(join(f.work, "picture-")), name);
   writeFileSync(path, PICTURE);
   return path;
 };
@@ -225,18 +202,6 @@ async function run(...args: string[]): Promise<string> {
     log.mock.restore();
   }
   return lines.join("\n");
-}
-
-/** An agent's session with the MCP server. */
-async function agent() {
-  const client = new Client({ name: "test", version: "0" });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  await Promise.all([createMcp().connect(a), client.connect(b)]);
-  const call = async (name: string, args: Record<string, unknown> = {}) => {
-    const r = await client.callTool({ name, arguments: args });
-    return `${r.isError ? "ERROR " : ""}${(r.content as { text: string }[])[0]!.text}`;
-  };
-  return { client, call };
 }
 
 describe("artifact issue", () => {
@@ -284,7 +249,7 @@ describe("artifact issue", () => {
   });
 
   it("shows one by its key, its number or its address", async () => {
-    for (const as of [["DEC-1"], ["dec-1"], ["1"], ["show", "#1"], [`${origin}/issues/DEC-1`]])
+    for (const as of [["DEC-1"], ["dec-1"], ["1"], ["show", "#1"], [`${f.origin}/issues/DEC-1`]])
       expect(await run(...as)).toMatch(/^DEC-1 The bell rings twice\nTodo · Deck · /);
     await expect(run("wat")).rejects.toThrow('there is no "wat"');
     await expect(run("show")).rejects.toThrow("Usage: artifact issue show <key>");
@@ -434,7 +399,7 @@ describe("artifact issue", () => {
   });
 
   it("starts one on the branch one is on, but not on the main one", async () => {
-    const repo = mkdtempSync(join(tmpdir(), "artifact-issues-repo-"));
+    const repo = mkdtempSync(join(f.work, "repo-"));
     const git = (...args: string[]) => execFileSync("git", ["-C", repo, ...args], { stdio: "ignore" });
     git("init", "-b", "main");
     expect(workingBranch(repo)).toBeUndefined();
@@ -508,7 +473,7 @@ describe("artifact issue", () => {
   });
 
   it("tells the site of what gh says about pull requests, but for those from forks", async () => {
-    const bin = mkdtempSync(join(tmpdir(), "artifact-issues-gh-"));
+    const bin = mkdtempSync(join(f.work, "bin-"));
     const pull = (number: number, more: object) => ({
       url: `https://github.com/o/r/pull/${number}`,
       title: `No. ${number}`,

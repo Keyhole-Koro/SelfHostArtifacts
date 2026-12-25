@@ -1,4 +1,4 @@
-import type { SecretCreateResponse } from "@artifact/shared";
+import type { SecretCreate, SecretCreateResponse } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
 import { operation } from "../operation.ts";
 import { numberOf, value } from "../options.ts";
@@ -24,7 +24,8 @@ export const request = operation({
       "secret_status and call secret_send. Never put a secret in a page or in the conversation; use this instead.",
     input: (z) => ({ label: label(z), expires_in_hours: hours(z) }),
   },
-  run: (request) => signedJson<SecretCreateResponse>(session(), "POST", "/api/v1/secrets", request),
+  run: (request) =>
+    signedJson<SecretCreateResponse>(session(), "POST", "/api/v1/secrets", request satisfies SecretCreate),
   text: {
     person: (r) => `Request ${r.id}. Give this link to the recipient:\n${r.url}\nIt works until ${r.expires_at}.`,
     agent: (r) =>

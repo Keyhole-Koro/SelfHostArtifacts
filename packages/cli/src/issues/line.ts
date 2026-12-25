@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { ArtifactError } from "../error.ts";
+import { ArtifactError, badArgs } from "../error.ts";
 import { type Given, orEmpty, value } from "../options.ts";
 
 /** How the commands under `artifact issue` are named, and how they read their lines. */
@@ -33,10 +33,8 @@ const NAMES_ISSUE = /^(#?[A-Za-z][A-Za-z0-9]{1,9}-\d+|#?\d+|https?:\/\/\S+)$/;
 export const verbOf = (word: string): Verb | undefined =>
   verbNamed(word) ?? (NAMES_ISSUE.test(word) ? "show" : undefined);
 
-const wrong = (message: string) => new ArtifactError(message, "bad_args");
-
 /** What to throw at a line that does not say what its command needs. */
-export const usage = (what: string) => wrong(`Usage: artifact issue ${what}. Run \`artifact issue --help\`.`);
+export const usage = (what: string) => badArgs(`Usage: artifact issue ${what}. Run \`artifact issue --help\`.`);
 
 export const unknownVerb = (word: string) =>
   usage(`${Object.keys(VERBS).join("|")} — there is no "${word.slice(0, 40)}"`);
@@ -47,9 +45,9 @@ export function onlyIssue(verb: Verb, words: string[], needs = ""): string {
   if (key === undefined) throw usage(`${verb} <key>${needs}`);
   if (next === undefined) return key;
   const then = verbNamed(next);
-  if (then) throw wrong(`Write what to do first: artifact issue ${then} ${key}`);
+  if (then) throw badArgs(`Write what to do first: artifact issue ${then} ${key}`);
   const rest = [next, ...more].join(" ").trim().slice(0, 60);
-  throw wrong(
+  throw badArgs(
     `\`artifact issue ${verb}\` takes one issue; what is "${rest}"? To say something under it: artifact issue comment ${key} <text…>`,
   );
 }
@@ -61,7 +59,7 @@ export const BODY = { body: orEmpty(value), "body-file": value };
 export function bodyOf(o: Given<typeof BODY>): string | undefined {
   const file = o["body-file"];
   if (file === undefined) return o.body;
-  if (o.body !== undefined) throw wrong("Give the text with --body or with --body-file, not both.");
+  if (o.body !== undefined) throw badArgs("Give the text with --body or with --body-file, not both.");
   try {
     return readFileSync(file === "-" ? 0 : file, "utf8");
   } catch {
@@ -79,7 +77,7 @@ export function issueAndText(
   if (key === undefined) throw needed;
   const inline = words.join(" ").trim();
   const long = bodyOf(options);
-  if (inline && long !== undefined) throw wrong(`Give the ${what} once: as words, or with --body or --body-file.`);
+  if (inline && long !== undefined) throw badArgs(`Give the ${what} once: as words, or with --body or --body-file.`);
   const text = long ?? inline;
   if (!text.trim()) throw needed;
   return [key, text];

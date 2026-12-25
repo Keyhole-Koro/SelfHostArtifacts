@@ -16,10 +16,13 @@ import { dirname, join } from "node:path";
 import { ArtifactError } from "./error.ts";
 
 /**
- * Everything the CLI keeps on disk, per profile:
- *   ~/.config/artifact/<profile>/config.json  host and device id
- *   ~/.config/artifact/<profile>/key.pem      the device's Ed25519 private key (0600)
- *   ~/.config/artifact/<profile>/state.json   which local file was published as which artifact
+ * What the command keeps on this computer is in a folder for each profile, ~/.config/artifact/<profile>/:
+ *   config.json                   the site's host, this device's id, and its public key for the vault
+ *   key.pem                       the device's Ed25519 private key, which signs its requests (0600)
+ *   state.json                    which local file was published as which page
+ *   vault-key.json                the device's key for the vault, where there is no keyring (vault/keystore.ts)
+ *   vault-key.lock                there while a command looks for that key or makes it (vault/device-key.ts)
+ *   vault-plaintext-targets.json  the env files that a person lets the vault write (vault/plaintext.ts)
  */
 
 export interface ProfileConfig {
@@ -139,7 +142,7 @@ export function rememberSeen(id: string, version: number): void {
   writeJson(paths.state(), state);
 }
 
-export function forgetArtifact(id: string): void {
+export function forgetPage(id: string): void {
   const state = loadState();
   for (const [path, entry] of Object.entries(state.files)) if (entry.id === id) delete state.files[path];
   writeJson(paths.state(), state);

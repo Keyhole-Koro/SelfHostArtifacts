@@ -1,12 +1,12 @@
 import type { SecretListResponse, SecretSummary } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
+import { fingerprint } from "../crypto.ts";
 import { command, tool } from "../operation.ts";
 import { numberOf, value } from "../options.ts";
-import { fingerprint } from "../secret.ts";
 import { secretId } from "./input.ts";
 
 interface SecretState extends SecretSummary {
-  /** Computed here from the public key, so a server that swapped the key cannot fake it. */
+  /** Computed here from the public key, so a site that swapped the key cannot fake it. */
   fingerprint: string | null;
 }
 

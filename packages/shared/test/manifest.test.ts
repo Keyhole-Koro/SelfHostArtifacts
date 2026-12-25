@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@artifact/testing";
-import { invalidPathReason, manifestSchema } from "../src/manifest.ts";
-import { canonicalRequest, formatSignatureHeader, parseSignatureHeader } from "../src/signature.ts";
+import { manifestSchema } from "../src/manifest.ts";
+import { invalidPathReason } from "../src/pages.ts";
 
 const ref = `sha256:${"a".repeat(64)}`;
 
@@ -56,22 +56,5 @@ describe("manifestSchema", () => {
     });
     expect(r.success).toBe(false);
     expect(r.error?.issues.map((i) => [i.code, i.path.join(".")])).toEqual([["too_big", "links"]]);
-  });
-});
-
-describe("signature header", () => {
-  it("round-trips", () => {
-    const p = { key: "dev1", ts: 1700000000, nonce: "abc_-1", sig: "c2ln" };
-    expect(parseSignatureHeader(formatSignatureHeader(p))).toEqual(p);
-  });
-
-  it("refuses other schemes and malformed fields", () => {
-    expect(parseSignatureHeader("Bearer x")).toBeUndefined();
-    expect(parseSignatureHeader("Artifact-Sig key=a,ts=x,nonce=b,sig=c")).toBeUndefined();
-    expect(parseSignatureHeader("Artifact-Sig key=a b,ts=1,nonce=b,sig=c")).toBeUndefined();
-  });
-
-  it("puts each part on its own line", () => {
-    expect(canonicalRequest("post", "/api/v1/x?y=1", 5, "n", "h")).toBe("POST\n/api/v1/x?y=1\n5\nn\nh");
   });
 });

@@ -1,5 +1,6 @@
 import { targetIsStale, type VaultStatusResponse, type VaultTarget } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
+import { utcMinute } from "../format.ts";
 import { vaultCollections } from "./collections.ts";
 import { collectionPath } from "./names.ts";
 
@@ -30,10 +31,8 @@ export function formatStatus({ collection, secrets }: VaultStatusResponse): stri
 function standing(target: VaultTarget, current: number): string {
   const { delivered, latest } = target;
   if (delivered && !targetIsStale(target, current))
-    return `v${delivered.version} delivered ${toTheMinute(delivered.delivered_at)}`;
+    return `v${delivered.version} delivered ${utcMinute(delivered.delivered_at)}`;
   if (latest?.result === "failed" && (!delivered || latest.delivered_at > delivered.delivered_at))
-    return `v${latest.version} FAILED ${toTheMinute(latest.delivered_at)}`;
+    return `v${latest.version} FAILED ${utcMinute(latest.delivered_at)}`;
   return delivered ? `v${delivered.version} STALE (push v${current})` : `NOT DELIVERED (push v${current})`;
 }
-
-export const toTheMinute = (at: string) => at.slice(0, 16).replace("T", " ");

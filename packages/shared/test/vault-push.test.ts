@@ -48,6 +48,7 @@ describe("delivery target addresses", () => {
       "circleci://0a1b2c3d-1111-4222-8333-444455556666/harbor-stg/SITE_PASSWORD",
       "github://example/Harbor/BOT_PASSWORD?environment=stg",
       "wrangler://artifacts/SESSION_SECRET?config=wrangler.local.toml&cwd=packages%2Fworker",
+      "wrangler://my_boat/SESSION_SECRET",
       "envfile:///home/me/app/.env.local#PAYMENTS_KEY",
     ])
       expect(formatVaultTarget(parseVaultTarget(` ${address} `))).toBe(address);
@@ -70,7 +71,8 @@ describe("delivery target addresses", () => {
     expect(message("circleci://gh/org/ctx/VAR?token=nope")).toMatch(/token=<collection>\/<name>/);
     expect(message("github://owner/repo/GITHUB_TOKEN")).toMatch(/not an Actions secret name/);
     expect(message("github://owner/repo/1BAD")).toMatch(/not an Actions secret name/);
-    expect(message("wrangler://My Worker/NAME")).toMatch(/not a Worker name/);
+    for (const worker of ["My Worker", "My_boat", "-boat"])
+      expect(message(`wrangler://${worker}/NAME`)).toMatch(/not a Worker name/);
     expect(message("envfile://relative/.env#KEY")).toMatch(/absolute/);
     expect(message("envfile:///home/me/.env")).toMatch(/after #/);
     expect(message(`gcp://harbor-123456/${"a".repeat(400)}`)).toMatch(/longer than 400/);

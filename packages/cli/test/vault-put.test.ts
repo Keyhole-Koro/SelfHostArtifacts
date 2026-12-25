@@ -1,8 +1,7 @@
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { generateKeyPair } from "../src/crypto.ts";
 import { vaultPut } from "../src/vault/secrets.ts";
-import { type CliFixture, cliFixture } from "./cli-fixture.ts";
+import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
 
 /** A collection that this computer may put values into, but not read: the site tells it nothing but where a put stands. */
 const SECRET = "/api/v1/vault/collections/harbor-prod/secrets/DROPPED";
@@ -27,8 +26,7 @@ beforeEach(async () => {
     current = version;
     return { status: 201, json: { version } };
   });
-  process.env["XDG_CONFIG_HOME"] = join(f.work, "config");
-  delete process.env["ARTIFACT_PROFILE"];
+  useProfile(f);
 });
 afterEach(() => f.close());
 

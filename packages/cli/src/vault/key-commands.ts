@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { buffer } from "node:stream/consumers";
 import { command, operation } from "../operation.ts";
 import { flag, value } from "../options.ts";
-import { vaultDevices, vaultInit, vaultKey, vaultRecover } from "../vault.ts";
+import { vaultKey } from "./device-key.ts";
+import { vaultDevices } from "./members.ts";
+import { vaultInit, vaultRecover } from "./owner.ts";
 
 export const init = command({
   name: "vault init",

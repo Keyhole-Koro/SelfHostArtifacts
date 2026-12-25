@@ -2,20 +2,22 @@ import {
   parseVaultTarget,
   targetIsStale,
   VAULT_TARGET_KINDS,
+  type VaultDeliveryCreate,
   type VaultSecretStatus,
   type VaultStatusResponse,
   type VaultTarget,
   type VaultTargetKind,
 } from "@artifact/shared";
 import { type Session, session } from "../client.ts";
-import { ArtifactError } from "../error.ts";
-import { containsValue, WITHHELD } from "../vault-command.ts";
+import { ArtifactError, badArgs } from "../error.ts";
+import { utcMinute } from "../format.ts";
 import type { Delivered } from "./destinations/destination.ts";
 import { destinationOf } from "./destinations/kinds.ts";
 import { unconfirmedPlaintext } from "./plaintext.ts";
+import { containsValue, WITHHELD } from "./printed.ts";
 import { type OpenedSecret, openSecret } from "./secrets.ts";
-import { toTheMinute, vaultStatus } from "./status.ts";
-import { type Delivery, recordDelivery } from "./targets.ts";
+import { vaultStatus } from "./status.ts";
+import { recordDelivery } from "./targets.ts";
 
 /**
  * Delivery (`artifact vault push`): each secret's targets say where its value must go; this computer opens the value,
@@ -23,7 +25,7 @@ import { type Delivery, recordDelivery } from "./targets.ts";
  * "vault push".
  */
 
-export interface PushOptions {
+interface PushOptions {
   /** One secret; every secret of the collection by default. */
   name?: string;
   /** Show what would be delivered, open nothing. */
@@ -36,9 +38,9 @@ export interface PushOptions {
   verify?: boolean;
 }
 
-export type PushAction = "skipped" | "planned" | "delivered" | "failed";
+type PushAction = "skipped" | "planned" | "delivered" | "failed";
 
-export interface PushItem {
+interface PushItem {
   secret: string;
   version: number;
   target: string;
@@ -48,7 +50,7 @@ export interface PushItem {
   detail: string;
 }
 
-export interface PushResult {
+interface PushResult {
   collection: string;
   dry_run: boolean;
   items: PushItem[];
@@ -59,10 +61,7 @@ export async function vaultPush(collectionName: string, options: PushOptions = {
   const { only, dryRun = false, force = false, verify = true } = options;
   const unknown = only?.find((kind) => !(VAULT_TARGET_KINDS as readonly string[]).includes(kind));
   if (unknown !== undefined)
-    throw new ArtifactError(
-      `"${unknown}" is not a kind of target. The kinds are ${VAULT_TARGET_KINDS.join(", ")}.`,
-      "bad_args",
-    );
+    throw badArgs(`"${unknown}" is not a kind of target. The kinds are ${VAULT_TARGET_KINDS.join(", ")}.`);
   const s = session();
   const status = await vaultStatus(collectionName);
   const { collection } = status;
@@ -101,7 +100,7 @@ function plan(collection: string, secret: VaultSecretStatus, target: VaultTarget
   const version = secret.current_version;
   const item = { secret: secret.name, version, target: address, kind };
   if (delivered && !force && !targetIsStale(target, version)) {
-    const detail = `v${delivered.version} already delivered ${toTheMinute(delivered.delivered_at)}`;
+    const detail = `v${delivered.version} already delivered ${utcMinute(delivered.delivered_at)}`;
     return { ...item, action: "skipped", detail };
   }
   const change = delivered ? `v${delivered.version} → v${version}` : "never delivered";
@@ -122,7 +121,7 @@ async function deliver(
   // What a tool said goes back to the caller and into the site's record: never with the value in it.
   const shown = (text: string) => (opened && containsValue(text, opened.value) ? WITHHELD : text);
   const reason = (e: unknown) => shown(e instanceof Error ? e.message : String(e));
-  const record = (delivery: Delivery) => recordDelivery(s, collection, item.secret, targetId, delivery);
+  const record = (delivery: VaultDeliveryCreate) => recordDelivery(s, collection, item.secret, targetId, delivery);
 
   let delivered: Delivered;
   try {

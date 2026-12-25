@@ -1,3 +1,4 @@
+import { PRIORITY_NAMES } from "@artifact/shared";
 import type { Zod } from "../operation.ts";
 
 /** What several of the tools on issues take. */
@@ -16,6 +17,6 @@ export const pictures = (z: Zod) =>
       "Absolute paths of local PNG, JPEG, WebP or GIF files to show in the text: write ![what it shows](file name) where each goes, or it goes to the end",
     );
 
-export const priority = (z: Zod) => z.enum(["none", "urgent", "high", "medium", "low"]).optional();
+export const priority = (z: Zod) => z.enum(PRIORITY_NAMES).optional();
 
 export const choices = (z: Zod) => z.array(z.string()).max(8).optional();

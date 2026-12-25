@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { issues } from "../src/issues/list.ts";
 import { activity } from "../src/pages/activity.ts";
@@ -6,9 +5,9 @@ import { instructionsFor } from "../src/pages/design.ts";
 import { list } from "../src/pages/list.ts";
 import { read } from "../src/pages/read.ts";
 import { search } from "../src/pages/search.ts";
-import { type CliFixture, cliFixture } from "./cli-fixture.ts";
+import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
 
-/** The server refuses a request whose signature is not over the address that arrived, as the Worker does. */
+/** The stand-in refuses a request whose signature is not over the address that arrived, as the site does. */
 let f: CliFixture;
 beforeEach(async () => {
   f = await cliFixture((_, url) => {
@@ -17,9 +16,7 @@ beforeEach(async () => {
       return { json: { version: 1, versions: [{ version: 1, entry: "index.html", files: {} }] } };
     return { json: { results: [], artifacts: [], items: [], pages: [], issues: [] } };
   });
-  process.env["XDG_CONFIG_HOME"] = join(f.work, "config");
-  process.env["ARTIFACT_KEYRING"] = "file";
-  delete process.env["ARTIFACT_PROFILE"];
+  useProfile(f);
 });
 afterEach(() => f.close());
 

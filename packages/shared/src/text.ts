@@ -1,10 +1,16 @@
+import { pageIdAt } from "./pages.ts";
+
 /**
- * What a page says and what it links to, read from its HTML: by the CLI when it publishes, and by
- * the server when someone changes a page's source in the browser. With it, the server can search
+ * What a page says and what it links to, read from its HTML: by the command when it publishes, and by
+ * the site when someone changes a page's source in the browser. With it, the site can search
  * pages, show what links to each page and compare versions. Text that a page's scripts write at
  * run time is not seen.
  */
-import { MAX_TEXT_CHARS } from "./manifest.ts";
+
+/** At most this much of a page's text is kept for search and comparing versions. */
+export const MAX_TEXT_CHARS = 100_000;
+/** At most so many of the pages it links to. */
+export const MAX_LINKS = 1000;
 
 const BLOCK =
   /<\/?(?:p|div|h[1-6]|li|ul|ol|tr|td|th|table|thead|tbody|section|article|header|footer|main|nav|aside|pre|blockquote|figure|figcaption|dt|dd|dl|details|summary|br|hr|title|label|button|option)\b[^>]*>/gi;
@@ -50,34 +56,29 @@ export function pageText(html: string): string {
 
 /** The ids of the pages on `origin` that the HTML links to (/a/<id>, absolute or from the root). */
 export function pageLinks(html: string, origin: string): string[] {
-  const host = new URL(origin).host;
-  const out = new Set<string>();
-  for (const m of html.matchAll(/\bhref\s*=\s*(["'])(.*?)\1/gis)) {
-    let url: URL;
-    try {
-      url = new URL(decode(m[2]!), origin);
-    } catch {
-      continue;
-    }
-    const id = /^\/a\/([0-9a-z]{16})(?:\/|$)/.exec(url.pathname)?.[1];
-    if (id && url.host === host) out.add(id);
-  }
-  return [...out].slice(0, 1000);
+  const links = [...html.matchAll(/\bhref\s*=\s*(["'])(.*?)\1/gis)].map((link) => decode(link[2]!));
+  return pagesAt(links, origin);
 }
 
 /** The ids of the pages on `origin` that Markdown links to: [text](/a/<id>), or a URL in <…>. */
 export function markdownLinks(md: string, origin: string): string[] {
-  const host = new URL(origin).host;
-  const out = new Set<string>();
-  for (const m of md.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)|<(https?:\/\/[^>\s]+)>/g)) {
+  const links = md.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)|<(https?:\/\/[^>\s]+)>/g);
+  const addresses = [...links].map((link) => link[1] ?? link[2]!);
+  return pagesAt(addresses, origin);
+}
+
+function pagesAt(addresses: string[], origin: string): string[] {
+  const { host } = new URL(origin);
+  const ids = new Set<string>();
+  for (const address of addresses) {
     let url: URL;
     try {
-      url = new URL(m[1] ?? m[2]!, origin);
+      url = new URL(address, origin);
     } catch {
       continue;
     }
-    const id = /^\/a\/([0-9a-z]{16})(?:\/|$)/.exec(url.pathname)?.[1];
-    if (id && url.host === host) out.add(id);
+    const id = pageIdAt(url.pathname);
+    if (id && url.host === host) ids.add(id);
   }
-  return [...out].slice(0, 1000);
+  return [...ids].slice(0, MAX_LINKS);
 }

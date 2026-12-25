@@ -2,23 +2,23 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "@artifact/testing";
-import { artifactIdFromUrl, type Session } from "../src/client.ts";
+import { pageIdFrom, type Session } from "../src/client.ts";
 import { ArtifactError } from "../src/error.ts";
-import { forgetArtifact, loadState, originFor, rememberPublish } from "../src/profile.ts";
+import { forgetPage, loadState, originFor, rememberPublish } from "../src/profile.ts";
 import { installSkills, uninstallSkills } from "../src/setup/skills.ts";
 import { VERSION } from "../src/version.ts";
 import { runCli } from "./cli-fixture.ts";
 
 const session = { origin: "https://artifacts.example.com" } as Session;
 
-describe("artifactIdFromUrl", () => {
-  it("reads the id from an artifact URL", () => {
-    expect(artifactIdFromUrl(session, "https://artifacts.example.com/a/x7k2m9q4p1r8t3v6")).toBe("x7k2m9q4p1r8t3v6");
-    expect(artifactIdFromUrl(session, "https://artifacts.example.com/a/x7k2m9q4p1r8t3v6/v/3")).toBe("x7k2m9q4p1r8t3v6");
+describe("pageIdFrom", () => {
+  it("reads the id of a page from its address", () => {
+    expect(pageIdFrom(session, "https://artifacts.example.com/a/x7k2m9q4p1r8t3v6")).toBe("x7k2m9q4p1r8t3v6");
+    expect(pageIdFrom(session, "https://artifacts.example.com/a/x7k2m9q4p1r8t3v6/v/3")).toBe("x7k2m9q4p1r8t3v6");
   });
 
-  it("refuses URLs of another deployment", () => {
-    expect(() => artifactIdFromUrl(session, "https://evil.example/a/x7k2m9q4p1r8t3v6")).toThrow(ArtifactError);
+  it("refuses the address of another site", () => {
+    expect(() => pageIdFrom(session, "https://evil.example/a/x7k2m9q4p1r8t3v6")).toThrow(ArtifactError);
   });
 });
 
@@ -42,11 +42,11 @@ describe("state", () => {
     process.env["XDG_CONFIG_HOME"] = mkdtempSync(join(tmpdir(), "artifact-test-"));
   });
 
-  it("remembers which file was published as which artifact", () => {
+  it("remembers which file was published as which page", () => {
     rememberPublish("/a/page.html", { id: "x", url: "u", version: 1 });
     rememberPublish("/a/page.html", { id: "x", url: "u", version: 2 });
     expect(loadState().files["/a/page.html"]).toEqual({ id: "x", url: "u", version: 2 });
-    forgetArtifact("x");
+    forgetPage("x");
     expect(loadState().files).toEqual({});
   });
 });

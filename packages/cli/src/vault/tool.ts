@@ -1,10 +1,45 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { win32 } from "node:path";
+import { text } from "node:stream/consumers";
 import { ArtifactError } from "../error.ts";
 
-/** Starts a tool that gets a value. The value goes to its standard input, which is the caller's to write, and never into `args`. */
-export function startTool(bin: string, args: string[], cwd?: string): ChildProcessWithoutNullStreams {
+/** The command-line tools that values are given to (gcloud, gh, wrangler, circleci). Each has a login of its own here. */
+
+export interface Ran {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+/** Runs a tool. A value goes to it as `input`, on its standard input, and never into `args`, which every process here can read. */
+export async function runTool(
+  bin: string,
+  args: string[],
+  { input, cwd }: { input?: Uint8Array; cwd?: string } = {},
+): Promise<Ran> {
+  const child = start(bin, args, cwd);
+  child.stdin.on("error", () => undefined); // it may end without having read all
+  child.stdin.end(input);
+  try {
+    const [stdout, stderr, [code]] = await Promise.all([text(child.stdout), text(child.stderr), once(child, "close")]);
+    return { code: code ?? -1, stdout, stderr };
+  } catch (e) {
+    throw new ArtifactError(`Could not run ${bin}: ${(e as Error).message}`, "command_failed");
+  }
+}
+
+/** The entry of this name in the list that a tool prints as JSON; nothing when it prints something else, as older ones do. */
+export function listed<T extends { name: string }>({ stdout }: Ran, name: string): T | undefined {
+  try {
+    return (JSON.parse(stdout) as T[]).find((entry) => entry.name === name);
+  } catch {
+    return undefined;
+  }
+}
+
+function start(bin: string, args: string[], cwd?: string): ChildProcessWithoutNullStreams {
   if (process.platform !== "win32") return spawn(bin, args, { cwd });
   const it = windowsCommand(bin, args, process.env["PATH"] ?? "", existsSync);
   return spawn(it.command, it.args, { cwd, shell: it.shell });

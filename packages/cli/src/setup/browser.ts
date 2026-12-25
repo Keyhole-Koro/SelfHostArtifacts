@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { flag, type Given, value } from "../options.ts";
+import { onPath } from "./on-path.ts";
 
 /** What every command that opens a page takes. */
 export const BROWSER_OPTIONS = { browser: value, "no-browser": flag };
@@ -37,7 +38,7 @@ const BROWSERS: Record<string, { linux?: string[][]; darwin?: string[]; win32?: 
 function available(candidate: string[]): boolean {
   const [command, , app] = candidate;
   if (command === "flatpak") return spawnSync("flatpak", ["info", app!], { stdio: "ignore" }).status === 0;
-  return spawnSync("sh", ["-c", `command -v ${command}`], { stdio: "ignore" }).status === 0;
+  return onPath(command!);
 }
 
 /** The command line that opens a URL: the chosen browser, or the system default. */

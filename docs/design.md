@@ -535,6 +535,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 - 値は AES-256-GCM。追加認証データにコレクション・秘密の名前・版を入れる
 - 非常用の鍵は 32 バイトの乱数を Crockford base32（I・L・O・U なし）13 組で表示する。HKDF-SHA256 で AES の鍵にして持ち主の秘密鍵（JWK）を包む
 - 登録した端末の鍵が読めないとき（SSH 越しでキーリングが閉じている、など）は、新しい鍵を作らずに止まり、読めるようにする方法を伝える。別の鍵を登録するとその端末の grant が全部消えるため、作り直すのは人が `artifact vault key --replace` と書いたときだけ。Linux のキーリングは Secret Service と指定して開く。指定しないと `@napi-rs/keyring` は、Secret Service に届かないとき黙ってカーネルのキーリングを使い、そこの鍵は再起動で消える
+- 最初の鍵は、同時に動くコマンドのうち 1 つだけが作る。プロファイルの `vault-key.lock` を取れたものが作って登録し、ほかは待ってその鍵を使う（それぞれが作ると、サイトに残る鍵と端末に残る鍵が別になりうる）
 - 読める相手を足すときは、コレクションの秘密鍵を相手の公開鍵へ包み直すだけ（秘密を 1 つずつ包み直さない）。端末を外したときは、コレクションの鍵を作り直し、残るメンバーに包み直し、生きている版のデータ鍵も新しい鍵で包み直す（`rotate`）
 
 ### 流れ
@@ -584,7 +585,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 2026-11-21 に絞った。前はコマンドの名前（gcloud・gh・wrangler・circleci）だけを見ていて、引数は自由だった。`gh gist create --public -` で外へ出せ、コマンドの標準出力はそのままエージェントに返っていた。
 
-流せるのは、秘密を置き場へしまう次の 4 つの使い方だけ（`packages/cli/src/vault-command.ts`）。
+流せるのは、秘密を置き場へしまう次の 4 つの使い方だけ（`packages/cli/src/vault/pipes/` に 1 つずつある）。
 
 | 使い方 | 足せるもの |
 |---|---|
@@ -594,7 +595,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 | `circleci context store-secret` | `--org-id ID CONTEXT NAME` か `github\|bitbucket ORG CONTEXT NAME`、`--skip-update-check` |
 
 - 語ごとに確かめる（サブコマンド、位置引数、フラグ、フラグの値の形）。許可リストで、ほかは全部断る。値を表示するもの（`gh auth token`、`gcloud secrets versions access`、`--log-http`、`--debug`、`--no-store`）、ほかのファイルを読み込むもの（`--flags-file`、`--env-file`、`gh secret set -f`）、行き先を変えるもの（`--host`、`--token`、`--configuration`、`--repo HOST/…`、`--cwd`）が通らない。断るときは許される使い方を全部書いて返す
-- 実行するのは、確かめた部品から組み立て直したもの。シェルは通さない。`ARTIFACT_GCLOUD` の wrapper は使わない（それ自体が別のプログラムで、エージェントが書き換えうる場所に置かれがちなため。vault push は従来どおり使う）。メッセージに出すコマンドは、端末に貼っても何も実行されないようにシェル用に引用する
+- 実行するのは、確かめた部品から組み立て直したもの。シェルは通さない。例外は Windows の `.cmd`（gcloud と wrangler がそう）で、`cmd.exe` でしか起動できないので、どの語も引用符で囲んで渡し、それでも `cmd.exe` が読み替える字（`"`・`%`・`!`・改行）のある語は断る。Windows で探すのは PATH のフォルダだけ（作業中のフォルダにある `gcloud.cmd` を起動しないため）。`ARTIFACT_GCLOUD` の wrapper は使わない（それ自体が別のプログラムで、エージェントが書き換えうる場所に置かれがちなため。vault push は従来どおり使う）。メッセージに出すコマンドは、端末に貼っても何も実行されないようにシェル用に引用する
 - 作業ディレクトリは毎回作る空の一時ディレクトリ。エージェントが作業する場所のファイルで行き先を変えられないようにするため。wrangler 4 は作業ディレクトリの `.env` を自分の環境変数に読み、そこの `CLOUDFLARE_API_BASE_URL` に値とログインを送る。gh は git の remote からリポジトリを選ぶ（なので `--repo` などが必須）
 - 出力（標準出力・標準エラー）に値が入っていれば、その出力は丸ごと返さない。探す形は、そのままの値、空白を抜いたもの、1 行だけ（8 文字以上の行）、JSON・URL のエスケープ、16 進、base64（3 通りのずれ、URL 用も）で、どれも続いた 16 文字があれば当たりにする（途中で切れた一部も見つける）。短い値（3 桁の数字など）も探す。空白を抜いた出力（途中で折り返した値）と、二つの出力をつないだものも探す。64 KiB を超える出力も返さない。返すのは終了コードと、ツールの短いメッセージ（2000 文字まで）
 - MCP の `vault_use` はファイルを書かない。0600 でも、同じユーザーで動くエージェントは読める。ファイルが要るときは、人が端末で `artifact vault use … --out` を使う（エージェントはそれを頼む）
@@ -616,13 +617,13 @@ alter table secrets add column mode text not null default 'request';  -- request
 | Secret Manager | `gcp://<project>/<secret id>` | `gcloud secrets versions add … --data-file=-`（`ARTIFACT_GCLOUD` で wrapper を指定できる） | 作られた版番号。`--no-verify` を付けなければ `versions access` で読み戻し、SHA-256 を比べて捨てる。`--format` に `[private]` を付ける（付けないと gcloud が読んだ値を自分のログに残す） |
 | CircleCI の context | `circleci://<gh\|bb>/<org>/<context>/<VARIABLE>[?token=<collection>/<name>]`。GitHub App でつないだ組織は slug が無いので `circleci://<組織の id>/<context>/<VARIABLE>` | v2 API の `PUT /context/{id}/environment-variable/{name}`。token は金庫の秘密から読む（無ければ `CIRCLECI_TOKEN`）。どの秘密でも名指しできるので、CircleCI の token の形でないものは送らない | 読み戻せない。一覧の `updated_at` を記録 |
 | GitHub Actions の secret | `github://<owner>/<repo>/<NAME>[?environment=…]` | `gh secret set NAME`（標準入力） | 読み戻せない。`gh secret list` の `updatedAt` を記録 |
-| Cloudflare Worker | `wrangler://<worker>/<NAME>[?config=…&cwd=…]` | `wrangler secret put NAME`（標準入力）。Worker の新しいバージョンが出る。`--env-file` に空のファイルを渡し、作業ディレクトリの `.env` を読ませない（`CLOUDFLARE_API_BASE_URL` で行き先を変えられるため） | `wrangler secret list` に名前があるか |
-| 手元のファイル | `envfile:///絶対パス#KEY` | 600 のファイルの `KEY=` の行を書き換える | 読み戻して比べる（値のハッシュは記録しない）。平文が残る唯一の口なので、登録に `--plaintext-ok` が要り、一覧に印が付く。書くのは、その端末で人が `artifact vault target add … --plaintext-ok` で足したものだけ（プロファイルの `vault-plaintext-targets.json` に控える。0.10.0 までに足したものは控えが無いので、その端末でももう一度足す）。シンボリックリンクは足すときに断り、あとでリンクに替わっても書かない。サーバーにしかないもの（別の端末で足した、または乗っ取られた Worker が足した）は書かずに `failed` にする。MCP の `vault_target` では足せない |
+| Cloudflare Worker | `wrangler://<worker>/<NAME>[?config=…&cwd=…]` | `wrangler secret put NAME`（標準入力）。Worker の新しいバージョンが出る。届け先は必ず住所の Worker で、いつも `--name` で渡す。`config` が別の Worker の設定なら、足すときも配るときも断る。`--env-file` に空のファイルを渡し、作業ディレクトリの `.env` を読ませない（`CLOUDFLARE_API_BASE_URL` で行き先を変えられるため） | `wrangler secret list` に名前があるか |
+| 手元のファイル | `envfile:///絶対パス#KEY` | 600 のファイルの、そのキーの最後の行を `KEY=値` に置き換える（無ければ終わりに足す）。引用符は付けない（Docker の `--env-file` は引用符もエスケープも読まない）ので、改行・`#`・前後の空白のある値と、引用符で始まる値は断る | `util.parseEnv` で読み戻して比べる（値のハッシュは記録しない）。平文が残る唯一の口なので、登録に `--plaintext-ok` が要り、一覧に印が付く。書くのは、その端末で人が `artifact vault target add … --plaintext-ok` で足したものだけ（プロファイルの `vault-plaintext-targets.json` に控える。0.10.0 までに足したものは控えが無いので、その端末でももう一度足す）。シンボリックリンクは足すときに断り、あとでリンクに替わっても書かない。サーバーにしかないもの（別の端末で足した、または乗っ取られた Worker が足した）は書かずに `failed` にする。MCP の `vault_target` では足せない |
 
 - 値が端末の外へ出るのは配達先への入力（標準入力か TLS の本文）だけ。引数・ログ・MCP の結果には出ない。ツールのメッセージに値（の続いた 16 文字）が入っていれば、結果にも配達の記録にも載せない。メッセージを短くする前に確かめる。配達先の認証情報は Worker に置かず、gcloud・gh・wrangler はその端末のログインを使う
-- `gh` は値の終わりの改行を、`wrangler` は終わりの空白を落とす。そのときは届いたと記録するが、確かめたとはせず、落ちたことを書く
+- `gh` は値の終わりの改行を、`wrangler` は終わりの空白を落とす。そのときは届いたと記録するが、確かめたとはせず、落ちたことを書く。`vault use --run` は、終わりに空白のある値を wrangler に渡さずに断る
 - 配達先と配達の記録は D1（`vault_targets`・`vault_deliveries`、0017）に置き、どの端末からも同じ台帳が見える。配達先の住所は秘密ではないが、どこに何があるかは分かるので、grant のある端末にだけ返す
-- push は配達先ごとに「記録の版」と「今の版」を比べ、遅れているものだけ配る（`--force` で全部）。`--dry-run` は値を開かずに予定だけ出す。失敗は結果に残して次へ進み、`failed` として記録する。MCP の `vault_push` は既定で dry-run で、`apply: true` のときだけ配る
+- push は配達先ごとに「記録の版」と「今の版」を比べ、遅れているものだけ配る（`--force` で全部）。`--dry-run` は値を開かずに予定だけ出す。失敗は結果に残して次へ進み、`failed` として記録する。値は届いたのに記録だけ残せなかったときは、`failed` とは記録せずにそう伝える（次の push がもう一度配る）。MCP の `vault_push` は既定で dry-run で、`apply: true` のときだけ配る
 - `artifact vault import <collection> <name> gcp://…` は Secret Manager の最新の版を読んで金庫の版にし、配達先を登録して「届いた」と記録する。CircleCI と GitHub は値を読み戻せないので取り込めない
 - push は Cloud Run を再デプロイしない。Secret Manager の新しい版は次のリビジョンから効く
 - API: `GET /collections/:name/status`、`GET|POST /…/secrets/:secret/targets`、`DELETE /…/targets/:id`、`POST /…/targets/:id/deliveries`。監査は `vault.target_add`・`vault.target_remove`・`vault.push`（配達先と版と結果。値は含まない）
