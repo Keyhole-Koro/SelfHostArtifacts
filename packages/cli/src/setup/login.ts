@@ -6,6 +6,7 @@ import { session, signedJson } from "../client.ts";
 import { ArtifactError } from "../error.ts";
 import { command } from "../operation.ts";
 import { type Given, value } from "../options.ts";
+import { pause } from "../pause.ts";
 import { loadConfig, originFor, type ProfileConfig, paths, saveConfig, writePrivateFile } from "../profile.ts";
 import { BROWSER_OPTIONS, openBrowser } from "./browser.ts";
 
@@ -72,7 +73,7 @@ export async function pair(options: Given<typeof LOGIN_OPTIONS>): Promise<void> 
 
   const deadline = Date.parse(start.expires_at);
   while (Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, POLL_MS));
+    await pause(POLL_MS);
     const poll = await fetch(`${origin}/api/v1/devices/pair/${start.code}`)
       .then((res) => res.json() as Promise<PairPollResponse>)
       .catch(() => undefined); // It is asked again anyway.
