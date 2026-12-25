@@ -92,6 +92,24 @@ describe("an idea of an agent", () => {
   });
 });
 
+describe("what an agent has added at the left by itself", () => {
+  it("is said once in sight, also where that pane is folded or has no room beside the others", async () => {
+    await project("Mole", "MOL");
+    const guides = { put: { id: "guides", show: "list", of: "pages", title: "Guides" }, in: "left" };
+    await change("Mole", { steps: [guides] });
+    for (const [size, screen] of SIZES)
+      for (const folded of ["left:0", "left:1"]) {
+        const page = await open("/p/Mole", mika, screen);
+        await page.context().addCookies([{ name: FOLDED_COOKIE, value: folded, url: page.url() }]);
+        await page.goto("/p/Mole");
+        const said = page.getByText("Added by an agent").filter({ visible: true });
+        await expect(said, `${folded} on ${size}`).toHaveCount(1);
+        expect(await isInSight(said), `${folded} on ${size}`).toBe(true);
+        await page.close();
+      }
+  });
+});
+
 describe("the bar at the lower edge", () => {
   it("has room for all that one can do there on a small phone, in both languages", async () => {
     await project("Quay", "QUA");

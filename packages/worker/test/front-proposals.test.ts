@@ -109,6 +109,20 @@ describe("what an agent did by itself", () => {
     expect((await front("Cove")).shape.look).toBeUndefined();
   });
 
+  it("is said in the centre too when its pane is folded, and in narrow windows, which have no left one", async () => {
+    await page("Berth", "Bollards");
+    await change("Berth", 0, [guides], { what: "The guides at the left", why: "They look for them" });
+    const { html } = await see("/p/Berth");
+    const below = html.split('class="below"')[1]!;
+    expect(below).toMatch(/^><section class="block is-list tape" data-block="guides"/);
+    expect(wordsOf(below.split("</section>")[0]!)).toMatch(/Guides 1 Bollards .*They look for them Keep Remove$/);
+
+    const folding = { ...owner, cookie: `${owner.cookie}; ${FOLDED_COOKIE}=left:1` };
+    const folded = (await see("/p/Berth", folding)).html;
+    expect(read(folded, "centre")).toBe("Added by an agent The guides at the left They look for them Keep Remove");
+    expect(folded.match(/Added by an agent/g)).toHaveLength(1);
+  });
+
   it("is new until they have seen it on three days, and only what is drawn is seen", async () => {
     await page("Mole", "Stones");
     await change("Mole", 0, [guides]);
