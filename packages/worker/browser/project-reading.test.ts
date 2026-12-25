@@ -1,6 +1,9 @@
 /** A project that is there to be read: from one page to the next, and back to where one goes on. */
 import { beforeAll, it } from "@artifact/testing";
-import { expect, open } from "./browser.ts";
+import type { Page } from "playwright";
+import { env } from "../test/support/runtime.ts";
+import { expect, open, PHONE } from "./browser.ts";
+import { centre, dock, follow, left, press, rail, UPRIGHT } from "./project.ts";
 import { person, published } from "./seed.ts";
 
 beforeAll(async () => {
@@ -12,29 +15,80 @@ beforeAll(async () => {
 it("offers the next page to somebody who comes back from reading, by the way back as well as anew", async () => {
   const mika = await person("Mika", "root");
   const page = await open("/p/Almanac", mika);
-  const centre = page.getByRole("main");
-  const offered = centre.getByRole("heading", { level: 2 });
+  const offered = centre(page).getByRole("heading", { level: 2 });
+  const pages = left(page).getByRole("heading", { level: 2 });
   await expect(offered).toHaveText("Almanac");
-  await centre.getByRole("link", { name: "Read" }).click();
+  await expect(pages).toHaveText("Pages3");
+  await follow(centre(page), "Read");
   await page.waitForURL(/\/a\//);
   await expect(page).toHaveTitle(/Almanac/);
   await page.goBack();
   await expect(offered).toHaveText("Tides");
-  const words = await centre.getByText("1 of 3 pages read").boundingBox();
-  const button = await centre.getByRole("link", { name: "Read on" }).boundingBox();
-  expect(button!.y - (words!.y + words!.height), "the words do not touch the button").toBeGreaterThan(8);
+  await expect(pages).toHaveText("Pages1 of 3");
 
   await page.getByRole("contentinfo").getByRole("link", { name: "Next: Winds" }).click();
   await page.waitForURL(/\/a\//);
   await page.goto("/p/Almanac");
   await expect(offered).toHaveText("Tides");
-  await expect(centre).toContainText("2 of 3 pages read");
+  await expect(pages).toHaveText("Pages2 of 3");
+});
+
+/** A book of forty pages among many other projects. `userId` has read thirty of them. */
+async function voyage(userId: string): Promise<void> {
+  const rows = (n: number, into: string, values: string) =>
+    env.DB.prepare(`with recursive n(k) as (select 1 union all select k + 1 from n where k < ${n})
+      insert or ignore into ${into} select ${values} from n`);
+  const pages = "artifacts (id, title, project, position, current_version, created_at, updated_at)";
+  const at = "'2026-05-01T09:00:00.000Z'";
+  await env.DB.batch([
+    rows(1, "spaces (name, created_at)", `'Voyage', ${at}`),
+    rows(20, "spaces (name, created_at)", `'Berth ' || k, ${at}`),
+    rows(40, pages, `'voyage' || k, 'Day ' || k, 'Voyage', k, 1, ${at}, ${at}`),
+    rows(20, pages, `'berth' || k, 'Map', 'Berth ' || k, 1, 1, ${at}, ${at}`),
+    rows(
+      30,
+      "visits (user_id, artifact_id, at)",
+      `'${userId}', 'voyage' || k, '2026-05-02T09:' || (k + 10) || ':00.000Z'`,
+    ),
+  ]);
+}
+
+it("has what is marked in sight as soon as the pane with it comes up", async () => {
+  const mika = await person("Mika", "root");
+  await voyage(mika.userId);
+  const next = (page: Page) => left(page).getByRole("link", { name: "Day 31", exact: true });
+  const desk = await open("/p/Voyage", mika);
+  await expect(next(desk)).toBeInViewport({ ratio: 1 });
+  await expect(rail(desk).getByRole("link", { name: "Voyage" })).toBeInViewport({ ratio: 1 });
+
+  const upright = await open("/p/Voyage", mika, UPRIGHT);
+  await press(upright, "Left pane");
+  await expect(next(upright)).toBeInViewport({ ratio: 1 });
+
+  const phone = await open("/p/Voyage", mika, PHONE);
+  await follow(dock(phone), "Menu");
+  await expect(next(phone)).toBeInViewport({ ratio: 1 });
+});
+
+it("has the pages under the one that comes next, but never beside the left pane", async () => {
+  const mika = await person("Mika", "root");
+  await voyage(mika.userId);
+  const pages = (page: Page) => centre(page).getByRole("heading", { name: "Pages 30 of 40" });
+  await expect(pages(await open("/p/Voyage", mika, PHONE))).toBeVisible();
+  const upright = await open("/p/Voyage", mika, UPRIGHT);
+  await expect(pages(upright)).toBeVisible();
+  await press(upright, "Left pane");
+  await expect(pages(upright)).toBeHidden();
+  const desk = await open("/p/Voyage", mika);
+  await expect(pages(desk)).toBeHidden();
+  await press(desk, "Left pane");
+  await expect(pages(desk)).toBeVisible();
 });
 
 it("knows how far one is when the browser brings the screen back as it was", async () => {
   const mika = await person("Mika", "root");
   const page = await open("/p/Almanac", mika);
-  const offered = page.getByRole("main").getByRole("heading", { level: 2 });
+  const offered = centre(page).getByRole("heading", { level: 2 });
   await expect(offered).toHaveText("Almanac");
   const beside = await page.context().newPage();
   await beside.goto(await page.getByRole("link", { name: "Read" }).evaluate((link: HTMLAnchorElement) => link.href));

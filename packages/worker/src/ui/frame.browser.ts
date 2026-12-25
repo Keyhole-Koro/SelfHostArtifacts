@@ -8,7 +8,7 @@ import "./copy.browser.ts";
 import { all, elementOf, on, onceStyled, remember } from "./dom.browser.ts";
 import { keepFresh } from "./frame/fresh.browser.ts";
 import "./frame/keys.browser.ts";
-import { reveal } from "./frame/lines.browser.ts";
+import { revealInLines } from "./frame/lines.browser.ts";
 import { closeSheet, dropSheet, fold, isUp, phone, told } from "./frame/sheets.browser.ts";
 import { toast } from "./frame/toast.browser.ts";
 import { goingTo, type How, isNear, isShown, send, turn } from "./frame/turn.browser.ts";
@@ -183,7 +183,7 @@ document.addEventListener("keydown", (event) => {
 
 function drawn(): void {
   told();
-  reveal();
+  revealInLines();
   toast();
   writeOn();
 }

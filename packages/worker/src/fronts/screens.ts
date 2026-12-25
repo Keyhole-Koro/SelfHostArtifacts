@@ -18,7 +18,7 @@ import { listScreen } from "./lists/index.ts";
 import { goneQuery } from "./milestones.ts";
 import { drawPanel, HISTORY } from "./panel.ts";
 import { type PulseRow, pulseOf, pulseQuery } from "./pulse.ts";
-import { chipsOf, drawRegion } from "./regions.ts";
+import { chipsOf, drawRegion, pagesOf } from "./regions.ts";
 import type { Scene } from "./scene.ts";
 import { projectScreen } from "./screen.ts";
 import { blocksOf } from "./shape.ts";
@@ -82,6 +82,7 @@ async function frontScreen(work: Work, it: Around, front: Front): Promise<Html> 
   const left = shape.frame.left?.filter(({ id }) => marks.has(id)) ?? [];
   const marked = drawRegion({ ...shape, frame: { left } }, filled, scene("left"), marks);
   const below = marked && html`<div class="below">${marked}</div>`;
+  const pages = !arranging && pagesOf(shape, filled, scene("centre"), marks);
   if (hasNew) work.later("front", () => seeMarked(work.db, look.project, dateNow(screen.clock)));
 
   return projectScreen(
@@ -92,7 +93,7 @@ async function frontScreen(work: Work, it: Around, front: Front): Promise<Html> 
       regions: {
         header: draw("header"),
         left: draw("left"),
-        centre: html`${chips}${above}${below}${draw("centre")}`,
+        centre: html`${chips}${above}${below}${draw("centre")}${pages}`,
         right: draw("right"),
         footer: draw("footer"),
       },

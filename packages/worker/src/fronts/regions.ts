@@ -6,8 +6,9 @@ import { count } from "../ui/parts.ts";
 import { KIND_WORDS } from "../ui/words.ts";
 import type { Around } from "./around.ts";
 import { type AnyRows, drawBlock, type Filled, type Rows } from "./blocks/index.ts";
+import type { ListBlock, ListRow } from "./blocks/list.ts";
 import { drawChips, type PickBlock, takeOff } from "./blocks/pick.ts";
-import { MOST_LEAVES } from "./blocks/tree.ts";
+import { type LeafRow, MOST_LEAVES, readOf } from "./blocks/tree.ts";
 import { isKnown } from "./check.ts";
 import { nameOfRows } from "./row-names.ts";
 import { isPickedIn, lastingPicks, placeAddress, type Scene } from "./scene.ts";
@@ -46,12 +47,19 @@ export function drawWhole(block: FrontBlock, rows: AnyRows | undefined, scene: S
   return html`${isLine(scene.region) ? null : heading(block, rows ?? [], scene)}${inner}`;
 }
 
-function heading(block: FrontBlock, rows: AnyRows, { screen: { lang } }: Scene): Piece {
-  const title = titleOf(block, lang);
+function heading(block: FrontBlock, rows: AnyRows, scene: Scene): Piece {
+  const title = titleOf(block, scene.screen.lang);
   if (!title || (block.show === "list" && block.group && !block.title && rows.length)) return null;
   if (block.show === "ask") return html`<h2>${title}${count((rows as Rows["ask"])[0]?.total ?? 0)}</h2>`;
-  const all = block.show !== "list" ? 0 : block.as === "tree" ? rows.length : (rows as { total: number }[])[0]?.total;
-  return html`<h2>${title}${all ? html`<span class="n">${all}</span>` : null}</h2>`;
+  const n = block.show === "list" && howMany(block, rows, scene);
+  return html`<h2>${title}${n ? html`<span class="n">${n}</span>` : null}</h2>`;
+}
+
+/** How many rows there are; along the line on which one reads, also how far one is. */
+function howMany({ as }: ListBlock, rows: AnyRows, { screen }: Scene): number | string | undefined {
+  if (as !== "tree") return (rows as ListRow[])[0]?.total;
+  const read = readOf(rows as LeafRow[]);
+  return read ? FRONT_WORDS[screen.lang].doneOf(read, rows.length) : rows.length;
 }
 
 /** The title of a block; without one, what it shows. Some speak for themselves. */
@@ -121,4 +129,12 @@ export function chipsOf(shape: Shape, filled: Filled, scene: Scene): Piece {
       .filter(({ region }) => region === "left")
       .map(({ block }) => drawChips(block, (filled.get(block.id) ?? []) as Rows["pick"], scene)),
   ];
+}
+
+/** Under a page that stands in the centre: the other pages, which the left pane has, while that is folded or away. */
+export function pagesOf(shape: Shape, filled: Filled, scene: Scene, marks: Marks): Piece {
+  const isWanted = (block: FrontBlock) => block.show === "list" && block.of === "pages" && !marks.has(block.id);
+  const centre = scene.page ? shape.frame.left?.filter(isWanted) : [];
+  const drawn = drawRegion({ ...shape, frame: { centre } }, filled, scene);
+  return drawn && html`<div class="of-left">${drawn}</div>`;
 }

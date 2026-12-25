@@ -126,7 +126,9 @@ describe("what an agent did by itself", () => {
 
     const folding = { ...owner, cookie: `${owner.cookie}; ${foldedCookie("Berth")}=left:1` };
     const folded = (await see("/p/Berth", folding)).html;
-    expect(read(folded, "centre")).toBe("Added by an agent The guides at the left They look for them Keep Remove");
+    expect(read(folded, "centre")).toMatch(
+      /^Added by an agent The guides at the left They look for them Keep Remove Bollards/,
+    );
     expect(folded.match(/Added by an agent/g)).toHaveLength(1);
   });
 

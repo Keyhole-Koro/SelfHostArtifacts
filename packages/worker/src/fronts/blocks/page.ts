@@ -8,7 +8,7 @@ import { title } from "../../ui/parts.ts";
 import type { Look } from "../kinds.ts";
 import type { Draw } from "../scene.ts";
 import { FRONT_WORDS } from "../words.ts";
-import { allPages, type LeafRow } from "./tree.ts";
+import { allPages, type LeafRow, readOf } from "./tree.ts";
 
 export type PageBlock = Extract<FrontBlock, { show: "page" }>;
 
@@ -39,8 +39,6 @@ export const drawPage: Draw<PageBlock, PageRow[]> = (block, rows, { screen }) =>
   const t = FRONT_WORDS[screen.lang];
   const page = pageIn(block, rows);
   if (!page) return html`<p class="empty">${t.noPage}</p>`;
-  const read = rows.filter(({ read_at }) => read_at).length;
-  return html`<h2 class="cover">${title(page.title)}</h2>${
-    read > 0 && html`<p class="soft">${t.pagesRead(read, rows.length)}</p>`
-  }<p><a class="btn go" href="/a/${page.id}">${read > 0 && read < rows.length ? t.readOn : t.read}${icon("next", 18)}</a></p>`;
+  const read = readOf(rows);
+  return html`<h2 class="cover">${title(page.title)}</h2><p><a class="btn go" href="/a/${page.id}">${read > 0 && read < rows.length ? t.readOn : t.read}${icon("next", 18)}</a></p>`;
 };

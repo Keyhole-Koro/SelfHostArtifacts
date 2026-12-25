@@ -645,19 +645,22 @@ td .cell {
   }
 }
 
-/* ---- The choices at the left as chips: only while that pane is not there ---- */
+/* ---- What the left pane has, in the centre: its choices as chips, its pages. Only while that pane is not there ---- */
+.of-left {
+  display: contents;
+}
 @media (min-width: 1000px) {
-  .has-left:not(.folded-left, .has-panel) :is(.chips.picks, .chip.picks) {
+  .has-left:not(.folded-left, .has-panel) :is(.chips.picks, .chip.picks, .of-left) {
     display: none;
   }
 }
 @media (min-width: 1100px) {
-  .has-left.has-panel:not(.folded-left) :is(.chips.picks, .chip.picks) {
+  .has-left.has-panel:not(.folded-left) :is(.chips.picks, .chip.picks, .of-left) {
     display: none;
   }
 }
 @media (min-width: 701px) and (max-width: 999px) {
-  .proj:has(> .left:is(:target, .open)) :is(.chips.picks, .chip.picks) {
+  .proj:has(> .left:is(:target, .open)) :is(.chips.picks, .chip.picks, .of-left) {
     display: none;
   }
 }

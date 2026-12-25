@@ -2,7 +2,20 @@
 import type { FrontStep } from "@artifact/shared";
 import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { signedFetch } from "./support/helpers.ts";
-import { agent, begin, change, front, guest, owner, page, partOf, read, see, wordsOf } from "./support/project.ts";
+import {
+  agent,
+  begin,
+  below,
+  change,
+  front,
+  guest,
+  owner,
+  page,
+  partOf,
+  read,
+  see,
+  wordsOf,
+} from "./support/project.ts";
 import { env } from "./support/runtime.ts";
 
 /** The titles in a part of a screen, each with a ">" for every step that it stands in. */
@@ -38,17 +51,28 @@ describe("a project that is there to be read", () => {
 
   it("begins with its home page, and offers what comes after the page that one read last", async () => {
     expect(await offered()).toBe("Cover Read");
+    expect(read((await see("/p/Almanac")).html, "left")).toMatch(/^Pages 4 Tides /);
     await see(`/a/${ids["Cover"]}`);
-    expect(await offered()).toBe("Winds 1 of 4 pages read Read on");
+    expect(await offered()).toBe("Winds Read on");
     await see(`/a/${ids["Storms"]}`);
-    expect(await offered(), "after the last page it is the first that is left").toBe("Tides 2 of 4 pages read Read on");
+    expect(await offered(), "after the last page it is the first that is left").toBe("Tides Read on");
     const { html } = await see("/p/Almanac");
     expect(tree(html)).toEqual(["Tides", "Cover", ">Winds", ">>Storms"]);
-    expect(html.match(/class="way done/g), "the line through them tells it as well").toHaveLength(2);
+    expect(read(html, "left")).toMatch(/^Pages 2 of 4 Tides /);
+    const left = partOf(html, 'data-region="left"');
+    expect(left.match(/class="way done/g), "the line through them tells it as well").toHaveLength(2);
     expect(read(html, "footer")).toBe("Cover");
     await see(`/a/${ids["Tides"]}`);
     await see(`/a/${ids["Winds"]}`);
-    expect(await offered(), "simply the next one, when they have read all").toBe("Storms All 4 pages read Read");
+    expect(await offered(), "simply the next one, when they have read all").toBe("Storms Read");
+  });
+
+  it("has the pages under the one in the centre too, for while there is no left pane", async () => {
+    const { html } = await see("/p/Almanac");
+    const [pages, ...others] = below(html, "of-left");
+    expect(wordsOf(pages!)).toBe("Pages 4 of 4 Tides Cover Winds Storms");
+    expect(tree(pages!)).toEqual(tree(partOf(html, 'data-region="left"')));
+    expect(others).toEqual([]);
   });
 
   it("does not tell others who read what, and counts neither agents nor older versions", async () => {
@@ -87,11 +111,11 @@ describe("a project of very many pages", () => {
       .bind(owner.userId)
       .run();
     const { html } = await see("/p/Atlas");
-    expect(read(html, "centre")).toBe("Page 63 1 of 271 pages read Read on");
+    expect(read(html, "centre")).toBe("Page 63 Read on");
     const shown = tree(html);
     expect(shown).toHaveLength(1 + 30 + 8);
     expect(shown.slice(0, 6)).toEqual(["Page 1", "Page 2", "Page 3", ">Page 33", ">Page 63", ">Page 93"]);
-    expect(read(html, "left")).toMatch(/^Top Pages 271 .*Page 31 All 271$/);
+    expect(read(html, "left")).toMatch(/^Top Pages 271 Pages 1 of 271 .*Page 31 All 271$/);
     const [, all] = /class="more" href="([^"]*)"/.exec(partOf(html, 'data-region="left"'))!;
     expect(all).toBe("/p/Atlas/pages?order=read");
     const list = partOf((await see(all!)).html, 'data-block="all"');
@@ -113,7 +137,9 @@ describe("a project of very many pages", () => {
       .bind(owner.userId)
       .run();
     const { html } = await see("/p/Log");
-    expect(read(html, "left")).toMatch(/ Pages 1040 All 1040 Page 697 Page 698 Page 699 Page 700 Page 701 Page 702 /);
+    expect(read(html, "left")).toMatch(
+      / Pages 1 of 1040 All 1040 Page 697 Page 698 Page 699 Page 700 Page 701 Page 702 /,
+    );
     expect(html, "the line through them does not begin here").not.toMatch(/class="way[^"]* first"/);
   });
 });

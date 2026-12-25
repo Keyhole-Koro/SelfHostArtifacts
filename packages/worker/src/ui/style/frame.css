@@ -98,6 +98,7 @@
   align-items: center;
   gap: 4px;
   padding: 8px 0 16px;
+  scroll-padding: 8px 0 16px;
   overflow-y: auto;
   scrollbar-width: none;
   overscroll-behavior: contain;
