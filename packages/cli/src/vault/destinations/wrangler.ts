@@ -3,9 +3,10 @@ import { devNull } from "node:os";
 import { resolve } from "node:path";
 import { formatVaultTarget } from "@artifact/shared";
 import { ArtifactError } from "../../error.ts";
+import { toolFailed } from "../printed.ts";
+import { listed, runTool } from "../tool.ts";
 import { valueAsText } from "../value.ts";
-import type { Destination, SpecOf } from "./destination.ts";
-import { cutBy, listed, runTool, toolFailed } from "./tool.ts";
+import { cutBy, type Destination, type SpecOf } from "./destination.ts";
 
 /**
  * A secret of a Cloudflare Worker, through wrangler, which deploys the Worker again with it. Whether one of that name

@@ -1,8 +1,9 @@
 import { utf8 } from "../../bytes.ts";
 import { sha256Hex } from "../../client.ts";
 import { ArtifactError } from "../../error.ts";
+import { said, toolFailed } from "../printed.ts";
+import { type Ran, runTool } from "../tool.ts";
 import type { Destination, SpecOf } from "./destination.ts";
-import { type Ran, runTool, said, toolFailed } from "./tool.ts";
 
 /** Google's Secret Manager, through gcloud: each delivery is a new version, which can be read back. */
 

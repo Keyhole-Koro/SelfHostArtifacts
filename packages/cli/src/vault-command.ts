@@ -1,8 +1,9 @@
-import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ArtifactError } from "./error.ts";
+import { shownOutputs } from "./vault/printed.ts";
+import { runTool } from "./vault/tool.ts";
 
 /**
  * What a vault value may be piped into (`artifact vault use --run`, MCP `vault_use`), and how.
@@ -227,133 +228,21 @@ export function checkCommand(command: readonly string[]): CommandPlan {
   return { tool: use.tool, bin: use.tool, args, display: [use.tool, ...args].map(shellQuote).join(" ") };
 }
 
-// ---- keeping the value out of what comes back ----
-
-/**
- * The value as a tool might print it: as is, without its white space, one line of it, JSON- or
- * URL-escaped, in hex, in base64 at each byte offset. However short the value is, it is looked for:
- * a PIN of three digits is a secret too, and a message withheld for nothing costs little.
- */
-function valueForms(value: Uint8Array): { form: string; anyCase: boolean }[] {
-  const bytes = Buffer.from(value);
-  const text = bytes.toString("utf8");
-  const forms = new Map<string, boolean>();
-  const add = (form: string, min = 4, anyCase = false) => {
-    if (form.length >= min) forms.set(anyCase ? form.toLowerCase() : form, anyCase);
-  };
-  add(text.trim(), 1);
-  add(text.replace(/\s+/g, ""));
-  // The longer lines of a value are found as pieces of it.
-  for (const line of text.split("\n")) if (line.trim().length < PIECE) add(line.trim(), 8);
-  const json = JSON.stringify(text).slice(1, -1);
-  add(json);
-  add(json.replace(/\//g, "\\/"));
-  add(encodeURIComponent(text), 4, true);
-  add(encodeURIComponent(text).replace(/%20/g, "+"), 4, true);
-  add(bytes.toString("hex"), 4, true);
-  // Inside a longer base64 text the value can start at any of three byte offsets; keep the characters
-  // that depend on the value alone.
-  for (let shift = 0; shift < 3; shift++) {
-    const b64 = Buffer.concat([Buffer.alloc(shift), bytes]).toString("base64");
-    const core = b64.slice(Math.ceil((shift * 8) / 6), Math.floor(((shift + bytes.length) * 8) / 6));
-    add(core);
-    add(core.replace(/\+/g, "-").replace(/\//g, "_"));
-  }
-  return [...forms].map(([form, anyCase]) => ({ form, anyCase }));
-}
-
-/** Any 16 characters in a row of a form give the value away in part, as a cut-short message would. */
-const PIECE = 16;
-
-/**
- * Whether `text` holds the value, or 16 characters in a row of it, in any of the forms above. The
- * text is also searched with its white space taken out, for a value broken into lines.
- */
-export function containsValue(text: string, value: Uint8Array): boolean {
-  if (!text) return false;
-  const texts = [text, text.replace(/\s+/g, "")];
-  const lowered = texts.map((t) => t.toLowerCase());
-  for (const { form, anyCase } of valueForms(value)) {
-    const haystacks = anyCase ? lowered : texts;
-    const count = form.length > PIECE ? form.length - PIECE + 1 : 1;
-    for (let i = 0; i < count; i++) {
-      const piece = form.length > PIECE ? form.slice(i, i + PIECE) : form;
-      if (haystacks.some((h) => h.includes(piece))) return true;
-    }
-  }
-  return false;
-}
-
-export const WITHHELD = "(not shown: it contained the value)";
-
 // ---- running it ----
-
-const MAX_OUTPUT = 64 * 1024;
-const SHOWN_OUTPUT = 2000;
 
 export interface PipeResult {
   exit_code: number;
-  /** The tool's output, trimmed and cut short; withheld when it contained the value. */
+  /** What the tool printed, cut short, where it does not hold the value. */
   stdout: string;
   stderr: string;
-}
-
-/** A stream that holds the value is withheld; both are when it shows only in the two read together. */
-function shownOutputs(
-  out: Buffer,
-  err: Buffer,
-  overOut: boolean,
-  overErr: boolean,
-  value: Uint8Array,
-): { stdout: string; stderr: string } {
-  const o = out.toString("utf8");
-  const e = err.toString("utf8");
-  const inOut = containsValue(o, value);
-  const inErr = containsValue(e, value);
-  const together = !inOut && !inErr && (containsValue(`${o}\n${e}`, value) || containsValue(`${e}\n${o}`, value));
-  const tooLong = `(not shown: more than ${MAX_OUTPUT / 1024} KiB of output)`;
-  return {
-    stdout: inOut || together ? WITHHELD : overOut ? tooLong : o.trim().slice(0, SHOWN_OUTPUT),
-    stderr: inErr || together ? WITHHELD : overErr ? tooLong : e.trim().slice(0, SHOWN_OUTPUT),
-  };
 }
 
 /** Runs a checked command in an empty private directory, with the value on its standard input. */
 export async function pipeValue(plan: CommandPlan, value: Uint8Array): Promise<PipeResult> {
   const cwd = mkdtempSync(join(tmpdir(), "artifact-vault-"));
   try {
-    const r = await new Promise<{ code: number; out: Buffer; err: Buffer; overOut: boolean; overErr: boolean }>(
-      (resolvePromise, reject) => {
-        const child = spawn(plan.bin, plan.args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
-        const out: Buffer[] = [];
-        const err: Buffer[] = [];
-        let outBytes = 0;
-        let errBytes = 0;
-        child.stdout.on("data", (d: Buffer) => {
-          outBytes += d.length;
-          if (outBytes <= MAX_OUTPUT) out.push(d);
-        });
-        child.stderr.on("data", (d: Buffer) => {
-          errBytes += d.length;
-          if (errBytes <= MAX_OUTPUT) err.push(d);
-        });
-        child.on("error", (e) =>
-          reject(new ArtifactError(`Could not run ${plan.tool}: ${e.message}`, "command_failed")),
-        );
-        child.on("close", (code) =>
-          resolvePromise({
-            code: code ?? -1,
-            out: Buffer.concat(out),
-            err: Buffer.concat(err),
-            overOut: outBytes > MAX_OUTPUT,
-            overErr: errBytes > MAX_OUTPUT,
-          }),
-        );
-        child.stdin.on("error", () => undefined);
-        child.stdin.end(Buffer.from(value));
-      },
-    );
-    return { exit_code: r.code, ...shownOutputs(r.out, r.err, r.overOut, r.overErr, value) };
+    const ran = await runTool(plan.bin, plan.args, { input: value, cwd });
+    return { exit_code: ran.code, ...shownOutputs(ran, value) };
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

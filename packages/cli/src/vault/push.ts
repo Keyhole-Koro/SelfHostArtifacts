@@ -9,10 +9,10 @@ import {
 } from "@artifact/shared";
 import { type Session, session } from "../client.ts";
 import { ArtifactError } from "../error.ts";
-import { containsValue, WITHHELD } from "../vault-command.ts";
 import type { Delivered } from "./destinations/destination.ts";
 import { destinationOf } from "./destinations/kinds.ts";
 import { unconfirmedPlaintext } from "./plaintext.ts";
+import { containsValue, WITHHELD } from "./printed.ts";
 import { type OpenedSecret, openSecret } from "./secrets.ts";
 import { toTheMinute, vaultStatus } from "./status.ts";
 import { type Delivery, recordDelivery } from "./targets.ts";

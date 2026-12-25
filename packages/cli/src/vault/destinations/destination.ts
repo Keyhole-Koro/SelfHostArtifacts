@@ -21,3 +21,7 @@ export interface Destination<K extends VaultTargetKind> {
   /** Hands a value over, and looks for what can be known of its arrival. `verify`: read it back, where that is a step of its own. */
   deliver(spec: SpecOf<K>, value: Uint8Array, verify: boolean): Promise<Delivered>;
 }
+
+/** Some tools end a value before its end. It is delivered then, but not as it is in the vault, and the record says so. */
+export const cutBy = (tool: string, what: string) =>
+  `it arrived without the ${what} at its end, which ${tool} leaves out`;
