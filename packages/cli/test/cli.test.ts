@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it } from "@artifact/testing";
 import { ArtifactError, artifactIdFromUrl, type Session } from "../src/client.ts";
 import { forgetArtifact, loadState, originFor, rememberPublish } from "../src/profile.ts";
 import { installSkills, uninstallSkills } from "../src/setup/skills.ts";
+import { VERSION } from "../src/version.ts";
+import { runCli } from "./cli-fixture.ts";
 
 const session = { origin: "https://artifacts.example.com" } as Session;
 
@@ -23,6 +25,14 @@ describe("originFor", () => {
   it("uses http only for localhost", () => {
     expect(originFor("localhost:8787")).toBe("http://localhost:8787");
     expect(originFor("artifacts.example.com")).toBe("https://artifacts.example.com");
+  });
+});
+
+describe("the version", () => {
+  it("is what version and --version say, on a computer where nothing is set up", async () => {
+    const env = { HOME: mkdtempSync(join(tmpdir(), "artifact-version-")) };
+    for (const asked of ["version", "--version"])
+      expect(await runCli([asked], env), asked).toMatchObject({ code: 0, stdout: `${VERSION}\n`, stderr: "" });
   });
 });
 

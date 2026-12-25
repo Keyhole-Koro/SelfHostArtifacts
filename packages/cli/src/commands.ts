@@ -69,6 +69,8 @@ function commandOf(words: string[]): { command: Command; words: string[] } {
 
 /** What a command line asks for. Whatever is wrong with it is told here, before anything happens. */
 export function readLine(args: string[]): { command: Command; line: Line } {
+  // Alone it asks what every program is asked. With other words it says which version of a page or a secret is meant.
+  if (args.length === 1 && args[0] === "--version") return readLine(["version"]);
   // An issue has labels and a key as well, and they are given in another way than those of a page or a secret.
   const issues = onIssues(wordsIn(args, optionsOf(COMMANDS)));
   const read = parseLine(args, optionsOf(issues ? ISSUE_COMMANDS : OTHER_COMMANDS));
