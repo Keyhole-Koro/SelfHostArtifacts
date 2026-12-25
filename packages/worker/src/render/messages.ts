@@ -67,7 +67,7 @@ export type Message = FromFrame | ToFrame | FromEditor | ToEditor;
 /** A message as it arrives: one of ours by its type, with fields that nobody has looked at yet. */
 export type Arrived = { type: Message["type"] } & Partial<Record<string, unknown>>;
 
-export const arrived = (data: unknown): Arrived | undefined =>
-  typeof data === "object" && data !== null && String((data as Arrived).type).startsWith("artifact:")
-    ? (data as Arrived)
-    : undefined;
+export function arrived(data: unknown): Arrived | undefined {
+  const type = typeof data === "object" && data !== null && "type" in data ? data.type : undefined;
+  return typeof type === "string" && type.startsWith("artifact:") ? (data as Arrived) : undefined;
+}

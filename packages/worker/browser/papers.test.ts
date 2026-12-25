@@ -190,6 +190,7 @@ describe("papers", () => {
       { type: "artifact:carry-drop", x: 500, y: 300 },
       { type: "artifact:carry", item: null, x: 300, y: 300 },
       { type: ["artifact:navigate"], path: boat },
+      { type: { toString: null }, path: boat }, // cannot be made a string
     ];
     // Another window than those of the papers: a frame in the page.
     const stranger = `<script>top.postMessage({ type: "artifact:navigate", path: "${boat}" }, "*"); parent.postMessage("said", "*")</script>`;
