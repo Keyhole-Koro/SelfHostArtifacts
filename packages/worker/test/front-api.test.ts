@@ -1,7 +1,15 @@
-import type { FrontStep } from "@artifact/shared";
+import { FRONT_BLOCKS, type FrontStep } from "@artifact/shared";
 import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { batch } from "../src/core/sql.ts";
+import { check } from "../src/fronts/check.ts";
+import { GUIDE } from "../src/fronts/guide.ts";
+import { differences } from "../src/fronts/shape.ts";
+import { STANDARD_SHAPES } from "../src/fronts/standard.ts";
+import { takeSteps } from "../src/fronts/steps.ts";
+import { expireFronts } from "../src/fronts/store.ts";
 import { signedJson } from "./support/helpers.ts";
-import { agent, begin, front, page } from "./support/project.ts";
+import { agent, begin, change, front, page, send } from "./support/project.ts";
+import { env } from "./support/runtime.ts";
 
 // What an agent sends to change a front, and what it reads when that cannot be done: it sees no screen, so the words of
 // the refusal are all that it has to go by.
@@ -129,5 +137,112 @@ describe("a link", () => {
         "footer.site: items.0.link: a link is an https address.",
       );
     expect(await answerTo({ steps: [link("https://harbor.example/@robin")], asked: "Link to it" })).toBe("200 waits");
+  });
+});
+
+describe("a change that has to wait", () => {
+  const link = (host: string): FrontStep[] => [
+    { put: { id: "site", show: "facts", items: [{ label: "Site", link: `https://${host}` }] }, in: "footer" },
+  ];
+
+  it("takes the place of an agent's own idea when the user asked for it, but not of another that they asked for", async () => {
+    await page("Weir", "Gauge");
+    expect(await change("Weir", 0, [{ fold: ["left"] }], { what: "Folds the pages" })).toMatchObject({
+      became: "waits",
+    });
+    expect(await change("Weir", 0, link("weir.example"), { asked: "Link to the site" })).toMatchObject({
+      became: "waits",
+      because: "it leads to weir.example, where this front does not lead yet",
+      withdrew: { change: 1, what: "Folds the pages" },
+    });
+    const second = answerTo({ project: "Weir", steps: link("tide.example"), asked: "Link to the tides" });
+    expect(await second).toContain("409 Change 2 still waits for the user's answer, and one waits at a time.");
+  });
+});
+
+describe("a sentence that the owner leaves on the site", () => {
+  const FOLD: FrontStep[] = [{ fold: ["left"] }];
+  const wishes = async (): Promise<{ wish: number; text: string }[]> => (await front("Ropes")).wishes;
+  /** Leaves one, and gives its number. */
+  const wish = async (text: string) => {
+    await send("/p/Ropes/front/wishes", { text });
+    return (await wishes()).at(-1)!.wish;
+  };
+
+  beforeAll(async () => {
+    await page("Ropes", "Knots");
+  });
+
+  it("waits for an agent, whose change it stands behind", async () => {
+    const n = await wish("Fold the pages");
+    expect(await wishes()).toMatchObject([{ wish: n, text: "Fold the pages" }]);
+    expect(await change("Ropes", 0, FOLD, { wish: n }), "it was asked for").toMatchObject({ became: "counts" });
+    expect(await front("Ropes")).toMatchObject({ wishes: [], history: [{ asked: "Fold the pages" }] });
+    expect(await answerTo({ project: "Ropes", undo: 1, wish: n })).toContain("404 No sentence");
+  });
+
+  it("is dealt with too when an agent finds nothing to change, or takes its idea back", async () => {
+    const enough = await wish("Is that all?");
+    expect(await answerTo({ project: "Ropes", wish: enough, why: "It is" })).toBe("200 noted");
+    const { change: idea } = await change("Ropes", 1, [{ take_out: "steps" }]);
+    const leave = await wish("Leave the footer as it is");
+    expect(await answerTo({ project: "Ropes", undo: idea, wish: leave })).toBe("200 noted");
+    expect(await wishes()).toEqual([]);
+  });
+
+  it("waits again when the change that answered it came to nothing without their yes or no", async () => {
+    const n = await wish("Link to the ropewalk");
+    const link: FrontStep = {
+      put: { id: "walk", show: "facts", items: [{ label: "Ropewalk", link: "https://rope.example" }] },
+      in: "right",
+    };
+    const { change: first } = await change("Ropes", 1, [link], { wish: n });
+    expect(await wishes()).toEqual([]);
+    await answerTo({ project: "Ropes", undo: first });
+    expect(await wishes(), "the agent took it back").toMatchObject([{ wish: n }]);
+
+    const { change: second } = await change("Ropes", 1, [link], { wish: n });
+    await batch(env.DB, expireFronts(new Date(Date.now() + 31 * 864e5)));
+    expect(await wishes(), "nobody answered for a month").toMatchObject([{ wish: n }]);
+
+    const { change: third } = await change("Ropes", 1, [link], { wish: n });
+    await send(`/p/Ropes/front/changes/${third}/refuse`);
+    expect(await wishes(), "they said no").toEqual([]);
+    const { history } = await front("Ropes");
+    const became = Object.fromEntries(history.map((it: { change: number; state: string }) => [it.change, it.state]));
+    expect(became).toMatchObject({ [first]: "withdrawn", [second]: "lapsed", [third]: "turned_down" });
+  });
+
+  it("has a number that no other one ever gets", async () => {
+    const n = await wish("Show less");
+    await send(`/p/Ropes/front/wishes/${n}/delete`);
+    expect(await wish("Show more")).toBeGreaterThan(n);
+    expect(await answerTo({ project: "Ropes", wish: n, why: "It is little" })).toContain("404 No sentence");
+  });
+});
+
+describe("the guide", () => {
+  it("has steps that can be taken one after another, on either front that a project begins with", () => {
+    const steps = GUIDE.split("\n").flatMap((line) => (/^ {2}\{/.test(line) ? [line.trim().split("   ")[0]!] : []));
+    expect(steps).toHaveLength(7);
+    for (const [name, standard] of Object.entries(STANDARD_SHAPES)) {
+      let shape = standard;
+      for (const step of steps) {
+        const before = shape;
+        shape = takeSteps(before, [JSON.parse(step)]);
+        expect(check(shape, { milestones: [], labels: { issues: [], pages: [] }, hasPage: () => false }), step).toEqual(
+          [],
+        );
+        expect(differences(before, shape), `${step} on the front for ${name}`).not.toEqual([]);
+      }
+    }
+  });
+
+  it("names every word of every block", () => {
+    for (const [show, { says }] of Object.entries(FRONT_BLOCKS)) {
+      const [, told] = new RegExp(`^  ${show} \\([^)]*\\): ([^]*?)(?=\\n  \\w|\\n\\w)`, "m").exec(GUIDE)!;
+      for (const word of Object.keys(says.shape).filter((word) => !["id", "show"].includes(word)))
+        expect(told, show).toMatch(new RegExp(`\\b${word}\\b`));
+    }
   });
 });

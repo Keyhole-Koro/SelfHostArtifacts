@@ -7,7 +7,7 @@ import { cleanup } from "../src/cron.ts";
 import { fill, type Rows } from "../src/fronts/blocks/index.ts";
 import { frontOf } from "../src/fronts/fronts.ts";
 import { accept, arrange, goBackTo, refuse, takeBack } from "../src/fronts/owner.ts";
-import { insertWish, readFront, seeMarked, visited } from "../src/fronts/store.ts";
+import { readFront, seeMarked, visited } from "../src/fronts/store.ts";
 import { createTestUser, signedFetch, signedJson } from "./support/helpers.ts";
 import { agent, begin, issue, page } from "./support/project.ts";
 import { env } from "./support/runtime.ts";
@@ -306,23 +306,6 @@ describe("a link to somewhere new", () => {
     for (const n of [2, 1]) await takeBack(workOf(owner), "Lights", n, () => "Not there");
     expect((await asked("Lights", 5, [link("https://lights.example/a")])).body.became, "the owner took it away").toBe(
       "waits",
-    );
-  });
-});
-
-describe("a sentence that the owner leaves on the site", () => {
-  it("waits for an agent, whose change it stands behind", async () => {
-    await page("Ropes", "Knots");
-    await insertWish(env.DB, "Ropes", "Show the knots first", new Date().toISOString());
-    const [wish] = (await read("Ropes")).body.wishes;
-    expect(wish.text).toBe("Show the knots first");
-    const { body } = await change("Ropes", { steps: [guides, { take_out: "pages" }], wish: wish.wish });
-    expect(body.became, "it was asked for").toBe("counts");
-    const after = (await read("Ropes")).body;
-    expect(after.wishes).toEqual([]);
-    expect(after.history[0]).toMatchObject({ asked: "Show the knots first" });
-    expect(await refusal(change("Ropes", { base: 1, steps: [{ fold: ["left"] }], wish: wish.wish }))).toContain(
-      "404 No sentence",
     );
   });
 });
