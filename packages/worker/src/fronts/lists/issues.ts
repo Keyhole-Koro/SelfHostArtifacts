@@ -7,7 +7,7 @@ import { more } from "../../ui/parts.ts";
 import { addressWith } from "../../ui/screen.ts";
 import { KIND_WORDS } from "../../ui/words.ts";
 import type { Around } from "../around.ts";
-import { type AskRow, askQuery, drawAsked } from "../blocks/ask.ts";
+import { type AskRow, askQuery, drawAskedIn } from "../blocks/ask.ts";
 import { drawGroups, type ListBlock, type ListRow, partQuery } from "../blocks/list.ts";
 import { chip, type PickBlock, type PickRow, pickQuery } from "../blocks/pick.ts";
 import type { Look } from "../kinds.ts";
@@ -90,7 +90,7 @@ export function issueList(it: Around): FullList {
   }
 
   function drawRows(rows: ListRow[] | AskRow[], scene: Scene): Piece {
-    if (asks) return drawAsked(rows as AskRow[], scene);
+    if (asks) return drawAskedIn(rows as AskRow[], scene);
     return drawGroups(
       block,
       (rows as ListRow[]).map((row) => ({ ...row, in_group: inState(row.state!) })),

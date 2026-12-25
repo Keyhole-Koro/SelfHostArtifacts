@@ -60,15 +60,6 @@ export async function namesInUse(db: D1Database): Promise<string[]> {
   return rows.map((row) => row.name);
 }
 
-/** What each project says about itself, by name. */
-export async function projectDescriptions(db: D1Database): Promise<Map<string, string>> {
-  const rows = await all<{ name: string; description: string }>(
-    db,
-    sql`select name, description from spaces where description is not null and description != ''`,
-  );
-  return new Map(rows.map((row) => [row.name, row.description]));
-}
-
 /** How many pages it has, without those in the trash. */
 export async function countPages(db: D1Database, project: string): Promise<number> {
   const row = await first<{ n: number }>(

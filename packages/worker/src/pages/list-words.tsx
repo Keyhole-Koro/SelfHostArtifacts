@@ -1,19 +1,12 @@
 import type { Child } from "hono/jsx";
 
-/** The words of the start page, a project's pages, label lists and the feeds, kept in one place. */
+/** The words of a project's pages, label lists and the feeds, kept in one place. */
 export const LIST = {
-  site: "Artifacts",
-  directoryLead: (projects: number, pages: number) =>
-    `${projects} ${projects === 1 ? "project" : "projects"} · ${pages} ${pages === 1 ? "page" : "pages"}`,
   pages: (n: number) => `${n} ${n === 1 ? "page" : "pages"}`,
   openIssues: (n: number) => `${n} open ${n === 1 ? "issue" : "issues"}`,
-  updated: (when: Child): Child => <>updated {when}</>,
   noProject: "Pages without a project",
-  noProjectNote: "Pages that are in no project yet",
   projects: "Projects",
-  recent: "Recently changed",
   allActivity: "All activity",
-  allPages: (n: number) => `All ${n} pages, newest first →`,
   labels: "Labels",
   backToProjects: "← All projects",
   filter: "Filter by title",
@@ -41,13 +34,6 @@ export const LIST = {
   top: (p: string) => `Top of ${p}`,
   startWriting: "Start writing",
   readOnly: "You can read and comment here. To write pages, ask the owner to make you an editor of this project.",
-  nothingYet: "Nothing published yet",
-  nothingBody: (code: Child): Child => (
-    <>
-      Ask an agent for a page, for example “turn this CSV into a dashboard page”. It publishes with the {code} tool and
-      the page appears here.
-    </>
-  ),
   noPageHere: "No page here.",
   showAll: "Show all pages",
   recentActivity: "Recent activity",

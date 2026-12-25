@@ -1,18 +1,10 @@
-import { type Asset, asset } from "./assets.ts";
-import frameScript from "./frame.browser.ts?script";
+import { type Document, documentOf } from "./document.ts";
 import { attributes, type Html, html, type Piece } from "./html.ts";
 import { type Icon, icon } from "./icons.ts";
 import { hueOf, type KnownProject, tile } from "./looks.ts";
-import { count } from "./parts.ts";
-import phrasesScript from "./phrases.browser.ts?script";
+import { breakable, count, newsCount } from "./parts.ts";
 import type { Screen } from "./screen.ts";
-import siteStyle from "./style/site.css?style";
 import { FRAME_WORDS } from "./words.ts";
-
-export const SITE_STYLE = asset("site.css", siteStyle);
-export const FRAME_SCRIPT = asset("frame.js", frameScript);
-/** In a file of its own, which a browser can keep when a new version of the site changes the others. */
-export const PHRASES_SCRIPT = asset("phrases.js", phrasesScript);
 
 /** A project at the rail, with how many of its issues wait for the owner. */
 export interface RailProject extends KnownProject {
@@ -21,9 +13,7 @@ export interface RailProject extends KnownProject {
 
 export const projectAddress = (name: string): string => `/p/${encodeURIComponent(name)}`;
 
-export interface Frame {
-  /** What the browser calls the window. */
-  title: string;
+export interface Frame extends Pick<Document, "title" | "scripts"> {
   /** The place of the rail that this is. */
   at?: "home" | "search" | "notifications" | "settings" | { project: string };
   projects: readonly RailProject[];
@@ -35,27 +25,17 @@ export interface Frame {
   toast?: Piece;
   /** The words by which the screen notices that something is new, and where it asks for them (frame/fresh.browser.ts). */
   pulse?: { now: string; at: string };
-  /** Scripts of this screen, besides the one of the frame. */
-  scripts?: readonly Asset[];
 }
 
 /** A whole screen of ours for somebody who is signed in. */
-export function frame(screen: Screen, { title, at, projects, body, dock, toast, pulse, scripts = [] }: Frame): Html {
-  const { viewer, lang, clock } = screen;
-  return html`<!doctype html>
-<html lang="${lang}" data-ahead="${clock.ahead}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="csrf" content="${viewer.csrf}">
-<title>${title}</title>
-<link rel="stylesheet" href="${SITE_STYLE.url}">
-${[FRAME_SCRIPT, PHRASES_SCRIPT, ...scripts].map(({ url }) => html`<script src="${url}" defer></script>`)}
-</head>
-<body>
-<div class="app"${pulse && attributes({ "data-pulse": pulse.now, "data-pulse-at": pulse.at })}>${rail(screen, at, projects)}${body}${dock === undefined ? dockOf(screen, railPlaces(screen, at)) : dock}${toast}</div>
-</body>
-</html>`;
+export function frame(screen: Screen, { title, scripts, at, projects, body, dock, toast, pulse }: Frame): Html {
+  const marks = pulse && attributes({ "data-pulse": pulse.now, "data-pulse-at": pulse.at });
+  return documentOf(screen, {
+    title,
+    scripts,
+    csrf: screen.viewer.csrf,
+    body: html`<div class="app"${marks}>${rail(screen, at, projects)}${body}${dock === undefined ? dockOf(screen, railPlaces(screen, at)) : dock}${toast}</div>`,
+  });
 }
 
 // --- The rail at the left, and what a phone has in its place ---
@@ -69,8 +49,8 @@ function rail(screen: Screen, at: Frame["at"], projects: readonly RailProject[])
   return html`<nav class="rail sheet" id="projects" aria-label="${t.projects}"><a class="grab" href="#" aria-label="${t.close}"></a>${place("home", "/", "home", t.home)}${place("search", "/search", "find", t.search)}<hr>
 <div class="all">${projects.map(
     (project) =>
-      html`<a href="${projectAddress(project.name)}"${attributes({ "aria-current": project.name === open && "page" })}>${tile(project)}<span class="label">${project.name}</span>${count(project.waiting)}</a>`,
-  )}</div>${place("notifications", "/notifications", "bell", t.notifications, unread > 0 && html`<span class="count quiet">${unread > 99 ? "99+" : unread}</span>`)}${place("settings", "/settings", "settings", t.settings)}</nav>`;
+      html`<a href="${projectAddress(project.name)}"${attributes({ "aria-current": project.name === open && "page" })}>${tile(project)}<span class="label">${breakable(project.name)}</span>${count(project.waiting)}</a>`,
+  )}</div>${place("notifications", "/notifications", "bell", t.notifications, newsCount(unread))}${place("settings", "/settings", "settings", t.settings)}</nav>`;
 }
 
 /** A place that one can go to from the bar of a phone. */
@@ -79,14 +59,16 @@ export interface DockPlace {
   icon: Icon;
   label: string;
   waiting?: number;
+  /** How many are only news. */
+  news?: number;
   current?: boolean;
   data?: Record<`data-${string}`, string | true | undefined>;
 }
 
 export const dockOf = (screen: Screen, places: readonly DockPlace[]): Html =>
   html`<nav class="dock" aria-label="${FRAME_WORDS[screen.lang].menu}">${places.map(
-    ({ href, icon: name, label, waiting = 0, current, data = {} }) =>
-      html`<a href="${href}"${attributes({ ...data, "aria-current": current && "page" })}>${icon(name, 24)}<span>${label}</span>${count(waiting)}</a>`,
+    ({ href, icon: name, label, waiting = 0, news = 0, current, data = {} }) =>
+      html`<a href="${href}"${attributes({ ...data, "aria-current": current && "page" })}>${icon(name, 24)}<span>${label}</span>${count(waiting)}${newsCount(news)}</a>`,
   )}</nav>`;
 
 function railPlaces({ lang, viewer }: Screen, at: Frame["at"]): DockPlace[] {
@@ -94,7 +76,13 @@ function railPlaces({ lang, viewer }: Screen, at: Frame["at"]): DockPlace[] {
   return [
     { href: "/", icon: "home", label: t.home, waiting: viewer.deciding, current: at === "home" },
     { href: "/search", icon: "find", label: t.search, current: at === "search" },
-    { href: "/notifications", icon: "bell", label: t.notifications, current: at === "notifications" },
+    {
+      href: "/notifications",
+      icon: "bell",
+      label: t.notifications,
+      news: viewer.unread,
+      current: at === "notifications",
+    },
     { href: "/settings", icon: "settings", label: t.settings, current: at === "settings" },
   ];
 }

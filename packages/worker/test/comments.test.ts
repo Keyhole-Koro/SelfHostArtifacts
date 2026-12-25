@@ -46,7 +46,7 @@ describe("comments", () => {
     expect(html).toContain("Yes, 32.");
     expect(html).toContain("thirty-two \\u003c/script\\u003e slots");
     expect(html).not.toContain('thirty-two </script> slots"');
-    expect(await (await browserGet("/", bob.cookie)).text()).toContain("1 comment");
+    expect(await (await browserGet("/?all=1", bob.cookie)).text()).toContain("1 comment");
 
     // Settling: not by someone else, but by the thread's author or the owner.
     expect(

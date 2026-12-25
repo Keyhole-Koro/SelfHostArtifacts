@@ -1,10 +1,11 @@
-import { sql } from "../core/sql.ts";
+import { type Sql, sql } from "../core/sql.ts";
 import { renderMarkdown } from "../render/markdown.ts";
 import { type Html, html, type Piece, raw } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import { inLanguages } from "../ui/lang.ts";
 import { form as sends, title } from "../ui/parts.ts";
 import { addressWith, type Screen } from "../ui/screen.ts";
+import { ISSUES_BY_KEY, OPEN_QUESTION } from "./rows.ts";
 
 // What issues ask their owner, wherever it is shown: on the front of a project, at home, beside a list and on the issue.
 
@@ -12,6 +13,7 @@ import { addressWith, type Screen } from "../ui/screen.ts";
 export interface AskedIssue {
   key: string;
   title: string;
+  project: string;
   /** Since when it waits. */
   since: string;
   /** JSON: its open questions, as QUESTIONS has them. None: it waits without saying for what. */
@@ -32,7 +34,18 @@ interface Question {
 export const QUESTIONS = sql`(select json_group_array(json_object('id', id, 'body', body, 'choices', json(coalesce(choices, '[]')),
     'recommended', recommended, 'author', author_name, 'as_of', as_of))
   from (select id, body, choices, recommended, author_name, coalesce(edited_at, created_at) as as_of from issue_comments c
-    where c.issue_id = i.id and c.asks = 1 and c.settled_at is null order by c.created_at, c.n))`;
+    where c.issue_id = i.id and ${OPEN_QUESTION} order by c.created_at, c.n))`;
+
+/** Whoever asked waits for the answer: those first, then what is urgent, and what has waited longest. */
+const FIRST_TO_ANSWER = sql`not exists (select 1 from issue_comments c where c.issue_id = i.id and ${OPEN_QUESTION}),
+  case i.priority when 0 then 5 else i.priority end, i.decision_at, i.number`;
+
+/** Of the issues `i` for which `those` holds, the ones to answer first, and in each row how many there are in all. */
+export const askedQuery = (those: Sql, limit: number, skip = 0): Sql =>
+  sql`select t.key || '-' || i.number as key, i.title, i.project, i.decision_at as since, ${QUESTIONS} as questions, one.total from (
+      select i.id as row, row_number() over (order by ${FIRST_TO_ANSWER}) as at, count(*) over () as total
+      from issues i where ${those} order by at limit ${limit} offset ${skip}
+    ) one cross join ${ISSUES_BY_KEY} where i.id = one.row order by one.at`;
 
 const WORDS = inLanguages({
   en: {
@@ -54,6 +67,20 @@ const WORDS = inLanguages({
     settle: "決めることはない",
   },
 });
+
+/**
+ * Issues that wait. One stands open, the others are a line each: answering one thing after the other is easier than
+ * choosing. `leadsTo` says where the key of an issue leads.
+ */
+export const drawAsked = (
+  issues: readonly AskedIssue[],
+  screen: Screen,
+  { mayAnswer, leadsTo, named = false }: { mayAnswer: boolean; leadsTo: (key: string) => string; named?: boolean },
+): Html =>
+  html`<div class="asks">${issues.map(
+    (issue, i) =>
+      html`<details class="q" name="asked" data-key="${issue.key}"${i ? null : html` open`}><summary class="q-top"><span class="dot"></span><span class="t">${title(issue.title)}</span><a class="k" href="${leadsTo(issue.key)}">${named && html`<span class="of">${issue.project} </span>`}${issue.key}</a></summary><div class="in">${answers(issue, screen, { mayAnswer })}</div></details>`,
+  )}</div>`;
 
 /** The questions of an issue, each with what can be said to it: a tap on a choice, or an answer in one's own words. */
 export function answers(issue: AskedIssue, screen: Screen, { mayAnswer }: { mayAnswer: boolean }): Piece {

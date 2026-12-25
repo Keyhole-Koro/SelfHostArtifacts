@@ -2,7 +2,9 @@ import type { Fact, FrontBlock } from "@artifact/shared";
 import { type Sql, sql } from "../../core/sql.ts";
 import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
+import type { Lang } from "../../ui/lang.ts";
 import { time } from "../../ui/parts.ts";
+import type { Screen } from "../../ui/screen.ts";
 import { column, columns, countOf, KINDS, type Look, rowsOf } from "../kinds.ts";
 import { type Draw, listAddress, type Scene } from "../scene.ts";
 import { FRONT_WORDS, nameOfRows } from "../words.ts";
@@ -33,23 +35,23 @@ export const drawFacts: Draw<FactsBlock, FactsRow[]> = ({ items }, [row = {}], s
   const large = scene.region === "centre";
   return html`<dl class="${large ? "numbers" : "props"}">${facts.map(
     ({ fact, value }) =>
-      html`<div><dt>${labelOf(fact, scene)}</dt><dd>${fact.link ? out(fact) : says(fact, value, scene, large)}</dd></div>`,
+      html`<div><dt>${labelOf(fact, scene.screen.lang)}</dt><dd>${fact.link ? out(fact) : says(fact, value, scene.screen, large)}</dd></div>`,
   )}</dl>`;
 };
 
-const labelOf = ({ label, of, where, link }: Fact, { screen }: Scene): string =>
-  label ?? (of ? nameOfRows(screen.lang, of, where) : link ? new URL(link).host : "");
+export const labelOf = ({ label, of, where, link }: Fact, lang: Lang): string =>
+  label ?? (of ? nameOfRows(lang, of, where) : link ? new URL(link).host : "");
 
 /** A fact in a line. A number leads to what it counts. */
 function drawFact(fact: Fact, value: FactsRow[string] | null, scene: Scene): Piece {
   if (fact.link) return out(fact);
-  const label = labelOf(fact, scene);
-  const inner = html`${label ? html`<span>${label}</span>` : null}${fact.take === "done" ? progress(value) : null}<b>${says(fact, value, scene, false)}</b>`;
+  const label = labelOf(fact, scene.screen.lang);
+  const inner = html`${label ? html`<span>${label}</span>` : null}${fact.take === "done" ? bar(value) : null}<b>${says(fact, value, scene.screen, false)}</b>`;
   const leads = fact.of && fact.take !== "last" && listAddress(scene.look, fact.of, fact.where);
   return leads ? html`<a class="fact" href="${leads}">${inner}</a>` : html`<span class="fact">${inner}</span>`;
 }
 
-function says({ text, take }: Fact, value: FactsRow[string] | null, { screen }: Scene, large: boolean): Piece {
+export function says({ text, take }: Fact, value: FactsRow[string] | null, screen: Screen, large: boolean): Piece {
   if (text) return text;
   if (take === "count") return Number(value ?? 0);
   if (value === null || value === undefined) return "–";
@@ -58,8 +60,8 @@ function says({ text, take }: Fact, value: FactsRow[string] | null, { screen }: 
   return large ? html`${done}<small>/${all}</small>` : FRONT_WORDS[screen.lang].doneOf(done, all);
 }
 
-/** How far it is, as a bar. */
-function progress(value: FactsRow[string] | null): Piece {
+/** How far it is, as a bar: `[done, all]` as JSON. */
+export function bar(value: FactsRow[string] | null): Piece {
   const [done, all] = JSON.parse(String(value ?? "[0,0]")) as [number, number];
   return html`<span class="bar" aria-hidden="true"><i${attributes({ style: `width:${all ? Math.round((done / all) * 100) : 0}%` })}></i></span>`;
 }
