@@ -572,6 +572,37 @@ td .cell {
   padding: 0 10px;
   margin: 14px -10px -10px;
 }
+/* It stays at the foot of the pane, while all else moves under it and fades. */
+.tell {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: 24px -20px -20px;
+  padding: 0 20px 14px;
+  border-radius: 0 0 14px 14px;
+  background: var(--paper);
+}
+.tell::before {
+  content: "";
+  position: absolute;
+  z-index: -1; /* under the line around the field */
+  inset: -20px 0 100%;
+  background: linear-gradient(transparent, var(--paper));
+  pointer-events: none;
+}
+/* While one writes or goes by keys somewhere else in the issue, that must not lie under it. */
+.detail:has(:focus-visible) .tell:not(:has(:focus-visible)) {
+  position: relative;
+}
+@media (max-width: 700px) {
+  .tell {
+    margin: 24px -16px 0;
+    padding: 0 16px calc(12px + env(safe-area-inset-bottom));
+  }
+  .sheet:has(.tell) {
+    padding-bottom: 0;
+  }
+}
 
 /* ---- Tape on the floor: four corners around a place. Vermilion: it waits for a word. Ink: it is held. ---- */
 .tape::after {

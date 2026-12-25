@@ -142,7 +142,7 @@ describe("the line after an answer", () => {
     await json("POST", `${api}/${key}/comments`, { body: "Blue it is. I have bought the paint." });
     expect(await takeBack(key, again)).toMatchObject({
       status: 409,
-      text: `${key} has gone on since your answer. Say in a comment what should be different.`,
+      text: `${key} has gone on since. Say in a comment what should be different.`,
     });
     expect((await takeBack(key, again, "ja")).text).toContain("取り消せません");
     expect((await read(key)).questions).toEqual([]);

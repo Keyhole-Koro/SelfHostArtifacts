@@ -133,7 +133,7 @@ issueForms.post(`${KEY}/comments/:id`, passkeyed, fromForm, async (c) => {
   return c.redirect(`/issues/${keyOf(issue)}#c-${comment.id}`, 303);
 });
 
-/** `if_last`: in the line that says what was just answered, which takes nothing back from which somebody has gone on. */
+/** `if_last`: in the line that says what was just written, which takes nothing back from which somebody has gone on. */
 issueForms.post(`${KEY}/comments/:id/delete`, passkeyed, fromForm, async (c) => {
   const { issue, comment } = await itsComment(c);
   const f = await formFields(c);

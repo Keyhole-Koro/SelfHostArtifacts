@@ -46,18 +46,22 @@ export const askedQuery = (those: Sql, limit: number, skip = 0): Sql =>
       from issues i where ${those} order by at limit ${limit} offset ${skip}
     ) one cross join ${ISSUES_BY_KEY} where i.id = one.row order by one.at`;
 
-/** The answer that whoever looks has just given. */
-export interface JustAnswered {
+/** What whoever looks has just written about an issue. */
+export interface JustSaid {
   id: string;
   body: string;
 }
 
-/** Their last answer to the issue of which the screen is to say that it is answered; nothing on any other screen. */
-export function justAnsweredQuery(screen: Screen): Sql {
+/**
+ * Their last answer to the issue of which the screen is to say that it is answered, or their last comment on the one whose
+ * agent is told something; nothing on any other screen.
+ */
+export function justSaidQuery(screen: Screen): Sql {
   const { what, about = "" } = justDone(screen) ?? {};
-  const [tracker, number] = what === "answered" ? about.split("-") : [];
+  const isAnswer = what === "answered";
+  const [tracker, number] = isAnswer || what === "told" ? about.split("-") : [];
   return sql`select c.id, c.body from ${ISSUES_BY_KEY} join issue_comments c on c.issue_id = i.id
-    where t.key = ${tracker ?? null} and i.number = ${Number(number)} and c.answers = 1
+    where t.key = ${tracker ?? null} and i.number = ${Number(number)} and c.answers = ${isAnswer ? 1 : 0}
       and c.author_user = ${screen.viewer.userId} order by c.created_at desc, c.n desc limit 1`;
 }
 

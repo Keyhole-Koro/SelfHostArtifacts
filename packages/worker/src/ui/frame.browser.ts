@@ -184,8 +184,8 @@ document.addEventListener("keydown", (event) => {
 function drawn(): void {
   told();
   reveal();
-  toast();
   writeOn();
+  toast();
 }
 document.addEventListener("turned", drawn);
 onceStyled(drawn);

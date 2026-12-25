@@ -3,13 +3,17 @@ import { all, make } from "../dom.browser.ts";
 
 let going: ReturnType<typeof setTimeout> | undefined;
 
-/** The line stands above the bar that is there, and goes by itself, unless its button has the focus. */
+/** The line stands above a bar or a field that it would cover, and goes by itself, unless its button has the focus. */
 export function toast(): void {
   clearTimeout(going);
   const line = document.querySelector<HTMLElement>(".toast");
   if (!line) return;
-  const under = all(".mode, .dock").find((bar) => getComputedStyle(bar).display !== "none");
-  if (under) line.style.bottom = `${innerHeight - under.getBoundingClientRect().top + 12}px`;
+  const place = line.getBoundingClientRect();
+  const covered = all(".mode, .dock, .tell")
+    .map((bar) => bar.getBoundingClientRect())
+    .filter((bar) => bar.left < place.right && bar.right > place.left)
+    .filter((bar) => bar.top < place.bottom && bar.bottom > place.top);
+  if (covered.length) line.style.bottom = `${innerHeight - Math.min(...covered.map(({ top }) => top)) + 12}px`;
   const wait = () => {
     going = setTimeout(
       () => (line.contains(document.activeElement) ? wait() : line.remove()),

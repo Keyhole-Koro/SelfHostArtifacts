@@ -1,5 +1,6 @@
-/** An issue as it opens beside a list: what it says, and what can be done with it there. */
+/** An issue as it opens beside a list: what it says, what can be done with it there, and what one tells its agent. */
 import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { sessionCookie } from "./support/helpers.ts";
 import {
   agent,
   begin,
@@ -18,11 +19,17 @@ import {
 import { env } from "./support/runtime.ts";
 
 const JA = { "accept-language": "ja" };
+/** The owner in a browser that a link from their computer has signed in: it only looks. */
+let looking: typeof owner;
 
 beforeAll(async () => {
   await begin();
+  looking = await sessionCookie({ userId: owner.userId });
   await json("POST", "/api/v1/issues/trackers", { project: "Harbor", key: "HAR" });
-  await env.DB.prepare("update devices set user_id = ? where id = ?").bind(owner.userId, agent.id).run();
+  await env.DB.batch([
+    env.DB.prepare("update sessions set session_kind = 'device' where csrf = ?").bind(looking.csrf),
+    env.DB.prepare("update devices set user_id = ? where id = ?").bind(owner.userId, agent.id),
+  ]);
 });
 
 const beside = async (key: string, who = owner, headers = {}): Promise<string> =>
@@ -85,5 +92,45 @@ describe("an issue beside a list", () => {
     expect([...talk.matchAll(/<div class="md"><p>(\w+)/g)].map(([, first]) => first)).toEqual(["Four", "Three", "Two"]);
     expect(wordsOf(`>${talk}`)).toMatch(/^4 Your agent \(laptop\) \d+:\d\d Four .* Read on .* Three/);
     expect(talk.match(/Read on/g), "of the long one only").toHaveLength(1);
+  });
+});
+
+describe("the field for the agent at the foot of an issue", () => {
+  const FIELD = 'class="tell"';
+
+  it("is there as long as the issue is open, for whoever may write", async () => {
+    const key = await issue("Harbor", "Sort the nets", { state: "todo" });
+    expect(await beside(key, owner, JA)).toContain('aria-label="エージェントに伝える"');
+    expect(await beside(key, guest)).toContain(FIELD);
+    expect(await beside(key, looking)).not.toContain(FIELD);
+    await json("PATCH", `/api/v1/issues/${key}`, { state: "done" });
+    expect(await beside(key), "nobody works on it any more").not.toContain(FIELD);
+  });
+
+  it("makes a comment of what one writes, and the line that says so takes it back", async () => {
+    const key = await issue("Harbor", "Dry the sails", { state: "todo" });
+    const path = `/issues/${key}/comments`;
+    const tell = async (body: string) =>
+      (await send(path, { ...hiddenIn(partOf(await beside(key), FIELD), path), body })).to;
+    /** Presses what takes it back. */
+    const undo = async (line: string) => {
+      const [, action] = /action="([^"]+)"/.exec(line)!;
+      return send(action!, hiddenIn(line, action!));
+    };
+    const told = await tell("Not in the rain.");
+    expect(told).toBe(`/p/Harbor?open=${key}&${did(`told.${key}`)}`);
+    expect(wordsOf(await beside(key))).toMatch(/Comments You \d+:\d\d Not in the rain\. Open the issue$/);
+    const said = await line(told);
+    expect(wordsOf(said)).toContain(`Sent to ${key} Undo`);
+    expect((await undo(said)).to).toBe(`/p/Harbor?open=${key}&${did("undone")}`);
+    expect(wordsOf(await beside(key))).not.toContain("Not in the rain.");
+
+    await tell("Not in the wind.");
+    const again = await line(told);
+    await say(key, "I take them in, then.");
+    expect(await undo(again)).toMatchObject({
+      status: 409,
+      text: `${key} has gone on since. Say in a comment what should be different.`,
+    });
   });
 });

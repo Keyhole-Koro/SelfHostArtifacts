@@ -21,7 +21,7 @@ export const ISSUE_REFUSED = inLanguages<Refused<About>>({
     which_question: "Something was asked here meanwhile. Read it before you decide.",
     question_changed: "The question was changed while you were reading it. Read it again before you decide.",
     nothing_asked: "Nothing waits for a decision here any more.",
-    gone_on: ({ issue }) => `${issue} has gone on since your answer. Say in a comment what should be different.`,
+    gone_on: ({ issue }) => `${issue} has gone on since. Say in a comment what should be different.`,
     empty: "Pick a choice, or write your answer.",
     body_conflict: "Somebody changed the same place while you were writing, so nothing is saved yet.",
     no_box: "The description changed meanwhile. It stands here as it is now.",

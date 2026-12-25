@@ -12,7 +12,7 @@ import { type PulseRow, pulseOf, sitePulseQuery } from "../fronts/pulse.ts";
 import { placeAddress, type Scene } from "../fronts/scene.ts";
 import { spotIn } from "../fronts/spot.ts";
 import { pickedFor } from "../fronts/waiting.ts";
-import { type JustAnswered, justAnsweredQuery } from "../issues/asked.ts";
+import { type JustSaid, justSaidQuery } from "../issues/asked.ts";
 import { drawPane, type PaneRow, paneQuery } from "../issues/pane.ts";
 import { html } from "../ui/html.ts";
 import { addressWith, screenOf } from "../ui/screen.ts";
@@ -58,10 +58,10 @@ siteLists.get("/:kind{issues|pages}", signedIn, async (c) => {
     return c.redirect(addressWith(url, { page: null }), 302);
 
   const beside: Sql[] = open ? [paneQuery(work, undefined, open)] : [];
-  return siteScreen<[ThereRow, JustAnswered, ...object[]]>(
+  return siteScreen<[ThereRow, JustSaid, ...object[]]>(
     c,
-    [thereQuery(work), justAnsweredQuery(screen), ...list.queries, ...beside],
-    ([[there], [answered], ...answers], _, projects) => {
+    [thereQuery(work), justSaidQuery(screen), ...list.queries, ...beside],
+    ([[there], [said], ...answers], _, projects) => {
       const t = SITE_WORDS[screen.lang];
       const scene: Scene = { screen, look, region: "centre", open, answers: mayChange, projects };
       const isEmpty = kind === "issues" && there!.issues === null;
@@ -80,7 +80,7 @@ siteLists.get("/:kind{issues|pages}", signedIn, async (c) => {
               close: addressWith(screen.url, { open: null }),
             }
           : undefined,
-        toast: thingLine(screen, answered),
+        toast: thingLine(screen, said),
       };
     },
   );

@@ -1,5 +1,5 @@
 import { ISSUE_STATES, type IssueState } from "@artifact/shared";
-import type { JustAnswered } from "../issues/asked.ts";
+import type { JustSaid } from "../issues/asked.ts";
 import { firstLine } from "../render/markdown.ts";
 import { type Html, html } from "../ui/html.ts";
 import { form, toast } from "../ui/parts.ts";
@@ -23,6 +23,7 @@ export type Done =
   | "same"
   | "arranged"
   | "answered"
+  | "told"
   | "settled"
   | "moved"
   | "deleted"
@@ -41,19 +42,19 @@ const UNDO: Partial<Record<string, string>> = {
 const isState = (word: string | undefined): word is IssueState => ISSUE_STATES.some((state) => state === word);
 
 /**
- * The line that says what was just done to a thing of a list, with the way to undo it: "answered.HAR-3", with what they have
- * `answered`; "settled.HAR-3"; "moved.HAR-3.todo.done" with the state that it had and the one that it has now;
+ * The line that says what was just done to a thing of a list, with the way to undo it: "answered.HAR-3" and "told.HAR-3",
+ * with what they have `said`; "settled.HAR-3"; "moved.HAR-3.todo.done" with the state that it had and the one that it has now;
  * "deleted.HAR-3.<its id>"; and for a page "trashed.<its id>".
  */
-export function thingLine(screen: Screen, answered: JustAnswered | undefined): Html | null {
+export function thingLine(screen: Screen, said: JustSaid | undefined): Html | null {
   const { what, about = "" } = justDone(screen) ?? {};
   const t = FRONT_WORDS[screen.lang];
   const [, key, was, is] = /^([A-Z][A-Z0-9]*-\d+)(?:\.([\w-]+))?(?:\.(\w+))?$/.exec(about) ?? [];
   const back = addressAfter(screen, "undone");
-  if (key && what === "answered" && answered)
+  if (key && (what === "answered" || what === "told") && said)
     return toast(
-      t.answered(key, firstLine(answered.body, 30)),
-      undo(screen, `/issues/${key}/comments/${answered.id}/delete`, { if_last: "1", back }),
+      what === "told" ? t.told(key) : t.answered(key, firstLine(said.body, 30)),
+      undo(screen, `/issues/${key}/comments/${said.id}/delete`, { if_last: "1", back }),
     );
   if (key && what === "settled") return toast(t.settled(key));
   if (key && what === "moved" && isState(was) && isState(is))
@@ -72,10 +73,10 @@ const undo = (screen: Screen, action: string, values: Record<string, string>): H
   form(screen, action, values, html`<button>${FRAME_WORDS[screen.lang].undo}</button>`);
 
 /** The line that says what was just done on the screen of a project. */
-export function doneLine({ screen, project, front, mayChange, answered }: Around): Html | null {
+export function doneLine({ screen, project, front, mayChange, said }: Around): Html | null {
   const { what, about } = justDone(screen) ?? {};
   if (!what || about === undefined) return null;
-  const line = thingLine(screen, answered);
+  const line = thingLine(screen, said);
   if (line) return line;
 
   const t = FRONT_WORDS[screen.lang];

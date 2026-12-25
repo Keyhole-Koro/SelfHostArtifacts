@@ -1,4 +1,4 @@
-import type { IssueState } from "@artifact/shared";
+import { type IssueState, isClosed } from "@artifact/shared";
 import { projectChangeableBy, projectVisibleTo, visibleTo } from "../access/access.ts";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
@@ -108,7 +108,8 @@ export function drawPane(rows: PaneRow[] | undefined, screen: Screen, { mayAnswe
   const talk = JSON.parse(issue.talk) as Said[];
   const render = (markdown: string) => raw(renderMarkdown(markdown, { origin: screen.url.origin }));
   const project = projects && (projects.find(({ name }) => name === issue.project) ?? { name: issue.project });
-  const mayChange = !!issue.changeable && screen.viewer.sessionKind === "full";
+  const mayWrite = screen.viewer.sessionKind === "full";
+  const mayChange = mayWrite && !!issue.changeable;
   const isAsked = !!issue.since && mayAnswer;
 
   return html`<section class="block detail" data-key="${key}"${attributes({ style: project && `--h:${hueOf(project)}` })}><div class="over">${stands(screen, issue, mayChange)}${close}</div>
@@ -130,7 +131,7 @@ export function drawPane(rows: PaneRow[] | undefined, screen: Screen, { mayAnswe
     issue.talks > talk.length ? html`${t.comments}<span class="n">${issue.talks}</span>` : t.comments,
     [],
     talk.length > 0 && html`<div class="talk">${talk.map(said)}</div>`,
-  )}<a class="more" href="/issues/${key}">${t.whole}${icon("next", 16)}</a></section>`;
+  )}<a class="more" href="/issues/${key}">${t.whole}${icon("next", 16)}</a>${mayWrite && !isClosed(issue.state) && tell()}</section>`;
 
   /** What is to be done with it: to look at what was made, and to say that it is good. A question comes first. */
   function review(): Piece {
@@ -143,6 +144,13 @@ export function drawPane(rows: PaneRow[] | undefined, screen: Screen, { mayAnswe
       mayChange &&
       form(screen, `/issues/${key}`, { state: "done", back }, html`<button class="btn">${t.finish}</button>`);
     return (look || finish) && html`<div class="review">${look}${finish}</div>`;
+  }
+
+  /** The field for a comment. An agent that works on the issue reads those; on one that is closed none works. */
+  function tell(): Html {
+    const back = addressAfter(screen, "told", key);
+    const field = html`<div class="write"><textarea name="body" rows="1" required data-draft="comment:${key}" aria-label="${t.tell}" placeholder="${t.tell}"></textarea><button class="tool" aria-label="${t.send}">${icon("send", 20)}</button></div>`;
+    return html`<div class="tell">${form(screen, `/issues/${key}/comments`, { back }, field)}</div>`;
   }
 
   function others(heading: string, json: string): Piece {

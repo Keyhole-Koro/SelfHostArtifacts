@@ -1,7 +1,7 @@
 import { beforeAll, describe, it } from "@artifact/testing";
-import type { Page } from "playwright";
-import { answered, expect, hold, mayLog, open, signIn } from "./browser.ts";
-import { beside, centre, follow, panel, press, project, said } from "./project.ts";
+import type { Locator, Page } from "playwright";
+import { answered, expect, hold, mayLog, open, PHONE, signIn, TABLET } from "./browser.ts";
+import { beside, centre, follow, panel, press, project, said, UPRIGHT } from "./project.ts";
 import { elsewhere, issue, type Person, person } from "./seed.ts";
 
 let mika: Person;
@@ -9,7 +9,7 @@ beforeAll(async () => {
   mika = await person("Mika", "root");
 });
 
-const answer = (page: Page) => page.getByRole("textbox", { name: "Write your answer" });
+const answer = (where: Page | Locator) => where.getByRole("textbox", { name: "Write your answer" });
 const wish = (page: Page) => panel(page).getByRole("textbox");
 
 describe("what one writes on the screen of a project", () => {
@@ -23,14 +23,14 @@ describe("what one writes on the screen of a project", () => {
     await follow(centre(page), "Paint the pier");
     await expect(beside(page, "HAR-2")).toBeVisible();
     await page.goBack();
-    await expect(beside(page, "HAR-1").getByRole("textbox")).toHaveValue("The red one, as it");
+    await expect(answer(beside(page, "HAR-1"))).toHaveValue("The red one, as it");
     await page.reload();
-    await expect(beside(page, "HAR-1").getByRole("textbox")).toHaveValue("The red one, as it");
+    await expect(answer(beside(page, "HAR-1"))).toHaveValue("The red one, as it");
     // The question stands in the centre too.
     await expect(centre(page).getByRole("textbox")).toHaveValue("The red one, as it");
 
     await centre(page).getByRole("textbox").fill("The red one, as it lasts");
-    await expect(beside(page, "HAR-1").getByRole("textbox")).toHaveValue("The red one, as it lasts");
+    await expect(answer(beside(page, "HAR-1"))).toHaveValue("The red one, as it lasts");
     await press(centre(page), "Answer");
     await expect(said(page)).toBeVisible();
     await issue("Which paint?", { ...harbor, decision: "And which one for the mast?" });
@@ -139,5 +139,58 @@ describe("what one writes on the screen of a project", () => {
     await press(page, "Answer");
     await sent;
     await expect(centre(page).getByText("What do you think?")).toBeHidden();
+  });
+});
+
+describe("the field for the agent beside a list", () => {
+  const strand = { project: "Strand", key: "STR", body: "Knot by knot.\n\n".repeat(40) };
+  const field = (page: Page, key: string) => beside(page, key).getByRole("textbox", { name: "Tell the agent" });
+
+  it("stands in sight at the foot of the longest issue, and what one sends is among its comments", async () => {
+    for (const screen of [TABLET, PHONE]) {
+      const key = await issue("Mend the net", strand);
+      const page = await open(`/p/Strand?open=${key}`, mika, screen);
+      await expect(field(page, key)).toBeInViewport({ ratio: 1 });
+      await field(page, key).fill("With the strong thread");
+      await press(beside(page, key), "Comment");
+      await expect(said(page)).toHaveText(`Sent to ${key}Undo`);
+      await expect(field(page, key)).toHaveValue("");
+      await expect(beside(page, key).getByRole("article")).toContainText("With the strong thread");
+      await page.close();
+    }
+  });
+
+  it("has the words again that one takes back, and no line lies over them", async () => {
+    const words = "With the strong thread,\nwhich lies on the shelf,\nand not before the tide is in";
+    for (const [size, screen] of Object.entries({ phone: PHONE, upright: UPRIGHT })) {
+      const key = await issue("Mend the net", strand);
+      const page = await open(`/p/Strand?open=${key}`, mika, screen);
+      const isFree = async () => {
+        const [line, box] = [(await said(page).boundingBox())!, (await field(page, key).boundingBox())!];
+        return line.y + line.height <= box.y || line.x + line.width <= box.x;
+      };
+      await field(page, key).fill(words);
+      await press(beside(page, key), "Comment");
+      await expect(said(page)).toContainText("Sent");
+      expect(await isFree(), size).toBe(true);
+      await press(said(page), "Undo");
+      await expect(said(page)).toHaveText("Undone");
+      await expect(field(page, key)).toHaveValue(words);
+      expect(await isFree(), size).toBe(true);
+      await page.close();
+    }
+  });
+
+  it("keeps what one has begun since then, when one takes back what one has sent", async () => {
+    const key = await issue("Mend the net", strand);
+    const page = await open(`/p/Strand?open=${key}`, mika);
+    await field(page, key).fill("With the strong thread");
+    await press(beside(page, key), "Comment");
+    await expect(said(page)).toContainText("Sent");
+    await field(page, key).fill("And dry it first");
+    await press(said(page), "Undo");
+    await expect(said(page)).toHaveText("Undone");
+    await page.reload();
+    await expect(field(page, key)).toHaveValue("And dry it first");
   });
 });

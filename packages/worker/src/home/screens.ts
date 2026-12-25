@@ -13,7 +13,7 @@ import { type PulseRow, pulseOf, sitePulseQuery } from "../fronts/pulse.ts";
 import { tidy } from "../fronts/shape.ts";
 import { STANDARD_SHAPES, type Standard } from "../fronts/standard.ts";
 import { shapeFor } from "../fronts/waiting.ts";
-import { type AskedIssue, askedQuery, drawAsked, type JustAnswered, justAnsweredQuery } from "../issues/asked.ts";
+import { type AskedIssue, askedQuery, drawAsked, type JustSaid, justSaidQuery } from "../issues/asked.ts";
 import { OPEN } from "../issues/rows.ts";
 import { type RailRow, railProjects, railQuery } from "../projects/rail.ts";
 import { addressNow } from "../site/before.ts";
@@ -40,8 +40,8 @@ homeScreens.get("/", signedIn, async (c) => {
   const { work } = c.var;
   const owner = isOwner(work.actor);
   const screen = screenOf(c);
-  const [[pulse], rail, rows, latest, [loose], asked, [answered]] = await allOf<
-    [PulseRow, RailRow, ProjectRow, LatestPage, { n: number }, AskedRow, JustAnswered]
+  const [[pulse], rail, rows, latest, [loose], asked, [said]] = await allOf<
+    [PulseRow, RailRow, ProjectRow, LatestPage, { n: number }, AskedRow, JustSaid]
   >(work.db, [
     // First: what changes from here on is noticed the next time.
     sitePulseQuery(work),
@@ -52,7 +52,7 @@ homeScreens.get("/", signedIn, async (c) => {
     owner
       ? askedQuery(sql`i.decision_at is not null and i.deleted_at is null and i.state in ${OPEN}`, QUESTIONS)
       : sql`select null where false`,
-    justAnsweredQuery(screen),
+    justSaidQuery(screen),
   ]);
   const projects = railProjects(rail);
   const isEmpty = !projects.length && !latest.length;
@@ -71,7 +71,7 @@ homeScreens.get("/", signedIn, async (c) => {
       projects,
       body: html`<main class="home" aria-labelledby="${HERE}"><header class="head"><div class="line">${dayHeading(screen.clock)}</div></header>${body}</main>`,
       pulse: { now: pulseOf(pulse), at: "/pulse" },
-      toast: thingLine(screen, answered),
+      toast: thingLine(screen, said),
     }),
   );
 });

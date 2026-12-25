@@ -53,6 +53,7 @@ interface FrontWords {
   emptySay: string;
   emptyAsk: string;
   answered: (key: string, answer: string) => string;
+  told: (key: string) => string;
   /** The issue has another state now. */
   settled: (key: string) => string;
   moved: (key: string, state: string) => string;
@@ -138,7 +139,7 @@ interface FrontWords {
     lost: string;
   };
   /** What was just done (done.ts). */
-  did: Record<Exclude<Done, "answered" | "settled" | "moved" | "deleted">, string>;
+  did: Record<Exclude<Done, "answered" | "told" | "settled" | "moved" | "deleted">, string>;
   /** Something is undone, but not what was changed again since. */
   undoneExcept: (names: readonly string[]) => string;
   /** Nothing is, as all of it was. */
@@ -209,6 +210,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     emptySay: "Pages and issues of this project appear here as soon as there are some.",
     emptyAsk: "Tell your agent, for example:",
     answered: (key, answer) => `${key} is answered: “${answer}”`,
+    told: (key) => `Sent to ${key}`,
     settled: (key) => `${key} is off your list`,
     moved: (key, state) => `${key} is now in “${state}”`,
     deleted: (key) => `${key} is deleted`,
@@ -376,6 +378,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     emptySay: "このプロジェクトのページや課題ができると、ここに表示されます。",
     emptyAsk: "エージェントに、たとえばこう頼んでください。",
     answered: (key, answer) => `${key}に「${answer}」と答えました`,
+    told: (key) => `${key}に伝えました`,
     settled: (key) => `${key}は判断不要にしました`,
     moved: (key, state) => `${key}を${state}にしました`,
     deleted: (key) => `${key}を削除しました`,
