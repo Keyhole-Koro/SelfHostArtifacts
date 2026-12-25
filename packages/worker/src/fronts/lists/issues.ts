@@ -1,4 +1,4 @@
-import { type IssueState, isClosed, OPEN_STATES } from "@artifact/shared";
+import { CLOSED_STATES, type IssueState, isClosed, OPEN_STATES } from "@artifact/shared";
 import { projectChangeableBy } from "../../access/access.ts";
 import { sql } from "../../core/sql.ts";
 import { html, type Piece } from "../../ui/html.ts";
@@ -28,25 +28,32 @@ type Answers = [ListRow[] | AskRow[], PickRow[], PickRow[], { changeable: number
 
 const pick = (field: string): PickBlock => ({ id: field, show: "pick", of: "issues", field });
 
-/** All issues of a project: the open ones by state, or those that are picked. Those that wait for the owner with their questions. */
+/**
+ * All issues of a project: the open ones by state, or those that are picked; closed ones too, when somebody looks for words
+ * that only these have. Those that wait for the owner stand there with their questions.
+ */
 export function issueList(it: Around): FullList {
   const { look, spot, counted } = it;
   const picked = look.picked.issues ?? {};
   const asks = picked["waiting"] === true;
-  const named = [picked["state"] ?? []].flat() as IssueState[];
-  const states = named.length ? named : OPEN_STATES;
-  const shown: Look = {
-    ...look,
-    picked: { ...look.picked, issues: { ...picked, state: states } },
-    found: look.text ? foundIn(counted.filter(({ state }) => states.includes(state!))) : undefined,
-  };
-
   /** How many issues in a state the list has. */
   const inState = (state: IssueState): number => {
     const { n, waits } = counted.find((row) => row.state === state) ?? { n: 0, waits: 0 };
     return picked["waiting"] === undefined ? n : picked["waiting"] ? waits : n - waits;
   };
+
+  const named = [picked["state"] ?? []].flat() as IssueState[];
+  // Whoever looks for words is often after something that is done already.
+  const closed = look.text && !OPEN_STATES.some(inState) ? CLOSED_STATES.filter(inState) : [];
+  /** The states that it shows, when these are not simply all open ones. */
+  const only = named.length ? named : closed;
+  const states = only.length ? only : OPEN_STATES;
   const total = sum(states.map(inState));
+  const shown: Look = {
+    ...look,
+    picked: { ...look.picked, issues: { ...picked, state: states } },
+    found: look.text ? foundIn(counted.filter(({ state }) => states.includes(state!))) : undefined,
+  };
   const size = asks ? QUESTIONS : ROWS;
   const skip = (spot.part - 1) * size;
   // What all of them have in common need not stand in every row.
@@ -57,7 +64,7 @@ export function issueList(it: Around): FullList {
     of: "issues",
     fields: ["title", "key", "waiting", "priority", ...milestone, "label", "blocked", "boxes", "pulls", "updated"],
     limit: size,
-    ...(states.length > 1 && { group: "state" }),
+    ...(named.length !== 1 && { group: "state" }),
   }) as ListBlock;
 
   return {
@@ -84,8 +91,9 @@ export function issueList(it: Around): FullList {
       it.mayChange && more(`/issues/settings?project=${encodeURIComponent(look.project)}`, t.settings),
     );
     const mayAdd = !!may?.changeable && it.screen.viewer.sessionKind === "full";
+    const inTheWay = counted.some(({ n }) => n) ? ["state", "waiting"].filter((field) => field in picked) : [];
     return html`${drawHead(it, "issues", [menu, mayAdd && addButton()])}${drawChips(scene)}<section class="block is-list" data-block="all">${
-      rows.length ? drawRows(rows, scene) : drawNothing(it, "issues", Object.keys(picked).length > 0)
+      rows.length ? drawRows(rows, scene) : drawNothing(it, "issues", inTheWay)
     }${drawParts(it, size, rows.length, total)}</section>`;
   }
 
@@ -115,18 +123,18 @@ export function issueList(it: Around): FullList {
         name: t.open,
         href: to(null, null),
         count: sum(open.map(({ n }) => n)),
-        current: !named.length && !asks,
+        current: !only.length && !asks,
       }),
       (waits > 0 || asks) &&
         chip({ name: FRONT_WORDS[lang].waiting, href: to(null, "true"), count: waits, current: asks }),
       ...there
-        .filter(({ state, n }) => n || named.includes(state))
+        .filter(({ state, n }) => n || only.includes(state))
         .map(({ state, n }) =>
           chip({
             name: KIND_WORDS[lang].states[state],
             href: to(state, null),
             count: isClosed(state) && n >= MANY ? `${MANY}+` : n,
-            current: named.includes(state),
+            current: only.includes(state),
           }),
         ),
     ]}</div>`;

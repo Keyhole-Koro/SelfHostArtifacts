@@ -48,11 +48,18 @@ export function drawTakeOffs({ front }: Around, of: FrontKind, fields: string[],
     .map((field) => takeOff(of, field, scene, !!front && isPickedIn(front.shape, of, field)));
 }
 
-/** Nothing in the list: because nothing fits what was picked or looked for, or because there is nothing at all. */
-export function drawNothing({ screen, spot }: Around, kind: FrontKind, isNarrowed: boolean): Html {
+/**
+ * Nothing in the list. The way on takes away no more than it has to: the fields that are `inTheWay`, without which there is
+ * something; else the words that one looks for; else all that is picked.
+ */
+export function drawNothing({ screen, spot, look }: Around, kind: FrontKind, inTheWay: readonly string[] = []): Html {
   const t = LIST_WORDS[screen.lang];
-  if (!isNarrowed && !spot.text) return html`<p class="empty">${FRONT_WORDS[screen.lang].nothing[kind]}</p>`;
-  return html`<p class="empty">${t.nothingFits}</p><p><a class="btn" href="${screen.url.pathname}">${t.showAll}</a></p>`;
+  const picked = Object.keys(look.picked[kind] ?? {});
+  if (!picked.length && !spot.text) return html`<p class="empty">${FRONT_WORDS[screen.lang].nothing[kind]}</p>`;
+  const named = (fields: readonly string[]) => fields.map((field) => `${kind}.${field}`);
+  const off = inTheWay.length ? named(inTheWay) : spot.text ? ["q"] : named(picked);
+  const without = Object.fromEntries([...off, "page", "open"].map((name) => [name, null]));
+  return html`<p class="empty">${t.nothingFits}</p><p><a class="btn" href="${addressWith(screen.url, without)}">${t.showAll}</a></p>`;
 }
 
 /** Which rows of a long list these are, and the way to those before and after them. */

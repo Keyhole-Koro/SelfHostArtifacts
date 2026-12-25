@@ -139,10 +139,26 @@ describe("the full list of issues", () => {
       expect((await see(`/p/Harbor/issues?q=${encodeURIComponent(odd)}`)).status, odd).toBe(200);
   });
 
-  it("says that nothing fits, and leads back to all", async () => {
-    const html = await centre("/p/Harbor/issues?q=whale&issues.label=Gear");
-    expect(wordsOf(html)).toContain("Nothing fits. Show all");
-    expect(linkTo(html, "Show all")).toBe("/p/Harbor/issues");
+  it("shows what is closed when nothing open has the words", async () => {
+    const html = await centre("/p/Harbor/issues?q=boats");
+    expect(listed(html), "with its heading, as nobody asked for it").toEqual(["# Done 1", "Count the boats"]);
+    expect(chips(html)).toEqual(["Open 0", "[Done 1]"]);
+    expect(listed(await centre("/p/Harbor/issues?q=boats&issues.state=todo")), "unless a state is picked").toEqual([]);
+  });
+
+  it("says that nothing fits, and takes away no more than what is in the way", async () => {
+    const ways: [string, string][] = [
+      ["q=whale&issues.label=Gear", "?issues.label=Gear"],
+      ["q=boats&issues.label=Gear&issues.state=todo", "?q=boats&issues.label=Gear"],
+      ["issues.milestone=Summer&issues.waiting=true", "?issues.milestone=Summer"],
+      ["issues.milestone=Winter&issues.state=todo", ""],
+    ];
+    for (const [asked, left] of ways) {
+      const html = await centre(`/p/Harbor/issues?${asked}`);
+      expect(wordsOf(html), asked).toContain("Nothing fits. Show all");
+      expect(linkTo(html, "Show all"), asked).toBe(`/p/Harbor/issues${left}`);
+    }
+    expect(linkTo(await centre("/p/Harbor/pages?q=whale&order=read"), "Show all")).toBe("/p/Harbor/pages?order=read");
   });
 
   it("shows what waits for the owner with its questions, to nobody else", async () => {

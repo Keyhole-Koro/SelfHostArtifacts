@@ -60,7 +60,7 @@ export function pageList(it: Around): FullList {
     return html`${drawHead(it, "pages", [menu, total > 1 && drawSwitch(t.order, choices)])}${
       picked.length ? html`<div class="chips">${picked}</div>` : null
     }<section class="block is-list" data-block="all">${
-      rows.length ? drawPages(rows, scene) : drawNothing(it, "pages", !!look.picked.pages)
+      rows.length ? drawPages(rows, scene) : drawNothing(it, "pages")
     }${drawParts(it, ROWS, rows.length, total)}</section>`;
   }
 
