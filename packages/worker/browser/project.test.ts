@@ -1,50 +1,34 @@
-/** The screen of a project: working on it, changing it by hand, and answering what agents propose. */
+/** The screen of a project: working on it, changing it, and answering what agents propose. */
 import type { FrontStep } from "@artifact/shared";
 import { beforeAll, describe, it } from "@artifact/testing";
-import type { Locator, Page } from "playwright";
-import { signedFetch, signedJson } from "../test/support/helpers.ts";
-import { BROWSER, DESK, expect, mayLog, open, PHONE, TABLET } from "./browser.ts";
+import type { Page } from "playwright";
+import { signedFetch } from "../test/support/helpers.ts";
+import { DESK, expect, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import { problems } from "./checks.ts";
-import { agent, issue, type Person, person, published } from "./seed.ts";
-
-const UPRIGHT = { ...TABLET, viewport: { width: 834, height: 1194 } };
+import {
+  askAtTheRight,
+  asked,
+  bar,
+  blocks,
+  centre,
+  change,
+  follow,
+  left,
+  panel,
+  press,
+  project,
+  pull,
+  right,
+  said,
+  send,
+  UPRIGHT,
+} from "./project.ts";
+import { agent, issue, type Person, person } from "./seed.ts";
 
 let mika: Person;
 beforeAll(async () => {
   mika = await person("Mika", "root");
 });
-
-const send = async (path: string, body: object) => {
-  const answer = await signedJson(await agent(), "POST", `/api/v1${path}`, body);
-  if (!answer.ok) throw new Error(await answer.text());
-  return answer.json() as any;
-};
-
-/** A project of this name with a few issues, one of which asks something, and a page. */
-async function project(name: string, key: string): Promise<void> {
-  const at = { project: name, key };
-  await issue("Repair the crane", { ...at, state: "in_progress" });
-  await issue("Paint the pier", { ...at, state: "todo" });
-  await issue("Which rope?", { ...at, decision: "Hemp or steel?", choices: ["Hemp", "Steel"] });
-  await issue("Count the boats", { ...at, state: "done" });
-  await published("Map of the harbour", "# Map\n\nEast is right.", { project: name });
-}
-/** An agent changes the front of a project: because it was asked to, or by itself. */
-const change = (project: string, base: number, steps: FrontStep[], more: object = {}) =>
-  send("/fronts", { project, base, steps, what: "The questions at the right", ...more });
-const asked = { asked: "Do that, please" };
-const askAtTheRight: FrontStep[] = [{ put: { id: "ask" }, in: "right" }];
-
-const centre = (page: Page) => page.getByRole("main");
-const left = (page: Page) => page.getByRole("complementary", { name: "Left pane" });
-const right = (page: Page) => page.getByRole("complementary", { name: "Right pane" });
-const panel = (page: Page) => page.getByRole("region", { name: "Change this screen" });
-const bar = (page: Page, name: string) => page.getByRole("group", { name });
-/** The line that says what was just done. */
-const said = (page: Page) => page.getByRole("status");
-const press = (where: Page | Locator, name: string) => where.getByRole("button", { name, exact: true }).click();
-const follow = (where: Page | Locator, name: string | RegExp) => where.getByRole("link", { name }).click();
-const blocks = (pane: Locator) => pane.getByRole("heading", { level: 2 });
 
 describe("the screen of a project", () => {
   it("opens an issue beside the lists, which stay where they are", async () => {
@@ -197,16 +181,6 @@ describe("a screen that stays open", () => {
   });
 });
 
-/** Pulls something with the mouse, which the scripts take like a finger. */
-async function pull(what: Locator, right: number, down: number): Promise<void> {
-  const page = what.page();
-  const { x, y, width, height } = (await what.boundingBox())!;
-  await page.mouse.move(x + width / 2, y + height / 2);
-  await page.mouse.down();
-  await page.mouse.move(x + width / 2 + right, y + height / 2 + down, { steps: 8 });
-  await page.mouse.up();
-}
-
 describe("the full lists of a project", () => {
   const field = (page: Page) => centre(page).getByRole("searchbox");
   const titles = (page: Page) => centre(page).locator("[data-block=all] .row .w").allTextContents();
@@ -354,7 +328,8 @@ describe("changing the screen of a project", () => {
     await change("Lock", 0, askAtTheRight);
     const page = await open("/p/Lock?idea=1", mika);
     await send("/fronts", { project: "Lock", base: 0, undo: 1, what: "Not needed" });
-    await mayRefuse(page, () => press(page, "Use it"));
+    mayLog(/status of 409/);
+    await press(page, "Use it");
     await expect(said(page)).toHaveText("This was decided already.");
     await expect(bar(page, "Compare")).toHaveCount(0);
   });
@@ -386,79 +361,6 @@ describe("changing the screen of a project", () => {
     await expect(said(page)).toContainText("The earlier screen is back");
     await expect(blocks(centre(page))).toContainText(["Waiting for you"]);
   });
-});
-
-/** The browser writes every answer that is a refusal to its console. */
-async function mayRefuse(_page: Page, act: () => Promise<void>): Promise<void> {
-  const { mayLog } = await import("./browser.ts");
-  mayLog(/status of 409/);
-  await act();
-}
-
-describe("arranging the blocks", () => {
-  /** The blocks of a pane by their names, in their order. */
-  const inOrder = (pane: Locator) =>
-    pane.locator("[data-block] > a").evaluateAll((all) => all.map((one) => one.ariaLabel));
-  const grip = (page: Page, name: string) => page.getByRole("link", { name, exact: true }).locator(".grip");
-  const arrange = async (name: string, key: string, screen = DESK) => {
-    await project(name, key);
-    const page = await open(`/p/${name}?panel=ask`, mika, screen);
-    await follow(panel(page), "Arrange the blocks");
-    await expect.poll(() => inOrder(centre(page))).toEqual(["Waiting for you", "In flight", "Next up"]);
-    return page;
-  };
-
-  it("is done with buttons, and undone as a whole", async () => {
-    const page = await arrange("Reef", "REE");
-    const tools = bar(page, "Arrange the blocks");
-    await page.getByRole("link", { name: "Next up" }).press("Enter");
-    await expect(tools).toContainText("Next up");
-    await press(tools, "One place earlier");
-    await expect.poll(() => inOrder(centre(page))).toEqual(["Waiting for you", "Next up", "In flight"]);
-    await press(tools, "Right");
-    await expect.poll(() => inOrder(right(page))).toEqual(["Next up"]);
-    await press(tools, "Take this block off the screen");
-    await expect.poll(() => inOrder(right(page))).toEqual([]);
-    await follow(tools, "Done");
-    await expect(said(page)).toContainText("The new arrangement is in use");
-    await press(said(page), "Undo");
-    await expect(blocks(centre(page))).toContainText(["Waiting for you", "Next up"]);
-  });
-
-  it("is done by pulling a block to its place", async () => {
-    const page = await arrange("Cove", "COV");
-    const [from, to] = [await place(grip(page, "Next up")), await place(grip(page, "Waiting for you"))];
-    await pull(grip(page, "Next up"), 0, to.y - from.y - 30);
-    await expect.poll(() => inOrder(centre(page))).toEqual(["Next up", "Waiting for you", "In flight"]);
-    const slot = await place(right(page));
-    const at = await place(grip(page, "In flight"));
-    await pull(grip(page, "In flight"), slot.x - at.x, slot.y - at.y);
-    await expect.poll(() => inOrder(right(page))).toEqual(["In flight"]);
-    await page.reload();
-    await expect.poll(() => inOrder(right(page))).toEqual(["In flight"]);
-  });
-
-  it("is done by a finger, under which nothing scrolls", async () => {
-    if (BROWSER === "webkit") return; // Playwright moves a finger only through the protocol of Chromium.
-    const page = await arrange("Creek", "CRE", TABLET);
-    const [from, to] = [await place(grip(page, "Next up")), await place(grip(page, "Waiting for you"))];
-    const finger = await page.context().newCDPSession(page);
-    const touch = (type: string, y?: number) =>
-      finger.send("Input.dispatchTouchEvent", {
-        type: type as "touchStart",
-        touchPoints: y === undefined ? [] : [{ x: from.x, y }],
-      });
-    await touch("touchStart", from.y);
-    for (let i = 1; i <= 10; i++) await touch("touchMove", from.y + ((to.y - 30 - from.y) * i) / 10);
-    await touch("touchEnd");
-    await expect.poll(() => inOrder(centre(page))).toEqual(["Next up", "Waiting for you", "In flight"]);
-  });
-
-  /** The middle of something. */
-  async function place(what: Locator): Promise<{ x: number; y: number }> {
-    const { x, y, width, height } = (await what.boundingBox())!;
-    return { x: x + width / 2, y: y + height / 2 };
-  }
 });
 
 describe("without scripts", () => {
