@@ -7,7 +7,7 @@ import { more } from "../../ui/parts.ts";
 import { addressWith } from "../../ui/screen.ts";
 import { KIND_WORDS } from "../../ui/words.ts";
 import type { Around } from "../around.ts";
-import { type AskRow, askQuery, drawAsked } from "../blocks/ask.ts";
+import { type AskRow, askQuery, drawAskedIn } from "../blocks/ask.ts";
 import { drawGroups, type ListBlock, type ListRow, listQuery } from "../blocks/list.ts";
 import { chip, type PickBlock, type PickRow, pickQuery } from "../blocks/pick.ts";
 import { KINDS, type Look, rowsOf } from "../kinds.ts";
@@ -81,7 +81,7 @@ export function issueList(it: Around): FullList {
       it.mayChange && more(`/issues/settings?project=${encodeURIComponent(look.project)}`, t.settings),
     );
     const first = rows[0]?.total ?? 0;
-    const list = asks ? drawAsked(rows as AskRow[], scene) : drawGroups(block, rows as ListRow[], scene);
+    const list = asks ? drawAskedIn(rows as AskRow[], scene) : drawGroups(block, rows as ListRow[], scene);
     const isNarrowed = Object.keys(picked).length > 0;
     return html`${drawHead(it, "issues", [menu, mayAdd(about!) && addButton()])}${drawChips(counts, scene)}<section class="block is-list" data-block="all">${
       rows.length ? list : drawNothing(it, "issues", isNarrowed)

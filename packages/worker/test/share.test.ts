@@ -189,7 +189,7 @@ describe("public links", () => {
     const owner = await sessionCookie(ROOT);
     const { id } = await publishPage();
     await share(id, owner);
-    const list = await (await browserGet("/", owner.cookie)).text();
+    const list = await (await browserGet("/?all=1", owner.cookie)).text();
     expect(list).toMatch(/Shared page<\/a>[\s\S]{0,400}public/);
   });
 

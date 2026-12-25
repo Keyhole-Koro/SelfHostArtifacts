@@ -168,8 +168,7 @@ describe("the list of issues", () => {
 
   it("asks the owner for decisions, and takes them", async () => {
     await issue("Sell the anchor", { decision: "Shall I ask around?" });
-    const page = await open("/", mika);
-    await page.getByRole("link", { name: "Issues, 1 need your decision" }).click();
+    const page = await open("/issues", mika);
     await page.getByRole("button", { name: "Nothing to decide" }).click();
     await expect(page.getByText("Shall I ask around?")).toHaveCount(0);
 

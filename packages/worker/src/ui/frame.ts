@@ -3,7 +3,7 @@ import frameScript from "./frame.browser.ts?script";
 import { attributes, type Html, html, type Piece } from "./html.ts";
 import { type Icon, icon } from "./icons.ts";
 import { hueOf, type KnownProject, tile } from "./looks.ts";
-import { count } from "./parts.ts";
+import { breakable, count, newsCount } from "./parts.ts";
 import phrasesScript from "./phrases.browser.ts?script";
 import type { Screen } from "./screen.ts";
 import siteStyle from "./style/site.css?style";
@@ -69,8 +69,8 @@ function rail(screen: Screen, at: Frame["at"], projects: readonly RailProject[])
   return html`<nav class="rail sheet" id="projects" aria-label="${t.projects}"><a class="grab" href="#" aria-label="${t.close}"></a>${place("home", "/", "home", t.home)}${place("search", "/search", "find", t.search)}<hr>
 <div class="all">${projects.map(
     (project) =>
-      html`<a href="${projectAddress(project.name)}"${attributes({ "aria-current": project.name === open && "page" })}>${tile(project)}<span class="label">${project.name}</span>${count(project.waiting)}</a>`,
-  )}</div>${place("notifications", "/notifications", "bell", t.notifications, unread > 0 && html`<span class="count quiet">${unread > 99 ? "99+" : unread}</span>`)}${place("settings", "/settings", "settings", t.settings)}</nav>`;
+      html`<a href="${projectAddress(project.name)}"${attributes({ "aria-current": project.name === open && "page" })}>${tile(project)}<span class="label">${breakable(project.name)}</span>${count(project.waiting)}</a>`,
+  )}</div>${place("notifications", "/notifications", "bell", t.notifications, newsCount(unread))}${place("settings", "/settings", "settings", t.settings)}</nav>`;
 }
 
 /** A place that one can go to from the bar of a phone. */
@@ -79,14 +79,16 @@ export interface DockPlace {
   icon: Icon;
   label: string;
   waiting?: number;
+  /** How many are only news. */
+  news?: number;
   current?: boolean;
   data?: Record<`data-${string}`, string | true | undefined>;
 }
 
 export const dockOf = (screen: Screen, places: readonly DockPlace[]): Html =>
   html`<nav class="dock" aria-label="${FRAME_WORDS[screen.lang].menu}">${places.map(
-    ({ href, icon: name, label, waiting = 0, current, data = {} }) =>
-      html`<a href="${href}"${attributes({ ...data, "aria-current": current && "page" })}>${icon(name, 24)}<span>${label}</span>${count(waiting)}</a>`,
+    ({ href, icon: name, label, waiting = 0, news = 0, current, data = {} }) =>
+      html`<a href="${href}"${attributes({ ...data, "aria-current": current && "page" })}>${icon(name, 24)}<span>${label}</span>${count(waiting)}${newsCount(news)}</a>`,
   )}</nav>`;
 
 function railPlaces({ lang, viewer }: Screen, at: Frame["at"]): DockPlace[] {
@@ -94,7 +96,7 @@ function railPlaces({ lang, viewer }: Screen, at: Frame["at"]): DockPlace[] {
   return [
     { href: "/", icon: "home", label: t.home, waiting: viewer.deciding, current: at === "home" },
     { href: "/search", icon: "find", label: t.search, current: at === "search" },
-    { href: "/notifications", icon: "bell", label: t.notifications, current: at === "notifications" },
+    { href: "/notifications", icon: "bell", label: t.notifications, news: viewer.unread, current: at === "notifications" },
     { href: "/settings", icon: "settings", label: t.settings, current: at === "settings" },
   ];
 }

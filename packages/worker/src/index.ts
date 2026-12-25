@@ -14,6 +14,7 @@ import { cleanup } from "./cron.ts";
 import { frontForms } from "./fronts/forms.ts";
 import { ARRANGE_SCRIPT } from "./fronts/screen.ts";
 import { frontScreens } from "./fronts/screens.ts";
+import { homeScreens } from "./home/screens.ts";
 import { issueFiles } from "./issues/screens/files.ts";
 import { issuePages } from "./issues/screens/index.ts";
 import issues from "./issues/script/issues.browser.ts?script";
@@ -97,6 +98,7 @@ for (const file of [SITE_STYLE, FRAME_SCRIPT, PHRASES_SCRIPT, ARRANGE_SCRIPT])
 app.use(pageSecurity);
 app.route("/", frontScreens);
 app.route("/", frontForms);
+app.route("/", homeScreens);
 app.route("/auth", auth);
 app.route("/invite", invites);
 app.route("/secret", secretPages);
