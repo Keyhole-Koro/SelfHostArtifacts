@@ -1,0 +1,51 @@
+import { type Html, html, type Piece } from "./html.ts";
+import { type Icon, icon } from "./icons.ts";
+import { form, time, title } from "./parts.ts";
+import type { Screen } from "./screen.ts";
+
+// What people and agents say about a thing, an issue or a page. How it looks is in style/comment.css.
+
+export interface Comment {
+  id: string;
+  /** Who wrote it, in the words of the reader. */
+  who: string;
+  at: string;
+  /** What kind of comment it is, in a word. */
+  tag?: string | false;
+  /** What else is known of it, each in a few words. */
+  also?: readonly Piece[];
+  /** What can be done with it: `ways`. */
+  ways?: Piece;
+  text: Piece;
+  /** What answers it, and the way to do so. */
+  under?: Piece;
+}
+
+/** One comment. An address can lead to it: #c-<id>. */
+export const comment = ({ clock }: Screen, { id, who, at, tag, also = [], ways, text, under }: Comment): Html =>
+  html`<article class="comment" id="c-${id}"><header><b>${who}</b>${tag && html`<span class="tag">${tag}</span>`}<a href="#c-${id}">${time(at, clock)}</a>${also.map((one) => one && html`<span>${one}</span>`)}${ways}</header>${text}${under}</article>`;
+
+/** Those that answer a comment, under it. */
+export const answersIn = (all: readonly Html[]): Piece => all.length > 0 && html`<div class="answers">${all}</div>`;
+
+/** Its button stands beside the name of who wrote the comment, and what it opens at the end of what was answered. */
+export const replyIn = (says: string, inner: Html): Html =>
+  html`<details class="edit reply"><summary class="tool text">${says}</summary>${inner}</details>`;
+
+/** A small menu with what can be done with a thing. */
+export const ways = (label: string, all: Piece): Html =>
+  html`<details class="menu" data-menu><summary class="tool" aria-label="${label}">${icon("dots", 20)}</summary><div class="pop">${all}</div></details>`;
+
+export interface Sure {
+  /** What the button says. */
+  does: string;
+  sign?: Icon;
+  /** What will be gone. */
+  says: string;
+  action: string;
+  values?: Parameters<typeof form>[2];
+}
+
+/** A row in such a menu for what no other button brings back: it says what will be gone, and has the button for it. */
+export const sureRow = (screen: Screen, { does, sign = "bin", says, action, values = {} }: Sure): Html =>
+  html`<details class="sure"><summary class="row">${icon(sign, 18)}<span class="t">${does}</span></summary><p>${title(says)}</p>${form(screen, action, values, html`<button class="btn go">${does}</button>`)}</details>`;

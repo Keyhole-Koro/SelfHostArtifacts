@@ -40,14 +40,18 @@ export interface Drawn {
   /** The same for a phone, which has it at the lower edge, beside the ways out. */
   acts?: readonly DockPlace[] | undefined;
   place?: Panes["place"];
+  filled?: Panes["filled"];
   shape: Shape;
   regions: Partial<Record<Exclude<Region, "centre">, Piece>> & { centre?: Panes["centre"] };
   chosen?: Beside | undefined;
   panel?: Beside | undefined;
+  opens?: Panes["opens"];
   bar?: Html | undefined;
   arranging?: boolean | undefined;
   /** The line that says what was just done, if this screen has its own words for it. */
   toast?: Piece;
+  /** The words by which it notices that something is new, if they are more than those of its project. */
+  pulse?: Frame["pulse"];
   scripts?: Frame["scripts"];
 }
 
@@ -66,11 +70,13 @@ export function projectScreen(it: Around, drawn: Drawn): Html {
     tools: tools ?? (mayChange && it.front && !bar ? changeButton(it, at) : null),
     places: arranging ? [] : placesOf(it, shape, at),
     place: drawn.place,
+    filled: drawn.filled,
     left: regions.left,
     centre: regions.centre,
     right: regions.right,
     chosen,
     panel,
+    opens: drawn.opens,
     footer: regions.footer,
     mode: bar,
     arranging,
@@ -84,7 +90,7 @@ export function projectScreen(it: Around, drawn: Drawn): Html {
     body: panes(screen, all),
     dock: bar ? null : dockOf(screen, trail ? dockInside(it, all, drawn) : dockPlaces(it, all, at)),
     toast: drawn.toast ?? doneLine(it),
-    pulse: pulseOn(it),
+    pulse: drawn.pulse ?? pulseOn(it),
     scripts: arranging ? [ARRANGE_SCRIPT] : drawn.scripts,
   });
 }

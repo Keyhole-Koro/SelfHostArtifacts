@@ -22,7 +22,11 @@ export interface Inside
   draw(answers: (AnyRows | undefined)[], scene: Scene): InsideDrawn;
 }
 
-export interface InsideDrawn extends Pick<Drawn, "chosen" | "toast" | "tools" | "acts"> {
+export interface InsideDrawn
+  extends Pick<
+    Drawn,
+    "chosen" | "toast" | "tools" | "acts" | "trail" | "panel" | "opens" | "bar" | "filled" | "pulse"
+  > {
   centre: Panes["centre"];
   right?: Piece;
   /** Above what the front has in the left pane. */

@@ -8,10 +8,11 @@ import { attributes, type Html, html, type Piece, raw } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import { hueOf, type KnownProject } from "../ui/looks.ts";
 import { title as called, row, stateSign, time } from "../ui/parts.ts";
+import { part, props, toPage } from "../ui/pieces.ts";
 import { addressWith, type Screen } from "../ui/screen.ts";
 import { KIND_WORDS } from "../ui/words.ts";
 import { type AskedIssue, answers, QUESTIONS } from "./asked.ts";
-import { linkRow, part, props, pullRow, stands, toPage } from "./pieces.ts";
+import { linkRow, pullRow, stands } from "./pieces.ts";
 import { ISSUE_WORDS } from "./screens/issue-words.ts";
 
 // An issue as it opens beside a list: enough to know it and to answer it. All about it is on its own page.

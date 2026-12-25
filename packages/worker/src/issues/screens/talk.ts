@@ -1,3 +1,4 @@
+import { answersIn, comment, replyIn, sureRow, ways } from "../../ui/comment.ts";
 import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { inLanguages } from "../../ui/lang.ts";
@@ -118,11 +119,10 @@ function namingFor({ screen, titles, isOwner, row }: Shown): Naming {
 
 function thread(shown: Shown, comment: CommentBy): Html {
   const answers = shown.comments.filter(({ reply_to }) => reply_to === comment.id);
-  const under = answers.length > 0 && html`<div class="answers">${answers.map((answer) => said(shown, answer))}</div>`;
+  const under = answersIn(answers.map((answer) => said(shown, answer)));
   return said(shown, comment, [under, shown.mayWrite && reply(shown, comment)]);
 }
 
-/** The button stands beside the name of who wrote it, and what it opens at the end of what was answered. */
 function reply(shown: Shown, comment: CommentBy): Html {
   const { screen, key, row } = shown;
   const t = ISSUE_WORDS[screen.lang];
@@ -134,24 +134,25 @@ function reply(shown: Shown, comment: CommentBy): Html {
     more: { required: true, rows: 2 },
     ends: html`<button type="reset" class="btn flat">${t.cancel}</button><button class="btn go">${t.reply}</button>`,
   });
-  return html`<details class="edit reply"><summary class="tool text">${t.reply}</summary>${form(screen, `/issues/${key}/comments`, { reply_to: comment.id }, field)}</details>`;
+  return replyIn(t.reply, form(screen, `/issues/${key}/comments`, { reply_to: comment.id }, field));
 }
 
 /** One comment, with what stands `under` it. */
-function said(shown: Shown, comment: CommentBy, under?: Piece): Html {
+function said(shown: Shown, one: CommentBy, under?: Piece): Html {
   const { screen, isOwner } = shown;
   const t = ISSUE_WORDS[screen.lang];
-  const { id, asks, answers, settled_at, author_user, device_name, created_at, edited_at } = comment;
+  const { id, asks, answers, settled_at, author_user, device_name, created_at, edited_at } = one;
   const waits = asks === 1 && !settled_at && isOwner;
-  return html`<article class="comment" id="c-${id}"><header><b>${whoWrote(comment, screen)}</b>${
-    asks === 1
-      ? html`<span class="tag">${t.question}</span>`
-      : answers === 1 && html`<span class="tag">${t.decided}</span>`
-  }<a href="#c-${id}">${time(created_at, screen.clock)}</a>${
-    author_user && device_name ? html`<span>${t.via(device_name)}</span>` : null
-  }${edited_at && html`<span>${t.edited}</span>`}${ways(shown, comment)}</header>${
-    waits ? html`<p class="soft"><a href="#ask">${title(t.askedAbove)}</a></p>` : text(shown, comment)
-  }${under}</article>`;
+  return comment(screen, {
+    id,
+    who: whoWrote(one, screen),
+    at: created_at,
+    tag: asks === 1 ? t.question : answers === 1 && t.decided,
+    also: [author_user && device_name && t.via(device_name), edited_at && t.edited],
+    ways: waysWith(shown, one),
+    text: waits ? html`<p class="soft"><a href="#ask">${title(t.askedAbove)}</a></p>` : text(shown, one),
+    under,
+  });
 }
 
 /** What it says; or a field with it, for whoever is changing it. */
@@ -190,17 +191,21 @@ const isOwn = ({ screen }: Shown, { author_user }: CommentBy): boolean => author
 const mayEdit = (shown: Shown, comment: CommentBy): boolean =>
   shown.mayWrite && isOwn(shown, comment) && !(comment.asks === 1 && comment.settled_at);
 
-/** A small menu with what can be done with it. */
-function ways(shown: Shown, comment: CommentBy): Piece {
+/** What can be done with it. */
+function waysWith(shown: Shown, one: CommentBy): Piece {
   const { screen, key, mayWrite, isOwner } = shown;
   const t = ISSUE_WORDS[screen.lang];
-  if (!mayWrite || !(isOwner || isOwn(shown, comment))) return null;
-  const { id } = comment;
+  if (!mayWrite || !(isOwner || isOwn(shown, one))) return null;
   // The owner's answer: without it the question waits again.
-  const isAnswer = comment.answers === 1;
-  const [does, says] = isAnswer ? [t.takeBack, t.takesBack] : [t.deleteComment, t.deletes];
-  return html`<details class="menu" data-menu><summary class="tool" aria-label="${t.ways(whoWrote(comment, screen))}">${icon("dots", 20)}</summary><div class="pop">${
-    mayEdit(shown, comment) &&
-    html`<a class="row" href="/issues/${key}?edit=${id}">${icon("write", 18)}<span class="t">${t.edit}</span></a>`
-  }<details class="sure"><summary class="row">${icon(isAnswer ? "back" : "bin", 18)}<span class="t">${does}</span></summary><p>${title(says)}</p>${form(screen, `/issues/${key}/comments/${id}/delete`, {}, html`<button class="btn go">${does}</button>`)}</details></div></details>`;
+  const isAnswer = one.answers === 1;
+  const edit =
+    mayEdit(shown, one) &&
+    html`<a class="row" href="/issues/${key}?edit=${one.id}">${icon("write", 18)}<span class="t">${t.edit}</span></a>`;
+  const remove = sureRow(screen, {
+    does: isAnswer ? t.takeBack : t.deleteComment,
+    sign: isAnswer ? "back" : "bin",
+    says: isAnswer ? t.takesBack : t.deletes,
+    action: `/issues/${key}/comments/${one.id}/delete`,
+  });
+  return ways(t.ways(whoWrote(one, screen)), [edit, remove]);
 }

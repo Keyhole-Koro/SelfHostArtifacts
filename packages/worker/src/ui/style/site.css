@@ -11,6 +11,8 @@
 @import "./frame.css";
 @import "./forms.css";
 @import "./menus.css";
+@import "./pieces.css";
+@import "./comment.css";
 @import "./alone.css";
 @import "../../fronts/front.css";
 @import "../../fronts/lists.css";

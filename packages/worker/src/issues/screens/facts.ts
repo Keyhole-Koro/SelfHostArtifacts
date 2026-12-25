@@ -5,9 +5,10 @@ import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import type { Lang } from "../../ui/lang.ts";
 import { form, row, stateSign, time, title } from "../../ui/parts.ts";
+import { labelMenu, out, part, props, toPage, valueMenu } from "../../ui/pieces.ts";
 import { addressAfter, addressWith } from "../../ui/screen.ts";
 import { FRAME_WORDS, KIND_WORDS } from "../../ui/words.ts";
-import { linkRow, out, part, props, pullRow, shortAddress, toPage, valueMenu } from "../pieces.ts";
+import { linkRow, pullRow, shortAddress } from "../pieces.ts";
 import type { RefRow } from "../rows.ts";
 import { ISSUE_WORDS } from "./issue-words.ts";
 import type { Shown } from "./shown.ts";
@@ -97,23 +98,21 @@ function menu(
   });
 }
 
-/** How many labels one chooses from. Whatever else there is can be written. */
-const MANY = 12;
-
 function labels(shown: Shown): Piece {
   const { screen, issue, mayChange } = shown;
-  const t = ISSUE_WORDS[screen.lang];
   const { labels: own } = issue;
-  if (!mayChange)
-    return (
-      own.length > 0 &&
-      own.map((label, i) => [i > 0 && ", ", html`<a href="${listOf(shown, { label: [label] })}">${label}</a>`])
-    );
-  const others = shown.labels.filter((label) => !own.includes(label)).slice(0, Math.max(MANY - own.length, 0));
-  const box = (label: string, isOn: boolean) =>
-    html`<label class="row"><input${attributes({ type: "checkbox", name: "labels", value: label, checked: isOn })}><span class="t">${label}</span></label>`;
-  const inner = html`${own.map((label) => html`<input type="hidden" name="had" value="${label}">`)}${own.map((label) => box(label, true))}${others.map((label) => box(label, false))}${field({ name: "labels", more: { "aria-label": t.newLabel, placeholder: t.newLabel, maxlength: 40, autocomplete: "off" } })}<button class="btn go">${t.save}</button>`;
-  return html`<details class="menu stands" data-menu><summary aria-label="${t.labels}: ${own.join(", ") || t.none}"><span${attributes({ class: !own.length && "soft" })}>${own.join(", ") || t.none}</span>${icon("down", 16)}</summary><div class="pop">${change(shown, { set_labels: 1 }, inner)}</div></details>`;
+  if (mayChange)
+    return labelMenu(screen, {
+      own,
+      known: shown.labels,
+      action: `/issues/${shown.key}`,
+      values: { back: here(shown), set_labels: 1 },
+      words: ISSUE_WORDS[screen.lang],
+    });
+  return (
+    own.length > 0 &&
+    own.map((label, i) => [i > 0 && ", ", html`<a href="${listOf(shown, { label: [label] })}">${label}</a>`])
+  );
 }
 
 const branch = ({ screen: { lang } }: Shown, name: string): Html => {

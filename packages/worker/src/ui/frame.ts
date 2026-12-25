@@ -1,7 +1,7 @@
 import { type Document, documentOf } from "./document.ts";
 import { attributes, type Html, html, type Piece } from "./html.ts";
 import { type Icon, icon } from "./icons.ts";
-import { hueOf, type KnownProject, tile } from "./looks.ts";
+import { hueOf, type KnownProject, projectSign, tile } from "./looks.ts";
 import { breakable, count, HERE, heading, newsCount } from "./parts.ts";
 import { isFolded, type Pane, type Screen } from "./screen.ts";
 import { FRAME_WORDS } from "./words.ts";
@@ -114,6 +114,8 @@ export interface Panes {
   project?: KnownProject | undefined;
   /** What stands at the top. For a project it leads there. */
   heading: Piece;
+  /** Where it leads when there is no project, but something that the centre is a part of. */
+  headingTo?: string | undefined;
   /** Behind the name of the project: how what stands in the centre is reached from there. */
   trail?: readonly Step[] | undefined;
   /** Beside the heading: a few numbers or links. */
@@ -130,6 +132,8 @@ export interface Panes {
   parts?: "list" | "part";
   /** What of its address the centre shows, in a word, if the path does not say it: with another one it begins at its top. */
   place?: string | undefined;
+  /** One thing fills the centre from edge to edge, and scrolls by itself. */
+  filled?: boolean | undefined;
   left?: Piece;
   /** As a function it says itself where in it the right pane stands while there is no room beside it. */
   centre: Piece | ((below: Piece) => Piece);
@@ -139,6 +143,8 @@ export interface Panes {
   chosen?: Beside | undefined;
   /** In the place of the right pane: something to work with, such as the panel for changing the screen. */
   panel?: Beside | undefined;
+  /** This screen has a panel where others have a right pane. What the button for that pane is called then, and leads to. */
+  opens?: { label: string; href: string } | undefined;
   footer?: Piece;
   /** At the lower edge: that this is not how the screen is, but a proposal, or how it was. */
   mode?: Piece;
@@ -159,7 +165,7 @@ export interface Beside {
 
 export function panes(screen: Screen, all: Panes): Html {
   const t = FRAME_WORDS[screen.lang];
-  const { project, trail = [], places = [], left, centre, parts, panel, arranging = false, folded = [] } = all;
+  const { project, trail = [], places = [], left, centre, parts, panel, opens, arranging = false, folded = [] } = all;
   const chosen = panel ? undefined : all.chosen;
   const right = chosen?.inner ?? all.right;
   const below = all.right && !chosen && !arranging ? html`<div class="below">${all.right}</div>` : null;
@@ -182,21 +188,28 @@ export function panes(screen: Screen, all: Panes): Html {
   const grab = (href: string) => html`<a class="grab" href="${href}" aria-label="${t.close}"></a>`;
   const toggle = (pane: Pane, label: string, off: boolean) =>
     html`<a class="tool" href="#${pane}" role="button" data-pane="${pane}" aria-label="${label}" aria-expanded="${String(!off && !folds(pane))}"${attributes({ "aria-disabled": off && "true" })}>${icon(pane)}</a>`;
+  const name = trail.length ? html`<span>${all.heading}</span>` : heading(all.heading);
   return html`<div class="${classes.filter(Boolean).join(" ")}"${project ? html` style="--h:${hueOf(project)}"` : null}>
 <header class="head"><div class="line">${
     project
-      ? html`<a class="name" href="${projectAddress(project.name)}" data-choose-project>${tile(project, 19)}${trail.length ? html`<span>${all.heading}</span>` : heading(all.heading)}${icon("down", 18)}</a>`
-      : heading(all.heading)
+      ? html`<a class="name" href="${projectAddress(project.name)}" data-choose-project>${tile(project, 19)}${name}${icon("down", 18)}</a>`
+      : all.headingTo
+        ? html`<a class="name" href="${all.headingTo}">${projectSign([], null)}${name}</a>`
+        : name
   }${trail.length ? html`<nav class="trail" aria-label="${t.trail}">${trail.map(step)}</nav>` : null}${all.facts ? html`<div class="facts" data-region="header">${all.facts}</div>` : null}</div><div class="acts${all.keepTools ? " kept" : ""}">${all.tools}${
     hasLeft && !arranging && !parts && toggle("left", t.leftPane, false)
-  }${(all.right || project) && !panel && !arranging && toggle("right", t.rightPane, !right)}</div></header>
+  }${
+    opens
+      ? html`<a class="tool" href="${panel?.close ?? opens.href}" data-panel aria-label="${opens.label}" aria-expanded="${String(!!panel)}">${icon("right")}</a>`
+      : (all.right || project) && !panel && !arranging && toggle("right", t.rightPane, !right)
+  }</div></header>
 ${places.length ? html`<nav class="tabs" aria-label="${t.places}">${places.map(tab)}</nav>` : null}${
   hasLeft || places.length
     ? html`<aside class="pane left${arranging || parts ? "" : " sheet"}" id="left" data-region="left"${attributes({ "data-about": project?.name })} aria-label="${t.leftPane}">${arranging || parts ? null : grab("#")}${
         places.length ? html`<nav class="places" aria-label="${t.places}">${places.map(placeRow)}</nav>` : null
       }${left}</aside>`
     : null
-}<main class="pane centre" aria-labelledby="${HERE}" data-region="centre" data-about="${here}"${attributes({ "data-place": all.place })}>${typeof centre === "function" ? centre(below) : [centre, below]}</main>${
+}<main class="pane centre${all.filled ? " filled" : ""}" aria-labelledby="${HERE}" data-region="centre" data-about="${here}"${attributes({ "data-place": all.place })}>${typeof centre === "function" ? centre(below) : [centre, below]}</main>${
     right && !panel
       ? html`<aside class="pane right${chosen ? " sheet chosen" : ""}" id="right" data-region="right" data-about="${chosen?.label ?? here}" aria-label="${chosen?.label ?? t.rightPane}">${chosen && grab(chosen.close)}${right}</aside>`
       : null

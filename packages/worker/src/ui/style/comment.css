@@ -1,0 +1,81 @@
+/* What people and agents say about an issue or a page (ui/comment.ts): who, when, what can be done with it, and what answers it. */
+
+.comment {
+  position: relative;
+  scroll-margin: 24px;
+}
+.comment:target {
+  border-radius: 4px;
+  background: var(--fill);
+  box-shadow: 0 0 0 10px var(--fill);
+}
+.comment > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 9px;
+  min-height: 24px;
+  margin-bottom: 3px;
+  padding-right: 100px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.comment > header > b {
+  color: var(--ink);
+}
+.comment > header > a {
+  position: relative; /* above the text, for a finger */
+  margin: -8px -6px;
+  padding: 8px 6px;
+}
+/* What can be done with it stands at the end of the line with its name. */
+.comment > header > .menu {
+  position: absolute;
+  top: -8px;
+  right: -10px;
+}
+.comment > .reply > summary {
+  position: absolute;
+  top: -8px;
+  right: -10px;
+  padding: 0 10px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.comment > header:has(> .menu) ~ .reply > summary {
+  right: 30px;
+}
+.comment > .reply[open] > summary {
+  color: var(--ink);
+  background: var(--fill);
+}
+.comment > .reply > form {
+  margin-top: 12px;
+}
+.comment .pop {
+  width: 250px;
+  padding: 4px;
+}
+.comment .pop .row > svg {
+  margin-top: 2px;
+  color: var(--ink-2);
+}
+.sure > p {
+  padding: 4px 12px 0;
+  font-size: var(--t2);
+  line-height: 1.6;
+}
+.sure > form {
+  padding: 10px 8px 8px;
+}
+.sure .btn {
+  width: 100%;
+}
+.answers {
+  display: grid;
+  gap: 18px;
+  margin-top: 16px;
+  padding-left: 16px;
+  border-left: 2px solid var(--line);
+}

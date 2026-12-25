@@ -262,34 +262,6 @@ tr[aria-selected="true"] td:last-child {
 .foot > .cell {
   align-items: center;
 }
-.props {
-  display: grid;
-  gap: 6px;
-  font-size: var(--t2);
-  line-height: 20px;
-}
-.props > div {
-  display: grid;
-  grid-template-columns: 7.4em minmax(0, 1fr);
-  gap: 12px;
-}
-.props dt {
-  color: var(--ink-2);
-}
-.props code {
-  overflow-wrap: anywhere;
-}
-.props a {
-  position: relative;
-}
-.props a::after {
-  content: "";
-  position: absolute;
-  inset: -13px -16px;
-}
-.left .props {
-  padding: 0 12px;
-}
 .numbers {
   display: flex;
   flex-wrap: wrap;
@@ -642,17 +614,6 @@ pre,
 .detail .say,
 .detail > .props {
   margin-top: 16px;
-}
-.part {
-  margin-top: 18px;
-}
-.part h3 {
-  display: flex;
-  gap: 8px;
-  font-size: var(--t2);
-  font-weight: 400;
-  line-height: 20px;
-  color: var(--ink-2);
 }
 .said {
   padding: 6px 10px;

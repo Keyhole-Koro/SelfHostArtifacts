@@ -1,0 +1,152 @@
+/* What is known of an issue or a page (ui/pieces.ts), and is changed where it stands. */
+
+/* ---- Names with their values, and rows under a small heading ---- */
+.props {
+  display: grid;
+  gap: 6px;
+  font-size: var(--t2);
+  line-height: 20px;
+}
+.props > div {
+  display: grid;
+  grid-template-columns: 7.4em minmax(0, 1fr);
+  gap: 12px;
+}
+.props dt {
+  color: var(--ink-2);
+}
+.props code {
+  overflow-wrap: anywhere;
+}
+.props a {
+  position: relative;
+}
+.props a::after {
+  content: "";
+  position: absolute;
+  inset: -13px -16px;
+}
+.left .props {
+  padding: 0 12px;
+}
+.part {
+  margin-top: 18px;
+}
+.part h3 {
+  display: flex;
+  gap: 8px;
+  font-size: var(--t2);
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+
+/* ---- A value that can be changed: a button that looks like what it says ---- */
+.stands > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  margin: -7px 0 -7px -8px;
+  padding: 0 6px 0 8px;
+  border-radius: 8px;
+  color: var(--ink);
+}
+.stands > summary > svg:last-child {
+  margin-left: -3px;
+  color: var(--ink-3);
+}
+.stands[open] > summary {
+  background: var(--fill);
+}
+.stands > .pop {
+  left: -12px;
+  right: auto;
+  width: 180px;
+  padding: 4px;
+  color: var(--ink);
+  font-size: var(--t3);
+}
+.stands .row {
+  padding-inline: 8px;
+}
+/* A sheet with little in it is so low that the menu would hang out of the window. */
+@media (max-width: 700px) {
+  .sheet:has(.stands[open]) {
+    min-height: 350px;
+  }
+}
+
+/* …among names with their values */
+.props > div:has(.stands, .btn) {
+  align-items: center;
+  min-height: 36px;
+}
+.props:has(.stands) {
+  gap: 0;
+}
+.props:has(.stands) > div:not(:has(.stands, .btn)) {
+  padding-block: 8px;
+}
+.props .stands > summary {
+  width: fit-content;
+  max-width: calc(100% + 8px);
+  margin-block: 0;
+}
+.props .stands > summary > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.props dd > .btn {
+  height: 32px;
+  padding: 0 8px;
+  margin: 0 -8px 0 0;
+  font-size: var(--t2);
+  color: var(--ink-2);
+}
+/* The button takes along what is too long for its line. */
+.props dd:has(> .btn) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.props dd:has(> .btn) > code {
+  min-width: 0;
+  margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Labels are ticked, and new ones written. */
+.pop label.row {
+  cursor: pointer;
+}
+.pop label.row > input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--ink);
+}
+.stands > .pop:has([type="checkbox"]) {
+  left: auto;
+  right: -10px;
+  width: 230px;
+}
+.stands > .pop > form:has(> .field) {
+  gap: 0;
+  margin: 0;
+}
+.stands > .pop .field {
+  margin: 8px;
+}
+.stands > .pop .field + .btn {
+  margin: 0 8px 8px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pop label.row {
+    min-height: 34px;
+    padding-block: 6px;
+  }
+}
