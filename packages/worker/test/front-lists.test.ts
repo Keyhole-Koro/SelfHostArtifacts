@@ -217,6 +217,7 @@ describe("the full list of issues", () => {
     expect(linkTo(left, "Top"), "it stays picked everywhere").toBe("/p/Harbor?issues.milestone=Summer");
     expect(linkTo(left, "Pages")).toBe("/p/Harbor/pages?issues.milestone=Summer");
     expect(linkTo(left, "Issues"), "the list as it is").toContain("/p/Harbor/issues?");
+    expect(wordsOf(left), "which has fewer than there are").toContain("Top Issues Pages 1");
     expect(read(narrowed, "centre"), "a chip says so where the pane is not there").toContain("Summer Gear Open 1");
   });
 

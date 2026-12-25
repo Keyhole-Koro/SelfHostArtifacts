@@ -73,7 +73,8 @@ export function titleOf(block: FrontBlock, lang: Lang): string {
 
 /**
  * Where one can go inside a project: its top, and the full list of each kind that the left pane does not hold already, as
- * a tree of all pages does. None, when that leaves only the top.
+ * a tree of all pages does. None, when that leaves only the top. A list that is narrowed by what is picked has no number:
+ * it has fewer rows than there are.
  */
 export function placesOf(it: Around, shape: Shape, at: FrontKind | "top"): Place[] {
   const { look, there } = it;
@@ -87,8 +88,8 @@ export function placesOf(it: Around, shape: Shape, at: FrontKind | "top"): Place
     );
   const kinds = (["issues", "pages"] as const).filter((of) => at === of || (isThere[of] && !inFull(of)));
   if (!kinds.length) return [];
-  const address = (to: FrontKind | "top") =>
-    placeAddress({ project: look.project, picked: lastingPicks(shape, look) }, to);
+  const picked = lastingPicks(shape, look);
+  const address = (to: FrontKind | "top") => placeAddress({ project: look.project, picked }, to);
   return [
     { href: address("top"), icon: "front", label: FRONT_WORDS[lang].top, current: at === "top" },
     ...kinds.map(
@@ -96,7 +97,7 @@ export function placesOf(it: Around, shape: Shape, at: FrontKind | "top"): Place
         href: address(of),
         icon: of === "issues" ? "issues" : "page",
         label: KIND_WORDS[lang][of],
-        n: there[of],
+        n: picked[of] ? undefined : there[of],
         current: at === of,
       }),
     ),
