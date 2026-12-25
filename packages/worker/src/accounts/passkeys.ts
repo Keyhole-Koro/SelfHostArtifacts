@@ -8,6 +8,7 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
+import { z } from "zod";
 import type { Viewer } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { base64url, fromBase64url, utf8 } from "../core/encoding.ts";
@@ -26,6 +27,13 @@ import {
 } from "./store.ts";
 
 /** Passkeys (WebAuthn): making one, signing in with one. What a browser is asked in between is in ceremony.ts. */
+
+/** What a browser sends of a passkey. We look it up by its id. All the rest is checked by the library that verifies it. */
+const answerOf = <Answer extends { id: string }>() =>
+  z.object({ response: z.custom<Answer>((value) => typeof (value as Partial<Answer> | null)?.id === "string") });
+export const registrationSchema = answerOf<RegistrationResponseJSON>();
+export const authenticationSchema = answerOf<AuthenticationResponseJSON>();
+export const NOT_VERIFIED = "The passkey could not be verified.";
 
 const credentialOf = ({ id, transports }: PasskeyRow) => ({
   id,
@@ -69,7 +77,7 @@ export async function verifyRegistration(
     expectedRPID: config.rpId,
     requireUserVerification: true,
   }).catch(logged("passkey.register_failed"));
-  if (!answer?.verified) throw new Refusal(400, "bad_passkey", "The passkey could not be verified.");
+  if (!answer?.verified) throw new Refusal(400, "bad_passkey", NOT_VERIFIED);
   const { id, publicKey, counter, transports } = answer.registrationInfo.credential;
   return {
     id,

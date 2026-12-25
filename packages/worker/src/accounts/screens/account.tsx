@@ -1,17 +1,23 @@
-import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { Hono } from "hono";
 import { raw } from "hono/html";
 import { renderSVG } from "uqr";
 import type { AppEnv, Viewer } from "../../core/app.ts";
 import { Refusal } from "../../core/refusal.ts";
-import { formFields } from "../../core/request.ts";
+import { checked, formFields, jsonBody } from "../../core/request.ts";
 import { CsrfField, Page, Time } from "../../ui/layout.tsx";
 import { beginCeremony, takeCeremony } from "../ceremony.ts";
 import { linkForPhone } from "../login-links.ts";
-import { addPasskey, registrationOptions, removePasskey, verifyRegistration } from "../passkeys.ts";
+import {
+  addPasskey,
+  NOT_VERIFIED,
+  registrationOptions,
+  registrationSchema,
+  removePasskey,
+  verifyRegistration,
+} from "../passkeys.ts";
 import { endOtherSessions, fromForm, fromScript, passkeyed } from "../session.ts";
 import { listPasskeys, type PasskeyRow } from "../store.ts";
-import { changeName } from "../users.ts";
+import { changeName, nameSchema } from "../users.ts";
 
 /**
  * What people see and change of their own account, at /account: only whoever came in with a passkey, not a browser that a
@@ -63,7 +69,8 @@ const NameSection = ({ viewer }: { viewer: Viewer }) => (
 );
 
 accountScreen.post("/account/name", passkeyed, fromForm, async (c) => {
-  await changeName(c.var.work, c.var.viewer.userId, (await formFields(c)).one("name") ?? "");
+  const name = checked(nameSchema, (await formFields(c)).one("name") ?? "");
+  await changeName(c.var.work, c.var.viewer.userId, name);
   return c.redirect("/account", 303);
 });
 
@@ -151,7 +158,7 @@ accountScreen.post("/account/passkeys/verify", passkeyed, fromScript, async (c) 
   const ceremony = await takeCeremony(c);
   if (ceremony?.kind !== "register" || ceremony.userId !== c.var.viewer.userId || ceremony.inviteHash)
     throw new Refusal(400, "too_late", "The request took too long. Try again.");
-  const { response } = (await c.req.json()) as { response: RegistrationResponseJSON };
+  const { response } = await jsonBody(c, registrationSchema, NOT_VERIFIED);
   await addPasskey(c.var.work, await verifyRegistration(c.var.work, ceremony, response));
   return c.json({ next: "/account#passkeys" });
 });

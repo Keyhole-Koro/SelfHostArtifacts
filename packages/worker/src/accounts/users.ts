@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { audit } from "../core/audit.ts";
 import { randomBase32 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
@@ -9,11 +10,11 @@ export { getUser, listUsers } from "./store.ts";
 
 export const newUserId = (): string => randomBase32(20);
 
-/** A name of 1 to 64 characters, tidied up. Undefined for any other text. */
-export function cleanName(text: string): string | undefined {
-  const name = text.trim().replace(/\s+/g, " ");
-  return name.length >= 1 && name.length <= 64 ? name : undefined;
-}
+/** What somebody writes as their name, tidied up. */
+export const nameSchema = z
+  .string()
+  .transform((text) => text.trim().replace(/\s+/g, " "))
+  .refine(({ length }) => length >= 1 && length <= 64, "A name is 1 to 64 characters.");
 
 /** Makes the owner of a site that has none, and the device theirs that needs one. Later nothing happens. */
 export async function makeOwner({ db }: Work, deviceId: string | null): Promise<void> {
@@ -21,9 +22,7 @@ export async function makeOwner({ db }: Work, deviceId: string | null): Promise<
   await insertFirstOwner(db, owner, deviceId);
 }
 
-export async function changeName(work: Work, userId: string, asked: string): Promise<void> {
-  const name = cleanName(asked);
-  if (!name) throw new Refusal(400, "bad_request", "A name is 1 to 64 characters.");
+export async function changeName(work: Work, userId: string, name: string): Promise<void> {
   await renameUser(work.db, userId, name);
   await audit(work, "user.name_update", { type: "user", id: userId });
 }

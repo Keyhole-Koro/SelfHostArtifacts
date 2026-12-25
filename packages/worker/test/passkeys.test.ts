@@ -11,13 +11,16 @@ function cookieFrom(res: Response, name: string): string {
   return header.split(";")[0]!;
 }
 
-async function postJson(path: string, body: unknown, headers: Record<string, string> = {}): Promise<Response> {
+async function post(path: string, body: string, headers: Record<string, string> = {}): Promise<Response> {
   return SELF.fetch(`${ORIGIN}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json", origin: ORIGIN, ...headers },
-    body: JSON.stringify(body),
+    body,
   });
 }
+
+const postJson = (path: string, body: unknown, headers?: Record<string, string>): Promise<Response> =>
+  post(path, JSON.stringify(body), headers);
 
 /** Opens an invite as somebody new. What it returns sends the answer of their passkey. */
 async function openInvite(token: string, name: string, key: SoftPasskey): Promise<() => Promise<Response>> {
@@ -180,6 +183,18 @@ describe("signing in with a passkey", () => {
     expect(again.status).toBe(409);
     expect(again.headers.getSetCookie().filter((cookie) => cookie.includes("session"))).toEqual([]);
     expect((await signInWith(key)).status).toBe(200);
+  });
+
+  it("refuses what is not the answer of a passkey, as a mistake of whoever sent it", async () => {
+    const invite = `/invite/${await createInvite(env.DB, "viewer", null)}`;
+    for (const ceremony of ["/auth/passkey/login", invite]) {
+      for (const body of ["{", "null", "{}", '{"response":null}', '{"response":{"id":5}}']) {
+        const cookie = cookieFrom(await postJson(`${ceremony}/options`, { name: "Alex" }), "__Host-artifact_webauthn");
+        expect([body, (await post(`${ceremony}/verify`, body, { cookie })).status]).toEqual([body, 400]);
+      }
+    }
+    for (const body of ["{", "null", "{}", '{"name":5}', '{"name":" "}'])
+      expect([body, (await post(`${invite}/options`, body)).status]).toEqual([body, 400]);
   });
 
   it("refuses a passkey that is not registered", async () => {

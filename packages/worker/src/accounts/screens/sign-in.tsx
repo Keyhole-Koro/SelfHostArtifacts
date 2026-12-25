@@ -1,17 +1,26 @@
-import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { type Context, Hono } from "hono";
+import { z } from "zod";
 import type { AppEnv, SessionKind } from "../../core/app.ts";
 import { audit } from "../../core/audit.ts";
 import { safeNext } from "../../core/internal-path.ts";
 import { forScript, Refusal } from "../../core/refusal.ts";
+import { jsonBody } from "../../core/request.ts";
 import { Page } from "../../ui/layout.tsx";
 import { beginCeremony, takeCeremony } from "../ceremony.ts";
 import { acceptInvite, INVITE_DAYS, inviteBehind } from "../invites.ts";
 import { openLink } from "../login-links.ts";
-import { authenticationOptions, registrationOptions, verifyAuthentication, verifyRegistration } from "../passkeys.ts";
+import {
+  authenticationOptions,
+  authenticationSchema,
+  NOT_VERIFIED,
+  registrationOptions,
+  registrationSchema,
+  verifyAuthentication,
+  verifyRegistration,
+} from "../passkeys.ts";
 import { endSession, fromForm, sameOrigin, signedIn, startSession } from "../session.ts";
 import { firstOwner } from "../store.ts";
-import { cleanName, makeOwner, newUserId } from "../users.ts";
+import { makeOwner, nameSchema, newUserId } from "../users.ts";
 
 /**
  * How somebody comes in: with a passkey, or with a link (login-links.ts), at /auth. Whoever has an invite makes an
@@ -87,7 +96,7 @@ auth.post("/passkey/login/options", forScript, sameOrigin, async (c) => {
 auth.post("/passkey/login/verify", forScript, sameOrigin, async (c) => {
   const ceremony = await takeCeremony(c);
   if (ceremony?.kind !== "login") throw new Refusal(400, "too_late", "The sign-in took too long. Try again.");
-  const { response } = (await c.req.json()) as { response: AuthenticationResponseJSON };
+  const { response } = await jsonBody(c, authenticationSchema, NOT_VERIFIED);
   const { user_id } = await verifyAuthentication(c.var.work, ceremony, response);
   await signIn(c, user_id, "full", "passkey");
   return c.json({ next: safeNext(c.req.query("next"), c.var.config.origin) });
@@ -174,12 +183,12 @@ invites.get("/:token", async (c) => {
   );
 });
 
+const inviteeSchema = z.object({ name: nameSchema });
+
 invites.post("/:token/options", forScript, sameOrigin, async (c) => {
   const invite = await inviteBehind(c.var.work, c.req.param("token"));
   if (!invite) throw new Refusal(404, "not_found", "This invite link has expired.");
-  const asked = ((await c.req.json()) as { name?: unknown }).name;
-  const name = cleanName(typeof asked === "string" ? asked : "");
-  if (!name) throw new Refusal(400, "bad_request", "Enter your name first.");
+  const { name } = await jsonBody(c, inviteeSchema, "Enter your name first.");
   const user = { id: newUserId(), name };
   const options = await registrationOptions(c.var.work, user);
   await beginCeremony(c, { kind: "register", userId: user.id, name, inviteHash: invite.token_hash }, options.challenge);
@@ -191,7 +200,7 @@ invites.post("/:token/verify", forScript, sameOrigin, async (c) => {
   const invite = await inviteBehind(c.var.work, c.req.param("token"));
   if (ceremony?.kind !== "register" || !invite || ceremony.inviteHash !== invite.token_hash)
     throw new Refusal(400, "too_late", "The invite expired or the request took too long. Reload and try again.");
-  const { response } = (await c.req.json()) as { response: RegistrationResponseJSON };
+  const { response } = await jsonBody(c, registrationSchema, NOT_VERIFIED);
   const passkey = await verifyRegistration(c.var.work, ceremony, response);
   await acceptInvite(c.var.work, invite, ceremony.name, passkey);
   await startSession(c, ceremony.userId, "full");
