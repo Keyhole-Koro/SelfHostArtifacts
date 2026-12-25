@@ -17,7 +17,7 @@ async function signIn(options: string, verify: string): Promise<Next> {
   const publicKey = {
     ...asked,
     challenge: fromBase64url(asked.challenge),
-    allowCredentials: asked.allowCredentials?.map(withBytes),
+    allowCredentials: (asked.allowCredentials ?? []).map(withBytes),
   } as PublicKeyCredentialRequestOptions;
   const passkey = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential;
   const { authenticatorData, signature, userHandle } = passkey.response as AuthenticatorAssertionResponse;
@@ -36,7 +36,7 @@ async function register(options: string, verify: string, name?: string): Promise
     ...asked,
     challenge: fromBase64url(asked.challenge),
     user: { ...asked.user, id: fromBase64url(asked.user.id) },
-    excludeCredentials: asked.excludeCredentials?.map(withBytes),
+    excludeCredentials: (asked.excludeCredentials ?? []).map(withBytes),
   } as PublicKeyCredentialCreationOptions;
   const passkey = (await navigator.credentials.create({ publicKey })) as PublicKeyCredential;
   const made = passkey.response as AuthenticatorAttestationResponse;
