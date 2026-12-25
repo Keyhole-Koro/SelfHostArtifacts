@@ -51,6 +51,9 @@ describe("checkCommand", () => {
         "staging",
       ]).args,
     ).toEqual(["secret", "put", "API_KEY", "--config", "/home/me/app/wrangler.jsonc", "--env", "staging"]);
+    expect(checkCommand(["wrangler", "secret", "put", "API_KEY", "--name", "my_boat"]).display).toBe(
+      "wrangler secret put API_KEY --name my_boat",
+    );
     expect(
       checkCommand(["circleci", "context", "store-secret", "github", "my-org", "my-context", "API_KEY"]).args,
     ).toEqual(["context", "store-secret", "github", "my-org", "my-context", "API_KEY"]);

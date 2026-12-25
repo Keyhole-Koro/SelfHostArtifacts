@@ -34,11 +34,12 @@ export type VaultTargetSpec =
 
 export const MAX_VAULT_TARGET_ADDRESS = 400;
 
+/** What wrangler takes for the name of a Worker. */
+export const WORKER_NAME = /^[a-z0-9_][a-z0-9_-]{0,62}$/;
 const PROJECT = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
 const SECRET_ID = /^[A-Za-z0-9_-]{1,255}$/;
 const SLUG = /^[A-Za-z0-9_.-]{1,100}$/;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,199}$/;
-const WORKER = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Parses a target address; the message of the thrown Error says what is wrong. */
@@ -152,7 +153,7 @@ function parseGithub(given: Given): VaultTargetSpec {
 function parseWrangler(given: Given): VaultTargetSpec {
   const { address } = given;
   const [worker = "", name = ""] = partsOf(given, 2, "wrangler://<worker>/<NAME>[?config=<path>&cwd=<dir>]");
-  if (!WORKER.test(worker)) fail(address, `"${worker}" is not a Worker name`);
+  if (!WORKER_NAME.test(worker)) fail(address, `"${worker}" is not a Worker name`);
   if (!ENV_NAME.test(name)) fail(address, `"${name}" is not a secret name`);
   const { config, cwd } = optionsOf(given, ["config", "cwd"]);
   return { kind: "wrangler", worker, name, ...(config && { config }), ...(cwd && { cwd }) };

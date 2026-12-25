@@ -1,3 +1,4 @@
+import { WORKER_NAME } from "@artifact/shared";
 import { ArtifactError } from "../../error.ts";
 import { cutByWrangler } from "../destinations/wrangler.ts";
 import { valueAsText } from "../value.ts";
@@ -9,7 +10,7 @@ export const wrangler: Pipe = {
   words: ["secret", "put"],
   positionals: [[{ hint: "a secret name", pattern: VARIABLE }]],
   flags: [
-    { names: ["--name"], value: /^[a-z0-9][a-z0-9-]{0,62}$/, hint: "--name WORKER" },
+    { names: ["--name"], value: WORKER_NAME, hint: "--name WORKER" },
     { names: ["--env", "-e"], value: /^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$/, hint: "--env ENVIRONMENT" },
     {
       names: ["--config", "-c"],
