@@ -6,7 +6,9 @@ import { all, onceStyled } from "../dom.browser.ts";
 import { keep, kept } from "../kept.browser.ts";
 import type { How } from "./turn.browser.ts";
 
-const panes = () => all(".pane");
+/** What can be scrolled: the panes, and in the centre a board and each of its columns. */
+const PANES = ".pane, .board, .slips";
+const panes = () => all(PANES);
 /** What a pane shows, in a word. */
 const subjectOf = (pane: HTMLElement): string => pane.dataset["place"] ?? pane.ariaLabel ?? "";
 
@@ -14,36 +16,53 @@ const nameNow = () => `spots:${location.pathname}${location.search}`;
 const [way] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
 /** From when the page went the last time, if it has come back or is loaded anew. Whoever follows a link begins at the top. */
 const saved = way?.type === "navigate" ? null : kept(nameNow(), "sessionStorage");
-/** How far each of the things was scrolled that the panes have shown. */
-const spots = new Map<string, number>(JSON.parse(saved ?? "[]"));
+/** How far each of the things was scrolled that the panes have shown: from the left, and from the top. */
+const spots = new Map<string, [number, number]>(JSON.parse(saved ?? "[]"));
 const note = () => {
-  for (const pane of panes()) spots.set(subjectOf(pane), pane.scrollTop);
+  for (const pane of panes()) spots.set(subjectOf(pane), [pane.scrollLeft, pane.scrollTop]);
+};
+const goBack = (pane: HTMLElement) => {
+  const [left, top] = spots.get(subjectOf(pane)) ?? [0, 0];
+  pane.scrollTo({ left, top, behavior: "instant" });
 };
 addEventListener("pagehide", () => {
   note();
   keep(nameNow(), JSON.stringify([...spots]), "sessionStorage");
 });
 onceStyled(() => {
-  if (saved) for (const pane of panes()) pane.scrollTop = spots.get(subjectOf(pane)) ?? 0;
+  if (saved) panes().forEach(goBack);
 });
 
 /**
  * Notes where one is before the screen changes. What it returns puts that right afterwards: a pane that shows the same
- * stays there, with `held` where it was on the screen, as it is under a finger.
+ * stays there, with `held` where it was on the screen, as it is under a finger. If nothing is, that is what stands at the
+ * upper edge.
  */
 export function keepSpots(how: How, held: Element | null = null): () => void {
   note();
-  const before = new Map(panes().map((pane) => [pane, subjectOf(pane)]));
-  const top = held?.getBoundingClientRect().top;
+  const before = new Map(
+    panes().map((pane) => {
+      const fixed = held && pane.contains(held) ? held : how === "refresh" ? firstInSight(pane) : undefined;
+      return [pane, { subject: subjectOf(pane), fixed, top: fixed && topOf(fixed) }];
+    }),
+  );
   return () => {
     for (const pane of panes()) {
-      const subject = subjectOf(pane);
-      if (before.get(pane) === subject) {
-        if (held && pane.contains(held)) pane.scrollTop += held.getBoundingClientRect().top - top!;
-      } else {
-        const wasChosen = how !== "back" && pane.matches(".centre, .chosen");
-        pane.scrollTop = wasChosen ? 0 : (spots.get(subject) ?? 0);
-      }
+      const { subject, fixed, top } = before.get(pane) ?? {};
+      if (subject === subjectOf(pane)) {
+        if (fixed && pane.contains(fixed)) pane.scrollTop += topOf(fixed) - top!;
+      } else if (how !== "back" && pane.closest(".centre, .chosen"))
+        pane.scrollTo({ left: 0, top: 0, behavior: "instant" });
+      else goBack(pane);
     }
   };
+}
+
+const topOf = (one: Element): number => one.getBoundingClientRect().top;
+
+/** The first line in a pane that is scrolled. At its very top, what is new comes into sight. */
+function firstInSight(pane: HTMLElement): Element | undefined {
+  if (pane.scrollTop < 8) return undefined;
+  const top = topOf(pane);
+  return all(":is(.row, [data-key])", pane).find((one) => one.closest(PANES) === pane && topOf(one) >= top);
 }

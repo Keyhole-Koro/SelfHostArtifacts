@@ -13,7 +13,15 @@ document.addEventListener("scroll", (event) => elementOf(event.target)?.matches(
 // What the keys lead to. The browser leaves it where it is as long as a part of it is in sight.
 on("focusin", `:is(${LINES}) :focus-visible`, (one) => one.scrollIntoView({ block: "nearest", inline: "nearest" }));
 
+let chosenBefore: (string | null)[] = [];
+
+/** What was chosen comes into sight: in a line, and in the tree of a project and on a board as soon as it is chosen. */
 export function reveal(): void {
+  const rows = all(":is(.left, .board) .row[aria-current]");
+  for (const row of rows)
+    if (!chosenBefore.includes(row.getAttribute("href"))) row.scrollIntoView({ block: "nearest", inline: "nearest" });
+  chosenBefore = rows.map((row) => row.getAttribute("href"));
+
   for (const chosen of all(".chips [aria-current], .tabs [aria-current]")) {
     const line = chosen.closest<HTMLElement>(LINES)!;
     const [from, to] = [chosen.offsetLeft - line.offsetLeft, chosen.offsetWidth];

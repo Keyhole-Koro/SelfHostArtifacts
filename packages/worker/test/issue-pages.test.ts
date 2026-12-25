@@ -70,27 +70,15 @@ beforeAll(async () => {
   await signedJson(device, "POST", "/api/v1/issues", { project: OPEN, key: "OPEN", title: "Everyone sees this" });
 });
 
-describe("the board", () => {
-  it("is narrowed by words, label, milestone and state", async () => {
-    const one = await make("Whales in the harbour", { labels: ["Animals"], milestone: undefined });
-    const two = await make("Seagulls on the roof", { labels: ["Animals"], state: "done" });
-    for (const [query, sees, not] of [
-      ["q=whales", one, two],
-      ["label=Animals&state=done", two, one],
-      ["milestone=none&q=whales", one, two],
-    ] as const) {
-      const { html } = await page(`/issues?view=board&project=${HARBOR}&${query}`);
-      expect(html, query).toContain(`href="/issues/${sees.key}"`);
-      expect(html, query).not.toContain(`href="/issues/${not.key}"`);
-    }
-  });
-
+describe("the lists", () => {
   it("hides what a reader may not see, and offers changes only to who may make them", async () => {
     const secret = await make("Only for members");
-    const board = async (who: Session) => (await page("/issues?view=board", who)).html;
-    expect(await board(member)).toContain("Only for members");
-    expect(await board(stranger)).not.toContain("Only for members");
-    expect(await board(stranger)).toContain("Everyone sees this");
+    for (const list of ["/issues", "/issues?as=board"]) {
+      expect((await page(list, member)).html, list).toContain("Only for members");
+      const { html } = await page(list, stranger);
+      expect(html, list).not.toContain("Only for members");
+      expect(html, list).toContain("Everyone sees this");
+    }
     expect((await page(`/issues/${secret.key}`, stranger)).status).toBe(404);
     expect((await post(`/issues/${secret.key}`, { state: "done" }, stranger)).status).toBe(404);
     expect((await post(`/issues/${secret.key}/comments`, { body: "Hello?" }, stranger)).status).toBe(404);
@@ -109,76 +97,8 @@ describe("the board", () => {
     expect(JSON.stringify(await options.json())).not.toContain("Only for members");
   });
 
-  it("shows the first of what only grows", async () => {
-    // 30 in the backlog, of which 12 wait for a decision and one of those asks; 130 done, and 5 to do.
-    await env.DB.batch([
-      env.DB.prepare(
-        "insert into issue_trackers (project, key, next, created_at) values ('Long', 'LONG', 166, '2025-01-01T00:00:00.000Z')",
-      ),
-      env.DB.prepare(
-        `insert into issues (id, project, number, title, body, state, author_name, created_at, updated_at, closed_at, decision_at)
-         with recursive n(k) as (select 1 union all select k + 1 from n where k < 165)
-         select 'long' || k, 'Long', k, 'Thing ' || k, 'What thing ' || k || ' is.', case when k <= 30 then 'backlog' when k <= 160 then 'done' else 'todo' end, 'Sam',
-           '2025-01-01T00:00:00.000Z', '2025-01-01T00:' || printf('%02d', k / 60) || ':' || printf('%02d', k % 60) || '.000Z',
-           case when k > 30 and k <= 160 then '2025-01-02T00:' || printf('%02d', k / 60) || ':' || printf('%02d', k % 60) || '.000Z' end,
-           case when k <= 12 then '2025-01-03T00:00:' || printf('%02d', k) || '.000Z' end from n`,
-      ),
-      env.DB.prepare(
-        "insert into issue_comments (id, issue_id, author_name, body, asks, created_at) values ('long-q', 'long9', 'Sam', 'Which one?', 1, '2025-01-03T00:00:00.000Z')",
-      ),
-    ]);
-    const keys = (html: string) => [...html.matchAll(/class="ititle" href="\/issues\/(LONG-\d+)"/g)].map((m) => m[1]!);
-    const waits = (html: string) => [...html.matchAll(/data-part="decide-(LONG-\d+)"/g)].map((m) => m[1]!);
-    const { html } = await page("/issues?view=board&project=Long");
-    const listed = keys(html);
-    expect(listed.length).toBe(20 + 20 + 5);
-    // The newest of the backlog, and what was closed last.
-    expect(listed.filter((k) => Number(k.slice(5)) <= 30).sort()).toEqual(
-      Array.from({ length: 20 }, (_, i) => `LONG-${11 + i}`).sort(),
-    );
-    expect(listed).toContain("LONG-160");
-    expect(listed).not.toContain("LONG-140");
-    expect(html).toMatch(/state=backlog">\s*All 30/);
-    expect(html).toMatch(/state=done">\s*All 130/);
-    // Who asked comes first, then what has waited longest, wherever they stand in their own list.
-    expect(waits(html)).toEqual(["LONG-9", "LONG-1", "LONG-2", "LONG-3", "LONG-4"]);
-    expect(html).toMatch(/state=deciding">\s*7 more/);
-    expect(html).toContain("What thing 1 is.");
-    expect(html).toContain("35 open");
-  });
-
-  it("has room for three pull requests in a row: the open ones, then the newest", async () => {
-    const i = await make("Much done");
-    const pull = (n: number, state: string) => ({
-      url: `https://github.com/x/harbor/pull/${n}`,
-      title: `Part of ${i.key}: ${n}`,
-      body: `Part of ${i.key}`,
-      branch: `b${n}`,
-      state,
-      by: "sam",
-      into_default: true,
-    });
-    for (const p of [
-      pull(701, "open"),
-      pull(702, "merged"),
-      pull(703, "merged"),
-      pull(704, "merged"),
-      pull(705, "closed"),
-    ]) {
-      expect((await signedJson(device, "POST", "/api/v1/issues/pulls", { pulls: [p] })).status).toBe(200);
-    }
-    const row = (await page(`/issues?view=board&project=${HARBOR}&q=Much+done`)).html
-      .split(`href="/issues/${i.key}"`)[1]!
-      .split("</li>")[0]!;
-    expect([...row.matchAll(/#(70\d)/g)].map((m) => m[1])).toEqual(["701", "704", "703"]);
-    expect(row).toContain('title="2 more pull requests">+2<');
-    // Its own screen has them all.
-    const links = part((await page(`/issues/${i.key}`)).html, "together");
-    expect(new Set([...links.matchAll(/<span>#(70\d)</g)].map((m) => m[1])).size).toBe(5);
-  });
-
   it("asks who is not signed in to sign in", async () => {
-    for (const path of ["/issues", "/issues/HAR-1", "/issues/settings", "/issues/pulse"]) {
+    for (const path of ["/issues", "/issues/HAR-1", "/issues/settings", "/issues?as=board"]) {
       const res = await browserGet(path);
       expect(res.status, path).toBe(302);
       expect(res.headers.get("location"), path).toContain("/auth/login");
@@ -404,7 +324,7 @@ describe("what the reader may not see", () => {
 
   it("is not named in a list as what another one waits for", async () => {
     await signedJson(device, "PATCH", `/api/v1/issues/${mine}`, { blocked_by: [hidden.key] });
-    for (const list of [`/p/${OPEN}/issues`, "/issues", "/issues?view=board"]) {
+    for (const list of [`/p/${OPEN}/issues`, "/issues", "/issues?as=board"]) {
       expect((await page(list)).html, list).toMatch(new RegExp(`blocked by.{0,20}${hidden.key}`, "i"));
       const { html } = await page(list, outsider);
       expect(html, list).toContain(mine);
@@ -422,15 +342,6 @@ describe("what the reader may not see", () => {
     const finds = async (who: Session) => (await page(`/issues?q=${hidden.key}`, who)).html.includes(">Boats like");
     // To the owner it is that issue, and not a word.
     expect([await finds(outsider), await finds(owner)]).toEqual([true, false]);
-  });
-
-  it("does not show in how often a page asks for news", async () => {
-    const pulse = async (who: Session) =>
-      ((await (await browserGet("/issues/pulse", who.cookie)).json()) as { v: string }).v;
-    const before = [await pulse(outsider), await pulse(owner)];
-    await signedJson(device, "PATCH", `/api/v1/issues/${hidden.key}`, { priority: 1 });
-    expect(await pulse(outsider)).toBe(before[0]);
-    expect(await pulse(owner)).not.toBe(before[1]);
   });
 });
 
@@ -516,7 +427,7 @@ describe("talking on an issue", () => {
       `/p/${HARBOR}/issues`,
       `/p/${HARBOR}/issues?open=${i.key}`,
       "/issues?issues.waiting=true",
-      `/issues?project=${HARBOR}&view=board`,
+      `/p/${HARBOR}/issues?as=board`,
       "/search?q=alert",
       `/issues?q=${encodeURIComponent('"><script>alert(3)</script>')}`,
     ]) {

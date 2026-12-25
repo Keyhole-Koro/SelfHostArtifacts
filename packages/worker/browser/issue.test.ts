@@ -51,6 +51,16 @@ describe("an issue", () => {
     await expect(page.getByRole("strong")).toHaveText("blue");
   });
 
+  it("is written after its project is chosen, when there are several", async () => {
+    await issue("Paint the tower", { project: "Lighthouse", key: "LIG" });
+    const page = await open("/issues/new", mika);
+    await follow(centre(page), /Lighthouse/);
+    await page.getByRole("textbox", { name: "Title" }).fill("Clean the lamp");
+    await press(page, "Create");
+    await expect(page.getByRole("heading", { name: "Clean the lamp" })).toBeVisible();
+    await expect(page).toHaveURL(/\/issues\/LIG-2$/);
+  });
+
   it("has boxes to tick, which others see", async () => {
     const page = await see("Pack", { body: "- [ ] rope\n- [ ] lamp" });
     const theirs = await open(page.url(), noa, PHONE);

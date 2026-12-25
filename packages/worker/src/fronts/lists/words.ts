@@ -13,6 +13,12 @@ interface ListWords {
   readingOrder: string;
   newest: string;
   order: string;
+  /** How the issues are shown: under each other, or on a board. */
+  view: string;
+  asList: string;
+  asBoard: string;
+  /** A new issue that begins in a state, for whoever does not see its column. */
+  newIn: (state: string) => string;
   states: string;
   /** Said to whoever has agents that could make some. */
   noPages: string;
@@ -40,6 +46,10 @@ export const LIST_WORDS = inLanguages<ListWords>({
     readingOrder: "Reading order",
     newest: "Newest first",
     order: "Order",
+    view: "View",
+    asList: "List",
+    asBoard: "Board",
+    newIn: (state) => `New issue: ${state}`,
     states: "States",
     noPages: "There are no pages yet. Tell an agent “make a page of this”, and it publishes the first one here.",
     nothingFits: "Nothing fits.",
@@ -63,6 +73,10 @@ export const LIST_WORDS = inLanguages<ListWords>({
     readingOrder: "読む順",
     newest: "新しい順",
     order: "並べ方",
+    view: "見せ方",
+    asList: "一覧",
+    asBoard: "ボード",
+    newIn: (state) => `新しい課題：${state}`,
     states: "状態",
     noPages: "まだページがありません。「これをページにして」のように頼むと、エージェントが最初のページを公開します。",
     nothingFits: "条件に合うものはありません。",

@@ -266,7 +266,7 @@ describe("the full lists of a project", () => {
     const beside = page.getByRole("complementary", { name: "SLI-2" });
     await beside.locator("summary", { hasText: "Not begun" }).click();
     await press(beside, "In review");
-    await expect(said(page)).toContainText("The state of SLI-2 is changed");
+    await expect(said(page)).toContainText("SLI-2 is now in “In review”");
     await expect(beside.locator("summary", { hasText: "In review" })).toBeVisible();
     await expect.poll(() => titles(page)).toEqual(["Which rope?"]);
     await press(said(page), "Undo");

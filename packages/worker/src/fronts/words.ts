@@ -14,7 +14,7 @@ interface FrontWords {
   recentPages: string;
   all: string;
   fields: Record<string, string>;
-  allOf: (n: number) => string;
+  allOf: (n: number | string) => string;
   others: (n: number) => string;
   nothing: { issues: string; pages: string; values: string };
   cannotShow: string;

@@ -92,8 +92,10 @@ const ISSUES: Complete<"issues"> = {
       where l.to_id = i.id and l.kind = 'blocks' and b.deleted_at is null and b.state not in ${CLOSED}
         and ${projectVisibleTo(actor, sql`b.project`)} order by k.key, b.number))`,
     boxes: sql`case when i.boxes then json_array(i.boxes_done, i.boxes) end`,
+    // The open ones first, then what was merged, the newest before the others.
     pulls: sql`(select json_group_array(json_object('url', url, 'title', title, 'state', state)) from (select url, title, state
-      from issue_refs where issue_id = i.id and kind = 'pull' and unlinked = 0 order by created_at, url))`,
+      from issue_refs where issue_id = i.id and kind = 'pull' and unlinked = 0
+      order by case state when 'open' then 0 when 'merged' then 1 else 2 end, created_at desc, url desc))`,
     opened: sql`i.created_at`,
     updated: CHANGED,
   }),

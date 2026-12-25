@@ -11,13 +11,13 @@ import { pageSecurity } from "./core/security.ts";
 import { workOf } from "./core/work.ts";
 import { cleanup } from "./cron.ts";
 import { frontForms } from "./fronts/forms.ts";
+import { BOARD_SCRIPT } from "./fronts/lists/board.ts";
 import { ARRANGE_SCRIPT } from "./fronts/screen.ts";
 import { frontScreens } from "./fronts/screens.ts";
 import { homeScreens } from "./home/screens.ts";
 import { issueFiles } from "./issues/screens/files.ts";
 import { issuePages } from "./issues/screens/index.ts";
 import { ISSUE_SCRIPT } from "./issues/screens/writer.ts";
-import issues from "./issues/script/issues.browser.ts?script";
 import { hooks } from "./issues/webhook.ts";
 import { commentAnswers } from "./pages/screens/comments.tsx";
 import { diffScreen } from "./pages/screens/diff.tsx";
@@ -86,7 +86,6 @@ app.route("/issues/files", issueFiles);
 const scripts = {
   "secret.js": secret,
   "ui.js": ui,
-  "issues.js": issues,
   "paper.js": papers,
   // paper-in-paper's layout for the papers, loaded only by readers who pick it (ui/papers/choice.browser.ts).
   "paper-pip.js": paperInPaper,
@@ -95,7 +94,16 @@ for (const [name, code] of Object.entries(scripts)) {
   const headers = { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" };
   app.get(`/assets/${name}`, (c) => c.body(code, 200, headers));
 }
-const ASSETS = [SITE_STYLE, FRAME_SCRIPT, PHRASES_SCRIPT, ARRANGE_SCRIPT, ISSUE_SCRIPT, PASSKEY_SCRIPT, INDEX_SCRIPT];
+const ASSETS = [
+  SITE_STYLE,
+  FRAME_SCRIPT,
+  PHRASES_SCRIPT,
+  ARRANGE_SCRIPT,
+  BOARD_SCRIPT,
+  ISSUE_SCRIPT,
+  PASSKEY_SCRIPT,
+  INDEX_SCRIPT,
+];
 for (const file of ASSETS) app.get(`/assets/${file.name}`, (c) => assetResponse(file, new URL(c.req.url)));
 
 // Our own pages.

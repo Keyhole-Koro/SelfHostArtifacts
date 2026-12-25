@@ -15,6 +15,8 @@ export interface Spot {
   text?: string;
   part: number;
   order?: Order;
+  /** Issues on a board, with a column for each state, instead of under each other. */
+  as?: "board";
   /** The key of the issue beside the blocks. */
   open?: string;
   panel?: "ask" | "past";
@@ -41,6 +43,7 @@ export function spotIn({ searchParams: asked }: URL): Spot {
     text: asked.get("q")?.trim().slice(0, 200) || undefined,
     part: number("page") || 1,
     order: order === "read" || order === "new" ? order : undefined,
+    as: asked.get("as") === "board" ? "board" : undefined,
     open: word("open"),
     panel: panel === "ask" || panel === "past" ? panel : undefined,
     idea: number("idea"),

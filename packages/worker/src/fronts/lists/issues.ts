@@ -1,154 +1,89 @@
-import { CLOSED_STATES, type IssueState, isClosed, OPEN_STATES } from "@artifact/shared";
+import type { IssueState, Where } from "@artifact/shared";
 import { projectChangeableBy } from "../../access/access.ts";
-import { sql } from "../../core/sql.ts";
+import { type Sql, sql } from "../../core/sql.ts";
 import { settingsAddress } from "../../ui/frame.ts";
 import { html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { more } from "../../ui/parts.ts";
 import { addressWith } from "../../ui/screen.ts";
-import { KIND_WORDS } from "../../ui/words.ts";
-import { type AskRow, askQuery, drawAskedIn } from "../blocks/ask.ts";
-import { drawGroups, type ListBlock, type ListRow, partQuery } from "../blocks/list.ts";
-import { chip, type PickBlock, type PickRow, pickQuery } from "../blocks/pick.ts";
+import type { AnyRows } from "../blocks/index.ts";
+import { type PickBlock, type PickRow, pickQuery } from "../blocks/pick.ts";
 import type { WideLook } from "../kinds.ts";
 import type { Scene } from "../scene.ts";
-import { blockFor } from "../waiting.ts";
-import { FRONT_WORDS } from "../words.ts";
-import { foundIn, MANY } from "./counts.ts";
+import { issueBoard } from "./board.ts";
 import type { FullList, ListPlace } from "./index.ts";
-import { drawHead, drawMenu, drawNothing, drawPart, drawTakeOffs } from "./parts.ts";
+import { issueRows } from "./issue-rows.ts";
+import { drawHead, drawMenu, drawSwitch } from "./parts.ts";
 import { LIST_WORDS } from "./words.ts";
 
-const ROWS = 50;
-const QUESTIONS = 20;
-/** The states in the order in which the list has them. */
-const STATES = ["in_review", "in_progress", "todo", "backlog", "done", "canceled"] as const;
+/** A way to show all issues. */
+export interface IssueWay extends Pick<FullList, "size" | "total" | "scripts"> {
+  query: Sql;
+  /** The issues that it shows. By what one can narrow them is counted among these. */
+  shown: WideLook;
+  /** What stands under the head of the list. `add`: where a new issue begins that is in a state; undefined: they may add none. */
+  draw(rows: AnyRows | undefined, scene: Scene, add: ((state?: IssueState) => string) | undefined): Piece;
+}
 
-type Rows = (ListRow | AskRow)[];
-type Answers = [rows?: Rows, milestones?: PickRow[], labels?: PickRow[], may?: { changeable: number }[]];
+type Answers = [rows?: AnyRows, milestones?: PickRow[], labels?: PickRow[], may?: { changeable: number }[]];
 
 const NO_ROWS = sql`select null where false`;
 const pick = (field: string): PickBlock => ({ id: field, show: "pick", of: "issues", field });
 
-/**
- * All issues of a project, or of all projects: the open ones by state, or those that are picked; closed ones too, when
- * somebody looks for words that only these have. Those that wait for the owner stand there with their questions.
- */
+/** All issues of a project, or of all projects: by state under each other, or on a board. */
 export function issueList(it: ListPlace): FullList {
-  const { look, spot, counted } = it;
-  const picked = look.picked.issues ?? {};
-  const asks = picked["waiting"] === true;
-  /** How many issues in a state the list has. */
-  const inState = (state: IssueState): number => {
-    const { n, waits } = counted.find((row) => row.state === state) ?? { n: 0, waits: 0 };
-    return picked["waiting"] === undefined ? n : picked["waiting"] ? waits : n - waits;
-  };
-
-  const named = [picked["state"] ?? []].flat() as IssueState[];
-  // Whoever looks for words is often after something that is done already.
-  const closed = look.text && !OPEN_STATES.some(inState) ? CLOSED_STATES.filter(inState) : [];
-  /** The states that it shows, when these are not simply all open ones. */
-  const only = named.length ? named : closed;
-  const states = only.length ? only : OPEN_STATES;
-  const total = sum(states.map(inState));
-  const shown: WideLook = {
-    ...look,
-    picked: { ...look.picked, issues: { ...picked, state: states } },
-    found: look.text ? foundIn(counted.filter(({ state }) => states.includes(state!))) : undefined,
-  };
-  const size = asks ? QUESTIONS : ROWS;
-  const skip = (spot.part - 1) * size;
-  // What all of them have in common need not stand in every row.
-  const milestone = picked["milestone"] ? [] : ["milestone"];
-  const block = blockFor(look.reader.actor, {
-    id: "all",
-    show: "list",
-    of: "issues",
-    fields: ["title", "key", "waiting", "priority", ...milestone, "label", "blocked", "boxes", "pulls", "updated"],
-    limit: size,
-    ...(named.length !== 1 && { group: "state" }),
-  }) as ListBlock;
-
+  const { look, spot, screen, counted } = it;
+  const { size, total, scripts, query, shown, draw } = spot.as === "board" ? issueBoard(it) : issueRows(it);
   return {
-    total,
     size,
+    total,
+    scripts,
     queries: [
-      asks ? askQuery({ limit: size }, shown, skip) : partQuery(block, shown, skip),
+      query,
       // Two projects can have a milestone of the same name, which are not one.
       look.project ? pickQuery(pick("milestone"), shown) : NO_ROWS,
       pickQuery(pick("label"), shown),
       sql`select exists (select 1 from issue_trackers k where ${look.project ? sql`k.project = ${look.project}` : sql`true`}
         and ${projectChangeableBy(look.reader.actor, sql`k.project`)}) as changeable`,
     ],
-    draw: (answers, scene) => draw(answers as Answers, scene),
+    draw(answers, scene) {
+      const [rows, milestones, labels, may] = answers as Answers;
+      const t = LIST_WORDS[screen.lang];
+      const menu = drawMenu(
+        { ...scene, region: "right" },
+        [
+          { block: pick("milestone"), rows: milestones },
+          { block: pick("label"), rows: labels },
+        ],
+        it.mayChange && look.project && more(`${settingsAddress(look.project)}#issues`, t.settings),
+      );
+      const add = may?.[0]?.changeable && screen.viewer.sessionKind === "full" ? newIssue : undefined;
+      const addButton = add && html`<a class="btn" href="${add()}">${icon("plus", 18)}<span>${t.newIssue}</span></a>`;
+      const isEmpty = !look.text && !look.picked.issues && !counted.some(({ n }) => n);
+      return html`${drawHead(it, "issues", [menu, !isEmpty && drawWays(), addButton])}${draw(rows, scene, add)}`;
+    },
   };
 
-  function draw([rows, milestones, labels, may]: Answers, scene: Scene): Piece {
-    const t = LIST_WORDS[scene.screen.lang];
-    const menu = drawMenu(
-      { ...scene, region: "right" },
-      [
-        { block: pick("milestone"), rows: milestones },
-        { block: pick("label"), rows: labels },
-      ],
-      it.mayChange && look.project && more(`${settingsAddress(look.project)}#issues`, t.settings),
-    );
-    const mayAdd = !!may?.[0]?.changeable && it.screen.viewer.sessionKind === "full";
-    return html`${drawHead(it, "issues", [menu, mayAdd && addButton()])}${drawChips(scene)}${drawPart(it, { size, total }, rows, (some) => drawRows(some, scene))}`;
-  }
-
-  function drawRows(rows: Rows, scene: Scene): Piece {
-    const inTheWay = counted.some(({ n }) => n) ? ["state", "waiting"].filter((field) => field in picked) : [];
-    if (!rows.length) return drawNothing(it, "issues", inTheWay);
-    if (asks) return drawAskedIn(rows as AskRow[], scene);
-    return drawGroups(
-      block,
-      (rows as ListRow[]).map((row) => ({ ...row, in_group: inState(row.state!) })),
-      scene,
-    );
-  }
-
-  /** All open ones, those that wait for the owner, and each state that has some, with how many there are. */
-  function drawChips(scene: Scene): Piece {
-    const { lang, url } = scene.screen;
-    const t = LIST_WORDS[lang];
-    const open = counted.filter(({ state }) => !isClosed(state!));
-    const waits = sum(open.map((row) => row.waits));
-    const to = (state: string | null, waiting: string | null) =>
-      addressWith(url, { "issues.state": state, "issues.waiting": waiting, open: null, page: null });
-    const there = STATES.map((state) => ({ state, n: counted.find((row) => row.state === state)?.n ?? 0 }));
-    // The other chips show a state, and those that wait.
-    const others = ["milestone", "label", "priority", ...(asks ? [] : ["waiting"])];
-    return html`<div class="chips" role="group" aria-label="${t.states}">${[
-      ...drawTakeOffs(it, "issues", others, scene),
-      chip({
-        name: t.open,
-        href: to(null, null),
-        count: sum(open.map(({ n }) => n)),
-        current: !only.length && !asks,
-      }),
-      (waits > 0 || asks) &&
-        chip({ name: FRONT_WORDS[lang].waiting, href: to(null, "true"), count: waits, current: asks }),
-      ...there
-        .filter(({ state, n }) => n || only.includes(state))
-        .map(({ state, n }) =>
-          chip({
-            name: KIND_WORDS[lang].states[state],
-            href: to(state, null),
-            count: isClosed(state) && n >= MANY ? `${MANY}+` : n,
-            current: only.includes(state),
-          }),
-        ),
-    ]}</div>`;
+  /** A list or a board. What is picked goes along, but for the states: a board has all of them. */
+  function drawWays(): Piece {
+    const t = LIST_WORDS[screen.lang];
+    const to = (changes: Record<string, string | null>) => addressWith(screen.url, { ...changes, page: null });
+    return drawSwitch(t.view, [
+      { name: t.asList, href: to({ as: null }), current: spot.as !== "board" },
+      {
+        name: t.asBoard,
+        href: to({ as: "board", "issues.state": null, "issues.waiting": null }),
+        current: spot.as === "board",
+      },
+    ]);
   }
 
   /** The screen for a new issue begins with what the list is narrowed to. */
-  function addButton(): Piece {
+  function newIssue(state?: IssueState): string {
+    const picked: Where = { ...look.picked.issues, ...(state && { state }) };
     const query = new URLSearchParams(look.project ? { project: look.project } : {});
     for (const field of ["milestone", "label", "state"])
       if (typeof picked[field] === "string") query.set(field, picked[field]);
-    return html`<a class="btn" href="/issues/new${query.size > 0 && `?${query}`}">${icon("plus", 18)}<span>${LIST_WORDS[it.screen.lang].newIssue}</span></a>`;
+    return query.size ? `/issues/new?${query}` : "/issues/new";
   }
 }
-
-const sum = (numbers: number[]): number => numbers.reduce((all, n) => all + n, 0);

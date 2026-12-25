@@ -1,4 +1,3 @@
-import { all } from "../dom.browser.ts";
 import { isGoingOn, isShown, turn } from "./turn.browser.ts";
 
 /**
@@ -53,20 +52,12 @@ async function look(): Promise<void> {
     const { pulse } = (await answer.json()) as { pulse: string };
     // New is also a screen that the way back did not reach, as there was no network.
     const isNew = !isShown() || pulse !== app()?.dataset["pulse"] || Date.now() - drawn > WHOLE_AFTER;
-    if (isNew && !isBusy()) await turn(location.href, "refresh", firstInSight());
+    if (isNew && !isBusy()) await turn(location.href, "refresh");
   } catch {
     // No network: the next time.
   } finally {
     asking = false;
   }
-}
-
-/** What stands at the upper edge of a list that is scrolled stays there. At its very top, what is new comes into sight. */
-function firstInSight(): Element | undefined {
-  const pane = document.querySelector(".centre");
-  if (!pane || pane.scrollTop < 8) return undefined;
-  const { top } = pane.getBoundingClientRect();
-  return all(":is(.row, [data-key])", pane).find((one) => one.getBoundingClientRect().top >= top);
 }
 
 export function keepFresh(): void {

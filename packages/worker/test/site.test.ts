@@ -202,6 +202,8 @@ describe("an address of an earlier version", () => {
         "/p/Harbor/issues?issues.label=Gear&issues.milestone=Summer&q=crane",
       ],
       ["/issues?project=Harbor&milestone=none", "/p/Harbor/issues"],
+      ["/issues?view=board", "/issues?as=board"],
+      ["/issues?view=board&project=Harbor&label=Gear&state=done", "/p/Harbor/issues?issues.label=Gear&as=board"],
       ["/pages?project=Harbor", "/p/Harbor"],
     ] as const)
       expect(await see(then), then).toMatchObject({ status: 302, to: now });

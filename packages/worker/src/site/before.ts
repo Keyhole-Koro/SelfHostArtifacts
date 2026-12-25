@@ -11,7 +11,7 @@ import { projectAddress, settingsAddress } from "../ui/frame.ts";
 export function addressNow({ pathname, searchParams: asked }: URL): string | undefined {
   const [kind, names] =
     pathname === "/issues"
-      ? (["issues", ["project", "state", "label", "milestone", "waiting"]] as const)
+      ? (["issues", ["project", "state", "label", "milestone", "waiting", "view"]] as const)
       : (["pages", ["all", "label", "project"]] as const);
   if (!names.some((name) => asked.has(name))) return undefined;
 
@@ -22,7 +22,8 @@ export function addressNow({ pathname, searchParams: asked }: URL): string | und
   if (kind === "issues") {
     const [state, milestone] = [asked.get("state"), asked.get("milestone")];
     const waits = state === "deciding" || asked.get("waiting") === "true";
-    if (waits) narrow("waiting", "true");
+    if (asked.get("view") === "board") query.set("as", "board");
+    else if (waits) narrow("waiting", "true");
     else narrow("state", state);
     if (milestone !== "none") narrow("milestone", milestone);
   }

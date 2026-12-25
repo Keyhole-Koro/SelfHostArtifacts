@@ -228,12 +228,13 @@ describe("what a request asks of the database", () => {
     ] as const) {
       for (const path of [
         "/issues",
-        "/issues?view=board",
+        "/issues?as=board",
         `/p/${P}/issues`,
+        `/p/${P}/issues?as=board`,
         `/p/${P}/issues?issues.state=todo`,
         "/issues?issues.waiting=true",
         "/issues?q=thing",
-        "/issues/pulse",
+        "/pulse",
         "/issues/options",
         "/issues/LIM-1",
         `/issues/${key}`,

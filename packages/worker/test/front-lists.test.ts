@@ -188,6 +188,23 @@ describe("the full list of issues", () => {
     });
   });
 
+  it("has room for three pull requests of an issue: the open ones, then what was merged, the newest first", async () => {
+    const key = await issue("Dock", "Much done", { key: "DOC", state: "todo" });
+    for (const [n, state] of [
+      [701, "open"],
+      [702, "merged"],
+      [703, "merged"],
+      [704, "merged"],
+      [705, "closed"],
+    ] as const) {
+      const about = { title: `Part of ${key}`, body: "", branch: `b${n}`, state, by: "sam", into_default: true };
+      await json("POST", "/api/v1/issues/pulls", {
+        pulls: [{ url: `https://github.com/x/dock/pull/${n}`, ...about }],
+      });
+    }
+    expect(wordsOf(await centre("/p/Dock/issues"))).toContain("Much done DOC-1 #701, #704, #703 +2");
+  });
+
   it("is where the project keeps issues, and says how to begin where it keeps none", async () => {
     await page("Shelf", "Book");
     expect(wordsOf(await centre("/p/Shelf/issues"))).toContain("This project has no issues yet. Begin with issues");

@@ -2,7 +2,7 @@ import { FRONT_FIELDS, type FrontBlock, type FrontKind, type IssueState, type Wh
 import { type Sql, sql } from "../../core/sql.ts";
 import { type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
-import { row as line, more, stateSign, time, title } from "../../ui/parts.ts";
+import { type Row as Line, row as line, more, stateSign, time, title } from "../../ui/parts.ts";
 import { column, columns, countOf, KINDS, type Look, rowsOf, type WideLook, wordOf } from "../kinds.ts";
 import { nameOfRows, nameOfValue } from "../row-names.ts";
 import { type Draw, goneIn, listAddress, rowAddress, type Scene, signOf } from "../scene.ts";
@@ -68,14 +68,14 @@ export const partQuery = (block: ListBlock, look: WideLook, skip: number): Sql =
   );
 
 /** What the list shows of the rows that are `chosen`. So nothing is looked up for a row that is left out. */
-function shownOf(block: ListBlock, { reader, project }: WideLook, chosen: Sql, ...counts: Sql[]): Sql {
+export function shownOf(block: ListBlock, { reader, project }: WideLook, chosen: Sql, ...more: Sql[]): Sql {
   const { id, row, from, value } = KINDS[block.of];
   const values = value(reader);
   const wanted = new Set([...fieldsOf(block), "title"]);
   if (block.of === "issues") wanted.add("state");
   if (project === undefined) wanted.add("project");
   if (block.group) wanted.add(block.group);
-  const shown = [column(id, "id"), ...[...wanted].map((name) => column(values[name]!, name)), ...counts];
+  const shown = [column(id, "id"), ...[...wanted].map((name) => column(values[name]!, name)), ...more];
   return sql`select ${columns(shown)} from (${chosen}) one cross join ${from} where ${row} = one."row" order by ${orderOf(block)}`;
 }
 
@@ -146,27 +146,29 @@ const WORDS = ["milestone", "label", "by", "blocked", "pulls"];
 const timeAtEnd = (fields: readonly string[], { region }: Scene) =>
   region === "left" ? undefined : fields.findLast((field) => TIMES.includes(field));
 
-function drawRows(block: ListBlock, rows: ListRow[], scene: Scene): Html {
+const drawRows = (block: ListBlock, rows: ListRow[], scene: Scene): Html =>
+  html`<div class="rows">${rows.map((row) => line(lineOf(block, row, scene)))}</div>`;
+
+/** What a line says of one of the rows. */
+export function lineOf(block: ListBlock, row: ListRow, scene: Scene): Line {
   const fields = fieldsOf(block).filter((field) => field !== "title");
   const last = timeAtEnd(fields, scene);
   const under = fields.filter((field) => field !== last);
-  return html`<div class="rows">${rows.map((row) =>
-    line({
-      href: rowAddress(scene, block.of, row.id),
-      title: row.title,
-      // Of which project it is counts more there than its state, which the heading above it says.
-      sign:
-        signOf(scene, row["project"] as string | null) ??
-        (row.state ? stateSign(row.state, scene.screen.lang) : html`<span class="ic">${icon("page", 18)}</span>`),
-      under: [
-        scene.projects && row["project"],
-        ...under.map((field) => (field === "priority" ? drawUrgency(row, scene) : drawValue(field, row, scene))),
-      ],
-      end: last && drawValue(last, row, scene),
-      current: isChosen(block, row, scene),
-      data: opens(block),
-    }),
-  )}</div>`;
+  return {
+    href: rowAddress(scene, block.of, row.id),
+    title: row.title,
+    // Of which project it is counts more there than its state, which the heading above it says.
+    sign:
+      signOf(scene, row["project"] as string | null) ??
+      (row.state ? stateSign(row.state, scene.screen.lang) : html`<span class="ic">${icon("page", 18)}</span>`),
+    under: [
+      scene.projects && row["project"],
+      ...under.map((field) => (field === "priority" ? drawUrgency(row, scene) : drawValue(field, row, scene))),
+    ],
+    end: last && drawValue(last, row, scene),
+    current: isChosen(block, row, scene),
+    data: opens(block),
+  };
 }
 
 /** Where there is no room for columns, the style makes such rows of it as above. */
@@ -221,8 +223,11 @@ function drawValue(field: string, row: ListRow, { screen }: Scene): Piece {
       const [done, all] = JSON.parse(String(value)) as [number, number];
       return html`<span class="boxes">${icon("check", 14)}${t.doneOf(done, all)}</span>`;
     }
-    case "pulls":
-      return (JSON.parse(String(value)) as { url: string }[]).map(({ url }) => pullName(url)).join(", ") || null;
+    case "pulls": {
+      const pulls = (JSON.parse(String(value)) as { url: string }[]).map(({ url }) => pullName(url));
+      const more = pulls.length - PULLS;
+      return pulls.length ? `${pulls.slice(0, PULLS).join(", ")}${more > 0 ? ` +${more}` : ""}` : null;
+    }
     case "version":
       return t.version(Number(value));
     case "comments":
@@ -231,6 +236,9 @@ function drawValue(field: string, row: ListRow, { screen }: Scene): Piece {
       return nameOfValue(screen.lang, field, wordOf(field, value));
   }
 }
+
+/** A row has room for so many pull requests of an issue. The issue itself shows them all. */
+const PULLS = 3;
 
 /** Only what is above the ordinary is worth a word in a row. */
 function drawUrgency(row: ListRow, { screen }: Scene): Piece {

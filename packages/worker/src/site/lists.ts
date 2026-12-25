@@ -24,11 +24,10 @@ import { SITE_WORDS } from "./words.ts";
 /** All issues and all pages that whoever looks sees: the lists of a project, for all of them at once. */
 export const siteLists = new Hono<AppEnv>();
 
-siteLists.get("/:kind{issues|pages}", signedIn, async (c, next) => {
+siteLists.get("/:kind{issues|pages}", signedIn, async (c) => {
   const kind = c.req.param("kind") as FrontKind;
   const { work } = c.var;
   const { url, viewer } = screenOf(c);
-  if (url.searchParams.get("view") === "board") return next();
   // Pages can be in no project: ?project= has those. Any other name leads to the list of that project.
   const loose = kind === "pages" && url.searchParams.get("project") === "";
   const now = loose ? undefined : addressNow(url);
@@ -67,7 +66,8 @@ siteLists.get("/:kind{issues|pages}", signedIn, async (c, next) => {
       return {
         ...aroundLists(screen, there!, kind),
         title: loose ? t.noProject : KIND_WORDS[screen.lang][kind],
-        place: [placeAddress(look, kind), spot.part].join(" "),
+        place: [placeAddress(look, kind), spot.as, spot.part].join(" "),
+        scripts: list.scripts,
         centre: isEmpty
           ? html`<section class="block"><h2>${KIND_WORDS[screen.lang].issues}</h2><p class="empty">${t.noIssues}</p></section>`
           : list.draw(answers, scene),
