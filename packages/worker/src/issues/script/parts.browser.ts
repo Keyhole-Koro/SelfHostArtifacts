@@ -8,7 +8,8 @@ import { openAsBefore } from "./folds.browser.ts";
 
 /** A part as the site wrote it: without what the reader's clicks and our scripts have changed since. */
 function bare(part: HTMLElement): string {
-  const copy = document.importNode(part, true);
+  // Not importNode(), which would load the pictures of a page that is only compared.
+  const copy = part.cloneNode(true) as HTMLElement;
   for (const time of all("time", copy)) {
     time.textContent = "";
     time.removeAttribute("title");
