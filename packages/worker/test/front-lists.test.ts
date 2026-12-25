@@ -295,6 +295,14 @@ describe("the full list of pages", () => {
     expect(wordsOf(await centre("/p/Almanac/pages?q=whale"))).toContain("Nothing fits. Show all");
   });
 
+  it("finds a word in capitals and in small letters of any alphabet, and takes nothing for more than a word", async () => {
+    await page("Atlas", "Ölhafen", { description: "Der große ЖУРНАЛ" });
+    for (const word of ["ölh", "ÖLHAFEN", "журнал", "der gro", "de"])
+      expect(listed(await centre(`/p/Atlas/pages?q=${word}`)), word).toEqual(["Ölhafen"]);
+    for (const text of ['"Ölhafen"', "NOT Ölhafen", "Ölh*"])
+      expect(listed(await centre(`/p/Atlas/pages?q=${text}`)), text).toEqual([]);
+  });
+
   it("marks what is said about a page and who sees it, and hides what is not for the reader", async () => {
     const letters = await page("Almanac", "Letters");
     await env.DB.prepare("update artifacts set restriction = 'view' where id = ?").bind(letters).run();

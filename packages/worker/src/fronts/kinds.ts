@@ -5,6 +5,7 @@ import type { Reader } from "../core/work.ts";
 import { saysAll, wordsOf } from "../issues/filter.ts";
 import { CLOSED, OPEN } from "../issues/rows.ts";
 import { HOME_LABEL } from "../pages/lists.ts";
+import { namedWith } from "../pages/search.ts";
 
 /** Who looks at the front of which project, and what they have picked in it. */
 export interface Look {
@@ -124,18 +125,9 @@ const PAGES: Complete<"pages"> = {
   has: {
     label: (values) => sql`exists (select 1 from labels l where l.artifact_id = a.id and l.label in ${among(values)})`,
   },
-  rank: { title: sql`a.title`, created: sql`a.created_at`, updated: sql`a.updated_at` },
+  rank: { title: sql`a.title collate nocase`, created: sql`a.created_at`, updated: sql`a.updated_at` },
   usual: sql`a.updated_at desc`,
-  says: (text) =>
-    joined(
-      [
-        sql`true`,
-        ...wordsOf(text).map(
-          (word) => sql`instr(lower(a.title || ' ' || coalesce(a.description, '')), lower(${word}))`,
-        ),
-      ],
-      " and ",
-    ),
+  says: (text) => joined([sql`true`, ...wordsOf(text).map(namedWith)], " and "),
 };
 
 export const KINDS: Record<FrontKind, KindSql> = { issues: ISSUES, pages: PAGES };

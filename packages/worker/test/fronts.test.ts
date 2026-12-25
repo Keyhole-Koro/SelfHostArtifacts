@@ -454,6 +454,13 @@ describe("what the blocks show", () => {
     }
   });
 
+  it("are sorted by their titles as a reader would, for whom a and A are the same letter", async () => {
+    for (const title of ["buoy", "Chart", "Anchor"]) await page("Atlas", title);
+    const pages = { show: "list", of: "pages" };
+    expect(await titles("Atlas", { ...pages, sort: "title" })).toEqual(["Anchor", "buoy", "Chart"]);
+    expect(await titles("Atlas", { ...pages, sort: "-title" })).toEqual(["Chart", "buoy", "Anchor"]);
+  });
+
   it("is a page of their choice, or the home page, and the newest where there is none", async () => {
     const shown = async (which: string) => (await titles("Shelf", { show: "page", page: which }))[0];
     const first = await page("Shelf", "Old");
