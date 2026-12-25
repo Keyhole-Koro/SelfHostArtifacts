@@ -270,24 +270,31 @@ async function admit(by: Member, to: Member, name: string, key: KeyPair, key_ver
 const overtakenBy =
   (first: () => Promise<unknown>): typeof signedJson =>
   async (by, method, path, body) => {
-    let held = false;
-    const batch = async (list: D1PreparedStatement[]) => {
-      if (held) {
-        held = false;
-        await first();
-      }
-      return env.DB.batch(list);
+    let overtaken = false;
+    const letPass = async () => {
+      if (overtaken) return;
+      overtaken = true;
+      await first();
     };
+    const writes = new Map<unknown, D1PreparedStatement>();
     const prepare = (sql: string) => {
       const statement = env.DB.prepare(sql);
       if (!/vault_\w+/.test(sql) || /^\s*select/.test(sql)) return statement;
-      held = true;
       return {
         bind(...values: unknown[]) {
           const bound = statement.bind(...values);
-          return Object.assign(bound, { run: async () => (await batch([bound]))[0] });
+          const write = {
+            run: () => letPass().then(() => bound.run()),
+            first: () => letPass().then(() => bound.first()),
+          };
+          writes.set(write, bound);
+          return write;
         },
       };
+    };
+    const batch = async (list: unknown[]) => {
+      if (list.some((it) => writes.has(it))) await letPass();
+      return env.DB.batch(list.map((it) => writes.get(it) ?? (it as D1PreparedStatement)));
     };
     const ctx = createExecutionContext();
     const res = await app.fetch(
@@ -919,6 +926,28 @@ describe("vault collections and values", () => {
     );
     expect([first?.status, second.status]).toEqual([201, 200]);
     expect(await json(second)).toEqual(await json(first!));
+  });
+
+  it("refuses to change the ledger or add a target of a secret that is deleted at the same moment", async () => {
+    const m = await member();
+    const { detail } = await createCollection(m, await owner(m.device), unique("race"));
+    const path = `/api/v1/vault/collections/${detail.name}/secrets/A`;
+    const send = overtakenBy(() => signedFetch(m.device, "DELETE", path));
+    const changes = [
+      () => send(m.device, "PATCH", path, { description: "for the lighthouse" }),
+      () => send(m.device, "POST", `${path}/targets`, { address: "gcp://harbor-123456/harbor-api-key" }),
+    ];
+    for (const change of changes) {
+      expect((await put(m.device, detail, "A", 1, "a1")).status).toBe(201);
+      const res = await change();
+      expect([res.status, (await json(res)).error.code]).toEqual([404, "not_found"]);
+    }
+    const { results } = await env.DB.prepare(
+      "select action from audit_events where action in ('vault.ledger', 'vault.target_add') and actor_id = ?",
+    )
+      .bind(m.device.id)
+      .all();
+    expect(results).toEqual([]);
   });
 
   it("destroys a version for good and deletes a whole secret", async () => {

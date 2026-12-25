@@ -76,8 +76,9 @@ export async function addTarget(
   name: string,
   asked: VaultTargetCreate,
 ): Promise<{ target: VaultTarget; created: boolean }> {
+  const notThere = () => new Refusal(404, "not_found", `"${name}" is not in "${collection.name}". Put a value first.`);
   const secret = await secretByName(work.db, collection.id, name);
-  if (!secret) throw new Refusal(404, "not_found", `"${name}" is not in "${collection.name}". Put a value first.`);
+  if (!secret) throw notThere();
   const spec = targetSpec(asked.address);
   if (leavesPlaintext(spec) && !asked.plaintext_ok)
     throw new Refusal(
@@ -95,8 +96,10 @@ export async function addTarget(
     added_by: caller.device_id,
     added_at: new Date().toISOString(),
   });
+  const target = await targetByAddress(work.db, secret.id, address);
+  if (!target) throw notThere();
   if (created) await auditSecret(work, "vault.target_add", collection, secret, { kind, address });
-  return { target: targetView((await targetByAddress(work.db, secret.id, address))!), created };
+  return { target: targetView(target), created };
 }
 
 function targetSpec(address: string): VaultTargetSpec {

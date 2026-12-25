@@ -21,31 +21,32 @@ export async function countSecrets(db: D1Database, collectionId: string): Promis
   return (await first<{ n: number }>(db, query))!.n;
 }
 
-/** A VaultSecretSummary, from `vault_secrets s`. */
-const SUMMARY = sql`s.name, s.description, s.used_by, s.current_version,
-  (select count(*) from vault_versions v where v.secret_id = s.id and v.destroyed_at is null) as live_versions,
-  s.created_at, s.updated_at`;
+/** A VaultSecretSummary, from `vault_secrets`, which has no shorter name here: `returning` would not know it. */
+const SUMMARY = sql`name, description, used_by, current_version,
+  (select count(*) from vault_versions v where v.secret_id = vault_secrets.id and v.destroyed_at is null) as live_versions,
+  created_at, updated_at`;
 
 export const listSecrets = (db: D1Database, collectionId: string): Promise<VaultSecretSummary[]> =>
-  all(db, sql`select ${SUMMARY} from vault_secrets s where s.collection_id = ${collectionId} order by s.name`);
+  all(db, sql`select ${SUMMARY} from vault_secrets where collection_id = ${collectionId} order by name`);
 
-export async function secretSummary(db: D1Database, id: string): Promise<VaultSecretSummary> {
-  return (await first<VaultSecretSummary>(db, sql`select ${SUMMARY} from vault_secrets s where s.id = ${id}`))!;
-}
+export const secretSummary = (db: D1Database, id: string): Promise<VaultSecretSummary | undefined> =>
+  first(db, sql`select ${SUMMARY} from vault_secrets where id = ${id}`);
 
 /** What the ledger is to say of a secret. What is undefined stays as it is. */
 const ledger = ({ description, used_by }: VaultSecretPatch): Sql =>
   sql`description = ${description === undefined ? sql`description` : description},
     used_by = ${used_by === undefined ? sql`used_by` : used_by}`;
 
-export async function updateLedger(
+export const updateLedger = (
   db: D1Database,
   secretId: string,
   patch: VaultSecretPatch,
   now: string,
-): Promise<void> {
-  await run(db, sql`update vault_secrets set ${ledger(patch)}, updated_at = ${now} where id = ${secretId}`);
-}
+): Promise<VaultSecretSummary | undefined> =>
+  first(
+    db,
+    sql`update vault_secrets set ${ledger(patch)}, updated_at = ${now} where id = ${secretId} returning ${SUMMARY}`,
+  );
 
 /**
  * Puts a value as a version of a secret; version 1 makes the secret. False when that is not the next version, or the

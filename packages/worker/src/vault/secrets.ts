@@ -29,10 +29,13 @@ import {
  * collection. The ledger says what it is and what uses it, for all who can open the collection.
  */
 
-export async function secretNamed({ db }: Reader, { collection }: Opened, name: string): Promise<SecretRow> {
-  const secret = await secretByName(db, collection.id, name);
-  if (secret) return secret;
-  throw new Refusal(404, "not_found", `"${name}" is not in "${collection.name}".`);
+const notThere = ({ collection }: Opened, name: string): Refusal =>
+  new Refusal(404, "not_found", `"${name}" is not in "${collection.name}".`);
+
+export async function secretNamed({ db }: Reader, opened: Opened, name: string): Promise<SecretRow> {
+  const secret = await secretByName(db, opened.collection.id, name);
+  if (!secret) throw notThere(opened, name);
+  return secret;
 }
 
 /** The next version of a value. Every computer may put one, for it takes only the public key of the collection. */
@@ -70,9 +73,10 @@ export async function noteSecret(
   patch: VaultSecretPatch,
 ): Promise<VaultSecretSummary> {
   const secret = await secretNamed(work, opened, name);
-  await updateLedger(work.db, secret.id, patch, new Date().toISOString());
+  const noted = await updateLedger(work.db, secret.id, patch, new Date().toISOString());
+  if (!noted) throw notThere(opened, name);
   await auditSecret(work, "vault.ledger", opened.collection, secret);
-  return secretSummary(work.db, secret.id);
+  return noted;
 }
 
 export async function describeSecret(
@@ -82,6 +86,7 @@ export async function describeSecret(
 ): Promise<VaultSecretSummary & { collection: string; versions: VaultVersionInfo[] }> {
   const { id } = await secretNamed(work, opened, name);
   const [summary, versions] = await Promise.all([secretSummary(work.db, id), listVersions(work.db, id)]);
+  if (!summary) throw notThere(opened, name);
   return { ...summary, collection: opened.collection.name, versions };
 }
 
