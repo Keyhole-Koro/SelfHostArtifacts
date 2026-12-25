@@ -80,8 +80,12 @@ export async function currentViewer(c: Context<AppEnv>): Promise<Viewer | undefi
   };
 }
 
+/** To sign in, and then back: from a form to the page that it stands on, as the form's own address has nothing to show. */
 function loginRedirect(c: Context<AppEnv>) {
-  const next = c.req.path + (new URL(c.req.url).search || "");
+  const { origin } = c.var.config;
+  const page = c.req.header("referer") ?? "";
+  const formOn = page.startsWith(`${origin}/`) ? page.slice(origin.length) : "/";
+  const next = c.req.method === "GET" ? c.req.path + new URL(c.req.url).search : formOn;
   return c.redirect(`/auth/login?next=${encodeURIComponent(next)}`);
 }
 
