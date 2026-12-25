@@ -162,6 +162,15 @@ describe("a change that has to wait", () => {
   });
 });
 
+describe("what an agent reads before it changes a front", () => {
+  it("has what the project is about, once the owner has written it", async () => {
+    await page("Slip", "Plans");
+    expect("about" in (await front("Slip"))).toBe(false);
+    await send("/projects/Slip", { description: "Where the harbour builds its boats" });
+    expect((await front("Slip")).about).toBe("Where the harbour builds its boats");
+  });
+});
+
 describe("the answer to a change", () => {
   const far = { label: "Launch", of: "issues", take: "done", where: { milestone: "Launch" } };
   const last = { label: "Last", of: "issues", take: "last" };

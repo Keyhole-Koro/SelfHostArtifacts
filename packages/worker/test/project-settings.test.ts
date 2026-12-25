@@ -22,6 +22,12 @@ describe("what a project is", () => {
       sql`select description, access from spaces where name = 'Pier'`,
     );
 
+  it("says who reads what the owner writes about it", async () => {
+    const settings = async (headers = {}) => read((await see("/projects/Pier", owner, headers)).html, "centre");
+    expect(await settings()).toContain("Agents read this before they change");
+    expect(await settings(JAPANESE)).toContain("画面を変える前にこれを読みます。");
+  });
+
   it("is changed one thing at a time: what it is about, and who sees it", async () => {
     let { to } = await send("/projects/Pier", { description: "Boats and berths" });
     expect(toast((await see(to)).html)).toBe("Saved");

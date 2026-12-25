@@ -4,6 +4,7 @@ import type { AppEnv } from "../core/app.ts";
 import { checked, jsonBody } from "../core/request.ts";
 import type { Work } from "../core/work.ts";
 import { projectNamed } from "../projects/projects.ts";
+import { projectByName } from "../projects/store.ts";
 import { changeFront } from "./agents.ts";
 import { fill } from "./blocks/index.ts";
 import { check } from "./check.ts";
@@ -23,7 +24,8 @@ frontsApi.get("/", async (c) => {
   const work = c.var.work;
   const project = await projectNamed(work.db, checked(projectSchema, c.req.query("project")));
   const front = await needFront(work, project);
-  const [changes, wishes, { filled }, known] = await Promise.all([
+  const [settings, changes, wishes, { filled }, known] = await Promise.all([
+    projectByName(work.db, project),
     historyOf(work.db, project, HISTORY),
     openWishes(work.db, project),
     fill(front.shape, { reader: work, project, picked: {} }),
@@ -34,6 +36,8 @@ frontsApi.get("/", async (c) => {
   return c.json({
     project,
     url: frontUrl(work, project),
+    // In the owner's words.
+    ...(settings?.description ? { about: settings.description } : {}),
     change: front.n,
     standard: front.standard,
     now: front.counts,
