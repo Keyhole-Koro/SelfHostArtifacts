@@ -1,5 +1,4 @@
 import { FRONT_FIELDS, type FrontField, type FrontKind } from "@artifact/shared";
-import { DID } from "../ui/screen.ts";
 import type { Look } from "./kinds.ts";
 
 /**
@@ -24,10 +23,8 @@ export interface Spot {
   /** They arrange the blocks: the change in force when they began, and the block that they chose. */
   arrange?: number;
   block?: string;
-  /** Words for the field in the panel. */
-  say?: string;
-  /** What was just done, as `undone` or `changed.12`. */
-  did?: { what: string; about: string };
+  /** Which of the example sentences stands in the field of the panel: 1 for the first. */
+  say?: number;
   /** The front that every project begins with, whatever was made of it. */
   plain: boolean;
 }
@@ -36,7 +33,6 @@ export function spotIn({ searchParams: asked }: URL): Spot {
   const number = (name: string) => (/^\d{1,9}$/.test(asked.get(name) ?? "") ? Number(asked.get(name)) : undefined);
   const word = (name: string) => asked.get(name) || undefined;
   const [panel, order] = [asked.get("panel"), asked.get("order")];
-  const [what, ...about] = (asked.get(DID) ?? "").split(".");
   return {
     picked: pickedIn(asked),
     text: asked.get("q")?.trim().slice(0, 200) || undefined,
@@ -49,8 +45,7 @@ export function spotIn({ searchParams: asked }: URL): Spot {
     look: number("look"),
     arrange: number("arrange"),
     block: word("block"),
-    say: word("say"),
-    did: what ? { what, about: about.join(".") } : undefined,
+    say: number("say"),
     plain: asked.has("plain"),
   };
 }

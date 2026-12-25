@@ -5,16 +5,16 @@ import { form, time, title } from "../ui/parts.ts";
 import { addressWith } from "../ui/screen.ts";
 import type { Around } from "./around.ts";
 import type { Front } from "./fronts.ts";
-import { linesOf } from "./history.ts";
 import { mini } from "./mini.ts";
 import { frontAddress } from "./scene.ts";
+import { newPlaces } from "./shape.ts";
 import { STANDARD_SHAPES } from "./standard.ts";
-import type { ChangeRow } from "./store.ts";
+import { type ChangeRow, dayOf } from "./store.ts";
 import { FRONT_WORDS } from "./words.ts";
 
 // The panel in which the owner changes the front of a project. It stands where the right pane stands, and covers nothing.
 
-/** How many changes the history shows. */
+/** How many lines of the history it shows. */
 export const HISTORY = 60;
 
 export function drawPanel(it: Around, front: Front, history: readonly ChangeRow[]): Beside {
@@ -45,7 +45,7 @@ ${form(
   screen,
   action,
   { back },
-  html`<div class="write tall"><textarea name="text" required maxlength="500" aria-label="${t.write}" placeholder="${t.write}">${spot.say}</textarea><button class="btn go" aria-label="${t.send}">${icon("send", 20)}</button></div>`,
+  html`<div class="write tall"><textarea name="text" required maxlength="500" aria-label="${t.write}" placeholder="${t.write}">${t.sentences[(spot.say ?? 0) - 1]}</textarea><button class="btn go" aria-label="${t.send}">${icon("send", 20)}</button></div>`,
 )}<p class="hint">${title(t.hint)}</p>${
     wishes.length
       ? html`<h3>${t.left}</h3><ul class="wishes">${wishes.map(
@@ -58,7 +58,7 @@ ${form(
             )}</li>`,
         )}</ul>`
       : null
-  }<h3>${t.examples}</h3><div class="rows">${t.sentences.map((say) => leads(addressWith(screen.url, { panel: "ask", say }), say))}</div>
+  }<h3>${t.examples}</h3><div class="rows">${t.sentences.map((says, i) => leads(addressWith(screen.url, { panel: "ask", say: i + 1 }), says))}</div>
 <h3>${t.byHand}</h3><div class="rows">${leads(addressWith(screen.url, { panel: null, say: null, open: null, arrange: front.n }), t.arrange)}</div>
 <details class="shape"><summary>${t.details}${icon("next", 16)}</summary><pre>${JSON.stringify(front.shape, null, 1)}</pre></details>`;
 }
@@ -67,14 +67,24 @@ const leads = (href: string, says: string): Html =>
   html`<a class="row" href="${href}"><span class="t">${title(says)}</span><span class="ic">${icon("next", 18)}</span></a>`;
 
 /** What an agent would like to change. It waits until the owner has looked at it. */
-export function drawOffer(it: Around, { n, what }: ChangeRow): Html {
+export function drawOffer(it: Around, change: ChangeRow): Html {
   const t = FRONT_WORDS[it.screen.lang].change;
-  const preview = addressWith(it.screen.url, { idea: n, panel: null, say: null, open: null });
+  const preview = addressWith(it.screen.url, { idea: change.n, panel: null, say: null, open: null });
   return offer(
-    html`<small>${t.offered}</small>${title(what)}`,
-    html`<a class="btn" href="${preview}">${t.preview}</a>${deed(it, n, "refuse", t.later)}`,
+    html`<small>${t.offered}</small>${title(change.what)}${drawNewPlaces(it, change)}`,
+    html`<a class="btn" href="${preview}">${t.preview}</a>${deed(it, change.n, "refuse", t.later)}`,
   );
 }
+
+/**
+ * Where an idea would lead that this screen does not lead to yet, in the site's own words and with the whole address: its
+ * label and its sentence are an agent's, who may have them from anywhere.
+ */
+export const drawNewPlaces = ({ screen, front }: Around, { shape }: ChangeRow): Piece =>
+  newPlaces(front!.shape, shape).map(
+    ({ host, href }) =>
+      html`<small class="leads">${FRONT_WORDS[screen.lang].change.leads(host)} <b>${href}</b></small>`,
+  );
 
 /** What an agent added. It counts already, and one tap takes it away again. Under the block itself it needs no name. */
 export function drawAddition(it: Around, { n, what, why }: ChangeRow, isHere = false): Html {
@@ -101,10 +111,10 @@ const deed = ({ screen, project }: Around, n: number, name: string, says: string
 function drawPast({ screen }: Around, front: Front, history: readonly ChangeRow[]): Html {
   const t = FRONT_WORDS[screen.lang].change;
   const to = (says: Record<string, number>) => addressWith(screen.url, { panel: null, say: null, open: null, ...says });
-  const isAll = history.length < HISTORY;
-  return html`<ol class="hist">${linesOf(history).map(drawChange)}${isAll ? drawBeginning() : null}</ol>`;
+  return html`<ol class="hist">${history.map(drawChange)}${drawBeginning()}</ol>`;
 
-  function drawChange({ n, state, shape, what, why, asked, answer, author_name, created_at }: ChangeRow): Html {
+  function drawChange(change: ChangeRow): Html {
+    const { n, state, shape, what, why, asked, answer, author_name } = change;
     const became: Partial<Record<ChangeRow["state"], string>> = {
       waits: t.waits,
       turned_down: t.turnedDown,
@@ -113,11 +123,11 @@ function drawPast({ screen }: Around, front: Front, history: readonly ChangeRow[
     };
     const href = state === "waits" ? to({ idea: n }) : state === "counts" ? to({ look: n }) : undefined;
     const now = n === front.n ? html`<b>${t.current}</b>` : became[state];
-    const more = [asked && t.asked(asked), why, answer && t.asked(answer)].filter(Boolean) as string[];
+    const more = [asked && t.asked(asked), why, answer && t.you(answer)].filter(Boolean) as string[];
     return pastRow(
       n === front.n ? undefined : href,
       n === front.n,
-      html`${mini(shape)}<span class="t"><small>${time(created_at, screen.clock)}<span>${author_name}</span>${now}</small>${title(what)}${more.map(
+      html`${mini(shape)}<span class="t"><small>${time(dayOf(change), screen.clock)}<span>${author_name}</span>${now}</small>${title(what)}${more.map(
         (says) => html`<small class="why">${title(says)}</small>`,
       )}</span>`,
     );

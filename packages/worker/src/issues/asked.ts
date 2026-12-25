@@ -3,7 +3,7 @@ import { renderMarkdown } from "../render/markdown.ts";
 import { type Html, html, type Piece, raw } from "../ui/html.ts";
 import { inLanguages } from "../ui/lang.ts";
 import { form as sends } from "../ui/parts.ts";
-import { addressWith, type Screen } from "../ui/screen.ts";
+import { addressAfter, type Screen } from "../ui/screen.ts";
 
 // What issues ask their owner, wherever it is shown: on the front of a project, at home, beside a list and on the issue.
 
@@ -70,7 +70,7 @@ export function answers(issue: AskedIssue, screen: Screen, { mayAnswer }: { mayA
 
   function form(inner: Html, question?: Question): Html {
     const about = { decides: 1, reply_to: question?.id, as_of: question?.as_of };
-    const back = addressWith(screen.url, { did: `answered.${issue.key}` });
+    const back = addressAfter(screen, "answered", issue.key);
     return html`<div class="answer">${sends(screen, `/issues/${issue.key}/comments`, { ...about, back }, inner)}</div>`;
   }
 

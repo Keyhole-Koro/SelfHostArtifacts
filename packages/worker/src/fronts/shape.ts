@@ -1,4 +1,4 @@
-import { type FrontBlock, REGIONS, type Region, type Shape } from "@artifact/shared";
+import { type Fact, type FrontBlock, REGIONS, type Region, type Shape } from "@artifact/shared";
 
 /** A block and where it stands. */
 export interface Placed {
@@ -13,11 +13,15 @@ export const blocksOf = (shape: Shape): Placed[] =>
 export const placeOf = (shape: Shape, id: string): Placed | undefined =>
   blocksOf(shape).find(({ block }) => block.id === id);
 
+/** The facts of a block that shows some. */
+export const factsIn = (block: FrontBlock | undefined): readonly Fact[] =>
+  block?.show === "facts" ? (block.items ?? []) : [];
+
 /** The addresses outside this site that a shape leads to. */
 const linksOf = (shape: Shape): URL[] =>
-  blocksOf(shape).flatMap(({ block }) =>
-    block.show === "facts" ? block.items.flatMap((fact) => (fact.link ? [new URL(fact.link)] : [])) : [],
-  );
+  blocksOf(shape)
+    .flatMap(({ block }) => factsIn(block))
+    .flatMap(({ link }) => (link && URL.canParse(link) ? [new URL(link)] : []));
 
 /** The links of a shape that lead to a host to which no link of the one `before` leads. */
 export function newPlaces(before: Shape, after: Shape): URL[] {

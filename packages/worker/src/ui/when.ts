@@ -31,6 +31,9 @@ export function fullTime(iso: string, { ahead, lang }: Clock): string {
   return Number.isNaN(at.getTime()) ? iso : `${dayOf(at, lang, true)} ${clockTime(at)}`;
 }
 
+/** The day where the reader is: "2027-01-31". */
+export const today = ({ now, ahead }: Clock): string => new Date(now + ahead * 6e4).toISOString().slice(0, 10);
+
 /** A day that belongs to no clock, as when a milestone is due: "2027-01-31". */
 export const shortDay = (day: string, { now, ahead, lang }: Clock): string =>
   dayOf(new Date(`${day}T00:00:00Z`), lang, Number(day.slice(0, 4)) !== new Date(now + ahead * 6e4).getUTCFullYear());

@@ -1,11 +1,9 @@
 import type { FrontBlock, FrontStep, Region, Shape } from "@artifact/shared";
 import { describe, expect, it } from "@artifact/testing";
 import { type Move, roomFor, stepsOf } from "../src/fronts/arranging.ts";
-import { linesOf } from "../src/fronts/history.ts";
 import { differences, idsIn, movedIn, placeOf } from "../src/fronts/shape.ts";
 import { STANDARD_SHAPES } from "../src/fronts/standard.ts";
 import { mergeSteps, partName, stepsBack, takeSteps } from "../src/fronts/steps.ts";
-import type { ChangeRow } from "../src/fronts/store.ts";
 
 const list = (id: string, more: object = {}) => ({ id, show: "list", of: "issues", ...more }) as FrontBlock;
 const HARBOR: Shape = {
@@ -279,26 +277,6 @@ describe("moving a block by hand", () => {
     expect(movedIn(["a", "b", "c", "d"], ["d", "a", "b", "c"])).toEqual(["d"]);
     expect(movedIn(["a", "b", "c"], ["a", "x", "c"]), "what is new or gone did not move").toEqual([]);
     expect(movedIn(["a", "b", "c", "d"], ["b", "a", "d", "c"])).toHaveLength(2);
-  });
-});
-
-describe("the history", () => {
-  it("has one line for what was arranged in one go", () => {
-    const at = (n: number, minute: number, more: Partial<ChangeRow> = {}) =>
-      ({
-        n,
-        author_user: "mio",
-        state: "counts",
-        undoes: null,
-        what: "Arranged by hand",
-        created_at: new Date(Date.UTC(2027, 0, 1, 12, minute)).toISOString(),
-        ...more,
-      }) as ChangeRow;
-    const lines = (...changes: ChangeRow[]) => linesOf(changes.toReversed()).map(({ n }) => n);
-    expect(lines(at(1, 0), at(2, 20), at(3, 45))).toEqual([3]);
-    expect(lines(at(1, 0), at(2, 40))).toEqual([2, 1]);
-    expect(lines(at(1, 0), at(2, 1, { author_user: null }), at(3, 2))).toEqual([3, 2, 1]);
-    expect(lines(at(1, 0), at(2, 1, { undoes: 1 }), at(3, 2, { what: "Back to the first screen" }))).toEqual([3, 2, 1]);
   });
 });
 

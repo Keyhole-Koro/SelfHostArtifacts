@@ -1,11 +1,22 @@
-import type { Shape } from "@artifact/shared";
+import type { FrontStep, Shape } from "@artifact/shared";
 import { audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
-import { allOf, sql } from "../core/sql.ts";
+import { all } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
-import { checkChange, type Known } from "./check.ts";
+import { checkChange, type Known, knownOf } from "./check.ts";
+import { stepsWithout } from "./ideas.ts";
 import { STANDARD_SHAPES, type Standard, standardFor } from "./standard.ts";
-import { type ChangeRow, changeBy, type FrontRow, keepStandard, readFront } from "./store.ts";
+import { stepsBack } from "./steps.ts";
+import {
+  type ChangeRow,
+  changeBy,
+  type FrontRow,
+  keepStandard,
+  knownQuery,
+  type Mark,
+  type Marks,
+  readFront,
+} from "./store.ts";
 
 /** A project's front as it stands. */
 export interface Front extends FrontRow {
@@ -60,27 +71,44 @@ export async function countedChange(work: Read, front: Front, n: number): Promis
   );
 }
 
-export async function mustBeRight(work: Work, front: Front, after: Shape): Promise<void> {
-  const wrong = checkChange(front.shape, after, await knownIn(work.db, front.project));
-  if (wrong.length) throw new Refusal(400, "bad_front", wrong.join("\n"));
+/**
+ * What is taken back is a change as well, and what comes out of it has to be right. `earlier`: a shape that was in force
+ * once, of which a part comes back. What has become wrong in it since is no reason not to go back.
+ */
+export async function mustBeRight(work: Work, front: Front, after: Shape, earlier?: Shape): Promise<void> {
+  const already = earlier ? [front.shape, earlier] : [front.shape];
+  const wrong = checkChange(already, after, await knownIn(work.db, front.project));
+  if (wrong.length) throw new Refusal(400, after.frame.centre ? "bad_front" : "empty_centre", wrong.join("\n"));
+}
+
+/** The steps that take a change back, what stays as somebody changed it since, and the front as it was before. */
+export async function stepsBackFrom(
+  work: Read,
+  front: Front,
+  change: ChangeRow,
+): Promise<{ steps: FrontStep[]; stays: string[]; earlier: Shape }> {
+  // Moves by hand that are told as one go together.
+  const { base } = change.began === null ? change : await countedChange(work, front, change.began);
+  const earlier = await shapeAt(work, front, base);
+  return { ...stepsBack(earlier, change.shape, front.shape), earlier };
+}
+
+/**
+ * What agents have added by themselves bears a mark, which goes with it: when nothing of it stands there any more, the
+ * mark is `gone`, which says who took it away, and when what was unwanted stands there again, it is `back`.
+ */
+export function marksAfter(
+  ideas: readonly ChangeRow[],
+  { before, after, gone, back }: { before: Shape; after: Shape; gone: Mark; back: Mark },
+): Marks {
+  return ideas.flatMap(({ n, mark, steps }) => {
+    const [stood, stands] = [before, after].map((shape) => stepsWithout(shape, steps).length > 0);
+    if (!mark || stood === stands) return [];
+    if (!stands) return { n, mark: gone };
+    return mark === "unwanted" ? { n, mark: back } : [];
+  });
 }
 
 /** What a shape of this project can name. */
-export async function knownIn(db: D1Database, project: string): Promise<Known> {
-  const names = await allOf<{ name: string }[]>(db, [
-    sql`select name from issue_milestones where project = ${project}`,
-    sql`select distinct l.label as name from issue_labels l join issues i on i.id = l.issue_id
-      where i.project = ${project} and i.deleted_at is null`,
-    sql`select distinct l.label as name from labels l join artifacts a on a.id = l.artifact_id
-      where a.project = ${project} and a.deleted_at is null`,
-    sql`select id as name from artifacts where project = ${project} and deleted_at is null`,
-  ]);
-  const [milestones, issues, pages, ids] = names.map((rows) => rows.map((row) => row.name)) as [
-    string[],
-    string[],
-    string[],
-    string[],
-  ];
-  const there = new Set(ids);
-  return { milestones, labels: { issues, pages }, hasPage: (id) => there.has(id) };
-}
+export const knownIn = async (db: D1Database, project: string): Promise<Known> =>
+  knownOf(await all(db, knownQuery(project)));

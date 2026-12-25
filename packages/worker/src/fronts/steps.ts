@@ -39,7 +39,7 @@ const patched = (old: object, change: Words): Words =>
   Object.fromEntries(Object.entries({ ...old, ...change }).filter(([, value]) => value !== null));
 
 /** The change that makes `now` say what `then` said. */
-function patchTo(now: object, then: object): Words {
+export function patchTo(now: object, then: object): Words {
   const [from, to] = [now as Words, then as Words];
   const words = [...new Set([...Object.keys(to), ...Object.keys(from)])];
   return Object.fromEntries(

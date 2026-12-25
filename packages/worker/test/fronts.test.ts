@@ -6,7 +6,7 @@ import type { Actor, Work } from "../src/core/work.ts";
 import { cleanup } from "../src/cron.ts";
 import { fill, type Rows } from "../src/fronts/blocks/index.ts";
 import { frontOf } from "../src/fronts/fronts.ts";
-import { arrange, decide, goBackTo, takeBack } from "../src/fronts/owner.ts";
+import { accept, arrange, goBackTo, refuse, takeBack } from "../src/fronts/owner.ts";
 import { insertWish, readFront, seeMarked, visited } from "../src/fronts/store.ts";
 import { createTestUser, signedFetch, signedJson } from "./support/helpers.ts";
 import { agent, begin, issue, page } from "./support/project.ts";
@@ -236,16 +236,6 @@ describe("an agent's own idea", () => {
     expect(await mark()).toBe("kept");
   });
 
-  it("goes away when the owner does not want it, and does not come again", async () => {
-    await page("Dock", "Cranes");
-    await change("Dock", { steps: [guides] });
-    await takeBack(workOf(owner), "Dock", 1, { what: () => "Not wanted", unwanted: "I know them all" });
-    expect(await idsOf("Dock")).toEqual(["page"]);
-    expect(await refusal(change("Dock", { base: 2, steps: [guides] }))).toBe(
-      '409 The user turned this down already (change 1): "I know them all". Leave it, unless they ask for it.',
-    );
-  });
-
   it("waits for the owner when it changes what they know, and one waits at a time", async () => {
     const { body } = await change("Harbor", { steps: [next, { take_out: "changed" }], why: "Nine fit" });
     expect(body).toMatchObject({ change: 1, became: "waits", because: "it is an idea of yours" });
@@ -259,7 +249,7 @@ describe("an agent's own idea", () => {
       steps: () => [put("work", {}, { after: "next" })],
       what: "By hand",
     });
-    await decide(workOf(owner), "Harbor", 1, { yes: true, answer: null });
+    await accept(workOf(owner), "Harbor", 1);
     const front = (await frontOf(workOf(owner), "Harbor"))!;
     expect(front.n).toBe(1);
     expect(front.shape.frame.left).toBeUndefined();
@@ -268,21 +258,19 @@ describe("an agent's own idea", () => {
       { id: "next", limit: 9 },
       { id: "work" },
     ]);
-    await expect(decide(workOf(owner), "Harbor", 1, { yes: true, answer: null })).rejects.toThrow(
-      "does not wait for an answer any more",
-    );
+    await expect(accept(workOf(owner), "Harbor", 1)).rejects.toThrow("does not wait for an answer any more");
   });
 
   it("is not in force after a no, and an agent can take it back before", async () => {
     await change("Harbor", { base: 1, steps: [{ take_out: "work" }] });
-    await decide(workOf(owner), "Harbor", 3, { yes: false, answer: "I need it" });
+    await refuse(workOf(owner), "Harbor", 3, "I need it");
     expect(await refusal(change("Harbor", { base: 1, steps: [{ take_out: "work" }] }))).toContain('"I need it"');
     expect((await change("Harbor", { base: 1, steps: [put("ask", { limit: 1 })] })).body).toMatchObject({
       change: 4,
       became: "waits",
     });
     expect((await change("Harbor", { base: 1, undo: 4 })).body).toMatchObject({ change: 4, became: "noted" });
-    await expect(decide(workOf(owner), "Harbor", 4, { yes: true, answer: null })).rejects.toThrow("does not wait");
+    await expect(accept(workOf(owner), "Harbor", 4)).rejects.toThrow("does not wait");
   });
 
   it("does not fit any more when the owner has changed the same since", async () => {
@@ -293,9 +281,7 @@ describe("an agent's own idea", () => {
       steps: () => [put("page", { title: "Lights" })],
       what: "By hand",
     });
-    await expect(decide(workOf(owner), "Buoys", 1, { yes: true, answer: null })).rejects.toThrow(
-      "does not fit any more",
-    );
+    await expect(accept(workOf(owner), "Buoys", 1)).rejects.toThrow("does not fit any more");
   });
 });
 
@@ -310,13 +296,13 @@ describe("a link to somewhere new", () => {
       became: "waits",
       because: "it leads to lights.example, where this front does not lead yet",
     });
-    await decide(workOf(owner), "Lights", 1, { yes: true, answer: null });
+    await accept(workOf(owner), "Lights", 1);
     expect((await asked("Lights", 1, [link("https://lights.example/b")])).body).toMatchObject({ became: "counts" });
     const evil = await asked("Lights", 2, [link("https://lights.example.evil.example/a")]);
     expect(evil.body.became, "a host that only begins alike").toBe("waits");
-    await decide(workOf(owner), "Lights", 3, { yes: false, answer: null });
+    await refuse(workOf(owner), "Lights", 3, null);
 
-    for (const n of [2, 1]) await takeBack(workOf(owner), "Lights", n, { what: () => "Not there" });
+    for (const n of [2, 1]) await takeBack(workOf(owner), "Lights", n, () => "Not there");
     expect((await asked("Lights", 5, [link("https://lights.example/a")])).body.became, "the owner took it away").toBe(
       "waits",
     );

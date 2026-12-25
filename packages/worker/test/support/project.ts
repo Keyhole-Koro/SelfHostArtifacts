@@ -1,5 +1,6 @@
 /** A project as an agent fills it and as people see it in their browsers. */
 import type { FrontStep } from "@artifact/shared";
+import { tagOf } from "../../src/accounts/session.ts";
 import {
   browserGet,
   browserPost,
@@ -15,10 +16,12 @@ type Session = Awaited<ReturnType<typeof sessionCookie>>;
 export let agent: TestDevice;
 export let owner: Session;
 export let guest: Session;
+let tag: string;
 
 /** For beforeAll: an agent on a paired computer, and two people who are signed in. */
 export async function begin(): Promise<void> {
   [agent, owner, guest] = [await createDevice("laptop"), await sessionCookie("root"), await sessionCookie("viewer")];
+  tag = await tagOf(owner.csrf);
 }
 
 // --- What an agent does ---
@@ -52,6 +55,9 @@ export async function send(path: string, form: Record<string, string> = {}, who 
   const res = await browserPost(encodeURI(path), who.cookie, { csrf: who.csrf, ...form });
   return { status: res.status, to: decodeURIComponent(res.headers.get("location") ?? ""), text: await res.text() };
 }
+
+/** What the address says to the owner when they have done something: did("changed.12"). */
+export const did = (what: string): string => `did=${tag}.${what}`;
 
 // --- What they read ---
 

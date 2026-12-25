@@ -164,9 +164,9 @@ describe("what a change makes wrong", () => {
       { id: "next", show: "list", of: "issues" },
     ]);
     expect(check(after, known)).toHaveLength(1);
-    expect(checkChange(before, after, known)).toEqual([]);
+    expect(checkChange([before], after, known)).toEqual([]);
     const worse = front([{ ...work, where: { milestone: "Gone" }, group: "x" }]);
-    expect(checkChange(before, worse, known)).toHaveLength(1);
+    expect(checkChange([before], worse, known)).toHaveLength(1);
   });
 });
 

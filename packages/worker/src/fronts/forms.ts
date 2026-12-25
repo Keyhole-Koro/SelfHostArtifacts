@@ -4,17 +4,28 @@ import { z } from "zod";
 import { fromForm, onlyOwner } from "../accounts/session.ts";
 import type { AppEnv } from "../core/app.ts";
 import { safeNext } from "../core/internal-path.ts";
-import { Refusal, refuse } from "../core/refusal.ts";
+import { refuse as answerRefused, Refusal } from "../core/refusal.ts";
 import { checked, type Fields, formFields } from "../core/request.ts";
 import type { Work } from "../core/work.ts";
 import { projectAddress } from "../ui/frame.ts";
 import { type Lang, langOf } from "../ui/lang.ts";
-import { addressWith, DID } from "../ui/screen.ts";
+import { addressAfter, addressWith } from "../ui/screen.ts";
 import { type Move, stepsOf } from "./arranging.ts";
 import type { Done } from "./done.ts";
 import { needFront } from "./fronts.ts";
-import { arrange, decide, goBackTo, reopen, takeBack } from "./owner.ts";
-import { type ChangeRow, deleteWish, insertWish, keepMarked } from "./store.ts";
+import {
+  accept,
+  arrange,
+  goBackTo,
+  keep,
+  refuse,
+  remove,
+  reopen,
+  type TakenBack,
+  takeBack,
+  takeBackMoves,
+} from "./owner.ts";
+import { deleteWish, insertWish } from "./store.ts";
 import { FRONT_WORDS } from "./words.ts";
 
 /** What the owner sends from the screen of a project, to change its front. */
@@ -25,24 +36,28 @@ type C = Context<AppEnv>;
 
 const langIn = (c: C): Lang => langOf(c.req.header("accept-language"));
 
-/** Back to the screen that the form was on, with these words of its address changed. */
-function back(c: C, fields: Fields, changes: Record<string, string | null> = {}): Response {
+/** The screen that the form was on. */
+function whence(c: C, fields: Fields): URL {
   const { origin } = c.var.config;
   const home = projectAddress(c.req.param("project")!);
-  const next = new URL(safeNext(fields.one("back"), origin), origin);
-  const isHere = next.pathname === home || next.pathname.startsWith(`${home}/`);
-  return c.redirect(addressWith(isHere ? next : new URL(home, origin), changes), 303);
+  const back = new URL(safeNext(fields.one("back"), origin), origin);
+  const isHere = back.pathname === home || back.pathname.startsWith(`${home}/`);
+  return isHere ? back : new URL(home, origin);
 }
 
-/** Has the screen say what was done, and offer to undo it when that is a change with a number. */
-const did = (what: Done, about?: number) => ({ [DID]: about === undefined ? what : `${what}.${about}` });
+/** Leads back there, and has it say what was done. */
+const saying = (c: C, fields: Fields, ...did: Did): Response =>
+  c.redirect(addressAfter({ url: whence(c, fields), viewer: c.var.viewer }, ...did), 303);
+
+/** What was done, and about what: the number of the change with which it can be undone, or the parts that stay. */
+type Did = [done: Done, about?: number | string];
 
 // Whoever sent a form is a person: what is refused for a reason that they can meet, they read in their own words.
 frontForms.onError((error, c) => {
   if (!(error instanceof Refusal)) throw error;
   const { problems } = FRONT_WORDS[langIn(c)];
   const say = Object.hasOwn(problems, error.code) ? problems[error.code]! : error.message;
-  return refuse(c, new Refusal(error.status, error.code, say));
+  return answerRefused(c, new Refusal(error.status, error.code, say));
 });
 
 // --- Sentences for the next agent ---
@@ -54,12 +69,13 @@ frontForms.post(`${FRONT}/wishes`, onlyOwner, fromForm, async (c) => {
   const fields = await formFields(c);
   const { project } = await needFront(work, c.req.param("project"));
   await insertWish(work.db, project, checked(wish, fields.one("text")), new Date().toISOString());
-  return back(c, fields, did("wished"));
+  return saying(c, fields, "wished");
 });
 
 frontForms.post(`${FRONT}/wishes/:id{[0-9]+}/delete`, onlyOwner, fromForm, async (c) => {
-  await deleteWish(c.env.DB, c.req.param("project"), Number(c.req.param("id")));
-  return back(c, await formFields(c), did("unwished"));
+  const gone = await deleteWish(c.env.DB, c.req.param("project"), Number(c.req.param("id")));
+  if (!gone) throw new Refusal(409, "no_wish", "This sentence does not wait for an agent any more.");
+  return saying(c, await formFields(c), "unwished");
 });
 
 // --- A change ---
@@ -78,14 +94,16 @@ const inside = (what: string): string => {
   return letters.length > 60 ? `${letters.slice(0, 59).join("")}…` : what;
 };
 
+const undid = ({ n, stays }: TakenBack): Did => (n ? ["undone", stays.join()] : ["nothing"]);
+
 /** What the owner can do with a change, by the last word of the address. Each gives what the screen says afterwards. */
-const DEEDS: Record<string, (asked: Asked) => Promise<[Done, number?]>> = {
+const DEEDS: Record<string, (asked: Asked) => Promise<Did>> = {
   accept: async ({ work, project, n }) => {
-    await decide(work, project, n, { yes: true, answer: null });
+    await accept(work, project, n);
     return ["changed", n];
   },
   refuse: async ({ work, project, n, fields }) => {
-    await decide(work, project, n, { yes: false, answer: fields.one("answer")?.trim().slice(0, 300) || null });
+    await refuse(work, project, n, fields.one("answer")?.trim().slice(0, 300) || null);
     return ["refused", n];
   },
   reopen: async ({ work, project, n }) => {
@@ -93,22 +111,27 @@ const DEEDS: Record<string, (asked: Asked) => Promise<[Done, number?]>> = {
     return ["undone"];
   },
   keep: async ({ work, project, n }) => {
-    await keepMarked(work.db, project, n);
+    await keep(work, project, n);
     return ["kept"];
   },
   remove: async ({ work, project, n, lang }) => {
-    const { undid } = FRONT_WORDS[lang].deeds;
-    return ["took", await takeBack(work, project, n, { what: ({ what }) => undid(inside(what)), unwanted: null })];
+    const { deeds } = FRONT_WORDS[lang];
+    const change = await remove(work, project, n, ({ what }) => deeds.undid(inside(what)));
+    return change ? ["took", change] : ["gone"];
   },
   undo: async ({ work, project, n, lang }) => {
-    const { undid } = FRONT_WORDS[lang].deeds;
-    await takeBack(work, project, n, { what: ({ what }) => undid(inside(what)) });
-    return ["undone"];
+    const { deeds } = FRONT_WORDS[lang];
+    return undid(await takeBack(work, project, n, ({ what }) => deeds.undid(inside(what))));
+  },
+  /** All that they moved by hand since change `n`. */
+  unarrange: async ({ work, project, n, lang }) => {
+    const { deeds } = FRONT_WORDS[lang];
+    return undid(await takeBackMoves(work, project, n, deeds.undid(deeds.arranged)));
   },
   return: async ({ work, project, n, lang }) => {
     const { returned, began } = FRONT_WORDS[lang].deeds;
-    const what = (change?: ChangeRow) => (change ? returned(inside(change.what)) : began);
-    return ["returned", await goBackTo(work, project, n, what)];
+    const change = await goBackTo(work, project, n, (to) => (to ? returned(inside(to.what)) : began));
+    return change ? ["returned", change] : ["same"];
   },
 };
 
@@ -116,8 +139,11 @@ frontForms.post(`${FRONT}/changes/:n{[0-9]+}/:deed`, onlyOwner, fromForm, async 
   const { project, n, deed } = c.req.param();
   if (!Object.hasOwn(DEEDS, deed)) return c.notFound();
   const fields = await formFields(c);
-  const asked = { work: c.var.work, project, n: Number(n), fields, lang: langIn(c) };
-  return back(c, fields, did(...(await DEEDS[deed]!(asked))));
+  return saying(
+    c,
+    fields,
+    ...(await DEEDS[deed]!({ work: c.var.work, project, n: Number(n), fields, lang: langIn(c) })),
+  );
 });
 
 // --- Moving a block ---
@@ -131,7 +157,7 @@ frontForms.post(`${FRONT}/arrange`, onlyOwner, fromForm, async (c) => {
     steps: (read) => stepsOf(read, block, move),
     what: FRONT_WORDS[langIn(c)].deeds.arranged,
   });
-  return back(c, fields, { block: "off" in move ? null : block });
+  return c.redirect(addressWith(whence(c, fields), { block: "off" in move ? null : block }), 303);
 });
 
 function moveIn(fields: Fields): Move | undefined {

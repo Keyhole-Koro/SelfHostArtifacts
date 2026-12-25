@@ -23,16 +23,50 @@ export interface Known {
   hasPage(id: string): boolean;
 }
 
+/** `issues` and `pages`: a label of one of them. */
+export interface KnownRow {
+  what: "milestone" | "page" | FrontKind;
+  name: string;
+}
+
+export function knownOf(rows: readonly KnownRow[]): Known {
+  const named = (what: KnownRow["what"]) => rows.flatMap((row) => (row.what === what ? [row.name] : []));
+  const pages = new Set(named("page"));
+  return {
+    milestones: named("milestone"),
+    labels: { issues: named("issues"), pages: named("pages") },
+    hasPage: (id) => pages.has(id),
+  };
+}
+
 /**
  * What is wrong with a shape: sentences for the agent that wrote it, each with the place, what there is instead and what
  * was probably meant. An agent sees no screen, so this is all that it has to go by.
  */
-export function check(shape: Shape, known: Known): string[] {
-  const blocks = blocksOf(shape);
-  const wrong = blocks.flatMap(({ region, block }) =>
+export const check = (shape: Shape, known: Known): string[] => [
+  ...blocksOf(shape).flatMap(({ region, block }) =>
     checkBlock(block, region, known).map((say) => `${region}.${block.id}: ${say}`),
-  );
+  ),
+  ...checkFrame(shape),
+];
 
+/**
+ * What a change makes wrong. A front that was right can have become wrong by itself, when a milestone or a page goes, and
+ * what was wrong with a block in one of the `earlier` shapes is no reason to refuse a change of something else, or to keep
+ * the block where it is.
+ */
+export function checkChange(earlier: readonly Shape[], after: Shape, known: Known): string[] {
+  const already = new Set(earlier.flatMap((shape) => check(shape, known).map(withoutRegion)));
+  return check(after, known).filter((say) => !already.has(withoutRegion(say)));
+}
+
+const REGION_OF_IT = new RegExp(`^(${REGIONS.join("|")})\\.`);
+const withoutRegion = (say: string): string => say.replace(REGION_OF_IT, "");
+
+/** What is wrong with a shape as a whole. */
+function checkFrame(shape: Shape): string[] {
+  const blocks = blocksOf(shape);
+  const wrong: string[] = [];
   if (!shape.frame.centre?.length) wrong.push("centre: needs a block. It is what the reader came for.");
   for (const region of REGIONS) {
     if ((shape.frame[region]?.length ?? 0) > REGION_BLOCKS[region])
@@ -52,15 +86,6 @@ export function check(shape: Shape, known: Known): string[] {
   const bytes = new TextEncoder().encode(JSON.stringify(shape)).length;
   if (bytes > MAX_SHAPE_BYTES) wrong.push(`The shape has ${bytes} bytes; ${MAX_SHAPE_BYTES} are allowed.`);
   return wrong;
-}
-
-/**
- * What a change makes wrong. A front that was right can have become wrong by itself, when a milestone is renamed or a page
- * goes: that is no reason to refuse a change of something else.
- */
-export function checkChange(before: Shape, after: Shape, known: Known): string[] {
-  const already = check(before, known);
-  return check(after, known).filter((say) => !already.includes(say));
 }
 
 /** What is wrong with one block. A stored block with a complaint is not drawn as it says; the others are. */

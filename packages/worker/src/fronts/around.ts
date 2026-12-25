@@ -3,31 +3,36 @@ import type { Context } from "hono";
 import { isOwner } from "../access/access.ts";
 import type { AppEnv } from "../core/app.ts";
 import { allOf, type Sql, sql } from "../core/sql.ts";
-import type { Work } from "../core/work.ts";
 import { type RailRow, railProjects, railQuery } from "../projects/rail.ts";
 import type { RailProject } from "../ui/frame.ts";
 import { type Screen, screenOf } from "../ui/screen.ts";
+import { type KnownRow, knownOf } from "./check.ts";
 import { type Front, frontIn } from "./fronts.ts";
 import { type Look, rowsOf } from "./kinds.ts";
+import { type Proposal, proposed } from "./owner.ts";
 import { type PulseRow, pulseOf, pulseQuery } from "./pulse.ts";
 import { type Spot, spotIn } from "./spot.ts";
+import { STANDARD_SHAPES } from "./standard.ts";
 import {
+  baseQuery,
   type ChangeRow,
   changeOf,
   changeQuery,
   frontOfRow,
   frontQuery,
   keepStandard,
+  knownQuery,
+  movesQuery,
   openChangesQuery,
   openWishesQuery,
   type StoredChange,
   type StoredFront,
-  seeMarked,
   type WishRow,
 } from "./store.ts";
 
 /** How many of each kind the reader sees in the project. */
 export type HowMany = Record<FrontKind, number>;
+type Moves = { moves: number };
 
 /** What every screen of a project needs to know. */
 export interface Around {
@@ -45,6 +50,10 @@ export interface Around {
   open: ChangeRow[];
   /** For the owner: the change that the address names. */
   named: ChangeRow | undefined;
+  /** For the owner: what that change would make of the front, if it waits and still fits. */
+  idea: Proposal | undefined;
+  /** While they arrange: how many blocks they have moved. */
+  moves: number;
   /** For the owner: what they wrote for the next agent. */
   wishes: WishRow[];
   /** By which the screen notices that something is new. */
@@ -62,10 +71,11 @@ export async function around(c: Context<AppEnv>, name: string): Promise<Around |
   const spot = spotIn(screen.url);
   const look = { reader: work, project: name, picked: spot.picked };
   const everything = { ...look, picked: {} };
-  const asked = spot.idea ?? spot.look;
+  const ifNamed = (n: number | undefined, query: (project: string, n: number) => Sql) =>
+    n === undefined ? NOTHING : forOwner(query(name, n));
 
-  const [[pulse], rail, [stored], [there], open, [named], wishes] = await allOf<
-    [PulseRow, RailRow, StoredFront, HowMany, StoredChange, StoredChange, WishRow]
+  const [[pulse], rail, [stored], [there], open, wishes, [change], [base], known, [moved]] = await allOf<
+    [PulseRow, RailRow, StoredFront, HowMany, StoredChange, WishRow, StoredChange, StoredChange, KnownRow, Moves]
   >(work.db, [
     // First: what changes from here on is noticed the next time.
     pulseQuery(work, name),
@@ -74,8 +84,11 @@ export async function around(c: Context<AppEnv>, name: string): Promise<Around |
     sql`select (select count(*) from issues i where ${rowsOf("issues", everything)}) as issues,
       (select count(*) from artifacts a where ${rowsOf("pages", everything)}) as pages`,
     forOwner(openChangesQuery(name)),
-    asked === undefined ? NOTHING : forOwner(changeQuery(name, asked)),
     forOwner(openWishesQuery(name)),
+    ifNamed(spot.idea ?? spot.look, changeQuery),
+    ifNamed(spot.idea, baseQuery),
+    ifNamed(spot.idea, knownQuery),
+    ifNamed(spot.arrange, (project, since) => movesQuery(project, since, screen.viewer.userId)),
   ]);
   const projects = railProjects(rail);
   const project = projects.find((it) => it.name === name);
@@ -83,6 +96,8 @@ export async function around(c: Context<AppEnv>, name: string): Promise<Around |
 
   const row = frontOfRow(name, stored!);
   const front = frontIn(row);
+  const named = change && changeOf(change);
+  const read = base ? changeOf(base).shape : front && STANDARD_SHAPES[front.standard];
   const it = {
     screen,
     spot,
@@ -93,17 +108,13 @@ export async function around(c: Context<AppEnv>, name: string): Promise<Around |
     front,
     mayChange: owner && screen.viewer.sessionKind === "full",
     open: open.map(changeOf),
-    named: named && changeOf(named),
+    named,
+    idea: named?.state === "waits" && front && read ? proposed(front, named, read, knownOf(known)) : undefined,
+    moves: moved?.moves ?? 0,
     wishes,
     pulse: pulseOf(screen.viewer, pulse),
   };
-  if (owner && front) opened(work, front, !row.standard, it.open);
+  // From the first time that the owner opens it, a project keeps the front that it has.
+  if (owner && front && !row.standard) work.later("front", () => keepStandard(work.db, name, front.standard));
   return it;
-}
-
-/** The owner opened it: from now on it keeps the front that it has, and what is new in it is new for a day less. */
-function opened(work: Work, { project, standard }: Front, first: boolean, open: ChangeRow[]): void {
-  if (first) work.later("front", () => keepStandard(work.db, project, standard));
-  if (open.some(({ mark }) => mark === "new"))
-    work.later("front", () => seeMarked(work.db, project, new Date().toISOString().slice(0, 10)));
 }

@@ -3,11 +3,29 @@ import type { FrontChange, FrontStep, Shape } from "@artifact/shared";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";
 import { listed } from "./check.ts";
-import { type Consent, consentTo, ideaOf, type Past } from "./consent.ts";
-import { countedChange, type Front, mustBeRight, needFront, shapeAt, tell } from "./fronts.ts";
+import { type Consent, consentTo, type Past } from "./consent.ts";
+import {
+  countedChange,
+  type Front,
+  marksAfter,
+  mustBeRight,
+  needFront,
+  shapeAt,
+  stepsBackFrom,
+  tell,
+} from "./fronts.ts";
+import { ideaOf } from "./ideas.ts";
 import { differences } from "./shape.ts";
-import { mergeSteps, partName, stepsBack, takeSteps } from "./steps.ts";
-import { type ChangeRow, changesSince, closeChange, decisionsOf, insertChange, wishBy } from "./store.ts";
+import { mergeSteps, partName, takeSteps } from "./steps.ts";
+import {
+  type ChangeRow,
+  changesSince,
+  decisionsOf,
+  insertChange,
+  type WishRow,
+  wishBy,
+  withdrawChange,
+} from "./store.ts";
 
 /** What became of what an agent sent. */
 export interface Outcome {
@@ -20,6 +38,8 @@ export interface Outcome {
   after: Shape;
   /** Parts that taking a change back leaves as they are, since somebody changed them again. */
   stays: string[];
+  /** The idea of an agent that waited until now, and that this one takes the place of. */
+  withdrew?: ChangeRow;
 }
 
 /** Somebody else can change the front in the same moment: how often it is tried again on what they left. */
@@ -43,66 +63,53 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
   const front = await needFront(work, project);
   const before = front.shape;
   const decisions = await decisionsOf(work.db, project);
-  const past = pastOf(decisions);
-  const n = front.newest + 1;
-  const outcome = { n, before, after: before, stays: [] };
-
-  const wish = change.wish === undefined ? undefined : await wishBy(work.db, project, change.wish);
-  if (change.wish !== undefined && !wish)
-    throw new Refusal(
-      404,
-      "no_wish",
-      `No sentence ${change.wish} waits for an answer in ${project}. Read the front again (front_read).`,
-    );
+  const waiting = decisions.find(({ state }) => state === "waits");
+  const wish = change.wish === undefined ? undefined : await needWish(work, project, change.wish);
   const asked = wish?.text ?? change.asked;
-
   const now = new Date().toISOString();
+
+  const outcome: Outcome = { n: front.newest + 1, became: "noted", before, after: before, stays: [] };
   const row = {
+    state: "looked" as const,
     base: front.n,
     steps: [],
     shape: before,
     idea: null,
     mark: null,
     undoes: undo ?? null,
+    began: null,
     what: change.what,
     why: change.why ?? null,
-    asked: asked || null,
+    asked: asked ?? null,
     counts: front.counts,
     created_at: now,
     decided_at: now,
   };
-  const along = wish ? { wish: wish.id } : {};
 
-  if (!change.steps && undo === undefined) {
-    const noted = await insertChange(work.db, front, { ...row, state: "looked" }, work.actor, along);
-    return noted ? { ...outcome, became: "noted" } : undefined;
+  if (undo !== undefined && undo === waiting?.n) {
+    const withdrawn = await withdrawChange(work.db, waiting, { wish: wish?.id, now });
+    return withdrawn ? { ...outcome, n: undo } : undefined;
   }
-  if (undo !== undefined && undo === past.waiting) {
-    await closeChange(work.db, { project, n: undo }, { state: "withdrawn", answer: null, now });
-    return { ...outcome, n: undo, became: "noted" };
+  if (undo === undefined && !change.steps) {
+    const noted = await insertChange(work.db, front, row, work.actor, { wish: wish?.id });
+    return noted ? outcome : undefined;
   }
 
-  const { steps, stays } =
-    undo === undefined
-      ? { steps: await merged(work, front, base, change.steps!), stays: [] }
-      : await backFrom(work, front, await countedChange(work, front, undo));
-  if (!steps.length)
-    throw undo === undefined
-      ? new Refusal(409, "nothing_changes", "This changes nothing: the front is like that already.")
-      : new Refusal(
-          409,
-          "changed_since",
-          `Nothing is left to take back: all that change ${undo} did was changed again since.`,
-        );
+  const undone = undo === undefined ? undefined : await countedChange(work, front, undo);
+  const { steps, stays, earlier } = undone
+    ? await stepsBackFrom(work, front, undone)
+    : await merged(work, front, base, change.steps!);
+  if (!steps.length) throw undone ? nothingLeft(undone) : nothingChanges();
   const after = takeSteps(before, steps);
-  await mustBeRight(work, front, after);
+  await mustBeRight(work, front, after, earlier);
 
-  // What the owner has not got used to yet, an agent may take away again.
-  const stillNew = decisions.some((it) => it.n === undo && it.mark === "new");
-  const consent: Consent = stillNew
-    ? { counts: "now", marked: false }
-    : consentTo({ before, after, asked: !!asked }, past);
+  // What is still new to the owner, an agent may take away again.
+  const consent: Consent =
+    undone?.mark === "new"
+      ? { counts: "now", marked: false }
+      : consentTo({ before, after, whose: wish ? "wrote" : asked ? "asked" : "agent" }, pastOf(decisions));
   const counts = consent.counts === "now";
+  const instead = counts ? undefined : consent.instead;
   const written = await insertChange(
     work.db,
     front,
@@ -111,29 +118,57 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
       state: counts ? "counts" : "waits",
       steps,
       shape: after,
-      idea: asked ? null : ideaOf(before, after),
+      idea: counts && !consent.marked ? null : ideaOf(before, after),
       mark: counts && consent.marked ? "new" : null,
       decided_at: counts ? now : null,
     },
     work.actor,
-    { ...along, ...(!counts && consent.instead ? { instead: consent.instead } : {}) },
+    {
+      marks: counts
+        ? marksAfter(decisions, { before, after, gone: asked ? "unwanted" : "withdrawn", back: "kept" })
+        : [],
+      wish: wish?.id,
+      instead,
+    },
   );
   if (!written) return undefined;
-  await tell(work, counts ? "front.change" : "front.propose", project, n);
+  await tell(work, counts ? "front.change" : "front.propose", project, outcome.n);
   return {
     ...outcome,
     after,
     stays,
     became: counts ? "counts" : "waits",
     ...(counts ? {} : { because: consent.because }),
+    ...(instead && waiting ? { withdrew: waiting } : {}),
   };
 }
 
+const nothingChanges = () =>
+  new Refusal(409, "nothing_changes", "This changes nothing: the front is like that already.");
+
+const nothingLeft = ({ n }: ChangeRow) =>
+  new Refusal(409, "changed_since", `Nothing is left to take back: all that change ${n} did was changed again since.`);
+
+async function needWish(work: Work, project: string, id: number): Promise<WishRow> {
+  const wish = await wishBy(work.db, project, id);
+  if (wish) return wish;
+  throw new Refusal(
+    404,
+    "no_wish",
+    `No sentence ${id} waits for an answer in ${project}. Read the front again (front_read).`,
+  );
+}
+
 /** What steps that were planned on an older front change in the one that is there now. */
-async function merged(work: Work, front: Front, base: number, planned: FrontStep[]): Promise<FrontStep[]> {
+async function merged(
+  work: Work,
+  front: Front,
+  base: number,
+  planned: FrontStep[],
+): Promise<{ steps: FrontStep[]; stays: string[]; earlier?: Shape }> {
   const read = await shapeAt(work, front, base);
   const { steps, meet } = mergeSteps(read, front.shape, planned);
-  if (!meet.length) return steps;
+  if (!meet.length) return { steps, stays: [] };
   const since = await changesSince(work.db, front.project, base);
   const changed = meet.map((part) => {
     const by = since.find(({ shape }, i) => differences(since[i + 1]?.shape ?? read, shape).includes(part));
@@ -146,18 +181,15 @@ async function merged(work: Work, front: Front, base: number, planned: FrontStep
   );
 }
 
-function pastOf(decisions: ChangeRow[]): Past {
-  const waiting = decisions.find((change) => change.state === "waits")?.n;
-  const added = decisions.find((change) => change.mark === "new" || change.mark === "kept");
+/** What the front has seen, from what was decided about it so far. */
+function pastOf(decisions: readonly ChangeRow[]): Past {
+  const waiting = decisions.find(({ state }) => state === "waits");
+  const added = decisions.find(({ mark }) => mark);
   return {
-    ...(waiting === undefined ? {} : { waiting }),
+    ...(waiting ? { waiting: { n: waiting.n, asked: !!waiting.asked } } : {}),
     ...(added ? { added: { at: added.created_at, marked: added.mark === "new" } } : {}),
     turnedDown: decisions
-      .filter((change) => change.idea && (change.state === "turned_down" || change.mark === "unwanted"))
+      .filter(({ idea, state, mark }) => idea && (state === "turned_down" || mark === "unwanted"))
       .map(({ n, idea, answer }) => ({ n, idea: idea!, ...(answer ? { answer } : {}) })),
   };
 }
-
-/** The steps that take a change back. */
-const backFrom = async (work: Work, front: Front, { base, shape }: ChangeRow) =>
-  stepsBack(await shapeAt(work, front, base), shape, front.shape);

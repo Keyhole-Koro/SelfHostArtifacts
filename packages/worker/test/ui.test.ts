@@ -1,10 +1,11 @@
 import { describe, expect, it } from "@artifact/testing";
+import type { Viewer } from "../src/core/app.ts";
 import { spotIn } from "../src/fronts/spot.ts";
 import { asset, assetResponse } from "../src/ui/assets.ts";
 import { attributes, html } from "../src/ui/html.ts";
 import { langOf } from "../src/ui/lang.ts";
 import { hueOf, lettersOf } from "../src/ui/looks.ts";
-import { addressWith } from "../src/ui/screen.ts";
+import { addressAfter, addressWith, justDone } from "../src/ui/screen.ts";
 import { type Clock, fullTime, shortDay, shortTime } from "../src/ui/when.ts";
 
 describe("the language of a screen", () => {
@@ -115,12 +116,26 @@ describe("where somebody is on the screen of a project", () => {
       panel: undefined,
       open: undefined,
     });
-    expect(at("?did=changed.12").did).toEqual({ what: "changed", about: "12" });
   });
 
   it("changes one word at a time, and forgets what was just done", () => {
     const url = new URL("https://site.example/p/Harbor?open=HAR-1&did=kept&issues.label=a&issues.label=b");
     expect(addressWith(url, { panel: "ask", open: null })).toBe("/p/Harbor?issues.label=a&issues.label=b&panel=ask");
     expect(addressWith(new URL("https://site.example/p/Harbor?open=HAR-1"), { open: "" })).toBe("/p/Harbor");
+  });
+
+  it("says what was just done, but not to another session than the one that did it", () => {
+    const [mine, other] = ["1a2b3c4d", "5e6f7a8b"].map((tag) => ({ tag }) as Viewer);
+    const url = new URL("https://site.example/p/Harbor?idea=3&did=x.kept.1");
+    const after = addressAfter({ url, viewer: mine! }, "moved", "HAR-3.todo", { idea: null });
+    expect(after).toBe("/p/Harbor?did=1a2b3c4d.moved.HAR-3.todo");
+    const there = new URL(after, url);
+    expect(justDone({ url: there, viewer: mine! })).toEqual({ what: "moved", about: "HAR-3.todo" });
+    for (const [at, viewer] of [
+      [there, other!],
+      [url, mine!],
+      [new URL("?did=moved.HAR-3", url), mine!],
+    ] as const)
+      expect(justDone({ url: at, viewer }), at.search).toBeUndefined();
   });
 });
