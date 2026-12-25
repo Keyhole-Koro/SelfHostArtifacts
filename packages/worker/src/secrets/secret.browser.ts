@@ -1,5 +1,5 @@
 /**
- * The page of somebody who gets a secret (/secret/:token), as /assets/secret.js.
+ * What the screen of somebody does who gets a secret (screen.ts), as /assets/secret.js.
  *
  * One browser alone can read a secret: the first to claim its link, with the public half of a key that never leaves it.
  * The key stays in IndexedDB for more visits in the same browser. Any other browser learns that it came too late.
@@ -17,14 +17,14 @@ import {
   type WebCryptoKey,
 } from "@artifact/shared/secret-crypto";
 import { find, make } from "../ui/dom.browser.ts";
-import type { Language, WORDS } from "./words.ts";
+import type { Lang } from "../ui/lang.ts";
+import { SECRET_SCRIPT_WORDS } from "./secret-words.ts";
 
-const page = find("#secret");
-const view = find("#secret-view");
-const id = page.dataset["id"]!;
-const words: (typeof WORDS)[Language] = JSON.parse(page.dataset["strings"]!);
+const sheet = find("#secret");
+const { id = "", mode, status, key = null } = sheet.dataset;
+const t = SECRET_SCRIPT_WORDS[document.documentElement.lang as Lang];
 
-type Reason = "gone" | "otherBrowser" | "storage" | "linkBroken" | "decryptFailed";
+type Reason = "gone" | "otherBrowser" | "storage" | "linkBroken" | "notOpened";
 
 /** It ends here, and one of the words tells the person why. */
 class NothingToShow extends Error {
@@ -38,33 +38,33 @@ class NothingToShow extends Error {
 // --- The two ways ---
 
 /** A request: this browser gets ready for the secret at once, and waits until the sender has put it. */
-async function receiveRequested(): Promise<void> {
-  let standing = await ask();
+async function receiveRequested(standing: Standing): Promise<void> {
   let keys = await keptKeys();
   if (standing.status === "waiting") {
-    say(words.preparing);
     keys ??= await keep(await newKeys());
     standing = await claim(keys);
   }
   const mine = await onlyMine(keys, standing);
+  // The sender can ask for these digits, to be sure that this is the browser of the right person.
+  if (standing.status === "claimed") find(".code", sheet).textContent = await fingerprint(mine.publicKey);
   while (standing.status === "claimed") {
-    await showWaiting(mine);
     await new Promise((goOn) => setTimeout(goOn, 5000));
-    standing = await ask();
+    standing = await ask().catch((error) => {
+      if (error instanceof NothingToShow) throw error;
+      return standing; // The network is away for a moment, as when a phone wakes up.
+    });
   }
   showItems(await openSealed(mine));
 }
 
 /** A share: the secret is there already, and the key to it in the part of the link after "#", which stays here. */
-async function receiveShared(): Promise<void> {
-  let standing = await ask();
+async function receiveShared(standing: Standing): Promise<void> {
   let keys = await keptKeys();
   if (standing.status === "waiting") {
     const linkSecret = location.hash.slice(1);
     if (!SECRET_LINK_KEY.test(linkSecret)) throw new NothingToShow("linkBroken");
     // Programs open links too, to show a preview of them, so nothing is claimed before somebody presses the button.
-    await untilShowPressed();
-    say(words.preparing);
+    await pressed(find<HTMLButtonElement>("button", sheet));
     keys = await keep({ ...(keys ?? (await newKeys())), shareKey: await linkKey(linkSecret) });
     standing = await claim(keys);
   }
@@ -88,7 +88,7 @@ async function openSealed(keys: KeptKeys): Promise<SecretItem[]> {
       : await openEnvelope<SecretPlaintext>(keys, id, envelope);
     return items;
   } catch {
-    throw new NothingToShow("decryptFailed");
+    throw new NothingToShow("notOpened");
   }
 }
 
@@ -176,81 +176,83 @@ const openDatabase = () =>
 
 // --- What the person sees ---
 
-const show = (...parts: Node[]) => view.replaceChildren(...parts);
-const say = (text: string) => show(make("p", {}, text));
-
 const button = (className: string, text: string, onclick: () => unknown) =>
-  make("button", { type: "button", className, onclick }, text);
+  make("button", { type: "button", className: `btn ${className}`, onclick }, text);
 
-const untilShowPressed = () =>
-  new Promise<void>((pressed) => {
-    show(make("p", {}, words.shareIntro), make("div", {}, button("primary", words.open, pressed)));
+/** Resolves when the button is pressed, which then rests. */
+const pressed = (button: HTMLButtonElement) =>
+  new Promise<void>((goOn) => {
+    button.onclick = () => {
+      button.disabled = true;
+      goOn();
+    };
   });
 
-/** With digits that the sender can ask for, to be sure that this is the browser of the right person. */
-async function showWaiting({ publicKey }: KeptKeys): Promise<void> {
-  const digits = make(
-    "div",
-    { className: "secret-fp" },
-    make("div", { className: "muted small" }, words.fingerprint),
-    make("div", { className: "code" }, await fingerprint(publicKey)),
-    make("p", { className: "muted small" }, words.fingerprintHint),
-  );
-  show(make("p", {}, words.waiting), digits);
+/** In place of all that stood there. Whoever goes from thing to thing with the keyboard goes on from here. */
+function show(...parts: Node[]): void {
+  sheet.replaceChildren(...parts);
+  sheet.focus();
 }
 
+const says = (text: string) => make("p", {}, make("span", { className: "w" }, text));
+const acts = (...buttons: HTMLElement[]) => make("div", { className: "acts" }, ...buttons);
+
 function showItems(items: SecretItem[]): void {
-  const done = button("primary", words.done, async () => {
+  const trouble = make("p", { className: "trouble", role: "alert" });
+  const done = button("go", t.done, async () => {
     done.disabled = true;
+    trouble.textContent = "";
     const received = await post("/received", {}).catch(() => undefined);
     if (!received?.ok && received?.status !== 404) {
-      done.disabled = false; // for another try
+      trouble.textContent = t.notDone;
+      done.disabled = false;
+      done.focus(); // which it has lost
       return;
     }
     await forgetKeys();
-    say(words.finished);
+    end(t.finished);
   });
-  show(
-    make("p", {}, words.ready),
-    make("ul", { className: "secret-items" }, ...items.map(itemRow)),
-    make("div", {}, done),
-  );
+  show(says(t.ready), make("ul", {}, ...items.map(itemRow)), trouble, acts(done));
+}
+
+/** What stands under the sheet is about a link that works. */
+function end(text: string): void {
+  show(says(text));
+  document.querySelector(".alone > .soft")?.remove();
 }
 
 const DOTS = "••••••••";
 
 function itemRow({ name, value }: SecretItem): HTMLLIElement {
-  let open = false;
-  const shown = make("div", { className: "value" }, DOTS);
-  const toggle = button("quiet", words.show, () => reveal(!open));
+  let isOpen = false;
+  const shown = make("pre", {}, DOTS);
+  const toggle = button("flat", t.show, () => reveal(!isOpen));
   function reveal(on: boolean): void {
-    open = on;
+    isOpen = on;
     shown.textContent = on ? value : DOTS;
-    toggle.textContent = on ? words.hide : words.show;
+    toggle.textContent = on ? t.hide : t.show;
   }
-  const copy = button("quiet", words.copy, async () => {
+  const copy = button("flat", t.copy, async () => {
     try {
       await navigator.clipboard.writeText(value);
-      copy.textContent = words.copied;
-      setTimeout(() => (copy.textContent = words.copy), 1500);
+      copy.textContent = t.copied;
+      setTimeout(() => (copy.textContent = t.copy), 1500);
     } catch {
       reveal(true); // so that it can be copied by hand
     }
   });
-  const actions = make("div", { className: "actions" }, toggle, copy);
-  return make("li", {}, make("div", { className: "name" }, name), shown, actions);
+  return make("li", {}, make("b", {}, name), toggle, copy, shown);
 }
 
 // --- What happens on the page ---
 
-const expires = find<HTMLTimeElement>("time", page);
-expires.textContent = new Date(expires.dateTime).toLocaleString(document.documentElement.lang, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
+// The whole link in place of one that was cut off, in the same window: only what stands after its "#" is another then.
+addEventListener("hashchange", () => location.reload());
 
-const receive = page.dataset["mode"] === "share" ? receiveShared : receiveRequested;
-receive().catch((error) => {
-  const why = error instanceof NothingToShow ? error.reason : "error";
-  show(make("p", why === "gone" ? {} : { className: "secret-error" }, words[why]));
+const receive = mode === "share" ? receiveShared : receiveRequested;
+receive({ status: status as SecretStatus, public_key: key }).catch((error) => {
+  const reason = error instanceof NothingToShow ? error.reason : "error";
+  if (reason === "error") show(says(t.error), acts(button("go", t.again, () => location.reload())));
+  else if (reason === "storage" || reason === "linkBroken") show(says(t[reason]));
+  else end(t[reason]);
 });

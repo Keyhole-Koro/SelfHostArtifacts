@@ -1,8 +1,9 @@
 /** Lines of Japanese break between phrases, never inside a word: Chromium does it by itself, the others with our script. */
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator } from "playwright";
+import { signedJson } from "../test/support/helpers.ts";
 import { DESK, expect, open, PHONE } from "./browser.ts";
-import { issue, type Person, person, published } from "./seed.ts";
+import { agent, issue, type Person, person, published } from "./seed.ts";
 
 const QUESTION = "キャンセル料を、いつから、いくら取りますか";
 
@@ -69,5 +70,15 @@ describe("a title in Japanese", () => {
       "いくら取りますか",
     ]);
     expect(await title.evaluate((element, end) => element.lastChild === end, end)).toBe(true);
+  });
+
+  it("is not all that breaks so: what a script says by itself does as well", async () => {
+    const share = { v: 1, iv: "A".repeat(16), ct: "A".repeat(64) };
+    const made = await signedJson(await agent(), "POST", "/api/v1/secrets", { label: "門", share });
+    const { url } = (await made.json()) as { url: string };
+    const page = await open(url, undefined, { ...PHONE, locale: "ja" }); // without the key of the link
+    const lines = await linesOf(page.getByText("リンクが途中で切れています"));
+    expect(lines.length).toBeGreaterThan(1);
+    for (const line of lines) expect(line).toMatch(/(?:。|、|届いた)$/);
   });
 });

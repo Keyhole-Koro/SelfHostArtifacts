@@ -20,6 +20,8 @@ if (!CSS.supports("word-break", "auto-phrase")) {
         title.replaceChildren(first!, ...others.flatMap((one) => [document.createElement("wbr"), one]));
     }
   };
-  document.addEventListener("turned", mark);
+  document.addEventListener("turned", mark); // before anything is measured there
+  // What a script says by itself comes at any time.
+  new MutationObserver(mark).observe(document.body, { childList: true, characterData: true, subtree: true });
   mark();
 }

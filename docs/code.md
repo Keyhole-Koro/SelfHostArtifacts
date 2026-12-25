@@ -33,7 +33,7 @@ its rules, what the API and the pages answer, its words, and what the daily clea
 - `store.ts` is SQL and nothing else: a function for each question and each change.
 - `secrets.ts`, named after the thing, has the rules: what is allowed, what is checked first, what the audit log is told.
   It takes a `Work` (below) and knows neither Hono nor the form of the answer.
-- `api.ts` answers agents, `page.tsx` and `settings.tsx` answer people. They read the request, ask the rules and put the
+- `api.ts` answers agents, `screen.ts` and `settings.ts` answer people. They read the request, ask the rules and put the
   result into an answer.
 - `words.ts` is what people read.
 - `secret.browser.ts` is what runs in the browser.

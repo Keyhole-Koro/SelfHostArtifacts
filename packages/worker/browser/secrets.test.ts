@@ -55,6 +55,12 @@ async function send(id: string): Promise<void> {
 const keptBy = async (page: Page) => JSON.stringify(await page.context().storageState({ indexedDB: true }));
 const show = (page: Page) => page.getByRole("button", { name: "Show" }).click();
 
+/** After something that did not work. */
+const again = (page: Page) => page.getByRole("button", { name: "Try again" }).click();
+
+/** What the sender can ask for. */
+const DIGITS = /^\d{4} \d{4} \d{4}$/;
+
 describe("a secret", () => {
   it("that is shared by a link is shown to the first browser alone, until it is deleted", async () => {
     const { url, link } = await shared();
@@ -77,15 +83,18 @@ describe("a secret", () => {
     await expect((await open(link)).getByText(/^This link was opened in another browser/)).toBeVisible();
 
     await phone.reload();
-    await phone.getByRole("button", { name: /delete it from the server$/ }).click();
+    await phone.getByRole("button", { name: "It is saved: delete it" }).click();
     await expect(phone.getByText("Deleted. You can close this page.")).toBeVisible();
+    await expect(phone.getByText(/^The link works until/)).toBeHidden();
     expect(await keptBy(phone)).toContain('"records":[]'); // the browser has thrown its key away
   });
 
   it("that is shared by a link is nobody's until somebody presses Show, whoever looks at the link", async () => {
     const { id, url, link } = await shared();
-    await expect((await open(url)).getByText(/^The link is incomplete\./)).toBeVisible();
-    await expect((await open(link)).getByRole("button", { name: "Show" })).toBeVisible();
+    const page = await open(url);
+    await expect(page.getByText(/^The link is incomplete\./)).toBeVisible();
+    await page.goto(link); // in the same window, where only what stands after the "#" is another
+    await expect(page.getByRole("button", { name: "Show" })).toBeVisible();
     expect((await standing(id)).status).toBe("waiting");
   });
 
@@ -93,7 +102,7 @@ describe("a secret", () => {
     const { url } = await shared();
     const page = await open(`${url}#${base64url(randomBytes(32))}`);
     await show(page);
-    await expect(page.getByText(/^This browser could not decrypt the secret\./)).toBeVisible();
+    await expect(page.getByText(/^This browser could not open the secret\./)).toBeVisible();
   });
 
   it("can still be read when the first try fails, even if only its answer was lost", async () => {
@@ -101,16 +110,14 @@ describe("a secret", () => {
     const page = await open((await shared()).link);
     await page.route(/\/claim$/, (route) => route.fulfill({ status: 500, json: {} }), { times: 1 });
     await show(page);
-    await expect(page.getByText("Something went wrong. Reload the page.")).toBeVisible();
-    await page.reload();
+    await again(page);
     const lost = async (route: Route) => {
       await route.fetch();
       await route.abort();
     };
     await page.route(/\/claim$/, lost, { times: 1 });
     await show(page);
-    await expect(page.getByText("Something went wrong. Reload the page.")).toBeVisible();
-    await page.reload(); // the site knows this browser's key now, which was kept before it was sent
+    await again(page); // the site knows this browser's key now, which was kept before it was sent
     await expect(page.getByText(/^Here is the secret\./)).toBeVisible();
     await show(page);
     await expect(page.getByText("4711 0815")).toBeVisible();
@@ -119,15 +126,12 @@ describe("a secret", () => {
   it("is not said to be gone when the site only has a moment of trouble", async () => {
     mayLog(/500/);
     const trouble = (route: Route) => route.fulfill({ status: 500, json: {} });
-    const page = await open("about:blank");
+    const page = await open((await shared()).link);
     await page.route(/\/state$/, trouble, { times: 1 });
-    await page.goto((await shared()).link);
-    await expect(page.getByText("Something went wrong. Reload the page.")).toBeVisible();
-    await page.route(/\/sealed$/, trouble, { times: 1 });
-    await page.reload();
     await show(page);
-    await expect(page.getByText("Something went wrong. Reload the page.")).toBeVisible();
-    await page.reload();
+    await page.route(/\/sealed$/, trouble, { times: 1 });
+    await again(page);
+    await again(page);
     await expect(page.getByText(/^Here is the secret\./)).toBeVisible();
   });
 
@@ -174,9 +178,10 @@ describe("a secret", () => {
     await expect(page.getByText("4711 0815")).toBeVisible();
     await expect(page.getByRole("button", { name: "Hide" })).toBeVisible();
     await page.route(/\/received$/, (route) => route.fulfill({ status: 500, json: {} }), { times: 1 });
-    const done = page.getByRole("button", { name: /delete it from the server$/ });
+    const done = page.getByRole("button", { name: "It is saved: delete it" });
     await done.click();
-    await expect(done).toBeEnabled();
+    await expect(page.getByRole("alert")).toHaveText(/^It is not deleted yet\./);
+    await expect(done).toBeFocused();
     await page.context().setOffline(true);
     await done.click();
     await expect(done).toBeEnabled();
@@ -190,12 +195,15 @@ describe("a secret", () => {
     const page = await open("about:blank");
     await page.clock.install(); // the page asks every five seconds
     await page.goto(url);
-    const fingerprint = page.getByText(/^\d{4} \d{4} \d{4}$/);
+    const fingerprint = page.getByText(DIGITS);
     const digits = await fingerprint.innerText();
     await page.reload();
     await expect(fingerprint).toHaveText(digits); // the key is that of the first visit
     await expect((await open(url)).getByText(/^This link was opened in another browser/)).toBeVisible();
 
+    mayLog(/ERR_FAILED/);
+    await page.route(/\/state$/, (route) => route.abort(), { times: 1 });
+    await page.clock.runFor(5_000); // without the network for a moment, which ends nothing
     await send(id);
     await page.clock.runFor(5_000);
     await show(page);
@@ -208,8 +216,8 @@ describe("a secret", () => {
     const late = await open("about:blank");
     const goOn = await hold(late, /\/claim$/);
     await late.goto(url);
-    await expect(late.getByText("Preparing a key in this browser…")).toBeVisible();
-    await expect((await open(url)).getByText(/^This browser is ready\./)).toBeVisible();
+    await expect.poll(() => keptBy(late)).toContain("publicKey");
+    await expect((await open(url)).getByText(DIGITS)).toBeVisible();
     goOn();
     await expect(late.getByText(/^This link was opened in another browser/)).toBeVisible();
     expect(await keptBy(late)).toContain('"records":[]');
@@ -221,7 +229,7 @@ describe("a secret", () => {
     const page = await open("about:blank");
     await page.clock.install();
     await page.goto(url);
-    await expect(page.getByText(/^This browser is ready\./)).toBeVisible();
+    await expect(page.getByText(DIGITS)).toBeVisible();
     await signedFetch(await agent(), "DELETE", `/api/v1/secrets/${id}`);
     await page.clock.runFor(5_000);
     await expect(page.getByText(/^This link has expired or was already used/)).toBeVisible();
@@ -229,7 +237,7 @@ describe("a secret", () => {
 
   it("is received in Japanese by who reads Japanese, with the time where they are", async () => {
     const page = await open((await shared()).link, undefined, { locale: "ja-JP", timezoneId: "Asia/Tokyo" });
-    await expect(page.getByText(/^リンクの期限: \d{4}\/\d{2}\/\d{2} \d{1,2}:\d{2}$/)).toBeVisible();
+    await expect(page.getByText(/^このリンクは、\d{4}\/\d{1,2}\/\d{1,2} \d{1,2}:\d{2}まで使えます。$/)).toBeVisible();
     await page.getByRole("button", { name: "表示する" }).click();
     await page.getByRole("button", { name: "表示" }).click();
     await expect(page.getByText("4711 0815")).toBeVisible();

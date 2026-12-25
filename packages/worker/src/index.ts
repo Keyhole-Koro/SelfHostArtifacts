@@ -33,8 +33,7 @@ import { searchScreen } from "./pages/screens/search.ts";
 import { INDEX_SCRIPT } from "./pages/screens/settings.ts";
 import { projectPages } from "./projects/settings.ts";
 import { content } from "./render/serve.ts";
-import { secretPages } from "./secrets/page.tsx";
-import secret from "./secrets/secret.browser.ts?script";
+import { SECRET_SCRIPT, secretScreen } from "./secrets/screen.ts";
 import { settingsScreens } from "./settings/screens.ts";
 import { oldAddresses } from "./site/before.ts";
 import { siteLists } from "./site/lists.ts";
@@ -83,7 +82,6 @@ app.route("/c", content);
 app.route("/hooks", hooks);
 app.route("/issues/files", issueFiles);
 const scripts = {
-  "secret.js": secret,
   "ui.js": ui,
 };
 for (const [name, code] of Object.entries(scripts)) {
@@ -102,6 +100,7 @@ const ASSETS = [
   PAGE_SCRIPT,
   PIP_SCRIPT,
   PUBLIC_SCRIPT,
+  SECRET_SCRIPT,
 ];
 for (const file of ASSETS) app.get(`/assets/${file.name}`, (c) => assetResponse(file, new URL(c.req.url)));
 
@@ -114,7 +113,7 @@ app.route("/", siteLists);
 app.route("/", oldAddresses);
 app.route("/auth", auth);
 app.route("/invite", invites);
-app.route("/secret", secretPages);
+app.route("/secret", secretScreen);
 app.route("/projects", projectPages);
 app.route("/issues", issuePages);
 for (const screens of [

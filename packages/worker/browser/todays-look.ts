@@ -1,7 +1,7 @@
 /** What the tests know of today's look. Everything else they find by its words, so this is what changes with the look. */
 
 /** The screens that still look like that. One that is new has to do without the exceptions below. */
-export const STILL_OLD = new Set(["The editor", "The editor of HTML", "A secret"]);
+export const STILL_OLD = new Set(["The editor", "The editor of HTML"]);
 
 /** On a touch screen most buttons and fields are high enough for a finger today, but these have only 16 to 31 px. */
 export const TOO_SMALL = [

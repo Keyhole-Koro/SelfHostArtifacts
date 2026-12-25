@@ -34,6 +34,9 @@
   padding: 0 28px;
   line-height: 1.7;
 }
+.alone > .soft > p + p {
+  margin-top: 6px;
+}
 .alone form {
   display: grid;
   gap: 14px;

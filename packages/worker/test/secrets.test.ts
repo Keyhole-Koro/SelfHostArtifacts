@@ -153,10 +153,10 @@ describe("secret requests", () => {
     const html = await en.text();
     expect(html).toContain(`data-id="${id}"`);
     expect(html).toContain("メールのパスワード");
-    expect(html).toContain('<script src="/assets/secret.js"');
+    expect(html).toMatch(/<script src="\/assets\/secret\.js\?[0-9a-f]{8}" defer>/);
     expect(html).not.toContain(path.split("/").pop()!);
     const ja = await SELF.fetch(`${ORIGIN}${path}`, { headers: { "accept-language": "ja,en;q=0.8" } });
-    expect(await ja.text()).toContain("秘密の受け取り");
+    expect(wordsOf(await ja.text())).toContain("秘密は、届くとここに表示されます。");
     const js = await browserGet("/assets/secret.js");
     expect(js.headers.get("content-type")).toContain("text/javascript");
     expect(await js.text()).toContain(SECRET_INFO);

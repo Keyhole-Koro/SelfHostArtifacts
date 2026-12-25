@@ -30,6 +30,7 @@ if (root.dataset["ahead"] !== String(ahead)) {
     time.textContent = shortTime(time.dateTime, clock);
     time.title = fullTime(time.dateTime, clock);
   }
+  for (const time of all<HTMLTimeElement>("time[data-whole]")) time.textContent = fullTime(time.dateTime, clock);
   for (const heading of all("[data-today]"))
     today(clock).forEach((words, i) => {
       heading.children[i]!.textContent = words;

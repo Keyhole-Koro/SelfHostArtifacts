@@ -45,6 +45,10 @@ export function byDay<What>(
 export const hour = (iso: string, clock: Clock): Html =>
   html`<time datetime="${iso}" title="${fullTime(iso, clock)}">${timeOfDay(iso, clock)}</time>`;
 
+/** Both of them, where it counts until when. The script of the frame puts it right for the reader's clock, like the others. */
+export const dayAndHour = (iso: string, clock: Clock): Html =>
+  html`<time datetime="${iso}" data-whole>${fullTime(iso, clock)}</time>`;
+
 /** The id of the one heading of a screen. Its centre is called by it, for whoever goes there and hears where they are. */
 export const HERE = "here";
 export const heading = (says: Piece): Html => html`<h1 id="${HERE}">${says}</h1>`;
