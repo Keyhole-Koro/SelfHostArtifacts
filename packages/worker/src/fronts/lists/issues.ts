@@ -58,7 +58,9 @@ export function issueList(it: ListPlace): FullList {
         it.mayChange && look.project && more(`${settingsAddress(look.project)}#issues`, t.settings),
       );
       const add = may?.[0]?.changeable && screen.viewer.sessionKind === "full" ? newIssue : undefined;
-      const addButton = add && html`<a class="btn" href="${add()}">${icon("plus", 18)}<span>${t.newIssue}</span></a>`;
+      const addButton =
+        add &&
+        html`<a class="btn" href="${add()}" aria-keyshortcuts="c">${icon("plus", 18)}<span>${t.newIssue}</span></a>`;
       const isEmpty = !look.text && !look.picked.issues && !counted.some(({ n }) => n);
       return html`${drawHead(it, "issues", [menu, !isEmpty && drawWays(), addButton])}${draw(rows, scene, add)}`;
     },

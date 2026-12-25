@@ -176,7 +176,13 @@ export function findField({
   /** The screen is there for it, so one can begin to write at once. */
   isAlone?: boolean;
 }): Html {
-  const about = attributes({ value, placeholder: says, "aria-label": says, autofocus: isAlone });
+  const about = attributes({
+    value,
+    placeholder: says,
+    "aria-label": says,
+    "aria-keyshortcuts": "/",
+    autofocus: isAlone,
+  });
   const hidden = kept.map(([name, value]) => html`<input type="hidden" name="${name}" value="${value}">`);
   return html`<form class="${isAlone ? "find large" : "find"}" method="get" action="${to}" role="search" data-soft>${hidden}${icon("find", isAlone ? 20 : 18)}<input type="search" name="q"${about} enterkeyhint="search" autocomplete="off" data-live></form>`;
 }

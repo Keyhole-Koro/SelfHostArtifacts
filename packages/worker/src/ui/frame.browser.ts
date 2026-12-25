@@ -7,6 +7,7 @@ import { AHEAD_COOKIE } from "./cookies.ts";
 import "./copy.browser.ts";
 import { all, elementOf, on, onceStyled, remember } from "./dom.browser.ts";
 import { keepFresh } from "./frame/fresh.browser.ts";
+import "./frame/keys.browser.ts";
 import { reveal } from "./frame/lines.browser.ts";
 import { closeSheet, dropSheet, fold, phone, told } from "./frame/sheets.browser.ts";
 import { toast } from "./frame/toast.browser.ts";

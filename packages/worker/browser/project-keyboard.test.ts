@@ -186,6 +186,28 @@ describe("Escape", () => {
   });
 });
 
+describe("a single key", () => {
+  it("leads to what finds something and begins what is new, but belongs to the text while one writes", async () => {
+    await project("Jetty", "JET");
+    const page = await open("/p/Jetty/issues", mika);
+    await page.keyboard.press("/");
+    await expect(search(page)).toBeFocused();
+    await page.keyboard.type("c/c");
+    await expect(search(page)).toHaveValue("c/c");
+    await centre(page).focus();
+    await page.keyboard.press("c");
+    await expect(page).toHaveURL(/\/issues\/new\?project=Jetty$/);
+
+    await page.goto("/p/Jetty/pages");
+    await page.keyboard.press("c");
+    await expect(page).toHaveURL(/\/new\?project=Jetty$/);
+    await page.goto("/activity");
+    await page.keyboard.press("/");
+    await expect(page).toHaveURL(/\/search$/);
+    await expect(page.getByRole("searchbox")).toBeFocused();
+  });
+});
+
 describe("a sheet on a phone", () => {
   it("has the focus also when it was there from the beginning, and nothing behind it can be reached", async () => {
     await project("Jetty", "JET");

@@ -60,7 +60,7 @@ export function pageList(it: ListPlace): FullList {
     ];
     const menu = drawMenu({ ...scene, region: "right" }, [{ block: LABELS, rows: labels }]);
     const mayAdd = !!may?.[0]?.changeable && viewer.sessionKind === "full";
-    const add = html`<a class="btn" href="/new?${String(new URLSearchParams({ project: look.project ?? "" }))}">${icon("plus", 18)}<span>${START_WORDS[lang].newPage}</span></a>`;
+    const add = html`<a class="btn" href="/new?${String(new URLSearchParams({ project: look.project ?? "" }))}" aria-keyshortcuts="c">${icon("plus", 18)}<span>${START_WORDS[lang].newPage}</span></a>`;
     const picked = [
       look.project === null && chipOff(lang, t.noProject, addressWith(scene.screen.url, { project: null, page: null })),
       ...drawTakeOffs(it, "pages", ["label"], scene),

@@ -47,11 +47,11 @@ export function frame(screen: Screen, { title, scripts, at, projects, body, dock
 
 function rail(screen: Screen, at: Frame["at"], projects: readonly RailProject[]): Html {
   const t = FRAME_WORDS[screen.lang];
-  const place = (is: string, href: string, name: Icon, label: string, badge: Piece = null) =>
-    html`<a href="${href}"${attributes({ "aria-current": at === is && "page" })}>${icon(name, 24)}<span class="label">${label}</span>${badge}</a>`;
+  const place = (is: string, href: string, name: Icon, label: string, badge: Piece = null, key?: string) =>
+    html`<a href="${href}"${attributes({ "aria-current": at === is && "page", "aria-keyshortcuts": key })}>${icon(name, 24)}<span class="label">${label}</span>${badge}</a>`;
   const open = typeof at === "object" ? at.project : undefined;
   const { unread } = screen.viewer;
-  return html`<nav class="rail sheet" id="projects" aria-label="${t.projects}"><a class="grab" href="#" aria-label="${t.close}"></a>${place("home", "/", "home", t.home)}${place("search", "/search", "find", t.search)}<hr>
+  return html`<nav class="rail sheet" id="projects" aria-label="${t.projects}"><a class="grab" href="#" aria-label="${t.close}"></a>${place("home", "/", "home", t.home)}${place("search", "/search", "find", t.search, null, "/")}<hr>
 <div class="all">${projects.map(
     (project) =>
       html`<a href="${projectAddress(project.name)}"${attributes({ "aria-current": project.name === open && "page" })}>${tile(project)}<span class="label">${breakable(project.name)}</span>${count(project.waiting)}</a>`,
