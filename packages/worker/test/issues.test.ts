@@ -1,4 +1,4 @@
-import type { IssueDetail, IssueListResponse, IssueSummary } from "@artifact/shared";
+import type { IssueDetail, IssueListResponse, IssueQuestion, IssueSummary } from "@artifact/shared";
 import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { sha256Hex } from "../src/core/encoding.ts";
 import { loadConfig } from "../src/core/env.ts";
@@ -364,6 +364,22 @@ describe("what the owner has to decide", () => {
       ["Yes", deploy!.id],
       ["No", drop!.id],
     ]);
+  });
+
+  it("gets choices, or other ones, when whoever asked it corrects it", async () => {
+    const i = await make("Typed", { decision: "Which berth?" });
+    const [{ id, as_of }] = i.questions as [IssueQuestion];
+    const edit = async (json: object, at = id) => (await call("PATCH", `/${i.key}/comments/${at}`, json)).body;
+    const picks = { choices: ["Berth 2", "Berth 4"], recommended: "Berth 4" };
+    const [asks] = (await edit({ body: "Which berth?", ...picks })).issue.questions;
+    expect(asks).toMatchObject({ id, body: "Which berth?", ...picks });
+    expect(asks.as_of, "an answer to what it was before does not count").not.toBe(as_of);
+    expect((await edit({ body: "Which one?" })).issue.questions).toMatchObject([{ body: "Which one?", ...picks }]);
+    expect((await edit({ body: "Which one?", choices: [] })).issue.questions).toMatchObject([
+      { choices: [], recommended: null },
+    ]);
+    const { body: said } = await call("POST", `/${i.key}/comments`, { body: "Berth 2 is shallow" });
+    expect((await edit({ body: "x", ...picks }, said.id)).error.code).toBe("no_question");
   });
 
   it("can be settled by an agent that was told elsewhere", async () => {

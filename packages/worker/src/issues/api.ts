@@ -8,7 +8,7 @@ import {
   type IssueDetail,
   type IssueListResponse,
   type IssueState,
-  issueCommentBody,
+  issueCommentEditSchema,
   issueCommentSchema,
   issueCreateSchema,
   issueFileSchema,
@@ -216,10 +216,10 @@ issuesApi.post("/:key/comments", async (c) => {
 issuesApi.patch("/:key/comments/:id", async (c) => {
   const { work } = c.var;
   const issue = await needIssue(work, c.req.param("key"));
-  const { body } = await jsonBody(c, z.object({ body: issueCommentBody }));
+  const input = await jsonBody(c, issueCommentEditSchema);
   const comment = await findComment(work.db, issue.id, c.req.param("id"));
   if (!comment) throw new Refusal(404, "not_found", `${keyOf(issue)} has no such comment.`);
   checkWriter(work, comment);
-  await editComment(work, issue, comment.id, body);
+  await editComment(work, issue, comment.id, input);
   return changed(c, await asItIs(work.db, issue.id));
 });

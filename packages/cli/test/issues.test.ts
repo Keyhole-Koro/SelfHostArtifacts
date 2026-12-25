@@ -380,7 +380,7 @@ describe("artifact issue", () => {
         ["comment", "DEC-1", "x", "--ask", "Which?"],
         "`artifact issue comment` does not take --ask: `artifact issue ask <key> <question…> [--choice <c>]…` asks the owner.",
       ],
-      [["comment", "DEC-1", "x", "--recommend", "A"], "[--choice <c>]…` asks the owner."],
+      [["comment", "DEC-1", "x", "--recommend", "A"], "[--choice <c>]…` asks one."],
       [
         ["list", "--priority", "urgent"],
         "`artifact issue list` does not take --priority: it takes --project, --everywhere, --state, --all, --label, --labels, --milestone, --parent, --waiting, --since, --limit.",
@@ -398,7 +398,7 @@ describe("artifact issue", () => {
       [["new", "x", "--title", "y"], "Give the title once: as words, or with --title."],
       [["new", "x", "--body", "y", "--body-file", "z"], "Give the text with --body or with --body-file, not both."],
       [["comment", "DEC-1", " "], "Usage: artifact issue comment <key> <text…>."],
-      [["comment", "DEC-1", "x", "--edit", "c1", "--as-me"], "An edit only replaces the comment's text"],
+      [["comment", "DEC-1", "x", "--edit", "c1", "--as-me"], "An edit only changes what the comment says"],
       [["milestone", "Beta", "--closed", "--reopen"], "Give --closed or --reopen, not both."],
       [["sync", "my/repo"], "Usage: artifact issue sync [--repo <owner/name>] [--limit n]."],
       [["import", "linear"], "Usage: artifact issue import linear --team <KEY>"],
@@ -442,6 +442,7 @@ describe("artifact issue", () => {
     await run("comment", "DEC-1", "By", "me", "--as-me", "--reply-to", "c0");
     await run("comment", "DEC-1", "Kim", "takes", "brass.", "--settles", "--reply-to", "q1");
     await run("comment", "DEC-1", "Better", "--edit", "c1");
+    await run("comment", "DEC-1", "Now?", "--edit", "q1", "--choice", "Yes", "--choice", "No", "--recommend", "No");
     await run("comment", "DEC-1", "![x](shot.png)", "--edit", "c1", "--picture", picture());
     expect(
       changes()
@@ -453,6 +454,7 @@ describe("artifact issue", () => {
       ["/issues/DEC-1/comments", { body: "By me", as_me: true, reply_to: "c0" }],
       ["/issues/DEC-1/comments", { body: "Kim takes brass.", settles: true, reply_to: "q1" }],
       ["/issues/DEC-1/comments/c1", { body: "Better" }],
+      ["/issues/DEC-1/comments/q1", { body: "Now?", choices: ["Yes", "No"], recommended: "No" }],
       ["/issues/DEC-1/comments/c1", { body: expect.stringMatching(/^!\[x\]\(\/issues\/files\/[0-9a-f]{64}\.png\)$/) }],
     ]);
   });
@@ -788,19 +790,20 @@ describe("issues for agents", () => {
       await call("issue_comment", { issue: "DEC-1", body: "The user takes A.", settles: true, reply_to: "q1" }),
     ).toMatch(/^Commented: /);
     await call("issue_comment", { issue: "DEC-1", body: "Typo", edit: "c1" });
+    await call("issue_comment", { issue: "DEC-1", body: "Which?", edit: "q1", ...which });
     expect(changes().map((x) => [x.method, x.body])).toEqual([
       ["POST", { project: "Deck", title: "x", decision: "Which?", ...which }],
       ["POST", { body: "Which?", ask: true, ...which }],
       ["POST", { body: "The user takes A.", settles: true, reply_to: "q1" }],
       ["PATCH", { body: "Typo" }],
+      ["PATCH", { body: "Which?", ...which }],
     ]);
     expect(await call("issue_comment", { issue: "DEC-1", body: "x", choices: ["A"] })).toContain(
       "choices are for a question; there is none",
     );
-    for (const more of [{ ask: true }, { recommended: "A" }])
-      expect(await call("issue_comment", { issue: "DEC-1", body: "x", edit: "c1", ...more })).toMatch(
-        /^ERROR An edit only replaces/,
-      );
+    expect(await call("issue_comment", { issue: "DEC-1", body: "x", edit: "c1", ask: true })).toMatch(
+      /^ERROR An edit only changes what the comment says/,
+    );
   });
 });
 

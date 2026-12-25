@@ -118,6 +118,10 @@ export const issueCommentSchema = z
   .refine(isAChoice, NO_CHOICE);
 export type IssueCommentInput = z.infer<typeof issueCommentSchema>;
 
+/** What a comment says from now on and, for a question, what the owner can pick from. Without choices, those that it has stay. */
+export const issueCommentEditSchema = z.object({ body: issueCommentBody, ...choosing }).refine(isAChoice, NO_CHOICE);
+export type IssueCommentEdit = z.infer<typeof issueCommentEditSchema>;
+
 /** A picture whose file has been uploaded. */
 export const issueFileSchema = z.object({
   project: projectSchema,
