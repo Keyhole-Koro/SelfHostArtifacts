@@ -14,9 +14,10 @@ const line = openLine(); // before the text is there, for that may have links in
 void show();
 
 async function show(): Promise<void> {
+  const file = main.dataset["src"] ?? "";
   let md: string;
   try {
-    md = await (await fetch(main.dataset["src"] ?? "")).text();
+    md = await (await fetch(file)).text();
   } catch {
     main.textContent = "This page could not be loaded.";
     return;
@@ -26,7 +27,7 @@ async function show(): Promise<void> {
     main.replaceChildren(make("pre", { className: "raw" }, md));
     return;
   }
-  const fields = draw(main, md);
+  const fields = draw(main, md, { folder: file.slice(0, file.lastIndexOf("/") + 1) });
   nameSections();
   await showMacros(main, draw);
   openOtherSitesInTabs();

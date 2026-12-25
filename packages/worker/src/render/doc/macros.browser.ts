@@ -60,7 +60,7 @@ function embedded(page: Included | undefined, draw: Draw): HTMLElement {
   if (!page || "error" in page) return note(page?.error ?? "Only a page of the same project can be embedded.");
   const head = make("div", { className: "macro-include-head" }, make("a", { href: page.href }, page.title));
   const body = make("div", { className: "macro-include-body" });
-  draw(body, page.markdown);
+  draw(body, page.markdown, { page: page.href });
   for (const macro of all("div.macro", body)) macro.remove();
   return make("section", { className: "macro-include" }, head, body);
 }
