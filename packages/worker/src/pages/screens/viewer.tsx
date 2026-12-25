@@ -360,6 +360,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, asked?: number) {
                         rows={choices.letIn}
                         people={choices.people}
                         me={viewer.userId}
+                        inSet={artifact.set_id !== null}
                       />
                     </div>
                   </details>

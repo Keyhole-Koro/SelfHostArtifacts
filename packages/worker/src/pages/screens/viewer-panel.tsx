@@ -110,6 +110,7 @@ export function ShareSection(props: {
           {t.shareBypass}
         </p>
       )}
+      {artifact.set_id && <p class="muted small">{t.shareSet}</p>}
       <div class="link">
         <input id="share-url" type="text" readonly value={shareUrl} aria-label={t.publicLinkLabel} />
         <button type="button" id="share-copy">
@@ -138,6 +139,7 @@ export function ShareSection(props: {
           {t.shareBypass}
         </p>
       )}
+      {artifact.set_id && <p class="muted small">{t.shareSet}</p>}
       <div class="actions">{action("", t.create, "primary")}</div>
     </>
   );
@@ -304,6 +306,8 @@ export function AccessSection(props: {
   rows: { user_id: string; name: string; can: string }[];
   people: { id: string; name: string }[];
   me: string;
+  /** Whether it shares its files with other pages. */
+  inSet: boolean;
 }) {
   const { id, csrf, rows } = props;
   const t = PANELS;
@@ -335,6 +339,7 @@ export function AccessSection(props: {
           </button>
         </div>
       </form>
+      {props.inSet && <p class="muted small">{t.accessSet}</p>}
       {own && (
         <>
           <h3>{t.people}</h3>
