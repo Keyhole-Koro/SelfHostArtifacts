@@ -122,7 +122,7 @@ function sourceLine(place) {
   const [, path, line] = /(packages\/.*?):(\d+)/.exec(place) ?? [];
   try {
     const lines = readFileSync(ROOT + path, "utf8").split("\n");
-    return `\n      ${lines[line - 1].trim()}`;
+    return `\n      ${lines[Number(line) - 1].trim()}`;
   } catch {
     return ""; // the place is in a bundle, not in a source
   }

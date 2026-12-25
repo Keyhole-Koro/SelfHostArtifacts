@@ -178,7 +178,7 @@ async function compare() {
 
   const sessions = readdirSync(join(ROOT, "scripts/compare/sessions")).map((file) => file.replace(".mjs", ""));
   // Those of the command line take longest, so they begin.
-  sessions.sort((one, other) => other.startsWith("cli-") - one.startsWith("cli-"));
+  sessions.sort((one, other) => Number(other.startsWith("cli-")) - Number(one.startsWith("cli-")));
   const jobs = sessions.flatMap((session) => Object.keys(sources).map((version) => [session, version]));
   const worker = async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) {

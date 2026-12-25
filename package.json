@@ -13,7 +13,7 @@
   "scripts": {
     "check": "biome check --error-on-warnings",
     "format": "biome check --write",
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "tsc -p scripts && pnpm -r typecheck",
     "test": "node scripts/test.mjs",
     "test:browser": "node scripts/test.mjs --browser",
     "test:runtime": "node scripts/test.mjs --runtime",
@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
+    "@types/node": "22.20.5",
     "esbuild": "0.28.1",
     "playwright": "1.65.0",
     "typescript": "7.0.2"

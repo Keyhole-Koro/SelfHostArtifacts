@@ -1,0 +1,14 @@
+{
+  // These are JavaScript, so that node runs them as they are. TypeScript finds misspelled names and wrong arguments in
+  // them all the same. It does not look at what compare.mjs starts in processes of their own.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "strict": false,
+    "noUncheckedIndexedAccess": false,
+    "lib": ["ES2024"],
+    "types": ["node"]
+  },
+  "include": ["*.mjs"]
+}
