@@ -16,7 +16,7 @@ import {
 import { createExecutionContext, env, waitOnExecutionContext } from "./support/runtime.ts";
 
 /**
- * The device's side of the vault, as the CLI does it (packages/cli/src/vault-crypto.ts), in Web
+ * The device's side of the vault, as the CLI does it (packages/cli/src/crypto.ts), in Web
  * Crypto: P-256 key pairs, envelope v1 for a public key, AES-GCM under a data key.
  */
 const P256 = { name: "ECDH", namedCurve: "P-256" } as const;

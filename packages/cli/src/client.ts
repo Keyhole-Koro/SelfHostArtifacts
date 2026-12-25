@@ -4,8 +4,6 @@ import { type BlobCheckResponse, CONTENT_HASH_HEADER, canonicalRequest, formatSi
 import { ArtifactError } from "./error.ts";
 import { loadConfig, originFor, type ProfileConfig, paths } from "./profile.ts";
 
-export { ArtifactError };
-
 export function sha256Hex(data: Uint8Array | string): string {
   return createHash("sha256").update(data).digest("hex");
 }

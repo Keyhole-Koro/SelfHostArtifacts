@@ -3,18 +3,11 @@ import { ArtifactError } from "../error.ts";
 import { command, operation, tool } from "../operation.ts";
 import { flag, orEmpty, value } from "../options.ts";
 import { shellQuote } from "../vault-command.ts";
-import {
-  formatPush,
-  formatStatus,
-  isPlaintextTarget,
-  vaultImport,
-  vaultPush,
-  vaultStatus,
-  vaultStatusAll,
-  vaultTargetAdd,
-  vaultTargetRemove,
-  vaultTargets,
-} from "../vault-push.ts";
+import { vaultImport } from "./import.ts";
+import { isPlaintextTarget } from "./plaintext.ts";
+import { formatPush, vaultPush } from "./push.ts";
+import { formatStatus, vaultStatus, vaultStatusAll } from "./status.ts";
+import { vaultTargetAdd, vaultTargetRemove, vaultTargets } from "./targets.ts";
 
 export const addTarget = command({
   name: "vault target add",

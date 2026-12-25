@@ -15,7 +15,7 @@ import { parseEnv } from "node:util";
 import type { VaultTarget } from "@artifact/shared";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { utf8 } from "../src/bytes.ts";
-import type { ArtifactError } from "../src/client.ts";
+import type { ArtifactError } from "../src/error.ts";
 import { envfile } from "../src/vault/destinations/envfile.ts";
 import { gcloudVersionOf, gcp } from "../src/vault/destinations/gcp.ts";
 import { github } from "../src/vault/destinations/github.ts";

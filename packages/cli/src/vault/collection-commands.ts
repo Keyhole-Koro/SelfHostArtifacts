@@ -1,5 +1,7 @@
 import { command, operation } from "../operation.ts";
-import { vaultCollections, vaultCreate, vaultGrant, vaultRevoke, vaultRotate, vaultSecrets } from "../vault.ts";
+import { vaultCollections, vaultCreate, vaultGrant } from "./collections.ts";
+import { vaultRevoke, vaultRotate } from "./rotation.ts";
+import { vaultSecrets } from "./secrets.ts";
 
 export const create = operation({
   name: "vault create",

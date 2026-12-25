@@ -1,8 +1,8 @@
 import type { SecretListResponse, SecretSummary } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
+import { fingerprint } from "../crypto.ts";
 import { command, tool } from "../operation.ts";
 import { numberOf, value } from "../options.ts";
-import { fingerprint } from "../secret.ts";
 import { secretId } from "./input.ts";
 
 interface SecretState extends SecretSummary {

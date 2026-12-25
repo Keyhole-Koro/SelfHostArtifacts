@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SECRET_CRYPTO_JS, SECRET_LINK_KEY, secretEnvelopeSchema, secretShareEnvelopeSchema } from "@artifact/shared";
 import { describe, expect, it } from "@artifact/testing";
-import { ArtifactError } from "../src/client.ts";
+import { fingerprint } from "../src/crypto.ts";
+import { ArtifactError } from "../src/error.ts";
 import {
   encryptForLink,
   encryptForRecipient,
-  fingerprint,
   parseEnv,
   parseJson,
   readSecretItems,

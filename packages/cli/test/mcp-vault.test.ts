@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createServer } from "../src/mcp.ts";
-import { vaultTargetAdd, vaultTargetRemove } from "../src/vault-push.ts";
+import { vaultTargetAdd, vaultTargetRemove } from "../src/vault/targets.ts";
 import { COLLECTION, type Fixture, vaultFixture } from "./vault-fixture.ts";
 
 /**

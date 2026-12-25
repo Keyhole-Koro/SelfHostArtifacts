@@ -2,19 +2,10 @@ import { buffer } from "node:stream/consumers";
 import { ArtifactError } from "../error.ts";
 import { command, operation, tool } from "../operation.ts";
 import { flag, numberOf, orEmpty, value } from "../options.ts";
-import {
-  type PutResult,
-  type ValueSink,
-  type ValueSource,
-  vaultDestroy,
-  vaultLedger,
-  vaultPut,
-  vaultSecret,
-  vaultUse,
-  withoutNewline,
-} from "../vault.ts";
 import { ALLOWED_COMMANDS, ALLOWED_USES, shellQuote } from "../vault-command.ts";
-import { valueAsText } from "../vault-crypto.ts";
+import { type PutResult, vaultDestroy, vaultLedger, vaultPut, vaultSecret } from "./secrets.ts";
+import { type ValueSink, vaultUse } from "./use.ts";
+import { type ValueSource, valueAsText, withoutNewline } from "./value.ts";
 
 /** A value is opened only on this computer and goes to a file or a command, never into an argument or a conversation. */
 

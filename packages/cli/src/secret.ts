@@ -16,8 +16,6 @@ import { textOf, utf8 } from "./bytes.ts";
 import { deriveKey, randomKey, seal, wrapTo } from "./crypto.ts";
 import { ArtifactError } from "./error.ts";
 
-export { fingerprint } from "./crypto.ts";
-
 /**
  * The sender's side of a secret handoff. Values are read from a local file and encrypted here, so
  * they never pass through the agent's conversation or the site in plain text. Error messages may

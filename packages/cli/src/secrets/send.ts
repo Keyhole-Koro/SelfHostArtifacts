@@ -1,9 +1,10 @@
 import type { SecretSummary } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
+import { fingerprint } from "../crypto.ts";
 import { ArtifactError } from "../error.ts";
 import { operation } from "../operation.ts";
 import { values } from "../options.ts";
-import { encryptForRecipient, fingerprint, readSecretItems } from "../secret.ts";
+import { encryptForRecipient, readSecretItems } from "../secret.ts";
 import { file, keys, keysFrom, secretId } from "./input.ts";
 
 const NOT_READY: Record<string, string> = {

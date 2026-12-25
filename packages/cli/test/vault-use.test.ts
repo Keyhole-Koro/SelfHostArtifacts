@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import { ArtifactError } from "../src/client.ts";
+import { ArtifactError } from "../src/error.ts";
 import { vaultUse } from "../src/vault/use.ts";
 import { COLLECTION, type Fixture, vaultFixture } from "./vault-fixture.ts";
 
