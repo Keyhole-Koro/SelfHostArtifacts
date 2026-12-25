@@ -13,6 +13,8 @@ const SOME_TESTS_ONLY = process.execArgv.some((arg) => /^--test-(name-pattern|sk
 export default async function* report(events) {
   let [passed, failed, skipped, duration] = [0, 0, 0, 0];
   const failedFiles = new Set();
+  /** The files that Node has started. */
+  const begun = new Set();
   /** For each file whose process came to its end, how many tests it had. */
   const ended = new Map();
   const output = new Map();
@@ -30,6 +32,7 @@ export default async function* report(events) {
 
   for await (const { type, data } of events) {
     const file = sourceOf(data.file);
+    begun.add(file);
     // For Node a file is a test too: it has this result when it has no tests, or when it ends with an error.
     const isFile = data.name?.endsWith(".test.js");
     if (type === "test:start") {
@@ -58,11 +61,13 @@ export default async function* report(events) {
     } else if (type === "test:summary") duration = data.duration_ms;
   }
 
-  // For Node all is well when a test calls process.exit(0), although the tests after it do not run.
+  // For Node all is well when a test calls process.exit(0), although the tests after it do not run. And when it takes a
+  // file for something else, such as the value of an option.
   names.splice(0);
-  const files = process.argv.slice(1).map(sourceOf);
+  const files = [...process.execArgv, ...process.argv].filter((arg) => arg.endsWith(".test.js")).map(sourceOf);
   for (const file of files)
-    if (!ended.has(file) && !failedFiles.has(file))
+    if (!begun.has(file)) yield failure(file, "  Node has not run it.");
+    else if (!ended.has(file) && !failedFiles.has(file))
       yield failure(file, "  Its process ended before all its tests had run.");
 
   // When many files fail for the same reason, they print the same.

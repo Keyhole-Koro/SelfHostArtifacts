@@ -82,6 +82,14 @@ describe("the runner", { concurrency: true }, () => {
     expect(code).toBe(1);
   });
 
+  it("fails when Node leaves a file out, here because an option takes it for its value", async () => {
+    const taken = "/packages/harbor/test/wick.test.js";
+    expect(await run(`${IMPORT} it("a", () => {});`, "--test-concurrency", taken)).toEqual({
+      said: "FAILED packages/harbor/test/wick.test.ts\n  Node has not run it.\n\n1 of 2 tests in 2 files failed in … s\n",
+      code: 1,
+    });
+  });
+
   it("ends a process that leaves something open, and says what", async () => {
     const { said, code } = await run(
       `import { createServer } from "node:http"; ${IMPORT}

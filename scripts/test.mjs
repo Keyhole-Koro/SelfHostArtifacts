@@ -58,6 +58,14 @@ function chosenFiles() {
       .filter((file) => words.length === 0 || words.some((word) => file.includes(word)));
     if (files.length) chosen.set(home, files);
   }
+  const all = [...chosen.values()].flat();
+  const unknown = words.find((word) => !all.some((file) => file.includes(word)));
+  if (unknown)
+    throw new Error(
+      `No test file has "${unknown}" in its path. ` +
+        'The name of a test goes behind a =, like the value of any option: --test-name-pattern="closes an issue"',
+    );
+  if (all.length === 0) throw new Error("There are no such tests in this folder.");
   return chosen;
 }
 
@@ -158,6 +166,7 @@ async function run(bundles, temp) {
     `--test-reporter=${pathToFileURL(join(import.meta.dirname, "test-reporter.mjs"))}`,
     "--test-timeout=120000", // for what waits for something that never comes
     ...nodeOptions,
+    "--", // without it an option that lacks its value takes the first file for it
   ];
   const written = join(temp, "coverage");
   const settings = {
@@ -186,7 +195,6 @@ async function run(bundles, temp) {
 
 async function main() {
   const chosen = chosenFiles();
-  if (chosen.size === 0) throw new Error("There is no such test file.");
 
   const temp = mkdtempSync(join(tmpdir(), "artifact-tests-"));
   process.on("exit", () => rmSync(temp, { recursive: true, force: true }));
