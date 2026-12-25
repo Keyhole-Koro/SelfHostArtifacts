@@ -14,8 +14,8 @@ import { createExecutionContext, env, waitOnExecutionContext } from "./support/r
 const [ISSUES, OPEN, PAGES, CHANGES] = [3000, 300, 300, 40];
 
 /**
- * The rows that a screen may read, not far above what it does read. Only who looks for words, or asks for closed issues,
- * may have the 2,700 read that are closed.
+ * The rows that a screen may read, not far above what it does read. Only who looks for words, picks a label, or asks for
+ * closed issues, may have the 2,700 read that are closed.
  */
 const MOST: Record<string, number> = {
   "/p/Harbor": 6_500,
@@ -28,6 +28,8 @@ const MOST: Record<string, number> = {
   "/p/Harbor/issues": 8_000,
   "/p/Harbor/issues?page=3": 8_000,
   "/p/Harbor/issues?issues.waiting=true": 5_800,
+  "/p/Harbor/issues?issues.label=area+3": 10_600,
+  "/p/Harbor/issues?issues.label=nowhere": 13_100,
   "/p/Harbor/issues?issues.state=done&issues.label=area+3": 39_500,
   "/p/Harbor/issues?q=1234": 7_000,
   "/p/Harbor/issues?q=thing": 19_500,
