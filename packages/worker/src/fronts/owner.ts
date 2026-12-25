@@ -15,7 +15,7 @@ import {
   stepsBackFrom,
   tell,
 } from "./fronts.ts";
-import { stepsWithout } from "./ideas.ts";
+import { stepsWithout, takenOff } from "./ideas.ts";
 import { differences } from "./shape.ts";
 import { STANDARD_SHAPES, type Standard } from "./standard.ts";
 import { mergeSteps, stepsBack, takeSteps } from "./steps.ts";
@@ -66,8 +66,9 @@ export async function accept(work: Work, project: string, n: number): Promise<vo
       "The front has changed since this idea was made, and it does not fit any more.",
     );
   const marks = await marksOf(work, front, idea.shape, "agent");
+  const took_off = takenOff(front.shape, idea.shape);
   const now = new Date().toISOString();
-  if (!(await acceptChange(work.db, front, { ...change, ...idea }, { marks, now }))) throw changedMeanwhile();
+  if (!(await acceptChange(work.db, front, { ...idea, n, took_off }, { marks, now }))) throw changedMeanwhile();
   await tell(work, "front.accept", project, n);
 }
 
@@ -215,7 +216,7 @@ async function putInForce(
   said: Marks = [],
 ): Promise<number> {
   const marks = [...(await marksOf(work, front, change.shape, "owner")), ...said];
-  const row = countingNow(front, change);
+  const row = countingNow(front, { ...change, took_off: takenOff(front.shape, change.shape) });
   if (!(await insertChange(work.db, front, row, work.actor, { marks }))) throw changedMeanwhile();
   const n = front.newest + 1;
   await tell(work, "front.change", front.project, n);

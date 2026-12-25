@@ -14,6 +14,8 @@ export interface Past {
   added?: { at: string; marked: boolean };
   /** What the owner did not want: its number, what it was about, and what they said. */
   turnedDown: readonly { n: number; idea: readonly Part[]; answer?: string }[];
+  /** What stood on the front until a change took it off, whoever made that one. */
+  takenOff: readonly { n: number; idea: readonly Part[] }[];
 }
 
 /** Whose idea a change is. That they `asked` for it is the agent's word; what they `wrote` on the site is their own. */
@@ -29,15 +31,16 @@ export type Consent =
  * Whether a change counts at once, or waits until the owner says yes to it.
  *
  * What they asked for counts at once. What an agent thinks of by itself counts at once if nothing that they know moves
- * (`onlyAdds`), and not one after the other. All else is shown to them beside the front as it is, one change at a time. A
- * link to somewhere new always waits, as "they asked for it" is only the agent's word. That is also why what they turned
- * down on the site comes again only when they write so there.
+ * (`onlyAdds`), if it was not there before, and not one after the other. All else is shown to them beside the front as it
+ * is, one change at a time. A link to somewhere new always waits, as "they asked for it" is only the agent's word. That is
+ * also why what they turned down on the site comes again only when they write so there.
  */
 export function consentTo(
   { before, after, whose }: { before: Shape; after: Shape; whose: Whose },
-  { waiting, added, turnedDown }: Past,
+  past: Past,
   now: Date = new Date(),
 ): Consent {
+  const { waiting, turnedDown } = past;
   const idea = ideaOf(before, after);
   const no = turnedDown.find((no) => overlap(no.idea, idea));
   if (no && whose !== "wrote")
@@ -47,12 +50,8 @@ export function consentTo(
       `The user turned this down on the site (change ${no.n})${no.answer ? `: "${no.answer}"` : ""}. Leave it. If they want it after all, they can write that on the site, under "Change this screen"; then answer that sentence (wish).`,
     );
 
-  const strange = newPlaces(before, after);
-  if (!strange.length) {
-    if (whose !== "agent") return { counts: "now", marked: false };
-    const early = added && (added.marked || daysBetween(added.at, now) < DAYS_BETWEEN_ADDITIONS);
-    if (!early && onlyAdds(before, after)) return { counts: "now", marked: true };
-  }
+  const because = whereItLeads(before, after) ?? (whose === "agent" ? whyNotAtOnce() : undefined);
+  if (!because) return { counts: "now", marked: whose === "agent" };
 
   if (waiting && (waiting.asked || whose === "agent"))
     throw new Refusal(
@@ -60,14 +59,23 @@ export function consentTo(
       "one_at_a_time",
       `Change ${waiting.n} still waits for the user's answer, and one waits at a time. Leave yours, or take that one back (undo) and make one change of both.`,
     );
-  return {
-    counts: "after a yes",
-    because: strange.length ? leadsTo(strange) : "it is an idea of yours",
-    ...(waiting ? { instead: waiting.n } : {}),
-  };
+  return { counts: "after a yes", because, ...(waiting ? { instead: waiting.n } : {}) };
+
+  function whyNotAtOnce(): string | undefined {
+    const { added, takenOff } = past;
+    const off = takenOff.find((change) => overlap(change.idea, idea));
+    if (off) return `it brings back what change ${off.n} took off`;
+    if (!onlyAdds(before, after)) return "it is more than one small addition";
+    if (added?.marked) return "the last addition by an agent is still new to them";
+    if (added && daysBetween(added.at, now) < DAYS_BETWEEN_ADDITIONS)
+      return `the last addition by an agent was less than ${DAYS_BETWEEN_ADDITIONS} days ago`;
+    return undefined;
+  }
 }
 
-const leadsTo = (links: URL[]) =>
-  `it leads to ${[...new Set(links.map((link) => link.host))].join(" and ")}, where this front does not lead yet`;
+function whereItLeads(before: Shape, after: Shape): string | undefined {
+  const hosts = new Set(newPlaces(before, after).map(({ host }) => host));
+  return hosts.size ? `it leads to ${[...hosts].join(" and ")}, where this front does not lead yet` : undefined;
+}
 
 const daysBetween = (at: string, now: Date) => (now.getTime() - Date.parse(at)) / 864e5;

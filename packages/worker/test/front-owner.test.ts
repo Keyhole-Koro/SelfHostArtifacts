@@ -163,6 +163,37 @@ describe("what an agent has added by itself", () => {
   });
 });
 
+describe("what stood on the front and was taken off", () => {
+  const brings = (n: number) => ({ became: "waits", because: `it brings back what change ${n} took off` });
+
+  it("waits for a yes when an agent brings it back by itself, also by undoing what took it off", async () => {
+    await issue("Canal", "Dredge it", { key: "CAN", state: "todo" });
+    await move(mio, "Canal", { take_out: "next" });
+    const undo = { project: "Canal", base: 1, undo: 1, what: "Shows what comes next" };
+    expect(await json("POST", "/api/v1/fronts", undo)).toMatchObject(brings(1));
+    expect(await json("POST", "/api/v1/fronts", { ...undo, asked: "Undo that" })).toMatchObject({ became: "counts" });
+  });
+
+  it("does so whoever had asked for it, and whatever took it off", async () => {
+    await issue("Creek", "Cut the reeds", { key: "CRE" });
+    await asked("Creek", 0, [guides]);
+    await move(mio, "Creek", { take_out: "guides" });
+    expect(await idea("Creek", 2, [guides]), "though the latest pages stand there still").toMatchObject(brings(2));
+
+    await page("Inlet", "Sand");
+    await idea("Inlet", 0, [put("guides", { show: "list", of: "pages" }, { in: "right" })]);
+    await accept(mio, "Inlet", 1);
+    await takeBack(mio, "Inlet", 1, back);
+    expect(await idea("Inlet", 2, [guides]), "an idea that they used, and did not like").toMatchObject(brings(2));
+
+    await page("Marsh", "Reeds");
+    await idea("Marsh", 0, [guides]);
+    await idea("Marsh", 1, [{ take_out: "guides" }, put("page", { title: "Now" })]);
+    await accept(mio, "Marsh", 2);
+    expect(await idea("Marsh", 2, [guides]), "with a yes to another one").toMatchObject(brings(2));
+  });
+});
+
 describe("an idea that waits", () => {
   it("is answered once: a yes and a no at the same moment do not both count", async () => {
     await page("Yard", "Weeds");

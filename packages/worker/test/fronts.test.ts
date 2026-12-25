@@ -239,7 +239,7 @@ describe("an agent's own idea", () => {
 
   it("waits for the owner when it changes what they know, and one waits at a time", async () => {
     const { body } = await change("Harbor", { steps: [next, { take_out: "changed" }], why: "Nine fit" });
-    expect(body).toMatchObject({ change: 1, became: "waits", because: "it is an idea of yours" });
+    expect(body).toMatchObject({ change: 1, became: "waits", because: "it is more than one small addition" });
     expect(await idsOf("Harbor"), "nothing has changed yet").toEqual(["ask", "work", "next"]);
     expect(await refusal(change("Harbor", { steps: [{ take_out: "work" }] }))).toContain(
       "409 Change 1 still waits for the user's answer",

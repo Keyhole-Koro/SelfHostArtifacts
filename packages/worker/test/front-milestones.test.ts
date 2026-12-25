@@ -127,6 +127,17 @@ describe("a milestone that gets another name", () => {
     await again(list("aims", ["Maiden voyage"]));
   });
 
+  it("is known in what was taken off the front, and comes back only with a yes", async () => {
+    await plan("Sker");
+    await change("Sker", 0, [numbers(far("Launch"))], how);
+    await change("Sker", 1, [{ take_out: "far" }], how);
+    await rename("Sker", "First sail");
+    expect(await change("Sker", 2, [numbers(far("First sail"))])).toMatchObject({
+      became: "waits",
+      because: "it brings back what change 2 took off",
+    });
+  });
+
   it("is known in an idea that the owner accepts in the same moment", async () => {
     await plan("Ness");
     await change("Ness", 0, [{ take_out: "next" }, next]);

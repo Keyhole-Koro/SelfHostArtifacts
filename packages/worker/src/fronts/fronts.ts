@@ -89,12 +89,13 @@ export async function mustBeRight(work: Work, front: Front, after: Shape, earlie
 /** A change that is in force at once, since nobody has to be asked about it. */
 export function countingNow(
   { n, counts }: Front,
-  change: Pick<NewChange, "steps" | "shape" | "what"> & Partial<Pick<NewChange, "undoes" | "began">>,
+  change: Pick<NewChange, "steps" | "shape" | "what"> & Partial<Pick<NewChange, "undoes" | "began" | "took_off">>,
 ): NewChange {
   const now = new Date().toISOString();
   return {
     undoes: null,
     began: null,
+    took_off: null,
     ...change,
     state: "counts",
     base: n,
@@ -135,8 +136,9 @@ export function marksAfter(
   { before, after, by }: { before: Shape; after: Shape; by: keyof typeof TURNS },
 ): Marks {
   return ideas.flatMap(({ n, mark, steps }) => {
+    if (!mark) return [];
     const [stood, stands] = [before, after].map((shape) => stepsWithout(shape, steps).length > 0);
-    return !mark || stood === stands ? [] : { n, mark: TURNS[by][stands ? "back" : "gone"] };
+    return stood === stands ? [] : { n, mark: TURNS[by][stands ? "back" : "gone"] };
   });
 }
 

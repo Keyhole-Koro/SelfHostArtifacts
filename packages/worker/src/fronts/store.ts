@@ -39,6 +39,7 @@ export interface ChangeRow {
   steps: FrontStep[];
   shape: Shape;
   idea: Part[] | null;
+  took_off: Part[] | null;
   /** Of an idea that counted at once. */
   mark: Mark | null;
   undoes: number | null;
@@ -97,8 +98,8 @@ export const readFront = async (db: D1Database, project: string): Promise<FrontR
 export const keepStandard = (db: D1Database, project: string, standard: Standard): Promise<number> =>
   run(db, sql`insert or ignore into fronts (project, standard) values (${project}, ${standard})`);
 
-const COLUMNS = sql`project, n, state, base, steps, shape, idea, mark, undoes, began, what, why, asked, answer, counts,
-  author_user, author_device, author_name, created_at, decided_at`;
+const COLUMNS = sql`project, n, state, base, steps, shape, idea, took_off, mark, undoes, began, what, why, asked, answer,
+  counts, author_user, author_device, author_name, created_at, decided_at`;
 
 export const changeOf = (row: Stored): ChangeRow =>
   ({
@@ -106,6 +107,7 @@ export const changeOf = (row: Stored): ChangeRow =>
     steps: JSON.parse(row["steps"] as string),
     shape: JSON.parse(row["shape"] as string),
     idea: row["idea"] ? JSON.parse(row["idea"] as string) : null,
+    took_off: row["took_off"] ? JSON.parse(row["took_off"] as string) : null,
     counts: JSON.parse(row["counts"] as string),
   }) as unknown as ChangeRow;
 
@@ -161,11 +163,12 @@ export const movesQuery = (project: string, n: number, userId: string): Sql =>
   sql`select count(*) as moves from front_changes
     where project = ${project} and n > ${n} and began is not null and author_user = ${userId}`;
 
-/** What the rules of consent need to know: all that was turned down, what waits, and the ideas that counted at once. */
+/** What the rules of consent need to know: what waits, what was turned down or taken off, and the ideas that counted at once. */
 export async function decisionsOf(db: D1Database, project: string): Promise<ChangeRow[]> {
   const rows = await all<Stored>(
     db,
-    sql`select ${COLUMNS} from front_changes where project = ${project} and (state in ('waits', 'turned_down') or mark is not null)
+    sql`select ${COLUMNS} from front_changes where project = ${project}
+        and (state in ('waits', 'turned_down') or mark is not null or took_off is not null)
       order by n desc limit 100`,
   );
   return rows.map(changeOf);
@@ -220,9 +223,10 @@ export function adding(read: FrontRow, change: NewChange, by: Actor, { marks = [
     inForce(read, { n: change.state === "counts" ? n : read.n, newest: n }),
     sql`insert into front_changes (${COLUMNS})
       values (${project}, ${n}, ${change.state}, ${change.base}, ${JSON.stringify(change.steps)}, ${JSON.stringify(change.shape)},
-        ${change.idea && JSON.stringify(change.idea)}, ${change.mark}, ${change.undoes}, ${change.began}, ${change.what}, ${change.why},
-        ${change.asked}, null, ${JSON.stringify(change.counts)}, ${by.type === "user" ? by.id : null},
-        ${by.type === "device" ? by.id : null}, ${name}, ${change.created_at}, ${change.decided_at})`,
+        ${change.idea && JSON.stringify(change.idea)}, ${change.took_off && JSON.stringify(change.took_off)}, ${change.mark},
+        ${change.undoes}, ${change.began}, ${change.what}, ${change.why}, ${change.asked}, null, ${JSON.stringify(change.counts)},
+        ${by.type === "user" ? by.id : null}, ${by.type === "device" ? by.id : null}, ${name}, ${change.created_at},
+        ${change.decided_at})`,
     sql`update front_changes set state = 'withdrawn', decided_at = ${change.created_at}
       where project = ${project} and n = ${instead ?? null} and state = 'waits'`,
     sql`update front_wishes set done_at = ${change.created_at}, change = ${n}
@@ -244,7 +248,7 @@ export const insertChange = async (
 export async function acceptChange(
   db: D1Database,
   read: FrontRow,
-  { n, steps, shape }: Pick<ChangeRow, "n" | "steps" | "shape">,
+  { n, steps, shape, took_off }: Pick<ChangeRow, "n" | "steps" | "shape" | "took_off">,
   { marks, now }: { marks: Marks; now: string },
 ): Promise<boolean> {
   const { project, newest } = read;
@@ -252,7 +256,7 @@ export async function acceptChange(
   const accepted = await batchUnless(db, STALE, [
     inForce(read, { n, newest }, waits),
     sql`update front_changes set state = 'counts', base = ${read.n}, steps = ${JSON.stringify(steps)},
-        shape = ${JSON.stringify(shape)}, decided_at = ${now}
+        shape = ${JSON.stringify(shape)}, took_off = ${took_off && JSON.stringify(took_off)}, decided_at = ${now}
       where project = ${project} and n = ${n}`,
     ...markAll(read, marks),
   ]);
@@ -260,9 +264,9 @@ export async function acceptChange(
 }
 
 /** What a change says from now on, since something that it names has got another name. */
-export const rewriting = ({ project, n, base, steps, shape, idea }: ChangeRow): Sql =>
+export const rewriting = ({ project, n, base, steps, shape, idea, took_off }: ChangeRow): Sql =>
   sql`update front_changes set base = ${base}, steps = ${JSON.stringify(steps)}, shape = ${JSON.stringify(shape)},
-      idea = ${idea && JSON.stringify(idea)}
+      idea = ${idea && JSON.stringify(idea)}, took_off = ${took_off && JSON.stringify(took_off)}
     where project = ${project} and n = ${n}`;
 
 /** The owner says no to a change that waits. None changed: it did not wait any more. */

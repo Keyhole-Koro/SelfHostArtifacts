@@ -14,7 +14,7 @@ import {
   stepsBackFrom,
   tell,
 } from "./fronts.ts";
-import { ideaOf } from "./ideas.ts";
+import { ideaOf, takenOff } from "./ideas.ts";
 import { differences } from "./shape.ts";
 import { mergeSteps, partName, takeSteps } from "./steps.ts";
 import {
@@ -78,6 +78,7 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
     steps: [],
     shape: before,
     idea: null,
+    took_off: null,
     mark: null,
     undoes: undo ?? null,
     began: null,
@@ -122,6 +123,7 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
       steps,
       shape: after,
       idea: counts && !consent.marked ? null : ideaOf(before, after),
+      took_off: counts ? takenOff(before, after) : null,
       mark: counts && consent.marked ? "new" : null,
       decided_at: counts ? now : null,
     },
@@ -192,5 +194,6 @@ function pastOf(decisions: readonly ChangeRow[]): Past {
     turnedDown: decisions
       .filter(({ idea, state, mark }) => idea && (state === "turned_down" || mark === "unwanted"))
       .map(({ n, idea, answer }) => ({ n, idea: idea!, ...(answer ? { answer } : {}) })),
+    takenOff: decisions.flatMap(({ n, took_off }) => (took_off ? [{ n, idea: took_off }] : [])),
   };
 }

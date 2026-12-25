@@ -17,6 +17,8 @@ create table front_changes (
   steps text not null,               -- JSON: what it does to the front of `base`
   shape text not null,               -- JSON: the front with it
   idea text,                         -- JSON: what it is about, if it waited or nobody asked for it (ideaOf() in fronts/ideas.ts)
+  took_off text,                     -- JSON: what it took off the front when it came into force, in the same words. No agent
+                                     -- brings that back by itself
   mark text,                         -- of an idea that counted at once: new | kept | unwanted (the owner took it away on
                                      -- the site) | withdrawn (an agent did, whoever wanted that)
   seen integer not null default 0,   -- on how many days the owner opened the front while it was marked as new,

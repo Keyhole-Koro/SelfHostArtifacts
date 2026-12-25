@@ -16,7 +16,7 @@ const HARBOR = {
     ],
   },
 } as Shape;
-const NOTHING: Past = { turnedDown: [] };
+const NOTHING: Past = { turnedDown: [], takenOff: [] };
 
 const put = (id: string, says: object, more: object = {}): FrontStep =>
   ({ put: { id, ...says }, ...more }) as FrontStep;
@@ -36,6 +36,7 @@ describe("what the person asked for", () => {
       waiting: { n: 7, asked: true },
       added: { at: NOW.toISOString(), marked: true },
       turnedDown: [],
+      takenOff: [{ n: 4, idea: ideaOf(HARBOR, takeSteps(HARBOR, [guide])) }],
     };
     expect(consent(steps, past, "asked")).toEqual({ counts: "now", marked: false });
   });
@@ -92,10 +93,11 @@ describe("an agent's own idea", () => {
   });
 
   it("comes at most once in seven days, and not while the last one is still marked", () => {
-    const added = (at: string, marked = false) => consent([guide], { added: { at, marked } }).counts;
-    expect(added("2027-01-14T09:00:00Z")).toBe("after a yes");
-    expect(added("2027-01-13T09:00:00Z")).toBe("now");
-    expect(added("2027-01-01T09:00:00Z", true)).toBe("after a yes");
+    const added = (at: string, marked = false) => consent([guide], { added: { at, marked } });
+    const waits = (because: string) => ({ counts: "after a yes", because });
+    expect(added("2027-01-14T09:00:00Z")).toEqual(waits("the last addition by an agent was less than 7 days ago"));
+    expect(added("2027-01-13T09:00:00Z")).toEqual(COUNTS);
+    expect(added("2027-01-01T09:00:00Z", true)).toEqual(waits("the last addition by an agent is still new to them"));
   });
 
   it("waits alone: a second one is refused", () => {

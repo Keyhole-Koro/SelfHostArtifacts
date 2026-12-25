@@ -1,6 +1,6 @@
 /** What agents think of by themselves: what such an idea is about, and what of it stands on a front. */
 import type { Fact, FrontBlock, FrontStep, Region, Shape } from "@artifact/shared";
-import { differences, factsIn, idsIn, type Placed, placeOf, written } from "./shape.ts";
+import { blocksOf, differences, factsIn, idsIn, type Placed, placeOf, written } from "./shape.ts";
 import { patchTo } from "./steps.ts";
 
 /**
@@ -25,6 +25,24 @@ export function ideaOf(before: Shape, after: Shape): Part[] {
     return [...(was ? shownBy(was.block).map(gone) : []), ...(is ? shownBy(is.block) : [])];
   });
 }
+
+/** What stands on a front before a change and is gone after it; null when nothing is. */
+export function takenOff(before: Shape, after: Shape): Part[] | null {
+  const gone: Part[] = [];
+  const left = standingOn(after).map(textOf);
+  for (const part of standingOn(before)) {
+    // Two blocks can show the same, as the latest pages and all of them. Each that is left stands for one.
+    const at = left.indexOf(textOf(part));
+    if (at < 0) gone.push(part);
+    else left.splice(at, 1);
+  }
+  return gone.length ? gone : null;
+}
+
+const standingOn = (shape: Shape): Part[] => [
+  ...blocksOf(shape).flatMap(({ block }) => shownBy(block)),
+  ...wordsOf(shape.look ?? {}),
+];
 
 /** Whether two ideas have something in common. */
 export const overlap = (one: readonly Part[], other: readonly Part[]): boolean => !one.every(notIn(other));

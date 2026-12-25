@@ -20,7 +20,7 @@ export async function renameOnFront(work: Work, project: string, names: NewNames
   if (!names.size) return [];
   const front = frontIn(await readFront(work.db, project));
   const decisions = await decisionsOf(work.db, project);
-  const said = [front?.shape, ...decisions.map(({ steps, idea }) => [steps, idea])];
+  const said = [front?.shape, ...decisions.map(({ steps, idea, took_off }) => [steps, idea, took_off])];
   if (!front || !milestonesIn(said).some((name) => names.has(name))) return [];
 
   const renamed = <T>(said: T): T => withNames(said, names);
@@ -34,7 +34,12 @@ export async function renameOnFront(work: Work, project: string, names: NewNames
     : [inForce(front, front)];
 
   for (const change of decisions) {
-    let says = { ...change, steps: renamed(change.steps), idea: renamed(change.idea) };
+    let says = {
+      ...change,
+      steps: renamed(change.steps),
+      idea: renamed(change.idea),
+      took_off: renamed(change.took_off),
+    };
     if (change.state === "waits" && change.steps.every(isKnownStep)) {
       const { steps, shape, meet } = mergeSteps(await shapeAt(work, front, change.base), front.shape, change.steps);
       // From now on it is made for the front with the new names, unless it did not fit before either.
