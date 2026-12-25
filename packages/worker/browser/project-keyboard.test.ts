@@ -148,10 +148,12 @@ describe("the ring around what has the focus", () => {
 });
 
 describe("a button", () => {
-  it("folds a pane also with the space bar, and does nothing where there is no pane", async () => {
+  it("folds a pane also with the space bar, once however long that is held, and does nothing where there is no pane", async () => {
     await project("Wharf", "WHA");
     const page = await open("/p/Wharf", mika);
-    await press(button(page, "Left pane"), "Space");
+    await button(page, "Left pane").focus();
+    for (const _ of [1, 2]) await page.keyboard.down("Space");
+    await page.keyboard.up("Space");
     await expect(left(page)).toBeHidden();
     await press(button(page, "Right pane"));
     await change("Wharf", 0, askAtTheRight, asked);

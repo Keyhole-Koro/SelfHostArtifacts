@@ -1,7 +1,7 @@
 /** Going from one screen of a project to the next: links, sheets, the way back, and what is asked for last. */
 import type { FrontStep } from "@artifact/shared";
 import { beforeAll, describe, it } from "@artifact/testing";
-import type { Locator, Page } from "playwright";
+import type { Locator, Page, ViewportSize } from "playwright";
 import { answered, BROWSER, DESK, expect, hold, holdAnswer, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import {
   asked,
@@ -163,25 +163,38 @@ describe("the left pane of an upright tablet", () => {
 });
 
 describe("a window that becomes wider or narrower", () => {
-  it("can be used as a whole then, and no pane comes up as a sheet", async () => {
-    await project("Levee", "LEV");
-    const wide = (width: number) => ({ width, height: 834 });
-    const page = await open("/p/Levee?open=LEV-2", mika, { viewport: wide(507) });
+  const [narrow, wide] = [507, 834].map((width) => ({ width, height: 834 })) as [ViewportSize, ViewportSize];
+  const openNarrow = async (path: string) => {
+    const page = await open(path, mika, { viewport: narrow });
     await expect(page.locator("main")).toHaveJSProperty("inert", true);
-    // Without a screen WebKit draws only when it is asked to, and knows the new size only then.
+    // Without a screen WebKit draws only when it is asked to, and knows a new size only then.
     await page.evaluate(() =>
       requestAnimationFrame(function draw() {
         requestAnimationFrame(draw);
       }),
     );
-    await page.setViewportSize(wide(834));
+    return page;
+  };
+
+  it("can be used as a whole then, and no pane comes up as a sheet", async () => {
+    await project("Levee", "LEV");
+    const page = await openNarrow("/p/Levee?open=LEV-2");
+    await page.setViewportSize(wide);
     await expect(page.locator("main")).toHaveJSProperty("inert", false);
     await follow(beside(page, "LEV-2"), "Close");
     await press(page, "Left pane");
     await expect(left(page)).toBeVisible();
-    await page.setViewportSize(wide(507));
+    await page.setViewportSize(narrow);
     await expect(left(page)).toBeHidden();
     await expect(page.locator("main")).toHaveJSProperty("inert", false);
+  });
+
+  it("has no sheet of projects any more, which the next press would close", async () => {
+    await project("Lock", "LOC");
+    const page = await openNarrow("/p/Lock#projects");
+    await page.setViewportSize(wide);
+    await press(page, "Left pane");
+    await expect(left(page)).toBeVisible();
   });
 });
 

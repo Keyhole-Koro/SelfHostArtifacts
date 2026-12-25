@@ -43,6 +43,7 @@ addEventListener("resize", told);
 for (const kind of [phone, wide])
   kind.addEventListener("change", () => {
     left()?.classList.remove("open"); // What was a pane does not come up as a sheet.
+    if (location.hash === "#projects") closeSheet(); // Only on a phone they are one.
     told();
   });
 

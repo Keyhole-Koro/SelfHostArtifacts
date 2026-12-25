@@ -63,11 +63,11 @@ document.addEventListener("click", (event) => {
   event.preventDefault();
 });
 
-// A link that says that it is a button is pressed like one.
+// A link that says that it is a button is pressed like one: once, however long one holds the key.
 on("keydown", "a[role=button]", (button: HTMLElement, event) => {
   if (event.key !== " ") return;
   event.preventDefault();
-  button.click();
+  if (!event.repeat) button.click();
 });
 
 /** A row of a table is a link as a whole. */
