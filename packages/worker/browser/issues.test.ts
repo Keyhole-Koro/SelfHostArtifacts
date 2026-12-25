@@ -204,7 +204,7 @@ describe("the list that nobody touches", () => {
     await page.clock.runFor(30_000);
     await expect(line(page, "Buy a mast")).toBeVisible();
     // After ten quiet minutes it is loaded all the same: "just now" would not be true any more.
-    const loaded = page.waitForRequest((request) => request.url().endsWith("/issues"));
+    const loaded = answered(page, /\/issues$/);
     await page.clock.fastForward(601_000);
     await loaded;
     // Back from another page, when the browser has kept this one as it was.
