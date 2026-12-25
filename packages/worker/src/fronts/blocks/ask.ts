@@ -15,7 +15,7 @@ export interface AskRow extends AskedIssue {
   total: number;
 }
 
-const USUAL_LIMIT = 3;
+const USUAL_LIMIT = 5;
 /** Whoever asked waits for the answer: those first, then what is urgent, and what has waited longest. */
 const FIRST_TO_ANSWER = sql`not exists (select 1 from issue_comments c where c.issue_id = i.id and c.asks = 1 and c.settled_at is null),
   ${KINDS.issues.rank["priority"]!}, i.decision_at, i.number`;

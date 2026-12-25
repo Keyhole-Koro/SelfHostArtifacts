@@ -54,6 +54,7 @@ export type Happening =
   | "pull"
   | "commit"
   | "comment_deleted"
+  | "unanswered"
   | "waiting"
   | "settled";
 

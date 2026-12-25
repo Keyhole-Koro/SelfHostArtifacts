@@ -371,8 +371,35 @@ tr[aria-selected="true"] td:last-child {
   border-top: 1px solid var(--line);
 }
 .ask > .md {
-  color: var(--ink-2);
   max-width: 46em;
+}
+/* A long text shows its first lines, and the others at a press. */
+.md:has(+ .rest:not([open], .where-narrow)) {
+  max-height: 8.5em;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 5.1em, transparent);
+}
+.rest > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin: -6px 0 -4px;
+  font-size: var(--t2);
+  color: var(--ink-2);
+}
+.rest:is([open], .where-narrow) > summary {
+  display: none;
+}
+@container (max-width: 470px) {
+  .md:has(+ .rest:not([open])) {
+    max-height: 8.5em;
+    overflow: hidden;
+    mask-image: linear-gradient(#000 5.1em, transparent);
+  }
+  .rest.where-narrow:not([open]) > summary {
+    display: inline-flex;
+  }
 }
 
 /* ---- Answers ---- */
@@ -380,31 +407,78 @@ tr[aria-selected="true"] td:last-child {
   margin-top: 12px;
 }
 .choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  max-width: 46em;
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line-2);
 }
-.choices .btn {
-  height: auto;
-  min-height: 44px;
-  padding-block: 9px;
-  white-space: normal;
-  text-align: left;
-  flex-shrink: 1;
-  line-height: 1.4;
+.choices > * + * {
+  border-top: 1px solid var(--line);
+}
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 11px 14px;
+  line-height: 24px;
+}
+.choice > .n {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 24px;
+  flex-shrink: 0;
+}
+.choice > .w {
+  flex: 1;
+  min-width: 0;
+}
+.choice:has(> .tag) > .w {
+  font-weight: 600;
+}
+.choice > .tag {
+  margin: 2px 0;
+}
+@container (max-width: 470px) {
+  .choice {
+    flex-wrap: wrap;
+  }
+  .choice > .w {
+    flex-basis: calc(100% - 28px);
+  }
+  .choice > .tag {
+    margin: 4px 0 2px 28px;
+  }
+}
+.choice:focus-visible {
+  outline-offset: -3px;
+}
+.choices > :first-child {
+  border-radius: 12px 12px 0 0;
+}
+.choices > :last-child,
+.choices > :last-child > summary {
+  border-radius: 0 0 12px 12px;
+}
+.choice:active {
+  background: var(--fill-2);
+}
+@media (hover: hover) {
+  .choice:hover {
+    background: var(--fill);
+  }
 }
 .other > summary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-size: var(--t2);
   color: var(--ink-2);
 }
 .other[open] > summary {
   display: none;
 }
-.other[open] {
-  margin-top: 10px;
+.other .write {
+  margin: 6px;
+  border-radius: 8px;
 }
 .write {
   display: flex;
