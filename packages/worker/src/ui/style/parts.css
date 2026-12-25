@@ -404,6 +404,8 @@ a.fact[target] {
   padding: 10px 12px 10px 0;
 }
 .toast :is(a, button) {
+  display: inline-flex;
+  align-items: center;
   font-weight: 600;
   min-height: 40px;
   padding: 0 14px;
