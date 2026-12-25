@@ -122,8 +122,10 @@ function lookBar({ screen, project }: Around, change: ChangeRow | undefined): Ht
       { back: addressWith(screen.url, without) },
       html`<button class="btn ${kind}">${says}</button>`,
     );
+  const deeds = html`${change && deed("undo", t.look.undo, "flat")}${deed("return", t.look.back, "go")}`;
+  const close = addressWith(screen.url, { ...without, panel: "past" });
   return bar(
     t.look.label,
-    html`<p>${change ? t.look.of(time(dayOf(change), screen.clock)) : t.look.first}<small>${title(change?.what ?? t.change.began)}</small></p><div class="c"><a class="btn flat" href="${addressWith(screen.url, { ...without, panel: "past" })}" data-close>${t.look.close}</a>${change && deed("undo", t.look.undo, "flat")}${deed("return", t.look.back, "go")}</div>`,
+    html`<p>${change ? t.look.of(time(dayOf(change), screen.clock)) : t.look.first}<small>${title(change?.what ?? t.change.began)}</small></p><div class="c">${deeds}</div><a class="tool" href="${close}" data-close aria-label="${t.look.close}">${icon("close", 20)}</a>`,
   );
 }

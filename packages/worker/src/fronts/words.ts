@@ -232,7 +232,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       first: "The first screen",
       back: "Go back to it",
       close: "Close",
-      undo: "Take only this back",
+      undo: "Undo only this",
     },
     move: {
       label: "Arrange the blocks",

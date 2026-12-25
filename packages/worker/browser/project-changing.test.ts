@@ -7,7 +7,7 @@ import { signedJson } from "../test/support/helpers.ts";
 import { DESK, expect, open, PHONE, TABLET } from "./browser.ts";
 import { agent, issue, type Person, person, published } from "./seed.ts";
 
-const SMALL = { ...PHONE, viewport: { width: 375, height: 667 } };
+const SMALL = { ...PHONE, viewport: { width: 320, height: 568 } };
 const UPRIGHT = { ...TABLET, viewport: { width: 834, height: 1194 } };
 const SIZES = Object.entries({
   "a small phone": SMALL,
@@ -34,15 +34,22 @@ async function change(project: string, body: object): Promise<void> {
   if (!answer.ok) throw new Error(await answer.text());
 }
 
-/** Whether one can read all of it: nothing cuts it off, and nothing lies above it. */
+/** Whether one can read all of it: it has room for its words, nothing cuts them off, and nothing lies above them. */
 const isInSight = (what: Locator): Promise<boolean> =>
-  what.evaluate((it) =>
-    [...it.getClientRects()].every(({ left, right, top, bottom }) =>
-      [left + 1, (left + right) / 2, right - 1].every((x) =>
-        it.contains(document.elementFromPoint(x, (top + bottom) / 2)),
-      ),
-    ),
-  );
+  what.evaluate((it) => {
+    const words = document.createRange();
+    words.selectNodeContents(it);
+    const box = it.getBoundingClientRect();
+    // When something is too wide, a phone makes the window wider, so that there is more of it than one sees.
+    const edge = Math.min(box.right + 1, document.documentElement.clientWidth);
+    return [...words.getClientRects()].every(
+      ({ left, right, top, bottom }) =>
+        right <= edge &&
+        [left + 1, (left + right) / 2, right - 1].every((x) =>
+          it.contains(document.elementFromPoint(x, (top + bottom) / 2)),
+        ),
+    );
+  });
 
 describe("an idea of an agent", () => {
   it("shows the whole address of a place to which it leads, on the screen and beside what is there", async () => {
@@ -75,13 +82,34 @@ describe("an idea of an agent", () => {
         const page = await open("/p/Pier", mika, screen);
         await page.context().addCookies([{ name: FOLDED_COOKIE, value: "left:1,right:1", url: page.url() }]);
         await page.goto(`/p/Pier?idea=${i + 1}`);
-        const changed = page.locator(".tape:visible", { hasText: name });
+        const changed = page.locator(".tape:visible").getByRole("heading", { name });
         await changed.scrollIntoViewIfNeeded();
         expect(await isInSight(changed), `${name} on ${size}`).toBe(true);
         await page.close();
       }
       await change("Pier", { undo: i + 1 });
     }
+  });
+});
+
+describe("the bar at the lower edge", () => {
+  it("has room for all that one can do there on a small phone, in both languages", async () => {
+    await project("Quay", "QUA");
+    for (const [base, title] of ["At work", "In hand"].entries())
+      await change("Quay", { base, steps: [{ put: { id: "work", title } }], asked: `Call it "${title}"` });
+    await change("Quay", { base: 2, steps: [{ take_out: "next" }] });
+    for (const locale of ["en-US", "ja-JP"])
+      for (const [path, count] of [
+        ["/p/Quay?look=1", 3],
+        ["/p/Quay?idea=3", 5],
+      ] as const) {
+        const page = await open(path, mika, { ...SMALL, locale });
+        const all = await page.locator(".mode :is(a, summary, button):visible").all();
+        expect(all).toHaveLength(count);
+        for (const one of all)
+          expect(await isInSight(one), `${path} in ${locale}: ${await one.innerText()}`).toBe(true);
+        await page.close();
+      }
   });
 });
 
