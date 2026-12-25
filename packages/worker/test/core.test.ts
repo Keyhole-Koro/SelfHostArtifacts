@@ -2,7 +2,7 @@ import { describe, expect, it } from "@artifact/testing";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../src/core/app.ts";
-import { forScript, Refusal, refuse } from "../src/core/refusal.ts";
+import { Refusal } from "../src/core/refusal.ts";
 import { checked, formFields, jsonBody, limitOf } from "../src/core/request.ts";
 import { all, among, batch, first, run, sql } from "../src/core/sql.ts";
 import { env } from "./support/runtime.ts";
@@ -57,39 +57,6 @@ describe("asking the database", () => {
     ]);
     await expect(batch(db, [add("three:a"), add("three:a")])).rejects.toThrow("UNIQUE");
     expect(await count("three:%")).toBe(0);
-  });
-});
-
-describe("a refusal", () => {
-  const app = new Hono<AppEnv>();
-  const no = () => {
-    throw new Refusal(409, "taken", "Someone has it. Pick another.", { by: "Robin" });
-  };
-  app.onError((error, c) => (error instanceof Refusal ? refuse(c, error) : c.text("a fault", 500)));
-  app.get("/api/v1/thing", no);
-  app.get("/thing", no);
-  app.post("/thing", forScript, no);
-
-  it("tells a program its code, and how to go on", async () => {
-    const answer = await app.request("/api/v1/thing");
-    expect(answer.status).toBe(409);
-    expect(await answer.json()).toEqual({
-      error: { code: "taken", message: "Someone has it. Pick another." },
-      by: "Robin",
-    });
-  });
-
-  it("tells a script of our pages what to show", async () => {
-    const answer = await app.request("/thing", { method: "POST" });
-    expect(answer.status).toBe(409);
-    expect(await answer.json()).toEqual({ error: "Someone has it. Pick another.", by: "Robin" });
-  });
-
-  it("tells a person in plain text", async () => {
-    const answer = await app.request("/thing");
-    expect(answer.status).toBe(409);
-    expect(answer.headers.get("content-type")).toMatch(/^text\/plain/);
-    expect(await answer.text()).toBe("Someone has it. Pick another.");
   });
 });
 

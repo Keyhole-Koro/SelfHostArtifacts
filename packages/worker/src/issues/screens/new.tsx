@@ -24,7 +24,8 @@ newScreen.get("/new", passkeyed, async (c) => {
   const { work } = c.var;
   const all = await trackersInFull(work);
   const trackers = all.filter(({ changeable }) => changeable);
-  if (!trackers.length) return all.length ? c.text(t.readOnly, 403) : startPage(c);
+  if (!all.length) return startPage(c);
+  if (!trackers.length) throw new Refusal(403, "read_only", t.readOnly);
   const ref = issueRef(c.req.query("parent") ?? "");
   const parent = ref && (await findIssue(work, ref));
   const under = parent && trackers.some(({ project }) => project === parent.project) ? parent : undefined;

@@ -7,7 +7,7 @@ import { signedIn } from "./accounts/session.ts";
 import { api } from "./api.ts";
 import type { AppEnv } from "./core/app.ts";
 import { type Env, loadConfig } from "./core/env.ts";
-import { Refusal, refuse } from "./core/refusal.ts";
+import { Refusal } from "./core/refusal.ts";
 import { pageSecurity } from "./core/security.ts";
 import { workOf } from "./core/work.ts";
 import { cleanup } from "./cron.ts";
@@ -39,6 +39,7 @@ import { assetResponse } from "./ui/assets.ts";
 import { FRAME_SCRIPT, PHRASES_SCRIPT, SITE_STYLE } from "./ui/document.ts";
 import paperInPaper from "./ui/papers/paper-in-paper.browser.ts?script";
 import papers from "./ui/papers/papers.browser.ts?script";
+import { refuse } from "./ui/refused.ts";
 import ui from "./ui/ui.browser.ts?script";
 
 export const app = new Hono<AppEnv>();
@@ -67,10 +68,12 @@ app.onError((error, c) => {
     return refuse(c, new Refusal(409, "overtaken", "Something else was stored at the same moment. Try again."));
   }
   console.error("unhandled", error);
-  if (!c.req.path.startsWith("/api/")) return c.text("Something went wrong.", 500);
   const message = "The server failed. Try again; if it keeps failing, check the Worker logs.";
-  return c.json({ error: { code: "internal", message } }, 500);
+  return refuse(c, new Refusal(500, "internal", message));
 });
+app.notFound((c) =>
+  refuse(c, new Refusal(404, "not_found", "There is nothing at this address, or it is not shared with you.")),
+);
 
 // What programs ask for, and what our pages load: each sets the headers that it needs.
 app.get("/health", (c) => c.text("ok"));

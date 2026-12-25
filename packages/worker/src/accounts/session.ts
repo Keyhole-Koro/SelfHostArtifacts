@@ -98,10 +98,10 @@ export const onlyOwner = viewerWho((viewer) => viewer.sessionKind === "full", "r
 function viewerWho(isSignedIn: (viewer: Viewer) => boolean, role?: Role): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const viewer = await currentViewer(c);
-    if (viewer && role && viewer.role !== role)
-      throw new Refusal(403, "only_owner", "Only the owner can open this page.");
-    if (!viewer || !isSignedIn(viewer)) return loginRedirect(c);
+    if (!viewer) return loginRedirect(c);
     c.set("viewer", viewer);
+    if (role && viewer.role !== role) throw new Refusal(403, "only_owner", "Only the owner can open this page.");
+    if (!isSignedIn(viewer)) return loginRedirect(c);
     actAs(c, { type: "user", id: viewer.userId, name: viewer.name, role: viewer.role });
     await next();
   };
