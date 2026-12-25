@@ -32,12 +32,14 @@ describe("filling in a page", () => {
     await expect(trip.getByRole("listitem").filter({ hasText: "Rope" }).getByRole("checkbox")).not.toBeChecked();
   });
 
-  it("goes to the next box with Enter", async () => {
+  it("goes to the next box with Enter, but not with the one that ends a word", async () => {
     const page = await open(await list(), mika);
-    const trip = inside(page, "Trip");
-    await trip.getByRole("textbox", { name: "Bread" }).fill("Mika");
-    await trip.getByRole("textbox", { name: "Bread" }).press("Enter");
-    await expect(trip.getByRole("textbox", { name: "Salt" })).toBeFocused();
+    const [bread, salt] = ["Bread", "Salt"].map((name) => inside(page, "Trip").getByRole("textbox", { name }));
+    await bread!.fill("Mika");
+    await bread!.dispatchEvent("keydown", { key: "Enter", keyCode: 229 });
+    await expect(bread!).toBeFocused();
+    await bread!.press("Enter");
+    await expect(salt!).toBeFocused();
   });
 
   it("keeps a value whatever is in it, on one line, and its box grows with it", async () => {
