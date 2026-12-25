@@ -144,6 +144,58 @@ describe("page sets", () => {
     expect((await detail(device, cpu.id)).title).toBe("CPU time");
   });
 
+  it("goes on from what another build of the set stored meanwhile", async () => {
+    const device = await createDevice();
+    const { body } = await publishSet(device, BUILD, { key: "busy" });
+    const [map, film] = [byKey(body, "map").id, byKey(body, "film/key").id];
+    // The other build gets to the film while this one stores the map.
+    await env.DB.prepare(
+      `create trigger meanwhile after insert on versions when new.artifact_id = '${map}' begin
+         insert into versions (artifact_id, version, entry, files, created_by, created_at)
+           select artifact_id, 2, entry, files, created_by, created_at from versions where artifact_id = '${film}';
+         update artifacts set current_version = 2 where id = '${film}';
+       end`,
+    ).run();
+    const again = await publishSet(device, { ...BUILD, "shared.js": "console.log(2)" }, { key: "busy" });
+    await env.DB.prepare("drop trigger meanwhile").run();
+    expect(again.status).toBe(200);
+    expect(again.body.pages.map((page: any) => [page.key, page.version])).toEqual([
+      ["map", 2],
+      ["film/key", 3],
+    ]);
+  });
+
+  it("leaves a page in the project that somebody moved it to, and still gives it what the build has", async () => {
+    const device = await createDevice();
+    const first = await publishSet(device, BUILD, { key: "moved" });
+    const film = byKey(first.body, "film/key");
+    await signedJson(device, "PATCH", `/api/v1/artifacts/${film.id}`, { project: "Loft" });
+    const again = await publishSet(device, BUILD, { key: "moved" });
+    expect(byKey(again.body, "film/key")).toMatchObject({ id: film.id, status: "unchanged" });
+    expect(await detail(device, film.id)).toMatchObject({ project: "Loft", parent: null, version: 1 });
+    const files = { ...BUILD, "film/key.html": "<h1>Another key</h1>" };
+    const changed = await publishSet(device, files, { key: "moved" });
+    expect(byKey(changed.body, "film/key")).toMatchObject({ id: film.id, status: "updated" });
+    expect(await detail(device, film.id)).toMatchObject({ project: "Loft", parent: null, version: 2 });
+  });
+
+  it("puts a new page under its parent wherever somebody moved that, and moves no other page after it", async () => {
+    const device = await createDevice();
+    const files = { ...BUILD, "film/cpu.html": "<h1>CPU</h1>" };
+    const first = await publishSet(device, BUILD, { key: "followed" });
+    const [map, film] = [byKey(first.body, "map"), byKey(first.body, "film/key")];
+    await signedJson(device, "PATCH", `/api/v1/artifacts/${film.id}`, { parent: null });
+    await signedJson(device, "PATCH", `/api/v1/artifacts/${map.id}`, { project: "Attic" });
+    const again = await publishSet(device, files, {
+      key: "followed",
+      pages: [...PAGES, { key: "film/cpu", title: "CPU time", entry: "film/cpu.html", parent: "map" }],
+    });
+    expect(again.status).toBe(200);
+    expect(await detail(device, map.id)).toMatchObject({ project: "Attic", parent: null });
+    expect(await detail(device, film.id)).toMatchObject({ project: "Sets", parent: null });
+    expect(await detail(device, byKey(again.body, "film/cpu").id)).toMatchObject({ project: "Attic", parent: map.id });
+  });
+
   it("brings a page of the set back from the trash, at its URL, when a build has its key again", async () => {
     const device = await createDevice();
     const files = { ...BUILD, "film/cpu.html": "<h1>CPU</h1>" };
@@ -288,5 +340,10 @@ describe("page sets", () => {
     const moved = await publishSet(device, BUILD, { key: "bad", adopt: { map: elsewhere.body.id } });
     expect(moved.status).toBe(400);
     expect(moved.body.error.message).toContain("the project Elsewhere");
+    const under = await publishSet(device, BUILD, { key: "bad", parent: elsewhere.body.id });
+    expect(under.status).toBe(400);
+    expect(under.body.error.message).toBe(
+      "The parent page is in the project Elsewhere; the set's pages are in the project Sets.",
+    );
   });
 });

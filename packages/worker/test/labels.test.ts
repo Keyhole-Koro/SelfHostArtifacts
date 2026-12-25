@@ -99,6 +99,10 @@ describe("labels", () => {
     const reader = await sessionCookie("viewer");
     const refused = await browserPost(`/a/${page.body.id}/labels`, reader.cookie, { csrf: reader.csrf, add: "mine" });
     expect(refused.status).toBe(403);
+    for (const add of ["", "no!", "x".repeat(31)])
+      expect((await browserPost(`/a/${page.body.id}/labels`, owner.cookie, { csrf: owner.csrf, add })).status).toBe(
+        400,
+      );
     const search = await (await browserGet(`/search?q=${encodeURIComponent("label:runbook")}`, owner.cookie)).text();
     expect(search).toContain(`/a/${page.body.id}`);
   });

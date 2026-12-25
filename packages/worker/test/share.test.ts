@@ -75,6 +75,8 @@ describe("public links", () => {
     const path = await share(id, owner);
     expect((await browserGet(path.slice(0, -2) + "AA")).status).toBe(404);
     expect((await browserGet(`${path}x`)).status).toBe(404);
+    expect((await browserGet(`/s/${id}/not*a*key`)).status).toBe(404);
+    expect((await browserPost(`/a/${"0".repeat(16)}/share`, owner.cookie, { csrf: owner.csrf })).status).toBe(404);
   });
 
   it("shows the newest version after a republish", async () => {
@@ -188,12 +190,17 @@ describe("public links", () => {
     expect(claimsOf(src)).toHaveProperty("l");
     const late = await ranOut(src);
     expect((await browserGet(late)).status).toBe(403);
-    const renew = (token: string, at = path) =>
+    const ask = (body: string, at = path) =>
       SELF.fetch(`${ORIGIN}${at}/lease`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token }),
+        body,
       });
+    const renew = (token: string, at = path) => ask(JSON.stringify({ token }), at);
+    for (const body of ["", "null", "{}"]) {
+      const res = await ask(body);
+      expect([res.status, await res.json()]).toEqual([400, { error: "That is not the lease of this page." }]);
+    }
     expect((await renew(tokenOf(late))).status).toBe(200);
     expect(await (await browserGet(late)).text()).toBe("<h1>hello public</h1>");
     // Another page's public link does not renew it.

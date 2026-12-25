@@ -114,6 +114,10 @@ describe("page restrictions", () => {
     const free = (await publish(await createDevice(), PAGE, { project: "Frozen", title: "Free" })).body.id as string;
     expect((await browserPost(`/a/${free}/parent`, other.cookie, { csrf: other.csrf, parent })).status).toBe(403);
     expect((await browserPost("/new", other.cookie, { csrf: other.csrf, parent, title: "Under" })).status).toBe(403);
+    // Taken off, somebody reads it like everyone else.
+    const { csrf, cookie } = owner;
+    expect((await browserPost(`/a/${parent}/access/remove`, cookie, { csrf, user: editor.userId })).status).toBe(303);
+    expect((await browserPost(`/a/${child}/labels`, editor.cookie, { csrf: editor.csrf, add: "y" })).status).toBe(403);
   });
 
   it("tell only the people who may see the page", async () => {

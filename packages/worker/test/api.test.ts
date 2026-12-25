@@ -92,6 +92,12 @@ describe("blobs", () => {
     });
     expect(res.status).toBe(413);
   });
+
+  it("asks for the length of a file before it reads one", async () => {
+    const device = await createDevice();
+    const res = await signedFetch(device, "PUT", `/api/v1/blobs/${await sha256Hex("x")}`, { body: utf8("x") });
+    expect(res.status).toBe(411);
+  });
 });
 
 describe("publishing", () => {
@@ -136,6 +142,22 @@ describe("publishing", () => {
     expect(await latest.text()).toBe("<h1>v2</h1>");
   });
 
+  it("stores a version together with the move that comes with it, or neither", async () => {
+    const device = await createDevice();
+    const { body } = await publish(device, { "index.html": "a" }, { project: "Quay" });
+    const next = () => publish(device, { "index.html": "b" }, { id: body.id, base_version: 1, project: "Pier" });
+    const now = async () => (await signedFetch(device, "GET", `/api/v1/artifacts/${body.id}`)).json();
+    await env.DB.prepare(
+      `create trigger stuck before update on artifacts when new.project is not old.project
+        begin select raise(abort, 'stuck'); end`,
+    ).run();
+    const failed = await next().finally(() => env.DB.prepare("drop trigger stuck").run());
+    expect(failed.status).toBe(500);
+    expect(await now()).toMatchObject({ version: 1, project: "Quay" });
+    expect((await next()).status).toBe(200);
+    expect(await now()).toMatchObject({ version: 2, project: "Pier" });
+  });
+
   it("says that a file is not there, whatever is asked for", async () => {
     const device = await createDevice();
     const { body } = await publish(device, { "index.html": "a" });
@@ -157,6 +179,37 @@ describe("publishing", () => {
     expect(stale.status).toBe(409);
     expect(stale.body.current_version).toBe(2);
     expect(stale.body.error.message).toContain("Version 2 is the latest");
+  });
+
+  it("keeps the first of two versions that are sent at the same moment, and tells the other", async () => {
+    const device = await createDevice();
+    const { body } = await publish(device, { "index.html": "a" }, { project: "Quay" });
+    const send = async (title: string, project: string) => {
+      const files = { "index.html": `sha256:${await sha256Hex("a")}` };
+      return signedJson(device, "PUT", `/api/v1/artifacts/${body.id}`, { title, project, entry: "index.html", files });
+    };
+    // While the site looks for the files of one, it stores the other.
+    const head = env.BLOBS.head.bind(env.BLOBS);
+    env.BLOBS.head = async (key) => {
+      env.BLOBS.head = head;
+      expect((await send("First", "Quay")).status).toBe(200);
+      return head(key);
+    };
+    const late = await send("Late", "Pier");
+    expect(late.status).toBe(409);
+    expect(await late.json()).toMatchObject({ error: { code: "version_conflict" }, current_version: 2 });
+    const now = (await (await signedFetch(device, "GET", `/api/v1/artifacts/${body.id}`)).json()) as any;
+    expect(now).toMatchObject({ title: "First", project: "Quay", version: 2 });
+    expect(now.versions).toHaveLength(2);
+  });
+
+  it("refuses a version of over 100MB", async () => {
+    const device = await createDevice();
+    await env.BLOBS.put(`blobs/${"5".repeat(64)}`, new Uint8Array(21 * 1024 * 1024));
+    const files = Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`${n}.html`, `sha256:${"5".repeat(64)}`]));
+    const res = await signedJson(device, "POST", "/api/v1/artifacts", { title: "Large", entry: "1.html", files });
+    expect(res.status).toBe(413);
+    expect(((await res.json()) as any).error.message).toContain("this one is 105MB");
   });
 
   it("refuses a manifest that references files that were not uploaded", async () => {
@@ -208,6 +261,14 @@ describe("publishing", () => {
       allow_connect: ["*"],
     });
     expect(res.status).toBe(400);
+  });
+
+  it("lists as many pages as asked for, also when that is not a whole number", async () => {
+    const device = await createDevice();
+    for (const title of ["One", "Two", "Three"]) await publish(device, { "index.html": title }, { title });
+    const res = await signedFetch(device, "GET", "/api/v1/artifacts?limit=2.5");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { artifacts: unknown[] }).artifacts).toHaveLength(2);
   });
 
   it("moves a deleted artifact to the trash", async () => {

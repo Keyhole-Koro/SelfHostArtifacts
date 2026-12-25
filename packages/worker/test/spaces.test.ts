@@ -80,6 +80,15 @@ describe("the page tree in a project", () => {
     expect(await detail(leaf.body.id)).toMatchObject({ project: "TreeF", parent: null });
   });
 
+  it("puts a front page that comes from another project under the one that is there", async () => {
+    const device = await createDevice();
+    await publish(device, PAGE, { project: "TreeY", title: "Before the front page" });
+    const front = await publish(device, PAGE, { project: "TreeY", title: "Front page", labels: ["home"] });
+    const other = await publish(device, PAGE, { project: "TreeZ", title: "Front page of another", labels: ["home"] });
+    await signedJson(device, "PATCH", `/api/v1/artifacts/${other.body.id}`, { project: "TreeY" });
+    expect(await detail(other.body.id)).toMatchObject({ project: "TreeY", parent: front.body.id });
+  });
+
   it("finds the project however a name's letters are cased, so none opens beside a members-only one", async () => {
     const device = await createDevice();
     const [owner, other, editor] = [
@@ -305,6 +314,22 @@ describe("the page tree in a project", () => {
     expect(
       (await browserPost(`/a/${b.body.id}/parent`, viewer.cookie, { csrf: viewer.csrf, parent: "" })).status,
     ).not.toBe(303);
+  });
+
+  it("moves a page one place up or down from the browser, as far as there is one", async () => {
+    const device = await createDevice();
+    const ids: string[] = [];
+    for (const title of ["One", "Two", "Three"])
+      ids.push((await publish(device, PAGE, { project: "TreeJ", title })).body.id);
+    const { cookie, csrf } = await sessionCookie("root");
+    const places = async (dir: string) => {
+      expect((await browserPost(`/a/${ids[2]}/order`, cookie, { csrf, dir })).status).toBe(303);
+      return Promise.all(ids.map(async (id) => (await detail(id)).position));
+    };
+    expect(await places("up")).toEqual([1, 3, 2]);
+    expect(await places("up")).toEqual([2, 3, 1]);
+    expect(await places("up")).toEqual([2, 3, 1]);
+    expect(await places("down")).toEqual([1, 3, 2]);
   });
 });
 

@@ -1,3 +1,13 @@
+import { DESIGN_LABEL } from "@artifact/shared";
+import { isOwner } from "../access/access.ts";
+import { Refusal } from "../core/refusal.ts";
+import type { Work } from "../core/work.ts";
+import { readText } from "./blobs.ts";
+import { DESIGN_TEMPLATE } from "./design.ts";
+import { labelsOf } from "./labels.ts";
+import { findPage } from "./pages.ts";
+import { getVersion } from "./store.ts";
+
 /**
  * What a new page written in the browser starts from: a built-in template, or a Markdown page of
  * the same project labeled "template" (its text, under the new title, with its other labels).
@@ -42,6 +52,33 @@ export const BUILT_IN_TEMPLATES: Template[] = [
       `# ${t}\n\nWhat this part of the project is for.\n\n## Pages\n\n{{children}}\n\n## Recently changed\n\n{{recent}}\n`,
   },
 ];
+
+/** The text and the labels that a page starts with. `chosen` is a built-in template, or "page:" and a page's id. */
+export async function startingFrom(
+  work: Work,
+  chosen: string,
+  title: string,
+  project: string | null,
+): Promise<{ markdown: string; labels: string[] }> {
+  if (chosen.startsWith("page:")) return startingFromPage(work, chosen.slice("page:".length), title, project);
+  // Only the owner tells agents how to make pages.
+  const templates = isOwner(work.actor) ? [...BUILT_IN_TEMPLATES, DESIGN_TEMPLATE] : BUILT_IN_TEMPLATES;
+  const template = templates.find(({ id }) => id === chosen) ?? BUILT_IN_TEMPLATES[0]!;
+  return { markdown: template.body(title, new Date().toISOString().slice(0, 10)), labels: template.labels };
+}
+
+async function startingFromPage(work: Work, id: string, title: string, project: string | null) {
+  const page = await findPage(work, id);
+  const version = page?.project === project ? await getVersion(work.db, id, page.current_version) : undefined;
+  const text = version?.entry.endsWith(".md") ? await readText(work.blobs, version.files[version.entry]!) : undefined;
+  if (text === undefined)
+    throw new Refusal(400, "bad_template", "That template is not a Markdown page of this project.");
+  const labels = (await labelsOf(work.db, [id])).get(id) ?? [];
+  return {
+    markdown: fromTemplatePage(text, title),
+    labels: labels.filter((label) => label !== TEMPLATE_LABEL && label !== DESIGN_LABEL),
+  };
+}
 
 /** A template page's text for a new page: its first heading becomes the new title. */
 export function fromTemplatePage(md: string, title: string): string {
