@@ -33,13 +33,16 @@ const NEXT_STEP_OF_SHARE: Record<string, string> = {
   sealed: "Opened: only that browser can read it now. If that was not the recipient, delete it and make a new link.",
 };
 
+/** What the browser says of itself. Whoever opened the link could have written anything there, so it is quoted. */
+const browserOf = ({ claim_user_agent: says }: SecretState) =>
+  says ? JSON.stringify(says.length > 160 ? `${says.slice(0, 159)}…` : says) : "unknown browser";
+
 function formatSecret(x: SecretState): string {
   const share = x.mode === "share";
   return [
     `${x.label} — ${x.status}${share ? " (share link)" : ""}`,
     `Created ${x.created_at}, works until ${x.expires_at}`,
-    x.claimed_at &&
-      `Opened ${x.claimed_at} from ${x.claim_ip ?? "unknown IP"} (${x.claim_user_agent ?? "unknown browser"})`,
+    x.claimed_at && `Opened ${x.claimed_at} from ${x.claim_ip ?? "unknown IP"} (${browserOf(x)})`,
     x.fingerprint && !share && `Key fingerprint: ${x.fingerprint} (the recipient's page shows the same digits)`,
     x.opened_at && `Recipient fetched the secret ${x.opened_at}`,
     (share ? NEXT_STEP_OF_SHARE : NEXT_STEP)[x.status],
