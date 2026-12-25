@@ -22,7 +22,10 @@ export interface Tracker extends TrackerRow {
 /** `total`: how many issues it has, without the canceled ones. */
 export type MilestoneWithCounts = MilestoneRow & { total: number; done: number };
 
-/** All trackers that whoever asks may see. */
+/**
+ * All trackers that whoever asks may see. In what is counted, that is a condition of the groups: it is asked once for each
+ * of them, and not for every issue.
+ */
 export async function trackersInFull({ db, actor }: Reader): Promise<Tracker[]> {
   const [trackers, counts, milestones, labels] = await rowsOf<
     [
@@ -35,16 +38,16 @@ export async function trackersInFull({ db, actor }: Reader): Promise<Tracker[]> 
     sql`select t.*, ${projectChangeableBy(actor, sql`t.project`)} as changeable from issue_trackers t
       where ${projectVisibleTo(actor, sql`t.project`)} order by t.project collate nocase`,
     sql`select i.project, count(*) as open, count(i.decision_at) as deciding from issues i
-      where i.deleted_at is null and i.state not in ${CLOSED} and ${projectVisibleTo(actor, sql`i.project`)}
-      group by i.project`,
+      where i.deleted_at is null and i.state not in ${CLOSED}
+      group by i.project having ${projectVisibleTo(actor, sql`i.project`)}`,
     sql`select m.*, coalesce(n.total, 0) as total, coalesce(n.done, 0) as done from issue_milestones m
       left join (select milestone, count(*) as total, sum(state = 'done') as done from issues
         where milestone is not null and deleted_at is null and state <> 'canceled' group by milestone) n
         on n.milestone = m.id
       where ${projectVisibleTo(actor, sql`m.project`)} order by ${BY_DUE}`,
     sql`select i.project, l.label, count(*) as n from issue_labels l join issues i on i.id = l.issue_id
-      where i.deleted_at is null and ${projectVisibleTo(actor, sql`i.project`)}
-      group by i.project, l.label order by n desc, l.label`,
+      where i.deleted_at is null
+      group by i.project, l.label having ${projectVisibleTo(actor, sql`i.project`)} order by n desc, l.label`,
   ]);
   return trackers.map((tracker) => {
     const { project } = tracker;
