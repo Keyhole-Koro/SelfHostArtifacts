@@ -89,6 +89,15 @@ describe("a milestone that gets another name", () => {
     expect(blocks((await see("/p/Wharf")).html, "header")).toEqual(["now"]);
   });
 
+  it("is known in it to the agent too, which can still take it back", async () => {
+    await plan("Haven");
+    await change("Haven", 0, [numbers(far("Launch"))]);
+    await rename("Haven", "First sail");
+    const undo = { project: "Haven", base: 2, undo: 1, what: "Not needed" };
+    expect(await json("POST", "/api/v1/fronts", undo)).toMatchObject({ became: "counts" });
+    expect(blocks((await see("/p/Haven")).html, "header")).toEqual(["now"]);
+  });
+
   it("is known in an idea that waits, also when it changes a block that names the milestone", async () => {
     await plan("Cove");
     await change("Cove", 0, [next], how);

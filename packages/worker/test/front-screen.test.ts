@@ -165,7 +165,10 @@ describe("the history", () => {
     expect([blocks(html, "centre"), blocks(html, "right")]).toEqual([["ask", "work"], ["next"]]);
     expect(wordsOf(partOf(html, 'class="toast"'))).toBe("Undone, except what was changed again since: Next up");
     const again = await send("/p/Harbor/front/changes/1/undo", back);
-    expect(wordsOf(partOf((await see(again.to)).html, 'class="toast"'))).toBe("Nothing was left to undo");
+    const says = async (lang: string) =>
+      wordsOf(partOf((await see(again.to, owner, { "accept-language": lang })).html, 'class="toast"'));
+    expect(await says("en")).toBe("Not undone, since this was changed again: Next up");
+    expect(await says("ja")).toBe("あとで変わったので、元に戻していません：次の課題");
     const gone = (await see(`/p/Harbor?${did("undone.block:gone,order:left,folded,look")}`)).html;
     expect(wordsOf(partOf(gone, 'class="toast"'))).toMatch(
       /: a block that is gone, the order \(Left\), which panes are folded, sign and colour$/,

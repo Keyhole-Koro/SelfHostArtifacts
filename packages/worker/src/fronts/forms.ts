@@ -92,7 +92,7 @@ const inside = (what: string): string => {
   return letters.length > 60 ? `${letters.slice(0, 59).join("")}…` : what;
 };
 
-const undid = ({ n, stays }: TakenBack): Did => (n ? ["undone", stays.join()] : ["nothing"]);
+const undid = ({ n, stays }: TakenBack): Did => [n ? "undone" : "nothing", stays.join()];
 
 /** What the owner can do with a change, by the last word of the address. Each gives what the screen says afterwards. */
 const DEEDS: Record<string, (asked: Asked) => Promise<Did>> = {
