@@ -72,12 +72,6 @@
 .left .h {
   padding: 0 12px;
 }
-/* A line of this pane has room for a phrase or two: broken between phrases it would be mostly empty. */
-@media (min-width: 701px) {
-  .left .row .w {
-    word-break: normal;
-  }
-}
 .boxes {
   display: inline-flex;
   align-items: center;

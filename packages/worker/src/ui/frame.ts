@@ -4,12 +4,15 @@ import { attributes, type Html, html, type Piece } from "./html.ts";
 import { type Icon, icon } from "./icons.ts";
 import { hueOf, type KnownProject, tile } from "./looks.ts";
 import { count } from "./parts.ts";
+import phrasesScript from "./phrases.browser.ts?script";
 import type { Screen } from "./screen.ts";
 import siteStyle from "./style/site.css?style";
 import { FRAME_WORDS } from "./words.ts";
 
 export const SITE_STYLE = asset("site.css", siteStyle);
 export const FRAME_SCRIPT = asset("frame.js", frameScript);
+/** In a file of its own, which a browser can keep when a new version of the site changes the others. */
+export const PHRASES_SCRIPT = asset("phrases.js", phrasesScript);
 
 /** A project at the rail, with how many of its issues wait for the owner. */
 export interface RailProject extends KnownProject {
@@ -47,7 +50,7 @@ export function frame(screen: Screen, { title, at, projects, body, dock, toast, 
 <meta name="csrf" content="${viewer.csrf}">
 <title>${title}</title>
 <link rel="stylesheet" href="${SITE_STYLE.url}">
-${[FRAME_SCRIPT, ...scripts].map(({ url }) => html`<script src="${url}" defer></script>`)}
+${[FRAME_SCRIPT, PHRASES_SCRIPT, ...scripts].map(({ url }) => html`<script src="${url}" defer></script>`)}
 </head>
 <body>
 <div class="app"${pulse && attributes({ "data-pulse": pulse.now, "data-pulse-at": pulse.at })}>${rail(screen, at, projects)}${body}${dock === undefined ? dockOf(screen, railPlaces(screen, at)) : dock}${toast}</div>

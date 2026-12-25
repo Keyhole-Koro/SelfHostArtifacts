@@ -128,12 +128,13 @@ function drawHeading({ of, group, where }: ListBlock, { name, rows }: Group, sce
 const TIMES = ["updated", "opened", "created"];
 /** These say what people have written, which may be long. All others stay on one line. */
 const WORDS = ["milestone", "label", "by", "blocked", "pulls"];
-/** One time stands at the end of the line, where all of them make a column. */
-const timeAtEnd = (fields: readonly string[]) => fields.findLast((field) => TIMES.includes(field));
+/** One time stands at the end of the line, where all of them make a column. In the left pane it would take a third of it. */
+const timeAtEnd = (fields: readonly string[], { region }: Scene) =>
+  region === "left" ? undefined : fields.findLast((field) => TIMES.includes(field));
 
 function drawRows(block: ListBlock, rows: ListRow[], scene: Scene): Html {
   const fields = fieldsOf(block).filter((field) => field !== "title");
-  const last = timeAtEnd(fields);
+  const last = timeAtEnd(fields, scene);
   const under = fields.filter((field) => field !== last);
   return html`<div class="rows">${rows.map((row) =>
     line({
@@ -152,7 +153,7 @@ function drawRows(block: ListBlock, rows: ListRow[], scene: Scene): Html {
 function drawTable(block: ListBlock, rows: ListRow[], scene: Scene): Html {
   const t = FRONT_WORDS[scene.screen.lang];
   const fields = fieldsOf(block).filter((field) => field !== "title");
-  const last = timeAtEnd(fields);
+  const last = timeAtEnd(fields, scene);
   const kind = (field: string) =>
     [
       !WORDS.includes(field) && "short",

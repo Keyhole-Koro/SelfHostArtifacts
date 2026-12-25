@@ -1,5 +1,9 @@
 packages:
   - packages/*
+# Only the parser of BudouX is used, in the browser. These two are for its command and for servers, and bring 20 others.
+overrides:
+  budoux>commander: '-'
+  budoux>linkedom: '-'
 allowBuilds:
   esbuild: true
   workerd: true
