@@ -58,7 +58,7 @@ export const MOST_LEAVES = 200;
 export function drawTree(where: Where | undefined, leaves: LeafRow[], scene: Scene): Html {
   const t = FRONT_WORDS[scene.screen.lang];
   if (!leaves.length) return html`<p class="empty">${t.nothing.pages}</p>`;
-  const some = around(scene.page, leaves);
+  const some = nearby(scene.page, leaves);
   const depth = depthIn(some);
   return html`<div class="rows route">${some.map((leaf, i) =>
     row({
@@ -75,7 +75,7 @@ const allAddress = (where: Where | undefined, { look: { project, picked } }: Sce
   placeAddress({ project, picked: { ...picked, pages: { ...picked.pages, ...where } }, order: "read" }, "pages");
 
 /** Of a large tree the pages at the top, and those along the way down to the one that is shown, with what is below it. */
-function around(page: string | undefined, leaves: LeafRow[]): LeafRow[] {
+function nearby(page: string | undefined, leaves: LeafRow[]): LeafRow[] {
   if (leaves.length <= MOST_LEAVES) return leaves;
   const parents = new Map(leaves.map(({ id, parent }) => [id, parent]));
   const open = new Set<string | null>();

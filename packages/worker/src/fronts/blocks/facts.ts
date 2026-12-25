@@ -6,8 +6,9 @@ import type { Lang } from "../../ui/lang.ts";
 import { time } from "../../ui/parts.ts";
 import type { Screen } from "../../ui/screen.ts";
 import { column, columns, countOf, KINDS, type Look, rowsOf } from "../kinds.ts";
+import { nameOfRows } from "../row-names.ts";
 import { type Draw, listAddress, type Scene } from "../scene.ts";
-import { FRONT_WORDS, nameOfRows } from "../words.ts";
+import { FRONT_WORDS } from "../words.ts";
 
 export type FactsBlock = Extract<FrontBlock, { show: "facts" }>;
 

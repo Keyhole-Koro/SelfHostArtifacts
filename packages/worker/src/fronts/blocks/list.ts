@@ -4,8 +4,9 @@ import { type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { row as line, more, STATE_SIGNS, time, title } from "../../ui/parts.ts";
 import { column, columns, countOf, KINDS, type Look, rowsOf, wordOf } from "../kinds.ts";
+import { nameOfRows, nameOfValue } from "../row-names.ts";
 import { type Draw, listAddress, rowAddress, type Scene } from "../scene.ts";
-import { FRONT_WORDS, nameOfRows, nameOfValue } from "../words.ts";
+import { FRONT_WORDS } from "../words.ts";
 import { drawTree, type LeafRow, routeQuery } from "./tree.ts";
 
 export type ListBlock = Extract<FrontBlock, { show: "list" }>;
@@ -33,7 +34,10 @@ const USUAL_LIMIT = 20;
 export const fieldsOf = ({ of, fields }: ListBlock): readonly string[] =>
   (fields ?? USUAL_FIELDS[of]).filter((field) => Object.hasOwn(FRONT_FIELDS[of], field));
 
-/** The first rows, and how many there are; of groups the first rows of each, so that a long one does not push the others off the list. */
+/**
+ * The first rows, and how many there are; of groups the first rows of each, so that a long one does not push the others off
+ * the list.
+ */
 export function listQuery(block: ListBlock, look: Look): Sql {
   const { of, where, group } = block;
   if (block.as === "tree") return routeQuery(look, where);

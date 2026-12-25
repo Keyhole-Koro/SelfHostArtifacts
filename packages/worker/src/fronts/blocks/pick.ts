@@ -5,8 +5,9 @@ import { attributes, type Html, html } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { addressWith } from "../../ui/screen.ts";
 import { KINDS, type Look, rowsOf, wordOf } from "../kinds.ts";
+import { nameOfRows, nameOfValue } from "../row-names.ts";
 import type { Draw, Scene } from "../scene.ts";
-import { FRONT_WORDS, nameOfRows, nameOfValue } from "../words.ts";
+import { FRONT_WORDS } from "../words.ts";
 
 export type PickBlock = Extract<FrontBlock, { show: "pick" }>;
 

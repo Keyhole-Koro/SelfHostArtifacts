@@ -132,36 +132,38 @@ const PAGES: Complete<"pages"> = {
 
 export const KINDS: Record<FrontKind, KindSql> = { issues: ISSUES, pages: PAGES };
 
-interface Narrowing {
+/** What a query takes in besides the rows that fit. */
+interface Beyond {
+  /** Whatever is picked in this field does not count, so that its other values can be told. */
   but?: string;
+  /** Closed issues as well. */
   closed?: boolean;
 }
 
 /** The rows of a kind in a project that a block is about. */
-export function rowsOf(kind: FrontKind, look: Look, where?: Where, how?: Narrowing): Sql {
+export function rowsOf(kind: FrontKind, look: Look, where?: Where, beyond?: Beyond): Sql {
   const inProject = KINDS[kind].inProject(look);
   // With the "+" SQLite takes the rows that were found, and does not read the whole project to come upon them.
-  const there = isFound(kind, look, how) ? sql`+(${inProject})` : inProject;
-  return sql`${there} and ${fitting(kind, look, where, how)}`;
+  const there = isFound(kind, look, beyond) ? sql`+(${inProject})` : inProject;
+  return sql`${there} and ${fitting(kind, look, where, beyond)}`;
 }
 
-/** Whether Look.found holds: without one of the fields that are picked, more rows can have the words. */
-const isFound = (kind: FrontKind, { found, picked }: Look, { but }: Narrowing = {}): boolean =>
+/** Whether Look.found has all rows with the words: without one of the fields that are picked there can be more. */
+const isFound = (kind: FrontKind, { found, picked }: Look, { but }: Beyond = {}): boolean =>
   !!found && !(but && but in (picked[kind] ?? {}));
 
 /**
- * That a row fits the `where` of a block and what is picked, except in the field `but`. What a block names itself is not
- * narrowed by what is picked in the same field. Of the issues only the open ones fit, unless a state is named or `closed`
- * ones are wanted as well.
+ * That a row fits the `where` of a block and what is picked. What a block names itself is not narrowed by what is picked in
+ * the same field. Of the issues only the open ones fit, unless a state is named.
  */
-export function fitting(kind: FrontKind, look: Look, where: Where = {}, how: Narrowing = {}): Sql {
+export function fitting(kind: FrontKind, look: Look, where: Where = {}, beyond: Beyond = {}): Sql {
   const { has, says, row } = KINDS[kind];
-  const wanted = Object.entries({ ...look.picked[kind], ...where }).filter(([field]) => field !== how.but);
+  const wanted = Object.entries({ ...look.picked[kind], ...where }).filter(([field]) => field !== beyond.but);
   const conditions = wanted.flatMap(([field, values]) => has[field]?.([values].flat().map(bound)) ?? []);
-  if (kind === "issues" && !how.closed && !wanted.some(([field]) => field === "state"))
+  if (kind === "issues" && !beyond.closed && !wanted.some(([field]) => field === "state"))
     conditions.push(sql`i.state in ${OPEN}`);
   if (look.text)
-    conditions.push(isFound(kind, look, how) ? sql`${row} in ${among(look.found!)}` : says(look.text, look));
+    conditions.push(isFound(kind, look, beyond) ? sql`${row} in ${among(look.found!)}` : says(look.text, look));
   return conditions.length ? joined(conditions, " and ") : sql`true`;
 }
 

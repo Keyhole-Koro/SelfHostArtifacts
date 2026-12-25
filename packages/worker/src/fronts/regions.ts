@@ -8,9 +8,10 @@ import type { Around } from "./around.ts";
 import { type AnyRows, drawBlock, type Filled, type Rows } from "./blocks/index.ts";
 import { drawChips, type PickBlock, takeOff } from "./blocks/pick.ts";
 import { MOST_LEAVES } from "./blocks/tree.ts";
+import { nameOfRows } from "./row-names.ts";
 import { isPickedIn, lastingPicks, placeAddress, type Scene } from "./scene.ts";
 import { blocksOf } from "./shape.ts";
-import { FRONT_WORDS, nameOfRows } from "./words.ts";
+import { FRONT_WORDS } from "./words.ts";
 
 /** What is said of a block besides what it shows. */
 export interface Mark {
