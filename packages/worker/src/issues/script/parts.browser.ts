@@ -23,11 +23,13 @@ function bare(part: HTMLElement): string {
   return copy.outerHTML;
 }
 
-/** Whether somebody is writing in a part, or has left something in it that is kept nowhere else. */
+/** Whether somebody is writing in a part, or has something in it that is kept nowhere else. */
 function inUse(part: HTMLElement): boolean {
   const focused = document.activeElement;
   const writing = focused?.matches("textarea, select, input:not([type=checkbox], [type=radio])");
-  return (writing && part.contains(focused)) || all<Field>("textarea, input", part).some(holdsMore);
+  if (writing && part.contains(focused)) return true;
+  // What somebody else has written meanwhile (send.browser.ts) stays until the person has done something about it.
+  return part.querySelector(".clash") !== null || all<Field>("textarea, input", part).some(holdsMore);
 }
 
 function holdsMore(field: Field): boolean {

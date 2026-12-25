@@ -296,6 +296,27 @@ describe("two people who write", () => {
     await expect(description(page)).toBeHidden();
   });
 
+  it("see it also when the page was closed meanwhile, and it stays there", async () => {
+    mayLog(/409/);
+    const key = await issue("Plan the trip", { body: "Sail on Monday." });
+    const page = await open(`/issues/${key}`, mika);
+    await rewrite(page, "Sail on Tuesday.");
+    await changed(key, { body: "Sail on Friday." });
+    await page.reload();
+    // The page is asked for twice: for what the other one wrote, and for what else has changed.
+    let times = 0;
+    const upToDate = page.waitForResponse(
+      (answer) => answer.url() === page.url() && answer.request().method() === "GET" && ++times === 2,
+    );
+    await save(page);
+    await (await upToDate).finished();
+    await page.evaluate(() => new Promise((done) => setTimeout(done)));
+    await expect(theirs(page)).toHaveText("Sail on Friday.");
+    await expect(description(page)).toHaveValue("Sail on Tuesday.");
+    await save(page);
+    await expect(page.getByRole("paragraph").filter({ hasText: "Sail on Tuesday." })).toBeVisible();
+  });
+
   it("are told so when the site cannot say what the other one wrote", async () => {
     mayLog(/Failed to load resource/);
     const key = await issue("Plan the trip", { body: "Sail on Monday." });
