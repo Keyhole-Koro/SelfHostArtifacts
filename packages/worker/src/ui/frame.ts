@@ -91,6 +91,12 @@ function railPlaces({ lang, viewer }: Screen, at: Frame["at"]): DockPlace[] {
 
 // --- A header, a footer, and up to three panes between them ---
 
+/** A step on the way from the project to what stands in the centre. The last one is the centre itself, without an address. */
+export interface Step {
+  label: Piece;
+  href?: string;
+}
+
 /** A place inside of what the panes are about, such as all issues of a project. */
 export interface Place {
   href: string;
@@ -105,6 +111,8 @@ export interface Panes {
   project?: KnownProject | undefined;
   /** What stands at the top. For a project it leads there. */
   heading: Piece;
+  /** Behind the name of the project: how what stands in the centre is reached from there. */
+  trail?: readonly Step[] | undefined;
   /** Beside the heading: a few numbers or links. */
   facts?: Piece;
   /** At the end of the header: buttons. */
@@ -145,7 +153,7 @@ export interface Beside {
 
 export function panes(screen: Screen, all: Panes): Html {
   const t = FRAME_WORDS[screen.lang];
-  const { project, places = [], left, parts, panel, arranging = false, folded = [] } = all;
+  const { project, trail = [], places = [], left, parts, panel, arranging = false, folded = [] } = all;
   const chosen = panel ? undefined : all.chosen;
   const right = chosen?.inner ?? all.right;
   const hasLeft = !!left;
@@ -168,9 +176,9 @@ export function panes(screen: Screen, all: Panes): Html {
   return html`<div class="${classes.filter(Boolean).join(" ")}"${project ? html` style="--h:${hueOf(project)}"` : null}>
 <header class="head"><div class="line">${
     project
-      ? html`<a class="name" href="${projectAddress(project.name)}" data-choose-project>${tile(project, 19)}<h1>${all.heading}</h1>${icon("down", 18)}</a>`
+      ? html`<a class="name" href="${projectAddress(project.name)}" data-choose-project>${tile(project, 19)}${trail.length ? html`<span>${all.heading}</span>` : html`<h1>${all.heading}</h1>`}${icon("down", 18)}</a>`
       : html`<h1>${all.heading}</h1>`
-  }${all.facts ? html`<div class="facts" data-region="header">${all.facts}</div>` : null}</div><div class="acts">${all.tools}${
+  }${trail.length ? html`<nav class="trail" aria-label="${t.trail}">${trail.map(step)}</nav>` : null}${all.facts ? html`<div class="facts" data-region="header">${all.facts}</div>` : null}</div><div class="acts">${all.tools}${
     hasLeft && !arranging && !parts && toggle("left", t.leftPane, false)
   }${(all.right || project) && !panel && !arranging && toggle("right", t.rightPane, !right)}</div></header>
 ${places.length ? html`<nav class="tabs" aria-label="${t.places}">${places.map(tab)}</nav>` : null}${
@@ -187,6 +195,9 @@ ${places.length ? html`<nav class="tabs" aria-label="${t.places}">${places.map(t
     all.footer ? html`<footer class="foot" data-region="footer">${all.footer}</footer>` : null
   }${all.mode}<a class="shade" href="${(panel ?? chosen)?.close ?? "#"}" tabindex="-1" aria-label="${t.close}"></a></div>`;
 }
+
+const step = ({ href, label }: Step): Html =>
+  href ? html`${icon("next", 14)}<a href="${href}">${label}</a>` : html`${icon("next", 14)}<h1>${label}</h1>`;
 
 const tab = ({ href, label, n, current }: Place): Html =>
   html`<a class="tab" href="${href}"${attributes({ "aria-current": current && "page" })}>${label}${n === undefined ? null : html`<span class="m">${n}</span>`}</a>`;

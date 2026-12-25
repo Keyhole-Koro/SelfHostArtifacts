@@ -1,7 +1,17 @@
 import type { FrontKind, Region, Shape } from "@artifact/shared";
 import type { Asset } from "../ui/assets.ts";
 import { asset } from "../ui/assets.ts";
-import { type Beside, type DockPlace, dockOf, frame, type Panes, panes, projectAddress } from "../ui/frame.ts";
+import {
+  type Beside,
+  type DockPlace,
+  dockOf,
+  type Frame,
+  frame,
+  type Panes,
+  panes,
+  projectAddress,
+  type Step,
+} from "../ui/frame.ts";
 import { attributes, type Html, html, type Piece } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import { count } from "../ui/parts.ts";
@@ -19,8 +29,16 @@ export const ARRANGE_SCRIPT: Asset = asset("arrange.js", arrangeScript);
 
 /** What stands on one of the screens of a project. */
 export interface Drawn {
-  /** The place inside the project that it is. */
+  /** The place inside the project that it is, or in which it is. */
   at: "top" | FrontKind;
+  /** What it is called, if it is one thing of that place: a page, an issue. */
+  title?: string | undefined;
+  /** How that is reached from the project. */
+  trail?: readonly Step[] | undefined;
+  /** What can be done with it, at the end of the header. Without it: the way to change the screen. */
+  tools?: Piece;
+  /** The same for a phone, which has it at the lower edge. */
+  dock?: readonly DockPlace[] | undefined;
   /** What tells this screen from others of the same place, if that is to begin at its top. */
   view?: string;
   shape: Shape;
@@ -29,20 +47,22 @@ export interface Drawn {
   panel?: Beside | undefined;
   bar?: Html | undefined;
   arranging?: boolean | undefined;
+  scripts?: Frame["scripts"];
 }
 
 /** What all screens of a project have in common: the rail, its header, the ways inside, and the bar of a phone. */
 export function projectScreen(it: Around, drawn: Drawn): Html {
   const { screen, mayChange } = it;
-  const { at, shape, regions, chosen, panel, bar, arranging } = drawn;
+  const { at, title, trail, tools, shape, regions, chosen, panel, bar, arranging } = drawn;
   // An idea can also be another sign or colour, which shows wherever the project is named.
   const project = { ...it.project, look: shape.look };
   const projects = it.projects.map((one) => (one.name === project.name ? project : one));
   const all: Panes = {
     project,
     heading: project.name,
-    facts: regions.header,
-    tools: mayChange && it.front && !bar ? changeButton(it, at) : null,
+    trail,
+    facts: trail ? null : regions.header,
+    tools: tools ?? (mayChange && it.front && !bar ? changeButton(it, at) : null),
     places: arranging ? [] : placesOf(it, shape, at),
     place: drawn.view ?? at,
     left: regions.left,
@@ -55,15 +75,16 @@ export function projectScreen(it: Around, drawn: Drawn): Html {
     arranging,
     folded: shape.folded ?? [],
   };
+  const called = title ?? (at === "top" ? undefined : KIND_WORDS[screen.lang][at]);
   return frame(screen, {
-    title: `${at === "top" ? "" : `${KIND_WORDS[screen.lang][at]} – `}${project.name} – ${screen.url.host}`,
+    title: [called, project.name, screen.url.host].filter(Boolean).join(" – "),
     at: { project: project.name },
     projects,
     body: panes(screen, all),
-    dock: bar ? null : dockOf(screen, dockPlaces(it, all, at)),
+    dock: bar ? null : dockOf(screen, drawn.dock ?? dockPlaces(it, all, at)),
     toast: doneLine(it),
     pulse: pulseOn(it),
-    scripts: mayChange ? [ARRANGE_SCRIPT] : [],
+    scripts: [...(mayChange ? [ARRANGE_SCRIPT] : []), ...(drawn.scripts ?? [])],
   });
 }
 

@@ -206,6 +206,40 @@ a.grab,
 .head .name > svg {
   display: none;
 }
+/* The way from the project to what stands in the centre. The names above it give way before its own does. */
+.head .line:has(.trail) {
+  gap: 8px;
+}
+.trail {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--ink-2);
+}
+.trail > :is(a, h1) {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 2.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trail > a {
+  flex-shrink: 4;
+  padding-block: 8px;
+  margin-block: -8px;
+}
+.trail > h1 {
+  font-size: var(--t3);
+  color: var(--ink);
+}
+.trail > svg {
+  align-self: center;
+  flex-shrink: 0;
+  color: var(--ink-3);
+}
 .facts {
   position: relative;
   flex: 1;
@@ -535,6 +569,19 @@ a.grab,
     margin-left: -4px;
   }
   .head .acts {
+    display: none;
+  }
+  /* The tile leads to the project, and the name of what is open has the rest of the line. */
+  .head .line:has(.trail) {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+  .head .name:has(+ .trail) {
+    width: auto;
+  }
+  .head .name:has(+ .trail) > :not(.tile),
+  .trail > :not(h1) {
     display: none;
   }
   .head h1 {
