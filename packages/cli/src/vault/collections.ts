@@ -88,7 +88,7 @@ export async function vaultCreate(name: string): Promise<VaultCollectionDetail> 
   });
 }
 
-export interface GrantResult {
+interface GrantResult {
   collection: string;
   member: VaultDeviceInfo;
 }

@@ -7,7 +7,7 @@ import { deviceKey } from "./device-key.ts";
 import { findDevice, requireOwner } from "./members.ts";
 import { checkName, collectionPath } from "./names.ts";
 
-export interface RotateResult {
+interface RotateResult {
   collection: string;
   key_version: number;
   members: number;
@@ -69,7 +69,7 @@ async function rotateOnce(collectionName: string): Promise<RotateResult> {
   return { collection: name, key_version: rotated.key_version, members: grants.length, versions: versions.length };
 }
 
-export interface RevokeResult extends RotateResult {
+interface RevokeResult extends RotateResult {
   removed: boolean;
   member: string;
 }

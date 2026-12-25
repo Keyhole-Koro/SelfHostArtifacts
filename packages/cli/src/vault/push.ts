@@ -25,7 +25,7 @@ import { recordDelivery } from "./targets.ts";
  * "vault push".
  */
 
-export interface PushOptions {
+interface PushOptions {
   /** One secret; every secret of the collection by default. */
   name?: string;
   /** Show what would be delivered, open nothing. */
@@ -38,9 +38,9 @@ export interface PushOptions {
   verify?: boolean;
 }
 
-export type PushAction = "skipped" | "planned" | "delivered" | "failed";
+type PushAction = "skipped" | "planned" | "delivered" | "failed";
 
-export interface PushItem {
+interface PushItem {
   secret: string;
   version: number;
   target: string;
@@ -50,7 +50,7 @@ export interface PushItem {
   detail: string;
 }
 
-export interface PushResult {
+interface PushResult {
   collection: string;
   dry_run: boolean;
   items: PushItem[];

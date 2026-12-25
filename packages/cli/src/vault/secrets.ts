@@ -26,7 +26,7 @@ export async function vaultSecrets(
 const checkedPath = (collectionName: string, secretName: string) =>
   secretPath(checkName("collection", collectionName), checkName("secret", secretName));
 
-export interface VaultSecretDetail extends VaultSecretSummary {
+interface VaultSecretDetail extends VaultSecretSummary {
   collection: string;
   versions: VaultVersionInfo[];
 }

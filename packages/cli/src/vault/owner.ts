@@ -17,7 +17,7 @@ import { newRecoveryKey, parseRecoveryKey } from "./recovery-key.ts";
 /** What the sealed owner key is bound to, in the key derivation and as additional data. */
 const SEALED_OWNER_KEY = vaultContext.ownerKey("recovery");
 
-export interface InitResult {
+interface InitResult {
   device: DeviceKeyInfo;
   /** Set only when the owner key was made now. It is shown this once and stored nowhere. */
   recovery_key?: string;
@@ -55,7 +55,7 @@ async function openOwnerKey(owner: VaultOwner, recoveryKey: string): Promise<web
   return unpackPrivateKey(opened);
 }
 
-export interface RecoverResult {
+interface RecoverResult {
   device: DeviceKeyInfo;
   collections: string[];
 }

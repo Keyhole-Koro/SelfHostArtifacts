@@ -26,7 +26,7 @@ export interface Pipe {
   usage: string;
 }
 
-export interface Positional {
+interface Positional {
   hint: string;
   pattern: RegExp;
 }

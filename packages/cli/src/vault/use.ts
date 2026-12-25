@@ -13,7 +13,7 @@ import { runTool } from "./tool.ts";
 /** Where a value goes. Only a person at a terminal gets `reveal`. */
 export type ValueSink = { file: string } | { command: string[] } | { reveal: true };
 
-export interface UseResult {
+interface UseResult {
   collection: string;
   name: string;
   version: number;
@@ -22,7 +22,7 @@ export interface UseResult {
   delivered: { file: string } | PipeResult | { value: Uint8Array };
 }
 
-export interface PipeResult {
+interface PipeResult {
   command: string;
   exit_code: number;
   /** What the command printed, cut short, where it does not hold the value. */
