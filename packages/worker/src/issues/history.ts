@@ -34,7 +34,7 @@ export interface Stamp {
   readonly at: string;
 }
 
-/** What can happen to an issue. How each of them reads is in words.tsx (happened). */
+/** What can happen to an issue. How each of them reads is in screens/happened.ts. */
 export type Happening =
   | "created"
   | "imported"
@@ -71,22 +71,33 @@ export const eventNaming = ({ issueId, by, at }: Stamp, other: string, kind: Hap
     ${by.name}, ${kind}, json_set(${JSON.stringify(detail)}, '$.issue', t.key || '-' || i.number)
     from ${ISSUES_BY_KEY} where i.id = ${other}`;
 
+/** When an agent did something: the person whose agent that is. */
+export interface AgentOf {
+  agent_of: string | null;
+  agent_of_id: string | null;
+}
+
+export interface HistoryRow extends EventRow, AgentOf {}
+
+/** The lines `e` of the history. What comes after it says which. */
+export const HISTORY = sql`select e.*, u.name as agent_of, u.id as agent_of_id from issue_events e
+  left join devices d on d.id = e.actor_device left join users u on u.id = d.user_id`;
+
 export interface Rewrite {
-  by: string;
-  at: string;
+  event: HistoryRow;
   before: string;
   after: string;
 }
 
 /** What the description of an issue said before somebody rewrote it, and after: until the next rewrite, or to this day. */
 export async function rewriteOf(db: D1Database, issue: IssueRow, eventId: string): Promise<Rewrite | undefined> {
-  const [rewrite, next] = await all<EventRow>(
+  const [event, next] = await all<HistoryRow>(
     db,
-    sql`select * from issue_events where issue_id = ${issue.id} and kind = 'body'
-        and (at, rowid) >= (select at, rowid from issue_events where id = ${eventId})
-      order by at, rowid limit 2`,
+    sql`${HISTORY} where e.issue_id = ${issue.id} and e.kind = 'body'
+        and (e.at, e.rowid) >= (select at, rowid from issue_events where id = ${eventId})
+      order by e.at, e.rowid limit 2`,
   );
-  if (rewrite?.id !== eventId) return undefined;
+  if (event?.id !== eventId) return undefined;
   const was = ({ detail }: EventRow): string => JSON.parse(detail!).was;
-  return { by: rewrite.actor_name, at: rewrite.at, before: was(rewrite), after: next ? was(next) : issue.body };
+  return { event, before: was(event), after: next ? was(next) : issue.body };
 }

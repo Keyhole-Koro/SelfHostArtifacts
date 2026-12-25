@@ -13,7 +13,15 @@ interface ListWords {
   readingOrder: string;
   newest: string;
   order: string;
+  /** How the issues are shown: under each other, or on a board. */
+  view: string;
+  asList: string;
+  asBoard: string;
+  /** A new issue that begins in a state, for whoever does not see its column. */
+  newIn: (state: string) => string;
   states: string;
+  /** Said to whoever has agents that could make some. */
+  noPages: string;
   nothingFits: string;
   showAll: string;
   parts: string;
@@ -22,6 +30,7 @@ interface ListWords {
   part: (from: number, to: number, all: number) => string;
   isPublic: string;
   forSome: string;
+  noProject: string;
 }
 
 /** What the full lists of a project say, besides what its front says too. */
@@ -37,7 +46,12 @@ export const LIST_WORDS = inLanguages<ListWords>({
     readingOrder: "Reading order",
     newest: "Newest first",
     order: "Order",
+    view: "View",
+    asList: "List",
+    asBoard: "Board",
+    newIn: (state) => `New issue: ${state}`,
     states: "States",
+    noPages: "There are no pages yet. Tell an agent “make a page of this”, and it publishes the first one here.",
     nothingFits: "Nothing fits.",
     showAll: "Show all",
     parts: "Parts of the list",
@@ -46,6 +60,7 @@ export const LIST_WORDS = inLanguages<ListWords>({
     part: (from, to, all) => `${from}–${to} of ${all}`,
     isPublic: "Public link",
     forSome: "Only for some",
+    noProject: "Without a project",
   },
   ja: {
     find: { issues: "課題を検索", pages: "ページを検索" },
@@ -58,7 +73,12 @@ export const LIST_WORDS = inLanguages<ListWords>({
     readingOrder: "読む順",
     newest: "新しい順",
     order: "並べ方",
+    view: "見せ方",
+    asList: "一覧",
+    asBoard: "ボード",
+    newIn: (state) => `新しい課題：${state}`,
     states: "状態",
+    noPages: "まだページがありません。「これをページにして」のように頼むと、エージェントが最初のページを公開します。",
     nothingFits: "条件に合うものはありません。",
     showAll: "すべて表示",
     parts: "一覧の続き",
@@ -67,5 +87,6 @@ export const LIST_WORDS = inLanguages<ListWords>({
     part: (from, to, all) => `${from}〜${to}件目（全${all}件）`,
     isPublic: "公開リンクあり",
     forSome: "一部の人だけ",
+    noProject: "プロジェクトなし",
   },
 });

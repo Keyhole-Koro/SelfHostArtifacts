@@ -1,5 +1,19 @@
 import { beforeAll, describe, expect, it } from "@artifact/testing";
-import { begin, change, guest, hiddenIn, issue, json, owner, page, see, send, wordsOf } from "./support/project.ts";
+import {
+  begin,
+  change,
+  did,
+  guest,
+  hiddenIn,
+  issue,
+  json,
+  linkTo,
+  owner,
+  page,
+  see,
+  send,
+  wordsOf,
+} from "./support/project.ts";
 import { env } from "./support/runtime.ts";
 
 const home = async (who = owner) => (await see("/", who)).html;
@@ -67,17 +81,26 @@ describe("home", () => {
     expect(on(html, "waiting")).toMatch(/^Waiting for you 5 Which rope\? Almanac ALM-1 One of these\? 1 This 2 That/);
     expect(on(html, "waiting")).toMatch(/Which port\? .* 1 more$/);
     expect(on(html, "waiting")).not.toContain("Which crew?");
-    expect(html).toContain('href="/issues?waiting=true"');
+    expect(html).toContain('href="/issues?issues.waiting=true"');
     const form = hiddenIn(html, "/issues/ALM-1/comments");
     const answer = await send("/issues/ALM-1/comments", { ...form, choice: "This" });
-    expect(answer).toMatchObject({ status: 303, to: "/?did=answered.ALM-1" });
-    expect(on(await home(), "waiting")).toMatch(/^Waiting for you 4 Which day\?/);
+    expect(answer).toMatchObject({ status: 303, to: `/?${did("answered.ALM-1")}` });
+    const after = (await see(answer.to)).html;
+    expect(on(after, "waiting")).toMatch(/^Waiting for you 4 Which day\?/);
+    const line = after.split('class="toast"')[1]!;
+    expect(wordsOf(line)).toContain("ALM-1");
+    expect(linkTo(line, "Open"), "nothing opens beside what stands here").toBe("/issues/ALM-1");
   });
 
   it("asks nobody but the owner, and nobody in a session without a passkey", async () => {
+    const waits = { of: "issues", take: "count", where: { waiting: true } };
+    const facts = { id: "facts", items: [waits, { label: "Issues", of: "issues", take: "count" }] };
+    await change("Harbor", 1, [{ put: facts }] as never, { asked: "What waits, first of all" });
+    expect(on(await home(), "cards")).toMatch(/Harbor .* 4 Waiting for you/);
     const theirs = await home(guest);
+    expect(on(theirs, "cards")).toMatch(/Harbor .* 5 Issues/);
     expect(on(theirs, "waiting")).toBeNull();
-    for (const secret of ["Which day?", "One of these?", "<form"]) expect(theirs).not.toContain(secret);
+    for (const secret of ["Which day?", "One of these?", "<form", "Waiting"]) expect(theirs).not.toContain(secret);
   });
 
   it("does not let on that there is a project, an issue or a page that somebody may not see", async () => {
@@ -101,11 +124,13 @@ describe("home", () => {
     const { html } = await see("/", owner, { "accept-language": "ja" });
     expect(on(html, "waiting")).toMatch(/^判断待ち/);
     expect(on(html, "latest")).toMatch(/^最近のページ .* すべてのページ 更新履歴$/);
-    expect(html).toMatch(/<h1 data-today><span>\d+月\d+日<\/span><small>.曜日<\/small><\/h1>/);
+    expect(html).toMatch(/<h1 id="here" data-today><span>\d+月\d+日<\/span><small>.曜日<\/small><\/h1>/);
   });
 
-  it("leaves the lists of all pages where they were", async () => {
-    for (const path of ["/?all=1", "/?label=home", "/?project=Harbor"])
-      expect((await see(path)).html, path).not.toContain('class="home"');
+  it("follows what is new while it stays open", async () => {
+    for (const who of [owner, guest]) {
+      const { pulse } = JSON.parse((await see("/pulse", who)).html);
+      expect(await home(who)).toContain(`data-pulse="${pulse}" data-pulse-at="/pulse"`);
+    }
   });
 });

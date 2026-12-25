@@ -1,0 +1,30 @@
+/**
+ * The screens that one has left last, as one left them. The way back shows them at once, as browsers do it with pages, and
+ * only then asks what is new in them.
+ */
+import { all } from "../dom.browser.ts";
+import { HAD_FOCUS } from "./focus.browser.ts";
+
+/** A screen: what the browser calls it, and all that stands in the window. */
+export interface Look {
+  title: string;
+  app: Element;
+}
+
+const MANY = 12;
+/** Each with its address, the last one at the end. */
+const before = new Map<string, Look>();
+
+export const screenBefore = (address: string): Look | undefined => before.get(address);
+
+export function keepScreen(address: string, app: Element): void {
+  const focused = document.activeElement;
+  focused?.setAttribute(HAD_FOCUS, "");
+  const copy = app.cloneNode(true) as Element;
+  focused?.removeAttribute(HAD_FOCUS);
+  copy.querySelector(".toast")?.remove(); // What was done is not said again.
+  for (const form of all("[aria-busy]", copy)) form.removeAttribute("aria-busy"); // Its answer comes to the other one.
+  before.delete(address);
+  before.set(address, { title: document.title, app: copy });
+  if (before.size > MANY) before.delete(before.keys().next().value!);
+}

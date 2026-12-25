@@ -7,6 +7,7 @@ import { checked } from "../core/request.ts";
 import type { Reader, Work } from "../core/work.ts";
 import { mayChangeProject, projectNamed } from "../projects/projects.ts";
 import { editableFiles, MAX_SOURCE_BYTES } from "../render/source.ts";
+import type { Clock } from "../ui/when.ts";
 import { readText, storeText } from "./blobs.ts";
 import { homeOf } from "./lists.ts";
 import { instructsAgents, mayChange, pageToChange } from "./pages.ts";
@@ -58,21 +59,23 @@ interface NewPage {
   template?: string;
 }
 
-/** Starts a page from a template, in a project where the writer may add some. */
-export async function startPage(work: Work, asked: NewPage): Promise<Made> {
+export const notTheirs = () =>
+  new Refusal(403, "read_only", "Only the owner and this project's editors can add pages to it.");
+
+/** Starts a page from a template, in a project where the writer may add some. `clock`: theirs. */
+export async function startPage(work: Work, asked: NewPage, clock: Clock): Promise<Made> {
   const title = checked(titleSchema, asked.title);
   if (asked.project && !projectSchema.safeParse(asked.project).success)
     throw new Refusal(400, "bad_project", "That is not a project name.");
   const named = await projectNamed(work.db, asked.project || null);
   const parent = await parentFor(work, asked.parent, named);
   const project = parent ? parent.project : named;
-  if (!(await mayChangeProject(work, project)))
-    throw new Refusal(403, "read_only", "Only the owner and this project's editors can add pages to it.");
+  if (!(await mayChangeProject(work, project))) throw notTheirs();
   // A page under another one takes on its restrictions, so it needs a parent its writer may change.
   if (parent && !(await mayChange(work, parent.id)))
     throw new Refusal(403, "read_only", "Only the people who may change that page can add pages under it.");
-  const { markdown, labels } = await startingFrom(work, asked.template ?? "blank", title, project);
-  const files = { "index.md": await storeText(work.blobs, markdown, MARKDOWN) };
+  const { markdown, labels } = await startingFrom(work, asked.template ?? "blank", { title, project, clock });
+  const files = { "index.md": await storeText(work, markdown, MARKDOWN) };
   const version = { title, entry: "index.md", files, labels, ...saidInMarkdown(work, markdown) };
   return createPage(work, version, { project, parent: parent?.id ?? null });
 }
@@ -148,7 +151,7 @@ async function saveMarkdown(work: Work, edited: Edited, save: Save, written: str
   const merged = save.base_version !== version.version;
   const markdown = merged ? await mergeMarkdown(work, version, save, written) : written;
   if (save.merge) await refuseMarks(work, "text", markdown, version.files[version.entry]!);
-  const files = { ...version.files, [version.entry]: await storeText(work.blobs, markdown, MARKDOWN) };
+  const files = { ...version.files, [version.entry]: await storeText(work, markdown, MARKDOWN) };
   const how = { notes: { merged }, autosave: save.autosave };
   const number = await saveIfNew(work, edited, save, files, async () => saidInMarkdown(work, markdown), how);
   return { version: number, merged, ...(merged ? { markdown } : {}) };
@@ -167,7 +170,7 @@ async function saveFiles(work: Work, edited: Edited, save: Save, written: Record
   for (const [path, text] of Object.entries(texts)) {
     const now = version.files[path]!;
     if (save.merge) await refuseMarks(work, "source", text, now);
-    files[path] = await storeText(work.blobs, text, now.type);
+    files[path] = await storeText(work, text, now.type);
   }
   const said = () => saidInHtml(work, version.entry, files, texts);
   const notes = { merged, files: Object.keys(texts).length };

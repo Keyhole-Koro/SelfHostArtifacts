@@ -46,11 +46,34 @@ function foldedIn(cookie: string): Screen["folded"] {
   );
 }
 
+/** Whether a pane is folded: as they left it in this browser, or else as the screen has it by itself. */
+export const isFolded = ({ folded }: Pick<Screen, "folded">, pane: Pane, byItself: readonly Pane[] = []): boolean =>
+  folded[pane] ?? byItself.includes(pane);
+
+type Changes = Readonly<Record<string, string | number | null | undefined>>;
+
 /** Tells a screen what was just done, for a line that says so. No other address on that screen takes it along. */
-export const DID = "did";
+const DID = "did";
+
+/**
+ * The address that they are at, for when something is done: the screen says so then. The word bears the tag of the session,
+ * so that a link from somewhere else cannot have the site say that something was done.
+ */
+export const addressAfter = (
+  { url, viewer }: Pick<Screen, "url" | "viewer">,
+  done: string,
+  about: string | number = "",
+  changes: Changes = {},
+): string => addressWith(url, { ...changes, [DID]: [viewer.tag, done, about].filter((word) => word !== "").join(".") });
+
+/** What was just done, and about what, if this session's own form led here. */
+export function justDone({ url, viewer }: Pick<Screen, "url" | "viewer">): { what: string; about: string } | undefined {
+  const [tag, what, ...about] = (url.searchParams.get(DID) ?? "").split(".");
+  return tag === viewer.tag && what ? { what, about: about.join(".") } : undefined;
+}
 
 /** The address that they are at with some words of its query changed; null and "" take one away. */
-export function addressWith(url: URL, changes: Readonly<Record<string, string | number | null | undefined>>): string {
+export function addressWith(url: URL, changes: Changes): string {
   const query = new URLSearchParams(url.search);
   query.delete(DID);
   for (const [name, value] of Object.entries(changes)) {

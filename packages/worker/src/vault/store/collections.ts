@@ -1,4 +1,10 @@
-import type { VaultCollectionSummary, VaultEnvelope, VaultGrantInput, VaultMember } from "@artifact/shared";
+import type {
+  VaultCollectionSummary,
+  VaultEnvelope,
+  VaultGrantInput,
+  VaultMember,
+  VaultReader,
+} from "@artifact/shared";
 import { randomId } from "../../core/encoding.ts";
 import { all, among, batch, batchUnless, first, run, type Sql, sql } from "../../core/sql.ts";
 import { ITS_DEVICE, MEMBER, OWNER_FIRST } from "./members.ts";
@@ -25,14 +31,20 @@ export const collectionByName = (db: D1Database, name: string): Promise<Collecti
 /** All collections. Those that this member can open are `readable`. */
 export async function listCollections(db: D1Database, memberId: string | undefined): Promise<VaultCollectionSummary[]> {
   const itsHolders = holders(sql`c.id`, sql`c.key_version`);
-  const rows = await all<Omit<VaultCollectionSummary, "readable"> & { readable: number }>(
+  const readers = sql`select m.id, m.kind, d.name as device_name from ${itsHolders} ${ITS_DEVICE} order by ${OWNER_FIRST}`;
+  const rows = await all<Omit<VaultCollectionSummary, "readable" | "readers"> & { readable: number; readers: string }>(
     db,
     sql`select c.name, c.key_version, (select count(*) from ${itsHolders}) as members,
+        (select json_group_array(json_object('id', id, 'kind', kind, 'device_name', device_name)) from (${readers})) as readers,
         (select count(*) from vault_secrets s where s.collection_id = c.id) as secrets,
         exists (select 1 from ${itsHolders} where m.id = ${memberId ?? null}) as readable, c.created_at, c.updated_at
       from vault_collections c order by c.name`,
   );
-  return rows.map((row) => ({ ...row, readable: row.readable === 1 }));
+  return rows.map((row) => ({
+    ...row,
+    readers: JSON.parse(row.readers) as VaultReader[],
+    readable: row.readable === 1,
+  }));
 }
 
 export const membersWhoOpen = (db: D1Database, c: CollectionRow): Promise<VaultMember[]> =>
@@ -81,6 +93,8 @@ export async function removeGrants(db: D1Database, c: CollectionRow, memberId: s
 export interface NewKey {
   public_key: string;
   grants: readonly VaultGrantInput[];
+  /** Who had the key before and gets the new one no more. */
+  without?: readonly string[];
 }
 
 /** False when there is a collection of this name. */
@@ -100,17 +114,22 @@ export async function insertCollection(
   return made > 0;
 }
 
-/** Whether these members, and no others, can open the collection. The owner may be new to it. */
-const openedBy = (c: CollectionRow, memberIds: readonly string[]): Sql => {
-  const present = sql`select g.member_id from ${holders(c.id, c.key_version)}`;
+/** Whether these members, and no others but those `without`, can open the collection. The owner may be new to it. */
+const openedBy = (c: CollectionRow, memberIds: readonly string[], without: readonly string[]): Sql => {
+  const present = sql`select g.member_id from ${holders(c.id, c.key_version)} where g.member_id not in ${among(without)}`;
   const owners = sql`select id from vault_members where kind = 'owner'`;
   return sql`not exists (select 1 from (${present}) where member_id not in ${among(memberIds)})
     and not exists (select 1 from json_each(${JSON.stringify(memberIds)})
       where value not in (${present}) and value not in (${owners}))`;
 };
 
-export async function isOpenedBy(db: D1Database, c: CollectionRow, memberIds: readonly string[]): Promise<boolean> {
-  return (await first(db, sql`select 1 where ${openedBy(c, memberIds)}`)) !== undefined;
+export async function isOpenedBy(
+  db: D1Database,
+  c: CollectionRow,
+  memberIds: readonly string[],
+  without: readonly string[],
+): Promise<boolean> {
+  return (await first(db, sql`select 1 where ${openedBy(c, memberIds, without)}`)) !== undefined;
 }
 
 /** The data key of a version, wrapped for a new key of its collection. */
@@ -140,7 +159,7 @@ export async function replaceKey(
   const memberIds = key.grants.map((grant) => grant.member_id);
   const leftOut = sql`select 1 from vault_versions v join vault_secrets s on s.id = v.secret_id
     where s.collection_id = ${c.id} and v.destroyed_at is null and v.key_version <> ${next}`;
-  const still = sql`key_version = ${c.key_version} and ${openedBy(c, memberIds)} and not exists (${leftOut})`;
+  const still = sql`key_version = ${c.key_version} and ${openedBy(c, memberIds, key.without ?? [])} and not exists (${leftOut})`;
   const done = await batchUnless(db, "NOT NULL constraint failed: vault_collections.key_version", [
     ...versions.map(
       (v) => sql`update vault_versions set key_version = ${next}, wrapped_dek = ${JSON.stringify(v.wrapped_dek)}

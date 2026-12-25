@@ -137,8 +137,8 @@ describe("macros", () => {
       title: "Weekly review",
       labels: ["template", "weekly"],
     });
-    const project = await (await browserGet("/?project=Templated", owner.cookie)).text();
-    expect(project).toContain(`value="page:${template.body.id}"`);
+    const begin = await (await browserGet("/new?project=Templated", owner.cookie)).text();
+    expect(begin).toContain(`<option value="page:${template.body.id}">Weekly review</option>`);
     const fromPage = await browserPost("/new", owner.cookie, {
       csrf: owner.csrf,
       project: "Templated",

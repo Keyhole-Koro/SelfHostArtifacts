@@ -6,13 +6,18 @@
 import { all, type Field } from "./dom.browser.ts";
 import { keep, kept } from "./kept.browser.ts";
 
-const nameOf = (field: Field) => `issues:draft:${field.dataset["draft"]}`;
+const PREFIX = "issues:draft:";
+const nameOf = (field: Field) => PREFIX + field.dataset["draft"];
+
+/** Whether something is kept under this name. */
+export const isBegun = (name: string): boolean => !!kept(PREFIX + name);
 
 /** The text that a description was made from. It is sent too, and tells the site what else has changed meanwhile. */
-export const baseOf = (form: HTMLFormElement): HTMLTextAreaElement | null => form.querySelector("textarea[name=base]");
+const baseOf = ({ name, form }: Field): HTMLTextAreaElement | null =>
+  name === "body" && form ? form.querySelector("textarea[name=base]") : null;
 
 export function keepDraft(field: Field): void {
-  const base = field.form && baseOf(field.form);
+  const base = baseOf(field);
   if (field.type !== "radio" && field.value === field.defaultValue) keep(nameOf(field));
   else keep(nameOf(field), base ? JSON.stringify({ text: field.value, base: base.value }) : field.value);
 }
@@ -30,7 +35,7 @@ export function restoreDrafts(root: ParentNode): void {
 }
 
 function restore(field: Field, draft: string): void {
-  const base = field.form && baseOf(field.form);
+  const base = baseOf(field);
   if (base) {
     const written: { text: string; base: string } = JSON.parse(draft);
     field.value = written.text;

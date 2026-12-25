@@ -238,10 +238,11 @@ describe("a secret", () => {
   it("that nobody has opened yet can be taken back", async () => {
     mayLog(/404/);
     const { url } = await handOver({ label: "The shed's key" });
-    const page = await open("/settings", await person("Mika", "root"));
+    const page = await open("/settings/secrets", await person("Mika", "root"));
     const shed = page.getByRole("listitem").filter({ hasText: "The shed's key" });
+    await shed.getByText("Delete The shed's key").click();
     await shed.getByRole("button", { name: "Delete" }).click();
-    await expect(shed.getByRole("button", { name: "Delete" })).toHaveCount(0);
+    await expect(shed).toContainText("Deleted");
     await expect((await open(url)).getByText(/^This link has expired or was already used/)).toBeVisible();
   });
 });

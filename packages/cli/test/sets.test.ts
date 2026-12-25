@@ -80,7 +80,9 @@ const SET = {
 
 describe("publishing a folder with artifact-set.json", () => {
   it("sends every file but the set file, each page with its text, and takes the page at url as the top page", async () => {
-    const r = await publishSet({ file_path: build(SET), url: `${f.origin}/a/${"c".repeat(16)}` });
+    const folder = build(SET);
+    writeFileSync(join(folder, "Makefile"), "");
+    const r = await publishSet({ file_path: folder, url: `${f.origin}/a/${"c".repeat(16)}` });
     expect(Object.keys(setRequest.files).sort()).toEqual(["film/key.html", "index.html", "shared.js"]);
     expect(setRequest).toMatchObject({
       key: "atlas",
@@ -101,6 +103,7 @@ describe("publishing a folder with artifact-set.json", () => {
     });
     const text = formatSet(r);
     expect(text).toContain("Set of 2 pages (private, in harbour; 3 files, 3 uploaded):");
+    expect(text).toContain("\nNot published, as a page cannot have them: Makefile");
     expect(text).toMatch(/film\/key\s+Restored\s+http:\/\/127\.0\.0\.1:\d+\/a\/a{15}1 \(version 1\)/);
     expect(text).toContain("Not in this build any more (kept; --prune moves them to the trash):");
     expect(text).toContain(`  film/old-b  ${f.origin}/a/${"b".repeat(16)}`);

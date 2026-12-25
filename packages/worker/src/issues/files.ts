@@ -2,11 +2,10 @@
 import { MAX_ISSUE_FILE_BYTES } from "@artifact/shared";
 import { projectVisibleTo } from "../access/access.ts";
 import { daysBefore } from "../core/days.ts";
-import { sha256Hex } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
-import { first, run, type Sql, sql } from "../core/sql.ts";
+import { batchIf, first, type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
-import { blobKey } from "../pages/blobs.ts";
+import { blobKey, blobsKept, keepBytes, stillKept } from "../pages/blobs.ts";
 
 /** What a picture may be: kinds that a browser draws and that hold no scripts (so no SVG). */
 export const PICTURE_TYPES: Readonly<Record<string, string>> = {
@@ -53,12 +52,10 @@ export async function addUploaded(
   project: string,
   { sha256, name }: { sha256: string; name: string },
 ): Promise<string> {
-  const { blobs } = work;
-  const file = await blobs.head(blobKey(sha256));
-  if (!file) throw new Refusal(400, "missing_blobs", "The picture was not uploaded.");
-  const { size } = file;
+  const size = (await blobsKept(work.db, [sha256])).get(sha256);
+  if (size === undefined) throw new Refusal(400, "missing_blobs", "The picture was not uploaded.");
   // R2 refuses to read a part of an empty file.
-  const head = size ? await blobs.get(blobKey(sha256), { range: { offset: 0, length: HEAD } }) : null;
+  const head = size ? await work.blobs.get(blobKey(sha256), { range: { offset: 0, length: HEAD } }) : null;
   const kind = acceptedKind(new Uint8Array(head ? await head.arrayBuffer() : []), size);
   return addToProject(work, project, { sha256, name, kind, size });
 }
@@ -71,9 +68,7 @@ export async function addPicture(
   bytes: Uint8Array<ArrayBuffer>,
 ): Promise<string> {
   const kind = acceptedKind(bytes.subarray(0, HEAD), bytes.length);
-  const sha256 = await sha256Hex(bytes);
-  if (!(await work.blobs.head(blobKey(sha256)))) await work.blobs.put(blobKey(sha256), bytes, { sha256 });
-  return addToProject(work, project, { sha256, name, kind, size: bytes.length });
+  return addToProject(work, project, { sha256: await keepBytes(work, bytes), name, kind, size: bytes.length });
 }
 
 async function addToProject(
@@ -81,12 +76,12 @@ async function addToProject(
   project: string,
   { sha256, name, kind, size }: { sha256: string; name: string; kind: string; size: number },
 ): Promise<string> {
-  await run(
-    db,
+  const stored = await batchIf(db, stillKept([sha256]), [
     sql`insert or ignore into issue_files (sha256, project, type, size, name, uploaded_by, created_at)
       values (${sha256}, ${project}, ${PICTURE_TYPES[kind]!}, ${size}, ${name},
         ${actor.type === "user" ? actor.id : null}, ${new Date().toISOString()})`,
-  );
+  ]);
+  if (!stored) throw new Refusal(409, "overtaken", "The picture has just gone. Upload it again.");
   return `/issues/files/${sha256}.${kind}`;
 }
 

@@ -203,7 +203,7 @@ function isTable(lines: string[], i: number): boolean {
 function table({ lines, inLine }: Part, from: number): Block {
   const head = cellsOf(lines[from]!);
   const sides = cellsOf(lines[from + 1]!).map((cell) =>
-    /^:-+:$/.test(cell) ? "center" : cell.endsWith("-:") ? "right" : "",
+    /^:-+:$/.test(cell) ? "to-middle" : cell.endsWith("-:") ? "to-end" : "",
   );
   const row = (tag: "th" | "td", cells: string[]) =>
     cells.map((cell, i) => `<${tag}${sides[i] ? ` class="${sides[i]}"` : ""}>${inLine(cell)}</${tag}>`).join("");

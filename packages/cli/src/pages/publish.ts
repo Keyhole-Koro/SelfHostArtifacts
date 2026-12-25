@@ -9,12 +9,12 @@ import { loadState, type PublishedFile, rememberPublish, rememberRefused } from 
 import { detectProject } from "../project.ts";
 import { contentsOf } from "./contents.ts";
 import { unreadInstructions } from "./design.ts";
-import { byHash, filesIn, type LocalFile, readLocal } from "./files.ts";
+import { byHash, filesIn, type LeftOut, type LocalFile, leftOutLine, readLocal } from "./files.ts";
 import { readHere } from "./read.ts";
 import { formatSet, type PublishedSet, publishSet } from "./sets.ts";
 
 export interface PublishInput {
-  /** An .html file, or a directory with index.html (every publishable file in it is included). */
+  /** An .html file, or a folder with index.html, whose files are published with it. */
   file_path: string;
   /** Extra files as { published path: local path }. Relative local paths resolve from the entry's folder. */
   files?: Record<string, string>;
@@ -36,7 +36,7 @@ export interface PublishInput {
   prune?: boolean;
 }
 
-export interface Published {
+export interface Published extends LeftOut {
   id: string;
   url: string;
   version: number;
@@ -44,10 +44,12 @@ export interface Published {
   files: number;
   uploaded: number;
   project: string | null;
+  /** Why this computer could not note which page the file is now. */
+  not_noted?: string;
 }
 
 /** The files that make a page: the one to open first, and all of them. */
-function filesOf({ file_path, files: more = {} }: PublishInput): { entry: LocalFile; files: LocalFile[] } {
+function filesOf({ file_path, files: more = {} }: PublishInput) {
   const target = resolve(file_path);
   let isFolder: boolean;
   try {
@@ -59,8 +61,9 @@ function filesOf({ file_path, files: more = {} }: PublishInput): { entry: LocalF
   const add = (published: string, local: string) => files.set(published, readLocal(published, local));
   const base = isFolder ? target : dirname(target);
   const entry = isFolder ? "index.html" : basename(target);
-  if (isFolder) {
-    for (const path of filesIn(target)) add(path, join(target, path));
+  const folder = isFolder ? filesIn(target, Object.keys(more)) : undefined;
+  if (folder) {
+    for (const path of folder.files) add(path, join(target, path));
     if (!files.has(entry)) throw new ArtifactError(`${target} has no index.html to open first.`, "no_entry");
   } else {
     // An .md file updates a page written in Markdown (one made in the browser).
@@ -69,7 +72,7 @@ function filesOf({ file_path, files: more = {} }: PublishInput): { entry: LocalF
     add(entry, target);
   }
   for (const [published, local] of Object.entries(more)) add(published, resolve(base, local));
-  return { entry: files.get(entry)!, files: [...files.values()] };
+  return { entry: files.get(entry)!, files: [...files.values()], left_out: folder?.left_out };
 }
 
 function titleFrom(html: string): string | undefined {
@@ -97,7 +100,7 @@ export async function publishPage(input: PublishInput): Promise<Published | Publ
   if (input.prune)
     throw badArgs(`--prune is for a folder with ${SET_FILE}: a set's pages that its build no longer makes.`);
   const s = session();
-  const { entry, files } = filesOf(input);
+  const { entry, files, left_out } = filesOf(input);
   const remembered = loadState().files[target];
   const existing = await pageToUpdate(s, input.url, remembered);
   const isRemembered = existing !== undefined && existing.id === remembered?.id;
@@ -124,12 +127,19 @@ export async function publishPage(input: PublishInput): Promise<Published | Publ
 
   const uploaded = await uploadMissing(s, files);
   const result = existing
-    ? await signedJson<PublishResponse>(s, "PUT", `/api/v1/artifacts/${existing.id}`, manifest).catch((e: unknown) => {
-        if (isRemembered && (e as ArtifactError).code === "version_conflict") rememberRefused(target);
-        throw e;
-      })
+    ? await signedJson<PublishResponse>(s, "PUT", `/api/v1/artifacts/${existing.id}`, manifest).catch(
+        async (e: unknown) => {
+          if (isRemembered && (e as ArtifactError).code === "version_conflict")
+            await rememberRefused(target).catch(() => undefined);
+          throw e;
+        },
+      )
     : await signedJson<PublishResponse>(s, "POST", "/api/v1/artifacts", manifest);
-  rememberPublish(target, { id: result.id, url: result.url, version: result.version });
+  // The page is there now, whatever comes of the note. Without its address it would only be published once more.
+  const not_noted = await rememberPublish(target, { id: result.id, url: result.url, version: result.version }).then(
+    () => undefined,
+    (e: Error) => e.message,
+  );
   return {
     ...result,
     created: !existing,
@@ -137,6 +147,8 @@ export async function publishPage(input: PublishInput): Promise<Published | Publ
     uploaded,
     // A site before 0.10.1 does not say where the page is.
     project: result.project === undefined ? (project ?? existing?.project ?? null) : result.project,
+    ...(left_out && { left_out }),
+    ...(not_noted !== undefined && { not_noted }),
   };
 }
 
@@ -152,7 +164,15 @@ function filesFrom(pairs: string[]): Record<string, string> {
 }
 
 const formatPublished = (r: Published, more = "") =>
-  `${r.created ? "Published" : "Updated"}: ${r.url} (version ${r.version}, private${r.project ? `, in ${r.project}` : ""}${more})`;
+  [
+    `${r.created ? "Published" : "Updated"}: ${r.url} (version ${r.version}, private${r.project ? `, in ${r.project}` : ""}${more})`,
+    ...leftOutLine(r),
+    ...(r.not_noted
+      ? [
+          `This computer could not note which page the file is (${r.not_noted}). Name the page when you publish it again (--url, or the tool's url), or there will be a second one.`,
+        ]
+      : []),
+  ].join("\n");
 
 export const publish = {
   command: command({
@@ -210,7 +230,7 @@ export const publish = {
       file_path: z
         .string()
         .describe(
-          "Absolute path of the .html page, or of a folder that has an index.html (all its files are published) or an artifact-set.json (a set of pages)",
+          "Absolute path of the .html page, or of a folder that has an index.html (its files are published with it; links and types that a page cannot have are left out, and named in the result) or an artifact-set.json (a set of pages)",
         ),
       files: z
         .record(z.string(), z.string())

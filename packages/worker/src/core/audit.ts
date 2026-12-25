@@ -1,26 +1,27 @@
 import { daysBefore } from "./days.ts";
 import { randomId } from "./encoding.ts";
-import { all, run, type Sql, sql } from "./sql.ts";
+import { run, type Sql, sql } from "./sql.ts";
 import type { Work } from "./work.ts";
 
 export type AuditActorType = "user" | "device" | "anonymous" | "system";
 export type AuditResult = "success" | "denied" | "error";
 
-export interface AuditEventRow {
-  id: string;
-  event_at: string;
-  request_id: string;
-  actor_type: AuditActorType;
-  actor_id: string | null;
-  actor_label: string | null;
-  action: string;
-  target_type: string;
-  target_id: string | null;
-  result: AuditResult;
-  ip_address: string | null;
-  user_agent: string | null;
-  metadata: string | null;
-}
+/** All that is written down. The settings have words for each (settings/log-words.ts). */
+export type AuditAction =
+  | `artifact.${"create" | "update" | "move" | "labels" | "access" | "restrict" | "external_access_revoke" | "trash" | "restore"}`
+  | `auth.${"login" | "logout" | "device_link_create" | "phone_link_create"}`
+  | `comment.${"create" | "delete"}`
+  | `device.${"approve" | "deny" | "revoke"}`
+  | `front.${"propose" | "accept" | "refuse" | "reopen" | "change"}`
+  | `invite.${"create" | "revoke_open"}`
+  | `issue.${"tracker_create" | "import" | "decide" | "trash" | "restore" | "hook_ask" | "hook_create" | "hook_delete"}`
+  | `passkey.${"add" | "remove"}`
+  | `project.${"update" | "member" | "member.remove"}`
+  | `secret.${"create" | "claim" | "seal" | "open" | "receive" | "delete"}`
+  | "session.revoke_others"
+  | `share.${"enable" | "extend" | "reset" | "disable"}`
+  | `user.${"invite_accept" | "name_update" | "remove"}`
+  | `vault.${"member_register" | "owner_set" | "collection_create" | "grant" | "revoke" | "rotate" | "put" | "read" | "ledger" | "push" | "destroy" | "secret_delete" | "target_add" | "target_remove"}`;
 
 /** Non-secret context only. Tokens, codes, cookies and request bodies must never be included. */
 export type AuditMetadata = Record<string, string | number | boolean | null>;
@@ -36,7 +37,7 @@ const limited = (value: string | null | undefined, max: number): string | null =
 /** Appends to the audit log what `work.actor` did to `target`. */
 export async function audit(
   work: Work,
-  action: string,
+  action: AuditAction,
   target: { type: string; id?: string | null },
   { result = "success", metadata }: { result?: AuditResult; metadata?: AuditMetadata } = {},
 ): Promise<void> {
@@ -59,12 +60,6 @@ export async function audit(
     console.error("audit.write_failed", action, error instanceof Error ? error.message : String(error));
   }
 }
-
-export const listRecentAuditEvents = (db: D1Database, limit = 50): Promise<AuditEventRow[]> =>
-  all(
-    db,
-    sql`select * from audit_events order by event_at desc limit ${Math.min(Math.max(Math.trunc(limit), 1), 200)}`,
-  );
 
 export const expireAudit = (now: Date): Sql[] => [
   sql`delete from audit_events where event_at <= ${daysBefore(now, RETENTION_DAYS)}`,

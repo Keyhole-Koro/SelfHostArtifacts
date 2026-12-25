@@ -10,6 +10,9 @@ export type Actor =
   | { type: "anonymous" }
   | { type: "system" };
 
+/** What is kept for one person alone is found by this. Whoever is none has nothing of the kind. */
+export const personOf = (actor: Actor): string | null => (actor.type === "user" ? actor.id : null);
+
 /**
  * All that a piece of work needs. What decides (secrets/secrets.ts and its like) takes this and not Hono's context: it
  * does not know whether a person, an agent or the daily cleanup asked, nor in which form the answer goes back.

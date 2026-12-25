@@ -102,7 +102,9 @@ The page runs in a sandboxed frame with an opaque origin:
   `history.replaceState(null, "", "#…")` and read `location.hash` at start. A fragment the reader
   types into the address bar reaches the page as `hashchange`.
 - `fetch` works for the page's own files (`fetch("data.json")`) and, only when the page was
-  published with `allow_connect`, for those hosts.
+  published with `allow_connect`, for those hosts. This keeps a page from sending out what it
+  holds, but not every way is closed (WebRTC, a tab that opens after a click). So do not run code
+  that came from somebody else's text in a page.
 - Images, fonts and media load from the page's own files, `data:` URLs and the allowed CDNs.
   Download any image you need and publish it with the page.
 - `alert`, forms, downloads and links that open a new tab work. Service workers do not.

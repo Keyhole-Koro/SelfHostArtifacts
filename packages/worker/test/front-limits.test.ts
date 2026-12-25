@@ -1,19 +1,84 @@
 /**
- * What the screens of a large project ask of the database. Cloudflare's free plan has 5 million rows a day for all
- * requests together, and SQLite chooses how it finds them: a query that goes through a whole project for each of its
- * rows gives the right answer, and uses up the day.
+ * What the screens of a large project ask of the database, and those of a site with two of them. Cloudflare's
+ * free plan has 5 million rows a day for all requests together, and SQLite chooses how it finds them: a query that goes
+ * through a whole project for each of its rows gives the right answer, and uses up the day.
  */
 import type { FrontStep } from "@artifact/shared";
 import { afterAll, beforeAll, describe, expect, it } from "@artifact/testing";
 import { app } from "../src/index.ts";
 import { counted, type Spent } from "./support/counted.ts";
 import { ORIGIN } from "./support/helpers.ts";
-import { begin, change, guest, json, owner, send } from "./support/project.ts";
+import { begin, change, guest, json, owner, page, see, send } from "./support/project.ts";
 import { createExecutionContext, env, waitOnExecutionContext } from "./support/runtime.ts";
 
-const [ISSUES, OPEN, PAGES, CHANGES] = [1200, 200, 300, 40];
-/** For a screen that is about open issues and pages: they are read some times for its blocks and lists, the closed ones never. */
-const MOST = 25 * (OPEN + PAGES);
+const [ISSUES, OPEN, PAGES, CHANGES] = [3000, 300, 300, 40];
+
+/**
+ * The rows that a screen may read, not far above what it does read. Only who looks for words, picks a label, or asks for
+ * closed issues, may have the 2,700 read that are closed. Up to 450 are for the bell of somebody who has read nothing yet.
+ */
+const MOST: Record<string, number> = {
+  "/": 1_700,
+  "/p/Harbor": 7_000,
+  "/p/Harbor?issues.milestone=Stage+3&issues.label=kind+2": 6_400,
+  "/p/Harbor?open=HAR-7": 7_000,
+  "/p/Harbor?panel=ask": 7_000,
+  "/p/Harbor?panel=past": 7_200,
+  "/p/Harbor?look=3": 3_500,
+  "/p/Harbor?arrange=0": 7_050,
+  "/p/Harbor/issues": 8_500,
+  "/p/Harbor/issues?page=3": 8_500,
+  "/p/Harbor/issues?issues.waiting=true": 6_300,
+  "/p/Harbor/issues?issues.label=area+3": 11_200,
+  "/p/Harbor/issues?issues.label=nowhere": 13_700,
+  "/p/Harbor/issues?issues.state=done&issues.label=area+3": 39_500,
+  "/p/Harbor/issues?q=1234": 7_500,
+  "/p/Harbor/issues?q=thing": 20_000,
+  "/p/Harbor/issues?q=thing+about": 26_000,
+  "/p/Harbor/issues?as=board": 8_500,
+  "/p/Harbor/issues?as=board&issues.label=area+3": 17_000,
+  "/p/Harbor/issues?as=board&q=thing": 34_000,
+  "/p/Harbor/pages": 4_700,
+  "/p/Harbor/pages?order=read": 5_200,
+  "/p/Harbor/pages?q=page": 6_300,
+  "/p/Pond/pages?q=page": 1_000,
+  "/new?project=Harbor": 5_600,
+  "/issues/HAR-7": 7_200,
+  "/issues/HAR-7?edit=1": 7_200,
+  "/issues/new?project=Harbor": 6_600,
+  "/issues": 11_400,
+  "/issues?open=HAR-7": 11_400,
+  "/issues?as=board": 12_000,
+  "/issues?issues.waiting=true": 7_000,
+  "/issues?q=1234": 8_800,
+  "/pages": 6_000,
+  "/pages?pages.label=part+3": 7_900,
+  "/pages?project=": 2_700,
+  "/activity": 2_900,
+  "/activity?project=Harbor": 2_900,
+  "/notifications": 1_200,
+  "/search": 850,
+  "/search?q=1234": 7_000,
+  "/search?q=thing": 32_000,
+};
+/** Somebody invited has the pages counted that they see, which costs three rows for each, and seven for each at the bell. */
+const MOST_FOR_GUESTS: Record<string, number> = {
+  "/": 2_150,
+  "/p/Harbor": 9_500,
+  "/p/Harbor/issues": 11_500,
+  "/p/Harbor/issues?as=board": 11_600,
+  "/p/Harbor/pages": 8_000,
+  "/p/Harbor/pages?q=page": 10_800,
+  "/issues/HAR-7": 10_300,
+  "/issues": 13_600,
+  "/issues?as=board": 14_300,
+  "/pages": 10_900,
+  "/activity": 5_300,
+  "/activity?project=Harbor": 5_400,
+  "/notifications": 2_350,
+  "/search": 1_850,
+  "/search?q=thing": 39_000,
+};
 
 /** Rows for each k from 1 to n. */
 const rows = (n: number, into: string, values: string) =>
@@ -22,7 +87,7 @@ const rows = (n: number, into: string, values: string) =>
   );
 const day = (k: string) => `strftime('%Y-%m-%dT09:00:00.000Z', '2026-01-01', '+' || (${k} % 300) || ' days')`;
 
-/** A project in which much was done, and another one of the same size, whose rows no screen of the first one reads. */
+/** A project in which much was done. There are two of them and a small one, and no screen reads the rows of another one. */
 async function fillProject(name: string, key: string): Promise<void> {
   await json("POST", "/api/v1/issues/trackers", { project: name, key });
   const state = `case when k > ${OPEN} then 'done' when k % 4 = 0 then 'in_progress' when k % 4 = 1 then 'todo' else 'backlog' end`;
@@ -38,6 +103,11 @@ async function fillProject(name: string, key: string): Promise<void> {
       `'${key}' || k, '${name}', k, 'Thing ' || k, 'About it', ${state}, k % 5, '${key}m' || (k % 8 + 1),
         case when k <= 30 then ${day("k")} end, 3, k % 3, 'Kim', ${day("k")}, ${day("k + 5")}, case when k > ${OPEN} then ${day("k + 5")} end`,
     ),
+    rows(
+      ISSUES,
+      "issue_text (rowid, issue_id, text)",
+      `(select 2 * n from issues where id = '${key}' || k), '${key}' || k, 'Thing ' || k || ' About it'`,
+    ),
     rows(ISSUES, "issue_labels (issue_id, label)", `'${key}' || k, 'area ' || (k % 12)`),
     rows(ISSUES, "issue_labels (issue_id, label)", `'${key}' || k, 'kind ' || (k % 5)`),
     rows(
@@ -51,6 +121,19 @@ async function fillProject(name: string, key: string): Promise<void> {
       `'${key}page' || k, 'Page ' || k, '${name}', k, 1, ${day("k")}, ${day("k")}`,
     ),
     rows(PAGES, "labels (artifact_id, label)", `'${key}page' || k, 'part ' || (k % 6)`),
+    rows(
+      ISSUES,
+      "activity (id, at, artifact_id, project, kind, actor_name)",
+      `'${key}did' || k, ${day("k")}, '${key}page' || (k % ${PAGES} + 1), '${name}', 'updated', 'Kim'`,
+    ),
+    ...[owner, guest].map(({ userId }) =>
+      rows(
+        ISSUES,
+        "notifications (id, user_id, activity_id, reason, created_at)",
+        `'${key}told${userId}' || k, '${userId}', '${key}did' || k, 'watching', ${day("k")}`,
+      ),
+    ),
+    rows(PAGES, "page_text (id, title, description, body)", `'${key}page' || k, 'Page ' || k, '', 'What it says'`),
     env.DB.prepare("insert or ignore into spaces (name, created_at) values (?, '2026-01-01T09:00:00.000Z')").bind(name),
   ]);
 }
@@ -89,6 +172,8 @@ beforeAll(async () => {
   await begin();
   await fillProject("Harbor", "HAR");
   await fillProject("Pier", "PIE");
+  for (let k = 1; k <= 12; k++) await page("Pond", `Page ${k}`);
+  await see("/p/Pond");
   for (let k = 0; k < CHANGES; k++)
     await change(
       "Harbor",
@@ -102,33 +187,24 @@ beforeAll(async () => {
   await send("/p/Harbor/front/wishes", { text: "Put the map first" });
 });
 
-describe("the screens of a large project", () => {
+describe("the screens of a large project, and those of its site", () => {
   it("ask the database a few times, and do not read what they do not show", async () => {
-    for (const path of [
-      "/p/Harbor",
-      "/p/Harbor?issues.milestone=Stage+3&issues.label=kind+2",
-      "/p/Harbor?open=HAR-7",
-      "/p/Harbor?panel=ask",
-      "/p/Harbor?panel=past",
-      "/p/Harbor?look=3",
-      "/p/Harbor?arrange=0",
-      "/p/Harbor/issues",
-      "/p/Harbor/issues?page=3",
-      "/p/Harbor/issues?q=thing+about",
-      "/p/Harbor/issues?issues.waiting=true",
-      "/p/Harbor/pages",
-      "/p/Harbor/pages?order=new&q=page",
-    ])
-      await cost(path);
-    await cost("/p/Harbor", guest);
-    await cost("/p/Harbor/issues", guest);
-    expect(costs.filter(({ asked, read }) => asked > 3 || read > MOST)).toEqual([]);
-    const closed = await cost("/p/Harbor/issues?issues.state=done&issues.label=area+3");
-    expect(closed.read).toBeLessThan(20 * ISSUES);
+    const tooMuch: object[] = [];
+    for (const [who, most] of [
+      [owner, MOST],
+      [guest, MOST_FOR_GUESTS],
+    ] as const)
+      for (const [path, allowed] of Object.entries(most)) {
+        const spent = await cost(path, who);
+        // A search asks for pages and for issues at the same time, each by itself; an issue for all that hangs on it.
+        const times = path.startsWith("/search?") ? 4 : path.startsWith("/issues/") ? 6 : 3;
+        if (spent.asked > times || spent.read > allowed) tooMuch.push({ path, allowed, ...spent });
+      }
+    expect(tooMuch).toEqual([]);
   });
 
   it("asks next to nothing whether there is anything new", async () => {
-    // Most of them are the questions that wait, which are counted for every request of the owner.
-    for (const who of [owner, guest]) expect((await cost("/p/Harbor/pulse", who)).read).toBeLessThan(100);
+    for (const pulse of ["/p/Harbor/pulse", "/pulse"])
+      for (const who of [owner, guest]) expect((await cost(pulse, who)).read, pulse).toBeLessThan(60);
   });
 });

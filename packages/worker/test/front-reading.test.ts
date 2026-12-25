@@ -1,0 +1,119 @@
+/** A project that is there to be read: its pages in their order, how far somebody has come, and where they go on. */
+import type { FrontStep } from "@artifact/shared";
+import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { signedFetch } from "./support/helpers.ts";
+import { agent, begin, change, front, guest, owner, page, partOf, read, see, wordsOf } from "./support/project.ts";
+import { env } from "./support/runtime.ts";
+
+/** The titles in a part of a screen, each with a ">" for every step that it stands in. */
+const listed = (html: string): string[] =>
+  [...html.matchAll(/<a class="row"([^>]*)>[\s\S]*?<span class="w"[^>]*>([^<]*)</g)].map(
+    ([, about, title]) => ">".repeat(Number(/--d:(\d)/.exec(about!)?.[1] ?? 0)) + title,
+  );
+const tree = (html: string): string[] => listed(partOf(html, 'class="rows route"'));
+
+/** Many pages at once, without a text: "Page 7" is Atlas7 in the project Atlas. `parent` gives the number of the one above k. */
+const fill = (project: string, n: number, parent: string) =>
+  env.DB.batch([
+    env.DB.prepare("insert into spaces (name, created_at) values (?, '2027-01-01T09:00:00.000Z')").bind(project),
+    env.DB.prepare(
+      `with recursive n(k) as (select 1 union all select k + 1 from n where k < ${n})
+        insert into artifacts (id, title, project, parent, position, current_version, created_at, updated_at)
+        select '${project}' || k, 'Page ' || k, '${project}', '${project}' || (${parent}), k, 1,
+          '2027-01-01T09:00:00.000Z', '2027-01-01T09:00:00.000Z' from n`,
+    ),
+  ]);
+
+beforeAll(begin);
+
+describe("a project that is there to be read", () => {
+  const ids: Record<string, string> = {};
+  beforeAll(async () => {
+    ids["Tides"] = await page("Almanac", "Tides");
+    ids["Cover"] = await page("Almanac", "Cover", { labels: ["home"] });
+    ids["Winds"] = await page("Almanac", "Winds", { parent: ids["Cover"], labels: ["weather"] });
+    ids["Storms"] = await page("Almanac", "Storms", { parent: ids["Winds"], labels: ["weather"] });
+  });
+  const offered = async (who = owner) => read((await see("/p/Almanac", who)).html, "centre");
+
+  it("begins with its home page, and offers what comes after the page that one read last", async () => {
+    expect(await offered()).toBe("Cover Read");
+    await see(`/a/${ids["Cover"]}`);
+    expect(await offered()).toBe("Winds 1 of 4 pages read Read on");
+    await see(`/a/${ids["Storms"]}`);
+    expect(await offered(), "after the last page it is the first that is left").toBe("Tides 2 of 4 pages read Read on");
+    const { html } = await see("/p/Almanac");
+    expect(tree(html)).toEqual(["Tides", "Cover", ">Winds", ">>Storms"]);
+    expect(html.match(/class="way done/g), "the line through them tells it as well").toHaveLength(2);
+    expect(read(html, "footer")).toBe("Cover");
+    await see(`/a/${ids["Tides"]}`);
+    await see(`/a/${ids["Winds"]}`);
+    expect(await offered(), "simply the next one, when they have read all").toBe("Storms All 4 pages read Read");
+  });
+
+  it("does not tell others who read what, and counts neither agents nor older versions", async () => {
+    expect(await offered(guest)).toBe("Cover Read");
+    await see(`/a/${ids["Cover"]}/v/1`, guest);
+    await signedFetch(agent, "GET", `/api/v1/artifacts/${ids["Cover"]}`);
+    expect(await offered(guest)).toBe("Cover Read");
+    expect((await front("Almanac")).shows).toContain('centre.page: the page "Cover"');
+    expect((await see("/a/nowhere")).status).toBe(404);
+  });
+
+  it("has a tree of the pages that a front and the reader want, while the steps go through all", async () => {
+    const weather: FrontStep = { put: { id: "pages", where: { label: "weather" } } };
+    const pick: FrontStep = { put: { id: "label", show: "pick", of: "pages", field: "label" }, in: "left" };
+    await change("Almanac", 0, [weather, { put: { id: "page", page: ids["Winds"] } }, pick], { asked: "The weather" });
+    const { html } = await see("/p/Almanac");
+    expect(tree(html)).toEqual(["Winds", "Storms"]);
+    expect(read(html, "left"), "it does not hold all pages, so there is a way to them").toMatch(/^Top Pages 4 /);
+    expect(read(html, "footer")).toBe("Cover Storms");
+    await change("Almanac", 1, [{ put: { id: "pages", where: null } }], { asked: "All of them" });
+    const all = (await see("/p/Almanac")).html;
+    expect(tree(all)).toEqual(["Tides", "Cover", ">Winds", ">>Storms"]);
+    expect(read(all, "left")).not.toMatch(/^Top/);
+    const picked = (await see("/p/Almanac?pages.label=weather")).html;
+    expect(tree(picked)).toEqual(["Winds", "Storms"]);
+    expect(read(picked, "footer")).toBe("Cover Storms");
+  });
+});
+
+describe("a project of very many pages", () => {
+  it("has a tree of those at the top and around the page that is shown, and a way to all", async () => {
+    // A cover, 30 chapters below it, and eight pages in each.
+    await fill("Atlas", 271, "case when k = 1 then null when k <= 31 then 1 else 2 + (k - 32) % 30 end");
+    await see("/p/Atlas");
+    await env.DB.prepare("insert into visits (user_id, artifact_id, at) values (?, 'Atlas33', '2027-02-01')")
+      .bind(owner.userId)
+      .run();
+    const { html } = await see("/p/Atlas");
+    expect(read(html, "centre")).toBe("Page 63 1 of 271 pages read Read on");
+    const shown = tree(html);
+    expect(shown).toHaveLength(1 + 30 + 8);
+    expect(shown.slice(0, 6)).toEqual(["Page 1", "Page 2", "Page 3", ">Page 33", ">Page 63", ">Page 93"]);
+    expect(read(html, "left")).toMatch(/^Top Pages 271 .*Page 31 All 271$/);
+    const [, all] = /class="more" href="([^"]*)"/.exec(partOf(html, 'data-region="left"'))!;
+    expect(all).toBe("/p/Atlas/pages?order=read");
+    const list = partOf((await see(all!)).html, 'data-block="all"');
+    expect(listed(list).slice(0, 4)).toEqual(["Page 1", "Page 2", ">Page 32", ">Page 62"]);
+  });
+
+  it("is read to its end in parts, however many there are", async () => {
+    await fill("Log", 1040, "null");
+    const { html } = await see("/p/Log/pages?order=read&page=11");
+    expect(listed(partOf(html, 'data-block="all"'))).toEqual(Array.from({ length: 40 }, (_, i) => `Page ${1001 + i}`));
+    expect(wordsOf(partOf(html, 'class="parts"'))).toContain("1001–1040 of 1040");
+  });
+
+  it("begins its tree a little above the page that is shown, and says at once that there are others", async () => {
+    const begun = (await see("/p/Log")).html;
+    expect(tree(begun), "all of them stand at the top").toHaveLength(200);
+    expect(read(begun, "left")).toMatch(/ Pages 1040 Page 1 .* Page 200 All 1040$/);
+    await env.DB.prepare("insert into visits (user_id, artifact_id, at) values (?, 'Log700', '2027-02-01')")
+      .bind(owner.userId)
+      .run();
+    const { html } = await see("/p/Log");
+    expect(read(html, "left")).toMatch(/ Pages 1040 All 1040 Page 697 Page 698 Page 699 Page 700 Page 701 Page 702 /);
+    expect(html, "the line through them does not begin here").not.toMatch(/class="way[^"]* first"/);
+  });
+});

@@ -8,7 +8,7 @@ import {
   vaultContext,
 } from "@artifact/shared";
 import { type Session, session, signedJson } from "../client.ts";
-import { generateKeyPair, packPrivateKey, unwrapWith, wrapTo } from "../crypto.ts";
+import { generateKeyPair, packPrivateKey, signWith, unwrapWith, wrapTo } from "../crypto.ts";
 import { ArtifactError } from "../error.ts";
 import { type DeviceKey, deviceKey } from "./device-key.ts";
 import { findDevice, requireOwner, type VaultDeviceInfo, withFingerprint } from "./members.ts";
@@ -46,6 +46,19 @@ export function readCollection(s: Session, name: string): Promise<VaultCollectio
   return signedJson(s, "GET", collectionPath(name));
 }
 
+/** Opens this computer's own grant. */
+export async function openMyGrant(collection: KeyVersion, grant: VaultEnvelope, key: DeviceKey): Promise<Uint8Array> {
+  try {
+    return await openGrant(collection, grant, key);
+  } catch {
+    throw new ArtifactError(
+      `This device's grant for "${collection.name}" could not be opened: it was made for another key than the one that is here. ` +
+        `A new one comes from \`artifact vault recover\` with the recovery key, or from \`artifact vault grant ${collection.name} ${key.memberId}\` on a device that can open it.`,
+      "grant_not_opened",
+    );
+  }
+}
+
 /** The private key of a collection, opened with this computer's grant. */
 export async function openCollectionKey(detail: VaultCollectionDetail, key: DeviceKey): Promise<Uint8Array> {
   if (!detail.my_grant)
@@ -53,7 +66,7 @@ export async function openCollectionKey(detail: VaultCollectionDetail, key: Devi
       `This device cannot open "${detail.name}". A device that can must run \`artifact vault grant ${detail.name} ${key.memberId}\`.`,
       "no_grant",
     );
-  return openGrant(detail, detail.my_grant, key);
+  return openMyGrant(detail, detail.my_grant, key);
 }
 
 export async function addGrant(
@@ -65,7 +78,9 @@ export async function addGrant(
 ): Promise<void> {
   const { member_id, envelope } = await makeGrant(collection, collectionKey, memberId, publicKey);
   const { name, key_version } = collection;
-  const grant: VaultGrantCreate = { member_id, key_version, envelope };
+  // Without a grant of its own, as after `vault recover`, a computer shows with this that it has the key.
+  const proof = await signWith(collectionKey, vaultContext.selfGrant(name, key_version, member_id, envelope));
+  const grant: VaultGrantCreate = { member_id, key_version, envelope, proof };
   await signedJson(s, "POST", `${collectionPath(name)}/grants`, grant);
 }
 

@@ -7,7 +7,7 @@ import type {
   VaultVersionInfo,
   VaultVersionResponse,
 } from "@artifact/shared";
-import { type AuditMetadata, audit } from "../core/audit.ts";
+import { type AuditAction, type AuditMetadata, audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Reader, Work } from "../core/work.ts";
 import { collectionNamed, keyRotated, type Opened } from "./collections.ts";
@@ -156,7 +156,7 @@ export async function dropSecret(work: Work, opened: Opened, name: string): Prom
 
 export const auditSecret = (
   work: Work,
-  action: string,
+  action: AuditAction,
   collection: CollectionRow,
   { id, name }: Pick<SecretRow, "id" | "name">,
   metadata: AuditMetadata = {},

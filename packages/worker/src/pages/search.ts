@@ -6,7 +6,7 @@
 
 import { labelSchema } from "@artifact/shared";
 import { visibleTo } from "../access/access.ts";
-import { all, among, type Sql, sql } from "../core/sql.ts";
+import { all, among, joined, type Sql, sql } from "../core/sql.ts";
 import type { Actor, Reader } from "../core/work.ts";
 import { withLabels } from "./labels.ts";
 import { nearestPassages, type Passage, type SemanticEnv } from "./semantic.ts";
@@ -164,6 +164,9 @@ async function pagesOfPassages(
   );
 }
 
+/** The words that somebody looks for. A null character would end a query of the index in the middle of a word. */
+export const wordsOf = (query = ""): string[] => query.replaceAll("\0", " ").split(/\s+/).filter(Boolean).slice(0, 8);
+
 /**
  * Pages whose title, description or text has every word of `query` (in any order). A word under 3
  * characters cannot use the trigram index, so a query with one is answered by a slower scan.
@@ -173,14 +176,14 @@ export async function searchPages(
   query: string,
   { labels = [], limit = 50 }: { labels?: readonly string[]; limit?: number } = {},
 ): Promise<SearchHit[]> {
-  const words = query.trim().split(/\s+/).filter(Boolean).slice(0, 8);
+  const words = wordsOf(query);
   if (words.length === 0) return [];
   const wanted = sql`a.deleted_at is null and ${withLabels(labels)} and ${visibleTo(actor)}`;
   if (words.every((word) => [...word].length >= 3)) {
     const match = words.map((word) => `"${word.replaceAll('"', '""')}"`).join(" ");
     return all(
       db,
-      sql`select ${HIT}, snippet(page_text, -1, ${MARK_START}, ${MARK_END}, '…', 24) as snippet
+      sql`select ${HIT}, snippet(page_text, -1, ${MARK_START}, ${MARK_END}, '…', 64) as snippet
         from page_text join artifacts a on a.id = page_text.id
         where page_text match ${match} and ${wanted}
         order by bm25(page_text, 0, 10, 4, 1) limit ${limit}`,
@@ -197,7 +200,7 @@ export async function searchPages(
     .reduce((before, word) => sql`${before} and ${word}`);
   const hits = await all<SearchHit>(
     db,
-    sql`select ${HIT}, substr(p.body, max(instr(p.body, ${words[0]!}) - 60, 1), 160) as snippet
+    sql`select ${HIT}, substr(p.body, max(instr(lower(p.body), lower(${words[0]!})) - 60, 1), 160) as snippet
       from page_text p cross join artifacts a on a.id = p.id
       where ${everyWord} and ${wanted}
       order by a.updated_at desc limit ${limit}`,
@@ -205,5 +208,27 @@ export async function searchPages(
   return hits.map((hit) => ({ ...hit, snippet: markAll(hit.snippet, words) }));
 }
 
-const markAll = (text: string, words: string[]): string =>
-  words.reduce((marked, word) => marked.split(word).join(`${MARK_START}${word}${MARK_END}`), text);
+/**
+ * That the title or the description of a page `a` has a word. The index knows the capitals of every alphabet, but it has
+ * the pages of all projects, and each of its hits is read. lower() knows those from A to Z. So a word with other letters is
+ * looked for as it is, in small letters, with a capital in front, and in capitals.
+ */
+export function namedWith(word: string): Sql {
+  const small = word.toLowerCase();
+  const ways = [word, small, small.charAt(0).toUpperCase() + small.slice(1), word.toUpperCase()];
+  const lowered = new Set(ways.map((way) => way.replace(/[A-Z]/g, (letter) => letter.toLowerCase())));
+  const text = sql`lower(a.title || ' ' || coalesce(a.description, ''))`;
+  const says = [...lowered].map((way) => sql`instr(${text}, ${way})`);
+  return sql`(${joined(says, " or ")})`;
+}
+
+/** `text` with these words marked, in capitals or not. One that is a part of another one is marked in it once more. */
+export const markAll = (text: string, words: readonly string[]): string =>
+  words.reduce(
+    (marked, word) =>
+      marked.replace(
+        new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"),
+        (match) => `${MARK_START}${match}${MARK_END}`,
+      ),
+    text,
+  );

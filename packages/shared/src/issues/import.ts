@@ -85,6 +85,10 @@ export interface IssueImportReport {
   links: number;
   /** Issues changed here since they were brought, left as they are. */
   kept: string[];
+  /** Issues that stay in the state to which a pull request has moved them here. Older sites do not say. */
+  moved?: string[];
   /** Keys that another issue has here already: those there were left out. */
   taken: string[];
+  /** Issues that are here under another key, and stay there. One in another project was left out. Older sites do not say. */
+  elsewhere?: { key: string; here: string }[];
 }

@@ -5,8 +5,9 @@ import type { Work } from "../src/core/work.ts";
 import { UNREAD } from "../src/pages/notifications.ts";
 import { findPage, mayChange } from "../src/pages/pages.ts";
 import { searchPages } from "../src/pages/search.ts";
-import { trashArtifact } from "../src/pages/store.ts";
-import { setProject, treeFor } from "../src/pages/tree.ts";
+import { getArtifact, trashArtifact } from "../src/pages/store.ts";
+import { move, treeFor } from "../src/pages/tree.ts";
+import { counted } from "../test/support/counted.ts";
 import { createTestUser } from "../test/support/helpers.ts";
 import { env } from "../test/support/runtime.ts";
 import { useRealD1 } from "./real-d1.ts";
@@ -21,32 +22,6 @@ useRealD1();
 
 const PAGES = 400;
 const FRONT = "front";
-
-/** The database, and the rows read through it. */
-function counted(): { db: D1Database; rows: () => number } {
-  let rows = 0;
-  const inner = new WeakMap<object, D1PreparedStatement>();
-  const add = <T>(r: D1Result<T>) => {
-    rows += r.meta.rows_read;
-    return r;
-  };
-  const wrap = (s: D1PreparedStatement): D1PreparedStatement => {
-    const statement = {
-      bind: (...values: unknown[]) => wrap(s.bind(...values)),
-      all: async () => add(await s.all()),
-      run: async () => add(await s.run()),
-      first: async () => add(await s.all()).results[0] ?? null,
-    } as unknown as D1PreparedStatement;
-    inner.set(statement, s);
-    return statement;
-  };
-  const db = {
-    prepare: (sql: string) => wrap(env.DB.prepare(sql)),
-    batch: async (statements: D1PreparedStatement[]) =>
-      (await env.DB.batch(statements.map((s) => inner.get(s)!))).map(add),
-  } as unknown as D1Database;
-  return { db, rows: () => rows };
-}
 
 /** A project whose pages are all right under its front page, as new pages go there by themselves. */
 beforeEach(async () => {
@@ -69,32 +44,32 @@ beforeEach(async () => {
 
 describe("on a site with many pages, the rows that are read grow with the pages, not with their square", () => {
   it("when a page with many under it moves to another project", async () => {
-    const { db, rows } = counted();
-    await setProject(db, FRONT, "Ferry");
+    const { db, spent } = counted(env.DB);
+    await move(db, (await getArtifact(db, FRONT))!, { project: "Ferry" });
     expect(await env.DB.prepare("select count(*) as n from artifacts where project = 'Ferry'").first()).toEqual({
       n: PAGES + 1,
     });
-    expect(rows() / PAGES).toBeLessThan(100);
+    expect(spent.read / PAGES).toBeLessThan(100);
   });
 
   it("when a page that restricts many goes to the trash", async () => {
     await env.DB.prepare("update artifacts set restriction = 'view' where id = ?").bind(FRONT).run();
-    const { db, rows } = counted();
+    const { db, spent } = counted(env.DB);
     await trashArtifact(db, FRONT);
     expect(
       await env.DB.prepare(
         "select count(*) as n from artifacts where restriction = 'view' and deleted_at is null",
       ).first(),
     ).toEqual({ n: PAGES });
-    expect(rows() / PAGES).toBeLessThan(250);
+    expect(spent.read / PAGES).toBeLessThan(250);
   });
 
   it("when an invited person may see none of a project's pages", async () => {
     await env.DB.prepare("update artifacts set restriction = 'view' where id = ?").bind(FRONT).run();
     const id = await createTestUser("viewer");
-    const { db, rows } = counted();
+    const { db, spent } = counted(env.DB);
     expect(await treeFor({ db, actor: { type: "user", id, name: "Ann", role: "viewer" } }, "Harbor")).toEqual([]);
-    expect(rows() / PAGES).toBeLessThan(20);
+    expect(spent.read / PAGES).toBeLessThan(20);
     expect(await treeFor({ db, actor: { type: "device", id: "d", name: "claude" } }, "Harbor")).toHaveLength(PAGES + 1);
   });
 
@@ -103,14 +78,14 @@ describe("on a site with many pages, the rows that are read grow with the pages,
       env.DB.prepare("update artifacts set restriction = 'view' where id = 'page7'"),
       env.DB.prepare("update artifacts set parent = 'page7' where id in ('page8', 'page9')"),
     ]);
-    const { db, rows } = counted();
+    const { db, spent } = counted(env.DB);
     const id = await createTestUser("viewer");
     const work = { db, actor: { type: "user", id, name: "Ann", role: "viewer" } } as Work;
     expect((await findPage(work, "page6"))?.title).toBe("Page 6");
     expect(await findPage(work, "page9")).toBe(undefined);
     expect(await mayChange(work, "page6")).toBe(false);
     expect(await all(db, sql`select u.name from users u where ${whoSees("page9")}`)).toEqual([]);
-    expect(rows()).toBeLessThan(60);
+    expect(spent.read).toBeLessThan(60);
   });
 
   it("when somebody has not read thousands of notifications: only so many are counted for the bell", async () => {
@@ -131,17 +106,17 @@ describe("on a site with many pages, the rows that are read grow with the pages,
       [owner, 5],
       [invited, 15],
     ] as const) {
-      const { db, rows } = counted();
+      const { db, spent } = counted(env.DB);
       expect(await first(db, sql`select ${UNREAD} as unread from users u where u.id = ${id}`)).toEqual({ unread: 200 });
-      expect(rows() / 200).toBeLessThan(most);
+      expect(spent.read / 200).toBeLessThan(most);
     }
   });
 
   it("when a search has a short word", async () => {
-    const { db, rows } = counted();
+    const { db, spent } = counted(env.DB);
     const everyone = { db, actor: { type: "system" } } as const;
     expect((await searchPages(everyone, "at six", { limit: 1000 })).length).toBe(PAGES);
     expect(await searchPages(everyone, "zz")).toEqual([]);
-    expect(rows() / PAGES).toBeLessThan(10);
+    expect(spent.read / PAGES).toBeLessThan(10);
   });
 });

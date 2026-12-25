@@ -7,9 +7,12 @@ import { KIND_WORDS } from "../ui/words.ts";
 import type { Around } from "./around.ts";
 import { type AnyRows, drawBlock, type Filled, type Rows } from "./blocks/index.ts";
 import { drawChips, type PickBlock, takeOff } from "./blocks/pick.ts";
+import { MOST_LEAVES } from "./blocks/tree.ts";
+import { isKnown } from "./check.ts";
+import { nameOfRows } from "./row-names.ts";
 import { isPickedIn, lastingPicks, placeAddress, type Scene } from "./scene.ts";
 import { blocksOf } from "./shape.ts";
-import { FRONT_WORDS, nameOfRows } from "./words.ts";
+import { FRONT_WORDS } from "./words.ts";
 
 /** What is said of a block besides what it shows. */
 export interface Mark {
@@ -53,33 +56,42 @@ function heading(block: FrontBlock, rows: AnyRows, { screen: { lang } }: Scene):
 
 /** The title of a block; without one, what it shows. Some speak for themselves. */
 export function titleOf(block: FrontBlock, lang: Lang): string {
-  if ("title" in block && block.title) return block.title;
+  if ("title" in block && typeof block.title === "string") return block.title;
+  if (!isKnown(block)) return "";
   const t = FRONT_WORDS[lang];
   switch (block.show) {
     case "ask":
       return t.waiting;
     case "pick":
       return t.fields[block.field] ?? "";
-    case "list":
-      return block.of === "pages" && block.as !== "tree" && block.sort === "-updated"
-        ? t.recentPages
-        : nameOfRows(lang, block.of, block.where);
+    case "list": {
+      const isLatest = block.of === "pages" && block.as !== "tree" && block.sort === "-updated" && !block.where;
+      return isLatest ? t.recentPages : nameOfRows(lang, block.of, block.where);
+    }
     default:
       return "";
   }
 }
 
 /**
- * Where one can go inside a project: its top, and the full list of each kind that the left pane does not hold already.
- * None, when that leaves only the top.
+ * Where one can go inside a project: its top, and the full list of each kind that the left pane does not hold already, as
+ * a tree of all pages does. None, when that leaves only the top. A list that is narrowed by what is picked has no number:
+ * it has fewer rows than there are.
  */
-export function placesOf({ screen: { lang }, look, there }: Around, shape: Shape, at: FrontKind | "top"): Place[] {
+export function placesOf(it: Around, shape: Shape, at: FrontKind | "top"): Place[] {
+  const { look, there } = it;
+  const { lang } = it.screen;
+  const isThere = { issues: it.keepsIssues, pages: there.pages > 0 };
   const inFull = (of: FrontKind) =>
-    (shape.frame.left ?? []).some((block) => block.show === "list" && block.of === of && block.as === "tree");
-  const kinds = (["issues", "pages"] as const).filter((of) => at === of || (there[of] && !inFull(of)));
+    there[of] <= MOST_LEAVES &&
+    (shape.frame.left ?? []).some(
+      (block) =>
+        block.show === "list" && block.of === of && block.as === "tree" && !Object.keys(block.where ?? {}).length,
+    );
+  const kinds = (["issues", "pages"] as const).filter((of) => at === of || (isThere[of] && !inFull(of)));
   if (!kinds.length) return [];
-  const address = (to: FrontKind | "top") =>
-    placeAddress({ project: look.project, picked: lastingPicks(shape, look) }, to);
+  const picked = lastingPicks(shape, look);
+  const address = (to: FrontKind | "top") => placeAddress({ project: look.project, picked }, to);
   return [
     { href: address("top"), icon: "front", label: FRONT_WORDS[lang].top, current: at === "top" },
     ...kinds.map(
@@ -87,7 +99,7 @@ export function placesOf({ screen: { lang }, look, there }: Around, shape: Shape
         href: address(of),
         icon: of === "issues" ? "issues" : "page",
         label: KIND_WORDS[lang][of],
-        n: there[of],
+        n: picked[of] ? undefined : there[of],
         current: at === of,
       }),
     ),
@@ -100,9 +112,9 @@ export function chipsOf(shape: Shape, filled: Filled, scene: Scene): Piece {
     (placed): placed is { region: Region; block: PickBlock } => placed.block.show === "pick",
   );
   const others: Html[] = Object.entries(scene.look.picked).flatMap(([of, where]) =>
-    Object.entries(where)
-      .filter(([field]) => !isPickedIn(shape, of, field))
-      .map(([field, value]) => takeOff({ of: of as FrontKind, field }, [value].flat().join(", "), scene)),
+    Object.keys(where)
+      .filter((field) => !isPickedIn(shape, of, field))
+      .map((field) => takeOff(of as FrontKind, field, scene)),
   );
   return [
     others.length ? html`<div class="chips">${others}</div>` : null,

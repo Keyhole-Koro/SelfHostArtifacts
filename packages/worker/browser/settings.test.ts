@@ -1,7 +1,9 @@
-/** Settings: the people and computers of the site, the members of a project, and one's own account. */
+/** Settings: the people and computers of the site, what a project is, and one's own account. */
 import { beforeAll, describe, it } from "@artifact/testing";
+import type { Page } from "playwright";
 import { signedFetch, signedJson } from "../test/support/helpers.ts";
 import { expect, inside, mayLog, open, PHONE } from "./browser.ts";
+import { right } from "./project.ts";
 import { agent, asksToPublish, elsewhere, issue, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -9,48 +11,86 @@ beforeAll(async () => {
   mika = await person("Mika", "root");
 });
 
+const line = (page: Page, about: string | RegExp) => page.getByRole("listitem").filter({ hasText: about });
+/** The line at the lower edge that says what was done. */
+const said = (page: Page) => page.getByRole("status");
+/** Presses what opens a card beside a line, and then the button of that card. */
+async function sure(page: Page, does: string, to: string): Promise<void> {
+  await page.locator("summary", { hasText: `${does} ${to}`.trim() }).click();
+  await page.getByRole("button", { name: does, exact: true }).click();
+}
+
 describe("the settings of the site", () => {
+  it("have a list of their parts, which is a screen of its own on a phone", async () => {
+    const page = await open("/", mika, PHONE);
+    await page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name: "Settings" }).click();
+    const parts = page.getByRole("navigation", { name: "Settings" });
+    await expect(parts.getByRole("link", { name: "Account" })).toBeVisible();
+    await expect(page.getByRole("main")).toBeHidden();
+    await parts.getByRole("link", { name: "People" }).click();
+    await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
+    await expect(parts).toBeHidden();
+    await page.getByRole("banner").getByRole("link", { name: "Settings" }).click();
+    await expect(parts).toBeVisible();
+  });
+
   it("take somebody off, who is then signed out", async () => {
     const noa = await person("Noa");
     const hers = await open("/", noa);
-    const page = await open("/settings", mika);
-    await page.getByRole("listitem").filter({ hasText: /^Noa/ }).getByRole("button", { name: "Remove" }).click();
-    await expect(page.getByRole("listitem").filter({ hasText: /^Noa/ })).toHaveCount(0);
+    const page = await open("/settings/people", mika);
+    await line(page, /^Noa/).getByText("Remove Noa").click();
+    await expect(page.getByText("Noa cannot open this site any more")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByText("Noa cannot open this site any more")).toBeHidden();
+    await sure(page, "Remove", "Noa");
+    await expect(said(page)).toHaveText("Noa was removed");
+    await expect(line(page, /^Noa/)).toHaveCount(0);
     await hers.reload();
     await expect(hers.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
+  });
+
+  it("make an invite, whose link is there to be copied", async () => {
+    const page = await open("/settings/people", mika);
+    await page.getByRole("button", { name: "Create an invite link" }).click();
+    await expect(page.getByRole("heading", { name: "Invite link" })).toBeVisible();
+    const link = await page.getByText(/\/invite\//).textContent();
+    await page.getByRole("link", { name: "Back to the people" }).click();
+    await expect(line(page, "1 invite link")).toContainText("Not used yet");
+    const robin = await open(new URL(link!).pathname);
+    await expect(robin.getByRole("textbox", { name: "Your name" })).toBeVisible();
+    await sure(page, "Cancel", "");
+    await expect(line(page, "1 invite link")).toHaveCount(0);
   });
 
   it("bring a deleted page back", async () => {
     const boat = await published("Boat", "Red.");
     await signedFetch(await agent(), "DELETE", boat.replace("/a/", "/api/v1/artifacts/"));
-    const page = await open("/settings", mika);
-    const deleted = page.getByRole("listitem").filter({ hasText: "Boat" });
-    await deleted.getByRole("button", { name: "Restore" }).click();
-    await expect(deleted).toHaveCount(0);
-    await page.goto(boat);
+    const page = await open("/settings/trash", mika);
+    await line(page, "Boat").getByRole("button", { name: "Bring back Boat" }).click();
+    await expect(line(page, "Boat")).toHaveCount(0);
+    await said(page).getByRole("link", { name: "Open" }).click();
     await expect(inside(page, "Boat").getByText("Red.")).toBeVisible();
   });
 
   it("hold the instructions for agents about how pages look", async () => {
-    const page = await open("/settings", mika);
-    await expect(page.getByText(/^None yet: agents follow/)).toBeVisible();
+    const page = await open("/settings/design", mika);
+    await expect(page.getByText(/^Nothing written yet: agents go by/)).toBeVisible();
     await page.getByRole("button", { name: "Write instructions for every page" }).click();
     await inside(page, "Editor").locator("[contenteditable]:visible").fill("Use calm colours.");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(inside(page, "Design instructions").getByText("Use calm colours.")).toBeVisible();
-    await page.goto("/settings");
-    await expect(page.getByRole("link", { name: "Design instructions" })).toBeVisible();
+    await page.goto("/settings/design");
+    await expect(line(page, "Design instructions")).toContainText("Every page");
   });
 
   it("let a new computer publish until it is taken off", async () => {
     const page = await open(await asksToPublish("studio"), mika);
     await expect(page.getByRole("main")).toContainText("studio");
-    await page.getByRole("button", { name: "Approve" }).click();
-    await expect(page.getByText("studio can now publish")).toBeVisible();
-    await page.goto("/settings");
-    const studio = page.getByRole("listitem").filter({ hasText: /^studio/ });
-    await studio.getByRole("button", { name: "Revoke" }).click();
-    await expect(studio).toHaveCount(0);
+    await page.getByRole("button", { name: "Connect" }).click();
+    await expect(page.getByRole("heading", { name: "studio is connected" })).toBeVisible();
+    await page.goto("/settings/devices");
+    await sure(page, "Remove", "studio");
+    await expect(line(page, /^studio/)).toHaveCount(0);
   });
 
   it("take away from a page that it may ask another host", async () => {
@@ -63,9 +103,9 @@ describe("the settings of the site", () => {
     await page.route("https://weather.example/", (route) => route.fulfill({ headers }));
     await page.goto(weather);
     await expect(inside(page, "Weather").getByText("Sunny")).toBeVisible();
-    await page.goto("/settings");
-    await page.getByRole("button", { name: "Remove access" }).click();
-    await expect(page.getByText("No artifact talks to other hosts.")).toBeVisible();
+    await page.goto("/settings/external");
+    await sure(page, "Stop it", "Weather");
+    await expect(page.getByText("No page talks to other sites.")).toBeVisible();
     await page.goto(weather);
     await expect(inside(page, "Weather").getByText("No idea")).toBeVisible();
   });
@@ -75,29 +115,82 @@ describe("the settings of a project", () => {
   it("say what it is about and who may see it", async () => {
     const noa = await person("Noa");
     const plan = await published("Plan", "Sail on Monday.", { project: "Harbor" });
-    const page = await open("/?project=Harbor", mika);
-    await page.getByRole("link", { name: /Settings$/ }).click();
-    const about = page.getByRole("textbox", { name: "What this project is about" });
+    const page = await open("/settings", mika);
+    await page.getByRole("navigation", { name: "Projects" }).last().getByRole("link", { name: "Harbor" }).click();
+    const about = page.getByRole("textbox", { name: "What it is about" });
+    const save = (field: string) =>
+      page
+        .locator("form")
+        .filter({ has: page.locator(field) })
+        .getByRole("button");
     await about.fill("Everything about the boats.");
+    await save("textarea").click();
+    await expect(said(page)).toHaveText("Saved");
     await page.getByRole("radio", { name: /^Members only/ }).check();
-    await page.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText("Only you and these people see this project's pages.")).toBeVisible();
+    await save("[type=radio]").click();
+    await expect(said(page)).toHaveText("Only its members see it now");
+    await expect(page.getByText(/^Besides you, only these people see it/)).toBeVisible();
     await expect(about).toHaveValue("Everything about the boats.");
-    await page.getByRole("combobox", { name: "Person" }).selectOption("Noa");
-    await page.getByRole("button", { name: "Add" }).click();
-    await expect(page.getByRole("listitem").filter({ hasText: "Noa" })).toBeVisible();
+    await page.getByRole("combobox", { name: "Who" }).selectOption("Noa");
+    await page.getByRole("button", { name: "Add" }).first().click();
+    await expect(line(page, /^Noa/)).toBeVisible();
     const hers = await open(plan, noa);
     await expect(inside(hers, "Plan").getByText("Sail on Monday.")).toBeVisible();
     await expect(hers.getByRole("link", { name: "Edit" })).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Make editor" }).click();
-    await expect(page.getByRole("button", { name: "Make viewer" })).toBeVisible();
+    await page.getByText("Change Noa").click();
+    await page.getByRole("button", { name: "Let them edit" }).click();
+    await expect(line(page, /^Noa/)).toContainText("Reads and edits");
     await hers.reload();
     await expect(hers.getByRole("link", { name: "Edit" })).toBeVisible();
-    await page.getByRole("listitem").filter({ hasText: "Noa" }).getByRole("button", { name: "Remove" }).click();
+    await page.getByText("Change Noa").click();
+    await page.getByRole("button", { name: "Remove from the members" }).click();
     await expect(page.getByText("No members yet.")).toBeVisible();
     await hers.goto("/");
     await expect(hers.getByRole("main")).not.toContainText("Harbor");
+  });
+
+  it("add a milestone, which issues then lead to", async () => {
+    const key = await issue("Mend the sail");
+    const page = await open("/p/Harbor", mika);
+    await page.getByRole("link", { name: "Change this screen" }).click();
+    await page.getByRole("link", { name: /other settings$/ }).click();
+    const milestones = page.locator("#milestones");
+    await milestones.getByRole("textbox", { name: "Name" }).fill("Summer trip");
+    await milestones.getByRole("button", { name: "Add" }).click();
+    await expect(line(page, /^Summer trip/)).toBeVisible();
+    await page.goto(`/issues/${key}`);
+    await right(page)
+      .getByLabel(/^Milestone: /)
+      .click();
+    await right(page).getByRole("button", { name: "Summer trip" }).click();
+    await expect(page.getByText(/You put it in .Summer trip/)).toBeVisible();
+    await page.goto("/projects/Harbor");
+    const trip = line(page, /^Summer trip/);
+    await expect(trip).toContainText("0 of 1 done");
+    await page.getByText("Change Summer trip").click();
+    await trip.getByRole("button", { name: "Close it" }).click();
+    await expect(trip.getByText("Closed")).toBeVisible();
+    await page.getByText("Change Summer trip").click();
+    await trip.getByRole("button", { name: "Delete" }).click();
+    await expect(trip).toHaveCount(0);
+  });
+
+  it("connect a repository on GitHub, also when an agent asks for it", async () => {
+    await issue("Mend the sail");
+    const page = await open("/projects/Harbor", mika);
+    await page.getByRole("textbox", { name: "Repository" }).fill("harbor/boat");
+    await page.locator("#github").getByRole("button", { name: "Connect" }).click();
+    await expect(line(page, /^harbor\/boat/).getByText(/\/hooks\/github\//)).toBeVisible();
+    await sure(page, "Disconnect", "harbor/boat");
+    await expect(line(page, /^harbor\/boat/)).toHaveCount(0);
+
+    await signedJson(await agent(), "POST", "/api/v1/issues/hooks", { source: "harbor/anchor", project: "Harbor" });
+    await page.reload();
+    await line(page, /^harbor\/anchor/)
+      .getByRole("button", { name: "Connect" })
+      .click();
+    await expect(line(page, /^harbor\/anchor/)).toContainText("Nothing heard from GitHub yet");
   });
 });
 
@@ -108,50 +201,12 @@ describe("one's own account", () => {
     const phone = await open("/", await elsewhere(ria), PHONE);
     await page.getByRole("textbox", { name: "Name" }).fill("Maria");
     await page.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByRole("banner").getByText("Maria")).toBeVisible();
-    await page.getByRole("button", { name: "Sign out other browsers" }).click();
-    await expect(page).toHaveURL(/#sessions$/);
+    await expect(said(page)).toHaveText("Name saved");
+    await line(page, "1 other browser").getByRole("button", { name: "Sign out there" }).click();
+    await expect(line(page, "other browser")).toHaveCount(0);
     await phone.reload();
     await expect(phone.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();
-  });
-});
-
-describe("the settings of the issues", () => {
-  it("add a milestone, which issues then lead to", async () => {
-    const key = await issue("Mend the sail");
-    const page = await open("/issues/settings", mika);
-    await page.getByRole("textbox", { name: "A new milestone" }).fill("Summer trip");
-    await page.getByRole("button", { name: "Add" }).click();
-    await expect(page.getByRole("listitem").filter({ hasText: "Summer trip" })).toBeVisible();
-    await page.goto(`/issues/${key}`);
-    await page.getByRole("combobox", { name: "Milestone" }).selectOption("Summer trip");
-    await expect(page.getByText(/^Mika .* Summer trip/)).toBeVisible();
-    await page.goto("/issues/settings");
-    const trip = page.getByRole("listitem").filter({ hasText: "Summer trip" });
-    await expect(trip).toContainText("0 of 1 done");
-    await trip.getByRole("button", { name: "Close" }).click();
-    await expect(trip.getByText("closed")).toBeVisible();
-    page.once("dialog", (question) => question.accept());
-    await trip.getByRole("button", { name: "Delete" }).click();
-    await expect(trip).toHaveCount(0);
-  });
-
-  it("connect a repository on GitHub, also when an agent asks for it", async () => {
-    await issue("Mend the sail");
-    const page = await open("/issues/settings", mika);
-    const row = (repository: string) => page.getByRole("listitem").filter({ hasText: repository });
-    await page.getByRole("textbox", { name: "The repository, or whose repositories" }).fill("harbor/boat");
-    await page.getByRole("button", { name: "Connect" }).click();
-    await expect(row("harbor/boat").getByText(/\/hooks\/github\//)).toBeVisible();
-    page.once("dialog", (question) => question.accept());
-    await row("harbor/boat").getByRole("button", { name: "Remove" }).click();
-    await expect(row("harbor/boat")).toHaveCount(0);
-
-    await signedJson(await agent(), "POST", "/api/v1/issues/hooks", { source: "harbor/anchor", project: "Harbor" });
-    await page.reload();
-    await row("harbor/anchor").getByRole("button", { name: "Connect" }).click();
-    await expect(row("harbor/anchor")).toContainText("Not heard from yet");
+    await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Maria");
   });
 });

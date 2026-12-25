@@ -3,11 +3,8 @@ import { isOwner } from "../access/access.ts";
 import { type AccessRow, listAccess, type PathRestriction, restrictionsOn } from "../access/restrictions.ts";
 import type { Reader } from "../core/work.ts";
 import { issuesOfPage } from "../issues/lists.ts";
-import { openIssues } from "../issues/trackers.ts";
-import { mayChangeProject, maySeeProject } from "../projects/projects.ts";
 import { peopleWhoCanSee, projectByName } from "../projects/store.ts";
-import { type ActivityRow, listActivity } from "./activity.ts";
-import { listComments, openThreadCounts, peopleToName, type Thread, threadsOf } from "./comments.ts";
+import { listComments, peopleToName, type Thread, threadsOf } from "./comments.ts";
 import { type DesignPage, designPages } from "./design.ts";
 import { labelsOf } from "./labels.ts";
 import {
@@ -28,7 +25,7 @@ import { ancestorsOf, type TreeRow, treeFor } from "./tree.ts";
 import { pageTarget, projectTarget, watching } from "./watches.ts";
 
 /**
- * What the screens of a page and of a project show: what is there for whoever asks, and what they may do with it.
+ * What the screens of a page show: what is there for whoever asks, and what they may do with it.
  * Whoever is not `passkeyed` has a session that only looks, and may do nothing.
  */
 
@@ -150,69 +147,5 @@ export async function pageChoices(
     people: people.filter(({ role }) => role !== "root"),
     templates,
     labels: inUse.map(({ label }) => label).filter((label) => !taken.includes(label)),
-  };
-}
-
-export interface ProjectReading {
-  /** Its pages, with the labels and the number of open threads of each. */
-  tree: TreeRow[];
-  labels: Map<string, string[]>;
-  openThreads: Map<string, number>;
-  labelsInUse: { label: string; count: number }[];
-  /** The rest of it. The pages that are in no project have none. */
-  project?: ProjectAround;
-}
-
-export interface ProjectAround {
-  description: string | null;
-  membersOnly: boolean;
-  home?: HomePage;
-  /** Undefined when it has none. */
-  openIssues?: number;
-  recent: ActivityRow[];
-  /** Its pages that a new one can start from. */
-  templates: MarkdownPage[];
-  watched: boolean;
-  may: {
-    /** Watch it. */
-    join: boolean;
-    /** Add pages to it. */
-    change: boolean;
-  };
-}
-
-/** What is in a project, or in none (null). */
-export async function readProject(reader: Reader, name: string | null, passkeyed: boolean): Promise<ProjectReading> {
-  const [tree, openThreads, labelsInUse, project] = await Promise.all([
-    treeFor(reader, name),
-    openThreadCounts(reader.db),
-    listLabels(reader, name),
-    name === null ? undefined : aroundProject(reader, name, passkeyed),
-  ]);
-  const ids = tree.map(({ id }) => id);
-  return { tree, labels: await labelsOf(reader.db, ids), openThreads, labelsInUse, project };
-}
-
-/** To somebody who may not see it, a project looks like one that does not exist. */
-async function aroundProject(reader: Reader, name: string, passkeyed: boolean): Promise<ProjectAround> {
-  const { db } = reader;
-  const seen = await maySeeProject(reader, name);
-  const [kept, homes, issues, recent, watched, change] = await Promise.all([
-    seen ? projectByName(db, name) : undefined,
-    homePages(reader),
-    openIssues(reader),
-    listActivity(reader, { project: name, limit: 8 }),
-    watching(reader, [projectTarget(name)]),
-    passkeyed && mayChangeProject(reader, name),
-  ]);
-  return {
-    description: kept?.description ?? null,
-    membersOnly: kept?.access === "members",
-    home: homes.get(name),
-    openIssues: issues.get(name),
-    recent,
-    templates: change ? await listMarkdownPages(reader, name, TEMPLATE_LABEL) : [],
-    watched: watched.size > 0,
-    may: { join: passkeyed, change },
   };
 }

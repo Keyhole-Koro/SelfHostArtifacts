@@ -1,4 +1,4 @@
-import type { PROJECT_COLOURS, ProjectLook } from "@artifact/shared";
+import { type PROJECT_COLOURS, PROJECT_SIGNS, type ProjectLook } from "@artifact/shared";
 import { type Html, html } from "./html.ts";
 import { icon } from "./icons.ts";
 
@@ -31,8 +31,14 @@ export function hueOf({ name, look }: KnownProject): number {
 
 /** The sign of a project in its colour; without one, its first letters. */
 export function tile(project: KnownProject, size = 22): Html {
-  const sign = project.look?.sign;
+  const sign = PROJECT_SIGNS.find((ours) => ours === project.look?.sign); // A newer version of the site has others.
   return html`<span class="tile" style="--h:${hueOf(project)}" aria-hidden="true">${sign ? icon(sign, size) : lettersOf(project.name)}</span>`;
+}
+
+/** Before a row that is about something in a project, or in none: its tile, smaller. */
+export function projectSign(known: readonly KnownProject[], name: string | null | undefined): Html {
+  if (!name) return html`<span class="tile none">${icon("page", 17)}</span>`;
+  return tile(known.find((project) => project.name === name) ?? { name }, 17);
 }
 
 /** One or two letters: "Harbor" is Ha, "tide-table" and "TideTable" are TT, "潮見表" is 潮. */

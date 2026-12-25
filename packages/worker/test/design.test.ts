@@ -111,11 +111,11 @@ describe("design instructions", () => {
     const device = await createDevice();
     const owner = await sessionCookie("root");
     await publish(device, { "index.html": "<p>x</p>" }, { project: "Begun", title: "Home", labels: ["home"] });
-    const settings = await (await browserGet("/settings", owner.cookie)).text();
+    const settings = await (await browserGet("/settings/design", owner.cookie)).text();
     expect(settings).toContain('<option value="">Every page</option>');
     expect(settings).toContain('<option value="Begun">Begun</option>');
     const own = await (await browserGet("/projects/Begun", owner.cookie)).text();
-    expect(own).toContain("None yet: agents follow the design skill");
+    expect(own).toContain("Nothing written yet: agents go by the skill that comes with artifact.");
     expect(own).toContain("Write instructions for Begun");
 
     const begin = (project: string) =>
@@ -140,7 +140,7 @@ describe("design instructions", () => {
     ]);
 
     // Settings and the page say where it counts; the project's settings do not offer a second one.
-    const after = await (await browserGet("/settings", owner.cookie)).text();
+    const after = await (await browserGet("/settings/design", owner.cookie)).text();
     expect(after).toContain(`href="/a/${id}/edit"`);
     expect(after).not.toContain('<option value="Begun">');
     expect(await (await browserGet("/projects/Begun", owner.cookie)).text()).not.toContain(
@@ -222,8 +222,8 @@ describe("design instructions", () => {
     expect((await design(device, "Mine")).left_out).toEqual([{ url: `${ORIGIN}/a/${notes}`, why: "author" }]);
     expect(await texts()).toEqual(["# Look\n\nCalm."]);
     expect(await (await browserGet(`/a/${notes}`, owner.cookie)).text()).toContain("agents do not follow this");
-    expect(await (await browserGet("/settings", owner.cookie)).text()).toContain(
-      "Viewer saved it last. Read it, and save it yourself if agents should follow it.",
+    expect(await (await browserGet("/settings/design", owner.cookie)).text()).toContain(
+      "Viewer saved it last. Read it, and save it yourself if agents are to follow it.",
     );
     expect((await save(owner, notes, "# Notes\n\nMore.", 2)).status).toBe(200);
     expect((await design(device, "Mine")).left_out).toEqual([]);

@@ -133,6 +133,9 @@ const worked = (db: D1Database, about: About, take: (c: Case) => void): Promise<
 
 const older = (a: string | undefined, b: string | undefined): boolean => !!a && !!b && Date.parse(a) < Date.parse(b);
 
+/** Whether news is from before somebody said where the issue stands. GitHub tells whole seconds: in the same one, it is not. */
+const isPast = ({ at }: News, setAt: string | undefined): boolean => older(at, setAt && `${setAt.slice(0, 19)}Z`);
+
 /** Something new was said about an issue. */
 function hear(c: Case, news: News): void {
   c.fields.updated_at = c.at;
@@ -143,7 +146,7 @@ function hear(c: Case, news: News): void {
 function move(c: Case): void {
   const { issue, news } = c;
   const is = standing([...c.refs.values()]);
-  const to = news && !older(news.at, c.setAt) ? stateAfter(issue.state, c.was, is) : undefined;
+  const to = news && !isPast(news, c.setAt) ? stateAfter(issue.state, c.was, is) : undefined;
   if (news && to) {
     moveTo({ ...c, by: news.by }, to, news.url);
     if (isClosed(issue.state) && !isClosed(to)) c.statements.push(waitAgain(issue.id));

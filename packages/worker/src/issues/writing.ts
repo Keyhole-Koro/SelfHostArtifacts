@@ -22,6 +22,10 @@ export function newIssue(id: string, project: string, number: Sql, fields: Field
     select ${id}, project, ${number}, ${joined(values, ", ")} from issue_trackers where project = ${project}`;
 }
 
+/** What no issue tells by its own time: a milestone has changed, or an import has brought something. */
+export const newsIn = (project: string | Sql, now: string): Sql =>
+  sql`update issue_trackers set changed_at = ${now} where project = ${project}`;
+
 const STALE = "NOT NULL constraint failed: issues.version";
 
 /** Changes an issue that is still as it was read. When it is not, the whole batch fails, and `written` tells. */

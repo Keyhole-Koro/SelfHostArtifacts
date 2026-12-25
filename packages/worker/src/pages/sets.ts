@@ -3,8 +3,7 @@
  * name for it, each of its pages by its name in the set.
  */
 import type { Source } from "@artifact/shared";
-import { all, first, run, sql } from "../core/sql.ts";
-import type { ArtifactRow } from "./store.ts";
+import { all, run, type Sql, sql } from "../core/sql.ts";
 
 interface SetRow {
   id: string;
@@ -35,11 +34,10 @@ export async function touchSet(db: D1Database, id: string, title: string | null)
 }
 
 /**
- * The page with a key of a set. It may be in the trash: the key stays its own until the trash is emptied, so that a
- * build that has the key again gets it back.
+ * The page `a` of a query has this key in the set. It may be in the trash: the key stays its own until the trash is
+ * emptied, so that a build that has the key again gets it back.
  */
-export const memberOf = (db: D1Database, setId: string, key: string): Promise<ArtifactRow | undefined> =>
-  first(db, sql`select * from artifacts where set_id = ${setId} and set_key = ${key}`);
+export const inSet = (setId: string, key: string): Sql => sql`(a.set_id = ${setId} and a.set_key = ${key})`;
 
 /** Takes a page out of its set, which frees its key for another page. */
 export async function leaveSet(db: D1Database, id: string): Promise<void> {
@@ -54,13 +52,29 @@ export interface SetPage {
   source: Source | null;
 }
 
-/** The pages of a set that are not in the trash, the oldest first. */
-export async function setPages(db: D1Database, setId: string): Promise<SetPage[]> {
+/** The pages of a set that are not in the trash, the oldest first: all, or those for which `open` holds. */
+export async function setPages(db: D1Database, setId: string, open: Sql = sql`true`): Promise<SetPage[]> {
   const rows = await all<Omit<SetPage, "source"> & { source: string | null }>(
     db,
     sql`select a.id, a.set_key, v.entry, v.source from artifacts a
       join versions v on v.artifact_id = a.id and v.version = a.current_version
-      where a.set_id = ${setId} and a.deleted_at is null order by a.created_at`,
+      where a.set_id = ${setId} and a.deleted_at is null and ${open} order by a.created_at`,
   );
   return rows.map((row) => ({ ...row, source: row.source ? JSON.parse(row.source) : null }));
+}
+
+/**
+ * What pages of a set begin with or once did, if they are in the trash or `open` does not hold for them. The versions of
+ * all other pages have these files too. A file with which an open page begins is not among them.
+ */
+export async function closedEntries(db: D1Database, setId: string, open: Sql): Promise<string[]> {
+  const isOpen = sql`(a.deleted_at is null and ${open})`;
+  const rows = await all<{ entry: string }>(
+    db,
+    sql`select v.entry from artifacts a join versions v on v.artifact_id = a.id
+        where a.set_id = ${setId} and not ${isOpen}
+      except select v.entry from artifacts a join versions v on v.artifact_id = a.id and v.version = a.current_version
+        where a.set_id = ${setId} and ${isOpen}`,
+  );
+  return rows.map(({ entry }) => entry);
 }

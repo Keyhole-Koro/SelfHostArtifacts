@@ -1,6 +1,7 @@
 import { visibleTo } from "../access/access.ts";
 import { takeOver } from "../access/restrictions.ts";
-import { all, batch, run, type Sql, sql } from "../core/sql.ts";
+import { Refusal } from "../core/refusal.ts";
+import { all, batchIf, joined, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor, Reader } from "../core/work.ts";
 import { ensureProject } from "../projects/store.ts";
 import { homeOf } from "./lists.ts";
@@ -54,20 +55,6 @@ export function ancestorsOf(rows: TreeRow[], id: string): TreeRow[] {
   return out;
 }
 
-/** `id` and every page under it. */
-export function subtreeOf(rows: TreeRow[], id: string): Set<string> {
-  const kids = childrenOf(rows),
-    out = new Set<string>([id]),
-    todo = [id];
-  while (todo.length)
-    for (const k of kids.get(todo.pop()!) ?? [])
-      if (!out.has(k.id)) {
-        out.add(k.id);
-        todo.push(k.id);
-      }
-  return out;
-}
-
 /** The pages with the same parent as `id`, in order, its own entry included. */
 export function siblingsOf(rows: TreeRow[], id: string): TreeRow[] {
   const self = rows.find((r) => r.id === id);
@@ -86,34 +73,61 @@ export interface Place {
   set?: { id: string; key: string };
 }
 
+/** Whether `parent` can hold a page in `project`: it is there, in that project, and neither the page nor below it. */
+export const canHold = (parent: string | null, project: string | null, page?: string): Sql =>
+  parent === null
+    ? sql`true`
+    : sql`(exists (select 1 from artifacts where id = ${parent} and deleted_at is null and project is ${project})
+        and ${page ? sql`${page} not in (${withThoseAbove(parent)})` : sql`true`})`;
+
+/** A page, the one that it is under, and so on up to the top. */
+const withThoseAbove = (id: string): Sql =>
+  sql`with recursive above(id) as (select ${id} union
+      select a.parent from above b join artifacts a on a.id = b.id where a.parent is not null) select id from above`;
+
+/** What moves a page, and what has to be true at that moment: others move pages too, and put them in the trash. */
+export interface Moving {
+  holds: Sql;
+  statements: Sql[];
+}
+
 /**
- * The statements that move a page, with the pages under it, to the end of those that are at that place already (none
- * when it is there). The caller has checked that the parent is in the project, and neither the page nor below it.
+ * How a page is moved, with the pages under it, to the end of those that are at that place already. There is nothing to
+ * do when it is there.
  */
-export async function moving(db: D1Database, page: ArtifactRow, { project, parent, set }: Place): Promise<Sql[]> {
+export async function moving(db: D1Database, page: ArtifactRow, { project, parent, set }: Place): Promise<Moving> {
   const leaves = project !== page.project;
   let above = parent;
   // The front page is looked for before the page is there too, which may be the one of the project it comes from.
   if (above === undefined) above = leaves ? ((await homeOf(db, project))?.id ?? null) : page.parent;
-  return [
-    ...(leaves ? intoProject(page.id, project) : []),
-    ...(leaves || above !== page.parent ? [under(above, page.id)] : []),
-    ...(set && (set.id !== page.set_id || set.key !== page.set_key)
-      ? [sql`update artifacts set set_id = ${set.id}, set_key = ${set.key} where id = ${page.id}`]
-      : []),
-  ];
+  const moves = leaves || above !== page.parent;
+  return {
+    holds: joined([stillIn(page), ...(moves ? [canHold(above, project, page.id)] : [])], " and "),
+    statements: [
+      ...(leaves ? intoProject(page.id, project) : []),
+      ...(moves ? [under(above, page.id)] : []),
+      ...(set && (set.id !== page.set_id || set.key !== page.set_key)
+        ? [sql`update artifacts set set_id = ${set.id}, set_key = ${set.key} where id = ${page.id}`]
+        : []),
+    ],
+  };
 }
 
+/** The page is not in the trash, and in the project that it was read in. */
+const stillIn = ({ id, project }: ArtifactRow): Sql =>
+  sql`exists (select 1 from artifacts where id = ${id} and deleted_at is null and project is ${project})`;
+
+/** Moves a page, or refuses when something else that happened to it or to its new parent was faster. */
 export async function move(db: D1Database, page: ArtifactRow, to: Place): Promise<void> {
-  const moves = await moving(db, page, to);
-  if (moves.length > 0) await batch(db, moves);
+  const { holds, statements } = await moving(db, page, to);
+  if (statements.length > 0 && !(await batchIf(db, holds, statements))) throw await overtaken(db, page.id);
 }
 
-/** Moves a page to another project (null: to none), or says false when there is no such page. */
-export async function setProject(db: D1Database, id: string, project: string | null): Promise<boolean> {
-  const page = await getArtifact(db, id);
-  if (page) await move(db, page, { project });
-  return page !== undefined;
+/** What whoever wanted to change a page is told when it is not as it was read any more. */
+export async function overtaken(db: D1Database, id: string): Promise<Refusal> {
+  if (!(await getArtifact(db, id))) return new Refusal(404, "not_found", "This page has just been moved to the trash.");
+  const text = "This page, or one that it goes under, has just been changed. Read how they are now, and try again.";
+  return new Refusal(409, "overtaken", text);
 }
 
 /**

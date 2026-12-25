@@ -20,12 +20,14 @@ export interface HookRow {
   /** The computer that asked for it; null: it was made in the settings. */
   device_id: string | null;
   device_name: string | null;
+  /** That computer may do nothing here any more, but it knows the secret. */
+  device_revoked_at: string | null;
   approved_at: string | null;
   last_at: string | null;
   last_result: string | null;
 }
 
-const HOOKS = sql`select h.*, d.name as device_name from issue_hooks h left join devices d on d.id = h.device_id`;
+const HOOKS = sql`select h.*, d.name as device_name, d.revoked_at as device_revoked_at from issue_hooks h left join devices d on d.id = h.device_id`;
 
 /** What waits for the owner first. */
 export const listHooks = (db: D1Database): Promise<HookRow[]> =>
@@ -70,15 +72,16 @@ export async function askForHook(
   return { hook: (await first<HookRow>(db, sql`${HOOKS} where h.id = ${id}`))!, asked: true };
 }
 
-/** The owner says yes. */
-export async function approveHook(work: Work, id: string): Promise<void> {
+/** The owner says yes. To what. */
+export async function approveHook(work: Work, id: string): Promise<string> {
   const hook = await first<Pick<HookRow, "source" | "project">>(
     work.db,
     sql`update issue_hooks set approved_at = ${new Date().toISOString()} where id = ${id} and approved_at is null
       returning source, project`,
   );
-  if (!hook) throw new Refusal(404, "not_found", "Nobody asks for that any more.");
+  if (!hook) throw new Refusal(404, "no_hook", "Nobody asks for that any more.");
   await audit(work, "issue.hook_create", { type: "hook", id }, { metadata: { ...hook } });
+  return hook.source;
 }
 
 export async function removeHook(work: Work, id: string): Promise<void> {

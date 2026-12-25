@@ -2,9 +2,9 @@ import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AppEnv, Role, SessionKind, Viewer } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
-import { randomToken } from "../core/encoding.ts";
+import { randomToken, sha256Hex } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
-import { first, sql } from "../core/sql.ts";
+import { first, type Sql, sql } from "../core/sql.ts";
 import { actAs, type Work } from "../core/work.ts";
 import { DECIDING } from "../issues/store.ts";
 import { UNREAD } from "../pages/notifications.ts";
@@ -13,8 +13,14 @@ import { deleteOtherSessions, deleteSession, getUser, insertSession } from "./st
 export const SESSION_COOKIE = "__Host-artifact_session";
 const SESSION_DAYS = 30;
 
-/** Signs somebody in, in this browser. What the rest of the request does is theirs. */
+/** What was asked for before the browser was signed out, or the computer taken off the site, and arrives after that. */
+export const signedOut = () =>
+  new Refusal(403, "signed_out", "This browser was signed out, or this computer taken off the site, a moment ago.");
+
+/** Signs somebody in, in this browser, and whoever was signed in here out. What the rest of the request does is theirs. */
 export async function startSession(c: Context<AppEnv>, userId: string, sessionKind: SessionKind): Promise<void> {
+  const before = getCookie(c, SESSION_COOKIE);
+  if (before) await deleteSession(c.env.DB, before);
   const id = randomToken();
   const expires = new Date(Date.now() + SESSION_DAYS * 864e5);
   await insertSession(c.env.DB, {
@@ -48,8 +54,14 @@ export async function endOtherSessions(work: Work, viewer: Viewer): Promise<void
   await audit(work, "session.revoke_others", { type: "user", id: viewer.userId }, { metadata: { count } });
 }
 
+/** What tells a session from others where its token must not stand. */
+export const tagOf = async (csrf: string): Promise<string> => (await sha256Hex(csrf)).slice(0, 8);
+
+/** For the bell and for home, on every screen. */
+const COUNTS = sql`${UNREAD} as unread, case when u.role = 'root' then ${DECIDING} else 0 end as deciding`;
+
 /** The signed-in user. Removing a user deletes their sessions, so access ends at once. */
-export async function currentViewer(c: Context<AppEnv>): Promise<Viewer | undefined> {
+export async function currentViewer(c: Context<AppEnv>, { counts = COUNTS } = {}): Promise<Viewer | undefined> {
   const id = getCookie(c, SESSION_COOKIE);
   if (!id) return undefined;
   const row = await first<{
@@ -63,8 +75,7 @@ export async function currentViewer(c: Context<AppEnv>): Promise<Viewer | undefi
     deciding: number;
   }>(
     c.env.DB,
-    sql`select s.csrf, s.expires_at, s.session_kind, u.id as user_id, u.name, u.role, ${UNREAD} as unread,
-        case when u.role = 'root' then ${DECIDING} else 0 end as deciding
+    sql`select s.csrf, s.expires_at, s.session_kind, u.id as user_id, u.name, u.role, ${counts}
       from sessions s join users u on u.id = s.user_id where s.id = ${id}`,
   );
   if (!row || Date.parse(row.expires_at) <= Date.now()) return undefined;
@@ -75,6 +86,7 @@ export async function currentViewer(c: Context<AppEnv>): Promise<Viewer | undefi
     sessionId: id,
     sessionKind: row.session_kind,
     csrf: row.csrf,
+    tag: await tagOf(row.csrf),
     unread: row.unread,
     deciding: row.deciding,
   };
@@ -89,23 +101,28 @@ function loginRedirect(c: Context<AppEnv>) {
   return c.redirect(`/auth/login?next=${encodeURIComponent(next)}`);
 }
 
-// Who may ask for a page of ours, or send something from one. The routes name one of the first three, and one of the
+// Who may ask for a page of ours, or send something from one. The routes name one of the first four, and one of the
 // others when they change something: post("/new", passkeyed, fromForm, …).
 
 /** Everybody who is signed in, also for looking only (`artifact open`). Others are sent to sign in. */
 export const signedIn = viewerWho(() => true);
+/** The same for what a screen that stays open asks again and again, for which nothing is counted. */
+export const stillSignedIn = viewerWho(() => true, { counts: sql`0 as unread, 0 as deciding` });
 /** Whoever signed in with a passkey in this browser. */
 export const passkeyed = viewerWho((viewer) => viewer.sessionKind === "full");
 /** The owner, signed in with a passkey in this browser. */
-export const onlyOwner = viewerWho((viewer) => viewer.sessionKind === "full", "root");
+export const onlyOwner = viewerWho((viewer) => viewer.sessionKind === "full", { role: "root" });
 
-function viewerWho(isSignedIn: (viewer: Viewer) => boolean, role?: Role): MiddlewareHandler<AppEnv> {
+function viewerWho(
+  isSignedIn: (viewer: Viewer) => boolean,
+  { role, ...counting }: { role?: Role; counts?: Sql } = {},
+): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    const viewer = await currentViewer(c);
-    if (viewer && role && viewer.role !== role)
-      throw new Refusal(403, "only_owner", "Only the owner can open this page.");
-    if (!viewer || !isSignedIn(viewer)) return loginRedirect(c);
+    const viewer = await currentViewer(c, counting);
+    if (!viewer) return loginRedirect(c);
     c.set("viewer", viewer);
+    if (role && viewer.role !== role) throw new Refusal(403, "only_owner", "Only the owner can open this page.");
+    if (!isSignedIn(viewer)) return loginRedirect(c);
     actAs(c, { type: "user", id: viewer.userId, name: viewer.name, role: viewer.role });
     await next();
   };

@@ -4,9 +4,9 @@ import type { VaultMember } from "@artifact/shared";
 import { type Session, session, signedJson } from "../client.ts";
 import { fingerprint, generateKeyPair, importPrivateKey, parsePrivateJwk, publicKeyOfJwk } from "../crypto.ts";
 import { ArtifactError } from "../error.ts";
+import { alone } from "../lock.ts";
 import { loadConfig, profileDir, saveConfig } from "../profile.ts";
 import { type KeyStore, keyringOff, loadVaultKeys, type StoredKey, saveVaultKey, vaultKeyFile } from "./keystore.ts";
-import { alone } from "./lock.ts";
 import { listMembers } from "./members.ts";
 
 /** This computer's key to the vault. The private half stays in the key store; the site gets the public one. */

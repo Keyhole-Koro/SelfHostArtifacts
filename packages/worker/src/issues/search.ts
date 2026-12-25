@@ -6,9 +6,8 @@
 import type { IssueState } from "@artifact/shared";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
-import { MARK_END, MARK_START } from "../pages/search.ts";
-import { wordsOf } from "./filter.ts";
-import { listIssues } from "./lists.ts";
+import { markAll, wordsOf } from "../pages/search.ts";
+import { firstIssues } from "./lists.ts";
 import { keyOf } from "./rows.ts";
 
 const INTO = sql`insert into issue_text (rowid, issue_id, text)`;
@@ -54,7 +53,7 @@ export interface IssueHit {
 export async function searchIssues(reader: Reader, text: string, limit: number): Promise<IssueHit[]> {
   const words = wordsOf(text);
   if (!words.length) return [];
-  const { rows } = await listIssues(reader, { text }, { limit, texts: "all" });
+  const rows = await firstIssues(reader, { text }, { limit, texts: "all" });
   return rows.map((issue) => ({
     key: keyOf(issue),
     project: issue.project,
@@ -70,13 +69,5 @@ function snippetOf(body: string, words: string[]): string {
   const at = Math.max(0, ...words.map((word) => text.toLowerCase().indexOf(word.toLowerCase())));
   const from = Math.max(0, at - 50);
   const to = from + 160;
-  const snippet = `${from ? "…" : ""}${text.slice(from, to)}${to < text.length ? "…" : ""}`;
-  return words.reduce(
-    (marked, word) =>
-      marked.replace(
-        new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"),
-        (match) => `${MARK_START}${match}${MARK_END}`,
-      ),
-    snippet,
-  );
+  return markAll(`${from ? "…" : ""}${text.slice(from, to)}${to < text.length ? "…" : ""}`, words);
 }

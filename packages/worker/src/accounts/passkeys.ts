@@ -15,6 +15,7 @@ import { base64url, fromBase64url, utf8 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";
 import type { Ceremony } from "./ceremony.ts";
+import { signedOut } from "./session.ts";
 import {
   deletePasskey,
   insertPasskey,
@@ -125,9 +126,11 @@ export async function verifyAuthentication(
 }
 
 /** Adds one to those of somebody who is signed in. */
-export async function addPasskey(work: Work, passkey: NewPasskey): Promise<void> {
-  if (!(await insertPasskey(work.db, passkey)))
+export async function addPasskey(work: Work, viewer: Viewer, passkey: NewPasskey): Promise<void> {
+  if (!(await insertPasskey(work.db, viewer, passkey))) {
+    if (!(await passkeyById(work.db, passkey.id))) throw signedOut();
     throw new Refusal(409, "passkey_exists", "This passkey is registered already.");
+  }
   const { user_id, label } = passkey;
   await audit(work, "passkey.add", { type: "user", id: user_id }, { metadata: { label } });
 }

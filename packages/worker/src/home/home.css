@@ -47,13 +47,6 @@
     display: none;
   }
 }
-.latest .tile {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  font-size: var(--t2);
-  margin-top: 5px;
-}
 .latest .row {
   padding-block: 9px 8px;
 }

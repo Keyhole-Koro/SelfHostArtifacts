@@ -18,16 +18,18 @@ export interface Document {
   csrf?: string | undefined;
   /** Scripts of this screen, besides those that all have. */
   scripts?: readonly Asset[] | undefined;
+  /** An address of ours to which the browser goes on by itself. */
+  goesOn?: string | undefined;
 }
 
 /** What stands around every screen of ours. */
-export const documentOf = ({ lang, clock }: Visit, { title, body, csrf, scripts = [] }: Document): Html =>
+export const documentOf = ({ lang, clock }: Visit, { title, body, csrf, scripts = [], goesOn }: Document): Html =>
   html`<!doctype html>
 <html lang="${lang}" data-ahead="${clock.ahead}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-${csrf && html`<meta name="csrf" content="${csrf}">`}
+${csrf && html`<meta name="csrf" content="${csrf}">`}${goesOn && html`<meta http-equiv="refresh" content="0;url=${goesOn}">`}
 <title>${title}</title>
 <link rel="stylesheet" href="${SITE_STYLE.url}">
 ${[FRAME_SCRIPT, PHRASES_SCRIPT, ...scripts].map(({ url }) => html`<script src="${url}" defer></script>`)}

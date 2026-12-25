@@ -1,4 +1,5 @@
 import type { VaultTargetKind, VaultTargetSpec } from "@artifact/shared";
+import type { Ran } from "../../program.ts";
 
 export interface Delivered {
   /** What the destination called it (a version number, an updated_at). Never a value. */
@@ -22,3 +23,12 @@ export interface Destination<K extends VaultTargetKind> {
 /** Some tools end a value before its end. It is delivered then, but not as it is in the vault, and the record says so. */
 export const cutBy = (tool: string, what: string) =>
   `it arrived without the ${what} at its end, which ${tool} leaves out`;
+
+/** The entry of this name in the list that a tool prints as JSON; nothing when it prints something else, as older ones do. */
+export function listed<T extends { name: string }>({ stdout }: Ran, name: string): T | undefined {
+  try {
+    return (JSON.parse(stdout) as T[]).find((entry) => entry.name === name);
+  } catch {
+    return undefined;
+  }
+}

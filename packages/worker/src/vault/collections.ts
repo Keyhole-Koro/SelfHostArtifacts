@@ -1,12 +1,14 @@
-import type {
-  VaultCollectionCreate,
-  VaultCollectionDetail,
-  VaultCollectionSummary,
-  VaultEnvelope,
-  VaultGrantCreate,
-  VaultGrantInput,
+import {
+  type VaultCollectionCreate,
+  type VaultCollectionDetail,
+  type VaultCollectionSummary,
+  type VaultEnvelope,
+  type VaultGrantCreate,
+  type VaultGrantInput,
+  vaultContext,
 } from "@artifact/shared";
-import { type AuditMetadata, audit } from "../core/audit.ts";
+import { type AuditAction, type AuditMetadata, audit } from "../core/audit.ts";
+import { fromBase64url, utf8 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Reader, Work } from "../core/work.ts";
 import {
@@ -141,6 +143,18 @@ export async function createCollection(
   return describeCollection(work, collection, caller);
 }
 
+/** Whether a grant comes from somebody who has the private key of the collection. */
+async function isSignedWithKey(
+  { name, key_version, public_key }: CollectionRow,
+  { member_id, envelope, proof }: VaultGrantCreate,
+): Promise<boolean> {
+  if (!proof) return false;
+  const p256 = { name: "ECDSA", namedCurve: "P-256" };
+  const key = await crypto.subtle.importKey("raw", fromBase64url(public_key), p256, false, ["verify"]);
+  const signed = utf8(vaultContext.selfGrant(name, key_version, member_id, envelope));
+  return crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, fromBase64url(proof), signed);
+}
+
 /** Lets a member open the collection. */
 export async function grantAccess(
   work: Work,
@@ -150,10 +164,18 @@ export async function grantAccess(
 ): Promise<VaultCollectionDetail> {
   if (asked.key_version !== collection.key_version) throw keyRotated(collection, "that key");
   await checkMembers(work, [asked.member_id]);
-  // To itself a computer may give what it could not open before. That is how it gets in with the recovery key, and
-  // without the collection's real key it makes only a grant that opens nothing.
+  // To itself a computer may give what it could not open before: that is how it gets in with the recovery key. It has to
+  // show that it holds the collection's key. A grant that opens nothing would count all the same: as access to the
+  // list, and in the next rotation, which wraps the new key for everybody who has a grant.
   const self = asked.member_id === caller.id;
   if (!self) await openCollection(work, collection, caller);
+  else if (!(await isSignedWithKey(collection, asked)) && !(await grantOf(work.db, collection, caller.id)))
+    throw new Refusal(
+      403,
+      "no_grant",
+      `To let itself into the collection "${collection.name}", this computer has to show that it holds its key. ` +
+        "Commands before 1.0 do not: update it with `npm i -g @keyhole-koro/artifacts`, and run `artifact vault recover` again.",
+    );
   if (!(await addGrant(work.db, collection, asked, caller.device_id, new Date().toISOString())))
     throw keyRotated(await collectionNamed(work, collection.name), "that key");
   await auditCollection(work, "vault.grant", collection, { member: asked.member_id, self });
@@ -189,7 +211,7 @@ export const keyRotated = (
 
 export const auditCollection = (
   work: Work,
-  action: string,
+  action: AuditAction,
   { id, name }: CollectionRow,
   metadata: AuditMetadata,
 ): Promise<void> => audit(work, action, { type: "vault_collection", id }, { metadata: { name, ...metadata } });

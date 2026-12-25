@@ -159,7 +159,7 @@ describe("the hook", () => {
         (h) => h.id === id,
       );
     const settings = async (path: string, id: string, who = owner) =>
-      (await browserPost(`/issues/settings/${path}`, who.cookie, { csrf: who.csrf, id })).status;
+      (await browserPost(`/projects/App/hooks/${path}`, who.cookie, { csrf: who.csrf, id })).status;
     await make();
 
     expect((await ask(device, { source: "o/other", project: "Nonesuch" })).status).toBe(404);
@@ -172,7 +172,7 @@ describe("the hook", () => {
         source: "o/other",
         project: "App",
         url: `${ORIGIN}/hooks/github/${asked.id}`,
-        approve_url: `${ORIGIN}/issues/settings#github`,
+        approve_url: `${ORIGIN}/projects/App#github`,
         last_at: null,
         last_result: null,
       },
@@ -181,14 +181,14 @@ describe("the hook", () => {
     expect((await ask(device, { source: "O/Other", project: "App" })).body.id).toBe(asked.id);
     expect((await send("ping", {}, { id: asked.id })).status).toBe(404);
 
-    const html = await (await browserGet("/issues/settings", owner.cookie)).text();
-    const row = html.slice(html.indexOf("o/other"), html.indexOf("/issues/settings/hook/approve"));
-    expect(row).toContain("test-laptop</strong> asks to connect it");
+    const html = await (await browserGet("/projects/App", owner.cookie)).text();
+    const row = html.slice(html.indexOf("o/other"), html.indexOf("/projects/App/hooks/approve"));
+    expect(row).toContain("test-laptop asks to connect it");
     expect(html).not.toContain(`/hooks/github/${asked.id}`);
-    expect(await settings("hook/approve", asked.id, viewer)).toBe(403);
+    expect(await settings("approve", asked.id, viewer)).toBe(403);
     expect((await seen(device, asked.id))?.approve_url).not.toBeNull();
-    expect(await settings("hook/approve", asked.id)).toBe(303);
-    expect(await settings("hook/approve", asked.id)).toBe(404);
+    expect(await settings("approve", asked.id)).toBe(303);
+    expect(await settings("approve", asked.id)).toBe(404);
 
     // Only the computer that asked is told the secret.
     expect(await seen(device, asked.id)).toMatchObject({
@@ -205,7 +205,7 @@ describe("the hook", () => {
 
     const second = (await ask(other, { source: "o/other", project: "App" })).body;
     expect(second.id).not.toBe(asked.id);
-    expect(await settings("hook/delete", second.id)).toBe(303);
+    expect(await settings("end", second.id)).toBe(303);
     expect(await seen(other, second.id)).toBeUndefined();
     const { results } = await env.DB.prepare(
       "select action, actor_type from audit_events where target_id in (?, ?) order by event_at, rowid",
@@ -425,6 +425,14 @@ describe("a pull request", () => {
     // What happens to it from now on does.
     await pull(26, { title: `${closed}: x`, state: "draft" });
     expect(await state(closed)).toBe("in_progress");
+  });
+
+  it("merged in the same second in which somebody moved the issue ends it: GitHub tells whole seconds", async () => {
+    const key = await make();
+    const { updated_at } = ((await (await patch(key, { state: "in_progress" })).json()) as any).issue;
+    const second = `${updated_at.slice(0, 19)}Z`;
+    await pull(33, { title: `${key}: x`, state: "merged", at: second });
+    expect(await state(key)).toBe("done");
   });
 
   it("that somebody took off is not brought back by news of it", async () => {

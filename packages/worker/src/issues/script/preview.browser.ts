@@ -1,6 +1,6 @@
 /** A text as the site will show it, in the place of the field that it is written in. */
 import { find } from "../../ui/dom.browser.ts";
-import { ask } from "./site.browser.ts";
+import { ask } from "../../ui/reach.browser.ts";
 
 const fieldOf = (form: HTMLFormElement) => find<HTMLTextAreaElement>("textarea[data-upload]", form);
 
@@ -13,9 +13,8 @@ export async function togglePreview(button: HTMLButtonElement): Promise<void> {
     field.focus();
     return;
   }
-  const text = JSON.stringify({ text: field.value });
-  const shown = await ask<{ html: string }>("/issues/preview", "application/json", text);
-  if (!shown || !preview.hidden) return; // it is there already after a double click
+  const shown = await ask<{ html: string }>("/issues/preview", JSON.stringify({ text: field.value }));
+  if (!shown || !preview.hidden) return; // It is there already after a double click.
   preview.innerHTML = shown.html;
   preview.hidden = false;
   field.hidden = true;

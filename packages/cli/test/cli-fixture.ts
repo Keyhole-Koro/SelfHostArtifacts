@@ -22,6 +22,13 @@ export interface Ran {
   bytes: Buffer;
 }
 
+/** What stands before and behind the command, as in `a | artifact … | b`. */
+export interface Around {
+  input?: string | Uint8Array;
+  /** Whoever reads what it prints leaves after so many bytes, as `head` does. */
+  leavesAfter?: number;
+}
+
 export interface CliFixture {
   /** A folder of its own, which is also the home directory of the command. */
   work: string;
@@ -32,7 +39,7 @@ export interface CliFixture {
   requests: string[];
   /** The bodies of the requests that had one, as text. */
   bodies: string[];
-  run(args: string[], options?: { input?: string | Uint8Array; env?: Record<string, string> }): Promise<Ran>;
+  run(args: string[], options?: Around & { env?: Record<string, string> }): Promise<Ran>;
   close(): Promise<void>;
 }
 
@@ -51,7 +58,7 @@ export type Answer = (method: string, url: string, body: string) => Reply | "han
 const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 
 /** Runs the command with an environment of its own: nothing of the person who runs the tests is in it. */
-export function runCli(args: string[], env: Record<string, string>, input?: string | Uint8Array): Promise<Ran> {
+export function runCli(args: string[], env: Record<string, string>, around: Around = {}): Promise<Ran> {
   return new Promise((done, reject) => {
     const child = spawn(process.execPath, [CLI, ...args], {
       cwd: env["HOME"],
@@ -67,7 +74,12 @@ export function runCli(args: string[], env: Record<string, string>, input?: stri
     });
     const out: Buffer[] = [];
     let stderr = "";
-    child.stdout.on("data", (d: Buffer) => out.push(d));
+    let left = around.leavesAfter ?? Infinity;
+    child.stdout.on("data", (d: Buffer) => {
+      out.push(d);
+      left -= d.length;
+      if (left <= 0) child.stdout.destroy();
+    });
     child.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
     child.on("error", reject);
     child.on("close", (code) => {
@@ -75,7 +87,7 @@ export function runCli(args: string[], env: Record<string, string>, input?: stri
       done({ code, stdout: bytes.toString("utf8"), stderr, bytes });
     });
     child.stdin.on("error", () => undefined);
-    child.stdin.end(input ?? "");
+    child.stdin.end(around.input ?? "");
   });
 }
 
@@ -153,8 +165,8 @@ export async function cliFixture(answer: Answer = () => undefined): Promise<CliF
     origin: `http://${host}`,
     requests,
     bodies,
-    run: (args, { input, env } = {}) =>
-      runCli(args, { HOME: work, XDG_CONFIG_HOME: join(work, "config"), ...env }, input),
+    run: (args, { env, ...around } = {}) =>
+      runCli(args, { HOME: work, XDG_CONFIG_HOME: join(work, "config"), ...env }, around),
     close: () => new Promise<void>((done) => server.close(() => done())),
   };
 }

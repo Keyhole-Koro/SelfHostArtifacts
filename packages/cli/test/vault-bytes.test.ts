@@ -6,6 +6,7 @@ import { vaultImport } from "../src/vault/import.ts";
 import { vaultPush } from "../src/vault/push.ts";
 import { vaultPut } from "../src/vault/secrets.ts";
 import { vaultUse } from "../src/vault/use.ts";
+import { agent } from "./mcp-fixture.ts";
 import { COLLECTION, type Fixture, vaultFixture } from "./vault-fixture.ts";
 
 /** Values that a detour through text would change: a byte order mark is dropped, and what is not UTF-8 becomes U+FFFD. */
@@ -114,6 +115,43 @@ describe("a value that is no text", () => {
 
     await vaultUse(COLLECTION, "KEY", { command: ["gh", "secret", "set", "KEY", "--repo", "o/r"] });
     expect(new Uint8Array(readFileSync(sent))).toEqual(BINARY);
+  });
+});
+
+describe("a value has one place that it comes from, and one that it goes to", () => {
+  const refused = async (args: string[], says: string) =>
+    expect(await f.run(["vault", ...args], { input: "from-stdin" }), args.join(" ")).toMatchObject({
+      code: 1,
+      stdout: "",
+      stderr: `${says}\n`,
+    });
+
+  it("so that none is left out without a word", async () => {
+    const [from, out] = [join(f.work, "value"), join(f.work, "out")];
+    writeFileSync(from, "from-file");
+    const put = ["put", COLLECTION, "KEY"];
+    await refused([...put, "--from", from, "--generate"], "Give only one of --from and --generate.");
+    await refused([...put, "--generate", "--stdin"], "Give only one of --generate and --stdin.");
+    await refused(
+      [...put, "--from", from, "--generate", "--stdin"],
+      "Give only one of --from, --generate and --stdin.",
+    );
+    await refused(
+      [...put, "--stdin", "--bytes", "64"],
+      "--bytes goes with --generate: it says how many random bytes to make.",
+    );
+    const { call } = await agent();
+    const both = { collection: COLLECTION, name: "KEY", file_path: from, generate: true };
+    expect(await call("vault_put", both)).toMatch(/^ERROR Pass either file_path .* or generate: true\. /);
+
+    const use = ["use", COLLECTION, "KEY"];
+    await refused([...use, "--out", out, "--reveal"], "Give only one of --out and --reveal.");
+    await refused(
+      [...use, "--out", out, "--run", "--", "gh", "secret", "set", "KEY"],
+      "Give only one of --out and --run.",
+    );
+    expect(f.requests).toEqual([]);
+    expect(existsSync(out)).toBe(false);
   });
 });
 

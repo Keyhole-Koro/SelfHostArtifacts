@@ -87,7 +87,7 @@ describe("a new site", () => {
     expect(asked.status).toBe(201);
     const { code } = (await asked.json()) as PairStartResponse;
     owner.csrf = /name="csrf" value="([^"]+)"/.exec(await see(`/pair/${code}`))![1]!;
-    expect(await send(`/pair/${code}`, { decision: "approve" })).toBe(200);
+    expect(await send(`/pair/${code}`, { decision: "approve" })).toBe(303);
     const answer = (await (await browserGet(`/api/v1/devices/pair/${code}`)).json()) as { device_id: string };
     expect(answer).toEqual({ status: "approved", device_id: expect.any(String) });
     laptop = { id: answer.device_id, privateKey: keys.privateKey };
@@ -158,7 +158,7 @@ describe("a new site", () => {
     const { id, url } = (await (
       await signedJson(laptop, "POST", "/api/v1/issues/hooks", wanted)
     ).json()) as HookSummary;
-    expect(await send("/issues/settings/hook/approve", { id })).toBe(303);
+    expect(await send("/projects/Harbor/hooks/approve", { id })).toBe(303);
     const { secret } = ((await ask("/issues/hooks")) as { hooks: HookSummary[] }).hooks[0]!;
 
     const body = JSON.stringify({

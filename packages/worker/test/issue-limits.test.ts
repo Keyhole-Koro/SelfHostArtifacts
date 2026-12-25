@@ -228,12 +228,13 @@ describe("what a request asks of the database", () => {
     ] as const) {
       for (const path of [
         "/issues",
-        "/issues?view=board",
-        `/issues?project=${P}`,
-        `/issues?project=${P}&state=todo`,
-        "/issues?state=deciding",
+        "/issues?as=board",
+        `/p/${P}/issues`,
+        `/p/${P}/issues?as=board`,
+        `/p/${P}/issues?issues.state=todo`,
+        "/issues?issues.waiting=true",
         "/issues?q=thing",
-        "/issues/pulse",
+        "/pulse",
         "/issues/options",
         "/issues/LIM-1",
         `/issues/${key}`,
@@ -249,7 +250,7 @@ describe("what a request asks of the database", () => {
         );
       }
     }
-    await cost("owner: settings", get("/issues/settings"), 200);
+    await cost("owner: settings", get(`/projects/${P}`), 200);
 
     await cost(
       "form: decide",
@@ -267,6 +268,7 @@ describe("what a request asks of the database", () => {
     expect(costs.filter((c) => c.asked > 40)).toEqual([]);
     // There are 65 issues, and a page reads its lists several times: far less than each milestone or label times each issue.
     expect(costs.filter((c) => !c.name.startsWith("bring") && c.read > 65 * 100)).toEqual([]);
-    expect(costs.filter((c) => /pulse|anything new/.test(c.name) && c.read > 15)).toEqual([]);
+    // Open screens ask for this twice a minute. It takes one or two rows for each project, and three more for an invited one.
+    expect(costs.filter((c) => /pulse|anything new/.test(c.name) && c.read > 30)).toEqual([]);
   });
 });

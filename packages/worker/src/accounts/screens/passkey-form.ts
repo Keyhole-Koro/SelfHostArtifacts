@@ -1,0 +1,17 @@
+import { asset } from "../../ui/assets.ts";
+import { type Html, html, type Piece } from "../../ui/html.ts";
+import script from "../passkey.browser.ts?script";
+
+/** A screen with such a form needs it. */
+export const PASSKEY_SCRIPT = asset("passkey.js", script);
+
+/**
+ * A form that signs in with a passkey, or makes a new one. Our script gets the options from the site, asks the device, and
+ * sends its answer. Before the script is there the form does nothing: that is what "dialog" means outside of one.
+ */
+export const passkeyForm = (
+  passkey: "login" | "register",
+  { options, verify }: { options: string; verify: string },
+  inner: Piece,
+): Html =>
+  html`<form method="dialog" data-passkey="${passkey}" data-options="${options}" data-verify="${verify}">${inner}<p class="trouble w" role="alert"></p></form>`;

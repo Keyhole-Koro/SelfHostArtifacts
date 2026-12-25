@@ -1,5 +1,5 @@
-import { all, among, run, sql } from "../core/sql.ts";
-import type { Reader } from "../core/work.ts";
+import { all, among, run, type Sql, sql } from "../core/sql.ts";
+import { personOf, type Reader } from "../core/work.ts";
 
 // Who wants to hear of what: of a page, or of everything in a project.
 
@@ -16,12 +16,11 @@ export async function setWatch(db: D1Database, userId: string, target: string, o
   );
 }
 
-/** Those among these targets that whoever asks watches. */
-export async function watching({ db, actor }: Reader, targets: string[]): Promise<Set<string>> {
-  if (actor.type !== "user") return new Set();
-  const rows = await all<{ target: string }>(
-    db,
-    sql`select target from watches where user_id = ${actor.id} and target in ${among(targets)}`,
-  );
-  return new Set(rows.map((row) => row.target));
+/** Those among these targets that whoever asks watches, in the column `target`. Only people watch anything. */
+export const watchingQuery = ({ actor }: Pick<Reader, "actor">, targets: string[]): Sql =>
+  sql`select target from watches where user_id = ${personOf(actor)} and target in ${among(targets)}`;
+
+export async function watching(reader: Reader, targets: string[]): Promise<Set<string>> {
+  const rows = await all<{ target: string }>(reader.db, watchingQuery(reader, targets));
+  return new Set(rows.map(({ target }) => target));
 }

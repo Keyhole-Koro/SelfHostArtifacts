@@ -27,11 +27,34 @@ export function shortTime(iso: string, { now, ahead, lang }: Clock): string {
   return dayOf(at, lang, at.getUTCFullYear() !== today.getUTCFullYear());
 }
 
+/** The time of day alone, for what stands under the name of its day. */
+export function timeOfDay(iso: string, { ahead }: Pick<Clock, "ahead">): string {
+  const at = new Date(Date.parse(iso) + ahead * 6e4);
+  return Number.isNaN(at.getTime()) ? iso : clockTime(at);
+}
+
+/** The name of a day over what happened on it: "Today", "Yesterday", then "Tuesday, December 22". */
+export function dayName(iso: string, clock: Clock): string {
+  const { now, ahead, lang } = clock;
+  const at = new Date(Date.parse(iso) + ahead * 6e4);
+  const days = Math.floor((now + ahead * 6e4) / 864e5) - Math.floor(at.getTime() / 864e5);
+  if (days === 0) return lang === "ja" ? "今日" : "Today";
+  if (days === 1) return lang === "ja" ? "昨日" : "Yesterday";
+  const [day, weekday] = today({ ...clock, now: Date.parse(iso) });
+  const year = at.getUTCFullYear();
+  const isThis = year === new Date(now + ahead * 6e4).getUTCFullYear();
+  if (lang === "ja") return `${isThis ? "" : `${year}年`}${day}（${weekday[0]}）`;
+  return isThis ? `${weekday}, ${day}` : `${day}, ${year}`;
+}
+
 /** A time with everything, for whoever points at the short one. */
 export function fullTime(iso: string, { ahead, lang }: Clock): string {
   const at = new Date(Date.parse(iso) + ahead * 6e4);
   return Number.isNaN(at.getTime()) ? iso : `${dayOf(at, lang, true)} ${clockTime(at)}`;
 }
+
+/** The day where the reader is: "2027-01-31". */
+export const dateNow = ({ now, ahead }: Clock): string => new Date(now + ahead * 6e4).toISOString().slice(0, 10);
 
 /** A day that belongs to no clock, as when a milestone is due: "2027-01-31". */
 export const shortDay = (day: string, { now, ahead, lang }: Clock): string =>

@@ -5,8 +5,8 @@ import { browserGet, browserPost, signedFetch, signedJson } from "../test/suppor
 import { env } from "../test/support/runtime.ts";
 import { DESK, expect, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import { problems } from "./checks.ts";
-import { agent, asksToPublish, issue, type Person, person, published } from "./seed.ts";
-import { TOO_FAINT, TOO_SMALL } from "./todays-look.ts";
+import { agent, asksToPublish, changed, issue, type Person, person, published } from "./seed.ts";
+import { STILL_OLD, TOO_FAINT, TOO_SMALL } from "./todays-look.ts";
 
 let mika: Person;
 
@@ -67,6 +67,10 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
   await issue(`Mend the sail before anything else is done with ${long}`, { state: "in_progress", priority: "high" });
   await issue("Count whales", { state: "backlog", parent: key });
   await send("POST", `/issues/${key}/comments`, { body: `Blue is ${long}.` });
+  await issue("Light the lamp", { project: "Lantern", key: "LAN" });
+  const empty = await issue("Look at the sky", { body: `Bring ${long}.` });
+  await changed(empty, { body: "" });
+  const was = /\/was\/[\w-]+/.exec(await (await browserGet(`/issues/${empty}`, mika.cookie)).text())![0];
 
   const invite = crypto.randomUUID();
   await env.DB.prepare("insert into invites (token_hash, role, expires_at) values (?, 'viewer', '2999-01-01')")
@@ -76,11 +80,12 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
 
   for (const [name, address, words] of [
     ["Home", "/", "Latest pages"],
-    ["All pages", "/?all=1", "Sailing plan"],
-    ["A project", "/?project=Harbor", "Sailing plan"],
-    ["A label", "/?label=plan", "Sailing plan"],
+    ["All pages", "/pages", "Sailing plan"],
+    ["Pages with a label", "/pages?pages.label=plan", "Sailing plan"],
+    ["The pages of a project", "/p/Harbor/pages", "Sailing plan"],
+    ["A new page", "/new?project=Harbor", "Start writing"],
     ["A search", "/search?q=harbor", "Everything that happened"],
-    ["A search without an answer", "/search?q=zeppelin", "No page"],
+    ["A search without an answer", "/search?q=zeppelin", "Nothing has all of these words"],
     ["A page", page, "Leave on Tuesday"],
     ["A page of HTML", chart, "High at noon"],
     ["The comments", `${page}?comments=1`, "Who has the"],
@@ -88,16 +93,32 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
     ["A comparison", `${page}/diff?from=1&to=2`, "Leave on Tuesday"],
     ["The editor", `${page}/edit`, "Leave on Tuesday"],
     ["The editor of HTML", `${chart}/edit`, "High at noon"],
-    ["Issues", "/issues", "Paint the boat"],
-    ["The board", "/issues?view=board", "Paint the boat"],
+    ["All issues", "/issues", "Paint the boat"],
+    ["Issues that wait", "/issues?issues.waiting=true", "Red or blue"],
+    ["An issue beside the list", `/issues?open=${key}`, "Paint the boat"],
+    ["The board", "/issues?as=board", "Paint the boat"],
+    ["The board of a project", "/p/Harbor/issues?as=board", "Paint the boat"],
+    ["The issues of a project", "/p/Harbor/issues", "Paint the boat"],
     ["A new issue", "/issues/new?project=Harbor", "New issue"],
+    ["A new issue of some project", "/issues/new", "In which project?"],
     ["An issue", `/issues/${key}`, "Paint the boat"],
-    ["Settings of issues", "/issues/settings", "Milestones"],
+    ["An issue while one rewrites it", `/issues/${key}?edit=1`, "Paint the boat"],
+    ["An issue that says nothing yet", `/issues/${empty}`, "Write a description"],
+    ["A description from before", `/issues/${empty}${was}`, "Put this back"],
     ["Notifications", "/notifications", "Who has the"],
     ["Activity", "/activity", "Sailing plan"],
-    ["Settings", "/settings", "The gate of the harbor"],
-    ["Settings of a project", "/projects/Harbor", "Members"],
+    ["The activity of a project", "/activity?project=Harbor", "Sailing plan"],
+    ["Settings", "/settings", "Computers"],
     ["Account", "/account", "Passkeys"],
+    ["People", "/settings/people", "Noa"],
+    ["Computers", "/settings/devices", "laptop"],
+    ["How pages look", "/settings/design", "Nothing written yet"],
+    ["Secrets", "/settings/secrets", "The gate of the harbor"],
+    ["Outside contacts", "/settings/external", "No page talks to other sites"],
+    ["Search by meaning", "/settings/search", "Search goes by words"],
+    ["The trash", "/settings/trash", "Bring back"],
+    ["The log", "/settings/log", "Published a page"],
+    ["Settings of a project", "/projects/Harbor", "Milestones"],
     ["A computer that asks to publish", await asksToPublish("studio"), "studio"],
     ["A public page", shared, "Leave on Tuesday"],
     ["Signing in", "/auth/login", "Sign in with a passkey"],
@@ -120,13 +141,26 @@ describe("every screen", () => {
         await page.goto(address);
         const shown = () => Promise.all(page.frames().map((f) => f.getByText(words).filter({ visible: true }).count()));
         await expect.poll(async () => Math.max(...(await shown())), `${name} shows "${words}"`).toBeGreaterThan(0);
-        wrong.push(
-          ...(await problems(page, { byFinger: screen !== DESK, small: TOO_SMALL, faint: TOO_FAINT })).map(
-            (problem) => `${name}: ${problem}`,
-          ),
-        );
+        const today = STILL_OLD.has(name) && { small: TOO_SMALL, faint: TOO_FAINT };
+        const found = await problems(page, { byFinger: screen !== DESK, ...today });
+        wrong.push(...found.map((problem) => `${name}: ${problem}`));
       }
       expect(wrong).toEqual([]);
     });
   }
+
+  it("fits in Japanese on a phone as well, if it speaks it", async () => {
+    mayLog(/404/);
+    const japanese = { ...PHONE, locale: "ja" };
+    const [mine, guest] = [await open("/", mika, japanese), await open("/auth/login", undefined, japanese)];
+    const wrong: string[] = [];
+    for (const [name, [address]] of SCREENS) {
+      if (STILL_OLD.has(name)) continue;
+      const page = FOR_GUESTS.includes(name) ? guest : mine;
+      await page.goto(address);
+      await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+      wrong.push(...(await problems(page, { byFinger: true })).map((problem) => `${name}: ${problem}`));
+    }
+    expect(wrong).toEqual([]);
+  });
 });

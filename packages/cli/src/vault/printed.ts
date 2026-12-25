@@ -1,5 +1,5 @@
 import { ArtifactError } from "../error.ts";
-import type { Ran } from "./tool.ts";
+import type { Ran } from "../program.ts";
 
 /**
  * What a tool printed, as others may see it. It can repeat the value that the tool was given, and it goes to an agent, a

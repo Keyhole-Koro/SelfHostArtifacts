@@ -1,0 +1,94 @@
+/* A sheet on the floor, and nothing else. It stands a little above the middle, where one looks first. */
+.alone {
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 24px 16px max(10vh, calc(24px + env(safe-area-inset-bottom)));
+  display: grid;
+  grid-template-columns: minmax(0, 420px);
+  place-content: safe center;
+  gap: 14px;
+}
+.alone > .where {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: var(--t2);
+  color: var(--ink-2);
+}
+.alone > .paper {
+  display: grid;
+  gap: 14px;
+  padding: 26px 28px 28px;
+  line-height: 1.7;
+}
+.alone h1 {
+  font-size: var(--t5);
+  line-height: 1.4;
+}
+.alone .btn {
+  height: 44px;
+}
+.alone > .soft {
+  padding: 0 28px;
+  line-height: 1.7;
+}
+.alone form {
+  display: grid;
+  gap: 14px;
+}
+.alone .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.alone .acts > .btn {
+  flex: 1;
+}
+/* The first of several ways on has a line of its own. What agrees stands at the right of what refuses. */
+.alone .acts > .go:first-child {
+  flex-basis: 100%;
+}
+/* A code to compare with the one in the terminal */
+.alone .code {
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--fill);
+  font: 600 var(--t6) / 1.3 var(--mono);
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+.alone .props {
+  gap: 8px;
+}
+.alone .props dd {
+  overflow-wrap: anywhere;
+}
+/* It has the height that a finger needs, and still stands as near to the sheet as other words there. */
+.alone .soft summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin-block: -11px;
+}
+.alone .soft summary svg {
+  transition: transform 0.2s var(--ease);
+}
+.alone .soft [open] > summary svg {
+  transform: rotate(180deg);
+}
+.alone .soft details > p {
+  margin-top: 8px;
+}
+
+@media (max-width: 700px) {
+  .alone > .paper {
+    padding: 22px 20px;
+  }
+  .alone > .soft {
+    padding-inline: 20px;
+  }
+}

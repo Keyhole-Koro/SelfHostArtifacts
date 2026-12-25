@@ -6,9 +6,13 @@ import {
   agent,
   begin,
   change,
+  chips,
+  did,
   guest,
   issue,
   json,
+  linkTo,
+  listed,
   owner,
   page,
   partOf,
@@ -20,21 +24,6 @@ import {
 import { env } from "./support/runtime.ts";
 
 const centre = async (path: string, who = owner) => partOf((await see(path, who)).html, 'data-region="centre"');
-/** The chips above the list; those that are picked in brackets. */
-const chips = (html: string): string[] =>
-  [...html.matchAll(/<a class="chip[^"]*"([^>]*)>([\s\S]*?)<\/a>/g)].map(([, about, inner]) =>
-    about!.includes("aria-current") ? `[${wordsOf(`>${inner}`)}]` : wordsOf(`>${inner}`),
-  );
-/** Where the link leads whose words begin with these. */
-const linkTo = (html: string, words: string): string | undefined =>
-  [...html.matchAll(/<a [^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)]
-    .find(([, , inner]) => wordsOf(`>${inner}`).startsWith(words))?.[1]
-    ?.replaceAll("&amp;", "&");
-/** The list itself: its headings, and the titles of its rows. */
-const listed = (html: string): string[] =>
-  [
-    ...(html.split('data-block="all"')[1] ?? "").matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>|<span class="w"[^>]*>([^<]*)</g),
-  ].map(([, heading, title]) => (heading === undefined ? title! : `# ${wordsOf(`>${heading}`)}`));
 
 beforeAll(async () => {
   await begin();
@@ -68,7 +57,7 @@ describe("the full list of issues", () => {
       "Order paint",
     ]);
     const words = wordsOf(html);
-    expect(words).toContain("Repair the crane HAR-1 urgent Summer Gear 1 of 2");
+    expect(words).toContain("Repair the crane HAR-1 Urgent Summer Gear 1 of 2");
     expect(words).toContain("Paint the pier HAR-3 Summer blocked by HAR-2");
     expect(words).toContain("Which rope? HAR-4 Waiting for you");
     expect(words, "an ordinary priority is worth no word").toMatch(/Order paint HAR-2 \d/);
@@ -105,7 +94,7 @@ describe("the full list of issues", () => {
     const summer = await centre(linkTo(menu, "Summer")!);
     expect(listed(summer)).toEqual(["# In progress 1", "Repair the crane", "# Not begun 1", "Paint the pier"]);
     expect(wordsOf(summer), "what all of them have is not said of each").toContain(
-      "Repair the crane HAR-1 urgent Gear",
+      "Repair the crane HAR-1 Urgent Gear",
     );
     expect(chips(summer).slice(0, 2)).toEqual(["[Summer]", "[Open 2]"]);
     const both = await centre("/p/Harbor/issues?issues.milestone=Summer&issues.label=Gear&issues.state=done");
@@ -114,6 +103,14 @@ describe("the full list of issues", () => {
       "/p/Harbor/issues?issues.label=Gear&issues.state=done",
     );
     expect(linkTo(both, "New issue")).toBe("/issues/new?project=Harbor&milestone=Summer&label=Gear&state=done");
+  });
+
+  it("says with a chip whatever else it is narrowed by, in the reader's language", async () => {
+    const path = "/p/Harbor/issues?issues.waiting=false&issues.priority=low";
+    expect(chips(await centre(path))).toEqual(["[Low priority]", "[Not waiting]", "[Open 1]", "Backlog 1"]);
+    const { html } = await see(path, owner, { "accept-language": "ja" });
+    expect(chips(html).slice(0, 2)).toEqual(["[優先度低]", "[判断待ちでない]"]);
+    expect(linkTo(html, "判断待ちでない")).toBe("/p/Harbor/issues?issues.priority=low");
   });
 
   it("finds words and keys, within what is picked", async () => {
@@ -131,14 +128,30 @@ describe("the full list of issues", () => {
     expect(some, "the next words are looked for there too").toContain('name="issues.milestone" value="Summer"');
     expect(chips(some)).toEqual(["[Summer]", "[Open 1]", "Not begun 1"]);
     expect(listed(await centre("/p/Harbor/issues?q=HAR-2"))).toEqual(["# Backlog 1", "Order paint"]);
-    for (const odd of ["%", "_", '"', "'", "あ".repeat(80), "a ".repeat(120), "\\", "(", "*"])
-      expect((await see(`/p/Harbor/issues?q=${encodeURIComponent(odd)}`)).status, odd).toBe(200);
+    for (const odd of ["%", "_", '"', "'", "あ".repeat(80), "a ".repeat(120), "\\", "(", "*", "\0abc"])
+      expect((await see(`/p/Harbor/issues?q=${odd}`)).status, odd).toBe(200);
   });
 
-  it("says that nothing fits, and leads back to all", async () => {
-    const html = await centre("/p/Harbor/issues?q=whale&issues.label=Gear");
-    expect(wordsOf(html)).toContain("Nothing fits. Show all");
-    expect(linkTo(html, "Show all")).toBe("/p/Harbor/issues");
+  it("shows what is closed when nothing open has the words", async () => {
+    const html = await centre("/p/Harbor/issues?q=boats");
+    expect(listed(html), "with its heading, as nobody asked for it").toEqual(["# Done 1", "Count the boats"]);
+    expect(chips(html), "and nothing that leads here again").toEqual(["[Done 1]"]);
+    expect(listed(await centre("/p/Harbor/issues?q=boats&issues.state=todo")), "unless a state is picked").toEqual([]);
+  });
+
+  it("says that nothing fits, and takes away no more than what is in the way", async () => {
+    const ways: [string, string][] = [
+      ["q=whale&issues.label=Gear", "?issues.label=Gear"],
+      ["q=boats&issues.label=Gear&issues.state=todo", "?q=boats&issues.label=Gear"],
+      ["issues.milestone=Summer&issues.waiting=true", "?issues.milestone=Summer"],
+      ["issues.milestone=Winter&issues.state=todo", ""],
+    ];
+    for (const [asked, left] of ways) {
+      const html = await centre(`/p/Harbor/issues?${asked}`);
+      expect(wordsOf(html), asked).toContain("Nothing fits. Show all");
+      expect(linkTo(html, "Show all"), asked).toBe(`/p/Harbor/issues${left}`);
+    }
+    expect(linkTo(await centre("/p/Harbor/pages?q=whale&order=read"), "Show all")).toBe("/p/Harbor/pages?order=read");
   });
 
   it("shows what waits for the owner with its questions, to nobody else", async () => {
@@ -175,6 +188,23 @@ describe("the full list of issues", () => {
     });
   });
 
+  it("has room for three pull requests of an issue: the open ones, then what was merged, the newest first", async () => {
+    const key = await issue("Dock", "Much done", { key: "DOC", state: "todo" });
+    for (const [n, state] of [
+      [701, "open"],
+      [702, "merged"],
+      [703, "merged"],
+      [704, "merged"],
+      [705, "closed"],
+    ] as const) {
+      const about = { title: `Part of ${key}`, body: "", branch: `b${n}`, state, by: "sam", into_default: true };
+      await json("POST", "/api/v1/issues/pulls", {
+        pulls: [{ url: `https://github.com/x/dock/pull/${n}`, ...about }],
+      });
+    }
+    expect(wordsOf(await centre("/p/Dock/issues"))).toContain("Much done DOC-1 #701, #704, #703 +2");
+  });
+
   it("is where the project keeps issues, and says how to begin where it keeps none", async () => {
     await page("Shelf", "Book");
     expect(wordsOf(await centre("/p/Shelf/issues"))).toContain("This project has no issues yet. Begin with issues");
@@ -197,6 +227,7 @@ describe("the full list of issues", () => {
     expect(linkTo(left, "Top"), "it stays picked everywhere").toBe("/p/Harbor?issues.milestone=Summer");
     expect(linkTo(left, "Pages")).toBe("/p/Harbor/pages?issues.milestone=Summer");
     expect(linkTo(left, "Issues"), "the list as it is").toContain("/p/Harbor/issues?");
+    expect(wordsOf(left), "which has fewer than there are").toContain("Top Issues Pages 1");
     expect(read(narrowed, "centre"), "a chip says so where the pane is not there").toContain("Summer Gear Open 1");
   });
 
@@ -227,16 +258,22 @@ describe("the state of an issue", () => {
     expect(menu).toMatch(/value="todo" type="button" aria-current="true"/);
     const [, back] = /name="back" value="([^"]*)"/.exec(menu)!;
     const moved = await send("/issues/HAR-3", { state: "in_review", back: back!.replaceAll("&amp;", "&") });
-    expect(moved.to).toBe("/p/Harbor/issues?issues.state=todo&open=HAR-3&did=moved.HAR-3.todo");
+    expect(moved.to).toBe(`/p/Harbor/issues?issues.state=todo&open=HAR-3&${did("moved.HAR-3.todo.in_review")}`);
 
     const after = (await see(moved.to)).html;
     expect(read(after, "right")).toMatch(/^In review .*HAR-3 Paint the pier/);
     const line = partOf(after, 'class="toast"');
-    expect(wordsOf(line)).toContain("The state of HAR-3 is changed Undo");
+    expect(wordsOf(line)).toContain("HAR-3 is now in “In review” Undo");
     expect(line).toContain('action="/issues/HAR-3"');
     expect(line).toContain('name="state" value="todo"');
+    // Nothing to undo where nothing was changed, and no line for a state that there is not.
+    const same = await send("/issues/HAR-3", { state: "in_review", back: `/p/Harbor?${did("moved.HAR-3.in_review")}` });
+    const said = partOf((await see(same.to)).html, 'class="toast"');
+    expect(said).toContain("HAR-3 is now in “In review”");
+    expect(said).not.toContain("<form");
     await send("/issues/HAR-3", { state: "todo" });
-    expect(partOf((await see("/p/Harbor?did=moved.HAR-3.gone")).html, 'class="toast"')).not.toContain("<form");
+    for (const odd of ["moved.HAR-3.gone.todo", "moved.HAR-3.todo", "moved.HAR-3"])
+      expect((await see(`/p/Harbor?${did(odd)}`)).html, odd).not.toContain('class="toast"');
   });
 
   it("is only shown to who may not change it", async () => {
@@ -273,6 +310,14 @@ describe("the full list of pages", () => {
     expect(chips(html)).toEqual(["[weather]"]);
     expect(listed(await centre("/p/Almanac/pages?q=TIDES"))).toEqual(["Almanac", "Tides"]);
     expect(wordsOf(await centre("/p/Almanac/pages?q=whale"))).toContain("Nothing fits. Show all");
+  });
+
+  it("finds a word in capitals and in small letters of any alphabet, and takes nothing for more than a word", async () => {
+    await page("Atlas", "Ölhafen", { description: "Der große ЖУРНАЛ, mit Bergen-Øst" });
+    for (const word of ["öl", "ÖLHAFEN", "журнал", "der gro", "de", "Bergen-Øst"])
+      expect(listed(await centre(`/p/Atlas/pages?q=${word}`)), word).toEqual(["Ölhafen"]);
+    for (const text of ['"Ölhafen"', "NOT Ölhafen", "Ölh*"])
+      expect(listed(await centre(`/p/Atlas/pages?q=${text}`)), text).toEqual([]);
   });
 
   it("marks what is said about a page and who sees it, and hides what is not for the reader", async () => {

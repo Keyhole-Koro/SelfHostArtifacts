@@ -2,7 +2,7 @@ import { describe, expect, it } from "@artifact/testing";
 import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";
 import type { Embedder, VectorStore } from "../src/pages/semantic.ts";
-import { createDevice, publish, signedFetch, signedJson } from "./support/helpers.ts";
+import { createDevice, publish, signedFetch, signedJson, uploadBlob } from "./support/helpers.ts";
 import { env } from "./support/runtime.ts";
 
 /** D1 binds at most 100 parameters to a statement; every list here is longer. */
@@ -96,4 +96,25 @@ describe("lists longer than D1 takes parameters", () => {
     expect(await count("select count(*) as n from notifications where user_id like 'reader%'")).toBe(MANY - 1);
     expect(await count("select count(*) as n from notifications where user_id = 'reader1'")).toBe(0);
   });
+});
+
+it("publishes the largest set in one request, also when all of its pages change and move", async () => {
+  const device = await createDevice();
+  const build = async (files: number, pages: { title: string; parent?: string }[]) => {
+    const names = Array.from({ length: files }, (_, n) => `${n}.html`);
+    const hashes = await Promise.all(names.map((name) => uploadBlob(device, `${name} of ${pages[0]!.title}`)));
+    const res = await signedJson(device, "POST", "/api/v1/sets", {
+      key: "large",
+      project: "Large",
+      files: Object.fromEntries(names.map((name, n) => [name, `sha256:${hashes[n]}`])),
+      pages: pages.map((page, n) => ({ key: `${n}`, entry: `${n}.html`, text: page.title, ...page })),
+    });
+    const body = (await res.json()) as { pages?: { status: string }[] };
+    expect(res.status, JSON.stringify(body).slice(0, 300)).toBe(200);
+    return new Set(body.pages!.map(({ status }) => status));
+  };
+  const first = Array.from({ length: 100 }, () => ({ title: "One" }));
+  expect(await build(500, first)).toEqual(new Set(["created"]));
+  const second = first.map((_, n) => ({ title: "Two", ...(n ? { parent: `${n - 1}` } : {}) }));
+  expect(await build(500, second)).toEqual(new Set(["updated"]));
 });

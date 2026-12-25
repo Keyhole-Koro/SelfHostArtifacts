@@ -6,6 +6,7 @@ import {
   forgetGonePages,
   indexPage,
   indexPending,
+  nearestPassages,
   type VectorStore,
 } from "../src/pages/semantic.ts";
 import {
@@ -127,6 +128,21 @@ describe("search by meaning", () => {
     // A page in the trash is not found by meaning either.
     await signedFetch(device, "DELETE", `/api/v1/artifacts/${reworded.body.id}`);
     expect((await hybridSearch(sem, agent, "passkey", { limit: 20 })).map((h) => h.id)).not.toContain(reworded.body.id);
+  });
+
+  it("finds a page beside others of which many passages are closer", async () => {
+    const device = await createDevice();
+    const sem = { DB: env.DB, AI: fakeAI(), VECTORS: fakeIndex() };
+    const add = async (title: string, text: string) => {
+      const page = await publish(device, { "index.html": "<p>x</p>" }, { title, text });
+      await indexPage(sem, page.body.id);
+      return page.body.id;
+    };
+    const chapters = Array.from({ length: 16 }, () => "A passkey, once more. ".repeat(30)).join("\n");
+    for (const n of [1, 2, 3, 4]) await add(`Volume ${n}`, chapters);
+    expect(sem.VECTORS.vectors.size).toBeGreaterThan(60);
+    const short = await add("Spare", "ログインの鍵、または待ち行列");
+    expect((await nearestPassages(sem, "passkey")).map(({ id }) => id)).toContain(short);
   });
 
   it("reads a page again after each way to change it", async () => {

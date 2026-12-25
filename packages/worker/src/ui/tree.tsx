@@ -1,6 +1,7 @@
 import type { Child } from "hono/jsx";
 import { HOME_LABEL } from "../pages/lists.ts";
 import { childrenOf, type TreeRow } from "../pages/tree.ts";
+import { pagesAddress } from "./frame.ts";
 import { Icon } from "./icon.tsx";
 import { Time } from "./time.tsx";
 
@@ -38,11 +39,11 @@ a.chip:hover { color: var(--accent); background: var(--accent-soft); text-decora
 export function LabelChips(props: { labels?: string[]; project?: string | null }) {
   const labels = props.labels?.filter((l) => l !== HOME_LABEL);
   if (!labels?.length) return null;
-  const within = props.project ? `&project=${encodeURIComponent(props.project)}` : "";
+  const all = props.project ? pagesAddress(props.project) : "/pages";
   return (
     <>
       {labels.map((l) => (
-        <a class="chip" href={`/?label=${encodeURIComponent(l)}${within}`} title={`Pages labeled ${l}`}>
+        <a class="chip" href={`${all}?pages.label=${encodeURIComponent(l)}`} title={`Pages labeled ${l}`}>
           {l}
         </a>
       ))}

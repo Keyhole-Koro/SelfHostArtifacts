@@ -11,6 +11,7 @@ import {
   STATE_NAMES,
 } from "@artifact/shared";
 import { localMinute, plural } from "../format.ts";
+import { writtenBy } from "../words.ts";
 
 /** How issues are told in words, to a person or to an agent. */
 
@@ -60,7 +61,6 @@ export const formatCounts = (counts: Record<IssueState, number>): string =>
 const linked = (i: IssueLinked) => `${i.key} [${STATE_NAMES[i.state]}] ${i.title}`;
 
 function commentText(c: IssueCommentView, who: string): string {
-  const by = `${c.author}${c.by_agent ? ` (agent${c.agent_of ? ` of ${c.agent_of}` : ""})` : ""}`;
   const marks = [
     c.asks ? (c.settled ? `asked ${who} to decide; settled` : `asks ${who} to decide`) : "",
     c.answers ? "the decision" : "",
@@ -69,11 +69,15 @@ function commentText(c: IssueCommentView, who: string): string {
   ].filter(Boolean);
   const choices = c.choices.map((x, n) => `  ${n + 1}. ${x}`);
   return [
-    `[${c.id}] ${by}, ${localMinute(c.created_at)}${marks.length ? ` — ${marks.join(", ")}` : ""}`,
-    c.body.trim(),
+    `[${c.id}] ${writtenBy(c)}, ${localMinute(c.created_at)}${marks.length ? ` — ${marks.join(", ")}` : ""}`,
+    // Moved in, so that nothing in it looks like the beginning of another comment.
+    c.body.trim().replace(/^/gm, "  "),
     ...(choices.length ? ["Choices:", ...choices] : []),
   ].join("\n");
 }
+
+/** In a description, what looks like the head of a comment, which says who wrote it. It is moved in by a space. */
+const LIKE_A_HEAD = /^(?=\[\w+\] )/gm;
 
 /** Comments beyond this many characters are left out, the oldest first, unless all are asked for. */
 const TALK = 40_000;
@@ -94,7 +98,7 @@ export function formatIssue(
   return [
     `${d.key} ${d.title}`,
     [STATE_NAMES[d.state], ...(d.priority ? [PRIORITY_NAMES[d.priority]!] : []), d.project, d.url].join(" · "),
-    `Made by ${d.author}${d.by_agent ? " (agent)" : ""} ${localMinute(d.created_at)}, last changed ${localMinute(d.updated_at)}`,
+    `Made by ${writtenBy(d)} ${localMinute(d.created_at)}, last changed ${localMinute(d.updated_at)}`,
     ...(d.decision_since
       ? [
           `Waits for ${who === "you" ? "your" : `${who}'s`} decision since ${localMinute(d.decision_since)}${d.questions.length ? `; ${d.questions.length > 1 ? "the questions are comments" : "the question is comment"} ${d.questions.map((q) => q.id).join(", ")}` : ""}`,
@@ -126,7 +130,7 @@ export function formatIssue(
     ),
     "",
     "--- Description ---",
-    d.body.trim() || "(none)",
+    d.body.trim().replace(LIKE_A_HEAD, " ") || "(none)",
     ...(talk.length
       ? [
           "",

@@ -1,8 +1,10 @@
 import type { FrontStep, Shape } from "@artifact/shared";
 import { daysBefore } from "../core/days.ts";
-import { all, batch, first, run, type Sql, sql } from "../core/sql.ts";
+import { all, batch, batchUnless, first, joined, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";
 import { OPEN } from "../issues/rows.ts";
+import type { Part } from "./ideas.ts";
+import { tidy } from "./shape.ts";
 import type { Standard } from "./standard.ts";
 
 /** How much there is in a project. */
@@ -20,13 +22,19 @@ export interface FrontRow {
   standard: Standard | null;
   n: number;
   newest: number;
-  hosts: string[];
   /** Null: the standard one. */
   shape: Shape | null;
   counts: Counts;
+  /** It has a tracker, so issues can be filed in it. */
+  keepsIssues: boolean;
+  /** Some were, be they open or not. */
+  hasIssues: boolean;
 }
 
 export type ChangeState = "counts" | "waits" | "turned_down" | "lapsed" | "withdrawn" | "looked";
+
+/** `unwanted`: the owner took it away on the site. `withdrawn`: an agent did, whoever wanted that. */
+export type Mark = "new" | "kept" | "unwanted" | "withdrawn";
 
 export interface ChangeRow {
   project: string;
@@ -35,10 +43,13 @@ export interface ChangeRow {
   base: number;
   steps: FrontStep[];
   shape: Shape;
-  idea: string[] | null;
+  idea: Part[] | null;
+  took_off: Part[] | null;
   /** Of an idea that counted at once. */
-  mark: "new" | "kept" | "unwanted" | null;
+  mark: Mark | null;
   undoes: number | null;
+  /** Of a move by hand: the first of those that are told as one. */
+  began: number | null;
   what: string;
   why: string | null;
   asked: string | null;
@@ -65,23 +76,26 @@ export type StoredChange = Stored & { readonly stored?: "change" };
 
 /** One row for every name; whether there is such a project is asked elsewhere. */
 export const frontQuery = (project: string): Sql =>
-  sql`select f.standard, coalesce(f.n, 0) as n, coalesce(f.newest, 0) as newest, coalesce(f.hosts, '[]') as hosts, c.shape,
-        (select count(*) from artifacts where project = p.name and deleted_at is null) as pages,
-        (select count(*) from issues where project = p.name and state in ${OPEN} and deleted_at is null) as issues,
-        (select count(*) from issues where project = p.name and state in ${OPEN} and deleted_at is null and decision_at is not null) as waiting
+  sql`select f.standard, coalesce(f.n, 0) as n, coalesce(f.newest, 0) as newest, c.shape,
+        (select count(*) from artifacts where project = p.name and deleted_at is null) as pages, i.issues, i.waiting,
+        exists (select 1 from issue_trackers where project = p.name) as tracked,
+        exists (select 1 from issues where project = p.name and deleted_at is null) as filed
       from (select ${project} as name) p left join fronts f on f.project = p.name
-        left join front_changes c on c.project = f.project and c.n = f.n`;
+        left join front_changes c on c.project = f.project and c.n = f.n
+        cross join (select count(*) as issues, count(decision_at) as waiting from issues
+          where project = ${project} and state in ${OPEN} and deleted_at is null) i`;
 
 export function frontOfRow(project: string, row: Stored): FrontRow {
-  const { standard, n, newest, hosts, shape, pages, issues, waiting } = row;
+  const { standard, n, newest, shape, pages, issues, waiting, tracked, filed } = row;
   return {
     project,
     standard: standard as Standard | null,
     n: n as number,
     newest: newest as number,
-    hosts: JSON.parse(hosts as string),
-    shape: shape ? JSON.parse(shape as string) : null,
+    shape: shape ? tidy(JSON.parse(shape as string)) : null,
     counts: { pages, issues, waiting } as Counts,
+    keepsIssues: !!tracked,
+    hasIssues: !!filed,
   };
 }
 
@@ -93,15 +107,16 @@ export const readFront = async (db: D1Database, project: string): Promise<FrontR
 export const keepStandard = (db: D1Database, project: string, standard: Standard): Promise<number> =>
   run(db, sql`insert or ignore into fronts (project, standard) values (${project}, ${standard})`);
 
-const COLUMNS = sql`project, n, state, base, steps, shape, idea, mark, undoes, what, why, asked, answer, counts,
-  author_user, author_device, author_name, created_at, decided_at`;
+const COLUMNS = sql`project, n, state, base, steps, shape, idea, took_off, mark, undoes, began, what, why, asked, answer,
+  counts, author_user, author_device, author_name, created_at, decided_at`;
 
 export const changeOf = (row: Stored): ChangeRow =>
   ({
     ...row,
     steps: JSON.parse(row["steps"] as string),
-    shape: JSON.parse(row["shape"] as string),
+    shape: tidy(JSON.parse(row["shape"] as string)),
     idea: row["idea"] ? JSON.parse(row["idea"] as string) : null,
+    took_off: row["took_off"] ? JSON.parse(row["took_off"] as string) : null,
     counts: JSON.parse(row["counts"] as string),
   }) as unknown as ChangeRow;
 
@@ -109,111 +124,208 @@ export const changeOf = (row: Stored): ChangeRow =>
 export const openChangesQuery = (project: string): Sql =>
   sql`select ${COLUMNS} from front_changes where project = ${project} and (state = 'waits' or mark = 'new') order by n desc`;
 
-/** The changes of a project, the newest first. */
-export const changesQuery = (project: string, limit: number): Sql =>
-  sql`select ${COLUMNS} from front_changes where project = ${project} order by n desc limit ${limit}`;
+/** When a change came into force, or was decided on; while it waits, when it was made. */
+export const dayOf = ({ decided_at, created_at }: Pick<ChangeRow, "decided_at" | "created_at">): string =>
+  decided_at ?? created_at;
 
-export const changesOf = async (db: D1Database, project: string, limit: number): Promise<ChangeRow[]> =>
-  (await all<Stored>(db, changesQuery(project, limit))).map(changeOf);
+/** The lines of the history, the newest first: every change, but of the moves that are told as one only the last. */
+export const historyQuery = (project: string, lines: number): Sql =>
+  sql`select ${COLUMNS} from front_changes where project = ${project}
+      and n in (select max(n) from front_changes where project = ${project} group by coalesce(began, n))
+    order by coalesce(decided_at, created_at) desc, n desc limit ${lines}`;
+
+export const historyOf = async (db: D1Database, project: string, lines: number): Promise<ChangeRow[]> =>
+  (await all<Stored>(db, historyQuery(project, lines))).map(changeOf);
 
 export const changeQuery = (project: string, n: number): Sql =>
   sql`select ${COLUMNS} from front_changes where project = ${project} and n = ${n}`;
+
+/** The change in force when change `n` was made. None: there was only the standard front. */
+export const baseQuery = (project: string, n: number): Sql =>
+  sql`select ${COLUMNS} from front_changes where project = ${project}
+    and n = (select base from front_changes where project = ${project} and n = ${n})`;
 
 export async function changeBy(db: D1Database, project: string, n: number): Promise<ChangeRow | undefined> {
   const row = await first<Stored>(db, changeQuery(project, n));
   return row && changeOf(row);
 }
 
-/** What the rules of consent need to know: all that was turned down, what waits, and the last idea that counted at once. */
-export async function decisionsOf(db: D1Database, project: string): Promise<ChangeRow[]> {
+/**
+ * What came into force after change `n`, `place` by place from the newest: all of it, or only the last `most`. Each change
+ * tells on which one it was made; their numbers tell nothing, as an idea can be older than what it was accepted into.
+ */
+const since = (project: string, n: number, most = -1): Sql =>
+  sql`with recursive since (at, place) as (
+      select n, 1 from fronts where project = ${project} and n <> ${n}
+      union all
+      select base, place + 1 from since join front_changes on project = ${project} and n = at where base <> ${n}
+      limit ${most})`;
+
+/** The changes that came into force after change `n`, the newest first. Each was made on the one that comes next. */
+export async function changesSince(db: D1Database, project: string, n: number, most?: number): Promise<ChangeRow[]> {
   const rows = await all<Stored>(
     db,
-    sql`select ${COLUMNS} from front_changes where project = ${project} and (state in ('waits', 'turned_down') or mark is not null)
-      order by n desc limit 100`,
+    sql`${since(project, n, most)}
+      select ${COLUMNS} from since join front_changes on project = ${project} and n = at order by place`,
   );
   return rows.map(changeOf);
 }
 
+/** How many blocks somebody has moved by hand since change `n`. */
+export const movesQuery = (project: string, n: number, userId: string): Sql =>
+  sql`${since(project, n)} select count(*) as moves from since join front_changes on project = ${project} and n = at
+    where began is not null and author_user = ${userId}`;
+
+/** What the rules of consent go by: what waits and what was decided, then what was taken off, which can be much. */
+export async function decisionsOf(db: D1Database, project: string): Promise<ChangeRow[]> {
+  const rows = await all<Stored>(
+    db,
+    sql`select ${COLUMNS} from front_changes where project = ${project}
+        and (state in ('waits', 'turned_down') or mark is not null or took_off is not null)
+      order by state = 'counts' and mark is null, n desc limit 100`,
+  );
+  return rows.map(changeOf);
+}
+
+/** What a shape can name in a project (`KnownRow`). */
+export const knownQuery = (project: string): Sql =>
+  sql`select 'milestone' as what, name from issue_milestones where project = ${project}
+    union all select distinct 'issues', l.label from issue_labels l join issues i on i.id = l.issue_id
+      where i.project = ${project} and i.deleted_at is null
+    union all select distinct 'pages', l.label from labels l join artifacts a on a.id = l.artifact_id
+      where a.project = ${project} and a.deleted_at is null
+    union all select 'page', id from artifacts where project = ${project} and deleted_at is null`;
+
 // --- Changing ---
 
-/** Holds while the front is as it was read: nobody else's change came to count, and no number was given. */
-const unchanged = ({ project, n, newest }: Pick<FrontRow, "project" | "n" | "newest">): Sql =>
-  sql`exists (select 1 from fronts where project = ${project} and n = ${n} and newest = ${newest})`;
+/** The rule that is broken by a batch for a front that is not any more as it was read (`batchUnless`). */
+export const STALE = "NOT NULL constraint failed: fronts.newest";
+
+/**
+ * Change `now.n` is in force: every batch that changes a front begins with this. When the front is not as it was `read`,
+ * because of somebody else's change or number, it fails, and nothing of the batch is written.
+ */
+export const inForce = (read: FrontRow, now: Pick<FrontRow, "n" | "newest">, holds = sql`true`): Sql =>
+  sql`update fronts set n = ${now.n},
+      newest = case when n = ${read.n} and newest = ${read.newest} and ${holds} then ${now.newest} end
+    where project = ${read.project}`;
 
 export type NewChange = Omit<ChangeRow, "project" | "n" | "answer" | "author_user" | "author_device" | "author_name">;
 
+/** What becomes of the marks of earlier ideas when another front comes into force. */
+export type Marks = readonly { n: number; mark: Mark }[];
+
+const markAll = ({ project }: FrontRow, marks: Marks): Sql[] =>
+  marks.map(({ n, mark }) => sql`update front_changes set mark = ${mark} where project = ${project} and n = ${n}`);
+
 /** What goes with a new change. */
 interface Along {
-  /** The hosts that the front has led to, with it. */
-  hosts: string[];
-  /** The change that has been waiting, and that it takes the place of. */
+  marks?: Marks;
+  /** What waited when an agent decided on this one, null for nothing. It has to be so still: a no to that can be one to this. */
+  waiting?: number | null;
+  /** The same change, when this one takes its place. */
   instead?: number;
-  /** The wish that it deals with. */
+  /** The wish that it deals with, which has to be open still. */
   wish?: number;
-  /** It takes back an idea that the owner does not want: what they say to it. */
-  unwanted?: string | null;
 }
 
-/** Adds a change to a front, and puts it in force if it counts. False: the front is not any more as it was read, and nothing was written. */
-export async function insertChange(
+/** What adds a change to a front, and puts it in force if it counts: a batch that is right only while all is as it was read. */
+export function adding(
+  read: FrontRow,
+  change: NewChange,
+  by: Actor,
+  { marks = [], waiting, instead, wish }: Along = {},
+): Sql[] {
+  const { project } = read;
+  const n = read.newest + 1;
+  const name = "name" in by ? by.name : "the site";
+  const holds = [sql`true`];
+  if (waiting !== undefined)
+    holds.push(sql`(select max(n) from front_changes where project = ${project} and state = 'waits') is ${waiting}`);
+  if (wish !== undefined)
+    holds.push(
+      sql`exists (select 1 from front_wishes where project = ${project} and id = ${wish} and done_at is null)`,
+    );
+  return [
+    inForce(read, { n: change.state === "counts" ? n : read.n, newest: n }, joined(holds, " and ")),
+    sql`insert into front_changes (${COLUMNS})
+      values (${project}, ${n}, ${change.state}, ${change.base}, ${JSON.stringify(change.steps)}, ${JSON.stringify(change.shape)},
+        ${change.idea && JSON.stringify(change.idea)}, ${change.took_off && JSON.stringify(change.took_off)}, ${change.mark},
+        ${change.undoes}, ${change.began}, ${change.what}, ${change.why}, ${change.asked}, null, ${JSON.stringify(change.counts)},
+        ${by.type === "user" ? by.id : null}, ${by.type === "device" ? by.id : null}, ${name}, ${change.created_at},
+        ${change.decided_at})`,
+    sql`update front_changes set state = 'withdrawn', decided_at = ${change.created_at}
+      where project = ${project} and n = ${instead ?? null} and state = 'waits'`,
+    sql`update front_wishes set done_at = ${change.created_at}, change = ${n}
+      where project = ${project} and id = ${wish ?? null} and done_at is null`,
+    ...markAll(read, marks),
+  ];
+}
+
+/** False: the front is not any more as it was read, and nothing was written. */
+export const insertChange = async (
   db: D1Database,
   read: FrontRow,
   change: NewChange,
   by: Actor,
-  { hosts, instead, wish, unwanted }: Along,
-): Promise<boolean> {
-  const { project } = read;
-  const n = read.newest + 1;
-  const name = "name" in by ? by.name : "the site";
-  const [added] = await batch(db, [
-    sql`insert into front_changes (${COLUMNS})
-      select ${project}, ${n}, ${change.state}, ${change.base}, ${JSON.stringify(change.steps)}, ${JSON.stringify(change.shape)},
-        ${change.idea && JSON.stringify(change.idea)}, ${change.mark}, ${change.undoes}, ${change.what}, ${change.why},
-        ${change.asked}, null, ${JSON.stringify(change.counts)}, ${by.type === "user" ? by.id : null},
-        ${by.type === "device" ? by.id : null}, ${name}, ${change.created_at}, ${change.decided_at}
-      where ${unchanged(read)}`,
-    sql`update front_changes set state = 'withdrawn', decided_at = ${change.created_at}
-      where project = ${project} and n = ${instead ?? null} and state = 'waits' and ${unchanged(read)}`,
-    sql`update front_wishes set done_at = ${change.created_at}, change = ${n}
-      where project = ${project} and id = ${wish ?? null} and done_at is null and ${unchanged(read)}`,
-    sql`update front_changes set mark = ${unwanted === undefined ? null : "unwanted"}, answer = ${unwanted ?? null}
-      where project = ${project} and n = ${change.undoes} and mark = 'new' and ${unchanged(read)}`,
-    // Last, as from here on the front is not as it was read.
-    sql`update fronts set newest = ${n}, ${change.state === "counts" ? sql`n = ${n}, hosts = ${JSON.stringify(hosts)}` : sql`n = n`}
-      where project = ${project} and n = ${read.n} and newest = ${read.newest}`,
-  ]);
-  return added === 1;
-}
+  along: Along,
+): Promise<boolean> => (await batchUnless(db, STALE, adding(read, change, by, along))) !== undefined;
 
-/** A change that waited begins to count, as it goes into the front that is there now. */
+/** A change that waited begins to count, as it goes into the front that is there now. False: as with `insertChange`. */
 export async function acceptChange(
   db: D1Database,
   read: FrontRow,
-  change: Pick<ChangeRow, "n" | "steps" | "shape">,
-  { hosts, answer, now }: { hosts: string[]; answer: string | null; now: string },
+  { n, steps, shape, took_off }: Pick<ChangeRow, "n" | "steps" | "shape" | "took_off">,
+  { marks, now }: { marks: Marks; now: string },
 ): Promise<boolean> {
-  const [accepted] = await batch(db, [
-    sql`update front_changes set state = 'counts', base = ${read.n}, steps = ${JSON.stringify(change.steps)},
-        shape = ${JSON.stringify(change.shape)}, answer = ${answer}, decided_at = ${now}
-      where project = ${read.project} and n = ${change.n} and state = 'waits' and ${unchanged(read)}`,
-    sql`update fronts set n = ${change.n}, hosts = ${JSON.stringify(hosts)}
-      where project = ${read.project} and n = ${read.n} and newest = ${read.newest}
-        and exists (select 1 from front_changes where project = ${read.project} and n = ${change.n} and state = 'counts')`,
+  const { project, newest } = read;
+  const waits = sql`exists (select 1 from front_changes where project = ${project} and n = ${n} and state = 'waits')`;
+  const accepted = await batchUnless(db, STALE, [
+    inForce(read, { n, newest }, waits),
+    sql`update front_changes set state = 'counts', base = ${read.n}, steps = ${JSON.stringify(steps)},
+        shape = ${JSON.stringify(shape)}, took_off = ${took_off && JSON.stringify(took_off)}, decided_at = ${now}
+      where project = ${project} and n = ${n}`,
+    ...markAll(read, marks),
   ]);
-  return accepted === 1;
+  return accepted !== undefined;
 }
 
-/** A change that waited will not count: the owner said no, or whoever made it took it back. */
-export const closeChange = (
+/** What a change says from now on, since something that it names has got another name. */
+export const rewriting = ({ project, n, base, steps, shape, idea, took_off }: ChangeRow): Sql =>
+  sql`update front_changes set base = ${base}, steps = ${JSON.stringify(steps)}, shape = ${JSON.stringify(shape)},
+      idea = ${idea && JSON.stringify(idea)}, took_off = ${took_off && JSON.stringify(took_off)}
+    where project = ${project} and n = ${n}`;
+
+/** The owner says no to a change that waits. None changed: it did not wait any more. */
+export const refuseChange = (
   db: D1Database,
   { project, n }: Pick<ChangeRow, "project" | "n">,
-  { state, answer, now }: { state: "turned_down" | "withdrawn"; answer: string | null; now: string },
+  answer: string | null,
+  now: string,
 ): Promise<number> =>
   run(
     db,
-    sql`update front_changes set state = ${state}, answer = ${answer}, decided_at = ${now}
+    sql`update front_changes set state = 'turned_down', answer = ${answer}, decided_at = ${now}
       where project = ${project} and n = ${n} and state = 'waits'`,
   );
+
+/** An agent takes a change back that waits, as an answer to a `wish` if it says so. False: it did not wait any more. */
+export async function withdrawChange(
+  db: D1Database,
+  { project, n }: Pick<ChangeRow, "project" | "n">,
+  { wish, now }: { wish?: number; now: string },
+): Promise<boolean> {
+  const waits = sql`exists (select 1 from front_changes where project = ${project} and n = ${n} and state = 'waits')`;
+  const [, , withdrawn] = await batch(db, [
+    // The sentence that it answered is open again: nobody has done anything about it.
+    sql`update front_wishes set done_at = null, change = null where project = ${project} and change = ${n} and ${waits}`,
+    sql`update front_wishes set done_at = ${now}, change = ${n}
+      where project = ${project} and id = ${wish ?? null} and done_at is null and ${waits}`,
+    sql`update front_changes set state = 'withdrawn', decided_at = ${now}
+      where project = ${project} and n = ${n} and state = 'waits'`,
+  ]);
+  return withdrawn === 1;
+}
 
 /** A change that was turned down waits again. Only one waits at a time. */
 export const reopenChange = (db: D1Database, { project, n }: Pick<ChangeRow, "project" | "n">): Promise<number> =>
@@ -237,8 +349,16 @@ export const seeMarked = (db: D1Database, project: string, today: string): Promi
       where project = ${project} and mark = 'new' and seen_on is not ${today}`,
   );
 
+/** What an agent has added can stay. None changed: it has gone meanwhile. */
 export const keepMarked = (db: D1Database, project: string, n: number): Promise<number> =>
-  run(db, sql`update front_changes set mark = 'kept' where project = ${project} and n = ${n} and mark = 'new'`);
+  run(
+    db,
+    sql`update front_changes set mark = 'kept' where project = ${project} and n = ${n} and mark in ('new', 'kept')`,
+  );
+
+/** The owner does not want what an agent has added, of which nothing stands there any more. */
+export const dropMarked = (db: D1Database, project: string, n: number): Promise<number> =>
+  run(db, sql`update front_changes set mark = 'unwanted' where project = ${project} and n = ${n} and mark is not null`);
 
 // --- Wishes ---
 
@@ -259,25 +379,16 @@ export const insertWish = (db: D1Database, project: string, text: string, now: s
 export const deleteWish = (db: D1Database, project: string, id: number): Promise<number> =>
   run(db, sql`delete from front_wishes where project = ${project} and id = ${id} and done_at is null`);
 
-// --- Where somebody stopped ---
-
-const DAYS_REMEMBERED = 90;
-
-export const visited = (db: D1Database, userId: string, pageId: string, now: string): Promise<number> =>
-  run(
-    db,
-    sql`insert into visits (user_id, artifact_id, at) values (${userId}, ${pageId}, ${now})
-      on conflict (user_id, artifact_id) do update set at = excluded.at`,
-  );
-
 // --- The daily cleanup ---
 
 /** A change that waits this long without a word waits no longer. */
 const DAYS_WAITING = 30;
 
 export const expireFronts = (now: Date): Sql[] => [
+  // The sentence that such a change answered waits for an agent again.
+  sql`update front_wishes set done_at = null, change = null where exists (select 1 from front_changes c
+    where c.project = front_wishes.project and c.n = front_wishes.change and c.state = 'waits'
+      and c.created_at <= ${daysBefore(now, DAYS_WAITING)})`,
   sql`update front_changes set state = 'lapsed', decided_at = ${now.toISOString()}
     where state = 'waits' and created_at <= ${daysBefore(now, DAYS_WAITING)}`,
-  sql`delete from visits where at <= ${daysBefore(now, DAYS_REMEMBERED)}
-    or artifact_id not in (select id from artifacts)`,
 ];

@@ -1,14 +1,15 @@
 /**
- * Passkeys, as /assets/passkey.js. A button signs in with one, or makes a new one:
- *
- *     <button data-passkey="login" data-options="…" data-verify="…">
- *     <button data-passkey="register" data-options="…" data-verify="…" data-name-input="#name">
+ * Passkeys, as /assets/passkey.js: what a form does that signs in with one, or makes a new one (screens/passkey-form.ts).
  *
  * The site sends its options and gets the browser's answer as JSON, in which bytes are base64url. Browsers can turn the
  * one into the other themselves (parseCreationOptionsFromJSON, toJSON), but Safari only since 18.4, so we do it here.
  */
 import { base64url, fromBase64url } from "../core/encoding.ts";
-import { all, csrf, find, make } from "../ui/dom.browser.ts";
+import { csrf, find, on } from "../ui/dom.browser.ts";
+import type { Lang } from "../ui/lang.ts";
+import { PASSKEY_WORDS } from "./passkey-words.ts";
+
+const t = PASSKEY_WORDS[document.documentElement.lang as Lang];
 
 const text = (bytes: ArrayBuffer) => base64url(new Uint8Array(bytes));
 
@@ -69,10 +70,12 @@ async function post<T>(url: string, body: object): Promise<T> {
   const headers = new Headers({ "content-type": "application/json" });
   const token = csrf();
   if (token) headers.set("x-csrf", token); // a page for people who are not signed in yet has none
-  const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+  const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) }).catch(() => {
+    throw new Error(t.offline);
+  });
   if (res.ok) return res.json();
   const { error }: { error?: string } = await res.json().catch(() => ({}));
-  throw new Error(error || "Something went wrong. Try again.");
+  throw new Error(error || t.failed);
 }
 
 function goTo({ next }: Next): void {
@@ -85,36 +88,28 @@ function goTo({ next }: Next): void {
 }
 
 function whatWentWrong({ name, message }: Error, login: boolean): string {
-  if (name === "NotAllowedError" || name === "AbortError")
-    return login
-      ? "No passkey was used. If you have none for this site yet, see below for how to get one."
-      : "Cancelled. Try again when you are ready.";
-  if (name === "InvalidStateError")
-    return "This device or password manager already holds a passkey for you. Add one from another device instead.";
+  if (name === "NotAllowedError" || name === "AbortError") return login ? t.notUsed : t.cancelled;
+  if (name === "InvalidStateError") return t.held;
   return message;
 }
 
-function tell(button: HTMLButtonElement, message: string): void {
-  const place = button.parentElement!;
-  let said = place.querySelector(".passkey-error");
-  if (!said) {
-    said = make("p", { className: "passkey-error", role: "alert" });
-    place.append(said);
+on("submit", "form[data-passkey]", async (form: HTMLFormElement, event) => {
+  event.preventDefault();
+  const { passkey, options = "", verify = "" } = form.dataset;
+  const login = passkey === "login";
+  const name = new FormData(form).get("name")?.toString();
+  const button = find<HTMLButtonElement>("button", form);
+  const said = find(".trouble", form);
+  button.disabled = true;
+  said.textContent = "";
+  try {
+    if (!window.PublicKeyCredential) throw new Error(t.unknownHere);
+    goTo(await (login ? signIn(options, verify) : register(options, verify, name)));
+  } catch (error) {
+    said.textContent = whatWentWrong(error as Error, login);
+    button.disabled = false;
+    button.focus(); // which it has lost
+    // Perhaps they have none on this device. How to get one stands below.
+    if (said.textContent === t.notUsed) document.querySelector("#no-passkey")?.setAttribute("open", "");
   }
-  said.textContent = message;
-}
-
-for (const button of all<HTMLButtonElement>("[data-passkey]"))
-  button.addEventListener("click", async () => {
-    const { passkey, options = "", verify = "", nameInput } = button.dataset;
-    const login = passkey === "login";
-    const name = nameInput && find<HTMLInputElement>(nameInput).value.trim();
-    button.disabled = true;
-    try {
-      if (!window.PublicKeyCredential) throw new Error("This browser does not support passkeys.");
-      goTo(await (login ? signIn(options, verify) : register(options, verify, name)));
-    } catch (error) {
-      tell(button, whatWentWrong(error as Error, login));
-      button.disabled = false;
-    }
-  });
+});

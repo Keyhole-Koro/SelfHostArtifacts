@@ -18,7 +18,7 @@ export function TemplateChoice(props: { pages: MarkdownPage[] }) {
   const t = PANELS;
   return (
     <select name="template" aria-label={t.template} title={t.template}>
-      {BUILT_IN_TEMPLATES.map((x) => (
+      {BUILT_IN_TEMPLATES.en.map((x) => (
         <option value={x.id}>{x.name}</option>
       ))}
       {props.pages.length > 0 && (

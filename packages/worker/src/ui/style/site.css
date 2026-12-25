@@ -9,7 +9,12 @@
 @import "./base.css";
 @import "./parts.css";
 @import "./frame.css";
+@import "./forms.css";
+@import "./menus.css";
+@import "./alone.css";
 @import "../../fronts/front.css";
 @import "../../fronts/lists.css";
 @import "../../fronts/change.css";
 @import "../../home/home.css";
+@import "../../settings/settings.css";
+@import "../../issues/issue.css";

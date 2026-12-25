@@ -1,8 +1,9 @@
-import type { FrontKind, Region, Where } from "@artifact/shared";
+import type { Region } from "@artifact/shared";
 import { type Html, html } from "../ui/html.ts";
-import { inLanguages, type Lang } from "../ui/lang.ts";
-import { KIND_WORDS } from "../ui/words.ts";
+import { inLanguages } from "../ui/lang.ts";
+import type { KindWords } from "../ui/words.ts";
 import type { Done } from "./done.ts";
+import type { Standard } from "./standard.ts";
 
 interface FrontWords {
   top: string;
@@ -13,25 +14,32 @@ interface FrontWords {
   recentPages: string;
   all: string;
   fields: Record<string, string>;
-  allOf: (n: number) => string;
+  allOf: (n: number | string) => string;
   others: (n: number) => string;
   nothing: { issues: string; pages: string; values: string };
   cannotShow: string;
   newerBlock: string;
   noPage: string;
   read: string;
+  readOn: string;
+  /** How many pages of all they have read. */
+  pagesRead: (n: number, all: number) => string;
   previous: string;
   next: string;
   doneOf: (done: number, all: number) => string;
   version: (n: number) => string;
   comments: (n: number) => string;
-  yourTurn: string;
   notWaiting: string;
   /** That other issues have to be done before. */
   after: (keys: string) => string;
-  /** The priorities that a row names. */
-  urgent: Record<string, string | undefined>;
+  /** Where nothing beside them says what "high" is about. */
+  priorities: KindWords["priorities"];
   noMilestone: string;
+  /** Of milestones that a block names: in a list, and in place of a number. */
+  goneMilestone: (name: string) => string;
+  gone: (names: readonly string[]) => string;
+  /** What rows are called: what they are, if there is a word for that, and what narrows them. */
+  narrowed: (rows: string, by: readonly string[]) => string;
   takeOff: (value: string) => string;
   // An empty project
   emptyTitle: string;
@@ -41,7 +49,9 @@ interface FrontWords {
   /** Beside "HAR-12 is answered". */
   open: string;
   /** The issue has another state now. */
-  moved: (key: string) => string;
+  settled: (key: string) => string;
+  moved: (key: string, state: string) => string;
+  deleted: (key: string) => string;
   // Changing the screen
   change: {
     title: string;
@@ -57,6 +67,8 @@ interface FrontWords {
     sentences: readonly string[];
     byHand: string;
     arrange: string;
+    settings: string;
+    switch: Record<Standard, string>;
     details: string;
     offered: string;
     preview: string;
@@ -72,10 +84,14 @@ interface FrontWords {
     withdrawn: string;
     waits: string;
     asked: (words: string) => string;
+    /** What the owner said to an idea. */
+    you: (words: string) => string;
+    /** Before the whole address: an idea leads to a host to which the screen does not lead yet. */
+    leads: (host: string) => string;
   };
   // The bar at the lower edge
   compare: { label: string; now: string; idea: string; use: string; not: string; close: string; doesNotFit: string };
-  look: { label: string; of: (when: Html) => Html; first: string; back: string; close: string };
+  look: { label: string; of: (when: Html) => Html; first: string; back: string; close: string; undo: string };
   move: {
     label: string;
     say: string;
@@ -91,11 +107,34 @@ interface FrontWords {
     blocks: Record<string, string>;
   };
   /** What the history says of what the owner did by hand. */
-  deeds: { arranged: string; undid: (what: string) => string; returned: (what: string) => string; began: string };
+  deeds: {
+    arranged: string;
+    undid: (what: string) => string;
+    returned: (what: string) => string;
+    began: string;
+    switched: Record<Standard, string>;
+  };
+  /** The parts of a screen that can change, and what can become of them (names.ts). */
+  parts: {
+    added: string;
+    changed: string;
+    moved: string;
+    gone: string;
+    folded: string;
+    unfolded: string;
+    line: (became: string, names: readonly string[]) => string;
+    look: string;
+    order: (region: string) => string;
+    folds: string;
+    /** Of a block that does not stand there any more. */
+    lost: string;
+  };
   /** What was just done (done.ts). */
-  did: Record<Exclude<Done, "answered" | "moved">, string>;
-  /** Why something could not be done, by the code of the refusal. */
-  problems: Record<string, string>;
+  did: Record<Exclude<Done, "answered" | "settled" | "moved" | "deleted">, string>;
+  /** Something is undone, but not what was changed again since. */
+  undoneExcept: (names: readonly string[]) => string;
+  /** Nothing is, as all of it was. */
+  notUndone: (names: readonly string[]) => string;
 }
 
 export const FRONT_WORDS = inLanguages<FrontWords>({
@@ -131,23 +170,35 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     newerBlock: "This version of the site cannot show this block.",
     noPage: "There is no page to show here yet.",
     read: "Read",
+    readOn: "Read on",
+    pagesRead: (n, all) => (n < all ? `${n} of ${all} pages read` : `All ${all} pages read`),
     previous: "Previous",
     next: "Next",
     doneOf: (done, all) => `${done} of ${all}`,
     version: (n) => `v${n}`,
     comments: (n) => `${n} comment${n === 1 ? "" : "s"}`,
-    yourTurn: "Waiting for you",
     notWaiting: "Not waiting",
     after: (keys) => `blocked by ${keys}`,
-    urgent: { urgent: "urgent", high: "high priority" },
+    priorities: {
+      none: "No priority",
+      urgent: "Urgent",
+      high: "High priority",
+      medium: "Medium priority",
+      low: "Low priority",
+    },
     noMilestone: "No milestone",
+    goneMilestone: (name) => `There is no milestone “${name}” any more.`,
+    gone: (names) => `${names.map((name) => `“${name}”`).join(", ")} ${names.length === 1 ? "is" : "are"} gone`,
+    narrowed: (rows, by) => [rows, by.join(", ")].filter(Boolean).join(": "),
     takeOff: (value) => `Show all again, not only ${value}`,
     emptyTitle: "Nothing here yet",
     emptySay: "Pages and issues of this project appear here as soon as there are some.",
     emptyAsk: "Tell your agent, for example:",
     answered: (key) => `${key} is answered`,
     open: "Open",
-    moved: (key) => `The state of ${key} is changed`,
+    settled: (key) => `${key} is off your list`,
+    moved: (key, state) => `${key} is now in “${state}”`,
+    deleted: (key) => `${key} is deleted`,
     change: {
       title: "Change this screen",
       close: "Close",
@@ -166,6 +217,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       ],
       byHand: "By hand",
       arrange: "Arrange the blocks",
+      settings: "Members, GitHub and other settings",
+      switch: { work: "Switch to a screen for issues", read: "Switch to a screen for reading" },
       details: "The shape of this screen (JSON)",
       offered: "An agent proposes",
       preview: "Preview",
@@ -181,6 +234,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       withdrawn: "Withdrawn",
       waits: "Waiting for you",
       asked: (words) => `“${words}”`,
+      you: (words) => `You: “${words}”`,
+      leads: (host) => `It adds a link to ${host}:`,
     },
     compare: {
       label: "Compare",
@@ -197,6 +252,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       first: "The first screen",
       back: "Go back to it",
       close: "Close",
+      undo: "Undo only this",
     },
     move: {
       label: "Arrange the blocks",
@@ -216,6 +272,20 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       undid: (what) => `Taken back: ${what}`,
       returned: (what) => `Back to “${what}”`,
       began: "Back to the first screen",
+      switched: { work: "Switched to a screen for issues", read: "Switched to a screen for reading" },
+    },
+    parts: {
+      added: "New",
+      changed: "Changed",
+      moved: "Moved",
+      gone: "Taken away",
+      folded: "Folded",
+      unfolded: "Unfolded",
+      line: (became, names) => `${became}: ${names.join(", ")}`,
+      look: "sign and colour",
+      order: (region) => `the order (${region})`,
+      folds: "which panes are folded",
+      lost: "a block that is gone",
     },
     did: {
       changed: "The screen is changed",
@@ -227,16 +297,12 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       returned: "The earlier screen is back",
       arranged: "The new arrangement is in use",
       undone: "Undone",
+      gone: "It was gone already",
+      same: "The screen is like that already",
+      nothing: "Nothing was left to undo",
     },
-    problems: {
-      decided: "This was decided already.",
-      does_not_fit: "The screen has changed since, and this does not fit any more.",
-      changed_meanwhile: "The screen was changed in the meantime. Look at it again.",
-      bad_change: "There is no such screen any more.",
-      bad_front: "It does not fit there.",
-      nothing_there: "There is nothing in this project yet.",
-      stale_page: "This page is out of date. Load it again.",
-    },
+    undoneExcept: (names) => `Undone, except what was changed again since: ${names.join(", ")}`,
+    notUndone: (names) => `Not undone, since this was changed again: ${names.join(", ")}`,
   },
   ja: {
     top: "トップ",
@@ -270,23 +336,29 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     newerBlock: "この版のサイトでは表示できないブロックです。",
     noPage: "ここに表示するページは、まだありません。",
     read: "読む",
+    readOn: "続きを読む",
+    pagesRead: (n, all) => (n < all ? `${all}ページ中${n}ページを読みました` : `${all}ページすべてを読みました`),
     previous: "前",
     next: "次",
     doneOf: (done, all) => `${done}/${all}`,
     version: (n) => `第${n}版`,
     comments: (n) => `コメント${n}件`,
-    yourTurn: "判断待ち",
     notWaiting: "判断待ちでない",
     after: (keys) => `${keys}の完了待ち`,
-    urgent: { urgent: "緊急", high: "優先度高" },
+    priorities: { none: "優先度なし", urgent: "緊急", high: "優先度高", medium: "優先度中", low: "優先度低" },
     noMilestone: "マイルストーンなし",
-    takeOff: (value) => `${value}での絞り込みを外す`,
+    goneMilestone: (name) => `マイルストーン「${name}」は、もうありません。`,
+    gone: (names) => `${names.map((name) => `「${name}」`).join("")}はもうありません`,
+    narrowed: (rows, by) => [rows, by.join("、")].filter(Boolean).join("："),
+    takeOff: (value) => `「${value}」の絞り込みを外す`,
     emptyTitle: "まだ何もありません",
     emptySay: "このプロジェクトのページや課題ができると、ここに表示されます。",
     emptyAsk: "エージェントに、たとえばこう頼んでください。",
     answered: (key) => `${key}に答えました`,
     open: "開く",
-    moved: (key) => `${key}の状態を変えました`,
+    settled: (key) => `${key}は判断不要にしました`,
+    moved: (key, state) => `${key}を「${state}」にしました`,
+    deleted: (key) => `${key}を削除しました`,
     change: {
       title: "画面を変える",
       close: "閉じる",
@@ -301,6 +373,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       sentences: ["マイルストーンの進み具合を、上に出して", "新しいページを、右に並べて", "進行中の課題だけにして"],
       byHand: "自分で変える",
       arrange: "ブロックの配置を変える",
+      settings: "メンバーやGitHubなどの設定",
+      switch: { work: "課題が中心の画面に切り替える", read: "ページが中心の画面に切り替える" },
       details: "画面の定義（JSON）",
       offered: "エージェントの提案",
       preview: "プレビュー",
@@ -316,6 +390,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       withdrawn: "取り下げ",
       waits: "返事待ち",
       asked: (words) => `「${words}」`,
+      you: (words) => `あなた：「${words}」`,
+      leads: (host) => `${host}へのリンクが加わります：`,
     },
     compare: {
       label: "提案を見比べる",
@@ -332,6 +408,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       first: "最初の画面",
       back: "この画面に戻す",
       close: "閉じる",
+      undo: "この変更だけ取り消す",
     },
     move: {
       label: "配置を変える",
@@ -351,6 +428,20 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       undid: (what) => `取り消し：${what}`,
       returned: (what) => `「${what}」の時点に戻した`,
       began: "最初の画面に戻した",
+      switched: { work: "課題が中心の画面に切り替えた", read: "ページが中心の画面に切り替えた" },
+    },
+    parts: {
+      added: "追加",
+      changed: "変更",
+      moved: "移動",
+      gone: "外す",
+      folded: "折りたたむ",
+      unfolded: "開く",
+      line: (became, names) => `${became}：${names.join("、")}`,
+      look: "マークと色",
+      order: (region) => `並び順（${region}）`,
+      folds: "ペインの開閉",
+      lost: "もうないブロック",
     },
     did: {
       changed: "画面を変更しました",
@@ -362,29 +453,11 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       returned: "前の画面に戻しました",
       arranged: "配置を変更しました",
       undone: "元に戻しました",
+      gone: "もう外れています",
+      same: "もうその画面になっています",
+      nothing: "元に戻すものは残っていません",
     },
-    problems: {
-      decided: "この提案には、もう返事をしています。",
-      does_not_fit: "提案のあとで画面が変わったため、もう適用できません。",
-      changed_meanwhile: "その間に画面が変わりました。もう一度見てください。",
-      bad_change: "その画面は、もうありません。",
-      bad_front: "そこには置けません。",
-      nothing_there: "このプロジェクトには、まだ何もありません。",
-      stale_page: "ページが古くなっています。読み込み直してください。",
-    },
+    undoneExcept: (names) => `元に戻しました。あとで変わったものは、そのままです：${names.join("、")}`,
+    notUndone: (names) => `あとで変わったので、元に戻していません：${names.join("、")}`,
   },
 });
-
-/** What rows of a kind are called, by what they have in common: issues in review and in progress are "in flight". */
-export function nameOfRows(lang: Lang, of: FrontKind, where: Where = {}): string {
-  const t = FRONT_WORDS[lang];
-  const k = KIND_WORDS[lang];
-  if (of === "pages") return k.pages;
-  if (where["waiting"] === true) return t.waiting;
-  const states = [where["state"] ?? []].flat() as (keyof typeof k.states)[];
-  const allIn = (...some: string[]) => states.length > 0 && states.every((state) => some.includes(state));
-  if (states.length === 1) return k.states[states[0]!] ?? k.issues;
-  if (allIn("in_review", "in_progress")) return t.inFlight;
-  if (allIn("todo", "backlog")) return t.nextUp;
-  return k.issues;
-}

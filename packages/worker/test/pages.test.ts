@@ -6,7 +6,6 @@ import {
   browserPost,
   createDevice,
   ORIGIN,
-  publish,
   ROOT,
   sessionCookie,
   signedFetch,
@@ -61,13 +60,6 @@ describe("sign-in and roles", () => {
     expect(res.headers.get("permissions-policy")).toContain("camera=()");
   });
 
-  it("lets a viewer read but not open settings", async () => {
-    const { cookie } = await sessionCookie("viewer");
-    expect((await browserGet("/", cookie)).status).toBe(200);
-    expect((await browserGet("/account", cookie)).status).toBe(200);
-    expect((await browserGet("/settings", cookie)).status).toBe(403);
-  });
-
   it("finds nothing at an address that does not exist, whoever is signed in", async () => {
     const viewer = await sessionCookie("viewer"),
       owner = await sessionCookie(ROOT);
@@ -99,24 +91,24 @@ describe("sign-in and roles", () => {
       .run();
     const routes = new Set(
       app.routes
-        .filter((r) => r.method !== "ALL" && /^\/(account|settings|pair)\b/.test(r.path))
+        .filter((r) => r.method !== "ALL" && /^\/(account|settings|projects|pair)\b/.test(r.path))
         .map((r) => `${r.method} ${r.path}`),
     );
-    expect(routes.size).toBeGreaterThan(15);
+    expect(routes.size).toBeGreaterThan(35);
     await Promise.all(
       [...routes].map(async (route) => {
         const [method, path] = route.split(" ") as [string, string];
         const ask = (cookie: string) =>
           SELF.fetch(ORIGIN + path.replace(/:\w+/g, "x"), { method, headers: { cookie }, redirect: "manual" });
-        const [none, paired, full] = await Promise.all([
+        const [none, paired, guest] = await Promise.all([
           ask(""),
           ask("__Host-artifact_session=paired"),
           ask(viewer.cookie),
         ]);
         for (const res of [none, paired]) expect(res.headers.get("location"), route).toMatch(/^\/auth\/login\?next=/);
-        if (path.startsWith("/account"))
-          expect([200, 403], route).toContain(full.status); // 403: a form without an origin
-        else expect([full.status, await full.text()], route).toEqual([403, "Only the owner can open this page."]);
+        if (path === "/settings" || path.startsWith("/account"))
+          expect([200, 403], route).toContain(guest.status); // 403: a form without an origin
+        else expect([guest.status, await guest.text()], route).toEqual([403, "Only the owner can open this page."]);
       }),
     );
   });
@@ -183,21 +175,6 @@ describe("settings", () => {
     expect(audit).toEqual({ actor_id: root.userId, target_id: friend.userId });
   });
 
-  it("shows recent audit events without storing invite secrets", async () => {
-    const root = await sessionCookie(ROOT);
-    const invitePage = await (await browserPost("/settings/invites", root.cookie, { csrf: root.csrf })).text();
-    const token = /\/invite\/([A-Za-z0-9_-]+)/.exec(invitePage)![1]!;
-    const row = await env.DB.prepare(
-      "select action, actor_id, metadata from audit_events where action = 'invite.create' order by event_at desc limit 1",
-    ).first<{ action: string; actor_id: string; metadata: string }>();
-    expect(row?.actor_id).toBe(root.userId);
-    expect(row?.metadata).not.toContain(token);
-    const settings = await (await browserGet("/settings", root.cookie)).text();
-    expect(settings).toContain("Recent security activity");
-    expect(settings).toContain("invite.create");
-    expect(settings).not.toContain(token);
-  });
-
   it("lets a user sign out every other browser session", async () => {
     const current = await sessionCookie("viewer");
     const other = await sessionCookie({ userId: current.userId });
@@ -237,24 +214,6 @@ describe("settings", () => {
     const root = await sessionCookie(ROOT);
     const res = await browserPost("/settings/invites", root.cookie, { csrf: "wrong" });
     expect(res.status).toBe(403);
-  });
-
-  it("removes external access and restores from the trash", async () => {
-    const device = await createDevice();
-    const { body } = await publish(device, { "index.html": "x" }, { allow_connect: ["api.example.com"] });
-    const root = await sessionCookie(ROOT);
-    expect(await (await browserGet("/settings", root.cookie)).text()).toContain("api.example.com");
-    await browserPost(`/settings/connect/${body.id}/revoke`, root.cookie, { csrf: root.csrf });
-    const v = await env.DB.prepare("select allow_connect from versions where artifact_id = ?")
-      .bind(body.id)
-      .first<{ allow_connect: string | null }>();
-    expect(v?.allow_connect).toBeNull();
-
-    await env.DB.prepare("update artifacts set deleted_at = ? where id = ?")
-      .bind(new Date().toISOString(), body.id)
-      .run();
-    await browserPost(`/settings/trash/${body.id}/restore`, root.cookie, { csrf: root.csrf });
-    expect((await browserGet(`/a/${body.id}`, root.cookie)).status).toBe(200);
   });
 });
 
@@ -316,13 +275,15 @@ describe("device pairing", () => {
     expect(devices?.n).toBe(1);
   });
 
-  it("takes one of two decisions at once, and tells the other how the request stands", async () => {
+  it("takes one of two decisions at once, and tells both how the request stands", async () => {
     const { code } = await startPairing("203.0.113.6"); // The other tests have used up what one address may ask for.
     const root = await sessionCookie(ROOT);
     const decide = (decision: string) => browserPost(`/pair/${code}`, root.cookie, { csrf: root.csrf, decision });
     const answers = await Promise.all([decide("approve"), decide("deny")]);
-    expect(answers.map((res) => res.status).sort()).toEqual([200, 303]);
-    expect(answers.find((res) => res.status === 303)!.headers.get("location")).toBe(`/pair/${code}`);
+    expect(answers.map((res) => [res.status, res.headers.get("location")])).toEqual([
+      [303, `/pair/${code}`],
+      [303, `/pair/${code}`],
+    ]);
     const { results } = await env.DB.prepare("select action from audit_events where actor_id = ?")
       .bind(root.userId)
       .all();
@@ -342,25 +303,6 @@ describe("device pairing", () => {
     const root = await sessionCookie(ROOT);
     await browserPost(`/pair/${code}`, root.cookie, { csrf: root.csrf, decision: "deny" });
     expect((await poll(code)).status).toBe("denied");
-    expect(await (await browserGet(`/pair/${code}`, root.cookie)).text()).toContain("This request was denied");
-  });
-
-  it("says the device was approved when the approval page is reloaded", async () => {
-    const { code } = await startPairing();
-    const root = await sessionCookie(ROOT);
-    await browserPost(`/pair/${code}`, root.cookie, { csrf: root.csrf, decision: "approve" });
-    const reload = await browserGet(`/pair/${code}`, root.cookie);
-    expect(reload.status).toBe(200);
-    const html = await reload.text();
-    expect(html).toContain("codex-laptop can publish");
-    expect(html).not.toContain("Approve</button>");
-  });
-
-  it("says an unknown code has expired", async () => {
-    const root = await sessionCookie(ROOT);
-    const res = await browserGet("/pair/ZZZZ-ZZZZ", root.cookie);
-    expect(res.status).toBe(404);
-    expect(await res.text()).toContain("expired");
   });
 
   it("lets three requests from one address wait for approval, also when they come at once", async () => {

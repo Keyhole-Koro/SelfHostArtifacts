@@ -3,6 +3,7 @@ import { session, signedJson } from "../client.ts";
 import { utcMinute } from "../format.ts";
 import { operation } from "../operation.ts";
 import { numberOf, value } from "../options.ts";
+import { writtenBy } from "../words.ts";
 
 const VERBS = {
   created: "made",
@@ -37,7 +38,7 @@ export const activity = operation({
     r.activity
       .map(
         (a) =>
-          `${utcMinute(a.at)}  ${a.actor}${a.by_agent ? " (agent)" : ""} ${VERBS[a.kind]} ${a.page.title}${a.version ? ` v${a.version}` : ""}  ${a.page.url}`,
+          `${utcMinute(a.at)}  ${writtenBy({ ...a, author: a.actor })} ${VERBS[a.kind]} ${a.page.title}${a.version ? ` v${a.version}` : ""}  ${a.page.url}`,
       )
       .join("\n") || "Nothing happened yet.",
 });

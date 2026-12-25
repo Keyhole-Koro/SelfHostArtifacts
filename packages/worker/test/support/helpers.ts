@@ -1,4 +1,5 @@
 import { CONTENT_HASH_HEADER, canonicalRequest, formatSignatureHeader, type Manifest } from "@artifact/shared";
+import { tagOf } from "../../src/accounts/session.ts";
 import { base64url, fromBase64url, randomId, randomToken, sha256Hex, utf8 } from "../../src/core/encoding.ts";
 import { sign } from "../../src/core/signed.ts";
 import { env, ORIGIN, SELF } from "./runtime.ts";
@@ -107,19 +108,23 @@ export async function createTestUser(
 /** A signed-in browser session, for a new user with `role` or for an existing user id. */
 export async function sessionCookie(
   who: "root" | "viewer" | { userId: string } = "root",
-): Promise<{ cookie: string; csrf: string; userId: string }> {
+): Promise<{ cookie: string; csrf: string; tag: string; userId: string }> {
   const userId = typeof who === "string" ? await createTestUser(who) : who.userId;
   const id = randomToken();
   const csrf = randomToken();
   await env.DB.prepare("insert into sessions (id, user_id, csrf, expires_at, session_kind) values (?, ?, ?, ?, 'full')")
     .bind(id, userId, csrf, new Date(Date.now() + 864e5).toISOString())
     .run();
-  return { cookie: `__Host-artifact_session=${id}`, csrf, userId };
+  return { cookie: `__Host-artifact_session=${id}`, csrf, tag: await tagOf(csrf), userId };
 }
 
 export function browserGet(path: string, cookie?: string, more: Record<string, string> = {}): Promise<Response> {
   return SELF.fetch(`${ORIGIN}${path}`, { headers: { ...(cookie ? { cookie } : {}), ...more }, redirect: "manual" });
 }
+
+/** Follows a link that signs somebody in, from a terminal or a QR code: from no other site, as the browser says. */
+export const followLink = (url: string, cookie?: string): Promise<Response> =>
+  browserGet(new URL(url, ORIGIN).pathname, cookie, { "sec-fetch-site": "none" });
 
 export function browserPost(
   path: string,

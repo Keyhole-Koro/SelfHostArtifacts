@@ -50,6 +50,9 @@ export const vaultContext = {
     `${VAULT_INFO}\0value\0${collection}\0${secret}\0${version}`,
   /** The owner's private key, under the recovery key. */
   ownerKey: (wrappedBy: string) => `${VAULT_INFO}\0owner-key\0${wrappedBy}`,
+  /** What a device that lets itself into a collection signs with the collection's private key. */
+  selfGrant: (collection: string, keyVersion: number, memberId: string, { epk, iv, ct }: VaultEnvelope) =>
+    `${VAULT_INFO}\0self-grant\0${collection}\0${keyVersion}\0${memberId}\0${epk}\0${iv}\0${ct}`,
 };
 
 export type VaultMemberKind = "device" | "owner";
@@ -65,10 +68,15 @@ export interface VaultMember {
   revoked_at: string | null;
 }
 
+/** Somebody who can read a collection, as a list tells of them. */
+export type VaultReader = Pick<VaultMember, "id" | "kind" | "device_name">;
+
 export interface VaultCollectionSummary {
   name: string;
   key_version: number;
   members: number;
+  /** Who these members are. Older sites do not say. */
+  readers?: VaultReader[];
   secrets: number;
   /** True when the calling device holds a grant for the current key. */
   readable: boolean;

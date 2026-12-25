@@ -77,17 +77,28 @@ export async function batch(db: D1Database, queries: readonly Sql[]): Promise<nu
 /**
  * The same for a batch that is right only while things are as they were read. One of its statements then breaks a rule of
  * its table when they are not, such as a column that is "not null" and gets null. Nothing of the batch stays, and this
- * gives undefined where the database names the `broken` rule.
+ * gives undefined where the database names the `broken` rule, or one of them.
  */
 export async function batchUnless(
   db: D1Database,
-  broken: string,
+  broken: string | readonly string[],
   queries: readonly Sql[],
 ): Promise<number[] | undefined> {
   try {
     return await batch(db, queries);
   } catch (error) {
-    if (String(error).includes(broken)) return undefined;
+    if ([broken].flat().some((rule) => String(error).includes(rule))) return undefined;
     throw error;
   }
+}
+
+/**
+ * The same for a batch that is right only while `holds` is true, whatever that asks of the tables. It is asked in the
+ * batch, into which nobody else comes: when it is not true, nothing of the batch is done, and this gives undefined.
+ */
+export async function batchIf(db: D1Database, holds: Sql, queries: readonly Sql[]): Promise<number[] | undefined> {
+  // SQLite has no word for "stop here", but json() fails for what is not JSON.
+  const asked = sql`select json(case when ${holds} then 'true' else 'no' end)`;
+  const done = await batchUnless(db, "malformed JSON", [asked, ...queries]);
+  return done?.slice(1);
 }

@@ -1,7 +1,15 @@
 import { describe, expect, it } from "@artifact/testing";
 import { createInvite } from "../src/accounts/invites.ts";
 import { type SoftPasskey, softPasskey } from "./support/authenticator.ts";
-import { browserGet, browserPost, createDevice, ORIGIN, sessionCookie, signedJson } from "./support/helpers.ts";
+import {
+  browserGet,
+  browserPost,
+  createDevice,
+  followLink,
+  ORIGIN,
+  sessionCookie,
+  signedJson,
+} from "./support/helpers.ts";
 import { env, SELF } from "./support/runtime.ts";
 
 /** Cookie header value from a response's Set-Cookie (name=value only). */
@@ -64,7 +72,7 @@ describe("invites", () => {
     const user = await env.DB.prepare("select name, role from users where name = 'Aiko'").first();
     expect(user).toEqual({ name: "Aiko", role: "viewer" });
     expect((await browserGet("/", session)).status).toBe(200);
-    expect((await browserGet("/settings", session)).status).toBe(403);
+    expect((await browserGet("/settings/people", session)).status).toBe(403);
 
     expect((await browserGet(`/invite/${token}`)).status).toBe(404);
     const again = await postJson(`/invite/${token}/options`, { name: "Someone else" });
@@ -90,8 +98,8 @@ describe("invites", () => {
       const token = await createInvite(env.DB, "viewer", null);
       const answers = await Promise.all((await open(token)).map((send) => send()));
       expect(answers.map((res) => res.ok).sort()).toEqual([false, true]);
-      // The late one is told before the passkey is looked at (400), or when the account would be made (409).
-      expect([400, 409]).toContain(answers.find((res) => !res.ok)!.status);
+      // The late one is told before the passkey is looked at (404), or when the account would be made (409).
+      expect([404, 409]).toContain(answers.find((res) => !res.ok)!.status);
     }
     const { results } = await env.DB.prepare(
       "select p.user_id = u.id as own from users u left join passkeys p on p.user_id = u.id where u.name in ('Alex', 'Robin', 'Kim')",
@@ -102,7 +110,7 @@ describe("invites", () => {
   it("makes an owner from an owner invite (the deploy script's link)", async () => {
     const token = await createInvite(env.DB, "root", null);
     const { session } = await acceptInvite(token, "Sam", await softPasskey());
-    expect((await browserGet("/settings", session)).status).toBe(200);
+    expect((await browserGet("/settings/people", session)).status).toBe(200);
   });
 
   it("refuses an answer to a different challenge", async () => {
@@ -239,9 +247,9 @@ describe("signing in with a passkey", () => {
     const key = await softPasskey();
     await acceptInvite(await createInvite(env.DB, "viewer", null), "Alex", key);
     const token = await createInvite(env.DB, "viewer", null);
-    expect((await acceptInvite(token, "Robin", key)).res.status).toBe(409);
+    expect((await acceptInvite(token, "Noa", key)).res.status).toBe(409);
     expect((await acceptInvite(token, "Sam", await softPasskey())).res.status).toBe(200);
-    expect(await env.DB.prepare("select 1 from users where name = 'Robin'").first()).toBeNull();
+    expect(await env.DB.prepare("select 1 from users where name = 'Noa'").first()).toBeNull();
   });
 
   it("keeps the last passkey, also when two are removed at once, and logs what was removed", async () => {
@@ -286,7 +294,7 @@ describe("signing in on a phone from the account page", () => {
     const page = await (await browserPost("/account/phone-link", viewer.cookie, { csrf: viewer.csrf })).text();
     expect(page).toContain("<svg");
     const url = new RegExp(`${ORIGIN}/auth/link/[A-Za-z0-9_-]+`).exec(page)![0];
-    const res = await SELF.fetch(url, { redirect: "manual" });
+    const res = await followLink(url);
     expect(res.status).toBe(200);
     expect(await res.text()).toContain("url=/account#passkeys");
     const session = cookieFrom(res, "__Host-artifact_session").split("=")[1];
@@ -294,7 +302,7 @@ describe("signing in on a phone from the account page", () => {
       .bind(session)
       .first<{ user_id: string }>();
     expect(row?.user_id).toBe(viewer.userId);
-    expect((await SELF.fetch(url, { redirect: "manual" })).status).toBe(403);
+    expect((await followLink(url)).status).toBe(403);
   });
 
   it("needs the CSRF token", async () => {
@@ -318,7 +326,7 @@ describe("login links from the CLI", () => {
     const { url } = (await created.json()) as { url: string };
     expect(url).toMatch(new RegExp(`^${ORIGIN}/auth/link/`));
 
-    const res = await SELF.fetch(url, { redirect: "manual" });
+    const res = await followLink(url);
     expect(res.status).toBe(200);
     expect(await res.text()).toContain('content="0;url=/a/abc"');
     const session = cookieFrom(res, "__Host-artifact_session");
@@ -331,13 +339,13 @@ describe("login links from the CLI", () => {
     expect((await browserGet("/settings", session)).status).toBe(302);
     expect((await browserGet("/account", session)).status).toBe(302);
 
-    expect((await SELF.fetch(url, { redirect: "manual" })).status).toBe(403);
+    expect((await followLink(url)).status).toBe(403);
   });
 
   it("lets in one of two browsers that follow a link at once", async () => {
     const { device } = await approvedDevice();
     const { url } = (await (await signedJson(device, "POST", "/api/v1/login-links", {})).json()) as { url: string };
-    const answers = await Promise.all([1, 2].map(() => SELF.fetch(url, { redirect: "manual" })));
+    const answers = await Promise.all([1, 2].map(() => followLink(url)));
     expect(answers.map((res) => res.status).sort()).toEqual([200, 403]);
     expect(answers.map((res) => res.headers.getSetCookie().length).sort()).toEqual([0, 1]);
   });
@@ -348,7 +356,7 @@ describe("login links from the CLI", () => {
     await env.DB.prepare("update login_links set expires_at = ?")
       .bind(new Date(Date.now() - 1000).toISOString())
       .run();
-    expect((await SELF.fetch(url, { redirect: "manual" })).status).toBe(403);
+    expect((await followLink(url)).status).toBe(403);
   });
 
   it("does not send the browser off the site", async () => {
@@ -356,14 +364,14 @@ describe("login links from the CLI", () => {
     const { url } = (await (
       await signedJson(device, "POST", "/api/v1/login-links", { next: "//evil.example" })
     ).json()) as { url: string };
-    expect(await (await SELF.fetch(url, { redirect: "manual" })).text()).toContain('content="0;url=/"');
+    expect(await (await followLink(url)).text()).toContain('content="0;url=/"');
   });
 
   it("rejects a control-character redirect and revokes an orphaned device", async () => {
     const { device } = await approvedDevice();
     const safe = await signedJson(device, "POST", "/api/v1/login-links", { next: "/\t/evil.example" });
     const { url } = (await safe.json()) as { url: string };
-    expect(await (await SELF.fetch(url, { redirect: "manual" })).text()).toContain('content="0;url=/"');
+    expect(await (await followLink(url)).text()).toContain('content="0;url=/"');
 
     await env.DB.prepare("update devices set user_id = null where id = ?").bind(device.id).run();
     const denied = await signedJson(device, "POST", "/api/v1/login-links", {});

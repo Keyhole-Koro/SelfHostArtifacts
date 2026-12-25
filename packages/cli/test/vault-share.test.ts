@@ -153,6 +153,34 @@ describe("the recovery key", () => {
     expect((await vaultRecover(made.recovery_key!)).collections).toEqual([]);
   });
 
+  it("also helps a computer whose grants were made for a key that it does not have any more", async () => {
+    const { recovery_key } = await vaultInit();
+    for (const collection of [HARBOR, "lantern"]) {
+      await vaultCreate(collection);
+      await vaultPut(collection, "DOOR", { value: "1234" });
+    }
+    at("desktop");
+    await vaultKey();
+    at("laptop");
+    for (const collection of [HARBOR, "lantern"]) await vaultGrant(collection, "desktop");
+    at("desktop");
+    await vaultKey({ replace: true });
+    // The site cannot know that.
+    expect((await vaultCollections()).collections[0]).toEqual({ name: HARBOR, readable: true });
+    const told =
+      `This device's grant for "${HARBOR}" could not be opened: it was made for another key than the one that is here. ` +
+      `A new one comes from \`artifact vault recover\` with the recovery key, or from \`artifact vault grant ${HARBOR} member-of-desktop\` on a device that can open it.`;
+    await expect(read(HARBOR, "DOOR")).rejects.toThrow(told);
+    await expect(vaultGrant(HARBOR, "laptop")).rejects.toThrow(told);
+
+    at("laptop");
+    await vaultGrant(HARBOR, "desktop");
+    at("desktop");
+    expect(await read(HARBOR, "DOOR")).toBe("1234");
+    expect((await vaultRecover(recovery_key!)).collections).toEqual(["lantern"]);
+    expect(await read("lantern", "DOOR")).toBe("1234");
+  });
+
   it("must be there before there is a collection, which nobody could open once this computer is lost", async () => {
     await expect(vaultCreate(HARBOR)).rejects.toThrow("Run `artifact vault init` once (it prints the recovery key).");
     await expect(vaultRecover("0000")).rejects.toThrow("The vault has no owner key yet.");
@@ -188,6 +216,7 @@ describe("another computer", () => {
       collection: HARBOR,
       key_version: 2,
       members: 2,
+      readers: ["this computer", "the owner key"],
       versions: 1,
       removed: true,
       member: "member-of-desktop",

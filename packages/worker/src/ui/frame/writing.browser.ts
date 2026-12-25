@@ -11,6 +11,13 @@ on("input", "[data-draft]", (field: Field) => {
   alike(field);
 });
 
+// Enter begins a new line. With ⌘ or Ctrl it sends what is written.
+on("keydown", "textarea", ({ form }: HTMLTextAreaElement, event) => {
+  if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.isComposing) return;
+  event.preventDefault();
+  form?.requestSubmit();
+});
+
 /** A question can stand twice on a screen, beside the centre and for a phone below it. So does the answer, then. */
 function alike(field: Field): void {
   for (const twin of all<Field>(`[data-draft="${CSS.escape(field.dataset["draft"]!)}"]`))

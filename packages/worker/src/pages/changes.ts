@@ -1,8 +1,9 @@
 import { DESIGN_LABEL, type LabelRequest, type MoveRequest } from "@artifact/shared";
 import { isOwner } from "../access/access.ts";
 import { type Can, type Restriction, setAccess, setRestriction } from "../access/restrictions.ts";
-import { type AuditMetadata, audit } from "../core/audit.ts";
+import { type AuditAction, type AuditMetadata, audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
+import { first, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { projectNamed, spellingStays } from "../projects/projects.ts";
 import { peopleWhoCanSee } from "../projects/store.ts";
@@ -11,7 +12,7 @@ import { mayChange } from "./pages.ts";
 import { checkParent, conflict } from "./publish.ts";
 import { indexLater } from "./semantic.ts";
 import { type ArtifactRow, getArtifact, replaceText, trashArtifact } from "./store.ts";
-import { move, placeAmongSiblings, setProject, siblingsOf, subtreeOf, wholeTree } from "./tree.ts";
+import { canHold, move, overtaken, placeAmongSiblings, siblingsOf, wholeTree } from "./tree.ts";
 
 /**
  * What changes about a page without a new version: where it is, who may see and change it, its labels, what the search
@@ -19,7 +20,7 @@ import { move, placeAmongSiblings, setProject, siblingsOf, subtreeOf, wholeTree 
  * pageToChange, or an agent named it.
  */
 
-const noted = (work: Work, action: string, id: string, metadata?: AuditMetadata) =>
+const noted = (work: Work, action: AuditAction, id: string, metadata?: AuditMetadata) =>
   audit(work, action, { type: "artifact", id }, { metadata });
 
 // --- Where it is ---
@@ -32,7 +33,8 @@ export async function movePage(work: Work, page: ArtifactRow, asked: MoveRequest
   if (asked.parent) await checkParent(work, asked.parent, project, page);
   await move(db, page, { project, parent: asked.parent });
   if (asked.position !== undefined) await placeAmongSiblings(db, await wholeTree(db, project), page.id, asked.position);
-  const moved = (await getArtifact(db, page.id))!;
+  const moved = await getArtifact(db, page.id);
+  if (!moved) throw await overtaken(db, page.id);
   const { parent, position } = moved;
   await noted(work, "artifact.move", page.id, { project: moved.project, parent, position });
   return moved;
@@ -41,21 +43,23 @@ export async function movePage(work: Work, page: ArtifactRow, asked: MoveRequest
 /** Moves a page, with those under it, to the project that a name means (null: to none), under its front page. */
 export async function moveToProject(work: Work, id: string, name: string | null): Promise<void> {
   const project = await projectNamed(work.db, name);
-  if (project !== name) refuseSpelling(await getArtifact(work.db, id), name, project);
-  if (!(await setProject(work.db, id, project))) throw new Refusal(404, "not_found", "404 Not Found");
+  const page = await getArtifact(work.db, id);
+  if (!page) throw new Refusal(404, "not_found", "404 Not Found");
+  if (project !== name) refuseSpelling(page, name, project);
+  await move(work.db, page, { project });
   await noted(work, "artifact.move", id, { project });
 }
 
 /** To spell the name of a page's project in another way moves nothing. */
-function refuseSpelling(page: ArtifactRow | undefined, asked: string | null | undefined, project: string | null): void {
-  if (project && asked && asked !== project && project === page?.project)
+function refuseSpelling(page: ArtifactRow, asked: string | null | undefined, project: string | null): void {
+  if (project && asked && asked !== project && project === page.project)
     throw new Refusal(409, "same_project", spellingStays(project));
 }
 
 /** Puts a page under another one of its project (null: at the top). */
 export async function moveUnder(work: Work, page: ArtifactRow, parent: string | null): Promise<void> {
-  const tree = await wholeTree(work.db, page.project);
-  if (parent && (!tree.some((row) => row.id === parent) || subtreeOf(tree, page.id).has(parent)))
+  const fits = await first(work.db, sql`select 1 where ${canHold(parent, page.project, page.id)}`);
+  if (!fits)
     throw new Refusal(
       400,
       "bad_parent",
@@ -124,7 +128,10 @@ export async function recordText(
   { version, text, links }: { version: number; text: string; links: string[] },
 ): Promise<void> {
   if (version !== page.current_version) throw conflict(work, page.current_version);
-  await replaceText(work.db, page, { text, links });
+  if (!(await replaceText(work.db, page, { text, links }))) {
+    const latest = await getArtifact(work.db, page.id);
+    throw latest ? conflict(work, latest.current_version) : await overtaken(work.db, page.id);
+  }
   indexLater(work, page.id);
 }
 

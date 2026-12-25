@@ -2,9 +2,9 @@ import { type Sql, sql } from "../core/sql.ts";
 import { renderMarkdown } from "../render/markdown.ts";
 import { type Html, html, type Piece, raw } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
-import { inLanguages } from "../ui/lang.ts";
+import { inLanguages, type Lang } from "../ui/lang.ts";
 import { form as sends, title } from "../ui/parts.ts";
-import { addressWith, type Screen } from "../ui/screen.ts";
+import { addressAfter, type Screen } from "../ui/screen.ts";
 import { ISSUES_BY_KEY, OPEN_QUESTION } from "./rows.ts";
 
 // What issues ask their owner, wherever it is shown: on the front of a project, at home, beside a list and on the issue.
@@ -20,20 +20,19 @@ export interface AskedIssue {
   questions: string;
 }
 
-interface Question {
+export interface Question {
   id: string;
   body: string;
   choices: string[];
   /** The choice that whoever asks would take. */
   recommended: string | null;
-  author: string;
   as_of: string;
 }
 
 /** The open questions of the issue `i` of a query. */
 export const QUESTIONS = sql`(select json_group_array(json_object('id', id, 'body', body, 'choices', json(coalesce(choices, '[]')),
-    'recommended', recommended, 'author', author_name, 'as_of', as_of))
-  from (select id, body, choices, recommended, author_name, coalesce(edited_at, created_at) as as_of from issue_comments c
+    'recommended', recommended, 'as_of', as_of))
+  from (select id, body, choices, recommended, coalesce(edited_at, created_at) as as_of from issue_comments c
     where c.issue_id = i.id and ${OPEN_QUESTION} order by c.created_at, c.n))`;
 
 /** Whoever asked waits for the answer: those first, then what is urgent, and what has waited longest. */
@@ -79,24 +78,34 @@ export const drawAsked = (
 ): Html =>
   html`<div class="asks">${issues.map(
     (issue, i) =>
-      html`<details class="q" data-key="${issue.key}"${i ? null : html` open`}><summary class="q-top"><span class="dot"></span><span class="t">${title(issue.title)}</span><a class="k" href="${leadsTo(issue.key)}">${named && html`<span class="of">${issue.project} </span>`}${issue.key}</a></summary><div class="in">${answers(issue, screen, { mayAnswer })}</div></details>`,
+      html`<details class="q" data-key="${issue.key}"${i ? null : html` open`}><summary class="q-top"><span class="dot"></span><span class="t">${title(issue.title)}</span><a class="k" href="${leadsTo(issue.key)}">${named && html`<span class="of">${issue.project} </span>`}${issue.key}</a></summary><div class="in">${answers(issue.key, JSON.parse(issue.questions), screen, { mayAnswer })}</div></details>`,
   )}</div>`;
 
-/** The questions of an issue, each with what can be said to it: a tap on a choice, or an answer in one's own words. */
-export function answers(issue: AskedIssue, screen: Screen, { mayAnswer }: { mayAnswer: boolean }): Piece {
+/**
+ * The questions of an issue, each with what can be said to it: a tap on a choice, or an answer in one's own words.
+ * `render` draws a text with the names of the issues and pages that it leads to, where those are known.
+ */
+export function answers(
+  key: string,
+  questions: readonly Question[],
+  screen: Screen,
+  {
+    mayAnswer,
+    render = (markdown) => raw(renderMarkdown(markdown, { origin: screen.url.origin })),
+  }: { mayAnswer: boolean; render?: (markdown: string) => Html },
+): Piece {
   const t = WORDS[screen.lang];
-  const questions = JSON.parse(issue.questions) as Question[];
   if (!questions.length)
-    return html`<p class="soft">${t.asksNothing}</p>${mayAnswer ? form(html`${field(issue.key)}${settle()}`) : null}`;
+    return html`<p class="soft">${t.asksNothing}</p>${mayAnswer ? form(html`${field(key)}${settle()}`) : null}`;
   return questions.map((question) => {
     const inner = question.choices.length ? choose(question) : html`${field(question.id)}${settle()}`;
-    return html`<div class="ask">${folded(question.body, screen)}${mayAnswer ? form(inner, question) : null}</div>`;
+    return html`<div class="ask">${folded(question.body, render(question.body), screen.lang)}${mayAnswer ? form(inner, question) : null}</div>`;
   });
 
   function form(inner: Html, question?: Question): Html {
     const about = { decides: 1, reply_to: question?.id, as_of: question?.as_of };
-    const back = addressWith(screen.url, { did: `answered.${issue.key}` });
-    return html`<div class="answer">${sends(screen, `/issues/${issue.key}/comments`, { ...about, back }, inner)}</div>`;
+    const back = addressAfter(screen, "answered", key);
+    return html`<div class="answer">${sends(screen, `/issues/${key}/comments`, { ...about, back }, inner)}</div>`;
   }
 
   /** One under the other, to compare them, and with numbers, for somebody may speak of "the second one". */
@@ -117,10 +126,10 @@ export function answers(issue: AskedIssue, screen: Screen, { mayAnswer }: { mayA
 }
 
 /** What somebody wrote; of a long text the beginning, so that the answers stay in sight, and the rest at a press. */
-function folded(markdown: string, { lang, url }: Screen): Html {
+function folded(markdown: string, drawn: Html, lang: Lang): Html {
   // Only the browser knows how wide the place is, so a text is long everywhere, or only where lines are short.
   const long = isLong(markdown, 46) ? "rest" : isLong(markdown, 20) ? "rest where-narrow" : null;
-  return html`<div class="md">${raw(renderMarkdown(markdown, { origin: url.origin }))}</div>${
+  return html`<div class="md">${drawn}</div>${
     long && html`<details class="${long}"><summary>${WORDS[lang].rest}${icon("down", 16)}</summary></details>`
   }`;
 }

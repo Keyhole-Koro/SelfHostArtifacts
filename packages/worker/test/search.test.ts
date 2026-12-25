@@ -48,6 +48,7 @@ describe("search", () => {
     expect(await found(`${long} v2`)).toContain(page.body.id);
     expect(await found(`${"harbour ".repeat(6)} V2`)).toContain(page.body.id);
     expect(await found("100%_DONE \\o/ v2")).toContain(page.body.id);
+    expect(await found("harbour\0plan")).toContain(page.body.id);
     for (const other of [`${long}版 v2`, "100%xdone v2", "1%0 v2", "v3 harbour"])
       expect(await found(other)).not.toContain(page.body.id);
   });
@@ -84,7 +85,7 @@ describe("search", () => {
     const html = await (await browserGet("/search?q=sesame", viewer.cookie)).text();
     expect(html).toContain(`/a/${open.body.id}`);
     expect(html).not.toContain(`/a/${shut.body.id}`);
-    expect(html).toContain("&#60;b&#62;<mark>sesame</mark>");
+    expect(html).toContain("&lt;b&gt;<mark>sesame</mark>");
     expect(await (await browserGet("/search?q=sesame", owner.cookie)).text()).toContain(`/a/${shut.body.id}`);
   });
 });
@@ -168,7 +169,7 @@ describe("links between pages", () => {
     await signedFetch(device, "DELETE", `/api/v1/artifacts/${other}`);
     expect(await named()).toEqual([false, false, false]);
     const { cookie, csrf } = await sessionCookie("root");
-    await browserPost(`/settings/trash/${other}/restore`, cookie, { csrf });
+    await browserPost(`/settings/trash/pages/${other}/restore`, cookie, { csrf });
     expect(await named()).toEqual([true, true, true]);
   });
 

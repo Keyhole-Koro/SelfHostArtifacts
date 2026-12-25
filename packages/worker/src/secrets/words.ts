@@ -1,3 +1,5 @@
+import { inLanguages } from "../ui/lang.ts";
+
 /** What the recipient reads: often somebody outside, so in Japanese too. The page's script gets them as well. */
 export const WORDS = {
   en: {
@@ -68,3 +70,49 @@ export type Language = keyof typeof WORDS;
 
 export const languageOf = (acceptLanguage: string | undefined): Language =>
   acceptLanguage?.split(",")[0]?.trim().toLowerCase().startsWith("ja") ? "ja" : "en";
+
+/** What the owner reads about such links in the settings. */
+export const SECRET_SETTINGS_WORDS = inLanguages({
+  en: {
+    about: [
+      "Links for passing on a password or a key, made with ",
+      ". Only the browser of whoever receives it can read it. A link that has ended stays here for 30 days, without the secret.",
+    ],
+    none: "No links yet.",
+    status: {
+      waiting: "Not opened yet",
+      claimed: "Opened",
+      sealed: "Sent",
+      received: "Received",
+      deleted: "Deleted",
+      expired: "Expired",
+    },
+    made: "Made",
+    opened: "Opened",
+    until: "Until",
+    delete: "Delete",
+    deletes: "The link stops working, and the secret in it is gone.",
+    did: { deleted: "Link deleted" },
+  },
+  ja: {
+    about: [
+      "パスワードや鍵を渡すためのリンクです。",
+      "で作ります。中身を読めるのは、受け取る人のブラウザだけです。終わったものは、中身を消して30日間だけ残ります。",
+    ],
+    none: "まだありません。",
+    status: {
+      waiting: "まだ開かれていません",
+      claimed: "開かれました",
+      sealed: "送りました",
+      received: "受け取られました",
+      deleted: "消しました",
+      expired: "期限が切れました",
+    },
+    made: "作成",
+    opened: "開いた日",
+    until: "期限",
+    delete: "消す",
+    deletes: "リンクは使えなくなり、中の秘密も消えます。",
+    did: { deleted: "リンクを消しました" },
+  },
+});

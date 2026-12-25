@@ -1,4 +1,4 @@
-import type { IssueState } from "@artifact/shared";
+import { type IssueState, MAX_ISSUE_FILE_BYTES, MAX_ISSUE_LABELS } from "@artifact/shared";
 import { firstLine } from "../render/markdown.ts";
 import { inLanguages } from "../ui/lang.ts";
 import type { Refused } from "../ui/refused.ts";
@@ -22,6 +22,10 @@ export const ISSUE_REFUSED = inLanguages<Refused<About>>({
     question_changed: "The question was changed while you were reading it. Read it again before you decide.",
     nothing_asked: "Nothing waits for a decision here any more.",
     empty: "Pick a choice, or write your answer.",
+    body_conflict: "Somebody changed the same place while you were writing, so nothing is saved yet.",
+    no_box: "The description changed meanwhile. It stands here as it is now.",
+    no_milestone: "There is no such milestone any more.",
+    bad_issue: "Write the issue as its key, like HAR-12.",
   },
   ja: {
     settled: ({ issue, decided }) =>
@@ -32,11 +36,21 @@ export const ISSUE_REFUSED = inLanguages<Refused<About>>({
     question_changed: "読んでいるあいだに、質問が書き直されました。もう一度読んでから答えてください。",
     nothing_asked: "判断を待っているものは、もうありません。",
     empty: "答えを選ぶか、書いてください。",
-    not_found: "この課題か質問は、もうありません。",
-    not_owner: "答えられるのはオーナーだけです。",
-    read_only: "この課題を変えられるのは、プロジェクトを編集できる人だけです。",
-    stale_page: "ページが古くなっています。読み込み直してください。",
+    not_found: "見つかりません。もうないか、番号が違います。",
+    not_owner: "判断できるのはオーナーだけです。",
+    not_yours: "書き直せるのは、自分のコメントだけです。",
+    read_only: "課題を変えられるのは、プロジェクトを編集できる人だけです。",
     busy: "ほかの変更と重なりました。もう一度試してください。",
+    body_conflict: "書いているあいだに同じところが変わったので、まだ保存していません。",
+    no_box: "そのあいだに説明が変わりました。ここにあるのは、いまの内容です。",
+    no_milestone: "そのマイルストーンは、もうありません。",
+    bad_issue: "課題は、HAR-12 のように番号で書いてください。",
+    bad_link: "課題を、その課題自身とつなぐことはできません。",
+    bad_parent: "上位の課題は、同じプロジェクトの、この課題の内訳ではないものから選んでください。",
+    too_many_labels: `ラベルは、1つの課題に${MAX_ISSUE_LABELS}個までです。`,
+    bad_picture: "入れられる画像は、PNG、JPEG、WebP、GIF です。",
+    too_large: `画像は、1枚${MAX_ISSUE_FILE_BYTES / 1048576}MBまでです。`,
+    too_many: "1日に入れられる画像の数を超えました。続きは明日にするか、ページとして公開してください。",
   },
 });
 

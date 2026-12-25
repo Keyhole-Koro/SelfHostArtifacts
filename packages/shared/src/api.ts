@@ -126,6 +126,8 @@ export interface CommentSummary {
   author: string;
   /** Written by an agent (a device), not a person. */
   by_agent: boolean;
+  /** Written by the owner of the site. Older sites do not say. */
+  by_owner?: boolean;
   body: string;
   /** The passage of the page it is about; null for the whole page. */
   quote: string | null;
@@ -157,6 +159,10 @@ export interface ActivityItem {
   /** Who did it; by_agent when it was an agent's device. */
   actor: string;
   by_agent: boolean;
+  /** The owner of the site did it. Older sites do not say. */
+  by_owner?: boolean;
+  /** For an agent's doing: the person whose agent it is. */
+  agent_of?: string | null;
   page: { id: string; url: string; title: string; project: string | null };
   version: number | null;
   /** The comment it is about (for a reply, its thread). */

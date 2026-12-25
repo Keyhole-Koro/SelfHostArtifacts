@@ -1,7 +1,17 @@
 import { command } from "../operation.ts";
 import { flag, value } from "../options.ts";
 import { originFor, profileDir } from "../profile.ts";
-import { AGENTS, agentsFrom, detectAgents, registerMcp, serverName, skillDirsFor, unregisterMcp } from "./agents.ts";
+import {
+  AGENTS,
+  type AgentCommand,
+  agentsFrom,
+  detectAgents,
+  launchCommand,
+  registerMcp,
+  serverName,
+  skillDirsFor,
+  unregisterMcp,
+} from "./agents.ts";
 import { LOGIN_OPTIONS, pair, workingPairing } from "./login.ts";
 import { installSkillsFor, uninstallSkills } from "./skills.ts";
 
@@ -10,8 +20,10 @@ export const setup = command({
   help: `  artifact setup --host <host>      Log in, register the MCP server with Codex / Gemini CLI / Claude Code, install skills
                                     (--skip-login: only the last two)`,
   options: { ...LOGIN_OPTIONS, "skip-login": flag, agent: value },
-  run: async ({ options: o }) => {
+  /** Returns the agents that do not have the MCP server now. */
+  run: async ({ options: o }): Promise<AgentCommand[]> => {
     const agents = agentsFrom(o.agent, detectAgents());
+    const launch = agents.length ? launchCommand() : [];
     if (!o["skip-login"]) {
       const paired = await workingPairing(o.host);
       if (!paired) await pair(o);
@@ -27,11 +39,13 @@ export const setup = command({
       console.log(
         "\nNo Codex, Gemini CLI or Claude Code found on PATH. Install one and run `artifact setup --skip-login` again.",
       );
-      return;
+      return [];
     }
     console.log("");
+    const without: AgentCommand[] = [];
     for (const agent of agents) {
-      const r = registerMcp(agent);
+      const r = await registerMcp(agent, launch);
+      if (!r.ok) without.push(agent);
       console.log(
         r.ok
           ? `✓ ${agent}: MCP server "${serverName()}" registered`
@@ -40,16 +54,21 @@ export const setup = command({
     }
     installSkillsFor(agents, (names) => names && `skills ${names}`);
     console.log("\nRestart your agents so they pick up the new MCP server and skills.");
+    return without;
   },
+  failed: (without) => without.length > 0,
 });
 
 export const uninstall = command({
   name: "uninstall",
   help: "  artifact uninstall                Remove the MCP registrations and skills",
   options: { agent: value },
-  run: async ({ options: { agent: option } }) => {
+  /** Returns the agents that could not be asked: they may have the MCP server still. */
+  run: async ({ options: { agent: option } }): Promise<AgentCommand[]> => {
+    const unasked: AgentCommand[] = [];
     for (const agent of agentsFrom(option, detectAgents())) {
-      const r = unregisterMcp(agent);
+      const r = await unregisterMcp(agent);
+      if (!r.started) unasked.push(agent);
       console.log(r.ok ? `✓ ${agent}: MCP server removed` : `- ${agent}: ${r.output || "not registered"}`);
     }
     for (const dir of skillDirsFor(agentsFrom(option, AGENTS))) {
@@ -59,5 +78,7 @@ export const uninstall = command({
     console.log(
       `Your device key is still in ${profileDir()}. Revoke the device in Settings and delete that folder to remove it.`,
     );
+    return unasked;
   },
+  failed: (unasked) => unasked.length > 0,
 });

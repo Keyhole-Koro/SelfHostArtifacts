@@ -434,7 +434,11 @@ describe("vault collections and values", () => {
 
     const stranger = await member("other");
     const list = await json(await signedFetch(stranger.device, "GET", "/api/v1/vault/collections"));
-    expect(list.collections.find((c: any) => c.name === name)).toMatchObject({ readable: false, members: 2 });
+    const summary = list.collections.find((c: any) => c.name === name);
+    expect(summary).toMatchObject({ readable: false, members: 2 });
+    const names = detail.grants.map(({ id, kind, device_name }: any) => ({ id, kind, device_name }));
+    expect(summary.readers).toEqual(names);
+    expect(names.map((x: any) => x.kind)).toEqual(["owner", "device"]);
     const dup = await signedJson(m.device, "POST", "/api/v1/vault/collections", {
       name,
       public_key: key.publicKey,
@@ -509,7 +513,8 @@ describe("vault collections and values", () => {
     expect((await json(list)).error.code).toBe("no_grant");
     expect((await read(stranger, name, "DROPPED")).status).toBe(403);
 
-    // Granting a third device needs a grant of one's own; a device may always add a grant for itself (recovery does that).
+    // Granting a third device needs a grant of one's own. For itself a device may make one only with a proof that it has
+    // the collection's key, as it does with the recovery key.
     const third = await member("desk");
     const bogus = {
       v: 1,
@@ -528,14 +533,8 @@ describe("vault collections and values", () => {
       key_version: 1,
       envelope: bogus,
     });
-    expect(forSelf.status).toBe(201);
-    // A bogus self-grant opens nothing: what the server then gives cannot be opened on the device.
-    const res = await signedFetch(
-      stranger.device,
-      "GET",
-      `/api/v1/vault/collections/${name}/secrets/DROPPED/versions/latest`,
-    );
-    expect(res.status).toBe(200);
+    expect(forSelf.status).toBe(403);
+    expect((await read(stranger, name, "DROPPED")).status).toBe(403);
   });
 
   it("grants another device, revokes it with a rotation plan, and after rotating only the new key works", async () => {
@@ -601,6 +600,17 @@ describe("vault collections and values", () => {
     });
     expect(incomplete.status).toBe(409);
     expect((await json(incomplete)).error.code).toBe("versions_missing");
+    const contrary = await signedJson(m.device, "POST", `/api/v1/vault/collections/${name}/rotate`, {
+      key_version: 2,
+      public_key: next.publicKey,
+      grants,
+      versions,
+      without: [m.memberId],
+    });
+    expect([contrary.status, (await json(contrary)).error.message]).toEqual([
+      400,
+      "A member that gets the new key cannot be left out of it.",
+    ]);
     const rotated = await signedJson(m.device, "POST", `/api/v1/vault/collections/${name}/rotate`, {
       key_version: 2,
       public_key: next.publicKey,

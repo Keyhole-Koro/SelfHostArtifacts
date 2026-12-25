@@ -52,7 +52,7 @@ describe("a session that only looks", () => {
     const offers = /<form method="post" action="(?!\/auth\/logout")|href="\/a\/\w+\/edit"/;
     const offered = () =>
       Promise.all(
-        [`/a/${child}`, "/?project=Pier"].map(async (path) =>
+        [`/a/${child}`, "/activity?project=Pier"].map(async (path) =>
           offers.test(await (await browserGet(path, owner.cookie)).text()),
         ),
       );
@@ -79,7 +79,7 @@ describe("page restrictions", () => {
     expect([await sees(other, parent), await sees(other, child)]).toEqual([false, false]);
     expect((await browserGet(`/a/${child}/token`, other.cookie)).status).toBe(404);
     // Nor in the list, the tree, search, a label's pages or the activity.
-    const list = await (await browserGet("/?project=Hush", other.cookie)).text();
+    const list = await (await browserGet("/p/Hush/pages", other.cookie)).text();
     expect(list).not.toContain(`/a/${parent}`);
     expect(list).not.toContain(`/a/${child}`);
     const all = await (await browserGet("/", other.cookie)).text();
@@ -272,7 +272,9 @@ describe("page restrictions", () => {
       for (const id of ids) expect((await signedFetch(device, "DELETE", `/api/v1/artifacts/${id}`)).status).toBe(200);
     };
     const restore = async (id: string) => {
-      expect((await browserPost(`/settings/trash/${id}/restore`, owner.cookie, { csrf: owner.csrf })).status).toBe(303);
+      expect(
+        (await browserPost(`/settings/trash/pages/${id}/restore`, owner.cookie, { csrf: owner.csrf })).status,
+      ).toBe(303);
       return (await (await signedFetch(device, "GET", `/api/v1/artifacts/${id}`)).json()) as {
         parent: string | null;
         project: string;

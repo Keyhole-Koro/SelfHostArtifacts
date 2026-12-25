@@ -1,13 +1,15 @@
 /**
- * What makes the frame feel like one place (ui/frame.ts): inside a project, links and forms change the screen where it
- * differs, the panes fold, sheets on a phone close with a swipe, long lines fade out at their ends. All of it is a
- * comfort: without this script every link and every form still works.
+ * What makes the frame feel like one place (ui/frame.ts): links and forms change the screen where it differs, the panes
+ * fold, sheets on a phone close with a swipe, long lines fade out at their ends. All of it is a comfort: without this
+ * script every link and every form still works.
  */
 import { AHEAD_COOKIE } from "./cookies.ts";
+import "./copy.browser.ts";
 import { all, elementOf, on, onceStyled, remember } from "./dom.browser.ts";
 import { keepFresh } from "./frame/fresh.browser.ts";
+import "./frame/keys.browser.ts";
 import { reveal } from "./frame/lines.browser.ts";
-import { calm, closeSheet, dropSheet, fold, phone, told } from "./frame/sheets.browser.ts";
+import { closeSheet, dropSheet, fold, phone, told } from "./frame/sheets.browser.ts";
 import { toast } from "./frame/toast.browser.ts";
 import { goingTo, type How, isNear, isShown, send, turn } from "./frame/turn.browser.ts";
 import { writeOn } from "./frame/writing.browser.ts";
@@ -21,6 +23,8 @@ const root = document.documentElement;
 const ahead = -new Date().getTimezoneOffset();
 if (root.dataset["ahead"] !== String(ahead)) {
   remember(AHEAD_COOKIE, String(ahead));
+  // What stands under the names of days has to be asked for again, unless the site cannot be told.
+  if (document.querySelector("[data-days]") && document.cookie.includes(`${AHEAD_COOKIE}=${ahead}`)) location.reload();
   const clock = { now: Date.now(), ahead, lang: root.lang as Lang };
   for (const time of all<HTMLTimeElement>("time[title]")) {
     time.textContent = shortTime(time.dateTime, clock);
@@ -119,6 +123,22 @@ document.addEventListener("click", (event) => {
   const menu = elementOf(event.target)?.closest("a, button")?.closest<HTMLDetailsElement>("details[data-menu]");
   if (menu) shut(menu);
 });
+// One that opens at the end of a pane is in sight as a whole.
+document.addEventListener(
+  "toggle",
+  ({ target }) => {
+    const menu = target as HTMLDetailsElement;
+    if (menu.open && menu.matches("[data-menu]")) menu.querySelector(".pop")?.scrollIntoView({ block: "nearest" });
+  },
+  true,
+);
+// What was written in one, and did not go through, is in sight again.
+for (const failed of ["refused", "unsent"])
+  document.addEventListener(failed, (event) => {
+    const form = event.target as HTMLFormElement;
+    const menu = form.closest<HTMLDetailsElement>("details[data-menu]");
+    if (menu && form.querySelector("textarea, input:not([type=hidden])")) menu.open = true;
+  });
 function shut(menu: HTMLDetailsElement): void {
   menu.open = false;
   menu.querySelector("summary")?.focus({ preventScroll: true });
@@ -150,4 +170,3 @@ document.addEventListener("turned", drawn);
 onceStyled(drawn);
 addEventListener("load", drawn); // Only now the sheet is there that the address names.
 keepFresh();
-if (!calm.matches) root.classList.add("lively");

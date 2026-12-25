@@ -1,18 +1,45 @@
+/**
+ * The files of pages and issues. The bucket keeps each once, under the hash of its bytes, however many versions have it.
+ * Which ones it keeps is in the table `blobs`: the database tells of all files of a build in one answer, the bucket only
+ * of one at a time, and a request may not ask without end.
+ */
 import type { VersionFile } from "@artifact/shared";
 import { daysBefore } from "../core/days.ts";
 import { sha256Hex, utf8 } from "../core/encoding.ts";
-import { all, sql } from "../core/sql.ts";
+import { all, among, run, type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 
-/** A file is kept once, under the hash of its bytes, however many versions have it. */
 export const blobKey = (sha256: string) => `blobs/${sha256}`;
 
-/** Keeps a text as a file. */
-export async function storeText(blobs: R2Bucket, text: string, type: string): Promise<VersionFile> {
-  const bytes = utf8(text);
+/** Those of these files that are kept, with their sizes. */
+export async function blobsKept(db: D1Database, hashes: string[]): Promise<Map<string, number>> {
+  const rows = await all<{ sha256: string; size: number }>(
+    db,
+    sql`select sha256, size from blobs where sha256 in ${among(hashes)}`,
+  );
+  return new Map(rows.map(({ sha256, size }) => [sha256, size]));
+}
+
+/** Notes that the bucket has a file from now on. */
+export async function noteBlob(db: D1Database, sha256: string, size: number): Promise<void> {
+  const now = new Date().toISOString();
+  await run(db, sql`insert or replace into blobs (sha256, size, kept_at) values (${sha256}, ${size}, ${now})`);
+}
+
+/** Keeps bytes, unless they are kept already. Gives their hash. */
+export async function keepBytes({ db, blobs }: Work, bytes: Uint8Array<ArrayBuffer>): Promise<string> {
   const sha256 = await sha256Hex(bytes);
-  if (!(await blobs.head(blobKey(sha256)))) await blobs.put(blobKey(sha256), bytes, { sha256 });
-  return { sha256, size: bytes.length, type };
+  if ((await blobsKept(db, [sha256])).size === 0) {
+    await blobs.put(blobKey(sha256), bytes, { sha256 });
+    await noteBlob(db, sha256, bytes.length);
+  }
+  return sha256;
+}
+
+/** Keeps a text as a file. */
+export async function storeText(work: Work, text: string, type: string): Promise<VersionFile> {
+  const bytes = utf8(text);
+  return { sha256: await keepBytes(work, bytes), size: bytes.length, type };
 }
 
 /** The text of a file, or undefined where the bucket has lost its bytes. */
@@ -23,20 +50,35 @@ export async function readText(blobs: R2Bucket, file: VersionFile): Promise<stri
 /** A file that is younger than this stays although nothing uses it: what is to use it may still be on its way. */
 const DAYS_OF_GRACE = 1;
 
+/** The files that a version of a page or an issue has. It reads the list of every version. */
+const USED = sql`(select f.value ->> 'sha256' from versions v, json_each(v.files) f union select sha256 from issue_files)`;
+
+/**
+ * None of these files has gone with the cleanup since they were looked up. Whatever begins to use one asks this as it is
+ * stored (batchIf). The lists of the versions are only read for a file that the table does not know.
+ */
+export const stillKept = (hashes: string[]): Sql =>
+  sql`not exists (select 1 from json_each(${JSON.stringify([...new Set(hashes)])})
+    where value not in (select sha256 from blobs) and value not in ${USED})`;
+
 /** Deletes the files that no version of a page and no issue uses. Says how many. */
 export async function deleteUnusedFiles({ db, blobs }: Pick<Work, "db" | "blobs">, now: Date): Promise<number> {
-  const used = await all<{ sha256: string }>(
-    db,
-    sql`select json_extract(file.value, '$.sha256') as sha256 from versions v, json_each(v.files) file
-      union select sha256 from issue_files`,
-  );
-  const inUse = new Set(used.map(({ sha256 }) => blobKey(sha256)));
   const since = daysBefore(now, DAYS_OF_GRACE);
+  // The table forgets them first: whoever wants to use one from now on is asked to send it again.
+  await run(db, sql`delete from blobs where kept_at < ${since} and sha256 not in ${USED}`);
   let deleted = 0;
   let cursor: string | undefined;
   do {
     const page = await blobs.list({ prefix: blobKey(""), cursor, limit: 1000 });
-    const unused = page.objects.filter(({ key, uploaded }) => !inUse.has(key) && uploaded.toISOString() < since);
+    const old = page.objects.filter(({ uploaded }) => uploaded.toISOString() < since);
+    // Hardly any is unknown to the table. Only then the versions are asked too, one of which has it if the site was
+    // updated while somebody published.
+    const unused = await all<{ key: string }>(
+      db,
+      sql`select value as key from json_each(${JSON.stringify(old.map(({ key }) => key))})
+        where substr(value, ${blobKey("").length + 1}) not in (select sha256 from blobs)
+          and substr(value, ${blobKey("").length + 1}) not in ${USED}`,
+    );
     if (unused.length) await blobs.delete(unused.map(({ key }) => key));
     deleted += unused.length;
     cursor = page.truncated ? page.cursor : undefined;

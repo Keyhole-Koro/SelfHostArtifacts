@@ -2,7 +2,7 @@ import { type IssueImport, type IssueImportReport, type IssueListResponse, issue
 import { afterEach, beforeEach, describe, expect, it, mock } from "@artifact/testing";
 import { differences } from "../src/issues/linear/compare.ts";
 import { convert, stateOf } from "../src/issues/linear/convert.ts";
-import { formatLinear, importLinear, portions } from "../src/issues/linear/import.ts";
+import { formatLinear, importIssues, importLinear, portions } from "../src/issues/linear/import.ts";
 import type { LinearIssue, LinearProject, LinearTeam } from "../src/issues/linear/read.ts";
 import { filesOf, textFrom } from "../src/issues/linear/text.ts";
 import { pairedHome, useProfile } from "./cli-fixture.ts";
@@ -364,12 +364,19 @@ describe("issues from Linear", () => {
       counts: {},
       more: false,
     } as unknown as IssueListResponse;
-    expect(differences(c, "HAR", new Set(["HAR-3"]), r)).toEqual([
+    const told = { kept: [], moved: [], taken: [], elsewhere: [] };
+    expect(differences(c, "HAR", { ...told, taken: ["HAR-3"] }, r)).toEqual([
       'HAR-2: the title is "Other", not "Issue 2"',
       "HAR-2: the number of comments is 2, not 0",
     ]);
-    expect(differences(c, "HAR", new Set(), r)).toContain("HAR-3 is not there");
-    expect(differences(c, "HAR", new Set(), { ...r, more: true })).toContain("Only the first 2 were compared.");
+    expect(differences(c, "HAR", told, r)).toContain("HAR-3 is not there");
+    expect(differences(c, "HAR", told, { ...r, more: true })).toContain("Only the first 2 were compared.");
+    // What GitHub has told here is newer, and no difference: how an issue stands, and more pull requests.
+    const done = { ...here, state: "done", decision_since: null, pulls: [{ url: "x" }, { url: "y" }] };
+    const after = { ...r, issues: [done] } as unknown as IssueListResponse;
+    const others = { ...told, kept: ["HAR-2"], elsewhere: [{ key: "HAR-3", here: "OLD-3" }] };
+    expect(differences(c, "HAR", { ...others, moved: ["HAR-1"] }, after)).toEqual([]);
+    expect(differences(c, "HAR", others, after)).toContain('HAR-1: the state is "done", not "todo"');
   });
 
   it("tell which files Linear keeps", () => {
@@ -396,6 +403,8 @@ describe("the move from Linear", () => {
   let issues: LinearIssue[];
   /** Keys that the site says another issue has. */
   let took: string[];
+  /** What else it says of the issues that it is sent. */
+  let told: Partial<IssueImportReport>;
   const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
   beforeEach(() => {
@@ -416,6 +425,7 @@ describe("the move from Linear", () => {
       }),
     ];
     took = [];
+    told = {};
     let limited = 1;
     globalThis.fetch = (async (input: string, init: RequestInit = {}) => {
       const url = new URL(input);
@@ -480,6 +490,7 @@ describe("the move from Linear", () => {
               links: 0,
               kept: [],
               taken: body["issues"] ? took : [],
+              ...(body["issues"] ? told : {}),
             } satisfies IssueImportReport)
           : answer({ error: { message: "refused" } }, 400);
       if (path.startsWith("/issues?")) {
@@ -565,6 +576,21 @@ describe("the move from Linear", () => {
     const r = await importLinear({ team: "HAR" });
     expect(r).toMatchObject({ taken: ["HAR-2"], differs: [] });
     expect(formatLinear(r)).toContain("Not brought, because another issue has their key here: HAR-2");
+  });
+
+  it("tells what stays here as it is, and what is here under another key", async () => {
+    told = { moved: ["HAR-1"], elsewhere: [{ key: "HAR-2", here: "OPS-7" }] };
+    const r = await importLinear({ team: "HAR" });
+    expect(r).toMatchObject({ ...told, differs: [] });
+    expect(formatLinear(r)).toContain(
+      "Moved here by pull requests, so they stay in the state that they have: HAR-1\n" +
+        "Not brought, because they are in another project here: HAR-2 is OPS-7\n",
+    );
+    expect(importIssues.failed!(r)).toBe(true);
+    // One with another number in the same project is brought up to date where it is.
+    const renumbered = { ...r, elsewhere: [{ key: "HAR-2", here: "HAR-9" }] };
+    expect(formatLinear(renumbered)).toContain("Here under another number, which they keep: HAR-2 is HAR-9\n");
+    expect(importIssues.failed!(renumbered)).toBe(false);
   });
 
   it("sends nothing in a dry run", async () => {

@@ -2,11 +2,11 @@ import type { CommentListResponse, CommentRequest, CommentSummary } from "@artif
 import { pageIdFrom, session, signedJson } from "../client.ts";
 import { operation } from "../operation.ts";
 import { flag, value } from "../options.ts";
+import { writtenBy } from "../words.ts";
 
 /** Threads as text: the quote, then each comment with its author; settled threads only with `all`. */
 function formatComments(rows: CommentSummary[], all: boolean): string {
-  const line = (r: CommentSummary) =>
-    `  ${r.author}${r.by_agent ? " (agent)" : ""}, v${r.version}: ${r.body.replace(/\n/g, "\n    ")}`;
+  const line = (r: CommentSummary) => `  ${writtenBy(r)}, v${r.version}: ${r.body.replace(/\n/g, "\n    ")}`;
   return rows
     .filter((r) => !r.reply_to && (all || !r.resolved))
     .map((first) =>

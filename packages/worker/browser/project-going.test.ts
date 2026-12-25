@@ -79,7 +79,7 @@ describe("a sheet on a phone", () => {
     const last = beside(page, "SOU-2").getByRole("button", { name: "Canceled" });
     await expect(last).toBeInViewport({ ratio: 1 });
     await last.click();
-    await expect(said(page)).toContainText("The state of SOU-2 is changed");
+    await expect(said(page)).toContainText("SOU-2 is now in “Canceled”");
   });
 
   it("is not there any more when one comes back from another project", async () => {

@@ -1,15 +1,15 @@
 import { type Context, Hono } from "hono";
 import { raw } from "hono/html";
-import { fromForm, fromScript, passkeyed } from "../../accounts/session.ts";
+import { fromScript, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { Refusal } from "../../core/refusal.ts";
-import { checked, formFields } from "../../core/request.ts";
+import { checked } from "../../core/request.ts";
 import { mintContentToken, SANDBOX_FLAGS } from "../../render/content.ts";
 import { EDITOR_PATH } from "../../render/editor.ts";
 import { freshName, START_FRESH_FRAME, TAKE_LINE } from "../../render/frame.ts";
 import { jsonInScript } from "../../ui/inline.ts";
 import { TOKENS } from "../../ui/layout.tsx";
-import { pageToEdit, saveEdit, saveSchema, startPage } from "../editing.ts";
+import { pageToEdit, saveEdit, saveSchema } from "../editing.ts";
 import { listLabels, listMarkdownPages } from "../lists.ts";
 import { pageToChange } from "../pages.ts";
 import { BEAT_SECONDS, beat, editing, leave } from "../presence.ts";
@@ -18,17 +18,6 @@ import { sourceEditor } from "./edit-source.tsx";
 import { EDIT_STYLES, NEW_TITLE } from "./editor.ts";
 
 export const editScreen = new Hono<AppEnv>();
-
-editScreen.post("/new", passkeyed, fromForm, async (c) => {
-  const form = await formFields(c);
-  const { id } = await startPage(c.var.work, {
-    title: form.one("title") ?? "",
-    project: form.one("project")?.trim(),
-    parent: form.one("parent"),
-    template: form.one("template"),
-  });
-  return c.redirect(`/a/${id}/edit`, 303);
-});
 
 editScreen.get("/a/:id/edit", passkeyed, async (c) => {
   const id = c.req.param("id");

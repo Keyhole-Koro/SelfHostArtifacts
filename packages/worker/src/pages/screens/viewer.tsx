@@ -5,6 +5,7 @@ import type { AppEnv } from "../../core/app.ts";
 import { mintContentToken, SANDBOX_FLAGS } from "../../render/content.ts";
 import { frameSrc } from "../../render/doc.ts";
 import { freshName, START_AGAIN, START_FRAME, START_FRESH_FRAME, TAKE_LINE } from "../../render/frame.ts";
+import { pagesAddress, projectAddress } from "../../ui/frame.ts";
 import { jsonInScript } from "../../ui/inline.ts";
 import { Bell, Time, TOKENS } from "../../ui/layout.tsx";
 import { PAPER_STYLES, PaperLayoutChoice, PaperParts } from "../../ui/papers/papers.tsx";
@@ -16,8 +17,8 @@ import { versionToSee } from "../pages.ts";
 import { pageChoices, readPage } from "../reading.ts";
 import { shareActive, shareKey, sharePath } from "../share.ts";
 import { VIEWER } from "../viewer-words.tsx";
+import { visited } from "../visits.ts";
 import { authorLabel } from "../who.ts";
-import { frontHref, projectHref } from "./list-parts.tsx";
 import {
   AccessSection,
   CommentsPanel,
@@ -97,7 +98,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, asked?: number) {
   const author = authorLabel(versions.find((v) => v.version === version.version));
   const projects = byName(reading.projects).map((p) => p.project);
   const home = artifact.project ? homes.get(artifact.project) : undefined;
-  const front = frontHref(homes, artifact.project);
+  const frontOf = (project: string | null) => (project ? projectAddress(project) : pagesAddress(null));
   // The tree beside the page leaves out the project's front page: the project's name stands for it.
   const sideRows = home ? tree.filter((r) => r.id !== home.id) : tree;
   const crumbs = above.filter((r) => r.id !== home?.id);
@@ -135,7 +136,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, asked?: number) {
           <nav class="crumbs" aria-label={t.whereThisIs}>
             {artifact.project && artifact.id !== home?.id && (
               <>
-                <a href={front} title={artifact.project}>
+                <a href={frontOf(artifact.project)} title={artifact.project}>
                   {artifact.project}
                 </a>
                 <span class="sep" aria-hidden="true">
@@ -360,6 +361,7 @@ async function viewerPage(c: Context<AppEnv>, id: string, asked?: number) {
                         rows={choices.letIn}
                         people={choices.people}
                         me={viewer.userId}
+                        inSet={artifact.set_id !== null}
                       />
                     </div>
                   </details>
@@ -426,7 +428,10 @@ async function viewerPage(c: Context<AppEnv>, id: string, asked?: number) {
               <input type="search" name="q" placeholder={t.search} aria-label={t.search} />
             </form>
             <div class={`proj${artifact.id === home?.id ? " current" : ""}`}>
-              <a href={front} title={artifact.project ? t.frontPage(artifact.project) : t.noProject}>
+              <a
+                href={frontOf(artifact.project)}
+                title={artifact.project ? t.frontPage(artifact.project) : t.noProject}
+              >
                 {artifact.project ?? t.noProject}
               </a>
               {projects.length > 0 && (
@@ -436,17 +441,17 @@ async function viewerPage(c: Context<AppEnv>, id: string, asked?: number) {
                   </summary>
                   <div class="panel">
                     {projects.map((p) => (
-                      <a href={frontHref(homes, p)} class={p === artifact.project ? "current" : undefined}>
+                      <a href={frontOf(p)} class={p === artifact.project ? "current" : undefined}>
                         {p}
                       </a>
                     ))}
-                    {reading.projects.some((p) => p.project === null) && <a href={projectHref(null)}>{t.noProject}</a>}
+                    {reading.projects.some((p) => p.project === null) && <a href={pagesAddress(null)}>{t.noProject}</a>}
                   </div>
                 </details>
               )}
             </div>
             <div class="links">
-              <a href={projectHref(artifact.project)}>{t.allPages}</a>
+              <a href={pagesAddress(artifact.project)}>{t.allPages}</a>
               {artifact.project && (
                 <a href={`/activity?project=${encodeURIComponent(artifact.project)}`}>{t.activity}</a>
               )}
@@ -782,7 +787,13 @@ if (copy) copy.addEventListener("click", async () => {
   );
 }
 
-viewerScreen.get("/a/:id", signedIn, (c) => viewerPage(c, c.req.param("id")));
+viewerScreen.get("/a/:id", signedIn, async (c) => {
+  const { work, viewer } = c.var;
+  const id = c.req.param("id");
+  const answer = await viewerPage(c, id);
+  work.later("visit", () => visited(work.db, viewer.userId, id, new Date().toISOString()));
+  return answer;
+});
 
 viewerScreen.get("/a/:id/v/:version{[0-9]+}", signedIn, (c) =>
   viewerPage(c, c.req.param("id"), Number(c.req.param("version"))),

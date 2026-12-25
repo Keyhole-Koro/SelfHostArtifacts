@@ -15,6 +15,7 @@ export const FRAME_WORDS = inLanguages({
     projects: "Projects",
     menu: "Menu",
     places: "In this project",
+    trail: "Where this is",
     top: "Top",
     more: "All",
     change: "Change this screen",
@@ -25,6 +26,8 @@ export const FRAME_WORDS = inLanguages({
     back: "Back",
     undo: "Undo",
     chooseProject: "Choose a project",
+    copy: "Copy",
+    copied: "Copied",
   },
   ja: {
     home: "ホーム",
@@ -34,6 +37,7 @@ export const FRAME_WORDS = inLanguages({
     projects: "プロジェクト",
     menu: "メニュー",
     places: "プロジェクトの中",
+    trail: "この画面の場所",
     top: "トップ",
     more: "一覧",
     change: "画面を変える",
@@ -44,10 +48,12 @@ export const FRAME_WORDS = inLanguages({
     back: "戻る",
     undo: "元に戻す",
     chooseProject: "プロジェクトを選ぶ",
+    copy: "コピー",
+    copied: "コピーしました",
   },
 });
 
-interface KindWords {
+export interface KindWords {
   issues: string;
   pages: string;
   nIssues: (n: number) => string;

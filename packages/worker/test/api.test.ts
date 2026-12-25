@@ -11,6 +11,7 @@ import {
   signedRequest,
   uploadBlob,
 } from "./support/helpers.ts";
+import { overtakenBy } from "./support/overtaken.ts";
 import { env, SELF } from "./support/runtime.ts";
 
 describe("signed requests", () => {
@@ -197,18 +198,15 @@ describe("publishing", () => {
   it("keeps the first of two versions that are sent at the same moment, and tells the other", async () => {
     const device = await createDevice();
     const { body } = await publish(device, { "index.html": "a" }, { project: "Quay" });
-    const send = async (title: string, project: string) => {
+    const send = async (title: string, project: string, by = signedJson) => {
       const files = { "index.html": `sha256:${await sha256Hex("a")}` };
-      return signedJson(device, "PUT", `/api/v1/artifacts/${body.id}`, { title, project, entry: "index.html", files });
+      return by(device, "PUT", `/api/v1/artifacts/${body.id}`, { title, project, entry: "index.html", files });
     };
-    // While the site looks for the files of one, it stores the other.
-    const head = env.BLOBS.head.bind(env.BLOBS);
-    env.BLOBS.head = async (key) => {
-      env.BLOBS.head = head;
-      expect((await send("First", "Quay")).status).toBe(200);
-      return head(key);
-    };
-    const late = await send("Late", "Pier");
+    const late = await send(
+      "Late",
+      "Pier",
+      overtakenBy(async () => expect((await send("First", "Quay")).status).toBe(200)),
+    );
     expect(late.status).toBe(409);
     expect(await late.json()).toMatchObject({ error: { code: "version_conflict" }, current_version: 2 });
     const now = (await (await signedFetch(device, "GET", `/api/v1/artifacts/${body.id}`)).json()) as any;
@@ -218,8 +216,11 @@ describe("publishing", () => {
 
   it("refuses a version of over 100MB", async () => {
     const device = await createDevice();
-    await env.BLOBS.put(`blobs/${"5".repeat(64)}`, new Uint8Array(21 * 1024 * 1024));
-    const files = Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`${n}.html`, `sha256:${"5".repeat(64)}`]));
+    const sha256 = "5".repeat(64);
+    await env.DB.prepare("insert into blobs (sha256, size, kept_at) values (?, ?, '2027-01-01')")
+      .bind(sha256, 21 * 1024 * 1024)
+      .run();
+    const files = Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`${n}.html`, `sha256:${sha256}`]));
     const res = await signedJson(device, "POST", "/api/v1/artifacts", { title: "Large", entry: "1.html", files });
     expect(res.status).toBe(413);
     expect(((await res.json()) as any).error.message).toContain("this one is 105MB");

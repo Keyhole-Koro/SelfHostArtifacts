@@ -148,6 +148,9 @@ export const PANELS = {
   // Public link
   shareOn: "Anyone with this link can read the latest version without signing in.",
   shareBypass: "It skips this page's restrictions and the project's members-only setting.",
+  shareSet: "It was published together with other pages. The link also opens the pictures and data that they share.",
+  accessSet:
+    "It was published together with other pages. Whoever may open one of those can still open this page's pictures and data.",
   copy: "Copy",
   openUntil: (date: Child, left: string): Child => (
     <>

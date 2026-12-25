@@ -170,5 +170,5 @@ pagesApi.get("/artifacts/:id/files/*", async (c) => {
 
 pagesApi.delete("/artifacts/:id", async (c) => {
   await trashPage(c.var.work, c.req.param("id"));
-  return c.json({ trashed: true, restore: `${c.var.config.origin}/settings#trash` });
+  return c.json({ trashed: true, restore: `${c.var.config.origin}/settings/trash` });
 });

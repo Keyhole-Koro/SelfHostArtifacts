@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
+import { sha256Hex, utf8 } from "../src/core/encoding.ts";
 import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";
 import {
@@ -9,7 +10,9 @@ import {
   sessionCookie,
   signedFetch,
   signedJson,
+  uploadBlob,
 } from "./support/helpers.ts";
+import { overtakenBy } from "./support/overtaken.ts";
 import { env } from "./support/runtime.ts";
 
 const DAY = 864e5;
@@ -121,6 +124,62 @@ describe("daily cleanup", () => {
     await env.BLOBS.put("blobs/" + "c".repeat(64), "in flight");
     const report = await cleanup(env, loadConfig(env));
     expect(report.deletedBlobs).toBe(0);
+  });
+
+  it("asks nobody to send a file again that stays", async () => {
+    const device = await createDevice();
+    const missing = async (hash: string) => {
+      const res = await signedJson(device, "POST", "/api/v1/blobs/check", { hashes: [hash] });
+      return ((await res.json()) as { missing: string[] }).missing;
+    };
+    const fresh = await uploadBlob(device, "for a page that is still being published");
+    await cleanup(env, loadConfig(env));
+    expect(await missing(fresh)).toEqual([]);
+    const text = "of a page that is there";
+    await publish(device, { "index.html": text });
+    await cleanup(env, loadConfig(env), new Date(Date.now() + 2 * DAY));
+    expect(await missing(await sha256Hex(utf8(text)))).toEqual([]);
+    expect(await missing(fresh)).toEqual([fresh]);
+  });
+
+  it("keeps a file that somebody publishes again while it runs", async () => {
+    const device = await createDevice();
+    const files = { "index.html": "gone, and back at the same moment" };
+    const gone = (await publish(device, files)).body.id;
+    await env.DB.prepare("update artifacts set deleted_at = ? where id = ?")
+      .bind(new Date(Date.now() - 31 * DAY).toISOString(), gone)
+      .run();
+    let back = "";
+    const list: R2Bucket["list"] = async (options) => {
+      back ||= (await publish(device, files)).body.id;
+      return env.BLOBS.list(options);
+    };
+    const BLOBS = { list, delete: (keys: string[]) => env.BLOBS.delete(keys) } as unknown as R2Bucket;
+    const report = await cleanup({ ...env, BLOBS }, loadConfig(env), new Date(Date.now() + 2 * DAY));
+    expect(report.purgedArtifacts).toBe(1);
+    const file = await signedFetch(device, "GET", `/api/v1/artifacts/${back}/files/index.html`);
+    expect(await file.text()).toBe(files["index.html"]);
+  });
+
+  it("is not overlooked by a version whose files it takes away before that is stored", async () => {
+    const device = await createDevice();
+    const text = "uploaded two days ago, and used only now";
+    const files = { "index.html": `sha256:${await uploadBlob(device, text)}` };
+    const send = (by = signedJson) =>
+      by(device, "POST", "/api/v1/artifacts", { title: "Late", entry: "index.html", files });
+    const late = await send(overtakenBy(() => cleanup(env, loadConfig(env), new Date(Date.now() + 2 * DAY))));
+    expect([late.status, await late.json()]).toMatchObject([409, { error: { code: "overtaken" } }]);
+    expect(await env.DB.prepare("select 1 from artifacts where title = 'Late'").first()).toBeNull();
+    // Whoever tries again is told what to send again.
+    expect(await (await send()).json()).toMatchObject({ error: { code: "missing_blobs" }, missing: ["index.html"] });
+  });
+
+  it("keeps a file that a version has, though the table of the files does not know it", async () => {
+    const device = await createDevice();
+    const { id } = (await publish(device, { "index.html": "from while the site was updated" })).body;
+    await env.DB.prepare("delete from blobs").run();
+    await cleanup(env, loadConfig(env), new Date(Date.now() + 2 * DAY));
+    expect((await signedFetch(device, "GET", `/api/v1/artifacts/${id}/files/index.html`)).status).toBe(200);
   });
 
   it("looks at every file, also past the first thousand", async () => {

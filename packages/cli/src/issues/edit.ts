@@ -1,4 +1,4 @@
-import type { IssueChangeResponse, IssueUpdate } from "@artifact/shared";
+import { type IssueChangeResponse, type IssueUpdate, setBoxes } from "@artifact/shared";
 import type { Agent } from "../agent.ts";
 import { session, signedJson } from "../client.ts";
 import { ArtifactError, badArgs } from "../error.ts";
@@ -9,7 +9,7 @@ import { formatChange, USER } from "./format.ts";
 import { key, keys, links, pictures, priority } from "./input.ts";
 import { issue, keyOf } from "./issue.ts";
 import { BODY, bodyOf, each, given, onlyIssue, orNone, usage } from "./line.ts";
-import { withPictures } from "./pictures.ts";
+import { type Picture, uploadPictures, withPictures } from "./pictures.ts";
 
 /** What is sent, as it is written: keys as text ("HAR-12"), states and priorities by name. */
 export type Written<T> = {
@@ -23,15 +23,23 @@ export type Written<T> = {
 };
 type IssueChange = Written<IssueUpdate> & { pictures?: string[] };
 
-async function changeIssue(key: string, change: IssueChange): Promise<IssueChangeResponse> {
-  const { pictures, ...rest } = change;
+interface Changed {
+  changed: IssueChangeResponse;
+  /** Those that were put into its description. */
+  pictures: Picture[];
+}
+
+export async function changeIssue(key: string, { pictures: files, ...change }: IssueChange): Promise<Changed> {
   const k = await keyOf(key);
-  if (pictures?.length) {
+  let pictures: Picture[] = [];
+  if (files?.length) {
     const now = await issue(k);
-    rest.base ??= now.body;
-    rest.body = await withPictures(now.project, rest.body ?? now.body, pictures);
+    pictures = await uploadPictures(now.project, files);
+    change.base ??= now.body;
+    change.body = withPictures(change.body ?? now.body, pictures);
   }
-  return signedJson<IssueChangeResponse>(session(), "PATCH", `/api/v1/issues/${k}`, rest);
+  const changed = await signedJson<IssueChangeResponse>(session(), "PATCH", `/api/v1/issues/${k}`, change);
+  return { changed, pictures };
 }
 
 /** What can be changed of an issue, by `issue edit`, and by `issue start` and `issue done` in one go with their own. */
@@ -101,7 +109,7 @@ const editCommand = command({
     const key = onlyIssue("edit", words, " --state in_progress, or what else is to change");
     const change = changeFrom(options);
     if (!Object.keys(change).length) throw usage("edit <key> with what to change, e.g. --state in_progress");
-    return changeIssue(key, change);
+    return (await changeIssue(key, change)).changed;
   },
   text: (r) => formatChange(r),
 });
@@ -115,12 +123,12 @@ export const start = command({
   run: async ({ words, options }) => {
     const key = onlyIssue("start", words);
     const branch = options.branch === undefined ? workingBranch() : orNone(options.branch);
-    const r = await changeIssue(key, given({ ...changeFrom(options), state: "in_progress", branch }));
+    const { changed } = await changeIssue(key, given({ ...changeFrom(options), state: "in_progress", branch }));
     if (branch === undefined)
-      r.notes.push(
+      changed.notes.push(
         "You are on no branch of its own; start it again once you are, so that others see where it is worked on.",
       );
-    return r;
+    return changed;
   },
   text: (r) => formatChange(r),
 });
@@ -134,7 +142,7 @@ export const done = command({
     const key = onlyIssue("done", words);
     // One that says the same as another is not done, but given up: the site knows.
     const state = options["duplicate-of"] ? {} : { state: "done" };
-    return changeIssue(key, { ...state, ...changeFrom(options) });
+    return (await changeIssue(key, { ...state, ...changeFrom(options) })).changed;
   },
   text: (r) => formatChange(r),
 });
@@ -217,18 +225,20 @@ const editTool = tool({
       const base = (await issue(k)).body;
       description = { body: withEdits(base, edits), base };
     } else if (change.body !== undefined) description = { body: change.body, base: await rewritten(k, agent) };
-    const r = await changeIssue(k, { ...change, ...description });
+    const { changed, pictures } = await changeIssue(k, { ...change, ...description });
 
-    const known = agent.descriptions.get(k);
-    if (description && !edits) agent.descriptions.set(k, description.body);
-    else if (edits && known !== undefined) {
+    // What the agent did it knows. What others did meanwhile it still does not, so its next text does not undo that.
+    const known = change.body ?? agent.descriptions.get(k);
+    if (known !== undefined) {
       try {
-        agent.descriptions.set(k, withEdits(known, edits));
+        const written = withPictures(edits ? withEdits(known, edits) : known, pictures);
+        const ticked = setBoxes(written, change.check ?? [], true).md;
+        agent.descriptions.set(k, setBoxes(ticked, change.uncheck ?? [], false).md);
       } catch {
         // The edited place reads otherwise than when this agent read it: what it knows stays as old as it is.
       }
     }
-    return formatChange(r, "Now", USER);
+    return formatChange(changed, "Now", USER);
   },
 });
 

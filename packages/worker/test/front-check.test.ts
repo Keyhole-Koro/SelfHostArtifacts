@@ -1,4 +1,4 @@
-import { frontChangeSchema, MAX_SHAPE_BYTES, REGIONS, type Region, type Shape } from "@artifact/shared";
+import { MAX_SHAPE_BYTES, REGIONS, type Region, type Shape } from "@artifact/shared";
 import { describe, expect, it } from "@artifact/testing";
 import { check, checkChange, type Known } from "../src/fronts/check.ts";
 import { STANDARD_SHAPES } from "../src/fronts/standard.ts";
@@ -88,7 +88,11 @@ describe("what is wrong with a front", () => {
     expect(wrong({ ...work, sort: "-updated" })).toEqual([]);
     expect(wrong({ show: "pick", of: "issues", field: "title" }, "left")[0]).toContain('There is no field "title"');
     expect(wrong({ ...work, as: "tree" })).toEqual(["centre.work: as: only pages make a tree."]);
-    expect(wrong({ ...work, of: "pages", as: "tree", sort: "title" })[0]).toContain("a tree has an order of its own");
+    const tree = { ...work, of: "pages", as: "tree" };
+    for (const more of [{ sort: "title" }, { limit: 5 }])
+      expect(wrong({ ...tree, ...more })[0]).toContain("a tree has an order of its own");
+    expect(wrong({ ...tree, where: { label: "guide" } })).toEqual([]);
+    expect(wrong({ ...tree, where: { milestone: "Launch" } })[0]).toContain("where");
   });
 
   it("is a page that the project does not have", () => {
@@ -164,35 +168,8 @@ describe("what a change makes wrong", () => {
       { id: "next", show: "list", of: "issues" },
     ]);
     expect(check(after, known)).toHaveLength(1);
-    expect(checkChange(before, after, known)).toEqual([]);
+    expect(checkChange([before], after, known)).toEqual([]);
     const worse = front([{ ...work, where: { milestone: "Gone" }, group: "x" }]);
-    expect(checkChange(before, worse, known)).toHaveLength(1);
-  });
-});
-
-describe("what an agent sends to change a front", () => {
-  const sent = (more: object) =>
-    frontChangeSchema.safeParse({ project: "Harbor", base: 0, what: "Shows the boats", ...more });
-  it("is steps with ids of small letters, or the number of a change to take back", () => {
-    expect(
-      sent({ steps: [{ put: { id: "work", limit: 3 }, after: null }, { take_out: "next" }, { fold: ["left"] }] })
-        .success,
-    ).toBe(true);
-    expect(sent({ undo: 4 }).success).toBe(true);
-    for (const id of ["", "Work", "1st", "a b", "x".repeat(33), "__proto__"])
-      expect(sent({ steps: [{ put: { id } }] }).success, id).toBe(false);
-  });
-
-  it("is refused with what is wrong with the step, or with the steps that there are", () => {
-    const reasons = (step: unknown) =>
-      sent({ steps: [step] }).error!.issues.map(({ path, message }) => `${path.join(".")}: ${message}`);
-    expect(reasons({ put: { id: "work" }, in: "middle" })).toEqual([
-      'steps.0: in: Invalid option: expected one of "header"|"left"|"centre"|"right"|"footer"',
-    ]);
-    expect(reasons({ put: { id: "Work" } })[0]).toContain("steps.0.put.id: an id begins with a small letter");
-    expect(reasons({ take_out: "next", in: "left" })).toEqual(['steps.0: Unrecognized key: "in"']);
-    expect(reasons({ fold: ["header"] })[0]).toContain('fold.0: Invalid option: expected one of "left"|"right"');
-    for (const step of [{}, { drop: "next" }, "take_out", null])
-      expect(reasons(step)[0], JSON.stringify(step)).toContain('is no step. A step is { "put"');
+    expect(checkChange([before], worse, known)).toHaveLength(1);
   });
 });

@@ -1,0 +1,270 @@
+/** What people read who come in, go out, or let a computer in. How a passkey works is in passkeys.test.ts. */
+import { beforeAll, beforeEach, describe, expect, it } from "@artifact/testing";
+import { sha256Hex } from "../src/core/encoding.ts";
+import { browserGet, browserPost, createTestUser, ORIGIN, sessionCookie } from "./support/helpers.ts";
+import { wordsOf } from "./support/project.ts";
+import { env, SELF } from "./support/runtime.ts";
+
+const JAPANESE = { "accept-language": "ja" };
+
+/** What a screen says, on its sheet and under it, and where it leads. */
+async function read(answer: Response) {
+  const html = await answer.text();
+  return {
+    status: answer.status,
+    language: /<html lang="(.*?)"/.exec(html)?.[1],
+    sheet: wordsOf(html.slice(html.indexOf("<section"), html.indexOf("</section>"))),
+    under: wordsOf(html.slice(html.indexOf('<div class="soft"'), html.indexOf("</main>"))),
+    ways: [...html.matchAll(/<a class="btn[^"]*" href="([^"]*)"/g)].map(([, href]) => href),
+    buttons: [...html.matchAll(/<button[^>]*>([^<]*)/g)].map(([, says]) => says),
+    html,
+  };
+}
+const look = async (path: string, cookie?: string, headers: Record<string, string> = JAPANESE) =>
+  read(await browserGet(path, cookie, headers));
+
+/** An invite as the site keeps it. */
+async function invite(role: "root" | "viewer", expires_at = "2999-01-01"): Promise<string> {
+  const token = crypto.randomUUID();
+  await env.DB.prepare("insert into invites (token_hash, role, expires_at) values (?, ?, ?)")
+    .bind(await sha256Hex(token), role, expires_at)
+    .run();
+  return `/invite/${token}`;
+}
+
+/** The site does what `npx wrangler dev` does not: it asks who somebody is. */
+beforeAll(() => {
+  env.DEV_LOGIN = undefined;
+});
+
+describe("the screen for signing in", () => {
+  it("says whom to ask while the site has no owner, and has no button that leads nowhere", async () => {
+    const screen = await look("/auth/login");
+    expect(screen).toMatchObject({ status: 200, language: "ja", buttons: [], under: "" });
+    expect(screen.sheet).toBe(
+      "ログイン このサイトには、まだオーナーがいません。 pnpm run deploy が表示した、オーナー用のリンクを開いてください。",
+    );
+  });
+
+  describe("with an owner", () => {
+    beforeAll(() => createTestUser("root"));
+
+    it("asks for a passkey, and says how to get one", async () => {
+      const screen = await look("/auth/login?next=/p/Harbor%20Pilots");
+      expect(screen).toMatchObject({ sheet: "ログイン パスキーでログイン", buttons: ["パスキーでログイン"] });
+      expect(screen.under).toMatch(/^この端末にパスキーがないとき 招待された人は、.*「アカウント」でQRコードを表示し/);
+      expect(screen.html).toContain(
+        `data-verify="/auth/passkey/login/verify?next=${encodeURIComponent("/p/Harbor%20Pilots")}"`,
+      );
+      expect((await look("/auth/login", undefined, {})).sheet).toBe("Sign in Sign in with a passkey");
+    });
+
+    it("tells whoever came in by a computer's link why they are asked", async () => {
+      const { cookie, userId } = await sessionCookie("root");
+      expect((await look("/auth/login?next=/settings", cookie)).sheet).toBe("ログイン パスキーでログイン");
+      await env.DB.prepare("update sessions set session_kind = 'device' where user_id = ?").bind(userId).run();
+      const screen = await look("/auth/login?next=/settings", cookie);
+      expect(screen.sheet).toBe(
+        "ログイン パソコンからのリンクで入っているので、いまは見ることしかできません。続けるには、パスキーでログインしてください。 パスキーでログイン",
+      );
+    });
+  });
+});
+
+describe("a link that signs in", () => {
+  async function link(next: string, { kind = "full", of }: { kind?: string; of?: string } = {}): Promise<string> {
+    const token = crypto.randomUUID();
+    await env.DB.prepare(
+      "insert into login_links (token_hash, user_id, next, expires_at, session_kind) values (?, ?, ?, '2999-01-01', ?)",
+    )
+      .bind(await sha256Hex(token), of ?? (await createTestUser("root")), next, kind)
+      .run();
+    return `/auth/link/${token}`;
+  }
+  /** What a browser gets that comes from a terminal or a QR code, and from no other site. */
+  const FROM_OUTSIDE = { ...JAPANESE, "sec-fetch-site": "none" };
+  const signsIn = (answer: Response) => /^__Host-artifact_session=[^;]/.test(answer.headers.get("set-cookie") ?? "");
+
+  it("goes on by itself to where it leads, once", async () => {
+    const path = await link("/a/0123456789abcdef?comments=1&at=2");
+    const answer = await browserGet(path, undefined, FROM_OUTSIDE);
+    expect(answer.headers.get("set-cookie")).toMatch(/^__Host-artifact_session=.+SameSite=Strict/);
+    const screen = await read(answer);
+    expect(screen).toMatchObject({ status: 200, sheet: "ログインしました 続ける" });
+    const next = "/a/0123456789abcdef?comments=1&amp;at=2";
+    expect(screen.ways).toEqual([next]);
+    expect(screen.html).toContain(`<meta http-equiv="refresh" content="0;url=${next}">`);
+
+    expect(await look(path)).toMatchObject({
+      status: 403,
+      sheet:
+        "このログイン用リンクは、もう使えません リンクは2分以内に1回だけ使えます。リンクかQRコードを、もう一度作ってください。 ログイン",
+      ways: ["/auth/login"],
+    });
+  });
+
+  it("never leads to another site", async () => {
+    const { html, ways } = await look(await link("//elsewhere.example/"), undefined, FROM_OUTSIDE);
+    expect(ways).toEqual(["/"]);
+    expect(html).not.toContain("elsewhere");
+  });
+
+  it("asks whoever another site has led here, because the browser does not say then who is signed in", async () => {
+    const path = await link("/p/Harbor", { of: await createTestUser("viewer") });
+    for (const from of ["cross-site", undefined]) {
+      const answer = await browserGet(path, undefined, { ...JAPANESE, ...(from && { "sec-fetch-site": from }) });
+      expect(answer.headers.getSetCookie()).toEqual([]);
+      const screen = await read(answer);
+      expect(screen.sheet).toBe(
+        "Viewerとしてログインしますか？ 開いたのは、このブラウザでログインするためのリンクです。 ログイン",
+      );
+      expect(screen.html).not.toContain("http-equiv");
+    }
+    expect((await browserPost(path, "", {}, "https://elsewhere.example")).status).toBe(403);
+    const answer = await browserPost(path, "", {});
+    expect(signsIn(answer)).toBe(true);
+    expect((await read(answer)).ways).toEqual(["/p/Harbor"]);
+  });
+
+  it("does not make somebody else of whoever is signed in, unless they agree", async () => {
+    const alex = await sessionCookie("root");
+    const path = await link("/p/Harbor", { of: await createTestUser("viewer") });
+    const asks =
+      "Viewerとしてログインしますか？ このブラウザでは、Owner（オーナー）としてログインしています。このリンクはViewer（ゲスト）用で、切り替えたあとにすることは、その人がしたことになります。 切り替えない 切り替える";
+    expect(await look(path, alex.cookie, FROM_OUTSIDE)).toMatchObject({
+      status: 200,
+      sheet: asks,
+      ways: ["/p/Harbor"],
+    });
+    // As when another site led here: then only the form that is sent from our page brings the cookie.
+    const unasked = await browserPost(path, alex.cookie, { csrf: "" }, ORIGIN, JAPANESE);
+    expect(unasked.headers.getSetCookie()).toEqual([]);
+    expect((await read(unasked)).sheet).toBe(asks);
+    expect((await browserGet("/", alex.cookie)).status).toBe(200);
+
+    expect(signsIn(await browserPost(path, alex.cookie, { csrf: alex.csrf }))).toBe(true);
+    expect((await browserGet("/", alex.cookie)).status).toBe(302);
+    expect((await browserPost(path, alex.cookie, { csrf: alex.csrf })).status).toBe(403);
+  });
+
+  it("leaves whoever may do more signed in as they are, and lets others do more", async () => {
+    const { cookie, userId } = await sessionCookie("root");
+    for (const kind of ["device", "full"]) {
+      const answer = await browserGet(await link("/p/Harbor", { of: userId, kind }), cookie, FROM_OUTSIDE);
+      expect(answer.headers.getSetCookie()).toEqual([]);
+      expect((await read(answer)).ways).toEqual(["/p/Harbor"]);
+    }
+    await env.DB.prepare("update sessions set session_kind = 'device' where user_id = ?").bind(userId).run();
+    expect(signsIn(await browserGet(await link("/", { of: userId }), cookie, FROM_OUTSIDE))).toBe(true);
+    const { results } = await env.DB.prepare("select session_kind from sessions where user_id = ?").bind(userId).all();
+    expect(results).toEqual([{ session_kind: "full" }]);
+  });
+});
+
+describe("an invite", () => {
+  it("tells the future owner and everybody else what they can do here", async () => {
+    const owner = await look(await invite("root"));
+    expect(owner.sheet).toMatch(
+      /^このサイトのオーナーになる オーナーは、人を招待し、.* 名前 ほかの人にも表示されます。 パスキーを作る$/,
+    );
+    expect(owner.under).toBe("指紋、顔、端末のパスコードのどれかで確かめます。パスワードはありません。");
+    const guest = await look(await invite("viewer"), undefined, {});
+    expect(guest.sheet).toBe(
+      "You are invited Choose a name and create a passkey, and you see the pages and issues that are shared here. Your name Others see it. Create a passkey",
+    );
+  });
+
+  it("that has ended leads whoever has a passkey on", async () => {
+    expect(await look(await invite("viewer", "2020-01-01"), undefined, {})).toMatchObject({
+      status: 404,
+      sheet: expect.stringMatching(/^This invite link has expired An invite works once, within 7 days\. .* Sign in$/),
+      ways: ["/auth/login"],
+    });
+  });
+
+  it("wants a name, and says so in the reader's language", async () => {
+    const path = await invite("viewer");
+    const ask = async (address: string, body: object, headers = {}) => {
+      const answer = await SELF.fetch(`${ORIGIN}${address}/options`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: ORIGIN, ...headers },
+        body: JSON.stringify(body),
+      });
+      return { status: answer.status, ...((await answer.json()) as { error?: string; user?: { name: string } }) };
+    };
+    const says = "名前は1〜64文字で入れてください。";
+    expect(await ask(path, { name: "  " }, JAPANESE)).toEqual({ status: 400, error: says });
+    expect(await ask(path, { name: "x".repeat(65) }, JAPANESE)).toEqual({ status: 400, error: says });
+    expect(await ask(path, {})).toEqual({ status: 400, error: "A name is 1 to 64 characters." });
+    expect(await ask(path, { name: "  Mika \n Mori " })).toMatchObject({ status: 200, user: { name: "Mika Mori" } });
+    expect(await ask("/invite/none", { name: "Mika" }, JAPANESE)).toEqual({
+      status: 404,
+      error: "この招待リンクは、もう使えません。新しいリンクを送ってもらってください。",
+    });
+  });
+});
+
+describe("signing out", () => {
+  it("ends the session and leads back in", async () => {
+    const { cookie, csrf } = await sessionCookie("viewer");
+    const screen = await read(await browserPost("/auth/logout", cookie, { csrf }, ORIGIN, JAPANESE));
+    expect(screen).toMatchObject({ status: 200, sheet: "ログアウトしました もう一度ログイン", ways: ["/auth/login"] });
+    expect((await browserGet("/", cookie)).status).toBe(302);
+  });
+});
+
+describe("a computer that asks to be connected", () => {
+  let owner: Awaited<ReturnType<typeof sessionCookie>>;
+  beforeEach(async () => {
+    owner = await sessionCookie("root");
+  });
+
+  /** Its code. */
+  async function asks(name: string): Promise<string> {
+    const answer = await SELF.fetch(`${ORIGIN}/api/v1/devices/pair`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.7" },
+      body: JSON.stringify({ name, public_key: "a".repeat(43) }),
+    });
+    return ((await answer.json()) as { code: string }).code;
+  }
+  const decide = (code: string, decision: string) =>
+    browserPost(`/pair/${code}`, owner.cookie, { csrf: owner.csrf, decision });
+
+  it("is shown with its code, its name and where it is, and the owner decides", async () => {
+    const code = await asks("studio <mac>");
+    const screen = await look(`/pair/${code}`, owner.cookie);
+    expect(screen).toMatchObject({ status: 200, buttons: ["断る", "つなぐ"] });
+    expect(screen.sheet).toContain(
+      `確かめてください。 ${code} パソコン studio &lt;mac&gt; 申し込み元 203.0.113.7 期限 `,
+    );
+    expect(screen.under).toBe("いま artifact login を実行した覚えがなければ、断ってください。");
+
+    const answer = await decide(code, "approve");
+    expect([answer.status, answer.headers.get("location")]).toEqual([303, `/pair/${code}`]);
+    expect(await look(`/pair/${code}`, owner.cookie)).toMatchObject({
+      status: 200,
+      buttons: [],
+      sheet: "studio &lt;mac&gt;をつなぎました ターミナルに戻って続けてください。この画面は閉じてかまいません。 ホーム",
+      ways: ["/"],
+    });
+  });
+
+  it("stays out when the owner refuses, whatever is sent afterwards", async () => {
+    const code = await asks("studio");
+    await decide(code, "deny");
+    await decide(code, "approve");
+    expect((await look(`/pair/${code}`, owner.cookie, {})).sheet).toBe(
+      "Refused studio can do nothing here. If that was a mistake, run artifact login again. Home",
+    );
+  });
+
+  it("can ask only for a while", async () => {
+    const code = await asks("studio");
+    await env.DB.prepare("update pairings set expires_at = '2020-01-01' where code = ?").bind(code).run();
+    const says =
+      "この申し込みは、もう使えません 申し込みの期限は10分です。もう一度 artifact login を実行してください。 ホーム";
+    expect(await look(`/pair/${code}`, owner.cookie)).toMatchObject({ status: 200, sheet: says });
+    expect(await look("/pair/NONE-NONE", owner.cookie)).toMatchObject({ status: 404, sheet: says });
+  });
+});

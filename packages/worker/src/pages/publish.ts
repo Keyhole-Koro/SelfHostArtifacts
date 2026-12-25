@@ -3,15 +3,16 @@ import { attempt } from "../core/attempt.ts";
 import { type AuditMetadata, audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
+import { first, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { projectNamed } from "../projects/projects.ts";
 import { record, refreshUpdate } from "./activity.ts";
-import { blobKey } from "./blobs.ts";
+import { blobsKept } from "./blobs.ts";
 import { homeOf } from "./lists.ts";
 import { leave } from "./presence.ts";
 import { indexLater } from "./semantic.ts";
 import { type ArtifactRow, addVersion, createArtifact, getArtifact, type Maker, type NewVersion } from "./store.ts";
-import { moving, type Place, subtreeOf, wholeTree } from "./tree.ts";
+import { canHold, moving, overtaken, type Place } from "./tree.ts";
 import { pageTarget, setWatch } from "./watches.ts";
 
 /**
@@ -63,7 +64,12 @@ export async function createPage(
 ): Promise<Made> {
   const made = { id: randomId(), version: 1, project };
   const above = parent === undefined ? ((await homeOf(work.db, project))?.id ?? null) : parent;
-  await createArtifact(work.db, made.id, version, makerOf(work), { project, parent: above, set });
+  const place = { project, parent: above, set };
+  // A page takes on what restricts the one above it. Under one that is in the trash by now, it would be open to all.
+  if (!(await createArtifact(work.db, made.id, version, makerOf(work), place, canHold(above, project)))) {
+    if (above) await checkParent(work, above, project);
+    throw new Refusal(409, "overtaken", "Something that this page needs has just been changed. Try again.");
+  }
   await versionMade(work, "created", made, version, how);
   return made;
 }
@@ -79,7 +85,8 @@ export async function saveVersion(
   const moves = await moving(work.db, page, place);
   if (!(await addVersion(work.db, page.id, made.version, version, makerOf(work), moves))) {
     const latest = await getArtifact(work.db, page.id);
-    throw conflict(work, latest?.current_version ?? made.version);
+    if (latest && latest.current_version !== page.current_version) throw conflict(work, latest.current_version);
+    throw await overtaken(work.db, page.id);
   }
   await versionMade(work, "updated", made, version, how);
   return made;
@@ -118,16 +125,17 @@ function makerOf({ actor }: Work): Maker {
   throw new Error("Only a person or an agent makes a version.");
 }
 
-/** Looks up every file of a manifest in the bucket. */
-export async function resolveFiles({ blobs }: Work, asked: Manifest["files"]): Promise<NewVersion["files"]> {
+/** Looks up every file of a manifest. */
+export async function resolveFiles({ db }: Work, asked: Manifest["files"]): Promise<NewVersion["files"]> {
   const files: NewVersion["files"] = {};
   const missing: string[] = [];
-  const stored = await Promise.all(Object.values(asked).map((ref) => blobs.head(blobKey(hashOf(ref)))));
-  Object.entries(asked).forEach(([path, ref], i) => {
-    const object = stored[i];
-    if (object) files[path] = { sha256: hashOf(ref), size: object.size, type: contentTypeFor(path)! };
-    else missing.push(path);
-  });
+  const kept = await blobsKept(db, Object.values(asked).map(hashOf));
+  for (const [path, ref] of Object.entries(asked)) {
+    const sha256 = hashOf(ref);
+    const size = kept.get(sha256);
+    if (size === undefined) missing.push(path);
+    else files[path] = { sha256, size, type: contentTypeFor(path)! };
+  }
   if (missing.length)
     throw new Refusal(400, "missing_blobs", `These files were not uploaded: ${missing.sort().join(", ")}`, { missing });
   const total = Object.values(files).reduce((sum, file) => sum + file.size, 0);
@@ -152,7 +160,11 @@ export async function checkParent(
   project: string | null,
   page?: ArtifactRow,
 ): Promise<void> {
-  const parent = await getArtifact(db, parentId);
+  const parent = await first<Pick<ArtifactRow, "project"> & { fits: number }>(
+    db,
+    sql`select project, ${canHold(parentId, project, page?.id)} as fits from artifacts
+      where id = ${parentId} and deleted_at is null`,
+  );
   if (!parent) throw new Refusal(400, "bad_parent", "The parent page does not exist (or it is in the trash).");
   if (parent.project !== project)
     throw new Refusal(
@@ -160,8 +172,7 @@ export async function checkParent(
       "bad_parent",
       `The parent page is ${inProject(parent.project)}; a page and its parent share one.`,
     );
-  if (page && subtreeOf(await wholeTree(db, project), page.id).has(parentId))
-    throw new Refusal(400, "bad_parent", "A page cannot go under itself or a page below it.");
+  if (!parent.fits) throw new Refusal(400, "bad_parent", "A page cannot go under itself or a page below it.");
 }
 
 /** Another version was saved meanwhile. An agent reads what to do, the script of an editor knows (`more` helps it). */

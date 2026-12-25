@@ -187,6 +187,7 @@ export async function openSecret(work: Work, row: SecretRow): Promise<SecretEnve
 }
 
 export async function receiveSecret(work: Work, row: SecretRow): Promise<void> {
-  if (await finishSecret(work.db, row.id, "recipient", new Date().toISOString()))
-    await audit(work, "secret.receive", target(row));
+  if (!(await finishSecret(work.db, row.id, "recipient", new Date().toISOString())))
+    throw new Refusal(409, "not_opened", "Nobody has opened this secret yet.");
+  await audit(work, "secret.receive", target(row));
 }

@@ -1,10 +1,16 @@
 import type { webcrypto } from "node:crypto";
-import { type VaultEnvelope, type VaultOwner, type VaultOwnerSet, vaultContext } from "@artifact/shared";
+import {
+  type VaultCollectionDetail,
+  type VaultEnvelope,
+  type VaultOwner,
+  type VaultOwnerSet,
+  vaultContext,
+} from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
 import { deriveKey, generateKeyPair, open, packPrivateKey, seal, unpackPrivateKey } from "../crypto.ts";
 import { ArtifactError } from "../error.ts";
-import { addGrant, openGrant, readCollection, vaultCollections } from "./collections.ts";
-import { type DeviceKeyInfo, deviceKey, keyInfo } from "./device-key.ts";
+import { addGrant, openCollectionKey, openGrant, readCollection, vaultCollections } from "./collections.ts";
+import { type DeviceKey, type DeviceKeyInfo, deviceKey, keyInfo } from "./device-key.ts";
 import { findOwner, requireOwner } from "./members.ts";
 import { collectionPath } from "./names.ts";
 import { newRecoveryKey, parseRecoveryKey } from "./recovery-key.ts";
@@ -60,6 +66,13 @@ interface RecoverResult {
   collections: string[];
 }
 
+/** Whether this computer's grant opens the collection. The site knows only that there is one. */
+const opens = (detail: VaultCollectionDetail, key: DeviceKey): Promise<boolean> =>
+  openCollectionKey(detail, key).then(
+    () => true,
+    () => false,
+  );
+
 /** Gives this computer a grant for every collection that it cannot open yet. */
 export async function vaultRecover(recoveryKey: string): Promise<RecoverResult> {
   const s = session();
@@ -71,9 +84,9 @@ export async function vaultRecover(recoveryKey: string): Promise<RecoverResult> 
     privateKey: await openOwnerKey(owner, recoveryKey),
   };
   const granted: string[] = [];
-  for (const { name, readable } of (await vaultCollections()).collections) {
-    if (readable) continue;
+  for (const { name } of (await vaultCollections()).collections) {
     const detail = await readCollection(s, name);
+    if (await opens(detail, key)) continue;
     const path = `${collectionPath(name)}/owner-grant`;
     const { grant } = await signedJson<{ grant: VaultEnvelope | null }>(s, "GET", path);
     if (!grant) continue;

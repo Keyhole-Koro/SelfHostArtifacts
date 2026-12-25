@@ -20,7 +20,6 @@ interface PageViewer {
 export function Page(props: {
   title: string;
   viewer?: PageViewer;
-  passkeys?: boolean;
   narrow?: boolean;
   /** Wider than a text: a list with much beside each line, or a board. */
   width?: "wide" | "full";
@@ -39,7 +38,6 @@ export function Page(props: {
         {viewer && <meta name="csrf" content={viewer.csrf} />}
         <title>{props.title}</title>
         <style>{raw(TOKENS + STYLES)}</style>
-        {props.passkeys && <script src="/assets/passkey.js" defer></script>}
         <script src="/assets/ui.js" defer></script>
         {props.scripts?.map((src) => (
           <script src={src} defer></script>

@@ -42,11 +42,11 @@ describe("state", () => {
     process.env["XDG_CONFIG_HOME"] = mkdtempSync(join(tmpdir(), "artifact-test-"));
   });
 
-  it("remembers which file was published as which page", () => {
-    rememberPublish("/a/page.html", { id: "x", url: "u", version: 1 });
-    rememberPublish("/a/page.html", { id: "x", url: "u", version: 2 });
+  it("remembers which file was published as which page", async () => {
+    await rememberPublish("/a/page.html", { id: "x", url: "u", version: 1 });
+    await rememberPublish("/a/page.html", { id: "x", url: "u", version: 2 });
     expect(loadState().files["/a/page.html"]).toEqual({ id: "x", url: "u", version: 2 });
-    forgetPage("x");
+    await forgetPage("x");
     expect(loadState().files).toEqual({});
   });
 });

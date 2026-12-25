@@ -2,7 +2,6 @@ import { ISSUE_STATES, type IssueState } from "@artifact/shared";
 import { projectVisibleTo, visibleTo } from "../access/access.ts";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
-import { OPEN } from "../issues/rows.ts";
 
 /** What there is of a project, for its card. */
 export interface ProjectRow {
@@ -11,8 +10,6 @@ export interface ProjectRow {
   page: string | null;
   /** JSON, of the issue that changed last: its title, when, and where it stands. */
   issue: string | null;
-  /** It has open issues. */
-  works: 0 | 1;
   standard: string | null;
   /** JSON; null: its front is the standard one. */
   shape: string | null;
@@ -26,8 +23,7 @@ export const projectsQuery = ({ actor }: Pick<Reader, "actor">): Sql =>
       (select json_array(i.title, i.updated_at, i.state) from json_each(${JSON.stringify(ISSUE_STATES)}) one cross join issues i
         where i.n = (select n from issues where project = s.name and state = one.value and deleted_at is null
           order by updated_at desc limit 1)
-        order by i.updated_at desc limit 1) as issue,
-      exists (select 1 from issues where project = s.name and state in ${OPEN} and deleted_at is null) as works
+        order by i.updated_at desc limit 1) as issue
     from spaces s left join fronts f on f.project = s.name
       left join front_changes c on c.project = f.project and c.n = f.n
     where ${projectVisibleTo(actor, sql`s.name`)}`;

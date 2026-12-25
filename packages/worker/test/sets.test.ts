@@ -12,6 +12,7 @@ import {
   type TestDevice,
   uploadBlob,
 } from "./support/helpers.ts";
+import { overtakenBy } from "./support/overtaken.ts";
 import { env, SELF } from "./support/runtime.ts";
 
 /** A build: a map with a film of one flow under it, and a script they share. */
@@ -29,10 +30,11 @@ async function publishSet(
   device: TestDevice,
   files: Record<string, string>,
   body: Record<string, unknown> = {},
+  send = signedJson,
 ): Promise<{ status: number; body: any }> {
   const refs: Record<string, string> = {};
   for (const [path, text] of Object.entries(files)) refs[path] = `sha256:${await uploadBlob(device, text)}`;
-  const res = await signedJson(device, "POST", "/api/v1/sets", {
+  const res = await send(device, "POST", "/api/v1/sets", {
     key: "atlas",
     project: "Sets",
     files: refs,
@@ -51,7 +53,7 @@ const byKey = (body: any, key: string) => body.pages.find((p: any) => p.key === 
 describe("page sets", () => {
   it("makes a page of each, the film under the map, and each version holds all the files", async () => {
     const device = await createDevice();
-    const source = { repo: "MyComputer", commit: "4a9a5f5", generator: "MyAtlas 3974836" };
+    const source = { repo: "Harbor", commit: "4a9a5f5", generator: "Chartroom 3974836" };
     const { status, body } = await publishSet(device, BUILD, { source });
     expect(status).toBe(200);
     expect(body.pages.map((p: any) => [p.key, p.status, p.version])).toEqual([
@@ -280,13 +282,13 @@ describe("page sets", () => {
     const device = await createDevice();
     const first = await publishSet(device, BUILD, {
       key: "resourced",
-      source: { repo: "MyComputer", commit: "a719efe", dirty: true },
+      source: { repo: "Harbor", commit: "a719efe", dirty: true },
     });
     expect(first.body.pages.map((p: any) => p.source)).toEqual([
-      { repo: "MyComputer", commit: "a719efe", dirty: true },
-      { repo: "MyComputer", commit: "a719efe", dirty: true },
+      { repo: "Harbor", commit: "a719efe", dirty: true },
+      { repo: "Harbor", commit: "a719efe", dirty: true },
     ]);
-    const source = { repo: "MyComputer", commit: "28adebb", generator: "MyAtlas e051dab" };
+    const source = { repo: "Harbor", commit: "28adebb", generator: "Chartroom e051dab" };
     const again = await publishSet(device, BUILD, { key: "resourced", source });
     expect(again.body.pages.map((p: any) => [p.status, p.version])).toEqual([
       ["unchanged", 1],
@@ -295,15 +297,57 @@ describe("page sets", () => {
     expect(again.body.pages.map((p: any) => p.source)).toEqual([source, source]);
     const { cookie } = await sessionCookie("root");
     const html = await (await browserGet(`/a/${byKey(again.body, "film/key").id}`, cookie)).text();
-    expect(html).toContain("from MyComputer 28adebb");
+    expect(html).toContain("from Harbor 28adebb");
     expect(html).not.toContain("+ changes");
     // A build that says nothing of its source leaves what the version says, and the answer says what is there.
     const silent = await publishSet(device, BUILD, { key: "resourced" });
     expect(silent.body.pages.map((p: any) => p.source)).toEqual([source, source]);
     expect(await (await browserGet(`/a/${byKey(again.body, "film/key").id}`, cookie)).text()).toContain(
-      "from MyComputer 28adebb",
+      "from Harbor 28adebb",
     );
     expect((await detail(device, byKey(again.body, "film/key").id)).versions[0].source).toEqual(source);
+  });
+
+  it("a page that keeps its version takes new labels and links, and keeps those of which the build says nothing", async () => {
+    const device = await createDevice();
+    const other = (await publish(device, { "index.html": "tides" }, { project: "Sets" })).body.id;
+    const labeled = (labels?: string[], links?: string[]) => ({
+      key: "labeled",
+      pages: [{ ...PAGES[0]!, labels, links }],
+    });
+    const { body } = await publishSet(device, BUILD, labeled(["draft"]));
+    const { id } = body.pages[0];
+    const now = async (more: Record<string, unknown>) => {
+      expect((await publishSet(device, BUILD, more)).body.pages[0]).toMatchObject({ status: "unchanged", version: 1 });
+      const { labels, links_to } = await detail(device, id);
+      return { labels, links: links_to.map((link: { id: string }) => link.id) };
+    };
+    for (const _again of [1, 2])
+      expect(await now(labeled(["final"], [other, id]))).toEqual({ labels: ["final"], links: [other] });
+    expect(await now(labeled())).toEqual({ labels: ["final"], links: [other] });
+    expect(await now(labeled([], []))).toEqual({ labels: [], links: [] });
+    const told = await env.DB.prepare(
+      "select metadata from audit_events where target_id = ? and action = 'artifact.labels' order by event_at",
+    )
+      .bind(id)
+      .all<{ metadata: string }>();
+    expect(told.results.map(({ metadata }) => JSON.parse(metadata))).toEqual([
+      { labels: 1, set: "labeled" },
+      { labels: 0, set: "labeled" },
+    ]);
+  });
+
+  it("says so when a page that would keep its version has just gone to the trash", async () => {
+    const device = await createDevice();
+    const [map] = PAGES;
+    const { id } = (await publishSet(device, BUILD, { key: "gone", pages: [map] })).body.pages[0];
+    const trashed = overtakenBy(
+      () => signedFetch(device, "DELETE", `/api/v1/artifacts/${id}`),
+      /update versions set source/,
+    );
+    const source = { repo: "Harbor", commit: "28adebb" };
+    const late = await publishSet(device, BUILD, { key: "gone", pages: [map], source }, trashed);
+    expect(late).toMatchObject({ status: 404, body: { error: { code: "not_found" } } });
   });
 
   it("in the viewer, a link to another page's file opens that page", async () => {
@@ -329,12 +373,12 @@ describe("page sets", () => {
     const device = await createDevice();
     const { body } = await publishSet(device, BUILD, {
       key: "sourced",
-      source: { repo: "MyComputer", commit: "4a9a5f5", generator: "MyAtlas 3974836", dirty: true },
+      source: { repo: "Harbor", commit: "4a9a5f5", generator: "Chartroom 3974836", dirty: true },
     });
     const { cookie } = await sessionCookie("root");
     const html = await (await browserGet(`/a/${byKey(body, "map").id}`, cookie)).text();
-    expect(html).toContain("from MyComputer 4a9a5f5 + changes");
-    expect(html).toContain("Made by MyAtlas 3974836 from MyComputer 4a9a5f5, with changes not committed yet");
+    expect(html).toContain("from Harbor 4a9a5f5 + changes");
+    expect(html).toContain("Made by Chartroom 3974836 from Harbor 4a9a5f5, with changes not committed yet");
     const plain = await publish(device, { "index.html": "<p>plain</p>" });
     expect(await (await browserGet(`/a/${plain.body.id}`, cookie)).text()).not.toContain('class="meta source"');
   });

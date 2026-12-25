@@ -3,6 +3,7 @@
  * show, and lets those who may change the page fill in its fields.
  */
 import { all, find, make } from "../../ui/dom.browser.ts";
+import { textOf } from "../frame/file.browser.ts";
 import { openLine, tell, tokenIn } from "../frame/line.browser.ts";
 import { urlOf } from "../frame/link.browser.ts";
 import { drawer } from "./draw.browser.ts";
@@ -17,7 +18,7 @@ async function show(): Promise<void> {
   const file = main.dataset["src"] ?? "";
   let md: string;
   try {
-    md = await (await fetch(file)).text();
+    md = await textOf(file);
   } catch {
     main.textContent = "This page could not be loaded.";
     return;

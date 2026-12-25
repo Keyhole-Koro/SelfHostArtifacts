@@ -150,7 +150,7 @@ it("looks", { timeout: 300_000 }, async () => {
     ["ipad", "/p/Harbor", { ...TABLET, ...ja }],
     ["ipad-open", "/p/Harbor?open=HAR-10", { ...TABLET, ...ja }],
     ["ipad-dark", "/p/Harbor?open=HAR-1", { ...TABLET, ...ja, ...dark }],
-    ["ipad-panel", "/p/Harbor?panel=ask&say=新しいページを、右に並べて", { ...TABLET, ...ja }],
+    ["ipad-panel", "/p/Harbor?panel=ask&say=2", { ...TABLET, ...ja }],
     ["ipad-past", "/p/Harbor?panel=past", { ...TABLET, ...ja }],
     ["ipad-past-dark", "/p/Harbor?panel=past", { ...TABLET, ...ja, ...dark }],
     ["ipad-idea", "/p/Harbor?idea=4", { ...TABLET, ...ja }],
@@ -159,7 +159,7 @@ it("looks", { timeout: 300_000 }, async () => {
     ["ipad-arrange", "/p/Harbor?arrange=3", { ...TABLET, ...ja }],
     ["ipad-arrange-chosen", "/p/Harbor?arrange=2&block=ask", { ...TABLET, ...ja }],
     ["ipad-arrange-dark", "/p/Harbor?arrange=2&block=goals", { ...TABLET, ...ja, ...dark }],
-    ["ipad-did", "/p/Harbor?did=changed.3", { ...TABLET, ...ja }],
+    ["ipad-did", `/p/Harbor?did=${mio.tag}.changed.3`, { ...TABLET, ...ja }],
     ["ipad-up", "/p/Harbor", { ...TABLET, ...up, ...ja }],
     ["ipad-up-left", "/p/Harbor#left", { ...TABLET, ...up, ...ja }],
     ["ipad-up-panel", "/p/Harbor?panel=ask", { ...TABLET, ...up, ...ja }],
@@ -174,7 +174,7 @@ it("looks", { timeout: 300_000 }, async () => {
     ["phone-look", "/p/Harbor?look=1", { ...PHONE, ...ja }],
     ["phone-arrange", "/p/Harbor?arrange=2", { ...PHONE, ...ja }],
     ["phone-arrange-chosen", "/p/Harbor?arrange=2&block=ask", { ...PHONE, ...ja }],
-    ["phone-did", "/p/Harbor?did=changed.3", { ...PHONE, ...ja }],
+    ["phone-did", `/p/Harbor?did=${mio.tag}.changed.3`, { ...PHONE, ...ja }],
     ["en", "/p/Harbor?open=HAR-10", { ...TABLET, locale: "en-US" }],
     ["en-panel", "/p/Harbor?panel=ask", { ...TABLET, locale: "en-US" }],
     ["en-idea", "/p/Harbor?idea=4", { ...TABLET, locale: "en-US" }],
@@ -201,7 +201,7 @@ it("looks", { timeout: 300_000 }, async () => {
     ["state", "/p/Harbor/issues?open=HAR-1", { ...TABLET, ...ja }],
     ["state-dark", "/p/Harbor?open=HAR-4", { ...TABLET, ...ja, ...dark }],
     ["state-phone", "/p/Harbor/issues?open=HAR-1", { ...PHONE, ...ja }],
-    ["state-did", "/p/Harbor/issues?open=HAR-1&did=moved.HAR-1.in_review", { ...TABLET, ...ja }],
+    ["state-did", `/p/Harbor/issues?open=HAR-1&did=${mio.tag}.moved.HAR-1.in_review`, { ...TABLET, ...ja }],
   ];
   for (const [name, path, screen] of shots) {
     if (only && !name.match(only)) continue;

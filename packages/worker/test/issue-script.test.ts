@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
-import { drawnSize, keyFor, pictureLink, pictureMark, pictureName } from "../src/issues/script/rules.ts";
+import { drawnSize, pictureLink, pictureName } from "../src/issues/script/rules.ts";
 import { refusalWords } from "../src/ui/refusal-words.ts";
 
 describe("what our scripts say when the site refuses", () => {
@@ -17,19 +17,6 @@ describe("what our scripts say when the site refuses", () => {
   });
 });
 
-describe("a project that the site does not know", () => {
-  it("gets a key from what its name begins with", () => {
-    expect(["Harbor", "The new boat", "Écluse", "o'Neill", "3 otters"].map(keyFor)).toEqual([
-      "HAR",
-      "THE",
-      "ECL",
-      "ONE",
-      "OTT",
-    ]);
-    expect(["港", "2027", "A1b2"].map(keyFor)).toEqual(["", "", "A1B"]);
-  });
-});
-
 describe("a picture in a text", () => {
   it("is called as its file, which cannot end the link early", () => {
     expect(["map.png", " my [old]\t(map).png", "[]", ""].map(pictureName)).toEqual([
@@ -40,11 +27,6 @@ describe("a picture in a text", () => {
     ]);
     expect(pictureLink("my old map .png", "/issues/files/1")).toBe("![my old map](/issues/files/1)");
     expect(pictureLink("v1.2 of the map", "/issues/files/2")).toBe("![v1.2 of the map](/issues/files/2)");
-  });
-
-  it("has a mark of its own while it is on its way, also beside one of the same name", () => {
-    expect(pictureMark("map.png", 1)).toBe("![Uploading map.png (1)…]()");
-    expect(pictureMark("map.png", 1)).not.toBe(pictureMark("map.png", 2));
   });
 
   it("is drawn as large as a tablet can", () => {

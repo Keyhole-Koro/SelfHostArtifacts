@@ -1,7 +1,17 @@
 import type { FrontKind, Region, Shape } from "@artifact/shared";
 import type { Asset } from "../ui/assets.ts";
 import { asset } from "../ui/assets.ts";
-import { type Beside, type DockPlace, dockOf, frame, type Panes, panes, projectAddress } from "../ui/frame.ts";
+import {
+  type Beside,
+  type DockPlace,
+  dockOf,
+  type Frame,
+  frame,
+  type Panes,
+  panes,
+  projectAddress,
+  type Step,
+} from "../ui/frame.ts";
 import { attributes, type Html, html, type Piece } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import { count } from "../ui/parts.ts";
@@ -11,6 +21,7 @@ import type { Around } from "./around.ts";
 import arrangeScript from "./arrange.browser.ts?script";
 import { doneLine } from "./done.ts";
 import { placesOf } from "./regions.ts";
+import { NO_BLOCKS } from "./standard.ts";
 import { FRONT_WORDS } from "./words.ts";
 
 /** For whoever can arrange blocks. */
@@ -18,32 +29,43 @@ export const ARRANGE_SCRIPT: Asset = asset("arrange.js", arrangeScript);
 
 /** What stands on one of the screens of a project. */
 export interface Drawn {
-  /** The place inside the project that it is. */
+  /** The place inside the project that it is, or in which it is. */
   at: "top" | FrontKind;
-  /** What tells this screen from others of the same place, if that is to begin at its top. */
-  view?: string;
+  /** What it is called, if it is one thing of that place: a page, an issue. */
+  title?: string | undefined;
+  /** How that is reached from the project. */
+  trail?: readonly Step[] | undefined;
+  /** What can be done with it, at the end of the header. Without it: the way to change the screen. */
+  tools?: Piece;
+  /** The same for a phone, which has it at the lower edge, beside the ways out. */
+  acts?: readonly DockPlace[] | undefined;
+  place?: Panes["place"];
   shape: Shape;
-  regions: Partial<Record<Region, Piece>>;
+  regions: Partial<Record<Exclude<Region, "centre">, Piece>> & { centre?: Panes["centre"] };
   chosen?: Beside | undefined;
   panel?: Beside | undefined;
   bar?: Html | undefined;
   arranging?: boolean | undefined;
+  /** The line that says what was just done, if this screen has its own words for it. */
+  toast?: Piece;
+  scripts?: Frame["scripts"];
 }
 
 /** What all screens of a project have in common: the rail, its header, the ways inside, and the bar of a phone. */
 export function projectScreen(it: Around, drawn: Drawn): Html {
   const { screen, mayChange } = it;
-  const { at, shape, regions, chosen, panel, bar, arranging } = drawn;
+  const { at, title, trail, tools, shape, regions, chosen, panel, bar, arranging } = drawn;
   // An idea can also be another sign or colour, which shows wherever the project is named.
-  const project = { ...it.project, look: shape.look };
+  const project = it.front ? { ...it.project, look: shape.look } : it.project;
   const projects = it.projects.map((one) => (one.name === project.name ? project : one));
   const all: Panes = {
     project,
     heading: project.name,
-    facts: regions.header,
-    tools: mayChange && !bar ? changeButton(it, at) : null,
+    trail,
+    facts: trail ? null : regions.header,
+    tools: tools ?? (mayChange && it.front && !bar ? changeButton(it, at) : null),
     places: arranging ? [] : placesOf(it, shape, at),
-    place: drawn.view ?? at,
+    place: drawn.place,
     left: regions.left,
     centre: regions.centre,
     right: regions.right,
@@ -54,15 +76,16 @@ export function projectScreen(it: Around, drawn: Drawn): Html {
     arranging,
     folded: shape.folded ?? [],
   };
+  const called = title ?? (at === "top" ? undefined : KIND_WORDS[screen.lang][at]);
   return frame(screen, {
-    title: `${at === "top" ? "" : `${KIND_WORDS[screen.lang][at]} – `}${project.name} – ${screen.url.host}`,
+    title: [called, project.name, screen.url.host].filter(Boolean).join(" – "),
     at: { project: project.name },
     projects,
     body: panes(screen, all),
-    dock: bar ? null : dockOf(screen, dockPlaces(it, all, at)),
-    toast: doneLine(it),
+    dock: bar ? null : dockOf(screen, trail ? dockInside(it, all, drawn) : dockPlaces(it, all, at)),
+    toast: drawn.toast ?? doneLine(it),
     pulse: pulseOn(it),
-    scripts: mayChange ? [ARRANGE_SCRIPT] : [],
+    scripts: arranging ? [ARRANGE_SCRIPT] : drawn.scripts,
   });
 }
 
@@ -92,7 +115,7 @@ function dockPlaces(it: Around, { places = [], left }: Panes, at: Drawn["at"]): 
     { href: "/", icon: "home", label: t.home, waiting: screen.viewer.deciding },
     ...places.slice(0, more ? 2 : 3),
     ...(more ? [{ href: "#left", icon: "list" as const, label: t.more }] : []),
-    ...(mayChange
+    ...(mayChange && it.front
       ? [
           {
             href: toChange(it, at, { open: null }),
@@ -105,19 +128,20 @@ function dockPlaces(it: Around, { places = [], left }: Panes, at: Drawn["at"]): 
   ];
 }
 
+/** The same where one thing of the project stands: home, the list that it is in, all else at the left, and what one does. */
+function dockInside({ screen }: Around, { places = [], left }: Panes, { acts = [] }: Drawn): DockPlace[] {
+  const t = FRAME_WORDS[screen.lang];
+  return [
+    { href: "/", icon: "home", label: t.home, waiting: screen.viewer.deciding },
+    ...places.filter(({ current }) => current),
+    ...(left || places.length ? [{ href: "#left", icon: "list" as const, label: t.more }] : []),
+    ...acts,
+  ];
+}
+
 /** A project in which there is nothing. It says how the first thing comes there. */
 export function emptyScreen(it: Around): Html {
-  const { screen, project, projects } = it;
-  const t = FRONT_WORDS[screen.lang];
-  return frame(screen, {
-    title: `${project.name} – ${screen.url.host}`,
-    at: { project: project.name },
-    projects,
-    body: panes(screen, {
-      project,
-      heading: project.name,
-      centre: html`<section class="block"><h2>${t.emptyTitle}</h2><p class="soft">${t.emptySay}</p></section>`,
-    }),
-    pulse: pulseOn(it),
-  });
+  const t = FRONT_WORDS[it.screen.lang];
+  const centre = html`<section class="block"><h2>${t.emptyTitle}</h2><p class="soft">${t.emptySay}</p></section>`;
+  return projectScreen(it, { at: "top", shape: NO_BLOCKS, regions: { centre } });
 }

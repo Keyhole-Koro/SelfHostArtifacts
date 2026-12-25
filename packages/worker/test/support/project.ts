@@ -43,7 +43,7 @@ export const page = async (project: string | null, title: string, more: object =
   ).body.id;
 /** Changes the front. With `asked` it counts at once, without it is an idea. */
 export const change = (project: string, base: number, steps: FrontStep[], more: object = {}) =>
-  json("POST", "/api/v1/fronts", { project, base, steps, what: "Changes the front", ...more });
+  json("POST", "/api/v1/fronts", { project, base, steps, what: "Changes the front", why: "It helps", ...more });
 export const front = async (project: string) =>
   (await signedFetch(agent, "GET", `/api/v1/fronts?project=${project}`)).json() as any;
 
@@ -53,12 +53,20 @@ export async function see(path: string, who = owner, headers: Record<string, str
   const res = await browserGet(encodeURI(path), who.cookie, headers);
   return { status: res.status, to: res.headers.get("location"), html: await res.text() };
 }
-/** Sends a form, and gives where it leads. */
-export async function send(path: string, form: Record<string, string> = {}, who = owner) {
-  const res = await browserPost(encodeURI(path), who.cookie, { csrf: who.csrf, ...form });
-  return { status: res.status, to: decodeURIComponent(res.headers.get("location") ?? ""), text: await res.text() };
+/** Sends a form, and gives where it leads: `to` as one reads it, `location` as the browser follows it. */
+export async function send(
+  path: string,
+  form: Record<string, string> = {},
+  who = owner,
+  headers: Record<string, string> = {},
+) {
+  const res = await browserPost(encodeURI(path), who.cookie, { csrf: who.csrf, ...form }, undefined, headers);
+  const location = res.headers.get("location") ?? "";
+  return { status: res.status, to: decodeURIComponent(location), location, text: await res.text() };
 }
 
+/** What the address says to the owner when they have done something: did("changed.12"). */
+export const did = (what: string): string => `did=${owner.tag}.${what}`;
 /** What the form that leads to `path` sends along by itself. */
 export const hiddenIn = (html: string, path: string): Record<string, string> => {
   const [form] = html.split(`action="${path}"`)[1]!.split("</form>");
@@ -77,9 +85,25 @@ export const wordsOf = (html: string): string =>
   html
     .replace(/^[^>]*>/, "")
     .replace(/<(svg|textarea|pre)[\s\S]*?<\/\1>/g, "")
+    .replace(/<(\w+)(?: [^>]*)? hidden[ >][\s\S]*?<\/\1>/g, "") // which only a script brings up
     .replace(/<[^>]*(>|$)/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+/** Where the link leads whose words begin with these. */
+export const linkTo = (html: string, words: string): string | undefined =>
+  [...html.matchAll(/<a [^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)]
+    .find(([, , inner]) => wordsOf(`>${inner}`).startsWith(words))?.[1]
+    ?.replaceAll("&amp;", "&");
+/** The chips above a list; those that are picked in brackets. */
+export const chips = (html: string): string[] =>
+  [...html.matchAll(/<a class="chip[^"]*"([^>]*)>([\s\S]*?)<\/a>/g)].map(([, about, inner]) =>
+    about!.includes("aria-current") ? `[${wordsOf(`>${inner}`)}]` : wordsOf(`>${inner}`),
+  );
+/** A full list: its headings, and the titles of its rows. */
+export const listed = (html: string): string[] =>
+  [
+    ...(html.split('data-block="all"')[1] ?? "").matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>|<span class="w"[^>]*>([^<]*)</g),
+  ].map(([, heading, title]) => (heading === undefined ? title! : `# ${wordsOf(`>${heading}`)}`));
 /** The blocks of a region by their ids. */
 export const blocks = (html: string, region: string): string[] =>
   [...partOf(html, `data-region="${region}"`).matchAll(/data-block="([^"]+)"/g)].map(([, id]) => id!);

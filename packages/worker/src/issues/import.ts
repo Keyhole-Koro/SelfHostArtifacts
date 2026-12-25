@@ -2,26 +2,30 @@
  * Issues brought from another tracker (`artifact issue import linear`), with their numbers, times, authors, comments and
  * links. They come in portions and can be sent again: what is here already is brought up to date, and what is gone there
  * goes here too. Issues and milestones that somebody has changed here since are left alone, with all that hangs on them,
- * and named. So is one whose number another issue has here.
+ * and named. So is one whose number another issue has here, or that is in another project here. Pull requests move an issue
+ * here and not there: it stays where they put it, until there is something new about its state.
  *
  * The first request says how far the numbers go, so that an issue made here meanwhile takes none of them; the last one
  * tells what holds between the issues.
  */
-import type { IssueImport, IssueImportReport } from "@artifact/shared";
+import type { IssueImport, IssueImportReport, IssueState } from "@artifact/shared";
 import { audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";
-import { all, among, batch, run, type Sql, sql } from "../core/sql.ts";
+import { all, among, batchUnless, run, type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
+import { renameOnFront } from "../fronts/milestones.ts";
+import { STALE } from "../fronts/store.ts";
 import { withCount } from "./boxes.ts";
 import { authorOf, event, type Stamp } from "./history.ts";
 import { addLabel } from "./labels.ts";
 import { insertLink, linkRow } from "./links.ts";
 import { listMilestones, sameName } from "./milestones.ts";
+import { waitAgain } from "./questions.ts";
 import { mention, namedIn, refKind } from "./refs.ts";
-import type { LinkRow, TrackerRow } from "./rows.ts";
+import { ISSUES_BY_KEY, type IssueRow, keyOf, type LinkRow, type TrackerRow } from "./rows.ts";
 import { indexComments, indexIssue, unindexComments } from "./search.ts";
-import { trackerFor } from "./trackers.ts";
-import { type Fields, newIssue, setIssue, untilWritten, written } from "./writing.ts";
+import { trackerStarted } from "./trackers.ts";
+import { type Fields, newIssue, newsIn, setIssue, untilWritten, written } from "./writing.ts";
 
 type Milestone = NonNullable<IssueImport["milestones"]>[number];
 type Issue = NonNullable<IssueImport["issues"]>[number];
@@ -34,19 +38,19 @@ const BUSY = "These issues are being changed all the time. Try again.";
 /** What all parts of an import need. */
 interface Job {
   work: Work;
-  tracker: TrackerRow;
+  tracker: Pick<TrackerRow, "project" | "key">;
   from: string;
   /** What something that is brought is kept as: "linear:<id>". */
   source: (id: string) => string;
   /** Overwrite what was changed here too. */
   force: boolean;
-  report: IssueImportReport;
+  report: Required<IssueImportReport>;
 }
 
 export async function importIssues(work: Work, input: IssueImport, force: boolean): Promise<IssueImportReport> {
   const { from, issues = [], milestones = [], relations } = input;
-  const tracker = await trackerFor(work, input.project, input.key);
-  const report: IssueImportReport = { issues: 0, comments: 0, milestones: 0, links: 0, kept: [], taken: [] };
+  const tracker = await trackerStarted(work, input.project, input.key);
+  const report = { issues: 0, comments: 0, milestones: 0, links: 0, kept: [], moved: [], taken: [], elsewhere: [] };
   const job: Job = { work, tracker, from, source: (id) => `${from}:${id}`, force, report };
   const highest = Math.max(input.highest ?? 0, ...issues.map((issue) => issue.number));
   if (highest)
@@ -57,10 +61,11 @@ export async function importIssues(work: Work, input: IssueImport, force: boolea
   if (milestones.length) await bringMilestones(job, milestones);
   if (issues.length) await bringIssues(job, issues);
   if (relations) await bringRelations(job, relations);
+  await run(work.db, newsIn(tracker.project, new Date().toISOString()));
   await audit(
     work,
     "issue.import",
-    { type: "project", id: input.project },
+    { type: "project", id: tracker.project },
     { metadata: { from, issues: report.issues, comments: report.comments } },
   );
   return report;
@@ -72,6 +77,7 @@ async function bringMilestones({ work, tracker, source, force, report }: Job, mi
   const here = await listMilestones(db, tracker.project);
   const now = new Date().toISOString();
   const statements: Sql[] = [];
+  const names = new Map<string, string>();
   for (const { id, name: wanted, body = "", due = null, closed_at = null, created_at } of milestones) {
     const own = here.find((has) => has.source === source(id));
     const adopted = own ?? here.find((has) => has.source === null && sameName(has.name, wanted));
@@ -100,77 +106,111 @@ async function bringMilestones({ work, tracker, source, force, report }: Job, mi
       adopted.source = source(id);
       statements.push(sql`update issue_milestones set source = ${adopted.source} where id = ${adopted.id}`);
     } else {
+      if (adopted.name !== name) names.set(adopted.name, name);
       Object.assign(adopted, { name, source: source(id) });
       statements.push(sql`update issue_milestones set name = ${name}, body = ${body}, due = ${due},
           closed_at = ${closed_at}, source = ${adopted.source}, imported_at = ${now} where id = ${adopted.id}`);
     }
   }
-  while (statements.length) await batch(db, statements.splice(0, BATCH));
+  await untilWritten(async () => {
+    const onFront = await renameOnFront(work, tracker.project, names);
+    const done = await batchUnless(db, STALE, [...statements, ...onFront]);
+    return done && { result: undefined };
+  }, BUSY);
 }
 
 /** An issue that is here already. */
-interface Here {
-  id: string;
-  number: number;
-  source: string | null;
-  parent: string | null;
-  version: number;
-  /** Somebody has changed it here since it was brought (a pull request that moved it is nobody). */
+interface Here
+  extends Pick<IssueRow, "id" | "project" | "number" | "tracker_key" | "source" | "parent" | "version" | "state"> {
+  /** Somebody has changed it here since it was brought. A pull request that moved it is nobody. */
   touched: number;
+  /** One has. */
+  moved: number;
+  /** Its state there when it was brought, if that was written down. */
+  said: IssueState | null;
 }
 
-/** The project's issues of these numbers, or all of them. */
-const issuesHere = ({ work, tracker }: Job, numbers?: number[]): Promise<Here[]> =>
-  all(
+/** All issues of the project, or those that a portion is about: its issues, wherever they are, and what has their numbers. */
+function issuesHere({ work, tracker, source }: Job, portion?: Issue[]): Promise<Here[]> {
+  const { project } = tracker;
+  const about = portion
+    ? sql`(i.project = ${project} and i.number in ${among(portion.map(({ number }) => number))}
+        or i.source in ${among(portion.map(({ id }) => source(id)))})`
+    : sql`i.project = ${project}`;
+  return all(
     work.db,
-    sql`with brought as (select issue_id, max(at) as at from issue_events where kind = 'imported' group by issue_id)
-      select i.id, i.number, i.source, i.parent, i.version, b.at is not null and (i.deleted_at is not null
-        or exists (select 1 from issue_events e where e.issue_id = i.id and e.at > b.at
-          and e.kind not in ('pull', 'commit')
-          and not (e.kind = 'state' and json_extract(e.detail, '$.by') is not null)
-          and not (e.kind = 'unref' and e.actor_user is null and e.actor_device is null))
-        or exists (select 1 from issue_comments c where c.issue_id = i.id and c.created_at > b.at and c.source is null)
-      ) as touched
-      from issues i left join brought b on b.issue_id = i.id
-      where i.project = ${tracker.project} and ${numbers ? sql`i.number in ${among(numbers)}` : sql`true`}`,
+    sql`select i.id, i.project, i.number, t.key as tracker_key, i.source, i.parent, i.version, i.state,
+        b.at is not null and (i.deleted_at is not null
+          or exists (select 1 from issue_events e where e.issue_id = i.id and e.at > b.at
+            and e.kind not in ('pull', 'commit')
+            and not (e.kind = 'state' and json_extract(e.detail, '$.by') is not null)
+            and not (e.kind = 'unref' and e.actor_user is null and e.actor_device is null))
+          or exists (select 1 from issue_comments c where c.issue_id = i.id and c.created_at > b.at and c.source is null)
+        ) as touched,
+        exists (select 1 from issue_events e where e.issue_id = i.id and e.at > b.at
+          and e.kind = 'state' and json_extract(e.detail, '$.by') is not null) as moved,
+        json_extract(b.detail, '$.state') as said
+      from ${ISSUES_BY_KEY} left join issue_events b on b.issue_id = i.id and b.kind = 'imported'
+      where ${about}`,
   );
+}
+
+/**
+ * What becomes of an issue that comes: it is "brought", and may stay in the state to which a pull request has "moved" it.
+ * Or it is left out: changed here and "kept", its number "taken" by another, or "away" in another project.
+ */
+interface Fate {
+  is: "brought" | "moved" | "kept" | "taken" | "away";
+  old?: Here;
+}
+
+function fateOf({ tracker, source, force }: Job, issue: Issue, here: Here[]): Fate {
+  const isOurs = ({ project }: Here) => project === tracker.project;
+  const known = here.filter((has) => has.source === source(issue.id));
+  const old = known.find((has) => isOurs(has) && has.number === issue.number) ?? known.find(isOurs) ?? known[0];
+  if (!old) return { is: here.some((has) => isOurs(has) && has.number === issue.number) ? "taken" : "brought" };
+  if (!isOurs(old)) return { is: "away", old };
+  if (force) return { is: "brought", old };
+  if (old.touched) return { is: "kept", old };
+  // Where the states differ, a pull request has moved it here, or somebody has there. What was moved here since the last
+  // time stays so, and what still stands there as it did then is no news.
+  return { is: old.state !== issue.state && (old.moved || old.said === issue.state) ? "moved" : "brought", old };
+}
 
 /** Each issue with all that is its own as one batch. */
 async function bringIssues(job: Job, issues: Issue[]): Promise<void> {
-  const { work, tracker, source, force, report } = job;
-  const { db } = work;
-  const milestones = new Map((await listMilestones(db, tracker.project)).map(({ source, id }) => [source, id]));
-  const here = new Map<number, Here>();
-  const look = async (numbers: number[]) => {
-    for (const has of await issuesHere(job, numbers)) here.set(has.number, has);
-  };
-  await look(issues.map(({ number }) => number));
+  const { work, tracker, source, report } = job;
+  const milestones = new Map(
+    (await listMilestones(work.db, tracker.project)).map((has) => [has.source, has.id] as const),
+  );
+  let here = await issuesHere(job, issues);
   for (const issue of issues) {
-    const { number, comments } = issue;
     const milestone = (issue.milestone && milestones.get(source(issue.milestone))) || null;
-    await untilWritten(async () => {
-      const old = here.get(number);
-      if (old && old.source !== source(issue.id)) report.taken.push(`${tracker.key}-${number}`);
-      else if (old?.touched && !force) report.kept.push(`${tracker.key}-${number}`);
-      else if (await written(db, issueStatements(job, issue, old, milestone))) {
-        report.issues++;
-        report.comments += comments.length;
-      } else {
-        // Somebody has changed it just now.
-        await look([number]);
-        return undefined;
-      }
-      return { result: undefined };
+    const { is, old } = await untilWritten(async () => {
+      const fate = fateOf(job, issue, here);
+      if (fate.is !== "brought" && fate.is !== "moved") return { result: fate };
+      if (await written(work.db, issueStatements(job, issue, fate, milestone))) return { result: fate };
+      // Somebody has changed it just now.
+      here = await issuesHere(job, issues);
+      return undefined;
     }, BUSY);
+    const key = `${tracker.key}-${issue.number}`;
+    const keyHere = old ? keyOf(old) : key;
+    if (is === "brought" || is === "moved") {
+      report.issues++;
+      report.comments += issue.comments.length;
+    }
+    if (is !== "brought" && is !== "away") report[is].push(keyHere);
+    if (keyHere !== key) report.elsewhere.push({ key, here: keyHere });
   }
 }
 
 function issueStatements(
   { work, tracker, from, source }: Job,
   issue: Issue,
-  old: Here | undefined,
+  { is, old }: Fate,
   milestone: string | null,
-) {
+): Sql[] {
   const { origin } = work.config;
   const { number, comments } = issue;
   const stamp: Stamp = { issueId: old?.id ?? randomId(), by: authorOf(work), at: new Date().toISOString() };
@@ -178,18 +218,19 @@ function issueStatements(
   const fields: Fields = {
     ...withCount(issue.body),
     title: issue.title,
-    state: issue.state,
     priority: issue.priority,
-    decision_at: issue.decision_at ?? null,
     milestone,
-    branch: issue.branch ?? null,
     author_name: issue.author,
     created_at: issue.created_at,
     updated_at: issue.updated_at,
-    started_at: issue.started_at ?? null,
-    closed_at: issue.closed_at ?? null,
     deleted_at: null,
     source: source(issue.id),
+    ...(is !== "moved" && {
+      state: issue.state,
+      branch: issue.branch ?? null,
+      started_at: issue.started_at ?? null,
+      closed_at: issue.closed_at ?? null,
+    }),
   };
   const named = namedIn([issue.body, ...comments.map(({ body }) => body)], origin);
   return [
@@ -225,6 +266,7 @@ function issueStatements(
     sql`update issue_comments set reply_to = null
       where issue_id = ${id} and reply_to not in (select id from issue_comments where issue_id = ${id})`,
     indexComments(id),
+    waitAgain(id, issue.decision_at),
 
     sql`delete from issue_refs where issue_id = ${id} and kind = 'page' and named = 1
       and page_id not in ${among(named.pages)}
@@ -232,7 +274,7 @@ function issueStatements(
     ...mention(origin, stamp, named),
 
     sql`delete from issue_events where issue_id = ${id} and kind = 'imported'`,
-    event(stamp, "imported", { from }),
+    event(stamp, "imported", { from, state: issue.state }),
   ];
 }
 

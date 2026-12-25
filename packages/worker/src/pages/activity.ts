@@ -111,6 +111,7 @@ export interface ActivityRow {
   project: string | null;
   kind: ActivityKind;
   actor_name: string;
+  actor_user: string | null;
   actor_device: string | null;
   version: number | null;
   comment_id: string | null;
@@ -119,37 +120,48 @@ export interface ActivityRow {
   page_project: string | null;
   /** For an agent's doing: the person whose agent it is. */
   agent_of: string | null;
+  agent_of_id: string | null;
+  /** 1 when the owner did it themselves. */
+  by_owner: number;
   /** For a comment, a reply or a resolution: the comment's text, and the thread it is in. */
   comment_body: string | null;
   thread_id: string | null;
 }
 
-/** What a line of the feed shows of the activity `v`: the page `a`, the agent's person, the comment and its thread. */
+/**
+ * What a line of the feed shows of the activity `v`: the page `a`, the agent's person, the comment and its thread. The
+ * "cross" keeps SQLite from going through all pages first, and then through all that ever happened on each.
+ */
 export const LINE = {
-  columns: sql`v.*, a.title, a.project as page_project, du.name as agent_of, cm.body as comment_body,
+  columns: sql`v.*, a.title, a.project as page_project, du.name as agent_of, d.user_id as agent_of_id,
+    exists (select 1 from users w where w.id = v.actor_user and w.role = 'root') as by_owner, cm.body as comment_body,
     coalesce(cm.reply_to, cm.id) as thread_id`,
-  joins: sql`join artifacts a on a.id = v.artifact_id
+  joins: sql`cross join artifacts a on a.id = v.artifact_id
     left join devices d on d.id = v.actor_device left join users du on du.id = d.user_id
     left join comments cm on cm.id = v.comment_id`,
 };
+
+interface Feed {
+  project?: string | undefined;
+  artifactId?: string;
+  before?: string | undefined;
+  limit: number;
+}
 
 /**
  * The feed, the newest first: of one page or one project if given, and with `before` only what is older. A page that
  * they see may have come from a project that they do not: what happened there is not listed under its name.
  */
-export function listActivity(
-  { db, actor }: Reader,
-  { project, artifactId, before, limit }: { project?: string; artifactId?: string; before?: string; limit: number },
-): Promise<ActivityRow[]> {
+export function activityQuery({ actor }: Pick<Reader, "actor">, { project, artifactId, before, limit }: Feed): Sql {
   const inProject = sql`v.project = ${project ?? null} and ${projectVisibleTo(actor, sql`v.project`)}`;
   const about = artifactId ? sql`v.artifact_id = ${artifactId}` : project ? inProject : sql`true`;
-  return all(
-    db,
-    sql`select ${LINE.columns} from activity v ${LINE.joins}
-      where a.deleted_at is null and ${about} and ${before ? sql`v.at < ${before}` : sql`true`} and ${visibleTo(actor)}
-      order by v.at desc limit ${limit}`,
-  );
+  return sql`select ${LINE.columns} from activity v ${LINE.joins}
+    where a.deleted_at is null and ${about} and ${before ? sql`v.at < ${before}` : sql`true`} and ${visibleTo(actor)}
+    order by v.at desc limit ${limit}`;
 }
+
+export const listActivity = (reader: Reader, feed: Feed): Promise<ActivityRow[]> =>
+  all(reader.db, activityQuery(reader, feed));
 
 const ACTIVITY_DAYS = 180;
 const NOTIFICATION_DAYS = 90;

@@ -4,7 +4,8 @@ import { type Sql, sql } from "../core/sql.ts";
 import { type Html, html, type Piece } from "../ui/html.ts";
 import type { Screen } from "../ui/screen.ts";
 import { KIND_WORDS } from "../ui/words.ts";
-import { bar, type FactsRow, factsQuery, labelOf, says } from "./blocks/facts.ts";
+import { barOf, type FactsRow, factsQuery, labelOf, says } from "./blocks/facts.ts";
+import { isKnown } from "./check.ts";
 import type { Look } from "./kinds.ts";
 
 /** What says most about a project at a glance: a number, or how far something is. */
@@ -15,7 +16,9 @@ export interface Face {
 
 /** The first number in the header of its front. A front for reading has none there: it says how far the reader is. */
 export function faceOf(shape: Shape, look: Look): Face {
-  const facts = (shape.frame.header ?? []).flatMap((block) => (block.show === "facts" ? block.items : []));
+  const facts = (shape.frame.header ?? []).flatMap((block) =>
+    block.show === "facts" && isKnown(block) ? block.items : [],
+  );
   const fact = facts.find(({ link }) => !link);
   if (!fact) return { query: readQuery(look), draw: drawRead };
   return {
@@ -26,7 +29,7 @@ export function faceOf(shape: Shape, look: Look): Face {
 
 function drawFact(fact: Fact, value: string | number | null, screen: Screen): Html {
   const label = labelOf(fact, screen.lang);
-  if (fact.take === "done") return face(bar(value), html`${label} ${says(fact, value, screen, false)}`);
+  if (fact.take === "done") return face(barOf(value), html`${label} ${says(fact, value, screen, false)}`);
   return face(html`<b>${says(fact, value, screen, false)}</b>`, label);
 }
 
@@ -39,7 +42,7 @@ function drawRead(row: FactsRow | undefined, { lang }: Screen): Piece {
   const [read, all] = JSON.parse(String(row?.["0"] ?? "[0,0]")) as [number, number];
   const pages = KIND_WORDS[lang].nPages;
   if (!read) return all > 0 && face(null, pages(all));
-  return face(bar(row!["0"]!), `${read}/${pages(all)}`);
+  return face(barOf(row!["0"]!), `${read}/${pages(all)}`);
 }
 
 const face = (first: Piece, second: Piece): Html => html`<span class="face">${first}<span>${second}</span></span>`;

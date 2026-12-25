@@ -1,8 +1,10 @@
-// URL is a global wherever this package runs (Node, Workers, browsers); only what text.ts uses.
+// URL is a global wherever this package runs (Node, Workers, browsers); only what this package uses.
 declare class URL {
   constructor(url: string, base?: string | URL);
   readonly host: string;
   readonly pathname: string;
+  readonly username: string;
+  readonly password: string;
 }
 
 // So are these; only what secret-crypto.ts uses.

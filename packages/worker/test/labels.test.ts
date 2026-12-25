@@ -128,16 +128,17 @@ describe("labels", () => {
     });
     expect(added.status).toBe(303);
     const viewer = await (await browserGet(`/a/${page.body.id}`, owner.cookie)).text();
-    expect(viewer).toContain('href="/?label=ops"');
-    expect(viewer).toContain('href="/?label=runbook"');
+    expect(viewer).toContain('href="/p/LabelDocs/pages?pages.label=ops"');
+    expect(viewer).toContain('href="/p/LabelDocs/pages?pages.label=runbook"');
     // It suggests the labels of the project's other pages that this one does not have.
     expect(viewer).toContain('<option value="draft"');
     expect(viewer).not.toContain('<option value="ops"');
-    const list = await (await browserGet("/?label=ops", owner.cookie)).text();
+    const labelled = "/pages?pages.label=ops";
+    const list = await (await browserGet(labelled, owner.cookie)).text();
     expect(list).toContain(`/a/${page.body.id}`);
-    expect(list).toContain("labeled ops");
+    expect(list).toContain("Show all again, not only ops");
     await browserPost(`/a/${page.body.id}/labels/remove`, owner.cookie, { csrf: owner.csrf, label: "ops" });
-    expect(await (await browserGet("/?label=ops", owner.cookie)).text()).not.toContain(`/a/${page.body.id}`);
+    expect(await (await browserGet(labelled, owner.cookie)).text()).not.toContain(`/a/${page.body.id}`);
     // Someone who may only read the page cannot label it.
     const reader = await sessionCookie("viewer");
     const refused = await browserPost(`/a/${page.body.id}/labels`, reader.cookie, { csrf: reader.csrf, add: "mine" });

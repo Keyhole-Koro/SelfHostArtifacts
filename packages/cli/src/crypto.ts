@@ -59,6 +59,14 @@ export function parsePrivateJwk(json: string): webcrypto.JsonWebKey {
   return jwk;
 }
 
+/** Shows that a private key is here, as packPrivateKey gives it: signs a text with it (ECDSA, SHA-256). */
+export async function signWith(packed: Uint8Array, text: string): Promise<string> {
+  const { kty, crv, x, y, d } = parsePrivateJwk(fromUtf8(packed));
+  const ecdsa = { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" };
+  const key = await subtle.importKey("jwk", { kty, crv, x, y, d }, ecdsa, false, ["sign"]);
+  return b64(new Uint8Array(await subtle.sign(ecdsa, key, utf8(text))));
+}
+
 /** A private key as it is wrapped or sealed. */
 export const packPrivateKey = (jwk: webcrypto.JsonWebKey) => utf8(JSON.stringify(jwk));
 export const unpackPrivateKey = (packed: Uint8Array) => importPrivateKey(parsePrivateJwk(fromUtf8(packed)));

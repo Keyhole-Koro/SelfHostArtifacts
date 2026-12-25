@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -26,7 +27,10 @@ import { agent } from "./mcp-fixture.ts";
 let f: CliFixture;
 let sent: { method: string; path: string; body: Record<string, unknown> }[];
 let detail: IssueDetail;
-let refuse: { status: number; code: string; message: string } | undefined;
+/** What it answers to a change, or only to one of this path, instead of making it. */
+let refuse: { status: number; code: string; message: string; path?: string } | undefined;
+/** The project keeps issues already. */
+let begun = true;
 /** The site breaks off when a picture is asked for. */
 let breaks = false;
 const PICTURE = Buffer.from("89504e470d0a1a0a00", "hex");
@@ -118,7 +122,7 @@ function answer(method: string, path: string, json: Record<string, unknown>): Re
     const r = schema.safeParse(json);
     if (!r.success) throw new Error(`The site would refuse this: ${r.error!.message}\n${JSON.stringify(json)}`);
   };
-  if (refuse && method !== "GET")
+  if (refuse && method !== "GET" && (refuse.path ?? path) === path)
     return { status: refuse.status, json: { error: { code: refuse.code, message: refuse.message } } };
   if (path === "/issues/trackers") return { json: { trackers: [deck] } };
   if (path === "/issues/pulse") return { json: { v: "2026-12-24T01:02:03.004Z" } };
@@ -127,6 +131,8 @@ function answer(method: string, path: string, json: Record<string, unknown>): Re
     const { name, due = null, closed = false } = json;
     return { status: 201, json: { project: "Deck", name, due, closed, created: true } };
   }
+  if (path === "/issues/files" && !begun)
+    return { status: 404, json: { error: { code: "not_found", message: "The project Deck keeps no issues yet." } } };
   if (path === "/issues/files") return { status: 201, json: { path: `/issues/files/${json["sha256"] as string}.png` } };
   if (path.startsWith("/issues/files/")) return breaks ? "hang up" : { picture: PICTURE };
   if (path === "/issues/pulls") {
@@ -149,6 +155,7 @@ function answer(method: string, path: string, json: Record<string, unknown>): Re
   if (method === "GET" && path === "/issues/DEC-1") return { json: detail };
   if (method === "POST" && path === "/issues") {
     check(issueCreateSchema);
+    begun ||= json["key"] !== undefined;
     return { status: 201, json: { issue: summary({ title: json["title"] as string }), notes: [] } };
   }
   if (method === "PATCH" && path === "/issues/DEC-1") {
@@ -168,6 +175,7 @@ function answer(method: string, path: string, json: Record<string, unknown>): Re
 beforeEach(async () => {
   sent = [];
   refuse = undefined;
+  begun = true;
   breaks = false;
   f = await cliFixture((method, url, body) => {
     const path = url.replace("/api/v1", "");
@@ -561,8 +569,36 @@ describe("artifact issue", () => {
       ),
       base: detail.body,
     });
-    await expect(run("comment", "DEC-1", "x", "--picture", "/nope.png")).rejects.toThrow(
+    sent = [];
+    await expect(run("comment", "DEC-1", "x", "--picture", shown, "--picture", "/nope.png")).rejects.toThrow(
       "The picture /nope.png does not exist.",
+    );
+    expect(changes()).toEqual([]);
+  });
+
+  it("starts the issues of a project with one that has a picture", async () => {
+    begun = false;
+    const first = ["new", "x", "--key", "DEC", "--body", "See ![it](shot.png)."];
+    await expect(run(...first, "--picture", "/nope.png")).rejects.toThrow("The picture /nope.png does not exist.");
+    expect(sent).toEqual([]);
+
+    expect(await run(...first, "--picture", picture())).toMatch(/^Made: DEC-1 /);
+    // The picture has to wait until there is an issue.
+    const made = changes().filter((x) => x.path === "/issues" || x.path.startsWith("/issues/"));
+    expect(made.map((x) => `${x.method} ${x.path}`)).toEqual([
+      "POST /issues",
+      "POST /issues/files",
+      "PATCH /issues/DEC-1",
+    ]);
+    expect(made[0]!.body).toEqual({ project: "Deck", title: "x", key: "DEC", body: "See ![it](shot.png)." });
+    expect(made[2]!.body).toEqual({
+      body: expect.stringMatching(/^See !\[it\]\(\/issues\/files\/[0-9a-f]{64}\.png\)\.$/),
+      base: "See ![it](shot.png).",
+    });
+
+    refuse = { status: 500, code: "internal", message: "Something went wrong.", path: "/issues/files" };
+    await expect(run(...first, "--picture", picture())).rejects.toThrow(
+      "DEC-1 is made, but its pictures are not in it yet: Something went wrong.",
     );
   });
 
@@ -629,9 +665,9 @@ describe("issues for agents", () => {
     const { call } = await agent();
     const text = await call("issue_read", { issue: "DEC-1" });
     expect(text).toMatch(/Waits for the user's decision since .*; the question is comment q1/);
-    expect(text).toMatch(/\[q0\] laptop \(agent of Alex\), .* — asked the user to decide; settled\nAnd this\?/);
+    expect(text).toMatch(/\[q0\] laptop \(agent of Alex\), .* — asked the user to decide; settled\n {2}And this\?/);
     expect(text).toMatch(
-      /\[q1\] laptop \(agent of Alex\), .* — asks the user to decide\nWhich\?\nChoices:\n {2}1\. A\n {2}2\. B$/,
+      /\[q1\] laptop \(agent of Alex\), .* — asks the user to decide\n {2}Which\?\nChoices:\n {2}1\. A\n {2}2\. B$/,
     );
     const file = new RegExp(`/issues/files/${name} {2}(\\S+)`).exec(text)![1]!;
     expect(existsSync(file) && readFileSync(file).equals(PICTURE)).toBe(true);
@@ -700,6 +736,32 @@ describe("issues for agents", () => {
     expect(await call("issue_update", { issue: "DEC-1", edits: [], body: "x" })).toBe(
       "ERROR Give body or edits, not both.",
     );
+  });
+
+  it("are known to the agent as it left them: with addresses of pictures, and with boxes ticked", async () => {
+    const { call } = await agent();
+    const base = async () => {
+      await call("issue_update", { issue: "DEC-1", body: "Another text" });
+      return changes().at(-1)!.body["base"];
+    };
+    const at = (file: string) => `/issues/files/${file}.png`;
+    const hash = createHash("sha256").update(PICTURE).digest("hex");
+
+    await call("issue_create", { title: "x", body: "![the light](shot.png)", pictures: [picture()] });
+    expect(await base()).toBe(`![the light](${at(hash)})`);
+    await call("issue_read", { issue: "DEC-1" });
+    // Others wrote meanwhile, which the agent has not seen.
+    const read = detail.body;
+    detail = whole({ body: `${read}\n\nAnd more.` });
+    await call("issue_update", {
+      issue: "DEC-1",
+      edits: [{ old: "It rings.", new: "It rings: ![so](shot.png)." }],
+      pictures: [picture()],
+      check: ["Look"],
+    });
+    await call("issue_update", { issue: "DEC-1", check: ["Fix"], uncheck: ["Look"] });
+    await call("issue_update", { issue: "DEC-1", pictures: [picture("other.png")] });
+    expect(await base()).toBe(`It rings: ![so](${at(hash)}).\n\n- [ ] Look\n- [x] Fix\n\n![other.png](${at(hash)})`);
   });
 
   it("wait for the user when asked to, and no more once the user has decided", async () => {

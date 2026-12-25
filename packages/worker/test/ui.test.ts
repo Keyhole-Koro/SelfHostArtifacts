@@ -1,10 +1,11 @@
 import { describe, expect, it } from "@artifact/testing";
+import type { Viewer } from "../src/core/app.ts";
 import { spotIn } from "../src/fronts/spot.ts";
 import { asset, assetResponse } from "../src/ui/assets.ts";
 import { attributes, html } from "../src/ui/html.ts";
 import { langOf } from "../src/ui/lang.ts";
 import { hueOf, lettersOf } from "../src/ui/looks.ts";
-import { addressWith } from "../src/ui/screen.ts";
+import { addressAfter, addressWith, justDone } from "../src/ui/screen.ts";
 import { type Clock, fullTime, shortDay, shortTime } from "../src/ui/when.ts";
 
 describe("the language of a screen", () => {
@@ -63,7 +64,7 @@ describe("a project where it is named", () => {
       ["Harbor", "Ha"],
       ["tide-table", "TT"],
       ["TideTable", "TT"],
-      ["ISUCON 2026", "Is"],
+      ["REGATTA 2026", "Re"],
       ["潮見表", "潮"],
       ["𠮷野 plan", "𠮷"],
       ["x", "X"],
@@ -105,7 +106,16 @@ describe("where somebody is on the screen of a project", () => {
       pages: { label: "guide" },
     });
     expect(at("?issues.waiting=true").picked).toEqual({ issues: { waiting: true } });
-    for (const nonsense of ["issues.title=x", "issues.nothing=x", "boats.state=todo", "issues=x", "__proto__.state=x"])
+    for (const nonsense of [
+      "issues.title=x",
+      "issues.nothing=x",
+      "boats.state=todo",
+      "issues=x",
+      "__proto__.state=x",
+      "issues.state=lost",
+      "issues.priority=constructor",
+      "issues.waiting=perhaps",
+    ])
       expect(at(`?${nonsense}`).picked, nonsense).toEqual({});
     expect(at(`?${"issues.label=x&".repeat(30)}`).picked.issues!["label"]).toHaveLength(20);
     expect(at("?look=-1&idea=1e3&arrange=99999999999&panel=other&open=")).toMatchObject({
@@ -115,12 +125,26 @@ describe("where somebody is on the screen of a project", () => {
       panel: undefined,
       open: undefined,
     });
-    expect(at("?did=changed.12").did).toEqual({ what: "changed", about: "12" });
   });
 
   it("changes one word at a time, and forgets what was just done", () => {
     const url = new URL("https://site.example/p/Harbor?open=HAR-1&did=kept&issues.label=a&issues.label=b");
     expect(addressWith(url, { panel: "ask", open: null })).toBe("/p/Harbor?issues.label=a&issues.label=b&panel=ask");
     expect(addressWith(new URL("https://site.example/p/Harbor?open=HAR-1"), { open: "" })).toBe("/p/Harbor");
+  });
+
+  it("says what was just done, but not to another session than the one that did it", () => {
+    const [mine, other] = ["1a2b3c4d", "5e6f7a8b"].map((tag) => ({ tag }) as Viewer);
+    const url = new URL("https://site.example/p/Harbor?idea=3&did=x.kept.1");
+    const after = addressAfter({ url, viewer: mine! }, "moved", "HAR-3.todo", { idea: null });
+    expect(after).toBe("/p/Harbor?did=1a2b3c4d.moved.HAR-3.todo");
+    const there = new URL(after, url);
+    expect(justDone({ url: there, viewer: mine! })).toEqual({ what: "moved", about: "HAR-3.todo" });
+    for (const [at, viewer] of [
+      [there, other!],
+      [url, mine!],
+      [new URL("?did=moved.HAR-3", url), mine!],
+    ] as const)
+      expect(justDone({ url: at, viewer }), at.search).toBeUndefined();
   });
 });

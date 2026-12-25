@@ -1,0 +1,618 @@
+/* An issue on a screen of its own: what it is about, its parts, what was said, and the fields in which one writes. */
+
+/* One column that is no wider than a text. */
+.centre:has(> .issue) > * {
+  max-width: 46em;
+}
+.issue .over {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.issue .over .k {
+  margin-left: 0;
+}
+.issue > h2 {
+  display: block;
+  margin: 0 0 4px;
+  font-size: var(--t5);
+  line-height: 1.4;
+}
+.issue > .over + h2 {
+  margin-top: 8px;
+}
+.issue > h2 ~ .md {
+  margin-top: 14px;
+}
+.issue > .now ~ .md {
+  margin-top: 20px;
+}
+/* What it could have besides, for whoever may give it to it */
+.issue > .more {
+  margin-right: 12px;
+}
+.issue > .md ~ .more {
+  margin-top: 10px;
+}
+/* The way back to a text that was begun */
+.issue > h2 + .more {
+  display: flex;
+  width: fit-content;
+  margin-block: -2px 4px;
+}
+.now > h3 {
+  margin-bottom: 6px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--shu);
+}
+.block > h2 .bar {
+  margin-left: 2px;
+}
+
+/* ---- What a text can have besides: names of issues, pictures, tables, and what folds ---- */
+.md .issue-key {
+  white-space: nowrap;
+}
+.md .issue-key.closed {
+  color: var(--ink-2);
+}
+.md .picture {
+  display: inline-block;
+  max-width: 100%;
+}
+.md .picture img {
+  display: block;
+  max-height: 480px;
+}
+.md .table {
+  overflow-x: auto;
+}
+.md :is(th, td) {
+  padding: 7px 12px 6px 0;
+  font-size: var(--t2);
+  line-height: 1.6;
+  color: inherit;
+}
+.md th {
+  color: var(--ink-2);
+}
+.md .to-end {
+  text-align: right;
+}
+.md .to-middle {
+  text-align: center;
+}
+.md summary {
+  display: list-item;
+  list-style: disclosure-closed inside;
+  font-weight: 600;
+}
+.md summary::-webkit-details-marker {
+  display: inline-block;
+}
+.md details[open] > summary {
+  list-style-type: disclosure-open;
+}
+.md details > * + * {
+  margin-top: 0.5em;
+}
+/* A box that can be ticked: it has more for the finger than one sees. */
+.md input[data-box] {
+  position: relative;
+  cursor: pointer;
+}
+.md input[data-box]::after {
+  content: "";
+  position: absolute;
+  inset: -6px -8px;
+}
+@media (pointer: coarse) {
+  .md li:has(> input[data-box]) {
+    padding-block: 5px;
+  }
+  .md input[data-box]::after {
+    inset: -11px -15px;
+  }
+}
+
+/* ---- What is known of it. A value that can be changed is a button that looks like what it says. ---- */
+.props > div:has(.stands, .btn) {
+  align-items: center;
+  min-height: 36px;
+}
+.props:has(.stands) {
+  gap: 0;
+}
+.props:has(.stands) > div:not(:has(.stands, .btn)) {
+  padding-block: 8px;
+}
+.props .stands > summary {
+  width: fit-content;
+  max-width: calc(100% + 8px);
+  margin-block: 0;
+}
+.props .stands > summary > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.props dd > .btn {
+  height: 32px;
+  padding: 0 8px;
+  margin: 0 -8px 0 0;
+  font-size: var(--t2);
+  color: var(--ink-2);
+}
+/* The button takes along what is too long for its line. */
+.props dd:has(> .btn) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.props dd:has(> .btn) > code {
+  min-width: 0;
+  margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Labels are ticked, and new ones written. */
+.pop label.row {
+  cursor: pointer;
+}
+.pop label.row > input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--ink);
+}
+.stands > .pop:has([type="checkbox"]) {
+  left: auto;
+  right: -10px;
+  width: 230px;
+}
+.stands > .pop > form:has(> .field) {
+  gap: 0;
+  margin: 0;
+}
+.stands > .pop .field {
+  margin: 8px;
+}
+.stands > .pop .field + .btn {
+  margin: 0 8px 8px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pop label.row {
+    min-height: 34px;
+    padding-block: 6px;
+  }
+}
+
+/* ---- What it belongs together with: rows with a cross that takes them off, and two ways to add one ---- */
+.held {
+  display: flex;
+  align-items: flex-start;
+}
+.held > .row {
+  flex: 1;
+  min-width: 0;
+}
+.held > form {
+  margin: 2px;
+}
+.held .tool {
+  color: var(--ink-3);
+}
+@media (hover: hover) {
+  .held:not(:hover, :focus-within) > form {
+    opacity: 0;
+  }
+  .held .tool:is(:hover, :focus-visible) {
+    color: var(--ink);
+  }
+}
+.block > .part:first-child {
+  margin-top: 0;
+}
+.block > .part + .part {
+  margin-top: 12px;
+}
+.part.fold {
+  margin-top: 4px;
+}
+.part.fold > summary {
+  min-height: 44px;
+}
+.ties {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  margin: 10px -12px -8px;
+}
+.ties:first-child {
+  margin-top: -8px;
+}
+.ties > .menu {
+  position: static;
+}
+.ties > .menu > .btn {
+  font-size: var(--t2);
+}
+.ties .pop {
+  left: 0;
+  right: 0;
+  width: auto;
+  max-width: 320px;
+}
+.at-end {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 0 8px;
+}
+.below > .at-end {
+  padding: 0;
+  margin: -14px -12px 0;
+}
+.at-end .btn {
+  font-size: var(--t2);
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+/* ---- What was said and what happened, in the order of time ---- */
+.talk > * + * {
+  margin-top: 24px;
+}
+.talk > :is(.event, .fold) + .event {
+  margin-top: 6px;
+}
+.event {
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.event a {
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+}
+.event time {
+  margin-left: 4px;
+  white-space: nowrap;
+}
+.talk > .fold > .event {
+  margin-top: 6px;
+}
+.comment {
+  position: relative;
+  scroll-margin: 24px;
+}
+.comment:target {
+  border-radius: 4px;
+  background: var(--fill);
+  box-shadow: 0 0 0 10px var(--fill);
+}
+.comment > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 9px;
+  min-height: 24px;
+  margin-bottom: 3px;
+  padding-right: 100px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.comment > header > b {
+  color: var(--ink);
+}
+.comment > header > a {
+  position: relative; /* above the text, for a finger */
+  margin: -8px -6px;
+  padding: 8px 6px;
+}
+/* What can be done with it stands at the end of the line with its name. */
+.comment > header > .menu {
+  position: absolute;
+  top: -8px;
+  right: -10px;
+}
+.comment > .reply > summary {
+  position: absolute;
+  top: -8px;
+  right: -10px;
+  padding: 0 10px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.comment > header:has(> .menu) ~ .reply > summary {
+  right: 30px;
+}
+.comment > .reply[open] > summary {
+  color: var(--ink);
+  background: var(--fill);
+}
+.comment > .reply > form {
+  margin-top: 12px;
+}
+.comment .pop {
+  width: 250px;
+  padding: 4px;
+}
+.comment .pop .row > svg {
+  margin-top: 2px;
+  color: var(--ink-2);
+}
+.sure > p {
+  padding: 4px 12px 0;
+  font-size: var(--t2);
+  line-height: 1.6;
+}
+.sure > form {
+  padding: 10px 8px 8px;
+}
+.sure .btn {
+  width: 100%;
+}
+.answers {
+  display: grid;
+  gap: 18px;
+  margin-top: 16px;
+  padding-left: 16px;
+  border-left: 2px solid var(--line);
+}
+/* What a question offered; the one that was taken has a tick. */
+.offered {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.offered > li {
+  display: flex;
+  gap: 6px;
+  padding-left: 22px;
+}
+.offered > .taken {
+  padding-left: 0;
+  color: var(--ink);
+  font-weight: 600;
+}
+.offered svg {
+  margin-top: 2px;
+}
+
+/* ---- Where one writes: a text with pictures, and what ends it ---- */
+.writer {
+  border-radius: 12px;
+  background: var(--fill);
+}
+.now .writer,
+.pop .writer {
+  background: var(--paper);
+}
+.writer:has(> textarea:focus) {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+/* A picture is held over it. */
+.writer:has(> .drop) {
+  outline: 2px dashed var(--ink);
+  outline-offset: 3px;
+}
+.writer > textarea {
+  display: block;
+  width: 100%;
+  min-height: 76px;
+  max-height: 60vh;
+  padding: 11px 14px 6px;
+  border: 0;
+  background: none;
+  font-size: 1rem;
+  line-height: 1.6;
+  resize: none;
+  outline: none;
+  field-sizing: content;
+}
+.writer > textarea[rows="2"] {
+  min-height: 62px;
+}
+.writer > textarea[rows="8"] {
+  min-height: 190px;
+}
+.writer > textarea[rows="12"] {
+  min-height: 280px;
+}
+.writer > textarea::placeholder,
+.title::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+.writer > .md {
+  min-height: 76px;
+  padding: 11px 14px 8px;
+}
+.ends {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 4px;
+}
+.ends > .tool {
+  cursor: pointer;
+}
+.ends > .tool.text {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.ends > .tool:has(> :focus-visible) {
+  outline: 2px solid var(--ink);
+}
+.ends > .acts {
+  gap: 4px;
+  margin-left: auto;
+}
+.writer + .soft,
+form + .soft {
+  margin-top: 8px;
+}
+/* A title is as large here as it will stand there. */
+textarea.title {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--fill);
+  font-size: var(--t5);
+  font-weight: 600;
+  line-height: 32px;
+  resize: none;
+  outline: none;
+  field-sizing: content;
+}
+.title:focus {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.title::placeholder {
+  font-weight: 400;
+}
+/* What others have made of the text meanwhile. Our script opens it. */
+.clash {
+  margin-bottom: 10px;
+  padding: 12px 14px 14px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.clash:not([open]) {
+  display: none;
+}
+.clash > summary {
+  line-height: 1.6;
+  cursor: default;
+}
+.clash > pre {
+  max-height: 260px;
+  margin: 12px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0; /* With round corners in here Chromium draws those of the sheet black. */
+  background: none;
+  overflow: auto;
+  font-family: var(--font);
+  font-size: var(--t2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Where a new issue goes, in a line under its text ---- */
+.choose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.choose > .field {
+  max-width: 230px;
+}
+.choose .btn {
+  height: 44px;
+}
+.choose > .labels > summary {
+  max-width: 260px;
+  font-size: 1rem;
+  background: var(--fill);
+  box-shadow: none;
+  font-weight: 400;
+  padding: 0 12px;
+}
+.labels > summary > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.labels > summary > svg {
+  color: var(--ink-2);
+}
+.choose > .labels > .pop {
+  width: 240px;
+  padding: 4px;
+}
+.choose .pop > .field {
+  margin: 8px;
+}
+.choose > .go {
+  margin-left: auto;
+}
+@container sheet (max-width: 580px) {
+  .choose {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .choose > .field {
+    max-width: none;
+  }
+  .choose > :nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+  .choose > .labels > summary {
+    display: flex;
+    max-width: none;
+    justify-content: space-between;
+  }
+  .choose > .labels > .pop {
+    width: auto;
+    left: 0;
+  }
+  .choose > .go {
+    margin-left: 0;
+  }
+}
+
+/* ---- What a description said before, against what it says after ---- */
+.diff {
+  margin: 14px 0 18px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diff > * {
+  display: block;
+  position: relative;
+  min-height: 1.7em;
+  padding: 0 10px 0 26px;
+  text-decoration: none;
+}
+.diff > :is(del, ins)::before {
+  position: absolute;
+  left: 8px;
+}
+.diff > del {
+  color: var(--ink-2);
+  background: var(--fill);
+}
+.diff > del::before {
+  content: "−";
+}
+.diff > ins {
+  background: color-mix(in oklab, var(--p) 16%, transparent);
+}
+.diff > ins::before {
+  content: "+";
+}
+
+/* Without scripts nothing comes of these. */
+@media (scripting: none) {
+  .ends > .tool {
+    display: none;
+  }
+  .md input[data-box] {
+    pointer-events: none;
+  }
+}

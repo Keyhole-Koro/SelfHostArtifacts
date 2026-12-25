@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { flag, type Given, value } from "../options.ts";
-import { onPath } from "./on-path.ts";
+import { onPath } from "../program.ts";
 
 /** What every command that opens a page takes. */
 export const BROWSER_OPTIONS = { browser: value, "no-browser": flag };

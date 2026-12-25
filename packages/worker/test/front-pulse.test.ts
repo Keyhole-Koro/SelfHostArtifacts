@@ -39,11 +39,24 @@ describe("whether something is new in a project", () => {
     const everybody = ["owner", "guest"];
     expect(await noticed(() => issue("Harbor", "Paint the pier"))).toEqual(everybody);
     expect(await noticed(() => json("PATCH", "/api/v1/issues/HAR-1", { state: "done" }))).toEqual(everybody);
+    let comment = "";
+    const talk = "/api/v1/issues/HAR-1/comments";
+    expect(
+      await noticed(async () => {
+        comment = (await json("POST", talk, { body: "It lifts agian." })).id;
+      }),
+    ).toEqual(everybody);
+    expect(await noticed(() => json("PATCH", `${talk}/${comment}`, { body: "It lifts again." }))).toEqual(everybody);
+    expect(await noticed(() => send(`/issues/HAR-1/comments/${comment}/delete`))).toEqual(everybody);
     expect(await noticed(() => page("Harbor", "Tides"))).toEqual(everybody);
     expect(await noticed(() => json("POST", `/api/v1/artifacts/${map}/comments`, { body: "East?" }))).toEqual(
       everybody,
     );
     expect(await noticed(() => change("Harbor", 0, askAtTheRight, { asked: "Do that" }))).toEqual(everybody);
+    const launch = { project: "Harbor", name: "Launch" };
+    expect(await noticed(() => json("POST", "/api/v1/issues/milestones", launch))).toEqual(everybody);
+    const { id } = (await env.DB.prepare("select id from issue_milestones").first())!;
+    expect(await noticed(() => send("/projects/Harbor/milestones/delete", { id: String(id) }))).toEqual(everybody);
     expect(await noticed(async () => {})).toEqual([]);
   });
 
@@ -66,8 +79,11 @@ describe("whether something is new in a project", () => {
   it("is told to nobody who may not know that there is such a project", async () => {
     await page("Vault", "Keys");
     await env.DB.prepare("update spaces set access = 'members' where name = 'Vault'").run();
-    expect((await see("/p/Vault/pulse")).status).toBe(200);
-    for (const project of ["Vault", "Nowhere"]) expect((await see(`/p/${project}/pulse`, guest)).status).toBe(404);
+    await page("Attic", "Letters");
+    await env.DB.prepare("update artifacts set restriction = 'view' where project = 'Attic'").run();
+    for (const project of ["Vault", "Attic"]) expect((await see(`/p/${project}/pulse`)).status).toBe(200);
+    for (const project of ["Vault", "Attic", "Nowhere"])
+      expect((await see(`/p/${project}/pulse`, guest)).status, project).toBe(404);
     expect(await see("/p/Harbor/pulse", { ...owner, cookie: "" })).toMatchObject({ status: 302 });
   });
 });

@@ -1,6 +1,5 @@
 import {
   FRONT_BLOCKS,
-  type FrontBlock,
   type FrontStep,
   HEADER_FACTS,
   REGION_BLOCKS,
@@ -10,20 +9,20 @@ import {
 } from "@artifact/shared";
 import { attributes, type Html, html, type Piece } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
-import type { Lang } from "../ui/lang.ts";
 import { form, title } from "../ui/parts.ts";
-import { addressWith, DID } from "../ui/screen.ts";
+import { addressAfter, addressWith } from "../ui/screen.ts";
 import type { Around } from "./around.ts";
 import type { Filled } from "./blocks/index.ts";
 import type { Front } from "./fronts.ts";
-import { drawWhole, isLine, titleOf } from "./regions.ts";
+import { nameOf } from "./names.ts";
+import { drawWhole, isLine } from "./regions.ts";
 import { frontAddress, type Scene } from "./scene.ts";
-import { idsIn, type Placed, placeOf } from "./shape.ts";
+import { factsIn, idsIn, type Placed, placeOf } from "./shape.ts";
 import { FRONT_WORDS } from "./words.ts";
 
 // Arranging the blocks by hand: one drags a block (arrange.browser.ts), or chooses it and then its place. Every move is
 // a change of the front that counts at once, so there is nothing to save. The screen keeps the number of the change that
-// was in force when it began, for taking all of it back.
+// was in force when it began, for taking all moves back.
 
 /** What somebody did with a block. */
 export type Move =
@@ -50,19 +49,14 @@ export function stepsOf(shape: Shape, id: string, move: Move): FrontStep[] {
 /** The regions in which a block can stand as the front is: those that have such blocks, and room for one more. */
 export function roomFor(shape: Shape, { region, block }: Placed): Region[] {
   const last = region === "centre" && shape.frame.centre!.length === 1;
-  const facts = (one: FrontBlock) => (one.show === "facts" ? one.items.length : 0);
   return REGIONS.filter((to) => {
     if (to === region) return true;
     const there = shape.frame[to] ?? [];
-    const may: readonly Region[] = FRONT_BLOCKS[block.show].in;
+    const may: readonly Region[] = Object.hasOwn(FRONT_BLOCKS, block.show) ? FRONT_BLOCKS[block.show] : [];
     if (last || !may.includes(to) || there.length >= REGION_BLOCKS[to]) return false;
-    return to !== "header" || [...there, block].reduce((all, one) => all + facts(one), 0) <= HEADER_FACTS;
+    return to !== "header" || [...there, block].flatMap(factsIn).length <= HEADER_FACTS;
   });
 }
-
-/** What a block is called while it is moved: its title, or what such blocks do. */
-export const nameOf = (block: FrontBlock, lang: Lang): string =>
-  titleOf(block, lang) || FRONT_WORDS[lang].move.blocks[block.show] || block.id;
 
 // --- Drawing ---
 
@@ -84,26 +78,22 @@ export function drawPlaces(shape: Shape, filled: Filled, scene: Scene, chosen: s
 export const bar = (label: string, inner: Piece): Html =>
   html`<div class="mode" role="group" aria-label="${label}">${inner}</div>`;
 
-export function arrangeBar({ screen, project, spot }: Around, front: Front, since: number): Html {
+export function arrangeBar({ screen, project, spot, moves }: Around, front: Front, since: number): Html {
   const { shape } = front;
   const t = FRONT_WORDS[screen.lang].move;
   const placed = spot.block === undefined ? undefined : placeOf(shape, spot.block);
-  const moved = front.n > since;
   const without = { arrange: null, block: null };
+  const done = moves ? addressAfter(screen, "arranged", since, without) : addressWith(screen.url, without);
   const action = frontAddress(project.name);
   return bar(
     t.label,
     html`<p>${placed ? nameOf(placed.block, screen.lang) : t.label}<small>${title(placed ? t.pick : t.say)}</small></p>${placed ? drawMoves(placed) : null}
-<div class="c last">${
-      moved
-        ? form(
-            screen,
-            `${action}/changes/${since}/return`,
-            { back: addressWith(screen.url, without) },
-            html`<button class="btn flat">${t.undo}</button>`,
-          )
-        : null
-    }<a class="btn go" href="${addressWith(screen.url, { ...without, [DID]: moved ? `arranged.${since}` : null })}" data-close>${t.done}</a></div>
+<div class="c last">${form(
+      screen,
+      `${action}/changes/${since}/unarrange`,
+      { back: addressWith(screen.url, without) },
+      html`<button class="btn flat"${attributes({ disabled: !moves })}>${t.undo}</button>`,
+    )}<a class="btn go" href="${done}" data-close>${t.done}</a></div>
 ${moving("", html`<input type="hidden" name="block"><input type="hidden" name="to"><input type="hidden" name="after">`, { id: "drop", hidden: true })}`,
   );
 

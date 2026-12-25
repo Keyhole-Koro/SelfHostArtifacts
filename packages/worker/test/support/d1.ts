@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue, type SQLOutputValue } from "node:sqlite";
+import { Allowance, unlimited } from "./allowance.ts";
 
 /**
  * D1 for the tests: Node's own SQLite in memory, which answers in microseconds, and is as strict as the real one. What
@@ -14,8 +15,6 @@ import { DatabaseSync, type SQLInputValue, type SQLOutputValue } from "node:sqli
  */
 
 // The limits of https://developers.cloudflare.com/d1/platform/limits/ as of 2026-12-25, with the names they have there.
-/** "Queries per Worker invocation" on the free plan. A batch counts once. */
-const MAX_QUERIES = 1000;
 /** "Maximum SQL statement length" */
 const MAX_STATEMENT_BYTES = 100_000;
 /** "Maximum bound parameters per query" */
@@ -44,20 +43,20 @@ const REFUSED_FUNCTIONS =
 export class D1 {
   readonly #sqlite: DatabaseSync;
   readonly #state;
-  #queriesLeft: number;
+  readonly #allowance: Allowance;
 
-  constructor(sqlite: DatabaseSync, maxQueries = Number.POSITIVE_INFINITY) {
+  constructor(sqlite: DatabaseSync, allowance = unlimited) {
     this.#sqlite = sqlite;
     this.#state = sqlite.prepare(
       `select total_changes() as changes, last_insert_rowid() as last,
          (select page_count from pragma_page_count) - (select freelist_count from pragma_freelist_count) as pages`,
     );
-    this.#queriesLeft = maxQueries;
+    this.#allowance = allowance;
   }
 
   /** The same database for one request, which may not ask it without end. */
-  forOneRequest(): D1 {
-    return new D1(this.#sqlite, MAX_QUERIES);
+  forOneRequest(allowance = new Allowance()): D1 {
+    return new D1(this.#sqlite, allowance);
   }
 
   prepare(sql: string): Statement {
@@ -87,8 +86,11 @@ export class D1 {
 
   #batch(statements: Statement[]) {
     if (statements.length === 0) throw problem("No SQL statements detected.");
-    if (--this.#queriesLeft < 0)
-      throw problem(`Too many API requests by single Worker invocation (${MAX_QUERIES} queries).`);
+    try {
+      this.#allowance.spend();
+    } catch (e) {
+      throw problem((e as Error).message);
+    }
     this.#sqlite.exec("begin");
     try {
       const results = statements.map((statement) => this.#execute(statement));

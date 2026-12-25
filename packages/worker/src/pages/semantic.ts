@@ -19,6 +19,8 @@ const MAX_CHUNKS = 16;
 const MIN_SCORE = 0.5;
 /** Pages embedded in one go: each takes a few calls, and a request may make only so many. */
 export const INDEX_BATCH = 10;
+/** As many passages as Vectorize gives without their metadata. Of a long page many are close, and leave no room for another. */
+const MOST_MATCHES = 100;
 /** Vectors forgotten in one call. */
 const FORGET_BATCH = 100;
 
@@ -192,7 +194,7 @@ export async function nearestPassages(env: SemanticEnv, query: string): Promise<
   if (!query.trim() || !semanticOn(env)) return [];
   try {
     const [vector] = vectorsOf(await env.AI.run(EMBED_MODEL, { text: [query.trim().slice(0, 500)] }));
-    const { matches } = await env.VECTORS.query(vector!, { topK: 40, returnMetadata: "none" });
+    const { matches } = await env.VECTORS.query(vector!, { topK: MOST_MATCHES, returnMetadata: "none" });
     const best = new Map<string, Passage>();
     for (const match of matches) {
       const [id, n] = match.id.split(":");

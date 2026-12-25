@@ -2,8 +2,8 @@ import { type Document, documentOf } from "./document.ts";
 import { attributes, type Html, html, type Piece } from "./html.ts";
 import { type Icon, icon } from "./icons.ts";
 import { hueOf, type KnownProject, tile } from "./looks.ts";
-import { breakable, count, newsCount } from "./parts.ts";
-import type { Screen } from "./screen.ts";
+import { breakable, count, HERE, heading, newsCount } from "./parts.ts";
+import { isFolded, type Pane, type Screen } from "./screen.ts";
 import { FRAME_WORDS } from "./words.ts";
 
 /** A project at the rail, with how many of its issues wait for the owner. */
@@ -12,6 +12,11 @@ export interface RailProject extends KnownProject {
 }
 
 export const projectAddress = (name: string): string => `/p/${encodeURIComponent(name)}`;
+/** Where all pages of a project are; null: those that are in none. */
+export const pagesAddress = (project: string | null): string =>
+  project === null ? "/pages?project=" : `${projectAddress(project)}/pages`;
+/** Where the owner says what a project is, and who sees it. */
+export const settingsAddress = (project: string): string => `/projects/${encodeURIComponent(project)}`;
 
 export interface Frame extends Pick<Document, "title" | "scripts"> {
   /** The place of the rail that this is. */
@@ -42,11 +47,11 @@ export function frame(screen: Screen, { title, scripts, at, projects, body, dock
 
 function rail(screen: Screen, at: Frame["at"], projects: readonly RailProject[]): Html {
   const t = FRAME_WORDS[screen.lang];
-  const place = (is: string, href: string, name: Icon, label: string, badge: Piece = null) =>
-    html`<a href="${href}"${attributes({ "aria-current": at === is && "page" })}>${icon(name, 24)}<span class="label">${label}</span>${badge}</a>`;
+  const place = (is: string, href: string, name: Icon, label: string, badge: Piece = null, key?: string) =>
+    html`<a href="${href}"${attributes({ "aria-current": at === is && "page", "aria-keyshortcuts": key })}>${icon(name, 24)}<span class="label">${label}</span>${badge}</a>`;
   const open = typeof at === "object" ? at.project : undefined;
   const { unread } = screen.viewer;
-  return html`<nav class="rail sheet" id="projects" aria-label="${t.projects}"><a class="grab" href="#" aria-label="${t.close}"></a>${place("home", "/", "home", t.home)}${place("search", "/search", "find", t.search)}<hr>
+  return html`<nav class="rail sheet" id="projects" aria-label="${t.projects}"><a class="grab" href="#" aria-label="${t.close}"></a>${place("home", "/", "home", t.home)}${place("search", "/search", "find", t.search, null, "/")}<hr>
 <div class="all">${projects.map(
     (project) =>
       html`<a href="${projectAddress(project.name)}"${attributes({ "aria-current": project.name === open && "page" })}>${tile(project)}<span class="label">${breakable(project.name)}</span>${count(project.waiting)}</a>`,
@@ -89,6 +94,12 @@ function railPlaces({ lang, viewer }: Screen, at: Frame["at"]): DockPlace[] {
 
 // --- A header, a footer, and up to three panes between them ---
 
+/** A step on the way from the project to what stands in the centre. The last one is the centre itself, without an address. */
+export interface Step {
+  label: Piece;
+  href?: string;
+}
+
 /** A place inside of what the panes are about, such as all issues of a project. */
 export interface Place {
   href: string;
@@ -103,16 +114,26 @@ export interface Panes {
   project?: KnownProject | undefined;
   /** What stands at the top. For a project it leads there. */
   heading: Piece;
+  /** Behind the name of the project: how what stands in the centre is reached from there. */
+  trail?: readonly Step[] | undefined;
   /** Beside the heading: a few numbers or links. */
   facts?: Piece;
-  /** At the end of the header: buttons. */
+  /** At the end of the header: buttons. A phone has them in its dock, */
   tools?: Piece;
+  /** or in the header as well. */
+  keepTools?: boolean;
   places?: readonly Place[];
-  /** What the centre is about, in a word: with another one it begins at its top. */
-  place?: string;
+  /**
+   * The left pane is a list of parts, and the centre is one of them: neither can be folded. A phone shows either the
+   * list or the part, each as a screen of its own.
+   */
+  parts?: "list" | "part";
+  /** What of its address the centre shows, in a word, if the path does not say it: with another one it begins at its top. */
+  place?: string | undefined;
   left?: Piece;
-  centre: Piece;
-  /** Where there is no room for a third pane it stands under the centre. */
+  /** As a function it says itself where in it the right pane stands while there is no room beside it. */
+  centre: Piece | ((below: Piece) => Piece);
+  /** Where there is no room for a third pane it stands under the centre: what is in it is drawn twice, so it has no ids. */
   right?: Piece;
   /** In the place of the right pane: what was chosen in a list. */
   chosen?: Beside | undefined;
@@ -124,7 +145,7 @@ export interface Panes {
   /** What stands in the panes is being moved: all of them are there, and nothing in them leads anywhere. */
   arranging?: boolean | undefined;
   /** The panes that are folded unless the reader says otherwise. */
-  folded?: readonly ("left" | "right")[];
+  folded?: readonly Pane[];
 }
 
 /** What stands beside the centre for a while. On a phone it comes up as a sheet. */
@@ -138,14 +159,19 @@ export interface Beside {
 
 export function panes(screen: Screen, all: Panes): Html {
   const t = FRAME_WORDS[screen.lang];
-  const { project, places = [], left, panel, arranging = false, folded = [] } = all;
+  const { project, trail = [], places = [], left, centre, parts, panel, arranging = false, folded = [] } = all;
   const chosen = panel ? undefined : all.chosen;
   const right = chosen?.inner ?? all.right;
+  const below = all.right && !chosen && !arranging ? html`<div class="below">${all.right}</div>` : null;
   const hasLeft = !!left;
-  const folds = (pane: "left" | "right") => !arranging && (screen.folded[pane] ?? folded.includes(pane));
+  // What was typed or opened in a pane goes along to the next screen as long as the pane is about the same.
+  const here = screen.url.pathname;
+  const folds = (pane: Pane) => !arranging && !parts && isFolded(screen, pane, folded);
   const classes = [
     "proj",
     arranging && "arranging",
+    parts && "listed",
+    parts === "list" && "at-list",
     hasLeft && "has-left",
     right && !panel && "has-right",
     panel && "has-panel",
@@ -154,30 +180,33 @@ export function panes(screen: Screen, all: Panes): Html {
     right && !chosen && folds("right") && "folded-right",
   ];
   const grab = (href: string) => html`<a class="grab" href="${href}" aria-label="${t.close}"></a>`;
-  const toggle = (pane: "left" | "right", label: string, off: boolean) =>
+  const toggle = (pane: Pane, label: string, off: boolean) =>
     html`<a class="tool" href="#${pane}" role="button" data-pane="${pane}" aria-label="${label}" aria-expanded="${String(!off && !folds(pane))}"${attributes({ "aria-disabled": off && "true" })}>${icon(pane)}</a>`;
   return html`<div class="${classes.filter(Boolean).join(" ")}"${project ? html` style="--h:${hueOf(project)}"` : null}>
 <header class="head"><div class="line">${
     project
-      ? html`<a class="name" href="${projectAddress(project.name)}" data-choose-project>${tile(project, 19)}<h1>${all.heading}</h1>${icon("down", 18)}</a>`
-      : html`<h1>${all.heading}</h1>`
-  }${all.facts ? html`<div class="facts" data-region="header">${all.facts}</div>` : null}</div><div class="acts">${all.tools}${
-    hasLeft && !arranging && toggle("left", t.leftPane, false)
+      ? html`<a class="name" href="${projectAddress(project.name)}" data-choose-project>${tile(project, 19)}${trail.length ? html`<span>${all.heading}</span>` : heading(all.heading)}${icon("down", 18)}</a>`
+      : heading(all.heading)
+  }${trail.length ? html`<nav class="trail" aria-label="${t.trail}">${trail.map(step)}</nav>` : null}${all.facts ? html`<div class="facts" data-region="header">${all.facts}</div>` : null}</div><div class="acts${all.keepTools ? " kept" : ""}">${all.tools}${
+    hasLeft && !arranging && !parts && toggle("left", t.leftPane, false)
   }${(all.right || project) && !panel && !arranging && toggle("right", t.rightPane, !right)}</div></header>
 ${places.length ? html`<nav class="tabs" aria-label="${t.places}">${places.map(tab)}</nav>` : null}${
   hasLeft || places.length
-    ? html`<aside class="pane left${arranging ? "" : " sheet"}" id="left" data-region="left" aria-label="${t.leftPane}">${arranging ? null : grab("#")}${
+    ? html`<aside class="pane left${arranging || parts ? "" : " sheet"}" id="left" data-region="left"${attributes({ "data-about": project?.name })} aria-label="${t.leftPane}">${arranging || parts ? null : grab("#")}${
         places.length ? html`<nav class="places" aria-label="${t.places}">${places.map(placeRow)}</nav>` : null
       }${left}</aside>`
     : null
-}<main class="pane centre" data-region="centre"${attributes({ "data-place": all.place })}>${all.centre}${all.right && !chosen && !arranging ? html`<div class="below">${all.right}</div>` : null}</main>${
+}<main class="pane centre" aria-labelledby="${HERE}" data-region="centre" data-about="${here}"${attributes({ "data-place": all.place })}>${typeof centre === "function" ? centre(below) : [centre, below]}</main>${
     right && !panel
-      ? html`<aside class="pane right${chosen ? " sheet chosen" : ""}" id="right" data-region="right" aria-label="${chosen?.label ?? t.rightPane}">${chosen && grab(chosen.close)}${right}</aside>`
+      ? html`<aside class="pane right${chosen ? " sheet chosen" : ""}" id="right" data-region="right" data-about="${chosen?.label ?? here}" aria-label="${chosen?.label ?? t.rightPane}">${chosen && grab(chosen.close)}${right}</aside>`
       : null
   }${panel ? html`<section class="panel sheet" data-region="panel" aria-label="${panel.label}">${grab(panel.close)}${panel.inner}</section>` : null}${
     all.footer ? html`<footer class="foot" data-region="footer">${all.footer}</footer>` : null
   }${all.mode}<a class="shade" href="${(panel ?? chosen)?.close ?? "#"}" tabindex="-1" aria-label="${t.close}"></a></div>`;
 }
+
+const step = ({ href, label }: Step): Html =>
+  href ? html`${icon("next", 14)}<a href="${href}">${label}</a>` : html`${icon("next", 14)}${heading(label)}`;
 
 const tab = ({ href, label, n, current }: Place): Html =>
   html`<a class="tab" href="${href}"${attributes({ "aria-current": current && "page" })}>${label}${n === undefined ? null : html`<span class="m">${n}</span>`}</a>`;

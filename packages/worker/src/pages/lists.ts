@@ -44,15 +44,15 @@ export interface MarkdownPage {
 }
 
 /** The pages of a project that are written in Markdown, by title. */
-export const listMarkdownPages = ({ db, actor }: Reader, project: string | null, label?: string) =>
-  all<MarkdownPage>(
-    db,
-    sql`select a.id, a.title from artifacts a
-      join versions v on v.artifact_id = a.id and v.version = a.current_version
-      where a.deleted_at is null and ${inProject(project)} and ${withLabels(label ? [label] : [])} and v.entry like '%.md'
-        and ${visibleTo(actor)}
-      order by a.title`,
-  );
+export const markdownPagesQuery = ({ actor }: Pick<Reader, "actor">, project: string | null, label?: string): Sql =>
+  sql`select a.id, a.title from artifacts a
+    join versions v on v.artifact_id = a.id and v.version = a.current_version
+    where a.deleted_at is null and ${inProject(project)} and ${withLabels(label ? [label] : [])} and v.entry like '%.md'
+      and ${visibleTo(actor)}
+    order by a.title`;
+
+export const listMarkdownPages = (reader: Reader, project: string | null, label?: string) =>
+  all<MarkdownPage>(reader.db, markdownPagesQuery(reader, project, label));
 
 export interface ProjectStats {
   /** Null stands for the pages in no project. */
@@ -113,9 +113,11 @@ export async function homePages({ db, actor }: Reader): Promise<Map<string, Home
 }
 
 /** The front page of a project, also for those who do not see it: new pages go there by themselves. */
+export const homeQuery = (project: string): Sql =>
+  sql`${HOMES} and a.project = ${project} order by a.position, a.created_at limit 1`;
+
 export async function homeOf(db: D1Database, project: string | null | undefined): Promise<HomePage | undefined> {
-  if (!project) return undefined;
-  return first<HomePage>(db, sql`${HOMES} and a.project = ${project} order by a.position, a.created_at limit 1`);
+  return project ? first<HomePage>(db, homeQuery(project)) : undefined;
 }
 
 export const listTrash = (db: D1Database): Promise<ArtifactRow[]> =>

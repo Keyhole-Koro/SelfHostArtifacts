@@ -2,9 +2,13 @@ import {
   type Fact,
   FRONT_BLOCKS,
   FRONT_FIELDS,
+  FRONT_TAKES,
   type FrontBlock,
   type FrontField,
   type FrontKind,
+  type FrontStep,
+  frontBlockSchemas,
+  frontStepSchema,
   HEADER_FACTS,
   MAX_SHAPE_BYTES,
   REGION_BLOCKS,
@@ -16,6 +20,8 @@ import {
 import type { z } from "zod";
 import { blocksOf } from "./shape.ts";
 
+type ListBlock = Extract<FrontBlock, { show: "list" }>;
+
 /** What there is in a project, for what a shape names. */
 export interface Known {
   milestones: readonly string[];
@@ -23,16 +29,50 @@ export interface Known {
   hasPage(id: string): boolean;
 }
 
+/** `issues` and `pages`: a label of one of them. */
+export interface KnownRow {
+  what: "milestone" | "page" | FrontKind;
+  name: string;
+}
+
+export function knownOf(rows: readonly KnownRow[]): Known {
+  const named = (what: KnownRow["what"]) => rows.flatMap((row) => (row.what === what ? [row.name] : []));
+  const pages = new Set(named("page"));
+  return {
+    milestones: named("milestone"),
+    labels: { issues: named("issues"), pages: named("pages") },
+    hasPage: (id) => pages.has(id),
+  };
+}
+
 /**
  * What is wrong with a shape: sentences for the agent that wrote it, each with the place, what there is instead and what
  * was probably meant. An agent sees no screen, so this is all that it has to go by.
  */
-export function check(shape: Shape, known: Known): string[] {
-  const blocks = blocksOf(shape);
-  const wrong = blocks.flatMap(({ region, block }) =>
+export const check = (shape: Shape, known: Known): string[] => [
+  ...blocksOf(shape).flatMap(({ region, block }) =>
     checkBlock(block, region, known).map((say) => `${region}.${block.id}: ${say}`),
-  );
+  ),
+  ...checkFrame(shape),
+];
 
+/**
+ * What a change makes wrong. A front that was right can have become wrong by itself, when a milestone or a page goes, and
+ * what was wrong with a block in one of the `earlier` shapes is no reason to refuse a change of something else, or to keep
+ * the block where it is.
+ */
+export function checkChange(earlier: readonly Shape[], after: Shape, known: Known): string[] {
+  const already = new Set(earlier.flatMap((shape) => check(shape, known).map(withoutRegion)));
+  return check(after, known).filter((say) => !already.has(withoutRegion(say)));
+}
+
+const REGION_OF_IT = new RegExp(`^(${REGIONS.join("|")})\\.`);
+const withoutRegion = (say: string): string => say.replace(REGION_OF_IT, "");
+
+/** What is wrong with a shape as a whole. */
+function checkFrame(shape: Shape): string[] {
+  const blocks = blocksOf(shape);
+  const wrong: string[] = [];
   if (!shape.frame.centre?.length) wrong.push("centre: needs a block. It is what the reader came for.");
   for (const region of REGIONS) {
     if ((shape.frame[region]?.length ?? 0) > REGION_BLOCKS[region])
@@ -54,22 +94,12 @@ export function check(shape: Shape, known: Known): string[] {
   return wrong;
 }
 
-/**
- * What a change makes wrong. A front that was right can have become wrong by itself, when a milestone is renamed or a page
- * goes: that is no reason to refuse a change of something else.
- */
-export function checkChange(before: Shape, after: Shape, known: Known): string[] {
-  const already = check(before, known);
-  return check(after, known).filter((say) => !already.includes(say));
-}
-
-/** What is wrong with one block. A stored block with a complaint is not drawn as it says; the others are. */
+/** What is wrong with one block. */
 export function checkBlock(block: FrontBlock, region: Region, known: Known): string[] {
   if (!Object.hasOwn(FRONT_BLOCKS, block.show)) return [notOne("block", block.show, Object.keys(FRONT_BLOCKS))];
-  const rule = FRONT_BLOCKS[block.show];
-  const regions: readonly Region[] = rule.in;
+  const regions: readonly Region[] = FRONT_BLOCKS[block.show];
   const wrong = regions.includes(region) ? [] : [`${block.show} stands in ${listed(regions)}, not in ${region}.`];
-  const read = rule.says.safeParse(block);
+  const read = frontBlockSchemas[block.show].safeParse(block);
   return read.success
     ? [...wrong, ...checkWords(block, known)]
     : [...wrong, ...read.error.issues.map((issue) => inWords(issue, block))];
@@ -79,22 +109,20 @@ export function checkBlock(block: FrontBlock, region: Region, known: Known): str
 function checkWords(block: FrontBlock, known: Known): string[] {
   switch (block.show) {
     case "list": {
-      const { of, as, fields = [], where, group, sort } = block;
+      const { of, as, fields = [], where, group, sort, limit } = block;
       if (as === "tree") {
         if (of !== "pages") return ["as: only pages make a tree."];
-        return group || sort || block.fields
-          ? ["as: a tree has an order of its own, without fields, group and sort."]
-          : [];
+        return [
+          ...(fields.length || group || sort || limit
+            ? ["as: a tree has an order of its own, without fields, group, sort and limit."]
+            : []),
+          ...checkWhere(of, where, known),
+        ];
       }
-      return [
-        ...fields.flatMap((name) => checkField(of, name, "fields")),
-        ...(group ? checkField(of, group, "group", (field) => field.narrows === "one") : []),
-        ...(sort ? checkField(of, sort.replace(/^-/, ""), "sort", (field) => field.sorts) : []),
-        ...checkWhere(of, where, known),
-      ];
+      return [...fields.flatMap((name) => checkField(of, name, "fields")), ...checkRows(block, known)];
     }
     case "pick":
-      return checkField(block.of, block.field, "field", (field) => field.narrows);
+      return checkField(block.of, block.field, "field");
     case "facts":
       return block.items.flatMap((fact, i) =>
         checkFact(fact, known).map((say) => `${fact.label ? `"${fact.label}"` : `items.${i}`}: ${say}`),
@@ -116,11 +144,18 @@ function checkFact({ label, text, link, of, take, where }: Fact, known: Known): 
   return [...(take === "done" && of !== "issues" ? ["only issues are done."] : []), ...checkWhere(of, where, known)];
 }
 
-function checkWhere(of: FrontKind, where: Where = {}, known: Known): string[] {
+/** By what a list chooses its rows, and their order. What its values are is looked at only with what is `known`. */
+const checkRows = ({ of, where, group, sort }: ListBlock, known?: Known): string[] => [
+  ...(group ? checkField(of, group, "group") : []),
+  ...(sort ? checkField(of, sort.replace(/^-/, ""), "sort") : []),
+  ...checkWhere(of, where, known),
+];
+
+function checkWhere(of: FrontKind, where: Where = {}, known?: Known): string[] {
   return Object.entries(where).flatMap(([name, wanted]) => {
     const at = `where.${name}`;
-    const wrong = checkField(of, name, "where", (field) => field.narrows);
-    if (wrong.length) return wrong;
+    const wrong = checkField(of, name, "where");
+    if (wrong.length || !known) return wrong;
     const values = fieldsOf(of)[name]!.values ?? (name === "milestone" ? known.milestones : known.labels[of]);
     return [wanted]
       .flat()
@@ -128,18 +163,70 @@ function checkWhere(of: FrontKind, where: Where = {}, known: Known): string[] {
   });
 }
 
-/** Whether a kind has a field, and whether it `serves` for this use. */
-function checkField(
-  of: FrontKind,
-  name: string,
-  use: string,
-  serves: (field: FrontField) => unknown = () => true,
-): string[] {
-  const names = Object.keys(fieldsOf(of)).filter((it) => serves(fieldsOf(of)[it]!));
+/** Whether a field serves for what a word of a block uses it for. */
+const SERVES = {
+  fields: () => true,
+  where: ({ narrows }: FrontField) => !!narrows,
+  field: ({ narrows }: FrontField) => !!narrows,
+  group: ({ narrows }: FrontField) => narrows === "one",
+  sort: ({ sorts }: FrontField) => !!sorts,
+};
+
+/** Whether a kind has a field that serves for this use. */
+function checkField(of: FrontKind, name: string, use: keyof typeof SERVES): string[] {
+  const names = Object.keys(fieldsOf(of)).filter((it) => SERVES[use](fieldsOf(of)[it]!));
   return names.includes(name) ? [] : [`${use}: ${notOne("field", name, names)}`];
 }
 
 const fieldsOf = (of: FrontKind): Record<string, FrontField> => FRONT_FIELDS[of];
+
+// --- What was stored ---
+
+/**
+ * Whether this version of the site knows what a stored block is about. A newer one may have written it, and leaving out
+ * what is unknown would say something untrue: all rows instead of some, or a wrong number. Only a column can be missing.
+ */
+export function isKnown(block: FrontBlock): boolean {
+  if (!isOfKnownForm(block)) return false;
+  switch (block.show) {
+    case "list":
+      return isKind(block.of) && !checkRows(block).length;
+    case "pick":
+      return isKind(block.of) && !checkField(block.of, block.field, "field").length;
+    case "facts":
+      return !!block.items?.every(isKnownFact);
+    default:
+      return Object.hasOwn(FRONT_BLOCKS, block.show);
+  }
+}
+
+function isKnownFact(fact: Fact): boolean {
+  const { text, link, of, take, where } = fact;
+  if (!isOfKnownForm(fact)) return false;
+  if (link) return URL.canParse(link) && new URL(link).protocol === "https:";
+  if (take) return FRONT_TAKES.includes(take) && isKind(of) && !checkWhere(of, where).length;
+  return !!text;
+}
+
+const isKind = (of: string | undefined): of is FrontKind => !!of && Object.hasOwn(FRONT_FIELDS, of);
+
+/**
+ * Whether the words of a block or a fact have the form that they have here, such as a text where a newer version has a
+ * list. The schemas would say so too, but can take 10 ms for a screen, which is all the time that a request has.
+ */
+const isOfKnownForm = (says: object): boolean =>
+  Object.entries(says).every(([word, value]) => {
+    if (word === "limit") return typeof value === "number";
+    if (word === "fields" || word === "items") return Array.isArray(value);
+    if (word === "where") return value && Object.values(value).flat().every(isValue);
+    return !TEXTS.includes(word) || typeof value === "string";
+  });
+
+const TEXTS = ["title", "group", "sort", "page", "label", "text", "link"];
+const isValue = (value: unknown): boolean => typeof value === "string" || typeof value === "boolean";
+
+/** Whether this version of the site can take a stored step. */
+export const isKnownStep = (step: FrontStep): boolean => frontStepSchema.safeParse(step).success;
 
 // --- Words ---
 
@@ -147,10 +234,9 @@ const fieldsOf = (of: FrontKind): Record<string, FrontField> => FRONT_FIELDS[of]
 function inWords(issue: z.core.$ZodIssue, block: FrontBlock): string {
   const at = issue.path.length ? `${issue.path.join(".")}: ` : "";
   if (issue.code === "unrecognized_keys") {
-    const says = FRONT_BLOCKS[block.show].says.shape;
-    const known =
-      issue.path[0] === "items" ? Object.keys(FRONT_BLOCKS.facts.says.shape.items.element.shape) : Object.keys(says);
-    return at + issue.keys.map((key) => notOne("word", key, known)).join(" ");
+    const { facts, [block.show]: own } = frontBlockSchemas;
+    const { shape } = issue.path[0] === "items" ? facts.shape.items.element : own;
+    return at + issue.keys.map((key) => notOne("word", key, Object.keys(shape))).join(" ");
   }
   const given = issue.path.reduce<unknown>((value, step) => (value as Record<PropertyKey, unknown>)?.[step], block);
   if (given === undefined) return `${at}is missing.`;
@@ -159,30 +245,32 @@ function inWords(issue: z.core.$ZodIssue, block: FrontBlock): string {
 }
 
 /** `There is no field "status". Did you mean "state"? There are state, priority and label.` */
-function notOne(what: string, word: unknown, words: readonly unknown[]): string {
-  const near = nearest(String(word), words.map(String));
+export function notOne(what: string, word: unknown, words: readonly unknown[], place = ""): string {
+  const near = nearest(String(word), words);
   const some = words.length > 12 ? [...words.slice(0, 12), `${words.length - 12} more`] : words;
   return [
-    `There is no ${what} "${word}".`,
-    near && `Did you mean "${near}"?`,
+    `There is no ${what} ${JSON.stringify(word)}${place}.`,
+    near === undefined ? [] : `Did you mean ${JSON.stringify(near)}?`,
     words.length ? `There are ${listed(some)}.` : "There are none yet.",
   ]
-    .filter(Boolean)
+    .flat()
     .join(" ");
 }
 
-/** The word that begins most like another one: at least three letters. */
-function nearest(word: string, words: string[]): string | undefined {
+/** The one that begins most like a word: with at least three of its letters. */
+function nearest(word: string, words: readonly unknown[]): unknown {
   const alike = (other: string) => {
     let n = 0;
     while (n < word.length && word[n]!.toLowerCase() === other[n]?.toLowerCase()) n++;
     return n;
   };
-  const best = words.toSorted((one, other) => alike(other) - alike(one))[0];
-  return best && alike(best) >= 3 ? best : undefined;
+  const [best] = words
+    .map((other) => ({ other, letters: alike(String(other)) }))
+    .sort((one, other) => other.letters - one.letters);
+  return best && best.letters >= 3 ? best.other : undefined;
 }
 
-const listed = (words: readonly unknown[]): string =>
+export const listed = (words: readonly unknown[]): string =>
   words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : String(words[0]);
 
 const twice = <T>(values: T[]): Set<T> => new Set(values.filter((value, i) => values.indexOf(value) !== i));

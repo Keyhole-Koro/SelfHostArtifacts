@@ -1,5 +1,6 @@
 export * from "./api.ts";
 export * from "./front.ts";
+export * from "./front-input.ts";
 export * from "./issues.ts";
 export * from "./manifest.ts";
 export * from "./pages.ts";

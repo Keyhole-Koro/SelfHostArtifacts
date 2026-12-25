@@ -310,23 +310,20 @@ describe("the page tree in a project", () => {
     ).toMatchObject({ project: "Wharf" });
     await browserPost("/projects/Wharf", owner.cookie, { csrf: owner.csrf, access: "members" });
     // By hand, and by a build that has the page again.
-    expect((await browserPost(`/settings/trash/${below}/restore`, owner.cookie, { csrf: owner.csrf })).status).toBe(
-      303,
-    );
+    expect(
+      (await browserPost(`/settings/trash/pages/${below}/restore`, owner.cookie, { csrf: owner.csrf })).status,
+    ).toBe(303);
     expect(await detail(below)).toMatchObject({ project: "Wharf" });
     expect((await build()).pages[0]).toMatchObject({ id: built, status: "restored" });
     expect(await detail(built)).toMatchObject({ project: "Wharf" });
     for (const id of [below, built]) expect((await browserGet(`/a/${id}`, other.cookie)).status).toBe(404);
   });
 
-  it("shows a project as its tree, and a page with the trail above it and its project's pages beside it", async () => {
+  it("shows a page with the trail above it and its project's pages beside it", async () => {
     const device = await createDevice();
     const top = await publish(device, PAGE, { project: "TreeG", title: "Handbook" });
     const child = await publish(device, PAGE, { parent: top.body.id, title: "Chapter one" });
     const { cookie } = await sessionCookie("viewer");
-    const list = await (await browserGet("/?project=TreeG", cookie)).text();
-    expect(list).toContain('class="tree"');
-    expect(list.indexOf("Handbook")).toBeLessThan(list.indexOf("Chapter one"));
     const page = await (await browserGet(`/a/${child.body.id}`, cookie)).text();
     expect(page).toContain(`<a href="/a/${top.body.id}" title="Handbook">Handbook</a>`);
     expect(page).toContain('id="side"');
@@ -452,7 +449,9 @@ describe("who sees a project", () => {
     const list = await (await browserGet("/", stranger.cookie)).text();
     expect(list).not.toContain("Plans");
     expect(list).not.toContain("Secretive");
-    expect(await (await browserGet("/?project=Secretive", stranger.cookie)).text()).not.toContain("Plans");
+    const project = await browserGet("/p/Secretive", stranger.cookie);
+    expect(project.status).toBe(404);
+    expect(await project.text()).not.toContain("Plans");
 
     const row = await env.DB.prepare("select description, access from spaces where name = 'Secretive'").first();
     expect(row).toEqual({ description: "Not for all", access: "members" });
@@ -469,12 +468,22 @@ describe("who sees a project", () => {
     await browserPost("/projects/Boathouse", owner.cookie, settings);
     const stranger = await sessionCookie("viewer");
     const shown = async (path: string, project: string) => {
-      const html = await (await browserGet(path + project, stranger.cookie)).text();
-      return html.replace(/ nonce="[^"]+"/g, "").replaceAll(project, "it");
+      const answer = await browserGet(path.replace("*", project), stranger.cookie);
+      const said = `${answer.status} ${answer.headers.get("location")} ${await answer.text()}`;
+      return said.replace(/ nonce="[^"]+"/g, "").replaceAll(project, "it");
     };
     expect((await browserGet(`/a/${moved}`, stranger.cookie)).status).toBe(200);
-    for (const path of ["/?project=", "/?label=plan&project=", "/activity?project="])
-      expect(await shown(path, "Boathouse")).toBe(await shown(path, "Nowhere"));
+    for (const path of [
+      "/p/*",
+      "/p/*/pages?pages.label=plan",
+      "/p/*/issues",
+      "/p/*/pulse",
+      "/activity?project=*",
+      "/?project=*",
+      "/?label=plan&project=*",
+    ])
+      expect(await shown(path, "Boathouse"), path).toBe(await shown(path, "Nowhere"));
+    expect(await shown("/activity?project=*", "Boathouse")).toMatch(/^404 /);
     for (const [kind, name] of [
       ["project", "Boathouse"],
       ["project", "Nowhere"],

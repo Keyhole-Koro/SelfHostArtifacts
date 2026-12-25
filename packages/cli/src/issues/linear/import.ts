@@ -13,7 +13,7 @@ import { flag, value } from "../../options.ts";
 import { detectProject } from "../../project.ts";
 import { usage } from "../line.ts";
 import { keepPicture } from "../pictures.ts";
-import { differences } from "./compare.ts";
+import { differences, inOthers, type Told } from "./compare.ts";
 import { type Converted, convert } from "./convert.ts";
 import { asker, type LinearTeam, linearKey, readTeam } from "./read.ts";
 import { filesOf } from "./text.ts";
@@ -21,7 +21,8 @@ import { filesOf } from "./text.ts";
 /**
  * Issues brought over from Linear (`artifact issue import linear`): with their numbers, times, authors, comments,
  * links and pictures. It only reads there. It can be run again until one stops using Linear: what is here already is
- * brought up to date, but for issues that somebody has changed here since.
+ * brought up to date, but for issues that somebody has changed here since, and for the state of those that a pull request
+ * has moved.
  */
 
 interface LinearImport {
@@ -35,7 +36,7 @@ interface LinearImport {
   force?: boolean;
 }
 
-interface LinearReport {
+interface LinearReport extends Told {
   project: string;
   key: string;
   dry_run: boolean;
@@ -46,17 +47,14 @@ interface LinearReport {
   pictures: number;
   waiting: number;
   states: Partial<Record<IssueState, number>>;
-  /** Issues changed here since the last time, left as they are. */
-  kept: string[];
-  /** Keys that another issue has here already: those there did not come. */
-  taken: string[];
   left: string[];
   /** What differs between Linear and here when both are compared at the end. */
   differs: string[];
 }
 
 /** What came of sending a team's issues. */
-type Brought = { converted: Converted } & Pick<LinearReport, "pictures" | "kept" | "taken" | "differs">;
+type Brought = { converted: Converted } & Pick<LinearReport, "pictures" | "differs" | keyof Told>;
+const nothing = (): Told => ({ kept: [], moved: [], taken: [], elsewhere: [] });
 
 /** Issues in portions that the site takes at once: few enough for the 10 ms that Cloudflare's free plan gives a request, and not much over 200 KB. */
 export function portions<T>(items: T[], most = 5, size = 200_000): T[][] {
@@ -116,13 +114,14 @@ async function bring(
   const converted = convert(team, files, waitingLabel);
   if (files.size) await send({ milestones: converted.milestones });
 
-  const kept: string[] = [];
-  const taken: string[] = [];
+  const told = nothing();
   let sent = 0;
   for (const issues of portions(converted.issues)) {
-    const r = await send({ issues });
-    kept.push(...r.kept);
-    taken.push(...r.taken);
+    const { kept, moved = [], taken, elsewhere = [] } = await send({ issues });
+    told.kept.push(...kept);
+    told.moved.push(...moved);
+    told.taken.push(...taken);
+    told.elsewhere.push(...elsewhere);
     sent += issues.length;
     say(`${sent} of ${converted.issues.length} issues sent`);
   }
@@ -130,8 +129,7 @@ async function bring(
 
   const all = `/api/v1/issues?project=${encodeURIComponent(project)}&state=all&limit=500`;
   const here = await signedJson<IssueListResponse>(s, "GET", all);
-  const differs = differences(converted, team.key, new Set([...kept, ...taken]), here);
-  return { converted, pictures: files.size, kept, taken, differs };
+  return { converted, pictures: files.size, ...told, differs: differences(converted, team.key, told, here) };
 }
 
 /** What would come of it, when nothing is sent. */
@@ -139,7 +137,7 @@ function plan(team: LinearTeam, waitingLabel: string | undefined): Brought {
   const converted = convert(team, new Map(), waitingLabel);
   // The files still lead to Linear only because they were not brought.
   const left = converted.left.filter((l) => !l.includes("https://uploads.linear.app/"));
-  return { converted: { ...converted, left }, pictures: filesOf(team).size, kept: [], taken: [], differs: [] };
+  return { converted: { ...converted, left }, pictures: filesOf(team).size, ...nothing(), differs: [] };
 }
 
 export async function importLinear(o: LinearImport, say: (line: string) => void = () => {}): Promise<LinearReport> {
@@ -166,7 +164,9 @@ export async function importLinear(o: LinearImport, say: (line: string) => void 
     waiting: issues.filter((i) => i.decision_at).length,
     states,
     kept: rest.kept,
+    moved: rest.moved,
     taken: rest.taken,
+    elsewhere: rest.elsewhere,
     left,
     differs: rest.differs,
   };
@@ -181,7 +181,11 @@ export function formatLinear(r: LinearReport): string {
           `Changed here since they were brought, so left as they are (--force brings them up to date all the same): ${r.kept.join(", ")}`,
         ]
       : []),
+    ...(r.moved.length
+      ? [`Moved here by pull requests, so they stay in the state that they have: ${r.moved.join(", ")}`]
+      : []),
     ...(r.taken.length ? [`Not brought, because another issue has their key here: ${r.taken.join(", ")}`] : []),
+    ...elsewhere(r),
     ...(r.left.length ? ["What does not come along:", ...r.left.map((l) => `  ${l}`)] : []),
     ...(r.dry_run
       ? ["Nothing was sent. Without --dry-run it is."]
@@ -191,6 +195,16 @@ export function formatLinear(r: LinearReport): string {
             "Compared with Linear: every issue is here, with the same title, state, labels, links and number of comments.",
           ]),
   ].join("\n");
+}
+
+function elsewhere(r: LinearReport): string[] {
+  const names = (some: Told["elsewhere"]) => some.map(({ key, here }) => `${key} is ${here}`).join(", ");
+  const others = inOthers(r.key, r);
+  const own = r.elsewhere.filter((one) => !others.includes(one));
+  return [
+    ...(own.length ? [`Here under another number, which they keep: ${names(own)}`] : []),
+    ...(others.length ? [`Not brought, because they are in another project here: ${names(others)}`] : []),
+  ];
 }
 
 export const importIssues = command({
@@ -207,5 +221,5 @@ export const importIssues = command({
     return importLinear({ team, project, waitingLabel, dryRun, force }, (line) => console.error(line));
   },
   text: formatLinear,
-  failed: (r) => r.differs.length > 0 || r.taken.length > 0,
+  failed: (r) => r.differs.length > 0 || r.taken.length > 0 || inOthers(r.key, r).length > 0,
 });

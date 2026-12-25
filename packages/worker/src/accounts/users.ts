@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { audit } from "../core/audit.ts";
 import { randomBase32 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
@@ -10,10 +9,11 @@ import { deleteUser, getUser, insertFirstOwner, type NewUser, renameUser } from 
 export const newUserId = (): string => randomBase32(20);
 
 /** What somebody writes as their name, tidied up. */
-export const nameSchema = z
-  .string()
-  .transform((text) => text.trim().replace(/\s+/g, " "))
-  .refine(({ length }) => length >= 1 && length <= 64, "A name is 1 to 64 characters.");
+export function nameFrom(text = ""): string {
+  const name = text.trim().replace(/\s+/g, " ");
+  if (name && name.length <= 64) return name;
+  throw new Refusal(400, "bad_name", "A name is 1 to 64 characters.");
+}
 
 /** Makes the owner of a site that has none, and the device theirs that needs one. Later nothing happens. */
 export async function makeOwner({ db }: Work, deviceId: string | null): Promise<void> {
@@ -26,11 +26,12 @@ export async function changeName(work: Work, userId: string, name: string): Prom
   await audit(work, "user.name_update", { type: "user", id: userId });
 }
 
-/** Ends a person's access at once: that of their browsers, and that of the computers they approved. */
-export async function removeUser(work: Work, id: string, by: string): Promise<void> {
+/** Ends a person's access at once: that of their browsers, and that of the computers they approved. Who it was. */
+export async function removeUser(work: Work, id: string, by: string): Promise<string> {
   if (id === by) throw new Refusal(400, "bad_request", "You cannot remove yourself.");
   const user = await getUser(work.db, id);
   await deleteUser(work.db, id, new Date().toISOString());
   const { name, role } = user ?? { name: "unknown", role: "unknown" };
   await audit(work, "user.remove", { type: "user", id }, { metadata: { name, role } });
+  return name;
 }

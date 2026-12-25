@@ -62,6 +62,10 @@
     --sign-lc: 0.86 0.085;
   }
 }
+/* The colour of a project. What belongs to none, or to several, has that of the text. */
+:root {
+  --p: var(--ink);
+}
 [style*="--h"] {
   --p: oklch(var(--p-lc) var(--h));
 }

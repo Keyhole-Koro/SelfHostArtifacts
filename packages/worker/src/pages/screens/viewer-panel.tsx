@@ -9,7 +9,6 @@ import type { ArtifactRow } from "../store.ts";
 import { siblingsOf, type TreeRow } from "../tree.ts";
 import { COMMENTS, PANELS, VIEWER, WHO } from "../viewer-words.tsx";
 import { parentChoices, TemplateChoice } from "./choices.tsx";
-import { projectHref } from "./list-parts.tsx";
 
 /** Watching a page: a toggle, or a note that the whole project is watched. */
 export function WatchControl(props: {
@@ -25,7 +24,7 @@ export function WatchControl(props: {
     return (
       <a
         class={`tool on ${props.class}`}
-        href={projectHref(props.project)}
+        href={`/activity?project=${encodeURIComponent(props.project)}`}
         title={t.watchingProjectTitle(props.project)}
       >
         {t.watchingProject(props.project)}
@@ -110,6 +109,7 @@ export function ShareSection(props: {
           {t.shareBypass}
         </p>
       )}
+      {artifact.set_id && <p class="muted small">{t.shareSet}</p>}
       <div class="link">
         <input id="share-url" type="text" readonly value={shareUrl} aria-label={t.publicLinkLabel} />
         <button type="button" id="share-copy">
@@ -138,6 +138,7 @@ export function ShareSection(props: {
           {t.shareBypass}
         </p>
       )}
+      {artifact.set_id && <p class="muted small">{t.shareSet}</p>}
       <div class="actions">{action("", t.create, "primary")}</div>
     </>
   );
@@ -304,6 +305,8 @@ export function AccessSection(props: {
   rows: { user_id: string; name: string; can: string }[];
   people: { id: string; name: string }[];
   me: string;
+  /** Whether it shares its files with other pages. */
+  inSet: boolean;
 }) {
   const { id, csrf, rows } = props;
   const t = PANELS;
@@ -335,6 +338,7 @@ export function AccessSection(props: {
           </button>
         </div>
       </form>
+      {props.inSet && <p class="muted small">{t.accessSet}</p>}
       {own && (
         <>
           <h3>{t.people}</h3>
@@ -401,7 +405,7 @@ export function LabelSection(props: { id: string; labels: string[]; choices: str
         <ul class="chips-edit">
           {labels.map((l) => (
             <li>
-              <a class="chip" href={`/?label=${encodeURIComponent(l)}`}>
+              <a class="chip" href={`/pages?pages.label=${encodeURIComponent(l)}`}>
                 {l}
               </a>
               <form method="post" action={`/a/${id}/labels/remove`}>

@@ -211,7 +211,7 @@ describe("the menus of a page", () => {
     await expect(page.getByRole("button", { name: "Watching" })).toBeVisible();
     await published("Boat", "Blue.", { over: boat, base_version: 1 });
     await page.goto("/notifications");
-    await expect(page.getByRole("listitem").filter({ hasText: "you watch it" })).toContainText("Boat");
+    await expect(page.locator("main .row.news")).toContainText("Boat");
     await page.getByRole("button", { name: "Mark all as read" }).click();
     await expect(page.getByRole("link", { name: "Notifications", exact: true })).toBeVisible();
   });

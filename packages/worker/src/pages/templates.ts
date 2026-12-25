@@ -2,6 +2,8 @@ import { DESIGN_LABEL } from "@artifact/shared";
 import { isOwner } from "../access/access.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";
+import { inLanguages } from "../ui/lang.ts";
+import { type Clock, dateNow } from "../ui/when.ts";
 import { readText } from "./blobs.ts";
 import { DESIGN_TEMPLATE } from "./design.ts";
 import { labelsOf } from "./labels.ts";
@@ -9,8 +11,8 @@ import { findPage } from "./pages.ts";
 import { getVersion } from "./store.ts";
 
 /**
- * What a new page written in the browser starts from: a built-in template, or a Markdown page of
- * the same project labeled "template" (its text, under the new title, with its other labels).
+ * What a new page written in the browser starts from: a built-in template, in the language of its writer, or a Markdown
+ * page of the same project labeled "template" (its text, under the new title, with its other labels).
  */
 export interface Template {
   id: string;
@@ -22,49 +24,76 @@ export interface Template {
 
 export const TEMPLATE_LABEL = "template";
 
-export const BUILT_IN_TEMPLATES: Template[] = [
-  { id: "blank", name: "Blank page", labels: [], body: (t) => `# ${t}\n\n` },
-  {
-    id: "meeting",
-    name: "Meeting notes",
-    labels: ["meeting"],
-    body: (t, d) =>
-      `# ${t}\n\n**Date:** ${d}\n\n**Attendees:**\n\n## Agenda\n\n- \n\n## Notes\n\n## Action items\n\n- [ ] \n`,
-  },
-  {
-    id: "decision",
-    name: "Decision record",
-    labels: ["decision"],
-    body: (t, d) =>
-      `# ${t}\n\n**Status:** Proposed\n\n**Date:** ${d}\n\n## Context\n\nWhat is the problem, and why decide it now?\n\n## Options\n\n### Option A\n\n### Option B\n\n## Decision\n\n## Consequences\n`,
-  },
-  {
-    id: "howto",
-    name: "How-to",
-    labels: ["howto"],
-    body: (t) => `# ${t}\n\n{{toc}}\n\n## Before you start\n\n## Steps\n\n1. \n\n## If something goes wrong\n`,
-  },
-  {
-    id: "overview",
-    name: "Overview of a section",
-    labels: [],
-    body: (t) =>
-      `# ${t}\n\nWhat this part of the project is for.\n\n## Pages\n\n{{children}}\n\n## Recently changed\n\n{{recent}}\n`,
-  },
-];
+const KINDS = [
+  { id: "blank", labels: [] },
+  { id: "meeting", labels: ["meeting"] },
+  { id: "decision", labels: ["decision"] },
+  { id: "howto", labels: ["howto"] },
+  { id: "overview", labels: [] },
+] as const;
+
+type Said = Record<(typeof KINDS)[number]["id"], Pick<Template, "name" | "body">>;
+const templatesOf = (said: Said): Template[] =>
+  KINDS.map(({ id, labels }) => ({ id, labels: [...labels], ...said[id] }));
+
+export const BUILT_IN_TEMPLATES = inLanguages({
+  en: templatesOf({
+    blank: { name: "Blank page", body: (t) => `# ${t}\n\n` },
+    meeting: {
+      name: "Meeting notes",
+      body: (t, d) =>
+        `# ${t}\n\n**Date:** ${d}\n\n**Attendees:**\n\n## Agenda\n\n- \n\n## Notes\n\n## Action items\n\n- [ ] \n`,
+    },
+    decision: {
+      name: "Decision record",
+      body: (t, d) =>
+        `# ${t}\n\n**Status:** Proposed\n\n**Date:** ${d}\n\n## Context\n\nWhat is the problem, and why decide it now?\n\n## Options\n\n### Option A\n\n### Option B\n\n## Decision\n\n## Consequences\n`,
+    },
+    howto: {
+      name: "How-to",
+      body: (t) => `# ${t}\n\n{{toc}}\n\n## Before you start\n\n## Steps\n\n1. \n\n## If something goes wrong\n`,
+    },
+    overview: {
+      name: "Overview of a section",
+      body: (t) =>
+        `# ${t}\n\nWhat this part of the project is for.\n\n## Pages\n\n{{children}}\n\n## Recently changed\n\n{{recent}}\n`,
+    },
+  }),
+  ja: templatesOf({
+    blank: { name: "白紙", body: (t) => `# ${t}\n\n` },
+    meeting: {
+      name: "議事録",
+      body: (t, d) =>
+        `# ${t}\n\n**日付：** ${d}\n\n**出席者：**\n\n## 議題\n\n- \n\n## メモ\n\n## やること\n\n- [ ] \n`,
+    },
+    decision: {
+      name: "決定の記録",
+      body: (t, d) =>
+        `# ${t}\n\n**状態：** 提案\n\n**日付：** ${d}\n\n## 背景\n\n何が問題で、なぜいま決めるのか。\n\n## 選択肢\n\n### 案A\n\n### 案B\n\n## 決定\n\n## 決めたあとに変わること\n`,
+    },
+    howto: {
+      name: "手順書",
+      body: (t) => `# ${t}\n\n{{toc}}\n\n## 始める前に\n\n## 手順\n\n1. \n\n## うまくいかないとき\n`,
+    },
+    overview: {
+      name: "章の入口",
+      body: (t) => `# ${t}\n\nここで扱うこと。\n\n## ページ\n\n{{children}}\n\n## 最近の更新\n\n{{recent}}\n`,
+    },
+  }),
+});
 
 /** The text and the labels that a page starts with. `chosen` is a built-in template, or "page:" and a page's id. */
 export async function startingFrom(
   work: Work,
   chosen: string,
-  title: string,
-  project: string | null,
+  { title, project, clock }: { title: string; project: string | null; clock: Clock },
 ): Promise<{ markdown: string; labels: string[] }> {
   if (chosen.startsWith("page:")) return startingFromPage(work, chosen.slice("page:".length), title, project);
+  const builtIn = BUILT_IN_TEMPLATES[clock.lang];
   // Only the owner tells agents how to make pages.
-  const templates = isOwner(work.actor) ? [...BUILT_IN_TEMPLATES, DESIGN_TEMPLATE] : BUILT_IN_TEMPLATES;
-  const template = templates.find(({ id }) => id === chosen) ?? BUILT_IN_TEMPLATES[0]!;
-  return { markdown: template.body(title, new Date().toISOString().slice(0, 10)), labels: template.labels };
+  const templates = isOwner(work.actor) ? [...builtIn, DESIGN_TEMPLATE[clock.lang]] : builtIn;
+  const template = templates.find(({ id }) => id === chosen) ?? builtIn[0]!;
+  return { markdown: template.body(title, dateNow(clock)), labels: template.labels };
 }
 
 async function startingFromPage(work: Work, id: string, title: string, project: string | null) {

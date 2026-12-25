@@ -1,10 +1,20 @@
-import type { Device, SessionKind } from "../core/app.ts";
+import type { Device, SessionKind, Viewer } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { randomToken, sha256Hex } from "../core/encoding.ts";
 import { safeNext } from "../core/internal-path.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";
-import { deviceById, getUser, insertLoginLink, type LoginLinkRow, revokeDevice, useLoginLink } from "./store.ts";
+import { signedOut } from "./session.ts";
+import {
+  type Asking,
+  deviceById,
+  getUser,
+  insertLoginLink,
+  type LinkForPerson,
+  linkWithPerson,
+  revokeDevice,
+  useLoginLink,
+} from "./store.ts";
 import { makeOwner } from "./users.ts";
 
 /**
@@ -15,15 +25,22 @@ import { makeOwner } from "./users.ts";
 export const LOGIN_LINK_SECONDS = 120;
 
 /** The site keeps only a hash of the link's token. */
-async function createLink(work: Work, user_id: string, next: string, session_kind: SessionKind): Promise<string> {
+async function createLink(
+  work: Work,
+  by: Asking,
+  user_id: string,
+  next: string,
+  session_kind: SessionKind,
+): Promise<string> {
   const token = randomToken();
   const expires_at = new Date(Date.now() + LOGIN_LINK_SECONDS * 1000).toISOString();
-  await insertLoginLink(work.db, { token_hash: await sha256Hex(token), user_id, next, expires_at, session_kind });
+  const link = { token_hash: await sha256Hex(token), user_id, next, expires_at, session_kind };
+  if (!(await insertLoginLink(work.db, link, by))) throw signedOut();
   return `${work.config.origin}/auth/link/${token}`;
 }
 
-export async function linkForPhone(work: Work, userId: string): Promise<string> {
-  const url = await createLink(work, userId, "/account#passkeys", "full");
+export async function linkForPhone(work: Work, { userId, sessionId }: Viewer): Promise<string> {
+  const url = await createLink(work, { sessionId }, userId, "/account#passkeys", "full");
   await audit(work, "auth.phone_link_create", { type: "user", id: userId });
   return url;
 }
@@ -42,7 +59,7 @@ export async function linkForDevice(work: Work, device: Device, next: string | u
         : "This device is not associated with an account. Pair it again.",
     );
   }
-  const url = await createLink(work, userId, safeNext(next, work.config.origin), "device");
+  const url = await createLink(work, { deviceId: device.id }, userId, safeNext(next, work.config.origin), "device");
   await audit(work, "auth.device_link_create", { type: "user", id: userId });
   return url;
 }
@@ -57,7 +74,11 @@ async function approverOf(work: Work, { id, userId }: Device): Promise<string | 
   return (await deviceById(work.db, id))?.user_id ?? undefined;
 }
 
-/** Whom a link signs in, and where it goes on. Undefined when it does not work, or not any more. */
-export async function openLink({ db }: Work, token: string): Promise<LoginLinkRow | undefined> {
-  return useLoginLink(db, await sha256Hex(token), new Date().toISOString());
+/** Whom a link would sign in, and where it goes on. Undefined when it does not work, or not any more. */
+export async function linkBehind({ db }: Work, token: string): Promise<LinkForPerson | undefined> {
+  return linkWithPerson(db, await sha256Hex(token), new Date().toISOString());
 }
+
+/** Uses the link up. False when somebody else did a moment ago. */
+export const useLink = async ({ db }: Work, { token_hash }: LinkForPerson): Promise<boolean> =>
+  useLoginLink(db, token_hash, new Date().toISOString());

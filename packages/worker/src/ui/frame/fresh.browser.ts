@@ -1,4 +1,3 @@
-import { all, type Field } from "../dom.browser.ts";
 import { isGoingOn, isShown, turn } from "./turn.browser.ts";
 
 /**
@@ -34,9 +33,12 @@ const isBusy = (): boolean =>
   isGoingOn() ||
   Date.now() - touched < STILL ||
   getSelection()?.isCollapsed === false ||
-  !!document.querySelector("details[data-menu][open], .toast, .lifted, .pulled") ||
-  isWriting(document.activeElement as Field);
-const isWriting = (field: Field) => field.matches("textarea, input") && field.value !== field.defaultValue;
+  !!document.querySelector("details[data-menu][open], [data-preview]:not([hidden]), .toast, .lifted, .pulled") ||
+  isWriting(document.activeElement as HTMLInputElement);
+const isWriting = (field: HTMLInputElement) =>
+  field.matches("[type=checkbox], [type=radio]")
+    ? field.checked !== field.defaultChecked
+    : field.matches("textarea, input") && field.value !== field.defaultValue;
 
 let asking = false;
 async function look(): Promise<void> {
@@ -48,9 +50,11 @@ async function look(): Promise<void> {
     // They are not signed in any more, or the project is gone: what somebody reads stays there.
     if (!answer.ok || answer.redirected) return;
     const { pulse } = (await answer.json()) as { pulse: string };
+    const now = app()?.dataset;
+    if (now?.["pulseAt"] !== at) return; // They have gone on to another one meanwhile.
     // New is also a screen that the way back did not reach, as there was no network.
-    const isNew = !isShown() || pulse !== app()?.dataset["pulse"] || Date.now() - drawn > WHOLE_AFTER;
-    if (isNew && !isBusy()) await turn(location.href, "refresh", firstInSight());
+    const isNew = !isShown() || pulse !== now["pulse"] || Date.now() - drawn > WHOLE_AFTER;
+    if (isNew && !isBusy()) await turn(location.href, "refresh");
   } catch {
     // No network: the next time.
   } finally {
@@ -58,18 +62,17 @@ async function look(): Promise<void> {
   }
 }
 
-/** What stands at the upper edge of a list that is scrolled stays there. At its very top, what is new comes into sight. */
-function firstInSight(): Element | undefined {
-  const pane = document.querySelector(".centre");
-  if (!pane || pane.scrollTop < 8) return undefined;
-  const { top } = pane.getBoundingClientRect();
-  return all(":is(.row, [data-key])", pane).find((one) => one.getBoundingClientRect().top >= top);
-}
-
 export function keepFresh(): void {
   setInterval(look, EVERY);
-  for (const back of ["visibilitychange", "online"]) addEventListener(back, look, true);
+  addEventListener("online", look);
+  addEventListener("visibilitychange", () => {
+    touched = 0; // Whoever comes back to it has no finger on it yet.
+    void look();
+  });
   addEventListener("pageshow", ({ persisted }) => {
-    if (persisted) void look();
+    if (!persisted) return;
+    // It is as they left it, perhaps to read one of its pages, and the answer tells nothing of that.
+    drawn = 0;
+    void look();
   });
 }

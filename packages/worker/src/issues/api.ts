@@ -28,6 +28,7 @@ import { z } from "zod";
 import type { AppEnv } from "../core/app.ts";
 import { Refusal } from "../core/refusal.ts";
 import { jsonBody, limitOf } from "../core/request.ts";
+import { projectAddress } from "../ui/frame.ts";
 import { createIssue, updateIssue } from "./changes.ts";
 import { checkWriter, commentFromComputer, editComment } from "./comments.ts";
 import { wholeIssue } from "./detail.ts";
@@ -40,7 +41,7 @@ import { saveMilestone } from "./milestones.ts";
 import { applyPulls } from "./pulls.ts";
 import { type IssueRow, issueUrl, keyOf } from "./rows.ts";
 import { pictureResponse } from "./screens/files.ts";
-import { findComment, issueById } from "./store.ts";
+import { asItIs, findComment } from "./store.ts";
 import { summaries } from "./summaries.ts";
 import { needTracker, startTracker, type Tracker, trackerOf, trackersInFull } from "./trackers.ts";
 import { hookSecret, hookUrl } from "./webhook.ts";
@@ -109,7 +110,7 @@ issuesApi.get("/pulse", async (c) => c.json({ v: await pulse(c.var.work) }));
 const trackerView = (c: C, { project, key, open, deciding, milestones, labels }: Tracker): TrackerSummary => ({
   project,
   key,
-  url: `${c.var.config.origin}/issues?project=${encodeURIComponent(project)}`,
+  url: `${c.var.config.origin}${projectAddress(project)}/issues`,
   open,
   deciding,
   milestones: milestones.map(({ name, due, closed_at, done, total }) => ({
@@ -136,8 +137,7 @@ issuesApi.post("/trackers", async (c) => {
 issuesApi.post("/milestones", async (c) => {
   const input = await jsonBody(c, milestoneSchema);
   const { project } = await needTracker(c.var.work, input.project);
-  const { row, created } = await saveMilestone(c.var.work.db, { ...input, project });
-  const { name, due, closed_at } = row;
+  const { name, due, closed_at, created } = await saveMilestone(c.var.work, { ...input, project });
   return c.json({ project, name, due, closed: closed_at !== null, created }, created ? 201 : 200);
 });
 
@@ -155,7 +155,7 @@ const hookView = async (c: C, hook: HookRow): Promise<HookSummary> => {
     source,
     project,
     url: hookUrl(origin, id),
-    approve_url: approved_at ? null : `${origin}/issues/settings#github`,
+    approve_url: approved_at ? null : `${origin}/projects/${encodeURIComponent(project ?? "")}#github`,
     ...(approved_at && device_id === c.var.device.id && { secret: await hookSecret(c.env.SESSION_SECRET, id) }),
     last_at,
     last_result,
@@ -208,7 +208,7 @@ issuesApi.post("/:key/comments", async (c) => {
   const { work } = c.var;
   const issue = await needIssue(work, c.req.param("key"));
   const id = await commentFromComputer(work, issue, await jsonBody(c, issueCommentSchema));
-  const [now] = await summaries(work, [(await issueById(work.db, issue.id))!]);
+  const [now] = await summaries(work, [await asItIs(work.db, issue.id)]);
   return c.json({ id, url: `${issueUrl(work.config.origin, keyOf(issue))}#c-${id}`, issue: now! }, 201);
 });
 
@@ -221,5 +221,5 @@ issuesApi.patch("/:key/comments/:id", async (c) => {
   if (!comment) throw new Refusal(404, "not_found", `${keyOf(issue)} has no such comment.`);
   checkWriter(work, comment);
   await editComment(work, issue, comment.id, body);
-  return changed(c, (await issueById(work.db, issue.id))!);
+  return changed(c, await asItIs(work.db, issue.id));
 });
