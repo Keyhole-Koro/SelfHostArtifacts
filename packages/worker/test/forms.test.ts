@@ -36,6 +36,7 @@ const FORMS: Record<string, string[]> = {
     "POST /issues/settings/tracker",
     "POST /p/:project/front/arrange",
     "POST /p/:project/front/changes/:n/:deed",
+    "POST /p/:project/front/standard",
     "POST /p/:project/front/wishes",
     "POST /p/:project/front/wishes/:id/delete",
     "POST /pair/:code",

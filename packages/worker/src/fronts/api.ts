@@ -8,7 +8,7 @@ import { changeFront } from "./agents.ts";
 import { fill } from "./blocks/index.ts";
 import { check } from "./check.ts";
 import { knownIn, needFront } from "./fronts.ts";
-import { GUIDE } from "./guide.ts";
+import { GUIDE, hintFor } from "./guide.ts";
 import { partName } from "./steps.ts";
 import { type ChangeRow, dayOf, historyOf, openWishes } from "./store.ts";
 import { tellChanges, tellRows } from "./told.ts";
@@ -30,6 +30,7 @@ frontsApi.get("/", async (c) => {
     knownIn(work.db, project),
   ]);
   const wrong = check(front.shape, known);
+  const hint = hintFor(front);
   return c.json({
     project,
     url: frontUrl(work, project),
@@ -39,6 +40,7 @@ frontsApi.get("/", async (c) => {
     at_last_change: changes[0]?.counts ?? null,
     shape: front.shape,
     ...(wrong.length ? { wrong } : {}),
+    ...(hint ? { hint } : {}),
     shows: tellRows(front.shape, filled),
     wishes: wishes.map(({ id, text, created_at }) => ({ wish: id, text, since: created_at })),
     history: changes.map(told),

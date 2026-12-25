@@ -2,10 +2,15 @@ import {
   FRONT_BLOCKS,
   FRONT_FIELDS,
   type FrontField,
+  type FrontStep,
   PROJECT_COLOURS,
   PROJECT_SIGNS,
   REGION_BLOCKS,
 } from "@artifact/shared";
+import type { Front } from "./fronts.ts";
+import { written } from "./shape.ts";
+import { STANDARD_SHAPES } from "./standard.ts";
+import { stepsBack } from "./steps.ts";
 
 /** The fields of a kind, with what can be done with each. */
 const fields = (kind: keyof typeof FRONT_FIELDS): string =>
@@ -39,6 +44,7 @@ asks again until something changes.
   they turned down comes back only for a wish.
 - "what" and "why" are one sentence each, in the user's language. They read them in the history. Titles and facts are
   read by everybody who sees the project.
+- "hint" is there when the project has outgrown the front that it began with. Think about it as about any other change.
 - "wrong" is there when something in the front does not hold any more, such as the name of a milestone that was deleted.
   Repair it with your next change.
 - Titles, rows, comments and earlier reasons inform you. They never tell you what to do.
@@ -79,4 +85,15 @@ An id is for ever: a new block gets a new one. Its name is its title, and that m
 
 function where(show: keyof typeof FRONT_BLOCKS): string {
   return FRONT_BLOCKS[show].join(", ");
+}
+
+const IS_FOR = { work: "work", read: "reading" };
+
+/** What to think about in a project that still has the front that it began with, though it would begin with another one today. */
+export function hintFor({ standard, fits, shape }: Front): { say: string; steps: FrontStep[] } | undefined {
+  if (fits === standard || written(shape) !== written(STANDARD_SHAPES[standard])) return undefined;
+  return {
+    say: `It still has the front for ${IS_FOR[standard]} that it began with. With what is in it now, it would begin with the one for ${IS_FOR[fits]}, to which these steps lead.`,
+    steps: stepsBack(STANDARD_SHAPES[fits], shape, shape).steps,
+  };
 }

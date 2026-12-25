@@ -17,7 +17,7 @@ import {
 } from "./fronts.ts";
 import { stepsWithout } from "./ideas.ts";
 import { differences } from "./shape.ts";
-import { STANDARD_SHAPES } from "./standard.ts";
+import { STANDARD_SHAPES, type Standard } from "./standard.ts";
 import { mergeSteps, stepsBack, takeSteps } from "./steps.ts";
 import {
   acceptChange,
@@ -188,6 +188,14 @@ export async function goBackTo(
   const change = n ? await countedChange(work, front, n) : undefined;
   return becomes(work, front, change?.shape ?? STANDARD_SHAPES[front.standard], what(change));
 }
+
+/** Puts one of the two fronts in force that a project can begin with, whichever this one had. It gives what `goBackTo` gives. */
+export const switchTo = async (
+  work: Work,
+  project: string,
+  standard: Standard,
+  what: string,
+): Promise<number | undefined> => becomes(work, await needFront(work, project), STANDARD_SHAPES[standard], what);
 
 /** Gives the number of the new change; none when the front is like that already. */
 async function becomes(work: Work, front: Front, shape: Shape, what: string): Promise<number | undefined> {

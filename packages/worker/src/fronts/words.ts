@@ -3,6 +3,7 @@ import { type Html, html } from "../ui/html.ts";
 import { inLanguages, type Lang } from "../ui/lang.ts";
 import { KIND_WORDS } from "../ui/words.ts";
 import type { Done } from "./done.ts";
+import type { Standard } from "./standard.ts";
 
 interface FrontWords {
   top: string;
@@ -60,6 +61,7 @@ interface FrontWords {
     sentences: readonly string[];
     byHand: string;
     arrange: string;
+    switch: Record<Standard, string>;
     details: string;
     offered: string;
     preview: string;
@@ -98,7 +100,13 @@ interface FrontWords {
     blocks: Record<string, string>;
   };
   /** What the history says of what the owner did by hand. */
-  deeds: { arranged: string; undid: (what: string) => string; returned: (what: string) => string; began: string };
+  deeds: {
+    arranged: string;
+    undid: (what: string) => string;
+    returned: (what: string) => string;
+    began: string;
+    switched: Record<Standard, string>;
+  };
   /** The parts of a screen that can change, and what can become of them (names.ts). */
   parts: {
     added: string;
@@ -190,6 +198,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       ],
       byHand: "By hand",
       arrange: "Arrange the blocks",
+      switch: { work: "Switch to a screen for issues", read: "Switch to a screen for reading" },
       details: "The shape of this screen (JSON)",
       offered: "An agent proposes",
       preview: "Preview",
@@ -243,6 +252,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       undid: (what) => `Taken back: ${what}`,
       returned: (what) => `Back to “${what}”`,
       began: "Back to the first screen",
+      switched: { work: "Switched to a screen for issues", read: "Switched to a screen for reading" },
     },
     parts: {
       added: "New",
@@ -338,6 +348,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       sentences: ["マイルストーンの進み具合を、上に出して", "新しいページを、右に並べて", "進行中の課題だけにして"],
       byHand: "自分で変える",
       arrange: "ブロックの配置を変える",
+      switch: { work: "課題が中心の画面に切り替える", read: "ページが中心の画面に切り替える" },
       details: "画面の定義（JSON）",
       offered: "エージェントの提案",
       preview: "プレビュー",
@@ -391,6 +402,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       undid: (what) => `取り消し：${what}`,
       returned: (what) => `「${what}」の時点に戻した`,
       began: "最初の画面に戻した",
+      switched: { work: "課題が中心の画面に切り替えた", read: "ページが中心の画面に切り替えた" },
     },
     parts: {
       added: "追加",
