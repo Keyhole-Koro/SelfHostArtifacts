@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, describe, it, mock } from "@artifact/testing";
 import type { Page } from "playwright";
 import { browserGet, browserPost } from "../test/support/helpers.ts";
-import { comeBack, DESK, expect, inside, mayLog, open, paper } from "./browser.ts";
+import { BROWSER, comeBack, DESK, expect, inside, mayLog, open, paper } from "./browser.ts";
 import { type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -145,6 +145,16 @@ describe("reading a page", () => {
     }
     await Promise.all([page.waitForRequest(/sails\.pdf$/), link("Keep").click()]);
     await expect(page.getByRole("region")).toHaveCount(0);
+  });
+
+  const exceptInWebKit = { skip: BROWSER === "webkit" }; // which drags the link itself, whatever is selected
+  it("lets the person drag words that they have selected, also those of a link", exceptInWebKit, async () => {
+    const link = `<a href="${await published("Boat", "Red.")}">North harbour</a>`;
+    const page = await open(await published("Desk", `<!doctype html>${link}<p><textarea></textarea></p>`), mika);
+    const [words, box] = [inside(page, "Desk").getByRole("link"), inside(page, "Desk").getByRole("textbox")];
+    await words.selectText();
+    await words.dragTo(box);
+    await expect(box).toHaveValue("North harbour");
   });
 
   it("follows a link in a drawing like any other", async () => {
