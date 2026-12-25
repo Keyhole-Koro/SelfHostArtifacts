@@ -29,11 +29,12 @@ function placeOf({ origin, pathname, search }: URL): string | undefined {
 export const isNear = (url: URL): boolean => !!placeOf(url) && placeOf(url) === placeOf(new URL(location.href));
 
 /** What was just done stands in an address for the server alone: a reload would say it again. */
-function withoutDid(url: URL): URL {
+function withoutDid(address: URL | string): URL {
+  const url = new URL(address);
   if (url.searchParams.has("did")) url.searchParams.delete("did");
   return url;
 }
-history.replaceState(history.state, "", withoutDid(new URL(location.href)));
+history.replaceState(history.state, "", withoutDid(location.href));
 
 /** The address without what only opens a sheet. */
 const addressNow = () => location.pathname + location.search;
@@ -131,7 +132,7 @@ interface Answer {
 async function reach(address: string, what: RequestInit = {}): Promise<Answer | undefined> {
   try {
     const answer = await fetch(address, { headers: { accept: "text/html" }, ...what });
-    return { ok: answer.ok, status: answer.status, url: withoutDid(new URL(answer.url)), text: await answer.text() };
+    return { ok: answer.ok, status: answer.status, url: new URL(answer.url), text: await answer.text() };
   } catch {
     return undefined;
   }
@@ -139,12 +140,13 @@ async function reach(address: string, what: RequestInit = {}): Promise<Answer | 
 
 const pageOf = (text: string): Document => new DOMParser().parseFromString(text, "text/html");
 
-async function show({ url, text }: Answer, how: How, signal: AbortSignal, held?: Element | null): Promise<void> {
-  const next = pageOf(text);
+async function show(answer: Answer, how: How, signal: AbortSignal, held?: Element | null): Promise<void> {
+  const next = pageOf(answer.text);
+  const url = withoutDid(answer.url);
   const [from, to] = [app(), app(next)];
   // Somewhere else, as when one has to sign in again, or a newer version of the site.
   if (!isNear(url) || !from || !to || version(next) !== version(document))
-    return how === "refresh" ? location.reload() : location.assign(url);
+    return how === "refresh" ? location.reload() : location.assign(answer.url);
   document.title = next.title;
   record(url, how);
 

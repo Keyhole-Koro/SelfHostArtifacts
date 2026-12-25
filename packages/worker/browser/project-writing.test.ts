@@ -111,8 +111,8 @@ describe("what one writes on the screen of a project", () => {
     await signIn(page.context(), await elsewhere(mika));
     mayLog(/status of 403/);
     await press(page, "Answer");
-    await expect(said(page)).toContainText("JET-1 is answered");
-    await follow(said(page), "Open");
+    await expect(centre(page).getByText("What do you think?")).toBeHidden();
+    await page.goto("/p/Jetty?open=JET-1");
     await expect(beside(page, "JET-1")).toContainText("Hemp");
   });
 

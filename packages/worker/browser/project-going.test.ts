@@ -289,6 +289,21 @@ describe("a press whose answer takes a while", () => {
   });
 });
 
+describe("a newer version of the site", () => {
+  it("is loaded with the next press, and says all the same what that did", async () => {
+    await project("Lock", "LOC");
+    const page = await open("/p/Lock", mika);
+    const style = page.locator("link[rel=stylesheet]");
+    await style.first().evaluate((style: HTMLLinkElement) => {
+      style.href += "#older";
+    });
+    await choose(centre(page), "Steel");
+    await expect(said(page)).toContainText("LOC-3 is answered");
+    await expect(style.first()).not.toHaveAttribute("href", /older/);
+    await expect(page).toHaveURL(/\/p\/Lock$/);
+  });
+});
+
 describe("a site that does not answer as it should", () => {
   it("is said in words, and the screen stays", async () => {
     await project("Weir", "WEI");
