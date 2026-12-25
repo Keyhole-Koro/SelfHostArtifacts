@@ -6,7 +6,7 @@ import { env } from "../test/support/runtime.ts";
 import { DESK, expect, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import { problems } from "./checks.ts";
 import { agent, asksToPublish, issue, type Person, person, published } from "./seed.ts";
-import { TOO_FAINT, TOO_SMALL } from "./todays-look.ts";
+import { STILL_OLD, TOO_FAINT, TOO_SMALL } from "./todays-look.ts";
 
 let mika: Person;
 
@@ -92,12 +92,19 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
     ["The board", "/issues?view=board", "Paint the boat"],
     ["A new issue", "/issues/new?project=Harbor", "New issue"],
     ["An issue", `/issues/${key}`, "Paint the boat"],
-    ["Settings of issues", "/issues/settings", "Milestones"],
     ["Notifications", "/notifications", "Who has the"],
     ["Activity", "/activity", "Sailing plan"],
-    ["Settings", "/settings", "The gate of the harbor"],
-    ["Settings of a project", "/projects/Harbor", "Members"],
+    ["Settings", "/settings", "Computers"],
     ["Account", "/account", "Passkeys"],
+    ["People", "/settings/people", "Noa"],
+    ["Computers", "/settings/devices", "laptop"],
+    ["How pages look", "/settings/design", "Nothing written yet"],
+    ["Secrets", "/settings/secrets", "The gate of the harbor"],
+    ["Outside contacts", "/settings/external", "No page talks to other sites"],
+    ["Search by meaning", "/settings/search", "Search goes by words"],
+    ["The trash", "/settings/trash", "Bring back"],
+    ["The log", "/settings/log", "Published a page"],
+    ["Settings of a project", "/projects/Harbor", "Milestones"],
     ["A computer that asks to publish", await asksToPublish("studio"), "studio"],
     ["A public page", shared, "Leave on Tuesday"],
     ["Signing in", "/auth/login", "Sign in with a passkey"],
@@ -120,13 +127,26 @@ describe("every screen", () => {
         await page.goto(address);
         const shown = () => Promise.all(page.frames().map((f) => f.getByText(words).filter({ visible: true }).count()));
         await expect.poll(async () => Math.max(...(await shown())), `${name} shows "${words}"`).toBeGreaterThan(0);
-        wrong.push(
-          ...(await problems(page, { byFinger: screen !== DESK, small: TOO_SMALL, faint: TOO_FAINT })).map(
-            (problem) => `${name}: ${problem}`,
-          ),
-        );
+        const today = STILL_OLD.has(name) && { small: TOO_SMALL, faint: TOO_FAINT };
+        const found = await problems(page, { byFinger: screen !== DESK, ...today });
+        wrong.push(...found.map((problem) => `${name}: ${problem}`));
       }
       expect(wrong).toEqual([]);
     });
   }
+
+  it("fits in Japanese on a phone as well, if it speaks it", async () => {
+    mayLog(/404/);
+    const japanese = { ...PHONE, locale: "ja" };
+    const [mine, guest] = [await open("/", mika, japanese), await open("/auth/login", undefined, japanese)];
+    const wrong: string[] = [];
+    for (const [name, [address]] of SCREENS) {
+      if (STILL_OLD.has(name)) continue;
+      const page = FOR_GUESTS.includes(name) ? guest : mine;
+      await page.goto(address);
+      await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+      wrong.push(...(await problems(page, { byFinger: true })).map((problem) => `${name}: ${problem}`));
+    }
+    expect(wrong).toEqual([]);
+  });
 });
