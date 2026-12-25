@@ -4,12 +4,13 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { buffer } from "node:stream/consumers";
 import type { DesignResponse } from "@artifact/shared";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createServer as createMcp } from "../src/mcp.ts";
-import { design, formatDesign } from "../src/operations.ts";
+import { formatInstructions, instructionsFor } from "../src/pages/design.ts";
 import { paths, saveConfig } from "../src/profile.ts";
 
 /** A stand-in for the Worker: it takes any page, and answers GET /api/v1/design with `answer` (undefined: an older site, which sends you to sign in). */
@@ -35,27 +36,23 @@ beforeEach(async () => {
   answer = { pages: [], left_out: [] };
   asked = [];
   server = createServer(async (req, res) => {
-    let body = "";
-    for await (const part of req) body += part;
+    await buffer(req);
     res.setHeader("content-type", "application/json");
     const url = req.url!;
     if (url.startsWith("/api/v1/design")) {
-      if (!answer)
-        return (
-          (res.statusCode = 302), res.setHeader("location", `/auth/login?next=${encodeURIComponent(url)}`), res.end()
-        );
-      return (asked.push(new URL(url, "http://x").searchParams.get("project") ?? ""), res.end(JSON.stringify(answer)));
+      if (!answer) return res.writeHead(302, { location: `/auth/login?next=${encodeURIComponent(url)}` }).end();
+      asked.push(new URL(url, "http://x").searchParams.get("project") ?? "");
+      return res.end(JSON.stringify(answer));
     }
     if (url.startsWith("/auth/login"))
-      return (
-        res.setHeader("content-type", "text/html; charset=UTF-8"), res.end("<!doctype html><title>Sign in</title>")
-      );
+      return res
+        .writeHead(200, { "content-type": "text/html; charset=UTF-8" })
+        .end("<!doctype html><title>Sign in</title>");
     if (url === "/api/v1/blobs/check") return res.end(JSON.stringify({ missing: [] }));
     if (url === "/api/v1/artifacts")
-      return (
-        (res.statusCode = 201),
-        res.end(JSON.stringify({ id: "c".repeat(16), url: `http://${host}/a/${"c".repeat(16)}`, version: 1 }))
-      );
+      return res
+        .writeHead(201)
+        .end(JSON.stringify({ id: "c".repeat(16), url: `http://${host}/a/${"c".repeat(16)}`, version: 1 }));
     if (req.method === "GET" && url === `/api/v1/artifacts/${"c".repeat(16)}`)
       return res.end(
         JSON.stringify({
@@ -105,7 +102,7 @@ describe("the user's design instructions", () => {
       pages: [page(null, "# All\n\nIn Japanese.\n"), page("Deck", "Dense.", { cut: true })],
       left_out: [{ url: "https://site/a/x", why: "author" }],
     };
-    const text = formatDesign(await design());
+    const text = formatInstructions(await instructionsFor());
     expect(asked).toEqual(["Deck"]);
     expect(text.split("\n\n")).toEqual([
       expect.stringMatching(
@@ -116,17 +113,17 @@ describe("the user's design instructions", () => {
       `=== For pages in Deck: Deck pages (version 3, https://site/a/${"b".repeat(16)}) ===\nDense.\n(It goes on: read the page for the rest.)`,
       "Not followed, because someone else saved it last: https://site/a/x (tell the user)",
     ]);
-    await design(null);
-    await design("Other/one");
+    await instructionsFor(null);
+    await instructionsFor("Other/one");
     expect(asked).toEqual(["Deck", "", "Other/one"]);
   });
 
   it("are none on a site that has none, or is older than them", async () => {
-    expect(formatDesign(await design())).toBe(
+    expect(formatInstructions(await instructionsFor())).toBe(
       "The user has written no design instructions for every page or for Deck: follow the selfhost-artifact-design skill.",
     );
     answer = undefined;
-    expect(formatDesign(await design(null))).toBe(
+    expect(formatInstructions(await instructionsFor(null))).toBe(
       "The user has written no design instructions: follow the selfhost-artifact-design skill.",
     );
   });

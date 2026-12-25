@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HookSummary } from "@artifact/shared";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import { type ConnectOptions, connectRepository, formatConnected } from "../src/connect.ts";
+import { type ConnectOptions, connectRepository, formatConnected } from "../src/issues/connect.ts";
 import { paths, saveConfig } from "../src/profile.ts";
 
 /** A stand-in for the site, and one for gh: what gh is given stays in the folder `bin`. */
@@ -67,9 +67,8 @@ beforeEach(async () => {
   server = createServer(async (req, res) => {
     const parts: Buffer[] = [];
     for await (const part of req) parts.push(part as Buffer);
-    const answer = (body: unknown, status = 200) => (
-      (res.statusCode = status), res.setHeader("content-type", "application/json"), res.end(JSON.stringify(body))
-    );
+    const answer = (body: unknown, status = 200) =>
+      res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
     if (req.url === "/api/v1/issues/trackers")
       return answer({
         trackers: [{ project: "Deck", key: "DEC", url: "", open: 1, deciding: 0, milestones: [], labels: [] }],
@@ -109,10 +108,12 @@ afterEach(() => {
 });
 
 const said: string[] = [];
-const connect = (o: ConnectOptions = {}) => (
-  (said.length = 0),
-  connectRepository({ browser: false, pollMs: 5, patienceMs: 2000, helloMs: 2000, ...o }, (line) => said.push(line))
-);
+const connect = (o: ConnectOptions = {}) => {
+  said.length = 0;
+  return connectRepository({ browser: false, pollMs: 5, patienceMs: 2000, helloMs: 2000, ...o }, (line) =>
+    said.push(line),
+  );
+};
 
 describe("artifact issue connect", () => {
   it("asks, waits for the owner's yes, gives GitHub the webhook and hears its hello", async () => {

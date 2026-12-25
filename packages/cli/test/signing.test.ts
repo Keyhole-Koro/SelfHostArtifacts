@@ -1,7 +1,11 @@
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import { issues } from "../src/issues.ts";
-import { activity, design, list, read, search } from "../src/operations.ts";
+import { issues } from "../src/issues/list.ts";
+import { activity } from "../src/pages/activity.ts";
+import { instructionsFor } from "../src/pages/design.ts";
+import { list } from "../src/pages/list.ts";
+import { read } from "../src/pages/read.ts";
+import { search } from "../src/pages/search.ts";
 import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 /** The server refuses a request whose signature is not over the address that arrived, as the Worker does. */
@@ -22,23 +26,25 @@ afterEach(() => f.close());
 describe("a signed request", () => {
   it("is signed as it is sent, whatever stands in its address", async () => {
     for (const words of ["don't", "a+b & c?d#e", "(x)*!~", "100%", '日本語 "q"', "<b>|^`{}\\"]) {
-      await search(words);
+      await search.run({ query: words });
       const sent = new URL(f.requests.at(-1)!.split(" ")[1]!, f.origin);
       expect(sent.searchParams.get("q")).toBe(words);
     }
-    await list(5, "Ann's notes", "it's");
-    await activity("Ann's notes");
-    await design("Ann's notes");
+    await list.run({ limit: 5, project: "Ann's notes", label: "it's" });
+    await activity.run({ project: "Ann's notes" });
+    await instructionsFor("Ann's notes");
     await issues({ project: null });
     await issues({ project: "Ann's notes", text: "don't" });
   });
 
   it("reads a file of a page by the path a person writes, and nothing outside the page", async () => {
     const page = `${f.origin}/a/x7k2m9q4p1r8t3v6`;
-    expect((await read(page, "./my notes/a+b@1~.html")).text).toBe("<h1>Hi</h1>");
+    expect((await read.run({ url: page, path: "./my notes/a+b@1~.html" })).text).toBe("<h1>Hi</h1>");
     expect(f.requests.at(-1)).toBe("GET /api/v1/artifacts/x7k2m9q4p1r8t3v6/files/my%20notes/a%2Bb%401~.html?version=1");
     const before = f.requests.length;
-    await expect(read(page, "../../../projects")).rejects.toThrow('"../../../projects" is not a file of the page');
+    await expect(read.run({ url: page, path: "../../../projects" })).rejects.toThrow(
+      '"../../../projects" is not a file of the page',
+    );
     expect(f.requests.slice(before).filter((r) => !r.endsWith("x7k2m9q4p1r8t3v6"))).toEqual([]);
   });
 });

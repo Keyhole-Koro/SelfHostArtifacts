@@ -1,5 +1,5 @@
+import { pageLinks, pageText } from "@artifact/shared";
 import { describe, expect, it } from "@artifact/testing";
-import { pageLinks, pageText } from "../src/text.ts";
 
 describe("reading a page's text and links", () => {
   it("keeps the visible text, a line per block, without scripts, styles or comments", () => {

@@ -5,7 +5,9 @@ import { type Answer, type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 /** What the site answers a signed request, when it is not to accept the key; pairing it always approves, as dev2. */
 let refusal: { status: number; json: unknown } | undefined;
-const answer: Answer = (method, url) => {
+/** How often it cannot say whether the owner has approved. */
+let stumbles = 0;
+const answer: Answer = (_, url) => {
   if (url === "/api/v1/devices/pair")
     return {
       json: {
@@ -14,7 +16,10 @@ const answer: Answer = (method, url) => {
         expires_at: new Date(Date.now() + 60_000).toISOString(),
       },
     };
-  if (url.startsWith("/api/v1/devices/pair/")) return { json: { status: "approved", device_id: "dev2" } };
+  if (url.startsWith("/api/v1/devices/pair/")) {
+    if (stumbles-- > 0) return { status: 502, text: "Bad gateway" };
+    return { json: { status: "approved", device_id: "dev2" } };
+  }
   return refusal ?? { json: { artifacts: [] } };
 };
 const refuse = (status: number, code: string, message: string) =>
@@ -29,6 +34,7 @@ const pairings = () => f.requests.filter((r) => r.startsWith("POST /api/v1/devic
 
 beforeEach(async () => {
   refusal = undefined;
+  stumbles = 0;
   f = await cliFixture(answer);
   const config = JSON.parse(readFileSync(join(f.profile, "config.json"), "utf8")) as object;
   writeFileSync(
@@ -41,6 +47,15 @@ beforeEach(async () => {
   env = { PATH: `${join(f.work, "bin")}:/usr/bin:/bin` };
 });
 afterEach(() => f.close());
+
+describe("artifact login", () => {
+  it("waits on when the site cannot be asked for a moment", async () => {
+    stumbles = 1;
+    const r = await f.run(["login"]);
+    expect(r).toMatchObject({ code: 0, stderr: "" });
+    expect(r.stdout).toMatch(/\nWaiting for approval…\nApproved\. This computer can now publish to http:\S+\.\n$/);
+  });
+});
 
 describe("artifact setup on a computer that is paired already", () => {
   it("keeps the pairing while the site accepts its key, and does the rest", async () => {

@@ -1,6 +1,6 @@
 import { createHash, createPrivateKey, type KeyObject, randomBytes, sign } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { CONTENT_HASH_HEADER, canonicalRequest, formatSignatureHeader } from "@artifact/shared";
+import { type BlobCheckResponse, CONTENT_HASH_HEADER, canonicalRequest, formatSignatureHeader } from "@artifact/shared";
 import { ArtifactError } from "./error.ts";
 import { loadConfig, originFor, type ProfileConfig, paths } from "./profile.ts";
 
@@ -37,7 +37,7 @@ export function session(): Session {
   return { config: config as Session["config"], origin: originFor(config.host), key };
 }
 
-export interface RequestOptions {
+interface RequestOptions {
   json?: unknown;
   body?: Uint8Array;
   /** Declared body hash; for blob uploads it is the blob's own hash. */
@@ -66,13 +66,11 @@ export async function signedFetch(
   };
   if (opts.json !== undefined) headers["content-type"] = "application/json";
   else if (body) headers["content-type"] = "application/octet-stream";
-  let res: Response;
   try {
-    res = await fetch(`${origin}${sent}`, { method, headers, body });
+    return await fetch(`${origin}${sent}`, { method, headers, body });
   } catch (e) {
     throw new ArtifactError(`Could not reach ${s.origin}: ${(e as Error).message}`, "network");
   }
-  return res;
 }
 
 /** Throws the server's error message when the response is not OK. */
@@ -91,6 +89,19 @@ export async function expectOk(res: Response): Promise<Response> {
 export async function signedJson<T>(s: Session, method: string, path: string, json?: unknown): Promise<T> {
   const res = await expectOk(await signedFetch(s, method, path, json === undefined ? {} : { json }));
   return (await res.json()) as T;
+}
+
+/** Sends those of some files that the site does not have yet. Returns how many that were. */
+export async function uploadMissing(s: Session, files: { sha256: string; bytes: Uint8Array }[]): Promise<number> {
+  const unique = new Map(files.map((f) => [f.sha256, f]));
+  const { missing } = await signedJson<BlobCheckResponse>(s, "POST", "/api/v1/blobs/check", {
+    hashes: [...unique.keys()],
+  });
+  for (const hash of missing) {
+    const file = unique.get(hash)!;
+    await expectOk(await signedFetch(s, "PUT", `/api/v1/blobs/${hash}`, { body: file.bytes, contentHash: hash }));
+  }
+  return missing.length;
 }
 
 /** The artifact id in an artifact URL (…/a/<id>), checked against this profile's host. */

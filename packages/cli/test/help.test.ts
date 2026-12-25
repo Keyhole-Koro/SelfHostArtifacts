@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import { HELP, helpFor } from "../src/help.ts";
+import { helpOn } from "../src/commands.ts";
 import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 let f: CliFixture;
@@ -61,29 +61,28 @@ describe("the part of the help about a command", () => {
   const commands = (text: string) => text.split("\n").flatMap((l) => /^ {2}artifact (.*?)( {2,}|$)/.exec(l)?.[1] ?? []);
 
   it("is all of its lines, by every name that it has", () => {
-    expect(commands(helpFor(["move"]))).toEqual([
+    expect(commands(helpOn(["move"]))).toEqual([
       "move <url> <project>",
       "move <url> --parent <url|top> [--position n]",
     ]);
-    expect(commands(helpFor(["status", "https://artifacts.example.com/a/x7k2m9q4p1r8t3v6"]))).toEqual([
+    expect(commands(helpOn(["status", "https://artifacts.example.com/a/x7k2m9q4p1r8t3v6"]))).toEqual([
       "status",
       "status <url>",
     ]);
-    expect(commands(helpFor(["vault", "target", "list", "demo-prod"]))).toEqual([
+    expect(commands(helpOn(["vault", "target", "list", "demo-prod"]))).toEqual([
       "vault target remove|list <collection> <name> [<address|id>]",
     ]);
-    expect(commands(helpFor(["issues", "ls"]))).toEqual(commands(helpFor(["issue", "list"])));
-    expect(commands(helpFor(["issue", "APP-12"]))).toEqual(["issue <key> [--all] [--pictures]"]);
-    expect(helpFor(["publish"])).toContain("--prune                       For a set:");
+    expect(commands(helpOn(["issues", "ls"]))).toEqual(commands(helpOn(["issue", "list"])));
+    expect(commands(helpOn(["issue", "APP-12"]))).toEqual(["issue <key> [--all] [--pictures]"]);
+    expect(helpOn(["publish"])).toContain("--prune                       For a set:");
   });
 
   it("is that of the commands under it when it has several, and all of the help when there is none", () => {
-    const vault = commands(helpFor(["vault"]));
+    const vault = commands(helpOn(["vault"]));
     expect(vault.length).toBeGreaterThan(15);
     expect(vault.filter((c) => !c.startsWith("vault "))).toEqual([]);
-    expect(commands(helpFor(["vault", "nonsense"]))).toEqual(vault);
-    expect(commands(helpFor(["issue"])).length).toBeGreaterThan(10);
-    expect(helpFor([])).toBe(HELP);
-    expect(helpFor(["nonsense"])).toBe(HELP);
+    expect(commands(helpOn(["vault", "nonsense"]))).toEqual(vault);
+    expect(commands(helpOn(["issue"])).length).toBeGreaterThan(10);
+    expect(helpOn(["nonsense"])).toBe(helpOn([]));
   });
 });

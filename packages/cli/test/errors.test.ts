@@ -25,7 +25,7 @@ describe("a mistake that can be expected", () => {
     const page = join(f.work, "page.html");
     writeFileSync(page, "<h1>Hi</h1>");
     const again = /as a new device\.$/;
-    const cases: { args: string[]; damage?: [path: string, text: string]; says: string; then?: RegExp }[] = [
+    const cases: { args: string[]; damage?: [path: string, text: string]; says: string; ends?: RegExp }[] = [
       {
         args: ["list", "--profile", "my profile"],
         says: 'Profile names use letters, digits, - and _ only: "my profile"',
@@ -34,14 +34,14 @@ describe("a mistake that can be expected", () => {
         args: ["list"],
         damage: [config(), text] as [string, string],
         says: `${config()} is damaged. Repair it, or delete it and run \`artifact setup --host <host>\`, `,
-        then: again,
+        ends: again,
       })),
-      { args: ["list"], damage: [key(), "broken"], says: `${key()} is damaged: `, then: again },
+      { args: ["list"], damage: [key(), "broken"], says: `${key()} is damaged: `, ends: again },
       {
         args: ["publish", page],
         damage: [state(), "{ broken"],
         says: `${state()} is damaged. Repair it, or delete it: `,
-        then: /`artifact publish <file> --url <page>` notes that again\.$/,
+        ends: /`artifact publish <file> --url <page>` notes that again\.$/,
       },
       {
         args: ["issue", "new", "T", "--project", "p", "--body-file", "/no/such/file.md"],
@@ -54,14 +54,14 @@ describe("a mistake that can be expected", () => {
       { args: ["list", "--limit", "x"], says: "--limit takes a number." },
       { args: ["projects"], says: "Try again later." },
     ];
-    for (const { args, damage, says, then } of cases) {
+    for (const { args, damage, says, ends } of cases) {
       if (damage) writeFileSync(...damage);
       const plain = await f.run(args);
       restore();
       if (damage?.[0] === state()) writeFileSync(state(), '{"files":{}}');
       const message = plain.stderr.trimEnd();
       expect(message.slice(0, says.length)).toBe(says);
-      expect(message.slice(says.length)).toMatch(then ?? /^$/);
+      expect(message.slice(says.length)).toMatch(ends ?? /^$/);
       expect(message).not.toContain("\n");
       expect(plain).toMatchObject({ code: 1, stdout: "" });
     }

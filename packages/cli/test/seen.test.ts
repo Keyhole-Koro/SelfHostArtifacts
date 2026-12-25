@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createServer } from "../src/mcp.ts";
-import { publish, read } from "../src/operations.ts";
+import { publishPage } from "../src/pages/publish.ts";
+import { read } from "../src/pages/read.ts";
 import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 /** One page on a server that takes a new version only on top of the latest, as the Worker does. */
@@ -55,7 +56,7 @@ beforeEach(async () => {
   delete process.env["ARTIFACT_PROFILE"];
   file = join(f.work, "page.html");
   writeFileSync(file, "<h1>Mine</h1>");
-  await publish({ filePath: file });
+  await publishPage({ file_path: file });
   latest = 2; // someone else saved the page
 });
 afterEach(async () => {
@@ -94,15 +95,15 @@ describe("publishing after someone else saved the page", () => {
   });
 
   it("stays refused when an older version was read, or another of its files", async () => {
-    await expect(publish({ filePath: file })).rejects.toThrow(refused);
-    await read(page(), undefined, 1);
-    await read(page(), "data.json");
-    await expect(publish({ filePath: file })).rejects.toThrow(refused);
+    await expect(publishPage({ file_path: file })).rejects.toThrow(refused);
+    await read.run({ url: page(), version: 1 });
+    await read.run({ url: page(), path: "data.json" });
+    await expect(publishPage({ file_path: file })).rejects.toThrow(refused);
   });
 
   it("does not stop the reading when the notes of what was published are broken", async () => {
     writeFileSync(join(f.profile, "state.json"), "{ broken");
-    expect((await read(page())).text).toContain("page.html?version=2");
+    expect((await read.run({ url: page() })).text).toContain("page.html?version=2");
   });
 
   it("goes through when the agent read it before with its own MCP server, and not when another process did", async () => {
