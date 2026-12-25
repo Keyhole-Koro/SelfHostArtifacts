@@ -6,7 +6,6 @@
 import { AHEAD_COOKIE, FOLDED_COOKIE } from "./cookies.ts";
 import { all, elementOf } from "./dom.browser.ts";
 import { keepFresh } from "./frame/fresh.browser.ts";
-import { phrases } from "./frame/phrases.browser.ts";
 import { isNear, send, turn } from "./frame/turn.browser.ts";
 import type { Lang } from "./lang.ts";
 import { fullTime, shortTime } from "./when.ts";
@@ -277,7 +276,6 @@ function drawn(): void {
   toast();
 }
 document.addEventListener("turned", drawn);
-phrases(document);
 drawn();
 keepFresh();
 if (!calm.matches) root.classList.add("lively");

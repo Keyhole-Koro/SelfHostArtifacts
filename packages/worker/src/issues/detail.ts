@@ -133,6 +133,7 @@ const commentView = (comment: CommentBy): IssueCommentView => ({
   body: comment.body,
   asks: comment.asks === 1,
   choices: choicesOf(comment),
+  recommended: comment.recommended,
   settled: comment.settled_at !== null,
   answers: comment.answers === 1,
   created_at: comment.created_at,

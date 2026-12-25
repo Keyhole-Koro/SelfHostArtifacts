@@ -55,6 +55,8 @@ export interface CommentRow {
   asks: number;
   /** JSON: what the owner can pick from, for one that asks. */
   choices: string | null;
+  /** Which of them whoever asks would take. */
+  recommended: string | null;
   settled_at: string | null;
   answers: number;
   created_at: string;

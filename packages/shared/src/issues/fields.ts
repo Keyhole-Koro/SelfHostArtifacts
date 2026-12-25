@@ -94,9 +94,14 @@ export const issueCommentBody = written.pipe(
   z.string().trim().min(1, "the comment is empty").max(MAX_COMMENT, `a comment is at most ${MAX_COMMENT} characters`),
 );
 
-/** What the owner can pick from when something is to be decided. */
-export const choices = z
-  .array(oneLine.pipe(z.string().min(1, "a choice is empty").max(300, "a choice is at most 300 characters")))
-  .max(8, "at most 8 choices");
+const choice = oneLine.pipe(z.string().min(1, "a choice is empty").max(300, "a choice is at most 300 characters"));
+/** What the owner can pick from when something is to be decided, and which of it whoever asks would take. */
+export const choosing = {
+  choices: z.array(choice).max(8, "at most 8 choices").optional(),
+  recommended: choice.optional(),
+};
 /** For choices that came without a question: there is nothing to pick then. */
 export const NO_QUESTION = "choices are for a question; there is none";
+export const isAChoice = ({ choices = [], recommended }: { choices?: string[]; recommended?: string }): boolean =>
+  recommended === undefined || choices.includes(recommended);
+export const NO_CHOICE = "recommended has to be one of the choices, word for word";

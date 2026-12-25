@@ -28,6 +28,7 @@ const ICONS = {
     '<path d="M4 8h8.5M17.5 8H20M4 16h2.5M11.5 16H20"/><circle cx="15" cy="8" r="2.5"/><circle cx="9" cy="16" r="2.5"/>',
   share: '<path d="M12 14.5V4M8 7.5 12 4l4 3.5M7 11H5.5v9h13v-9H17"/>',
   up: '<path d="m6.5 14 5.5-5.5 5.5 5.5"/>',
+  write: '<path d="m5 19 .9-3.9L15.8 5.2a1.4 1.4 0 0 1 2 0l1 1a1.4 1.4 0 0 1 0 2L8.9 18.1zM14 7l3 3"/>',
 } as const;
 
 /** What a project can be known by. */

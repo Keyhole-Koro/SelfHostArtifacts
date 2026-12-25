@@ -41,6 +41,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* What somebody says about a thing, in a word */
+.tag {
+  flex-shrink: 0;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: var(--fill-2);
+  font: 600 var(--t1) / 20px var(--font);
+  white-space: nowrap;
+}
+
 /* ---- What can be pressed ---- */
 .btn,
 .tool,
