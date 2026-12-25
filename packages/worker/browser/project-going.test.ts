@@ -47,8 +47,7 @@ describe("the way back", () => {
     await map.scrollIntoViewIfNeeded();
     spots.push(await spot(page));
 
-    await map.click();
-    await expect(page).toHaveURL(/\/a\//);
+    await page.goto("/auth/login"); // It is no screen in the frame: from there the way back loads the list anew.
     await withLateStyle(page, () => page.goBack());
     await expect(map).toBeInViewport();
     expect(await spot(page)).toBe(spots[1]);
