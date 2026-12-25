@@ -105,7 +105,16 @@ describe("where somebody is on the screen of a project", () => {
       pages: { label: "guide" },
     });
     expect(at("?issues.waiting=true").picked).toEqual({ issues: { waiting: true } });
-    for (const nonsense of ["issues.title=x", "issues.nothing=x", "boats.state=todo", "issues=x", "__proto__.state=x"])
+    for (const nonsense of [
+      "issues.title=x",
+      "issues.nothing=x",
+      "boats.state=todo",
+      "issues=x",
+      "__proto__.state=x",
+      "issues.state=lost",
+      "issues.priority=constructor",
+      "issues.waiting=perhaps",
+    ])
       expect(at(`?${nonsense}`).picked, nonsense).toEqual({});
     expect(at(`?${"issues.label=x&".repeat(30)}`).picked.issues!["label"]).toHaveLength(20);
     expect(at("?look=-1&idea=1e3&arrange=99999999999&panel=other&open=")).toMatchObject({
