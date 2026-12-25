@@ -108,8 +108,9 @@ export async function finishSecret(
 ): Promise<boolean> {
   const changed = await run(
     db,
+    // A recipient has received only what they have opened: until then nobody but the sender ends it.
     sql`update secrets set ciphertext = null, finished_at = ${now}, finished_by = ${by}
-      where id = ${id} and finished_at is null`,
+      where id = ${id} and finished_at is null and ${by === "recipient" ? sql`opened_at is not null` : sql`true`}`,
   );
   return changed > 0;
 }
