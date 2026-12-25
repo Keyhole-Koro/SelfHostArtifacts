@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { formatVaultTarget, leavesPlaintext, parseVaultTarget, type VaultTargetSpec } from "@artifact/shared";
 import { z } from "zod";
 import { profileDir, writePrivateFile } from "../profile.ts";
-import { shellQuote } from "../vault-command.ts";
+import { shellQuote } from "./shell-quote.ts";
 
 /**
  * An env file target writes the value in plaintext on this computer, where the agent and anything

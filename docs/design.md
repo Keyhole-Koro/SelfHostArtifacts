@@ -584,7 +584,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 2026-11-21 に絞った。前はコマンドの名前（gcloud・gh・wrangler・circleci）だけを見ていて、引数は自由だった。`gh gist create --public -` で外へ出せ、コマンドの標準出力はそのままエージェントに返っていた。
 
-流せるのは、秘密を置き場へしまう次の 4 つの使い方だけ（`packages/cli/src/vault-command.ts`）。
+流せるのは、秘密を置き場へしまう次の 4 つの使い方だけ（`packages/cli/src/vault/pipes/` に 1 つずつある）。
 
 | 使い方 | 足せるもの |
 |---|---|

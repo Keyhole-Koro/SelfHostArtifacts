@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "@artifact/testing";
 import { ArtifactError } from "../src/error.ts";
+import { ALLOWED_USES, checkCommand } from "../src/vault/pipes/check.ts";
 import { containsValue, shownOutputs, WITHHELD } from "../src/vault/printed.ts";
-import { ALLOWED_USES, checkCommand, shellQuote } from "../src/vault-command.ts";
+import { shellQuote } from "../src/vault/shell-quote.ts";
 
 afterEach(() => {
   delete process.env["ARTIFACT_GCLOUD"];
@@ -58,9 +59,9 @@ describe("checkCommand", () => {
   it("runs gcloud itself, not the ARTIFACT_GCLOUD wrapper that vault push takes", () => {
     // A wrapper is a program of its own, often kept where an agent edits files.
     process.env["ARTIFACT_GCLOUD"] = "/home/me/tools/gcloud-wrapper";
-    const plan = checkCommand(["gcloud", "secrets", "versions", "add", "api-key", "--data-file=-"]);
-    expect(plan.bin).toBe("gcloud");
-    expect(plan.display).toBe("gcloud secrets versions add api-key --data-file=-");
+    const { pipe, display } = checkCommand(["gcloud", "secrets", "versions", "add", "api-key", "--data-file=-"]);
+    expect(pipe.tool).toBe("gcloud");
+    expect(display).toBe("gcloud secrets versions add api-key --data-file=-");
   });
 
   it("refuses spellings a tool would read differently from this check", () => {

@@ -2,8 +2,9 @@ import { buffer } from "node:stream/consumers";
 import { ArtifactError } from "../error.ts";
 import { command, operation, tool } from "../operation.ts";
 import { flag, numberOf, orEmpty, value } from "../options.ts";
-import { ALLOWED_COMMANDS, ALLOWED_USES, shellQuote } from "../vault-command.ts";
+import { ALLOWED_TOOLS, ALLOWED_USES } from "./pipes/check.ts";
 import { type PutResult, vaultDestroy, vaultLedger, vaultPut, vaultSecret } from "./secrets.ts";
+import { shellQuote } from "./shell-quote.ts";
 import { type ValueSink, vaultUse } from "./use.ts";
 import { type ValueSource, valueAsText, withoutNewline } from "./value.ts";
 
@@ -164,7 +165,7 @@ export const use = {
               .array(z.string())
               .min(1)
               .describe(
-                `One of the allowed uses as words, e.g. ["gcloud", "secrets", "versions", "add", "mail-api-key", "--data-file=-", "--project", "my-project"]. First word: ${ALLOWED_COMMANDS.join(", ")}. The value goes to its standard input, never into an argument`,
+                `One of the allowed uses as words, e.g. ["gcloud", "secrets", "versions", "add", "mail-api-key", "--data-file=-", "--project", "my-project"]. First word: ${ALLOWED_TOOLS.join(", ")}. The value goes to its standard input, never into an argument`,
               ),
           }),
           z.object({
