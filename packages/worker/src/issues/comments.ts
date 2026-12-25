@@ -10,6 +10,7 @@ import { authorOf, type Stamp } from "./history.ts";
 import { needComment } from "./issues.ts";
 import {
   type Answered,
+  askAgain,
   checkOwner,
   closedAsk,
   openQuestions,
@@ -29,26 +30,29 @@ interface NewComment {
   body: string;
   /** The first comment of the thread that it stands in. */
   thread?: string;
-  asks?: boolean;
-  choices?: string[];
+  asks?: Choosing;
   answers?: boolean;
 }
 
+/** What the owner can pick from, and which of it whoever asks would take. */
+type Choosing = Pick<IssueCommentInput, "choices" | "recommended">;
+
 const newComment = (origin: string, { issueId, by, at }: Stamp, comment: NewComment): Sql[] => {
-  const { id, body, thread, asks, choices, answers } = comment;
+  const { id, body, thread, asks, answers } = comment;
+  const { choices, recommended } = asks ?? {};
   return [
     sql`insert into issue_comments (id, issue_id, reply_to, author_user, author_device, author_name, body, asks, choices,
-        answers, created_at)
+        recommended, answers, created_at)
       values (${id}, ${issueId}, ${thread ?? null}, ${by.userId}, ${by.deviceId}, ${by.name}, ${body}, ${asks ? 1 : 0},
-        ${choices?.length ? JSON.stringify(choices) : null}, ${answers ? 1 : 0}, ${at})`,
+        ${choices?.length ? JSON.stringify(choices) : null}, ${recommended ?? null}, ${answers ? 1 : 0}, ${at})`,
     ...indexComment(id),
     ...followText(origin, { issueId, at }, "", body),
   ];
 };
 
 /** A question for the owner, as a part of a change that lets the issue wait for them. */
-export const question = (origin: string, stamp: Stamp, body: string, choices?: string[]): Sql[] =>
-  newComment(origin, stamp, { id: randomId(), body, asks: true, choices });
+export const question = (origin: string, stamp: Stamp, body: string, asks: Choosing): Sql[] =>
+  newComment(origin, stamp, { id: randomId(), body, asks });
 
 /** A reply to a reply stands with it under the comment that both are about. */
 const threadOf = ({ reply_to, id }: CommentRow): string => reply_to ?? id;
@@ -74,7 +78,7 @@ export async function addComment(
 async function ask(
   work: Work,
   issue: IssueRow,
-  { body, replyTo, choices }: { body: string; replyTo?: string; choices?: string[] },
+  { body, replyTo, ...asks }: { body: string; replyTo?: string } & Choosing,
 ): Promise<string> {
   const id = randomId();
   await changing(work, issue, async (change) => {
@@ -82,7 +86,7 @@ async function ask(
     if (isClosed(issue.state)) throw closedAsk(issue, issue.state);
     const thread = replyTo ? threadOf(await needComment(work.db, issue, replyTo)) : undefined;
     fields.decision_at = issue.decision_at ?? at;
-    statements.push(...newComment(work.config.origin, change, { id, body, thread, asks: true, choices }));
+    statements.push(...newComment(work.config.origin, change, { id, body, thread, asks }));
   });
   return id;
 }
@@ -98,6 +102,7 @@ export async function answer(
   const id = randomId();
   await changing(work, issue, async (change) => {
     const { issue, statements, at } = change;
+    if (!told && isClosed(issue.state)) throw closedAsk(issue, issue.state);
     const all = told && !answered.replyTo;
     const settled = all ? await openQuestions(db, issue.id) : await toSettle(db, issue, answered);
     const thread = all || !settled[0] ? undefined : threadOf(settled[0]);
@@ -112,7 +117,7 @@ export async function answer(
 
 /** What a computer sends: an agent says it, or (`as_me`) the person whose computer it is. */
 export async function commentFromComputer(work: Work, issue: IssueRow, input: IssueCommentInput): Promise<string> {
-  const { body, reply_to: replyTo, as_of: asOf, choices, as_me, decides, settles } = input;
+  const { body, reply_to: replyTo, as_of: asOf, choices, recommended, as_me, decides, settles } = input;
   if (input.ask && settles) throw new Refusal(400, "bad_request", "A comment asks or settles, not both.");
   if (decides && !as_me)
     throw new Refusal(
@@ -124,7 +129,7 @@ export async function commentFromComputer(work: Work, issue: IssueRow, input: Is
   const person = as_me ? await personOf(work.db, agent.deviceId) : undefined;
   if (person && input.ask)
     throw new Refusal(400, "bad_request", "A question for the owner is asked by an agent, not by a person.");
-  if (input.ask) return ask(work, issue, { body, replyTo, choices });
+  if (input.ask) return ask(work, issue, { body, replyTo, choices, recommended });
   const by = person ? { ...agent, userId: person.id, name: person.name } : agent;
   if (!decides && !settles) return addComment(work, issue, { body, replyTo }, by);
   if (!person || !decides) return answer(work, issue, { body, replyTo, asOf, told: true }, by);
@@ -170,7 +175,10 @@ export const editComment = (work: Work, issue: IssueRow, id: string, body: strin
     );
   });
 
-/** Deletes a comment; the replies to it stay, as comments of their own. A question that is gone waits for nobody. */
+/**
+ * Deletes a comment; the replies to it stay, as comments of their own. A question that is gone waits for nobody, and one
+ * whose answer is gone waits again.
+ */
 export const deleteComment = (work: Work, issue: IssueRow, id: string): Promise<void> =>
   changing(work, issue, async (change) => {
     const comment = await findComment(work.db, issue.id, id);
@@ -180,7 +188,8 @@ export const deleteComment = (work: Work, issue: IssueRow, id: string): Promise<
       sql`update issue_comments set reply_to = null where reply_to = ${id}`,
       sql`delete from issue_comments where id = ${id}`,
       ...(comment.asks && !comment.settled_at ? [waitWithout(comment)] : []),
+      ...(comment.answers ? askAgain(comment) : []),
     );
-    tell(change, "comment_deleted", { author: comment.author_name });
+    tell(change, comment.answers ? "unanswered" : "comment_deleted", { author: comment.author_name });
     change.statements.push(...followText(work.config.origin, change, comment.body, ""));
   });

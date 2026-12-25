@@ -7,13 +7,12 @@ import { AHEAD_COOKIE } from "./cookies.ts";
 import { all, elementOf, remember } from "./dom.browser.ts";
 import { keepFresh } from "./frame/fresh.browser.ts";
 import { reveal } from "./frame/lines.browser.ts";
-import { phrases } from "./frame/phrases.browser.ts";
 import { closeSheet, dropSheet, fold, phone, told } from "./frame/sheets.browser.ts";
 import { toast } from "./frame/toast.browser.ts";
 import { goingTo, type How, isNear, isShown, send, turn } from "./frame/turn.browser.ts";
 import { writeOn } from "./frame/writing.browser.ts";
 import type { Lang } from "./lang.ts";
-import { fullTime, shortTime } from "./when.ts";
+import { fullTime, shortTime, today } from "./when.ts";
 
 const root = document.documentElement;
 
@@ -27,6 +26,10 @@ if (root.dataset["ahead"] !== String(ahead)) {
     time.textContent = shortTime(time.dateTime, clock);
     time.title = fullTime(time.dateTime, clock);
   }
+  for (const heading of all("[data-today]"))
+    today(clock).forEach((words, i) => {
+      heading.children[i]!.textContent = words;
+    });
 }
 
 // --- Going somewhere ---
@@ -125,7 +128,6 @@ function drawn(): void {
   writeOn();
 }
 document.addEventListener("turned", drawn);
-phrases(document);
 drawn();
 keepFresh();
 if (!matchMedia("(prefers-reduced-motion: reduce)").matches) root.classList.add("lively");

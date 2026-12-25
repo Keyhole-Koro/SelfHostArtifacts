@@ -109,6 +109,7 @@ const questionView = (question: CommentRow): IssueQuestion => ({
   id: question.id,
   body: question.body,
   choices: choicesOf(question),
+  recommended: question.recommended,
   author: question.author_name,
   asked_at: question.created_at,
   as_of: asOf(question),

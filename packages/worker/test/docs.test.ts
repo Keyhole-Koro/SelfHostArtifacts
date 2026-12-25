@@ -163,6 +163,6 @@ describe("pages written in the browser", () => {
       }
     }
     const js = await (await SELF.fetch(`${ORIGIN}${src.replace(/doc\.html$/, "editor.js")}`)).text();
-    expect(js).toContain(JSON.stringify(map.imports["@toast-ui/editor"]));
+    expect(js).toContain('"@toast-ui/editor"'); // the name in the map, and no address of its own
   });
 });

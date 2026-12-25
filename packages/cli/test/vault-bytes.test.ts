@@ -6,7 +6,6 @@ import { vaultImport } from "../src/vault/import.ts";
 import { vaultPush } from "../src/vault/push.ts";
 import { vaultPut } from "../src/vault/secrets.ts";
 import { vaultUse } from "../src/vault/use.ts";
-import { runCli } from "./cli-fixture.ts";
 import { COLLECTION, type Fixture, vaultFixture } from "./vault-fixture.ts";
 
 /** Values that a detour through text would change: a byte order mark is dropped, and what is not UTF-8 becomes U+FFFD. */
@@ -18,8 +17,6 @@ const BINARY = VALUES["bytes that are no text"]!;
 
 let f: Fixture;
 const originalPath = process.env["PATH"];
-const cli = (args: string[], input?: Uint8Array) =>
-  runCli(args, { HOME: f.work, XDG_CONFIG_HOME: join(f.work, "config") }, input);
 /** What is in the vault now, as it comes out into a file. */
 async function stored(name: string): Promise<Uint8Array> {
   const out = join(f.work, `${name}.out`);
@@ -41,8 +38,11 @@ for (const [what, value] of Object.entries(VALUES))
     it("comes out of the vault as it was put in: into a file, and through --reveal and --stdin", async () => {
       await f.put("KEY", value);
       expect(await stored("KEY")).toEqual(value);
-      expect(new Uint8Array((await cli(["vault", "use", COLLECTION, "KEY", "--reveal"])).bytes)).toEqual(value);
-      expect(await cli(["vault", "put", COLLECTION, "PIPED", "--stdin"], value)).toMatchObject({ code: 0, stderr: "" });
+      expect(new Uint8Array((await f.run(["vault", "use", COLLECTION, "KEY", "--reveal"])).bytes)).toEqual(value);
+      expect(await f.run(["vault", "put", COLLECTION, "PIPED", "--stdin"], { input: value })).toMatchObject({
+        code: 0,
+        stderr: "",
+      });
       expect(await stored("PIPED")).toEqual(value);
       writeFileSync(join(f.work, "value"), value);
       await vaultPut(COLLECTION, "FROM_FILE", { file: join(f.work, "value") });
@@ -106,7 +106,10 @@ describe("a value that is no text", () => {
     ).rejects.toThrow(
       "wrangler takes only text. `artifact vault use <collection> <name> --out <file>` writes it as it is.",
     );
-    expect(await cli(["vault", "use", COLLECTION, "KEY", "--reveal", "--json"])).toMatchObject({ code: 1, stdout: "" });
+    expect(await f.run(["vault", "use", COLLECTION, "KEY", "--reveal", "--json"])).toMatchObject({
+      code: 1,
+      stdout: "",
+    });
     expect([sent, envFile].filter(existsSync)).toEqual([]);
 
     await vaultUse(COLLECTION, "KEY", { command: ["gh", "secret", "set", "KEY", "--repo", "o/r"] });
@@ -119,7 +122,7 @@ describe("a text", () => {
     writeFileSync(join(f.work, "text"), "abc\r\n");
     await vaultPut(COLLECTION, "TEXT", { file: join(f.work, "text") });
     expect(new TextDecoder().decode(await stored("TEXT"))).toBe("abc");
-    await cli(["vault", "put", COLLECTION, "TEXT", "--stdin"], new TextEncoder().encode("abc\n"));
+    await f.run(["vault", "put", COLLECTION, "TEXT", "--stdin"], { input: "abc\n" });
     expect(new TextDecoder().decode(await stored("TEXT"))).toBe("abc");
   });
 });

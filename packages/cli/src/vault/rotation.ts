@@ -1,4 +1,4 @@
-import { type VaultCollectionDetail, type VaultRotationPlan, vaultContext } from "@artifact/shared";
+import { type VaultCollectionDetail, type VaultRotate, type VaultRotationPlan, vaultContext } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
 import { generateKeyPair, packPrivateKey, unpackPrivateKey, unwrapWith, wrapTo } from "../crypto.ts";
 import { ArtifactError } from "../error.ts";
@@ -7,7 +7,7 @@ import { deviceKey } from "./device-key.ts";
 import { findDevice, requireOwner } from "./members.ts";
 import { checkName, collectionPath } from "./names.ts";
 
-export interface RotateResult {
+interface RotateResult {
   collection: string;
   key_version: number;
   members: number;
@@ -65,11 +65,11 @@ async function rotateOnce(collectionName: string): Promise<RotateResult> {
     public_key: publicKey,
     grants,
     versions,
-  });
+  } satisfies VaultRotate);
   return { collection: name, key_version: rotated.key_version, members: grants.length, versions: versions.length };
 }
 
-export interface RevokeResult extends RotateResult {
+interface RevokeResult extends RotateResult {
   removed: boolean;
   member: string;
 }

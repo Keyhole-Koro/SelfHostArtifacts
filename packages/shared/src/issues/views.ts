@@ -16,6 +16,8 @@ export interface IssueQuestion {
   id: string;
   body: string;
   choices: string[];
+  /** The choice that whoever asks would take. */
+  recommended: string | null;
   author: string;
   asked_at: string;
   /** Changes with its text: an answer names it. */
@@ -73,6 +75,7 @@ export interface IssueCommentView {
   /** It asks the owner to decide something, what they can choose from, and whether that is settled. */
   asks: boolean;
   choices: string[];
+  recommended: string | null;
   settled: boolean;
   /** The owner decided with it. */
   answers: boolean;

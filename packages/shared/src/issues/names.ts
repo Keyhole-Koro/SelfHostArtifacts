@@ -1,12 +1,4 @@
-/** How a text names an issue ("HAR-12": HAR is the key of a project) or a page of this site. */
-import { z } from "zod";
-
-export const trackerKeySchema = z
-  .string()
-  .transform((key) => key.trim().toUpperCase())
-  .pipe(
-    z.string().regex(/^[A-Z][A-Z0-9]{1,9}$/, "a key is 2 to 10 letters and digits, starting with a letter, e.g. HAR"),
-  );
+/** How a text names an issue ("HAR-12": HAR is the key of a project), a page of this site, or anything on the web. */
 
 /** A key for a project that has none yet: the initials of three or more words, else its first three letters. */
 export function suggestKey(project: string): string {
@@ -39,3 +31,9 @@ export function pageIdsIn(text: string, origin: string): string[] {
   const pages = text.matchAll(new RegExp(`(?:${host}|\\]\\(<?)/a/([0-9a-z]{16})(?![0-9a-z])`, "g"));
   return [...new Set([...pages].map(([, id]) => id!))].slice(0, 100);
 }
+
+export const MAX_WEB_ADDRESS = 2000;
+export const WEB_ADDRESS = /^https?:\/\/[^\s<>"]+$/i;
+
+/** Whether an issue can have a link there. */
+export const isWebAddress = (text: string): boolean => text.length <= MAX_WEB_ADDRESS && WEB_ADDRESS.test(text);

@@ -1,6 +1,6 @@
-import type { IssueChangeResponse, IssueQuestion, IssueSummary } from "@artifact/shared";
+import type { IssueChangeResponse, IssueCommentInput, IssueQuestion, IssueSummary } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
-import { ArtifactError } from "../error.ts";
+import { ArtifactError, badArgs } from "../error.ts";
 import { command, tool } from "../operation.ts";
 import { flag, value, values } from "../options.ts";
 import { formatChange, gist, issueLine, USER } from "./format.ts";
@@ -37,7 +37,8 @@ async function commentOnIssue(key: string, input: NewComment): Promise<Commented
   const { pictures, ...rest } = input;
   const k = await keyOf(key);
   const body = await illustrated(k, rest.body, pictures);
-  return signedJson(session(), "POST", `/api/v1/issues/${k}/comments`, { ...rest, body });
+  const said: IssueCommentInput = { ...rest, body };
+  return signedJson(session(), "POST", `/api/v1/issues/${k}/comments`, said);
 }
 
 async function editIssueComment(
@@ -67,16 +68,12 @@ export const comment = {
       const o = line.options;
       if (o.edit !== undefined) {
         if (o["reply-to"] !== undefined || o["as-me"] || o.settles)
-          throw new ArtifactError(
-            "An edit only replaces the comment's text: leave --reply-to, --as-me and --settles out.",
-            "bad_args",
-          );
+          throw badArgs("An edit only replaces the comment's text: leave --reply-to, --as-me and --settles out.");
         return editIssueComment(key, o.edit, text, o.picture);
       }
       if (o["as-me"] && o.settles)
-        throw new ArtifactError(
+        throw badArgs(
           "What you decide yourself you say with `artifact issue answer`; --settles tells what somebody else heard.",
-          "bad_args",
         );
       return commentOnIssue(
         key,
@@ -110,10 +107,7 @@ export const comment = {
     run: async ({ issue: named, edit, ...input }) => {
       if (edit) {
         if (input.ask || input.choices?.length || input.reply_to || input.settles)
-          throw new ArtifactError(
-            "An edit only replaces the comment's text: leave ask, choices, reply_to and settles out.",
-            "bad_args",
-          );
+          throw badArgs("An edit only replaces the comment's text: leave ask, choices, reply_to and settles out.");
         const changed = await editIssueComment(named, edit, input.body, input.pictures);
         return formatChange(changed, "Changed the comment on", USER);
       }

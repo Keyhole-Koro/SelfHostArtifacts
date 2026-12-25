@@ -87,6 +87,57 @@ export async function sealRequest(db: D1Database, id: string, ciphertext: string
    (`core/request.ts`) and a schema. What agents send has its schema in `packages/shared`, which the command uses too.
 9. **Comments say why.** What the code does, its names say. A thing has the same name everywhere.
 
+## The command
+
+`packages/cli` is the command `artifact`, which is also the MCP server. Its `src` has a folder for each subject: `pages/`,
+`issues/`, `secrets/`, `vault/`, and `setup/` for pairing a computer and telling its agents. Beside them is what they all
+use: `client.ts` signs and sends a request, `profile.ts` keeps what the command knows on this computer, `options.ts` reads a
+command line.
+
+What can be done is a record beside the code that does it. With `operation()` (`operation.ts`) it is a command and a tool of
+the MCP server at once:
+
+```ts
+// pages/delete.ts
+export const remove = operation({
+  name: "delete",
+  command: {
+    help: "  artifact delete <url>             Move to the trash (restorable for 30 days)",
+    words: [1, 1],
+    usage: "delete <url>",
+    input: ({ words: [url] }) => ({ url }),
+  },
+  tool: {
+    title: "Delete a page",
+    description: "Move a page to the trash; …",
+    input: (z) => ({ url: z.string() }),
+  },
+  run: async ({ url }) => …,
+  text: {
+    person: (r) => `Moved to the trash. Restore it at ${r.restore}`,
+    agent: (r) => `Moved to the trash. It can be restored at ${r.restore}`,
+  },
+});
+```
+
+Where the two differ in more than what they are given and how they tell it, as in `pages/publish.ts`, there is a `command()`
+and a `tool()` instead. The folder's `commands.ts` lists the records, once in the order of the help and once in that of the
+tools. The help, the reading of command lines and the MCP server are made from these lists, so something new is a record and
+its line there.
+
+What goes wrong is thrown as an `ArtifactError`. An agent goes by its message, as with a `Refusal`, so it says what to do
+next.
+
+In `vault/`, the folder `destinations/` has a file for each kind of target that `vault push` delivers to, and `pipes/` one
+for each program that `vault use --run` may hand a value to. A new one is a file like the others and its line in
+`destinations/kinds.ts` or `pipes/check.ts`. A kind of target also has its form of address, in
+`packages/shared/src/vault-push.ts`. A program gets a value on its standard input and nowhere else (`tool.ts`), and what it
+says is shown only when the value is not in it (`printed.ts`).
+
+`packages/shared` is what the site and the command both go by. Its schemas are in files of their own (`manifest.ts`,
+`issues/input.ts`, `vault-input.ts`, …), because they bring zod along, which most commands have no use for but would read at
+each start; `build.mjs` stops when one does.
+
 ## Tests
 
 A test file is about one thing, in `packages/*/test`. Most ask the site over HTTP, as an agent or a browser does, and look

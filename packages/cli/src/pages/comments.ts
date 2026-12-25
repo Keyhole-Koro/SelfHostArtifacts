@@ -1,5 +1,5 @@
 import type { CommentListResponse, CommentRequest, CommentSummary } from "@artifact/shared";
-import { artifactIdFromUrl, session, signedJson } from "../client.ts";
+import { pageIdFrom, session, signedJson } from "../client.ts";
 import { operation } from "../operation.ts";
 import { flag, value } from "../options.ts";
 
@@ -40,7 +40,7 @@ export const comments = operation({
   },
   run: async ({ url }) => {
     const s = session();
-    return signedJson<CommentListResponse>(s, "GET", `/api/v1/artifacts/${artifactIdFromUrl(s, url)}/comments`);
+    return signedJson<CommentListResponse>(s, "GET", `/api/v1/artifacts/${pageIdFrom(s, url)}/comments`);
   },
   text: (r, { all = false }) => formatComments(r.comments, all) || "No open comments.",
 });
@@ -86,7 +86,7 @@ export const comment = operation({
     return signedJson<{ id: string; url: string }>(
       s,
       "POST",
-      `/api/v1/artifacts/${artifactIdFromUrl(s, url)}/comments`,
+      `/api/v1/artifacts/${pageIdFrom(s, url)}/comments`,
       request,
     );
   },

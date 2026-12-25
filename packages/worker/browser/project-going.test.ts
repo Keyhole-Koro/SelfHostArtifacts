@@ -3,7 +3,7 @@ import type { FrontStep } from "@artifact/shared";
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator, Page } from "playwright";
 import { answered, DESK, expect, hold, mayLog, open, PHONE } from "./browser.ts";
-import { asked, centre, change, follow, left, press, project, right, said, UPRIGHT } from "./project.ts";
+import { asked, centre, change, choose, follow, left, press, project, right, said, UPRIGHT } from "./project.ts";
 import { issue, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -208,7 +208,7 @@ describe("what is asked for last", () => {
     await project("Mole", "MOL");
     const page = await open("/p/Mole", mika);
     const goOn = await hold(page, /\/comments$/);
-    await press(centre(page), "Steel");
+    await choose(centre(page), "Steel");
     await follow(places(page), "Issues");
     await expect(heading(page, "Issues")).toBeVisible();
     const waits = page.getByRole("navigation", { name: "Projects" }).getByRole("link", { name: /Mole/ });
@@ -226,7 +226,7 @@ describe("a site that does not answer as it should", () => {
     mayLog(/Failed to load resource|status of 502/);
     const page502 = { status: 502, contentType: "text/html", body: "<!doctype html><h1>Bad gateway</h1>" };
     await page.route(/\/comments$/, (route) => route.fulfill(page502));
-    await press(centre(page), "Steel");
+    await choose(centre(page), "Steel");
     await expect(said(page)).toHaveText("It did not work (502). Try again.");
     await page.context().setOffline(true);
     await follow(centre(page), "Paint the pier");

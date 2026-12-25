@@ -2,7 +2,7 @@ import type { IssueState } from "@artifact/shared";
 import { attributes, type Html, html, type Piece, raw } from "./html.ts";
 import { icon } from "./icons.ts";
 import type { Screen } from "./screen.ts";
-import { type Clock, fullTime, shortDay, shortTime } from "./when.ts";
+import { type Clock, fullTime, shortDay, shortTime, today } from "./when.ts";
 
 // The parts that many screens have. How they look is in style/parts.css.
 
@@ -17,11 +17,23 @@ export const title = (text: string): Html =>
 export const time = (iso: string, clock: Clock): Html =>
   html`<time datetime="${iso}" title="${fullTime(iso, clock)}">${shortTime(iso, clock)}</time>`;
 
+/** Today, large. The browser puts it right for its own clock. */
+export function dayHeading(clock: Clock): Html {
+  const [day, weekday] = today(clock);
+  return html`<h1 data-today><span>${day}</span><small>${weekday}</small></h1>`;
+}
+
+/** A name for a narrow place. A long one breaks where a word begins in it: Tide|Table. */
+export const breakable = (name: string): Html =>
+  html`${name.split(/(?<=\p{Ll})(?=\p{Lu})/u).map((word, i) => (i ? html`<wbr>${word}` : word))}`;
+
 /** A day without a time. */
 export const day = (iso: string, clock: Clock): Html => html`<time datetime="${iso}">${shortDay(iso, clock)}</time>`;
 
 /** How many things wait for the reader. Nothing else has this colour, so it always means "your turn". */
 export const count = (n: number): Piece => n > 0 && html`<span class="count">${n > 99 ? "99+" : n}</span>`;
+/** How many are only news. */
+export const newsCount = (n: number): Piece => n > 0 && html`<span class="count quiet">${n > 99 ? "99+" : n}</span>`;
 
 const signOf = (inner: string) =>
   raw(`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">${inner}</svg>`);

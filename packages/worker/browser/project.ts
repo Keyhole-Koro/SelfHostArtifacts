@@ -18,7 +18,7 @@ export async function project(name: string, key: string): Promise<void> {
   const at = { project: name, key };
   await issue("Repair the crane", { ...at, state: "in_progress" });
   await issue("Paint the pier", { ...at, state: "todo" });
-  await issue("Which rope?", { ...at, decision: "Hemp or steel?", choices: ["Hemp", "Steel"] });
+  await issue("Which rope?", { ...at, decision: "Hemp or steel?", choices: ["Hemp", "Steel"], recommended: "Steel" });
   await issue("Count the boats", { ...at, state: "done" });
   await published("Map of the harbour", "# Map\n\nEast is right.", { project: name });
 }
@@ -37,6 +37,9 @@ export const bar = (page: Page, name: string) => page.getByRole("group", { name 
 /** The line that says what was just done. */
 export const said = (page: Page) => page.getByRole("status");
 export const press = (where: Page | Locator, name: string) => where.getByRole("button", { name, exact: true }).click();
+/** Takes one of the choices that a question has. They are numbered, and one may be recommended. */
+export const choose = (where: Page | Locator, choice: string) =>
+  where.getByRole("button", { name: new RegExp(`^\\d ${choice}`) }).click();
 export const follow = (where: Page | Locator, name: string | RegExp) => where.getByRole("link", { name }).click();
 export const blocks = (pane: Locator) => pane.getByRole("heading", { level: 2 });
 

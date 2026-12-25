@@ -1,7 +1,7 @@
 /** Comments beside a page: about a passage of it, in threads, and to somebody by name. */
 import { beforeAll, describe, it } from "@artifact/testing";
 import { browserPost, signedJson } from "../test/support/helpers.ts";
-import { expect, inside, open } from "./browser.ts";
+import { expect, inside, onPaper, open } from "./browser.ts";
 import { agent, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -31,6 +31,16 @@ describe("comments", () => {
     await expect(text.locator("mark")).not.toBeInViewport();
     await thread.getByText("Tomatoes grow indoors.").click();
     await expect(text.locator("mark")).toBeInViewport();
+  });
+
+  it("leave a link as it was when they are about its words", async () => {
+    const map = await published("Map", `See the [garden](${await published("Garden", "Beans.")}).`);
+    const about = { body: "Which one?", quote: "garden" };
+    await signedJson(await agent(), "POST", `/api/v1/artifacts/${map.slice("/a/".length)}/comments`, about);
+    const page = await open(map, mika);
+    await inside(page, "Map").locator("mark").click();
+    await expect(page.getByRole("article")).toContainText("Which one?");
+    await expect(onPaper(page, "Garden").getByText("Beans.")).toBeVisible();
   });
 
   it("are answered, settled, opened again and deleted", async () => {
@@ -75,7 +85,7 @@ describe("comments", () => {
     await expect(page.getByRole("article")).toContainText("@Noa with bread?");
 
     const hers = await open("/", noa);
-    await hers.getByRole("link", { name: "Notifications, 1 unread" }).click();
+    await hers.getByRole("link", { name: "Notifications 1" }).click();
     await expect(hers.getByRole("listitem").filter({ hasText: "mentioned you" })).toContainText(
       "Mika commented on Menu",
     );

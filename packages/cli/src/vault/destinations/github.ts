@@ -1,5 +1,6 @@
-import type { Destination } from "./destination.ts";
-import { cutBy, listed, runTool, toolFailed } from "./tool.ts";
+import { toolFailed } from "../printed.ts";
+import { listed, runTool } from "../tool.ts";
+import { cutBy, type Destination } from "./destination.ts";
 
 /**
  * An Actions secret of a repository or of one of its environments, through gh. GitHub gives it to nobody again,

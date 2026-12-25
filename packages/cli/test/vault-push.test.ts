@@ -15,7 +15,7 @@ import { parseEnv } from "node:util";
 import type { VaultTarget } from "@artifact/shared";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { utf8 } from "../src/bytes.ts";
-import type { ArtifactError } from "../src/client.ts";
+import type { ArtifactError } from "../src/error.ts";
 import { envfile } from "../src/vault/destinations/envfile.ts";
 import { gcloudVersionOf, gcp } from "../src/vault/destinations/gcp.ts";
 import { github } from "../src/vault/destinations/github.ts";
@@ -116,7 +116,7 @@ describe("env file lines", () => {
     expect(statSync(other).mode & 0o777).toBe(0o644);
   });
 
-  it("records nothing derived from the value, which the agent and the Worker see", async () => {
+  it("records nothing derived from the value, which the agent and the site see", async () => {
     const r = await envfile.deliver({ kind: "envfile", path: join(work, ".env"), key: "TOKEN" }, utf8("t0k3n"));
     // A hash prefix would let them test guesses of a weak value offline.
     const hash = createHash("sha256").update("t0k3n").digest("hex");

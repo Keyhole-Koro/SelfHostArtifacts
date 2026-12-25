@@ -1,8 +1,8 @@
 import { type IssueState, type Pull, type PullRelation, STATE_NAMES } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
+import { plural } from "../format.ts";
 import { command } from "../operation.ts";
 import { numberOf, value } from "../options.ts";
-import { plural } from "./format.ts";
 import { gh } from "./github.ts";
 import { usage } from "./line.ts";
 

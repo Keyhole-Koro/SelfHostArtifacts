@@ -1,0 +1,66 @@
+/**
+ * PDF.js, from the CDN in one version: its address, the modules with the hash of each file, and what we use of them. The
+ * addresses are written in full, for the script that imports the modules has them as they stand here.
+ *
+ * It is the build for older browsers. The other one uses what browsers have learned within the last year.
+ */
+
+/** It also has what PDF.js loads by itself: character maps, fonts, colour profiles, and what decodes pictures. */
+export const PDFJS_FOLDER = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/";
+
+export const PDFJS_MODULES = {
+  lib: {
+    url: "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/pdf.min.mjs",
+    integrity: "sha384-8Nzt4NtLKsO5Ksqwrdc+JzLh0297H8590bi0lcBPKcMRxReio/DNZsRsiBMZydqe",
+  },
+  worker: {
+    url: "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/pdf.worker.min.mjs",
+    integrity: "sha384-h2OX4gf3I6e1sZFfB/7wpAKzqaygzUba1e7GWT5x1gZqWrNDRIrSERQHlEFPSfu+",
+  },
+  viewer: {
+    url: "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/web/pdf_viewer.mjs",
+    integrity: "sha384-ERMyhDGHCfyzFAbklIRO4n+24s4k46tLmyhYN2LPwiPN8poJIsSeqOcTVPbxwlMC",
+  },
+};
+
+/** The module `lib`. */
+export interface PdfJs {
+  GlobalWorkerOptions: { workerSrc: string };
+  AnnotationMode: { ENABLE: number };
+  PasswordResponses: { INCORRECT_PASSWORD: number };
+  getDocument(options: object): {
+    promise: Promise<object>;
+    onPassword: (answer: (password: string) => void, reason: number) => void;
+  };
+}
+
+/** The module `viewer`, which shows the pages of a document. */
+export interface PdfJsViewer {
+  EventBus: new () => EventBus;
+  LinkTarget: { BLANK: number };
+  PDFLinkService: new (
+    options: object,
+  ) => { setViewer(viewer: Pages): void; setDocument(document: object, base: null): void };
+  PDFFindController: new (options: object) => object;
+  PDFViewer: new (options: object) => Pages;
+}
+
+export interface Pages {
+  /** 0 until the document is there. */
+  readonly pagesCount: number;
+  currentPageNumber: number;
+  currentScaleValue: string;
+  increaseScale(): void;
+  decreaseScale(): void;
+  setDocument(document: object): void;
+}
+
+export interface EventBus {
+  on(name: "pagesinit", heard: () => void): void;
+  on(name: "pagechanging", heard: (event: { pageNumber: number }) => void): void;
+  on(
+    name: "updatefindmatchescount" | "updatefindcontrolstate",
+    heard: (event: { matchesCount?: { current: number; total: number } }) => void,
+  ): void;
+  dispatch(name: "find", event: object): void;
+}

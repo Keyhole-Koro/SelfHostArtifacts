@@ -4,7 +4,7 @@ import { latestFromGcp } from "./destinations/gcp.ts";
 import { type PutResult, vaultPut } from "./secrets.ts";
 import { parseTarget, recordDelivery, vaultTargetAdd } from "./targets.ts";
 
-export interface ImportResult extends PutResult {
+interface ImportResult extends PutResult {
   target: string;
   remote_ref: string;
 }

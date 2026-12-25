@@ -2,7 +2,6 @@ import { all, make } from "../dom.browser.ts";
 import type { Lang } from "../lang.ts";
 import { refusalWords } from "../refusal-words.ts";
 import { morph } from "./morph.browser.ts";
-import { phrases } from "./phrases.browser.ts";
 import { dropSheet, keepSheet, phone } from "./sheets.browser.ts";
 import { keepSpots } from "./spots.browser.ts";
 import { say } from "./toast.browser.ts";
@@ -123,7 +122,6 @@ async function show({ url, text }: Answer, how: How, signal: AbortSignal, held?:
   // Somewhere else, as when one has to sign in again, or a newer version of the site.
   if (!isNear(url) || !from || !to || version(next) !== version(document))
     return how === "refresh" ? location.reload() : location.assign(url);
-  phrases(to);
   document.title = next.title;
   record(url, how);
 

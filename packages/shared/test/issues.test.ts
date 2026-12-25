@@ -5,6 +5,7 @@ import {
   issueCreateSchema,
   issueRef,
   issueUpdateSchema,
+  isWebAddress,
   pageIdsIn,
   pullIssues,
   setBoxes,
@@ -40,6 +41,19 @@ describe("states and keys", () => {
     expect(issueRef("https://linear.app/some-team/issue/HAR-7/some-title")).toEqual({ key: "HAR", number: 7 });
     for (const no of ["12", "HAR-", "HAR-1x", "-12", "HAR 12", "https://example.com/HAR-12"])
       expect(issueRef(no)).toBeUndefined();
+  });
+
+  it("tells a web address from other texts, as what is sent is checked", () => {
+    const takes = (url: string) => issueUpdateSchema.safeParse({ links: [{ url }] }).success;
+    const long = `https://example.com/${"a".repeat(1980)}`;
+    for (const url of ["https://example.com", "HTTP://example.com/a?b=c#d", long]) {
+      expect(isWebAddress(url)).toBe(true);
+      expect(takes(url)).toBe(true);
+    }
+    for (const text of ["", "example.com", "ftp://example.com", "https://", "https://a b", `${long}a`]) {
+      expect(isWebAddress(text)).toBe(false);
+      expect(takes(text)).toBe(false);
+    }
   });
 
   it("suggests a key from a project's name", () => {
@@ -177,7 +191,7 @@ describe("which issues a pull request is for", () => {
     expect(pull("Part of HAR-12: x", "", "har-12")).toEqual({ "HAR-12": "contributes" });
   });
   it("is not taken in by what only looks like it", () => {
-    expect(pull("Read UTF-8 and SHA-256, prefix MEDX-1", "", "fix-2")).toEqual({});
+    expect(pull("Read UTF-8 and SHA-256, prefix HARX-1", "", "fix-2")).toEqual({});
     expect(pull("Fix", "`Closes HAR-1`\n```\nCloses HAR-2\n```\n<!-- Closes HAR-3 -->")).toEqual({});
     expect(pull("Fix", "It discloses HAR-1. Uncloses HAR-2")).toEqual({});
     expect(pull("ahar-12 har-12x", "", "cohar-12/har-12a")).toEqual({});

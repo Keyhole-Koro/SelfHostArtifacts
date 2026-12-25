@@ -38,7 +38,7 @@ describe("the screen of a project", () => {
     expect(read(html, "header")).toContain("In flight 1");
     expect(read(html, "left")).toContain("Top Issues 3 Pages 1");
     expect(read(html, "centre")).toMatch(
-      /Waiting for you 1 Which rope\? HAR-3 Hemp or steel\? Hemp Steel .*In progress 1 Repair/,
+      /Waiting for you 1 Which rope\? HAR-3 Hemp or steel\? 1 Hemp 2 Steel .*In progress 1 Repair/,
     );
     expect(blocks(html, "centre")).toEqual(["ask", "work", "next"]);
     expect(html).toContain('<a href="/p/Harbor" aria-current="page"');

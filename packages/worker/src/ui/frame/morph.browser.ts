@@ -6,8 +6,11 @@ export function morph(from: Element, to: Element): void {
   if (from.isEqualNode(to)) return;
   attributes(from, to);
   if (from instanceof HTMLTextAreaElement) text(from, to as HTMLTextAreaElement);
-  else children(from, to);
+  else if (!isSameTitle(from, to)) children(from, to);
 }
+
+/** Ours may have marks of ui/phrases.browser.ts in it, of which the server knows nothing. */
+const isSameTitle = (from: Element, to: Element) => from.classList.contains("w") && from.textContent === to.textContent;
 
 function attributes(from: Element, to: Element): void {
   for (const { name } of [...from.attributes])

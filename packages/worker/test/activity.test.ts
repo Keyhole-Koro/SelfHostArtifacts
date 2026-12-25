@@ -35,7 +35,7 @@ describe("activity and notifications", () => {
       expect.objectContaining({ kind: "updated", reason: "watching", artifact_id: page.body.id }),
     ]);
     const home = await (await browserGet("/", alice.cookie)).text();
-    expect(home).toContain('class="bell-count">1<');
+    expect(home).toContain('class="count quiet">1<');
     // Her own comment does not come back to her.
     const comment = (who: typeof alice) =>
       browserPost(`/a/${page.body.id}/comments`, who.cookie, { csrf: who.csrf, body: "Looks good" });

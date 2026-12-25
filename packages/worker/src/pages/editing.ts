@@ -6,11 +6,11 @@ import { Refusal } from "../core/refusal.ts";
 import { checked } from "../core/request.ts";
 import type { Reader, Work } from "../core/work.ts";
 import { mayChangeProject, projectNamed } from "../projects/projects.ts";
+import { editableFiles, MAX_SOURCE_BYTES } from "../render/source.ts";
 import { readText, storeText } from "./blobs.ts";
 import { homeOf } from "./lists.ts";
 import { instructsAgents, mayChange, pageToChange } from "./pages.ts";
 import { conflict, createPage, type How, type Made, saveVersion } from "./publish.ts";
-import { editableFiles, MAX_SOURCE_BYTES } from "./source.ts";
 import { type ArtifactRow, getArtifact, getVersion, type NewVersion, savedBy, type VersionRow } from "./store.ts";
 import { startingFrom } from "./templates.ts";
 

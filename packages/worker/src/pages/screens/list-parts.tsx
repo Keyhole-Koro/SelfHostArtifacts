@@ -9,16 +9,6 @@ export const PROJECT_STYLES = `
 .rows .chip { vertical-align: 1px; }
 .up { display: inline-block; font-size: var(--text-sm); color: var(--text-2); margin-bottom: var(--space-2); }
 .up:hover { color: var(--text); }
-.spaces { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-3); margin: 0 0 var(--space-6); }
-.space { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); text-decoration: none; min-height: 112px; }
-.space:hover { border-color: var(--accent); text-decoration: none; }
-.space h2 { font-size: var(--text-md); font-weight: 650; overflow-wrap: anywhere; }
-.space p { margin: 0; color: var(--text-2); font-size: var(--text-sm); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.space .meta { margin-top: auto; color: var(--text-2); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
-.space.loose { background: transparent; border-style: dashed; }
-.section-title { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); margin: 0 0 var(--space-3); }
-.section-title h2 { font-size: var(--text-md); }
-.section-title a { font-size: var(--text-sm); }
 .more-link { display: inline-block; margin-top: var(--space-4); font-size: var(--text-sm); }
 .head-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: 0 0 var(--space-4); }
 .head-actions form { margin: 0; }

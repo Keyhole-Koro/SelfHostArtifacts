@@ -12,6 +12,7 @@ import {
   blocks,
   centre,
   change,
+  choose,
   follow,
   left,
   panel,
@@ -53,7 +54,7 @@ describe("the screen of a project", () => {
   it("takes the answer to a question with one press, and says where it went", async () => {
     await project("Dock", "DOC");
     const page = await open("/p/Dock", mika);
-    await press(centre(page), "Steel");
+    await choose(centre(page), "Steel");
     await expect(said(page)).toContainText("DOC-3 is answered");
     await expect(centre(page).getByText("Hemp or steel?")).toHaveCount(0);
     await follow(said(page), "Open");
@@ -380,7 +381,7 @@ describe("without scripts", () => {
     const page = await open("/p/Skerry", mika, { ...DESK, javaScriptEnabled: false });
     await centre(page).getByRole("link", { name: "Paint the pier" }).click();
     await expect(page.getByRole("complementary", { name: "SKE-2" })).toBeVisible();
-    await press(centre(page), "Hemp");
+    await choose(centre(page), "Hemp");
     await expect(said(page)).toContainText("SKE-3 is answered");
     await follow(page, /^Change/);
     await follow(panel(page), "Preview");
@@ -409,7 +410,13 @@ describe("every state of it", () => {
       body: `# Which one\n\nAny of \`https://lamps.example/${LONG}/${LONG}\`.\n\n| Lamp | Range |\n|---|---|\n| ${LONG} | 20 |\n\n- [x] Ask\n- [ ] Order`,
       links: [{ url: "https://github.com/example/lighthouse/pull/7", title: `Lamp of ${LONG}` }],
     });
-    await issue("Who keeps the key?", { ...at, decision: `The one of the ${LONG}.`, milestone });
+    await issue("Who keeps the key?", {
+      ...at,
+      decision: `The one of the ${LONG}, or somebody near:\n\n${"- Whoever has it lights the lamp.\n".repeat(9)}`,
+      choices: [`${LONG} ${LONG}`, "Nobody"],
+      recommended: "Nobody",
+      milestone,
+    });
     await change(
       "Lighthouse",
       0,

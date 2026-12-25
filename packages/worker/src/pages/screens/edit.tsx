@@ -5,7 +5,7 @@ import type { AppEnv } from "../../core/app.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { checked, formFields } from "../../core/request.ts";
 import { mintContentToken, SANDBOX_FLAGS } from "../../render/content.ts";
-import { EDITOR_PATH } from "../../render/doc.ts";
+import { EDITOR_PATH } from "../../render/editor.ts";
 import { freshName, START_FRESH_FRAME, TAKE_LINE } from "../../render/frame.ts";
 import { jsonInScript } from "../../ui/inline.ts";
 import { TOKENS } from "../../ui/layout.tsx";

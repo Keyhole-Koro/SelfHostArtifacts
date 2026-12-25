@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { contentTypeFor, invalidPathReason, MAX_FILE_BYTES } from "@artifact/shared";
-import { sha256Hex } from "../client.ts";
+import { sha256Hex } from "../bytes.ts";
 import { ArtifactError } from "../error.ts";
 
 /** A file of this computer that is to be published. */

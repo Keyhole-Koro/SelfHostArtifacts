@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { vaultContext, vaultEnvelopeSchema, vaultSealedSchema } from "@artifact/shared";
 import { beforeEach, describe, expect, it } from "@artifact/testing";
 import { fromUtf8, utf8 } from "../src/bytes.ts";
-import { ArtifactError } from "../src/client.ts";
 import {
   deriveKey,
   generateKeyPair,
@@ -17,6 +16,7 @@ import {
   unwrapWith,
   wrapTo,
 } from "../src/crypto.ts";
+import { ArtifactError } from "../src/error.ts";
 import { loadVaultKeys, saveVaultKey } from "../src/vault/keystore.ts";
 import { newRecoveryKey, parseRecoveryKey } from "../src/vault/recovery-key.ts";
 

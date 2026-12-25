@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, renameSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { generateKeyPair } from "../src/crypto.ts";
@@ -155,6 +156,35 @@ describe("a vault key that is registered but cannot be read", () => {
     f.requests.length = 0;
     expect(await vaultKey()).toEqual(made);
     expect(f.requests).toEqual([]);
+  });
+});
+
+describe("the first key of a computer", () => {
+  const lock = () => join(dir, "vault-key.lock");
+
+  for (const state of ["open", "gone"] as const)
+    it(`is one, also when several commands need it at once (keyring ${state})`, async () => {
+      keyring.state = state;
+      const [made, ...others] = await Promise.all([vaultKey(), vaultKey(), vaultKey()]);
+      expect(others).toEqual([made, made]);
+      expect(await vaultKey()).toEqual(made);
+      expect(f.requests).toEqual(["GET /api/v1/vault/members", "PUT /api/v1/vault/members/me"]);
+      expect(existsSync(lock())).toBe(false);
+    });
+
+  it("does not wait for a command that was stopped while it made one", async () => {
+    const { pid } = spawnSync(process.execPath, ["--version"]);
+    writeFileSync(lock(), String(pid));
+    await vaultKey();
+    expect(existsSync(lock())).toBe(false);
+  });
+
+  it("does not wait longer than a minute for a command that does not end", async () => {
+    writeFileSync(lock(), String(process.pid));
+    const before = new Date(Date.now() - 61_000);
+    utimesSync(lock(), before, before);
+    await vaultKey();
+    expect(existsSync(lock())).toBe(false);
   });
 });
 

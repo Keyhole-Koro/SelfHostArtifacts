@@ -121,9 +121,11 @@ export class Site {
     const all = async (sql) => (await this.env.DB.prepare(sql).all()).results;
     const tables = await all("select name, sql from sqlite_master where type = 'table' and name not like 'sqlite_%'");
     const virtual = tables.filter(({ sql }) => /^create virtual/i.test(sql)).map(({ name }) => `${name}_`);
-    for (const { name } of tables) {
+    for (const { name, sql } of tables) {
       if (virtual.some((prefix) => name.startsWith(prefix))) continue;
-      let rows = (await all(`select * from "${name}" order by rowid`)).map((row) => JSON.stringify(row));
+      // As they were written. A table without row ids keeps them in the order of its key.
+      const order = /without rowid$/i.test(sql) ? "" : "order by rowid";
+      let rows = (await all(`select * from "${name}" ${order}`)).map((row) => JSON.stringify(row));
       // Whoever signs a request draws the nonce. A command may send several at the same time, which come in any order.
       if (name === "nonces") rows = rows.map((row) => row.replace(/:[\w-]{24}"/, ':…"')).sort();
       this.#notes.addState(`table ${name}`, when, rows.join("\n"));

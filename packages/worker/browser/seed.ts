@@ -53,6 +53,12 @@ export async function published(
   return `/a/${body.id}`;
 }
 
+/** What the site has of a page's file by now. */
+export async function stored(address: string, file = "index.md"): Promise<string> {
+  const path = `/api/v1/artifacts/${address.slice("/a/".length)}/files/${file}`;
+  return (await signedFetch(await agent(), "GET", path)).text();
+}
+
 /** An agent writes an issue in the project Harbor. Returns the issue's key, such as HAR-1. */
 export async function issue(title: string, more: object = {}): Promise<string> {
   const all = { project: "Harbor", key: "HAR", title, ...more };

@@ -1,6 +1,8 @@
 /** Reading a page: in its frame, beside the list of its project, and through its versions. */
 import { afterEach, beforeAll, describe, it, mock } from "@artifact/testing";
-import { comeBack, DESK, expect, inside, mayLog, open } from "./browser.ts";
+import type { Page } from "playwright";
+import { browserGet, browserPost } from "../test/support/helpers.ts";
+import { BROWSER, comeBack, DESK, expect, inside, mayLog, open, paper } from "./browser.ts";
 import { type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -9,6 +11,13 @@ beforeAll(async () => {
 });
 
 afterEach(() => mock.timers.reset());
+
+/** Makes a public link to a page. */
+async function shared(address: string): Promise<string> {
+  await browserPost(`${address}/share`, mika.cookie, { csrf: mika.csrf });
+  const [link] = /\/s\/[\w-]+\/[\w-]+/.exec(await (await browserGet(address, mika.cookie)).text())!;
+  return link;
+}
 
 describe("reading a page", () => {
   it("runs a page's own scripts, and lets them reach nothing of the site", async () => {
@@ -70,6 +79,93 @@ describe("reading a page", () => {
     await expect(text.getByText("High at noon.")).toBeVisible();
     // Other sites open in a tab of their own.
     await expect(text.getByRole("link", { name: "Weather" })).toHaveAttribute("target", "_blank");
+  });
+
+  it("lists the pages that have a label, and those that were changed last with the day", async () => {
+    mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-03-01T12:00:00Z") });
+    const more = { project: "Shed" };
+    const oars = await published("Oars", "Two.", { ...more, labels: ["gear"] });
+    mock.timers.setTime(Date.parse("2027-03-02T12:00:00Z"));
+    const words = "{{label gear}}\n\n---\n\n{{label  none }}\n\n---\n\n{{recent}}\n\n---\n\n{{children}}";
+    const shed = await published("Shed", words, more);
+    const page = await open(shed, await person("Ria", "root"), { ...DESK, locale: "en-US", timezoneId: "UTC" });
+    const text = inside(page, "Shed");
+    await expect(text.getByRole("list").first()).toHaveText("Oars");
+    await expect(text.getByRole("link", { name: "Oars" }).first()).toHaveAttribute("href", oars);
+    const last = text.getByRole("list").last().getByRole("listitem");
+    await expect(last).toHaveText(["Shed · 3/2/2027", "Oars · 3/1/2027"]);
+    await expect(text.getByText("No pages yet.")).toHaveCount(2);
+  });
+
+  it("shows a macro only where one stands on a line of its own, and says why it shows none", async () => {
+    mayLog(/Failed to load resource/);
+    const moon = await published("Moon", "Far away.", { project: "Sky" });
+    const words = `Not {{toc}} here.\n\n    {{recent}}\n\n{{include ${moon}}}\n\n{{toc}}\n{{unknown}}\n`;
+    const guide = await published("Guide", words, { project: "Harbor" });
+    const page = await open(guide, mika);
+    const text = inside(page, "Guide");
+    await expect(text.getByText("Not {{toc}} here.")).toBeVisible();
+    await expect(text.getByRole("code")).toHaveText("{{recent}}");
+    await expect(text.getByText("{{unknown}}")).toBeVisible();
+    await expect(text.getByText("Only a page of the same project can be embedded.")).toBeVisible();
+    await expect(text.getByText("No sections yet.")).toBeVisible();
+
+    await page.route(/macros\.json/, (route) => route.abort());
+    await page.reload();
+    await expect(text.getByText("This list could not be loaded.")).toBeVisible();
+    await expect(text.getByText("No sections yet.")).toBeVisible(); // which it needs to ask nobody for
+  });
+
+  it("shows no other pages on a public link", async () => {
+    const guide = await published("Guide", "{{toc}}\n\n{{children}}\n\n## Ropes\n\nMade by {{field: Sam}}.");
+    const text = inside(await open(await shared(guide)), "Guide");
+    await expect(text.getByRole("link", { name: "Ropes" })).toBeVisible();
+    await expect(text.getByText("Not shown on a public link.")).toBeVisible();
+    await expect(text.getByText("Made by Sam.")).toBeVisible();
+  });
+
+  it("gives each section an address of its own", async () => {
+    const words = `{{toc}}\n\n## Tides\n\n### High & low\n\n## Tides\n\n<h2 id="wind">Winds</h2>\n\n## 潮の香り\n\n## …\n`;
+    const links = inside(await open(await published("Guide", words), mika), "Guide").getByRole("link");
+    await expect(links).toHaveText(["Tides", "High & low", "Tides", "Winds", "潮の香り", "…"]);
+    const hrefs = await links.evaluateAll((all) => all.map((link) => link.getAttribute("href")));
+    expect(hrefs).toEqual(["#tides", "#high-low", "#tides-2", "#wind", "#潮の香り", "#section"]);
+  });
+
+  it("leaves it to the browser when the person wants a link in another tab, or its file", async () => {
+    const boat = await published("Boat", "Red.");
+    const html = `<!doctype html><a href="${boat}">Boat</a> <a href="${boat}" target="_blank">In a tab</a>
+      <a href="sails.pdf" download>Keep</a>`;
+    const page = await open(await published("Desk", html, { files: { "sails.pdf": "%PDF-" } }), mika);
+    const link = (name: string) => inside(page, "Desk").getByRole("link", { name });
+    for (const click of [() => link("In a tab").click(), () => link("Boat").click({ modifiers: ["ControlOrMeta"] })]) {
+      const [tab] = await Promise.all([page.context().waitForEvent("page"), click()]);
+      await expect(tab).toHaveURL(new RegExp(boat.slice("/a/".length))); // or to sign in for it, for the tab is new
+      await tab.close();
+    }
+    await Promise.all([page.waitForRequest(/sails\.pdf$/), link("Keep").click()]);
+    await expect(page.getByRole("region")).toHaveCount(0);
+  });
+
+  const exceptInWebKit = { skip: BROWSER === "webkit" }; // which drags the link itself, whatever is selected
+  it("lets the person drag words that they have selected, also those of a link", exceptInWebKit, async () => {
+    const link = `<a href="${await published("Boat", "Red.")}">North harbour</a>`;
+    const page = await open(await published("Desk", `<!doctype html>${link}<p><textarea></textarea></p>`), mika);
+    const [words, box] = [inside(page, "Desk").getByRole("link"), inside(page, "Desk").getByRole("textbox")];
+    await words.selectText();
+    await words.dragTo(box);
+    await expect(box).toHaveValue("North harbour");
+  });
+
+  it("follows a link in a drawing like any other", async () => {
+    const drawing = (href: string) => `<svg><a href="${href}"><text y="20">Boat</text></a></svg>`;
+    const desk = await published("Desk", `<!doctype html>${drawing(await published("Boat", "Red."))}`);
+    const page = await open(desk, mika);
+    await inside(page, "Desk").getByText("Boat").click();
+    await expect(page.getByRole("region", { name: "Boat" })).toBeVisible();
+
+    await page.goto(await published("Shed", `The ${drawing("https://example.com/")} is there.`)); // in Markdown
+    await expect(inside(page, "Shed").locator("svg a")).toHaveAttribute("target", "_blank");
   });
 
   it("shows Markdown as it was written when its renderer does not load", async () => {
@@ -151,5 +247,73 @@ describe("reading a page", () => {
     await page.getByRole("link", { name: "Compare versions…" }).click();
     await expect(page.getByText("Sail on Monday.")).toBeVisible();
     await expect(page.getByText("Sail on Tuesday.")).toBeVisible();
+  });
+});
+
+describe("the files of a page in Markdown", () => {
+  const drawing = (width: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20" />`;
+  const picture = (page: Page, title: string) => inside(page, title).getByRole("img", { name: "Drawing" });
+  const link = (page: Page, title: string, name: string) => inside(page, title).getByRole("link", { name });
+
+  /** Follows a link that opens a tab, and closes that. Gives what is written there. */
+  async function readInTab(page: Page, title: string, name: string): Promise<string> {
+    const [tab] = await Promise.all([page.context().waitForEvent("page"), link(page, title, name).click()]);
+    const text = await tab.locator("body").innerText();
+    await tab.close();
+    return text;
+  }
+
+  it("are shown in it, and open beside it or in a tab", async () => {
+    mayLog(/InvalidPDF/); // sails.pdf is only called so
+    const lines = "A line.\n\n".repeat(60);
+    const words = `![Drawing](boat.svg)\n\n[Sails](sails.pdf) [Tide](tide.txt) [Go on](#end)\n\n${lines}## End\n\n${lines}`;
+    const files = { "boat.svg": drawing(30), "sails.pdf": "%PDF-", "tide.txt": "High at noon." };
+    const page = await open(await published("Boat", words, { files }), mika);
+    await expect(picture(page, "Boat")).toHaveJSProperty("naturalWidth", 30);
+    expect(await readInTab(page, "Boat", "Tide")).toBe("High at noon.");
+    await link(page, "Boat", "Sails").click();
+    await expect(paper(page, "sails.pdf")).toBeVisible();
+    await link(page, "Boat", "Go on").click();
+    await expect(inside(page, "Boat").getByRole("heading", { name: "End" })).toBeInViewport();
+  });
+
+  it("are found from the folder of the text, however it names them, and on a public link", async () => {
+    const words = `![Drawing](boat.svg) ![Drawing](../shed/boat.svg) <img alt="Drawing" src="./boat.svg#x">
+      <img alt="Drawing" srcset="boat.svg 1x, ../shed/boat.svg 2x"> <svg><image href="boat.svg" /></svg>
+      [Tide](../tide.txt) [Harbor](/a/harbor) [Mail](mailto:sam@example.com) [This](#this)`;
+    const files = {
+      "docs/boat.md": words,
+      "docs/boat.svg": drawing(30),
+      "shed/boat.svg": drawing(40),
+      "boat.svg": drawing(50),
+      "tide.txt": "High at noon.",
+    };
+    const boat = await published("Boat", "", { entry: "docs/boat.md", files });
+    for (const page of [await open(boat, mika), await open(await shared(boat))]) {
+      await expect(picture(page, "Boat")).toHaveCount(4);
+      const pictures = await picture(page, "Boat").all();
+      const widths = [30, 40, 30, 30];
+      for (const [i, one] of pictures.entries()) await expect(one).toHaveJSProperty("naturalWidth", widths[i]);
+      expect(await readInTab(page, "Boat", "Tide")).toBe("High at noon.");
+      const named = inside(page, "Boat").locator("main [href]");
+      const hrefs = await named.evaluateAll((all) => all.map((element) => element.getAttribute("href")));
+      expect(hrefs).toEqual([
+        "../docs/boat.svg",
+        "../docs/../tide.txt",
+        "/a/harbor",
+        "mailto:sam@example.com",
+        "#this",
+      ]);
+    }
+  });
+
+  it("are those of the page that is embedded, not of the page around it", async () => {
+    const more = { project: "Harbor", files: { "boat.svg": drawing(30), "tide.txt": "High at noon." } };
+    const words = "![Drawing](boat.svg) [Tide](tide.txt)";
+    const shed = await published("Shed", words, more);
+    const page = await open(await published("Guide", `{{include ${shed}}}`, more), mika);
+    await expect(inside(page, "Guide").getByRole("img", { name: "Drawing" })).not.toHaveAttribute("src");
+    await link(page, "Guide", "Tide").click();
+    await expect(paper(page, "Shed")).toBeVisible(); // which has the file
   });
 });

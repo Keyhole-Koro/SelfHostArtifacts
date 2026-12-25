@@ -1,7 +1,8 @@
 /** The papers in a page: what they can show, what is open where, and what is kept of that. */
 import { describe, expect, it } from "@artifact/testing";
+import { pathOfPage } from "../src/render/links.ts";
 import type { Engine } from "../src/ui/papers/engine.ts";
-import { itemFrom, pageOfPath, pathOfPage, type Source } from "../src/ui/papers/items.ts";
+import { itemFrom, pageOfPath, type Source } from "../src/ui/papers/items.ts";
 import { itemOf, readSaved, toSave } from "../src/ui/papers/saved.ts";
 import { divide, type Paper, Papers, type Sheet } from "../src/ui/papers/state.ts";
 

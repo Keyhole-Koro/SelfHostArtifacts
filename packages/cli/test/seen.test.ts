@@ -1,14 +1,12 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { createServer } from "../src/mcp.ts";
 import { publishPage } from "../src/pages/publish.ts";
 import { read } from "../src/pages/read.ts";
-import { type CliFixture, cliFixture } from "./cli-fixture.ts";
+import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
+import { agent } from "./mcp-fixture.ts";
 
-/** One page on a server that takes a new version only on top of the latest, as the Worker does. */
+/** One page on a site that takes a new version only on top of the latest. */
 const ID = "x7k2m9q4p1r8t3v6";
 let latest = 0;
 let bases: unknown[] = [];
@@ -50,10 +48,8 @@ beforeEach(async () => {
       },
     };
   });
-  process.env["XDG_CONFIG_HOME"] = join(f.work, "config");
-  process.env["ARTIFACT_KEYRING"] = "file";
+  useProfile(f);
   process.env["ARTIFACT_PROJECT"] = "";
-  delete process.env["ARTIFACT_PROFILE"];
   file = join(f.work, "page.html");
   writeFileSync(file, "<h1>Mine</h1>");
   await publishPage({ file_path: file });
@@ -107,12 +103,7 @@ describe("publishing after someone else saved the page", () => {
   });
 
   it("goes through when the agent read it before with its own MCP server, and not when another process did", async () => {
-    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-    await createServer().connect(serverSide);
-    const client = new Client({ name: "seen-test", version: "0" });
-    await client.connect(clientSide);
-    const call = async (name: string, args: Record<string, unknown>) =>
-      ((await client.callTool({ name, arguments: args })).content as { text: string }[])[0]!.text;
+    const { call } = await agent();
     await command("read", page());
     expect(await call("publish", { file_path: file })).toContain(refused);
     expect(await call("read", { url: page() })).toContain("version 2 of 2.");
@@ -121,6 +112,5 @@ describe("publishing after someone else saved the page", () => {
     expect(await call("read", { url: page() })).toContain("version 4 of 4.");
     expect(await call("publish", { file_path: file })).toMatch(/^Updated: .* \(version 5, /);
     expect(bases).toEqual([1, 2, 4]);
-    await client.close();
   });
 });

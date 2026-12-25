@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { ArtifactError } from "../../error.ts";
+import { pause } from "../../pause.ts";
 
 /** Everything a team has at Linear that has a place here. It is only read there. */
 
@@ -131,7 +132,7 @@ export function asker(key: string): Ask {
           `Linear says: ${answer.errors?.map((e) => e.message).join("; ") || `${res.status} ${res.statusText}`}`,
           "linear",
         );
-      await new Promise((r) => setTimeout(r, attempt * 5000));
+      await pause(attempt * 5000);
     }
   };
 }

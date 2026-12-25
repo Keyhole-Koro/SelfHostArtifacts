@@ -10,17 +10,10 @@ import {
 // What the recipient's browser runs.
 import * as browser from "@artifact/shared/secret-crypto";
 import { describe, expect, it } from "@artifact/testing";
-import { ArtifactError } from "../src/client.ts";
-import {
-  encryptForLink,
-  encryptForRecipient,
-  fingerprint,
-  parseEnv,
-  parseJson,
-  readSecretItems,
-  selectItems,
-  validateItems,
-} from "../src/secret.ts";
+import { fingerprint } from "../src/crypto.ts";
+import { ArtifactError } from "../src/error.ts";
+import { encryptForLink, encryptForRecipient } from "../src/secrets/encrypt.ts";
+import { parseEnv, parseJson, readSecretItems, selectItems, validateItems } from "../src/secrets/items.ts";
 
 const SECRET_VALUE = "s3cr3t-Value-0123456789";
 

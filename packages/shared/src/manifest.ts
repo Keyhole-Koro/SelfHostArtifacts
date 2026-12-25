@@ -1,27 +1,12 @@
 import { z } from "zod";
-import { CONTENT_TYPES, extensionOf, MAX_ALLOW_CONNECT, MAX_FILES_PER_VERSION, MAX_PATH_LENGTH } from "./limits.ts";
+import { extensionOf, invalidPathReason, MAX_FILES_PER_VERSION } from "./pages.ts";
+import { MAX_LINKS, MAX_TEXT_CHARS } from "./text.ts";
+
+/** What the site takes for a page or for a set of pages. */
 
 export const SHA256_HEX = /^[0-9a-f]{64}$/;
 
-const SEGMENT = /^[A-Za-z0-9._~@+-][A-Za-z0-9._~@+ -]*$/;
-
-/** Why `path` cannot be published, or undefined when it can. */
-export function invalidPathReason(path: string): string | undefined {
-  if (path.length === 0) return "path is empty";
-  if (path.length > MAX_PATH_LENGTH) return `path is longer than ${MAX_PATH_LENGTH} characters`;
-  if (path.startsWith("/")) return "path must be relative (no leading /)";
-  if (path.includes("\\")) return "path must use / as the separator";
-  for (const segment of path.split("/")) {
-    if (segment === "" || segment === "." || segment === "..") return "path has an empty, . or .. segment";
-    if (!SEGMENT.test(segment)) return `path segment "${segment}" has characters that are not allowed`;
-  }
-  const ext = extensionOf(path);
-  if (!(ext in CONTENT_TYPES)) {
-    return `.${ext || "(none)"} files cannot be published. Allowed: ${Object.keys(CONTENT_TYPES).join(", ")}`;
-  }
-  return undefined;
-}
-
+const MAX_ALLOW_CONNECT = 20;
 const HOSTNAME = /^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 const allowConnectSchema = z
@@ -36,9 +21,6 @@ const allowConnectSchema = z
   .max(MAX_ALLOW_CONNECT);
 
 export const MAX_PROJECT_NAME = 60;
-
-/** At most this much of a page's text is kept for search and comparing versions. */
-export const MAX_TEXT_CHARS = 100_000;
 
 /** A project name: one line, no slashes (it appears in URLs and the list). */
 export const projectSchema = z
@@ -67,10 +49,7 @@ export const labelsSchema = z
   .max(MAX_LABELS, `at most ${MAX_LABELS} labels`)
   .transform((ls) => [...new Set(ls)]);
 
-/** Marks the Markdown pages with the owner's own design instructions, which agents get before they write a page. */
-export const DESIGN_LABEL = "design-instructions";
-
-/** An artifact's id, as in /a/<id>. */
+/** A page's id, as in /a/<id>. */
 export const artifactIdSchema = z
   .string()
   .regex(/^[0-9a-hjkmnp-tv-z]{16}$/, "an artifact id is the 16 characters after /a/ in its URL");
@@ -78,7 +57,7 @@ export const artifactIdSchema = z
 const titleSchema = z.string().trim().min(1).max(200);
 const descriptionSchema = z.string().trim().max(1000);
 const textSchema = z.string().max(MAX_TEXT_CHARS);
-const linksSchema = z.array(artifactIdSchema).max(1000);
+const linksSchema = z.array(artifactIdSchema).max(MAX_LINKS);
 
 /** The files of a version: the hash of each one's bytes, by path. */
 const filesSchema = z.record(
@@ -105,7 +84,7 @@ export const manifestSchema = z
     project: projectSchema.optional(),
     /** The page this one goes under, in the same project. On update, only sent to move the page. */
     parent: artifactIdSchema.optional(),
-    /** The page's text, as the CLI read it from its HTML: what search finds and what versions are compared by. */
+    /** The page's text, as the command read it from its HTML: what search finds and what versions are compared by. */
     text: textSchema.optional(),
     /** Labels. On update, sending them replaces the page's labels; leaving them out keeps them. */
     labels: labelsSchema.optional(),
@@ -134,8 +113,6 @@ export function hashOf(ref: string): string {
 
 // ---- Page sets: several pages published together from one build ----
 
-/** The file a build writes beside its pages to publish them as a set (`artifact publish <dir>`). */
-export const SET_FILE = "artifact-set.json";
 const MAX_SET_PAGES = 100;
 
 /** A page's name in its set, and the set's name in its project: what stays the same from build to build. */
@@ -158,18 +135,6 @@ const sourceSchema = z
   .strict();
 
 export type Source = z.infer<typeof sourceSchema>;
-
-/** "<repo> <commit>": what a source names, as a page's bar shows it. */
-export const madeFrom = (s: Source): string => [s.repo, s.commit].filter(Boolean).join(" ");
-
-/**
- * The words after "from" in a page's bar: "<repo> <commit>", then " + changes" when the build read changes not
- * committed yet. Empty when the bar says nothing (no source, or one that names neither a repository nor a commit).
- */
-export const sourceText = (s: Source | null | undefined): string => {
-  const made = s ? madeFrom(s) : "";
-  return made && s?.dirty ? `${made} + changes` : made;
-};
 
 const setPageFields = {
   key: setKeySchema,
