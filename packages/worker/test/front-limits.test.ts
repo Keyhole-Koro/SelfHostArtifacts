@@ -15,7 +15,7 @@ const [ISSUES, OPEN, PAGES, COMMENTS, CHANGES] = [3000, 300, 300, 200, 40];
 
 /**
  * The rows that a screen may read, not far above what it does read. Only who looks for words, picks a label, or asks for
- * closed issues, may have the 2,700 read that are closed. Up to 450 are for the bell of somebody who has read nothing yet.
+ * closed issues, may have the 2,700 read that are closed. No open issue has the label "over". Up to 450 are for the bell of somebody who has read nothing yet.
  */
 const MOST: Record<string, number> = {
   "/": 1_700,
@@ -31,6 +31,7 @@ const MOST: Record<string, number> = {
   "/p/Harbor/issues?issues.waiting=true": 6_300,
   "/p/Harbor/issues?issues.label=area+3": 11_200,
   "/p/Harbor/issues?issues.label=nowhere": 13_700,
+  "/p/Harbor/issues?issues.label=over": 40_000,
   "/p/Harbor/issues?issues.state=done&issues.label=area+3": 39_500,
   "/p/Harbor/issues?q=1234": 7_500,
   "/p/Harbor/issues?q=thing": 20_000,
@@ -116,6 +117,7 @@ async function fillProject(name: string, key: string): Promise<void> {
     ),
     rows(ISSUES, "issue_labels (issue_id, label)", `'${key}' || k, 'area ' || (k % 12)`),
     rows(ISSUES, "issue_labels (issue_id, label)", `'${key}' || k, 'kind ' || (k % 5)`),
+    rows(200, "issue_labels (issue_id, label)", `'${key}' || (${OPEN} + k), 'over'`),
     rows(
       ISSUES,
       "issue_refs (issue_id, url, kind, title, state, created_at, updated_at)",

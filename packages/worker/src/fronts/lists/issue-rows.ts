@@ -9,7 +9,7 @@ import type { WideLook } from "../kinds.ts";
 import type { Scene } from "../scene.ts";
 import { blockFor } from "../waiting.ts";
 import { FRONT_WORDS } from "../words.ts";
-import { foundIn, MANY } from "./counts.ts";
+import { foundIn, isNarrowed, MANY } from "./counts.ts";
 import type { ListPlace } from "./index.ts";
 import type { IssueWay } from "./issues.ts";
 import { drawNothing, drawPart, drawTakeOffs } from "./parts.ts";
@@ -21,8 +21,8 @@ const QUESTIONS = 20;
 const STATES = ["in_review", "in_progress", "todo", "backlog", "done", "canceled"] as const;
 
 /**
- * Issues under each other: the open ones by state, or those that are picked; closed ones too, when somebody looks for words
- * that only these have. Those that wait for the owner stand there with their questions.
+ * Issues under each other: the open ones by state, or those that are picked; the closed ones, when only these have what
+ * somebody looks for. Those that wait for the owner stand there with their questions.
  */
 export function issueRows(it: ListPlace): IssueWay {
   const { look, spot, counted } = it;
@@ -35,9 +35,8 @@ export function issueRows(it: ListPlace): IssueWay {
   };
 
   const named = [picked["state"] ?? []].flat() as IssueState[];
-  // Whoever looks for words is often after something that is done already. So these are shown even where "Filter" says 0,
-  // which is how many are open.
-  const closed = look.text && !OPEN_STATES.some(inState) ? CLOSED_STATES.filter(inState) : [];
+  // They are shown even where "Filter" says 0, which is how many are open.
+  const closed = isNarrowed(look) && !OPEN_STATES.some(inState) ? CLOSED_STATES.filter(inState) : [];
   /** The states that it shows, when these are not simply all open ones. */
   const only = named.length ? named : closed;
   const states = only.length ? only : OPEN_STATES;

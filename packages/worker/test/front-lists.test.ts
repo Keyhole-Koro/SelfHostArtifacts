@@ -139,12 +139,41 @@ describe("the full list of issues", () => {
     expect(listed(await centre("/p/Harbor/issues?q=boats&issues.state=todo")), "unless a state is picked").toEqual([]);
   });
 
+  it("shows what is closed when nothing open has what is picked, all of it", async () => {
+    await json("POST", "/api/v1/issues/trackers", { project: "Mole", key: "MOL" });
+    await json("POST", "/api/v1/issues/milestones", { project: "Mole", name: "Winter" });
+    await issue("Mole", "Dredge the basin");
+    await issue("Mole", "Light the end", {
+      state: "canceled",
+      labels: ["lamp"],
+      milestone: "Winter",
+      priority: "high",
+    });
+    await env.DB.prepare(
+      `with recursive n(k) as (select 1 union all select k + 1 from n where k < 120)
+        insert into issues (id, project, number, title, state, author_name, created_at, updated_at, closed_at)
+          select 'stone' || k, 'Mole', 100 + k, 'Stone ' || k, 'done', 'Kim', '2027-01-01', '2027-01-01', '2027-01-01' from n`,
+    ).run();
+    for (const picked of ["label=lamp", "milestone=Winter", "priority=high"]) {
+      const html = await centre(`/p/Mole/issues?issues.${picked}`);
+      expect(listed(html), picked).toEqual(["# Canceled 1", "Light the end"]);
+      expect(chips(html).at(-1), picked).toBe("[Canceled 1]");
+    }
+    expect(chips(await centre("/p/Mole/issues")), "nobody needs their exact number").toContain("Done 100+");
+
+    await env.DB.prepare("insert into issue_labels select id, 'stones' from issues where id like 'stone%'").run();
+    const last = await centre("/p/Mole/issues?issues.label=stones&page=3");
+    expect(listed(last)).toHaveLength(1 + 20);
+    expect(wordsOf(last)).toContain("Previous 101–120 of 120");
+  });
+
   it("says that nothing fits, and takes away no more than what is in the way", async () => {
     const ways: [string, string][] = [
       ["q=whale&issues.label=Gear", "?issues.label=Gear"],
       ["q=boats&issues.label=Gear&issues.state=todo", "?q=boats&issues.label=Gear"],
       ["issues.milestone=Summer&issues.waiting=true", "?issues.milestone=Summer"],
       ["issues.milestone=Winter&issues.state=todo", ""],
+      ["issues.label=Gear&issues.priority=low", ""],
     ];
     for (const [asked, left] of ways) {
       const html = await centre(`/p/Harbor/issues?${asked}`);

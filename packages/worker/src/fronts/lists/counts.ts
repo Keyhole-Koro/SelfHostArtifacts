@@ -25,6 +25,13 @@ export const foundIn = (counted: CountRow[]): number[] =>
 export const MANY = 100;
 
 /**
+ * They look for something, by words or by what an issue has. That is often done already, so where nothing open fits, the
+ * list shows what is closed.
+ */
+export const isNarrowed = ({ text, picked: { issues = {} } }: WideLook): boolean =>
+  !!text || ["milestone", "label", "priority"].some((field) => field in issues);
+
+/**
  * Whichever state is picked, it counts the others too, as each of them is a place to go to. Undefined: these are all pages
  * of a project, which are counted for its front.
  */
@@ -43,7 +50,10 @@ export function countQuery(kind: FrontKind, look: WideLook): Sql | undefined {
     sql`select i.state, count(*) as n, ${waits} as waits, ${found} as found
       from ${from} where ${rowsOf(kind, free, {}, { closed })} group by i.state`;
   if (look.text || [state].flat().some((one) => isClosed(one as IssueState))) return byState(true);
+  // Those that the list shows are counted to the end.
+  const most = isNarrowed(look) ? sql`case when exists (select 1 from open) then ${MANY} else -1 end` : sql`${MANY}`;
   const closed = (one: IssueState) =>
-    sql`select ${one}, count(*), 0, null from (select 1 from ${from} where ${rowsOf(kind, free, { state: one })} limit ${MANY})`;
-  return sql`${byState(false)} union all ${closed("done")} union all ${closed("canceled")}`;
+    sql`select ${one}, count(*), 0, null from (select 1 from ${from} where ${rowsOf(kind, free, { state: one })} limit ${most})`;
+  return sql`with open as materialized (${byState(false)})
+    select * from open union all ${closed("done")} union all ${closed("canceled")}`;
 }
