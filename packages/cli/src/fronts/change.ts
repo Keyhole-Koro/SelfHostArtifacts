@@ -22,12 +22,13 @@ const BECAME: Record<FrontChangeResponse["became"], (r: FrontChangeResponse) => 
   counts: ({ change, project, url, marked }) =>
     `Change ${change} of the front of ${project} is in force: ${url}` +
     (marked ? "\nIt was your idea, so it is marked as new there, and the user can take it away. Tell them." : ""),
-  waits: ({ change, project, because, url }) =>
-    `Change ${change} of the front of ${project} waits until the user says yes, as ${because}. Tell them; they look at it and decide at ${url}`,
+  waits: ({ change, base, project, because, url }) =>
+    `Change ${change} of the front of ${project} waits until the user says yes, as ${because}. Tell them; they look at it and decide at ${url}\n` +
+    `Until then the front stays at change ${base}.`,
   withdrawn: ({ change, project, url }) =>
     `Change ${change} of the front of ${project} is taken back and waits no more: ${url}`,
-  noted: ({ change, project, url }) =>
-    `The front of ${project} stays as it is, which is noted as change ${change}: ${url}`,
+  noted: ({ base, project, url }) =>
+    `It is noted that the front of ${project} stays as it is, at change ${base}: ${url}`,
 };
 
 /** All that an agent learns of what it did, as it sees no screen. */

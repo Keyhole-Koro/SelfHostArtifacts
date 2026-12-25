@@ -61,12 +61,14 @@ frontsApi.post("/", async (c) => {
   const work = c.var.work;
   const asked = await jsonBody(c, frontChangeSchema);
   const project = await projectNamed(work.db, asked.project);
-  const { n, became, marked, because, before, after, stays, withdrew } = await changeFront(work, { ...asked, project });
+  const done = await changeFront(work, { ...asked, project });
+  const { n, base, became, marked, because, before, after, stays, withdrew } = done;
   const { filled } = await fill(after, { reader: work, project, picked: {} });
   return c.json<FrontChangeResponse>({
     project,
     url: frontUrl(work, project) + (became === "waits" ? `?idea=${n}` : ""),
     change: n,
+    base,
     became,
     ...(marked ? { marked } : {}),
     ...(because ? { because } : {}),

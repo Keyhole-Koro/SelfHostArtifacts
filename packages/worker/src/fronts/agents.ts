@@ -30,6 +30,8 @@ import {
 /** What became of what an agent sent. */
 export interface Outcome {
   n: number;
+  /** The change that is in force afterwards. */
+  base: number;
   /**
    * `counts`: it is in force. `waits`: the owner has to say yes. `withdrawn`: it waited, and was taken back. `noted`:
    * nothing was to change.
@@ -73,7 +75,14 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
   const asked = wish?.text ?? change.asked;
   const now = new Date().toISOString();
 
-  const outcome: Outcome = { n: front.newest + 1, became: "noted", before, after: before, stays: [] };
+  const outcome: Outcome = {
+    n: front.newest + 1,
+    base: front.n,
+    became: "noted",
+    before,
+    after: before,
+    stays: [],
+  };
   const row = {
     state: "looked" as const,
     base: front.n,
@@ -144,9 +153,7 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
     ...outcome,
     after,
     stays,
-    became: counts ? "counts" : "waits",
-    marked,
-    ...(counts ? {} : { because: consent.because }),
+    ...(counts ? { became: "counts", base: outcome.n, marked } : { became: "waits", because: consent.because }),
     ...(instead && waiting ? { withdrew: waiting } : {}),
   };
 }

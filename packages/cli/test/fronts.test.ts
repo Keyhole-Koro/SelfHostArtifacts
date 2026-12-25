@@ -24,6 +24,7 @@ const answerTo = (method: string, body: string): Reply => {
     project: "Harbor",
     url: URL_OF_IT,
     change: 5,
+    base: 5,
     became: "counts",
     changed: ["Folded at first: left."],
     shows: ["left.pages: 3 pages"],
@@ -184,9 +185,10 @@ describe("changing a front", () => {
       "  left.pages: 3 pages",
     ]);
     expect((await told({ marked: true }))[1]).toMatch(/^It was your idea, so it is marked as new there/);
-    const waits = { url: `${URL_OF_IT}?idea=5`, because: "it is more than one small addition" };
+    const waits = { base: 3, url: `${URL_OF_IT}?idea=5`, because: "it is more than one small addition" };
     expect(await told({ became: "waits", ...waits, withdrew: { change: 4, what: "Folds all" } })).toEqual([
       `Change 5 of the front of Harbor waits until the user says yes, as ${waits.because}. Tell them; they look at it and decide at ${waits.url}`,
+      "Until then the front stays at change 3.",
       'It takes the place of change 4, which waited until now: "Folds all"',
       "",
       "It would change:",
@@ -198,8 +200,8 @@ describe("changing a front", () => {
     expect((await told({ became: "withdrawn", change: 4 }))[0]).toContain(
       "Change 4 of the front of Harbor is taken back",
     );
-    expect((await told({ became: "noted", changed: [] })).slice(0, 3)).toEqual([
-      `The front of Harbor stays as it is, which is noted as change 5: ${URL_OF_IT}`,
+    expect((await told({ became: "noted", base: 4, changed: [] })).slice(0, 3)).toEqual([
+      `It is noted that the front of Harbor stays as it is, at change 4: ${URL_OF_IT}`,
       "",
       "Each block shows now:",
     ]);

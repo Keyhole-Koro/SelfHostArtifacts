@@ -68,6 +68,8 @@ export interface FrontChangeResponse {
   url: string;
   /** Its number. */
   change: number;
+  /** The change that is in force now: the `base` of the next one. */
+  base: number;
   became: "counts" | "waits" | "withdrawn" | "noted";
   /** It counts though nobody asked for it, so it is marked as new there, with a button that takes it away. */
   marked?: boolean;

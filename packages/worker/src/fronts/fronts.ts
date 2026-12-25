@@ -3,7 +3,8 @@ import { type AuditAction, audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
 import { all } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
-import { checkChange, type Known, knownOf } from "./check.ts";
+import { namesInUse } from "../projects/store.ts";
+import { checkChange, type Known, knownOf, notOne } from "./check.ts";
 import { stepsWithout } from "./ideas.ts";
 import { STANDARD_SHAPES, type Standard, standardFor } from "./standard.ts";
 import { stepsBack } from "./steps.ts";
@@ -46,11 +47,12 @@ export async function frontOf(work: Work, project: string): Promise<Front | unde
 export async function needFront(work: Work, project: string): Promise<Front> {
   const front = await frontOf(work, project);
   if (front) return front;
-  throw new Refusal(
-    404,
-    "nothing_there",
-    `There is nothing in the project "${project}" yet, so it has no front. Publish a page in it, or file an issue, first.`,
-  );
+  // Whoever has the name wrong must not begin another project with it.
+  const names = await namesInUse(work.db);
+  const none = names.includes(project)
+    ? `There is nothing in the project "${project}" yet.`
+    : notOne("project", project, names);
+  throw new Refusal(404, "nothing_there", `${none} A project has a front from its first page or issue on.`);
 }
 
 export const tell = (work: Work, action: AuditAction, project: string, change: number): Promise<void> =>
