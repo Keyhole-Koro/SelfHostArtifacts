@@ -79,23 +79,24 @@ export const SANDBOX_FLAGS =
   "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals";
 
 /**
- * `origin` is the site's own, which connect-src names beside 'self': for a sandboxed page, 'self' alone no longer
- * covers its own files in Safari's engine (seen in WebKit 27.2; 26.0 still took it), and a Markdown page, an
- * editor or a PDF could not load its text.
+ * `origin` is the site's own. That is what 'self' means, but Safari's engine does not find it there in a sandboxed page:
+ * WebKit 26.6 and 27.2 refuse what such a page fetches from its own site (26.0 did not), so no Markdown page showed its
+ * text, and no editor and no PDF opened. So the site stands by name beside every 'self'.
  */
 function contentSecurityPolicy(origin: string, connect: string[]): string {
+  const site = `'self' ${origin}`;
   return [
     `sandbox ${SANDBOX_FLAGS}`,
-    "default-src 'self' data: blob:",
-    `script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: ${SCRIPT_CDNS.join(" ")}`,
-    `style-src 'self' 'unsafe-inline' ${STYLE_HOSTS.join(" ")}`,
-    `font-src 'self' data: ${FONT_HOSTS.join(" ")}`,
-    `img-src 'self' data: blob: ${SCRIPT_CDNS.join(" ")}`,
-    "media-src 'self' data: blob:",
-    `connect-src ${["'self'", origin, ...connect].join(" ")}`,
-    "form-action 'self'",
-    "frame-ancestors 'self'",
-    "base-uri 'self'",
+    `default-src ${site} data: blob:`,
+    `script-src ${site} 'unsafe-inline' 'unsafe-eval' blob: ${SCRIPT_CDNS.join(" ")}`,
+    `style-src ${site} 'unsafe-inline' ${STYLE_HOSTS.join(" ")}`,
+    `font-src ${site} data: ${FONT_HOSTS.join(" ")}`,
+    `img-src ${site} data: blob: ${SCRIPT_CDNS.join(" ")}`,
+    `media-src ${site} data: blob:`,
+    `connect-src ${[site, ...connect].join(" ")}`,
+    `form-action ${site}`,
+    `frame-ancestors ${site}`,
+    `base-uri ${site}`,
   ].join("; ");
 }
 
