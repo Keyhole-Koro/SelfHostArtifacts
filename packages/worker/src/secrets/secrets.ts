@@ -9,7 +9,7 @@ import {
 import { audit } from "../core/audit.ts";
 import { fromBase64url, randomId, randomToken, sha256Hex, utf8 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
-import type { Work } from "../core/work.ts";
+import type { Reader, Work } from "../core/work.ts";
 import { sealForRecipient } from "./seal.ts";
 import {
   type Claimant,
@@ -85,21 +85,21 @@ export async function createSecret(work: Work, deviceId: string, asked: SecretCr
   return { id, mode, url: `${work.config.origin}/secret/${token}`, label, expires_at };
 }
 
-export const listSecrets = async (work: Work, limit: number): Promise<SecretSummary[]> =>
-  (await newestSecrets(work.db, limit)).map(summary);
+export const listSecrets = async ({ db }: Reader, limit: number): Promise<SecretSummary[]> =>
+  (await newestSecrets(db, limit)).map(summary);
 
-export async function secretNamed(work: Work, id: string): Promise<SecretRow> {
-  const row = await secretById(work.db, id);
+export async function secretNamed({ db }: Reader, id: string): Promise<SecretRow> {
+  const row = await secretById(db, id);
   if (!row) throw new Refusal(404, "not_found", "No secret request has this id.");
   return row;
 }
 
-export const describeSecret = async (work: Work, id: string): Promise<SecretSummary> =>
-  summary(await secretNamed(work, id));
+export const describeSecret = async (reader: Reader, id: string): Promise<SecretSummary> =>
+  summary(await secretNamed(reader, id));
 
 /** The request to send a secret to: a browser has opened its link, and nothing was sent yet. */
-export async function claimedRequest(work: Work, id: string): Promise<SecretRow> {
-  const row = await secretNamed(work, id);
+export async function claimedRequest(reader: Reader, id: string): Promise<SecretRow> {
+  const row = await secretNamed(reader, id);
   if (row.mode === "share")
     throw new Refusal(
       409,
@@ -142,8 +142,8 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 export const NOT_A_KEY = "public_key must be a P-256 public key.";
 
 /** What a link leads to, while it works. */
-export async function secretBehind(work: Work, token: string): Promise<SecretRow | undefined> {
-  const row = TOKEN.test(token) ? await secretByTokenHash(work.db, await sha256Hex(token)) : undefined;
+export async function secretBehind({ db }: Reader, token: string): Promise<SecretRow | undefined> {
+  const row = TOKEN.test(token) ? await secretByTokenHash(db, await sha256Hex(token)) : undefined;
   return row && inLife(row) ? row : undefined;
 }
 

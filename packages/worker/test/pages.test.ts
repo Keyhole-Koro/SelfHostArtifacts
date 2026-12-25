@@ -234,12 +234,12 @@ describe("settings", () => {
 });
 
 describe("device pairing", () => {
-  async function startPairing() {
+  async function startPairing(address = "unknown") {
     const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
     const raw = new Uint8Array((await crypto.subtle.exportKey("raw", pair.publicKey)) as ArrayBuffer);
     const res = await SELF.fetch(`${ORIGIN}/api/v1/devices/pair`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "cf-connecting-ip": address },
       body: JSON.stringify({ name: "codex-laptop", public_key: base64url(raw) }),
     });
     expect(res.status).toBe(201);
@@ -291,6 +291,19 @@ describe("device pairing", () => {
     expect(devices?.n).toBe(1);
   });
 
+  it("takes one of two decisions at once, and tells the other how the request stands", async () => {
+    const { code } = await startPairing("203.0.113.6"); // The other tests have used up what one address may ask for.
+    const root = await sessionCookie(ROOT);
+    const decide = (decision: string) => browserPost(`/pair/${code}`, root.cookie, { csrf: root.csrf, decision });
+    const answers = await Promise.all([decide("approve"), decide("deny")]);
+    expect(answers.map((res) => res.status).sort()).toEqual([200, 303]);
+    expect(answers.find((res) => res.status === 303)!.headers.get("location")).toBe(`/pair/${code}`);
+    const { results } = await env.DB.prepare("select action from audit_events where actor_id = ?")
+      .bind(root.userId)
+      .all();
+    expect(results).toEqual([{ action: (await poll(code)).status === "approved" ? "device.approve" : "device.deny" }]);
+  });
+
   it("does not let a viewer approve", async () => {
     const { code } = await startPairing();
     const viewer = await sessionCookie("viewer");
@@ -325,19 +338,17 @@ describe("device pairing", () => {
     expect(await res.text()).toContain("expired");
   });
 
-  it("limits how many requests from one address can wait for approval", async () => {
-    for (let i = 0; i < 3; i++) {
-      await env.DB.prepare(
-        "insert into pairings (code, name, public_key, requested_ip, expires_at) values (?, 'x', 'x', 'unknown', ?)",
-      )
-        .bind(`FILL-${i}`, new Date(Date.now() + 60_000).toISOString())
-        .run();
-    }
-    const res = await SELF.fetch(`${ORIGIN}/api/v1/devices/pair`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: "x", public_key: "a".repeat(43) }),
-    });
-    expect(res.status).toBe(429);
+  it("lets three requests from one address wait for approval, also when they come at once", async () => {
+    const ask = () =>
+      SELF.fetch(`${ORIGIN}/api/v1/devices/pair`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.5" },
+        body: JSON.stringify({ name: "x", public_key: "a".repeat(43) }),
+      });
+    // Not more than four: from the sixth on the rate limiter answers, in other words.
+    const answers = await Promise.all([ask(), ask(), ask(), ask()]);
+    expect(answers.map((res) => res.status).sort()).toEqual([201, 201, 201, 429]);
+    const refused = answers.find((res) => res.status === 429)!;
+    expect(await refused.text()).toContain("waiting for approval");
   });
 });

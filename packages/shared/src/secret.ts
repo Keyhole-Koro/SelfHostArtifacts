@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { envelopeSchema, publicKeySchema, sealedSchema } from "./envelope.ts";
 
 /**
  * Secret handoff: the recipient's browser makes an ECDH P-256 key pair and keeps the private key;
@@ -31,22 +32,10 @@ export const MAX_SECRET_NAME = 100;
 export const MAX_SECRET_VALUE = 4096;
 export const MAX_SECRET_PLAINTEXT_BYTES = 16 * 1024;
 
-const B64URL = /^[A-Za-z0-9_-]+$/;
-/** Uncompressed P-256 point (65 bytes) in base64url. */
-export const P256_PUBLIC_KEY = /^[A-Za-z0-9_-]{87}$/;
-
-/** AES-GCM adds a 16-byte tag; base64url grows by 4/3. */
-const MAX_CT = Math.ceil(((MAX_SECRET_PLAINTEXT_BYTES + 16) * 4) / 3);
+const TOO_LARGE = "the secret is too large";
 
 /** The inner envelope of share mode, encrypted under the key from the link secret. */
-export const secretShareEnvelopeSchema = z.object({
-  v: z.literal(1),
-  iv: z.string().regex(/^[A-Za-z0-9_-]{16}$/, "iv must be 12 bytes"),
-  ct: z
-    .string()
-    .regex(/^[A-Za-z0-9_-]+$/)
-    .max(MAX_CT, "the secret is too large"),
-});
+export const secretShareEnvelopeSchema = sealedSchema(MAX_SECRET_PLAINTEXT_BYTES, TOO_LARGE);
 export type SecretShareEnvelope = z.infer<typeof secretShareEnvelopeSchema>;
 
 export const secretCreateSchema = z.object({
@@ -69,19 +58,12 @@ export type SecretCreate = z.infer<typeof secretCreateSchema>;
 /** request: the recipient opens the link, then the sender encrypts for their key. share: the sender put the ciphertext first. */
 export type SecretMode = "request" | "share";
 
-export const secretEnvelopeSchema = z.object({
-  v: z.literal(1),
-  epk: z.string().regex(P256_PUBLIC_KEY, "epk must be a P-256 public key"),
-  iv: z.string().regex(/^[A-Za-z0-9_-]{16}$/, "iv must be 12 bytes"),
-  ct: z.string().regex(B64URL).max(MAX_CT, "the secret is too large"),
-});
+export const secretEnvelopeSchema = envelopeSchema(MAX_SECRET_PLAINTEXT_BYTES, TOO_LARGE);
 export type SecretEnvelope = z.infer<typeof secretEnvelopeSchema>;
 
 export const secretSealSchema = z.object({ envelope: secretEnvelopeSchema });
 
-export const secretClaimSchema = z.object({
-  public_key: z.string().regex(P256_PUBLIC_KEY, "public_key must be a P-256 public key"),
-});
+export const secretClaimSchema = z.object({ public_key: publicKeySchema });
 
 export interface SecretItem {
   name: string;

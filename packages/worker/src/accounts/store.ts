@@ -1,0 +1,306 @@
+import type { Role, SessionKind, Viewer } from "../core/app.ts";
+import { all, batch, first, run, type Sql, sql } from "../core/sql.ts";
+import { revokeDeviceMembers } from "../vault/store/members.ts";
+
+// --- Users ---
+
+export interface UserRow {
+  id: string;
+  name: string;
+  role: Role;
+  /** Unused since Google sign-in was removed; kept because SQLite cannot drop a UNIQUE column. */
+  email: string | null;
+  created_at: string;
+}
+
+export type NewUser = Omit<UserRow, "email">;
+
+export async function getUser(db: D1Database, id: string): Promise<UserRow | null> {
+  return (await first<UserRow>(db, sql`select * from users where id = ${id}`)) ?? null;
+}
+
+export interface UserWithPasskeys extends UserRow {
+  /** How many they have. */
+  passkeys: number;
+}
+
+/** The owner first. */
+export const listUsers = (db: D1Database): Promise<UserWithPasskeys[]> =>
+  all(
+    db,
+    sql`select u.*, (select count(*) from passkeys p where p.user_id = u.id) as passkeys
+      from users u order by u.role = 'root' desc, u.created_at`,
+  );
+
+export const firstOwner = (db: D1Database): Promise<UserRow | undefined> =>
+  first(db, sql`select * from users where role = 'root' order by created_at limit 1`);
+
+/** Makes this user the owner of a site that has none, and a device theirs that nobody approved. */
+export async function insertFirstOwner(
+  db: D1Database,
+  { id, name, role, created_at }: NewUser,
+  deviceId: string | null,
+): Promise<void> {
+  await batch(db, [
+    sql`insert into users (id, name, role, created_at) select ${id}, ${name}, ${role}, ${created_at}
+      where not exists (select 1 from users where role = 'root')`,
+    sql`update devices set user_id = ${id}
+      where id = ${deviceId} and user_id is null and exists (select 1 from users where id = ${id})`,
+  ]);
+}
+
+export async function renameUser(db: D1Database, id: string, name: string): Promise<void> {
+  await run(db, sql`update users set name = ${name} where id = ${id}`);
+}
+
+/**
+ * What is only theirs goes with them, by its foreign keys. Their computers stay, for the record, and are revoked while
+ * they still say whose they were: one that is nobody's may make the first owner (login-links.ts).
+ */
+export async function deleteUser(db: D1Database, id: string, now: string): Promise<void> {
+  await batch(db, [...revoked(sql`user_id = ${id}`, now), sql`delete from users where id = ${id}`]);
+}
+
+// --- Passkeys ---
+
+export interface PasskeyRow {
+  /** The credential's own id. */
+  id: string;
+  user_id: string;
+  public_key: string;
+  counter: number;
+  /** A list in JSON. */
+  transports: string | null;
+  label: string;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export type NewPasskey = Omit<PasskeyRow, "last_used_at">;
+
+export const listPasskeys = (db: D1Database, userId: string): Promise<PasskeyRow[]> =>
+  all(db, sql`select * from passkeys where user_id = ${userId} order by created_at`);
+
+export const passkeyById = (db: D1Database, id: string): Promise<PasskeyRow | undefined> =>
+  first(db, sql`select * from passkeys where id = ${id}`);
+
+/** Adds the passkey if there is its user, and not this passkey already. */
+const newPasskey = (p: NewPasskey): Sql =>
+  sql`insert into passkeys (id, user_id, public_key, counter, transports, label, created_at)
+    select ${p.id}, id, ${p.public_key}, ${p.counter}, ${p.transports}, ${p.label}, ${p.created_at}
+    from users where id = ${p.user_id} on conflict (id) do nothing`;
+
+export async function insertPasskey(db: D1Database, passkey: NewPasskey): Promise<boolean> {
+  return (await run(db, newPasskey(passkey))) > 0;
+}
+
+export async function markPasskeyUsed(db: D1Database, id: string, counter: number, now: string): Promise<void> {
+  await run(db, sql`update passkeys set counter = ${counter}, last_used_at = ${now} where id = ${id}`);
+}
+
+/**
+ * Removes a passkey and ends the other sessions, for which passkey one came from is not known. False, and nothing is
+ * done, when it is the last one, or not theirs.
+ */
+export async function deletePasskey(db: D1Database, viewer: Session, id: string): Promise<boolean> {
+  const theirs = sql`select 1 from passkeys where user_id = ${viewer.userId}`;
+  const removable = sql`exists (${theirs} and id = ${id}) and exists (${theirs} and id <> ${id})`;
+  const [, removed = 0] = await batch(db, [
+    // First, for the condition holds only as long as the passkey is there.
+    sql`${otherSessions(viewer)} and ${removable}`,
+    sql`delete from passkeys where id = ${id} and ${removable}`,
+  ]);
+  return removed > 0;
+}
+
+// --- Sessions ---
+
+export interface NewSession {
+  id: string;
+  user_id: string;
+  csrf: string;
+  expires_at: string;
+  session_kind: SessionKind;
+}
+
+export async function insertSession(db: D1Database, s: NewSession): Promise<void> {
+  await run(
+    db,
+    sql`insert into sessions (id, user_id, csrf, expires_at, session_kind)
+      values (${s.id}, ${s.user_id}, ${s.csrf}, ${s.expires_at}, ${s.session_kind})`,
+  );
+}
+
+export async function deleteSession(db: D1Database, id: string): Promise<void> {
+  await run(db, sql`delete from sessions where id = ${id}`);
+}
+
+type Session = Pick<Viewer, "userId" | "sessionId">;
+
+const otherSessions = ({ userId, sessionId }: Session): Sql =>
+  sql`delete from sessions where user_id = ${userId} and id <> ${sessionId}`;
+
+export const deleteOtherSessions = (db: D1Database, viewer: Session): Promise<number> => run(db, otherSessions(viewer));
+
+// --- Links that work once: invites, and those that sign a browser in ---
+
+const works = (now: string): Sql => sql`used_at is null and expires_at > ${now}`;
+
+export interface InviteRow {
+  token_hash: string;
+  role: Role;
+  created_by: string | null;
+  expires_at: string;
+  used_at: string | null;
+  used_by: string | null;
+}
+
+export type NewInvite = Pick<InviteRow, "token_hash" | "role" | "created_by" | "expires_at">;
+
+export async function insertInvite(db: D1Database, invite: NewInvite): Promise<void> {
+  await run(
+    db,
+    sql`insert into invites (token_hash, role, created_by, expires_at)
+      values (${invite.token_hash}, ${invite.role}, ${invite.created_by}, ${invite.expires_at})`,
+  );
+}
+
+export const workingInvite = (db: D1Database, tokenHash: string, now: string): Promise<InviteRow | undefined> =>
+  first(db, sql`select * from invites where token_hash = ${tokenHash} and ${works(now)}`);
+
+export async function countWorkingInvites(db: D1Database, now: string): Promise<number> {
+  return (await first<{ n: number }>(db, sql`select count(*) as n from invites where ${works(now)}`))!.n;
+}
+
+/**
+ * Uses an invite, and makes the user with their first passkey. False, and nobody is made, when it does not work now, or
+ * when the passkey is somebody's already.
+ */
+export async function useInvite(
+  db: D1Database,
+  tokenHash: string,
+  user: NewUser,
+  passkey: NewPasskey,
+): Promise<boolean> {
+  const now = user.created_at;
+  const [used = 0] = await batch(db, [
+    sql`update invites set used_at = ${now}, used_by = ${user.id}
+      where token_hash = ${tokenHash} and ${works(now)} and not exists (select 1 from passkeys where id = ${passkey.id})`,
+    // The same answer may come twice: then there are the user and the passkey already.
+    sql`insert into users (id, name, role, created_at) select ${user.id}, ${user.name}, ${user.role}, ${now}
+      from invites where token_hash = ${tokenHash} and used_by = ${user.id} on conflict (id) do nothing`,
+    newPasskey(passkey),
+  ]);
+  return used > 0;
+}
+
+export const deleteUnusedInvites = (db: D1Database): Promise<number> =>
+  run(db, sql`delete from invites where used_at is null`);
+
+export interface LoginLinkRow {
+  token_hash: string;
+  user_id: string;
+  next: string;
+  expires_at: string;
+  session_kind: SessionKind;
+  used_at: string | null;
+}
+
+export async function insertLoginLink(db: D1Database, link: Omit<LoginLinkRow, "used_at">): Promise<void> {
+  await run(
+    db,
+    sql`insert into login_links (token_hash, user_id, next, expires_at, session_kind)
+      values (${link.token_hash}, ${link.user_id}, ${link.next}, ${link.expires_at}, ${link.session_kind})`,
+  );
+}
+
+export const useLoginLink = (db: D1Database, tokenHash: string, now: string): Promise<LoginLinkRow | undefined> =>
+  first(db, sql`update login_links set used_at = ${now} where token_hash = ${tokenHash} and ${works(now)} returning *`);
+
+// --- Computers, and their requests to be paired ---
+
+export interface DeviceRow {
+  id: string;
+  name: string;
+  public_key: string;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+  /** Who approved it. */
+  user_id: string | null;
+}
+
+/** Those that are not revoked, the newest first. */
+export const listDevices = (db: D1Database): Promise<DeviceRow[]> =>
+  all(db, sql`select * from devices where revoked_at is null order by created_at desc`);
+
+export const deviceById = (db: D1Database, id: string): Promise<DeviceRow | undefined> =>
+  first(db, sql`select * from devices where id = ${id}`);
+
+export async function markDeviceUsed(db: D1Database, id: string, now: string): Promise<void> {
+  await run(db, sql`update devices set last_used_at = ${now} where id = ${id}`);
+}
+
+/** Computers `which` can sign nothing any more, nor be given new keys in the vault. */
+const revoked = (which: Sql, now: string): Sql[] => [
+  revokeDeviceMembers(sql`select id from devices where ${which}`, now),
+  sql`update devices set revoked_at = ${now} where ${which} and revoked_at is null`,
+];
+
+export async function revokeDevice(db: D1Database, id: string, now: string): Promise<void> {
+  await batch(db, revoked(sql`id = ${id}`, now));
+}
+
+export interface PairingRow {
+  code: string;
+  name: string;
+  public_key: string;
+  requested_ip: string | null;
+  status: "pending" | "approved" | "denied";
+  device_id: string | null;
+  expires_at: string;
+}
+
+const waiting = (now: string): Sql => sql`status = 'pending' and expires_at > ${now}`;
+
+export const pairingByCode = (db: D1Database, code: string): Promise<PairingRow | undefined> =>
+  first(db, sql`select * from pairings where code = ${code}`);
+
+export type NewPairing = Pick<PairingRow, "code" | "name" | "public_key" | "requested_ip" | "expires_at">;
+
+/** False, and nothing is asked, when `most` requests from the same address wait already. */
+export async function insertPairing(db: D1Database, p: NewPairing, most: number, now: string): Promise<boolean> {
+  const changed = await run(
+    db,
+    sql`insert into pairings (code, name, public_key, requested_ip, expires_at)
+      select ${p.code}, ${p.name}, ${p.public_key}, ${p.requested_ip}, ${p.expires_at}
+      where (select count(*) from pairings where ${waiting(now)} and requested_ip = ${p.requested_ip}) < ${most}`,
+  );
+  return changed > 0;
+}
+
+/** Makes the computer that a request is for. False when the request does not wait any more. */
+export async function approvePairing(
+  db: D1Database,
+  code: string,
+  device: Pick<DeviceRow, "id" | "user_id" | "created_at">,
+): Promise<boolean> {
+  const now = device.created_at;
+  const [made = 0] = await batch(db, [
+    sql`insert into devices (id, name, public_key, created_at, user_id)
+      select ${device.id}, name, public_key, ${now}, ${device.user_id} from pairings where code = ${code} and ${waiting(now)}`,
+    sql`update pairings set status = 'approved', device_id = ${device.id} where code = ${code} and ${waiting(now)}`,
+  ]);
+  return made > 0;
+}
+
+export async function denyPairing(db: D1Database, code: string, now: string): Promise<boolean> {
+  return (await run(db, sql`update pairings set status = 'denied' where code = ${code} and ${waiting(now)}`)) > 0;
+}
+
+// --- What must not come twice ---
+
+/** False when this was here before. It is remembered until `expires`. */
+export async function isFirstTime(db: D1Database, nonce: string, expires: string): Promise<boolean> {
+  return (await run(db, sql`insert or ignore into nonces (nonce, expires_at) values (${nonce}, ${expires})`)) > 0;
+}

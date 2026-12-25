@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { P256_PUBLIC_KEY } from "./secret.ts";
+import { envelopeSchema, publicKeySchema, sealedSchema } from "./envelope.ts";
 
 /**
  * The vault: secrets kept so that only the owner's and the devices' keys can open them. The Worker
@@ -30,28 +30,18 @@ export const MAX_VAULT_VALUE_BYTES = 64 * 1024;
 /** How many bytes of generated secret `vault put --generate` makes by default. */
 export const VAULT_GENERATE_BYTES = 32;
 
-const B64URL = /^[A-Za-z0-9_-]+$/;
-const IV = /^[A-Za-z0-9_-]{16}$/;
-/** AES-GCM adds a 16-byte tag; base64url grows by 4/3. */
-const ctMax = (plaintextBytes: number) => Math.ceil(((plaintextBytes + 16) * 4) / 3);
 /** A wrapped key is a JWK of a P-256 private key (about 200 bytes) or a 32-byte data key. */
 const MAX_WRAPPED_KEY_BYTES = 512;
 
 /** Something encrypted to a P-256 public key (envelope v1). */
-export const vaultEnvelopeSchema = z.object({
-  v: z.literal(1),
-  epk: z.string().regex(P256_PUBLIC_KEY, "epk must be a P-256 public key"),
-  iv: z.string().regex(IV, "iv must be 12 bytes"),
-  ct: z.string().regex(B64URL).max(ctMax(MAX_WRAPPED_KEY_BYTES), "the wrapped key is too large"),
-});
+export const vaultEnvelopeSchema = envelopeSchema(MAX_WRAPPED_KEY_BYTES, "the wrapped key is too large");
 export type VaultEnvelope = z.infer<typeof vaultEnvelopeSchema>;
 
 /** Something encrypted with a symmetric key: the value under its data key, or the owner key under the recovery key. */
-export const vaultSealedSchema = z.object({
-  v: z.literal(1),
-  iv: z.string().regex(IV, "iv must be 12 bytes"),
-  ct: z.string().regex(B64URL).max(ctMax(MAX_VAULT_VALUE_BYTES), `a value is at most ${MAX_VAULT_VALUE_BYTES} bytes`),
-});
+export const vaultSealedSchema = sealedSchema(
+  MAX_VAULT_VALUE_BYTES,
+  `a value is at most ${MAX_VAULT_VALUE_BYTES} bytes`,
+);
 export type VaultSealed = z.infer<typeof vaultSealedSchema>;
 
 const nameSchema = (what: string) =>
@@ -83,18 +73,17 @@ export const vaultWrappedBySchema = z.string().regex(/^(recovery|passkey:[A-Za-z
 // ---- API bodies ----
 
 /** PUT /api/v1/vault/members/me — this device's encryption public key. */
-export const vaultMemberRegisterSchema = z.object({
-  public_key: z.string().regex(P256_PUBLIC_KEY, "public_key must be a P-256 public key"),
-});
+export const vaultMemberRegisterSchema = z.object({ public_key: publicKeySchema });
 
 /** PUT /api/v1/vault/owner — the owner key, made once by `artifact vault init`. */
 export const vaultOwnerSetSchema = z.object({
-  public_key: z.string().regex(P256_PUBLIC_KEY, "public_key must be a P-256 public key"),
+  public_key: publicKeySchema,
   wraps: z
     .array(z.object({ wrapped_by: vaultWrappedBySchema, envelope: vaultSealedSchema }))
     .min(1)
     .max(10),
 });
+export type VaultOwnerSet = z.infer<typeof vaultOwnerSetSchema>;
 
 export const vaultGrantInputSchema = z.object({
   member_id: z.string().min(1).max(64),
@@ -105,15 +94,17 @@ export type VaultGrantInput = z.infer<typeof vaultGrantInputSchema>;
 /** POST /api/v1/vault/collections */
 export const vaultCollectionCreateSchema = z.object({
   name: vaultCollectionName,
-  public_key: z.string().regex(P256_PUBLIC_KEY, "public_key must be a P-256 public key"),
+  public_key: publicKeySchema,
   /** The collection key wrapped for the creating device and for the owner, at least. */
   grants: z.array(vaultGrantInputSchema).min(1).max(100),
 });
+export type VaultCollectionCreate = z.infer<typeof vaultCollectionCreateSchema>;
 
 /** POST /api/v1/vault/collections/:name/grants */
 export const vaultGrantCreateSchema = vaultGrantInputSchema.extend({
   key_version: z.number().int().min(1),
 });
+export type VaultGrantCreate = z.infer<typeof vaultGrantCreateSchema>;
 
 /**
  * POST /api/v1/vault/collections/:name/rotate — a new collection key after a device was revoked:
@@ -121,7 +112,7 @@ export const vaultGrantCreateSchema = vaultGrantInputSchema.extend({
  */
 export const vaultRotateSchema = z.object({
   key_version: z.number().int().min(2),
-  public_key: z.string().regex(P256_PUBLIC_KEY, "public_key must be a P-256 public key"),
+  public_key: publicKeySchema,
   grants: z.array(vaultGrantInputSchema).min(1).max(100),
   versions: z
     .array(
@@ -135,6 +126,7 @@ export const vaultRotateSchema = z.object({
     )
     .max(5000),
 });
+export type VaultRotate = z.infer<typeof vaultRotateSchema>;
 
 /** PUT /api/v1/vault/collections/:name/secrets/:secret — a new version of a value. */
 export const vaultSecretPutSchema = z.object({
@@ -146,12 +138,14 @@ export const vaultSecretPutSchema = z.object({
   wrapped_dek: vaultEnvelopeSchema,
   ciphertext: vaultSealedSchema,
 });
+export type VaultSecretPut = z.infer<typeof vaultSecretPutSchema>;
 
 /** PATCH /api/v1/vault/collections/:name/secrets/:secret — the ledger, without a new version. */
 export const vaultSecretPatchSchema = z.object({
   description: z.string().trim().max(MAX_VAULT_DESCRIPTION).nullable().optional(),
   used_by: z.string().trim().max(MAX_VAULT_USED_BY).nullable().optional(),
 });
+export type VaultSecretPatch = z.infer<typeof vaultSecretPatchSchema>;
 
 // ---- API responses ----
 

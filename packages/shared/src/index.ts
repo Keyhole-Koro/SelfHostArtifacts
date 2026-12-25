@@ -2,6 +2,7 @@ export * from "./api.ts";
 export * from "./issues.ts";
 export * from "./limits.ts";
 export * from "./manifest.ts";
+export * from "./pairing.ts";
 export * from "./secret.ts";
 export * from "./signature.ts";
 export * from "./text.ts";
