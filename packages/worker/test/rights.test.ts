@@ -10,6 +10,7 @@ import {
   browserGet,
   browserPost,
   contentSrc,
+  followLink,
   ORIGIN,
   publish,
   sessionCookie,
@@ -34,7 +35,6 @@ const cookieFrom = (res: Response, name: string) =>
 const CEREMONY = "__Host-artifact_webauthn";
 const SESSION = "__Host-artifact_session";
 const linkIn = (html: string) => /http:\/\/[^<"]*\/auth\/link\/[A-Za-z0-9_-]+/.exec(html)?.[0] ?? "";
-const follow = (link: string) => SELF.fetch(link, { redirect: "manual" });
 
 const postJson = (path: string, body: unknown, headers: Record<string, string> = {}) =>
   SELF.fetch(`${ORIGIN}${path}`, {
@@ -100,7 +100,7 @@ describe("signing out the other browsers", () => {
       JSON.stringify({ response }),
     );
     await browserPost("/account/sessions/revoke-others", mine.cookie, { csrf: mine.csrf });
-    expect((await follow(link)).status).toBe(403);
+    expect((await followLink(link)).status).toBe(403);
     expect((await lateKey()).ok).toBe(false);
     expect(await signInWith(key)).toBe(403);
     expect(linkIn(await (await lateLink()).text())).toBe("");
@@ -117,7 +117,7 @@ describe("signing out the other browsers", () => {
         .run();
     const link = linkIn(await (await askForLink(theirs)).text());
     await browserPost(`/account/passkeys/one-${mine.userId}/remove`, mine.cookie, { csrf: mine.csrf });
-    expect((await follow(link)).status).toBe(403);
+    expect((await followLink(link)).status).toBe(403);
   });
 });
 
@@ -125,7 +125,7 @@ it("a revoked computer's browsers are signed out, and its links end", async () =
   const mine = await sessionCookie("root");
   const lost = await computer("lost", mine.userId);
   const ask = async () => (await lost.api("POST", "/api/v1/login-links", { next: "/" })).body.url as string;
-  const cookie = cookieFrom(await follow(await ask()), SESSION);
+  const cookie = cookieFrom(await followLink(await ask()), SESSION);
   expect((await browserGet("/", cookie)).status).toBe(200);
   const unused = await ask();
   const body = JSON.stringify({ next: "/" });
@@ -133,7 +133,7 @@ it("a revoked computer's browsers are signed out, and its links end", async () =
   const late = await heldOpen("/api/v1/login-links", Object.fromEntries(signed.headers), body);
   await browserPost(`/settings/devices/${lost.device.id}/revoke`, mine.cookie, { csrf: mine.csrf });
   expect((await browserGet("/", cookie)).status).toBe(302);
-  expect((await follow(unused)).status).toBe(403);
+  expect((await followLink(unused)).status).toBe(403);
   expect((await late()).ok).toBe(false);
 });
 
@@ -191,6 +191,8 @@ describe("a computer without access to a collection", () => {
     await laptop.run(["vault", "revoke", "harbor", "other"]);
     done = true;
     await knocking;
+    const readers = async () => (await laptop.run(["vault", "list"])).stdout.split("  ").at(-1)!.trim();
+    expect(await readers()).toBe("readers: the owner key, this computer");
     await laptop.run(["vault", "put", "harbor", "MAIL_KEY", "--stdin"], "the next value");
     expect(await reveal(laptop)).toBe("the next value");
     expect(await reveal(other)).toBe("");

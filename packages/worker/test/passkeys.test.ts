@@ -1,7 +1,15 @@
 import { describe, expect, it } from "@artifact/testing";
 import { createInvite } from "../src/accounts/invites.ts";
 import { type SoftPasskey, softPasskey } from "./support/authenticator.ts";
-import { browserGet, browserPost, createDevice, ORIGIN, sessionCookie, signedJson } from "./support/helpers.ts";
+import {
+  browserGet,
+  browserPost,
+  createDevice,
+  followLink,
+  ORIGIN,
+  sessionCookie,
+  signedJson,
+} from "./support/helpers.ts";
 import { env, SELF } from "./support/runtime.ts";
 
 /** Cookie header value from a response's Set-Cookie (name=value only). */
@@ -286,7 +294,7 @@ describe("signing in on a phone from the account page", () => {
     const page = await (await browserPost("/account/phone-link", viewer.cookie, { csrf: viewer.csrf })).text();
     expect(page).toContain("<svg");
     const url = new RegExp(`${ORIGIN}/auth/link/[A-Za-z0-9_-]+`).exec(page)![0];
-    const res = await SELF.fetch(url, { redirect: "manual" });
+    const res = await followLink(url);
     expect(res.status).toBe(200);
     expect(await res.text()).toContain("url=/account#passkeys");
     const session = cookieFrom(res, "__Host-artifact_session").split("=")[1];
@@ -294,7 +302,7 @@ describe("signing in on a phone from the account page", () => {
       .bind(session)
       .first<{ user_id: string }>();
     expect(row?.user_id).toBe(viewer.userId);
-    expect((await SELF.fetch(url, { redirect: "manual" })).status).toBe(403);
+    expect((await followLink(url)).status).toBe(403);
   });
 
   it("needs the CSRF token", async () => {
@@ -318,7 +326,7 @@ describe("login links from the CLI", () => {
     const { url } = (await created.json()) as { url: string };
     expect(url).toMatch(new RegExp(`^${ORIGIN}/auth/link/`));
 
-    const res = await SELF.fetch(url, { redirect: "manual" });
+    const res = await followLink(url);
     expect(res.status).toBe(200);
     expect(await res.text()).toContain('content="0;url=/a/abc"');
     const session = cookieFrom(res, "__Host-artifact_session");
@@ -331,13 +339,13 @@ describe("login links from the CLI", () => {
     expect((await browserGet("/settings", session)).status).toBe(302);
     expect((await browserGet("/account", session)).status).toBe(302);
 
-    expect((await SELF.fetch(url, { redirect: "manual" })).status).toBe(403);
+    expect((await followLink(url)).status).toBe(403);
   });
 
   it("lets in one of two browsers that follow a link at once", async () => {
     const { device } = await approvedDevice();
     const { url } = (await (await signedJson(device, "POST", "/api/v1/login-links", {})).json()) as { url: string };
-    const answers = await Promise.all([1, 2].map(() => SELF.fetch(url, { redirect: "manual" })));
+    const answers = await Promise.all([1, 2].map(() => followLink(url)));
     expect(answers.map((res) => res.status).sort()).toEqual([200, 403]);
     expect(answers.map((res) => res.headers.getSetCookie().length).sort()).toEqual([0, 1]);
   });
@@ -348,7 +356,7 @@ describe("login links from the CLI", () => {
     await env.DB.prepare("update login_links set expires_at = ?")
       .bind(new Date(Date.now() - 1000).toISOString())
       .run();
-    expect((await SELF.fetch(url, { redirect: "manual" })).status).toBe(403);
+    expect((await followLink(url)).status).toBe(403);
   });
 
   it("does not send the browser off the site", async () => {
@@ -356,14 +364,14 @@ describe("login links from the CLI", () => {
     const { url } = (await (
       await signedJson(device, "POST", "/api/v1/login-links", { next: "//evil.example" })
     ).json()) as { url: string };
-    expect(await (await SELF.fetch(url, { redirect: "manual" })).text()).toContain('content="0;url=/"');
+    expect(await (await followLink(url)).text()).toContain('content="0;url=/"');
   });
 
   it("rejects a control-character redirect and revokes an orphaned device", async () => {
     const { device } = await approvedDevice();
     const safe = await signedJson(device, "POST", "/api/v1/login-links", { next: "/\t/evil.example" });
     const { url } = (await safe.json()) as { url: string };
-    expect(await (await SELF.fetch(url, { redirect: "manual" })).text()).toContain('content="0;url=/"');
+    expect(await (await followLink(url)).text()).toContain('content="0;url=/"');
 
     await env.DB.prepare("update devices set user_id = null where id = ?").bind(device.id).run();
     const denied = await signedJson(device, "POST", "/api/v1/login-links", {});

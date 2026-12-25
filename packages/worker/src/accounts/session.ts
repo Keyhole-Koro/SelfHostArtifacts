@@ -17,8 +17,10 @@ const SESSION_DAYS = 30;
 export const signedOut = () =>
   new Refusal(403, "signed_out", "This browser was signed out, or this computer taken off the site, a moment ago.");
 
-/** Signs somebody in, in this browser. What the rest of the request does is theirs. */
+/** Signs somebody in, in this browser, and whoever was signed in here out. What the rest of the request does is theirs. */
 export async function startSession(c: Context<AppEnv>, userId: string, sessionKind: SessionKind): Promise<void> {
+  const before = getCookie(c, SESSION_COOKIE);
+  if (before) await deleteSession(c.env.DB, before);
   const id = randomToken();
   const expires = new Date(Date.now() + SESSION_DAYS * 864e5);
   await insertSession(c.env.DB, {

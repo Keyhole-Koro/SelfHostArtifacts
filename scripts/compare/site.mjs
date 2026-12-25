@@ -260,7 +260,7 @@ export class Browser {
   }
 
   get(path, headers = {}) {
-    return this.#ask("GET", path, headers);
+    return this.#ask("GET", path, { "sec-fetch-site": "none", ...headers });
   }
 
   /** Sends a form of the site. A field may have several values. */

@@ -210,4 +210,36 @@ describe("a phone", () => {
     const again = await open(link, undefined, PHONE);
     await expect(again.getByRole("heading", { name: "This sign-in link has expired" })).toBeVisible();
   });
+
+  it(
+    "asks when another site leads to such a link, and before one person gives way to another",
+    inChromium,
+    async () => {
+      const linkOf = async (name: string, role?: "root") => {
+        const page = await open("/account", await person(name, role));
+        await page.getByRole("button", { name: "Show the QR code" }).click();
+        await page.getByText("Show the link instead").click();
+        return page.getByText("/auth/link/").innerText();
+      };
+      const page = await open("about:blank", undefined, PHONE);
+      const isLedTo = async (link: string) => {
+        await page.goto("about:blank");
+        await page.setContent(`<a href="${link}">Look at this</a>`);
+        await page.getByRole("link").click();
+        await page.getByRole("button", { name: "Sign in" }).click();
+      };
+      const mika = await linkOf("Mika", "root");
+      const noa = await linkOf("Noa");
+      await isLedTo(mika);
+      await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Mika");
+      await isLedTo(noa);
+      await expect(page.getByRole("heading", { name: "Sign in as Noa?" })).toBeVisible();
+      await expect(page.getByText("You are signed in here as Mika (owner). The link is for Noa (guest)")).toBeVisible();
+      await page.getByRole("link", { name: "Stay as you are" }).click();
+      await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Mika");
+      await isLedTo(noa);
+      await page.getByRole("button", { name: "Switch" }).click();
+      await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Noa");
+    },
+  );
 });

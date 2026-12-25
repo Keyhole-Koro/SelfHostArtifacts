@@ -122,6 +122,10 @@ export function browserGet(path: string, cookie?: string, more: Record<string, s
   return SELF.fetch(`${ORIGIN}${path}`, { headers: { ...(cookie ? { cookie } : {}), ...more }, redirect: "manual" });
 }
 
+/** Follows a link that signs somebody in, from a terminal or a QR code: from no other site, as the browser says. */
+export const followLink = (url: string, cookie?: string): Promise<Response> =>
+  browserGet(new URL(url, ORIGIN).pathname, cookie, { "sec-fetch-site": "none" });
+
 export function browserPost(
   path: string,
   cookie: string,

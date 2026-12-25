@@ -72,20 +72,23 @@ describe("the screen for signing in", () => {
 });
 
 describe("a link that signs in", () => {
-  async function link(next: string, session_kind = "full"): Promise<string> {
+  async function link(next: string, { kind = "full", of }: { kind?: string; of?: string } = {}): Promise<string> {
     const token = crypto.randomUUID();
     await env.DB.prepare(
       "insert into login_links (token_hash, user_id, next, expires_at, session_kind) values (?, ?, ?, '2999-01-01', ?)",
     )
-      .bind(await sha256Hex(token), await createTestUser("root"), next, session_kind)
+      .bind(await sha256Hex(token), of ?? (await createTestUser("root")), next, kind)
       .run();
     return `/auth/link/${token}`;
   }
+  /** What a browser gets that comes from a terminal or a QR code, and from no other site. */
+  const FROM_OUTSIDE = { ...JAPANESE, "sec-fetch-site": "none" };
+  const signsIn = (answer: Response) => /^__Host-artifact_session=[^;]/.test(answer.headers.get("set-cookie") ?? "");
 
   it("goes on by itself to where it leads, once", async () => {
     const path = await link("/a/0123456789abcdef?comments=1&at=2");
-    const answer = await browserGet(path, undefined, JAPANESE);
-    expect(answer.headers.get("set-cookie")).toMatch(/^__Host-artifact_session=.*SameSite=Strict/);
+    const answer = await browserGet(path, undefined, FROM_OUTSIDE);
+    expect(answer.headers.get("set-cookie")).toMatch(/^__Host-artifact_session=.+SameSite=Strict/);
     const screen = await read(answer);
     expect(screen).toMatchObject({ status: 200, sheet: "ログインしました 続ける" });
     const next = "/a/0123456789abcdef?comments=1&amp;at=2";
@@ -101,9 +104,60 @@ describe("a link that signs in", () => {
   });
 
   it("never leads to another site", async () => {
-    const { html, ways } = await look(await link("//elsewhere.example/"));
+    const { html, ways } = await look(await link("//elsewhere.example/"), undefined, FROM_OUTSIDE);
     expect(ways).toEqual(["/"]);
     expect(html).not.toContain("elsewhere");
+  });
+
+  it("asks whoever another site has led here, because the browser does not say then who is signed in", async () => {
+    const path = await link("/p/Harbor", { of: await createTestUser("viewer") });
+    for (const from of ["cross-site", undefined]) {
+      const answer = await browserGet(path, undefined, { ...JAPANESE, ...(from && { "sec-fetch-site": from }) });
+      expect(answer.headers.getSetCookie()).toEqual([]);
+      const screen = await read(answer);
+      expect(screen.sheet).toBe(
+        "Viewerとしてログインしますか？ 開いたのは、このブラウザでログインするためのリンクです。 ログイン",
+      );
+      expect(screen.html).not.toContain("http-equiv");
+    }
+    expect((await browserPost(path, "", {}, "https://elsewhere.example")).status).toBe(403);
+    const answer = await browserPost(path, "", {});
+    expect(signsIn(answer)).toBe(true);
+    expect((await read(answer)).ways).toEqual(["/p/Harbor"]);
+  });
+
+  it("does not make somebody else of whoever is signed in, unless they agree", async () => {
+    const alex = await sessionCookie("root");
+    const path = await link("/p/Harbor", { of: await createTestUser("viewer") });
+    const asks =
+      "Viewerとしてログインしますか？ このブラウザでは、Owner（オーナー）としてログインしています。このリンクはViewer（ゲスト）用で、切り替えたあとにすることは、その人がしたことになります。 切り替えない 切り替える";
+    expect(await look(path, alex.cookie, FROM_OUTSIDE)).toMatchObject({
+      status: 200,
+      sheet: asks,
+      ways: ["/p/Harbor"],
+    });
+    // As when another site led here: then only the form that is sent from our page brings the cookie.
+    const unasked = await browserPost(path, alex.cookie, { csrf: "" }, ORIGIN, JAPANESE);
+    expect(unasked.headers.getSetCookie()).toEqual([]);
+    expect((await read(unasked)).sheet).toBe(asks);
+    expect((await browserGet("/", alex.cookie)).status).toBe(200);
+
+    expect(signsIn(await browserPost(path, alex.cookie, { csrf: alex.csrf }))).toBe(true);
+    expect((await browserGet("/", alex.cookie)).status).toBe(302);
+    expect((await browserPost(path, alex.cookie, { csrf: alex.csrf })).status).toBe(403);
+  });
+
+  it("leaves whoever may do more signed in as they are, and lets others do more", async () => {
+    const { cookie, userId } = await sessionCookie("root");
+    for (const kind of ["device", "full"]) {
+      const answer = await browserGet(await link("/p/Harbor", { of: userId, kind }), cookie, FROM_OUTSIDE);
+      expect(answer.headers.getSetCookie()).toEqual([]);
+      expect((await read(answer)).ways).toEqual(["/p/Harbor"]);
+    }
+    await env.DB.prepare("update sessions set session_kind = 'device' where user_id = ?").bind(userId).run();
+    expect(signsIn(await browserGet(await link("/", { of: userId }), cookie, FROM_OUTSIDE))).toBe(true);
+    const { results } = await env.DB.prepare("select session_kind from sessions where user_id = ?").bind(userId).all();
+    expect(results).toEqual([{ session_kind: "full" }]);
   });
 });
 

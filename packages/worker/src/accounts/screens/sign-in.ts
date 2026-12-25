@@ -1,10 +1,10 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
-import type { AppEnv, SessionKind } from "../../core/app.ts";
+import type { AppEnv, SessionKind, Viewer } from "../../core/app.ts";
 import { audit } from "../../core/audit.ts";
 import { safeNext } from "../../core/internal-path.ts";
 import { forScript, Refusal } from "../../core/refusal.ts";
-import { jsonBody } from "../../core/request.ts";
+import { formFields, jsonBody } from "../../core/request.ts";
 import { aloneScreen } from "../../ui/alone.ts";
 import { field } from "../../ui/forms.ts";
 import { type Html, html } from "../../ui/html.ts";
@@ -14,7 +14,7 @@ import { inTheirWords } from "../../ui/refused.ts";
 import { type Visit, visitOf } from "../../ui/screen.ts";
 import { beginCeremony, takeCeremony } from "../ceremony.ts";
 import { acceptInvite, inviteBehind } from "../invites.ts";
-import { openLink } from "../login-links.ts";
+import { linkBehind, useLink } from "../login-links.ts";
 import {
   authenticationOptions,
   authenticationSchema,
@@ -118,18 +118,48 @@ auth.post("/logout", signedIn, fromForm, async (c) => {
 
 // --- With a link that a computer or another browser made ---
 
-auth.get("/link/:token", async (c) => {
+/**
+ * Follows the link behind a token, or asks first: whoever makes a link could send it to somebody else, who would then do
+ * things in the name of the first without knowing it. `agreed` is the token of the session that is to give way.
+ */
+async function follow(c: Context<AppEnv>, token: string, { asks, agreed }: { asks?: boolean; agreed?: string }) {
+  const { work, config } = c.var;
   const visit = visitOf(c);
   const t = COMING_IN[visit.lang];
-  const link = await openLink(c.var.work, c.req.param("token"));
+  const link = await linkBehind(work, token);
   if (!link) return c.html(ended(visit, t.linkEnded, t.linkLasts), 403);
-  await signIn(c, link.user_id, link.session_kind, link.session_kind === "device" ? "device_link" : "phone_link");
-  const goesOn = safeNext(link.next, c.var.config.origin);
+  const goesOn = safeNext(link.next, config.origin);
+  const here = await currentViewer(c);
+  const isOther = here !== undefined && here.userId !== link.user_id;
+  if (asks || (isOther && here.csrf !== agreed)) {
+    const called = ({ name, role }: Pick<Viewer, "name" | "role">) => (role === "root" ? t.owner(name) : t.guest(name));
+    const [says, stays, csrf] = isOther
+      ? [t.switches(called(here), called(link)), html`<a class="btn" href="${goesOn}">${t.stay}</a>`, here.csrf]
+      : [t.ledHere, null, ""];
+    const inner = html`<p>${title(says)}</p>
+<form class="acts" method="post" action="${c.req.path}"><input type="hidden" name="csrf" value="${csrf}">${stays}<button class="btn go">${isOther ? t.switch : t.signIn}</button></form>`;
+    return c.html(aloneScreen(visit, { heading: t.signInAs(link.name), inner }));
+  }
+  if (!(await useLink(work, link))) return c.html(ended(visit, t.linkEnded, t.linkLasts), 403);
+  // Whoever is signed in already, and may do as much, stays so: a link of a computer is only for looking.
+  if (!here || isOther || (here.sessionKind === "device" && link.session_kind === "full"))
+    await signIn(c, link.user_id, link.session_kind, link.session_kind === "device" ? "device_link" : "phone_link");
   // Whoever follows a link comes from outside the site (the terminal, a QR code), and then the browser does not send our
   // SameSite=Strict cookie on a redirect. It does when a page of ours goes on by itself.
   const inner = html`<p class="acts"><a class="btn go" href="${goesOn}">${t.goOn}</a></p>`;
   return c.html(aloneScreen(visit, { heading: t.signedIn, inner, goesOn }));
-});
+}
+
+// When another site led here, the browser keeps the cookie of its session back, and we do not know who is signed in.
+auth.get("/link/:token", (c) =>
+  follow(c, c.req.param("token"), {
+    asks: !["none", "same-origin", "same-site"].includes(c.req.header("sec-fetch-site") ?? ""),
+  }),
+);
+
+auth.post("/link/:token", sameOrigin, async (c) =>
+  follow(c, c.req.param("token"), { agreed: (await formFields(c)).one("csrf") }),
+);
 
 // --- With an invite ---
 

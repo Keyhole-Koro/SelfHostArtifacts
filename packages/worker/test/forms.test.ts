@@ -82,6 +82,8 @@ const FORMS: Record<string, string[]> = {
   // Whoever comes to sign in, with an invite or for a secret.
   "200 200 200 403 200": ["POST /auth/passkey/login/options"],
   "400 400 400 403 400": ["POST /auth/passkey/login/verify"],
+  // The link does not work; for one that does, coming-in.test.ts shows whom the site asks.
+  "403 403 403 403 403": ["POST /auth/link/:token"],
   "404 404 404 403 404": [
     "POST /invite/:token/options",
     "POST /invite/:token/verify",

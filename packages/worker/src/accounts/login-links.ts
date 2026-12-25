@@ -10,7 +10,8 @@ import {
   deviceById,
   getUser,
   insertLoginLink,
-  type LoginLinkRow,
+  type LinkForPerson,
+  linkWithPerson,
   revokeDevice,
   useLoginLink,
 } from "./store.ts";
@@ -73,7 +74,11 @@ async function approverOf(work: Work, { id, userId }: Device): Promise<string | 
   return (await deviceById(work.db, id))?.user_id ?? undefined;
 }
 
-/** Whom a link signs in, and where it goes on. Undefined when it does not work, or not any more. */
-export async function openLink({ db }: Work, token: string): Promise<LoginLinkRow | undefined> {
-  return useLoginLink(db, await sha256Hex(token), new Date().toISOString());
+/** Whom a link would sign in, and where it goes on. Undefined when it does not work, or not any more. */
+export async function linkBehind({ db }: Work, token: string): Promise<LinkForPerson | undefined> {
+  return linkWithPerson(db, await sha256Hex(token), new Date().toISOString());
 }
+
+/** Uses the link up. False when somebody else did a moment ago. */
+export const useLink = async ({ db }: Work, { token_hash }: LinkForPerson): Promise<boolean> =>
+  useLoginLink(db, token_hash, new Date().toISOString());

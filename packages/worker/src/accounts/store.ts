@@ -225,6 +225,17 @@ export interface LoginLinkRow {
   used_at: string | null;
 }
 
+/** A link with the person whom it signs in. */
+export type LinkForPerson = LoginLinkRow & { name: string; role: Role };
+
+/** Undefined when it does not work, or not any more. */
+export const linkWithPerson = (db: D1Database, tokenHash: string, now: string): Promise<LinkForPerson | undefined> =>
+  first(
+    db,
+    sql`select l.*, u.name, u.role from login_links l join users u on u.id = l.user_id
+      where token_hash = ${tokenHash} and ${works(now)}`,
+  );
+
 /** Who asks for a link: a browser that is signed in, or a computer. */
 export type Asking = { sessionId: string } | { deviceId: string };
 
@@ -246,8 +257,8 @@ export async function insertLoginLink(
   return made > 0;
 }
 
-export const useLoginLink = (db: D1Database, tokenHash: string, now: string): Promise<LoginLinkRow | undefined> =>
-  first(db, sql`update login_links set used_at = ${now} where token_hash = ${tokenHash} and ${works(now)} returning *`);
+export const useLoginLink = async (db: D1Database, tokenHash: string, now: string): Promise<boolean> =>
+  (await run(db, sql`update login_links set used_at = ${now} where token_hash = ${tokenHash} and ${works(now)}`)) > 0;
 
 // --- Computers, and their requests to be paired ---
 

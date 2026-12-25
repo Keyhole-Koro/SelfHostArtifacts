@@ -29,6 +29,14 @@ export const COMING_IN = inLanguages({
     createPasskey: "Create a passkey",
     howUsed: "Your device asks for your fingerprint, your face or its passcode. There is no password.",
 
+    signInAs: (name: string) => `Sign in as ${name}?`,
+    ledHere: "You followed a link that signs you in, in this browser.",
+    switches: (you: string, them: string) =>
+      `You are signed in here as ${you}. The link is for ${them}, and what you do after it is done in that name.`,
+    owner: (name: string) => `${name} (owner)`,
+    guest: (name: string) => `${name} (guest)`,
+    stay: "Stay as you are",
+    switch: "Switch",
     signedIn: "Signed in",
     goOn: "Continue",
     signedOut: "Signed out",
@@ -58,6 +66,14 @@ export const COMING_IN = inLanguages({
     createPasskey: "パスキーを作る",
     howUsed: "指紋、顔、端末のパスコードのどれかで確かめます。パスワードはありません。",
 
+    signInAs: (name: string) => `${name}としてログインしますか？`,
+    ledHere: "開いたのは、このブラウザでログインするためのリンクです。",
+    switches: (you: string, them: string) =>
+      `このブラウザでは、${you}としてログインしています。このリンクは${them}用で、切り替えたあとにすることは、その人がしたことになります。`,
+    owner: (name: string) => `${name}（オーナー）`,
+    guest: (name: string) => `${name}（ゲスト）`,
+    stay: "切り替えない",
+    switch: "切り替える",
     signedIn: "ログインしました",
     goOn: "続ける",
     signedOut: "ログアウトしました",
