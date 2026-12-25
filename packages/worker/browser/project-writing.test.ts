@@ -70,6 +70,15 @@ describe("what one writes on the screen of a project", () => {
     await expect(wish(page)).toHaveValue("Put the map on the right");
   });
 
+  it("stands in its field again once one takes it back", async () => {
+    await issue("Which rope?", { project: "Dune", key: "DUN", decision: "What do you think?" });
+    const page = await open("/p/Dune", mika);
+    await answer(page).fill("Hemp, as it floats");
+    await press(page, "Answer");
+    await press(said(page), "Undo");
+    await expect(answer(page)).toHaveValue("Hemp, as it floats");
+  });
+
   it("makes room for an example only where nothing is written", async () => {
     await project("Dock", "DOC");
     const page = await open("/p/Dock?panel=ask", mika);

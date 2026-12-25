@@ -24,11 +24,20 @@ function alike(field: Field): void {
     if (twin !== field) twin.value = field.value;
 }
 
-/** What was in a form has arrived, and is no draft any more, unless they have gone on writing meanwhile. */
+const nothing = () => {};
+/** Makes a draft again of what has arrived last. */
+let writeAgain = nothing;
+
+/**
+ * What was in a form has arrived, and is no draft any more, unless they have gone on writing meanwhile. If the form took back
+ * what was sent before it, those words stand in their field again.
+ */
 export function arrived(form: HTMLFormElement, sent: URLSearchParams): void {
+  if (form.closest(".toast")) writeAgain();
+  writeAgain = nothing;
   const fields = all<Field>("[data-draft]", form);
   if (fields.some(({ name, value }) => value !== sent.get(name))) return;
-  forgetDrafts(form);
+  writeAgain = forgetDrafts(form);
   form.reset();
   fields.forEach(alike);
 }
