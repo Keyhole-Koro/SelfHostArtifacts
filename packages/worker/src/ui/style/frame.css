@@ -396,6 +396,29 @@ a.grab,
   display: none;
 }
 
+/* ---- What was pressed is on its way. It shows as soon as that takes longer than a moment. ---- */
+.turning::before {
+  content: "";
+  position: fixed;
+  z-index: 60;
+  inset: 0 0 auto;
+  border-top: 2px solid var(--ink);
+  transform-origin: left;
+  animation: on-its-way 10s cubic-bezier(0, 0.7, 0.3, 1) 0.15s both;
+}
+@keyframes on-its-way {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(0.95);
+  }
+}
+form[aria-busy="true"] {
+  opacity: 0.5;
+  transition: opacity 0.2s 0.15s;
+}
+
 /* ---- From 1000 px ---- */
 @media (min-width: 1000px) {
   .mode {

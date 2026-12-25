@@ -73,24 +73,28 @@ export async function turn(address: string, how: How = "push", held?: Element | 
   }
 }
 
-/** Sends a form as if the page did, and shows where it leads. What the server refuses, it says in a line. */
+/**
+ * Sends a form as if the page did, and shows where it leads. What the server refuses, it says in a line. Another press
+ * on the form does nothing until its answer is there.
+ */
 export async function send(form: HTMLFormElement, button: HTMLElement | null): Promise<void> {
+  if (form.ariaBusy === "true") return;
   const body = new URLSearchParams(new FormData(form, button) as unknown as Record<string, string>);
   const signal = ask(location.href);
   root.classList.add("turning");
-  form.inert = true;
+  form.ariaBusy = "true";
   try {
     const answer = await post(form.action, body);
+    form.ariaBusy = null;
     if (!answer) return say(t.notSent);
     if (answer.url.pathname.startsWith("/auth/")) return say(t.signedOut, signIn());
-    if (answer.ok) arrived(form);
-    if (answer.ok && !signal.aborted) return await show(answer, "replace", signal);
+    if (answer.ok) arrived(form, body);
+    if (answer.ok && !signal.aborted) return await show(answer, "replace", signal, form);
     // It is refused because something is not any more as this screen shows it. Or they have gone on to another screen
     // meanwhile, and stay there: what has changed shows on that one too, unless a third one is on its way.
     if (!signal.aborted || !isGoingOn()) await turn(location.href, "refresh");
     if (!answer.ok) say(refusalWords(answer.status, answer.text, lang));
   } finally {
-    form.inert = false;
     isDone(signal);
   }
 }

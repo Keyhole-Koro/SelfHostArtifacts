@@ -17,11 +17,13 @@ function alike(field: Field): void {
     if (twin !== field) twin.value = field.value;
 }
 
-/** What was in a form has arrived, and is no draft any more. */
-export function arrived(form: HTMLFormElement): void {
+/** What was in a form has arrived, and is no draft any more, unless they have gone on writing meanwhile. */
+export function arrived(form: HTMLFormElement, sent: URLSearchParams): void {
+  const fields = all<Field>("[data-draft]", form);
+  if (fields.some(({ name, value }) => value !== sent.get(name))) return;
   forgetDrafts(form);
   form.reset();
-  all<Field>("[data-draft]", form).forEach(alike);
+  fields.forEach(alike);
 }
 
 /** The fields that have come with a screen hold what was written in them the last time. */

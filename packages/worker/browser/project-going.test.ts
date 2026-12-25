@@ -3,7 +3,7 @@ import type { FrontStep } from "@artifact/shared";
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator, Page } from "playwright";
 import { answered, DESK, expect, hold, mayLog, open, PHONE } from "./browser.ts";
-import { asked, centre, change, choose, follow, left, press, project, right, said, UPRIGHT } from "./project.ts";
+import { asked, centre, change, choose, follow, left, panel, press, project, right, said, UPRIGHT } from "./project.ts";
 import { issue, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -216,6 +216,30 @@ describe("what is asked for last", () => {
     goOn();
     await expect(waits).not.toContainText("1");
     await expect(heading(page, "Issues")).toBeVisible();
+  });
+});
+
+describe("a press whose answer takes a while", () => {
+  /** How much of the window the line at its top has crossed. */
+  const line = (page: Page) =>
+    page.evaluate(() => new DOMMatrix(getComputedStyle(document.documentElement, "::before").transform).a);
+
+  it("shows that something is on its way, and leaves the focus where it is; a second one does nothing", async () => {
+    await project("Basin", "BAS");
+    const page = await open("/p/Basin?panel=ask", mika);
+    const button = panel(page).getByRole("button", { name: "Send" });
+    const onItsWay = panel(page).locator("form[aria-busy=true]");
+    const goOn = await hold(page, /\/wishes$/);
+    await panel(page).getByRole("textbox").fill("Put the map on the right");
+    await button.press("Enter");
+    await expect(onItsWay).toHaveCount(1);
+    await expect.poll(() => line(page)).toBeGreaterThan(0.5);
+    await button.press("Enter");
+    goOn();
+    await expect(said(page)).toHaveText("Kept for the next agent");
+    await expect(panel(page).getByRole("listitem")).toHaveCount(1);
+    await expect(onItsWay).toHaveCount(0);
+    await expect(button).toBeFocused();
   });
 });
 

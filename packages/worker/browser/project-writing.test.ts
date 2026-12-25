@@ -1,6 +1,6 @@
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Page } from "playwright";
-import { answered, expect, mayLog, open, signIn } from "./browser.ts";
+import { answered, expect, hold, mayLog, open, signIn } from "./browser.ts";
 import { centre, follow, panel, press, project, said } from "./project.ts";
 import { elsewhere, issue, type Person, person } from "./seed.ts";
 
@@ -56,6 +56,19 @@ describe("what one writes on the screen of a project", () => {
     await expect(wish(page)).toHaveValue("");
     await page.reload();
     await expect(wish(page)).toHaveValue("");
+  });
+
+  it("stays in its field with what one adds while it is being sent", async () => {
+    await project("Mole", "MOL");
+    const page = await open("/p/Mole?panel=ask", mika);
+    const goOn = await hold(page, /\/wishes$/);
+    await wish(page).fill("Put the map");
+    await press(panel(page), "Send");
+    await wish(page).press("End");
+    await wish(page).pressSequentially(" on the right");
+    goOn();
+    await expect(panel(page).getByRole("listitem")).toContainText("Put the map");
+    await expect(wish(page)).toHaveValue("Put the map on the right");
   });
 
   it("makes room for an example only where nothing is written", async () => {

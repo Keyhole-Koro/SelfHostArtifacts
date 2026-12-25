@@ -14,9 +14,9 @@ const isSameTitle = (from: Element, to: Element) => from.classList.contains("w")
 
 function attributes(from: Element, to: Element): void {
   for (const { name } of [...from.attributes])
-    if (!to.hasAttribute(name) && !isTheirs(from, name)) from.removeAttribute(name);
+    if (!to.hasAttribute(name) && !isOurs(from, name)) from.removeAttribute(name);
   for (const { name, value } of to.attributes) {
-    if (from.getAttribute(name) === value || isTheirs(from, name)) continue;
+    if (from.getAttribute(name) === value || isOurs(from, name)) continue;
     from.setAttribute(name, value);
     // What somebody has written in a field stands there whatever its attribute says.
     if (name === "value" && from instanceof HTMLInputElement && from !== document.activeElement) from.value = value;
@@ -31,8 +31,9 @@ function text(from: HTMLTextAreaElement, { defaultValue }: HTMLTextAreaElement):
   if (!isTheirs) from.value = defaultValue;
 }
 
-/** Whether something is folded open is the reader's business. */
-const isTheirs = (element: Element, name: string) => name === "open" && element instanceof HTMLDetailsElement;
+/** Only this page knows that a form is on its way, and what its reader has folded open. */
+const isOurs = (element: Element, name: string) =>
+  name === "aria-busy" || (name === "open" && element instanceof HTMLDetailsElement);
 
 function children(from: Element, to: Element): void {
   const old = new Map<string, Element>();
