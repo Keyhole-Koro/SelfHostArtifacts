@@ -54,16 +54,16 @@ export function helpOn(words: string[]): string {
 
 /** The command that these words begin with, and the words after its name. */
 function commandOf(words: string[]): { command: Command; words: string[] } {
-  for (const n of [3, 2, 1]) {
-    const command = OTHER_COMMANDS.find((c) => c.name === words.slice(0, n).join(" "));
-    if (command) return { command, words: words.slice(n) };
-  }
-  for (const n of [2, 1]) {
-    const group = words.slice(0, n).join(" ");
-    const next = OTHER_COMMANDS.filter((c) => c.name.startsWith(`${group} `)).map((c) => c.name.split(" ")[n]);
+  const named = OTHER_COMMANDS.map((command) => ({ command, name: command.name.split(" ") }));
+  const found = named.find(({ name }) => name.every((word, i) => word === words[i]));
+  if (found) return { command: found.command, words: words.slice(found.name.length) };
+  // Only the beginning of a name is there: say what may come next.
+  for (let n = Math.min(words.length, 2); n > 0; n--) {
+    const group = words.slice(0, n);
+    const next = named.filter(({ name }) => group.every((word, i) => word === name[i])).map(({ name }) => name[n]);
     if (!next.length) continue;
-    const more = group === "vault target" ? " <collection> <name> …" : ". Run `artifact help`.";
-    throw new ArtifactError(`Usage: artifact ${group} ${[...new Set(next)].join("|")}${more}`, "bad_args");
+    const more = group.join(" ") === "vault target" ? " <collection> <name> …" : ". Run `artifact help`.";
+    throw new ArtifactError(`Usage: artifact ${group.join(" ")} ${[...new Set(next)].join("|")}${more}`, "bad_args");
   }
   throw new ArtifactError(`Unknown command "${words[0]}". Run \`artifact help\`.`, "bad_args");
 }

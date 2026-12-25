@@ -95,6 +95,16 @@ describe("an option", () => {
   });
 });
 
+/** What a person is told about a command line. */
+function told(args: string[]): string {
+  try {
+    read(args);
+  } catch (e) {
+    return (e as Error).message;
+  }
+  return "nothing";
+}
+
 describe("a command line with a mistake", () => {
   let f: CliFixture;
   beforeEach(async () => {
@@ -133,14 +143,6 @@ describe("a command line with a mistake", () => {
   });
 
   it("names the option or what is wrong with it", () => {
-    const told = (args: string[]) => {
-      try {
-        read(args);
-      } catch (e) {
-        return (e as Error).message;
-      }
-      return "nothing";
-    };
     const url = "https://artifacts.example.com/a/x7k2m9q4p1r8t3v6";
     expect(told(["delete", url, "--dry-run"])).toBe("`artifact delete` does not take --dry-run: it takes none.");
     expect(told(["delete", url, url])).toBe(
@@ -166,6 +168,24 @@ describe("a command line with a mistake", () => {
     expect(told(["vault", "put", "demo", "API_KEY", "s3cret"])).toBe(
       "`artifact vault put` takes 2 words after it, not 3. `artifact vault put --help` shows which.",
     );
+  });
+
+  it("that ends before the command is named says what may come next", () => {
+    const secret = "Usage: artifact secret share|request|status|send|delete. Run `artifact help`.";
+    const target = "Usage: artifact vault target add|remove|list <collection> <name> …";
+    const lines: [args: string[], told: string][] = [
+      [["secret"], secret],
+      [["--json", "secret"], secret],
+      [["secret", "steal"], secret],
+      [
+        ["vault"],
+        "Usage: artifact vault init|key|devices|create|list|show|put|use|ledger|grant|revoke|rotate|destroy|recover|target|status|push|import. Run `artifact help`.",
+      ],
+      [["vault", "target"], target],
+      [["vault", "target", "move", "demo"], target],
+      [["vault create", "demo"], 'Unknown command "vault create". Run `artifact help`.'],
+    ];
+    for (const [args, says] of lines) expect(told(args), args.join(" ")).toBe(says);
   });
 
   it("takes only whole numbers from 1 where a number belongs", () => {
