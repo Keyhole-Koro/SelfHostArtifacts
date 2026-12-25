@@ -115,8 +115,6 @@ interface FrontWords {
   did: Record<Exclude<Done, "answered" | "moved">, string>;
   /** Something is undone, but not what was changed again since. */
   undoneExcept: (names: readonly string[]) => string;
-  /** Why something could not be done, by the code of the refusal. */
-  problems: Record<string, string>;
 }
 
 export const FRONT_WORDS = inLanguages<FrontWords>({
@@ -269,17 +267,6 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       nothing: "Nothing was left to undo",
     },
     undoneExcept: (names) => `Undone, except what was changed again since: ${names.join(", ")}`,
-    problems: {
-      decided: "This was decided already.",
-      does_not_fit: "The screen has changed since, and this does not fit any more.",
-      changed_meanwhile: "The screen was changed in the meantime. Look at it again.",
-      bad_change: "There is no such screen any more.",
-      bad_front: "This does not fit into the screen as it is now.",
-      nothing_there: "There is nothing in this project yet.",
-      stale_page: "This page is out of date. Load it again.",
-      empty_centre: "The centre needs a block. Put another one there first.",
-      no_wish: "An agent has taken this up already.",
-    },
   },
   ja: {
     top: "トップ",
@@ -426,17 +413,6 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       nothing: "元に戻すものは残っていません",
     },
     undoneExcept: (names) => `元に戻しました。あとで変わったものは、そのままです：${names.join("、")}`,
-    problems: {
-      decided: "この提案には、もう返事をしています。",
-      does_not_fit: "提案のあとで画面が変わったため、もう適用できません。",
-      changed_meanwhile: "その間に画面が変わりました。もう一度見てください。",
-      bad_change: "その画面は、もうありません。",
-      bad_front: "いまの画面には入りません。",
-      nothing_there: "このプロジェクトには、まだ何もありません。",
-      stale_page: "ページが古くなっています。読み込み直してください。",
-      empty_centre: "中央にはブロックが必要です。先に別のブロックを置いてください。",
-      no_wish: "エージェントがもう引き受けています。",
-    },
   },
 });
 

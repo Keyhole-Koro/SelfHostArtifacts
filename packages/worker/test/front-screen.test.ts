@@ -273,6 +273,18 @@ describe("a form of the front", () => {
     expect((await send("/p/Nowhere/front/wishes", { text: "Anything" })).status).toBe(404);
   });
 
+  it("is refused in the reader's own words", async () => {
+    const refused = async (form: Record<string, string>, path = "/p/Harbor/front/wishes") =>
+      Promise.all(["en", "ja"].map(async (lang) => (await send(path, form, owner, { "accept-language": lang })).text));
+    expect(await refused({ text: " " })).toEqual(["Say what should change.", "変えたいことを書いてください。"]);
+    const outOfDate = [
+      "This page is out of date. Load it again.",
+      "ページが古くなっています。読み込み直してください。",
+    ];
+    expect(await refused({ csrf: "old" })).toEqual(outOfDate);
+    expect(await refused({ csrf: "old" }, "/issues/HAR-1"), "the same words everywhere").toEqual(outOfDate);
+  });
+
   it("leads back into its project, whatever it was told", async () => {
     await page("Pier", "Planks");
     const to = async (back: string) => (await send("/p/Pier/front/changes/0/return", { back })).to;

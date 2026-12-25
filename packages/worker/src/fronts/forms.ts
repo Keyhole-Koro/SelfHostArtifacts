@@ -4,11 +4,12 @@ import { z } from "zod";
 import { fromForm, onlyOwner } from "../accounts/session.ts";
 import type { AppEnv } from "../core/app.ts";
 import { safeNext } from "../core/internal-path.ts";
-import { refuse as answerRefused, Refusal } from "../core/refusal.ts";
+import { Refusal } from "../core/refusal.ts";
 import { checked, type Fields, formFields } from "../core/request.ts";
 import type { Work } from "../core/work.ts";
 import { projectAddress } from "../ui/frame.ts";
 import { type Lang, langOf } from "../ui/lang.ts";
+import { inTheirWords } from "../ui/refused.ts";
 import { addressAfter, addressWith } from "../ui/screen.ts";
 import { type Move, stepsOf } from "./arranging.ts";
 import type { Done } from "./done.ts";
@@ -25,11 +26,13 @@ import {
   takeBack,
   takeBackMoves,
 } from "./owner.ts";
+import { FRONT_REFUSED } from "./refused.ts";
 import { deleteWish, insertWish } from "./store.ts";
 import { FRONT_WORDS } from "./words.ts";
 
 /** What the owner sends from the screen of a project, to change its front. */
 export const frontForms = new Hono<AppEnv>();
+frontForms.onError(inTheirWords(FRONT_REFUSED));
 
 const FRONT = "/p/:project/front";
 type C = Context<AppEnv>;
@@ -52,23 +55,17 @@ const saying = (c: C, fields: Fields, ...did: Did): Response =>
 /** What was done, and about what: the number of the change with which it can be undone, or the parts that stay. */
 type Did = [done: Done, about?: number | string];
 
-// Whoever sent a form is a person: what is refused for a reason that they can meet, they read in their own words.
-frontForms.onError((error, c) => {
-  if (!(error instanceof Refusal)) throw error;
-  const { problems } = FRONT_WORDS[langIn(c)];
-  const say = Object.hasOwn(problems, error.code) ? problems[error.code]! : error.message;
-  return answerRefused(c, new Refusal(error.status, error.code, say));
-});
-
 // --- Sentences for the next agent ---
 
-const wish = z.string().trim().min(1).max(500);
+const wish = z.string().max(500);
 
 frontForms.post(`${FRONT}/wishes`, onlyOwner, fromForm, async (c) => {
   const { work } = c.var;
   const fields = await formFields(c);
   const { project } = await needFront(work, c.req.param("project"));
-  await insertWish(work.db, project, checked(wish, fields.one("text")), new Date().toISOString());
+  const text = fields.one("text")?.trim();
+  if (!text) throw new Refusal(400, "empty", "Say what should change.");
+  await insertWish(work.db, project, checked(wish, text), new Date().toISOString());
   return saying(c, fields, "wished");
 });
 

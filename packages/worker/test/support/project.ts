@@ -51,8 +51,13 @@ export async function see(path: string, who = owner, headers: Record<string, str
   return { status: res.status, to: res.headers.get("location"), html: await res.text() };
 }
 /** Sends a form, and gives where it leads. */
-export async function send(path: string, form: Record<string, string> = {}, who = owner) {
-  const res = await browserPost(encodeURI(path), who.cookie, { csrf: who.csrf, ...form });
+export async function send(
+  path: string,
+  form: Record<string, string> = {},
+  who = owner,
+  headers: Record<string, string> = {},
+) {
+  const res = await browserPost(encodeURI(path), who.cookie, { csrf: who.csrf, ...form }, undefined, headers);
   return { status: res.status, to: decodeURIComponent(res.headers.get("location") ?? ""), text: await res.text() };
 }
 
