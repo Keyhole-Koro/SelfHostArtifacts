@@ -7,6 +7,9 @@
   font-size: var(--t2);
   line-height: 20px;
 }
+.props:empty {
+  display: none;
+}
 .props > div {
   display: grid;
   grid-template-columns: 7.4em minmax(0, 1fr);

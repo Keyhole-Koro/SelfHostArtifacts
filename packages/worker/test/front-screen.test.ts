@@ -87,7 +87,7 @@ describe("the screen of a project", () => {
 
   it("shows an issue beside the blocks, and marks its row", async () => {
     const { html } = await see("/p/Harbor?open=HAR-1");
-    expect(read(html, "right")).toMatch(/^In progress .*HAR-1 Repair the crane/);
+    expect(read(html, "right")).toMatch(/^In progress .* Repair the crane HAR-1/);
     expect(partOf(html, 'data-region="centre"')).toMatch(
       /<a class="row[^"]*" href="[^"]*open=HAR-1"[^>]* aria-current="true"/,
     );

@@ -1,5 +1,6 @@
 import { FRONT_FIELDS, type FrontBlock, type FrontKind, type IssueState, type Where } from "@artifact/shared";
 import { type Sql, sql } from "../../core/sql.ts";
+import { urgency } from "../../issues/pieces.ts";
 import { type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { type Row as Line, row as line, more, stateSign, time, title } from "../../ui/parts.ts";
@@ -241,10 +242,8 @@ function drawValue(field: string, row: ListRow, { screen }: Scene): Piece {
 const PULLS = 3;
 
 /** Only what is above the ordinary is worth a word in a row. */
-function drawUrgency(row: ListRow, { screen }: Scene): Piece {
-  const priority = wordOf("priority", row["priority"]!);
-  return (priority === "urgent" || priority === "high") && FRONT_WORDS[screen.lang].priorities[priority];
-}
+const drawUrgency = ({ state, priority }: ListRow, { screen }: Scene): Piece =>
+  state && urgency({ state, priority: Number(priority) }, screen.lang);
 
 /** "#12", or the whole address if it is no pull request of GitHub. */
 const pullName = (url: string): string => /\/pull\/(\d+)/.exec(url)?.[1]?.replace(/^/, "#") ?? url;

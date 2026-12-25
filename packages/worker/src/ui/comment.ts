@@ -15,6 +15,8 @@ export function onlyLooks({ lang, url }: Screen): Html {
 
 export interface Comment {
   id: string;
+  /** The address of the screen that has all of them, where this is another one. */
+  page?: string;
   /** Who wrote it, in the words of the reader. */
   who: string;
   at: string;
@@ -30,8 +32,11 @@ export interface Comment {
 }
 
 /** One comment. An address can lead to it: #c-<id>. */
-export const comment = ({ clock }: Screen, { id, who, at, tag, also = [], ways, text, under }: Comment): Html =>
-  html`<article class="comment" id="c-${id}"><header><b>${who}</b>${tag && html`<span class="tag">${tag}</span>`}<a href="#c-${id}">${time(at, clock)}</a>${also.map((one) => one && html`<span>${one}</span>`)}${ways}</header>${text}${under}</article>`;
+export const comment = (
+  { clock }: Screen,
+  { id, page = "", who, at, tag, also = [], ways, text, under }: Comment,
+): Html =>
+  html`<article class="comment" id="c-${id}"><header><b>${who}</b>${tag && html`<span class="tag">${tag}</span>`}<a href="${page}#c-${id}">${time(at, clock)}</a>${also.map((one) => one && html`<span>${one}</span>`)}${ways}</header>${text}${under}</article>`;
 
 /** Those that answer a comment, under it. */
 export const answersIn = (all: readonly Html[]): Piece => all.length > 0 && html`<div class="answers">${all}</div>`;

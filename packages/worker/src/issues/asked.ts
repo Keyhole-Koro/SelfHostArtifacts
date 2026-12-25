@@ -140,8 +140,8 @@ export function answers(
   }
 }
 
-/** What somebody wrote; of a long text the beginning, so that the answers stay in sight, and the rest at a press. */
-function folded(markdown: string, drawn: Html, lang: Lang): Html {
+/** What somebody wrote; of a long text the beginning, so that what follows stays in sight, and the rest at a press. */
+export function folded(markdown: string, drawn: Html, lang: Lang): Html {
   // Only the browser knows how wide the place is, so a text is long everywhere, or only where lines are short.
   const long = isLong(markdown, 46) ? "rest" : isLong(markdown, 20) ? "rest where-narrow" : null;
   return html`<div class="md">${drawn}</div>${

@@ -398,7 +398,7 @@ td .cell {
   margin-top: 12px;
 }
 /* What takes an answer at one tap, and has come just now, is to be read first. */
-:is(.answer, .offer, .wishes) form {
+:is(.answer, .offer, .wishes, .review) form {
   transition: opacity 0.3s;
 }
 .just-come form {
@@ -524,18 +524,23 @@ td .cell {
   font-size: var(--t2);
   color: var(--ink-2);
 }
-.detail .over .k {
-  margin-left: auto;
-  font-variant-numeric: tabular-nums;
-}
 .detail .over .tool {
-  margin: -9px -12px -9px -4px;
+  margin: -9px -12px -9px auto;
 }
 .right .detail > h2 {
   font-size: var(--t4);
   line-height: 1.45;
   color: var(--ink);
-  margin: 6px 0 0;
+  margin: 6px 0 4px;
+}
+/* Its key, and when it was made by whom: in a second line where there is no room for that */
+.made {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
 }
 .detail .now {
   margin-top: 14px;
@@ -546,18 +551,22 @@ td .cell {
 .detail .now .write {
   background: var(--paper);
 }
+.review {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
 .detail .say,
 .detail > .props {
   margin-top: 16px;
 }
-.said {
-  padding: 6px 10px;
+.detail .talk {
+  margin-top: 8px;
 }
-.said small {
-  display: flex;
-  gap: 8px;
-  font-size: var(--t2);
-  color: var(--ink-2);
+/* There is no menu at its end. */
+.detail .comment > header {
+  padding-right: 0;
 }
 .detail > .more {
   padding: 0 10px;

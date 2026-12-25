@@ -290,7 +290,7 @@ describe("the state of an issue", () => {
     expect(moved.to).toBe(`/p/Harbor/issues?issues.state=todo&open=HAR-3&${did("moved.HAR-3.todo.in_review")}`);
 
     const after = (await see(moved.to)).html;
-    expect(read(after, "right")).toMatch(/^In review .*HAR-3 Paint the pier/);
+    expect(read(after, "right")).toMatch(/^In review .* Paint the pier HAR-3/);
     const line = partOf(after, 'class="toast"');
     expect(wordsOf(line)).toContain("HAR-3 is now in “In review” Undo");
     expect(line).toContain('action="/issues/HAR-3"');
@@ -307,7 +307,7 @@ describe("the state of an issue", () => {
 
   it("is only shown to who may not change it", async () => {
     const { html } = await see("/p/Harbor?open=HAR-1", guest);
-    expect(read(html, "right")).toMatch(/^In progress HAR-1 Repair the crane/);
+    expect(read(html, "right")).toMatch(/^In progress Urgent Repair the crane HAR-1/);
     expect((await send("/issues/HAR-1", { state: "done" }, guest)).status).toBe(403);
   });
 });

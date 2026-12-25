@@ -112,7 +112,7 @@ describe("the screen of an issue", () => {
   it("speaks the reader's language", async () => {
     const { html } = await see(`/issues/${key}`, owner, JA);
     expect(html).toContain('<html lang="ja"');
-    for (const word of ["判断待ち", "優先度 高", "エージェント（laptop）が作成", "ほかの答えを書く"])
+    for (const word of ["判断待ち", "優先度高", "エージェント（laptop）が作成", "ほかの答えを書く"])
       expect(wordsOf(block(html, "issue"))).toContain(word);
     for (const word of ["優先度 高", "マイルストーン Summer", "ラベル Map, Tides", "ブランチ har-tides コピー"])
       expect(wordsOf(block(html, "facts", "right"))).toContain(word);

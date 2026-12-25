@@ -221,6 +221,14 @@ describe("a double tap", () => {
     await isMeantOnce(page, () => row.click(), hemp(beside(page, "CRE-1")));
   });
 
+  it("on what opens an issue in review does not mark it as done", async () => {
+    await issue("Paint the pier", { project: "Shoal", key: "SHO", state: "in_review" });
+    const page = await open("/p/Shoal/issues", mika, PHONE);
+    const row = centre(page).getByRole("link", { name: "Paint the pier" });
+    const done = beside(page, "SHO-1").getByRole("button", { name: "Mark as done" });
+    await isMeantOnce(page, () => row.click(), done);
+  });
+
   it("on what takes a sentence for an agent back leaves the next one there", async () => {
     await project("Jetty", "JET");
     const page = await open("/p/Jetty?panel=ask", mika, TABLET);

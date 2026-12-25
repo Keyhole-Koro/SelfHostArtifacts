@@ -1,40 +1,41 @@
-import { type IssueState, PRIORITY_NAMES } from "@artifact/shared";
+import type { IssueState } from "@artifact/shared";
 import { projectChangeableBy, projectVisibleTo, visibleTo } from "../access/access.ts";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
-import { firstLine, renderMarkdown } from "../render/markdown.ts";
+import { renderMarkdown } from "../render/markdown.ts";
+import { comment } from "../ui/comment.ts";
 import { projectAddress } from "../ui/frame.ts";
 import { attributes, type Html, html, type Piece, raw } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import { hueOf, type KnownProject } from "../ui/looks.ts";
-import { title as called, row, stateSign, time } from "../ui/parts.ts";
+import { title as called, form, row, stateSign, time } from "../ui/parts.ts";
 import { part, props, toPage } from "../ui/pieces.ts";
-import { addressWith, type Screen } from "../ui/screen.ts";
-import { KIND_WORDS } from "../ui/words.ts";
-import { type AskedIssue, answers, QUESTIONS } from "./asked.ts";
-import { linkRow, pullRow, stands } from "./pieces.ts";
+import { addressAfter, addressWith, type Screen } from "../ui/screen.ts";
+import { type AskedIssue, answers, folded, QUESTIONS } from "./asked.ts";
+import type { AgentOf } from "./history.ts";
+import { headOf, linkRow, pullRow, type Said, stands, whoWrote } from "./pieces.ts";
+import { OPEN_QUESTION } from "./rows.ts";
 import { ISSUE_WORDS } from "./screens/issue-words.ts";
 
-// An issue as it opens beside a list: enough to know it and to answer it. All about it is on its own page.
+// An issue as it opens beside a list: enough to know it, to answer it and to look at what was made. All about it is on
+// its own screen.
 
 /** One row, or none: there is no such issue. Columns that hold several things have them as JSON. */
-export interface PaneRow extends AskedIssue {
-  project: string;
+export interface PaneRow extends AskedIssue, AgentOf {
   body: string;
   state: IssueState;
   priority: number;
   milestone: string | null;
   labels: string;
-  branch: string | null;
-  opened: string;
-  updated: string;
-  by: string;
+  author_name: string;
+  author_user: string | null;
+  created_at: string;
   /** Pull requests, pages that the reader sees, and other addresses: `{ kind, url, title, state, page }`. */
   refs: string;
   /** The issue that it is a part of, and those that are parts of it: `{ key, title, state }`. */
   above: string;
   parts: string;
-  /** The last ones, the newest first: `{ by, at, body }`. */
+  /** The last comments, the newest first (Said), and how many there are. */
   talk: string;
   talks: number;
   /** The reader may change it. */
@@ -43,7 +44,7 @@ export interface PaneRow extends AskedIssue {
 
 const LAST_COMMENTS = 3;
 /** What was said about the issue `i`. The questions that are open stand above it, with their answers. */
-const SAID = sql`issue_comments where issue_id = i.id and not (asks = 1 and settled_at is null)`;
+const SAID = sql`c.issue_id = i.id and not (${OPEN_QUESTION})`;
 
 /** An issue of this project, or of any that they see. */
 export function paneQuery({ actor }: Reader, project: string | undefined, key: string): Sql {
@@ -52,8 +53,8 @@ export function paneQuery({ actor }: Reader, project: string | undefined, key: s
   const other = (which: Sql) => sql`(select json_group_array(json_object('key', key, 'title', title, 'state', state))
     from (select t.key || '-' || o.number as key, o.title, o.state from issues o where ${which} and +o.project = i.project and o.deleted_at is null
       order by o.number))`;
-  return sql`select t.key || '-' || i.number as key, i.project, i.title, i.body, i.state, i.priority, i.branch, i.created_at as opened,
-      i.updated_at as updated, i.author_name as by, i.decision_at as since, ${QUESTIONS} as questions,
+  return sql`select t.key || '-' || i.number as key, i.project, i.title, i.body, i.state, i.priority, i.created_at, i.author_name,
+      i.author_user, u.name as agent_of, u.id as agent_of_id, i.decision_at as since, ${QUESTIONS} as questions,
       (select name from issue_milestones where id = i.milestone) as milestone,
       (select json_group_array(label) from (select label from issue_labels where issue_id = i.id order by label)) as labels,
       (select json_group_array(json_object('kind', kind, 'url', url, 'title', title, 'state', state, 'page', page))
@@ -63,10 +64,13 @@ export function paneQuery({ actor }: Reader, project: string | undefined, key: s
           order by r.created_at, r.url)) as refs,
       ${other(sql`o.id = i.parent`)} as above,
       ${other(sql`o.parent = i.id`)} as parts,
-      ${projectChangeableBy(actor, sql`i.project`)} as changeable, (select count(*) from ${SAID}) as talks,
-      (select json_group_array(json_object('by', author_name, 'at', created_at, 'body', substr(body, 1, 600)))
-        from (select author_name, created_at, body from ${SAID} order by created_at desc, n desc limit ${LAST_COMMENTS})) as talk
+      ${projectChangeableBy(actor, sql`i.project`)} as changeable, (select count(*) from issue_comments c where ${SAID}) as talks,
+      (select json_group_array(json_object('id', id, 'author_name', author_name, 'author_user', author_user, 'agent_of', agent_of,
+          'agent_of_id', agent_of_id, 'created_at', created_at, 'body', body, 'asks', asks, 'answers', answers))
+        from (select c.*, u.name as agent_of, u.id as agent_of_id from issue_comments c left join devices d on d.id = c.author_device
+          left join users u on u.id = d.user_id where ${SAID} order by c.created_at desc, c.n desc limit ${LAST_COMMENTS})) as talk
     from issue_trackers t join issues i on i.project = t.project and i.number = ${Number(number)}
+      left join devices d on d.id = i.author_device left join users u on u.id = d.user_id
     where ${project === undefined ? projectVisibleTo(actor, sql`t.project`) : sql`t.project = ${project}`}
       and t.key = ${tracker.toUpperCase()} and i.deleted_at is null`;
 }
@@ -94,43 +98,52 @@ interface PaneWays {
 export function drawPane(rows: PaneRow[] | undefined, screen: Screen, { mayAnswer, projects }: PaneWays): Html {
   const [issue] = rows ?? [];
   const t = ISSUE_WORDS[screen.lang];
-  const k = KIND_WORDS[screen.lang];
   const close = html`<a class="tool" href="${addressWith(screen.url, { open: null })}" data-close aria-label="${t.close}">${icon("close", 20)}</a>`;
   if (!issue)
-    return html`<section class="block detail"><div class="over"><span class="k"></span>${close}</div><p class="empty">${rows ? t.gone : t.unread}</p></section>`;
+    return html`<section class="block detail"><div class="over">${close}</div><p class="empty">${rows ? t.gone : t.unread}</p></section>`;
 
+  const { key } = issue;
   const refs = JSON.parse(issue.refs) as Ref[];
-  const labels = JSON.parse(issue.labels) as string[];
-  const talk = JSON.parse(issue.talk) as { by: string; at: string; body: string }[];
-  const texts = { origin: screen.url.origin };
+  const pulls = refs.filter(({ kind }) => kind === "pull");
+  const talk = JSON.parse(issue.talk) as Said[];
+  const render = (markdown: string) => raw(renderMarkdown(markdown, { origin: screen.url.origin }));
   const project = projects && (projects.find(({ name }) => name === issue.project) ?? { name: issue.project });
   const mayChange = !!issue.changeable && screen.viewer.sessionKind === "full";
+  const isAsked = !!issue.since && mayAnswer;
 
-  return html`<section class="block detail" data-key="${issue.key}"${attributes({ style: project && `--h:${hueOf(project)}` })}><div class="over">${stands(screen, issue, mayChange)}<span class="k">${issue.key}</span>${close}</div>
-<h2>${called(issue.title)}</h2>${
-    issue.since && mayAnswer
-      ? html`<div class="now">${answers(issue.key, JSON.parse(issue.questions), screen, { mayAnswer })}</div>`
-      : null
-  }${part(
+  return html`<section class="block detail" data-key="${key}"${attributes({ style: project && `--h:${hueOf(project)}` })}><div class="over">${stands(screen, issue, mayChange)}${close}</div>
+<h2>${called(issue.title)}</h2><p class="made"><span>${key}</span>${time(issue.created_at, screen.clock)}<span>${t.madeBy(whoWrote(issue, screen))}</span></p>${
+    isAsked && html`<div class="now">${answers(key, JSON.parse(issue.questions), screen, { mayAnswer, render })}</div>`
+  }${issue.state === "in_review" && review()}${issue.body.trim() && html`<div class="md say">${render(issue.body)}</div>`}${props(
+    [
+      [t.project, project && html`<a href="${projectAddress(project.name)}">${project.name}</a>`],
+      [t.milestone, issue.milestone],
+      [t.labels, (JSON.parse(issue.labels) as string[]).join(", ")],
+    ],
+  )}${part(
     t.pulls,
-    refs.filter(({ kind }) => kind === "pull").map((pull) => pullRow(pull, screen.lang)),
-  )}${issue.body.trim() ? html`<div class="md say">${raw(renderMarkdown(issue.body, texts))}</div>` : null}${props([
-    [t.project, project && html`<a href="${projectAddress(project.name)}">${project.name}</a>`],
-    [t.milestone, issue.milestone],
-    [t.priority, issue.priority ? k.priorities[PRIORITY_NAMES[issue.priority]!] : null],
-    [t.labels, labels.join(", ")],
-    [t.branch, issue.branch && html`<code>${issue.branch}</code>`],
-    [t.opened, html`${time(issue.opened, screen.clock)} ${issue.by}`],
-  ])}${others(t.partOf, issue.above)}${others(t.parts, issue.parts)}${part(
+    pulls.map((pull) => pullRow(pull, screen.lang)),
+  )}${others(t.partOf, issue.above)}${others(t.parts, issue.parts)}${part(
     t.pages,
     refs.flatMap(({ page, title }) => (page ? [toPage(page, title ?? "")] : [])),
   )}${part(t.links, refs.filter(({ kind }) => kind === "link").map(linkRow))}${part(
     issue.talks > talk.length ? html`${t.comments}<span class="n">${issue.talks}</span>` : t.comments,
-    talk.map(
-      ({ by, at, body }) =>
-        html`<p class="said"><small>${by}<span>${time(at, screen.clock)}</span></small>${firstLine(body)}</p>`,
-    ),
-  )}<a class="more" href="/issues/${issue.key}">${t.whole}${icon("next", 16)}</a></section>`;
+    [],
+    talk.length > 0 && html`<div class="talk">${talk.map(said)}</div>`,
+  )}<a class="more" href="/issues/${key}">${t.whole}${icon("next", 16)}</a></section>`;
+
+  /** What is to be done with it: to look at what was made, and to say that it is good. A question comes first. */
+  function review(): Piece {
+    const pull = pulls.find(({ state }) => state === "open") ?? pulls.at(-1);
+    const back = addressAfter(screen, "moved", `${key}.in_review`);
+    const look =
+      pull &&
+      html`<a class="btn${isAsked ? "" : " go"}" href="${pull.url}" target="_blank" rel="noopener noreferrer">${t.seePull}${icon("out", 18)}</a>`;
+    const finish =
+      mayChange &&
+      form(screen, `/issues/${key}`, { state: "done", back }, html`<button class="btn">${t.finish}</button>`);
+    return (look || finish) && html`<div class="review">${look}${finish}</div>`;
+  }
 
   function others(heading: string, json: string): Piece {
     return part(
@@ -145,5 +158,13 @@ export function drawPane(rows: PaneRow[] | undefined, screen: Screen, { mayAnswe
         }),
       ),
     );
+  }
+
+  function said(one: Said): Html {
+    return comment(screen, {
+      ...headOf(one, screen),
+      page: `/issues/${key}`,
+      text: folded(one.body, render(one.body), screen.lang),
+    });
   }
 }

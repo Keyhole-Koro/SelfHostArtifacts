@@ -1,4 +1,4 @@
-import { isClosed, PRIORITY_NAMES } from "@artifact/shared";
+import { isClosed } from "@artifact/shared";
 import { Hono } from "hono";
 import { projectChangeableBy } from "../../access/access.ts";
 import { signedIn } from "../../accounts/session.ts";
@@ -145,12 +145,8 @@ function centre(shown: Shown, below: Piece): Piece {
 /** Where it stands, and who made it when. */
 function over({ screen, row: issue, key, maker, mayChange }: Shown): Html {
   const { lang, clock } = screen;
-  const t = ISSUE_WORDS[lang];
-  const priority = PRIORITY_NAMES[issue.priority]!;
-  const isPressing = priority === "urgent" || priority === "high";
-  return html`<div class="over">${stands(screen, { key, state: issue.state }, mayChange)}${
-    isPressing && html`<span class="tag">${t.urgency(KIND_WORDS[lang].priorities[priority])}</span>`
-  }<span class="k">${t.madeBy(whoWrote({ ...issue, ...maker }, screen))} ${time(issue.created_at, clock)}</span></div>`;
+  const made = ISSUE_WORDS[lang].madeBy(whoWrote({ ...issue, ...maker }, screen));
+  return html`<div class="over">${stands(screen, { ...issue, key }, mayChange)}<span>${made} ${time(issue.created_at, clock)}</span></div>`;
 }
 
 /** The form that a box in the text sends when somebody ticks it. The script fills it. */

@@ -37,8 +37,11 @@ function bringUp(question: Question, behavior: ScrollBehavior): void {
   pane.scrollBy({ top: by, behavior });
 }
 
-/** What else takes an answer at one tap: what one issue asks, what agents would like to change, and what they are told. */
-const AT_ONE_TAP = ".now, .offer, .wishes";
+/**
+ * What else takes an answer at one tap: what one issue asks or what was made for it, what agents would like to change, and
+ * what they are told.
+ */
+const AT_ONE_TAP = ".now, .review, .offer, .wishes";
 
 /**
  * What has come into sight takes no answer for a moment. It may have come under the finger just now, and the second tap
