@@ -1,4 +1,4 @@
-import type { SecretCreateResponse } from "@artifact/shared";
+import type { SecretCreate, SecretCreateResponse } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
 import { ArtifactError } from "../error.ts";
 import { plural } from "../format.ts";
@@ -47,7 +47,7 @@ export const share = operation({
       label,
       share: envelope,
       expires_in_hours,
-    });
+    } satisfies SecretCreate);
     if (made.mode !== "share") {
       // A site from before share links ignores `share` and makes an ordinary request: undo it.
       await signedJson(s, "DELETE", `/api/v1/secrets/${made.id}`).catch(() => undefined);

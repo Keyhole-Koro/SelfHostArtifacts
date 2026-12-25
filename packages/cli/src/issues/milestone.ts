@@ -1,3 +1,4 @@
+import type { MilestoneInput } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
 import { ArtifactError, badArgs } from "../error.ts";
 import { operation } from "../operation.ts";
@@ -49,7 +50,8 @@ export const milestone = operation({
   run: (change): Promise<Milestone> => {
     const project = change.project ?? detectProject();
     if (!project) throw new ArtifactError("Name the milestone's project.", "no_project");
-    return signedJson(session(), "POST", "/api/v1/issues/milestones", { ...change, project });
+    const asked: MilestoneInput = { ...change, project };
+    return signedJson(session(), "POST", "/api/v1/issues/milestones", asked);
   },
   text: (m) =>
     `${m.created ? "Made" : "Now"}: the milestone "${m.name}" of ${m.project}${m.due ? `, due ${m.due}` : ""}${m.closed ? ", closed" : ""}.`,

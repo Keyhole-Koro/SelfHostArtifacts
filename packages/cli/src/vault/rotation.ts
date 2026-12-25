@@ -1,4 +1,4 @@
-import { type VaultCollectionDetail, type VaultRotationPlan, vaultContext } from "@artifact/shared";
+import { type VaultCollectionDetail, type VaultRotate, type VaultRotationPlan, vaultContext } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
 import { generateKeyPair, packPrivateKey, unpackPrivateKey, unwrapWith, wrapTo } from "../crypto.ts";
 import { ArtifactError } from "../error.ts";
@@ -65,7 +65,7 @@ async function rotateOnce(collectionName: string): Promise<RotateResult> {
     public_key: publicKey,
     grants,
     versions,
-  });
+  } satisfies VaultRotate);
   return { collection: name, key_version: rotated.key_version, members: grants.length, versions: versions.length };
 }
 

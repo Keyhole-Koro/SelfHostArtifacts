@@ -1,7 +1,9 @@
 import {
+  type VaultCollectionCreate,
   type VaultCollectionDetail,
   type VaultCollectionSummary,
   type VaultEnvelope,
+  type VaultGrantCreate,
   type VaultGrantInput,
   vaultContext,
 } from "@artifact/shared";
@@ -63,7 +65,8 @@ export async function addGrant(
 ): Promise<void> {
   const { member_id, envelope } = await makeGrant(collection, collectionKey, memberId, publicKey);
   const { name, key_version } = collection;
-  await signedJson(s, "POST", `${collectionPath(name)}/grants`, { member_id, key_version, envelope });
+  const grant: VaultGrantCreate = { member_id, key_version, envelope };
+  await signedJson(s, "POST", `${collectionPath(name)}/grants`, grant);
 }
 
 export async function vaultCollections(): Promise<{ member_id: string | null; collections: VaultCollectionSummary[] }> {
@@ -85,7 +88,7 @@ export async function vaultCreate(name: string): Promise<VaultCollectionDetail> 
       await makeGrant(first, collectionKey, key.memberId, key.publicKey),
       await makeGrant(first, collectionKey, owner.member_id, owner.public_key),
     ],
-  });
+  } satisfies VaultCollectionCreate);
 }
 
 interface GrantResult {

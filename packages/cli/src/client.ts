@@ -1,6 +1,7 @@
 import { createHash, createPrivateKey, type KeyObject, randomBytes, sign } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import {
+  type ApiError,
   type BlobCheckResponse,
   CONTENT_HASH_HEADER,
   canonicalRequest,
@@ -81,7 +82,7 @@ export async function signedFetch(
 /** The answer when it is a good one. Otherwise what the site says is wrong is thrown. */
 export async function expectOk(res: Response): Promise<Response> {
   if (res.ok) return res;
-  let body: { error?: { code?: string; message?: string } } & Record<string, unknown> = {};
+  let body: Partial<ApiError> & Record<string, unknown> = {};
   try {
     body = (await res.json()) as typeof body;
   } catch {

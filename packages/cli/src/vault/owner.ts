@@ -1,5 +1,5 @@
 import type { webcrypto } from "node:crypto";
-import { type VaultEnvelope, type VaultOwner, vaultContext } from "@artifact/shared";
+import { type VaultEnvelope, type VaultOwner, type VaultOwnerSet, vaultContext } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
 import { deriveKey, generateKeyPair, open, packPrivateKey, seal, unpackPrivateKey } from "../crypto.ts";
 import { ArtifactError } from "../error.ts";
@@ -35,7 +35,7 @@ export async function vaultInit(): Promise<InitResult> {
   await signedJson(s, "PUT", "/api/v1/vault/owner", {
     public_key: publicKey,
     wraps: [{ wrapped_by: "recovery", envelope: await seal(key, SEALED_OWNER_KEY, packPrivateKey(privateJwk)) }],
-  });
+  } satisfies VaultOwnerSet);
   return { device, recovery_key: recovery.text, owner_existed: false };
 }
 

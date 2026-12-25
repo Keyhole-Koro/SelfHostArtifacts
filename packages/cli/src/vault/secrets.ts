@@ -1,4 +1,6 @@
 import {
+  type VaultSecretPatch,
+  type VaultSecretPut,
   type VaultSecretSummary,
   type VaultVersionInfo,
   type VaultVersionResponse,
@@ -62,9 +64,9 @@ export async function vaultPut(
     const ciphertext = await seal(dataKey, vaultContext.value(collection, name, version), bytes);
     const wrapped_dek = await wrapTo(public_key, vaultContext.dataKey(collection, name, version), dataKey);
     const { description, usedBy: used_by } = ledger;
-    const body = { description, used_by, version, key_version, wrapped_dek, ciphertext };
+    const next: VaultSecretPut = { description, used_by, version, key_version, wrapped_dek, ciphertext };
     try {
-      const put = await signedJson<{ version: number }>(s, "PUT", secretPath(collection, name), body);
+      const put = await signedJson<{ version: number }>(s, "PUT", secretPath(collection, name), next);
       return { collection, name, version: put.version, bytes: bytes.length, generated: "generate" in source };
     } catch (e) {
       const changed = e instanceof ArtifactError && (e.code === "version_conflict" || e.code === "key_rotated");
@@ -119,7 +121,8 @@ export async function vaultLedger(
   secretName: string,
   { description, usedBy: used_by }: { description?: string | null; usedBy?: string | null },
 ): Promise<VaultSecretSummary> {
-  return signedJson(session(), "PATCH", checkedPath(collectionName, secretName), { description, used_by });
+  const change: VaultSecretPatch = { description, used_by };
+  return signedJson(session(), "PATCH", checkedPath(collectionName, secretName), change);
 }
 
 /** Destroys the value of one version, or the secret with all of them. */

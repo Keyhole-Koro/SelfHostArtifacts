@@ -1,4 +1,4 @@
-import type { IssueChangeResponse, IssueQuestion, IssueSummary } from "@artifact/shared";
+import type { IssueChangeResponse, IssueCommentInput, IssueQuestion, IssueSummary } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
 import { ArtifactError, badArgs } from "../error.ts";
 import { command, tool } from "../operation.ts";
@@ -37,7 +37,8 @@ async function commentOnIssue(key: string, input: NewComment): Promise<Commented
   const { pictures, ...rest } = input;
   const k = await keyOf(key);
   const body = await illustrated(k, rest.body, pictures);
-  return signedJson(session(), "POST", `/api/v1/issues/${k}/comments`, { ...rest, body });
+  const said: IssueCommentInput = { ...rest, body };
+  return signedJson(session(), "POST", `/api/v1/issues/${k}/comments`, said);
 }
 
 async function editIssueComment(

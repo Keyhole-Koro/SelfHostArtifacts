@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { type ArtifactDetail, extensionOf, type PublishResponse, SET_FILE } from "@artifact/shared";
+import { type ArtifactDetail, extensionOf, type Manifest, type PublishResponse, SET_FILE } from "@artifact/shared";
 import { expectOk, pageIdFrom, type Session, session, signedFetch, signedJson, uploadMissing } from "../client.ts";
 import { ArtifactError, badArgs } from "../error.ts";
 import { command, tool } from "../operation.ts";
@@ -120,7 +120,7 @@ export async function publishPage(input: PublishInput): Promise<Published | Publ
     // The version this computer last published, or read since. If someone else has saved another one
     // after it, the site answers 409 instead of silently overwriting that work.
     base_version: isRemembered ? Math.max(remembered!.version, readHere(s, existing.id)) : existing?.version,
-  };
+  } satisfies Manifest;
 
   const uploaded = await uploadMissing(s, files);
   const result = existing

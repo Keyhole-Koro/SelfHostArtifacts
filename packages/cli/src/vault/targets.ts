@@ -4,6 +4,7 @@ import {
   parseVaultTarget,
   type VaultDeliveryCreate,
   type VaultTarget,
+  type VaultTargetCreate,
   type VaultTargetSpec,
 } from "@artifact/shared";
 import { type Session, session, signedJson } from "../client.ts";
@@ -51,7 +52,7 @@ export async function vaultTargetAdd(
   const target = await signedJson<VaultTarget>(session(), "POST", targetsPath(collection, name), {
     address: canonical,
     plaintext_ok: options.plaintextOk || undefined,
-  });
+  } satisfies VaultTargetCreate);
   if (leavesPlaintext(spec)) notePlaintext(collection, name, canonical, true);
   return target;
 }

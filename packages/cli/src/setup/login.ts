@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { existsSync } from "node:fs";
 import { hostname } from "node:os";
-import type { PairPollResponse, PairStartResponse } from "@artifact/shared";
+import type { ApiError, PairPollResponse, PairStart, PairStartResponse } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
 import { ArtifactError } from "../error.ts";
 import { command } from "../operation.ts";
@@ -40,9 +40,9 @@ async function startPairing(origin: string, name: string, publicKey: string): Pr
     const res = await fetch(`${origin}/api/v1/devices/pair`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name, public_key: publicKey }),
+      body: JSON.stringify({ name, public_key: publicKey } satisfies PairStart),
     });
-    const body = (await res.json()) as PairStartResponse & { error?: { message: string } };
+    const body = (await res.json()) as PairStartResponse & Partial<ApiError>;
     if (!res.ok) throw new ArtifactError(body.error?.message ?? `The server answered ${res.status}.`, "pair_failed");
     return body;
   } catch (e) {

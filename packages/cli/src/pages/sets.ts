@@ -1,5 +1,12 @@
 import { join, resolve } from "node:path";
-import { SET_FILE, type SetPageResult, type SetPublishResponse, type Source, sourceText } from "@artifact/shared";
+import {
+  SET_FILE,
+  type SetPageResult,
+  type SetPublishResponse,
+  type SetRequest,
+  type Source,
+  sourceText,
+} from "@artifact/shared";
 import { pageIdFrom, type Session, session, signedJson, uploadMissing } from "../client.ts";
 import { ArtifactError, badArgs } from "../error.ts";
 import { forgetPage } from "../profile.ts";
@@ -59,7 +66,7 @@ export async function publishSet(input: PublishInput): Promise<PublishedSet> {
     allow_connect: input.allow_connect,
     files: byHash(files),
     pages,
-  });
+  } satisfies SetRequest);
   if (input.prune) await moveToTrash(s, r.left);
   const top = r.pages.find((p) => p.key === topKey)!;
   return {
