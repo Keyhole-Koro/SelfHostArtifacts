@@ -254,6 +254,7 @@ describe("the files of a page in Markdown", () => {
   }
 
   it("are shown in it, and open beside it or in a tab", async () => {
+    mayLog(/InvalidPDF/); // sails.pdf is only called so
     const lines = "A line.\n\n".repeat(60);
     const words = `![Drawing](boat.svg)\n\n[Sails](sails.pdf) [Tide](tide.txt) [Go on](#end)\n\n${lines}## End\n\n${lines}`;
     const files = { "boat.svg": drawing(30), "sails.pdf": "%PDF-", "tide.txt": "High at noon." };

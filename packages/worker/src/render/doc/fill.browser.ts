@@ -154,11 +154,12 @@ function attend(root: HTMLElement, inputs: Input[], changed: () => void): void {
   });
 }
 
-/** A line break that was typed or pasted becomes a space, and the caret stays where it is. */
+/** A line break that was typed or pasted becomes a space, and the caret stays where it is. In Safari it may be a \r\n. */
 function keepOnOneLine(box: HTMLTextAreaElement): void {
-  if (!box.value.includes("\n")) return;
-  const at = box.selectionStart;
-  box.value = box.value.replaceAll("\n", " ");
+  const lineBreak = /\r\n|\r|\n/g;
+  if (box.value.search(lineBreak) < 0) return;
+  const at = box.value.slice(0, box.selectionStart).replace(lineBreak, " ").length;
+  box.value = box.value.replace(lineBreak, " ");
   box.setSelectionRange(at, at);
 }
 
