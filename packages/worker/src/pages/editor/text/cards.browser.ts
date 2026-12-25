@@ -123,7 +123,7 @@ class Finder {
   }
 }
 
-export interface Around {
+export interface Cards {
   view: EditorView;
   files: Files;
   page: string;
@@ -134,7 +134,7 @@ export interface Around {
 }
 
 /** The link that one is in, and the field for a new one. */
-export function linkCard(card: HTMLElement, { view, files, page, close }: Around): () => void {
+export function linkCard(card: HTMLElement, { view, files, page, close }: Cards): () => void {
   const now = find(".in-link", card);
   const finder = new Finder(
     find<HTMLInputElement>("#link-to", card),
@@ -160,7 +160,7 @@ export function linkCard(card: HTMLElement, { view, files, page, close }: Around
 }
 
 /** What can be put in, step by step: some of it asks which one. */
-export function thingsCard(card: HTMLElement, { view, page, titles, close }: Around): (step?: string) => void {
+export function thingsCard(card: HTMLElement, { view, page, titles, close }: Cards): (step?: string) => void {
   const finder = new Finder(
     find<HTMLInputElement>("#include-page", card),
     `/a/${page}/links?show=1&`,
