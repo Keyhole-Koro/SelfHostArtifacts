@@ -31,6 +31,12 @@ export const frontScreens = new Hono<AppEnv>();
 frontScreens.get("/p/:project", signedIn, async (c) => {
   const it = await around(c, c.req.param("project"));
   if (!it) return elsewhere(c);
+  const { spot, named, screen } = it;
+  if (spot.idea !== undefined && named?.state !== "waits") {
+    // Agents hand out this address, and it is opened long after. The history says what became of the idea.
+    const panel = named && !spot.open ? "past" : null;
+    return c.redirect(addressWith(screen.url, { idea: null, side: null, panel }), 302);
+  }
   return c.html(await (it.front ? frontScreen(c.var.work, it, it.front) : emptyScreen(it)));
 });
 
@@ -66,7 +72,7 @@ async function frontScreen(work: Work, it: Around, front: Front): Promise<Html> 
   const screen = { ...it.screen, folded: { ...it.screen.folded, ...unfolded } };
   // One thing at a time stands beside the centre, and nothing while two screens are compared.
   const panel = mayChange && !bar ? spot.panel : undefined;
-  const open = !panel && !arranging && spot.idea === undefined ? spot.open : undefined;
+  const open = !panel && !arranging && !compares ? spot.open : undefined;
 
   const asked: Sql[] = [goneQuery(look.project, shape)];
   if (open) asked.push(paneQuery(look.reader, look.project, open));

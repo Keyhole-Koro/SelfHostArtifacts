@@ -184,6 +184,24 @@ describe("an idea that waits", () => {
     expect(blocks((await see("/p/Harbor")).html, "centre")).toEqual(["ask", "work", "next"]);
   });
 
+  it("has an address that leads on when it is decided: to what became of it, and to the front for everybody else", async () => {
+    await page("Dyke", "Sluice");
+    await issue("Dyke", "Close the sluice", { key: "DYK" });
+    await change("Dyke", 0, [put("work", { title: "At work" })]);
+    const looking = await sessionCookie({ userId: owner.userId });
+    await env.DB.prepare("update sessions set session_kind = 'device' where csrf = ?").bind(looking.csrf).run();
+    const { html } = await see("/p/Dyke?idea=1&open=DYK-1", looking);
+    expect(html, "to whom it is not shown, as they cannot answer").toContain('aria-label="DYK-1"');
+
+    await send("/p/Dyke/front/changes/1/refuse", { answer: "It says so already" });
+    const { to } = await see("/p/Dyke?idea=1&side=now");
+    expect(to).toBe("/p/Dyke?panel=past");
+    expect(read((await see(to!)).html, "panel")).toContain("Turned down");
+    expect((await see("/p/Dyke?idea=1&open=DYK-1")).to).toBe("/p/Dyke?open=DYK-1");
+    expect((await see("/p/Dyke?idea=1", guest)).to).toBe("/p/Dyke");
+    expect((await see("/p/Dyke?idea=99")).to, "there never was one").toBe("/p/Dyke");
+  });
+
   it("can only be turned down when it does not fit any more", async () => {
     await page("Basin", "Depths");
     const lists = (...ids: string[]) => ids.map((id) => put(id, { show: "list", of: "pages" }, { in: "right" }));
