@@ -18,7 +18,7 @@ export const railQuery = ({ actor }: Pick<Reader, "actor">) =>
     left join fronts f on f.project = s.name
     left join front_changes c on c.project = f.project and c.n = f.n
     left join (select project, count(*) as waiting from issues where decision_at is not null and deleted_at is null
-      and state not in ('done', 'canceled') group by project) w on w.project = s.name
+      and state not in ('done', 'canceled') group by +project) w on w.project = s.name
     where ${projectVisibleTo(actor, sql`s.name`)} and (exists (select 1 from issue_trackers t where t.project = s.name)
       or exists (select 1 from artifacts a where a.project = s.name and a.deleted_at is null and ${visibleTo(actor)}))
     order by s.name collate nocase, s.name`;

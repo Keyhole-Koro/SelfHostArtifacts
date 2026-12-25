@@ -1,7 +1,9 @@
 import { FRONT_FIELDS, type FrontField, type FrontKind, type FrontStep, type Shape } from "@artifact/shared";
 import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { loadConfig } from "../src/core/env.ts";
 import { all, sql } from "../src/core/sql.ts";
 import type { Actor, Work } from "../src/core/work.ts";
+import { cleanup } from "../src/cron.ts";
 import { fill, type Rows } from "../src/fronts/blocks/index.ts";
 import { arrange, decide, frontOf, goBackTo, takeBack } from "../src/fronts/fronts.ts";
 import { insertWish, readFront, seeMarked, visited } from "../src/fronts/store.ts";
@@ -499,5 +501,33 @@ describe("what the blocks show", () => {
     expect(filled.get("good")).toHaveLength(3);
     expect(filled.has("later")).toBe(false);
     expect(log.mock.callCount(), "the log says which").toBe(1);
+  });
+});
+
+describe("the daily cleanup", () => {
+  const inDays = (days: number) => cleanup(env, loadConfig(env), new Date(Date.now() + days * 864e5));
+
+  it("ends the waiting of an idea to which nobody has said a word for a month", async () => {
+    await page("Lagoon", "Map");
+    const lists = ["left", "right"].map((region) => ({ put: { id: region, show: "list", of: "pages" }, in: region }));
+    expect((await change("Lagoon", { steps: lists, why: "There are many" })).body.became).toBe("waits");
+    const states = async () => (await read("Lagoon")).body.history.map(({ state }: { state: string }) => state);
+    await inDays(29);
+    expect(await states()).toEqual(["waits"]);
+    await inDays(31);
+    expect(await states()).toEqual(["lapsed"]);
+  });
+
+  it("forgets where people stopped after three months, and in pages that are gone", async () => {
+    const reader = await createTestUser();
+    const [kept, gone] = [await page("Lagoon", "Tides"), await page("Lagoon", "Winds")];
+    const now = new Date().toISOString();
+    for (const id of [kept, gone]) await visited(env.DB, reader, id, now);
+    await env.DB.prepare("delete from artifacts where id = ?").bind(gone).run();
+    const left = () => all(env.DB, sql`select artifact_id as id from visits where user_id = ${reader}`);
+    await inDays(1);
+    expect(await left()).toEqual([{ id: kept }]);
+    await inDays(91);
+    expect(await left()).toEqual([]);
   });
 });

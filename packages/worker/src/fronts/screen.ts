@@ -61,9 +61,12 @@ export function projectScreen(it: Around, drawn: Drawn): Html {
     body: panes(screen, all),
     dock: bar ? null : dockOf(screen, dockPlaces(it, all, at)),
     toast: doneLine(it),
+    pulse: pulseOn(it),
     scripts: mayChange ? [ARRANGE_SCRIPT] : [],
   });
 }
+
+const pulseOn = ({ project, pulse }: Around) => ({ now: pulse, at: `${projectAddress(project.name)}/pulse` });
 
 const waitsForAWord = ({ open }: Around): number => open.filter(({ state }) => state === "waits").length;
 
@@ -103,7 +106,8 @@ function dockPlaces(it: Around, { places = [], left }: Panes, at: Drawn["at"]): 
 }
 
 /** A project in which there is nothing. It says how the first thing comes there. */
-export function emptyScreen({ screen, project, projects }: Around): Html {
+export function emptyScreen(it: Around): Html {
+  const { screen, project, projects } = it;
   const t = FRONT_WORDS[screen.lang];
   return frame(screen, {
     title: `${project.name} – ${screen.url.host}`,
@@ -114,5 +118,6 @@ export function emptyScreen({ screen, project, projects }: Around): Html {
       heading: project.name,
       centre: html`<section class="block"><h2>${t.emptyTitle}</h2><p class="soft">${t.emptySay}</p></section>`,
     }),
+    pulse: pulseOn(it),
   });
 }

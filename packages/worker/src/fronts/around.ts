@@ -9,6 +9,7 @@ import type { RailProject } from "../ui/frame.ts";
 import { type Screen, screenOf } from "../ui/screen.ts";
 import { type Front, frontIn } from "./fronts.ts";
 import { type Look, rowsOf } from "./kinds.ts";
+import { type PulseRow, pulseOf, pulseQuery } from "./pulse.ts";
 import { type Spot, spotIn } from "./spot.ts";
 import {
   type ChangeRow,
@@ -46,6 +47,8 @@ export interface Around {
   named: ChangeRow | undefined;
   /** For the owner: what they wrote for the next agent. */
   wishes: WishRow[];
+  /** By which the screen notices that something is new. */
+  pulse: string;
 }
 
 const NOTHING = sql`select null where false`;
@@ -61,9 +64,11 @@ export async function around(c: Context<AppEnv>, name: string): Promise<Around |
   const everything = { ...look, picked: {} };
   const asked = spot.idea ?? spot.look;
 
-  const [rail, [stored], [there], open, [named], wishes] = await allOf<
-    [RailRow[], StoredFront[], HowMany[], StoredChange[], StoredChange[], WishRow[]]
+  const [[pulse], rail, [stored], [there], open, [named], wishes] = await allOf<
+    [PulseRow[], RailRow[], StoredFront[], HowMany[], StoredChange[], StoredChange[], WishRow[]]
   >(work.db, [
+    // First: what changes from here on is noticed the next time.
+    pulseQuery(work, name),
     railQuery(work),
     frontQuery(name),
     sql`select (select count(*) from issues i where ${rowsOf("issues", everything)}) as issues,
@@ -90,6 +95,7 @@ export async function around(c: Context<AppEnv>, name: string): Promise<Around |
     open: open.map(changeOf),
     named: named && changeOf(named),
     wishes,
+    pulse: pulseOf(screen.viewer, pulse),
   };
   if (owner && front) opened(work, front, !row.standard, it.open);
   return it;

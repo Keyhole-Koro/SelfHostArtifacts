@@ -117,7 +117,8 @@ const PAGES: Complete<"pages"> = {
 
 export const KINDS: Record<FrontKind, KindSql> = { issues: ISSUES, pages: PAGES };
 
-const OPEN = sql`i.state not in ('done', 'canceled')`;
+/** The states are named one by one because an index finds only what something is, not what it is not. */
+export const OPEN = sql`state in ('backlog', 'todo', 'in_progress', 'in_review')`;
 
 /**
  * The rows of a kind that a block is about: those that fit its `where` and what is picked, except in the field `but`. Of
@@ -133,7 +134,7 @@ export function rowsOf(
   const picked = Object.entries(look.picked[kind] ?? {}).filter(([field]) => field !== but);
   const wanted = [...Object.entries(where), ...picked];
   const conditions = wanted.flatMap(([field, values]) => has[field]?.([values].flat().map(bound)) ?? []);
-  if (kind === "issues" && !closed && !wanted.some(([field]) => field === "state")) conditions.push(OPEN);
+  if (kind === "issues" && !closed && !wanted.some(([field]) => field === "state")) conditions.push(sql`i.${OPEN}`);
   if (look.text) conditions.push(says(look.text, look));
   return [inProject(look), ...conditions].reduce((all, one) => sql`${all} and ${one}`);
 }

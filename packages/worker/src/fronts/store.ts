@@ -1,6 +1,7 @@
 import type { FrontStep, Shape } from "@artifact/shared";
 import { all, batch, first, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";
+import { OPEN } from "./kinds.ts";
 import type { Standard } from "./standard.ts";
 
 /** How much there is in a project. */
@@ -56,8 +57,6 @@ export interface WishRow {
   created_at: string;
 }
 
-const OPEN = sql`deleted_at is null and state not in ('done', 'canceled')`;
-
 type Stored = Record<string, string | number | null>;
 /** Rows as they are read, before `frontOfRow` and `changeOf`. */
 export type StoredFront = Stored & { readonly stored?: "front" };
@@ -67,8 +66,8 @@ export type StoredChange = Stored & { readonly stored?: "change" };
 export const frontQuery = (project: string): Sql =>
   sql`select f.standard, coalesce(f.n, 0) as n, coalesce(f.newest, 0) as newest, coalesce(f.hosts, '[]') as hosts, c.shape,
         (select count(*) from artifacts where project = p.name and deleted_at is null) as pages,
-        (select count(*) from issues where project = p.name and ${OPEN}) as issues,
-        (select count(*) from issues where project = p.name and ${OPEN} and decision_at is not null) as waiting
+        (select count(*) from issues where project = p.name and ${OPEN} and deleted_at is null) as issues,
+        (select count(*) from issues where project = p.name and ${OPEN} and deleted_at is null and decision_at is not null) as waiting
       from (select ${project} as name) p left join fronts f on f.project = p.name
         left join front_changes c on c.project = f.project and c.n = f.n`;
 

@@ -188,17 +188,28 @@ export interface Shape {
 // --- Changing a shape ---
 
 const region = z.enum(REGIONS);
-export const frontStepSchema = z.union([
-  z
+/** The steps by the word that tells which one it is. */
+const STEPS = {
+  put: z
     .strictObject({ put: z.looseObject({ id }), in: region.optional(), after: id.nullable().optional() })
     .describe(
       "A new block with all that it says, or a block that is there with only what changes: null takes something away. " +
         "in: the region, for a new block or to move it. after: the block before it, null for the first place; else it stays or comes last.",
     ),
-  z.strictObject({ take_out: id }).describe("Removes a block. Its rows stay where they are."),
-  z.strictObject({ fold: z.array(z.enum(["left", "right"])).max(2) }).describe("Which panes are folded at first"),
-  z.strictObject({ look }).describe("The sign and the colour that the project is known by"),
-]);
+  take_out: z.strictObject({ take_out: id }).describe("Removes a block. Its rows stay where they are."),
+  fold: z.strictObject({ fold: z.array(z.enum(["left", "right"])).max(2) }).describe("Which panes are folded at first"),
+  look: z.strictObject({ look }).describe("The sign and the colour that the project is known by"),
+};
+export const frontStepSchema = z.union([STEPS.put, STEPS.take_out, STEPS.fold, STEPS.look], {
+  error: ({ input, errors }) => {
+    const is = Object.keys(STEPS).findIndex((word) => typeof input === "object" && input !== null && word in input);
+    const reasons = errors[is]?.map(({ path, message }) => (path.length ? `${path.join(".")}: ${message}` : message));
+    return (
+      reasons?.join("; ") ??
+      'is no step. A step is { "put": { "id": … }, "in": …, "after": … }, { "take_out": <id> }, { "fold": [ … ] } or { "look": { … } }'
+    );
+  },
+});
 export type FrontStep = z.infer<typeof frontStepSchema>;
 
 /** What an agent sends: steps, or the number of a change to take back, or neither, when nothing needs to change. */

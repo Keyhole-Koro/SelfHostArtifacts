@@ -3,6 +3,7 @@ import { attempt } from "./core/attempt.ts";
 import { AUDIT_RETENTION_DAYS } from "./core/audit.ts";
 import { type Config, type Env, semanticEnv } from "./core/env.ts";
 import { statement } from "./core/sql.ts";
+import { frontCleanup } from "./fronts/store.ts";
 import { purgeIssueStatements } from "./issues/changes.ts";
 import { unusedFilesStatement } from "./issues/files.ts";
 import { hookCleanup } from "./issues/hooks.ts";
@@ -44,7 +45,7 @@ export async function cleanup(env: Env, config: Config, now = new Date()): Promi
       db
         .prepare("delete from audit_events where event_at <= ?")
         .bind(new Date(now.getTime() - AUDIT_RETENTION_DAYS * 864e5).toISOString()),
-      ...expireSecrets(now).map((query) => statement(db, query)),
+      ...[...expireSecrets(now), ...frontCleanup(now)].map((query) => statement(db, query)),
       ...activityCleanup(db, now),
       presenceCleanup(db, now),
       leaseCleanup(db, now),

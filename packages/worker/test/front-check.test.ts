@@ -181,12 +181,18 @@ describe("what an agent sends to change a front", () => {
     expect(sent({ undo: 4 }).success).toBe(true);
     for (const id of ["", "Work", "1st", "a b", "x".repeat(33), "__proto__"])
       expect(sent({ steps: [{ put: { id } }] }).success, id).toBe(false);
-    for (const step of [
-      { put: { id: "work" }, in: "middle" },
-      { take_out: "next", in: "left" },
-      { fold: ["header"] },
-      {},
-    ])
-      expect(sent({ steps: [step] }).success, JSON.stringify(step)).toBe(false);
+  });
+
+  it("is refused with what is wrong with the step, or with the steps that there are", () => {
+    const reasons = (step: unknown) =>
+      sent({ steps: [step] }).error!.issues.map(({ path, message }) => `${path.join(".")}: ${message}`);
+    expect(reasons({ put: { id: "work" }, in: "middle" })).toEqual([
+      'steps.0: in: Invalid option: expected one of "header"|"left"|"centre"|"right"|"footer"',
+    ]);
+    expect(reasons({ put: { id: "Work" } })[0]).toContain("steps.0.put.id: an id begins with a small letter");
+    expect(reasons({ take_out: "next", in: "left" })).toEqual(['steps.0: Unrecognized key: "in"']);
+    expect(reasons({ fold: ["header"] })[0]).toContain('fold.0: Invalid option: expected one of "left"|"right"');
+    for (const step of [{}, { drop: "next" }, "take_out", null])
+      expect(reasons(step)[0], JSON.stringify(step)).toContain('is no step. A step is { "put"');
   });
 });

@@ -14,36 +14,52 @@ const placeOf = (url: URL): string | undefined =>
   url.origin === location.origin ? /^\/p\/[^/]+/.exec(url.pathname)?.[0] : undefined;
 export const isNear = (url: URL): boolean => !!placeOf(url) && placeOf(url) === placeOf(new URL(location.href));
 
+/** What was asked for last. Only that is shown, whatever else comes back. */
 let latest: AbortController | undefined;
+function ask(): AbortSignal {
+  latest?.abort();
+  latest = new AbortController();
+  return latest.signal;
+}
+const root = document.documentElement;
+/** Another screen is on its way. */
+export const isGoingOn = (): boolean => root.classList.contains("turning");
+const isDone = (signal: AbortSignal) => {
+  if (latest?.signal === signal) root.classList.remove("turning");
+};
 
-/** `held`: an element whose place on the screen stays the same, as it is under the finger. */
 export interface Turn {
   /** What becomes of the history of the browser: a new entry, another address for this one, or nothing. */
   how?: "push" | "replace" | "stay";
-  held?: Element | null;
+  /** An element whose place on the screen stays the same, as it is under the finger. */
+  held?: Element | null | undefined;
+  /** Nobody asked for it: when it does not work, everything stays as it is. */
+  quiet?: boolean;
 }
 
-export async function turn(url: string, { how = "push", held }: Turn = {}): Promise<void> {
-  latest?.abort();
-  latest = new AbortController();
-  const { signal } = latest;
-  document.documentElement.classList.add("turning");
+export async function turn(url: string, { how = "push", held, quiet = false }: Turn = {}): Promise<void> {
+  const signal = ask();
+  root.classList.toggle("turning", !quiet);
   try {
     const answer = await fetch(url, { signal, headers: { accept: "text/html" } });
-    await show(answer, { how, held }, url);
+    if (!quiet || (answer.ok && !answer.redirected)) await show(answer, { how, held }, url);
   } catch (error) {
-    if ((error as Error).name !== "AbortError") location.assign(url);
+    if (!quiet && (error as Error).name !== "AbortError") location.assign(url);
   } finally {
-    if (latest?.signal === signal) document.documentElement.classList.remove("turning");
+    isDone(signal);
   }
 }
 
 /** Sends a form as if the page did, and shows where it leads. What the server refuses, it says in a line. */
 export async function send(form: HTMLFormElement, button: HTMLElement | null, held?: Element | null): Promise<void> {
   const body = new URLSearchParams(new FormData(form, button) as unknown as Record<string, string>);
+  const signal = ask();
+  root.classList.add("turning");
   form.inert = true;
   try {
     const answer = await fetch(form.action, { method: "post", body, headers: { accept: "text/html" } });
+    // They have gone on to another screen meanwhile, and stay there.
+    if (signal.aborted) return answer.ok ? undefined : say(await answer.text());
     if (!answer.ok) {
       // It is refused because something is not any more as this screen shows it.
       await turn(location.href, { how: "stay" });
@@ -59,6 +75,7 @@ export async function send(form: HTMLFormElement, button: HTMLElement | null, he
     );
   } finally {
     form.inert = false;
+    isDone(signal);
   }
 }
 
@@ -85,12 +102,11 @@ async function show(answer: Response, { how, held }: Turn, asked: string): Promi
   };
   if (sameSize(from, to) || !document.startViewTransition || calm.matches || innerWidth <= 700) return change();
   // Panes glide to their new size instead of jumping.
-  const root = document.documentElement.classList;
-  root.add("glide");
+  root.classList.add("glide");
   const transition = document.startViewTransition(change);
   transition.ready.catch(() => {}); // The browser had something better to do.
   await transition.updateCallbackDone;
-  void transition.finished.finally(() => root.remove("glide"));
+  void transition.finished.finally(() => root.classList.remove("glide"));
 }
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");

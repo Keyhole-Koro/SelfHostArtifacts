@@ -30,12 +30,14 @@ export interface Frame {
   dock?: Html | null;
   /** What was just done, with the way to undo it. */
   toast?: Piece;
+  /** The words by which the screen notices that something is new, and where it asks for them (frame/fresh.browser.ts). */
+  pulse?: { now: string; at: string };
   /** Scripts of this screen, besides the one of the frame. */
   scripts?: readonly Asset[];
 }
 
 /** A whole screen of ours for somebody who is signed in. */
-export function frame(screen: Screen, { title, at, projects, body, dock, toast, scripts = [] }: Frame): Html {
+export function frame(screen: Screen, { title, at, projects, body, dock, toast, pulse, scripts = [] }: Frame): Html {
   const { viewer, lang, clock } = screen;
   return html`<!doctype html>
 <html lang="${lang}" data-ahead="${clock.ahead}">
@@ -48,7 +50,7 @@ export function frame(screen: Screen, { title, at, projects, body, dock, toast, 
 ${[FRAME_SCRIPT, ...scripts].map(({ url }) => html`<script src="${url}" defer></script>`)}
 </head>
 <body>
-<div class="app">${rail(screen, at, projects)}${body}${dock === undefined ? dockOf(screen, railPlaces(screen, at)) : dock}${toast}</div>
+<div class="app"${pulse && attributes({ "data-pulse": pulse.now, "data-pulse-at": pulse.at })}>${rail(screen, at, projects)}${body}${dock === undefined ? dockOf(screen, railPlaces(screen, at)) : dock}${toast}</div>
 </body>
 </html>`;
 }

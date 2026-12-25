@@ -15,6 +15,7 @@ import { type Filled, fill, type Rows } from "./blocks/index.ts";
 import type { Front } from "./fronts.ts";
 import { listScreen } from "./lists/index.ts";
 import { drawPanel, HISTORY } from "./panel.ts";
+import { type PulseRow, pulseOf, pulseQuery } from "./pulse.ts";
 import { chipsOf, drawRegion } from "./regions.ts";
 import type { Scene } from "./scene.ts";
 import { emptyScreen, projectScreen } from "./screen.ts";
@@ -36,6 +37,12 @@ frontScreens.get("/p/:project/:kind{issues|pages}", signedIn, async (c) => {
   if (!it) return elsewhere(c);
   const list = await listScreen(it, c.req.param("kind") as FrontKind);
   return list ? c.html(list) : c.redirect(addressWith(it.screen.url, { page: null }), 302);
+});
+
+/** Whether anything is new on a screen of it that stays open. */
+frontScreens.get("/p/:project/pulse", signedIn, async (c) => {
+  const row = await first<PulseRow>(c.var.work.db, pulseQuery(c.var.work, c.req.param("project")));
+  return row ? c.json({ pulse: pulseOf(c.var.viewer, row) }) : c.notFound();
 });
 
 /** Another spelling of a project's name leads to it, unless they may not know that it exists. */

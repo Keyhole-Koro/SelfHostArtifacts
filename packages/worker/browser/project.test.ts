@@ -3,7 +3,7 @@ import type { FrontStep } from "@artifact/shared";
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator, Page } from "playwright";
 import { signedFetch, signedJson } from "../test/support/helpers.ts";
-import { BROWSER, DESK, expect, open, PHONE, TABLET } from "./browser.ts";
+import { BROWSER, DESK, expect, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import { problems } from "./checks.ts";
 import { agent, issue, type Person, person, published } from "./seed.ts";
 
@@ -137,6 +137,63 @@ describe("the screen of a project", () => {
     await page.getByRole("banner").getByRole("link", { name: "Marina" }).click();
     await follow(page.getByRole("navigation", { name: "Projects" }), "Inlet");
     await expect(page).toHaveURL(/\/p\/Inlet$/);
+  });
+});
+
+describe("a screen that stays open", () => {
+  /** The window with a clock of its own, on which half a minute can pass at once. */
+  async function stays(path: string): Promise<Page> {
+    const page = await open("about:blank", mika);
+    await page.clock.install();
+    await page.goto(path);
+    return page;
+  }
+  const halfAMinute = (page: Page) => page.clock.runFor(31_000);
+
+  it("follows what agents do, and what one reads stays in its place", async () => {
+    await project("Quay", "QUA");
+    for (let k = 1; k <= 30; k++) await issue(`Barrel ${k}`, { project: "Quay", key: "QUA", state: "todo" });
+    const page = await stays("/p/Quay/issues");
+    await issue("Lift the anchor", { project: "Quay", key: "QUA", state: "in_progress" });
+    await halfAMinute(page);
+    await expect(centre(page).getByText("Lift the anchor")).toBeInViewport();
+
+    const reading = centre(page).getByRole("link", { name: "Barrel 5" });
+    await reading.scrollIntoViewIfNeeded();
+    const { y } = (await reading.boundingBox())!;
+    await issue("Hoist the flag", { project: "Quay", key: "QUA", state: "in_progress" });
+    await halfAMinute(page);
+    await expect(centre(page).getByText("Hoist the flag")).toBeAttached();
+    expect(Math.abs((await reading.boundingBox())!.y - y)).toBeLessThan(2);
+  });
+
+  it("leaves alone what one is writing, and an open menu", async () => {
+    await project("Reef", "REE");
+    const page = await stays("/p/Reef?panel=ask");
+    const words = panel(page).getByRole("textbox");
+    await words.fill("Put the map");
+    await issue("Lift the anchor", { project: "Reef", key: "REE", state: "in_progress" });
+    await halfAMinute(page);
+    await expect(words).toHaveValue("Put the map");
+    await expect(centre(page).getByText("Lift the anchor")).toHaveCount(0);
+    await words.fill("");
+    await halfAMinute(page);
+    await expect(centre(page).getByText("Lift the anchor")).toBeVisible();
+  });
+
+  it("stays as it is without a network, and after one has signed out", async () => {
+    await project("Shoal", "SHO");
+    const page = await stays("/p/Shoal");
+    mayLog(/Failed to load resource/);
+    await page.context().setOffline(true);
+    await issue("Lift the anchor", { project: "Shoal", key: "SHO", state: "in_progress" });
+    await halfAMinute(page);
+    await expect(centre(page).getByText("Repair the crane")).toBeVisible();
+    await page.context().setOffline(false);
+    await page.context().clearCookies();
+    await halfAMinute(page);
+    await expect(centre(page).getByText("Repair the crane")).toBeVisible();
+    await expect(page).toHaveURL(/\/p\/Shoal$/);
   });
 });
 
