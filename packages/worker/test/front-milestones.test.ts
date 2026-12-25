@@ -197,6 +197,15 @@ describe("a milestone that is gone", () => {
     expect(second).toContain("Check the ropes");
   });
 
+  it("takes nothing from what stands beside the blocks", async () => {
+    for (const [address, region, words] of [
+      ["panel=ask", "panel", "Arrange the blocks"],
+      ["panel=past", "panel", "Show me how far it is"],
+      ["open=PIER-1", "right", "Paint the hull"],
+    ] as const)
+      expect(read((await see(`/p/Pier?${address}`)).html, region), address).toContain(words);
+  });
+
   it("is said in Japanese too", async () => {
     const { html } = await see("/p/Pier", undefined, ja);
     expect(read(html, "header")).toContain("Sailing 「Launch」はもうありません");
