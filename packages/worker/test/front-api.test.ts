@@ -8,6 +8,7 @@ import { STANDARD_SHAPES } from "../src/fronts/standard.ts";
 import { takeSteps } from "../src/fronts/steps.ts";
 import { expireFronts } from "../src/fronts/store.ts";
 import { signedJson } from "./support/helpers.ts";
+import { overtakenBy } from "./support/overtaken.ts";
 import { agent, begin, change, front, issue, json, page, send } from "./support/project.ts";
 import { env } from "./support/runtime.ts";
 
@@ -247,6 +248,40 @@ describe("a sentence that the owner leaves on the site", () => {
     await send(`/p/Ropes/front/wishes/${n}/delete`);
     expect(await wish("Show more")).toBeGreaterThan(n);
     expect(await answerTo({ project: "Ropes", wish: n, why: "It is little" })).toContain("404 No sentence");
+  });
+});
+
+describe("a word of the owner in the moment in which an agent writes", () => {
+  const FOLD = { steps: [{ fold: ["left"] }] };
+  /** What an agent is told that has read the front before `word`, and writes after it. */
+  const toldAfter = async (word: () => Promise<unknown>, body: object): Promise<string> => {
+    const res = await overtakenBy(word)(agent, "POST", "/api/v1/fronts", { base: 0, what: "x", ...body });
+    const { became, error } = (await res.json()) as any;
+    return became ?? error.code;
+  };
+
+  it("is heard when it is a no to what the agent sends again", async () => {
+    await page("Berth", "Bollards");
+    await change("Berth", 0, FOLD.steps as FrontStep[]);
+    const no = () => send("/p/Berth/front/changes/1/refuse");
+    expect(await toldAfter(no, { project: "Berth", ...FOLD, asked: "Fold it" })).toBe("turned_down");
+  });
+
+  it("is heard when it takes back a no: only one idea waits", async () => {
+    const other = { steps: [{ put: { id: "page", title: "Now" } }], why: "It has no name" };
+    const reopen = () => send("/p/Berth/front/changes/1/reopen");
+    expect(await toldAfter(reopen, { project: "Berth", ...other })).toBe("one_at_a_time");
+  });
+
+  it("is heard when it takes back the sentence that the agent deals with", async () => {
+    await page("Jib", "Sails");
+    for (const answer of [FOLD, { why: "It is folded" }]) {
+      await send("/p/Jib/front/wishes", { text: "Fold the pages" });
+      const [{ wish }] = (await front("Jib")).wishes;
+      const never = () => send(`/p/Jib/front/wishes/${wish}/delete`);
+      expect(await toldAfter(never, { project: "Jib", ...answer, wish })).toBe("no_wish");
+    }
+    expect((await front("Jib")).history).toEqual([]);
   });
 });
 

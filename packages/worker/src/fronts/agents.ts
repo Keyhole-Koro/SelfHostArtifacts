@@ -130,8 +130,9 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
     work.actor,
     {
       marks: counts ? marksAfter(decisions, { before, after, by: "agent" }) : [],
-      wish: wish?.id,
+      waiting: waiting?.n ?? null,
       instead,
+      wish: wish?.id,
     },
   );
   if (!written) return undefined;

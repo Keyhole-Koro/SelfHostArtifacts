@@ -1,6 +1,6 @@
 import type { FrontStep, Shape } from "@artifact/shared";
 import { daysBefore } from "../core/days.ts";
-import { all, batch, batchUnless, first, run, type Sql, sql } from "../core/sql.ts";
+import { all, batch, batchUnless, first, joined, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";
 import { OPEN } from "../issues/rows.ts";
 import type { Part } from "./ideas.ts";
@@ -143,20 +143,18 @@ export async function changeBy(db: D1Database, project: string, n: number): Prom
 }
 
 /**
- * What came into force after change `n`, `place` by place from the newest, but not more than the last `most`. Each change
+ * What came into force after change `n`, `place` by place from the newest: all of it, or only the last `most`. Each change
  * tells on which one it was made; their numbers tell nothing, as an idea can be older than what it was accepted into.
  */
-const since = (project: string, n: number, most: number): Sql =>
+const since = (project: string, n: number, most = -1): Sql =>
   sql`with recursive since (at, place) as (
       select n, 1 from fronts where project = ${project} and n <> ${n}
       union all
       select base, place + 1 from since join front_changes on project = ${project} and n = at where base <> ${n}
       limit ${most})`;
 
-const ALL = -1;
-
 /** The changes that came into force after change `n`, the newest first. Each was made on the one that comes next. */
-export async function changesSince(db: D1Database, project: string, n: number, most = ALL): Promise<ChangeRow[]> {
+export async function changesSince(db: D1Database, project: string, n: number, most?: number): Promise<ChangeRow[]> {
   const rows = await all<Stored>(
     db,
     sql`${since(project, n, most)}
@@ -167,7 +165,7 @@ export async function changesSince(db: D1Database, project: string, n: number, m
 
 /** How many blocks somebody has moved by hand since change `n`. */
 export const movesQuery = (project: string, n: number, userId: string): Sql =>
-  sql`${since(project, n, ALL)} select count(*) as moves from since join front_changes on project = ${project} and n = at
+  sql`${since(project, n)} select count(*) as moves from since join front_changes on project = ${project} and n = at
     where began is not null and author_user = ${userId}`;
 
 /** What the rules of consent need to know: what waits, what was turned down or taken off, and the ideas that counted at once. */
@@ -215,19 +213,33 @@ const markAll = ({ project }: FrontRow, marks: Marks): Sql[] =>
 /** What goes with a new change. */
 interface Along {
   marks?: Marks;
-  /** The change that has been waiting, and that it takes the place of. */
+  /** What waited when an agent decided on this one, null for nothing. It has to be so still: a no to that can be one to this. */
+  waiting?: number | null;
+  /** The same change, when this one takes its place. */
   instead?: number;
-  /** The wish that it deals with. */
+  /** The wish that it deals with, which has to be open still. */
   wish?: number;
 }
 
-/** What adds a change to a front, and puts it in force if it counts: a batch that is right only while the front is as it was read. */
-export function adding(read: FrontRow, change: NewChange, by: Actor, { marks = [], instead, wish }: Along = {}): Sql[] {
+/** What adds a change to a front, and puts it in force if it counts: a batch that is right only while all is as it was read. */
+export function adding(
+  read: FrontRow,
+  change: NewChange,
+  by: Actor,
+  { marks = [], waiting, instead, wish }: Along = {},
+): Sql[] {
   const { project } = read;
   const n = read.newest + 1;
   const name = "name" in by ? by.name : "the site";
+  const holds = [sql`true`];
+  if (waiting !== undefined)
+    holds.push(sql`(select max(n) from front_changes where project = ${project} and state = 'waits') is ${waiting}`);
+  if (wish !== undefined)
+    holds.push(
+      sql`exists (select 1 from front_wishes where project = ${project} and id = ${wish} and done_at is null)`,
+    );
   return [
-    inForce(read, { n: change.state === "counts" ? n : read.n, newest: n }),
+    inForce(read, { n: change.state === "counts" ? n : read.n, newest: n }, joined(holds, " and ")),
     sql`insert into front_changes (${COLUMNS})
       values (${project}, ${n}, ${change.state}, ${change.base}, ${JSON.stringify(change.steps)}, ${JSON.stringify(change.shape)},
         ${change.idea && JSON.stringify(change.idea)}, ${change.took_off && JSON.stringify(change.took_off)}, ${change.mark},
