@@ -56,6 +56,7 @@ export function pageFrom(value: unknown): PageItem | undefined {
 /** The fields of what somebody sent, or what was saved: nobody has looked at them yet, and it may not have any. */
 export const fieldsOf = (value: unknown): Partial<Record<string, unknown>> =>
   typeof value === "object" && value !== null ? value : {};
+export const isNumber = (value: unknown): value is number => Number.isFinite(value);
 
 /** Whether two links lead to the same. */
 export function sameItem(a: Item, b: Item): boolean {

@@ -23,7 +23,7 @@ export interface Placement {
 }
 export interface Box extends Rect {
   bar: boolean;
-  /** What the sheet shows itself, measured from the box's corner. None when that is folded away. */
+  /** What the sheet shows itself, measured from the box's corner. None when that is folded away, and so its bar. */
   content: Rect | null;
 }
 /** The line between two parts of the room of `parent`, which the reader can drag: that behind the part `index`. */

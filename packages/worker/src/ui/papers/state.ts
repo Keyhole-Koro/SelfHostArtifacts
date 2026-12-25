@@ -1,7 +1,8 @@
 /**
  * What is open: the papers in the page, and the papers in those. Each lies on a canvas, the page's own or that of the
- * floating paper that it is in. All of it is changed by the functions here and by nothing else, and they tell the
- * engine of a canvas what it has to know. What it looks like is not known here: that is for arrange.ts.
+ * floating paper that it is in. What opens, closes, moves, is renamed or touched goes through `Papers` and nothing else,
+ * for the engine of a canvas has to hear of it. Weights, boxes and sources are set by whoever finds them out. Where
+ * things are seen is not known here: that is for arrange.ts.
  */
 import type { Engine, Rect } from "./engine.ts";
 import { fileName, type Item, type Source, sameItem } from "./items.ts";
@@ -215,15 +216,6 @@ export class Papers {
     paper.title = title;
     this.canvasOf(paper).engine?.title(paper.id, title);
   }
-  /** Moves the line behind the part `index` of a sheet's room: that part gets `share` of what the two beside it have. */
-  divide(sheet: Sheet, index: number, share: number): void {
-    const [one, two] = this.partsOf(sheet).slice(index, index + 2);
-    if (!one || !two) return;
-    const both = one.weight + two.weight;
-    one.weight = both * share;
-    two.weight = both - one.weight;
-  }
-
   /** Lays everything out anew, each canvas with an engine that `makeEngine` makes: none for the simple layout. */
   layOutWith(makeEngine: () => Engine | undefined): void {
     this.#makeEngine = makeEngine;
@@ -250,6 +242,13 @@ export class Papers {
     const next = room.slice(room.indexOf(paper) + 1).find((other) => !this.isFloating(other));
     return next?.id ?? null;
   }
+}
+
+/** Moves the line between two parts of a room: `one` gets `share` of what the two have. */
+export function divide(one: Part, two: Part, share: number): void {
+  const both = one.weight + two.weight;
+  one.weight = both * share;
+  two.weight = both - one.weight;
 }
 
 /** Whether a sheet is `other`, or in it at any depth. */

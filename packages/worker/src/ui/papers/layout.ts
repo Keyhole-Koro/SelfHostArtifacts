@@ -76,6 +76,9 @@ export function clampBox({ x, y, w, h }: Rect, width: number, height: number): R
 /** `value`, or the nearest that is neither below `least` nor above `most`: the latter comes first. */
 export const clamp = (value: number, least: number, most: number): number => Math.min(Math.max(value, least), most);
 
+/** A box that is measured from `by`, measured from where `by` is. */
+export const shift = ({ x, y, w, h }: Rect, by: Pick<Rect, "x" | "y">): Rect => ({ x: x + by.x, y: y + by.y, w, h });
+
 /** Where a paper floats at first: a little to the right of where it was, and below. */
 export const floatNear = ({ x, y, w, h }: Rect, width: number, height: number): Rect =>
   clampBox(

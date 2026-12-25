@@ -1,7 +1,7 @@
 /** What a browser keeps of the papers that are open in a page, so that they are there again when the page is. */
 import { pdfFileOf, pdfPage } from "../../render/links.ts";
 import type { Rect } from "./engine.ts";
-import { fieldsOf, type Item, isPageId, pageFrom } from "./items.ts";
+import { fieldsOf, type Item, isNumber, isPageId, pageFrom } from "./items.ts";
 import { clamp } from "./layout.ts";
 import { DEEPEST, MOST_PAPERS, type Paper, type Papers, type Sheet } from "./state.ts";
 
@@ -40,6 +40,12 @@ const itemToSave = (item: Item): SavedItem =>
   "pdf" in item
     ? { pdf: item.pdf, owner: item.source.id, page: item.page ?? 0 }
     : { page: item.page, version: item.version ?? 0, hash: item.hash };
+/** What a saved paper shows. For a PDF this is not known until its page is open too. */
+export function itemOf(saved: SavedPaper, papers: Papers): Item | undefined {
+  if (!("pdf" in saved)) return { page: saved.page, version: saved.version || undefined, hash: saved.hash };
+  const source = papers.sheets.find((sheet) => sheet.source?.id === saved.owner)?.source;
+  return source && { pdf: saved.pdf, source, page: saved.page || undefined };
+}
 const rounded = (weight: number): number => Math.round(weight * 1000) / 1000;
 
 /** What was saved, without what makes no sense and what is too much. None when nothing is left. */
@@ -76,4 +82,3 @@ function readBox(value: unknown): Rect | null {
 }
 const readWeight = (value: unknown, otherwise: number): number =>
   isNumber(value) ? clamp(value, 0.05, 50) : otherwise;
-const isNumber = (value: unknown): value is number => Number.isFinite(value);

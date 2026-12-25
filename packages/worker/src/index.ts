@@ -31,8 +31,8 @@ import { SECRET_CLIENT_JS } from "./secrets/client.ts";
 import { secretPages } from "./secrets/page.tsx";
 import { secretSettings } from "./secrets/settings.tsx";
 import { settingsScreen } from "./settings/page.tsx";
-import { PAPER_JS } from "./ui/paper-client.ts";
 import { PAPER_PIP_JS } from "./ui/paper-pip.generated.ts";
+import papers from "./ui/papers/papers.browser.ts?script";
 import ui from "./ui/ui.browser.ts?script";
 
 export const app = new Hono<AppEnv>();
@@ -72,8 +72,8 @@ const scripts = {
   "secret.js": SECRET_CLIENT_JS,
   "ui.js": ui,
   "issues.js": ISSUES_JS,
-  "paper.js": PAPER_JS,
-  // paper-in-paper's layout for the papers, loaded only by readers who pick it (ui/paper-client.ts).
+  "paper.js": papers,
+  // paper-in-paper's layout for the papers, loaded only by readers who pick it (ui/papers/choice.browser.ts).
   "paper-pip.js": PAPER_PIP_JS,
 };
 for (const [name, code] of Object.entries(scripts)) {

@@ -268,7 +268,7 @@ describe("the frame's area", () => {
     papers.float(garden, { x: 700, y: 500, w: 300, h: 200 });
     papers.float(kites, { x: 10, y: 10, w: 300, h: 200 });
     const all = arrange(papers, 800, 600);
-    const of = (sheet: Sheet) => all.sheets.find((placed) => placed.sheet === sheet)!;
+    const of = (sheet: Sheet) => all.sheets.get(sheet)!;
     expect(of(garden).box).toEqual({ x: 500, y: 400, w: 300, h: 200 });
     const layers = [root, boat, engine, garden, kites].map((sheet) => of(sheet).layer);
     expect(layers).toEqual([...layers].sort((a, b) => a - b));
@@ -302,7 +302,7 @@ describe("the frame's area", () => {
     for (let round = 0; round < 5; round++) papers.makeRoom(garden);
     const { tabs, sheets } = arrange(papers, 440, 300);
     expect(tabs).toMatchObject([{ paper: boat, box: { x: 0, w: 22 } }]);
-    expect(sheets.map(({ sheet }) => sheet)).toEqual([root, garden, engine]);
+    expect([...sheets.keys()]).toEqual([root, garden, engine]);
     for (let round = 0; round < 60; round++) papers.makeRoom(garden);
     expect(arrange(papers, 440, 300).tabs).toEqual([]);
     expect(papers.all).toEqual([garden, engine]);

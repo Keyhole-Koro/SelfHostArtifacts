@@ -2,8 +2,8 @@
 import { describe, expect, it } from "@artifact/testing";
 import type { Engine } from "../src/ui/papers/engine.ts";
 import { itemFrom, pageOfPath, pathOfPage, type Source } from "../src/ui/papers/items.ts";
-import { readSaved, toSave } from "../src/ui/papers/saved.ts";
-import { type Paper, Papers, type Sheet } from "../src/ui/papers/state.ts";
+import { itemOf, readSaved, toSave } from "../src/ui/papers/saved.ts";
+import { divide, type Paper, Papers, type Sheet } from "../src/ui/papers/state.ts";
 
 const ID = "abcdefghijklmnop";
 const source: Source = { id: ID, version: 1, base: "/c/token/" };
@@ -133,13 +133,11 @@ describe("open papers", () => {
 
   it("share what two of them have when the line between them moves", () => {
     const { papers, root, open } = page();
-    const [boat, garden] = [open(), open()];
-    papers.divide(root, 1, 0.75); // content | boat | garden
-    expect([root.content.weight, boat.weight, garden.weight]).toEqual([1.2, 1.5, 0.5]);
-    papers.divide(root, 0, 0.5);
-    expect([root.content.weight, boat.weight, garden.weight]).toEqual([1.35, 1.35, 0.5]);
-    papers.divide(root, 2, 0.5); // there is nothing behind the garden
-    expect(garden.weight).toBe(0.5);
+    const boat = open();
+    boat.weight = 2.8;
+    divide(root.content, boat, 0.25);
+    expect([root.content.weight, boat.weight]).toEqual([1, 3]);
+    expect(papers.partsOf(root)).toEqual([root.content, boat]);
   });
 
   it("stay when they float out of a paper that an engine closes", () => {
@@ -189,7 +187,8 @@ describe("the papers kept for a page", () => {
     const sails = papers.open({ pdf: "files/sails.pdf", source, page: 2 }, { parent: boat });
     const garden = open();
     Object.assign(boat, { weight: 1.5, content: { weight: 1.00049 } });
-    papers.divide(root, 1, 0.4);
+    root.content.weight = 0.88;
+    garden.weight = 1.32;
     papers.float(garden, { x: 10, y: 20, w: 400, h: 300 });
     const saved = readSaved(JSON.parse(JSON.stringify(toSave(papers))));
     expect(saved).toEqual({
@@ -206,6 +205,10 @@ describe("the papers kept for a page", () => {
         },
       ],
     });
+    expect(itemOf(saved!.kids[0]!, papers)).toEqual(boat.item);
+    expect(itemOf(saved!.kids[1]!, papers)).toEqual(garden.item);
+    expect(itemOf(saved!.kids[0]!.kids[0]!, papers)).toEqual(sails.item);
+    expect(itemOf({ ...saved!.kids[0]!.kids[0]!, owner: "ponmlkjihgfedcba" }, papers)).toBeUndefined();
     // What still waits for its page is kept as it was.
     papers.close(sails);
     boat.waiting = saved!.kids[0]!.kids;
