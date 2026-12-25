@@ -13,6 +13,7 @@ import {
   left,
   panel,
   project,
+  rail,
   right,
   said,
   search,
@@ -252,8 +253,7 @@ describe("a sheet on a phone", () => {
   it("has no ring around it, not even when the browser gave it the focus, as it does with one that scrolls", async () => {
     await project("Canal", "CAN");
     const page = await open("/p/Canal#projects", mika, { ...PHONE, viewport: { width: 390, height: 300 } });
-    const projects = page.getByRole("navigation", { name: "Projects" });
-    await expect(projects).toBeFocused();
-    await expect(projects).toHaveCSS("outline-style", "none");
+    await expect(rail(page)).toBeFocused();
+    await expect(rail(page)).toHaveCSS("outline-style", "none");
   });
 });

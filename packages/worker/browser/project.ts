@@ -29,6 +29,10 @@ export const change = (project: string, base: number, steps: FrontStep[], more: 
 export const asked = { asked: "Do that, please" };
 export const askAtTheRight: FrontStep[] = [{ put: { id: "ask" }, in: "right" }];
 
+/** The projects at the edge, which are a sheet on a phone, the bar that is there instead, and the places of a project. */
+export const rail = (page: Page) => page.getByRole("navigation", { name: "Projects" });
+export const menu = (page: Page) => page.getByRole("navigation", { name: "Menu" });
+export const places = (page: Page) => page.getByRole("navigation", { name: "In this project" });
 export const centre = (page: Page) => page.getByRole("main");
 export const left = (page: Page) => page.getByRole("complementary", { name: "Left pane" });
 export const right = (page: Page) => page.getByRole("complementary", { name: "Right pane" });
@@ -43,6 +47,7 @@ export const press = (where: Page | Locator, name: string) => where.getByRole("b
 export const choose = (where: Page | Locator, choice: string) =>
   where.getByRole("button", { name: new RegExp(`^\\d ${choice}`) }).click();
 export const follow = (where: Page | Locator, name: string | RegExp) => where.getByRole("link", { name }).click();
+export const heading = (page: Page, name: string) => centre(page).getByRole("heading", { name });
 export const blocks = (pane: Locator) => pane.getByRole("heading", { level: 2 });
 /** The field in which one searches a full list, and what is in the list then. */
 export const search = (page: Page) => centre(page).getByRole("searchbox");
