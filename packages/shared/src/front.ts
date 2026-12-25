@@ -125,7 +125,7 @@ export const FRONT_BLOCKS = {
       page: z
         .string()
         .describe(
-          'The id of a page; "home" for the home page of the project; or "stopped" for the page that the reader read last, the home page until there is one',
+          'The id of a page; "home" for the home page of the project; or "stopped" to go on where the reader stopped, with the next page that they have not read',
         ),
     }),
   },

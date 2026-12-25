@@ -6,7 +6,8 @@ import type { Actor, Work } from "../src/core/work.ts";
 import { cleanup } from "../src/cron.ts";
 import { fill, type Rows } from "../src/fronts/blocks/index.ts";
 import { arrange, decide, frontOf, goBackTo, takeBack } from "../src/fronts/fronts.ts";
-import { insertWish, readFront, seeMarked, visited } from "../src/fronts/store.ts";
+import { insertWish, readFront, seeMarked } from "../src/fronts/store.ts";
+import { visited } from "../src/pages/visits.ts";
 import { createTestUser, signedFetch, signedJson } from "./support/helpers.ts";
 import { agent, begin, issue, page } from "./support/project.ts";
 import { env } from "./support/runtime.ts";
@@ -453,21 +454,15 @@ describe("what the blocks show", () => {
     }
   });
 
-  it("is the page that the reader read last, the home page before that, and the newest where there is none", async () => {
-    const shown = async (which: string, as?: Actor) =>
-      (await titles("Shelf", { show: "page", page: which }, { ...(as ? { as } : {}) }))[0];
+  it("is a page of their choice, or the home page, and the newest where there is none", async () => {
+    const shown = async (which: string) => (await titles("Shelf", { show: "page", page: which }))[0];
     const first = await page("Shelf", "Old");
     await page("Shelf", "New");
-    expect(await shown("stopped")).toBe("New");
+    expect(await shown(first)).toBe("Old");
+    expect(await shown("home")).toBe("New");
     await page("Shelf", "Start", { labels: ["home", "sea"] });
     await page("Shelf", "Newest", { top: true });
-    expect(await shown("stopped")).toBe("Start");
-    await visited(env.DB, (owner as { id: string }).id, first, new Date().toISOString());
-    expect(await shown("stopped")).toBe("Old");
     expect(await shown("home")).toBe("Start");
-    expect(await shown(first)).toBe("Old");
-    const other = { type: "user", id: await createTestUser(), name: "Ren", role: "viewer" } as const;
-    expect(await shown("stopped", other), "where somebody else stopped is theirs").toBe("Start");
   });
 
   it("shows nobody a page or a question that they may not see", async () => {

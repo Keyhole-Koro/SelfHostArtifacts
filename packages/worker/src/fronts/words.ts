@@ -20,6 +20,9 @@ interface FrontWords {
   newerBlock: string;
   noPage: string;
   read: string;
+  readOn: string;
+  /** How many pages of all they have read. */
+  pagesRead: (n: number, all: number) => string;
   previous: string;
   next: string;
   doneOf: (done: number, all: number) => string;
@@ -131,6 +134,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     newerBlock: "This version of the site cannot show this block.",
     noPage: "There is no page to show here yet.",
     read: "Read",
+    readOn: "Read on",
+    pagesRead: (n, all) => (n < all ? `${n} of ${all} pages read` : `All ${all} pages read`),
     previous: "Previous",
     next: "Next",
     doneOf: (done, all) => `${done} of ${all}`,
@@ -270,6 +275,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     newerBlock: "この版のサイトでは表示できないブロックです。",
     noPage: "ここに表示するページは、まだありません。",
     read: "読む",
+    readOn: "続きを読む",
+    pagesRead: (n, all) => (n < all ? `${all}ページ中${n}ページを読みました` : `${all}ページすべてを読みました`),
     previous: "前",
     next: "次",
     doneOf: (done, all) => `${done}/${all}`,

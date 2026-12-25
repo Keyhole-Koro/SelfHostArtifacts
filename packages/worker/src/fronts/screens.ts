@@ -9,6 +9,7 @@ import { addressWith } from "../ui/screen.ts";
 import { type Around, around } from "./around.ts";
 import { drawPlaces } from "./arranging.ts";
 import { type Filled, fill, type Rows } from "./blocks/index.ts";
+import { pageIn } from "./blocks/page.ts";
 import type { Front } from "./fronts.ts";
 import { listScreen } from "./lists/index.ts";
 import { drawPanel, HISTORY } from "./panel.ts";
@@ -90,6 +91,8 @@ async function frontScreen(it: Around, front: Front): Promise<Html> {
 
 /** The id of the page that stands in the centre. */
 function pageShown(shape: Shape, filled: Filled): string | undefined {
-  const block = blocksOf(shape).find((placed) => placed.block.show === "page")?.block;
-  return block && (filled.get(block.id) as Rows["page"] | undefined)?.[0]?.id;
+  const block = blocksOf(shape)
+    .map((placed) => placed.block)
+    .find((one) => one.show === "page");
+  return block && pageIn(block, (filled.get(block.id) ?? []) as Rows["page"])?.id;
 }

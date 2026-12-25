@@ -39,7 +39,7 @@ Blocks, and where they can stand:
   pick (${where("pick")}): the values of one field with their counts. The one that is picked narrows every block of its kind. of, field, title
   facts (${where("facts")}): numbers, texts and links. items, each with a label and one of: text; link (https); of and take
     (count, done: how many of all are done, last: when one changed last), with where
-  page (${where("page")}): one page. page: its id, "home", or "stopped" for the page that the reader read last
+  page (${where("page")}): one page. page: its id, "home", or "stopped": the next page that the reader has not read yet
   steps (${where("steps")}): the pages before and after the one that is shown
 A block without a title is named after what it shows, in the reader's language.
 

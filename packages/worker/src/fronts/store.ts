@@ -267,17 +267,6 @@ export const insertWish = (db: D1Database, project: string, text: string, now: s
 export const deleteWish = (db: D1Database, project: string, id: number): Promise<number> =>
   run(db, sql`delete from front_wishes where project = ${project} and id = ${id} and done_at is null`);
 
-// --- Where somebody stopped ---
-
-const DAYS_REMEMBERED = 90;
-
-export const visited = (db: D1Database, userId: string, pageId: string, now: string): Promise<number> =>
-  run(
-    db,
-    sql`insert into visits (user_id, artifact_id, at) values (${userId}, ${pageId}, ${now})
-      on conflict (user_id, artifact_id) do update set at = excluded.at`,
-  );
-
 // --- The daily cleanup ---
 
 /** A change that waits this long without a word waits no longer. */
@@ -286,6 +275,4 @@ const DAYS_WAITING = 30;
 export const expireFronts = (now: Date): Sql[] => [
   sql`update front_changes set state = 'lapsed', decided_at = ${now.toISOString()}
     where state = 'waits' and created_at <= ${daysBefore(now, DAYS_WAITING)}`,
-  sql`delete from visits where at <= ${daysBefore(now, DAYS_REMEMBERED)}
-    or artifact_id not in (select id from artifacts)`,
 ];
