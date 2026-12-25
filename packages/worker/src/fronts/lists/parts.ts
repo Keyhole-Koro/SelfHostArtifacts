@@ -43,11 +43,9 @@ export function drawMenu(scene: Scene, narrowings: Narrowing[], end?: Piece): Ht
 /** What is picked in these fields, each as a chip that takes it off. Where the pane at the left shows it, it is left out. */
 export function drawTakeOffs({ front }: Around, of: FrontKind, fields: string[], scene: Scene): Html[] {
   const picked = scene.look.picked[of] ?? {};
-  return fields.flatMap((field) => {
-    if (picked[field] === undefined) return [];
-    const beside = !!front && isPickedIn(front.shape, of, field);
-    return [takeOff({ of, field }, [picked[field]].flat().join(", "), scene, beside)];
-  });
+  return fields
+    .filter((field) => field in picked)
+    .map((field) => takeOff(of, field, scene, !!front && isPickedIn(front.shape, of, field)));
 }
 
 /** Nothing in the list: because nothing fits what was picked or looked for, or because there is nothing at all. */

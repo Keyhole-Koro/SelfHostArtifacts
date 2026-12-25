@@ -107,8 +107,10 @@ export function issueList(it: Around): FullList {
     const to = (state: string | null, waiting: string | null) =>
       addressWith(url, { "issues.state": state, "issues.waiting": waiting, open: null, page: null });
     const there = STATES.map((state) => ({ state, n: counted.find((row) => row.state === state)?.n ?? 0 }));
+    // The other chips show a state, and those that wait.
+    const others = ["milestone", "label", "priority", ...(asks ? [] : ["waiting"])];
     return html`<div class="chips" role="group" aria-label="${t.states}">${[
-      ...drawTakeOffs(it, "issues", ["milestone", "label", "priority"], scene),
+      ...drawTakeOffs(it, "issues", others, scene),
       chip({
         name: t.open,
         href: to(null, null),

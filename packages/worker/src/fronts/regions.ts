@@ -61,10 +61,10 @@ export function titleOf(block: FrontBlock, lang: Lang): string {
       return t.waiting;
     case "pick":
       return t.fields[block.field] ?? "";
-    case "list":
-      return block.of === "pages" && block.as !== "tree" && block.sort === "-updated"
-        ? t.recentPages
-        : nameOfRows(lang, block.of, block.where);
+    case "list": {
+      const isLatest = block.of === "pages" && block.as !== "tree" && block.sort === "-updated" && !block.where;
+      return isLatest ? t.recentPages : nameOfRows(lang, block.of, block.where);
+    }
     default:
       return "";
   }
@@ -108,9 +108,9 @@ export function chipsOf(shape: Shape, filled: Filled, scene: Scene): Piece {
     (placed): placed is { region: Region; block: PickBlock } => placed.block.show === "pick",
   );
   const others: Html[] = Object.entries(scene.look.picked).flatMap(([of, where]) =>
-    Object.entries(where)
-      .filter(([field]) => !isPickedIn(shape, of, field))
-      .map(([field, value]) => takeOff({ of: of as FrontKind, field }, [value].flat().join(", "), scene)),
+    Object.keys(where)
+      .filter((field) => !isPickedIn(shape, of, field))
+      .map((field) => takeOff(of as FrontKind, field, scene)),
   );
   return [
     others.length ? html`<div class="chips">${others}</div>` : null,

@@ -1,8 +1,10 @@
-import type { FrontKind, Region, Where } from "@artifact/shared";
+import { type FrontKind, type IssueState, OPEN_STATES, type Region, type Where } from "@artifact/shared";
 import { type Html, html } from "../ui/html.ts";
 import { inLanguages, type Lang } from "../ui/lang.ts";
-import { KIND_WORDS } from "../ui/words.ts";
+import { KIND_WORDS, type KindWords } from "../ui/words.ts";
 import type { Done } from "./done.ts";
+
+type Priority = keyof KindWords["priorities"];
 
 interface FrontWords {
   top: string;
@@ -28,13 +30,14 @@ interface FrontWords {
   doneOf: (done: number, all: number) => string;
   version: (n: number) => string;
   comments: (n: number) => string;
-  yourTurn: string;
   notWaiting: string;
   /** That other issues have to be done before. */
   after: (keys: string) => string;
-  /** The priorities that a row names. */
-  urgent: Record<string, string | undefined>;
+  /** Where nothing beside them says what "high" is about. */
+  priorities: Record<Priority, string>;
   noMilestone: string;
+  /** What rows are called: what they are, if there is a word for that, and what narrows them. */
+  narrowed: (rows: string, by: readonly string[]) => string;
   takeOff: (value: string) => string;
   // An empty project
   emptyTitle: string;
@@ -141,11 +144,17 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     doneOf: (done, all) => `${done} of ${all}`,
     version: (n) => `v${n}`,
     comments: (n) => `${n} comment${n === 1 ? "" : "s"}`,
-    yourTurn: "Waiting for you",
     notWaiting: "Not waiting",
     after: (keys) => `blocked by ${keys}`,
-    urgent: { urgent: "urgent", high: "high priority" },
+    priorities: {
+      none: "No priority",
+      urgent: "Urgent",
+      high: "High priority",
+      medium: "Medium priority",
+      low: "Low priority",
+    },
     noMilestone: "No milestone",
+    narrowed: (rows, by) => [rows, by.join(", ")].filter(Boolean).join(": "),
     takeOff: (value) => `Show all again, not only ${value}`,
     emptyTitle: "Nothing here yet",
     emptySay: "Pages and issues of this project appear here as soon as there are some.",
@@ -282,12 +291,12 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     doneOf: (done, all) => `${done}/${all}`,
     version: (n) => `第${n}版`,
     comments: (n) => `コメント${n}件`,
-    yourTurn: "判断待ち",
     notWaiting: "判断待ちでない",
     after: (keys) => `${keys}の完了待ち`,
-    urgent: { urgent: "緊急", high: "優先度高" },
+    priorities: { none: "優先度なし", urgent: "緊急", high: "優先度高", medium: "優先度中", low: "優先度低" },
     noMilestone: "マイルストーンなし",
-    takeOff: (value) => `${value}での絞り込みを外す`,
+    narrowed: (rows, by) => [rows, by.join("、")].filter(Boolean).join("："),
+    takeOff: (value) => `「${value}」の絞り込みを外す`,
     emptyTitle: "まだ何もありません",
     emptySay: "このプロジェクトのページや課題ができると、ここに表示されます。",
     emptyAsk: "エージェントに、たとえばこう頼んでください。",
@@ -382,16 +391,39 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
   },
 });
 
-/** What rows of a kind are called, by what they have in common: issues in review and in progress are "in flight". */
+/**
+ * What rows are called, by what they have in common: issues in review and in progress are "in flight", those of a milestone
+ * are called like it. A block without a title is named so, a group in a list, and what somebody picked.
+ */
 export function nameOfRows(lang: Lang, of: FrontKind, where: Where = {}): string {
   const t = FRONT_WORDS[lang];
-  const k = KIND_WORDS[lang];
-  if (of === "pages") return k.pages;
-  if (where["waiting"] === true) return t.waiting;
-  const states = [where["state"] ?? []].flat() as (keyof typeof k.states)[];
-  const allIn = (...some: string[]) => states.length > 0 && states.every((state) => some.includes(state));
-  if (states.length === 1) return k.states[states[0]!] ?? k.issues;
+  const words = (field: string) => [where[field] ?? []].flat().map(String);
+  const priorities = words("priority").map((name) => t.priorities[name as Priority] ?? name);
+  const by = [...words("milestone"), ...words("label"), ...priorities];
+  const are = where["waiting"] === true ? t.waiting : nameOfStates(lang, words("state") as IssueState[]);
+  if (are || by.length) return t.narrowed(are, by);
+  return where["waiting"] === false ? t.notWaiting : KIND_WORDS[lang][of];
+}
+
+function nameOfStates(lang: Lang, states: IssueState[]): string {
+  const t = FRONT_WORDS[lang];
+  const allIn = (...some: IssueState[]) => states.length > 1 && states.every((state) => some.includes(state));
   if (allIn("in_review", "in_progress")) return t.inFlight;
   if (allIn("todo", "backlog")) return t.nextUp;
-  return k.issues;
+  // Nobody has to be told that all open ones are there.
+  if (OPEN_STATES.every((state) => states.includes(state))) return "";
+  return t.narrowed(
+    "",
+    states.map((state) => KIND_WORDS[lang].states[state] ?? state),
+  );
+}
+
+/** What a value is called beside the name of its field. Our own words are in the reader's language, those of people stay. */
+export function nameOfValue(lang: Lang, field: string, value: string | boolean): string {
+  const t = FRONT_WORDS[lang];
+  const { states, priorities } = KIND_WORDS[lang];
+  if (field === "state") return states[value as IssueState] ?? String(value);
+  if (field === "priority") return priorities[value as Priority] ?? String(value);
+  if (field === "waiting") return value ? t.waiting : t.notWaiting;
+  return String(value);
 }

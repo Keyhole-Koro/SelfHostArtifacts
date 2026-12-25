@@ -64,7 +64,7 @@ describe("the full list of issues", () => {
       "Order paint",
     ]);
     const words = wordsOf(html);
-    expect(words).toContain("Repair the crane HAR-1 urgent Summer Gear 1 of 2");
+    expect(words).toContain("Repair the crane HAR-1 Urgent Summer Gear 1 of 2");
     expect(words).toContain("Paint the pier HAR-3 Summer blocked by HAR-2");
     expect(words).toContain("Which rope? HAR-4 Waiting for you");
     expect(words, "an ordinary priority is worth no word").toMatch(/Order paint HAR-2 \d/);
@@ -101,7 +101,7 @@ describe("the full list of issues", () => {
     const summer = await centre(linkTo(menu, "Summer")!);
     expect(listed(summer)).toEqual(["# In progress 1", "Repair the crane", "# Not begun 1", "Paint the pier"]);
     expect(wordsOf(summer), "what all of them have is not said of each").toContain(
-      "Repair the crane HAR-1 urgent Gear",
+      "Repair the crane HAR-1 Urgent Gear",
     );
     expect(chips(summer).slice(0, 2)).toEqual(["[Summer]", "[Open 2]"]);
     const both = await centre("/p/Harbor/issues?issues.milestone=Summer&issues.label=Gear&issues.state=done");
@@ -110,6 +110,14 @@ describe("the full list of issues", () => {
       "/p/Harbor/issues?issues.label=Gear&issues.state=done",
     );
     expect(linkTo(both, "New issue")).toBe("/issues/new?project=Harbor&milestone=Summer&label=Gear&state=done");
+  });
+
+  it("says with a chip whatever else it is narrowed by, in the reader's language", async () => {
+    const path = "/p/Harbor/issues?issues.waiting=false&issues.priority=low";
+    expect(chips(await centre(path))).toEqual(["[Low priority]", "[Not waiting]", "[Open 1]", "Backlog 1"]);
+    const { html } = await see(path, owner, { "accept-language": "ja" });
+    expect(chips(html).slice(0, 2)).toEqual(["[優先度低]", "[判断待ちでない]"]);
+    expect(linkTo(html, "判断待ちでない")).toBe("/p/Harbor/issues?issues.priority=low");
   });
 
   it("finds words and keys, within what is picked", async () => {

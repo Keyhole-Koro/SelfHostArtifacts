@@ -1,13 +1,12 @@
-import { type FrontBlock, PRIORITY_NAMES } from "@artifact/shared";
+import type { FrontBlock, FrontKind } from "@artifact/shared";
 import { type Sql, sql } from "../../core/sql.ts";
 import { HOME_LABEL } from "../../pages/lists.ts";
 import { attributes, type Html, html } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { addressWith } from "../../ui/screen.ts";
-import { KINDS, type Look, rowsOf } from "../kinds.ts";
+import { KINDS, type Look, rowsOf, wordOf } from "../kinds.ts";
 import type { Draw, Scene } from "../scene.ts";
-import { FRONT_WORDS } from "../words.ts";
-import { valueName } from "./list.ts";
+import { FRONT_WORDS, nameOfRows, nameOfValue } from "../words.ts";
 
 export type PickBlock = Extract<FrontBlock, { show: "pick" }>;
 
@@ -52,18 +51,19 @@ interface Choice {
 /** "All", then each value. Picking another one closes what is open beside, as that may not be among them. */
 function choicesOf({ of, field }: PickBlock, rows: PickRow[], { screen, look }: Scene): Choice[] {
   const name = `${of}.${field}`;
-  const picked = look.picked[of]?.[field];
+  const picked = [look.picked[of]?.[field] ?? []].flat();
   const to = (value: string | null) => addressWith(screen.url, { [name]: value, open: null, page: null });
-  const plain = (value: string | number) =>
-    field === "priority" ? PRIORITY_NAMES[Number(value)]! : field === "waiting" ? String(!!value) : String(value);
   return [
-    { name: FRONT_WORDS[screen.lang].all, href: to(null), current: picked === undefined },
-    ...rows.map(({ value, count }) => ({
-      name: valueName(field, value, screen),
-      href: to(plain(value)),
-      count,
-      current: String(picked) === plain(value),
-    })),
+    { name: FRONT_WORDS[screen.lang].all, href: to(null), current: !picked.length },
+    ...rows.map(({ value, count }) => {
+      const word = wordOf(field, value);
+      return {
+        name: nameOfValue(screen.lang, field, word),
+        href: to(String(word)),
+        count,
+        current: picked.includes(word),
+      };
+    }),
   ];
 }
 
@@ -94,12 +94,8 @@ export const chip = ({ name, href, count, current }: Choice): Html =>
   html`<a class="chip" href="${href}"${attributes({ "aria-current": current && "true" })}>${name}${count === undefined ? null : html`<span class="m">${count}</span>`}</a>`;
 
 /** What is picked in a field, as a chip that takes it off. `beside`: a block in the left pane shows it too, if that is there. */
-export function takeOff(
-  { of, field }: Pick<PickBlock, "of" | "field">,
-  value: string,
-  { screen }: Scene,
-  beside = false,
-): Html {
+export function takeOff(of: FrontKind, field: string, { screen, look }: Scene, beside = false): Html {
+  const says = nameOfRows(screen.lang, of, { [field]: look.picked[of]![field]! });
   const href = addressWith(screen.url, { [`${of}.${field}`]: null, open: null, page: null });
-  return html`<a class="chip${beside ? " picks" : ""}" aria-current="true" href="${href}" aria-label="${FRONT_WORDS[screen.lang].takeOff(value)}">${value}${icon("close", 14)}</a>`;
+  return html`<a class="chip${beside ? " picks" : ""}" aria-current="true" href="${href}" aria-label="${FRONT_WORDS[screen.lang].takeOff(says)}">${says}${icon("close", 14)}</a>`;
 }

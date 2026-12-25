@@ -1,13 +1,11 @@
-import { FRONT_FIELDS, type FrontBlock, type FrontKind, type IssueState, PRIORITY_NAMES } from "@artifact/shared";
+import { FRONT_FIELDS, type FrontBlock, type FrontKind, type IssueState, type Where } from "@artifact/shared";
 import { type Sql, sql } from "../../core/sql.ts";
 import { type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { row as line, more, STATE_SIGNS, time, title } from "../../ui/parts.ts";
-import type { Screen } from "../../ui/screen.ts";
-import { KIND_WORDS } from "../../ui/words.ts";
-import { column, columns, countOf, KINDS, type Look, rowsOf } from "../kinds.ts";
+import { column, columns, countOf, KINDS, type Look, rowsOf, wordOf } from "../kinds.ts";
 import { type Draw, listAddress, rowAddress, type Scene } from "../scene.ts";
-import { FRONT_WORDS } from "../words.ts";
+import { FRONT_WORDS, nameOfRows, nameOfValue } from "../words.ts";
 import { drawTree, type LeafRow, routeQuery } from "./tree.ts";
 
 export type ListBlock = Extract<FrontBlock, { show: "list" }>;
@@ -126,13 +124,13 @@ function groupsOf({ group: field }: ListBlock, rows: ListRow[]): Group[] {
 
 /** What a group has in common, and how many there are; when not all of them are shown, it leads to them. */
 function drawHeading({ of, group, where }: ListBlock, { name, rows }: Group, scene: Scene): Html {
-  const [field, count] = [group!, rows[0]!.in_group ?? rows.length];
-  const says = valueName(field, name ?? null, scene.screen);
-  if (count === rows.length || name === null || name === undefined)
-    return html`<h3 class="h">${says}<span class="n">${count}</span></h3>`;
-  const value = field === "waiting" ? !!name : field === "priority" ? PRIORITY_NAMES[Number(name)]! : String(name);
-  const all = listAddress(scene.look, of, { ...where, [field]: value });
-  return html`<h3 class="h"><a href="${all}">${says}<span class="n">${count}</span>${icon("next", 16)}</a></h3>`;
+  const { lang } = scene.screen;
+  const count = rows[0]!.in_group ?? rows.length;
+  const those: Where | null = name === null || name === undefined ? null : { [group!]: wordOf(group!, name) };
+  const says = html`${those ? nameOfRows(lang, of, those) : FRONT_WORDS[lang].noMilestone}<span class="n">${count}</span>`;
+  if (count === rows.length || !those) return html`<h3 class="h">${says}</h3>`;
+  const all = listAddress(scene.look, of, { ...where, ...those });
+  return html`<h3 class="h"><a href="${all}">${says}${icon("next", 16)}</a></h3>`;
 }
 
 const TIMES = ["updated", "opened", "created"];
@@ -200,7 +198,7 @@ function drawValue(field: string, row: ListRow, { screen }: Scene): Piece {
     case "updated":
       return time(String(value), screen.clock);
     case "waiting":
-      return html`<span class="yours">${t.yourTurn}</span>`;
+      return html`<span class="yours">${t.waiting}</span>`;
     case "blocked": {
       const keys = (JSON.parse(String(value)) as string[]).join(", ");
       return keys && t.after(keys);
@@ -218,24 +216,15 @@ function drawValue(field: string, row: ListRow, { screen }: Scene): Piece {
     case "comments":
       return t.comments(Number(value));
     default:
-      return valueName(field, value, screen);
+      return nameOfValue(screen.lang, field, wordOf(field, value));
   }
 }
 
-/** In a row nothing says what "high" is about, and only what is above the ordinary is worth a word. */
-const drawUrgency = (row: ListRow, { screen }: Scene): Piece =>
-  FRONT_WORDS[screen.lang].urgent[PRIORITY_NAMES[Number(row["priority"])] ?? "none"];
+/** Only what is above the ordinary is worth a word in a row. */
+function drawUrgency(row: ListRow, { screen }: Scene): Piece {
+  const priority = wordOf("priority", row["priority"]!);
+  return (priority === "urgent" || priority === "high") && FRONT_WORDS[screen.lang].priorities[priority];
+}
 
 /** "#12", or the whole address if it is no pull request of GitHub. */
 const pullName = (url: string): string => /\/pull\/(\d+)/.exec(url)?.[1]?.replace(/^/, "#") ?? url;
-
-/** What a value is called in the reader's language: our own words are, those of people stay as they are. */
-export function valueName(field: string, value: string | number | null, { lang }: Pick<Screen, "lang">): string {
-  const t = FRONT_WORDS[lang];
-  const k = KIND_WORDS[lang];
-  if (field === "state") return k.states[value as IssueState] ?? String(value);
-  if (field === "priority") return k.priorities[PRIORITY_NAMES[Number(value)] ?? "none"];
-  if (field === "waiting") return value ? t.yourTurn : t.notWaiting;
-  if (field === "milestone" && value === null) return t.noMilestone;
-  return String(value ?? "");
-}

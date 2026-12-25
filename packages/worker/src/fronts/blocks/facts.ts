@@ -60,10 +60,11 @@ export function says({ text, take }: Fact, value: FactsRow[string] | null, scree
   return large ? html`${done}<small>/${all}</small>` : FRONT_WORDS[screen.lang].doneOf(done, all);
 }
 
-/** How far it is, as a bar: `[done, all]` as JSON. */
+/** How far it is, as a bar: `[done, all]` as JSON. None where there is nothing to do. */
 export function bar(value: FactsRow[string] | null): Piece {
   const [done, all] = JSON.parse(String(value ?? "[0,0]")) as [number, number];
-  return html`<span class="bar" aria-hidden="true"><i${attributes({ style: `width:${all ? Math.round((done / all) * 100) : 0}%` })}></i></span>`;
+  if (!all) return null;
+  return html`<span class="bar" aria-hidden="true"><i${attributes({ style: `width:${Math.round((done / all) * 100)}%` })}></i></span>`;
 }
 
 /** A link out of this site. It says where it leads to whoever points at it. */
