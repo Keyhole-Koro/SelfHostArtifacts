@@ -463,18 +463,18 @@ describe("arranging the blocks", () => {
 
 describe("without scripts", () => {
   it("every link and every form of a project does the same", async () => {
-    await project("Shoal", "SHO");
-    await change("Shoal", 0, askAtTheRight);
-    const page = await open("/p/Shoal", mika, { ...DESK, javaScriptEnabled: false });
+    await project("Skerry", "SKE");
+    await change("Skerry", 0, askAtTheRight);
+    const page = await open("/p/Skerry", mika, { ...DESK, javaScriptEnabled: false });
     await centre(page).getByRole("link", { name: "Paint the pier" }).click();
-    await expect(page.getByRole("complementary", { name: "SHO-2" })).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "SKE-2" })).toBeVisible();
     await press(centre(page), "Hemp");
-    await expect(said(page)).toContainText("SHO-3 is answered");
+    await expect(said(page)).toContainText("SKE-3 is answered");
     await follow(page, /^Change/);
     await follow(panel(page), "Preview");
     await press(page, "Use it");
     await expect(said(page)).toContainText("The screen is changed");
-    await page.goto("/p/Shoal?arrange=1&block=work");
+    await page.goto("/p/Skerry?arrange=1&block=work");
     await press(bar(page, "Arrange the blocks"), "Right");
     await expect(right(page).getByRole("link", { name: "In flight" })).toBeAttached();
   });
