@@ -4,9 +4,8 @@ import { type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { isKnownStep } from "./check.ts";
 import { countingNow, frontIn, shapeAt } from "./fronts.ts";
-import { written } from "./shape.ts";
 import { mergeSteps, stepsBack } from "./steps.ts";
-import { adding, decisionsOf, inForce, readFront, rewriting } from "./store.ts";
+import { adding, type ChangeRow, decisionsOf, inForce, readFront, rewriting } from "./store.ts";
 
 /** By the name that a milestone had, the one that it gets. */
 export type NewNames = ReadonlyMap<string, string>;
@@ -20,9 +19,10 @@ export async function renameOnFront(work: Work, project: string, names: NewNames
   const front = names.size ? frontIn(await readFront(work.db, project)) : undefined;
   if (!front) return [];
   const decisions = await decisionsOf(work.db, project);
-  const said = [front.shape, ...decisions.map(({ steps, idea, took_off }) => [steps, idea, took_off])];
+  const isNamed = (said: unknown) => milestonesIn(said).some((name) => names.has(name));
+  const isNamedBy = ({ steps, idea, took_off }: ChangeRow) => isNamed([steps, idea, took_off]);
   // Somebody can begin to name one in this moment.
-  if (!milestonesIn(said).some((name) => names.has(name))) return [inForce(front, front)];
+  if (!isNamed(front.shape) && !decisions.some(isNamedBy)) return [inForce(front, front)];
 
   const renamed = <T>(said: T): T => withNames(said, names);
   const shape = renamed(front.shape);
@@ -35,6 +35,8 @@ export async function renameOnFront(work: Work, project: string, names: NewNames
     : [inForce(front, front)];
 
   for (const change of decisions) {
+    // What waits was made for a front that says the old names, also when it says none itself.
+    if (change.state !== "waits" && !isNamedBy(change)) continue;
     let says = {
       ...change,
       steps: renamed(change.steps),
@@ -46,7 +48,7 @@ export async function renameOnFront(work: Work, project: string, names: NewNames
       // From now on it is made for the front with the new names, unless it did not fit before either.
       if (!meet.length) says = { ...says, base: n, steps: renamed(steps), shape: renamed(shape) };
     }
-    if (written(says) !== written(change)) statements.push(rewriting(says));
+    statements.push(rewriting(says));
   }
   return statements;
 }

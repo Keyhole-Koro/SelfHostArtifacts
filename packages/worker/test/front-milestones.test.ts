@@ -119,6 +119,16 @@ describe("a milestone that gets another name", () => {
     expect(await shown("Bay", "header")).toContain("Sailing 1 of 2");
   });
 
+  it("does not stand in the way of an idea about something else of the same block", async () => {
+    await plan("Shoal");
+    await change("Shoal", 0, [next], how);
+    const fewer = { put: { id: "next", limit: 3 } } as FrontStep;
+    expect(await change("Shoal", 1, [fewer])).toMatchObject({ change: 2, became: "waits" });
+    await rename("Shoal", "First sail");
+    expect((await send("/p/Shoal/front/changes/2/accept")).status).toBe(303);
+    expect((await found("Shoal", "next")).block).toMatchObject({ limit: 3, where: { milestone: "First sail" } });
+  });
+
   it("is known in what the owner did not want, whenever they said so", async () => {
     await plan("Firth");
     const list = (id: string, milestone: string | string[]) =>
