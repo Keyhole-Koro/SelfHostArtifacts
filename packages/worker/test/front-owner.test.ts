@@ -88,6 +88,17 @@ describe("what an agent has added by itself", () => {
     expect(await comesAgain("Pier")).toContain("The user turned this down on the site (change 1)");
   });
 
+  it("goes alone: what they asked for stays, also when it says the same", async () => {
+    await page("Weir", "Gauge");
+    const pages = { label: "Pages", of: "pages", take: "count" };
+    const facts = (...items: object[]) => put("numbers", { show: "facts", items }, { in: "footer" });
+    await idea("Weir", 0, [facts(pages)]);
+    await asked("Weir", 1, [facts(pages, { ...pages, label: "To read" })]);
+    await remove(mio, "Weir", 1, back);
+    expect((await shapeOf("Weir")).frame.footer?.at(-1)).toMatchObject({ items: [{ label: "To read" }] });
+    expect(await markOf("Weir", 1)).toBe("unwanted");
+  });
+
   it("is not wanted either when they took it off by hand, or went back to before it", async () => {
     await withGuides("Dock");
     await move(mio, "Dock", { take_out: "guides" });

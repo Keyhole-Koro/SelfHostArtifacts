@@ -189,4 +189,21 @@ describe("what an agent has added by itself", () => {
     const recoloured = takeSteps(work, [{ look: { sign: "map", colour: "moss" } }]);
     expect(stepsWithout(recoloured, [additions["a sign"]!])).toEqual([{ look: { colour: "moss" } }]);
   });
+
+  it("is taken out from beside what is almost the same", () => {
+    const tide = (day: string) => ({ label: `Tide ${day}`, link: `https://tide.example/table?day=${day}` });
+    const others: [object, object][] = [
+      [tide("today"), tide("tomorrow")],
+      [done, { ...done, label: "How far it is" }],
+    ];
+    for (const [own, added] of others) {
+      const before = takeSteps(work, [put("site", { show: "facts", items: [own] }, { in: "footer" })]);
+      const step = put("site", { items: [own, added] });
+      const after = takeSteps(before, [step]);
+      expect(takeSteps(after, stepsWithout(after, [step]))).toEqual(before);
+      expect(stepsWithout(before, [step]), "what is left is the owner's").toEqual([]);
+      const renamed = takeSteps(after, [put("site", { items: [own, { ...added, label: "Another name" }] })]);
+      expect(takeSteps(renamed, stepsWithout(renamed, [step])), "whatever it is called by now").toEqual(before);
+    }
+  });
 });

@@ -96,9 +96,20 @@ export function stepsWithout(shape: Shape, [added]: readonly FrontStep[]): Front
   const block = placeOf(shape, id)?.block;
   if (!items) return block?.show === show ? [{ take_out: id }] : [];
   // Of a block that was there before, only the last fact is new.
-  const gave = (show ? items : items.slice(-1)).map(factText);
+  const [others, gave] = show ? [[], items] : [items.slice(0, -1), items.slice(-1)];
   const has = factsIn(block);
-  const left = has.filter((fact) => !gave.includes(factText(fact)));
+  const left = gave.reduce((facts, fact) => withoutFact(facts, fact, others), has);
   if (left.length === has.length) return [];
-  return [left.length ? { put: { id, items: left } } : { take_out: id }];
+  return [left.length ? { put: { id, items: [...left] } } : { take_out: id }];
+}
+
+/**
+ * Facts without the one that was `added` to `others`: the very same, or else the last that says the same by another name.
+ * All of them when no more say so than did before, since those are not the agent's.
+ */
+function withoutFact(facts: readonly Fact[], added: Fact, others: readonly Fact[]): readonly Fact[] {
+  const isLike = ({ label: _, ...fact }: Fact) => written(fact) === written({ ...added, label: undefined });
+  if (facts.filter(isLike).length <= others.filter(isLike).length) return facts;
+  const same = facts.findLastIndex((fact) => written(fact) === written(added));
+  return facts.toSpliced(same < 0 ? facts.findLastIndex(isLike) : same, 1);
 }

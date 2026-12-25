@@ -28,6 +28,7 @@ import {
   dropMarked,
   insertChange,
   keepMarked,
+  type Marks,
   refuseChange,
   reopenChange,
 } from "./store.ts";
@@ -102,7 +103,8 @@ export async function remove(work: Work, project: string, n: number, what: Says)
   }
   const shape = takeSteps(front.shape, steps);
   await mustBeRight(work, front, shape);
-  return putInForce(work, front, { steps, shape, undoes: n, what: what(change) });
+  // Also when something stands there still that says the same.
+  return putInForce(work, front, { steps, shape, undoes: n, what: what(change) }, [{ n, mark: "unwanted" }]);
 }
 
 // --- What they change themselves ---
@@ -205,9 +207,14 @@ async function becomes(work: Work, front: Front, shape: Shape, what: string): Pr
   return steps.length ? putInForce(work, front, { steps, shape, what }) : undefined;
 }
 
-/** Gives the number of the new change. */
-async function putInForce(work: Work, front: Front, change: Parameters<typeof countingNow>[1]): Promise<number> {
-  const marks = await marksOf(work, front, change.shape, "new");
+/** Gives the number of the new change. `said`: what they say of earlier ideas with it. */
+async function putInForce(
+  work: Work,
+  front: Front,
+  change: Parameters<typeof countingNow>[1],
+  said: Marks = [],
+): Promise<number> {
+  const marks = [...(await marksOf(work, front, change.shape, "new")), ...said];
   const row = countingNow(front, change);
   if (!(await insertChange(work.db, front, row, work.actor, { marks }))) throw changedMeanwhile();
   const n = front.newest + 1;
