@@ -4,19 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type IssueImport, type IssueImportReport, type IssueListResponse, issueImportSchema } from "@artifact/shared";
 import { afterEach, beforeEach, describe, expect, it, mock } from "@artifact/testing";
-import {
-  convert,
-  differences,
-  filesOf,
-  formatLinear,
-  importLinear,
-  type LinearIssue,
-  type LinearProject,
-  type LinearTeam,
-  portions,
-  stateOf,
-  textFrom,
-} from "../src/issues/linear.ts";
+import { differences } from "../src/issues/linear/compare.ts";
+import { convert, stateOf } from "../src/issues/linear/convert.ts";
+import { formatLinear, importLinear, portions } from "../src/issues/linear/import.ts";
+import type { LinearIssue, LinearProject, LinearTeam } from "../src/issues/linear/read.ts";
+import { filesOf, textFrom } from "../src/issues/linear/text.ts";
 import { paths, saveConfig } from "../src/profile.ts";
 
 const at = (day: number) => `2026-12-${String(day).padStart(2, "0")}T00:00:00.000Z`;
@@ -397,12 +389,7 @@ describe("issues from Linear", () => {
           { projects: [project("p1", { content: `![](${UPLOAD}/4)` })] },
         ),
       ),
-    ]).toEqual([
-      [UPLOAD, "HAR-4"],
-      [`${UPLOAD}/3`, "HAR-4"],
-      [`${UPLOAD}/2`, "HAR-4"],
-      [`${UPLOAD}/4`, 'The milestone "Project p1"'],
-    ]);
+    ]).toEqual([UPLOAD, `${UPLOAD}/3`, `${UPLOAD}/2`, `${UPLOAD}/4`]);
   });
 });
 

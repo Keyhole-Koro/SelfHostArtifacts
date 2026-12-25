@@ -3,7 +3,7 @@ import { answer, ask, comment } from "./comment.ts";
 import { connect } from "./connect.ts";
 import { CHANGES, done, edit, start } from "./edit.ts";
 import { unknownVerb, type Verb, verbNamed, verbOf } from "./line.ts";
-import { importIssues } from "./linear.ts";
+import { importIssues } from "./linear/import.ts";
 import { list } from "./list.ts";
 import { milestone } from "./milestone.ts";
 import { create } from "./new.ts";
