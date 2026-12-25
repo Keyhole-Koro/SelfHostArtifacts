@@ -8,6 +8,7 @@ import { allOf, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import type { FactsRow } from "../fronts/blocks/facts.ts";
 import { faceOf } from "../fronts/face.ts";
+import { tidy } from "../fronts/shape.ts";
 import { STANDARD_SHAPES, type Standard } from "../fronts/standard.ts";
 import { type AskedIssue, askedQuery, drawAsked } from "../issues/asked.ts";
 import { OPEN } from "../issues/rows.ts";
@@ -116,7 +117,7 @@ async function cards(
 
 /** The front of a project as far as a card needs it: the stored one, or the standard one that it has or would get. */
 const shapeOf = ({ shape, standard, works }: ProjectRow): Shape =>
-  shape ? JSON.parse(shape) : STANDARD_SHAPES[(standard as Standard | null) ?? (works ? "work" : "read")];
+  shape ? tidy(JSON.parse(shape)) : STANDARD_SHAPES[(standard as Standard | null) ?? (works ? "work" : "read")];
 
 function latestPages(pages: readonly LatestPage[], screen: Screen, projects: readonly RailProject[]): Piece {
   const t = HOME_WORDS[screen.lang];

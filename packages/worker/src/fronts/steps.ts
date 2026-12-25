@@ -9,7 +9,7 @@ import {
 } from "@artifact/shared";
 import { Refusal } from "../core/refusal.ts";
 import { listed, notOne } from "./check.ts";
-import { blocksOf, differences, idsIn, movedIn, placeOf, written } from "./shape.ts";
+import { blocksOf, differences, idsIn, movedIn, placeOf, tidy, written } from "./shape.ts";
 
 type Words = Record<string, unknown>;
 
@@ -136,16 +136,5 @@ const onRegions = (shape: Shape, change: (blocks: FrontBlock[], region: Region) 
     ...shape,
     frame: Object.fromEntries(REGIONS.map((region) => [region, change(shape.frame[region] ?? [], region)])),
   });
-
-/** Leaves out what says nothing: regions without blocks, `folded` when no pane is, and an empty `look`. */
-function tidy({ v, look, frame, folded }: Shape): Shape {
-  const filled = Object.fromEntries(Object.entries(frame).filter(([, blocks]) => blocks.length));
-  return {
-    v,
-    ...(look && Object.keys(look).length ? { look } : {}),
-    frame: filled,
-    ...(folded?.length ? { folded } : {}),
-  };
-}
 
 const refused = (say: string) => new Refusal(400, "bad_step", say);

@@ -90,7 +90,7 @@ const textOf = (part: Part): string =>
   written(
     JSON.parse(JSON.stringify(part), (word, it) => {
       if (word === "link") return String(it).replace(/[?#].*/, "");
-      if (word !== "where") return it;
+      if (word !== "where" || !it) return it;
       return Object.fromEntries(Object.entries(it).map(([field, values]) => [field, [values].flat().toSorted()]));
     }),
   );

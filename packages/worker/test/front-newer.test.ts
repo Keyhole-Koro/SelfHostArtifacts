@@ -35,6 +35,7 @@ describe("a block that this version of the site does not know", () => {
     ["is another number", { show: "facts", items: [{ label: "Load", of: "issues", take: "sum" }] }],
     ["counts another kind", { show: "facts", items: [{ label: "Load", of: "records", take: "count" }] }],
     ["leads somewhere else", { show: "facts", items: [{ link: "/a/map" }] }],
+    ["leads to a script", { show: "facts", items: [{ label: "Load", link: "javascript:alert(1)" }] }],
     ["has its numbers from elsewhere", { show: "facts", from: "tides" }],
   ];
 
@@ -72,6 +73,34 @@ describe("a block that this version of the site does not know", () => {
     await store("Jetty", { ...list, fields: ["title", "size"], as: "cards", colour: "red" });
     expect(read((await see("/p/Jetty")).html, "right")).toBe("Issues 1 Paint the pier");
   });
+});
+
+describe("a front in another form", () => {
+  const OTHER: [what: string, path: string, value: unknown][] = [
+    ["a region that is no list", "$.frame.right", { rows: [] }],
+    ["a block that is none", "$.frame.right[0]", null],
+    ["a fact that is none", "$.frame.header[0].items[0]", null],
+    ["a condition that is none", "$.frame.centre[1].where", null],
+    ["no regions", "$.frame", null],
+    ["folded panes that are no list", "$.folded", "left"],
+    ["a sign in one word", "$.look", "map"],
+  ];
+
+  for (const [i, [what, path, value]] of OTHER.entries()) {
+    it(`breaks no screen when it has ${what}, and can be changed`, async () => {
+      const project = `Berth${i}`;
+      await store(project, crew.put);
+      await env.DB.prepare("update front_changes set shape = json_set(shape, ?, json(?)) where project = ?")
+        .bind(path, JSON.stringify(value), project)
+        .run();
+      for (const at of ["", "?arrange=1", "?panel=past", "?look=0", "/issues"])
+        expect((await see(`/p/${project}${at}`)).status, at).toBe(200);
+      expect((await see("/")).html).toContain(project);
+      const more = { put: { id: "two", show: "list", of: "pages" }, in: "centre" } as FrontStep;
+      expect(await change(project, 1, [more], { asked: "Show the pages" })).toMatchObject({ became: "counts" });
+      expect((await send(`/p/${project}/front/changes/0/return`)).status).toBe(303);
+    });
+  }
 });
 
 describe("a sign that this version of the site does not have", () => {

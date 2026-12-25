@@ -8,14 +8,15 @@ import type { RailProject } from "../ui/frame.ts";
 /** A row for each project in which there is something for whoever looks. The site shows them at the side of every screen. */
 export interface RailRow {
   name: string;
-  /** JSON */
+  /** JSON. A newer version of the site can have written it in another form: then it is null too. */
   look: string | null;
   waiting: number;
 }
 
 /** Issues that wait are counted for the owner only: nobody else can answer. */
 export const railQuery = ({ actor }: Pick<Reader, "actor">) =>
-  sql`select s.name, json_extract(c.shape, '$.look') as look, ${isOwner(actor) ? sql`coalesce(w.waiting, 0)` : 0} as waiting from spaces s
+  sql`select s.name, case json_type(c.shape, '$.look') when 'object' then json_extract(c.shape, '$.look') end as look,
+      ${isOwner(actor) ? sql`coalesce(w.waiting, 0)` : 0} as waiting from spaces s
     left join fronts f on f.project = s.name
     left join front_changes c on c.project = f.project and c.n = f.n
     left join (select project, count(*) as waiting from issues where decision_at is not null and deleted_at is null

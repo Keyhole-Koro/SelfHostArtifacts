@@ -4,6 +4,7 @@ import { all, batch, batchUnless, first, run, type Sql, sql } from "../core/sql.
 import type { Actor } from "../core/work.ts";
 import { OPEN } from "../issues/rows.ts";
 import type { Part } from "./ideas.ts";
+import { tidy } from "./shape.ts";
 import type { Standard } from "./standard.ts";
 
 /** How much there is in a project. */
@@ -85,7 +86,7 @@ export function frontOfRow(project: string, row: Stored): FrontRow {
     standard: standard as Standard | null,
     n: n as number,
     newest: newest as number,
-    shape: shape ? JSON.parse(shape as string) : null,
+    shape: shape ? tidy(JSON.parse(shape as string)) : null,
     counts: { pages, issues, waiting } as Counts,
   };
 }
@@ -105,7 +106,7 @@ export const changeOf = (row: Stored): ChangeRow =>
   ({
     ...row,
     steps: JSON.parse(row["steps"] as string),
-    shape: JSON.parse(row["shape"] as string),
+    shape: tidy(JSON.parse(row["shape"] as string)),
     idea: row["idea"] ? JSON.parse(row["idea"] as string) : null,
     took_off: row["took_off"] ? JSON.parse(row["took_off"] as string) : null,
     counts: JSON.parse(row["counts"] as string),
