@@ -110,6 +110,23 @@ describe("a milestone that gets another name", () => {
     expect(await shown("Bay", "header")).toContain("Sailing 1 of 2");
   });
 
+  it("is known in what the owner did not want, whenever they said so", async () => {
+    await plan("Firth");
+    const list = (id: string, milestone: string | string[]) =>
+      ({ put: { id, show: "list", of: "issues", where: { milestone } }, in: "left" }) as FrontStep;
+    const again = (step: FrontStep) => expect(change("Firth", 2, [step], how)).rejects.toThrow("turned this down");
+    await change("Firth", 0, [numbers(far("Launch"))]);
+    await send("/p/Firth/front/changes/1/remove");
+    await change("Firth", 2, [{ take_out: "changed" }, list("goals", "Launch")]);
+    await rename("Firth", "First sail");
+    await send("/p/Firth/front/changes/3/refuse");
+    await again(numbers(far("First sail")));
+    await again(list("goals", "First sail"));
+    await save("Firth", { name: "First sail", rename: "Maiden voyage" });
+    await again(numbers(far("Maiden voyage")));
+    await again(list("aims", ["Maiden voyage"]));
+  });
+
   it("is known in an idea that the owner accepts in the same moment", async () => {
     await plan("Ness");
     await change("Ness", 0, [{ take_out: "next" }, next]);

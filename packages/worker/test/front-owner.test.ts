@@ -111,6 +111,15 @@ describe("what an agent has added by itself", () => {
     expect(await markOf("Jetty", 1)).toBe("unwanted");
   });
 
+  it("is not forgotten when something else that they asked for gets its id", async () => {
+    await withGuides("Slip");
+    await remove(mio, "Slip", 1, back);
+    await asked("Slip", 2, [put("guides", { show: "list", of: "pages", as: "tree" }, { in: "right" })]);
+    expect(await markOf("Slip", 1)).toBe("unwanted");
+    const more = put("more", { show: "list", of: "pages" }, { in: "centre" });
+    await expect(idea("Slip", 3, [more])).rejects.toThrow("turned this down");
+  });
+
   it("is new again when its removal is undone, and stays when they say so", async () => {
     await withGuides("Quay");
     const removal = (await remove(mio, "Quay", 1, back))!;

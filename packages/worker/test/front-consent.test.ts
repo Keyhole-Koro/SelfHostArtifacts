@@ -140,7 +140,17 @@ describe("what the person turned down on the site", () => {
         [put("more", { show: "facts", items: [{ label: "Boats", text: "8" }] }, { in: "footer" })],
       ),
     ).toBe(true);
+    const elsewhere = [put("more", { show: "facts", items: [{ link: `${site.link}?from=agent` }] }, { in: "footer" })];
+    expect(isSame([put("launch", { items: [berths, site] })], elsewhere)).toBe(true);
     expect(isSame([{ look: { sign: "map", colour: "sky" } }], [{ look: { sign: "map", colour: "moss" } }])).toBe(true);
+  });
+
+  it("does not come again either by saying what a list is anyway", () => {
+    const pages = { show: "list", of: "pages" };
+    const inFull = { ...pages, as: "rows", where: {} };
+    expect(isSame([put("all", pages, { in: "centre" })], [put("more", inFull, { in: "left" })])).toBe(true);
+    const table = takeSteps(HARBOR, [put("work", { as: "table" })]);
+    expect(isSame([put("work", { as: null })], [put("work", { as: "rows" })], table)).toBe(true);
   });
 
   it("says nothing about other things of the same block", () => {

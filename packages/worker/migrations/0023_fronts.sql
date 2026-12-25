@@ -7,8 +7,8 @@ create table fronts (
   newest integer not null default 0  -- the last number that a change was given, whatever became of it
 );
 
--- Nothing here is ever overwritten but what became of a change, so each can be looked at again, and taken back. Only in an
--- idea the names of milestones are changed, when they are renamed (fronts/milestones.ts).
+-- Nothing here is ever overwritten but what became of a change, so each can be looked at again, and taken back. Only in
+-- ideas the names of milestones are changed, when they are renamed (fronts/milestones.ts).
 create table front_changes (
   project text not null,
   n integer not null,                -- 1, 2, … in each project

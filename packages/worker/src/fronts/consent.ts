@@ -1,6 +1,6 @@
 import type { Shape } from "@artifact/shared";
 import { Refusal } from "../core/refusal.ts";
-import { ideaOf, onlyAdds } from "./ideas.ts";
+import { ideaOf, onlyAdds, overlap, type Part } from "./ideas.ts";
 import { newPlaces } from "./shape.ts";
 
 /** An agent's own idea may count at once only this long after the last one that did, whatever became of that one. */
@@ -12,8 +12,8 @@ export interface Past {
   waiting?: { n: number; asked: boolean };
   /** What an agent last added by itself: when, and whether it still bears the mark of something new. */
   added?: { at: string; marked: boolean };
-  /** What the owner did not want: its number, what it was about (`ideaOf`), and what they said. */
-  turnedDown: readonly { n: number; idea: readonly string[]; answer?: string }[];
+  /** What the owner did not want: its number, what it was about, and what they said. */
+  turnedDown: readonly { n: number; idea: readonly Part[]; answer?: string }[];
 }
 
 /** Whose idea a change is. That they `asked` for it is the agent's word; what they `wrote` on the site is their own. */
@@ -39,7 +39,7 @@ export function consentTo(
   now: Date = new Date(),
 ): Consent {
   const idea = ideaOf(before, after);
-  const no = turnedDown.find((no) => no.idea.some((part) => idea.includes(part)));
+  const no = turnedDown.find((no) => overlap(no.idea, idea));
   if (no && whose !== "wrote")
     throw new Refusal(
       409,

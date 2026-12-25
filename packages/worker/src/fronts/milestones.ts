@@ -1,9 +1,10 @@
 /** Blocks name milestones, which are renamed and deleted elsewhere. */
-import type { FrontStep, Shape } from "@artifact/shared";
+import type { Shape } from "@artifact/shared";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { isKnownStep } from "./check.ts";
 import { countingNow, frontIn, shapeAt } from "./fronts.ts";
+import { written } from "./shape.ts";
 import { mergeSteps, stepsBack } from "./steps.ts";
 import { adding, decisionsOf, inForce, readFront, rewriting } from "./store.ts";
 
@@ -12,15 +13,15 @@ export type NewNames = ReadonlyMap<string, string>;
 
 /**
  * Milestones of a project get new names, and its front goes on naming them: what belongs into the batch that renames them
- * (STALE). What agents have added by themselves, and what waits, says the new names too, so that the owner can still
- * remove the one and accept the other. An idea that was turned down is remembered by the old name.
+ * (STALE). Ideas say the new names too, so that the owner can still accept what waits and remove what was added, and what
+ * they did not want does not come again under another name.
  */
 export async function renameOnFront(work: Work, project: string, names: NewNames): Promise<Sql[]> {
   if (!names.size) return [];
   const front = frontIn(await readFront(work.db, project));
   const decisions = await decisionsOf(work.db, project);
-  const isNamed = (said: Shape | FrontStep[]) => milestonesIn(said).some((name) => names.has(name));
-  if (!front || ![front.shape, ...decisions.map(({ steps }) => steps)].some(isNamed)) return [];
+  const said = [front?.shape, ...decisions.map(({ steps, idea }) => [steps, idea])];
+  if (!front || !milestonesIn(said).some((name) => names.has(name))) return [];
 
   const renamed = <T>(said: T): T => withNames(said, names);
   const shape = renamed(front.shape);
@@ -33,13 +34,13 @@ export async function renameOnFront(work: Work, project: string, names: NewNames
     : [inForce(front, front)];
 
   for (const change of decisions) {
-    if (change.mark && isNamed(change.steps)) statements.push(rewriting({ ...change, steps: renamed(change.steps) }));
+    let says = { ...change, steps: renamed(change.steps), idea: renamed(change.idea) };
     if (change.state === "waits" && change.steps.every(isKnownStep)) {
       const { steps, shape, meet } = mergeSteps(await shapeAt(work, front, change.base), front.shape, change.steps);
       // From now on it is made for the front with the new names, unless it did not fit before either.
-      if (!meet.length)
-        statements.push(rewriting({ ...change, base: n, steps: renamed(steps), shape: renamed(shape) }));
+      if (!meet.length) says = { ...says, base: n, steps: renamed(steps), shape: renamed(shape) };
     }
+    if (written(says) !== written(change)) statements.push(rewriting(says));
   }
   return statements;
 }
@@ -50,7 +51,7 @@ export const goneQuery = (project: string, shape: Shape): Sql =>
     where value not in (select name from issue_milestones where project = ${project})`;
 
 /** The names of milestones in what blocks say, each once. */
-function milestonesIn(said: Shape | FrontStep[]): string[] {
+function milestonesIn(said: unknown): string[] {
   const names = new Set<string>();
   JSON.stringify(said, (word, value) => {
     if (word === "milestone") for (const name of [value].flat()) names.add(name);

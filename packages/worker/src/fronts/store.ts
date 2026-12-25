@@ -3,6 +3,7 @@ import { daysBefore } from "../core/days.ts";
 import { all, batch, batchUnless, first, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";
 import { OPEN } from "../issues/rows.ts";
+import type { Part } from "./ideas.ts";
 import type { Standard } from "./standard.ts";
 
 /** How much there is in a project. */
@@ -37,7 +38,7 @@ export interface ChangeRow {
   base: number;
   steps: FrontStep[];
   shape: Shape;
-  idea: string[] | null;
+  idea: Part[] | null;
   /** Of an idea that counted at once. */
   mark: Mark | null;
   undoes: number | null;
@@ -259,8 +260,9 @@ export async function acceptChange(
 }
 
 /** What a change says from now on, since something that it names has got another name. */
-export const rewriting = ({ project, n, base, steps, shape }: ChangeRow): Sql =>
-  sql`update front_changes set base = ${base}, steps = ${JSON.stringify(steps)}, shape = ${JSON.stringify(shape)}
+export const rewriting = ({ project, n, base, steps, shape, idea }: ChangeRow): Sql =>
+  sql`update front_changes set base = ${base}, steps = ${JSON.stringify(steps)}, shape = ${JSON.stringify(shape)},
+      idea = ${idea && JSON.stringify(idea)}
     where project = ${project} and n = ${n}`;
 
 /** The owner says no to a change that waits. None changed: it did not wait any more. */
