@@ -104,6 +104,11 @@ export const listed = (html: string): string[] =>
   [
     ...(html.split('data-block="all"')[1] ?? "").matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>|<span class="w"[^>]*>([^<]*)</g),
   ].map(([, heading, title]) => (heading === undefined ? title! : `# ${wordsOf(`>${heading}`)}`));
+/** The places in the bar of a phone. */
+export const dock = (html: string): string[] =>
+  [...(html.split('class="dock"')[1] ?? "").split("</nav>")[0]!.matchAll(/<a [^>]*>([\s\S]*?)<\/a>/g)].map(
+    ([, inner]) => wordsOf(`>${inner}`),
+  );
 /** The blocks of a region by their ids. */
 export const blocks = (html: string, region: string): string[] =>
   [...partOf(html, `data-region="${region}"`).matchAll(/data-block="([^"]+)"/g)].map(([, id]) => id!);

@@ -8,10 +8,10 @@ import {
   centre,
   change,
   choose,
+  dock,
   follow,
   heading,
   left,
-  menu,
   places,
   press,
   project,
@@ -45,7 +45,7 @@ describe("a sheet on a phone", () => {
     await project("Inlet", "INL");
     const page = await open("/p/Basin", mika, PHONE);
     await expect(left(page)).toBeHidden();
-    await follow(menu(page), "All");
+    await follow(dock(page), "Menu");
     await expect(left(page).getByText("Map of the harbour")).toBeInViewport();
     await pull(left(page).getByRole("link", { name: "Close" }), 0, 220);
     await expect(left(page)).toBeHidden();
@@ -63,7 +63,7 @@ describe("a sheet on a phone", () => {
   it("closes when something in it is chosen, and the way back leads to where it was opened", async () => {
     await project("Harbor", "HAR");
     const page = await open("/p/Harbor", mika, PHONE);
-    await follow(menu(page), "All");
+    await follow(dock(page), "Menu");
     await follow(left(page), "Issues");
     await expect(heading(page, "Issues")).toBeVisible();
     await expect(left(page)).toBeHidden();
@@ -86,7 +86,7 @@ describe("a sheet on a phone", () => {
     await page.keyboard.press("Escape");
     await expect(left(page)).toBeHidden();
     await expect(page).toHaveURL(/\/p\/Dock$/);
-    await follow(menu(page), "All");
+    await follow(dock(page), "Menu");
     await expect(left(page)).toBeInViewport();
     await page.keyboard.press("Escape");
     await expect(left(page)).toBeHidden();
@@ -113,12 +113,12 @@ describe("a sheet on a phone", () => {
   it("leads where one goes in it, also while one still waits for the way back", async () => {
     await project("Fjord", "FJO");
     const page = await open("/p/Fjord", mika, PHONE);
-    await follow(menu(page), "Issues");
+    await follow(dock(page), "Issues");
     await expect(heading(page, "Issues")).toBeVisible();
     await page.reload(); // It has not kept the screen before any more.
     await hold(page, /\/p\/Fjord$/);
     await page.goBack();
-    await follow(menu(page), "All");
+    await follow(dock(page), "Menu");
     await follow(left(page), "Pages");
     await expect(heading(page, "Pages")).toBeVisible();
     await expect(page).toHaveURL(/\/pages$/);

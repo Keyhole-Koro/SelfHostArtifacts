@@ -57,6 +57,13 @@
   background: var(--ink-2);
   color: var(--ground);
 }
+/* An agent has an idea for it, which can wait */
+.idea {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-2);
+}
 /* A number beside a title */
 .n {
   font-weight: 400;

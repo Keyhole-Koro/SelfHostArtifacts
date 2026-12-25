@@ -81,31 +81,28 @@ export const hasTree = (shape: Shape, there: Around["there"]): boolean =>
       block.show === "list" && block.of === "pages" && block.as === "tree" && !Object.keys(block.where ?? {}).length,
   );
 
+/** A place inside a project: its top, or the full list of a kind. */
+export function placeIn({ look, there, screen }: Around, shape: Shape, to: FrontKind | "top"): Place {
+  const { lang } = screen;
+  const picked = lastingPicks(shape, look);
+  const href = placeAddress({ project: look.project, picked }, to);
+  if (to === "top") return { href, icon: "front", label: FRONT_WORDS[lang].top };
+  // Narrowed by what is picked, a list has fewer rows than there are.
+  const n = picked[to] ? undefined : there[to];
+  return { href, icon: to === "issues" ? "issues" : "page", label: KIND_WORDS[lang][to], n };
+}
+
 /**
  * Where one can go inside a project: its top, and the full list of each kind that the left pane does not hold already, as
- * a tree of all pages does. None, when that leaves only the top. A list that is narrowed by what is picked has no number:
- * it has fewer rows than there are. `isInside`: they are not at the list itself, but at one thing of it.
+ * a tree of all pages does. None, when that leaves only the top. `isInside`: they are not at the list itself, but at one
+ * thing of it.
  */
 export function placesOf(it: Around, shape: Shape, at: FrontKind | "top", isInside = false): Place[] {
-  const { look, there } = it;
-  const { lang } = it.screen;
-  const isThere = { issues: it.keepsIssues, pages: there.pages > 0 && !hasTree(shape, there) };
+  const { keepsIssues, there } = it;
+  const isThere = { issues: keepsIssues, pages: there.pages > 0 && !hasTree(shape, there) };
   const kinds = (["issues", "pages"] as const).filter((of) => (at === of && !isInside) || isThere[of]);
   if (!kinds.length) return [];
-  const picked = lastingPicks(shape, look);
-  const address = (to: FrontKind | "top") => placeAddress({ project: look.project, picked }, to);
-  return [
-    { href: address("top"), icon: "front", label: FRONT_WORDS[lang].top, current: at === "top" },
-    ...kinds.map(
-      (of): Place => ({
-        href: address(of),
-        icon: of === "issues" ? "issues" : "page",
-        label: KIND_WORDS[lang][of],
-        n: picked[of] ? undefined : there[of],
-        current: at === of,
-      }),
-    ),
-  ];
+  return (["top", ...kinds] as const).map((to) => ({ ...placeIn(it, shape, to), current: at === to }));
 }
 
 /** Chips above the lists: for each choice at the left while that pane is folded, and for whatever else is picked. */

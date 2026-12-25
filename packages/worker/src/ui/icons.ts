@@ -7,6 +7,8 @@ const ICONS = {
   back: '<path d="m14 6.5-5.5 5.5 5.5 5.5"/>',
   bell: '<path d="M6 16.5h12c-1.2-1.2-1.6-2.4-1.6-5.5a4.4 4.4 0 0 0-8.8 0c0 3.1-.4 4.3-1.6 5.5zM10.2 19.5a2 2 0 0 0 3.6 0M12 4.5v2"/>',
   bin: '<path d="M5 7.5h14M10 7.5V5h4v2.5M7 7.5l.8 12h8.4l.8-12"/>',
+  blocks:
+    '<rect x="4" y="4" width="7" height="9" rx="1.8"/><rect x="4" y="16" width="7" height="4" rx="1.4"/><rect x="14" y="4" width="6" height="4" rx="1.4"/><rect x="14" y="11" width="6" height="9" rx="1.8"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   close: '<path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/>',
   computer: '<rect x="5" y="5.5" width="14" height="9.5" rx="1.8"/><path d="M2.8 18.5h18.4"/>',

@@ -2,7 +2,7 @@ import { type Document, documentOf } from "./document.ts";
 import { attributes, type Html, html, type Piece } from "./html.ts";
 import { type Icon, icon } from "./icons.ts";
 import { hueOf, type KnownProject, projectSign, tile } from "./looks.ts";
-import { breakable, count, HERE, heading, newsCount } from "./parts.ts";
+import { breakable, count, HERE, heading, ideaDot, newsCount } from "./parts.ts";
 import { isFolded, type Pane, type Screen } from "./screen.ts";
 import { FRAME_WORDS } from "./words.ts";
 
@@ -58,17 +58,19 @@ function rail(screen: Screen, at: Frame["at"], projects: readonly RailProject[])
 <div class="all">${projects.map(
     (project) =>
       html`<a href="${projectAddress(project.name)}"${attributes({ "aria-current": project.name === open && "page" })}>${tile(project)}<span class="label">${breakable(project.name)}</span>${
-        project.idea && html`<span class="idea" role="img" title="${t.idea}"></span>`
+        project.idea && ideaDot(screen.lang)
       }${count(project.waiting)}</a>`,
   )}</div>${place("notifications", "/notifications", "bell", t.notifications, newsCount(unread))}${place("settings", "/settings", "settings", t.settings)}</nav>`;
 }
 
 /** A place that one can go to from the bar of a phone. */
 export interface DockPlace {
-  href: string;
+  /** Without one it cannot be gone to now, and only keeps the others at their spots. */
+  href?: string | undefined;
   icon: Icon;
   label: string;
   waiting?: number;
+  idea?: boolean;
   /** How many are only news. */
   news?: number;
   current?: boolean;
@@ -76,10 +78,11 @@ export interface DockPlace {
 }
 
 export const dockOf = (screen: Screen, places: readonly DockPlace[]): Html =>
-  html`<nav class="dock" aria-label="${FRAME_WORDS[screen.lang].menu}">${places.map(
-    ({ href, icon: name, label, waiting = 0, news = 0, current, data = {} }) =>
-      html`<a href="${href}"${attributes({ ...data, "aria-current": current && "page" })}>${icon(name, 24)}<span>${label}</span>${count(waiting)}${newsCount(news)}</a>`,
+  html`<nav class="dock" aria-label="${FRAME_WORDS[screen.lang].dock}">${places.map(
+    ({ href, icon: name, label, waiting = 0, idea, news = 0, current, data = {} }) =>
+      html`<a${attributes({ href, ...(!href && OFF), ...data, "aria-current": current && "page" })}>${icon(name, 24)}<span>${label}</span>${count(waiting)}${idea && ideaDot(screen.lang)}${newsCount(news)}</a>`,
   )}</nav>`;
+const OFF = { role: "link", "aria-disabled": "true" };
 
 /** The way home, and the one to what stands in the left pane, for a phone. */
 export const homePlace = ({ lang, viewer }: Screen): DockPlace => ({
@@ -91,7 +94,7 @@ export const homePlace = ({ lang, viewer }: Screen): DockPlace => ({
 export const leftPlace = ({ lang }: Screen): DockPlace => ({
   href: "#left",
   icon: "list",
-  label: FRAME_WORDS[lang].more,
+  label: FRAME_WORDS[lang].menu,
 });
 
 function railPlaces(screen: Screen, at: Frame["at"]): DockPlace[] {

@@ -6,6 +6,7 @@ import {
   agent,
   begin,
   did,
+  dock,
   guest,
   hiddenIn,
   issue,
@@ -37,12 +38,8 @@ const say = async (id: string, body: string, who = owner, more: Record<string, s
 const panel = (html: string): string => partOf(html, 'data-region="panel"');
 const toast = (html: string): string => partOf(html, 'class="toast"');
 const stage = (html: string): string => /<div class="stage"([^>]*)>/.exec(html)?.[1] ?? "";
-/** The buttons of the header, and the places in the bar of a phone. */
+/** The buttons of the header. */
 const tools = (html: string): string => wordsOf(partOf(html, '<div class="acts"').split("</header>")[0]!);
-const dock = (html: string): string[] =>
-  [...(html.split('class="dock"')[1] ?? "").split("</nav>")[0]!.matchAll(/<a [^>]*>([\s\S]*?)<\/a>/g)].map(
-    ([, inner]) => wordsOf(`>${inner}`),
-  );
 /** Where the forms of a part of the screen go, each once. */
 const forms = (html: string): string[] =>
   [...new Set([...html.matchAll(/<form[^>]* action="([^"]*)"/g)].map(([, action]) => action!))].sort();
@@ -99,7 +96,7 @@ describe("the screen of a page", () => {
     expect(linkTo(html, "Pages")).toBe("/p/Harbor/pages");
     expect(linkTo(html, "Plans")).toBe(`/a/${plans}`);
     expect(tools(html)).toBe("Edit Comments");
-    expect(dock(html)).toEqual(["Home", "All", "Comments", "Edit", "This page"]);
+    expect(dock(html)).toEqual(["Home", "Menu", "Comments", "Edit", "This page"]);
     expect(html).toContain('<main class="pane centre filled"');
     expect(stage(html)).toContain(`data-page="${voyage}" data-title="Plan of the voyage"`);
     expect(stage(html)).toContain('data-version="1" data-by="Your agent (laptop)" data-fill data-say');
@@ -248,7 +245,7 @@ describe("who finds what beside a page", () => {
     expect(forms(panel(html))).toEqual(["/watch"]);
     expect(lines(panel(html))).toEqual(["papers"]);
     expect(tools(html)).toBe("Comments");
-    expect(dock(html)).toEqual(["Home", "Pages", "All", "Comments", "This page"]);
+    expect(dock(html)).toEqual(["Home", "Pages", "Menu", "Comments", "This page"]);
     expect(stage(html)).toContain("data-say");
     expect(stage(html)).not.toContain("data-fill");
     expect(wordsOf(panel(html))).toContain("Labels sea");
@@ -455,7 +452,7 @@ describe("a page that is in no project", () => {
     expect(linkTo(html, "No project")).toBe("/pages?project=");
     expect(branch(html)).toEqual(["Parts of the arm", "Screws"]);
     expect(wordsOf(panel(html))).toContain("Who sees it Everyone here");
-    expect(dock(html)).toEqual(["Home", "All", "Comments", "This page"]);
+    expect(dock(html)).toEqual(["Home", "Menu", "Comments", "This page"]);
   });
 
   it("takes a new page under it, which is in no project either", async () => {

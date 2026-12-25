@@ -73,15 +73,10 @@
   left: calc(50% + 8px);
   box-shadow: 0 0 0 2px var(--ground);
 }
-/* An idea for its screen can wait, so it does not have the colour of what waits for the reader. */
 .rail .idea {
   position: absolute;
   top: 38px;
   left: calc(50% + 11px);
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ink-2);
   box-shadow: 0 0 0 2px var(--ground);
 }
 .rail a[aria-current="page"] :is(.count, .idea) {
@@ -598,11 +593,19 @@ form[aria-busy="true"] {
     color: var(--ink);
     font-weight: 600;
   }
-  .dock .count {
+  .dock a[aria-disabled] {
+    opacity: 0.35;
+    pointer-events: none;
+  }
+  .dock :is(.count, .idea) {
     position: absolute;
     top: 1px;
     left: calc(50% + 5px);
     box-shadow: 0 0 0 2px var(--ground);
+  }
+  .dock .idea {
+    top: 5px;
+    left: calc(50% + 7px);
   }
 
   .proj {
