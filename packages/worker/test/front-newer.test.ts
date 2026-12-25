@@ -27,11 +27,15 @@ describe("a block that this version of the site does not know", () => {
     ["has rows of another kind", { ...list, of: "records" }],
     ["has only some rows", { ...list, where: { size: "L" } }],
     ["has the first rows in another order", { ...list, sort: "-size", limit: 1 }],
+    ["is in two orders at once", { ...list, sort: ["priority", "-updated"] }],
     ["has other groups", { ...list, group: "size" }],
+    ["leaves out some rows", { ...list, where: { milestone: { not: "Launch" } } }],
+    ["has a name in each language", { ...list, title: { en: "Work", ja: "作業" } }],
     ["is another choice", { show: "pick", of: "issues", field: "size" }],
     ["is another number", { show: "facts", items: [{ label: "Load", of: "issues", take: "sum" }] }],
     ["counts another kind", { show: "facts", items: [{ label: "Load", of: "records", take: "count" }] }],
     ["leads somewhere else", { show: "facts", items: [{ link: "/a/map" }] }],
+    ["has its numbers from elsewhere", { show: "facts", from: "tides" }],
   ];
 
   for (const [i, [what, block]] of NEWER.entries()) {
@@ -67,5 +71,15 @@ describe("a block that this version of the site does not know", () => {
   it("is drawn without what only adds to it", async () => {
     await store("Jetty", { ...list, fields: ["title", "size"], as: "cards", colour: "red" });
     expect(read((await see("/p/Jetty")).html, "right")).toBe("Issues 1 Paint the pier");
+  });
+});
+
+describe("a sign that this version of the site does not have", () => {
+  it("leaves the project its first letters", async () => {
+    await store("Mole", crew.put);
+    await env.DB.prepare("update front_changes set shape = json_set(shape, '$.look', json(?)) where project = 'Mole'")
+      .bind(JSON.stringify({ sign: "boat", colour: "red" }))
+      .run();
+    expect((await see("/p/Mole")).html).toMatch(/<span class="tile"[^>]*>Mo<\/span>/);
   });
 });

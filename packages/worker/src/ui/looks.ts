@@ -1,4 +1,4 @@
-import type { PROJECT_COLOURS, ProjectLook } from "@artifact/shared";
+import { type PROJECT_COLOURS, PROJECT_SIGNS, type ProjectLook } from "@artifact/shared";
 import { type Html, html } from "./html.ts";
 import { icon } from "./icons.ts";
 
@@ -31,7 +31,7 @@ export function hueOf({ name, look }: KnownProject): number {
 
 /** The sign of a project in its colour; without one, its first letters. */
 export function tile(project: KnownProject, size = 22): Html {
-  const sign = project.look?.sign;
+  const sign = PROJECT_SIGNS.find((ours) => ours === project.look?.sign); // A newer version of the site has others.
   return html`<span class="tile" style="--h:${hueOf(project)}" aria-hidden="true">${sign ? icon(sign, size) : lettersOf(project.name)}</span>`;
 }
 

@@ -182,25 +182,43 @@ const fieldsOf = (of: FrontKind): Record<string, FrontField> => FRONT_FIELDS[of]
  * what is unknown would say something untrue: all rows instead of some, or a wrong number. Only a column can be missing.
  */
 export function isKnown(block: FrontBlock): boolean {
+  if (!isOfKnownForm(block)) return false;
   switch (block.show) {
     case "list":
       return isKind(block.of) && !checkRows(block).length;
     case "pick":
       return isKind(block.of) && !checkField(block.of, block.field, "field").length;
     case "facts":
-      return block.items.every(isKnownFact);
+      return !!block.items?.every(isKnownFact);
     default:
       return Object.hasOwn(FRONT_BLOCKS, block.show);
   }
 }
 
-function isKnownFact({ text, link, of, take, where }: Fact): boolean {
+function isKnownFact(fact: Fact): boolean {
+  const { text, link, of, take, where } = fact;
+  if (!isOfKnownForm(fact)) return false;
   if (link) return URL.canParse(link);
   if (take) return FRONT_TAKES.includes(take) && isKind(of) && !checkWhere(of, where).length;
   return !!text;
 }
 
 const isKind = (of: string | undefined): of is FrontKind => !!of && Object.hasOwn(FRONT_FIELDS, of);
+
+/**
+ * Whether the words of a block or a fact have the form that they have here, such as a text where a newer version has a
+ * list. The schemas would say so too, but can take 10 ms for a screen, which is all the time that a request has.
+ */
+const isOfKnownForm = (says: object): boolean =>
+  Object.entries(says).every(([word, value]) => {
+    if (word === "limit") return typeof value === "number";
+    if (word === "fields" || word === "items") return Array.isArray(value);
+    if (word === "where") return value && Object.values(value).flat().every(isValue);
+    return !TEXTS.includes(word) || typeof value === "string";
+  });
+
+const TEXTS = ["title", "group", "sort", "page", "label", "text", "link"];
+const isValue = (value: unknown): boolean => typeof value === "string" || typeof value === "boolean";
 
 // --- Words ---
 

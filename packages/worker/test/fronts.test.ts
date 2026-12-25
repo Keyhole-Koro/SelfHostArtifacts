@@ -484,7 +484,7 @@ describe("what the blocks show", () => {
       v: 1,
       frame: {
         centre: [
-          { id: "bad", ...work, limit: "x" },
+          { id: "bad", ...work, limit: 1e300 }, // which the database refuses
           { id: "good", ...work },
           { id: "later", show: "hologram" },
         ],

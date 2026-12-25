@@ -15,7 +15,7 @@ export const placeOf = (shape: Shape, id: string): Placed | undefined =>
 
 /** The facts of a block that shows some. */
 export const factsIn = (block: FrontBlock | undefined): readonly Fact[] =>
-  block?.show === "facts" ? (block.items ?? []) : [];
+  block?.show === "facts" && Array.isArray(block.items) ? block.items : [];
 
 /** The addresses outside this site that a shape leads to. */
 const linksOf = (shape: Shape): URL[] =>

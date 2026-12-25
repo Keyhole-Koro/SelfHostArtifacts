@@ -54,7 +54,7 @@ function heading(block: FrontBlock, rows: AnyRows, { screen: { lang } }: Scene):
 
 /** The title of a block; without one, what it shows. Some speak for themselves. */
 export function titleOf(block: FrontBlock, lang: Lang): string {
-  if ("title" in block && block.title) return block.title;
+  if ("title" in block && typeof block.title === "string") return block.title;
   if (!isKnown(block)) return "";
   const t = FRONT_WORDS[lang];
   switch (block.show) {
