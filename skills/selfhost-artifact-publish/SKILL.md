@@ -109,7 +109,7 @@ having external access. Prefer saving the data into a file published with the pa
 The same site keeps the issues of the user's projects (`HAR-12`; the `issue_…` tools, or `artifact issue`).
 
 - When a page is about an issue, put the page's URL in the issue, in a comment (`issue_comment`) or
-  its `links`: the issue then shows the page, and the page shows the issue under Links.
+  its `links`: the issue then shows the page, and the page shows the issue in its Details.
 - Things to do are issues, not a page with a list: make them with `issue_create`, after a look with
   `issue_list`. A page is for what is read or compared, such as the options behind a decision.
 - What only the user can decide you ask on the issue: `issue_comment` with `ask` (or `question` when you

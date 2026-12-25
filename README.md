@@ -89,8 +89,8 @@ A project can keep issues: what is wrong or wanted, how far it is, and what hang
 - **Pull requests move them.** One whose branch or title names an issue puts it In Review when it is opened, and Done when it
   is merged into the default branch. `Part of HAR-12` in its description leaves the issue open, `Related to HAR-12` only
   links it. Run `artifact issue connect` in the repository and say yes in the browser: it sets up the webhook with `gh`,
-  and with `--autolink`, `HAR-12` becomes a link on GitHub. A whole organization is connected by hand under **Issues →
-  Settings**. Without a webhook, `artifact issue sync` asks `gh`.
+  and with `--autolink`, `HAR-12` becomes a link on GitHub. A whole organization is connected by hand in the settings of
+  a project. Without a webhook, `artifact issue sync` asks `gh`.
 - **They come over from Linear** with their numbers, states, labels, comments, links and pictures:
   `artifact issue import linear --team HAR --dry-run` says what would come, and without `--dry-run` it does. It only reads
   there. Run it again to take in what changed since; an issue that you changed here meanwhile is left as it is, and one
@@ -145,21 +145,22 @@ same thing in other words is found too (Workers AI and Vectorize, within their f
 personal site). Use the box at the top, or `search` from an agent. Pages published before search
 existed get their text with `artifact reindex`, and **Settings → Search** adds them to what is found
 by meaning. The CLI reads a page's text and links when it publishes, so a page shows which pages
-link to it (**Links**), a link to another page opens it in the viewer, and **Versions → Compare
-versions** shows what changed in the text.
+link to it (**Details → Linked from**), a link to another page opens it in the viewer, and
+**Versions → Changes** shows what changed in the text.
 
-People write pages too: **Write a page** in a project (or **Move → New page under this one**)
-opens an editor in the browser, in Markdown or as you see it. Anyone who can see a page can
-**comment** on it, on the whole page or on a passage they select; threads take replies and can be
-resolved. Agents read them with `comments` and answer with `comment`, so "fix what the comments
+People write pages too: **New page** in a project's list of pages (or **Details → New page under
+this one**) opens an editor in the browser, in Markdown or as you see it. Anyone who can see a page
+can **comment** on it, on the whole page or on a passage they select; threads take replies and can
+be resolved. Agents read them with `comments` and answer with `comment`, so "fix what the comments
 say" works.
 
-**Watch** a page or a whole project to hear about new pages, changes and comments; name someone
-with `@` in a comment to tell them. The bell at the top counts what you have not read, and
-**Activity** shows what changed lately (`activity` for agents).
+To hear about new pages, changes and comments, turn on **Tell me what changes** in a page's
+**Details**, or **Notify me** in a project's **Activity**; name someone with `@` in a comment to tell
+them. **Notifications** counts what you have not read, and **Activity** shows what changed lately
+(`activity` for agents).
 
 **Labels** group pages across projects ("decision", "draft"): add them when publishing
-(`--labels`), with `artifact labels`, or from a page's Labels menu; click one to see its pages,
+(`--labels`), with `artifact labels`, or in a page's **Details**; click one to see its pages,
 or search with `label:decision`.
 
 A page written in the browser can start from a **template** (meeting notes, a decision record,
@@ -189,10 +190,10 @@ When two people edit the same page, each sees that the other is editing, and a p
 the browser says when a newer version is saved. Saving after someone else merges the two:
 changes to different lines are kept together, and lines both changed are marked to settle.
 
-Pages an agent wrote in HTML can be changed in the browser too: **Edit source** opens their
-text files in a code editor with a live preview, and saving makes a new version.
+Pages an agent wrote in HTML can be changed in the browser too: **Details → Edit the HTML** opens
+their text files in a code editor with a live preview, and saving makes a new version.
 
-To show a page to someone without an account, open it and choose **Share → Create public link**:
+To show a page to someone without an account, open it and choose **Details → Public link**:
 anyone with that link can view the latest version, without signing in, for 30 days. You can extend
 it, replace it with a new link or turn it off; agents cannot make pages public.
 
