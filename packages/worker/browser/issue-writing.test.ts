@@ -213,6 +213,35 @@ describe("a picture in an issue", () => {
     await expect(comment(page)).toHaveValue(/\nThen! after$/);
   });
 
+  it("does not move the person who goes on before it", async () => {
+    const page = await see("Draw the harbor");
+    const goOn = await hold(page, /\/issues\/files\?/);
+    await comment(page).focus();
+    await comment(page).drop({ files: picture("map.png") });
+    await comment(page).evaluate((area: HTMLTextAreaElement) => area.setSelectionRange(0, 0));
+    await page.keyboard.type("Look");
+    goOn();
+    await expect(comment(page)).toHaveValue(/^Look!\[map\]\(\/issues\/files\//);
+    await page.keyboard.type(" here: ");
+    await expect(comment(page)).toHaveValue(/^Look here: !\[map\]\(\/issues\/files\//);
+  });
+
+  it("leaves nothing behind when it does not arrive, and takes nothing along", async () => {
+    mayLog(/Failed to load resource/);
+    const page = await see("Draw the harbor");
+    const goOn = await hold(page, /\/issues\/files\?/);
+    await comment(page).fill("Look:");
+    await comment(page).drop({ files: picture("map.png") });
+    await page.keyboard.press("Backspace"); // the new line behind it
+    await page.keyboard.type(" and so on");
+    await expect(comment(page)).toHaveValue("Look:\n![Uploading map.png (1)…]() and so on");
+    await page.context().setOffline(true);
+    goOn();
+    await expect(comment(page)).toHaveValue("Look:\n and so on");
+    await page.keyboard.type(".");
+    await expect(comment(page)).toHaveValue("Look:\n and so on.");
+  });
+
   it("arrives before the comment is sent, once, however fast the person is", async () => {
     const page = await see("Draw the harbor");
     const goOn = await hold(page, /\/issues\/files\?/);

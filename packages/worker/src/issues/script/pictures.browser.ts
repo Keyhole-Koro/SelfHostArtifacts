@@ -69,11 +69,14 @@ function insertLine(field: HTMLTextAreaElement, line: string): void {
 
 /** Puts the link where the mark stands, or takes the mark's line away. The person goes on where they are. */
 function replaceMark(field: HTMLTextAreaElement, mark: string, link: string): void {
-  const caret = field.selectionStart;
-  const at = field.value.indexOf(mark);
-  const old = link ? mark : `${mark}\n`;
-  field.value = field.value.replace(old, () => link);
-  if (at >= 0 && caret > at) field.selectionStart = field.selectionEnd = Math.max(at, caret + link.length - old.length);
+  const { value, selectionStart, selectionEnd } = field;
+  const start = value.indexOf(mark);
+  if (start < 0) return; // they have taken it out
+  let end = start + mark.length;
+  if (!link && value[end] === "\n") end++;
+  const moved = (caret: number) => (caret > start ? Math.max(start, caret + link.length - (end - start)) : caret);
+  field.value = value.slice(0, start) + link + value.slice(end); // which moves the caret to the end
+  field.setSelectionRange(moved(selectionStart), moved(selectionEnd));
 }
 
 /** While pictures are on their way into a field, its part of the page is not replaced (parts.browser.ts). */
