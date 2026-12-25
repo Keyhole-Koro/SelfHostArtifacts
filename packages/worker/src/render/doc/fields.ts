@@ -18,7 +18,11 @@ export interface Field {
 }
 
 const INSIDE = String.raw`[ \t]*field(?:[ \t]*:((?:\\.|[^\\}\n])*?))?[ \t]*`;
-const TEXT_FIELD = new RegExp(String.raw`\{\{${INSIDE}\}\}|\\\{\\\{${INSIDE}\\\}\\\}`, "g");
+const WRITTEN = String.raw`\{\{${INSIDE}\}\}|\\\{\\\{${INSIDE}\\\}\\\}`;
+const TEXT_FIELD = new RegExp(WRITTEN, "g");
+/** The field with which a text begins, and what is written in it: after two braces, or after two with a backslash each. */
+export const FIELD_AT: RegExp = new RegExp(`^(?:${WRITTEN})`);
+export const valueIn = (written = ""): string => written.replace(/\\(.)/g, "$1").trim();
 const TASK = /^((?:[ \t]*>)*[ \t]*(?:[*+-]|\d{1,9}[.)])[ \t]+)\[([ xX])\](?=[ \t])/;
 
 /** The fields of a text, in its order. */
@@ -42,7 +46,7 @@ export function fieldsIn(md: string): Field[] {
       for (const { 0: all, 1: plain, 2: escaped, index } of bare.matchAll(TEXT_FIELD)) {
         const from = index + all.indexOf(":") + 1;
         const value = text.slice(from, from + (plain ?? escaped ?? "").length);
-        add(index, index + all.length, value.replace(/\\(.)/g, "$1").trim());
+        add(index, index + all.length, valueIn(value));
       }
     }
     at += text.length + 1;

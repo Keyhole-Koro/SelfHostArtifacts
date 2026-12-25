@@ -15,7 +15,7 @@ export function frameSrc(token: string, entry: string): string {
   return `/c/${token}/${entry.endsWith(".md") ? DOC_PATH : encodeURI(entry)}`;
 }
 
-const MARKED: Library = {
+export const MARKED: Library = {
   url: "https://cdn.jsdelivr.net/npm/marked@18.2.1/lib/marked.umd.js",
   integrity: "sha384-eGsnYqMR1DwKM8Hap0jzlzZulA9iLneQ1yxDuryiYhQd2xn7qVXF+6yXoP7plj95",
 };

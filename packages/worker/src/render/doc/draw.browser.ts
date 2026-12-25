@@ -1,11 +1,9 @@
 /** Draws Markdown: marked makes HTML of it, and DOMPurify takes out all that could run. doc.html loads both. */
 import { make } from "../../ui/dom.browser.ts";
-import { type Macro, macroAt } from "../macros.ts";
+import { MACRO_BLOCK, type Macro } from "../macros.ts";
 import { fieldsIn, withMarks } from "./fields.ts";
 import { type Files, findFiles } from "./files.browser.ts";
 import { showFields } from "./fill.browser.ts";
-
-type MacroToken = Macro & { type: "macro"; raw: string };
 
 declare global {
   interface Window {
@@ -19,15 +17,8 @@ declare global {
 
 /** Has a macro draw an empty place, in which macros.browser.ts puts what the macro shows. */
 const MACROS = {
-  name: "macro",
-  level: "block",
-  /** Where the next one could begin: a paragraph ends there. */
-  start: (md: string): number | undefined => /(?<=^|\n) {0,3}\{\{/.exec(md)?.index,
-  tokenizer(md: string): MacroToken | undefined {
-    const macro = macroAt(md);
-    return macro && { type: "macro", ...macro };
-  },
-  renderer({ name, arg }: MacroToken): string {
+  ...MACRO_BLOCK,
+  renderer({ name, arg }: Macro): string {
     const place = make("div", { className: "macro" });
     Object.assign(place.dataset, { macro: name, arg });
     return `${place.outerHTML}\n`;

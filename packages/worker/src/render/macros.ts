@@ -24,6 +24,24 @@ export function macroAt(text: string): (Macro & { raw: string }) | undefined {
   return raw && name ? { name, arg: arg.trim(), raw } : undefined;
 }
 
+/**
+ * A macro as marked takes it out of a text, for the page, which draws it, and for the editor, which leaves it as it is
+ * written: both take a text for the same.
+ */
+export const MACRO_BLOCK = {
+  name: "macro",
+  level: "block",
+  /** Where the next one could begin: a paragraph ends before that line. */
+  start(md: string): number | undefined {
+    const before = md.search(/\n {0,3}\{\{/);
+    return before < 0 ? undefined : before + 1;
+  },
+  tokenizer(md: string): (Macro & { type: "macro"; raw: string }) | undefined {
+    const macro = macroAt(md);
+    return macro && { type: "macro", ...macro };
+  },
+} as const;
+
 /** The macros that a page uses: lines of their own, outside fenced code. */
 export function macrosIn(md: string): Macro[] {
   const found: Macro[] = [];
@@ -54,7 +72,10 @@ export interface MacroPage {
   updated_at?: string;
 }
 
-/** Why a page is not shown inside another: it is not in the same project, or the reader does not see it; it is that page itself; it is not in Markdown; it is too long. */
+/**
+ * Why a page is not shown inside another: it is not in the same project, or the reader does not see it; it is that page
+ * itself; it is not in Markdown; it is too long.
+ */
 export type WhyNotEmbedded = "elsewhere" | "itself" | "html" | "large";
 
 /** What the macros of a page show: only pages that the reader may see. */
