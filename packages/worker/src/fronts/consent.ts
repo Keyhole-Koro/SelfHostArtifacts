@@ -50,7 +50,8 @@ export function consentTo(
       `The user turned this down on the site (change ${no.n})${no.answer ? `: "${no.answer}"` : ""}. Leave it. If they want it after all, they can write that on the site, under "Change this screen"; then answer that sentence (wish).`,
     );
 
-  const because = whereItLeads(before, after) ?? (whose === "agent" ? whyNotAtOnce() : undefined);
+  const because =
+    whereItLeads(before, after) ?? (whose === "agent" ? whyNotAtOnce(before, after, past, now) : undefined);
   if (!because) return { counts: "now", marked: whose === "agent" };
 
   if (waiting && (waiting.asked || whose === "agent"))
@@ -60,19 +61,21 @@ export function consentTo(
       `Change ${waiting.n} still waits for the user's answer, and one waits at a time. Leave yours, or take that one back (undo) and make one change of both.`,
     );
   return { counts: "after a yes", because, ...(waiting ? { instead: waiting.n } : {}) };
-
-  function whyNotAtOnce(): string | undefined {
-    const { added, takenOff } = past;
-    const off = takenOff.find((change) => overlap(change.idea, idea));
-    if (off) return `it brings back what change ${off.n} took off`;
-    if (!onlyAdds(before, after)) return "it is more than one small addition";
-    if (added?.marked) return "the last addition by an agent is still new to them";
-    if (added && daysBetween(added.at, now) < DAYS_BETWEEN_ADDITIONS)
-      return `the last addition by an agent was less than ${DAYS_BETWEEN_ADDITIONS} days ago`;
-    return undefined;
-  }
 }
 
+/** Why the owner has to say yes to what nobody asked for. */
+function whyNotAtOnce(before: Shape, after: Shape, { added, takenOff }: Past, now: Date): string | undefined {
+  const idea = ideaOf(before, after);
+  const off = takenOff.find((change) => overlap(change.idea, idea));
+  if (off) return `it brings back what change ${off.n} took off`;
+  if (!onlyAdds(before, after)) return "it is more than one small addition";
+  if (added?.marked) return "the last addition by an agent is still new to them";
+  if (added && daysBetween(added.at, now) < DAYS_BETWEEN_ADDITIONS)
+    return `the last addition by an agent was less than ${DAYS_BETWEEN_ADDITIONS} days ago`;
+  return undefined;
+}
+
+/** Why they have to say yes even to what they are said to have asked for. */
 function whereItLeads(before: Shape, after: Shape): string | undefined {
   const hosts = new Set(newPlaces(before, factsOn(after)).map(({ host }) => host));
   return hosts.size ? `it leads to ${[...hosts].join(" and ")}, where this front does not lead yet` : undefined;
