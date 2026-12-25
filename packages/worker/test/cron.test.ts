@@ -1,7 +1,15 @@
 import { describe, expect, it } from "@artifact/testing";
 import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";
-import { createDevice, createTestUser, publish } from "./support/helpers.ts";
+import {
+  browserPost,
+  createDevice,
+  createTestUser,
+  publish,
+  sessionCookie,
+  signedFetch,
+  signedJson,
+} from "./support/helpers.ts";
 import { env } from "./support/runtime.ts";
 
 const DAY = 864e5;
@@ -20,6 +28,37 @@ describe("daily cleanup", () => {
     expect(await env.DB.prepare("select 1 from artifacts where id = ?").bind(trashed.body.id).first()).toBeNull();
     expect(await env.DB.prepare("select 1 from artifacts where id = ?").bind(kept.body.id).first()).not.toBeNull();
     expect(report.deletedBlobs).toBe(1);
+  });
+
+  it("leaves nothing of a page that it purges but what the audit log says", async () => {
+    const device = await createDevice();
+    const [owner, reader] = [await sessionCookie("root"), await sessionCookie("viewer")];
+    const page = { "index.html": "<p>Tides</p>" };
+    const other = (await publish(device, page)).body.id;
+    const { id } = (await publish(device, page, { labels: ["old"], text: "Tides", links: [other] })).body;
+    await publish(device, page, { id: other, links: [id] });
+    await browserPost("/watch", reader.cookie, { csrf: reader.csrf, page: id });
+    await signedJson(device, "POST", `/api/v1/artifacts/${id}/comments`, { body: "Still so?" });
+    const access = { csrf: owner.csrf, restriction: "view", user: reader.userId, can: "view" };
+    for (const path of ["access", "access/people"]) await browserPost(`/a/${id}/${path}`, owner.cookie, access);
+
+    const rows = async <Row>(query: string) => (await env.DB.prepare(query).all<Row>()).results;
+    const tables = await rows<{ name: string }>("select name from sqlite_master where type = 'table'");
+    const tablesWith = async (word: string) => {
+      const found = [];
+      for (const { name } of tables)
+        if (JSON.stringify(await rows(`select * from ${name}`)).includes(word)) found.push(name);
+      return found.sort();
+    };
+    const [told] = await rows<{ id: string }>("select activity_id as id from notifications");
+    expect(await tablesWith(told!.id)).toEqual(["activity", "notifications"]);
+    expect(await tablesWith(id)).toEqual(
+      expect.arrayContaining(["activity", "comments", "labels", "links", "page_access", "page_text", "watches"]),
+    );
+    await signedFetch(device, "DELETE", `/api/v1/artifacts/${id}`);
+    await cleanup(env, loadConfig(env), new Date(Date.now() + 31 * DAY));
+    expect(await tablesWith(told!.id)).toEqual([]);
+    expect(await tablesWith(id)).toEqual(["audit_events"]);
   });
 
   it("goes on when a step fails, and makes up for it the next day", async () => {

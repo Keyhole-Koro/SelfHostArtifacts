@@ -95,6 +95,7 @@ describe("labels", () => {
   it("are added and removed by editors in the browser, and filter the list", async () => {
     const device = await createDevice();
     const page = await publish(device, PAGE, { project: "LabelDocs", title: "Runbook" });
+    await publish(device, PAGE, { project: "LabelDocs", labels: ["draft", "ops"] });
     const owner = await sessionCookie("root");
     const added = await browserPost(`/a/${page.body.id}/labels`, owner.cookie, {
       csrf: owner.csrf,
@@ -104,6 +105,9 @@ describe("labels", () => {
     const viewer = await (await browserGet(`/a/${page.body.id}`, owner.cookie)).text();
     expect(viewer).toContain('href="/?label=ops"');
     expect(viewer).toContain('href="/?label=runbook"');
+    // It suggests the labels of the project's other pages that this one does not have.
+    expect(viewer).toContain('<option value="draft"');
+    expect(viewer).not.toContain('<option value="ops"');
     const list = await (await browserGet("/?label=ops", owner.cookie)).text();
     expect(list).toContain(`/a/${page.body.id}`);
     expect(list).toContain("labeled ops");

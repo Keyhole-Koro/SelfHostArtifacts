@@ -188,7 +188,13 @@ describe("comparing versions", () => {
       version: 1,
       text: "one\ntwo",
     });
-    expect((await browserGet(`/a/${page.body.id}/diff?from=1&to=2`, owner.cookie)).status).toBe(200);
+    // Of versions that are not asked for, or not there, it compares the latest and the one before.
+    for (const [asked, compared] of [
+      ["", "from = 1, to = 2"],
+      ["?from=7&to=9", "from = 1, to = 2"],
+      ["?from=2&to=1", "from = 2, to = 1"],
+    ])
+      expect(await (await browserGet(`/a/${page.body.id}/diff${asked}`, owner.cookie)).text()).toContain(compared);
     await browserPost("/projects/CompareShut", owner.cookie, { csrf: owner.csrf, access: "members" });
     const stranger = await sessionCookie("viewer");
     expect((await browserGet(`/a/${page.body.id}/text?v=1`, stranger.cookie)).status).toBe(404);

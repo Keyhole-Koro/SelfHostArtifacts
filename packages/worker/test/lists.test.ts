@@ -66,6 +66,19 @@ describe("what somebody invited gets to see", () => {
     expect(await found("label:lake otters")).toEqual([]);
   });
 
+  it("finds by meaning what they may see, with the labels that they ask for", async () => {
+    const nearest = ["c1", "o3", "o1", "o2"].map((id) => ({ id: `${id}:0`, score: 1 }));
+    const withMeaning = {
+      DB: db,
+      AI: { run: async () => ({ data: [[1]] }) },
+      VECTORS: { query: async () => ({ matches: nearest }), upsert: async () => {}, deleteByIds: async () => {} },
+    };
+    const found = async (q: string) => ids(await search(withMeaning, ann, q, 5));
+    expect(await found("fish")).toEqual(["o1", "o2"]);
+    expect(await found("label:river fish")).toEqual(["o1", "o2"]);
+    expect(await found("label:lake fish")).toEqual([]);
+  });
+
   it("counts and names nothing else", async () => {
     expect((await listProjects(forAnn)).map(({ project, count }) => [project, count])).toEqual([["Open", 2]]);
     expect(await listLabels(forAnn)).toEqual([

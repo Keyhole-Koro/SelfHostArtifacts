@@ -79,7 +79,14 @@ describe("activity and notifications", () => {
       reply_to: thread,
       resolve: true,
     });
-    expect((await inbox(bob.userId)).map((n) => n.kind)).toEqual(expect.arrayContaining(["replied", "resolved"]));
+    const told = (await inbox(bob.userId)).map((n) => n.kind);
+    expect(told).toEqual(expect.arrayContaining(["replied", "resolved"]));
+    // That it is open again is no news.
+    await browserPost(`/a/${page.body.id}/comments/${thread}/resolve`, owner.cookie, {
+      csrf: owner.csrf,
+      resolved: "0",
+    });
+    expect((await inbox(bob.userId)).length).toBe(told.length);
   });
 
   it("lists, opens and clears notifications, and shows activity only on pages one may see", async () => {
@@ -139,7 +146,9 @@ describe("activity and notifications", () => {
     await browserPost("/notifications/read", sam.cookie, { csrf: sam.csrf });
     expect([await unread(sam), await unread(alex)]).toEqual([[], ["commented", "commented", "updated"]]);
     const list = await (await browserGet("/notifications", alex.cookie)).text();
-    await browserGet(/\/notifications\/[0-9a-z]{16}\/open/.exec(list)![0], alex.cookie);
+    const newest = /\/notifications\/[0-9a-z]{16}\/open/.exec(list)![0];
+    expect((await browserGet(newest, sam.cookie)).headers.get("location")).toBe("/notifications");
+    expect((await browserGet(newest, alex.cookie)).headers.get("location")).toContain(`/a/${id}`);
     expect((await unread(alex)).length).toBe(2);
   });
 
@@ -169,6 +178,15 @@ describe("activity and notifications", () => {
     // Back from the trash, it is in the list and on the bell again.
     await browserPost(`/settings/trash/${trashed}/restore`, owner.cookie, { csrf: owner.csrf });
     expect(await unread()).toBe(2);
+  });
+
+  it("goes on in the feed with what happened before a given time", async () => {
+    const device = await createDevice();
+    const [old, recent] = [(await publish(device, PAGE)).body.id, (await publish(device, PAGE)).body.id];
+    await env.DB.prepare("update activity set at = '2001-01-01T00:00:00.000Z' where artifact_id = ?").bind(old).run();
+    const { cookie } = await sessionCookie("viewer");
+    const older = await (await browserGet("/activity?before=2002-01-01", cookie)).text();
+    expect([older.includes(`/a/${old}`), older.includes(`/a/${recent}`)]).toEqual([true, false]);
   });
 
   it("answers that a change is stored even when the feed cannot take it down", async () => {

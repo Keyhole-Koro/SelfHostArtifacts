@@ -106,16 +106,26 @@ describe("comments", () => {
     const reply = await signedJson(device, "POST", `/api/v1/artifacts/${page.body.id}/comments`, {
       body: "Done: 31 of the 32.",
       reply_to: thread,
+      quote: "thirty-two slots",
       resolve: true,
     });
     expect(reply.status).toBe(201);
     const { comments } = (await (
       await signedFetch(device, "GET", `/api/v1/artifacts/${page.body.id}/comments`)
     ).json()) as {
-      comments: { id: string; author: string; by_agent: boolean; resolved: boolean; reply_to: string | null }[];
+      comments: {
+        id: string;
+        author: string;
+        by_agent: boolean;
+        resolved: boolean;
+        reply_to: string | null;
+        quote: string | null;
+      }[];
     };
     expect(comments.find((c) => c.id === thread)!.resolved).toBe(true);
-    expect(comments.find((c) => c.reply_to === thread)).toMatchObject({ author: "work-laptop", by_agent: true });
+    // Only a thread is about a passage.
+    const answer = { author: "work-laptop", by_agent: true, quote: null };
+    expect(comments.find((c) => c.reply_to === thread)).toMatchObject(answer);
     expect(
       (await signedJson(device, "POST", `/api/v1/artifacts/${page.body.id}/comments`, { body: "x", resolve: true }))
         .status,
@@ -144,7 +154,8 @@ describe("comments", () => {
       signedJson(device, "POST", `/api/v1/artifacts/${id}/comments`, { body: "Hello", ...body });
     const idOf = async (res: Response) => ((await res.json()) as { id: string }).id;
     const reply = await idOf(await comment(page, { reply_to: await idOf(await comment(page, {})) }));
-    for (const reply_to of [reply, await idOf(await comment(other, {}))]) {
+    const elsewhere = await idOf(await comment(other, {}));
+    for (const reply_to of [reply, elsewhere]) {
       const agent = await comment(page, { reply_to, resolve: true });
       expect(agent.status).toBe(400);
       expect(await agent.text()).toContain("reply_to is not a thread on this page");
@@ -153,6 +164,7 @@ describe("comments", () => {
       expect(await person.text()).toBe("That thread is not on this page.");
       expect((await browserPost(`/a/${page}/comments/${reply_to}/resolve`, cookie, { csrf })).status).toBe(404);
     }
+    expect((await browserPost(`/a/${page}/comments/${elsewhere}/delete`, cookie, { csrf })).status).toBe(404);
     const { results } = await env.DB.prepare("select resolved_at from comments where artifact_id in (?, ?)")
       .bind(page, other)
       .all();

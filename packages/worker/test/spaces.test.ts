@@ -349,6 +349,17 @@ describe("who rearranges a project", () => {
 });
 
 describe("who sees a project", () => {
+  it("takes a name for the members-only one of two spellings, which older versions let in", async () => {
+    const device = await createDevice();
+    await publish(device, PAGE, { project: "Quarry" });
+    await env.DB.prepare(
+      "insert into spaces (name, access, created_at) values ('quarry', 'members', '2026-01-01')",
+    ).run();
+    expect(await detail((await publish(device, PAGE, { project: "QUARRY" })).body.id)).toMatchObject({
+      project: "quarry",
+    });
+  });
+
   it("keeps a members-only project from viewers who are not members, and shows it to members and the owner", async () => {
     const device = await createDevice();
     const page = await publish(device, PAGE, { project: "Secretive", title: "Plans" });

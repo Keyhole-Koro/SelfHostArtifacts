@@ -109,6 +109,10 @@ describe("page restrictions", () => {
     expect(await sees(other, child)).toBe(true);
     expect((await browserPost(`/a/${child}/labels`, other.cookie, { csrf: other.csrf, add: "x" })).status).toBe(403);
     expect((await browserPost(`/a/${child}/labels`, editor.cookie, { csrf: editor.csrf, add: "x" })).status).toBe(303);
+    // The owner, whom nothing keeps out, is not among those to let in.
+    const toLetIn = await (await browserGet(`/a/${parent}`, owner.cookie)).text();
+    expect(toLetIn).toContain(`<option value="${other.userId}">`);
+    expect(toLetIn).not.toContain(`<option value="${owner.userId}">`);
     const forOther = await (await browserGet(`/a/${child}`, other.cookie)).text();
     expect(forOther).toMatch(/class="badge public"[^>]*>\s*restricted\s*</);
     // Nobody can lock themselves out, and only people who may see the project can be let in.
