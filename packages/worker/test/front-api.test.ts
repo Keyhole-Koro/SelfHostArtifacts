@@ -8,7 +8,7 @@ import { STANDARD_SHAPES } from "../src/fronts/standard.ts";
 import { takeSteps } from "../src/fronts/steps.ts";
 import { expireFronts } from "../src/fronts/store.ts";
 import { signedJson } from "./support/helpers.ts";
-import { agent, begin, change, front, page, send } from "./support/project.ts";
+import { agent, begin, change, front, issue, json, page, send } from "./support/project.ts";
 import { env } from "./support/runtime.ts";
 
 // What an agent sends to change a front, and what it reads when that cannot be done: it sees no screen, so the words of
@@ -160,6 +160,34 @@ describe("a change that has to wait", () => {
   });
 });
 
+describe("the answer to a change", () => {
+  const far = { label: "Launch", of: "issues", take: "done", where: { milestone: "Launch" } };
+  const last = { label: "Last", of: "issues", take: "last" };
+  const facts = [far, { label: "Crew", text: "4" }, { of: "issues", take: "count" }, last];
+
+  it("says in words what stands there now", async () => {
+    await json("POST", "/api/v1/issues/trackers", { project: "Sluice", key: "SLU" });
+    await json("POST", "/api/v1/issues/milestones", { project: "Sluice", name: "Launch" });
+    await page("Sluice", "Gates");
+    const steps = [{ put: { id: "far", show: "facts", items: facts }, in: "right" }] as FrontStep[];
+    expect((await change("Sluice", 0, steps, { asked: "How far is it?" })).shows).toContain(
+      "right.far: Launch 0 of 0 done, Crew 4, issues 0, Last nothing",
+    );
+    await issue("Sluice", "Grease it", { milestone: "Launch", state: "done" });
+    await issue("Sluice", "Turn it", { milestone: "Launch" });
+    const { shows } = await front("Sluice");
+    expect(shows[2]).toMatch(/^right\.far: Launch 1 of 2 done, Crew 4, issues 1, Last 20\d\d-/);
+  });
+
+  it("leads to where the user can say yes, when it waits", async () => {
+    await page("Lock", "Gates");
+    const { url } = await change("Lock", 0, [{ fold: ["left"] }], { asked: "Fold the pages" });
+    expect(url).toMatch(/\/p\/Lock$/);
+    const idea = await change("Lock", 1, [{ fold: [] }]);
+    expect(idea.url).toMatch(/\/p\/Lock\?idea=2$/);
+  });
+});
+
 describe("a sentence that the owner leaves on the site", () => {
   const FOLD: FrontStep[] = [{ fold: ["left"] }];
   const wishes = async (): Promise<{ wish: number; text: string }[]> => (await front("Ropes")).wishes;
@@ -186,7 +214,7 @@ describe("a sentence that the owner leaves on the site", () => {
     expect(await answerTo({ project: "Ropes", wish: enough, why: "It is" })).toBe("200 noted");
     const { change: idea } = await change("Ropes", 1, [{ take_out: "steps" }]);
     const leave = await wish("Leave the footer as it is");
-    expect(await answerTo({ project: "Ropes", undo: idea, wish: leave })).toBe("200 noted");
+    expect(await answerTo({ project: "Ropes", undo: idea, wish: leave })).toBe("200 withdrawn");
     expect(await wishes()).toEqual([]);
   });
 

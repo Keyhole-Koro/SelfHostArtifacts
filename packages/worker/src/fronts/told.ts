@@ -1,4 +1,5 @@
-import type { FrontBlock, Shape } from "@artifact/shared";
+import type { Fact, FrontBlock, Shape } from "@artifact/shared";
+import type { FactsRow } from "./blocks/facts.ts";
 import type { AnyRows, Filled, Rows } from "./blocks/index.ts";
 import { blocksOf, differences, idsIn, placeOf, written } from "./shape.ts";
 
@@ -55,10 +56,8 @@ function tellBlock(block: FrontBlock, rows: AnyRows): string {
     case "pick":
       return many(rows.length, "value", "values");
     case "facts": {
-      const values = Object.values((rows as Rows["facts"])[0] ?? {});
-      return block.items
-        .map((fact, i) => `${fact.label ?? fact.of} ${fact.text ?? fact.link ?? values[i] ?? "nothing"}`)
-        .join(", ");
+      const [values = {}] = rows as Rows["facts"];
+      return block.items.map((fact, i) => `${fact.label ?? fact.of} ${tellFact(fact, values[i])}`).join(", ");
     }
     case "page": {
       const [page] = rows as Rows["page"];
@@ -67,6 +66,12 @@ function tellBlock(block: FrontBlock, rows: AnyRows): string {
     default:
       return "the pages before and after";
   }
+}
+
+function tellFact({ text, link, take }: Fact, value: FactsRow[string] | undefined): string {
+  if (take !== "done") return String(text ?? link ?? value ?? "nothing");
+  const [done, all] = JSON.parse(String(value)) as [number, number];
+  return `${done} of ${all} done`;
 }
 
 const many = (n: number, one: string, more: string): string => (n === 1 ? `1 ${one}` : `${n || "no"} ${more}`);

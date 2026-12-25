@@ -30,8 +30,11 @@ import {
 /** What became of what an agent sent. */
 export interface Outcome {
   n: number;
-  /** `counts`: it is in force. `waits`: the owner has to say yes. `noted`: nothing was to change. */
-  became: "counts" | "waits" | "noted";
+  /**
+   * `counts`: it is in force. `waits`: the owner has to say yes. `withdrawn`: it waited, and was taken back. `noted`:
+   * nothing was to change.
+   */
+  became: "counts" | "waits" | "withdrawn" | "noted";
   /** Why it waits. */
   because?: string;
   before: Shape;
@@ -88,7 +91,7 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
 
   if (undo !== undefined && undo === waiting?.n) {
     const withdrawn = await withdrawChange(work.db, waiting, { wish: wish?.id, now });
-    return withdrawn ? { ...outcome, n: undo } : undefined;
+    return withdrawn ? { ...outcome, n: undo, became: "withdrawn" } : undefined;
   }
   if (undo === undefined && !change.steps) {
     const noted = await insertChange(work.db, front, row, work.actor, { wish: wish?.id });

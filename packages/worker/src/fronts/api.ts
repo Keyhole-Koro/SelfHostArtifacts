@@ -56,7 +56,8 @@ frontsApi.post("/", async (c) => {
   const { filled } = await fill(after, { reader: work, project, picked: {} });
   return c.json({
     project,
-    url: frontUrl(work, project),
+    // Where the user can look at it, and say yes to what waits.
+    url: frontUrl(work, project) + (became === "waits" ? `?idea=${n}` : ""),
     change: n,
     became,
     ...(because ? { because } : {}),
