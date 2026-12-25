@@ -1,5 +1,4 @@
-import { z } from "zod";
-import { envelopeSchema, publicKeySchema, sealedSchema } from "./envelope.ts";
+import type { Envelope, Sealed } from "./envelope.ts";
 
 /**
  * Secret handoff: the recipient's browser makes an ECDH P-256 key pair and keeps the private key;
@@ -32,38 +31,13 @@ export const MAX_SECRET_NAME = 100;
 export const MAX_SECRET_VALUE = 4096;
 export const MAX_SECRET_PLAINTEXT_BYTES = 16 * 1024;
 
-const TOO_LARGE = "the secret is too large";
-
-/** The inner envelope of share mode, encrypted under the key from the link secret. */
-export const secretShareEnvelopeSchema = sealedSchema(MAX_SECRET_PLAINTEXT_BYTES, TOO_LARGE);
-export type SecretShareEnvelope = z.infer<typeof secretShareEnvelopeSchema>;
-
-export const secretCreateSchema = z.object({
-  label: z
-    .string()
-    .trim()
-    .min(1, "label is empty")
-    .max(MAX_SECRET_LABEL, `label is longer than ${MAX_SECRET_LABEL} characters`),
-  expires_in_hours: z
-    .number()
-    .int()
-    .min(1)
-    .max(SECRET_MAX_HOURS, `a request lasts at most ${SECRET_MAX_HOURS} hours`)
-    .optional(),
-  /** Present for share mode: the ciphertext is put now, and the first browser that opens the link reads it. */
-  share: secretShareEnvelopeSchema.optional(),
-});
-export type SecretCreate = z.infer<typeof secretCreateSchema>;
-
 /** request: the recipient opens the link, then the sender encrypts for their key. share: the sender put the ciphertext first. */
 export type SecretMode = "request" | "share";
 
-export const secretEnvelopeSchema = envelopeSchema(MAX_SECRET_PLAINTEXT_BYTES, TOO_LARGE);
-export type SecretEnvelope = z.infer<typeof secretEnvelopeSchema>;
-
-export const secretSealSchema = z.object({ envelope: secretEnvelopeSchema });
-
-export const secretClaimSchema = z.object({ public_key: publicKeySchema });
+/** Encrypted for the recipient's key. */
+export type SecretEnvelope = Envelope;
+/** The inner envelope of share mode, encrypted under the key from the link secret. */
+export type SecretShareEnvelope = Sealed;
 
 export interface SecretItem {
   name: string;

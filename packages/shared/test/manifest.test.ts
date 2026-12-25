@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@artifact/testing";
-import { invalidPathReason, manifestSchema } from "../src/manifest.ts";
+import { manifestSchema } from "../src/manifest.ts";
+import { invalidPathReason } from "../src/pages.ts";
 import { canonicalRequest, formatSignatureHeader, parseSignatureHeader } from "../src/signature.ts";
 
 const ref = `sha256:${"a".repeat(64)}`;

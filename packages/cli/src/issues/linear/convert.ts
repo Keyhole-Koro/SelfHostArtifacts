@@ -2,10 +2,10 @@ import {
   type IssueImport,
   type IssueState,
   isClosed,
+  isWebAddress,
   MAX_ISSUE_BODY,
   MAX_ISSUE_LABELS,
   stateFrom,
-  webAddress,
 } from "@artifact/shared";
 import type { Attachment, LinearIssue, LinearProject, LinearTeam } from "./read.ts";
 import { decoded, slug, textFrom } from "./text.ts";
@@ -44,7 +44,7 @@ type Ref = Converted["issues"][number]["refs"][number];
 /** What an issue has attached: a pull request, a commit or a page. Undefined when it is no web address. */
 function refOf(a: Attachment): Ref | undefined {
   const url = a.url.trim().replace(/^(https:\/\/[^/]+\/[^/]+\/[^/]+\/pull\/\d+)[/?#].*$/, "$1");
-  if (!webAddress.safeParse(url).success) return undefined;
+  if (!isWebAddress(url)) return undefined;
   const m = a.metadata ?? {};
   const title = String(m["title"] || a.title || "").slice(0, 1000) || null;
   if (/^https:\/\/[^/]+\/[^/]+\/[^/]+\/pull\/\d+$/.test(url)) {

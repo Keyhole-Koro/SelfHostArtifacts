@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { VAULT_NAME } from "./vault.ts";
 
 /**
@@ -206,28 +205,6 @@ export function formatVaultTarget(spec: VaultTargetSpec): string {
 export function leavesPlaintext(spec: VaultTargetSpec): boolean {
   return spec.kind === "envfile";
 }
-
-// ---- API ----
-
-/** POST /api/v1/vault/collections/:name/secrets/:secret/targets */
-export const vaultTargetCreateSchema = z.object({
-  address: z.string().trim().min(1).max(MAX_VAULT_TARGET_ADDRESS),
-  /** Required for envfile targets: the person accepted that a plaintext copy stays on the device. */
-  plaintext_ok: z.boolean().optional(),
-});
-export type VaultTargetCreate = z.infer<typeof vaultTargetCreateSchema>;
-
-/** POST /api/v1/vault/collections/:name/secrets/:secret/targets/:id/deliveries */
-export const vaultDeliveryCreateSchema = z.object({
-  version: z.number().int().min(1),
-  result: z.enum(["delivered", "failed"]),
-  /** What the destination called it: a Secret Manager version number, an updated_at, … Never a value. */
-  remote_ref: z.string().trim().max(200).optional(),
-  /** The device read the value back (or the destination confirmed it) and it matched. */
-  verified: z.boolean().optional(),
-  note: z.string().trim().max(500).optional(),
-});
-export type VaultDeliveryCreate = z.infer<typeof vaultDeliveryCreateSchema>;
 
 export interface VaultDelivery {
   id: string;

@@ -5,6 +5,7 @@ import {
   issueCreateSchema,
   issueRef,
   issueUpdateSchema,
+  isWebAddress,
   pageIdsIn,
   pullIssues,
   setBoxes,
@@ -40,6 +41,19 @@ describe("states and keys", () => {
     expect(issueRef("https://linear.app/some-team/issue/HAR-7/some-title")).toEqual({ key: "HAR", number: 7 });
     for (const no of ["12", "HAR-", "HAR-1x", "-12", "HAR 12", "https://example.com/HAR-12"])
       expect(issueRef(no)).toBeUndefined();
+  });
+
+  it("tells a web address from other texts, as what is sent is checked", () => {
+    const takes = (url: string) => issueUpdateSchema.safeParse({ links: [{ url }] }).success;
+    const long = `https://example.com/${"a".repeat(1980)}`;
+    for (const url of ["https://example.com", "HTTP://example.com/a?b=c#d", long]) {
+      expect(isWebAddress(url)).toBe(true);
+      expect(takes(url)).toBe(true);
+    }
+    for (const text of ["", "example.com", "ftp://example.com", "https://", "https://a b", `${long}a`]) {
+      expect(isWebAddress(text)).toBe(false);
+      expect(takes(text)).toBe(false);
+    }
   });
 
   it("suggests a key from a project's name", () => {
