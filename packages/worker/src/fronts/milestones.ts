@@ -17,11 +17,12 @@ export type NewNames = ReadonlyMap<string, string>;
  * they did not want does not come again under another name.
  */
 export async function renameOnFront(work: Work, project: string, names: NewNames): Promise<Sql[]> {
-  if (!names.size) return [];
-  const front = frontIn(await readFront(work.db, project));
+  const front = names.size ? frontIn(await readFront(work.db, project)) : undefined;
+  if (!front) return [];
   const decisions = await decisionsOf(work.db, project);
-  const said = [front?.shape, ...decisions.map(({ steps, idea, took_off }) => [steps, idea, took_off])];
-  if (!front || !milestonesIn(said).some((name) => names.has(name))) return [];
+  const said = [front.shape, ...decisions.map(({ steps, idea, took_off }) => [steps, idea, took_off])];
+  // Somebody can begin to name one in this moment.
+  if (!milestonesIn(said).some((name) => names.has(name))) return [inForce(front, front)];
 
   const renamed = <T>(said: T): T => withNames(said, names);
   const shape = renamed(front.shape);

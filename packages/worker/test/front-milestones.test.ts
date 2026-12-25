@@ -172,6 +172,14 @@ describe("a milestone that gets another name", () => {
     expect(await shown("Slip", "header")).toContain("Crew 4");
   });
 
+  it("is named so on a front that begins to name it in the same moment", async () => {
+    await plan("Groyne");
+    const body = { project: "Groyne", name: "Launch", rename: "First sail" };
+    const named = overtakenBy(() => change("Groyne", 0, [next], how));
+    expect((await named(agent, "POST", "/api/v1/issues/milestones", body)).status).toBe(200);
+    expect(await found("Groyne", "next")).toMatchObject({ n: 2, block: { where: { milestone: "First sail" } } });
+  });
+
   it("changes neither when another one gets the name in the same moment", async () => {
     await plan("Weir");
     await change("Weir", 0, [next], how);
@@ -196,6 +204,47 @@ describe("a milestone that gets another name", () => {
     await bring("First sail", "Berths");
     expect(await found("Quay", "next")).toMatchObject({ n: 2, block: { where: { milestone: "First sail" } } });
     expect((await front("Quay")).history[0].what, "only what the front names").toBe("Launch → First sail");
+  });
+});
+
+describe("a milestone that two people change in the same moment", () => {
+  const saveAfter = async (first: () => Promise<unknown>, says: object) =>
+    (await overtakenBy(first)(agent, "POST", "/api/v1/issues/milestones", says)).status;
+  const milestones = async (project: string) =>
+    (
+      await env.DB.prepare(
+        "select id, name, due, closed_at is not null as closed from issue_milestones where project = ? order by name",
+      )
+        .bind(project)
+        .all<{ id: string; name: string }>()
+    ).results;
+
+  it("becomes what both of them say", async () => {
+    await plan("Ebb");
+    const due = () => save("Ebb", { name: "Launch", due: "2027-03-01" });
+    expect(await saveAfter(due, { project: "Ebb", name: "Launch", closed: true })).toBe(200);
+    expect(await milestones("Ebb")).toMatchObject([{ name: "Launch", due: "2027-03-01", closed: 1 }]);
+  });
+
+  it("keeps the name that one of them gives it, on the front too", async () => {
+    await plan("Tide");
+    await change("Tide", 0, [next], how);
+    const { id } = (await milestones("Tide"))[0]!;
+    const says = { project: "Tide", name: "Launch", due: "2027-03-01" };
+    expect(await saveAfter(() => rename("Tide", "First sail"), says), "another one, as a moment later").toBe(201);
+    expect(await milestones("Tide")).toMatchObject([
+      { id, name: "First sail", due: null },
+      { name: "Launch", due: "2027-03-01" },
+    ]);
+    expect((await found("Tide", "next")).block.where).toEqual({ milestone: "First sail" });
+  });
+
+  it("does not come again when one of them deletes it", async () => {
+    await plan("Neap");
+    const { id } = (await milestones("Neap"))[0]!;
+    const remove = () => env.DB.prepare("delete from issue_milestones where id = ?").bind(id).run();
+    expect(await saveAfter(remove, { project: "Neap", name: "Launch", rename: "First sail" })).toBe(404);
+    expect(await milestones("Neap")).toEqual([]);
   });
 });
 
