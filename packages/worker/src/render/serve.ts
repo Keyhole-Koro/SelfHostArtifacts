@@ -15,7 +15,8 @@ import { EDITOR_PATH, editorHtml } from "./editor.ts";
 import { macroData } from "./macro-data.ts";
 import type { MacroData } from "./macros.ts";
 import nav from "./nav/nav.browser.ts?script";
-import { PDF_CONNECT, PDF_CSS, PDF_CSS_PATH, PDF_JS, PDF_JS_PATH, PDF_PATH, pdfHtml } from "./pdf.ts";
+import pdf from "./pdf/pdf.browser.ts?script";
+import { PDF_CONNECT, PDF_CSS, PDF_PATH, pdfHtml } from "./pdf.ts";
 import source from "./source/source.browser.ts?script";
 import { editableFiles, RAW_PREFIX, SOURCE_PATH, sourceHtml } from "./source.ts";
 
@@ -113,8 +114,8 @@ content.on(["GET", "HEAD"], "/:token/*", async (c) => {
     "!artifact/source.js": viewerFrame ? ["text/javascript; charset=utf-8", () => source] : undefined,
     // The PDF screen, for any of the artifact's PDFs (see pdf.ts).
     [PDF_PATH]: ["text/html; charset=utf-8", pdfHtml],
-    [PDF_JS_PATH]: ["text/javascript; charset=utf-8", () => PDF_JS],
-    [PDF_CSS_PATH]: ["text/css; charset=utf-8", () => PDF_CSS],
+    "!artifact/pdf.js": ["text/javascript; charset=utf-8", () => pdf],
+    "!artifact/pdf.css": ["text/css; charset=utf-8", () => PDF_CSS],
   };
   // The source editor reads a file's own bytes, without the link script the viewer appends.
   if (viewerFrame && path.startsWith(RAW_PREFIX)) {
