@@ -138,9 +138,15 @@ the dark and in Japanese: whether it fits, can be read, and is large enough for 
 ## The command
 
 `packages/cli` is the command `artifact`, which is also the MCP server. Its `src` has a folder for each subject: `pages/`,
-`issues/`, `secrets/`, `vault/`, and `setup/` for pairing a computer and telling its agents. Beside them is what they all
-use: `client.ts` signs and sends a request, `profile.ts` keeps what the command knows on this computer, `options.ts` reads a
-command line.
+`issues/`, `fronts/`, `secrets/`, `vault/`, and `setup/` for pairing a computer and telling its agents. Beside them is what
+they all use:
+
+- `options.ts` reads a command line, and `client.ts` signs and sends a request.
+- `profile.ts` keeps what the command knows on this computer. `lock.ts` lets one command at a time change it, as each reads
+  all of it and writes all of it.
+- `program.ts` runs other programs of this computer, such as `gcloud`, `gh` or an agent's own command, and finds them on
+  Windows too.
+- `agent.ts` has what the agent at the other end of an MCP server has seen so far, so that it is not told the same twice.
 
 What can be done is a record beside the code that does it. With `operation()` (`operation.ts`) it is a command and a tool of
 the MCP server at once:
@@ -179,8 +185,8 @@ next.
 In `vault/`, the folder `destinations/` has a file for each kind of target that `vault push` delivers to, and `pipes/` one
 for each program that `vault use --run` may hand a value to. A new one is a file like the others and its line in
 `destinations/kinds.ts` or `pipes/check.ts`. A kind of target also has its form of address, in
-`packages/shared/src/vault-push.ts`. A program gets a value on its standard input and nowhere else (`tool.ts`), and what it
-says is shown only when the value is not in it (`printed.ts`).
+`packages/shared/src/vault-push.ts`. A program gets a value on its standard input and nowhere else (`program.ts`), and what
+it says is shown only when the value is not in it (`printed.ts`).
 
 `packages/shared` is what the site and the command both go by. Its schemas are in files of their own (`manifest.ts`,
 `issues/input.ts`, `vault-input.ts`, …), because they bring zod along, which most commands have no use for but would read at

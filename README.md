@@ -12,8 +12,9 @@ Agent ──stdio MCP──▶ artifact (CLI on your computer) ──signed HTTP
                        Browser ◀── passkey sign-in, sandboxed viewer ───┘
 ```
 
-- **One hostname**, e.g. `artifacts.example.com`: `/` lists pages, `/a/<id>` shows one,
-  `/settings` manages viewers and devices.
+- **One hostname**, e.g. `artifacts.example.com`: `/` shows what waits for you, your projects and
+  the latest pages, `/p/<project>` one project, `/a/<id>` a page. `/settings` is for people,
+  computers and all the rest.
 - **People** sign in with a passkey (fingerprint, face or screen lock). No OAuth app, no
   passwords. The owner invites viewers with single-use links, and a QR code on the account page
   signs in your phone.
@@ -121,21 +122,29 @@ Open this link to create the owner's passkey (works once, for 1 day):
   https://artifacts.example.com/invite/…
 ```
 
-Then, in **Settings → People → Create invite link**, invite viewers. Each link works once; the
+Then, in **Settings → People → Create an invite link**, invite viewers. Each link works once; the
 person opening it creates their own passkey. Add a passkey for each of your devices under
-**Account** (passkeys synced by iCloud Keychain or Google Password Manager follow you anyway).
+**Settings → Account** (passkeys synced by iCloud Keychain or Google Password Manager follow you
+anyway).
 
 Pages are grouped by **project**: a new page goes into the project named after the git
-repository the agent works in, and the list has a button for each project. Inside a project,
-pages form a tree: publish a page with `parent` to put it under another, and the project shows as
-that tree, with the tree beside each page and a trail above it. Move a page from its **Move** menu
-or with `artifact move`. In a project's settings you describe it and choose who sees it: every
-viewer, or only the members you add (editors among them may also rearrange its pages).
+repository the agent works in, and the projects stand at the side of every screen. Inside a
+project, pages form a tree: publish a page with `parent` to put it under another, and move it in
+its **Details** or with `artifact move`. In a project's settings you say what it is about, which
+agents read, and choose who sees it: every viewer, or only the members you add (editors among
+them may also rearrange its pages).
+
+What a project **shows first** fits it by itself: what waits for you and the work in hand, or,
+without issues, its pages to read. To have something else there, ask an agent for it, move the
+blocks yourself, or write what you wish under **Change this screen**: the next agent that does
+something in the project hears of it. What you asked for is there at once. An agent's own idea waits
+for your yes, unless it is one small addition: that is marked as new, and one button takes it away.
 
 Every page is searchable by its text, Japanese included, and by meaning: a page that says the
 same thing in other words is found too (Workers AI and Vectorize, within their free plans for a
 personal site). Use the box at the top, or `search` from an agent. Pages published before search
-existed get their text with `artifact reindex`, and **Settings → Search by meaning** indexes them. The CLI reads a page's text and links when it publishes, so a page shows which pages
+existed get their text with `artifact reindex`, and **Settings → Search** adds them to what is found
+by meaning. The CLI reads a page's text and links when it publishes, so a page shows which pages
 link to it (**Links**), a link to another page opens it in the viewer, and **Versions → Compare
 versions** shows what changed in the text.
 
@@ -169,7 +178,7 @@ restriction holds for the pages under it too, and every list, search, feed and n
 leaves out what a person may not see. The owner (and so every agent) sees everything.
 
 Agents make pages by a design skill that comes with the CLI. To have them **your way**, write
-**design instructions** (**Settings → Design instructions**, or a project's settings): a Markdown
+**design instructions** (**Settings → How pages look**, or a project's settings): a Markdown
 page in your own words, about language and tone, colours, what to draw, what to leave out. One
 counts for every page, and a project can have its own, which go before those. Agents get them with
 `design` before they write a page. It is an ordinary page with the label `design-instructions`, so
@@ -263,6 +272,7 @@ calls `publish` and gives you the link. Ask for a change and it republishes to t
 | `issue_create`, `issue_update` | Make an issue; change its state, branch, description, boxes, labels, parts and links |
 | `issue_comment` | Write under an issue, or ask you to decide something, with choices and the one that the agent would take |
 | `issue_milestone` | Make or change a milestone: an aim that several issues lead to |
+| `front_read`, `front_change` | What a project shows first, why, and what you wished for there; change it, when you want that |
 | `secret_share` | Encrypt values from a local file and make a link that only the first browser to open it can read |
 | `secret_request` | Make a link for handing a secret to someone |
 | `secret_status` | Whether the link was opened (when, from where) and the recipient's key fingerprint |
@@ -308,6 +318,8 @@ artifact issue answer HAR-12 "That"       # your decision, in your name
 artifact issue connect                    # from now on this repository's pull requests move the issues they name
 artifact issue sync                       # take in what gh says of the latest pull requests
 artifact issue --help                     # everything else about issues
+artifact front read                       # what this repository's project shows first, and what you wished for there
+artifact front change --help              # how an agent changes that from a shell
 artifact secret share ./mail.env --label "Mail passwords" --key SMTP_PASSWORD=notify@example.com
                                                          # prints the link, with its key after #
 artifact secret request --label "Mail passwords"        # prints the recipient's link
