@@ -12,6 +12,8 @@ its rules, what the API and the pages answer, its words, and what the daily clea
 | `accounts/` | People, their passkeys and sessions, invites, paired devices |
 | `access/` | Who may see and change what |
 | `projects/` | Projects and their members |
+| `fronts/` | What stands on the screen of a project, and how its owner and agents change that |
+| `home/` | The first screen: what waits for the owner, the projects, the latest pages |
 | `pages/` | Pages, their versions and their tree, comments, labels, activity, search |
 | `render/` | What the frame of a page shows: Markdown, macros, PDF files, and `/c/…`, which serves it |
 | `issues/` | Issues, what GitHub tells about them, the import from Linear |
