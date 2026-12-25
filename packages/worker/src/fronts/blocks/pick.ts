@@ -45,7 +45,7 @@ interface Choice {
   name: string;
   href: string;
   /** Nothing for "all": the numbers of the others need not add up to it, as a page can have several labels. */
-  count?: number;
+  count?: number | string;
   current: boolean;
 }
 

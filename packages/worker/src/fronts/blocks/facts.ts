@@ -3,7 +3,7 @@ import { type Sql, sql } from "../../core/sql.ts";
 import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { time } from "../../ui/parts.ts";
-import { column, columns, KINDS, type Look, rowsOf } from "../kinds.ts";
+import { column, columns, countOf, KINDS, type Look, rowsOf } from "../kinds.ts";
 import { type Draw, listAddress, type Scene } from "../scene.ts";
 import { FRONT_WORDS, nameOfRows } from "../words.ts";
 
@@ -18,11 +18,11 @@ export const factsQuery = ({ items }: FactsBlock, look: Look): Sql =>
 /** How many there are, as a number; how many of them are done, as JSON `[done, all]`; when one changed last, as a time. */
 function factValue({ of, take, where }: Fact, look: Look): Sql {
   if (!of || !take) return sql`null`;
+  if (take === "count") return countOf(of, look, where);
   const { from, value } = KINDS[of];
-  const rows = (closed: boolean) => sql`from ${from} where ${rowsOf(of, look, where, { closed })}`;
-  if (take === "count") return sql`(select count(*) ${rows(false)})`;
-  if (take === "last") return sql`(select max(${value["updated"]!}) ${rows(true)})`;
-  return sql`(select json_array(count(*) filter (where i.state = 'done'), count(*)) ${rows(true)} and i.state <> 'canceled')`;
+  const rows = sql`from ${from} where ${rowsOf(of, look, where, { closed: true })}`;
+  if (take === "last") return sql`(select max(${value["updated"]!}) ${rows})`;
+  return sql`(select json_array(count(*) filter (where i.state = 'done'), count(*)) ${rows} and i.state <> 'canceled')`;
 }
 
 /** On a line of its own in the header and the footer, in the centre as large numbers, at a side as a small table. */

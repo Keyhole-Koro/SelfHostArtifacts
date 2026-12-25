@@ -11,9 +11,37 @@ import { ORIGIN } from "./support/helpers.ts";
 import { begin, change, guest, json, owner, send } from "./support/project.ts";
 import { createExecutionContext, env, waitOnExecutionContext } from "./support/runtime.ts";
 
-const [ISSUES, OPEN, PAGES, CHANGES] = [1200, 200, 300, 40];
-/** For a screen that is about open issues and pages: they are read some times for its blocks and lists, the closed ones never. */
-const MOST = 25 * (OPEN + PAGES);
+const [ISSUES, OPEN, PAGES, CHANGES] = [3000, 300, 300, 40];
+
+/**
+ * The rows that a screen may read, not far above what it does read. Only who looks for words, or asks for closed issues,
+ * may have the 2,700 read that are closed.
+ */
+const MOST: Record<string, number> = {
+  "/p/Harbor": 6_500,
+  "/p/Harbor?issues.milestone=Stage+3&issues.label=kind+2": 6_000,
+  "/p/Harbor?open=HAR-7": 6_500,
+  "/p/Harbor?panel=ask": 6_500,
+  "/p/Harbor?panel=past": 6_500,
+  "/p/Harbor?look=3": 3_000,
+  "/p/Harbor?arrange=0": 6_500,
+  "/p/Harbor/issues": 8_000,
+  "/p/Harbor/issues?page=3": 8_000,
+  "/p/Harbor/issues?issues.waiting=true": 6_000,
+  "/p/Harbor/issues?issues.state=done&issues.label=area+3": 40_000,
+  "/p/Harbor/issues?q=1234": 8_000,
+  "/p/Harbor/issues?q=thing": 18_000,
+  "/p/Harbor/issues?q=thing+about": 24_000,
+  "/p/Harbor/pages": 4_500,
+  "/p/Harbor/pages?order=read": 5_500,
+  "/p/Harbor/pages?q=page": 6_500,
+};
+/** Somebody invited has the pages counted that they see, which costs three rows for each. */
+const MOST_FOR_GUESTS: Record<string, number> = {
+  "/p/Harbor": 8_000,
+  "/p/Harbor/issues": 10_000,
+  "/p/Harbor/pages": 10_000,
+};
 
 /** Rows for each k from 1 to n. */
 const rows = (n: number, into: string, values: string) =>
@@ -37,6 +65,11 @@ async function fillProject(name: string, key: string): Promise<void> {
       "issues (id, project, number, title, body, state, priority, milestone, decision_at, boxes, boxes_done, author_name, created_at, updated_at, closed_at)",
       `'${key}' || k, '${name}', k, 'Thing ' || k, 'About it', ${state}, k % 5, '${key}m' || (k % 8 + 1),
         case when k <= 30 then ${day("k")} end, 3, k % 3, 'Kim', ${day("k")}, ${day("k + 5")}, case when k > ${OPEN} then ${day("k + 5")} end`,
+    ),
+    rows(
+      ISSUES,
+      "issue_text (rowid, issue_id, text)",
+      `(select 2 * n from issues where id = '${key}' || k), '${key}' || k, 'Thing ' || k || ' About it'`,
     ),
     rows(ISSUES, "issue_labels (issue_id, label)", `'${key}' || k, 'area ' || (k % 12)`),
     rows(ISSUES, "issue_labels (issue_id, label)", `'${key}' || k, 'kind ' || (k % 5)`),
@@ -104,27 +137,16 @@ beforeAll(async () => {
 
 describe("the screens of a large project", () => {
   it("ask the database a few times, and do not read what they do not show", async () => {
-    for (const path of [
-      "/p/Harbor",
-      "/p/Harbor?issues.milestone=Stage+3&issues.label=kind+2",
-      "/p/Harbor?open=HAR-7",
-      "/p/Harbor?panel=ask",
-      "/p/Harbor?panel=past",
-      "/p/Harbor?look=3",
-      "/p/Harbor?arrange=0",
-      "/p/Harbor/issues",
-      "/p/Harbor/issues?page=3",
-      "/p/Harbor/issues?q=thing+about",
-      "/p/Harbor/issues?issues.waiting=true",
-      "/p/Harbor/pages",
-      "/p/Harbor/pages?order=new&q=page",
-    ])
-      await cost(path);
-    await cost("/p/Harbor", guest);
-    await cost("/p/Harbor/issues", guest);
-    expect(costs.filter(({ asked, read }) => asked > 3 || read > MOST)).toEqual([]);
-    const closed = await cost("/p/Harbor/issues?issues.state=done&issues.label=area+3");
-    expect(closed.read).toBeLessThan(20 * ISSUES);
+    const tooMuch: object[] = [];
+    for (const [who, most] of [
+      [owner, MOST],
+      [guest, MOST_FOR_GUESTS],
+    ] as const)
+      for (const [path, allowed] of Object.entries(most)) {
+        const spent = await cost(path, who);
+        if (spent.asked > 3 || spent.read > allowed) tooMuch.push({ path, allowed, ...spent });
+      }
+    expect(tooMuch).toEqual([]);
   });
 
   it("asks next to nothing whether there is anything new", async () => {

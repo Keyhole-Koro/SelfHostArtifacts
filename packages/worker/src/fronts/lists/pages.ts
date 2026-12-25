@@ -9,6 +9,7 @@ import { inOrder, LEAVES, type LeafRow, type Placed, wayOf } from "../blocks/tre
 import { column, columns, KINDS, type Look, rowsOf } from "../kinds.ts";
 import type { Scene } from "../scene.ts";
 import { FRONT_WORDS } from "../words.ts";
+import { foundIn } from "./counts.ts";
 import type { FullList } from "./index.ts";
 import { drawHead, drawMenu, drawNothing, drawParts, drawSwitch, drawTakeOffs } from "./parts.ts";
 import { LIST_WORDS } from "./words.ts";
@@ -26,7 +27,6 @@ interface PageRow extends LeafRow {
   is_public: number;
   /** Not everybody who sees the project sees it, too. */
   for_some: number;
-  total: number;
 }
 type Answers = [PageRow[], PickRow[]];
 
@@ -37,14 +37,17 @@ const LABELS: PickBlock = { id: "label", show: "pick", of: "pages", field: "labe
  * to be read they begin in the first order, elsewhere in the second.
  */
 export function pageList(it: Around): FullList {
-  const { look, spot, front } = it;
+  const { look, spot, front, counted } = it;
   const order = spot.order ?? (front?.standard === "read" ? "read" : "new");
   const skip = (spot.part - 1) * ROWS;
   const isNarrowed = !!look.text || !!look.picked.pages;
+  const total = counted[0]!.n;
+  const shown: Look = { ...look, found: look.text ? foundIn(counted) : undefined };
 
   return {
-    queries: [pagesQuery(look, order, skip), pickQuery(LABELS, look)],
-    isBeyond: ([rows]) => spot.part > 1 && rows!.length <= (order === "read" ? skip : 0),
+    total,
+    size: ROWS,
+    queries: [pagesQuery(shown, order, skip), pickQuery(LABELS, shown)],
     draw: (answers, scene) => draw(answers as Answers, scene),
   };
 
@@ -57,17 +60,16 @@ export function pageList(it: Around): FullList {
     ];
     const menu = drawMenu({ ...scene, region: "right" }, [{ block: LABELS, rows: labels }]);
     const picked = drawTakeOffs(it, "pages", ["label"], scene);
-    const all = rows[0]?.total ?? 0;
     const shown = order === "read" ? inOrder(rows).slice(skip, skip + ROWS) : rows.map((one) => ({ ...one, depth: 0 }));
     // What is left of a tree when only some of its pages are shown is a list.
     const isTree = order === "read" && !isNarrowed;
-    return html`${drawHead(it, "pages", [menu, all > 1 && drawSwitch(t.order, choices)])}${
+    return html`${drawHead(it, "pages", [menu, total > 1 && drawSwitch(t.order, choices)])}${
       picked.length ? html`<div class="chips">${picked}</div>` : null
     }<section class="block is-list" data-block="all">${
       shown.length
-        ? html`<div class="rows${isTree ? " route" : ""}">${shown.map((page, i) => drawPage(page, isTree && { at: skip + i, all }, scene))}</div>`
+        ? html`<div class="rows${isTree ? " route" : ""}">${shown.map((page, i) => drawPage(page, isTree && { at: skip + i, all: total }, scene))}</div>`
         : drawNothing(it, "pages", isNarrowed)
-    }${drawParts(it, ROWS, shown.length, all)}</section>`;
+    }${drawParts(it, ROWS, shown.length, total)}</section>`;
   }
 }
 
@@ -77,7 +79,7 @@ function pagesQuery(look: Look, order: "read" | "new", skip: number): Sql {
   const shown = ["updated", "label", "comments"].map((name) => column(value[name]!, name));
   const portion =
     order === "read" ? sql`a.position, a.title limit ${MOST}` : sql`${usual} limit ${ROWS} offset ${skip}`;
-  return sql`select ${LEAVES.columns}, ${columns(shown)}, a.restriction is not null as for_some, count(*) over () as total,
+  return sql`select ${LEAVES.columns}, ${columns(shown)}, a.restriction is not null as for_some,
       a.share_nonce is not null and a.share_expires_at > ${new Date().toISOString()} as is_public
     from ${LEAVES.from(look.reader)} where ${rowsOf("pages", look)} order by ${portion}`;
 }

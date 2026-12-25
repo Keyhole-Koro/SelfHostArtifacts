@@ -5,7 +5,7 @@ import { icon } from "../../ui/icons.ts";
 import { row as line, more, STATE_SIGNS, time, title } from "../../ui/parts.ts";
 import type { Screen } from "../../ui/screen.ts";
 import { KIND_WORDS } from "../../ui/words.ts";
-import { column, columns, KINDS, type Look, rowsOf } from "../kinds.ts";
+import { column, columns, countOf, KINDS, type Look, rowsOf } from "../kinds.ts";
 import { type Draw, listAddress, rowAddress, type Scene } from "../scene.ts";
 import { FRONT_WORDS } from "../words.ts";
 import { drawTree, type LeafRow, leavesQuery } from "./tree.ts";
@@ -18,7 +18,6 @@ export interface ListRow {
   title: string;
   /** Of an issue. */
   state?: IssueState;
-  waiting?: number;
   /** How many rows there are, of which the list shows the first. */
   total: number;
   /** How many of them are in the group of this one. */
@@ -36,44 +35,52 @@ const USUAL_LIMIT = 20;
 export const fieldsOf = ({ of, fields }: ListBlock): readonly string[] =>
   (fields ?? USUAL_FIELDS[of]).filter((field) => Object.hasOwn(FRONT_FIELDS[of], field));
 
-/**
- * A block in a front has the first rows; of groups the first rows of each, so that a long one does not push the others
- * off the list. The full list of a kind goes through all of them in their order: `skip` is how many come before.
- */
-export function listQuery(block: ListBlock, look: Look, skip?: number): Sql {
-  const { of, where, group, sort } = block;
+/** The first rows, and how many there are; of groups the first rows of each, so that a long one does not push the others off the list. */
+export function listQuery(block: ListBlock, look: Look): Sql {
+  const { of, where, group } = block;
   if (block.as === "tree") return leavesQuery(look);
-
-  const kind = KINDS[of];
-  const field = sort?.replace(/^-/, "");
-  const order = [
-    ...(group && kind.rank[group] ? [kind.rank[group]] : []),
-    ...(field && kind.rank[field] ? [sort === field ? kind.rank[field] : sql`${kind.rank[field]} desc`] : []),
-    kind.usual,
-  ];
-  const wanted = [...new Set([...fieldsOf(block), ...(group ? [group] : []), "title"])];
-  const shown = [
-    column(of === "issues" ? KINDS.issues.value["key"]! : kind.id, "id"),
-    ...(of === "issues" ? ["state", "waiting"].map((name) => column(kind.value[name]!, name)) : []),
-    ...wanted
-      .filter((name) => of === "pages" || !["state", "waiting"].includes(name))
-      .map((name) => column(kind.value[name]!, name)),
-  ];
-  const by = group ? kind.value[group] : undefined;
-  const from = sql`from ${kind.from} where ${rowsOf(of, look, where)}`;
+  const { from, row, rank, value } = KINDS[of];
+  const those = sql`from ${from} where ${rowsOf(of, look, where)}`;
   const limit = sql`limit ${block.limit ?? USUAL_LIMIT}`;
-  const row = sql`${column(kind.id, "row")}, ${by ?? sql`null`} as "group"`;
-  const chosen =
-    by && skip === undefined
-      ? sql`select "row", "group" from (select ${row}, ${kind.rank[group!] ?? sql`null`} as rank,
-          row_number() over (partition by ${by} order by ${columns(order)}) as at ${from}) order by at, rank, "group" ${limit}`
-      : sql`select ${row} ${from} order by ${columns(order)} ${limit} offset ${skip ?? 0}`;
-  // First which rows, then what they show, so that nothing is looked up for a row that is left out. Counting apart from
-  // that, instead of over a window, reads a fifth of the rows.
-  return sql`select ${columns(shown)}, (select count(*) ${from}) as total, ${by ? sql`many.n` : sql`null`} as in_group
-    from (${chosen}) one cross join ${kind.from}
-    ${by ? sql`left join (select ${by} as "group", count(*) as n ${from} group by 1) many on many."group" is one."group"` : sql``}
-    where ${kind.id} = one."row" order by ${columns(order)}`;
+  if (!group)
+    return shownOf(
+      block,
+      sql`select ${column(row, "row")} ${those} order by ${orderOf(block)} ${limit}`,
+      sql`${countOf(of, look, where)} as total, null as in_group`,
+    );
+  const by = value[group]!;
+  const chosen = sql`select "row", "group" from (select ${column(row, "row")}, ${column(by, "group")}, ${rank[group] ?? sql`null`} as rank,
+    row_number() over (partition by ${by} order by ${orderOf(block)}) as at ${those}) order by at, rank, "group" ${limit}`;
+  return sql`with many as materialized (select ${column(by, "group")}, count(*) as n ${those} group by 1)
+    ${shownOf(block, chosen, sql`(select sum(n) from many) as total, (select n from many where "group" is one."group") as in_group`)}`;
+}
+
+/** Some of all rows in their order, for the full list of a kind, which knows already how many there are. */
+export const partQuery = (block: ListBlock, look: Look, skip: number): Sql =>
+  shownOf(
+    block,
+    sql`select ${column(KINDS[block.of].row, "row")} from ${KINDS[block.of].from} where ${rowsOf(block.of, look, block.where)}
+      order by ${orderOf(block)} limit ${block.limit ?? USUAL_LIMIT} offset ${skip}`,
+  );
+
+/** What the list shows of the rows that are `chosen`. So nothing is looked up for a row that is left out. */
+function shownOf(block: ListBlock, chosen: Sql, ...counts: Sql[]): Sql {
+  const { id, row, from, value } = KINDS[block.of];
+  const wanted = new Set([...fieldsOf(block), "title"]);
+  if (block.of === "issues") wanted.add("state");
+  if (block.group) wanted.add(block.group);
+  const shown = [column(id, "id"), ...[...wanted].map((name) => column(value[name]!, name)), ...counts];
+  return sql`select ${columns(shown)} from (${chosen}) one cross join ${from} where ${row} = one."row" order by ${orderOf(block)}`;
+}
+
+function orderOf({ of, group, sort }: ListBlock): Sql {
+  const { rank, usual } = KINDS[of];
+  const field = sort?.replace(/^-/, "");
+  return columns([
+    ...(group && rank[group] ? [rank[group]] : []),
+    ...(field && rank[field] ? [sort === field ? rank[field] : sql`${rank[field]} desc`] : []),
+    usual,
+  ]);
 }
 
 // --- Drawing ---

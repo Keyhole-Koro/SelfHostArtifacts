@@ -9,6 +9,7 @@ import type { RailProject } from "../ui/frame.ts";
 import { type Screen, screenOf } from "../ui/screen.ts";
 import { type Front, frontIn } from "./fronts.ts";
 import { type Look, rowsOf } from "./kinds.ts";
+import { type CountRow, countQuery } from "./lists/counts.ts";
 import { type PulseRow, pulseOf, pulseQuery } from "./pulse.ts";
 import { type Spot, spotIn } from "./spot.ts";
 import {
@@ -26,7 +27,7 @@ import {
   type WishRow,
 } from "./store.ts";
 
-/** How many of each kind the reader sees in the project. */
+/** How many pages the reader sees in the project, and how many open issues. */
 export type HowMany = Record<FrontKind, number>;
 
 /** What every screen of a project needs to know. */
@@ -37,6 +38,10 @@ export interface Around {
   project: RailProject;
   projects: RailProject[];
   there: HowMany;
+  /** Issues can be filed in it. */
+  keepsIssues: boolean;
+  /** For the full list of a kind: how many rows it has. */
+  counted: CountRow[];
   /** None while there is nothing in the project. */
   front: Front | undefined;
   /** They may change the front: the owner, signed in with a passkey. They are also who can answer. */
@@ -53,26 +58,29 @@ export interface Around {
 
 const NOTHING = sql`select null where false`;
 
-/** All of it in one round trip. Undefined: there is no such project, or they do not see it. */
-export async function around(c: Context<AppEnv>, name: string): Promise<Around | undefined> {
+/**
+ * All of it in one round trip, for the top of a project or for the full `list` of a kind. Undefined: there is no such
+ * project, or they do not see it.
+ */
+export async function around(c: Context<AppEnv>, name: string, list?: FrontKind): Promise<Around | undefined> {
   const { work } = c.var;
   const owner = isOwner(work.actor);
   const forOwner = (query: Sql) => (owner ? query : NOTHING);
   const screen = screenOf(c);
   const spot = spotIn(screen.url);
-  const look = { reader: work, project: name, picked: spot.picked };
-  const everything = { ...look, picked: {} };
+  const look: Look = { reader: work, project: name, picked: spot.picked };
   const asked = spot.idea ?? spot.look;
 
-  const [[pulse], rail, [stored], [there], open, [named], wishes] = await allOf<
-    [PulseRow, RailRow, StoredFront, HowMany, StoredChange, StoredChange, WishRow]
+  const [[pulse], rail, [stored], [seen], counted, open, [named], wishes] = await allOf<
+    [PulseRow, RailRow, StoredFront, { pages: number }, CountRow, StoredChange, StoredChange, WishRow]
   >(work.db, [
     // First: what changes from here on is noticed the next time.
     pulseQuery(work, name),
     railQuery(work),
     frontQuery(name),
-    sql`select (select count(*) from issues i where ${rowsOf("issues", everything)}) as issues,
-      (select count(*) from artifacts a where ${rowsOf("pages", everything)}) as pages`,
+    // Whoever sees a project sees all of its issues. The pages can be fewer than the front counts, but not for the owner.
+    owner ? NOTHING : sql`select count(*) as pages from artifacts a where ${rowsOf("pages", { ...look, picked: {} })}`,
+    list ? countQuery(list, { ...look, text: spot.text }) : NOTHING,
     forOwner(openChangesQuery(name)),
     asked === undefined ? NOTHING : forOwner(changeQuery(name, asked)),
     forOwner(openWishesQuery(name)),
@@ -83,13 +91,16 @@ export async function around(c: Context<AppEnv>, name: string): Promise<Around |
 
   const row = frontOfRow(name, stored!);
   const front = frontIn(row);
+  const there = { issues: row.counts.issues, pages: (seen ?? row.counts).pages };
   const it = {
     screen,
     spot,
-    look,
+    look: { ...look, there },
     project,
     projects,
-    there: there!,
+    there,
+    keepsIssues: row.keepsIssues,
+    counted,
     front,
     mayChange: owner && screen.viewer.sessionKind === "full",
     open: open.map(changeOf),

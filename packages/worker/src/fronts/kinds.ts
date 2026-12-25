@@ -12,8 +12,12 @@ export interface Look {
   project: string;
   /** By kind, the values of fields that narrow every block of that kind. */
   picked: Partial<Record<FrontKind, Where>>;
+  /** How many pages the reader sees in the project, and how many open issues, once that is known. */
+  there?: Readonly<Record<FrontKind, number>>;
   /** On the full list of a kind: only the rows that have these words. */
   text?: string | undefined;
+  /** The rows that have them among those that fit what is picked, once they are known (lists/counts.ts). */
+  found?: readonly number[] | undefined;
 }
 
 type Values = readonly SqlValue[];
@@ -22,8 +26,9 @@ type ByField<T> = Readonly<Record<string, T>>;
 /** Where the rows of a kind are, and what stands behind its fields (FRONT_FIELDS). */
 interface KindSql {
   from: Sql;
-  /** What tells one of its rows from the others. */
+  /** What tells one of its rows from the others: for the reader, and as the database numbers them. */
   id: Sql;
+  row: Sql;
   /** Those of a project, as far as whoever looks sees them. Whether they see the project itself is asked before. */
   inProject(look: Look): Sql;
   /** What a list shows of a field. */
@@ -45,15 +50,17 @@ const STATE_RANK = sql`case i.state when 'in_review' then 0 when 'in_progress' t
 const PRIORITY_RANK = sql`case i.priority when 0 then 5 else i.priority end`;
 /** When something last happened to an issue. What is said about a closed one afterwards does not count. */
 const CHANGED = sql`coalesce(i.closed_at, i.updated_at)`;
+const KEY = sql`t.key || '-' || i.number`;
 const priorityOf = (name: SqlValue): number => (PRIORITY_NAMES as readonly SqlValue[]).indexOf(name);
 
 const ISSUES: Complete<"issues"> = {
   from: sql`issues i join issue_trackers t on t.project = i.project`,
-  id: sql`i.id`,
+  id: KEY,
+  row: sql`i.n`,
   inProject: ({ project }) => sql`i.project = ${project} and i.deleted_at is null`,
   value: {
     title: sql`i.title`,
-    key: sql`t.key || '-' || i.number`,
+    key: KEY,
     state: sql`i.state`,
     priority: sql`i.priority`,
     milestone: sql`(select name from issue_milestones where id = i.milestone)`,
@@ -93,6 +100,7 @@ const ISSUES: Complete<"issues"> = {
 const PAGES: Complete<"pages"> = {
   from: sql`artifacts a`,
   id: sql`a.id`,
+  row: sql`a.rowid`,
   inProject: ({ project, reader }) =>
     sql`a.project = ${project} and a.deleted_at is null and ${visibleTo(reader.actor)}`,
   value: {
@@ -134,14 +142,26 @@ export function rowsOf(
   where: Where = {},
   { but, closed }: { but?: string; closed?: boolean } = {},
 ): Sql {
-  const { inProject, has, says } = KINDS[kind];
-  const picked = Object.entries(look.picked[kind] ?? {}).filter(([field]) => field !== but);
+  const { inProject, has, says, row } = KINDS[kind];
+  const all = Object.entries(look.picked[kind] ?? {});
+  const picked = all.filter(([field]) => field !== but);
   const wanted = [...Object.entries(where), ...picked];
   const conditions = wanted.flatMap(([field, values]) => has[field]?.([values].flat().map(bound)) ?? []);
   if (kind === "issues" && !closed && !wanted.some(([field]) => field === "state"))
     conditions.push(sql`i.state in ${OPEN}`);
-  if (look.text) conditions.push(says(look.text, look));
+  if (look.text) {
+    // Without one of the fields that are picked, more rows can have the words than were found.
+    const isKnown = look.found && picked.length === all.length;
+    conditions.push(isKnown ? sql`${row} in ${among(look.found!)}` : says(look.text, look));
+  }
   return joined([inProject(look), ...conditions], " and ");
+}
+
+/** How many rows a block is about. How many a project has of a kind in all is known already, and costs much to count. */
+export function countOf(kind: FrontKind, look: Look, where: Where = {}): Sql {
+  const isAll = !look.text && !Object.keys({ ...look.picked[kind], ...where }).length;
+  if (isAll && look.there) return sql`${look.there[kind]}`;
+  return sql`(select count(*) from ${KINDS[kind].from} where ${rowsOf(kind, look, where)})`;
 }
 
 const bound = (value: string | boolean): SqlValue => (typeof value === "boolean" ? Number(value) : value);

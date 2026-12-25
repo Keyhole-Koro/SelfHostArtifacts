@@ -32,9 +32,10 @@ frontScreens.get("/p/:project", signedIn, async (c) => {
 });
 
 frontScreens.get("/p/:project/:kind{issues|pages}", signedIn, async (c) => {
-  const it = await around(c, c.req.param("project"));
+  const kind = c.req.param("kind") as FrontKind;
+  const it = await around(c, c.req.param("project"), kind);
   if (!it) return elsewhere(c);
-  const list = await listScreen(it, c.req.param("kind") as FrontKind);
+  const list = await listScreen(it, kind);
   return list ? c.html(list) : c.redirect(addressWith(it.screen.url, { page: null }), 302);
 });
 

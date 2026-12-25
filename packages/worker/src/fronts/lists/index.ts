@@ -13,9 +13,10 @@ import { pageList } from "./pages.ts";
 
 /** What the full list of a kind asks the database, and how it draws the answers. */
 export interface FullList {
+  /** How many rows a part of the list has, and all parts together. */
+  size: number;
+  total: number;
   queries: Sql[];
-  /** The part that is asked for begins after the last row. */
-  isBeyond(answers: AnyRows[]): boolean;
   draw(answers: AnyRows[], scene: Scene): Piece;
 }
 
@@ -29,14 +30,15 @@ const EMPTY: Shape = { v: 1, frame: {} };
 export async function listScreen(it: Around, kind: FrontKind): Promise<Html | undefined> {
   const { screen, spot, look, mayChange } = it;
   const shape = it.front?.shape ?? EMPTY;
-  const list = LISTS[kind]({ ...it, look: { ...look, text: spot.text } });
+  const inside = { ...look, text: spot.text };
+  const list = LISTS[kind]({ ...it, look: inside });
+  if (spot.part > 1 && (spot.part - 1) * list.size >= list.total) return undefined;
 
   // What was picked or looked for in this list narrows nothing outside of it.
   const outside = { ...look, picked: lastingPicks(shape, look) };
   const { centre: _centre, right: _right, ...frame } = shape.frame;
   const pane = spot.open ? [paneQuery(look.reader, look.project, spot.open)] : [];
   const { filled, also } = await fill({ ...shape, frame }, outside, [...list.queries, ...pane]);
-  if (list.isBeyond(also)) return undefined;
 
   const scene = (region: Region): Scene => ({ screen, look: outside, region, open: spot.open, answers: mayChange });
   const around = (region: Region) => drawRegion(shape, filled, scene(region));
@@ -48,7 +50,7 @@ export async function listScreen(it: Around, kind: FrontKind): Promise<Html | un
     regions: {
       header: around("header"),
       left: around("left"),
-      centre: list.draw(also, { ...scene("centre"), look: { ...look, text: spot.text } }),
+      centre: list.draw(also, { ...scene("centre"), look: inside }),
       footer: around("footer"),
     },
     chosen: spot.open

@@ -389,7 +389,6 @@ describe("what the blocks show", () => {
     expect(first).toEqual({
       id: "QUA-2",
       state: "in_progress",
-      waiting: 0,
       title: "Hull",
       boxes: "[1,2]",
       label: "[]",

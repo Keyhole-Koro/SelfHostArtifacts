@@ -24,6 +24,8 @@ export interface FrontRow {
   /** Null: the standard one. */
   shape: Shape | null;
   counts: Counts;
+  /** It has a tracker, so issues can be filed in it. */
+  keepsIssues: boolean;
 }
 
 export type ChangeState = "counts" | "waits" | "turned_down" | "lapsed" | "withdrawn" | "looked";
@@ -66,14 +68,15 @@ export type StoredChange = Stored & { readonly stored?: "change" };
 /** One row for every name; whether there is such a project is asked elsewhere. */
 export const frontQuery = (project: string): Sql =>
   sql`select f.standard, coalesce(f.n, 0) as n, coalesce(f.newest, 0) as newest, coalesce(f.hosts, '[]') as hosts, c.shape,
-        (select count(*) from artifacts where project = p.name and deleted_at is null) as pages,
-        (select count(*) from issues where project = p.name and state in ${OPEN} and deleted_at is null) as issues,
-        (select count(*) from issues where project = p.name and state in ${OPEN} and deleted_at is null and decision_at is not null) as waiting
+        (select count(*) from artifacts where project = p.name and deleted_at is null) as pages, i.issues, i.waiting,
+        exists (select 1 from issue_trackers where project = p.name) as tracked
       from (select ${project} as name) p left join fronts f on f.project = p.name
-        left join front_changes c on c.project = f.project and c.n = f.n`;
+        left join front_changes c on c.project = f.project and c.n = f.n
+        cross join (select count(*) as issues, count(decision_at) as waiting from issues
+          where project = ${project} and state in ${OPEN} and deleted_at is null) i`;
 
 export function frontOfRow(project: string, row: Stored): FrontRow {
-  const { standard, n, newest, hosts, shape, pages, issues, waiting } = row;
+  const { standard, n, newest, hosts, shape, pages, issues, waiting, tracked } = row;
   return {
     project,
     standard: standard as Standard | null,
@@ -82,6 +85,7 @@ export function frontOfRow(project: string, row: Stored): FrontRow {
     hosts: JSON.parse(hosts as string),
     shape: shape ? JSON.parse(shape as string) : null,
     counts: { pages, issues, waiting } as Counts,
+    keepsIssues: !!tracked,
   };
 }
 
