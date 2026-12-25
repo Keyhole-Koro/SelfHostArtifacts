@@ -4,6 +4,7 @@
  * comfort: without this script every link and every form still works.
  */
 import { AHEAD_COOKIE, FOLDED_COOKIE } from "./cookies.ts";
+import "./copy.browser.ts";
 import { all, elementOf } from "./dom.browser.ts";
 import { keepFresh } from "./frame/fresh.browser.ts";
 import { isNear, send, turn } from "./frame/turn.browser.ts";
@@ -213,6 +214,15 @@ document.addEventListener("click", (event) => {
   const menu = elementOf(event.target)?.closest("a, button")?.closest<HTMLDetailsElement>("details[data-menu]");
   if (menu) shut(menu);
 });
+// One that opens at the end of a pane is in sight as a whole.
+document.addEventListener(
+  "toggle",
+  ({ target }) => {
+    const menu = target as HTMLDetailsElement;
+    if (menu.open && menu.matches("[data-menu]")) menu.querySelector(".pop")?.scrollIntoView({ block: "nearest" });
+  },
+  true,
+);
 function shut(menu: HTMLDetailsElement): void {
   menu.open = false;
   menu.querySelector("summary")?.focus({ preventScroll: true });

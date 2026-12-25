@@ -99,7 +99,7 @@ on("submit", "form[data-passkey]", async (form: HTMLFormElement, event) => {
   const login = passkey === "login";
   const name = new FormData(form).get("name")?.toString();
   const button = find<HTMLButtonElement>("button", form);
-  const said = find(".said", form);
+  const said = find(".trouble", form);
   button.disabled = true;
   said.textContent = "";
   try {

@@ -46,11 +46,11 @@ function misses(issues: Issues): number {
   return words.size;
 }
 
-/** A value that came in, if it is what `schema` says. */
-export function checked<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
+/** A value that came in, if it is what `schema` says. Else it is refused with `code`. */
+export function checked<S extends z.ZodType>(schema: S, value: unknown, code = "bad_request"): z.output<S> {
   const parsed = schema.safeParse(value);
   if (parsed.success) return parsed.data;
-  throw new Refusal(400, "bad_request", parsed.error.issues.map((issue) => issue.message).join("; "));
+  throw new Refusal(400, code, parsed.error.issues.map((issue) => issue.message).join("; "));
 }
 
 /** The text fields of a form. When it has several of a name, `one` takes the last. */

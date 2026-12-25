@@ -12,6 +12,8 @@ export interface RailProject extends KnownProject {
 }
 
 export const projectAddress = (name: string): string => `/p/${encodeURIComponent(name)}`;
+/** Where the owner says what a project is, and who sees it. */
+export const settingsAddress = (project: string): string => `/projects/${encodeURIComponent(project)}`;
 
 export interface Frame extends Pick<Document, "title" | "scripts"> {
   /** The place of the rail that this is. */
@@ -108,6 +110,11 @@ export interface Panes {
   /** At the end of the header: buttons. */
   tools?: Piece;
   places?: readonly Place[];
+  /**
+   * The left pane is a list of parts, and the centre is one of them: neither can be folded. A phone shows either the
+   * list or the part, each as a screen of its own.
+   */
+  parts?: "list" | "part";
   /** What the centre is about, in a word: with another one it begins at its top. */
   place?: string;
   left?: Piece;
@@ -138,14 +145,16 @@ export interface Beside {
 
 export function panes(screen: Screen, all: Panes): Html {
   const t = FRAME_WORDS[screen.lang];
-  const { project, places = [], left, panel, arranging = false, folded = [] } = all;
+  const { project, places = [], left, parts, panel, arranging = false, folded = [] } = all;
   const chosen = panel ? undefined : all.chosen;
   const right = chosen?.inner ?? all.right;
   const hasLeft = !!left;
-  const folds = (pane: "left" | "right") => !arranging && (screen.folded[pane] ?? folded.includes(pane));
+  const folds = (pane: "left" | "right") => !arranging && !parts && (screen.folded[pane] ?? folded.includes(pane));
   const classes = [
     "proj",
     arranging && "arranging",
+    parts && "listed",
+    parts === "list" && "at-list",
     hasLeft && "has-left",
     right && !panel && "has-right",
     panel && "has-panel",
@@ -162,11 +171,11 @@ export function panes(screen: Screen, all: Panes): Html {
       ? html`<a class="name" href="${projectAddress(project.name)}" data-choose-project>${tile(project, 19)}<h1>${all.heading}</h1>${icon("down", 18)}</a>`
       : html`<h1>${all.heading}</h1>`
   }${all.facts ? html`<div class="facts" data-region="header">${all.facts}</div>` : null}</div><div class="acts">${all.tools}${
-    hasLeft && !arranging && toggle("left", t.leftPane, false)
+    hasLeft && !arranging && !parts && toggle("left", t.leftPane, false)
   }${(all.right || project) && !panel && !arranging && toggle("right", t.rightPane, !right)}</div></header>
 ${places.length ? html`<nav class="tabs" aria-label="${t.places}">${places.map(tab)}</nav>` : null}${
   hasLeft || places.length
-    ? html`<aside class="pane left${arranging ? "" : " sheet"}" id="left" data-region="left" aria-label="${t.leftPane}">${arranging ? null : grab("#")}${
+    ? html`<aside class="pane left${arranging || parts ? "" : " sheet"}" id="left" data-region="left" aria-label="${t.leftPane}">${arranging || parts ? null : grab("#")}${
         places.length ? html`<nav class="places" aria-label="${t.places}">${places.map(placeRow)}</nav>` : null
       }${left}</aside>`
     : null

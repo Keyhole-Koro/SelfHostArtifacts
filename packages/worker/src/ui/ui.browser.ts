@@ -5,10 +5,11 @@
  * - menus (details[data-menu]) close when another opens, on Escape, and on a click elsewhere, also a click into a page's
  *   frame;
  * - the sections of a menu (details[data-section]) open one at a time;
- * - [data-copy] buttons copy their value;
+ * - buttons copy something (copy.browser.ts);
  * - forms with data-confirm ask first.
  */
-import { all, elementOf, on } from "./dom.browser.ts";
+import "./copy.browser.ts";
+import { all, elementOf } from "./dom.browser.ts";
 
 // --- Times ---
 
@@ -60,22 +61,7 @@ window.addEventListener("blur", () =>
   }),
 );
 
-// --- Buttons and forms ---
-
-on("click", "button[data-copy]", async (button: HTMLButtonElement) => {
-  const { copy = "", copied = "✓" } = button.dataset;
-  const text = copy.startsWith("/") ? location.origin + copy : copy;
-  button.dataset["label"] ||= button.textContent;
-  try {
-    await navigator.clipboard.writeText(text);
-    button.textContent = copied;
-  } catch {
-    window.prompt("", text);
-  }
-  setTimeout(() => {
-    button.textContent = button.dataset["label"]!;
-  }, 1500);
-});
+// --- Forms ---
 
 // This comes before the scripts that send a form in place. They leave it alone when the person has said no.
 document.addEventListener(

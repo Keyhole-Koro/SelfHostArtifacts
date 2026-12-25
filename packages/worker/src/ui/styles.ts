@@ -131,7 +131,7 @@ input.search { width: min(260px, 100%); }
 .narrow { max-width: 420px; margin: var(--space-6) auto 0; }
 .stack { display: grid; gap: var(--space-3); }
 .code { font: 600 28px/1.2 var(--font-mono); letter-spacing: 2px; }
-.said { color: var(--negative); font-size: var(--text-sm); margin: var(--space-2) 0 0; }
+.trouble { color: var(--negative); font-size: var(--text-sm); margin: var(--space-2) 0 0; }
 .qr { background: #ffffff; padding: var(--space-3); border-radius: var(--radius); width: min(280px, 100%); margin: var(--space-4) 0; border: 1px solid var(--border); }
 .qr svg { display: block; width: 100%; height: auto; }
 .link-box { font: var(--text-sm)/1.5 var(--font-mono); word-break: break-all; background: var(--surface-2); border-radius: var(--radius-sm); padding: var(--space-3); }

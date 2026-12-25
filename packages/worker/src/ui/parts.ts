@@ -34,6 +34,10 @@ export const breakable = (name: string): Html =>
 /** A day without a time. */
 export const day = (iso: string, clock: Clock): Html => html`<time datetime="${iso}">${shortDay(iso, clock)}</time>`;
 
+/** How far something is. A number beside it says the same. */
+export const bar = (done: number, all: number): Html =>
+  html`<span class="bar" aria-hidden="true"><i style="width:${all ? Math.round((done / all) * 100) : 0}%"></i></span>`;
+
 /** How many things wait for the reader. Nothing else has this colour, so it always means "your turn". */
 export const count = (n: number): Piece => n > 0 && html`<span class="count">${n > 99 ? "99+" : n}</span>`;
 /** How many are only news. */
@@ -96,15 +100,17 @@ export const more = (href: string, says: Piece): Html =>
 /**
  * A form that sends something to `action`: what is in it, and `values` that nobody sees, with the token of the session.
  * Our script sends it and changes the screen where the answer differs, without loading it anew (ui/frame/turn.browser.ts).
+ * One that `loads` has a screen for its answer that no other address has, as when a link is shown only once.
  */
 export function form(
   { viewer }: Pick<Screen, "viewer">,
   action: string,
   values: Readonly<Record<string, string | number | null | undefined>>,
   inner: Piece,
+  { loads = false }: { loads?: boolean } = {},
 ): Html {
   const hidden = Object.entries({ csrf: viewer.csrf, ...values }).map(([name, value]) =>
     value === null || value === undefined ? null : html`<input type="hidden" name="${name}" value="${value}">`,
   );
-  return html`<form method="post" action="${action}" data-soft>${hidden}${inner}</form>`;
+  return html`<form method="post" action="${action}"${attributes({ "data-soft": !loads })}>${hidden}${inner}</form>`;
 }

@@ -14,4 +14,4 @@ export const passkeyForm = (
   { options, verify }: { options: string; verify: string },
   inner: Piece,
 ): Html =>
-  html`<form method="dialog" data-passkey="${passkey}" data-options="${options}" data-verify="${verify}">${inner}<p class="said w" role="alert"></p></form>`;
+  html`<form method="dialog" data-passkey="${passkey}" data-options="${options}" data-verify="${verify}">${inner}<p class="trouble w" role="alert"></p></form>`;

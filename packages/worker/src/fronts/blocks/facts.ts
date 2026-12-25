@@ -1,9 +1,9 @@
 import type { Fact, FrontBlock } from "@artifact/shared";
 import { type Sql, sql } from "../../core/sql.ts";
-import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
+import { type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import type { Lang } from "../../ui/lang.ts";
-import { time } from "../../ui/parts.ts";
+import { bar, time } from "../../ui/parts.ts";
 import type { Screen } from "../../ui/screen.ts";
 import { column, columns, KINDS, type Look, rowsOf } from "../kinds.ts";
 import { type Draw, listAddress, type Scene } from "../scene.ts";
@@ -46,7 +46,7 @@ export const labelOf = ({ label, of, where, link }: Fact, lang: Lang): string =>
 function drawFact(fact: Fact, value: FactsRow[string] | null, scene: Scene): Piece {
   if (fact.link) return out(fact);
   const label = labelOf(fact, scene.screen.lang);
-  const inner = html`${label ? html`<span>${label}</span>` : null}${fact.take === "done" ? bar(value) : null}<b>${says(fact, value, scene.screen, false)}</b>`;
+  const inner = html`${label ? html`<span>${label}</span>` : null}${fact.take === "done" ? barOf(value) : null}<b>${says(fact, value, scene.screen, false)}</b>`;
   const leads = fact.of && fact.take !== "last" && listAddress(scene.look, fact.of, fact.where);
   return leads ? html`<a class="fact" href="${leads}">${inner}</a>` : html`<span class="fact">${inner}</span>`;
 }
@@ -61,10 +61,8 @@ export function says({ text, take }: Fact, value: FactsRow[string] | null, scree
 }
 
 /** How far it is, as a bar: `[done, all]` as JSON. */
-export function bar(value: FactsRow[string] | null): Piece {
-  const [done, all] = JSON.parse(String(value ?? "[0,0]")) as [number, number];
-  return html`<span class="bar" aria-hidden="true"><i${attributes({ style: `width:${all ? Math.round((done / all) * 100) : 0}%` })}></i></span>`;
-}
+export const barOf = (value: FactsRow[string] | null): Html =>
+  bar(...(JSON.parse(String(value ?? "[0,0]")) as [number, number]));
 
 /** A link out of this site. It says where it leads to whoever points at it. */
 const out = ({ link, label }: Fact): Html =>

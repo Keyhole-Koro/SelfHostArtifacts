@@ -25,6 +25,8 @@ export const FRAME_WORDS = inLanguages({
     back: "Back",
     undo: "Undo",
     chooseProject: "Choose a project",
+    copy: "Copy",
+    copied: "Copied",
   },
   ja: {
     home: "ホーム",
@@ -44,6 +46,8 @@ export const FRAME_WORDS = inLanguages({
     back: "戻る",
     undo: "元に戻す",
     chooseProject: "プロジェクトを選ぶ",
+    copy: "コピー",
+    copied: "コピーしました",
   },
 });
 
