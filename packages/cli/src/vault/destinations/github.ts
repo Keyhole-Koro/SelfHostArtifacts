@@ -1,7 +1,10 @@
 import type { Destination } from "./destination.ts";
 import { cutBy, listed, runTool, toolFailed } from "./tool.ts";
 
-/** An Actions secret of a repository or of one of its environments, through gh. GitHub gives it to nobody again, and only says when it was set. */
+/**
+ * An Actions secret of a repository or of one of its environments, through gh. GitHub gives it to nobody again,
+ * and only says when it was set.
+ */
 export const github = {
   async deliver({ owner, repo, name, environment }, value) {
     const where = ["--repo", `${owner}/${repo}`, ...(environment ? ["--env", environment] : [])];

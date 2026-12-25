@@ -7,15 +7,24 @@ import { valueAsText } from "../value.ts";
 import type { Destination, SpecOf } from "./destination.ts";
 import { cutBy, listed, runTool, toolFailed } from "./tool.ts";
 
-/** A secret of a Cloudflare Worker, through wrangler, which deploys the Worker again with it. Whether one of that name is there is all that can be known. */
+/**
+ * A secret of a Cloudflare Worker, through wrangler, which deploys the Worker again with it. Whether one of that name
+ * is there is all that can be known.
+ */
 
-/** JSON as wrangler reads it, with comments and commas at the end of a list, made plain. Strings are matched first, so that nothing in them is taken for either. */
+/**
+ * JSON as wrangler reads it, with comments and commas at the end of a list, made plain. Strings are matched first, so
+ * that nothing in them is taken for either.
+ */
 const plainJson = (text: string) =>
   text
     .replace(/"(?:\\.|[^"\\])*"|\/\/.*|\/\*[\s\S]*?\*\//g, (found) => (found.startsWith('"') ? found : ""))
     .replace(/"(?:\\.|[^"\\])*"|,(?=\s*[}\]])/g, (found) => (found === "," ? "" : found));
 
-/** The Worker that a configuration is for: the name at its top. Nothing when it has none or cannot be read, which wrangler tells better. */
+/**
+ * The Worker that a configuration is for: the name at its top. Nothing when it has none or cannot be read, which
+ * wrangler tells better.
+ */
 function workerIn(config: string): string | undefined {
   try {
     const text = readFileSync(config, "utf8");

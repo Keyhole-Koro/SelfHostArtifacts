@@ -21,7 +21,10 @@ export function gcloudVersionOf(output: string): string | undefined {
  */
 const PAYLOAD = "--format=json[private](payload.data)";
 
-/** Reads a version, byte for byte. `value` is undefined when gcloud did not print it as asked; a read that failed late may have printed a part. */
+/**
+ * Reads a version, byte for byte. `value` is undefined when gcloud did not print it as asked;
+ * a read that failed late may have printed a part.
+ */
 async function access(
   { project, secret }: SpecOf<"gcp">,
   version: string,

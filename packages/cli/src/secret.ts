@@ -20,7 +20,7 @@ export { fingerprint } from "./crypto.ts";
 
 /**
  * The sender's side of a secret handoff. Values are read from a local file and encrypted here, so
- * they never pass through the agent's conversation or the server in plain text. Error messages may
+ * they never pass through the agent's conversation or the site in plain text. Error messages may
  * name keys but never include a value.
  */
 
@@ -44,7 +44,7 @@ export async function encryptForRecipient(
   return wrapTo(recipientPublicKey, `${SECRET_INFO}\0${id}`, encodePlaintext(plaintext));
 }
 
-/** Share mode: the link secret goes after the # of the recipient's link and never to the server. */
+/** Share mode: the link secret goes after the # of the recipient's link and never to the site. */
 export async function encryptForLink(
   plaintext: SecretPlaintext,
 ): Promise<{ linkSecret: string; envelope: SecretShareEnvelope }> {
@@ -54,7 +54,10 @@ export async function encryptForLink(
   return { linkSecret: Buffer.from(secret).toString("base64url"), envelope };
 }
 
-/** What a line gives after its "=": the text in quotes, or all of it, without a comment after it. Undefined when quotes do not end there. */
+/**
+ * What a line gives after its "=": the text in quotes, or all of it, without a comment after it.
+ * Undefined when quotes do not end there.
+ */
 function unquote(rest: string): string | undefined {
   const v = rest.trim();
   // Quotes around others of their kind, such as "{"a":1}", go from the first to the last.

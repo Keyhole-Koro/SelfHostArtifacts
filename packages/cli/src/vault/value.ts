@@ -38,7 +38,10 @@ function bytesOf(source: ValueSource): Uint8Array {
   }
 }
 
-/** The value without a newline at its end, which is almost always the editor's or echo's, not the secret's. In bytes that are no text it belongs to them. */
+/**
+ * The value without a newline at its end, which is almost always the editor's or echo's, not the secret's.
+ * In bytes that are no text it belongs to them.
+ */
 export function withoutNewline(bytes: Uint8Array): Uint8Array {
   if (bytes.at(-1) !== 10 || textOf(bytes) === undefined) return bytes;
   return bytes.subarray(0, bytes.at(-2) === 13 ? -2 : -1);

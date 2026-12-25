@@ -14,7 +14,7 @@ export interface RotateResult {
   versions: number;
 }
 
-/** What the server answers when the collection changed after the rotation was planned. Nothing was written then. */
+/** What the site answers when the collection changed after the rotation was planned. Nothing was written then. */
 const CHANGED_MEANWHILE = new Set(["key_rotated", "versions_missing", "members_changed"]);
 
 /** Replaces the key of a collection: whoever may read it gets the new one, and every value stays as it is. */
