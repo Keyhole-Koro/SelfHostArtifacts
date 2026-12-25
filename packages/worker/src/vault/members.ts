@@ -1,16 +1,9 @@
 import type { VaultOwner, VaultOwnerSet, VaultSealed } from "@artifact/shared";
 import { audit } from "../core/audit.ts";
+import { randomId } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Reader, Work } from "../core/work.ts";
-import {
-  type DeviceMember,
-  insertDeviceMember,
-  memberOfDevice,
-  ownerMember,
-  ownerWraps,
-  replaceDeviceKey,
-  setOwner,
-} from "./store/members.ts";
+import { type DeviceMember, memberOfDevice, ownerMember, ownerWraps, setDeviceKey, setOwner } from "./store/members.ts";
 
 /**
  * The members of the vault are the computers and the owner. A computer keeps its private key to itself. The owner's is
@@ -39,16 +32,14 @@ export async function registerKey(
   deviceId: string,
   publicKey: string,
 ): Promise<{ member: DeviceMember; created: boolean; key_changed: boolean }> {
-  const before = await memberOfDevice(work.db, deviceId);
-  if (before?.public_key === publicKey && before.revoked_at === null)
-    return { member: before, created: false, key_changed: false };
-  const now = new Date().toISOString();
-  if (before) await replaceDeviceKey(work.db, before.id, publicKey, now);
-  else await insertDeviceMember(work.db, deviceId, publicKey, now);
+  const newId = randomId();
+  const changed = await setDeviceKey(work.db, { newId, deviceId, publicKey, now: new Date().toISOString() });
   const member = (await memberOfDevice(work.db, deviceId))!;
-  const key_changed = before !== undefined;
-  await audit(work, "vault.member_register", { type: "vault_member", id: member.id }, { metadata: { key_changed } });
-  return { member, created: !key_changed, key_changed };
+  const created = member.id === newId;
+  const key_changed = changed && !created;
+  if (changed)
+    await audit(work, "vault.member_register", { type: "vault_member", id: member.id }, { metadata: { key_changed } });
+  return { member, created, key_changed };
 }
 
 export async function describeOwner({ db }: Reader): Promise<VaultOwner> {

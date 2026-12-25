@@ -374,6 +374,29 @@ describe("vault keys", () => {
     expect(detail.my_grant).toBeNull();
   });
 
+  it("of two first keys of a device at once the later holds, and neither request fails", async () => {
+    for (const same of [true, false]) {
+      const device = await createDevice("lighthouse");
+      const [early, late] = [await keyPair(), await keyPair()];
+      const register = (key: KeyPair, send = signedJson) =>
+        send(device, "PUT", "/api/v1/vault/members/me", { public_key: key.publicKey });
+      const answer = await register(
+        same ? early : late,
+        overtakenBy(async () => expect((await register(early)).status).toBe(201)),
+      );
+      expect([answer.status, await json(answer)]).toMatchObject([
+        200,
+        { device_id: device.id, public_key: (same ? early : late).publicKey, key_changed: !same },
+      ]);
+      const { registered } = (await env.DB.prepare(
+        "select count(*) as registered from audit_events where action = 'vault.member_register' and actor_id = ?",
+      )
+        .bind(device.id)
+        .first<{ registered: number }>())!;
+      expect(registered).toBe(same ? 1 : 2);
+    }
+  });
+
   it("keeps one owner key; new wraps must be for that key, and a device without a key is told so", async () => {
     const m = await member();
     const o = await owner(m.device);

@@ -1,6 +1,6 @@
 import type { VaultMember, VaultSealed } from "@artifact/shared";
 import { randomId } from "../../core/encoding.ts";
-import { all, among, batch, first, run, type Sql, sql } from "../../core/sql.ts";
+import { all, among, batch, first, type Sql, sql } from "../../core/sql.ts";
 
 /** A computer that has a key. */
 export type DeviceMember = VaultMember & { device_id: string };
@@ -31,30 +31,24 @@ export async function liveMemberIds(db: D1Database, ids: readonly string[]): Pro
   return rows.map((row) => row.id);
 }
 
-export async function insertDeviceMember(
+/**
+ * Makes a computer a member with this key, or puts this key in the place of the one that it had. That opens nothing that
+ * was wrapped for the one before, so those grants go. False when it is a member with this key already.
+ */
+export async function setDeviceKey(
   db: D1Database,
-  deviceId: string,
-  publicKey: string,
-  now: string,
-): Promise<void> {
-  await run(
-    db,
+  { newId, deviceId, publicKey, now }: { newId: string; deviceId: string; publicKey: string; now: string },
+): Promise<boolean> {
+  const [, changed = 0] = await batch(db, [
+    sql`delete from vault_grants where member_id in (
+      select id from vault_members where device_id = ${deviceId} and (public_key <> ${publicKey} or revoked_at is not null))`,
     sql`insert into vault_members (id, kind, device_id, public_key, created_at)
-      values (${randomId()}, 'device', ${deviceId}, ${publicKey}, ${now})`,
-  );
-}
-
-/** Another key for a computer. It opens nothing that was wrapped for the one before, so those grants go. */
-export async function replaceDeviceKey(
-  db: D1Database,
-  memberId: string,
-  publicKey: string,
-  now: string,
-): Promise<void> {
-  await batch(db, [
-    sql`delete from vault_grants where member_id = ${memberId}`,
-    sql`update vault_members set public_key = ${publicKey}, revoked_at = null, created_at = ${now} where id = ${memberId}`,
+      values (${newId}, 'device', ${deviceId}, ${publicKey}, ${now})
+      on conflict (device_id) where device_id is not null
+      do update set public_key = excluded.public_key, created_at = excluded.created_at, revoked_at = null
+      where public_key <> excluded.public_key or revoked_at is not null`,
   ]);
+  return changed > 0;
 }
 
 /** For computers that lose their access to the site: they are members no more, and nothing new is wrapped for them. */
