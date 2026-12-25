@@ -13,11 +13,11 @@ export interface CountRow {
   n: number;
   /** How many of them wait for the owner. */
   waits: number;
-  /** While one looks for words: which rows have them, as JSON. To look through all texts costs much, so it is done once. */
+  /** While one looks for words: which issues have them, as JSON. To look through all texts costs much, so it is done once. */
   found: string | null;
 }
 
-/** The rows that have the words, for Look.found. */
+/** The issues that have the words, for Look.found. */
 export const foundIn = (counted: CountRow[]): number[] =>
   counted.flatMap(({ found }) => JSON.parse(found ?? "[]") as number[]);
 
@@ -32,12 +32,12 @@ export function countQuery(kind: FrontKind, look: Look): Sql | undefined {
   const { from, row } = KINDS[kind];
   const { state, waiting: _, ...others } = look.picked[kind] ?? {};
   const free = { ...look, picked: { [kind]: others } };
-  const found = look.text ? sql`json_group_array(${row})` : sql`null`;
   if (kind === "pages") {
     if (!look.text && !look.picked.pages) return undefined;
-    return sql`select null as state, count(*) as n, 0 as waits, ${found} as found from ${from} where ${rowsOf(kind, free)}`;
+    return sql`select null as state, count(*) as n, 0 as waits, null as found from ${from} where ${rowsOf(kind, free)}`;
   }
 
+  const found = look.text ? sql`json_group_array(${row})` : sql`null`;
   const waits = isOwner(look.reader.actor) ? sql`count(i.decision_at)` : sql`0`;
   const byState = (closed: boolean) =>
     sql`select i.state, count(*) as n, ${waits} as waits, ${found} as found

@@ -17,7 +17,7 @@ export interface Look {
   there?: Readonly<Record<FrontKind, number>>;
   /** On the full list of a kind: only the rows that have these words. */
   text?: string | undefined;
-  /** The rows that have them among those that fit what is picked, once they are known (lists/counts.ts). */
+  /** The issues that have them among those that fit what is picked, once they are known (lists/counts.ts). */
   found?: readonly number[] | undefined;
 }
 

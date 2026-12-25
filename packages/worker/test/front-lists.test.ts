@@ -296,8 +296,8 @@ describe("the full list of pages", () => {
   });
 
   it("finds a word in capitals and in small letters of any alphabet, and takes nothing for more than a word", async () => {
-    await page("Atlas", "Ölhafen", { description: "Der große ЖУРНАЛ" });
-    for (const word of ["ölh", "ÖLHAFEN", "журнал", "der gro", "de"])
+    await page("Atlas", "Ölhafen", { description: "Der große ЖУРНАЛ, mit Bergen-Øst" });
+    for (const word of ["öl", "ÖLHAFEN", "журнал", "der gro", "de", "Bergen-Øst"])
       expect(listed(await centre(`/p/Atlas/pages?q=${word}`)), word).toEqual(["Ölhafen"]);
     for (const text of ['"Ölhafen"', "NOT Ölhafen", "Ölh*"])
       expect(listed(await centre(`/p/Atlas/pages?q=${text}`)), text).toEqual([]);

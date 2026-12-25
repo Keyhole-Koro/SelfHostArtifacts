@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "@artifact/testing";
 import { app } from "../src/index.ts";
 import { counted, type Spent } from "./support/counted.ts";
 import { ORIGIN } from "./support/helpers.ts";
-import { begin, change, guest, json, owner, send } from "./support/project.ts";
+import { begin, change, guest, json, owner, page, see, send } from "./support/project.ts";
 import { createExecutionContext, env, waitOnExecutionContext } from "./support/runtime.ts";
 
 const [ISSUES, OPEN, PAGES, CHANGES] = [3000, 300, 300, 40];
@@ -34,13 +34,15 @@ const MOST: Record<string, number> = {
   "/p/Harbor/issues?q=thing+about": 25_500,
   "/p/Harbor/pages": 4_200,
   "/p/Harbor/pages?order=read": 4_700,
-  "/p/Harbor/pages?q=page": 4_200,
+  "/p/Harbor/pages?q=page": 5_700,
+  "/p/Pond/pages?q=page": 400,
 };
 /** Somebody invited has the pages counted that they see, which costs three rows for each. */
 const MOST_FOR_GUESTS: Record<string, number> = {
   "/p/Harbor": 8_000,
   "/p/Harbor/issues": 10_000,
   "/p/Harbor/pages": 6_500,
+  "/p/Harbor/pages?q=page": 9_300,
 };
 
 /** Rows for each k from 1 to n. */
@@ -50,7 +52,7 @@ const rows = (n: number, into: string, values: string) =>
   );
 const day = (k: string) => `strftime('%Y-%m-%dT09:00:00.000Z', '2026-01-01', '+' || (${k} % 300) || ' days')`;
 
-/** A project in which much was done, and another one of the same size, whose rows no screen of the first one reads. */
+/** A project in which much was done. There are two of them and a small one, and no screen reads the rows of another one. */
 async function fillProject(name: string, key: string): Promise<void> {
   await json("POST", "/api/v1/issues/trackers", { project: name, key });
   const state = `case when k > ${OPEN} then 'done' when k % 4 = 0 then 'in_progress' when k % 4 = 1 then 'todo' else 'backlog' end`;
@@ -84,6 +86,7 @@ async function fillProject(name: string, key: string): Promise<void> {
       `'${key}page' || k, 'Page ' || k, '${name}', k, 1, ${day("k")}, ${day("k")}`,
     ),
     rows(PAGES, "labels (artifact_id, label)", `'${key}page' || k, 'part ' || (k % 6)`),
+    rows(PAGES, "page_text (id, title, description, body)", `'${key}page' || k, 'Page ' || k, '', 'What it says'`),
     env.DB.prepare("insert or ignore into spaces (name, created_at) values (?, '2026-01-01T09:00:00.000Z')").bind(name),
   ]);
 }
@@ -122,6 +125,8 @@ beforeAll(async () => {
   await begin();
   await fillProject("Harbor", "HAR");
   await fillProject("Pier", "PIE");
+  for (let k = 1; k <= 12; k++) await page("Pond", `Page ${k}`);
+  await see("/p/Pond");
   for (let k = 0; k < CHANGES; k++)
     await change(
       "Harbor",

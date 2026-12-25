@@ -9,7 +9,6 @@ import { depthIn, type LeafRow, routeQuery, wayOf } from "../blocks/tree.ts";
 import { column, columns, KINDS, type Look, rowsOf } from "../kinds.ts";
 import type { Scene } from "../scene.ts";
 import { FRONT_WORDS } from "../words.ts";
-import { foundIn } from "./counts.ts";
 import type { FullList } from "./index.ts";
 import { drawHead, drawMenu, drawNothing, drawPart, drawSwitch, drawTakeOffs } from "./parts.ts";
 import { LIST_WORDS } from "./words.ts";
@@ -39,12 +38,11 @@ export function pageList(it: Around): FullList {
   const order = spot.order ?? (front?.standard === "read" ? "read" : "new");
   const skip = (spot.part - 1) * ROWS;
   const total = (counted[0] ?? { n: there.pages }).n;
-  const shown: Look = { ...look, found: look.text ? foundIn(counted) : undefined };
 
   return {
     total,
     size: ROWS,
-    queries: [pagesQuery(shown, order, skip), pickQuery(LABELS, shown)],
+    queries: [pagesQuery(look, order, skip), pickQuery(LABELS, look)],
     draw: (answers, scene) => draw(answers as Answers, scene),
   };
 
