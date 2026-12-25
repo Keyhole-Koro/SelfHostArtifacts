@@ -69,7 +69,7 @@
   word-break: normal;
 }
 .panel .offer {
-  margin: 0 0 14px;
+  margin: 14px 0 0;
 }
 @container sheet (max-width: 470px) {
   .offer {

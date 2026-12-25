@@ -42,25 +42,25 @@ function drawAsking(it: Around, front: Front): Html {
   const action = `${frontAddress(project.name)}/wishes`;
   const back = addressWith(screen.url, { panel: "ask", say: null });
   const waits = open.find(({ state }) => state === "waits");
-  return html`${waits && drawOffer(it, waits)}${open.filter(({ mark }) => mark === "new").map((change) => drawAddition(it, change))}
-${form(
-  screen,
-  action,
-  { back },
-  html`<div class="write tall"><textarea name="text" required maxlength="500" data-draft="wish:${project.name}" aria-label="${t.write}" placeholder="${t.write}">${t.sentences[(spot.say ?? 0) - 1]}</textarea><button class="btn go" aria-label="${t.send}">${icon("send", 20)}</button></div>`,
-)}<p class="hint">${title(t.hint)}</p>${
-    wishes.length
-      ? html`<h3>${t.left}</h3><ul class="wishes">${wishes.map(
-          ({ id, text, created_at }) =>
-            html`<li data-key="${id}"><p>${title(text)}<small>${time(created_at, screen.clock)}</small></p>${form(
-              screen,
-              `${action}/${id}/delete`,
-              { back },
-              html`<button class="btn flat">${t.takeAway}</button>`,
-            )}</li>`,
-        )}</ul>`
-      : null
-  }<h3>${t.examples}</h3><div class="rows">${t.sentences.map((says, i) => leads(addressWith(screen.url, { panel: "ask", say: i + 1 }), says))}</div>
+  return html`${form(
+    screen,
+    action,
+    { back },
+    html`<div class="write tall"><textarea name="text" required maxlength="500" data-draft="wish:${project.name}" aria-label="${t.write}" placeholder="${t.write}">${t.sentences[(spot.say ?? 0) - 1]}</textarea><button class="btn go" aria-label="${t.send}">${icon("send", 20)}</button></div>`,
+  )}<p class="hint">${title(t.hint)}</p>
+${waits && drawOffer(it, waits)}${open.filter(({ mark }) => mark === "new").map((change) => drawAddition(it, change))}${
+  wishes.length
+    ? html`<h3>${t.left}</h3><ul class="wishes">${wishes.map(
+        ({ id, text, created_at }) =>
+          html`<li data-key="${id}"><p>${title(text)}<small>${time(created_at, screen.clock)}</small></p>${form(
+            screen,
+            `${action}/${id}/delete`,
+            { back },
+            html`<button class="btn flat">${t.takeAway}</button>`,
+          )}</li>`,
+      )}</ul>`
+    : null
+}<h3>${t.examples}</h3><div class="rows">${t.sentences.map((says, i) => leads(addressWith(screen.url, { panel: "ask", say: i + 1 }), says))}</div>
 <h3>${t.byHand}</h3><div class="rows">${leads(addressWith(screen.url, { panel: null, say: null, open: null, arrange: front.n }), t.arrange)}${drawOther(it, front)}${leads(settingsAddress(project.name), t.settings)}</div>
 <details class="shape"><summary>${t.details}${icon("next", 16)}</summary><pre>${JSON.stringify(front.shape, null, 1)}</pre></details>`;
 }
@@ -90,7 +90,7 @@ export function drawOffer(it: Around, change: ChangeRow): Html {
   const t = FRONT_WORDS[it.screen.lang].change;
   const preview = addressWith(it.screen.url, { idea: change.n, panel: null, say: null, open: null });
   return offer(
-    html`<small>${t.offered}</small>${title(change.what)}${drawNewPlaces(it, change)}`,
+    html`<small>${t.offered}</small>${title(change.what)}${reasonOf(change)}${drawNewPlaces(it, change)}`,
     html`<a class="btn" href="${preview}">${t.preview}</a>${deed(it, change.n, "refuse", t.later)}`,
   );
 }
@@ -106,13 +106,15 @@ export const drawNewPlaces = ({ screen, front }: Around, { steps }: ChangeRow): 
   );
 
 /** What an agent added. It counts already, and one tap takes it away again. Under the block itself it needs no name. */
-export function drawAddition(it: Around, { n, what, why }: ChangeRow, isHere = false): Html {
+export function drawAddition(it: Around, change: ChangeRow, isHere = false): Html {
   const t = FRONT_WORDS[it.screen.lang].change;
   return offer(
-    html`<small>${t.isNew}</small>${isHere ? null : title(what)}${why ? html`<small>${title(why)}</small>` : null}`,
-    html`${deed(it, n, "keep", t.keep)}${deed(it, n, "remove", t.unwanted)}`,
+    html`<small>${t.isNew}</small>${isHere ? null : title(change.what)}${reasonOf(change)}`,
+    html`${deed(it, change.n, "keep", t.keep)}${deed(it, change.n, "remove", t.unwanted)}`,
   );
 }
+
+const reasonOf = ({ why }: ChangeRow): Piece => why && html`<small>${title(why)}</small>`;
 
 const offer = (says: Html, buttons: Html): Html =>
   html`<div class="offer"><span class="ic">${icon("front", 20)}</span><p>${says}</p><div class="c">${buttons}</div></div>`;

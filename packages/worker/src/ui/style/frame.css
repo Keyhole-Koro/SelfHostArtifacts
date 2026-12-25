@@ -73,7 +73,18 @@
   left: calc(50% + 8px);
   box-shadow: 0 0 0 2px var(--ground);
 }
-.rail a[aria-current="page"] .count {
+/* An idea for its screen can wait, so it does not have the colour of what waits for the reader. */
+.rail .idea {
+  position: absolute;
+  top: 38px;
+  left: calc(50% + 11px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-2);
+  box-shadow: 0 0 0 2px var(--ground);
+}
+.rail a[aria-current="page"] :is(.count, .idea) {
   box-shadow: 0 0 0 2px var(--paper);
 }
 .rail hr {
@@ -774,7 +785,8 @@ form[aria-busy="true"] {
     width: auto;
     min-height: 54px;
     padding: 0 12px;
-    grid-template-columns: 34px minmax(0, 1fr) auto;
+    grid-template-columns: 34px minmax(0, 1fr);
+    grid-auto-flow: column;
     align-items: center;
     justify-items: start;
     gap: 12px;
@@ -800,9 +812,12 @@ form[aria-busy="true"] {
     height: 34px;
     border-radius: 10px;
   }
-  .rail.sheet .count {
+  .rail.sheet a :is(.count, .idea) {
     position: static;
     box-shadow: none;
+  }
+  .rail.sheet .idea {
+    margin-inline: 5px; /* as wide as a number */
   }
 
   .mode {

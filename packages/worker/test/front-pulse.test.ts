@@ -65,8 +65,9 @@ describe("whether something is new in a project", () => {
     expect(await noticed(() => change("Harbor", 1, [{ put: { id: "ask" }, in: "centre" }]))).toEqual(onlyTheOwner);
     expect(await noticed(() => send("/p/Harbor/front/changes/2/refuse"))).toEqual(onlyTheOwner);
     expect(await noticed(() => send("/p/Harbor/front/wishes", { text: "Put the tides first" }))).toEqual(onlyTheOwner);
-    // The rail has the numbers of all projects.
+    // The rail tells what waits in all projects.
     expect(await noticed(() => issue("Pier", "Which rope?", { decision: "Hemp?" }))).toEqual(onlyTheOwner);
+    expect(await noticed(() => change("Pier", 0, askAtTheRight))).toEqual(onlyTheOwner);
 
     const plan = await page("Harbor", "Plan");
     await env.DB.prepare("update artifacts set restriction = 'view' where id = ?").bind(plan).run();

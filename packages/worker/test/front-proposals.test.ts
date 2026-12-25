@@ -159,10 +159,13 @@ describe("an idea that waits", () => {
   const wait = (n: number, steps: FrontStep[], more: object = {}) =>
     change("Harbor", n, steps, { what: "The question at the right", why: "The work is what they look for", ...more });
 
-  it("is offered under the questions, and beside the front as it is", async () => {
+  it("is offered with its reason under the questions, and shown beside the front as it is", async () => {
     expect(await wait(0, [put("ask", {}, { in: "right" })])).toMatchObject({ change: 1, became: "waits" });
+    const offered = "An agent proposes The question at the right The work is what they look for Preview No, thanks";
     const { html } = await see("/p/Harbor");
-    expect(read(html, "centre")).toContain("An agent proposes The question at the right Preview No, thanks");
+    expect(read(html, "centre")).toContain(offered);
+    const asking = read((await see("/p/Harbor?panel=ask")).html, "panel");
+    expect(asking, "after the field, for which one opens the panel").toContain(`makes it so. ${offered}`);
     expect(html).toContain('href="/p/Harbor?idea=1"');
     expect(blocks(html, "right")).toEqual([]);
 
@@ -196,6 +199,17 @@ describe("an idea that waits", () => {
     });
     await send("/p/Harbor/front/changes/1/undo", { back: "/p/Harbor" });
     expect(blocks((await see("/p/Harbor")).html, "centre")).toEqual(["ask", "work", "next"]);
+  });
+
+  it("shows at the rail, to the owner alone, until it is answered", async () => {
+    await page("Weir", "Planks");
+    await change("Weir", 0, [guides, { take_out: "steps" }]);
+    const atRail = async (who = owner) => /<nav class="rail[\s\S]*?<\/nav>/.exec((await see("/", who)).html)![0];
+    const idea = 'href="/p/Weir"><span class="tile"[^>]*>[^<]*</span><span class="label">Weir</span><span class="idea"';
+    expect(await atRail()).toMatch(new RegExp(idea));
+    expect(await atRail(guest)).not.toContain('class="idea"');
+    await send("/p/Weir/front/changes/1/refuse");
+    expect(await atRail()).not.toMatch(new RegExp(idea));
   });
 
   it("cannot wait again while another one does, and they are told that", async () => {

@@ -6,9 +6,12 @@ import { breakable, count, HERE, heading, newsCount } from "./parts.ts";
 import { isFolded, type Pane, type Screen } from "./screen.ts";
 import { FRAME_WORDS } from "./words.ts";
 
-/** A project at the rail, with how many of its issues wait for the owner. */
+/** A project at the rail. */
 export interface RailProject extends KnownProject {
+  /** How many of its issues wait for the owner. */
   waiting: number;
+  /** An agent would like to change its screen, which can wait. */
+  idea: boolean;
 }
 
 export const projectAddress = (name: string): string => `/p/${encodeURIComponent(name)}`;
@@ -54,7 +57,9 @@ function rail(screen: Screen, at: Frame["at"], projects: readonly RailProject[])
   return html`<nav class="rail sheet" id="projects" aria-label="${t.projects}"><a class="grab" href="#" aria-label="${t.close}"></a>${place("home", "/", "home", t.home)}${place("search", "/search", "find", t.search, null, "/")}<hr>
 <div class="all">${projects.map(
     (project) =>
-      html`<a href="${projectAddress(project.name)}"${attributes({ "aria-current": project.name === open && "page" })}>${tile(project)}<span class="label">${breakable(project.name)}</span>${count(project.waiting)}</a>`,
+      html`<a href="${projectAddress(project.name)}"${attributes({ "aria-current": project.name === open && "page" })}>${tile(project)}<span class="label">${breakable(project.name)}</span>${
+        project.idea && html`<span class="idea" role="img" title="${t.idea}"></span>`
+      }${count(project.waiting)}</a>`,
   )}</div>${place("notifications", "/notifications", "bell", t.notifications, newsCount(unread))}${place("settings", "/settings", "settings", t.settings)}</nav>`;
 }
 
