@@ -151,9 +151,9 @@ function nodeInContainer(settings, temp) {
   throw new Error("--webkit needs Docker or Podman, for the container that Playwright has for its browsers.");
 }
 
-/** Has wrangler bundle the Worker as for a deployment, once for all the files of tests that use the real runtime. */
+/** Has wrangler bundle the Worker as for a deployment, once for all files of tests that use the real runtime. */
 function buildSite(env) {
-  const args = ["wrangler", "deploy", "--dry-run", "--outdir", env.TEST_SITE];
+  const args = ["wrangler", "deploy", "runtime/site/index.ts", "--dry-run", "--outdir", env.TEST_SITE];
   execFileSync("npx", args, { cwd: join(ROOT, "packages/worker"), env, stdio: ["ignore", "ignore", "inherit"] });
 }
 
