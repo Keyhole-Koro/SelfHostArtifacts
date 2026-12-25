@@ -661,3 +661,29 @@ td .cell {
     display: none;
   }
 }
+
+/* ---- A project in which there is nothing yet ---- */
+.begins {
+  display: grid;
+  gap: 8px;
+  max-width: 560px;
+}
+.begins > h2 {
+  margin: 0;
+}
+.begins > .about {
+  margin-bottom: 14px;
+  white-space: pre-line;
+}
+.begins > h3 {
+  margin-top: 20px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.begins > .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}

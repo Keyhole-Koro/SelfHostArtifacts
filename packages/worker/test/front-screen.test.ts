@@ -12,6 +12,7 @@ import {
   guest,
   issue,
   json,
+  linkTo,
   owner,
   page,
   partOf,
@@ -87,12 +88,30 @@ describe("the screen of a project", () => {
     expect(beside).toMatch(/Nowhere http:\/\/\[ The shop of the harbour ropes.example wiki.example\/rope Open/);
   });
 
-  it("says how the first thing comes into a project without any, and leads to its issues once it keeps some", async () => {
+  it("says of a project without anything what it is for, and how the first thing comes there", async () => {
     await json("POST", "/api/v1/issues/trackers", { project: "Empty", key: "EMP" });
     const { html } = await see("/p/Empty");
-    expect(read(html, "centre")).toContain("Nothing here yet");
+    const say = "Nothing here yet Pages and issues of this project appear here as soon as there are some.";
+    const ask = `Tell your agent, for example Write up the plan as a page in Empty Copy`;
+    expect(read(html, "centre")).toMatch(new RegExp(`^${say} ${ask} .* New issue New page$`));
+    expect(html).toContain('data-copy="File what is left to do as issues in Empty"');
+    expect(linkTo(html, "New issue")).toBe("/issues/new?project=Empty");
+    expect(linkTo(html, "New page")).toBe("/new?project=Empty");
     expect(read(html, "left")).toBe("Top Issues 0");
     expect(html, "there is no front to change").not.toContain("panel=ask");
+
+    await env.DB.prepare("update spaces set description = 'Boxes for the ferry' where name = 'Empty'").run();
+    expect(read((await see("/p/Empty")).html, "centre")).toContain(`Boxes for the ferry ${say}`);
+    expect(read((await see("/p/Empty", guest)).html, "centre"), "who can do nothing about it").toBe(
+      `Boxes for the ferry ${say}`,
+    );
+    const { userId } = guest;
+    await env.DB.prepare("insert into space_members (space, user_id, role) values ('Empty', ?, 'editor')")
+      .bind(userId)
+      .run();
+    expect(read((await see("/p/Empty", guest)).html, "centre"), "who may write in it, and has no agent").toBe(
+      `Boxes for the ferry ${say} New issue New page`,
+    );
   });
 
   it("has the same places at the same spots of the bar of a phone, whatever there is in it", async () => {

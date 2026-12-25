@@ -12,6 +12,7 @@ import { type Around, around } from "./around.ts";
 import { drawPlaces } from "./arranging.ts";
 import { type Filled, fill, type Rows } from "./blocks/index.ts";
 import { pageIn } from "./blocks/page.ts";
+import { emptyScreen } from "./empty.ts";
 import type { Front } from "./fronts.ts";
 import { listScreen } from "./lists/index.ts";
 import { goneQuery } from "./milestones.ts";
@@ -19,7 +20,7 @@ import { drawPanel, HISTORY } from "./panel.ts";
 import { type PulseRow, pulseOf, pulseQuery } from "./pulse.ts";
 import { chipsOf, drawRegion } from "./regions.ts";
 import type { Scene } from "./scene.ts";
-import { emptyScreen, projectScreen } from "./screen.ts";
+import { projectScreen } from "./screen.ts";
 import { blocksOf } from "./shape.ts";
 import { changeOf, historyQuery, type StoredChange, seeMarked } from "./store.ts";
 import { panesWith, viewOf } from "./view.ts";
@@ -37,7 +38,7 @@ frontScreens.get("/p/:project", signedIn, async (c) => {
     const panel = named && !spot.open ? "past" : null;
     return c.redirect(addressWith(screen.url, { idea: null, side: null, panel }), 302);
   }
-  return c.html(await (it.front ? frontScreen(c.var.work, it, it.front) : emptyScreen(it)));
+  return c.html(await (it.front ? frontScreen(c.var.work, it, it.front) : emptyScreen(c.var.work, it)));
 });
 
 frontScreens.get("/p/:project/:kind{issues|pages}", signedIn, async (c) => {

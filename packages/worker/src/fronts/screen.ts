@@ -23,8 +23,6 @@ import type { Around } from "./around.ts";
 import arrangeScript from "./arrange.browser.ts?script";
 import { doneLine } from "./done.ts";
 import { placeIn, placesOf } from "./regions.ts";
-import { NO_BLOCKS } from "./standard.ts";
-import { FRONT_WORDS } from "./words.ts";
 
 /** For whoever can arrange blocks. */
 export const ARRANGE_SCRIPT: Asset = asset("arrange.js", arrangeScript);
@@ -144,11 +142,4 @@ function dockInside(it: Around, { at, shape, acts = [] }: Drawn): DockPlace[] {
     leftPlace(it.screen),
     ...acts,
   ];
-}
-
-/** A project in which there is nothing. It says how the first thing comes there. */
-export function emptyScreen(it: Around): Html {
-  const t = FRONT_WORDS[it.screen.lang];
-  const centre = html`<section class="block"><h2>${t.emptyTitle}</h2><p class="soft">${t.emptySay}</p></section>`;
-  return projectScreen(it, { at: "top", shape: NO_BLOCKS, regions: { centre } });
 }

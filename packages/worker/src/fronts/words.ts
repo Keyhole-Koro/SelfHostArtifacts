@@ -42,9 +42,8 @@ interface FrontWords {
   narrowed: (rows: string, by: readonly string[]) => string;
   takeOff: (value: string) => string;
   // An empty project
-  emptyTitle: string;
-  emptySay: string;
-  emptyAsk: string;
+  /** In a project in which there is nothing yet; `sentences` are for an agent. */
+  empty: { title: string; say: string; ask: string; sentences: (project: string) => readonly string[] };
   answered: (key: string) => string;
   /** Beside "HAR-12 is answered". */
   open: string;
@@ -194,9 +193,16 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     gone: (names) => `${names.map((name) => `“${name}”`).join(", ")} ${names.length === 1 ? "is" : "are"} gone`,
     narrowed: (rows, by) => [rows, by.join(", ")].filter(Boolean).join(": "),
     takeOff: (value) => `Show all again, not only ${value}`,
-    emptyTitle: "Nothing here yet",
-    emptySay: "Pages and issues of this project appear here as soon as there are some.",
-    emptyAsk: "Tell your agent, for example:",
+    empty: {
+      title: "Nothing here yet",
+      say: "Pages and issues of this project appear here as soon as there are some.",
+      ask: "Tell your agent, for example",
+      sentences: (project) => [
+        `Write up the plan as a page in ${project}`,
+        `File what is left to do as issues in ${project}`,
+        `Make a page in ${project} of each document in this folder`,
+      ],
+    },
     answered: (key) => `${key} is answered`,
     open: "Open",
     settled: (key) => `${key} is off your list`,
@@ -354,9 +360,16 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     gone: (names) => `${names.map((name) => `「${name}」`).join("")}はもうありません`,
     narrowed: (rows, by) => [rows, by.join("、")].filter(Boolean).join("："),
     takeOff: (value) => `「${value}」の絞り込みを外す`,
-    emptyTitle: "まだ何もありません",
-    emptySay: "このプロジェクトのページや課題ができると、ここに表示されます。",
-    emptyAsk: "エージェントに、たとえばこう頼んでください。",
+    empty: {
+      title: "まだ何もありません",
+      say: "このプロジェクトのページや課題ができると、ここに表示されます。",
+      ask: "エージェントへの頼み方の例",
+      sentences: (project) => [
+        `いまの計画を、${project}のページにまとめて`,
+        `残っている作業を、${project}の課題にして`,
+        `このフォルダーの資料を、${project}のページにして`,
+      ],
+    },
     answered: (key) => `${key}に答えました`,
     open: "開く",
     settled: (key) => `${key}は判断不要にしました`,
