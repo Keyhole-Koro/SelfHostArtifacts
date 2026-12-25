@@ -202,4 +202,3 @@ export const ISSUE_WORDS = inLanguages({
     noMilestone: "マイルストーンなし",
   },
 });
-export type IssueWords = (typeof ISSUE_WORDS)["en"];

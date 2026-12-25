@@ -26,11 +26,7 @@
   margin-top: -6px;
 }
 
-/* ---- What opens under a button ---- */
-.menu {
-  position: relative;
-}
-/* The state of an issue, for whoever may change it: a button that looks like what it says. */
+/* ---- The state of an issue, for whoever may change it: a button that looks like what it says ---- */
 .stands > summary {
   display: flex;
   align-items: center;
@@ -64,29 +60,6 @@
   .sheet:has(.stands[open]) {
     min-height: 350px;
   }
-}
-.pop {
-  position: absolute;
-  z-index: 5;
-  right: 0;
-  top: calc(100% + 6px);
-  width: 270px;
-  scroll-margin: 12px;
-  padding: 14px 18px 8px;
-  border-radius: 14px;
-  background: var(--paper);
-  box-shadow: var(--float);
-}
-.pop > section + section {
-  margin-top: 14px;
-}
-.pop h3 {
-  font-size: var(--t2);
-  line-height: 20px;
-  color: var(--ink-2);
-}
-.pop > .more {
-  margin-top: 6px;
 }
 
 /* ---- The parts of a long list ---- */

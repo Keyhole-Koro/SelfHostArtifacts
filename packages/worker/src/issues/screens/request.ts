@@ -10,8 +10,6 @@ export const origin = (c: C): string => c.var.config.origin;
 
 /** Signed in with a passkey: otherwise the pages can only be read. */
 export const mayWrite = (c: C): boolean => c.var.viewer.sessionKind === "full";
-/** The owner, who may do here what nobody else may. */
-export const isOwnerHere = (c: C): boolean => c.var.viewer.role === "root" && mayWrite(c);
 
 /** Whether the reader may change a project's issues here, and not only comment on them. */
 export const canChange = async (c: C, project: string): Promise<boolean> =>

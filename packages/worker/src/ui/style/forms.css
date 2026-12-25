@@ -179,30 +179,6 @@
   font-size: var(--t2);
 }
 
-/* ---- What can be done with a thing, in a card above the screen: each a form with its button ---- */
-.pop > p {
-  line-height: 1.6;
-}
-.pop > form:has(> .btn) {
-  display: grid;
-  gap: 12px;
-  justify-items: stretch;
-  margin: 12px 0;
-}
-.pop > form:has(> .btn):first-child {
-  margin-top: 4px;
-}
-.pop > form:has(> .btn) + form:has(> .btn) {
-  margin-top: 0;
-}
-.pop > form > small {
-  margin-top: -6px;
-  font-size: var(--t2);
-  line-height: 20px;
-  color: var(--ink-2);
-  text-align: center;
-}
-
 /* ---- A longer text ---- */
 .field > textarea {
   width: 100%;
