@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import { vaultPush } from "../src/vault-push.ts";
+import { vaultPush } from "../src/vault/push.ts";
 import { COLLECTION, type Fixture, vaultFixture } from "./vault-fixture.ts";
 
 /** Delivery to a CircleCI context, against a made-up API on this computer. */
@@ -12,28 +12,34 @@ const HEX = "0123456789abcdef0123456789abcdef01234567";
 let f: Fixture;
 let api: Server;
 let asked: { token: string | undefined; request: string; body: string }[];
+/** The names of the contexts there, by page. */
+let contexts: string[][];
+let refusesValues: boolean;
 
 beforeEach(async () => {
   f = await vaultFixture();
   await f.put("KEY", "the value");
   asked = [];
+  contexts = [["ctx"]];
+  refusesValues = false;
   api = createServer((req, res) => {
     let body = "";
     req.on("data", (d: Buffer) => (body += d.toString()));
     req.on("end", () => {
-      const path = (req.url ?? "").split("?")[0]!;
+      const { pathname: path, searchParams } = new URL(req.url ?? "", "http://api");
       asked.push({ token: req.headers["circle-token"] as string | undefined, request: `${req.method} ${path}`, body });
       const variables = { items: [{ variable: "KEY", updated_at: UPDATED }] };
+      const page = Number(searchParams.get("page-token"));
+      const items = contexts[page]!.map((name) => ({ id: name === "ctx" ? "c1" : "c2", name }));
+      const answer =
+        path === "/context"
+          ? { items, next_page_token: contexts[page + 1] ? String(page + 1) : null }
+          : req.method === "PUT"
+            ? variables.items[0]
+            : variables;
+      if (req.method === "PUT" && refusesValues) res.statusCode = 403;
       res.setHeader("content-type", "application/json");
-      res.end(
-        JSON.stringify(
-          path === "/context"
-            ? { items: [{ id: "c1", name: "ctx" }], next_page_token: null }
-            : req.method === "PUT"
-              ? variables.items[0]
-              : variables,
-        ),
-      );
+      res.end(JSON.stringify(answer));
     });
   });
   await new Promise<void>((done) => api.listen(0, "127.0.0.1", done));
@@ -94,6 +100,28 @@ describe("CircleCI", () => {
     const { item, told } = await push({ env: "two\nlines" });
     expect(item.detail).toMatch(/^CIRCLECI_TOKEN does not hold a CircleCI API token/);
     expect(told).not.toMatch(/two|lines/);
+  });
+
+  it("is asked for all pages of contexts", async () => {
+    contexts = [["another"], [], ["ctx"]];
+    expect((await push({ env: HEX })).item.action).toBe("delivered");
+    expect(asked.slice(0, 4).map((a) => a.request)).toEqual([
+      "GET /context",
+      "GET /context",
+      "GET /context",
+      "PUT /context/c1/environment-variable/KEY",
+    ]);
+  });
+
+  it("gets nothing without a token, the context, or the right to change it, and the message says which", async () => {
+    expect((await push({})).item.detail).toMatch(/^No CircleCI API token: add \?token=<collection>\/<name>/);
+    process.env["CIRCLECI_TOKEN"] = HEX;
+    const again = async () => (await vaultPush(COLLECTION, { name: "KEY" })).items[0]!.detail;
+    contexts = [["another"]];
+    expect(await again()).toMatch(new RegExp(`^CircleCI has no context named "ctx" in organization ${ORG}\\.`));
+    contexts = [["ctx"]];
+    refusesValues = true;
+    expect(await again()).toBe("CircleCI PUT /context/c1/environment-variable/… answered 403.");
   });
 
   it("says why it cannot be reached, and not with which token", async () => {

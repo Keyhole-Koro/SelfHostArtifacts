@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import { vaultPut } from "../src/vault.ts";
-import { generateKeyPair } from "../src/vault-crypto.ts";
+import { generateKeyPair } from "../src/crypto.ts";
+import { vaultPut } from "../src/vault/secrets.ts";
 import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
 /** A collection that this computer may put values into, but not read: the site tells it nothing but where a put stands. */
@@ -24,7 +24,8 @@ beforeEach(async () => {
         status: 409,
         json: { error: { code: "version_conflict", message: `is at version ${current}` }, current_version: current },
       };
-    return { status: 201, json: { version: (current = version) } };
+    current = version;
+    return { status: 201, json: { version } };
   });
   process.env["XDG_CONFIG_HOME"] = join(f.work, "config");
   delete process.env["ARTIFACT_PROFILE"];

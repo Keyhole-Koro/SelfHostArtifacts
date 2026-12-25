@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { ArtifactError } from "../src/client.ts";
-import { vaultUse } from "../src/vault.ts";
+import { vaultUse } from "../src/vault/use.ts";
 import { COLLECTION, type Fixture, vaultFixture } from "./vault-fixture.ts";
 
 /**
@@ -98,6 +98,24 @@ describe("vault use: the documented uses still work", () => {
       expectNoValue(JSON.stringify(r));
     }
   });
+});
+
+it("vault use: a value that wrangler would cut at its end is not given to it", async () => {
+  recordingFakes();
+  await f.put("PADDED", `${VALUE} \n`);
+  const message = await vaultUse(COLLECTION, "PADDED", {
+    command: ["wrangler", "secret", "put", "PADDED", "--name", "artifacts"],
+  }).then(
+    () => "it was given",
+    (e: Error) => e.message,
+  );
+  expect(message).toBe(
+    "This value ends with white space, and wrangler leaves that out. Put a version without it into the vault first: `artifact vault put <collection> <name>`.",
+  );
+  expect(existsSync(join(f.work, "wrangler.args"))).toBe(false);
+
+  await vaultUse(COLLECTION, "PADDED", { command: ["gcloud", "secrets", "versions", "add", "x", "--data-file=-"] });
+  expect(recorded("gcloud").stdin).toBe(`${VALUE} \n`);
 });
 
 describe("vault use: commands that would send the value elsewhere or show it are refused before they run", () => {

@@ -1,0 +1,104 @@
+import {
+  type VaultCollectionDetail,
+  type VaultCollectionSummary,
+  type VaultEnvelope,
+  type VaultGrantInput,
+  vaultContext,
+} from "@artifact/shared";
+import { type Session, session, signedJson } from "../client.ts";
+import { generateKeyPair, packPrivateKey, unwrapWith, wrapTo } from "../crypto.ts";
+import { ArtifactError } from "../error.ts";
+import { type DeviceKey, deviceKey } from "./device-key.ts";
+import { findDevice, requireOwner, type VaultDeviceInfo, withFingerprint } from "./members.ts";
+import { checkName, collectionPath } from "./names.ts";
+
+/**
+ * A collection has a key pair of its own. Whoever may read it has a grant: the private key of the collection, wrapped
+ * for their public key. The public one is enough to put a value in.
+ */
+
+/** Which key of a collection: the first is version 1, and each rotation makes the next. */
+type KeyVersion = Pick<VaultCollectionDetail, "name" | "key_version">;
+
+/** Wraps a collection's private key (as packPrivateKey gives it) for one member. */
+export async function makeGrant(
+  { name, key_version }: KeyVersion,
+  collectionKey: Uint8Array,
+  memberId: string,
+  publicKey: string,
+): Promise<VaultGrantInput> {
+  const context = vaultContext.collectionKey(name, key_version, memberId);
+  return { member_id: memberId, envelope: await wrapTo(publicKey, context, collectionKey) };
+}
+
+export function openGrant(
+  { name, key_version }: KeyVersion,
+  grant: VaultEnvelope,
+  holder: Omit<DeviceKey, "store">,
+): Promise<Uint8Array> {
+  const context = vaultContext.collectionKey(name, key_version, holder.memberId);
+  return unwrapWith(holder.privateKey, holder.publicKey, context, grant);
+}
+
+export function readCollection(s: Session, name: string): Promise<VaultCollectionDetail> {
+  return signedJson(s, "GET", collectionPath(name));
+}
+
+/** The private key of a collection, opened with this computer's grant. */
+export async function openCollectionKey(detail: VaultCollectionDetail, key: DeviceKey): Promise<Uint8Array> {
+  if (!detail.my_grant)
+    throw new ArtifactError(
+      `This device cannot open "${detail.name}". A device that can must run \`artifact vault grant ${detail.name} ${key.memberId}\`.`,
+      "no_grant",
+    );
+  return openGrant(detail, detail.my_grant, key);
+}
+
+export async function addGrant(
+  s: Session,
+  collection: KeyVersion,
+  collectionKey: Uint8Array,
+  memberId: string,
+  publicKey: string,
+): Promise<void> {
+  const { member_id, envelope } = await makeGrant(collection, collectionKey, memberId, publicKey);
+  const { name, key_version } = collection;
+  await signedJson(s, "POST", `${collectionPath(name)}/grants`, { member_id, key_version, envelope });
+}
+
+export async function vaultCollections(): Promise<{ member_id: string | null; collections: VaultCollectionSummary[] }> {
+  return signedJson(session(), "GET", "/api/v1/vault/collections");
+}
+
+/** Makes a collection that this computer and the owner can open. */
+export async function vaultCreate(name: string): Promise<VaultCollectionDetail> {
+  const s = session();
+  const first = { name: checkName("collection", name), key_version: 1 };
+  const key = await deviceKey(s);
+  const owner = await requireOwner(s);
+  const { publicKey, privateJwk } = await generateKeyPair();
+  const collectionKey = packPrivateKey(privateJwk);
+  return signedJson(s, "POST", "/api/v1/vault/collections", {
+    name: first.name,
+    public_key: publicKey,
+    grants: [
+      await makeGrant(first, collectionKey, key.memberId, key.publicKey),
+      await makeGrant(first, collectionKey, owner.member_id, owner.public_key),
+    ],
+  });
+}
+
+export interface GrantResult {
+  collection: string;
+  member: VaultDeviceInfo;
+}
+
+/** Lets another computer read a collection. Compare the fingerprint with `artifact vault key` on that computer first. */
+export async function vaultGrant(collectionName: string, who: string): Promise<GrantResult> {
+  const s = session();
+  const key = await deviceKey(s, { create: false });
+  const detail = await readCollection(s, checkName("collection", collectionName));
+  const member = await findDevice(s, who);
+  await addGrant(s, detail, await openCollectionKey(detail, key), member.id, member.public_key);
+  return { collection: detail.name, member: await withFingerprint(member) };
+}

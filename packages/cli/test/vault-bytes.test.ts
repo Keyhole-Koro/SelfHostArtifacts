@@ -1,8 +1,11 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import { vaultPut, vaultUse } from "../src/vault.ts";
-import { deliverEnvfile, vaultImport, vaultPush } from "../src/vault-push.ts";
+import { envfile } from "../src/vault/destinations/envfile.ts";
+import { vaultImport } from "../src/vault/import.ts";
+import { vaultPush } from "../src/vault/push.ts";
+import { vaultPut } from "../src/vault/secrets.ts";
+import { vaultUse } from "../src/vault/use.ts";
 import { runCli } from "./cli-fixture.ts";
 import { COLLECTION, type Fixture, vaultFixture } from "./vault-fixture.ts";
 
@@ -95,7 +98,7 @@ describe("a value that is no text", () => {
       delete process.env["CIRCLECI_TOKEN"];
       delete process.env["CIRCLECI_API_BASE"];
     }
-    expect(() => deliverEnvfile({ kind: "envfile", path: envFile, key: "KEY" }, BINARY)).toThrow(
+    await expect(envfile.deliver({ kind: "envfile", path: envFile, key: "KEY" }, BINARY)).rejects.toThrow(
       "an env file takes only text",
     );
     await expect(

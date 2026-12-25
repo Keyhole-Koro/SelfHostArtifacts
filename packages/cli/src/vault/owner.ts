@@ -1,0 +1,84 @@
+import type { webcrypto } from "node:crypto";
+import { type VaultEnvelope, type VaultOwner, vaultContext } from "@artifact/shared";
+import { session, signedJson } from "../client.ts";
+import { deriveKey, generateKeyPair, open, packPrivateKey, seal, unpackPrivateKey } from "../crypto.ts";
+import { ArtifactError } from "../error.ts";
+import { addGrant, openGrant, readCollection, vaultCollections } from "./collections.ts";
+import { type DeviceKeyInfo, deviceKey, keyInfo } from "./device-key.ts";
+import { findOwner, requireOwner } from "./members.ts";
+import { collectionPath } from "./names.ts";
+import { newRecoveryKey, parseRecoveryKey } from "./recovery-key.ts";
+
+/**
+ * The owner has a grant for every collection. The owner key is kept nowhere but on the site, sealed under the recovery
+ * key, which only a person has: with it, a new computer gets into every collection when all others are lost.
+ */
+
+/** What the sealed owner key is bound to, in the key derivation and as additional data. */
+const SEALED_OWNER_KEY = vaultContext.ownerKey("recovery");
+
+export interface InitResult {
+  device: DeviceKeyInfo;
+  /** Set only when the owner key was made now. It is shown this once and stored nowhere. */
+  recovery_key?: string;
+  owner_existed: boolean;
+}
+
+/** First-time setup: this computer's key, and the owner key with a new recovery key. */
+export async function vaultInit(): Promise<InitResult> {
+  const s = session();
+  const device = await keyInfo(s, await deviceKey(s));
+  if (await findOwner(s)) return { device, owner_existed: true };
+  const { publicKey, privateJwk } = await generateKeyPair();
+  const recovery = newRecoveryKey();
+  const key = await deriveKey(recovery.bytes, SEALED_OWNER_KEY);
+  await signedJson(s, "PUT", "/api/v1/vault/owner", {
+    public_key: publicKey,
+    wraps: [{ wrapped_by: "recovery", envelope: await seal(key, SEALED_OWNER_KEY, packPrivateKey(privateJwk)) }],
+  });
+  return { device, recovery_key: recovery.text, owner_existed: false };
+}
+
+async function openOwnerKey(owner: VaultOwner, recoveryKey: string): Promise<webcrypto.CryptoKey> {
+  const wrap = owner.wraps.find((w) => w.wrapped_by === "recovery");
+  if (!wrap) throw new ArtifactError("The owner key has no recovery wrap.", "no_recovery");
+  const key = await deriveKey(parseRecoveryKey(recoveryKey), SEALED_OWNER_KEY);
+  let opened: Uint8Array;
+  try {
+    opened = await open(key, SEALED_OWNER_KEY, wrap.envelope);
+  } catch {
+    throw new ArtifactError(
+      "The recovery key does not open the owner key. Check the characters (0 and O, 1 and l are the same).",
+      "bad_recovery_key",
+    );
+  }
+  return unpackPrivateKey(opened);
+}
+
+export interface RecoverResult {
+  device: DeviceKeyInfo;
+  collections: string[];
+}
+
+/** Gives this computer a grant for every collection that it cannot open yet. */
+export async function vaultRecover(recoveryKey: string): Promise<RecoverResult> {
+  const s = session();
+  const key = await deviceKey(s);
+  const owner = await requireOwner(s);
+  const holder = {
+    memberId: owner.member_id,
+    publicKey: owner.public_key,
+    privateKey: await openOwnerKey(owner, recoveryKey),
+  };
+  const granted: string[] = [];
+  for (const { name, readable } of (await vaultCollections()).collections) {
+    if (readable) continue;
+    const detail = await readCollection(s, name);
+    const path = `${collectionPath(name)}/owner-grant`;
+    const { grant } = await signedJson<{ grant: VaultEnvelope | null }>(s, "GET", path);
+    if (!grant) continue;
+    await addGrant(s, detail, await openGrant(detail, grant, holder), key.memberId, key.publicKey);
+    granted.push(name);
+  }
+  return { device: await keyInfo(s, key), collections: granted };
+}

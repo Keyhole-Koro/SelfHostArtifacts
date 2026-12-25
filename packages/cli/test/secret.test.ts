@@ -205,6 +205,15 @@ describe("reading values", () => {
     expect(() => parseJson("[1]")).toThrow(ArtifactError);
   });
 
+  it("takes a number in JSON as it is written, with all its digits", () => {
+    expect(parseJson('{"ACCOUNT":12345678901234567890,"RATE":1.10}')).toEqual([
+      { name: "ACCOUNT", value: "12345678901234567890" },
+      { name: "RATE", value: "1.10" },
+    ]);
+    expect(() => parseJson('{"items":[{"name":"x","value":5}]}')).toThrow("items[0] needs a string name and value.");
+    expect(() => parseJson('{"LIST":[5]}')).toThrow("LIST is not a string.");
+  });
+
   it("selects and renames keys, and names missing ones without showing values", () => {
     const items = [
       { name: "A", value: SECRET_VALUE },
@@ -238,9 +247,10 @@ describe("reading values", () => {
 
   it("sends only text, as it is, and refuses a file in another encoding", () => {
     const dir = mkdtempSync(join(tmpdir(), "artifact-secret-"));
-    const write = (name: string, bytes: Uint8Array | string) => (
-      writeFileSync(join(dir, name), bytes), join(dir, name)
-    );
+    const write = (name: string, bytes: Uint8Array | string) => {
+      writeFileSync(join(dir, name), bytes);
+      return join(dir, name);
+    };
     const latin1 = Buffer.from(`KEY=caf\u00e9-${SECRET_VALUE}\n`, "latin1");
     for (const name of ["old.env", "old.txt", "old.json"]) {
       const message = messageOf(() => readSecretItems(write(name, latin1)));

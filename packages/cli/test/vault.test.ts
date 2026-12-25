@@ -3,24 +3,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { vaultContext, vaultEnvelopeSchema, vaultSealedSchema } from "@artifact/shared";
 import { beforeEach, describe, expect, it } from "@artifact/testing";
+import { fromUtf8, utf8 } from "../src/bytes.ts";
 import { ArtifactError } from "../src/client.ts";
-import { deleteVaultKey, loadVaultKeys, saveVaultKeyJson } from "../src/keystore.ts";
 import {
-  fromUtf8,
+  deriveKey,
   generateKeyPair,
   importPrivateKey,
-  newDataKey,
-  newRecoverySecret,
   open,
   parsePrivateJwk,
-  parseRecoverySecret,
   publicKeyOfJwk,
-  recoveryKeyBytes,
+  randomKey,
   seal,
   unwrapWith,
-  utf8,
   wrapTo,
-} from "../src/vault-crypto.ts";
+} from "../src/crypto.ts";
+import { loadVaultKeys, saveVaultKey } from "../src/vault/keystore.ts";
+import { newRecoveryKey, parseRecoveryKey } from "../src/vault/recovery-key.ts";
 
 describe("vault crypto", () => {
   it("wraps for a public key and only the matching private key and context open it", async () => {
@@ -42,7 +40,7 @@ describe("vault crypto", () => {
   });
 
   it("seals a value under a data key, bound to collection, secret and version", async () => {
-    const dek = newDataKey();
+    const dek = randomKey();
     const context = vaultContext.value("harbor-prod", "MAIL_API_KEY", 3);
     const sealed = await seal(dek, context, utf8("re_123"));
     expect(vaultSealedSchema.safeParse(sealed).success).toBe(true);
@@ -50,7 +48,7 @@ describe("vault crypto", () => {
     await expect(open(dek, vaultContext.value("harbor-prod", "MAIL_API_KEY", 4), sealed)).rejects.toThrow(
       "could not be opened",
     );
-    await expect(open(newDataKey(), context, sealed)).rejects.toThrow(ArtifactError);
+    await expect(open(randomKey(), context, sealed)).rejects.toThrow(ArtifactError);
   });
 
   it("derives the public key from a private JWK", async () => {
@@ -59,24 +57,23 @@ describe("vault crypto", () => {
     expect(() => parsePrivateJwk('{"kty":"RSA"}')).toThrow(ArtifactError);
   });
 
-  it("shows the recovery secret as groups of Crockford base32 and reads it back leniently", async () => {
-    const recovery = newRecoverySecret();
-    expect(recovery.display).toMatch(/^([0-9a-hjkmnp-tv-z]{4}-){12}[0-9a-hjkmnp-tv-z]{4}$/);
-    expect(parseRecoverySecret(recovery.display)).toEqual(recovery.bytes);
-    const sloppy = recovery.display.toUpperCase().replace(/-/g, " ").replace(/0/g, "O").replace(/1/g, "I");
-    expect(parseRecoverySecret(sloppy)).toEqual(recovery.bytes);
-    expect(() => parseRecoverySecret("abcd")).toThrow(/characters/);
-    expect(() => parseRecoverySecret(recovery.display.replace(/^./, "u"))).toThrow(/not part/);
+  it("shows the recovery key as groups of Crockford base32 and reads it back leniently", async () => {
+    const recovery = newRecoveryKey();
+    expect(recovery.text).toMatch(/^([0-9a-hjkmnp-tv-z]{4}-){12}[0-9a-hjkmnp-tv-z]{4}$/);
+    expect(parseRecoveryKey(recovery.text)).toEqual(recovery.bytes);
+    const sloppy = recovery.text.toUpperCase().replace(/-/g, " ").replace(/0/g, "O").replace(/1/g, "I");
+    expect(parseRecoveryKey(sloppy)).toEqual(recovery.bytes);
+    expect(() => parseRecoveryKey("abcd")).toThrow(/characters/);
+    expect(() => parseRecoveryKey(recovery.text.replace(/^./, "u"))).toThrow(/not part/);
 
-    const key1 = await recoveryKeyBytes(recovery.bytes);
-    const key2 = await recoveryKeyBytes(parseRecoverySecret(recovery.display));
+    const context = vaultContext.ownerKey("recovery");
+    const key1 = await deriveKey(recovery.bytes, context);
+    const key2 = await deriveKey(parseRecoveryKey(recovery.text), context);
     expect(key1).toEqual(key2);
     expect(key1.length).toBe(32);
     const owner = await generateKeyPair();
-    const wrapped = await seal(key1, vaultContext.ownerKey("recovery"), utf8(JSON.stringify(owner.privateJwk)));
-    expect(parsePrivateJwk(fromUtf8(await open(key2, vaultContext.ownerKey("recovery"), wrapped))).d).toBe(
-      owner.privateJwk.d,
-    );
+    const wrapped = await seal(key1, context, utf8(JSON.stringify(owner.privateJwk)));
+    expect(parsePrivateJwk(fromUtf8(await open(key2, context, wrapped))).d).toBe(owner.privateJwk.d);
   });
 });
 
@@ -86,15 +83,13 @@ describe("keystore (file fallback)", () => {
     process.env["ARTIFACT_KEYRING"] = "file";
   });
 
-  it("keeps the device key in a 0600 file when there is no keyring, and deletes it", async () => {
+  it("keeps the device key in a 0600 file when there is no keyring", async () => {
     expect(await loadVaultKeys()).toEqual({ keys: [] });
     const json = JSON.stringify((await generateKeyPair()).privateJwk);
-    expect(await saveVaultKeyJson(json)).toBe("file");
+    expect(await saveVaultKey(json)).toBe("file");
     const path = join(process.env["XDG_CONFIG_HOME"]!, "artifact", "default", "vault-key.json");
     expect(readFileSync(path, "utf8")).toBe(json);
     expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(await loadVaultKeys()).toEqual({ keys: [{ json, store: "file" }] });
-    await deleteVaultKey();
-    expect(await loadVaultKeys()).toEqual({ keys: [] });
   });
 });

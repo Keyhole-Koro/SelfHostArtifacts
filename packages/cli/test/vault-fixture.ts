@@ -11,7 +11,8 @@ import {
   type VaultVersionResponse,
   vaultContext,
 } from "@artifact/shared";
-import { generateKeyPair, newDataKey, seal, utf8, wrapTo } from "../src/vault-crypto.ts";
+import { utf8 } from "../src/bytes.ts";
+import { generateKeyPair, randomKey, seal, wrapTo } from "../src/crypto.ts";
 
 /**
  * A logged-in profile in a temp directory and a local server that holds one vault collection, encrypted
@@ -201,7 +202,7 @@ export async function vaultFixture(): Promise<Fixture> {
     requests,
     deliveries,
     async put(name, value, version = 1) {
-      const dek = newDataKey();
+      const dek = randomKey();
       versions.set(name, {
         collection: COLLECTION,
         secret: name,
