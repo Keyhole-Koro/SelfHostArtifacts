@@ -48,7 +48,7 @@ describe("a number", () => {
     await json("POST", "/api/v1/issues/trackers", { project: "Slip", key: "SLI" });
     for (const name of ["Launch", "Storm"]) await milestone("Slip", name);
     for (const state of ["todo", "done"]) await issue("Slip", `Rail, ${state}`, { milestone: "Launch", state });
-    await issue("Slip", "Sandbags", { milestone: "Storm" });
+    for (const title of ["Sandbags", "Pumps"]) await issue("Slip", title, { milestone: "Storm" });
     await put(
       "Slip",
       { show: "facts", items: [{ of: "issues", take: "count", where: { milestone: "Launch" } }] },
@@ -58,6 +58,10 @@ describe("a number", () => {
     expect(wordsOf(header)).toContain("Launch 1");
     expect(linkTo(header, "Launch 1")).toBe("/p/Slip/issues?issues.milestone=Launch");
     expect(linkTo(header, "In flight 0"), "the others are narrowed").toContain("issues.milestone=Storm");
+    const heavy = await seen("/p/Slip?issues.label=heavy", "header");
+    expect(linkTo(heavy, "Launch 0"), "and by what is picked in other fields, this one too").toBe(
+      "/p/Slip/issues?issues.label=heavy&issues.milestone=Launch",
+    );
   });
 
   it("of how many are done has no bar where there is nothing to do", async () => {
@@ -119,5 +123,11 @@ describe("a choice", () => {
     await put("Quay", { field: "label" });
     expect(values(await seen("/p/Quay?issues.label=gear"))).toEqual([["All", "[gear 1]"]]);
     expect(values(await seen("/p/Quay?issues.label=rope"))).toEqual([["All", "gear 1", "[rope]"]]);
+  });
+
+  it("says how many the other values lead to, also while one looks for words", async () => {
+    await issue("Quay", "Another thing", { labels: ["paint"] });
+    const list = await seen("/p/Quay/issues?q=thing&issues.label=gear", "centre");
+    expect(wordsOf(list)).toContain("Label All gear 1 paint 1");
   });
 });

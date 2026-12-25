@@ -79,8 +79,11 @@ describe("whether something is new in a project", () => {
   it("is told to nobody who may not know that there is such a project", async () => {
     await page("Vault", "Keys");
     await env.DB.prepare("update spaces set access = 'members' where name = 'Vault'").run();
-    expect((await see("/p/Vault/pulse")).status).toBe(200);
-    for (const project of ["Vault", "Nowhere"]) expect((await see(`/p/${project}/pulse`, guest)).status).toBe(404);
+    await page("Attic", "Letters");
+    await env.DB.prepare("update artifacts set restriction = 'view' where project = 'Attic'").run();
+    for (const project of ["Vault", "Attic"]) expect((await see(`/p/${project}/pulse`)).status).toBe(200);
+    for (const project of ["Vault", "Attic", "Nowhere"])
+      expect((await see(`/p/${project}/pulse`, guest)).status, project).toBe(404);
     expect(await see("/p/Harbor/pulse", { ...owner, cookie: "" })).toMatchObject({ status: 302 });
   });
 });

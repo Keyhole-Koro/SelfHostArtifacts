@@ -245,7 +245,9 @@ tr[aria-selected="true"] td:last-child {
 .is-page .cover {
   font-size: var(--t5);
   line-height: 1.35;
-  margin-bottom: 16px;
+}
+.is-page .cover ~ p:has(> .btn) {
+  margin-top: 16px;
 }
 
 /* ---- Numbers ---- */

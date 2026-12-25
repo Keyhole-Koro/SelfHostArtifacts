@@ -2,11 +2,11 @@ import { type FRONT_FIELDS, type FrontKind, PRIORITY_NAMES, type Where } from "@
 import { projectVisibleTo, visibleTo } from "../access/access.ts";
 import { among, joined, Sql, type SqlValue, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
-import { saysAll, wordsOf } from "../issues/filter.ts";
+import { saysAll } from "../issues/filter.ts";
 import { CLOSED, OPEN } from "../issues/rows.ts";
 import { OPEN_THREADS } from "../pages/comments.ts";
 import { HOME_LABEL } from "../pages/lists.ts";
-import { namedWith } from "../pages/search.ts";
+import { namedWith, wordsOf } from "../pages/search.ts";
 
 /** Who looks at the front of which project, and what they have picked in it. */
 export interface Look extends WideLook {
@@ -24,7 +24,7 @@ export interface WideLook {
   there?: Readonly<Record<FrontKind, number>>;
   /** On the full list of a kind: only the rows that have these words. */
   text?: string | undefined;
-  /** The rows that have them among those that fit what is picked, once they are known (lists/counts.ts). */
+  /** The issues that have them among those that fit what is picked, once they are known (lists/counts.ts). */
   found?: readonly number[] | undefined;
 }
 

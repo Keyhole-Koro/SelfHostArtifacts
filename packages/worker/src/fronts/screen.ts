@@ -57,7 +57,7 @@ export function projectScreen(it: Around, drawn: Drawn): Html {
   const { screen, mayChange } = it;
   const { at, title, trail, tools, shape, regions, chosen, panel, bar, arranging } = drawn;
   // An idea can also be another sign or colour, which shows wherever the project is named.
-  const project = { ...it.project, look: shape.look };
+  const project = it.front ? { ...it.project, look: shape.look } : it.project;
   const projects = it.projects.map((one) => (one.name === project.name ? project : one));
   const all: Panes = {
     project,

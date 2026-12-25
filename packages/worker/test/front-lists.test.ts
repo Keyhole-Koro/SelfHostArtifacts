@@ -128,14 +128,14 @@ describe("the full list of issues", () => {
     expect(some, "the next words are looked for there too").toContain('name="issues.milestone" value="Summer"');
     expect(chips(some)).toEqual(["[Summer]", "[Open 1]", "Not begun 1"]);
     expect(listed(await centre("/p/Harbor/issues?q=HAR-2"))).toEqual(["# Backlog 1", "Order paint"]);
-    for (const odd of ["%", "_", '"', "'", "あ".repeat(80), "a ".repeat(120), "\\", "(", "*"])
-      expect((await see(`/p/Harbor/issues?q=${encodeURIComponent(odd)}`)).status, odd).toBe(200);
+    for (const odd of ["%", "_", '"', "'", "あ".repeat(80), "a ".repeat(120), "\\", "(", "*", "\0abc"])
+      expect((await see(`/p/Harbor/issues?q=${odd}`)).status, odd).toBe(200);
   });
 
   it("shows what is closed when nothing open has the words", async () => {
     const html = await centre("/p/Harbor/issues?q=boats");
     expect(listed(html), "with its heading, as nobody asked for it").toEqual(["# Done 1", "Count the boats"]);
-    expect(chips(html)).toEqual(["Open 0", "[Done 1]"]);
+    expect(chips(html), "and nothing that leads here again").toEqual(["[Done 1]"]);
     expect(listed(await centre("/p/Harbor/issues?q=boats&issues.state=todo")), "unless a state is picked").toEqual([]);
   });
 
@@ -227,6 +227,7 @@ describe("the full list of issues", () => {
     expect(linkTo(left, "Top"), "it stays picked everywhere").toBe("/p/Harbor?issues.milestone=Summer");
     expect(linkTo(left, "Pages")).toBe("/p/Harbor/pages?issues.milestone=Summer");
     expect(linkTo(left, "Issues"), "the list as it is").toContain("/p/Harbor/issues?");
+    expect(wordsOf(left), "which has fewer than there are").toContain("Top Issues Pages 1");
     expect(read(narrowed, "centre"), "a chip says so where the pane is not there").toContain("Summer Gear Open 1");
   });
 
@@ -312,8 +313,8 @@ describe("the full list of pages", () => {
   });
 
   it("finds a word in capitals and in small letters of any alphabet, and takes nothing for more than a word", async () => {
-    await page("Atlas", "Ölhafen", { description: "Der große ЖУРНАЛ" });
-    for (const word of ["ölh", "ÖLHAFEN", "журнал", "der gro", "de"])
+    await page("Atlas", "Ölhafen", { description: "Der große ЖУРНАЛ, mit Bergen-Øst" });
+    for (const word of ["öl", "ÖLHAFEN", "журнал", "der gro", "de", "Bergen-Øst"])
       expect(listed(await centre(`/p/Atlas/pages?q=${word}`)), word).toEqual(["Ölhafen"]);
     for (const text of ['"Ölhafen"', "NOT Ölhafen", "Ölh*"])
       expect(listed(await centre(`/p/Atlas/pages?q=${text}`)), text).toEqual([]);

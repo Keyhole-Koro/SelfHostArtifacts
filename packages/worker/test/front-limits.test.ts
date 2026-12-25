@@ -8,14 +8,14 @@ import { afterAll, beforeAll, describe, expect, it } from "@artifact/testing";
 import { app } from "../src/index.ts";
 import { counted, type Spent } from "./support/counted.ts";
 import { ORIGIN } from "./support/helpers.ts";
-import { begin, change, guest, json, owner, send } from "./support/project.ts";
+import { begin, change, guest, json, owner, page, see, send } from "./support/project.ts";
 import { createExecutionContext, env, waitOnExecutionContext } from "./support/runtime.ts";
 
 const [ISSUES, OPEN, PAGES, CHANGES] = [3000, 300, 300, 40];
 
 /**
- * The rows that a screen may read, not far above what it does read. Only who looks for words, or asks for closed issues,
- * may have the 2,700 read that are closed. Up to 450 are for the bell of somebody who has read nothing yet.
+ * The rows that a screen may read, not far above what it does read. Only who looks for words, picks a label, or asks for
+ * closed issues, may have the 2,700 read that are closed. Up to 450 are for the bell of somebody who has read nothing yet.
  */
 const MOST: Record<string, number> = {
   "/": 1_700,
@@ -29,6 +29,8 @@ const MOST: Record<string, number> = {
   "/p/Harbor/issues": 8_500,
   "/p/Harbor/issues?page=3": 8_500,
   "/p/Harbor/issues?issues.waiting=true": 6_300,
+  "/p/Harbor/issues?issues.label=area+3": 11_200,
+  "/p/Harbor/issues?issues.label=nowhere": 13_700,
   "/p/Harbor/issues?issues.state=done&issues.label=area+3": 39_500,
   "/p/Harbor/issues?q=1234": 7_500,
   "/p/Harbor/issues?q=thing": 20_000,
@@ -38,7 +40,8 @@ const MOST: Record<string, number> = {
   "/p/Harbor/issues?as=board&q=thing": 34_000,
   "/p/Harbor/pages": 4_700,
   "/p/Harbor/pages?order=read": 5_200,
-  "/p/Harbor/pages?q=page": 4_700,
+  "/p/Harbor/pages?q=page": 6_300,
+  "/p/Pond/pages?q=page": 1_000,
   "/new?project=Harbor": 5_600,
   "/issues/HAR-7": 7_200,
   "/issues/HAR-7?edit=1": 7_200,
@@ -60,11 +63,12 @@ const MOST: Record<string, number> = {
 };
 /** Somebody invited has the pages counted that they see, which costs three rows for each, and seven for each at the bell. */
 const MOST_FOR_GUESTS: Record<string, number> = {
-  "/": 2_100,
+  "/": 2_150,
   "/p/Harbor": 9_500,
   "/p/Harbor/issues": 11_500,
   "/p/Harbor/issues?as=board": 11_600,
   "/p/Harbor/pages": 8_000,
+  "/p/Harbor/pages?q=page": 10_800,
   "/issues/HAR-7": 10_300,
   "/issues": 13_600,
   "/issues?as=board": 14_300,
@@ -83,7 +87,7 @@ const rows = (n: number, into: string, values: string) =>
   );
 const day = (k: string) => `strftime('%Y-%m-%dT09:00:00.000Z', '2026-01-01', '+' || (${k} % 300) || ' days')`;
 
-/** A project in which much was done, and another one of the same size, whose rows no screen of the first one reads. */
+/** A project in which much was done. There are two of them and a small one, and no screen reads the rows of another one. */
 async function fillProject(name: string, key: string): Promise<void> {
   await json("POST", "/api/v1/issues/trackers", { project: name, key });
   const state = `case when k > ${OPEN} then 'done' when k % 4 = 0 then 'in_progress' when k % 4 = 1 then 'todo' else 'backlog' end`;
@@ -129,6 +133,7 @@ async function fillProject(name: string, key: string): Promise<void> {
         `'${key}told${userId}' || k, '${userId}', '${key}did' || k, 'watching', ${day("k")}`,
       ),
     ),
+    rows(PAGES, "page_text (id, title, description, body)", `'${key}page' || k, 'Page ' || k, '', 'What it says'`),
     env.DB.prepare("insert or ignore into spaces (name, created_at) values (?, '2026-01-01T09:00:00.000Z')").bind(name),
   ]);
 }
@@ -167,6 +172,8 @@ beforeAll(async () => {
   await begin();
   await fillProject("Harbor", "HAR");
   await fillProject("Pier", "PIE");
+  for (let k = 1; k <= 12; k++) await page("Pond", `Page ${k}`);
+  await see("/p/Pond");
   for (let k = 0; k < CHANGES; k++)
     await change(
       "Harbor",
@@ -198,6 +205,6 @@ describe("the screens of a large project, and those of its site", () => {
 
   it("asks next to nothing whether there is anything new", async () => {
     for (const pulse of ["/p/Harbor/pulse", "/pulse"])
-      for (const who of [owner, guest]) expect((await cost(pulse, who)).read, pulse).toBeLessThan(50);
+      for (const who of [owner, guest]) expect((await cost(pulse, who)).read, pulse).toBeLessThan(60);
   });
 });

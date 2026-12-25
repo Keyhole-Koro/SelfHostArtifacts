@@ -11,7 +11,6 @@ import { column, columns, KINDS, rowsOf, type WideLook } from "../kinds.ts";
 import { type Scene, signOf } from "../scene.ts";
 import type { Order } from "../spot.ts";
 import { FRONT_WORDS } from "../words.ts";
-import { foundIn } from "./counts.ts";
 import type { FullList, ListPlace } from "./index.ts";
 import { drawHead, drawMenu, drawNothing, drawPart, drawSwitch, drawTakeOffs } from "./parts.ts";
 import { LIST_WORDS } from "./words.ts";
@@ -39,14 +38,13 @@ export function pageList(it: ListPlace): FullList {
   const order = orders.find((one) => one === spot.order) ?? orders[0]!;
   const skip = (spot.part - 1) * ROWS;
   const total = counted[0]?.n ?? look.there?.pages ?? 0;
-  const shown: WideLook = { ...look, found: look.text ? foundIn(counted) : undefined };
 
   return {
     total,
     size: ROWS,
     queries: [
-      pagesQuery(shown, order, skip),
-      pickQuery(LABELS, shown),
+      pagesQuery(look, order, skip),
+      pickQuery(LABELS, look),
       sql`select ${look.project ? projectChangeableBy(look.reader.actor, sql`${look.project}`) : sql`false`} as changeable`,
     ],
     draw: (answers, scene) => draw(answers as Answers, scene),

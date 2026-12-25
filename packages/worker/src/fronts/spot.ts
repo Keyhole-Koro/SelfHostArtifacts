@@ -56,16 +56,17 @@ export function spotIn({ searchParams: asked }: URL): Spot {
   };
 }
 
-/** Only what a front can narrow by. Anything else in the address means nothing. */
+/** Only what a front can narrow by, and only values that there are. Anything else in the address means nothing. */
 function pickedIn(asked: URLSearchParams): Look["picked"] {
   const picked: Look["picked"] = {};
   for (const name of new Set(asked.keys())) {
     const [kind, field = ""] = name.split(".") as [FrontKind, string?];
     const fields: Record<string, FrontField> = Object.hasOwn(FRONT_FIELDS, kind) ? FRONT_FIELDS[kind] : {};
     if (!Object.hasOwn(fields, field) || !fields[field]!.narrows) continue;
+    const known = fields[field]!.values?.map(String);
     const values = asked
       .getAll(name)
-      .filter(Boolean)
+      .filter((value) => (known ? known.includes(value) : value))
       .slice(0, 20)
       .map((value) => (field === "waiting" ? value === "true" : value));
     if (values.length) picked[kind] = { ...picked[kind], [field]: values.length > 1 ? values : values[0]! };
