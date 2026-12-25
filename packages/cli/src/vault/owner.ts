@@ -1,5 +1,5 @@
 import type { webcrypto } from "node:crypto";
-import { type VaultEnvelope, type VaultOwner, vaultContext } from "@artifact/shared";
+import { type VaultEnvelope, type VaultOwner, type VaultOwnerSet, vaultContext } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
 import { deriveKey, generateKeyPair, open, packPrivateKey, seal, unpackPrivateKey } from "../crypto.ts";
 import { ArtifactError } from "../error.ts";
@@ -17,7 +17,7 @@ import { newRecoveryKey, parseRecoveryKey } from "./recovery-key.ts";
 /** What the sealed owner key is bound to, in the key derivation and as additional data. */
 const SEALED_OWNER_KEY = vaultContext.ownerKey("recovery");
 
-export interface InitResult {
+interface InitResult {
   device: DeviceKeyInfo;
   /** Set only when the owner key was made now. It is shown this once and stored nowhere. */
   recovery_key?: string;
@@ -35,7 +35,7 @@ export async function vaultInit(): Promise<InitResult> {
   await signedJson(s, "PUT", "/api/v1/vault/owner", {
     public_key: publicKey,
     wraps: [{ wrapped_by: "recovery", envelope: await seal(key, SEALED_OWNER_KEY, packPrivateKey(privateJwk)) }],
-  });
+  } satisfies VaultOwnerSet);
   return { device, recovery_key: recovery.text, owner_existed: false };
 }
 
@@ -55,7 +55,7 @@ async function openOwnerKey(owner: VaultOwner, recoveryKey: string): Promise<web
   return unpackPrivateKey(opened);
 }
 
-export interface RecoverResult {
+interface RecoverResult {
   device: DeviceKeyInfo;
   collections: string[];
 }

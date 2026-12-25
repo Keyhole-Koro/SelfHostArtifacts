@@ -125,5 +125,5 @@ issueForms.post(`${KEY}/comments/:id/delete`, passkeyed, fromForm, async (c) => 
   const { issue, comment } = await itsComment(c);
   if (c.var.viewer.role !== "root") checkWriter(c.var.work, comment);
   await deleteComment(c.var.work, issue, comment.id);
-  return c.redirect(`/issues/${keyOf(issue)}`, 303);
+  return c.redirect(backTo(c, (await formFields(c)).one("back"), keyOf(issue)), 303);
 });

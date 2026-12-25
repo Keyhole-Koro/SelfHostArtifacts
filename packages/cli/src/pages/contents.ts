@@ -1,7 +1,4 @@
-import { MAX_TEXT_CHARS, markdownLinks, pageLinks, pageText } from "@artifact/shared";
-
-/** The site takes no more of one page. */
-const MAX_LINKS = 1000;
+import { MAX_LINKS, MAX_TEXT_CHARS, markdownLinks, pageLinks, pageText } from "@artifact/shared";
 
 /**
  * What a page says, for the search, and which pages it links to. `sources` are its entry and then its other HTML files;

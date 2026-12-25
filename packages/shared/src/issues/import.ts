@@ -1,8 +1,8 @@
 /** Issues brought from another tracker, with their numbers, times and authors. */
 import { z } from "zod";
 import { projectSchema } from "../manifest.ts";
-import { body, day, labels, MAX_ISSUE_BODY, milestone, priority, pullState, state, webAddress } from "./fields.ts";
-import { trackerKeySchema } from "./names.ts";
+import { body, day, labels, milestone, priority, pullState, state, trackerKeySchema, webAddress } from "./fields.ts";
+import { MAX_ISSUE_BODY } from "./limits.ts";
 
 /** What each thing is called in the other tracker, by which it is found again. */
 const id = z.string().max(100);

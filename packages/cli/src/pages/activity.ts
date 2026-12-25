@@ -1,5 +1,6 @@
 import type { ActivityResponse } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
+import { utcMinute } from "../format.ts";
 import { operation } from "../operation.ts";
 import { numberOf, value } from "../options.ts";
 
@@ -36,7 +37,7 @@ export const activity = operation({
     r.activity
       .map(
         (a) =>
-          `${a.at.slice(0, 16).replace("T", " ")}  ${a.actor}${a.by_agent ? " (agent)" : ""} ${VERBS[a.kind]} ${a.page.title}${a.version ? ` v${a.version}` : ""}  ${a.page.url}`,
+          `${utcMinute(a.at)}  ${a.actor}${a.by_agent ? " (agent)" : ""} ${VERBS[a.kind]} ${a.page.title}${a.version ? ` v${a.version}` : ""}  ${a.page.url}`,
       )
       .join("\n") || "Nothing happened yet.",
 });

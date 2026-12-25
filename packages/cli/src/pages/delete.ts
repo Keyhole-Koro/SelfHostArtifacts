@@ -1,6 +1,6 @@
-import { artifactIdFromUrl, session, signedJson } from "../client.ts";
+import { pageIdFrom, session, signedJson } from "../client.ts";
 import { operation } from "../operation.ts";
-import { forgetArtifact } from "../profile.ts";
+import { forgetPage } from "../profile.ts";
 
 export const remove = operation({
   name: "delete",
@@ -19,9 +19,9 @@ export const remove = operation({
   },
   run: async ({ url }) => {
     const s = session();
-    const id = artifactIdFromUrl(s, url);
+    const id = pageIdFrom(s, url);
     const r = await signedJson<{ restore: string }>(s, "DELETE", `/api/v1/artifacts/${id}`);
-    forgetArtifact(id);
+    forgetPage(id);
     return r;
   },
   text: {

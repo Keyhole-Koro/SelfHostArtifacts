@@ -1,10 +1,12 @@
 import type { webcrypto } from "node:crypto";
+import { join } from "node:path";
 import type { VaultMember } from "@artifact/shared";
 import { type Session, session, signedJson } from "../client.ts";
 import { fingerprint, generateKeyPair, importPrivateKey, parsePrivateJwk, publicKeyOfJwk } from "../crypto.ts";
 import { ArtifactError } from "../error.ts";
-import { loadConfig, saveConfig } from "../profile.ts";
+import { loadConfig, profileDir, saveConfig } from "../profile.ts";
 import { type KeyStore, keyringOff, loadVaultKeys, type StoredKey, saveVaultKey, vaultKeyFile } from "./keystore.ts";
+import { alone } from "./lock.ts";
 import { listMembers } from "./members.ts";
 
 /** This computer's key to the vault. The private half stays in the key store; the site gets the public one. */
@@ -80,7 +82,14 @@ async function newDeviceKey(s: Session): Promise<DeviceKey> {
 }
 
 /** This computer's key, made the first time that it is needed unless `create` is false. One that is registered is never replaced here. */
-export async function deviceKey(s: Session, { create = true } = {}): Promise<DeviceKey> {
+export function deviceKey(s: Session, { create = true } = {}): Promise<DeviceKey> {
+  const find = () => findKey(s, create);
+  // Of several commands that need the first key at once one makes it, and the others wait and find that one. If each made
+  // its own, the site could end up with another one than this computer.
+  return loadConfig()?.vault_public_key ? find() : alone(join(profileDir(), "vault-key.lock"), find);
+}
+
+async function findKey(s: Session, create: boolean): Promise<DeviceKey> {
   const { stored, unread } = await usableKeys();
   const config = loadConfig();
   const known = stored.find((k) => k.publicKey === config?.vault_public_key);

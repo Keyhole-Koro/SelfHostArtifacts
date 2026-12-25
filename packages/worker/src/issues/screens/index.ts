@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../../core/app.ts";
-import { Refusal, refuse } from "../../core/refusal.ts";
-import { ISSUES } from "../words.tsx";
+import { inTheirWords } from "../../ui/refused.ts";
+import { ISSUE_REFUSED } from "../refused.ts";
 import { issueForms } from "./forms.ts";
 import { issueScreen } from "./issue.tsx";
 import { listScreen } from "./list.tsx";
@@ -15,8 +15,4 @@ export const issuePages = new Hono<AppEnv>();
 for (const part of [listScreen, newScreen, settingsScreen, issueScreen, wasScreen, issueForms, writerRequests])
   issuePages.route("/", part);
 
-issuePages.onError((e, c) => {
-  if (!(e instanceof Refusal)) throw e;
-  // What agents are told to do next is not for people: some refusals have words of their own here.
-  return refuse(c, new Refusal(e.status, e.code, ISSUES.problems[e.code] ?? e.message, e.extra));
-});
+issuePages.onError(inTheirWords(ISSUE_REFUSED));

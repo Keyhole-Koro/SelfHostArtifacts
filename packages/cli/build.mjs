@@ -23,6 +23,11 @@ const { metafile } = await build({
 const bundled = Object.values(metafile.outputs).flatMap((file) => Object.keys(file.inputs));
 writeFileSync("dist/LICENSES.txt", licencesOf(bundled));
 
+// Reading zod takes longer than all that is ours, and only the MCP server and a set of pages need it: they load it
+// themselves. What makes a schema when it is loaded brings zod along, such as some files of @artifact/shared.
+const early = readAtStart("dist/cli.js").filter((path) => metafile.inputs[path].imports.some((i) => isZod(i.path)));
+if (early.length) throw new Error(`Every command would load zod, because of ${early.join(" and ")}.`);
+
 rmSync("skills", { recursive: true, force: true });
 cpSync("../../skills", "skills", { recursive: true });
 cpSync("../../LICENSE", "LICENSE");
@@ -37,4 +42,18 @@ function licencesOf(files) {
     return `${name} ${version}\n\n${readFileSync(`${folder}/${file}`, "utf8").trim()}\n`;
   });
   return `The command has code of these packages in it.\n\n${licences.sort().join(`\n${"-".repeat(80)}\n\n`)}`;
+}
+
+/** What stands in this file of dist/ and in those that it imports before it runs, but for zod itself. */
+function readAtStart(output, seen = new Set()) {
+  if (seen.has(output)) return [];
+  seen.add(output);
+  const { inputs, imports } = metafile.outputs[output];
+  const needed = imports.filter(({ kind, external }) => kind === "import-statement" && !external);
+  const files = [...Object.keys(inputs), ...needed.flatMap(({ path }) => readAtStart(path, seen))];
+  return files.filter((path) => !isZod(path));
+}
+
+function isZod(path) {
+  return path.includes("/node_modules/zod/");
 }

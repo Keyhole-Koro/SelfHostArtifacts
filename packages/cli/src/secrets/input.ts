@@ -1,6 +1,6 @@
 import { ArtifactError } from "../error.ts";
 import type { Zod } from "../operation.ts";
-import type { KeySelection } from "../secret.ts";
+import type { KeySelection } from "./items.ts";
 
 /** What several of the tools take, and how the command writes the same. */
 

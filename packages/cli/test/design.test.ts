@@ -1,21 +1,13 @@
-import { generateKeyPairSync } from "node:crypto";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { buffer } from "node:stream/consumers";
 import type { DesignResponse } from "@artifact/shared";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { createServer as createMcp } from "../src/mcp.ts";
 import { formatInstructions, instructionsFor } from "../src/pages/design.ts";
-import { paths, saveConfig } from "../src/profile.ts";
+import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
+import { agent } from "./mcp-fixture.ts";
 
-/** A stand-in for the Worker: it takes any page, and answers GET /api/v1/design with `answer` (undefined: an older site, which sends you to sign in). */
-let server: Server;
-let host = "";
+/** A site that takes any page, and answers GET /api/v1/design with `answer` (undefined: an older one, which sends you to sign in). */
+let f: CliFixture;
 let answer: DesignResponse | undefined;
 let asked: string[];
 const page = (project: string | null, text: string, more: Partial<DesignResponse["pages"][number]> = {}) => ({
@@ -28,70 +20,37 @@ const page = (project: string | null, text: string, more: Partial<DesignResponse
   text,
   ...more,
 });
+const PUBLISHED = "c".repeat(16);
 
 beforeEach(async () => {
-  process.env["XDG_CONFIG_HOME"] = mkdtempSync(join(tmpdir(), "artifact-design-"));
-  process.env["ARTIFACT_KEYRING"] = "file";
-  process.env["ARTIFACT_PROJECT"] = "Deck";
   answer = { pages: [], left_out: [] };
   asked = [];
-  server = createServer(async (req, res) => {
-    await buffer(req);
-    res.setHeader("content-type", "application/json");
-    const url = req.url!;
+  f = await cliFixture((method, url) => {
+    const published = (version: number) => ({ id: PUBLISHED, url: `${f.origin}/a/${PUBLISHED}`, version });
     if (url.startsWith("/api/v1/design")) {
-      if (!answer) return res.writeHead(302, { location: `/auth/login?next=${encodeURIComponent(url)}` }).end();
-      asked.push(new URL(url, "http://x").searchParams.get("project") ?? "");
-      return res.end(JSON.stringify(answer));
+      if (!answer) return { location: `/auth/login?next=${encodeURIComponent(url)}` };
+      asked.push(new URL(url, f.origin).searchParams.get("project") ?? "");
+      return { json: answer };
     }
-    if (url.startsWith("/auth/login"))
-      return res
-        .writeHead(200, { "content-type": "text/html; charset=UTF-8" })
-        .end("<!doctype html><title>Sign in</title>");
-    if (url === "/api/v1/blobs/check") return res.end(JSON.stringify({ missing: [] }));
-    if (url === "/api/v1/artifacts")
-      return res
-        .writeHead(201)
-        .end(JSON.stringify({ id: "c".repeat(16), url: `http://${host}/a/${"c".repeat(16)}`, version: 1 }));
-    if (req.method === "GET" && url === `/api/v1/artifacts/${"c".repeat(16)}`)
-      return res.end(
-        JSON.stringify({
-          id: "c".repeat(16),
-          title: "Page",
-          version: 1,
-          project: "Deck",
-          allow_connect: [],
-          versions: [],
-        }),
-      );
-    if (req.method === "PUT")
-      return res.end(JSON.stringify({ id: "c".repeat(16), url: `http://${host}/a/${"c".repeat(16)}`, version: 2 }));
-    res.statusCode = 404;
-    res.end("404 Not Found");
+    if (url.startsWith("/auth/login")) return { text: "<!doctype html><title>Sign in</title>" };
+    if (url === "/api/v1/blobs/check") return { json: { missing: [] } };
+    if (url === "/api/v1/artifacts") return { status: 201, json: published(1) };
+    if (method === "PUT") return { json: published(2) };
+    if (url === `/api/v1/artifacts/${PUBLISHED}`)
+      return { json: { ...published(1), title: "Page", project: "Deck", allow_connect: [], versions: [] } };
+    return { status: 404, text: "404 Not Found" };
   });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
-  saveConfig({ host, device_id: "dev1" });
-  mkdirSync(join(paths.key(), ".."), { recursive: true });
-  writeFileSync(paths.key(), generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }));
+  useProfile(f);
+  process.env["ARTIFACT_PROJECT"] = "Deck";
 });
 
 afterEach(() => {
   delete process.env["ARTIFACT_PROJECT"];
-  return new Promise<void>((done) => server.close(() => done()));
+  return f.close();
 });
 
-/** An agent's session with the MCP server: calls a tool, and gets its text. */
-async function agent() {
-  const client = new Client({ name: "test", version: "0" });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  await Promise.all([createMcp().connect(a), client.connect(b)]);
-  const call = async (name: string, args: Record<string, unknown> = {}) =>
-    ((await client.callTool({ name, arguments: args })).content as { text: string }[])[0]!.text;
-  return { client, call };
-}
 function file(name = "page.html"): string {
-  const path = join(mkdtempSync(join(tmpdir(), "artifact-design-page-")), name);
+  const path = join(mkdtempSync(join(f.work, "page-")), name);
   writeFileSync(path, "<title>Page</title><h1>Page</h1>");
   return path;
 }

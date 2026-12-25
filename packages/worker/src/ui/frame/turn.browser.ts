@@ -1,6 +1,5 @@
 import { all } from "../dom.browser.ts";
 import { morph } from "./morph.browser.ts";
-import { phrases } from "./phrases.browser.ts";
 
 /**
  * Going to another address of the same project without loading the page anew: the server draws the whole screen as always,
@@ -86,7 +85,6 @@ async function show(answer: Response, { how, held }: Turn, asked: string): Promi
   const [from, to] = [app(), app(next)];
   // Somewhere else, as when one has to sign in again, or a newer version of the site.
   if (!isNear(url) || !from || !to || version(next) !== version(document)) return location.assign(url);
-  phrases(to);
   document.title = next.title;
   if (how === "push") history.pushState(null, "", url);
   else if (how === "replace") history.replaceState(null, "", url);

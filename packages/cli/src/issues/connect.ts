@@ -1,11 +1,12 @@
 import type { HookSummary } from "@artifact/shared";
 import { type Session, session, signedJson } from "../client.ts";
 import { ArtifactError } from "../error.ts";
+import { localMinute } from "../format.ts";
 import { command } from "../operation.ts";
 import { flag, value } from "../options.ts";
+import { pause } from "../pause.ts";
 import { detectProject } from "../project.ts";
 import { openBrowser } from "../setup/browser.ts";
-import { minute } from "./format.ts";
 import { gh } from "./github.ts";
 import { usage } from "./line.ts";
 import { noIssuesIn, same, trackers } from "./projects.ts";
@@ -46,7 +47,6 @@ export interface ConnectOptions {
   helloMs?: number;
 }
 
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const hooksOf = async (s: Session) => (await signedJson<{ hooks: HookSummary[] }>(s, "GET", API)).hooks;
 
 /** Asks the site about a hook until it is as wanted, or for `ms`: what the site says of it then. Undefined: it is gone. */
@@ -195,7 +195,7 @@ export async function connectRepository(o: ConnectOptions, say: (line: string) =
 
 export function formatConnected(r: Connected): string {
   return [
-    `${r.made ? "Connected" : "Connected already"}: pull requests of ${r.repo} move the issues of ${r.project}.${r.last_at ? ` Last heard from GitHub ${minute(r.last_at)}: ${r.last_result}.` : ""}`,
+    `${r.made ? "Connected" : "Connected already"}: pull requests of ${r.repo} move the issues of ${r.project}.${r.last_at ? ` Last heard from GitHub ${localMinute(r.last_at)}: ${r.last_result}.` : ""}`,
     ...r.notes,
   ].join("\n");
 }

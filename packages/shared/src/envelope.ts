@@ -26,7 +26,9 @@ export const envelopeSchema = (mostBytes: number, tooLarge: string) =>
     iv: IV,
     ct: ciphertext(mostBytes, tooLarge),
   });
+export type Envelope = z.infer<ReturnType<typeof envelopeSchema>>;
 
 /** Encrypted with a key that both sides have (AES-256-GCM). */
 export const sealedSchema = (mostBytes: number, tooLarge: string) =>
   z.object({ v: z.literal(1), iv: IV, ct: ciphertext(mostBytes, tooLarge) });
+export type Sealed = z.infer<ReturnType<typeof sealedSchema>>;

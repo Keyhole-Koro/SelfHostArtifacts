@@ -139,6 +139,16 @@ it("the status says for each target what is there, and what `vault push` would b
 });
 
 describe("vault target", () => {
+  it("takes a Worker with an underscore in its name, and push delivers there", async () => {
+    const boat = "wrangler://my_boat/DOOR";
+    f.fake("wrangler", `cat >/dev/null; echo "$*" >> "${f.work}/asked"; echo '[{"name":"DOOR"}]'`);
+    expect(await vaultTargetAdd(COLLECTION, "DOOR", boat)).toMatchObject({ address: boat });
+    expect(await push({ only: ["wrangler"] })).toBe(
+      `✓ DOOR v1 → ${boat}: put, verified, the Worker was redeployed with the new secret\n1 delivered, 0 failed, 0 up to date.`,
+    );
+    expect(readFileSync(join(f.work, "asked"), "utf8")).toMatch(/^secret put DOOR --name my_boat /);
+  });
+
   it("removes a target by its address, in any spelling, or by its id", async () => {
     const [first, second] = await vaultTargets(COLLECTION, "DOOR");
     expect(await vaultTargetRemove(COLLECTION, "DOOR", ` ${HERE}? `)).toEqual({

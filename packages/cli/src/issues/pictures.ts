@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { type IssueDetail, MAX_ISSUE_FILE_BYTES } from "@artifact/shared";
-import { type Session, session, sha256Hex, signedFetch, signedJson, uploadMissing } from "../client.ts";
+import { sha256Hex } from "../bytes.ts";
+import { type Session, session, signedFetch, signedJson, uploadMissing } from "../client.ts";
 import { ArtifactError } from "../error.ts";
 
 /** Keeps a picture for the issues of a project. Returns the address that shows it in their texts. */

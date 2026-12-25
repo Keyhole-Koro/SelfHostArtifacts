@@ -1,11 +1,12 @@
 import { generateKeyPairSync } from "node:crypto";
 import { existsSync } from "node:fs";
 import { hostname } from "node:os";
-import type { PairPollResponse, PairStartResponse } from "@artifact/shared";
+import type { ApiError, PairPollResponse, PairStart, PairStartResponse } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
 import { ArtifactError } from "../error.ts";
 import { command } from "../operation.ts";
 import { type Given, value } from "../options.ts";
+import { pause } from "../pause.ts";
 import { loadConfig, originFor, type ProfileConfig, paths, saveConfig, writePrivateFile } from "../profile.ts";
 import { BROWSER_OPTIONS, openBrowser } from "./browser.ts";
 
@@ -17,8 +18,8 @@ const hostOf = (host: string) => host.replace(/^https?:\/\//, "").replace(/\/+$/
 const KEY_REFUSED = ["unknown_device", "bad_signature", "damaged_key"];
 
 /**
- * This computer's pairing with a deployment (the one it has, when none is named) if the site still accepts
- * its key. Pairing again would make it a new device, which can open nothing in the vault.
+ * This computer's pairing with a site (the one it has, when none is named) if that still accepts its key.
+ * Pairing again would make it a new device, which can open nothing in the vault.
  */
 export async function workingPairing(host?: string): Promise<ProfileConfig | undefined> {
   const config = loadConfig();
@@ -33,15 +34,15 @@ export async function workingPairing(host?: string): Promise<ProfileConfig | und
   }
 }
 
-/** Asks a deployment to let this computer in: with the code that comes back the owner approves it. */
+/** Asks a site to let this computer in: with the code that comes back the owner approves it. */
 async function startPairing(origin: string, name: string, publicKey: string): Promise<PairStartResponse> {
   try {
     const res = await fetch(`${origin}/api/v1/devices/pair`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name, public_key: publicKey }),
+      body: JSON.stringify({ name, public_key: publicKey } satisfies PairStart),
     });
-    const body = (await res.json()) as PairStartResponse & { error?: { message: string } };
+    const body = (await res.json()) as PairStartResponse & Partial<ApiError>;
     if (!res.ok) throw new ArtifactError(body.error?.message ?? `The server answered ${res.status}.`, "pair_failed");
     return body;
   } catch (e) {
@@ -53,7 +54,7 @@ async function startPairing(origin: string, name: string, publicKey: string): Pr
 export const LOGIN_OPTIONS = { host: value, name: value, ...BROWSER_OPTIONS };
 
 /**
- * Pairs this computer: makes a new Ed25519 key, asks the server for a code, and waits until
+ * Pairs this computer: makes a new Ed25519 key, asks the site for a code, and waits until
  * the owner approves it in the browser. Only the public key leaves this computer.
  */
 export async function pair(options: Given<typeof LOGIN_OPTIONS>): Promise<void> {
@@ -72,7 +73,7 @@ export async function pair(options: Given<typeof LOGIN_OPTIONS>): Promise<void> 
 
   const deadline = Date.parse(start.expires_at);
   while (Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, POLL_MS));
+    await pause(POLL_MS);
     const poll = await fetch(`${origin}/api/v1/devices/pair/${start.code}`)
       .then((res) => res.json() as Promise<PairPollResponse>)
       .catch(() => undefined); // It is asked again anyway.

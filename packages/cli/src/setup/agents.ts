@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { ArtifactError } from "../error.ts";
 import { profileName } from "../profile.ts";
+import { onPath } from "./on-path.ts";
 
 /** The agents on this computer that are given the MCP server and the skills, by the names of their commands. */
 export const AGENTS = ["codex", "gemini", "claude"] as const;
@@ -21,12 +22,6 @@ export function agentsFrom(option: string | undefined, others: readonly AgentCom
   });
 }
 
-function onPath(command: string): boolean {
-  const probe =
-    process.platform === "win32" ? spawnSync("where", [command]) : spawnSync("sh", ["-c", `command -v ${command}`]);
-  return probe.status === 0;
-}
-
 export function detectAgents(): AgentCommand[] {
   return AGENTS.filter(onPath);
 }
@@ -37,7 +32,7 @@ export function serverName(): string {
   return profile === "default" ? "artifact" : `artifact-${profile}`;
 }
 
-/** How agents should start this CLI: `artifact mcp` when it is on PATH, else node + this script. */
+/** How agents are to start the MCP server: `artifact mcp` when that is on the PATH, else node with this script. */
 function launchCommand(): string[] {
   const profileArgs = profileName() === "default" ? [] : ["--profile", profileName()];
   if (onPath("artifact")) return ["artifact", ...profileArgs, "mcp"];

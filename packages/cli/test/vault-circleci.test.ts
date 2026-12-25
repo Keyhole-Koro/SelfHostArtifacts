@@ -52,7 +52,7 @@ afterEach(async () => {
   await f.close();
 });
 
-/** Pushes KEY with this token, and everything that came back or went into the server's record, as one text. */
+/** Pushes KEY with this token, and everything that came back or went into the site's record, as one text. */
 async function push(token: { secret?: string; env?: string }) {
   if (token.secret !== undefined) await f.put("TOKEN", token.secret);
   if (token.env !== undefined) process.env["CIRCLECI_TOKEN"] = token.env;

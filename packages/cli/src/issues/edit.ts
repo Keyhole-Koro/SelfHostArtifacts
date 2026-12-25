@@ -1,7 +1,7 @@
 import type { IssueChangeResponse, IssueUpdate } from "@artifact/shared";
 import type { Agent } from "../agent.ts";
 import { session, signedJson } from "../client.ts";
-import { ArtifactError } from "../error.ts";
+import { ArtifactError, badArgs } from "../error.ts";
 import { workingBranch } from "../git.ts";
 import { command, tool } from "../operation.ts";
 import { flag, type Given, orEmpty, value, values } from "../options.ts";
@@ -211,7 +211,7 @@ const editTool = tool({
   }),
   run: async ({ issue: named, edits, ...change }, agent) => {
     const k = await keyOf(named);
-    if (edits && change.body !== undefined) throw new ArtifactError("Give body or edits, not both.", "bad_args");
+    if (edits && change.body !== undefined) throw badArgs("Give body or edits, not both.");
     let description: { body: string; base: string } | undefined;
     if (edits) {
       const base = (await issue(k)).body;

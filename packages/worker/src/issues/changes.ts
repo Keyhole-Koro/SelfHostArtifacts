@@ -67,7 +67,7 @@ export async function createIssue(work: Work, input: IssueCreate): Promise<Issue
     ...blocked_by.flatMap((ref) => link(stamp, "blocked_by", others(ref).id)),
     ...related.flatMap((ref) => link(stamp, "related", others(ref).id)),
     ...followText(origin, stamp, "", body),
-    ...(decision ? question(origin, stamp, decision, input.choices) : []),
+    ...(decision ? question(origin, stamp, decision, input) : []),
   ]);
   return (await issueById(db, id))!;
 }
@@ -180,14 +180,14 @@ function changeState(change: Change, { state, duplicate_of, branch, take }: Issu
 async function changeDecision(
   { db, config }: Work,
   change: Change,
-  { decision, choices, waiting }: IssueUpdate,
+  { decision, choices, recommended, waiting }: IssueUpdate,
   state: IssueState,
 ): Promise<string[]> {
   const { issue, fields, statements, at } = change;
   if (decision) {
     if (isClosed(state)) throw closedAsk(issue, state);
     fields.decision_at = issue.decision_at ?? at;
-    statements.push(...question(config.origin, change, decision, choices));
+    statements.push(...question(config.origin, change, decision, { choices, recommended }));
   } else if (decision === null) {
     const open = await openQuestions(db, issue.id);
     if (!open.length && !issue.decision_at) return [];

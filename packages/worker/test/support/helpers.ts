@@ -126,8 +126,9 @@ export function browserPost(
   cookie: string,
   form: Record<string, string>,
   origin: string | null = ORIGIN,
+  more: Record<string, string> = {},
 ): Promise<Response> {
-  const headers: Record<string, string> = { cookie, "content-type": "application/x-www-form-urlencoded" };
+  const headers: Record<string, string> = { cookie, "content-type": "application/x-www-form-urlencoded", ...more };
   if (origin !== null) headers["origin"] = origin;
   return SELF.fetch(`${ORIGIN}${path}`, {
     method: "POST",

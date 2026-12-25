@@ -1,13 +1,12 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { type VaultRotationPlan, vaultContext } from "@artifact/shared";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
 import { utf8 } from "../src/bytes.ts";
 import { generateKeyPair, importPrivateKey, randomKey, unwrapWith, wrapTo } from "../src/crypto.ts";
 import { vaultRevoke, vaultRotate } from "../src/vault/rotation.ts";
-import { type CliFixture, cliFixture } from "./cli-fixture.ts";
+import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
+import { giveVaultKey } from "./vault-fixture.ts";
 
-/** One collection, as the site keeps it. What another computer does in between is played through `beforeRotate`. */
+/** One collection, as the site keeps it. What another computer does in between is in `refuse`. */
 const NAME = "harbor-prod";
 const PATH = `/api/v1/vault/collections/${NAME}`;
 
@@ -90,19 +89,8 @@ beforeEach(async () => {
     }
     return { status: 404, json: { error: { code: "not_found", message: `no ${method} ${url}` } } };
   });
-  const config = join(f.profile, "config.json");
-  writeFileSync(
-    config,
-    JSON.stringify({
-      ...(JSON.parse(readFileSync(config, "utf8")) as object),
-      vault_member_id: "member1",
-      vault_public_key: device.publicKey,
-    }),
-  );
-  writeFileSync(join(f.profile, "vault-key.json"), JSON.stringify(device.privateJwk), { mode: 0o600 });
-  process.env["XDG_CONFIG_HOME"] = join(f.work, "config");
-  process.env["ARTIFACT_KEYRING"] = "file";
-  delete process.env["ARTIFACT_PROFILE"];
+  giveVaultKey(f, "member1", device);
+  useProfile(f);
 });
 afterEach(() => f.close());
 

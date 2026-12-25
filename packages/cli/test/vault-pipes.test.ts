@@ -1,10 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "@artifact/testing";
 import { ArtifactError } from "../src/error.ts";
-import { ALLOWED_USES, checkCommand, containsValue, pipeValue, shellQuote, WITHHELD } from "../src/vault-command.ts";
+import { ALLOWED_USES, checkCommand } from "../src/vault/pipes/check.ts";
+import { containsValue, shownOutputs, WITHHELD } from "../src/vault/printed.ts";
+import { shellQuote } from "../src/vault/shell-quote.ts";
 
 afterEach(() => {
   delete process.env["ARTIFACT_GCLOUD"];
@@ -49,6 +51,9 @@ describe("checkCommand", () => {
         "staging",
       ]).args,
     ).toEqual(["secret", "put", "API_KEY", "--config", "/home/me/app/wrangler.jsonc", "--env", "staging"]);
+    expect(checkCommand(["wrangler", "secret", "put", "API_KEY", "--name", "my_boat"]).display).toBe(
+      "wrangler secret put API_KEY --name my_boat",
+    );
     expect(
       checkCommand(["circleci", "context", "store-secret", "github", "my-org", "my-context", "API_KEY"]).args,
     ).toEqual(["context", "store-secret", "github", "my-org", "my-context", "API_KEY"]);
@@ -57,9 +62,9 @@ describe("checkCommand", () => {
   it("runs gcloud itself, not the ARTIFACT_GCLOUD wrapper that vault push takes", () => {
     // A wrapper is a program of its own, often kept where an agent edits files.
     process.env["ARTIFACT_GCLOUD"] = "/home/me/tools/gcloud-wrapper";
-    const plan = checkCommand(["gcloud", "secrets", "versions", "add", "api-key", "--data-file=-"]);
-    expect(plan.bin).toBe("gcloud");
-    expect(plan.display).toBe("gcloud secrets versions add api-key --data-file=-");
+    const { pipe, display } = checkCommand(["gcloud", "secrets", "versions", "add", "api-key", "--data-file=-"]);
+    expect(pipe.tool).toBe("gcloud");
+    expect(display).toBe("gcloud secrets versions add api-key --data-file=-");
   });
 
   it("refuses spellings a tool would read differently from this check", () => {
@@ -200,18 +205,22 @@ describe("containsValue", () => {
   });
 });
 
-describe("pipeValue", () => {
-  it("withholds both outputs when the value is split between them", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "artifact-pipe-test-"));
-    const bin = join(dir, "split");
+describe("shownOutputs", () => {
+  const value = Buffer.from("fake-split-0123456789abcdefghi");
+  const shown = (stdout: string, stderr: string) => shownOutputs({ code: 0, stdout, stderr }, value);
+
+  it("withholds the output that holds the value, and both when it is split between them", () => {
+    expect(shown(` stored ${value} \n`, " done \n")).toEqual({ stdout: WITHHELD, stderr: "done" });
     // Fifteen characters on each output: neither holds 16 in a row, the two together do.
-    writeFileSync(
-      bin,
-      `#!/bin/sh\nnode -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{process.stdout.write(s.slice(0,15));process.stderr.write(s.slice(15))})'\n`,
-    );
-    chmodSync(bin, 0o755);
-    const value = Buffer.from("fake-split-0123456789abcdefghi");
-    const r = await pipeValue({ tool: "gh", bin, args: [], display: "gh" }, value);
-    expect(r).toEqual({ exit_code: 0, stdout: WITHHELD, stderr: WITHHELD });
+    const halves = [value.toString().slice(0, 15), value.toString().slice(15)] as const;
+    for (const [stdout, stderr] of [halves, [...halves].reverse() as [string, string]])
+      expect(shown(stdout, stderr)).toEqual({ stdout: WITHHELD, stderr: WITHHELD });
+  });
+
+  it("shows the beginning of what is long, and nothing of what is longer than 64 KiB", () => {
+    expect(shown("-".repeat(65536), "-".repeat(65537))).toEqual({
+      stdout: "-".repeat(2000),
+      stderr: "(not shown: more than 64 KiB of output)",
+    });
   });
 });

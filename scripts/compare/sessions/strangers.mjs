@@ -19,8 +19,11 @@ export default async function strangers(open) {
   const inPlace = (route) =>
     route
       .replace(/:name\{[^/]*/, `${sha256}.png`)
-      .replace(/:(\w+)(\{[^/]*)?/g, (_, name) => there[name] ?? "Harbor")
+      .replace(/:(\w+)(?:\{([^/]*)\})?/g, (_, name, pattern) => fitting(pattern, there[name] ?? "Harbor"))
       .replace("*", "index.html");
+  /** What a route takes: `it`, or the first of its words, or a number. */
+  const fitting = (pattern, it) =>
+    !pattern || new RegExp(`^(?:${pattern})$`).test(it) ? it : (/^\w+(?=\|)/.exec(pattern)?.[0] ?? "1");
 
   for (const [method, route] of site.routes) {
     if (route === "/auth/logout") continue; // they would all be signed out for the rest
