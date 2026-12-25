@@ -60,7 +60,7 @@ export async function renewContentLease(db: D1Database, lease: string): Promise<
 }
 
 /** Libraries that artifacts may load. Keep in sync with skills/selfhost-artifact-design/references/libraries.md. */
-export const SCRIPT_CDNS = ["https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "https://unpkg.com"];
+const SCRIPT_CDNS = ["https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "https://unpkg.com"];
 const STYLE_HOSTS = [...SCRIPT_CDNS, "https://fonts.googleapis.com"];
 const FONT_HOSTS = [...SCRIPT_CDNS, "https://fonts.gstatic.com"];
 
@@ -81,15 +81,9 @@ export const SANDBOX_FLAGS =
 /**
  * `origin` is the site's own, which connect-src names beside 'self': for a sandboxed page, 'self' alone no longer
  * covers its own files in Safari's engine (seen in WebKit 27.2; 26.0 still took it), and a Markdown page, an
- * editor or a PDF could not load its text. `extraConnect` adds sources of our own choosing, for one of our
- * pages (the PDF screen's PDF.js data, see pdf.ts).
+ * editor or a PDF could not load its text.
  */
-export function contentSecurityPolicy(
-  origin: string,
-  allowConnect: string[],
-  extraConnect: readonly string[] = [],
-): string {
-  const connect = ["'self'", origin, ...allowConnect.map((h) => `https://${h}`), ...extraConnect];
+function contentSecurityPolicy(origin: string, connect: string[]): string {
   return [
     `sandbox ${SANDBOX_FLAGS}`,
     "default-src 'self' data: blob:",
@@ -98,22 +92,18 @@ export function contentSecurityPolicy(
     `font-src 'self' data: ${FONT_HOSTS.join(" ")}`,
     `img-src 'self' data: blob: ${SCRIPT_CDNS.join(" ")}`,
     "media-src 'self' data: blob:",
-    `connect-src ${connect.join(" ")}`,
+    `connect-src ${["'self'", origin, ...connect].join(" ")}`,
     "form-action 'self'",
     "frame-ancestors 'self'",
     "base-uri 'self'",
   ].join("; ");
 }
 
-export function contentHeaders(
-  origin: string,
-  contentType: string,
-  allowConnect: string[],
-  extraConnect: readonly string[] = [],
-): Headers {
+/** `connect` is where the page may fetch from besides the site itself. */
+export function contentHeaders(origin: string, type: string, connect: string[] = []): Headers {
   return new Headers({
-    "content-type": contentType,
-    "content-security-policy": contentSecurityPolicy(origin, allowConnect, extraConnect),
+    "content-type": type,
+    "content-security-policy": contentSecurityPolicy(origin, connect),
     // Requests from the opaque origin are cross-origin; the token in the path is the authorization.
     "access-control-allow-origin": "*",
     "x-content-type-options": "nosniff",

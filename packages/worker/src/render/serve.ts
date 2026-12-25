@@ -1,12 +1,19 @@
-import { type Context, Hono } from "hono";
+/**
+ * /c/<token>/<path>: the files of one version of a page, for the frame that shows it. The token says which version, so
+ * relative addresses in the page lead to files of the same one, and no cookie is asked for. Every answer has the policy
+ * of content.ts: the page stays in its sandbox also when somebody opens its address in a tab.
+ */
+import type { VersionFile } from "@artifact/shared";
+import { Hono } from "hono";
 import { getUser } from "../accounts/users.ts";
 import type { AppEnv } from "../core/app.ts";
-import type { Actor } from "../core/work.ts";
+import { utf8 } from "../core/encoding.ts";
+import { Refusal } from "../core/refusal.ts";
+import type { Work } from "../core/work.ts";
 import { blobKey } from "../pages/blobs.ts";
 import { setPages } from "../pages/sets.ts";
 import { shareActive } from "../pages/share.ts";
-import { getArtifact, getVersion } from "../pages/store.ts";
-import { jsonInScript } from "../ui/inline.ts";
+import { type ArtifactRow, getArtifact, getVersion, type VersionRow } from "../pages/store.ts";
 import { contentHeaders, readContentToken } from "./content.ts";
 import doc from "./doc/doc.browser.ts?script";
 import { DOC_CSS, DOC_PATH, docHtml } from "./doc.ts";
@@ -14,152 +21,190 @@ import editor from "./editor/editor.browser.ts?script";
 import { EDITOR_PATH, editorHtml } from "./editor.ts";
 import { macroData } from "./macro-data.ts";
 import type { MacroData } from "./macros.ts";
-import nav from "./nav/nav.browser.ts?script";
+import { NAV_PATH, navJs } from "./nav.ts";
 import pdf from "./pdf/pdf.browser.ts?script";
-import { PDF_CONNECT, PDF_CSS, PDF_PATH, pdfHtml } from "./pdf.ts";
+import { PDFJS_FOLDER } from "./pdf/pdfjs.ts";
+import { PDF_CSS, pdfHtml } from "./pdf.ts";
 import source from "./source/source.browser.ts?script";
 import { editableFiles, RAW_PREFIX, SOURCE_PATH, sourceHtml } from "./source.ts";
 
-/**
- * Serves an artifact's files at /c/:token/<path>. The token (from the viewer page) says which
- * artifact and version; relative URLs in the page resolve under the same token, so no cookie
- * is involved. Every response carries the CSP sandbox, so the page runs in an opaque origin
- * even when opened outside the viewer's iframe.
- */
+const HTML = "text/html; charset=utf-8";
+const SCRIPT = "text/javascript; charset=utf-8";
+const STYLES = "text/css; charset=utf-8";
+const JSON_TEXT = "application/json; charset=utf-8";
+const TEXT = "text/plain; charset=utf-8";
+const NOT_KEPT = { "cache-control": "no-store" };
+
 export const content = new Hono<AppEnv>();
 
-export const NAV_PATH = "!artifact/nav.js"; // "!" cannot start a published file's name, so no page can clash with it
-const MACROS_PATH = "!artifact/macros.json";
+content.on(["GET", "HEAD"], "/:token/*", async (c) => {
+  const work = c.get("work");
+  const token = c.req.param("token");
+  const shown = await shownBy(work, token);
+  const path = fileNamed(c.req.path.slice(`/c/${token}/`.length), shown.version.entry);
+  const file = ourFile(work, shown, path) ?? pageFile(work, shown, path, token);
+  const hosts = shown.version.allow_connect.map((host) => `https://${host}`);
+  const headers = contentHeaders(work.config.origin, file.type, [...hosts, ...(file.connect ?? [])]);
+  for (const [name, value] of Object.entries(file.headers ?? {})) headers.set(name, value);
+  return new Response(c.req.method === "HEAD" ? null : await file.body(), { headers });
+});
 
-/**
- * The script of every page (nav/nav.browser.ts). `pages` are the files that are the first one of another page, with that
- * page's id: pages that were published together share all files. They stay out of the page's own scope.
- */
-const navJs = (pages: Record<string, string>) => `(() => {\nconst PAGES = ${jsonInScript(pages)};\n${nav}})();\n`;
+content.onError((error, c) => {
+  if (!(error instanceof Refusal)) throw error;
+  const { status, code, message } = error;
+  // The screen around the frame knows the address that is good now.
+  const inFrame = code === "ran_out" && c.req.header("sec-fetch-dest") === "iframe";
+  const headers = contentHeaders(c.get("config").origin, inFrame ? HTML : TEXT);
+  return new Response(inFrame ? ranOutHtml(message) : message, { status, headers });
+});
 
-/** The bytes of `body`, then `tail`. */
+const ranOutHtml = (message: string): string =>
+  `<!doctype html><html lang="en"><meta charset="utf-8"><title>Expired</title><p>${message}</p><script>parent.postMessage({ type: "artifact:ran-out" }, "*");</script></html>`;
+
+/** What a token leads to. */
+interface Shown {
+  page: ArtifactRow;
+  version: VersionRow;
+  /** By a public link, which shows the page and nothing else. All others have it open in the viewer, or in an editor. */
+  isPublic: boolean;
+  /** The id of who has it open there. */
+  reader: string | undefined;
+}
+
+async function shownBy({ db, env }: Work, token: string): Promise<Shown> {
+  const claims = await readContentToken(db, env.CONTENT_TOKEN_SECRET, token);
+  if (!claims) throw new Refusal(403, "ran_out", "This link has expired. Reopen the artifact from its page.");
+  const page = await getArtifact(db, claims.a);
+  if (!page) throw new Refusal(404, "not_found", "This artifact was deleted.");
+  const isPublic = claims.s !== undefined;
+  // A token from a public link dies with the link: turned off, replaced or expired.
+  if (isPublic && !(shareActive(page) && page.share_nonce === claims.s))
+    throw new Refusal(403, "link_ended", "This public link was turned off or has expired.");
+  const version = await getVersion(db, claims.a, claims.v);
+  if (!version) throw new Refusal(404, "not_found", "This version no longer exists.");
+  return { page, version, isPublic, reader: claims.u };
+}
+
+/** The file that an address names: without a name, the first one of the page, or the index of a folder. */
+function fileNamed(address: string, entry: string): string {
+  if (address === "") return entry;
+  try {
+    const path = decodeURIComponent(address);
+    return path.endsWith("/") ? `${path}index.html` : path;
+  } catch {
+    throw new Refusal(400, "bad_path", "Bad path.");
+  }
+}
+
+interface Served {
+  type: string;
+  /** Made only when it is sent: whoever asks for the head alone does not need it. */
+  body: () => BodyInit | Promise<BodyInit>;
+  headers?: Record<string, string>;
+  /** Where this file may fetch from, besides the site and the hosts that the page has asked for. */
+  connect?: string[];
+}
+
+/** Our own files, which are beside those of every page. No name of a page's file can begin with "!". */
+function ourFile(work: Work, shown: Shown, path: string): Served | undefined {
+  const { entry } = shown.version;
+  const isMarkdown = entry.endsWith(".md");
+  switch (path) {
+    case DOC_PATH:
+      return isMarkdown ? { type: HTML, body: () => docHtml(entry, !shown.isPublic) } : undefined;
+    case "!artifact/doc.js":
+      return { type: SCRIPT, body: () => doc };
+    case "!artifact/doc.css":
+      return { type: STYLES, body: () => DOC_CSS };
+    case "!artifact/macros.json":
+      return isMarkdown
+        ? { type: JSON_TEXT, body: async () => JSON.stringify(await macros(work, shown)), headers: NOT_KEPT }
+        : undefined;
+    case "!artifact/pdf.html":
+      return { type: HTML, body: pdfHtml, connect: [PDFJS_FOLDER] };
+    case "!artifact/pdf.js":
+      return { type: SCRIPT, body: () => pdf };
+    case "!artifact/pdf.css":
+      return { type: STYLES, body: () => PDF_CSS };
+    default:
+      return shown.isPublic ? undefined : viewerFile(work, shown, path);
+  }
+}
+
+/** What is there only in the viewer: the script of every page, and the two editors. */
+function viewerFile(work: Work, shown: Shown, path: string): Served | undefined {
+  const { entry, files } = shown.version;
+  const isMarkdown = entry.endsWith(".md");
+  if (path.startsWith(RAW_PREFIX)) return rawFile(work, shown.version, path.slice(RAW_PREFIX.length));
+  switch (path) {
+    case NAV_PATH:
+      return { type: SCRIPT, body: async () => navJs(await otherPages(work.db, shown)) };
+    case EDITOR_PATH:
+      return isMarkdown ? { type: HTML, body: () => editorHtml(entry) } : undefined;
+    case "!artifact/editor.js":
+      return { type: SCRIPT, body: () => editor };
+    case SOURCE_PATH:
+      return isMarkdown ? undefined : { type: HTML, body: () => sourceHtml(editableFiles(files, entry), entry) };
+    case "!artifact/source.js":
+      return { type: SCRIPT, body: () => source };
+    default:
+      return undefined;
+  }
+}
+
+/** What the macros of a page in Markdown show to its reader. On a public link that is nothing beyond the page. */
+async function macros(work: Work, { page, version, isPublic, reader }: Shown): Promise<MacroData> {
+  if (isPublic) return { public: true };
+  const user = reader ? await getUser(work.db, reader) : null;
+  const file = version.files[version.entry];
+  if (!user || !file) return {};
+  const { id, name, role } = user;
+  return macroData({ ...work, actor: { type: "user", id, name, role } }, page, file);
+}
+
+/** The other pages that were published together with this one, by the file that each begins with. They share all files. */
+async function otherPages(db: D1Database, { page, version }: Shown): Promise<Record<string, string>> {
+  const pages = page.set_id ? await setPages(db, page.set_id) : [];
+  const others = pages.filter(({ id, entry }) => id !== page.id && entry in version.files);
+  return Object.fromEntries(others.map(({ id, entry }) => [entry, id]));
+}
+
+/** For the editor of a page's source: the very bytes of a file, without the script that comes with a page. */
+function rawFile(work: Work, { files, entry }: VersionRow, name: string): Served {
+  const file = editableFiles(files, entry).includes(name) ? files[name] : undefined;
+  if (!file) throw new Refusal(404, "not_found", `No file ${name} to edit in this artifact.`);
+  return { type: TEXT, body: () => stored(work, file, name), headers: NOT_KEPT };
+}
+
+/** A file of the page itself. */
+function pageFile(work: Work, { version, isPublic }: Shown, path: string, token: string): Served {
+  // Only its own names: every object also answers to "constructor".
+  const file = Object.hasOwn(version.files, path) ? version.files[path] : undefined;
+  if (!file) throw new Refusal(404, "not_found", `No file ${path} in this artifact.`);
+  // In the viewer an HTML page gets our script after its last byte: nothing is parsed, so it takes no CPU time to speak
+  // of. What comes after </html> still runs, in the body.
+  const inViewer = !isPublic && file.type.startsWith("text/html");
+  const tail = utf8(inViewer ? `\n<script src="/c/${token}/${NAV_PATH}"></script>\n` : "");
+  return {
+    type: file.type,
+    headers: { "content-length": String(file.size + tail.length) },
+    body: async () => {
+      const bytes = await stored(work, file, path);
+      return tail.length ? withTail(bytes, tail) : bytes;
+    },
+  };
+}
+
+async function stored({ blobs }: Work, { sha256 }: VersionFile, name: string): Promise<ReadableStream<Uint8Array>> {
+  const object = await blobs.get(blobKey(sha256));
+  if (object) return object.body;
+  throw new Refusal(500, "bytes_missing", `The stored bytes of ${name} are missing.`);
+}
+
 function withTail(body: ReadableStream<Uint8Array>, tail: Uint8Array): ReadableStream<Uint8Array> {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>({
-    flush(controller) {
-      controller.enqueue(tail);
-    },
+    flush: (controller) => controller.enqueue(tail),
   });
   void body.pipeTo(writable);
   return readable;
 }
-
-function plain(c: Context<AppEnv>, status: number, text: string) {
-  const headers = contentHeaders(c.get("config").origin, "text/plain; charset=utf-8", []);
-  return new Response(text, { status, headers });
-}
-
-/** An address that has run out, or never was one. In a frame it also tells the screen around it, which knows the one that is good now. */
-function ranOut(c: Context<AppEnv>) {
-  const text = "This link has expired. Reopen the artifact from its page.";
-  if (c.req.header("sec-fetch-dest") !== "iframe") return plain(c, 403, text);
-  const tell = 'parent.postMessage({ type: "artifact:ran-out" }, "*");';
-  const headers = contentHeaders(c.get("config").origin, "text/html; charset=utf-8", []);
-  return new Response(
-    `<!doctype html><html lang="en"><meta charset="utf-8"><title>Expired</title><p>${text}</p><script>${tell}</script></html>`,
-    { status: 403, headers },
-  );
-}
-
-content.on(["GET", "HEAD"], "/:token/*", async (c) => {
-  const token = c.req.param("token");
-  const origin = c.get("config").origin;
-  const claims = await readContentToken(c.env.DB, c.env.CONTENT_TOKEN_SECRET, token);
-  if (!claims) return ranOut(c);
-  const artifact = await getArtifact(c.env.DB, claims.a);
-  if (!artifact) return plain(c, 404, "This artifact was deleted.");
-  // A token from a public link dies with the link: turned off, replaced or expired.
-  if (claims.s !== undefined && !(shareActive(artifact) && artifact.share_nonce === claims.s)) {
-    return plain(c, 403, "This public link was turned off or has expired.");
-  }
-  const version = await getVersion(c.env.DB, claims.a, claims.v);
-  if (!version) return plain(c, 404, "This version no longer exists.");
-
-  let path: string;
-  try {
-    path = decodeURIComponent(c.req.path.slice(`/c/${token}/`.length));
-  } catch {
-    return plain(c, 400, "Bad path.");
-  }
-  if (path === "" || path.endsWith("/")) path = path + (path === "" ? version.entry : "index.html");
-  const viewerFrame = claims.s === undefined;
-  // The set's other pages, by the file each opens: what nav.js turns links to into the pages themselves.
-  const otherPages: Record<string, string> = {};
-  if (viewerFrame && path === NAV_PATH && artifact.set_id) {
-    for (const p of await setPages(c.env.DB, artifact.set_id))
-      if (p.id !== artifact.id && p.entry in version.files) otherPages[p.entry] = p.id;
-  }
-  // The files that come with every page: the link script, and for a Markdown page its renderer
-  // (also on public links) and its editor (only for the viewer).
-  const builtIn: Record<string, [string, () => string] | undefined> = {
-    [NAV_PATH]: viewerFrame ? ["text/javascript; charset=utf-8", () => navJs(otherPages)] : undefined,
-    [DOC_PATH]: version.entry.endsWith(".md")
-      ? ["text/html; charset=utf-8", () => docHtml(version.entry, viewerFrame)]
-      : undefined,
-    "!artifact/doc.js": ["text/javascript; charset=utf-8", () => doc],
-    "!artifact/doc.css": ["text/css; charset=utf-8", () => DOC_CSS],
-    [EDITOR_PATH]:
-      viewerFrame && version.entry.endsWith(".md")
-        ? ["text/html; charset=utf-8", () => editorHtml(version.entry)]
-        : undefined,
-    "!artifact/editor.js": viewerFrame ? ["text/javascript; charset=utf-8", () => editor] : undefined,
-    [SOURCE_PATH]:
-      viewerFrame && !version.entry.endsWith(".md")
-        ? ["text/html; charset=utf-8", () => sourceHtml(editableFiles(version.files, version.entry), version.entry)]
-        : undefined,
-    "!artifact/source.js": viewerFrame ? ["text/javascript; charset=utf-8", () => source] : undefined,
-    // The PDF screen, for any of the artifact's PDFs (see pdf.ts).
-    [PDF_PATH]: ["text/html; charset=utf-8", pdfHtml],
-    "!artifact/pdf.js": ["text/javascript; charset=utf-8", () => pdf],
-    "!artifact/pdf.css": ["text/css; charset=utf-8", () => PDF_CSS],
-  };
-  // The source editor reads a file's own bytes, without the link script the viewer appends.
-  if (viewerFrame && path.startsWith(RAW_PREFIX)) {
-    const name = path.slice(RAW_PREFIX.length);
-    const file = editableFiles(version.files, version.entry).includes(name) ? version.files[name] : undefined;
-    if (!file) return plain(c, 404, `No file ${name} to edit in this artifact.`);
-    const headers = contentHeaders(origin, "text/plain; charset=utf-8", version.allow_connect);
-    headers.set("cache-control", "no-store");
-    if (c.req.method === "HEAD") return new Response(null, { headers });
-    const object = await c.env.BLOBS.get(blobKey(file.sha256));
-    return object ? new Response(object.body, { headers }) : plain(c, 500, `The stored bytes of ${name} are missing.`);
-  }
-  if (path === MACROS_PATH && version.entry.endsWith(".md")) {
-    const headers = contentHeaders(origin, "application/json; charset=utf-8", version.allow_connect);
-    headers.set("cache-control", "no-store");
-    if (c.req.method === "HEAD") return new Response(null, { headers });
-    let data: MacroData = viewerFrame ? {} : { public: true };
-    const user = viewerFrame && claims.u ? await getUser(c.env.DB, claims.u) : null;
-    const entry = version.files[version.entry];
-    if (user && entry) {
-      const actor: Actor = { type: "user", id: user.id, name: user.name, role: user.role };
-      data = await macroData({ ...c.get("work"), actor }, artifact, entry);
-    }
-    return new Response(JSON.stringify(data), { headers });
-  }
-  // Only their own names: every object also answers to "constructor".
-  const own = Object.hasOwn(builtIn, path) ? builtIn[path] : undefined;
-  if (own) {
-    const headers = contentHeaders(origin, own[0], version.allow_connect, path === PDF_PATH ? PDF_CONNECT : []);
-    return new Response(c.req.method === "HEAD" ? null : own[1](), { headers });
-  }
-  const file = Object.hasOwn(version.files, path) ? version.files[path] : undefined;
-  if (!file) return plain(c, 404, `No file ${path} in this artifact.`);
-
-  const headers = contentHeaders(origin, file.type, version.allow_connect);
-  // An HTML page opened in the viewer gets the link script after its last byte: no parsing, so
-  // no CPU time to speak of. Content after </html> still runs, in the body.
-  const tail =
-    viewerFrame && file.type.startsWith("text/html")
-      ? new TextEncoder().encode(`\n<script src="/c/${token}/${NAV_PATH}"></script>\n`)
-      : undefined;
-  headers.set("content-length", String(file.size + (tail?.length ?? 0)));
-  if (c.req.method === "HEAD") return new Response(null, { headers });
-  const object = await c.env.BLOBS.get(blobKey(file.sha256));
-  if (!object) return plain(c, 500, `The stored bytes of ${path} are missing.`);
-  return new Response(tail ? withTail(object.body, tail) : object.body, { headers });
-});

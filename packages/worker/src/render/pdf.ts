@@ -15,11 +15,6 @@ import { PDFJS_FOLDER, PDFJS_MODULES } from "./pdf/pdfjs.ts";
 export { default as PDF_JS } from "./pdf/pdf.browser.ts?script";
 export { PDFJS_MODULES, PDFJS_VERSION } from "./pdf/pdfjs.ts";
 
-/** What this page may fetch besides the artifact's files: what PDF.js loads by itself, from its one folder only. */
-export const PDF_CONNECT = [PDFJS_FOLDER];
-
-export const PDF_PATH = "!artifact/pdf.html";
-
 /** The same for every PDF: which one to show comes after the "#". */
 export function pdfHtml(): string {
   const map = {
