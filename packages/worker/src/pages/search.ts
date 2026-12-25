@@ -164,6 +164,9 @@ async function pagesOfPassages(
   );
 }
 
+/** The words that somebody looks for. A null character would end a query of the index in the middle of a word. */
+export const wordsOf = (query = ""): string[] => query.replaceAll("\0", " ").split(/\s+/).filter(Boolean).slice(0, 8);
+
 /**
  * Pages whose title, description or text has every word of `query` (in any order). A word under 3
  * characters cannot use the trigram index, so a query with one is answered by a slower scan.
@@ -173,7 +176,7 @@ export async function searchPages(
   query: string,
   { labels = [], limit = 50 }: { labels?: readonly string[]; limit?: number } = {},
 ): Promise<SearchHit[]> {
-  const words = query.trim().split(/\s+/).filter(Boolean).slice(0, 8);
+  const words = wordsOf(query);
   if (words.length === 0) return [];
   const wanted = sql`a.deleted_at is null and ${withLabels(labels)} and ${visibleTo(actor)}`;
   if (words.every((word) => [...word].length >= 3)) {

@@ -3,6 +3,7 @@ import { type IssueState, issueRef } from "@artifact/shared";
 import { projectVisibleTo } from "../access/access.ts";
 import { joined, type Sql, sql } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";
+import { wordsOf } from "../pages/search.ts";
 
 export interface IssueFilter {
   project?: string;
@@ -20,8 +21,6 @@ export interface IssueFilter {
   /** Changed at this time or later. */
   since?: string;
 }
-
-export const wordsOf = (text = ""): string[] => text.trim().split(/\s+/).filter(Boolean).slice(0, 8);
 
 /** What an issue `i` with its tracker `t` has to say for these words. */
 export const saysAll = (actor: Actor, text: string | undefined): Sql =>

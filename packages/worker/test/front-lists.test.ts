@@ -135,8 +135,8 @@ describe("the full list of issues", () => {
     expect(some, "the next words are looked for there too").toContain('name="issues.milestone" value="Summer"');
     expect(chips(some)).toEqual(["[Summer]", "[Open 1]", "Not begun 1"]);
     expect(listed(await centre("/p/Harbor/issues?q=HAR-2"))).toEqual(["# Backlog 1", "Order paint"]);
-    for (const odd of ["%", "_", '"', "'", "あ".repeat(80), "a ".repeat(120), "\\", "(", "*"])
-      expect((await see(`/p/Harbor/issues?q=${encodeURIComponent(odd)}`)).status, odd).toBe(200);
+    for (const odd of ["%", "_", '"', "'", "あ".repeat(80), "a ".repeat(120), "\\", "(", "*", "\0abc"])
+      expect((await see(`/p/Harbor/issues?q=${odd}`)).status, odd).toBe(200);
   });
 
   it("shows what is closed when nothing open has the words", async () => {

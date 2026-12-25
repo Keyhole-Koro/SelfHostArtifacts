@@ -6,8 +6,7 @@
 import type { IssueState } from "@artifact/shared";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
-import { MARK_END, MARK_START } from "../pages/search.ts";
-import { wordsOf } from "./filter.ts";
+import { MARK_END, MARK_START, wordsOf } from "../pages/search.ts";
 import { listIssues } from "./lists.ts";
 import { keyOf } from "./rows.ts";
 

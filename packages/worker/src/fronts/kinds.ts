@@ -2,10 +2,10 @@ import { type FRONT_FIELDS, type FrontKind, PRIORITY_NAMES, type Where } from "@
 import { projectVisibleTo, visibleTo } from "../access/access.ts";
 import { among, joined, Sql, type SqlValue, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
-import { saysAll, wordsOf } from "../issues/filter.ts";
+import { saysAll } from "../issues/filter.ts";
 import { CLOSED, OPEN } from "../issues/rows.ts";
 import { HOME_LABEL } from "../pages/lists.ts";
-import { namedWith } from "../pages/search.ts";
+import { namedWith, wordsOf } from "../pages/search.ts";
 
 /** Who looks at the front of which project, and what they have picked in it. */
 export interface Look {
