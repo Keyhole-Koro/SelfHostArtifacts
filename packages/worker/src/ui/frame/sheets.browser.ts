@@ -99,7 +99,8 @@ function cover(): void {
     if (isLost()) opener?.focus({ preventScroll: true });
     opener = undefined;
   }
-  if (isLost()) focusOn(document.querySelector("main"));
+  // A field that asks for it gets it from the browser, which may come to that only after this.
+  if (isLost() && !document.querySelector("[autofocus]")) focusOn(document.querySelector("main"));
 }
 
 /** A sheet that is pulled down at its upper edge. */
