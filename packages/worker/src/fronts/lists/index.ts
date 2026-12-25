@@ -10,6 +10,7 @@ import type { Around } from "../around.ts";
 import type { AnyRows } from "../blocks/index.ts";
 import { inside } from "../inside.ts";
 import type { WideLook } from "../kinds.ts";
+import { hasTree } from "../regions.ts";
 import { isPickedIn, placeAddress, type Scene } from "../scene.ts";
 import type { Order } from "../spot.ts";
 import { issueList } from "./issues.ts";
@@ -48,7 +49,7 @@ export async function listScreen(it: Around, kind: FrontKind): Promise<Html | un
     ...it,
     look,
     // Whoever comes to read begins at the beginning.
-    orders: front?.standard === "read" ? ["read", "new"] : ["new", "read"],
+    orders: front && hasTree(front.shape) ? ["read", "new"] : ["new", "read"],
     isBeside: (of, field) => !!front && isPickedIn(front.shape, of, field),
   });
   if (spot.part > 1 && (spot.part - 1) * list.size >= list.total) return undefined;

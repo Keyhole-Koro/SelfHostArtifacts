@@ -88,7 +88,6 @@ describe("the front that a project starts with", () => {
     await startIssues("Almanac", "ALM");
     await issue("Almanac", "Print it");
     expect((await read("Almanac")).body).toMatchObject({ standard: "read", now: { issues: 1 } });
-    expect((await frontOf(workOf(owner), "Almanac"))!.fits, "today it would begin with another one").toBe("work");
   });
 
   it("is for working where there are issues, also when all of them are closed", async () => {

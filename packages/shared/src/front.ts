@@ -21,6 +21,8 @@ export interface FrontField {
   /** All values that it can have, where they are the same in every project. */
   values?: readonly (string | boolean)[];
   sorts?: true;
+  /** A time. Its groups are the months, the latest first. */
+  time?: true;
 }
 export const FRONT_FIELDS = {
   issues: {
@@ -34,8 +36,8 @@ export const FRONT_FIELDS = {
     blocked: {},
     boxes: {},
     pulls: {},
-    opened: { sorts: true },
-    updated: { sorts: true },
+    opened: { sorts: true, time: true },
+    updated: { sorts: true, time: true },
   },
   pages: {
     title: { sorts: true },
@@ -43,8 +45,8 @@ export const FRONT_FIELDS = {
     version: {},
     by: {},
     comments: {},
-    created: { sorts: true },
-    updated: { sorts: true },
+    created: { sorts: true, time: true },
+    updated: { sorts: true, time: true },
   },
 } as const satisfies Record<FrontKind, Record<string, FrontField>>;
 

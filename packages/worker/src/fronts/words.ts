@@ -225,7 +225,11 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       byHand: "By hand",
       arrange: "Arrange the blocks",
       settings: "Members, GitHub and other settings",
-      switch: { work: "Switch to a screen for issues", read: "Switch to a screen for reading" },
+      switch: {
+        work: "Switch to a screen for issues",
+        read: "Switch to a screen for reading",
+        log: "Switch to a screen that begins with the newest page",
+      },
       details: "The shape of this screen (JSON)",
       offered: "An agent proposes",
       preview: "Preview",
@@ -280,7 +284,11 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       removed: (names) => `Removed ${names.map((name) => `“${name}”`).join(", ")}`,
       returned: (when) => `Back to the screen as of ${when}`,
       began: "Back to the first screen",
-      switched: { work: "Switched to a screen for issues", read: "Switched to a screen for reading" },
+      switched: {
+        work: "Switched to a screen for issues",
+        read: "Switched to a screen for reading",
+        log: "Switched to a screen that begins with the newest page",
+      },
     },
     parts: {
       added: "New",
@@ -387,7 +395,11 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       byHand: "自分で変える",
       arrange: "ブロックの配置を変える",
       settings: "メンバーやGitHubなどの設定",
-      switch: { work: "課題が中心の画面に切り替える", read: "ページが中心の画面に切り替える" },
+      switch: {
+        work: "課題が中心の画面に切り替える",
+        read: "ページを順に読む画面に切り替える",
+        log: "新しいページから並ぶ画面に切り替える",
+      },
       details: "画面の定義（JSON）",
       offered: "エージェントの提案",
       preview: "プレビュー",
@@ -442,7 +454,11 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       removed: (names) => `「${names.join("」「")}」を外しました`,
       returned: (when) => `${when}の画面に戻しました`,
       began: "最初の画面に戻しました",
-      switched: { work: "課題が中心の画面に切り替えました", read: "ページが中心の画面に切り替えました" },
+      switched: {
+        work: "課題が中心の画面に切り替えました",
+        read: "ページを順に読む画面に切り替えました",
+        log: "新しいページから並ぶ画面に切り替えました",
+      },
     },
     parts: {
       added: "追加",

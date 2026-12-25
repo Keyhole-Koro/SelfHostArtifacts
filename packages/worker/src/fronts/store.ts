@@ -5,7 +5,7 @@ import type { Actor } from "../core/work.ts";
 import { OPEN } from "../issues/rows.ts";
 import type { Part } from "./ideas.ts";
 import { tidy } from "./shape.ts";
-import type { Standard } from "./standard.ts";
+import { type Standard, standardFor } from "./standard.ts";
 
 /** How much there is in a project. */
 export interface Counts {
@@ -18,8 +18,10 @@ export interface Counts {
 
 export interface FrontRow {
   project: string;
-  /** Null: nobody has opened the front yet, and the standard one is not chosen. */
+  /** The standard front that it began with, or would begin with now. Null: there is nothing in the project yet. */
   standard: Standard | null;
+  /** It is the one that it began with: somebody has opened the front. */
+  isKept: boolean;
   n: number;
   newest: number;
   /** Null: the standard one. */
@@ -78,7 +80,8 @@ export type StoredChange = Stored & { readonly stored?: "change" };
 
 /** One row for every name; whether there is such a project is asked elsewhere. */
 export const frontQuery = (project: string): Sql =>
-  sql`select f.standard, coalesce(f.n, 0) as n, coalesce(f.newest, 0) as newest, c.shape, c.what,
+  sql`select coalesce(f.standard, ${standardFor(project)}) as standard, f.standard is not null as kept,
+        coalesce(f.n, 0) as n, coalesce(f.newest, 0) as newest, c.shape, c.what,
         (select count(*) from artifacts where project = p.name and deleted_at is null) as pages, i.issues, i.waiting,
         exists (select 1 from issue_trackers where project = p.name) as tracked,
         exists (select 1 from issues where project = p.name and deleted_at is null) as filed
@@ -88,10 +91,11 @@ export const frontQuery = (project: string): Sql =>
           where project = ${project} and state in ${OPEN} and deleted_at is null) i`;
 
 export function frontOfRow(project: string, row: Stored): FrontRow {
-  const { standard, n, newest, shape, what, pages, issues, waiting, tracked, filed } = row;
+  const { standard, kept, n, newest, shape, what, pages, issues, waiting, tracked, filed } = row;
   return {
     project,
     standard: standard as Standard | null,
+    isKept: !!kept,
     n: n as number,
     newest: newest as number,
     shape: shape ? tidy(JSON.parse(shape as string)) : null,
@@ -109,6 +113,10 @@ export const readFront = async (db: D1Database, project: string): Promise<FrontR
 /** From now on the project has this standard front, unless somebody was faster. */
 export const keepStandard = (db: D1Database, project: string, standard: Standard): Promise<number> =>
   run(db, sql`insert or ignore into fronts (project, standard) values (${project}, ${standard})`);
+
+/** The standard front that the project would begin with today. */
+export const fitting = async (db: D1Database, project: string): Promise<Standard | null> =>
+  (await first<{ fits: Standard | null }>(db, sql`select ${standardFor(project)} as fits`))!.fits;
 
 const COLUMNS = sql`project, n, state, base, steps, shape, idea, took_off, mark, undoes, began, what, why, asked, answer,
   counts, author_user, author_device, author_name, created_at, decided_at`;

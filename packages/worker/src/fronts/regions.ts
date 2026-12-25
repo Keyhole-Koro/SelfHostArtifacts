@@ -81,13 +81,19 @@ export function titleOf(block: FrontBlock, lang: Lang): string {
   }
 }
 
-/** The left pane holds all pages of the project, as a tree. */
-export const hasTree = (shape: Shape, there: Around["there"]): boolean =>
-  there.pages <= MOST_LEAVES &&
-  (shape.frame.left ?? []).some(
-    (block) =>
-      block.show === "list" && block.of === "pages" && block.as === "tree" && !Object.keys(block.where ?? {}).length,
-  );
+/** A block has the pages of the project in their order: as a tree, or by the months in which they came. */
+const hasPages = (block: FrontBlock): block is ListBlock =>
+  block.show === "list" &&
+  block.of === "pages" &&
+  (block.as === "tree" || !!block.group) &&
+  !Object.keys(block.where ?? {}).length;
+
+/** The left pane has them, so the page that is shown is marked there. */
+export const marksPage = ({ frame }: Shape): boolean => !!frame.left?.some(hasPages);
+
+/** The left pane has them in the order in which one reads them. */
+export const hasTree = ({ frame }: Shape): boolean =>
+  !!frame.left?.some((block) => hasPages(block) && block.as === "tree");
 
 /** A place inside a project: its top, or the full list of a kind. */
 export function placeIn({ look, there, screen }: Around, shape: Shape, to: FrontKind | "top"): Place {
@@ -107,7 +113,8 @@ export function placeIn({ look, there, screen }: Around, shape: Shape, to: Front
  */
 export function placesOf(it: Around, shape: Shape, at: FrontKind | "top", isInside = false): Place[] {
   const { keepsIssues, there } = it;
-  const isThere = { issues: keepsIssues, pages: there.pages > 0 && !hasTree(shape, there) };
+  const holdsAll = hasTree(shape) && there.pages <= MOST_LEAVES;
+  const isThere = { issues: keepsIssues, pages: there.pages > 0 && !holdsAll };
   const kinds = (["issues", "pages"] as const).filter((of) => (at === of && !isInside) || isThere[of]);
   if (!kinds.length) return [];
   return (["top", ...kinds] as const).map((to) => ({ ...placeIn(it, shape, to), current: at === to }));

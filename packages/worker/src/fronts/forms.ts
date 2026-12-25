@@ -30,6 +30,7 @@ import {
   takeBackMoves,
 } from "./owner.ts";
 import { FRONT_REFUSED } from "./refused.ts";
+import { STANDARDS } from "./standard.ts";
 import { type ChangeRow, dayOf, deleteWish, insertWish } from "./store.ts";
 import { FRONT_WORDS } from "./words.ts";
 
@@ -145,7 +146,7 @@ frontForms.post(`${FRONT}/changes/:n{[0-9]+}/:deed`, onlyOwner, fromForm, async 
 
 frontForms.post(`${FRONT}/standard`, onlyOwner, fromForm, async (c) => {
   const fields = await formFields(c);
-  const to = checked(z.enum(["work", "read"]), fields.one("to"));
+  const to = checked(z.enum(STANDARDS), fields.one("to"));
   const { switched } = FRONT_WORDS[visitOf(c).lang].deeds;
   const change = await switchTo(c.var.work, c.req.param("project"), to, switched[to]);
   return change ? saying(c, fields, "made", change) : saying(c, fields, "same");

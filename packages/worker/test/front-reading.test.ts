@@ -73,6 +73,9 @@ describe("a project that is there to be read", () => {
     expect(wordsOf(pages!)).toBe("Pages 4 of 4 Tides Cover Winds Storms");
     expect(tree(pages!)).toEqual(tree(partOf(html, 'data-region="left"')));
     expect(others).toEqual([]);
+    const list = (await see("/p/Almanac/pages")).html;
+    expect(read(list, "left"), "beside the full list they are not there again").toBe("Top Pages 4");
+    expect(list, "and the pane stays").toContain('class="proj has-left"');
   });
 
   it("does not tell others who read what, and counts neither agents nor older versions", async () => {

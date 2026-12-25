@@ -65,7 +65,7 @@ export const frontBlockSchemas = {
     page: z
       .string()
       .describe(
-        'The id of a page; "home" for the home page of the project; or "stopped" to go on where the reader stopped, with the next page that they have not read',
+        'The id of a page; "home" for the home page of the project; "newest" for the last one that came; or "stopped" to go on where the reader stopped, with the next page that they have not read',
       ),
   }),
   steps: z.strictObject({ id, show: z.literal("steps") }),

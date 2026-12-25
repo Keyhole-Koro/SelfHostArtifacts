@@ -141,7 +141,7 @@ export async function around(c: Context<AppEnv>, name: string, list?: FrontKind)
     pulse: pulseOf(pulse),
   };
   // From the first time that the owner opens it, a project keeps the front that it has.
-  if (owner && front && !row.standard) work.later("front", () => keepStandard(work.db, name, front.standard));
+  if (owner && front && !front.isKept) work.later("front", () => keepStandard(work.db, name, front.standard));
   return it;
 }
 

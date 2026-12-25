@@ -8,7 +8,7 @@ import type { Front } from "./fronts.ts";
 import { mini } from "./mini.ts";
 import { frontAddress } from "./scene.ts";
 import { blocksOf, newPlaces, placeOf } from "./shape.ts";
-import { STANDARD_SHAPES, type Standard } from "./standard.ts";
+import { LOG, STANDARD_SHAPES, STANDARDS, type Standard } from "./standard.ts";
 import { factsPut } from "./steps.ts";
 import { type ChangeRow, dayOf } from "./store.ts";
 import { FRONT_WORDS } from "./words.ts";
@@ -61,23 +61,25 @@ ${waits && drawOffer(it, waits)}${open.filter(({ mark }) => mark === "new").map(
       )}</ul>`
     : null
 }<h3>${t.examples}</h3><div class="rows">${t.sentences.map((says, i) => leads(addressWith(screen.url, { panel: "ask", say: i + 1 }), says))}</div>
-<h3>${t.byHand}</h3><div class="rows">${leads(addressWith(screen.url, { panel: null, say: null, open: null, arrange: front.n }), t.arrange)}${drawOther(it, front)}${leads(settingsAddress(project.name), t.settings)}</div>
+<h3>${t.byHand}</h3><div class="rows">${leads(addressWith(screen.url, { panel: null, say: null, open: null, arrange: front.n }), t.arrange)}${drawOthers(it, front)}${leads(settingsAddress(project.name), t.settings)}</div>
 <details class="shape"><summary>${t.details}${icon("next", 16)}</summary><pre>${JSON.stringify(front.shape, null, 1)}</pre></details>`;
 }
 
-/** The way to the other one of the two fronts that a project can begin with, once there is something for it to show. */
-function drawOther({ screen, project }: Around, { standard, shape, counts }: Front): Piece {
+/** The ways to the other fronts that a project can begin with, as far as there is something for them to show. */
+function drawOthers({ screen, project }: Around, front: Front): Piece {
+  const { standard, shape, counts } = front;
   // It can have been switched since it began. Which one it is, its blocks tell, however they are arranged.
   const has = (name: Standard) =>
     blocksOf(STANDARD_SHAPES[name]).filter(({ block }) => placeOf(shape, block.id)).length;
-  const isForWork = has("work") === has("read") ? standard === "work" : has("work") > has("read");
-  const other = isForWork ? "read" : "work";
-  if (!counts[isForWork ? "pages" : "issues"]) return null;
-  return form(
-    screen,
-    `${frontAddress(project.name)}/standard`,
-    { to: other, back: addressWith(screen.url, {}) },
-    html`<button class="row">${says(FRONT_WORDS[screen.lang].change.switch[other])}</button>`,
+  const [now] = [standard, ...STANDARDS.filter((name) => name !== standard)].sort((a, b) => has(b) - has(a));
+  const shows = { work: counts.issues, read: counts.pages, log: counts.pages >= LOG };
+  return STANDARDS.filter((name) => name !== now && shows[name]).map((to) =>
+    form(
+      screen,
+      `${frontAddress(project.name)}/standard`,
+      { to, back: addressWith(screen.url, {}) },
+      html`<button class="row">${says(FRONT_WORDS[screen.lang].change.switch[to])}</button>`,
+    ),
   );
 }
 

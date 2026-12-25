@@ -10,14 +10,15 @@ import {
 import { DAYS_BETWEEN_ADDITIONS } from "./consent.ts";
 import type { Front } from "./fronts.ts";
 import { written } from "./shape.ts";
-import { STANDARD_SHAPES } from "./standard.ts";
+import { STANDARD_SHAPES, type Standard } from "./standard.ts";
 import { stepsBack } from "./steps.ts";
 
 /** The fields of a kind, with what can be done with each. */
 const fields = (kind: keyof typeof FRONT_FIELDS): string =>
   Object.entries<FrontField>(FRONT_FIELDS[kind])
-    .map(([name, { narrows, values, sorts }]) => {
-      const can = [narrows && "where, pick", narrows === "one" && "group", sorts && "sort"].filter(Boolean).join(", ");
+    .map(([name, { narrows, values, sorts, time }]) => {
+      const group = time ? "group (by month)" : narrows === "one" && "group";
+      const can = [narrows && "where, pick", group, sorts && "sort"].filter(Boolean).join(", ");
       return `  ${name}${values ? ` (${values.join(", ")})` : ""}${can ? `: ${can}` : ""}`;
     })
     .join("\n");
@@ -60,7 +61,7 @@ the reader's language.
   pick (${where("pick")}): the values of one field with their counts. The one that is picked narrows every block of its kind. of, field, title
   facts (${where("facts")}): numbers, texts and links. title, items, each with a label and one of: text; link (https); of and take
     (count, done: how many of all are done, last: when one changed last), with where
-  page (${where("page")}): one page. title, page: its id, "home", or "stopped": the next page that the reader has not read yet
+  page (${where("page")}): one page. title, page: its id, "home", "newest", or "stopped": the next page that the reader has not read yet
   steps (${where("steps")}): the pages before and after the one that is shown
 
 Fields of issues (only open ones are shown, unless "where" names a closed state):
@@ -89,11 +90,14 @@ function where(show: keyof typeof FRONT_BLOCKS): string {
   return FRONT_BLOCKS[show].join(", ");
 }
 
-const IS_FOR = { work: "work", read: "reading" };
+const IS_FOR = { work: "work", read: "reading", log: "a log" };
 
-/** What to think about in a project that still has the front that it began with, though it would begin with another one today. */
-export function hintFor({ standard, fits, shape }: Front): { say: string; steps: FrontStep[] } | undefined {
-  if (fits === standard || written(shape) !== written(STANDARD_SHAPES[standard])) return undefined;
+/** What to think about in a project that still has the front that it began with, though today it would begin with `fits`. */
+export function hintFor(
+  { standard, shape }: Front,
+  fits: Standard | null,
+): { say: string; steps: FrontStep[] } | undefined {
+  if (!fits || fits === standard || written(shape) !== written(STANDARD_SHAPES[standard])) return undefined;
   return {
     say: `It still has the front for ${IS_FOR[standard]} that it began with. With what is in it now, it would begin with the one for ${IS_FOR[fits]}, to which these steps lead.`,
     steps: stepsBack(STANDARD_SHAPES[fits], shape, shape).steps,
