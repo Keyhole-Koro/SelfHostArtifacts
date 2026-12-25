@@ -315,6 +315,22 @@ describe("the page tree in a project", () => {
       (await browserPost(`/a/${b.body.id}/parent`, viewer.cookie, { csrf: viewer.csrf, parent: "" })).status,
     ).not.toBe(303);
   });
+
+  it("moves a page one place up or down from the browser, as far as there is one", async () => {
+    const device = await createDevice();
+    const ids: string[] = [];
+    for (const title of ["One", "Two", "Three"])
+      ids.push((await publish(device, PAGE, { project: "TreeJ", title })).body.id);
+    const { cookie, csrf } = await sessionCookie("root");
+    const places = async (dir: string) => {
+      expect((await browserPost(`/a/${ids[2]}/order`, cookie, { csrf, dir })).status).toBe(303);
+      return Promise.all(ids.map(async (id) => (await detail(id)).position));
+    };
+    expect(await places("up")).toEqual([1, 3, 2]);
+    expect(await places("up")).toEqual([2, 3, 1]);
+    expect(await places("up")).toEqual([2, 3, 1]);
+    expect(await places("down")).toEqual([1, 3, 2]);
+  });
 });
 
 describe("who rearranges a project", () => {

@@ -75,6 +75,8 @@ describe("public links", () => {
     const path = await share(id, owner);
     expect((await browserGet(path.slice(0, -2) + "AA")).status).toBe(404);
     expect((await browserGet(`${path}x`)).status).toBe(404);
+    expect((await browserGet(`/s/${id}/not*a*key`)).status).toBe(404);
+    expect((await browserPost(`/a/${"0".repeat(16)}/share`, owner.cookie, { csrf: owner.csrf })).status).toBe(404);
   });
 
   it("shows the newest version after a republish", async () => {

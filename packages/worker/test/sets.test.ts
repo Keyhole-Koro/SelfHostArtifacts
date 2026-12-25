@@ -319,5 +319,10 @@ describe("page sets", () => {
     const moved = await publishSet(device, BUILD, { key: "bad", adopt: { map: elsewhere.body.id } });
     expect(moved.status).toBe(400);
     expect(moved.body.error.message).toContain("the project Elsewhere");
+    const under = await publishSet(device, BUILD, { key: "bad", parent: elsewhere.body.id });
+    expect(under.status).toBe(400);
+    expect(under.body.error.message).toBe(
+      "The parent page is in the project Elsewhere; the set's pages are in the project Sets.",
+    );
   });
 });
