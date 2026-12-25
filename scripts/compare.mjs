@@ -13,6 +13,9 @@
 // stand-ins for D1 and R2, the sessions, and the installed packages. The same code gives the same answers, so those of
 // the other version are kept in node_modules/.cache/compare for the next time.
 //
+// This is there for the rebuild that leads to 1.0, which touches nearly all of the code and must not change an answer by
+// accident. After that it will be made smaller.
+//
 // The exit code is 0 when nothing differs, 1 when something does, and 2 when the versions cannot be compared.
 
 import { execFileSync, spawn } from "node:child_process";
@@ -55,6 +58,14 @@ const PLACES = {
 const TOOLS = ["scripts/compare.mjs", "scripts/compare", "packages/worker/test/support", "pnpm-lock.yaml"];
 
 const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: "pipe" }).trim();
+
+function startOfBranch() {
+  try {
+    return git("merge-base", "HEAD", "origin/main");
+  } catch {
+    throw new Error("This shares no commit with origin/main. Say what to compare with: pnpm compare <commit or tag>");
+  }
+}
 
 /** Takes the files of a revision into a folder. */
 function takeOut(revision, folder) {
@@ -153,7 +164,8 @@ async function compare() {
     options: { only: { type: "string", default: "" }, save: { type: "string" } },
     allowPositionals: true,
   });
-  const revision = git("rev-parse", `${positionals[0] ?? git("merge-base", "HEAD", "origin/main")}^{commit}`);
+  const revision = git("rev-parse", `${positionals[0] ?? startOfBranch()}^{commit}`);
+  console.log("This takes a few minutes.");
   const kept = keptAt(revision);
   /** The answers of each version by session. */
   const results = { old: existsSync(kept) ? JSON.parse(readFileSync(kept, "utf8")) : {}, new: {} };
