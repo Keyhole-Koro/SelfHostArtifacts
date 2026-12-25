@@ -93,6 +93,14 @@ describe("papers", () => {
     await expect(paper(page, "Boat").getByRole("button", { name: "Float" })).toBeVisible();
   });
 
+  it("float, and are put back, when their button is pressed for as long as a person presses it", async () => {
+    const page = await open(map, mika);
+    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    for (const name of ["Float", "Put back", "Float"])
+      await paper(page, "Boat").getByRole("button", { name }).click({ delay: 100 }); // the papers are drawn meanwhile
+    await expect(paper(page, "Boat").getByRole("button", { name: "Put back" })).toBeVisible();
+  });
+
   it("open where a link is dropped, be it from the page or from the list beside it", async () => {
     const page = await open(map, mika);
     const carryToTheRight = async (link: Locator) => {

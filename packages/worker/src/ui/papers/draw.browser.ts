@@ -93,13 +93,20 @@ function drawBar(paper: Paper): void {
   const { section, parent, title, float } = viewOf(paper);
   section.setAttribute("aria-label", paper.title);
   section.classList.toggle("focused", paper === papers.focused);
-  parent.textContent = paper.parent.title;
-  title.textContent = paper.title;
+  write(parent, paper.parent.title);
+  write(title, paper.title);
   const floats = papers.isFloating(paper);
   const { on = "", onTitle = "", off = "", offTitle = "" } = float.dataset;
   float.setAttribute("aria-pressed", `${floats}`);
   float.title = floats ? onTitle : offTitle;
-  find(".pp-tool-text", float).textContent = floats ? on : off;
+  write(find(".pp-tool-text", float), floats ? on : off);
+}
+/**
+ * Writes a text, unless it is there already. A press on a paper draws all of them, and Safari takes a press and its
+ * release for a click only when the text under the pointer has not been replaced in between.
+ */
+function write(element: HTMLElement, text: string): void {
+  if (element.textContent !== text) element.textContent = text;
 }
 
 function drawSheets({ sheets }: Arrangement): void {
@@ -159,7 +166,7 @@ function drawMarks({ lines, tabs, corners }: Arrangement): void {
     const { id, title } = tab.paper;
     const element = mark(`tab ${id}`, () => make("button", { type: "button", className: "pp-label" }), tab);
     markAs(element, tab.paper);
-    element.textContent = title;
+    write(element, title);
     element.title = title;
   }
   for (const corner of corners) {
