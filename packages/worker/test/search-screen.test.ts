@@ -1,0 +1,104 @@
+/** The search as people see it: one field for the pages and issues of all projects that are open to them. */
+import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { sessionCookie } from "./support/helpers.ts";
+import { begin, guest, issue, linkTo, owner, page, partOf, see, wordsOf } from "./support/project.ts";
+import { env } from "./support/runtime.ts";
+
+const JAPANESE = { "accept-language": "ja" };
+const centre = async (path: string, who = owner, headers = {}) =>
+  partOf((await see(path, who, headers)).html, 'data-region="centre"');
+const find = (words: string, who = owner, headers = {}) =>
+  centre(`/search?${String(new URLSearchParams({ q: words }))}`, who, headers);
+/** The headings, each with the titles of its rows. */
+const groups = (html: string): string[][] =>
+  html
+    .split("<h2>")
+    .slice(1)
+    .map((group) => {
+      const [name = "", ...rows] = group.split('<span class="t"');
+      return [
+        wordsOf(`>${name.split("</h2>")[0]}`),
+        ...rows.map((row) => wordsOf(row.split(/<small>|<span class="(?:quote|m)"/)[0]!)),
+      ];
+    });
+const marked = (html: string): string[] => [...html.matchAll(/<mark>([^<]*)<\/mark>/g)].map(([, words]) => words!);
+
+let map: string;
+beforeAll(async () => {
+  await begin();
+  map = await page("Harbor", "Map of the harbour", { text: "Where the seven buoys lie, and the pier." });
+  await page("Vault", "Keys", { text: "Where the seven keys hang." });
+  await page(null, "Shopping", { text: "Rope, tar, <b>paint</b>." });
+  await env.DB.prepare("update spaces set access = 'members' where name = 'Vault'").run();
+  await issue("Harbor", "Paint the buoys", { key: "HAR", body: "All seven of them, before June." });
+});
+
+describe("the screen of the search", () => {
+  it("finds pages and issues, says where each is, and marks the words in what they say", async () => {
+    const found = await find("seven");
+    expect(groups(found)).toEqual([
+      ["Issues", "Paint the buoys"],
+      ["Pages", expect.any(String), expect.any(String)],
+    ]);
+    expect(wordsOf(found)).toContain("Paint the buoys Harbor HAR-1 Not begun All seven of them, before June.");
+    expect(wordsOf(found)).toContain("Map of the harbour Harbor Where the seven buoys lie, and the pier.");
+    expect(marked(found)).toEqual(["seven", "seven", "seven"]);
+    expect(linkTo(found, "Ha Paint the buoys")).toBe("/issues/HAR-1");
+    expect(linkTo(found, "Ha Map of the harbour")).toBe(`/a/${map}`);
+    expect(found).toMatch(/<input type="search" name="q" value="seven"/);
+    expect((await see("/search?q=seven")).html).toContain("<title>seven – Search – ");
+  });
+
+  it("shows nobody what is closed to them, nor that there is anything", async () => {
+    expect(groups(await find("seven", guest))).toEqual([
+      ["Issues", "Paint the buoys"],
+      ["Pages", "Map of the harbour"],
+    ]);
+    expect(await find("hang", guest)).toBe((await find("hung", guest)).replaceAll("hung", "hang"));
+  });
+
+  it("escapes what people wrote, and marks a word once that is a part of another one", async () => {
+    const found = await find("paint pai");
+    expect(found).toContain("&lt;b&gt;");
+    expect(found).not.toContain("<b>");
+    expect(marked(await find("buoys buoy")).join("")).toMatch(/^(buoys)+$/);
+    expect(await find('"><script>')).not.toContain("<script>");
+  });
+
+  it("does not repeat a title in which the words are", async () => {
+    await page("Harbor", "Zanzibar");
+    expect(wordsOf(await find("Zanzibar"))).toMatch(/^Pages Ha Zanzibar Harbor \d+:\d\d$/);
+  });
+
+  it("finds an issue by its key, and leads to all of them when there are more than eight", async () => {
+    expect(groups(await find("HAR-1"))[0]).toEqual(["Issues", "Paint the buoys"]);
+    for (let n = 1; n <= 8; n++) await issue("Harbor", `Splice rope ${n}`);
+    const eight = await find("splice rope");
+    expect(groups(eight)[0]).toHaveLength(9);
+    expect(linkTo(eight, "All issues with these words")).toBeUndefined();
+    await issue("Harbor", "Splice rope 9");
+    const nine = await find("splice rope");
+    expect(groups(nine)[0]).toHaveLength(9);
+    expect(linkTo(nine, "All issues with these words")).toBe("/issues?q=splice+rope");
+  });
+
+  it("says that it has found nothing, in the language of the reader", async () => {
+    expect(wordsOf(await find("whales"))).toBe("Nothing has all of these words. Try fewer, or others.");
+    expect(wordsOf(await find("whales", owner, JAPANESE))).toMatch(/^見つかりませんでした。/);
+  });
+
+  it("has the pages that somebody opened last, before they look for anything, and nobody else's", async () => {
+    const reader = await sessionCookie("viewer");
+    expect(groups(await centre("/search", reader))).toEqual([]);
+    await see(`/a/${map}`, reader);
+    const plan = await page("Harbor", "Plan");
+    await env.DB.prepare("update visits set at = '2026-01-01'").run();
+    await see(`/a/${plan}`, reader);
+    expect(groups(await centre("/search", reader))).toEqual([["Opened last", "Plan", "Map of the harbour"]]);
+    expect(groups(await centre("/search", guest))).toEqual([]);
+    // What was closed to them since is not named any more.
+    await env.DB.prepare("update artifacts set project = 'Vault' where id = ?").bind(map).run();
+    expect(groups(await centre("/search", reader))).toEqual([["Opened last", "Plan"]]);
+    await env.DB.prepare("update artifacts set project = 'Harbor' where id = ?").bind(map).run();
+  });
+});

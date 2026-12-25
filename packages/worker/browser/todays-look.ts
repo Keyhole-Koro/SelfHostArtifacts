@@ -2,8 +2,6 @@
 
 /** The screens that still look like that. One that is new has to do without the exceptions below. */
 export const STILL_OLD = new Set([
-  "A search",
-  "A search without an answer",
   "A page",
   "A page of HTML",
   "The comments",

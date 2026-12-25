@@ -153,6 +153,26 @@ export function saysDone(screen: Screen, did: Readonly<Record<string, string | (
 export const more = (href: string, says: Piece): Html =>
   html`<a class="more" href="${href}">${says}${icon("next", 16)}</a>`;
 
+/** A field for the words that one looks for. `kept` is what stays in the address with them. */
+export function findField({
+  to,
+  says,
+  value = "",
+  kept = [],
+  isAlone = false,
+}: {
+  to: string;
+  says: string;
+  value?: string | undefined;
+  kept?: readonly (readonly [name: string, value: string])[];
+  /** The screen is there for it, so one can begin to write at once. */
+  isAlone?: boolean;
+}): Html {
+  const about = attributes({ value, placeholder: says, "aria-label": says, autofocus: isAlone });
+  const hidden = kept.map(([name, value]) => html`<input type="hidden" name="${name}" value="${value}">`);
+  return html`<form class="${isAlone ? "find large" : "find"}" method="get" action="${to}" role="search" data-soft>${hidden}${icon("find", isAlone ? 20 : 18)}<input type="search" name="q"${about} enterkeyhint="search" autocomplete="off" data-live></form>`;
+}
+
 /**
  * A form that sends something to `action`: what is in it, and `values` that nobody sees, with the token of the session.
  * Our script sends it and changes the screen where the answer differs, without loading it anew (ui/frame/turn.browser.ts).

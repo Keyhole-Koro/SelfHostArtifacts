@@ -26,7 +26,7 @@ import { frameAnswers } from "./pages/screens/frame.ts";
 import { manageAnswers } from "./pages/screens/manage.ts";
 import { newPageScreens } from "./pages/screens/new.ts";
 import { publicScreens } from "./pages/screens/public.tsx";
-import { searchScreen } from "./pages/screens/search.tsx";
+import { searchScreen } from "./pages/screens/search.ts";
 import { INDEX_SCRIPT } from "./pages/screens/settings.ts";
 import { viewerScreen } from "./pages/screens/viewer.tsx";
 import { projectPages } from "./projects/settings.ts";

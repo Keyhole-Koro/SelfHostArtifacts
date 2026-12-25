@@ -272,6 +272,59 @@
   mask-image: linear-gradient(90deg, transparent, #000 var(--fade) calc(100% - var(--fade)), transparent);
 }
 
+/* ---- A field for the words that one looks for ---- */
+.find {
+  position: relative;
+}
+.find > svg {
+  position: absolute;
+  left: 12px;
+  top: 11px;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+.find input[type="search"] {
+  width: 100%;
+  height: 40px;
+  padding: 0 10px 0 38px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fill);
+  font-size: 1rem;
+  outline: none;
+  appearance: none;
+}
+.find input::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+.find input:focus {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+/* The cross that empties it, which each browser would draw in a way of its own. */
+.find input::-webkit-search-cancel-button {
+  appearance: none;
+  width: 32px;
+  height: 32px;
+  margin-right: -6px;
+  background: var(--ink-2);
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m7 7 10 10M17 7 7 17'/%3E%3C/svg%3E")
+    center / 20px no-repeat;
+  cursor: pointer;
+}
+/* On the screen that is there for it */
+.find.large > svg {
+  left: 14px;
+  top: 14px;
+}
+.find.large input[type="search"] {
+  height: 48px;
+  padding: 0 14px 0 44px;
+  border-radius: 12px;
+  font-size: var(--t4);
+}
+
 /* ---- Rows: the ground of a row reaches 12 px beyond the text, which keeps the edge. Signs have a column of 16 px. ---- */
 .rows {
   margin: 0 -12px;
@@ -330,9 +383,17 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
+  max-width: 48em;
   margin-top: 2px;
   font-size: var(--t2);
   line-height: 20px;
+}
+mark {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--fill-2);
+  color: inherit;
+  font-weight: 600;
 }
 /* The reader has not seen it yet. */
 .row.news {

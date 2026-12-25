@@ -47,6 +47,9 @@ const MOST: Record<string, number> = {
   "/activity": 2_900,
   "/activity?project=Harbor": 2_900,
   "/notifications": 1_200,
+  "/search": 850,
+  "/search?q=1234": 7_000,
+  "/search?q=thing": 32_000,
 };
 /** Somebody invited has the pages counted that they see, which costs three rows for each, and seven for each at the bell. */
 const MOST_FOR_GUESTS: Record<string, number> = {
@@ -59,6 +62,8 @@ const MOST_FOR_GUESTS: Record<string, number> = {
   "/activity": 5_300,
   "/activity?project=Harbor": 5_400,
   "/notifications": 2_350,
+  "/search": 1_850,
+  "/search?q=thing": 39_000,
 };
 
 /** Rows for each k from 1 to n. */
@@ -174,7 +179,9 @@ describe("the screens of a large project, and those of its site", () => {
     ] as const)
       for (const [path, allowed] of Object.entries(most)) {
         const spent = await cost(path, who);
-        if (spent.asked > 3 || spent.read > allowed) tooMuch.push({ path, allowed, ...spent });
+        // A search asks for pages and for issues at the same time, each by itself.
+        const times = path.startsWith("/search?") ? 4 : 3;
+        if (spent.asked > times || spent.read > allowed) tooMuch.push({ path, allowed, ...spent });
       }
     expect(tooMuch).toEqual([]);
   });

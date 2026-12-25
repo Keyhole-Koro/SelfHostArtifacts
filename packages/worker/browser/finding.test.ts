@@ -74,7 +74,7 @@ describe("finding a page", () => {
     await page.goBack();
     await page.getByRole("main").getByRole("searchbox").fill("red whale");
     await page.keyboard.press("Enter");
-    await expect(page.getByText("No page has every one of these words.")).toBeVisible();
+    await expect(page.getByText("Nothing has all of these words.")).toBeVisible();
   });
 
   it("goes from page to page by the list at the side, which stays as the person left it", async () => {

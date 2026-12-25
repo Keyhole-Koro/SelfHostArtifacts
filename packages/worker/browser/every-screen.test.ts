@@ -81,7 +81,7 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
     ["The pages of a project", "/p/Harbor/pages", "Sailing plan"],
     ["A new page", "/new?project=Harbor", "Start writing"],
     ["A search", "/search?q=harbor", "Everything that happened"],
-    ["A search without an answer", "/search?q=zeppelin", "No page"],
+    ["A search without an answer", "/search?q=zeppelin", "Nothing has all of these words"],
     ["A page", page, "Leave on Tuesday"],
     ["A page of HTML", chart, "High at noon"],
     ["The comments", `${page}?comments=1`, "Who has the"],

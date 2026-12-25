@@ -180,7 +180,7 @@ export async function searchPages(
     const match = words.map(quoted).join(" ");
     return all(
       db,
-      sql`select ${HIT}, snippet(page_text, -1, ${MARK_START}, ${MARK_END}, '…', 24) as snippet
+      sql`select ${HIT}, snippet(page_text, -1, ${MARK_START}, ${MARK_END}, '…', 64) as snippet
         from page_text join artifacts a on a.id = page_text.id
         where page_text match ${match} and ${wanted}
         order by bm25(page_text, 0, 10, 4, 1) limit ${limit}`,
@@ -197,7 +197,7 @@ export async function searchPages(
     .reduce((before, word) => sql`${before} and ${word}`);
   const hits = await all<SearchHit>(
     db,
-    sql`select ${HIT}, substr(p.body, max(instr(p.body, ${words[0]!}) - 60, 1), 160) as snippet
+    sql`select ${HIT}, substr(p.body, max(instr(lower(p.body), lower(${words[0]!})) - 60, 1), 160) as snippet
       from page_text p cross join artifacts a on a.id = p.id
       where ${everyWord} and ${wanted}
       order by a.updated_at desc limit ${limit}`,
@@ -216,5 +216,13 @@ const isIndexed = (word: string): boolean => [...word].length >= 3;
 /** A word as it is, whatever it would mean in a query of the index. */
 const quoted = (word: string): string => `"${word.replaceAll('"', '""')}"`;
 
-const markAll = (text: string, words: string[]): string =>
-  words.reduce((marked, word) => marked.split(word).join(`${MARK_START}${word}${MARK_END}`), text);
+/** `text` with these words marked, in capitals or not. One that is a part of another one is marked in it once more. */
+export const markAll = (text: string, words: readonly string[]): string =>
+  words.reduce(
+    (marked, word) =>
+      marked.replace(
+        new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"),
+        (match) => `${MARK_START}${match}${MARK_END}`,
+      ),
+    text,
+  );

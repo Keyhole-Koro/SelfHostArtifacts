@@ -84,7 +84,7 @@ describe("search", () => {
     const html = await (await browserGet("/search?q=sesame", viewer.cookie)).text();
     expect(html).toContain(`/a/${open.body.id}`);
     expect(html).not.toContain(`/a/${shut.body.id}`);
-    expect(html).toContain("&#60;b&#62;<mark>sesame</mark>");
+    expect(html).toContain("&lt;b&gt;<mark>sesame</mark>");
     expect(await (await browserGet("/search?q=sesame", owner.cookie)).text()).toContain(`/a/${shut.body.id}`);
   });
 });

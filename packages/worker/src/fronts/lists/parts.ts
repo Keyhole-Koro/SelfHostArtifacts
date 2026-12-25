@@ -1,6 +1,7 @@
 import type { FrontKind } from "@artifact/shared";
 import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
+import { findField } from "../../ui/parts.ts";
 import { addressWith } from "../../ui/screen.ts";
 import { KIND_WORDS } from "../../ui/words.ts";
 import { drawBlock } from "../blocks/index.ts";
@@ -17,10 +18,8 @@ export function drawHead({ screen, spot }: ListPlace, kind: FrontKind, acts: Pie
   const t = LIST_WORDS[screen.lang];
   // Everything that narrows the list stays when one looks for words in it.
   const kept = [...screen.url.searchParams].filter(([name]) => !["q", "page", "open", "did"].includes(name));
-  return html`<section class="block list-head"><h2>${KIND_WORDS[screen.lang][kind]}</h2>
-<form class="find" method="get" action="${screen.url.pathname}" role="search" data-soft>${kept.map(
-    ([name, value]) => html`<input type="hidden" name="${name}" value="${value}">`,
-  )}${icon("find", 18)}<input type="search" name="q" value="${spot.text ?? ""}" placeholder="${t.find[kind]}" aria-label="${t.find[kind]}" enterkeyhint="search" autocomplete="off" data-live></form>${acts}</section>`;
+  const find = findField({ to: screen.url.pathname, says: t.find[kind], value: spot.text, kept });
+  return html`<section class="block list-head"><h2>${KIND_WORDS[screen.lang][kind]}</h2>${find}${acts}</section>`;
 }
 
 /** A field that a list can be narrowed by, with the values that there are. Undefined: the database gave no answer. */

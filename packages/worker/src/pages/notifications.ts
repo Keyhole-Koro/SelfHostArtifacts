@@ -1,6 +1,6 @@
 import { visibleTo, whoSees } from "../access/access.ts";
 import { first, run, type Sql, sql } from "../core/sql.ts";
-import type { Reader } from "../core/work.ts";
+import { personOf, type Reader } from "../core/work.ts";
 import { type ActivityRow, LINE, type Reason } from "./activity.ts";
 
 // What somebody was told of (activity.ts says whom it tells), and what they have read of it.
@@ -12,7 +12,7 @@ export interface NotificationRow extends ActivityRow {
 }
 
 /** The notifications `n` of whoever asks. Only people get any. */
-const theirs = ({ actor }: Reader): Sql => sql`n.user_id = ${actor.type === "user" ? actor.id : null}`;
+const theirs = ({ actor }: Reader): Sql => sql`n.user_id = ${personOf(actor)}`;
 
 /** Without those about pages that are in the trash, or were closed to them since. */
 const inTheList = (reader: Reader): Sql =>

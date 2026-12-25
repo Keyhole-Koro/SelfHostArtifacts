@@ -35,7 +35,7 @@ export interface Portion {
   texts?: keyof typeof TEXTS;
 }
 
-/** The rows of a portion, and one more if there are more. */
+/** The rows of a portion. */
 function listed({ actor }: Reader, filter: IssueFilter, portion: Portion): Sql {
   const { states } = filter;
   const { limit, skip = 0, order = "state", texts = "none" } = portion;
@@ -44,8 +44,12 @@ function listed({ actor }: Reader, filter: IssueFilter, portion: Portion): Sql {
       i.author_name, i.created_at, i.updated_at, i.started_at, i.closed_at, i.deleted_at, i.source, i.version,
       t.key as tracker_key
     from ${ISSUES_BY_KEY} where ${fits(actor, filter)} and ${states ? sql`i.state in ${among(states)}` : sql`true`}
-    order by ${ORDERS[order]} limit ${limit + 1} offset ${skip}`;
+    order by ${ORDERS[order]} limit ${limit} offset ${skip}`;
 }
+
+/** Without a word on how many there are, which takes as long again. */
+export const firstIssues = (reader: Reader, filter: IssueFilter, portion: Portion): Promise<IssueRow[]> =>
+  all(reader.db, listed(reader, filter, portion));
 
 export type Counts = Record<IssueState, number>;
 interface Counted {
@@ -71,7 +75,7 @@ export async function listIssues(
   portion: Portion,
 ): Promise<{ rows: IssueRow[]; counts: Counts; more: boolean }> {
   const [rows, counts] = await allOf<[IssueRow, Counted]>(reader.db, [
-    listed(reader, filter, portion),
+    listed(reader, filter, { ...portion, limit: portion.limit + 1 }),
     counted(reader, filter),
   ]);
   return { rows: rows.slice(0, portion.limit), counts: countsOf(counts), more: rows.length > portion.limit };
@@ -107,9 +111,9 @@ export async function overview(
     counted(reader, deciding),
   ]);
   return {
-    rows: [...active.slice(0, limits.active), ...backlog.slice(0, limits.backlog), ...closed.slice(0, limits.closed)],
+    rows: [...active, ...backlog, ...closed],
     counts: countsOf(counts),
-    waiting: waiting.slice(0, limits.waiting),
+    waiting,
     waits: openOf(countsOf(waits)),
   };
 }
