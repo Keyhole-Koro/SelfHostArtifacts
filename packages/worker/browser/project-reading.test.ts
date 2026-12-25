@@ -20,7 +20,9 @@ it("offers the next page to somebody who comes back from reading, by the way bac
   await expect(page).toHaveTitle(/Almanac/);
   await page.goBack();
   await expect(offered).toHaveText("Tides");
-  await expect(centre).toContainText("1 of 3 pages read");
+  const words = await centre.getByText("1 of 3 pages read").boundingBox();
+  const button = await centre.getByRole("link", { name: "Read on" }).boundingBox();
+  expect(button!.y - (words!.y + words!.height), "the words do not touch the button").toBeGreaterThan(8);
 
   await page.getByRole("contentinfo").getByRole("link", { name: "Next: Winds" }).click();
   await page.waitForURL(/\/a\//);
