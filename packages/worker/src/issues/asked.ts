@@ -70,7 +70,7 @@ const WORDS = inLanguages({
 
 /**
  * Issues that wait. One stands open, the others are a line each: answering one thing after the other is easier than
- * choosing. `leadsTo` says where the key of an issue leads.
+ * choosing. Our script keeps that so (ui/frame/asked.browser.ts). `leadsTo` says where the key of an issue leads.
  */
 export const drawAsked = (
   issues: readonly AskedIssue[],
@@ -79,7 +79,7 @@ export const drawAsked = (
 ): Html =>
   html`<div class="asks">${issues.map(
     (issue, i) =>
-      html`<details class="q" name="asked" data-key="${issue.key}"${i ? null : html` open`}><summary class="q-top"><span class="dot"></span><span class="t">${title(issue.title)}</span><a class="k" href="${leadsTo(issue.key)}">${named && html`<span class="of">${issue.project} </span>`}${issue.key}</a></summary><div class="in">${answers(issue, screen, { mayAnswer })}</div></details>`,
+      html`<details class="q" data-key="${issue.key}"${i ? null : html` open`}><summary class="q-top"><span class="dot"></span><span class="t">${title(issue.title)}</span><a class="k" href="${leadsTo(issue.key)}">${named && html`<span class="of">${issue.project} </span>`}${issue.key}</a></summary><div class="in">${answers(issue, screen, { mayAnswer })}</div></details>`,
   )}</div>`;
 
 /** The questions of an issue, each with what can be said to it: a tap on a choice, or an answer in one's own words. */

@@ -1,6 +1,7 @@
 import { all, csrf, make } from "../dom.browser.ts";
 import type { Lang } from "../lang.ts";
 import { refusalWords } from "../refusal-words.ts";
+import { keepAsked } from "./asked.browser.ts";
 import { morph } from "./morph.browser.ts";
 import { dropSheet, keepSheet, phone } from "./sheets.browser.ts";
 import { keepSpots } from "./spots.browser.ts";
@@ -9,8 +10,9 @@ import { SCRIPT_WORDS } from "./words.ts";
 import { arrived } from "./writing.browser.ts";
 
 /**
- * Going to another address of the same project without loading the page anew: the server draws the whole screen as always,
- * and only what differs in it changes here. Without this script the same links and forms load the same screens.
+ * Going to another address of the same project without loading the page anew, or to home after an answer there: the server
+ * draws the whole screen as always, and only what differs in it changes here. Without this script the same links and forms
+ * load the same screens.
  */
 
 const root = document.documentElement;
@@ -18,9 +20,11 @@ const lang = root.lang as Lang;
 const t = SCRIPT_WORDS[lang];
 const app = (from: ParentNode = document) => from.querySelector<HTMLElement>(".app");
 
-/** The part of the site within which screens are turned this way: "/p/Harbor". */
-const placeOf = (url: URL): string | undefined =>
-  url.origin === location.origin ? /^\/p\/[^/]+/.exec(url.pathname)?.[0] : undefined;
+/** The part of the site within which screens are turned this way: home, or a project ("/p/Harbor"). */
+function placeOf({ origin, pathname, search }: URL): string | undefined {
+  if (origin !== location.origin) return undefined;
+  return pathname + search === "/" ? "/" : /^\/p\/[^/]+/.exec(pathname)?.[0];
+}
 export const isNear = (url: URL): boolean => !!placeOf(url) && placeOf(url) === placeOf(new URL(location.href));
 
 /** What was just done stands in an address for the server alone: a reload would say it again. */
@@ -145,7 +149,7 @@ async function show({ url, text }: Answer, how: How, signal: AbortSignal, held?:
 
   const change = () => {
     if (signal.aborted) return;
-    const after = [keepSpots(how, held), keepSheet(how)];
+    const after = [keepAsked(held), keepSheet(how), keepSpots(how, held)];
     morph(from, to);
     for (const settle of after) settle();
     // On the way back a search is again as it was, also for whoever has not left its field.
