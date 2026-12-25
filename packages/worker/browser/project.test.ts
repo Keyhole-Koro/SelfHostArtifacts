@@ -552,7 +552,7 @@ describe("every state of it", () => {
     "an earlier screen": () => "?look=1",
     arranging: () => "?arrange=2",
     "arranging a block": () => "?arrange=1&block=ask",
-    "what was done": () => "?did=changed.1",
+    "what was done": () => `?did=${mika.tag}.changed.1`,
     "all issues": () => "/issues",
     "the questions": () => "/issues?issues.waiting=true",
     "issues that are picked": () => `/issues?open=LIG-5&issues.label=${LONG}&issues.state=in_review`,
@@ -581,6 +581,7 @@ describe("every state of it", () => {
       };
       for (const [name, address] of Object.entries(STATES)) {
         await page.goto(`/p/Lighthouse${address()}`);
+        if (name === "what was done") await expect(said(page)).toBeVisible();
         await check(name);
       }
       for (const [name, [address, menu]] of Object.entries(MENUS)) {

@@ -155,8 +155,9 @@ describe("a change that has to wait", () => {
       because: "it leads to weir.example, where this front does not lead yet",
       withdrew: { change: 1, what: "Folds the pages" },
     });
-    const second = answerTo({ project: "Weir", steps: link("tide.example"), asked: "Link to the tides" });
-    expect(await second).toContain("409 Change 2 still waits for the user's answer, and one waits at a time.");
+    expect(await answerTo({ project: "Weir", steps: link("tide.example"), asked: "Link to the tides" })).toContain(
+      "409 Change 2 still waits for the user's answer, and one waits at a time.",
+    );
   });
 });
 
