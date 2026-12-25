@@ -1,9 +1,13 @@
 # Development defaults. For a real deployment, `pnpm run deploy` (scripts/deploy.mjs) writes
 # wrangler.local.toml (git-ignored) with your hostname and resource ids, and deploys with it.
 name = "artifacts"
-main = "src/index.ts"
+main = "dist/index.js"
 compatibility_date = "2026-08-15"
 compatibility_flags = ["nodejs_compat"]
+
+[build]
+command = "node build.mjs"
+watch_dir = "src"
 
 [vars]
 APP_HOST = "localhost:8787"

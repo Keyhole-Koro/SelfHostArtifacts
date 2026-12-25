@@ -33,7 +33,7 @@ import { secretSettings } from "./secrets/settings.tsx";
 import { settingsScreen } from "./settings/page.tsx";
 import { PAPER_JS } from "./ui/paper-client.ts";
 import { PAPER_PIP_JS } from "./ui/paper-pip.generated.ts";
-import { UI_JS } from "./ui/ui-client.ts";
+import ui from "./ui/ui.browser.ts?script";
 
 export const app = new Hono<AppEnv>();
 
@@ -70,7 +70,7 @@ app.route("/issues/files", issueFiles);
 const scripts = {
   "passkey.js": PASSKEY_CLIENT_JS,
   "secret.js": SECRET_CLIENT_JS,
-  "ui.js": UI_JS,
+  "ui.js": ui,
   "issues.js": ISSUES_JS,
   "paper.js": PAPER_JS,
   // paper-in-paper's layout for the papers, loaded only by readers who pick it (ui/paper-client.ts).

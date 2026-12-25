@@ -6,5 +6,7 @@
     "jsx": "react-jsx",
     "jsxImportSource": "hono/jsx"
   },
-  "include": ["."]
+  "include": ["."],
+  // What runs in the browser: tsconfig.browser.json
+  "exclude": ["**/*.browser.ts"]
 }

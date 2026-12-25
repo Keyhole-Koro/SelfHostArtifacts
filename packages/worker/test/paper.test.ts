@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@artifact/testing";
 import { SANDBOX_FLAGS } from "../src/render/content.ts";
 import { PDF_JS, PDFJS_MODULES, PDFJS_VERSION } from "../src/render/pdf.ts";
-import { PDF_LINK_CORE } from "../src/render/serve.ts";
 import { PAPER_CORE, PAPER_JS } from "../src/ui/paper-client.ts";
 import { PAPER_PIP_JS } from "../src/ui/paper-pip.generated.ts";
 import {
@@ -36,9 +35,6 @@ interface Placement {
 }
 type Tree = Record<string, { children: string[]; weight?: number; contentWeight?: number; before?: boolean }>;
 interface Core {
-  pdfFileOf(value: unknown): string;
-  pdfOfLink(url: URL, host: string, base: string): string;
-  pdfPageOf(url: URL): number;
   pageOfPath(path: unknown): { page: string; version: number; hash: string } | null;
   itemFrom(value: unknown, base: string): Record<string, unknown> | null;
   layoutChoice(value: unknown): string;
@@ -50,7 +46,7 @@ interface Core {
   savedPapers(value: unknown): { cw: number; kids: Record<string, unknown>[] } | null;
 }
 const core = new Function(
-  `${PAPER_CORE}\n${PDF_LINK_CORE}\nreturn { pdfFileOf, pdfOfLink, pdfPageOf, pageOfPath, itemFrom, layoutChoice, shares, simpleLayout, axisOf, clampBox, floatBoxNear, savedPapers };`,
+  `${PAPER_CORE}\nreturn { pageOfPath, itemFrom, layoutChoice, shares, simpleLayout, axisOf, clampBox, floatBoxNear, savedPapers };`,
 )() as Core;
 interface PipEngine {
   add(id: string, parentId: string | null, beforeId: string | null, title: string): void;
@@ -93,69 +89,6 @@ async function pageWithPdf() {
   const src = await frameSrcOf(viewer);
   return { id: body.id as string, owner, html, src, base: `/c/${tokenOf(src)}/` };
 }
-
-describe("which PDF a link or a #file= names", () => {
-  it("takes a relative path to a .pdf of the page", () => {
-    for (const ok of ["a.pdf", "files/form8.pdf", "A/B/REPORT.PDF", "form 3 a+b.pdf", "x~y@z-1_2.pdf"])
-      expect(core.pdfFileOf(ok), ok).toBe(ok);
-  });
-
-  it("refuses anything that is not one of the page's own PDFs", () => {
-    const refused: unknown[] = [
-      "",
-      "a.html",
-      "a.pdf.html",
-      "/files/a.pdf",
-      "!artifact/a.pdf",
-      "../a.pdf",
-      "files/../a.pdf",
-      "./a.pdf",
-      "files//a.pdf",
-      "files/",
-      "a.pdf?x=1",
-      "a.pdf#page=2",
-      "a\\b.pdf",
-      "a\nb.pdf",
-      `${"x".repeat(509)}.pdf`,
-      42,
-      null,
-      undefined,
-      { file: "a.pdf" },
-    ];
-    for (const bad of refused) expect(core.pdfFileOf(bad), JSON.stringify(bad)).toBe("");
-  });
-
-  it("finds the file a link points to under the page's token", () => {
-    const at = (href: string) =>
-      core.pdfOfLink(new URL(href, "https://artifacts.example/c/tok/index.html"), "artifacts.example", "/c/tok/");
-    expect(at("files/a.pdf")).toBe("files/a.pdf");
-    expect(at("/c/tok/files/a.pdf?download=0")).toBe("files/a.pdf");
-    expect(at("files/form%203%20a%2Bb.pdf")).toBe("files/form 3 a+b.pdf");
-    expect(at("FILES/A.PDF")).toBe("FILES/A.PDF");
-    expect(at("files/a.html")).toBe("");
-    expect(at("/c/other-token/a.pdf")).toBe("");
-    expect(at("/a/abcdefghijklmnop")).toBe("");
-    expect(at("!artifact/x.pdf")).toBe("");
-    expect(at("https://elsewhere.example/c/tok/a.pdf")).toBe("");
-    expect(at("files/a%E0%A4%A.pdf")).toBe(""); // not a valid escape
-  });
-
-  it("reads the page a PDF link asks for, as PDF viewers do (#page=N)", () => {
-    const page = (href: string) => core.pdfPageOf(new URL(href, "https://artifacts.example/c/tok/index.html"));
-    expect(page("a.pdf#page=12")).toBe(12);
-    expect(page("a.pdf#zoom=100&page=3")).toBe(3);
-    for (const none of [
-      "a.pdf",
-      "a.pdf#page=0",
-      "a.pdf#page=-2",
-      "a.pdf#page=abc",
-      "a.pdf#page=1.5",
-      "a.pdf#page=100000",
-      "a.pdf#12",
-    ])
-      expect(page(none), none).toBe(0);
-  });
-});
 
 describe("the simple layout", () => {
   const two: Tree = { root: { children: ["a", "b"], contentWeight: 1.2 }, a: { children: [] }, b: { children: [] } };

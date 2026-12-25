@@ -35,6 +35,7 @@ import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { build } from "esbuild";
+import { browserScripts } from "../packages/worker/scripts/browser-scripts.mjs";
 import { report, save } from "./compare/report.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -109,6 +110,7 @@ async function prepare(source, folder) {
         js: 'import { createRequire as requireFrom } from "node:module"; const require = requireFrom(import.meta.url);',
       },
       logLevel: "warning",
+      plugins: [browserScripts],
       ...more,
     });
   await Promise.all([
