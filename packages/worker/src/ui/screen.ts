@@ -7,28 +7,36 @@ import type { Clock } from "./when.ts";
 
 export type Pane = "left" | "right";
 
-/** Who looks at a screen of ours, where, and how they want it. Whatever draws a part of one takes this. */
-export interface Screen {
-  viewer: Viewer;
+/** Somebody at an address of ours, signed in or not. */
+export interface Visit {
   lang: Lang;
   clock: Clock;
   /** The address that they are at. */
   url: URL;
+}
+
+/** Who looks at a screen of ours, where, and how they want it. Whatever draws a part of one takes this. */
+export interface Screen extends Visit {
+  viewer: Viewer;
   /** The panes that they folded or unfolded in this browser. */
   folded: Partial<Record<Pane, boolean>>;
 }
 
-export function screenOf(c: Context<AppEnv>): Screen {
+export function visitOf(c: Context<AppEnv>): Visit {
   const lang = langOf(c.req.header("accept-language"));
   const ahead = Number(getCookie(c, AHEAD_COOKIE) ?? 0);
   return {
-    viewer: c.var.viewer,
     lang,
     clock: { now: Date.now(), ahead: Math.abs(ahead) <= 14 * 60 ? ahead : 0, lang },
     url: new URL(c.req.url),
-    folded: foldedIn(getCookie(c, FOLDED_COOKIE) ?? ""),
   };
 }
+
+export const screenOf = (c: Context<AppEnv>): Screen => ({
+  ...visitOf(c),
+  viewer: c.var.viewer,
+  folded: foldedIn(getCookie(c, FOLDED_COOKIE) ?? ""),
+});
 
 /** "left:1,right:0" says that the left pane is folded and the right one is not, whatever a front says. */
 function foldedIn(cookie: string): Screen["folded"] {

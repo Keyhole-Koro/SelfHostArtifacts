@@ -36,7 +36,7 @@ import secret from "./secrets/secret.browser.ts?script";
 import { secretSettings } from "./secrets/settings.tsx";
 import { settingsScreen } from "./settings/page.tsx";
 import { assetResponse } from "./ui/assets.ts";
-import { FRAME_SCRIPT, PHRASES_SCRIPT, SITE_STYLE } from "./ui/frame.ts";
+import { FRAME_SCRIPT, PHRASES_SCRIPT, SITE_STYLE } from "./ui/document.ts";
 import paperInPaper from "./ui/papers/paper-in-paper.browser.ts?script";
 import papers from "./ui/papers/papers.browser.ts?script";
 import ui from "./ui/ui.browser.ts?script";

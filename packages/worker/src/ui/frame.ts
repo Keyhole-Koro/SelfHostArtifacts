@@ -1,18 +1,10 @@
-import { type Asset, asset } from "./assets.ts";
-import frameScript from "./frame.browser.ts?script";
+import { type Document, documentOf } from "./document.ts";
 import { attributes, type Html, html, type Piece } from "./html.ts";
 import { type Icon, icon } from "./icons.ts";
 import { hueOf, type KnownProject, tile } from "./looks.ts";
 import { breakable, count, newsCount } from "./parts.ts";
-import phrasesScript from "./phrases.browser.ts?script";
 import type { Screen } from "./screen.ts";
-import siteStyle from "./style/site.css?style";
 import { FRAME_WORDS } from "./words.ts";
-
-export const SITE_STYLE = asset("site.css", siteStyle);
-export const FRAME_SCRIPT = asset("frame.js", frameScript);
-/** In a file of its own, which a browser can keep when a new version of the site changes the others. */
-export const PHRASES_SCRIPT = asset("phrases.js", phrasesScript);
 
 /** A project at the rail, with how many of its issues wait for the owner. */
 export interface RailProject extends KnownProject {
@@ -21,9 +13,7 @@ export interface RailProject extends KnownProject {
 
 export const projectAddress = (name: string): string => `/p/${encodeURIComponent(name)}`;
 
-export interface Frame {
-  /** What the browser calls the window. */
-  title: string;
+export interface Frame extends Pick<Document, "title" | "scripts"> {
   /** The place of the rail that this is. */
   at?: "home" | "search" | "notifications" | "settings" | { project: string };
   projects: readonly RailProject[];
@@ -35,27 +25,17 @@ export interface Frame {
   toast?: Piece;
   /** The words by which the screen notices that something is new, and where it asks for them (frame/fresh.browser.ts). */
   pulse?: { now: string; at: string };
-  /** Scripts of this screen, besides the one of the frame. */
-  scripts?: readonly Asset[];
 }
 
 /** A whole screen of ours for somebody who is signed in. */
-export function frame(screen: Screen, { title, at, projects, body, dock, toast, pulse, scripts = [] }: Frame): Html {
-  const { viewer, lang, clock } = screen;
-  return html`<!doctype html>
-<html lang="${lang}" data-ahead="${clock.ahead}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="csrf" content="${viewer.csrf}">
-<title>${title}</title>
-<link rel="stylesheet" href="${SITE_STYLE.url}">
-${[FRAME_SCRIPT, PHRASES_SCRIPT, ...scripts].map(({ url }) => html`<script src="${url}" defer></script>`)}
-</head>
-<body>
-<div class="app"${pulse && attributes({ "data-pulse": pulse.now, "data-pulse-at": pulse.at })}>${rail(screen, at, projects)}${body}${dock === undefined ? dockOf(screen, railPlaces(screen, at)) : dock}${toast}</div>
-</body>
-</html>`;
+export function frame(screen: Screen, { title, scripts, at, projects, body, dock, toast, pulse }: Frame): Html {
+  const marks = pulse && attributes({ "data-pulse": pulse.now, "data-pulse-at": pulse.at });
+  return documentOf(screen, {
+    title,
+    scripts,
+    csrf: screen.viewer.csrf,
+    body: html`<div class="app"${marks}>${rail(screen, at, projects)}${body}${dock === undefined ? dockOf(screen, railPlaces(screen, at)) : dock}${toast}</div>`,
+  });
 }
 
 // --- The rail at the left, and what a phone has in its place ---
@@ -96,7 +76,13 @@ function railPlaces({ lang, viewer }: Screen, at: Frame["at"]): DockPlace[] {
   return [
     { href: "/", icon: "home", label: t.home, waiting: viewer.deciding, current: at === "home" },
     { href: "/search", icon: "find", label: t.search, current: at === "search" },
-    { href: "/notifications", icon: "bell", label: t.notifications, news: viewer.unread, current: at === "notifications" },
+    {
+      href: "/notifications",
+      icon: "bell",
+      label: t.notifications,
+      news: viewer.unread,
+      current: at === "notifications",
+    },
     { href: "/settings", icon: "settings", label: t.settings, current: at === "settings" },
   ];
 }
