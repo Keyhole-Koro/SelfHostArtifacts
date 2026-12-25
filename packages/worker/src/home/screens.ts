@@ -13,6 +13,7 @@ import { type PulseRow, pulseOf, sitePulseQuery } from "../fronts/pulse.ts";
 import { tidy } from "../fronts/shape.ts";
 import { STANDARD_SHAPES, type Standard } from "../fronts/standard.ts";
 import { shapeFor } from "../fronts/waiting.ts";
+import { FRONT_WORDS } from "../fronts/words.ts";
 import { type AskedIssue, askedQuery, drawAsked, type JustSaid, justSaidQuery } from "../issues/asked.ts";
 import { OPEN } from "../issues/rows.ts";
 import { type RailRow, railProjects, railQuery } from "../projects/rail.ts";
@@ -79,7 +80,8 @@ homeScreens.get("/", signedIn, async (c) => {
 /** The issues that wait for the owner, in all projects. While none does, a line says so where issues are kept. */
 function waiting(asked: AskedRow[], screen: Screen, works: boolean): Piece {
   const t = HOME_WORDS[screen.lang];
-  if (!asked.length) return works && html`<p class="paper waiting soft">${t.nothingWaits}</p>`;
+  const none = FRONT_WORDS[screen.lang].nothing.waiting;
+  if (!asked.length) return works && html`<section class="paper waiting"><p class="empty">${none}</p></section>`;
   const { total } = asked[0]!;
   const mayAnswer = screen.viewer.sessionKind === "full";
   return html`<section class="paper waiting"><h2>${t.waiting}${count(total)}</h2>${drawAsked(asked, screen, {

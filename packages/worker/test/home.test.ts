@@ -76,7 +76,9 @@ describe("home", () => {
   });
 
   it("puts what waits for the owner first, wherever it is, and lets them answer there", async () => {
-    expect(on(await home(), "waiting")).toBe("Nothing waits for your answer.");
+    const none = '<p class="empty">Nothing waits for your answer.</p>';
+    expect(await home()).toContain(`<section class="paper waiting">${none}</section>`);
+    expect((await see("/p/Harbor")).html, "as the front of a project says it").toContain(none);
     for (const [i, title] of ["Which rope?", "Which day?", "Which sail?", "Which port?", "Which crew?"].entries())
       await issue(i ? "Harbor" : "Almanac", title, {
         ...(!i && { key: "ALM" }),
