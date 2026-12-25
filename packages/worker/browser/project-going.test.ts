@@ -71,6 +71,13 @@ describe("a sheet on a phone", () => {
     await expect(page).toHaveURL(/\/p\/Dock$/);
   });
 
+  it("closes with a press at its upper edge, also when the hand is not quite still", async () => {
+    await project("Lagoon", "LAG");
+    const page = await open("/p/Lagoon#left", mika, PHONE);
+    await pull(left(page).getByRole("link", { name: "Close" }), 1, 3);
+    await expect(left(page)).toBeHidden();
+  });
+
   it("has room for its menu, also when it has little else", async () => {
     await project("Sound", "SOU");
     const page = await open("/p/Sound?open=SOU-2", mika, PHONE);
@@ -190,8 +197,8 @@ describe("a window that becomes wider or narrower", () => {
   });
 
   it("has no sheet of projects any more, which the next press would close", async () => {
-    await project("Lock", "LOC");
-    const page = await openNarrow("/p/Lock#projects");
+    await project("Causeway", "CAU");
+    const page = await openNarrow("/p/Causeway#projects");
     await page.setViewportSize(wide);
     await press(page, "Left pane");
     await expect(left(page)).toBeVisible();
