@@ -62,7 +62,8 @@ const leases = new WeakMap<Paper, { url: string; token: string; exp: number; ask
 async function renewLeases(): Promise<void> {
   for (const paper of papers.all) {
     const lease = leases.get(paper);
-    if (!lease || lease.asking || Date.now() / 1000 < lease.exp - 120) continue;
+    // One can have closed while the server was asked about another.
+    if (!lease || lease.asking || !papers.has(paper) || Date.now() / 1000 < lease.exp - 120) continue;
     lease.asking = true;
     try {
       const answer = await fetch(lease.url, {

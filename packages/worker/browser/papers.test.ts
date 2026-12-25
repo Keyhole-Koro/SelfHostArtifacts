@@ -7,10 +7,11 @@ import { agent, type Person, person, published } from "./seed.ts";
 let mika: Person;
 let map: string;
 let boat: string;
+let engine: string;
 beforeAll(async () => {
   mika = await person("Mika", "root");
   const more = { project: "Harbor" };
-  const engine = await published("Engine", "It needs oil.", more);
+  engine = await published("Engine", "It needs oil.", more);
   boat = await published("Boat", `Red, with an [engine](${engine}).`, more);
   const garden = await published("Garden", "Beans and tomatoes.", more);
   const links = `The [boat](${boat}), the [garden](${garden}) and [nothing](/a/0000000000000000).`;
@@ -146,6 +147,35 @@ describe("papers", () => {
     const renewed = page.waitForResponse((response) => response.url().endsWith(`${boat}/lease`));
     await page.clock.fastForward("01:00:00");
     expect((await renewed).ok()).toBe(true);
+  });
+
+  it("are not kept within reach when they have closed, not even while another one is", async () => {
+    const page = await open("about:blank", mika);
+    await page.clock.install();
+    await page.goto(map);
+    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    await onPaper(page, "Boat").getByRole("link", { name: "engine" }).click();
+    await expect(onPaper(page, "Engine").getByText("It needs oil.")).toBeVisible();
+    // Whoever comes back from a frame into the viewer has all that is due renewed at once: not this time.
+    await paper(page, "Engine").getByText("Engine", { exact: true }).click();
+    const renewed: string[] = [];
+    let goOn = () => {};
+    const closed = new Promise<void>((done) => {
+      goOn = done;
+    });
+    await page.route(/\/lease$/, async (route) => {
+      renewed.push(new URL(route.request().url()).pathname);
+      await closed;
+      await route.continue();
+    });
+    await page.clock.fastForward("01:00:00");
+    await expect.poll(() => renewed).toContain(`${boat}/lease`);
+    await paper(page, "Engine").getByRole("button", { name: "Close" }).click();
+    const answered = page.waitForResponse((response) => response.url().endsWith(`${boat}/lease`));
+    goOn();
+    await answered;
+    await page.evaluate(() => fetch("/health").then((response) => response.text())); // after what would be asked now
+    expect(renewed).not.toContain(`${engine}/lease`);
   });
 
   it("stay when Escape is meant for what a person writes beside them", async () => {
