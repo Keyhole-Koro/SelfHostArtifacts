@@ -7,6 +7,7 @@ import { KIND_WORDS } from "../ui/words.ts";
 import type { Around } from "./around.ts";
 import { type AnyRows, drawBlock, type Filled, type Rows } from "./blocks/index.ts";
 import { drawChips, type PickBlock, takeOff } from "./blocks/pick.ts";
+import { isKnown } from "./check.ts";
 import { isPickedIn, lastingPicks, placeAddress, type Scene } from "./scene.ts";
 import { blocksOf } from "./shape.ts";
 import { FRONT_WORDS, nameOfRows } from "./words.ts";
@@ -54,6 +55,7 @@ function heading(block: FrontBlock, rows: AnyRows, { screen: { lang } }: Scene):
 /** The title of a block; without one, what it shows. Some speak for themselves. */
 export function titleOf(block: FrontBlock, lang: Lang): string {
   if ("title" in block && block.title) return block.title;
+  if (!isKnown(block)) return "";
   const t = FRONT_WORDS[lang];
   switch (block.show) {
     case "ask":

@@ -48,6 +48,9 @@ export const FRONT_FIELDS = {
   },
 } as const satisfies Record<FrontKind, Record<string, FrontField>>;
 
+/** What a fact can take of a kind: how many rows there are, how many of them are done, or when one changed last. */
+export const FRONT_TAKES = ["count", "done", "last"] as const;
+
 /** Every block, and the regions that it can stand in. */
 export const FRONT_BLOCKS = {
   ask: ["left", "centre", "right"],

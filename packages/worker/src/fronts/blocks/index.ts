@@ -2,6 +2,7 @@ import type { FrontBlock, Shape } from "@artifact/shared";
 import { attempt } from "../../core/attempt.ts";
 import { all, allOf, type Sql } from "../../core/sql.ts";
 import { html, type Piece } from "../../ui/html.ts";
+import { isKnown } from "../check.ts";
 import type { Look } from "../kinds.ts";
 import type { Scene } from "../scene.ts";
 import { blocksOf } from "../shape.ts";
@@ -28,7 +29,7 @@ export type AnyRows = object[];
 /** The rows of all blocks of a front, by the id of the block. One that could not be asked has none. */
 export type Filled = ReadonlyMap<string, AnyRows | undefined>;
 
-function queryOf(block: FrontBlock, look: Look): Sql | undefined {
+function queryOf(block: FrontBlock, look: Look): Sql {
   switch (block.show) {
     case "ask":
       return askQuery(block, look);
@@ -42,14 +43,13 @@ function queryOf(block: FrontBlock, look: Look): Sql | undefined {
       return pageQuery(block, look);
     case "steps":
       return leavesQuery(look);
-    default:
-      return undefined; // Written by a newer version of the site than this one.
   }
 }
 
 /** What a block shows; nothing where it has nothing to show. */
 export function drawBlock(block: FrontBlock, rows: AnyRows | undefined, scene: Scene): Piece {
-  if (!rows) return html`<p class="empty">${FRONT_WORDS[scene.screen.lang].cannotShow}</p>`;
+  const t = FRONT_WORDS[scene.screen.lang];
+  if (!rows) return html`<p class="empty">${isKnown(block) ? t.cannotShow : t.newerBlock}</p>`;
   switch (block.show) {
     case "ask":
       return drawAsk(block, rows as Rows["ask"], scene);
@@ -76,10 +76,9 @@ export async function fill(
   also: readonly Sql[] = [],
 ): Promise<{ filled: Filled; also: AnyRows[] }> {
   const { db } = look.reader;
-  const asked = blocksOf(shape).flatMap(({ block }) => {
-    const query = queryOf(block, look);
-    return query ? [{ id: block.id, query }] : [];
-  });
+  const asked = blocksOf(shape).flatMap(({ block }) =>
+    isKnown(block) ? [{ id: block.id, query: queryOf(block, look) }] : [],
+  );
   // The tree is often wanted twice, at the left and for the steps to the next page.
   const wanted = [...also, ...asked.map(({ query }) => query)];
   const queries = [...new Map(wanted.map((query) => [keyOf(query), query])).values()];

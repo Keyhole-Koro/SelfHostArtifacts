@@ -5,6 +5,7 @@ import { type Html, html, type Piece } from "../ui/html.ts";
 import type { Screen } from "../ui/screen.ts";
 import { KIND_WORDS } from "../ui/words.ts";
 import { bar, type FactsRow, factsQuery, labelOf, says } from "./blocks/facts.ts";
+import { isKnown } from "./check.ts";
 import type { Look } from "./kinds.ts";
 
 /** What says most about a project at a glance: a number, or how far something is. */
@@ -15,7 +16,9 @@ export interface Face {
 
 /** The first number in the header of its front. A front for reading has none there: it says how far the reader is. */
 export function faceOf(shape: Shape, look: Look): Face {
-  const facts = (shape.frame.header ?? []).flatMap((block) => (block.show === "facts" ? block.items : []));
+  const facts = (shape.frame.header ?? []).flatMap((block) =>
+    block.show === "facts" && isKnown(block) ? block.items : [],
+  );
   const fact = facts.find(({ link }) => !link);
   if (!fact) return { query: readQuery(look), draw: drawRead };
   return {

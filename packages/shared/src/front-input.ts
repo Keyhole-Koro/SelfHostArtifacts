@@ -1,6 +1,6 @@
 /** What the site takes about fronts: blocks, and the steps in which a front is changed. */
 import { z } from "zod";
-import { type FRONT_BLOCKS, FRONT_KINDS, PROJECT_COLOURS, PROJECT_SIGNS, REGIONS } from "./front.ts";
+import { type FRONT_BLOCKS, FRONT_KINDS, FRONT_TAKES, PROJECT_COLOURS, PROJECT_SIGNS, REGIONS } from "./front.ts";
 import { projectSchema } from "./manifest.ts";
 
 const id = z
@@ -32,10 +32,7 @@ const fact = z.strictObject({
   text: z.string().trim().min(1).max(60).optional().describe("Something that always holds"),
   link: link.optional(),
   of: kind.optional(),
-  take: z
-    .enum(["count", "done", "last"])
-    .optional()
-    .describe("How many rows; how many of them are done; when one changed last"),
+  take: z.enum(FRONT_TAKES).optional().describe("How many rows; how many of them are done; when one changed last"),
   where: where.optional(),
 });
 

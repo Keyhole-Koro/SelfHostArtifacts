@@ -2,6 +2,7 @@ import {
   type Fact,
   FRONT_BLOCKS,
   FRONT_FIELDS,
+  FRONT_TAKES,
   type FrontBlock,
   type FrontField,
   type FrontKind,
@@ -16,6 +17,8 @@ import {
 } from "@artifact/shared";
 import type { z } from "zod";
 import { blocksOf } from "./shape.ts";
+
+type ListBlock = Extract<FrontBlock, { show: "list" }>;
 
 /** What there is in a project, for what a shape names. */
 export interface Known {
@@ -89,7 +92,7 @@ function checkFrame(shape: Shape): string[] {
   return wrong;
 }
 
-/** What is wrong with one block. A stored block with a complaint is not drawn as it says; the others are. */
+/** What is wrong with one block. */
 export function checkBlock(block: FrontBlock, region: Region, known: Known): string[] {
   if (!Object.hasOwn(FRONT_BLOCKS, block.show)) return [notOne("block", block.show, Object.keys(FRONT_BLOCKS))];
   const regions: readonly Region[] = FRONT_BLOCKS[block.show];
@@ -104,22 +107,17 @@ export function checkBlock(block: FrontBlock, region: Region, known: Known): str
 function checkWords(block: FrontBlock, known: Known): string[] {
   switch (block.show) {
     case "list": {
-      const { of, as, fields = [], where, group, sort } = block;
+      const { of, as, fields = [], group, sort } = block;
       if (as === "tree") {
         if (of !== "pages") return ["as: only pages make a tree."];
         return group || sort || block.fields
           ? ["as: a tree has an order of its own, without fields, group and sort."]
           : [];
       }
-      return [
-        ...fields.flatMap((name) => checkField(of, name, "fields")),
-        ...(group ? checkField(of, group, "group", (field) => field.narrows === "one") : []),
-        ...(sort ? checkField(of, sort.replace(/^-/, ""), "sort", (field) => field.sorts) : []),
-        ...checkWhere(of, where, known),
-      ];
+      return [...fields.flatMap((name) => checkField(of, name, "fields")), ...checkRows(block, known)];
     }
     case "pick":
-      return checkField(block.of, block.field, "field", (field) => field.narrows);
+      return checkField(block.of, block.field, "field");
     case "facts":
       return block.items.flatMap((fact, i) =>
         checkFact(fact, known).map((say) => `${fact.label ? `"${fact.label}"` : `items.${i}`}: ${say}`),
@@ -141,11 +139,18 @@ function checkFact({ label, text, link, of, take, where }: Fact, known: Known): 
   return [...(take === "done" && of !== "issues" ? ["only issues are done."] : []), ...checkWhere(of, where, known)];
 }
 
-function checkWhere(of: FrontKind, where: Where = {}, known: Known): string[] {
+/** By what a list chooses its rows, and their order. What its values are is looked at only with what is `known`. */
+const checkRows = ({ of, where, group, sort }: ListBlock, known?: Known): string[] => [
+  ...(group ? checkField(of, group, "group") : []),
+  ...(sort ? checkField(of, sort.replace(/^-/, ""), "sort") : []),
+  ...checkWhere(of, where, known),
+];
+
+function checkWhere(of: FrontKind, where: Where = {}, known?: Known): string[] {
   return Object.entries(where).flatMap(([name, wanted]) => {
     const at = `where.${name}`;
-    const wrong = checkField(of, name, "where", (field) => field.narrows);
-    if (wrong.length) return wrong;
+    const wrong = checkField(of, name, "where");
+    if (wrong.length || !known) return wrong;
     const values = fieldsOf(of)[name]!.values ?? (name === "milestone" ? known.milestones : known.labels[of]);
     return [wanted]
       .flat()
@@ -153,18 +158,49 @@ function checkWhere(of: FrontKind, where: Where = {}, known: Known): string[] {
   });
 }
 
-/** Whether a kind has a field, and whether it `serves` for this use. */
-function checkField(
-  of: FrontKind,
-  name: string,
-  use: string,
-  serves: (field: FrontField) => unknown = () => true,
-): string[] {
-  const names = Object.keys(fieldsOf(of)).filter((it) => serves(fieldsOf(of)[it]!));
+/** Whether a field serves for what a word of a block uses it for. */
+const SERVES = {
+  fields: () => true,
+  where: ({ narrows }: FrontField) => !!narrows,
+  field: ({ narrows }: FrontField) => !!narrows,
+  group: ({ narrows }: FrontField) => narrows === "one",
+  sort: ({ sorts }: FrontField) => !!sorts,
+};
+
+/** Whether a kind has a field that serves for this use. */
+function checkField(of: FrontKind, name: string, use: keyof typeof SERVES): string[] {
+  const names = Object.keys(fieldsOf(of)).filter((it) => SERVES[use](fieldsOf(of)[it]!));
   return names.includes(name) ? [] : [`${use}: ${notOne("field", name, names)}`];
 }
 
 const fieldsOf = (of: FrontKind): Record<string, FrontField> => FRONT_FIELDS[of];
+
+// --- What was stored ---
+
+/**
+ * Whether this version of the site knows what a stored block is about. A newer one may have written it, and leaving out
+ * what is unknown would say something untrue: all rows instead of some, or a wrong number. Only a column can be missing.
+ */
+export function isKnown(block: FrontBlock): boolean {
+  switch (block.show) {
+    case "list":
+      return isKind(block.of) && !checkRows(block).length;
+    case "pick":
+      return isKind(block.of) && !checkField(block.of, block.field, "field").length;
+    case "facts":
+      return block.items.every(isKnownFact);
+    default:
+      return Object.hasOwn(FRONT_BLOCKS, block.show);
+  }
+}
+
+function isKnownFact({ text, link, of, take, where }: Fact): boolean {
+  if (link) return URL.canParse(link);
+  if (take) return FRONT_TAKES.includes(take) && isKind(of) && !checkWhere(of, where).length;
+  return !!text;
+}
+
+const isKind = (of: string | undefined): of is FrontKind => !!of && Object.hasOwn(FRONT_FIELDS, of);
 
 // --- Words ---
 

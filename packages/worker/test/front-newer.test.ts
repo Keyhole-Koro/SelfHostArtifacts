@@ -1,0 +1,71 @@
+import type { FrontStep, Region } from "@artifact/shared";
+import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { begin, blocks, change, front, issue, json, read, see, send } from "./support/project.ts";
+import { env } from "./support/runtime.ts";
+
+// Whoever goes back to an older version of the site has fronts that the newer one has written.
+
+const CANNOT = "This version of the site cannot show this block.";
+const crew = { put: { id: "one", show: "facts", items: [{ label: "Crew", text: "4" }] } };
+
+/** A project whose front has a block in it as if this version had let it through. */
+async function store(project: string, block: object, region: Region = "right"): Promise<void> {
+  await json("POST", "/api/v1/issues/trackers", { project, key: project.toUpperCase() });
+  await issue(project, "Paint the pier", { state: "in_progress" });
+  await change(project, 0, [{ ...crew, in: region } as FrontStep], { asked: "Say how many we are" });
+  await env.DB.prepare("update front_changes set shape = json_set(shape, ?, json(?)) where project = ?")
+    .bind(`$.frame.${region}[#-1]`, JSON.stringify({ id: "one", ...block }), project)
+    .run();
+}
+
+beforeAll(begin);
+
+describe("a block that this version of the site does not know", () => {
+  const list = { show: "list", of: "issues" };
+  const NEWER: [what: string, block: object][] = [
+    ["shows something else", { show: "chart", of: "issues" }],
+    ["has rows of another kind", { ...list, of: "records" }],
+    ["has only some rows", { ...list, where: { size: "L" } }],
+    ["has the first rows in another order", { ...list, sort: "-size", limit: 1 }],
+    ["has other groups", { ...list, group: "size" }],
+    ["is another choice", { show: "pick", of: "issues", field: "size" }],
+    ["is another number", { show: "facts", items: [{ label: "Load", of: "issues", take: "sum" }] }],
+    ["counts another kind", { show: "facts", items: [{ label: "Load", of: "records", take: "count" }] }],
+    ["leads somewhere else", { show: "facts", items: [{ link: "/a/map" }] }],
+  ];
+
+  for (const [i, [what, block]] of NEWER.entries()) {
+    const project = `Pier${i}`;
+    it(`says so by itself when it ${what}, and everything else is there`, async () => {
+      await store(project, block);
+      const { status, html } = await see(`/p/${project}`);
+      expect(status).toBe(200);
+      expect(read(html, "right")).toBe(CANNOT);
+      expect(read(html, "centre")).toContain("Paint the pier");
+      for (const path of ["?arrange=1", "?panel=past", "?look=0", "/issues"])
+        expect((await see(`/p/${project}${path}`)).status, path).toBe(200);
+      expect((await see("/")).html).toContain(project);
+      expect((await front(project)).shows).toContain("right.one: cannot be shown");
+    });
+
+    it(`goes when it ${what}, by hand or by an agent`, async () => {
+      const off = await send(`/p/${project}/front/arrange`, { base: "1", block: "one", off: "1" });
+      expect(off.status, off.text).toBe(303);
+      expect(blocks((await see(`/p/${project}`)).html, "right")).toEqual([]);
+      await send(`/p/${project}/front/changes/2/undo`);
+      expect(blocks((await see(`/p/${project}`)).html, "right")).toEqual(["one"]);
+      const steps = [{ take_out: "one" }, { put: { ...crew.put, id: "two" }, in: "right" }] as FrontStep[];
+      expect(await change(project, 3, steps, { asked: "Repair it" })).toMatchObject({ became: "counts" });
+    });
+  }
+
+  it("does not name a number that it cannot tell, where only the first one of a front is shown", async () => {
+    await store("Quay", { show: "facts", items: [{ label: "Load", of: "issues", take: "sum" }] }, "header");
+    expect((await see("/")).html).not.toContain("Load");
+  });
+
+  it("is drawn without what only adds to it", async () => {
+    await store("Jetty", { ...list, fields: ["title", "size"], as: "cards", colour: "red" });
+    expect(read((await see("/p/Jetty")).html, "right")).toBe("Issues 1 Paint the pier");
+  });
+});
