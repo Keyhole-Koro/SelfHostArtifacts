@@ -37,7 +37,7 @@ describe("commonLines", () => {
     const text = () => Array.from({ length: random(14) }, () => "abcde"[random(5)]!);
     for (let n = 0; n < 500; n++) {
       const [a, b] = [text(), text()];
-      const pairs = commonLines(a, b)!;
+      const pairs = commonLines(a, b);
       const what = `${a.join("")} and ${b.join("")}`;
       expect(pairs.length, what).toBe(most(a, b));
       for (const [n, [i, j]] of pairs.entries()) {
@@ -48,11 +48,15 @@ describe("commonLines", () => {
     }
   });
 
-  it("is quick with a text that was written anew, and gives up on one that was turned upside down", () => {
+  it("is quick with a text that was written anew, and looks only at the ends of one that was turned upside down", () => {
     const many = Array.from({ length: 20_000 }, (_, n) => `line ${n}`);
     const anew = many.map((line, n) => (n % 4000 === 0 ? line : `another ${n}`));
     expect(commonLines(many, anew)).toHaveLength(5);
-    expect(commonLines(many, many.toReversed())).toBe(undefined);
+    expect(commonLines(["a", ...many, "y", "z"], ["a", ...many.toReversed(), "y", "z"])).toEqual([
+      [0, 0],
+      [20_001, 20_001],
+      [20_002, 20_002],
+    ]);
   });
 });
 
@@ -77,7 +81,7 @@ describe("merge3", () => {
 
   it("marks the lines both changed differently", () => {
     const base = lines("a", "b", "c");
-    const merged = merge3(base, lines("a", "mine", "c"), lines("a", "theirs", "c"), L)!;
+    const merged = merge3(base, lines("a", "mine", "c"), lines("a", "theirs", "c"), L);
     expect(merged.conflicts).toBe(1);
     expect(merged.text).toBe(lines("a", "<<<<<<< your text", "mine", "=======", "theirs", ">>>>>>> v3 by Sam", "c"));
   });

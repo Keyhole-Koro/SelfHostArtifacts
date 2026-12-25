@@ -2,10 +2,10 @@ import { Hono } from "hono";
 import { projectChangeableBy } from "../../access/access.ts";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
-import { commonLines } from "../../core/merge.ts";
 import { sql } from "../../core/sql.ts";
 import { around } from "../../fronts/around.ts";
 import { inside } from "../../fronts/inside.ts";
+import { drawChanges } from "../../ui/changes.ts";
 import { projectAddress } from "../../ui/frame.ts";
 import { type Html, html } from "../../ui/html.ts";
 import { form, time } from "../../ui/parts.ts";
@@ -39,7 +39,7 @@ wasScreen.get(`${KEY}/was/:event`, signedIn, async (c) => {
     html`<textarea name="body" hidden>${`\n${before}`}</textarea><textarea name="base" hidden>${`\n${issue.body}`}</textarea><button class="btn">${t.putBack}</button>`,
   );
   const draw = (may: boolean): Html =>
-    html`<section class="block issue"><h2>${t.before}</h2><p class="soft">${t.rewrote(whoActed(event, screen))} ${time(event.at, screen.clock)}</p><div class="diff">${changedLines(before.split("\n"), after.split("\n"))}</div>${may && before !== issue.body && putBack}</section>`;
+    html`<section class="block issue"><h2>${t.before}</h2><p class="soft">${t.rewrote(whoActed(event, screen))} ${time(event.at, screen.clock)}</p>${drawChanges(before, after, screen.lang)}${may && before !== issue.body && putBack}</section>`;
   return c.html(
     await inside(it, {
       at: "issues",
@@ -55,17 +55,3 @@ wasScreen.get(`${KEY}/was/:event`, signedIn, async (c) => {
     }),
   );
 });
-
-/** Each line with what became of it, as a sign and not only as a colour. */
-function changedLines(before: string[], after: string[]): Html[] {
-  const lines: Html[] = [];
-  const end: [number, number] = [before.length, after.length];
-  let [i, j] = [0, 0];
-  for (const [x, y] of [...(commonLines(before, after) ?? []), end]) {
-    while (i < x) lines.push(html`<del>${before[i++]}</del>`);
-    while (j < y) lines.push(html`<ins>${after[j++]}</ins>`);
-    if (x < before.length) lines.push(html`<p>${before[x] || " "}</p>`);
-    [i, j] = [x + 1, y + 1];
-  }
-  return lines;
-}

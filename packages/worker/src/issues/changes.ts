@@ -120,7 +120,7 @@ async function changeBody(db: D1Database, change: Change, update: IssueUpdate): 
   let body = update.body ?? issue.body;
   if (body !== issue.body && base !== issue.body) {
     const merged = merge3(base, body, issue.body, { mine: "yours", theirs: "saved meanwhile" });
-    if (!merged || merged.conflicts)
+    if (merged.conflicts)
       throw new Refusal(
         409,
         "body_conflict",

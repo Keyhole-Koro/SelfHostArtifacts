@@ -288,8 +288,30 @@ describe("reading a page", () => {
     await expect(bar).toBeHidden();
 
     await versions.getByRole("link", { name: "Changes" }).click();
-    await expect(page.getByText("Sail on Monday.")).toBeVisible();
-    await expect(page.getByText("Sail on Tuesday.")).toBeVisible();
+    await expect(page.getByRole("deletion")).toHaveText("Sail on Monday.");
+    await expect(page.getByRole("insertion")).toHaveText("Sail on Tuesday.");
+  });
+
+  it("compares two others as soon as one of them is chosen, and again the first two on the way back", async () => {
+    const plan = await published("Plan", "Sail on Monday.");
+    await published("Plan", "Sail on Tuesday.", { over: plan, base_version: 1 });
+    await published("Plan", "Sail on Friday.", { over: plan, base_version: 2 });
+    const page = await open(`${plan}/diff`, mika);
+    const from = page.getByRole("combobox", { name: "Before" });
+    await expect(page.getByRole("deletion")).toHaveText("Sail on Tuesday.");
+    await page.evaluate(() => document.body.append("the same document"));
+    await from.selectOption("Version 1");
+    await expect(page.getByRole("deletion")).toHaveText("Sail on Monday.");
+    await expect(page).toHaveURL(/diff\?from=1&to=3$/);
+    // Escape closes something, or does nothing: it is no search, whose words it takes away.
+    await from.press("Escape");
+    await expect(from).toHaveValue("1");
+    await page.goBack();
+    await expect(page.getByRole("deletion")).toHaveText("Sail on Tuesday.");
+    await expect(from).toHaveValue("2");
+    await expect(page.getByText("the same document")).toBeAttached();
+    await page.getByRole("link", { name: "Plan" }).first().click();
+    await expect(inside(page, "Plan").getByText("Sail on Friday.")).toBeVisible();
   });
 
   it("goes back to an older version, which is a new one then", async () => {

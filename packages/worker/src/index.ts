@@ -20,7 +20,7 @@ import { issuePages } from "./issues/screens/index.ts";
 import { ISSUE_SCRIPT } from "./issues/screens/writer.ts";
 import { hooks } from "./issues/webhook.ts";
 import { commentAnswers } from "./pages/screens/comments.ts";
-import { diffScreen } from "./pages/screens/diff.tsx";
+import { compareScreen } from "./pages/screens/compare.ts";
 import { editScreen } from "./pages/screens/edit.tsx";
 import { feedScreens } from "./pages/screens/feed.ts";
 import { frameAnswers } from "./pages/screens/frame.ts";
@@ -121,7 +121,7 @@ for (const screens of [
   newPageScreens,
   pageScreen,
   frameAnswers,
-  diffScreen,
+  compareScreen,
   searchScreen,
   editScreen,
   commentAnswers,

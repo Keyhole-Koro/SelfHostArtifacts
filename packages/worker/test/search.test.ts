@@ -189,27 +189,3 @@ describe("links between pages", () => {
     expect(await (await SELF.fetch(`${ORIGIN}${src.replace(/index\.html$/, "data.json")}`)).text()).toBe("{}");
   });
 });
-
-describe("comparing versions", () => {
-  it("hands out each version's text to those who may see the page", async () => {
-    const device = await createDevice();
-    const page = await publish(device, PAGE, { title: "Versions", project: "CompareShut", text: "one\ntwo" });
-    await publish(device, PAGE, { id: page.body.id, title: "Versions", text: "one\nthree" });
-    const owner = await sessionCookie("root");
-    expect(await (await browserGet(`/a/${page.body.id}/text?v=1`, owner.cookie)).json()).toEqual({
-      version: 1,
-      text: "one\ntwo",
-    });
-    // Of versions that are not asked for, or not there, it compares the latest and the one before.
-    for (const [asked, compared] of [
-      ["", "from = 1, to = 2"],
-      ["?from=7&to=9", "from = 1, to = 2"],
-      ["?from=2&to=1", "from = 2, to = 1"],
-    ])
-      expect(await (await browserGet(`/a/${page.body.id}/diff${asked}`, owner.cookie)).text()).toContain(compared);
-    await browserPost("/projects/CompareShut", owner.cookie, { csrf: owner.csrf, access: "members" });
-    const stranger = await sessionCookie("viewer");
-    expect((await browserGet(`/a/${page.body.id}/text?v=1`, stranger.cookie)).status).toBe(404);
-    expect((await browserGet(`/a/${page.body.id}/diff`, stranger.cookie)).status).toBe(404);
-  });
-});

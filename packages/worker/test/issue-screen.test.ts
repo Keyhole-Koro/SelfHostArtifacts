@@ -341,7 +341,7 @@ describe("the title and the description", () => {
     const { html } = await see(`/issues/${key}`);
     const was = linkTo(html, "What it said before")!;
     const then = (await see(was)).html;
-    expect(then).toContain('<div class="diff"><p>one</p><del>two</del><ins>2</ins><p> </p><p>three</p></div>');
+    expect(then).toContain('<div class="diff"><p>one\n</p><del>two</del><ins>2</ins><p>\nthree\n</p></div>');
     expect(wordsOf(partOf(then, 'class="trail"'))).toMatch(new RegExp(`^Issues ${key} What it said before `));
     // Who may only read reads that too, and has no button.
     expect((await see(was, guest)).html).not.toContain("Put this back");

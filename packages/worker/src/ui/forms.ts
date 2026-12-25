@@ -30,17 +30,17 @@ export const field = ({ name, label, value, hint, id = `field-${name}`, more }: 
     ...more,
   })}>${hint && html`<small id="${id}-hint">${hint}</small>`}</div>`;
 
-export interface Select extends Pick<Field, "name" | "label" | "id" | "more"> {
+export interface Select extends Pick<Field, "name" | "label" | "hint" | "id" | "more"> {
   options: readonly { value: string; says: string }[];
   /** The one that is chosen, if not the first. */
   value?: string | undefined;
 }
 
 /** One of many, which the browser shows in its own way. */
-export const select = ({ name, label, value, options, id = `field-${name}`, more }: Select): Html =>
-  html`<div class="field">${label && html`<label for="${id}">${label}</label>`}<span class="select"><select${attributes({ id: label && id, name, ...more })}>${options.map(
+export const select = ({ name, label, value, options, hint, id = `field-${name}`, more }: Select): Html =>
+  html`<div class="field">${label && html`<label for="${id}">${label}</label>`}<span class="select"><select${attributes({ id: label && id, name, "aria-describedby": hint ? `${id}-hint` : undefined, ...more })}>${options.map(
     (one) => html`<option${attributes({ value: one.value, selected: one.value === value })}>${one.says}</option>`,
-  )}</select>${icon("down", 16)}</span></div>`;
+  )}</select>${icon("down", 16)}</span>${hint && html`<small id="${id}-hint">${hint}</small>`}</div>`;
 
 /** A longer text, as high as what is in it. */
 export const longText = ({ name, label, value, hint, id = `field-${name}`, more }: Field): Html =>

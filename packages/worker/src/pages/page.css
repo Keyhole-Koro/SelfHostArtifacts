@@ -126,6 +126,18 @@
   color: var(--ink-2);
 }
 
+/* ---- Two of its versions against each other ---- */
+.compare {
+  display: grid;
+  grid-template-columns: minmax(0, 260px) 20px minmax(0, 260px);
+  gap: 12px 8px;
+  margin-bottom: 20px;
+}
+.compare > svg {
+  margin-top: 12px;
+  color: var(--ink-2);
+}
+
 /* ---- By its public link: a line with its title, and the page ---- */
 .shared {
   display: flex;

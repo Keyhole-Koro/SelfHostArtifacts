@@ -117,7 +117,7 @@ function find(form: HTMLFormElement): void {
 }
 
 let soon: ReturnType<typeof setTimeout> | undefined;
-/** Some fields find while one writes: as soon as one stops for a moment, and never in the middle of a Japanese word. */
+/** Some fields find by themselves: as soon as one stops writing for a moment, and never in the middle of a Japanese word. */
 for (const wrote of ["input", "compositionend"] as const)
   document.addEventListener(wrote, (event) => {
     const field = event.target as HTMLInputElement;
@@ -168,7 +168,7 @@ document.addEventListener("keydown", (event) => {
   const field = event.target as HTMLInputElement;
   const [menu] = menus();
   const beside = document.querySelector<HTMLAnchorElement>("a[data-close]");
-  if (field.matches("[data-live]") && field.value) {
+  if (field.matches("input[data-live]") && field.value) {
     field.value = "";
     find(field.form!);
   } else if (menu) shut(menu);

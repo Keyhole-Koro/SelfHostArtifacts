@@ -46,7 +46,7 @@ export interface RawVersionRow extends Omit<VersionRow, "files" | "allow_connect
   source: string | null;
 }
 
-/** All that a version has but its text, which may be long and is wanted seldom: versionText(). */
+/** All that a version has but its text, which may be long and is wanted seldom. */
 const VERSION = sql`artifact_id, version, entry, files, allow_connect, source, created_by, created_at`;
 
 export const parsed = (row: RawVersionRow): VersionRow => ({
@@ -115,15 +115,6 @@ export async function listVersions(db: D1Database, id: string): Promise<VersionR
   return rows.map(parsed);
 }
 
-/** A version's text as the CLI read it, or null when none was recorded. */
-export async function versionText(db: D1Database, id: string, version: number): Promise<string | null | undefined> {
-  const row = await first<{ text: string | null }>(
-    db,
-    sql`select text from versions where artifact_id = ${id} and version = ${version}`,
-  );
-  return row?.text;
-}
-
 /** Who saved a version: the device, and the person it belongs to. */
 export interface VersionAuthor {
   version: number;
@@ -140,8 +131,6 @@ export const versionAuthorsQuery = (id: string, those: Sql = sql`true`): Sql =>
       u.id as owner_id
     from versions v left join devices d on d.id = v.created_by left join users u on u.id = d.user_id
     where v.artifact_id = ${id} and ${those} order by v.version desc`;
-
-export const versionAuthors = (db: D1Database, id: string) => all<VersionAuthor>(db, versionAuthorsQuery(id));
 
 /** Who makes versions: an agent's computer, or a person in the browser. */
 export type Maker = Extract<Actor, { id: string }>;

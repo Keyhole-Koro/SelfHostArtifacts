@@ -8,8 +8,14 @@
 
 type Pair = [inA: number, inB: number];
 
-/** Which lines of two texts are the same one: as many pairs as there can be. Undefined for texts that differ too much. */
-export function commonLines(a: string[], b: string[]): Pair[] | undefined {
+/** So many lines may be in only one of the two. Time and memory grow with the square of it: 16 MB for this many. */
+const MOST_EDITS = 2000;
+
+/**
+ * Which lines of two texts are the same one: as many pairs as there can be. Of texts that differ in more than `most`
+ * lines, only those with which both begin, and those with which both end.
+ */
+export function commonLines(a: string[], b: string[], most = MOST_EDITS): Pair[] {
   const shorter = Math.min(a.length, b.length);
   let start = 0;
   while (start < shorter && a[start] === b[start]) start++;
@@ -24,23 +30,22 @@ export function commonLines(a: string[], b: string[]): Pair[] | undefined {
   const between = longestCommon(
     inA.map((i) => a[i]!),
     inB.map((j) => b[j]!),
+    most,
   );
-  return (
-    between && [
-      ...Array.from({ length: start }, (_, i): Pair => [i, i]),
-      ...between.map(([i, j]): Pair => [inA[i]!, inB[j]!]),
-      ...Array.from({ length: end }, (_, i): Pair => [a.length - end + i, b.length - end + i]),
-    ]
-  );
+  return [
+    ...Array.from({ length: start }, (_, i): Pair => [i, i]),
+    ...between.map(([i, j]): Pair => [inA[i]!, inB[j]!]),
+    ...Array.from({ length: end }, (_, i): Pair => [a.length - end + i, b.length - end + i]),
+  ];
 }
 
-/** How many lines may be in only one of the two. Time and memory grow with the square of it: 16 MB for this many. */
-const MOST_EDITS = 2000;
-
-/** The longest list that is in both, as pairs of places (Eugene Myers, "An O(ND) Difference Algorithm", 1986). */
-function longestCommon(a: string[], b: string[]): Pair[] | undefined {
+/**
+ * The longest list that is in both, as pairs of places (Eugene Myers, "An O(ND) Difference Algorithm", 1986). It is empty
+ * when more than `limit` lines are in only one of them.
+ */
+function longestCommon(a: string[], b: string[], limit: number): Pair[] {
   // Places with the same i - j are a diagonal, k. `furthest` has the largest i that so many edits reach on each.
-  const most = Math.min(a.length + b.length, MOST_EDITS);
+  const most = Math.min(a.length + b.length, limit);
   const furthest = new Int32Array(2 * most + 3);
   const middle = most + 1;
   /** Of each step, what it started from, for the way back: the diagonals from -edits - 1 to edits + 1. */
@@ -70,7 +75,7 @@ function longestCommon(a: string[], b: string[]): Pair[] | undefined {
       if (i >= a.length && i - k >= b.length) return wayBack();
     }
   }
-  return undefined;
+  return [];
 }
 
 const same = (x: string[], y: string[]) => x.length === y.length && x.every((l, i) => l === y[i]);
@@ -81,21 +86,13 @@ export interface Merged {
   conflicts: number;
 }
 
-/** Merges `mine` and `theirs`, both changed from `base`. Undefined when they cannot be lined up. */
-export function merge3(
-  base: string,
-  mine: string,
-  theirs: string,
-  labels: { mine: string; theirs: string },
-): Merged | undefined {
+/** Merges `mine` and `theirs`, both changed from `base`. */
+export function merge3(base: string, mine: string, theirs: string, labels: { mine: string; theirs: string }): Merged {
   const O = base.split("\n");
   const A = mine.split("\n");
   const B = theirs.split("\n");
-  const oa = commonLines(O, A);
-  const ob = commonLines(O, B);
-  if (!oa || !ob) return undefined;
-  const inA = new Map(oa);
-  const inB = new Map(ob);
+  const inA = new Map(commonLines(O, A));
+  const inB = new Map(commonLines(O, B));
   const out: string[] = [];
   let conflicts = 0;
   let o = 0;

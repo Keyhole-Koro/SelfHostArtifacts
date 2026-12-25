@@ -6,7 +6,6 @@ import { forScript, Refusal } from "../../core/refusal.ts";
 import { mintContentToken, renewContentLease, signedContentClaims } from "../../render/content.ts";
 import { frameSrc } from "../../render/doc.ts";
 import { pageToSee, versionToSee } from "../pages.ts";
-import { versionText } from "../store.ts";
 
 export const frameAnswers = new Hono<AppEnv>();
 
@@ -71,10 +70,4 @@ frameAnswers.post("/a/:id/lease", signedIn, fromScript, async (c) => {
 frameAnswers.get("/a/:id/open", signedIn, async (c) => {
   const { page, version } = await versionToSee(c.var.work, c.req.param("id"), c.req.query("v"));
   return c.redirect(frameSrc(await tokenFor(c, page.id, version.version), version.entry), 302);
-});
-
-/** A version's text as recorded when it was published, for comparing versions. */
-frameAnswers.get("/a/:id/text", signedIn, forScript, async (c) => {
-  const { page, version } = await versionToSee(c.var.work, c.req.param("id"), c.req.query("v"));
-  return c.json({ version: version.version, text: await versionText(c.env.DB, page.id, version.version) });
 });

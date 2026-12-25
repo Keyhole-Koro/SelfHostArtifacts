@@ -371,38 +371,6 @@ textarea.title {
   }
 }
 
-/* ---- What a description said before, against what it says after ---- */
-.diff {
-  margin: 14px 0 18px;
-  line-height: 1.7;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.diff > * {
-  display: block;
-  position: relative;
-  min-height: 1.7em;
-  padding: 0 10px 0 26px;
-  text-decoration: none;
-}
-.diff > :is(del, ins)::before {
-  position: absolute;
-  left: 8px;
-}
-.diff > del {
-  color: var(--ink-2);
-  background: var(--fill);
-}
-.diff > del::before {
-  content: "−";
-}
-.diff > ins {
-  background: color-mix(in oklab, var(--p) 16%, transparent);
-}
-.diff > ins::before {
-  content: "+";
-}
-
 /* Without scripts nothing comes of these. */
 @media (scripting: none) {
   .ends > .tool {

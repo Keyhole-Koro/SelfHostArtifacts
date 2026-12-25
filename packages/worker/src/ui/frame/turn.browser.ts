@@ -1,4 +1,4 @@
-import { all, csrf, find, make } from "../dom.browser.ts";
+import { all, csrf, type Field, find, make } from "../dom.browser.ts";
 import { showPart } from "../go.browser.ts";
 import type { Lang } from "../lang.ts";
 import { type Answer, isSignedOut, pageOf, post, reach, sayWhy } from "../reach.browser.ts";
@@ -22,9 +22,9 @@ const root = document.documentElement;
 const t = SCRIPT_WORDS[root.lang as Lang];
 const app = (from: ParentNode = document) => from.querySelector<HTMLElement>(".app");
 
-/** The addresses of screens with this frame. Where a page is edited or compared has none so far, a file is no screen. */
+/** The addresses of screens with this frame. Where a page is edited has none so far, and a file is no screen. */
 const FRAMED =
-  /^\/(?:$|(?:pages|activity|notifications|search|new|account)$|(?:p|projects)\/|settings(?:\/|$)|issues(?:\/(?!files\/)|$)|a\/[0-9a-z]{16}(?:\/v\/\d+)?$)/;
+  /^\/(?:$|(?:pages|activity|notifications|search|new|account)$|(?:p|projects)\/|settings(?:\/|$)|issues(?:\/(?!files\/)|$)|a\/[0-9a-z]{16}(?:\/v\/\d+|\/diff)?$)/;
 /** Whether one can go from here to there without a page that loads. */
 export const isNear = ({ origin, pathname }: URL): boolean =>
   !!app() && origin === location.origin && FRAMED.test(pathname);
@@ -159,8 +159,7 @@ async function put({ title, app: to }: Look, how: How, signal: AbortSignal, held
     morph(from, to);
     for (const settle of after) settle();
     // On the way back a search is again as it was, also for whoever has not left its field.
-    if (how === "back")
-      for (const field of all<HTMLInputElement>("[data-live]", from)) field.value = field.defaultValue;
+    if (how === "back") for (const field of all<Field>("[data-live]", from)) field.form!.reset();
     document.dispatchEvent(new CustomEvent("turned", { detail: how }));
     // Only when it is gone to does the browser scroll to a part of the screen, and mark it (:target).
     if (how === "push" && location.hash) showPart(location.hash);

@@ -51,7 +51,8 @@ function begin(stage: Stage): Desk {
 
   const resized = new ResizeObserver(() => {
     if (desk.fit()) tellFrames(desk);
-    desk.draw();
+    // Not at once: what is said below the desk goes when it has become narrow, which gives it another height again.
+    desk.drawSoon();
   });
   resized.observe(desk.area);
   stage.over.addEventListener("abort", () => {

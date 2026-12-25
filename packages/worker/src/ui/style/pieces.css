@@ -255,3 +255,50 @@
 [aria-checked="true"] > .switch::after {
   left: 19px;
 }
+
+/* ---- What became of a text, line by line (changes.ts) ---- */
+.diff {
+  margin: 14px 0 18px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diff :is(p, del, ins) {
+  display: block;
+  position: relative;
+  min-height: 1.7em;
+  padding: 0 10px 0 26px;
+  text-decoration: none;
+}
+.diff > :is(del, ins)::before {
+  position: absolute;
+  left: 8px;
+}
+.diff > del {
+  color: var(--ink-2);
+  background: var(--fill);
+}
+.diff > del::before {
+  content: "−";
+}
+.diff > ins {
+  background: color-mix(in oklab, var(--p) 16%, transparent);
+}
+.diff > ins::before {
+  content: "+";
+}
+/* In a line that is mostly the same: what is not. */
+.diff b {
+  font-weight: inherit;
+  border-radius: 3px;
+}
+.diff > del > b {
+  color: var(--ink);
+  background: var(--fill-2);
+}
+.diff > ins > b {
+  background: color-mix(in oklab, var(--p) 30%, transparent);
+}
+.diff > .fold > summary {
+  padding-left: 26px;
+}
