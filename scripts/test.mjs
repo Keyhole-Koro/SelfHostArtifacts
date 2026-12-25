@@ -173,14 +173,19 @@ async function run(bundles, temp) {
     ARTIFACT_KEYRING: "file",
     XDG_CONFIG_HOME: join(temp, "config"),
     TMPDIR: temp,
+    // The same for everybody: the time zone of a Worker, and no settings for git.
+    TZ: "UTC",
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
     // Wrangler would ask Cloudflare where this computer is, and tell it what it does.
     CLOUDFLARE_CF_FETCH_ENABLED: "false",
     WRANGLER_SEND_METRICS: "false",
     TEST_OUTPUT: words.length ? "all" : "failed",
     ...(coverage && { NODE_V8_COVERAGE: written }),
   };
-  // The tests must not find what this computer has for the CLI, nor add to it.
-  const others = Object.entries(process.env).filter(([name]) => !name.startsWith("ARTIFACT_"));
+  // The tests must not find what this computer has for the CLI, nor add to it. And when a hook of git starts them, GIT_DIR
+  // would let their commits go into this repository.
+  const others = Object.entries(process.env).filter(([name]) => !/^(ARTIFACT|GIT)_/.test(name));
   const env = { ...Object.fromEntries(others), ...settings };
   const [program, ...first] = webkit ? nodeInContainer(settings, temp) : [process.execPath];
   rmSync(written, { recursive: true, force: true }); // from the run before, with --watch
