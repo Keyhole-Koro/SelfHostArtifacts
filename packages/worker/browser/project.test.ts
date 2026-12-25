@@ -126,8 +126,8 @@ describe("the screen of a project", () => {
 
 describe("a screen that stays open", () => {
   /** The window with a clock of its own, on which half a minute can pass at once. */
-  async function stays(path: string): Promise<Page> {
-    const page = await open("about:blank", mika);
+  async function stays(path: string, screen = DESK): Promise<Page> {
+    const page = await open("about:blank", mika, screen);
     await page.clock.install();
     await page.goto(path);
     return page;
@@ -163,6 +163,16 @@ describe("a screen that stays open", () => {
     await words.fill("");
     await halfAMinute(page);
     await expect(centre(page).getByText("Lift the anchor")).toBeVisible();
+  });
+
+  it("leaves the pane open that one has asked for", async () => {
+    await project("Cove", "COV");
+    const page = await stays("/p/Cove", UPRIGHT);
+    await press(page, "Left pane");
+    await issue("Lift the anchor", { project: "Cove", key: "COV", state: "in_progress" });
+    await halfAMinute(page);
+    await expect(centre(page).getByText("Lift the anchor")).toBeVisible();
+    await expect(left(page)).toBeVisible();
   });
 
   it("stays as it is without a network, and after one has signed out", async () => {

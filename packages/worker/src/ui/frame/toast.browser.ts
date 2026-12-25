@@ -1,0 +1,22 @@
+/** The line at the lower edge: what was just done, or what did not work. */
+import { all, make } from "../dom.browser.ts";
+
+let going: ReturnType<typeof setTimeout> | undefined;
+
+/** The line stands above the bar that is there, and goes by itself. */
+export function toast(): void {
+  clearTimeout(going);
+  const line = document.querySelector<HTMLElement>(".toast");
+  if (!line) return;
+  const under = all(".mode, .dock").find((bar) => getComputedStyle(bar).display !== "none");
+  if (under) line.style.bottom = `${innerHeight - under.getBoundingClientRect().top + 12}px`;
+  going = setTimeout(() => line.remove(), line.querySelector("button, a") ? 8000 : 4000);
+}
+
+/** Says something that no screen says. */
+export function say(text: string): void {
+  document.querySelector(".toast")?.remove();
+  const line = make("div", { className: "toast", role: "status" }, make("p", {}, text.trim().slice(0, 300)));
+  document.querySelector(".app")?.append(line);
+  toast();
+}

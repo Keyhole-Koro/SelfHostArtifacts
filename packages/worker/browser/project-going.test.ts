@@ -1,0 +1,237 @@
+/** Going from one screen of a project to the next: links, sheets, the way back, and what is asked for last. */
+import type { FrontStep } from "@artifact/shared";
+import { beforeAll, describe, it } from "@artifact/testing";
+import type { Locator, Page } from "playwright";
+import { answered, DESK, expect, hold, mayLog, open, PHONE } from "./browser.ts";
+import { asked, centre, change, follow, left, press, project, right, said, UPRIGHT } from "./project.ts";
+import { issue, type Person, person, published } from "./seed.ts";
+
+let mika: Person;
+beforeAll(async () => {
+  mika = await person("Mika", "root");
+});
+
+const beside = (page: Page, key: string) => page.getByRole("complementary", { name: key });
+const heading = (page: Page, name: string) => centre(page).getByRole("heading", { name });
+const field = (page: Page) => centre(page).getByRole("searchbox");
+const places = (page: Page) => page.getByRole("navigation", { name: "In this project" });
+/** How far the pane is scrolled in which something is. */
+const spot = (page: Page) => centre(page).evaluate((main) => main.scrollTop);
+
+describe("a sheet on a phone", () => {
+  const menu = (page: Page) => page.getByRole("navigation", { name: "Menu" });
+
+  it("closes when something in it is chosen, and the way back leads to where it was opened", async () => {
+    await project("Harbor", "HAR");
+    const page = await open("/p/Harbor", mika, PHONE);
+    await follow(menu(page), "All");
+    await follow(left(page), "Issues");
+    await expect(heading(page, "Issues")).toBeVisible();
+    await expect(left(page)).toBeHidden();
+    await follow(centre(page), "Paint the pier");
+    await expect(beside(page, "HAR-2")).toBeInViewport();
+    await page.goBack();
+    await expect(beside(page, "HAR-2")).toHaveCount(0);
+    await page.goBack();
+    await expect(heading(page, "Waiting for you")).toBeVisible();
+    await expect(left(page)).toBeHidden();
+    await expect(page).toHaveURL(/\/p\/Harbor$/);
+    await page.goForward();
+    await expect(heading(page, "Issues")).toBeVisible();
+  });
+
+  it("closes in place when its address has opened it, and needs no network for that", async () => {
+    await project("Dock", "DOC");
+    const page = await open("/p/Dock#left", mika, PHONE);
+    await page.context().setOffline(true);
+    await page.keyboard.press("Escape");
+    await expect(left(page)).toBeHidden();
+    await expect(page).toHaveURL(/\/p\/Dock$/);
+    await follow(menu(page), "All");
+    await expect(left(page)).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(left(page)).toBeHidden();
+    await expect(page).toHaveURL(/\/p\/Dock$/);
+  });
+
+  it("is not there any more when one comes back from another project", async () => {
+    await project("Pier", "PIE");
+    await project("Wharf", "WHA");
+    const page = await open("/p/Pier", mika, PHONE);
+    const projects = page.getByRole("navigation", { name: "Projects" });
+    await page.getByRole("banner").getByRole("link", { name: "Pier" }).click();
+    await follow(projects, "Wharf");
+    await expect(page).toHaveURL(/\/p\/Wharf$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/p\/Pier$/);
+    await expect(projects).toBeHidden();
+  });
+});
+
+describe("the left pane of an upright tablet", () => {
+  it("is closed by its button, also when it was a sheet before the screen was turned", async () => {
+    await project("Marina", "MAR");
+    const page = await open("/p/Marina#left", mika, UPRIGHT);
+    await expect(left(page)).toBeVisible();
+    await press(page, "Left pane");
+    await expect(left(page)).toBeHidden();
+    await press(page, "Left pane");
+    await expect(left(page)).toBeVisible();
+    await follow(left(page), "Pages");
+    await expect(heading(page, "Pages")).toBeVisible();
+    await expect(left(page)).toBeHidden();
+  });
+});
+
+describe("the way back", () => {
+  it("leads to the same spot of a list, and another list begins at its top", async () => {
+    for (let k = 1; k <= 45; k++) await issue(`Barrel ${k}`, { project: "Strand", key: "STR", state: "todo" });
+    for (let k = 1; k <= 30; k++) await published(`Map ${k}`, "Here.", { project: "Strand" });
+    const page = await open("/p/Strand/issues", mika);
+    await centre(page).getByRole("link", { name: "Barrel 12" }).scrollIntoViewIfNeeded();
+    const spots = [await spot(page)];
+    expect(spots[0]).toBeGreaterThan(500);
+    await follow(places(page), "Pages");
+    await expect(heading(page, "Pages")).toBeInViewport();
+    const map = centre(page).getByRole("link", { name: /^Map 3\b/ });
+    await map.scrollIntoViewIfNeeded();
+    spots.push(await spot(page));
+
+    await map.click();
+    await expect(page).toHaveURL(/\/a\//);
+    await page.goBack();
+    await expect(map).toBeInViewport();
+    expect(await spot(page)).toBe(spots[1]);
+    await page.goBack();
+    await expect(heading(page, "Issues")).toBeAttached();
+    expect(await spot(page)).toBe(spots[0]);
+    await page.goForward();
+    await expect(heading(page, "Pages")).toBeAttached();
+    expect(await spot(page)).toBe(spots[1]);
+  });
+
+  it("leaves out the place that one is at already", async () => {
+    await project("Quay", "QUA");
+    const page = await open("/p/Quay", mika);
+    await follow(places(page), "Issues");
+    await expect(heading(page, "Issues")).toBeVisible();
+    for (const _ of [1, 2]) await Promise.all([answered(page, /\/issues$/), follow(places(page), "Issues")]);
+    await page.goBack();
+    await expect(heading(page, "Waiting for you")).toBeVisible();
+  });
+});
+
+describe("an issue beside the lists", () => {
+  it("begins at its top after another one, and leaves the pane as it was", async () => {
+    const more = { project: "Delta", key: "DEL", state: "todo", body: "Rowed on.\n\n".repeat(60) };
+    for (let k = 1; k <= 40; k++) await issue(`Barrel ${k}`, more);
+    const all: FrontStep = { put: { id: "all", show: "list", of: "issues", limit: 40 }, in: "right" };
+    await change("Delta", 0, [all], asked);
+    const page = await open("/p/Delta", mika);
+    const scrolled = (pane: Locator) => pane.evaluate(({ scrollTop }) => scrollTop);
+
+    const row = right(page).getByRole("link", { name: "Barrel 20" });
+    await row.scrollIntoViewIfNeeded();
+    const spot = await scrolled(right(page));
+    expect(spot).toBeGreaterThan(200);
+    await row.click();
+    const title = (k: number) => beside(page, `DEL-${k}`).getByRole("heading", { name: `Barrel ${k}` });
+    await expect(title(20)).toBeInViewport();
+    await beside(page, "DEL-20").getByRole("link", { name: "Open the issue" }).scrollIntoViewIfNeeded();
+    await expect(title(20)).not.toBeInViewport();
+    await follow(centre(page), "Barrel 40");
+    await expect(title(40)).toBeInViewport();
+    await follow(beside(page, "DEL-40"), "Close");
+    await expect(row).toBeInViewport();
+    expect(await scrolled(right(page))).toBe(spot);
+  });
+});
+
+describe("what is asked for last", () => {
+  it("is what is shown, however late the panes begin to glide", async () => {
+    await project("Reef", "REE");
+    const page = await open("/p/Reef", mika, { ...DESK, reducedMotion: "no-preference" });
+    // A browser that has much to do takes its time.
+    const changes = await page.evaluateHandle(() => {
+      const changes: (() => void)[] = [];
+      document.startViewTransition = ((change: () => void) => {
+        changes.push(change);
+        const done = Promise.resolve();
+        return { ready: done, updateCallbackDone: done, finished: done };
+      }) as unknown as typeof document.startViewTransition;
+      return changes;
+    });
+    await follow(centre(page), "Paint the pier");
+    await expect(page).toHaveURL(/open=REE-2$/);
+    await Promise.all([answered(page, /\/p\/Reef$/), page.goBack()]);
+    await changes.evaluate((changes) => changes.forEach((change) => change()));
+    await expect(heading(page, "Waiting for you")).toBeVisible();
+    await expect(beside(page, "REE-2")).toHaveCount(0);
+  });
+
+  it("is not a search that one has left", async () => {
+    await project("Shoal", "SHO");
+    const page = await open("/p/Shoal/issues", mika);
+    await page.clock.pauseAt(Date.now() + 60_000);
+    const searches: string[] = [];
+    page.on("request", (request) => /q=/.test(request.url()) && searches.push(request.url()));
+    await field(page).pressSequentially("paint");
+    await follow(places(page), "Top");
+    await expect(heading(page, "Waiting for you")).toBeVisible();
+    await page.clock.runFor(1000);
+    await follow(places(page), "Pages");
+    await expect(heading(page, "Pages")).toBeVisible();
+    expect(searches).toEqual([]);
+  });
+
+  it("stands in the field and in the list alike", async () => {
+    await project("Jetty", "JET");
+    const page = await open("/p/Jetty/issues", mika);
+    const rows = centre(page).locator("[data-block=all] .row");
+    const goOn = await hold(page, /q=paint/);
+    await field(page).pressSequentially("paint");
+    await page.waitForRequest(/q=paint/);
+    await field(page).fill("");
+    await page.waitForTimeout(400); // longer than it waits for the next letter
+    await goOn();
+    await expect(rows).toHaveCount(3);
+    await expect(page).toHaveURL(/\/issues$/);
+
+    await field(page).pressSequentially("crane");
+    await expect(rows).toHaveCount(1);
+    await page.goBack();
+    await expect(rows).toHaveCount(3);
+    await expect(field(page)).toHaveValue("");
+  });
+
+  it("is not where the answer to a form leads that comes late; what it changed shows all the same", async () => {
+    await project("Mole", "MOL");
+    const page = await open("/p/Mole", mika);
+    const goOn = await hold(page, /\/comments$/);
+    await press(centre(page), "Steel");
+    await follow(places(page), "Issues");
+    await expect(heading(page, "Issues")).toBeVisible();
+    const waits = page.getByRole("navigation", { name: "Projects" }).getByRole("link", { name: /Mole/ });
+    await expect(waits).toContainText("1");
+    goOn();
+    await expect(waits).not.toContainText("1");
+    await expect(heading(page, "Issues")).toBeVisible();
+  });
+});
+
+describe("a site that does not answer as it should", () => {
+  it("is said in words, and the screen stays", async () => {
+    await project("Weir", "WEI");
+    const page = await open("/p/Weir", mika);
+    mayLog(/Failed to load resource|status of 502/);
+    const page502 = { status: 502, contentType: "text/html", body: "<!doctype html><h1>Bad gateway</h1>" };
+    await page.route(/\/comments$/, (route) => route.fulfill(page502));
+    await press(centre(page), "Steel");
+    await expect(said(page)).toHaveText("It did not work (502). Try again.");
+    await page.context().setOffline(true);
+    await follow(centre(page), "Paint the pier");
+    await expect(said(page)).toHaveText("The site cannot be reached. Is the network there?");
+    await expect(centre(page).getByText("Hemp or steel?")).toBeVisible();
+    await expect(page).toHaveURL(/\/p\/Weir$/);
+  });
+});

@@ -1,11 +1,11 @@
 /** Changes are sent in place, and the page is shown as it is after them. */
 import { all, csrf, find, make } from "../../ui/dom.browser.ts";
+import { refusalWords } from "../../ui/refusal-words.ts";
 import { baseOf, forgetDrafts } from "./drafts.browser.ts";
 import { fit } from "./fields.browser.ts";
 import { refresh, show } from "./parts.browser.ts";
 import { picturesArrived } from "./pictures.browser.ts";
 import { leavePreview } from "./preview.browser.ts";
-import { refusalWords } from "./rules.ts";
 import { type Answer, reach } from "./site.browser.ts";
 import { toast } from "./toast.browser.ts";
 
