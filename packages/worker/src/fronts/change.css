@@ -1,0 +1,596 @@
+/* Changing the front of a project: what agents propose, the panel, the bar at the lower edge, and arranging by hand. */
+
+/* ---- What an agent proposes, or has added ---- */
+.offer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px -12px 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--fill);
+}
+.offer .ic {
+  width: 16px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 1px;
+  color: var(--shu);
+}
+.offer p {
+  flex: 1;
+  min-width: 0;
+}
+.offer p small {
+  display: block;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.offer .c {
+  display: flex;
+  gap: 2px;
+}
+:is(.left, .right, .panel) .offer {
+  flex-wrap: wrap;
+}
+:is(.left, .right, .panel) .offer p {
+  flex-basis: 70%;
+}
+:is(.left, .right, .panel) .offer .c {
+  flex: 1 0 100%;
+  padding-left: 26px;
+}
+:is(.offer, .wishes) .btn.flat {
+  font-size: var(--t2);
+}
+.offer .btn.flat:first-child,
+.offer form:first-child .btn.flat {
+  margin-left: -12px;
+}
+/* Words without a frame around them have room above and below already. */
+.offer .c:not(:has(.btn:not(.flat))) {
+  margin-block: -8px;
+}
+.left .offer {
+  gap: 10px 12px;
+  margin-inline: 0;
+}
+.left .offer .c {
+  padding-left: 28px;
+}
+.left .offer .w {
+  word-break: normal;
+}
+.panel .offer {
+  margin: 0 0 14px;
+}
+@container sheet (max-width: 470px) {
+  .offer {
+    flex-wrap: wrap;
+  }
+  .offer p {
+    flex-basis: 70%;
+  }
+  .offer .c {
+    flex: 1 0 100%;
+    padding-left: 26px;
+  }
+}
+
+/* ---- The panel stands where the right pane stands, and covers nothing. On a phone it is a sheet. ---- */
+.panel {
+  margin-left: 10px;
+  min-height: 0;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: var(--edge);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.panel > header {
+  display: flex;
+  align-items: center;
+  padding: 8px 8px 4px 20px;
+}
+.panel > header h2 {
+  flex: 1;
+  font-size: var(--t4);
+}
+.panel > .seg {
+  margin: 0 20px;
+  flex-shrink: 0;
+}
+.panel > .body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px 20px 28px;
+}
+.panel h3 {
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+  margin: 22px 0 2px;
+}
+.panel .row {
+  align-items: center;
+}
+.panel .row .ic {
+  margin: 0;
+}
+.write.tall {
+  padding: 6px 6px 6px 14px;
+}
+.write.tall textarea {
+  min-height: 84px;
+  padding: 6px 0;
+}
+.write.tall .btn {
+  width: 40px;
+  padding: 0;
+}
+.hint {
+  text-wrap: pretty;
+  margin-top: 8px;
+  font-size: var(--t2);
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.wishes li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+}
+.wishes p {
+  flex: 1;
+  min-width: 0;
+}
+.wishes small {
+  display: block;
+  font-size: var(--t2);
+  color: var(--ink-2);
+}
+.wishes .btn {
+  margin-right: -12px;
+}
+.shape {
+  margin-top: 14px;
+  font-size: var(--t2);
+  color: var(--ink-2);
+}
+.shape > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+}
+.shape[open] > summary svg {
+  transform: rotate(90deg);
+}
+.shape pre {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+/* The history: each line with a small drawing of the screen as it was */
+.hist {
+  margin: -8px -12px 0;
+}
+.hist li + li {
+  border-top: 1px solid var(--line);
+}
+.hist .row {
+  align-items: flex-start;
+  gap: 14px;
+  padding-block: 14px;
+}
+.hist .row[aria-current] {
+  background: none;
+}
+.hist .row[aria-current] .t > .w {
+  font-weight: 600;
+}
+.hist .mini {
+  margin-top: 3px;
+}
+.hist .t small b {
+  color: var(--ink);
+}
+.hist .t .why {
+  display: block;
+  margin-top: 2px;
+}
+
+/* ---- In the bar: a no with room for a word, and the moves of a block ---- */
+.no {
+  position: relative;
+}
+.no > form {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  bottom: calc(100% + 18px);
+  width: 320px;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--float);
+}
+.no textarea {
+  width: 100%;
+  min-height: 72px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fill);
+  font-size: 1rem;
+  resize: none;
+}
+.no textarea::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+.no form .btn {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.moves > form {
+  display: flex;
+  align-items: center;
+  gap: 10px 16px;
+}
+.map {
+  display: grid;
+  grid-template: "h h h" 32px "l c r" 36px "f f f" 32px / 58px 70px 58px;
+  gap: 3px;
+  margin-block: -2px;
+}
+.map button {
+  border-radius: 6px;
+  background: var(--bar-fill);
+  font-size: 0.75rem;
+  text-align: center;
+}
+.map button[aria-pressed="true"] {
+  background: #ffffff;
+  color: #1c1b18;
+  font-weight: 600;
+}
+.map button:disabled {
+  opacity: 0.35;
+}
+.to-header {
+  grid-area: h;
+}
+.to-left {
+  grid-area: l;
+}
+.to-centre {
+  grid-area: c;
+}
+.to-right {
+  grid-area: r;
+}
+.to-footer {
+  grid-area: f;
+}
+
+/* ---- Arranging: every block shows its corners, the chosen one in full ink. Nothing in it can be pressed. ---- */
+.region {
+  font-size: var(--t1);
+  line-height: 16px;
+  color: var(--ink-2);
+  flex-shrink: 0;
+}
+.arranging [data-region] {
+  gap: 12px;
+}
+.arranging .left {
+  padding: 10px 10px 24px;
+}
+.arranging .centre {
+  padding: 10px 14px 24px;
+}
+.arranging .right {
+  padding: 10px 1px 24px;
+}
+.arranging .pane > .region {
+  padding-left: 14px;
+  margin-bottom: -4px;
+}
+.arranging :is(.facts, .foot) {
+  align-items: center;
+  gap: 30px;
+}
+.arranging .block {
+  --ground-of-it: var(--paper);
+  max-height: 156px;
+  overflow: clip;
+  padding: 12px 40px 12px 14px;
+  border-radius: 0;
+  background: var(--ground-of-it);
+  box-shadow: none;
+  flex-shrink: 0;
+}
+.arranging :is(.left, .right) .block {
+  --ground-of-it: var(--ground);
+}
+.as-is > :is(h2, .h:first-child) {
+  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: var(--t3);
+  line-height: 24px;
+}
+.as-is > .h:first-child {
+  gap: 0;
+}
+.as-is > :is(h2, .props, .empty) {
+  padding: 0;
+}
+.arranging .block :is(.rows, .more) {
+  margin-inline: -10px;
+}
+.arranging .block :is(.row, .more) {
+  padding-inline: 10px;
+}
+/* What does not fit fades out at the lower edge. */
+.arranging .block::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 0;
+  height: 44px;
+  background: linear-gradient(transparent, var(--ground-of-it));
+}
+.arranging [data-block]::after,
+.slot::after,
+.here::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.arranging [data-block]::after {
+  --mark: color-mix(in srgb, var(--ink) 34%, transparent);
+}
+.arranging .cell::after {
+  inset: -9px;
+  --long: 8px;
+}
+.arranging .chosen::after {
+  --mark: var(--ink);
+  --thick: 3px;
+}
+.arranging .block.chosen {
+  --ground-of-it: color-mix(in srgb, var(--ink) 7%, var(--paper));
+}
+.arranging .cell {
+  padding-right: 22px;
+}
+.arranging .cell > .as-is {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 26px;
+}
+.hold {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  -webkit-touch-callout: none;
+}
+.cell > .hold {
+  inset: -9px;
+}
+.grip {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-3);
+  touch-action: none;
+  cursor: grab;
+}
+.cell .grip {
+  width: 30px;
+  height: 100%;
+}
+.lifted {
+  opacity: 0.3;
+}
+.takes {
+  background-color: color-mix(in srgb, var(--ink) 7%, var(--paper));
+  border-radius: 14px;
+}
+.slot {
+  position: relative;
+  min-height: 88px;
+  display: grid;
+  place-items: center;
+  font-size: var(--t2);
+  color: var(--ink-2);
+}
+.slot::after {
+  --mark: var(--ink-3);
+  --thick: 1.5px;
+}
+:is(.facts, .foot) > .slot {
+  flex: 1;
+  min-height: 28px;
+}
+:is(.facts, .foot) > .slot::after {
+  --long: 7px;
+}
+.takes > .slot {
+  display: none;
+}
+.here {
+  position: relative;
+  height: 34px;
+  border-radius: 4px;
+  background: var(--fill-2);
+  flex-shrink: 0;
+}
+.here::after {
+  inset: -4px;
+  --mark: var(--ink);
+}
+:is(.facts, .foot) > .here {
+  width: 44px;
+  height: 22px;
+}
+:is(.facts, .foot) > .here::after {
+  inset: -3px;
+  --long: 6px;
+}
+.ghost {
+  position: fixed;
+  z-index: 40;
+  left: 0;
+  top: 0;
+  padding: 6px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: var(--float);
+  pointer-events: none;
+  rotate: -0.6deg;
+}
+.ghost > * {
+  width: 100%;
+}
+
+@media (min-width: 1000px) {
+  .proj.arranging {
+    --l: 240px;
+    --r: 314px;
+  }
+}
+/* All of it under each other, so that there is one way to pull a block: up or down */
+@media (max-width: 999px) {
+  .proj.arranging {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0 10px;
+  }
+  .arranging > * {
+    flex-shrink: 0;
+  }
+  .arranging > .pane {
+    display: flex;
+    position: static;
+    width: auto;
+    max-height: none;
+    margin: 0;
+    padding: 12px 14px 16px;
+    overflow: visible;
+    border-radius: 14px;
+    background: var(--paper);
+    box-shadow: var(--edge);
+    animation: none;
+  }
+  .arranging > .pane > .region {
+    padding-left: 0;
+    margin: 0;
+  }
+  .arranging .pane .block:not(.chosen) {
+    --ground-of-it: var(--paper);
+  }
+  .arranging > .head {
+    height: auto;
+    padding: 14px 0 0;
+    align-items: stretch;
+  }
+  .arranging > .head .name {
+    padding-left: 14px;
+  }
+  .arranging > .head .line {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .arranging .facts,
+  .arranging > .foot {
+    flex: none;
+    margin: 0;
+    padding: 14px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--paper);
+    box-shadow: var(--edge);
+  }
+  .arranging > .mode {
+    position: sticky;
+    z-index: 6;
+    bottom: 10px;
+    margin-top: 0;
+  }
+  .arranging > .mode::after {
+    content: "";
+    position: absolute;
+    inset: 100% -2px auto;
+    height: 10px;
+    background: var(--ground);
+  }
+}
+
+@media (max-width: 700px) {
+  .panel.sheet {
+    margin: 0;
+    height: 88%;
+    border-radius: 18px 18px 0 0;
+    padding: 16px 0 0;
+    overflow: hidden;
+    z-index: 22;
+  }
+  .panel > .body {
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+  .no {
+    position: static;
+  }
+  .no > form {
+    inset: auto 10px calc(100% + 10px);
+    width: auto;
+  }
+  .arranging > .head {
+    padding-top: 6px;
+  }
+  .arranging > .head .name {
+    padding-left: 6px;
+  }
+  .arranging > .mode {
+    bottom: 0;
+    margin-inline: -10px;
+    width: auto;
+  }
+  .moves {
+    flex: 1 0 100%;
+  }
+  .moves > form {
+    justify-content: space-between;
+  }
+  .mode .c.last {
+    justify-content: flex-end;
+  }
+}

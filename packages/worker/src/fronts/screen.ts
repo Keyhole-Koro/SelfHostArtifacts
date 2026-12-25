@@ -1,0 +1,123 @@
+import type { FrontKind, Region, Shape } from "@artifact/shared";
+import type { Asset } from "../ui/assets.ts";
+import { asset } from "../ui/assets.ts";
+import { type Beside, type DockPlace, dockOf, frame, type Panes, panes, projectAddress } from "../ui/frame.ts";
+import { attributes, type Html, html, type Piece } from "../ui/html.ts";
+import { icon } from "../ui/icons.ts";
+import { count } from "../ui/parts.ts";
+import { addressWith } from "../ui/screen.ts";
+import { FRAME_WORDS, KIND_WORDS } from "../ui/words.ts";
+import type { Around } from "./around.ts";
+import arrangeScript from "./arrange.browser.ts?script";
+import { doneLine } from "./done.ts";
+import { placesOf } from "./regions.ts";
+import { FRONT_WORDS } from "./words.ts";
+
+/** For whoever can arrange blocks. */
+export const ARRANGE_SCRIPT: Asset = asset("arrange.js", arrangeScript);
+
+/** What stands on one of the screens of a project. */
+export interface Drawn {
+  /** The place inside the project that it is. */
+  at: "top" | FrontKind;
+  /** What tells this screen from others of the same place, if that is to begin at its top. */
+  view?: string;
+  shape: Shape;
+  regions: Partial<Record<Region, Piece>>;
+  chosen?: Beside | undefined;
+  panel?: Beside | undefined;
+  bar?: Html | undefined;
+  arranging?: boolean | undefined;
+}
+
+/** What all screens of a project have in common: the rail, its header, the ways inside, and the bar of a phone. */
+export function projectScreen(it: Around, drawn: Drawn): Html {
+  const { screen, mayChange } = it;
+  const { at, shape, regions, chosen, panel, bar, arranging } = drawn;
+  // An idea can also be another sign or colour, which shows wherever the project is named.
+  const project = { ...it.project, look: shape.look };
+  const projects = it.projects.map((one) => (one.name === project.name ? project : one));
+  const all: Panes = {
+    project,
+    heading: project.name,
+    facts: regions.header,
+    tools: mayChange && !bar ? changeButton(it, at) : null,
+    places: arranging ? [] : placesOf(it, shape, at),
+    place: drawn.view ?? at,
+    left: regions.left,
+    centre: regions.centre,
+    right: regions.right,
+    chosen,
+    panel,
+    footer: regions.footer,
+    mode: bar,
+    arranging,
+    folded: shape.folded ?? [],
+  };
+  return frame(screen, {
+    title: `${at === "top" ? "" : `${KIND_WORDS[screen.lang][at]} – `}${project.name} – ${screen.url.host}`,
+    at: { project: project.name },
+    projects,
+    body: panes(screen, all),
+    dock: bar ? null : dockOf(screen, dockPlaces(it, all, at)),
+    toast: doneLine(it),
+    pulse: pulseOn(it),
+    scripts: mayChange ? [ARRANGE_SCRIPT] : [],
+  });
+}
+
+const pulseOn = ({ project, pulse }: Around) => ({ now: pulse, at: `${projectAddress(project.name)}/pulse` });
+
+const waitsForAWord = ({ open }: Around): number => open.filter(({ state }) => state === "waits").length;
+
+/** Only the top can be changed. From a list, whoever wants to is led there. */
+const toChange = ({ screen, project }: Around, at: Drawn["at"], also: { open?: null } = {}): string =>
+  at === "top"
+    ? addressWith(screen.url, { panel: "ask", say: null, ...also })
+    : `${projectAddress(project.name)}?panel=ask`;
+
+function changeButton(it: Around, at: Drawn["at"]): Html {
+  const { screen, spot } = it;
+  const t = FRAME_WORDS[screen.lang];
+  const href = spot.panel ? addressWith(screen.url, { panel: null, say: null }) : toChange(it, at);
+  return html`<a class="tool text" href="${href}"${attributes({ "aria-expanded": spot.panel && "true" })}>${icon("front", 20)}${t.change}${!spot.panel && count(waitsForAWord(it))}</a>`;
+}
+
+/** At the lower edge of a phone: home, the first places, all else at the left, and changing the screen. */
+function dockPlaces(it: Around, { places = [], left }: Panes, at: Drawn["at"]): DockPlace[] {
+  const { screen, mayChange } = it;
+  const t = FRAME_WORDS[screen.lang];
+  const more = !!left || places.length > 3;
+  return [
+    { href: "/", icon: "home", label: t.home, waiting: screen.viewer.deciding },
+    ...places.slice(0, more ? 2 : 3),
+    ...(more ? [{ href: "#left", icon: "list" as const, label: t.more }] : []),
+    ...(mayChange
+      ? [
+          {
+            href: toChange(it, at, { open: null }),
+            icon: "front" as const,
+            label: t.changeShort,
+            waiting: waitsForAWord(it),
+          },
+        ]
+      : []),
+  ];
+}
+
+/** A project in which there is nothing. It says how the first thing comes there. */
+export function emptyScreen(it: Around): Html {
+  const { screen, project, projects } = it;
+  const t = FRONT_WORDS[screen.lang];
+  return frame(screen, {
+    title: `${project.name} – ${screen.url.host}`,
+    at: { project: project.name },
+    projects,
+    body: panes(screen, {
+      project,
+      heading: project.name,
+      centre: html`<section class="block"><h2>${t.emptyTitle}</h2><p class="soft">${t.emptySay}</p></section>`,
+    }),
+    pulse: pulseOn(it),
+  });
+}

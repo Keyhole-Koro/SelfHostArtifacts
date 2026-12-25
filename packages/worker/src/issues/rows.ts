@@ -3,7 +3,7 @@
  * `i`, its tracker `t`, a comment `c` and a milestone `m`.
  */
 import type { IssuePull, IssueRef, IssueState, PullRelation } from "@artifact/shared";
-import { Sql, sql, statement } from "../core/sql.ts";
+import { type Sql, sql } from "../core/sql.ts";
 
 /** A project that keeps issues. */
 export interface TrackerRow {
@@ -117,8 +117,12 @@ export const ISSUES_BY_KEY = sql`issues i join issue_trackers t on t.project = i
 export const issuesNamed = (refs: readonly IssueRef[]): Sql => sql`json_each(${JSON.stringify(refs)}) j
   join issue_trackers t on t.key = json_extract(j.value, '$.key')
   join issues i on i.project = t.project and i.number = json_extract(j.value, '$.number')`;
-/** The states of an issue on which nobody works any more, as isClosed() has them. */
+/**
+ * The states of an issue on which nobody works any more, and the others, as isClosed() has them. `not in` finds nothing by
+ * an index: where only the open issues count and the closed ones are many, ask for the open states.
+ */
 export const CLOSED = sql`('done', 'canceled')`;
+export const OPEN = sql`('backlog', 'todo', 'in_progress', 'in_review')`;
 /** The order of milestones: the open ones first, and of those the one that is due first. */
 export const BY_DUE = sql`m.closed_at is not null, m.due is null, m.due, m.created_at`;
 /** The comment asks something that is not settled. */
@@ -134,19 +138,3 @@ export const issueUrl = (origin: string, key: string): string => `${origin}/issu
 export const asOf = (question: Pick<CommentRow, "created_at" | "edited_at">): string =>
   question.edited_at ?? question.created_at;
 export const choicesOf = ({ choices }: Pick<CommentRow, "choices">): string[] => (choices ? JSON.parse(choices) : []);
-
-/** Pieces of SQL as one, with `between` between them. */
-export const joined = (pieces: readonly Sql[], between: string): Sql =>
-  new Sql(
-    pieces.map((piece) => piece.text).join(between),
-    pieces.flatMap((piece) => piece.values),
-  );
-
-/** The rows that each of some queries finds. They go as one batch, which D1 counts as one question. */
-export async function rowsOf<Rows extends unknown[]>(
-  db: D1Database,
-  queries: { [K in keyof Rows]: Sql },
-): Promise<{ [K in keyof Rows]: Rows[K][] }> {
-  const answers = await db.batch(queries.map((query) => statement(db, query)));
-  return answers.map(({ results }) => results) as { [K in keyof Rows]: Rows[K][] };
-}

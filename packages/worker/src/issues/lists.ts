@@ -1,10 +1,10 @@
 /** Lists of issues, for whoever asks: nothing here names or counts an issue that they may not see. */
 import { CLOSED_STATES, type IssueState, OPEN_STATES } from "@artifact/shared";
 import { projectVisibleTo } from "../access/access.ts";
-import { all, among, first, type Sql, sql } from "../core/sql.ts";
+import { all, allOf, among, first, type Sql, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
 import { fits, type IssueFilter } from "./filter.ts";
-import { ISSUES_BY_KEY, type IssueRow, OPEN_QUESTION, rowsOf } from "./rows.ts";
+import { ISSUES_BY_KEY, type IssueRow, OPEN_QUESTION } from "./rows.ts";
 
 /** In progress first, then in review, todo, backlog and the closed; in each, the urgent and the lately changed first. */
 const BY_STATE = sql`case i.state when 'in_progress' then 0 when 'in_review' then 1 when 'todo' then 2 when 'backlog' then 3
@@ -70,7 +70,7 @@ export async function listIssues(
   filter: IssueFilter,
   portion: Portion,
 ): Promise<{ rows: IssueRow[]; counts: Counts; more: boolean }> {
-  const [rows, counts] = await rowsOf<[IssueRow, Counted]>(reader.db, [
+  const [rows, counts] = await allOf<[IssueRow, Counted]>(reader.db, [
     listed(reader, filter, portion),
     counted(reader, filter),
   ]);
@@ -96,7 +96,7 @@ export async function overview(
   limits: { active: number; backlog: number; closed: number; waiting: number },
 ): Promise<Overview> {
   const deciding = { ...filter, deciding: true, states: OPEN_STATES };
-  const [active, backlog, closed, waiting, counts, waits] = await rowsOf<
+  const [active, backlog, closed, waiting, counts, waits] = await allOf<
     [IssueRow, IssueRow, IssueRow, IssueRow, Counted, Counted]
   >(reader.db, [
     listed(reader, { ...filter, states: ["in_progress", "in_review", "todo"] }, { limit: limits.active }),

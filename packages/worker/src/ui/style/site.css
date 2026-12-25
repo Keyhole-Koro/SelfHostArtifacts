@@ -1,0 +1,14 @@
+/*
+ * How our screens look: sheets of paper on a floor. The floor carries what leads somewhere, paper carries content.
+ *
+ * Three colours have a job, and no other: ink is what can be pressed, the project's own colour (--p) is its data, and
+ * vermilion (--shu) is "your turn". Four corner marks, like tape on a stage floor, say "something goes here".
+ *
+ * Text has seven sizes (--t1 to --t7) and two weights, 400 and 600. All that begins a line begins at the same edge.
+ */
+@import "./base.css";
+@import "./parts.css";
+@import "./frame.css";
+@import "../../fronts/front.css";
+@import "../../fronts/lists.css";
+@import "../../fronts/change.css";

@@ -130,7 +130,8 @@ function nodeInContainer(settings, temp) {
     const { status, stdout } = spawnSync(engine, ["version"], { encoding: "utf8" });
     if (status !== 0) continue; // not here, or not running
     const isPodman = /podman/i.test(stdout); // which also calls itself docker on some systems
-    const variables = { ...settings, HOME: "/tmp", TEST_BROWSER: "webkit" };
+    const look = Object.entries(process.env).filter(([name]) => name.startsWith("LOOK_"));
+    const variables = { ...settings, ...Object.fromEntries(look), HOME: "/tmp", TEST_BROWSER: "webkit" };
     return [
       engine,
       "run",

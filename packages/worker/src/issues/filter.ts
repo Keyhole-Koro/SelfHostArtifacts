@@ -1,9 +1,8 @@
 /** Which issues a list shows. */
 import { type IssueState, issueRef } from "@artifact/shared";
 import { projectVisibleTo } from "../access/access.ts";
-import { type Sql, sql } from "../core/sql.ts";
+import { joined, type Sql, sql } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";
-import { joined } from "./rows.ts";
 
 export interface IssueFilter {
   project?: string;
@@ -24,6 +23,10 @@ export interface IssueFilter {
 
 export const wordsOf = (text = ""): string[] => text.trim().split(/\s+/).filter(Boolean).slice(0, 8);
 
+/** What an issue `i` with its tracker `t` has to say for these words. */
+export const saysAll = (actor: Actor, text: string | undefined): Sql =>
+  joined([sql`true`, ...wordsOf(text).map((word) => says(actor, word))], " and ");
+
 /** For issues `i` with their trackers `t`. It leaves out the states: a list also tells how many it has in the others. */
 export function fits(actor: Actor, filter: IssueFilter): Sql {
   const { project, labels = [], milestone, parent, deciding, text, since } = filter;
@@ -39,7 +42,7 @@ export function fits(actor: Actor, filter: IssueFilter): Sql {
   if (parent !== undefined) conditions.push(sql`i.parent = ${parent}`);
   if (deciding) conditions.push(sql`i.decision_at is not null`);
   if (since) conditions.push(sql`i.updated_at >= ${since}`);
-  for (const word of wordsOf(text)) conditions.push(says(actor, word));
+  if (text) conditions.push(saysAll(actor, text));
   return joined(conditions, " and ");
 }
 

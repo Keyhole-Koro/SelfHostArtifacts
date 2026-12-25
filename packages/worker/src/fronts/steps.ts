@@ -1,0 +1,125 @@
+import { type FrontBlock, type FrontStep, REGIONS, type Region, type Shape } from "@artifact/shared";
+import { Refusal } from "../core/refusal.ts";
+import { differences, idsIn, placeOf, written } from "./shape.ts";
+
+type Words = Record<string, unknown>;
+
+/** The shape after some steps. A step that cannot be taken refuses all of them. */
+export function takeSteps(shape: Shape, steps: readonly FrontStep[]): Shape {
+  return steps.reduce(takeStep, shape);
+}
+
+function takeStep(shape: Shape, step: FrontStep): Shape {
+  if ("fold" in step) return tidy({ ...shape, folded: step.fold });
+  if ("look" in step) return tidy({ ...shape, look: step.look });
+  if ("take_out" in step) {
+    if (!placeOf(shape, step.take_out)) throw refused(`take_out: there is no block "${step.take_out}".`);
+    return without(shape, step.take_out);
+  }
+
+  const { put } = step;
+  const old = placeOf(shape, put.id);
+  const region = step.in ?? old?.region;
+  if (!region) throw refused(`${put.id}: is a new block, so say in which region it stands: ${REGIONS.join(", ")}.`);
+  if (old && put["show"] !== undefined && put["show"] !== old.block.show)
+    throw refused(
+      `${put.id}: is a ${old.block.show} and stays one. Take it out, and put another block with an id of its own.`,
+    );
+
+  const others = idsIn(without(shape, put.id), region);
+  const stays = old?.region === region ? idsIn(shape, region).indexOf(put.id) : others.length;
+  if (step.after && !others.includes(step.after))
+    throw refused(`${put.id}: there is no block "${step.after}" in ${region} that it could stand after.`);
+  const at = step.after === undefined ? stays : step.after === null ? 0 : others.indexOf(step.after) + 1;
+  return withBlock(without(shape, put.id), region, at, patched(old?.block ?? {}, put) as unknown as FrontBlock);
+}
+
+/** What a block says after a change: a word that is given replaces what stood there, null takes it away, the rest stays. */
+const patched = (old: object, change: Words): Words =>
+  Object.fromEntries(Object.entries({ ...old, ...change }).filter(([, value]) => value !== null));
+
+/** The change that makes `now` say what `then` said. */
+function patchTo(now: object, then: object): Words {
+  const [from, to] = [now as Words, then as Words];
+  const words = [...new Set([...Object.keys(to), ...Object.keys(from)])];
+  return Object.fromEntries(
+    words.filter((word) => written(from[word]) !== written(to[word])).map((word) => [word, to[word] ?? null]),
+  );
+}
+
+/**
+ * Steps that somebody planned on the shape `read`, taken on the shape that has become `now` since. Changes of different
+ * parts go together; where they meet, the second one is refused, and nothing happens.
+ */
+export function mergeSteps(read: Shape, now: Shape, steps: readonly FrontStep[]): Shape {
+  const theirs = differences(read, now);
+  const both = differences(read, takeSteps(read, steps)).filter((part) => theirs.includes(part));
+  if (both.length)
+    throw new Refusal(
+      409,
+      "changed_meanwhile",
+      `Since you read this front, somebody else changed ${both.map(partName).join(" and ")}. Read it again (front_read), then decide.`,
+    );
+  return takeSteps(now, steps);
+}
+
+/**
+ * The steps that take one change back, the one from `before` to `after`, in the shape as it is `now`. What somebody has
+ * changed again since then `stays` as they left it.
+ */
+export function stepsBack(before: Shape, after: Shape, now: Shape): { steps: FrontStep[]; stays: string[] } {
+  const changed = differences(before, after);
+  const since = differences(after, now);
+  const back = changed.filter((part) => !since.includes(part));
+
+  const steps: FrontStep[] = [];
+  const ids = back.filter((part) => part.startsWith("block:")).map((part) => part.slice("block:".length));
+  for (const id of ids.filter((id) => !placeOf(before, id))) steps.push({ take_out: id });
+  // From the first to the last, so that a block finds the one that it stood after.
+  for (const region of REGIONS) {
+    const order = idsIn(before, region);
+    const ordered = back.includes(`order:${region}`) ? idsIn(now, region) : [];
+    for (const id of order.filter((id) => ids.includes(id) || ordered.includes(id))) {
+      const there = idsIn(takeSteps(now, steps), region);
+      const neighbour = order.slice(0, order.indexOf(id)).findLast((other) => there.includes(other)) ?? null;
+      const says = ids.includes(id) ? patchTo(placeOf(now, id)?.block ?? {}, placeOf(before, id)!.block) : {};
+      steps.push({ put: { ...says, id }, in: region, after: neighbour });
+    }
+  }
+  if (back.includes("folded")) steps.push({ fold: before.folded ?? [] });
+  if (back.includes("look")) steps.push({ look: before.look ?? {} });
+  return { steps, stays: changed.filter((part) => since.includes(part)) };
+}
+
+/** A part of a shape (see `differences`) in words. */
+export function partName(part: string): string {
+  const [what, name] = part.split(":");
+  if (what === "block") return `the block "${name}"`;
+  if (what === "look") return "the sign and the colour";
+  return what === "order" ? `the order in ${name}` : "which panes are folded";
+}
+
+const without = (shape: Shape, id: string): Shape =>
+  onRegions(shape, (blocks) => blocks.filter((block) => block.id !== id));
+
+const withBlock = (shape: Shape, region: Region, at: number, block: FrontBlock): Shape =>
+  onRegions(shape, (blocks, it) => (it === region ? blocks.toSpliced(at, 0, block) : blocks));
+
+const onRegions = (shape: Shape, change: (blocks: FrontBlock[], region: Region) => FrontBlock[]): Shape =>
+  tidy({
+    ...shape,
+    frame: Object.fromEntries(REGIONS.map((region) => [region, change(shape.frame[region] ?? [], region)])),
+  });
+
+/** Leaves out what says nothing: regions without blocks, `folded` when no pane is, and an empty `look`. */
+function tidy({ v, look, frame, folded }: Shape): Shape {
+  const filled = Object.fromEntries(Object.entries(frame).filter(([, blocks]) => blocks.length));
+  return {
+    v,
+    ...(look && Object.keys(look).length ? { look } : {}),
+    frame: filled,
+    ...(folded?.length ? { folded } : {}),
+  };
+}
+
+const refused = (say: string) => new Refusal(400, "bad_step", say);

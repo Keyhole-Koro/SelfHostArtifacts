@@ -117,8 +117,8 @@ export async function sessionCookie(
   return { cookie: `__Host-artifact_session=${id}`, csrf, userId };
 }
 
-export function browserGet(path: string, cookie?: string): Promise<Response> {
-  return SELF.fetch(`${ORIGIN}${path}`, { headers: cookie ? { cookie } : {}, redirect: "manual" });
+export function browserGet(path: string, cookie?: string, more: Record<string, string> = {}): Promise<Response> {
+  return SELF.fetch(`${ORIGIN}${path}`, { headers: { ...(cookie ? { cookie } : {}), ...more }, redirect: "manual" });
 }
 
 export function browserPost(

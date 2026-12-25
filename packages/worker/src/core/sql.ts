@@ -37,6 +37,13 @@ export function sql(texts: TemplateStringsArray, ...parts: (SqlValue | Sql)[]): 
 export const among = (values: readonly SqlValue[]): Sql =>
   sql`(select value from json_each(${JSON.stringify(values)}))`;
 
+/** Pieces as one, with `between` between them: joined(conditions, " and "). */
+export const joined = (pieces: readonly Sql[], between: string): Sql =>
+  new Sql(
+    pieces.map((piece) => piece.text).join(between),
+    pieces.flatMap((piece) => piece.values),
+  );
+
 /** For what still takes D1's own statements, such as a batch that is only partly written with sql`…`. */
 export const statement = (db: D1Database, query: Sql): D1PreparedStatement =>
   db.prepare(query.text).bind(...query.values);
@@ -52,6 +59,15 @@ export async function first<Row>(db: D1Database, query: Sql): Promise<Row | unde
 /** How many rows it changed: 0 when what `where` asks for was no longer so. */
 export async function run(db: D1Database, query: Sql): Promise<number> {
   return (await statement(db, query).run()).meta.changes ?? 0;
+}
+
+/** The rows of several questions, `allOf<[A, B]>`. They go to the database together: it is far away, and each time counts. */
+export async function allOf<Rows extends unknown[]>(
+  db: D1Database,
+  queries: { readonly [K in keyof Rows]: Sql },
+): Promise<{ [K in keyof Rows]: Rows[K][] }> {
+  const answers = queries.length ? await db.batch(queries.map((query) => statement(db, query))) : [];
+  return answers.map(({ results }) => results) as { [K in keyof Rows]: Rows[K][] };
 }
 
 /** Runs them in one transaction, all or none, and says how many rows each changed. */

@@ -1,0 +1,290 @@
+/** The full lists of a project: all its issues, all its pages, and what is changed beside them. */
+import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { D1 } from "./support/d1.ts";
+import { signedJson } from "./support/helpers.ts";
+import {
+  agent,
+  begin,
+  change,
+  guest,
+  issue,
+  json,
+  owner,
+  page,
+  partOf,
+  read,
+  see,
+  send,
+  wordsOf,
+} from "./support/project.ts";
+import { env } from "./support/runtime.ts";
+
+const centre = async (path: string, who = owner) => partOf((await see(path, who)).html, 'data-region="centre"');
+/** The chips above the list; those that are picked in brackets. */
+const chips = (html: string): string[] =>
+  [...html.matchAll(/<a class="chip[^"]*"([^>]*)>([\s\S]*?)<\/a>/g)].map(([, about, inner]) =>
+    about!.includes("aria-current") ? `[${wordsOf(`>${inner}`)}]` : wordsOf(`>${inner}`),
+  );
+/** Where the link leads whose words begin with these. */
+const linkTo = (html: string, words: string): string | undefined =>
+  [...html.matchAll(/<a [^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)]
+    .find(([, , inner]) => wordsOf(`>${inner}`).startsWith(words))?.[1]
+    ?.replaceAll("&amp;", "&");
+/** The list itself: its headings, and the titles of its rows. */
+const listed = (html: string): string[] =>
+  [
+    ...(html.split('data-block="all"')[1] ?? "").matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>|<span class="w"[^>]*>([^<]*)</g),
+  ].map(([, heading, title]) => (heading === undefined ? title! : `# ${wordsOf(`>${heading}`)}`));
+
+beforeAll(async () => {
+  await begin();
+  await json("POST", "/api/v1/issues/trackers", { project: "Harbor", key: "HAR" });
+  await json("POST", "/api/v1/issues/milestones", { project: "Harbor", name: "Summer", due: "2027-06-01" });
+  const summer = { milestone: "Summer" };
+  await issue("Harbor", "Repair the crane", {
+    ...summer,
+    state: "in_progress",
+    priority: "urgent",
+    labels: ["Gear"],
+    body: "- [x] Sand\n- [ ] Paint",
+  });
+  await issue("Harbor", "Order paint", { state: "backlog", priority: "low" });
+  await issue("Harbor", "Paint the pier", { ...summer, state: "todo", blocked_by: ["HAR-2"] });
+  await issue("Harbor", "Which rope?", { state: "todo", decision: "Hemp or steel?", choices: ["Hemp", "Steel"] });
+  await issue("Harbor", "Count the boats", { ...summer, state: "done", labels: ["Gear"] });
+  await page("Harbor", "Map");
+});
+
+describe("the full list of issues", () => {
+  it("has the open ones by state, with what is worth knowing of each", async () => {
+    const html = await centre("/p/Harbor/issues");
+    expect(listed(html)).toEqual([
+      "# In progress 1",
+      "Repair the crane",
+      "# Not begun 2",
+      "Which rope?",
+      "Paint the pier",
+      "# Backlog 1",
+      "Order paint",
+    ]);
+    const words = wordsOf(html);
+    expect(words).toContain("Repair the crane HAR-1 urgent Summer Gear 1 of 2");
+    expect(words).toContain("Paint the pier HAR-3 Summer blocked by HAR-2");
+    expect(words).toContain("Which rope? HAR-4 Waiting for you");
+    expect(words, "an ordinary priority is worth no word").toMatch(/Order paint HAR-2 \d/);
+    expect(chips(html)).toEqual([
+      "[Open 4]",
+      "Waiting for you 1",
+      "In progress 1",
+      "Not begun 2",
+      "Backlog 1",
+      "Done 1",
+    ]);
+  });
+
+  it("is narrowed by a chip, whose numbers stay as they were", async () => {
+    const all = await centre("/p/Harbor/issues");
+    const done = await centre(linkTo(all, "Done")!);
+    expect(listed(done), "one state needs no heading").toEqual(["Count the boats"]);
+    expect(chips(done)).toEqual([
+      "Open 4",
+      "Waiting for you 1",
+      "In progress 1",
+      "Not begun 2",
+      "Backlog 1",
+      "[Done 1]",
+    ]);
+    expect(linkTo(done, "Open")).toBe("/p/Harbor/issues");
+    expect(linkTo(all, "In progress"), "the heading leads nowhere, as all of them are there").not.toContain("open");
+  });
+
+  it("is narrowed by milestones and labels, each of which a chip takes off", async () => {
+    const all = await centre("/p/Harbor/issues");
+    const menu = partOf(all, 'class="pop"').split("</details>")[0]!;
+    expect(wordsOf(menu)).toBe("Milestone All Summer 2 Label All Gear 1 Settings of issues");
+    const summer = await centre(linkTo(menu, "Summer")!);
+    expect(listed(summer)).toEqual(["# In progress 1", "Repair the crane", "# Not begun 1", "Paint the pier"]);
+    expect(wordsOf(summer), "what all of them have is not said of each").toContain(
+      "Repair the crane HAR-1 urgent Gear",
+    );
+    expect(chips(summer).slice(0, 2)).toEqual(["[Summer]", "[Open 2]"]);
+    const both = await centre("/p/Harbor/issues?issues.milestone=Summer&issues.label=Gear&issues.state=done");
+    expect(listed(both)).toEqual(["Count the boats"]);
+    expect(linkTo(partOf(both, 'class="chips"'), "Summer")).toBe(
+      "/p/Harbor/issues?issues.label=Gear&issues.state=done",
+    );
+    expect(linkTo(both, "New issue")).toBe("/issues/new?project=Harbor&milestone=Summer&label=Gear&state=done");
+  });
+
+  it("finds words and keys, within what is picked", async () => {
+    expect(listed(await centre("/p/Harbor/issues?q=paint"))).toEqual([
+      "# In progress 1",
+      "Repair the crane",
+      "# Not begun 1",
+      "Paint the pier",
+      "# Backlog 1",
+      "Order paint",
+    ]);
+    const some = await centre("/p/Harbor/issues?q=paint+pier&issues.milestone=Summer");
+    expect(listed(some)).toEqual(["# Not begun 1", "Paint the pier"]);
+    expect(some).toContain('name="q" value="paint pier"');
+    expect(some, "the next words are looked for there too").toContain('name="issues.milestone" value="Summer"');
+    expect(chips(some)).toEqual(["[Summer]", "[Open 1]", "Not begun 1"]);
+    expect(listed(await centre("/p/Harbor/issues?q=HAR-2"))).toEqual(["# Backlog 1", "Order paint"]);
+    for (const odd of ["%", "_", '"', "'", "あ".repeat(80), "a ".repeat(120), "\\", "(", "*"])
+      expect((await see(`/p/Harbor/issues?q=${encodeURIComponent(odd)}`)).status, odd).toBe(200);
+  });
+
+  it("says that nothing fits, and leads back to all", async () => {
+    const html = await centre("/p/Harbor/issues?q=whale&issues.label=Gear");
+    expect(wordsOf(html)).toContain("Nothing fits. Show all");
+    expect(linkTo(html, "Show all")).toBe("/p/Harbor/issues");
+  });
+
+  it("shows what waits for the owner with its questions, to nobody else", async () => {
+    const asked = await centre("/p/Harbor/issues?issues.waiting=true");
+    expect(wordsOf(asked)).toMatch(/Which rope\? HAR-4 Hemp or steel\? Hemp Steel/);
+    expect(chips(asked)).toContain("[Waiting for you 1]");
+    for (const path of [
+      "/p/Harbor/issues",
+      "/p/Harbor/issues?issues.waiting=true",
+      "/p/Harbor/issues?issues.state=todo",
+    ]) {
+      const { status, html } = await see(path, guest);
+      expect(status).toBe(200);
+      for (const secret of ["Hemp", "Waiting for you", "Settings of issues", "/issues/new"])
+        expect(html, `${path}: ${secret}`).not.toContain(secret);
+    }
+  });
+
+  it("goes on in parts of fifty", async () => {
+    await json("POST", "/api/v1/issues/trackers", { project: "Pier", key: "PIE" });
+    for (let i = 1; i <= 52; i++) await issue("Pier", `Plank ${i}`, { state: i % 2 ? "todo" : "backlog" });
+    const first = await centre("/p/Pier/issues");
+    expect(listed(first)).toHaveLength(52);
+    expect(listed(first)[0], "the heading counts those of the next part, too").toBe("# Not begun 26");
+    expect(wordsOf(first)).toContain("1–50 of 52 Next");
+    const second = await centre(linkTo(first, "Next")!);
+    expect(listed(second)).toEqual(["# Backlog 26", "Plank 4", "Plank 2"]);
+    expect(wordsOf(second)).toContain("Previous 51–52 of 52");
+    expect(linkTo(second, "Previous")).toBe("/p/Pier/issues");
+    expect(linkTo(second, "Backlog 26"), "a pick begins at the first part").toBe("/p/Pier/issues?issues.state=backlog");
+    expect(await see("/p/Pier/issues?page=3&issues.state=todo")).toMatchObject({
+      status: 302,
+      to: "/p/Pier/issues?issues.state=todo",
+    });
+  });
+
+  it("is where the project keeps issues, and says how to begin where it keeps none", async () => {
+    await page("Shelf", "Book");
+    expect(wordsOf(await centre("/p/Shelf/issues"))).toContain("This project has no issues yet. Begin with issues");
+    expect(wordsOf(await centre("/p/Shelf/issues", guest))).not.toContain("Begin with issues");
+    expect(await see("/p/harbor/issues?q=pier")).toMatchObject({ status: 302, to: "/p/Harbor/issues?q=pier" });
+    expect((await see("/p/Nowhere/issues")).status).toBe(404);
+    expect((await see("/p/Harbor/boats")).status).toBe(404);
+  });
+
+  it("has the front of the project around it, which only what is picked there narrows", async () => {
+    const { html } = await see("/p/Harbor/issues?issues.state=done");
+    expect(read(html, "header")).toContain("In flight 1");
+    expect(read(html, "left")).toContain("Top Issues 4 Pages 1");
+    expect(html).toContain("<title>Issues – Harbor");
+    await change("Harbor", 0, [{ put: { id: "goals", show: "pick", of: "issues", field: "milestone" }, in: "left" }], {
+      asked: "Do that, please",
+    });
+    const narrowed = (await see("/p/Harbor/issues?issues.milestone=Summer&issues.label=Gear")).html;
+    const left = partOf(narrowed, 'data-region="left"');
+    expect(linkTo(left, "Top"), "it stays picked everywhere").toBe("/p/Harbor?issues.milestone=Summer");
+    expect(linkTo(left, "Pages")).toBe("/p/Harbor/pages?issues.milestone=Summer");
+    expect(linkTo(left, "Issues"), "the list as it is").toContain("/p/Harbor/issues?");
+    expect(read(narrowed, "centre"), "a chip says so where the pane is not there").toContain("Summer Gear Open 1");
+  });
+
+  it("asks the database at most three times", async (t) => {
+    for (const path of [
+      "issues",
+      "issues?open=HAR-1&q=paint",
+      "issues?issues.waiting=true",
+      "pages",
+      "pages?order=read",
+    ]) {
+      const calls = t.mock.method(D1.prototype, "batch");
+      await see(`/p/Harbor/${path}`);
+      const reads = calls.mock.calls.filter(({ arguments: [all] }) =>
+        all.some(({ sql }) => /^\s*(select|with)/i.test(sql)),
+      );
+      calls.mock.restore();
+      expect(reads.length, path).toBeLessThanOrEqual(3);
+    }
+  });
+});
+
+describe("the state of an issue", () => {
+  it("is changed beside the list, and back again", async () => {
+    const { html } = await see("/p/Harbor/issues?issues.state=todo&open=HAR-3");
+    const menu = partOf(html, 'class="menu stands"').split("</details>")[0]!;
+    expect(wordsOf(menu)).toBe("Not begun In review In progress Not begun Backlog Done Canceled");
+    expect(menu).toMatch(/value="todo" type="button" aria-current="true"/);
+    const [, back] = /name="back" value="([^"]*)"/.exec(menu)!;
+    const moved = await send("/issues/HAR-3", { state: "in_review", back: back!.replaceAll("&amp;", "&") });
+    expect(moved.to).toBe("/p/Harbor/issues?issues.state=todo&open=HAR-3&did=moved.HAR-3.todo");
+
+    const after = (await see(moved.to)).html;
+    expect(read(after, "right")).toMatch(/^In review .*HAR-3 Paint the pier/);
+    const line = partOf(after, 'class="toast"');
+    expect(wordsOf(line)).toContain("The state of HAR-3 is changed Undo");
+    expect(line).toContain('action="/issues/HAR-3"');
+    expect(line).toContain('name="state" value="todo"');
+    await send("/issues/HAR-3", { state: "todo" });
+    expect(partOf((await see("/p/Harbor?did=moved.HAR-3.gone")).html, 'class="toast"')).not.toContain("<form");
+  });
+
+  it("is only shown to who may not change it", async () => {
+    const { html } = await see("/p/Harbor?open=HAR-1", guest);
+    expect(read(html, "right")).toMatch(/^In progress HAR-1 Repair the crane/);
+    expect((await send("/issues/HAR-1", { state: "done" }, guest)).status).toBe(403);
+  });
+});
+
+describe("the full list of pages", () => {
+  let cover: string;
+  beforeAll(async () => {
+    cover = await page("Almanac", "Almanac", { labels: ["home"], description: "All about the tides" });
+    const winds = await page("Almanac", "Winds", { parent: cover, labels: ["weather"] });
+    await page("Almanac", "Storms", { parent: winds, labels: ["weather"] });
+    await page("Almanac", "Tides", { parent: cover });
+  });
+
+  it("begins in the order of reading where there is nothing but pages, and has the newest first otherwise", async () => {
+    const html = await centre("/p/Almanac/pages");
+    expect(listed(html)).toEqual(["Almanac", "Winds", "Storms", "Tides"]);
+    expect(html, "a page below another one stands further in").toMatch(/style="--d:1"[^>]*>[\s\S]{0,80}Storms/);
+    const newest = await centre(linkTo(html, "Newest first")!);
+    expect(listed(newest)).toEqual(["Tides", "Storms", "Winds", "Almanac"]);
+    await page("Harbor", "Chart");
+    expect(listed(await centre("/p/Harbor/pages"))).toEqual(["Chart", "Map"]);
+    expect(listed(await centre("/p/Harbor/pages?order=read"))).toEqual(["Map", "Chart"]);
+  });
+
+  it("is narrowed by labels and words, and is a plain list then", async () => {
+    const html = await centre("/p/Almanac/pages?pages.label=weather");
+    expect(listed(html)).toEqual(["Winds", "Storms"]);
+    expect(html).not.toContain("--d:");
+    expect(chips(html)).toEqual(["[weather]"]);
+    expect(listed(await centre("/p/Almanac/pages?q=TIDES"))).toEqual(["Almanac", "Tides"]);
+    expect(wordsOf(await centre("/p/Almanac/pages?q=whale"))).toContain("Nothing fits. Show all");
+  });
+
+  it("marks what is said about a page and who sees it, and hides what is not for the reader", async () => {
+    const letters = await page("Almanac", "Letters");
+    await env.DB.prepare("update artifacts set restriction = 'view' where id = ?").bind(letters).run();
+    await signedJson(agent, "POST", `/api/v1/artifacts/${cover}/comments`, { body: "Which year?" });
+    await signedJson(agent, "POST", `/api/v1/artifacts/${cover}/share`, {});
+    const words = wordsOf(await centre("/p/Almanac/pages"));
+    expect(words).toMatch(/Almanac 1 comment( Public link)?/);
+    expect(words).toContain("Letters Only for some");
+    const seen = await see("/p/Almanac/pages", guest);
+    expect(seen.html).not.toContain("Letters");
+    expect(read(seen.html, "left"), "nor do the numbers tell").toContain("Pages 4");
+  });
+});

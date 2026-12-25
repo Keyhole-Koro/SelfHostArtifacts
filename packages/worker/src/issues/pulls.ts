@@ -15,11 +15,11 @@ import {
   type PullRelation,
   pullIssues,
 } from "@artifact/shared";
-import { among, sql } from "../core/sql.ts";
+import { allOf, among, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { type Author, onGitHub } from "./history.ts";
 import { waitAgain } from "./questions.ts";
-import { ISSUE, ISSUES_BY_KEY, type IssueRow, issuesNamed, keyOf, type RefRow, rowsOf } from "./rows.ts";
+import { ISSUE, ISSUES_BY_KEY, type IssueRow, issuesNamed, keyOf, type RefRow } from "./rows.ts";
 import { moveTo } from "./states.ts";
 import { keysFor } from "./trackers.ts";
 import { type Change, setIssue, tell, untilWritten, written } from "./writing.ts";
@@ -89,7 +89,7 @@ interface About {
 async function casesFor(db: D1Database, { keys, urls, project }: About): Promise<Case[]> {
   const about = sql`(select i.id from ${issuesNamed(keys.map((key) => issueRef(key)!))}
     union select issue_id from issue_refs where url in ${among(urls)})`;
-  const [issues, refs, set] = await rowsOf<[IssueRow, RefRow, { issue_id: string; at: string }]>(db, [
+  const [issues, refs, set] = await allOf<[IssueRow, RefRow, { issue_id: string; at: string }]>(db, [
     sql`select ${ISSUE} from ${ISSUES_BY_KEY} where i.id in ${about} and i.deleted_at is null
       and ${project === null ? sql`true` : sql`i.project = ${project}`} order by i.project, i.number`,
     sql`select * from issue_refs where kind in ('pull', 'commit') and issue_id in ${about}`,

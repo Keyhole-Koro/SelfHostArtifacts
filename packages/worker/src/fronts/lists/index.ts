@@ -1,0 +1,62 @@
+import type { FrontKind, Region, Shape } from "@artifact/shared";
+import type { Sql } from "../../core/sql.ts";
+import { drawPane, type PaneRow, paneQuery } from "../../issues/pane.ts";
+import type { Html, Piece } from "../../ui/html.ts";
+import { addressWith } from "../../ui/screen.ts";
+import type { Around } from "../around.ts";
+import { type AnyRows, fill } from "../blocks/index.ts";
+import { drawRegion } from "../regions.ts";
+import { lastingPicks, placeAddress, type Scene } from "../scene.ts";
+import { projectScreen } from "../screen.ts";
+import { issueList } from "./issues.ts";
+import { pageList } from "./pages.ts";
+
+/** What the full list of a kind asks the database, and how it draws the answers. */
+export interface FullList {
+  queries: Sql[];
+  /** The part that is asked for begins after the last row. */
+  isBeyond(answers: AnyRows[]): boolean;
+  draw(answers: AnyRows[], scene: Scene): Piece;
+}
+
+const LISTS: Record<FrontKind, (it: Around) => FullList> = { issues: issueList, pages: pageList };
+const EMPTY: Shape = { v: 1, frame: {} };
+
+/**
+ * Everything of a kind that there is in a project. What stands around it is the front of the project, so that only the
+ * centre changes when one goes there. Undefined: this part of the list is not there any more.
+ */
+export async function listScreen(it: Around, kind: FrontKind): Promise<Html | undefined> {
+  const { screen, spot, look, mayChange } = it;
+  const shape = it.front?.shape ?? EMPTY;
+  const list = LISTS[kind]({ ...it, look: { ...look, text: spot.text } });
+
+  // What was picked or looked for in this list narrows nothing outside of it.
+  const outside = { ...look, picked: lastingPicks(shape, look) };
+  const { centre: _centre, right: _right, ...frame } = shape.frame;
+  const pane = spot.open ? [paneQuery(look.reader, look.project, spot.open)] : [];
+  const { filled, also } = await fill({ ...shape, frame }, outside, [...list.queries, ...pane]);
+  if (list.isBeyond(also)) return undefined;
+
+  const scene = (region: Region): Scene => ({ screen, look: outside, region, open: spot.open, answers: mayChange });
+  const around = (region: Region) => drawRegion(shape, filled, scene(region));
+  const { picked } = look;
+  return projectScreen(it, {
+    at: kind,
+    view: [placeAddress({ project: look.project, picked }, kind), spot.order, spot.part].join(" "),
+    shape,
+    regions: {
+      header: around("header"),
+      left: around("left"),
+      centre: list.draw(also, { ...scene("centre"), look: { ...look, text: spot.text } }),
+      footer: around("footer"),
+    },
+    chosen: spot.open
+      ? {
+          label: spot.open,
+          inner: drawPane((also.at(-1) as PaneRow[])[0], screen, { mayAnswer: mayChange }),
+          close: addressWith(screen.url, { open: null }),
+        }
+      : undefined,
+  });
+}

@@ -2,10 +2,10 @@
 import { projectChangeableBy, projectVisibleTo } from "../access/access.ts";
 import { audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
-import { all, first, sql, statement } from "../core/sql.ts";
+import { all, allOf, first, sql, statement } from "../core/sql.ts";
 import type { Reader, Work } from "../core/work.ts";
 import { ensureSpace, projectNamed } from "../projects/spaces.ts";
-import { BY_DUE, CLOSED, type MilestoneRow, rowsOf, type TrackerRow } from "./rows.ts";
+import { BY_DUE, CLOSED, type MilestoneRow, type TrackerRow } from "./rows.ts";
 
 /** A tracker with what its issues can be found by, and how many of them there are. */
 export interface Tracker extends TrackerRow {
@@ -27,7 +27,7 @@ export type MilestoneWithCounts = MilestoneRow & { total: number; done: number }
  * of them, and not for every issue.
  */
 export async function trackersInFull({ db, actor }: Reader): Promise<Tracker[]> {
-  const [trackers, counts, milestones, labels] = await rowsOf<
+  const [trackers, counts, milestones, labels] = await allOf<
     [
       TrackerRow & { changeable: number },
       { project: string; open: number; deciding: number },

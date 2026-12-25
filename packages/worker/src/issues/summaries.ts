@@ -1,7 +1,7 @@
 /** Issues as lists show them, with a little of what hangs on each. */
 import type { IssueQuestion, IssueSummary } from "@artifact/shared";
 import { projectVisibleTo } from "../access/access.ts";
-import { among, sql } from "../core/sql.ts";
+import { allOf, among, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import {
   asOf,
@@ -14,7 +14,6 @@ import {
   keyOf,
   OPEN_QUESTION,
   type RefRow,
-  rowsOf,
 } from "./rows.ts";
 
 type Of<Row> = Row & { issue_id: string };
@@ -27,7 +26,7 @@ export async function summaries({ db, actor, config }: Work, issues: IssueRow[])
   if (!issues.length) return [];
   const those = (of: (issue: IssueRow) => string | null) => among([...new Set(issues.flatMap((i) => of(i) ?? []))]);
   const ids = those((issue) => issue.id);
-  const [labels, blockers, pulls, parts, comments, parents, milestones, questions] = await rowsOf<
+  const [labels, blockers, pulls, parts, comments, parents, milestones, questions] = await allOf<
     [
       Of<{ label: string }>,
       Of<{ key: string }>,

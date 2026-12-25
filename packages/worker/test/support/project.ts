@@ -1,0 +1,72 @@
+/** A project as an agent fills it and as people see it in their browsers. */
+import type { FrontStep } from "@artifact/shared";
+import {
+  browserGet,
+  browserPost,
+  createDevice,
+  publish,
+  sessionCookie,
+  signedFetch,
+  signedJson,
+  type TestDevice,
+} from "./helpers.ts";
+
+type Session = Awaited<ReturnType<typeof sessionCookie>>;
+export let agent: TestDevice;
+export let owner: Session;
+export let guest: Session;
+
+/** For beforeAll: an agent on a paired computer, and two people who are signed in. */
+export async function begin(): Promise<void> {
+  [agent, owner, guest] = [await createDevice("laptop"), await sessionCookie("root"), await sessionCookie("viewer")];
+}
+
+// --- What an agent does ---
+
+export async function json(method: string, path: string, body: object): Promise<any> {
+  const res = await signedJson(agent, method, path, body);
+  const answer = (await res.json()) as any;
+  if (!res.ok) throw new Error(JSON.stringify(answer));
+  return answer;
+}
+/** Files an issue, and gives its key. */
+export const issue = async (project: string, title: string, more: object = {}): Promise<string> =>
+  (await json("POST", "/api/v1/issues", { project, title, ...more })).issue.key;
+/** Publishes a page, and gives its id. */
+export const page = async (project: string, title: string, more: object = {}): Promise<string> =>
+  (await publish(agent, { "index.html": `<h1>${title}</h1>` }, { project, title, ...more })).body.id;
+/** Changes the front. With `asked` it counts at once, without it is an idea. */
+export const change = (project: string, base: number, steps: FrontStep[], more: object = {}) =>
+  json("POST", "/api/v1/fronts", { project, base, steps, what: "Changes the front", ...more });
+export const front = async (project: string) =>
+  (await signedFetch(agent, "GET", `/api/v1/fronts?project=${project}`)).json() as any;
+
+// --- What people do ---
+
+export async function see(path: string, who = owner, headers: Record<string, string> = {}) {
+  const res = await browserGet(encodeURI(path), who.cookie, headers);
+  return { status: res.status, to: res.headers.get("location"), html: await res.text() };
+}
+/** Sends a form, and gives where it leads. */
+export async function send(path: string, form: Record<string, string> = {}, who = owner) {
+  const res = await browserPost(encodeURI(path), who.cookie, { csrf: who.csrf, ...form });
+  return { status: res.status, to: decodeURIComponent(res.headers.get("location") ?? ""), text: await res.text() };
+}
+
+// --- What they read ---
+
+/** What stands in a region. */
+export const read = (html: string, region: string): string => wordsOf(partOf(html, `data-region="${region}"`));
+/** What follows a mark, up to the next region. What stands at the right is under the centre too, for narrow windows. */
+export const partOf = (html: string, mark: string): string =>
+  html.split(mark)[1]?.split(/data-region=|class="below"|class="shade"/)[0] ?? "";
+export const wordsOf = (html: string): string =>
+  html
+    .replace(/^[^>]*>/, "")
+    .replace(/<(svg|textarea|pre)[\s\S]*?<\/\1>/g, "")
+    .replace(/<[^>]*(>|$)/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+/** The blocks of a region by their ids. */
+export const blocks = (html: string, region: string): string[] =>
+  [...partOf(html, `data-region="${region}"`).matchAll(/data-block="([^"]+)"/g)].map(([, id]) => id!);

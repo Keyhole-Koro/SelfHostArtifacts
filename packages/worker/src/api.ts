@@ -3,6 +3,7 @@ import { accountsApi, pairingApi } from "./accounts/api.ts";
 import { requireDevice } from "./accounts/device.ts";
 import type { AppEnv } from "./core/app.ts";
 import { Refusal } from "./core/refusal.ts";
+import { frontsApi } from "./fronts/api.ts";
 import { issuesApi } from "./issues/api.ts";
 import { aroundApi } from "./pages/api/around.ts";
 import { commentsApi } from "./pages/api/comments.ts";
@@ -24,6 +25,7 @@ for (const part of [filesApi, pagesApi, setsApi, commentsApi, aroundApi, account
 signed.route("/secrets", secretsApi);
 signed.route("/vault", vault);
 signed.route("/issues", issuesApi);
+signed.route("/fronts", frontsApi);
 api.route("/", signed);
 
 // A CLI newer than this deployment: say so, not just "404 Not Found".

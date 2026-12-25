@@ -4,10 +4,10 @@
  * read. When somebody was faster, none of it is written, and it is planned again from what they left.
  */
 import { Refusal } from "../core/refusal.ts";
-import { batch, Sql, sql } from "../core/sql.ts";
+import { batch, joined, Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { authorOf, event, type Happening, type Stamp } from "./history.ts";
-import { type IssueRow, joined, keyOf } from "./rows.ts";
+import { type IssueRow, keyOf } from "./rows.ts";
 import { issueById } from "./store.ts";
 
 /** Columns of an issue, and what to put into them. */

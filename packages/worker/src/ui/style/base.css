@@ -1,0 +1,238 @@
+:root {
+  color-scheme: light;
+  --ground: #f1f0ec;
+  --paper: #ffffff;
+  --fill: rgb(28 27 24 / 0.055);
+  --fill-2: rgb(28 27 24 / 0.1);
+  --line: rgb(28 27 24 / 0.1);
+  --line-2: rgb(28 27 24 / 0.2);
+  --ink: #1c1b18;
+  --ink-2: #615f58;
+  --ink-3: #8d8b83;
+  --on-ink: #ffffff;
+  --shu: #c53d27;
+  --on-shu: #ffffff;
+  /* The dark bar, the same by day and by night */
+  --bar: #26251f;
+  --on-bar: #ffffff;
+  --on-bar-2: rgb(255 255 255 / 0.72);
+  --bar-fill: rgb(255 255 255 / 0.12);
+  --chosen: var(--paper);
+  --edge: 0 0 0 1px rgb(28 27 24 / 0.07), 0 1px 2px rgb(28 27 24 / 0.05);
+  --float: 0 0 0 1px rgb(28 27 24 / 0.08), 0 12px 40px rgb(28 27 24 / 0.2);
+  /* What becomes of a hue (--h): data, the ground of a tile, and the sign on it */
+  --p-lc: 0.53 0.13;
+  --tile-lc: 0.925 0.045;
+  --sign-lc: 0.45 0.12;
+  --font:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+    "Noto Sans CJK JP", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans Mono", monospace;
+  --t1: 0.6875rem;
+  --t2: 0.8125rem;
+  --t3: 0.9375rem;
+  --t4: 1.0625rem;
+  --t5: 1.375rem;
+  --t6: 1.75rem;
+  --t7: 2.5rem;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ground: #121211;
+    --paper: #1e1e1c;
+    --fill: rgb(255 255 255 / 0.07);
+    --fill-2: rgb(255 255 255 / 0.13);
+    --line: rgb(255 255 255 / 0.1);
+    --line-2: rgb(255 255 255 / 0.22);
+    --ink: #eeede8;
+    --ink-2: #aeaca4;
+    --ink-3: #827f77;
+    --on-ink: #1c1b18;
+    --shu: #ff8d6e;
+    --on-shu: #2a0f07;
+    --bar: #353530;
+    --bar-fill: rgb(255 255 255 / 0.13);
+    --chosen: #4a4a45;
+    --edge: 0 0 0 1px rgb(255 255 255 / 0.07);
+    --float: 0 0 0 1px rgb(255 255 255 / 0.12), 0 12px 40px rgb(0 0 0 / 0.6);
+    --p-lc: 0.77 0.115;
+    --tile-lc: 0.33 0.055;
+    --sign-lc: 0.86 0.085;
+  }
+}
+[style*="--h"] {
+  --p: oklch(var(--p-lc) var(--h));
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+html {
+  height: 100%;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 var(--t3) / 1.5 var(--font);
+  line-break: strict;
+  text-autospace: no-autospace;
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd,
+figure,
+blockquote {
+  margin: 0;
+}
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+h1,
+h2,
+h3,
+h4,
+b {
+  font-weight: 600;
+}
+h1,
+h2,
+h3,
+h4 {
+  text-wrap: balance;
+}
+h1,
+h2 {
+  font-feature-settings: "palt";
+}
+p,
+.t {
+  text-wrap: pretty;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+button,
+summary {
+  text-align: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+button,
+summary,
+a {
+  touch-action: manipulation;
+}
+summary {
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+button:disabled {
+  cursor: default;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+small {
+  font-size: inherit;
+  font-weight: 400;
+}
+svg {
+  display: block;
+  flex-shrink: 0;
+}
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Japanese lines break between phrases: by themselves where the browser can, else at the <wbr> of our script. */
+.w {
+  word-break: auto-phrase;
+  overflow-wrap: anywhere;
+}
+/* To balance the lines the browser tries smaller widths, in which phrases have no room, and then breaks them. */
+:has(> .w:lang(ja)) {
+  text-wrap: pretty;
+}
+.w:has(> wbr) {
+  word-break: keep-all;
+}
+.soft {
+  color: var(--ink-2);
+  font-size: var(--t2);
+}
+/* For screen readers only */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+  }
+}
+
+/* Panes that glide to their new size while a screen is turned (frame/turn.browser.ts) */
+.glide .left {
+  view-transition-name: left;
+}
+.glide .centre {
+  view-transition-name: centre;
+}
+.glide :is(.right, .panel) {
+  view-transition-name: right;
+}
+.glide .foot {
+  view-transition-name: foot;
+}
+.glide .mode {
+  view-transition-name: mode;
+}
+::view-transition-group(*) {
+  animation-duration: 0.28s;
+  animation-timing-function: var(--ease);
+}

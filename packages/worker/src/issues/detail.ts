@@ -8,7 +8,7 @@ import {
 } from "@artifact/shared";
 import { projectVisibleTo, visibleTo } from "../access/access.ts";
 import type { Role } from "../core/app.ts";
-import { type Sql, sql } from "../core/sql.ts";
+import { allOf, joined, type Sql, sql } from "../core/sql.ts";
 import type { Reader, Work } from "../core/work.ts";
 import { wrote } from "./comments.ts";
 import {
@@ -18,10 +18,8 @@ import {
   ISSUES_BY_KEY,
   type IssueRow,
   issueUrl,
-  joined,
   type LinkRow,
   type RefRow,
-  rowsOf,
 } from "./rows.ts";
 import { summaries } from "./summaries.ts";
 
@@ -50,7 +48,7 @@ export async function wholeIssue(work: Work, row: IssueRow): Promise<WholeIssue>
   const { db, actor, config } = work;
   const { id } = row;
   const [summary] = await summaries(work, [row]);
-  const [near, refs, comments, history] = await rowsOf<[Neighbour, RefRow, CommentBy, HistoryRow]>(db, [
+  const [near, refs, comments, history] = await allOf<[Neighbour, RefRow, CommentBy, HistoryRow]>(db, [
     neighbours(work, row),
     sql`select r.*, coalesce(a.title, r.title) as title from issue_refs r left join artifacts a on a.id = r.page_id
       where r.issue_id = ${id} and r.unlinked = 0
