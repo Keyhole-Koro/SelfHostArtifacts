@@ -145,16 +145,24 @@ describe("what one writes on the screen of a project", () => {
 describe("the field for the agent beside a list", () => {
   const strand = { project: "Strand", key: "STR", body: "Knot by knot.\n\n".repeat(40) };
   const field = (page: Page, key: string) => beside(page, key).getByRole("textbox", { name: "Tell the agent" });
+  /** What one sees in the last line of the pane. */
+  const atTheEdge = (page: Page) =>
+    page.locator(".chosen").evaluate((pane) => {
+      const { left, width, bottom } = pane.getBoundingClientRect();
+      return document.elementFromPoint(left + width / 2, bottom - 1)?.className;
+    });
 
   it("stands in sight at the foot of the longest issue, and what one sends is among its comments", async () => {
     for (const screen of [TABLET, PHONE]) {
       const key = await issue("Mend the net", strand);
       const page = await open(`/p/Strand?open=${key}`, mika, screen);
       await expect(field(page, key)).toBeInViewport({ ratio: 1 });
+      await expect.poll(() => atTheEdge(page), "nothing of the issue shows below it").toBe("tell");
       await field(page, key).fill("With the strong thread");
       await press(beside(page, key), "Comment");
       await expect(said(page)).toHaveText(`Sent to ${key}Undo`);
       await expect(field(page, key)).toHaveValue("");
+      await expect(field(page, key).locator(".."), "one has written it").toHaveCSS("box-shadow", "none");
       await expect(beside(page, key).getByRole("article")).toContainText("With the strong thread");
       await page.close();
     }

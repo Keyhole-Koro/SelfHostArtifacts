@@ -505,7 +505,7 @@ td .cell {
   color: var(--ink-2);
   opacity: 1;
 }
-.write:focus-within {
+.write:has(:focus-visible) {
   box-shadow: 0 0 0 2px var(--ink);
 }
 .settle {
@@ -572,10 +572,11 @@ td .cell {
   padding: 0 10px;
   margin: 14px -10px -10px;
 }
-/* It stays at the foot of the pane, while all else moves under it and fades. */
+/* It stays at the foot of the pane, while all else moves under it and fades. Without the pixel over the edge a line of
+   that would show below it: a pane has a pixel of padding there, or ends inside of one. */
 .tell {
   position: sticky;
-  bottom: 0;
+  bottom: -1px;
   z-index: 1;
   margin: 24px -20px -20px;
   padding: 0 20px 14px;
