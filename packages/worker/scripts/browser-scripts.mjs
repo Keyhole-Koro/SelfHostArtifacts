@@ -1,6 +1,9 @@
 import { join, resolve } from "node:path";
 import { build } from "esbuild";
 
+/** The texts name the files that they were made of, seen from here: they are the same wherever the build is started. */
+const ROOT = join(import.meta.dirname, "../../..");
+
 /** How a script is made, and how a stylesheet is. */
 const HOW = {
   script: { format: "iife", platform: "browser", target: "es2022" },
@@ -30,6 +33,7 @@ export const browserScripts = {
     onLoad({ filter: /./, namespace: "browser" }, async ({ path, pluginData }) => {
       const { outputFiles, metafile } = await build({
         ...pluginData,
+        absWorkingDir: ROOT,
         entryPoints: [path],
         bundle: true,
         write: false,
@@ -39,7 +43,7 @@ export const browserScripts = {
         alias,
         nodePaths,
       });
-      const watchFiles = Object.keys(metafile.inputs).map((file) => resolve(file));
+      const watchFiles = Object.keys(metafile.inputs).map((file) => resolve(ROOT, file));
       return { contents: outputFiles[0].text, loader: "text", watchFiles };
     });
   },

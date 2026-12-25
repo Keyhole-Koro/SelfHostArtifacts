@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { MAX_VAULT_VALUE_BYTES, VAULT_GENERATE_BYTES } from "@artifact/shared";
 import { textOf, utf8 } from "../bytes.ts";
-import { ArtifactError } from "../error.ts";
+import { ArtifactError, badArgs } from "../error.ts";
 
 /** A value is bytes of any kind. Most often they are text, and some of its takers know nothing else. */
 
@@ -26,8 +26,7 @@ function bytesOf(source: ValueSource): Uint8Array {
   if ("value" in source) return utf8(source.value);
   if ("generate" in source) {
     const n = source.generate || VAULT_GENERATE_BYTES;
-    if (!Number.isInteger(n) || n < 16 || n > 128)
-      throw new ArtifactError("Generate between 16 and 128 random bytes.", "bad_args");
+    if (!Number.isInteger(n) || n < 16 || n > 128) throw badArgs("Generate between 16 and 128 random bytes.");
     return utf8(randomBytes(n).toString("base64url"));
   }
   const path = resolve(source.file);

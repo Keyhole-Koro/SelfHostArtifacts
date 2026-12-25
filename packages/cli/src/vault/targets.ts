@@ -2,11 +2,11 @@ import {
   formatVaultTarget,
   leavesPlaintext,
   parseVaultTarget,
+  type VaultDeliveryCreate,
   type VaultTarget,
+  type VaultTargetCreate,
   type VaultTargetSpec,
-  type vaultDeliveryCreateSchema,
 } from "@artifact/shared";
-import type { z } from "zod";
 import { type Session, session, signedJson } from "../client.ts";
 import { ArtifactError } from "../error.ts";
 import { destinationOf } from "./destinations/kinds.ts";
@@ -52,7 +52,7 @@ export async function vaultTargetAdd(
   const target = await signedJson<VaultTarget>(session(), "POST", targetsPath(collection, name), {
     address: canonical,
     plaintext_ok: options.plaintextOk || undefined,
-  });
+  } satisfies VaultTargetCreate);
   if (leavesPlaintext(spec)) notePlaintext(collection, name, canonical, true);
   return target;
 }
@@ -86,15 +86,13 @@ function asStored(addressOrId: string): string {
   }
 }
 
-/** How a delivery went, for the site to keep. Nothing in it may hold the value. */
-export type Delivery = z.infer<typeof vaultDeliveryCreateSchema>;
-
+/** Tells the site how a delivery went. Nothing in it may hold the value. */
 export async function recordDelivery(
   s: Session,
   collection: string,
   name: string,
   targetId: string,
-  delivery: Delivery,
+  delivery: VaultDeliveryCreate,
 ): Promise<void> {
   await signedJson(s, "POST", `${targetsPath(collection, name)}/${targetId}/deliveries`, delivery);
 }

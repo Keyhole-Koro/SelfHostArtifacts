@@ -1,4 +1,6 @@
-/** Text as bytes, and bytes as text. */
+import { createHash } from "node:crypto";
+
+/** Text as bytes, bytes as text, and what bytes are known by. */
 
 export const utf8 = (text: string) => new TextEncoder().encode(text);
 
@@ -13,3 +15,5 @@ export function textOf(bytes: Uint8Array): string | undefined {
     return undefined;
   }
 }
+
+export const sha256Hex = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");

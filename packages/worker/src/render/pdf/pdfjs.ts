@@ -1,24 +1,25 @@
 /**
  * PDF.js, from the CDN in one version: its address, the modules with the hash of each file, and what we use of them. The
  * addresses are written in full, for the script that imports the modules has them as they stand here.
+ *
+ * It is the build for older browsers. The other one uses what browsers have learned within the last year.
  */
-export const PDFJS_VERSION = "6.5.438";
 
 /** It also has what PDF.js loads by itself: character maps, fonts, colour profiles, and what decodes pictures. */
 export const PDFJS_FOLDER = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/";
 
 export const PDFJS_MODULES = {
   lib: {
-    url: "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.min.mjs",
-    integrity: "sha384-6MTG6VynDVMfHzijur0VKc9BdrA6HaXHZd+pK6iGWh2acDj3CibR0CRwHizMoy1N",
+    url: "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/pdf.min.mjs",
+    integrity: "sha384-8Nzt4NtLKsO5Ksqwrdc+JzLh0297H8590bi0lcBPKcMRxReio/DNZsRsiBMZydqe",
   },
   worker: {
-    url: "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.min.mjs",
-    integrity: "sha384-/+r9qqXFj/8aZJ0d2yiuf6sqAR9T1UyN6NdZoI8cMvzccicdUNx62wDS8JsPedce",
+    url: "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/pdf.worker.min.mjs",
+    integrity: "sha384-h2OX4gf3I6e1sZFfB/7wpAKzqaygzUba1e7GWT5x1gZqWrNDRIrSERQHlEFPSfu+",
   },
   viewer: {
-    url: "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/web/pdf_viewer.mjs",
-    integrity: "sha384-mnZsIAGNFZVM6o+aIdzdfDxSpkN1MLDNC80BB46rC+78yWQRVMSlGwWfdVZLyZg5",
+    url: "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/web/pdf_viewer.mjs",
+    integrity: "sha384-ERMyhDGHCfyzFAbklIRO4n+24s4k46tLmyhYN2LPwiPN8poJIsSeqOcTVPbxwlMC",
   },
 };
 

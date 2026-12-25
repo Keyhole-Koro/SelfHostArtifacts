@@ -1,6 +1,6 @@
 import type { IssueChangeResponse, IssueCreate } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
-import { ArtifactError } from "../error.ts";
+import { ArtifactError, badArgs } from "../error.ts";
 import { command, tool } from "../operation.ts";
 import { orEmpty, value, values } from "../options.ts";
 import { detectProject } from "../project.ts";
@@ -63,8 +63,7 @@ export const create = {
     },
     run: async ({ words, options: o }) => {
       const said = words.join(" ").trim();
-      if (o.title !== undefined && said)
-        throw new ArtifactError("Give the title once: as words, or with --title.", "bad_args");
+      if (o.title !== undefined && said) throw badArgs("Give the title once: as words, or with --title.");
       const title = o.title ?? said;
       if (!title.trim()) throw usage("new <title…>");
       return createIssue(

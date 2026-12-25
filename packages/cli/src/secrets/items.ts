@@ -1,58 +1,13 @@
 import { readFileSync } from "node:fs";
 import { basename, extname, resolve } from "node:path";
-import {
-  MAX_SECRET_ITEMS,
-  MAX_SECRET_NAME,
-  MAX_SECRET_PLAINTEXT_BYTES,
-  MAX_SECRET_VALUE,
-  SECRET_INFO,
-  SECRET_SHARE_INFO,
-  type SecretEnvelope,
-  type SecretItem,
-  type SecretPlaintext,
-  type SecretShareEnvelope,
-} from "@artifact/shared";
-import { textOf, utf8 } from "./bytes.ts";
-import { deriveKey, randomKey, seal, wrapTo } from "./crypto.ts";
-import { ArtifactError } from "./error.ts";
-
-export { fingerprint } from "./crypto.ts";
+import { MAX_SECRET_ITEMS, MAX_SECRET_NAME, MAX_SECRET_VALUE, type SecretItem } from "@artifact/shared";
+import { textOf } from "../bytes.ts";
+import { ArtifactError } from "../error.ts";
 
 /**
- * The sender's side of a secret handoff. Values are read from a local file and encrypted here, so
- * they never pass through the agent's conversation or the site in plain text. Error messages may
- * name keys but never include a value.
+ * What is handed over, read from a local file, so that no value passes through the agent's conversation. Error messages
+ * may name keys but never include a value.
  */
-
-function encodePlaintext(plaintext: SecretPlaintext): Uint8Array {
-  const data = utf8(JSON.stringify(plaintext));
-  if (data.length > MAX_SECRET_PLAINTEXT_BYTES) {
-    throw new ArtifactError(
-      `The secret is ${data.length} bytes; at most ${MAX_SECRET_PLAINTEXT_BYTES} can be sent.`,
-      "too_large",
-    );
-  }
-  return data;
-}
-
-/** Request mode (see @artifact/shared secret.ts): only the browser that opened the link can read it, and only as this request. */
-export async function encryptForRecipient(
-  id: string,
-  recipientPublicKey: string,
-  plaintext: SecretPlaintext,
-): Promise<SecretEnvelope> {
-  return wrapTo(recipientPublicKey, `${SECRET_INFO}\0${id}`, encodePlaintext(plaintext));
-}
-
-/** Share mode: the link secret goes after the # of the recipient's link and never to the site. */
-export async function encryptForLink(
-  plaintext: SecretPlaintext,
-): Promise<{ linkSecret: string; envelope: SecretShareEnvelope }> {
-  const data = encodePlaintext(plaintext);
-  const secret = randomKey();
-  const envelope = await seal(await deriveKey(secret, SECRET_SHARE_INFO), SECRET_SHARE_INFO, data);
-  return { linkSecret: Buffer.from(secret).toString("base64url"), envelope };
-}
 
 /**
  * What a line gives after its "=": the text in quotes, or all of it, without a comment after it.
@@ -119,10 +74,11 @@ export function parseJson(text: string): SecretItem[] {
   });
 }
 
-/** What JSON says, with its numbers as text: as numbers, long ones would lose digits. Node 20 does not say how one was written. */
+/** What JSON says, with its numbers as text: as numbers, long ones would lose digits. */
 const numbersAsWritten = (json: string): unknown =>
-  JSON.parse(json, (_key, value: unknown, context?: { source?: string }) =>
-    typeof value === "number" ? (context?.source ?? value) : value,
+  // Node tells how a value was written, which TypeScript does not know.
+  JSON.parse(json, (_key, value: unknown, context?: { source: string }) =>
+    typeof value === "number" ? context!.source : value,
   );
 
 /**

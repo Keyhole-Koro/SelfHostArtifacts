@@ -5,7 +5,7 @@ import { BROWSER_OPTIONS, openBrowser } from "./browser.ts";
 
 /**
  * A single-use link that creates a view-only browser session as the person who approved this
- * computer, then shows `url` or the list of artifacts.
+ * computer, then shows `url` or the list of pages.
  */
 async function loginLink(url?: string): Promise<string> {
   const s = session();

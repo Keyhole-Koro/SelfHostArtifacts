@@ -1,8 +1,7 @@
-import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "@artifact/testing";
 import { vaultDestroy, vaultLedger, vaultSecret, vaultSecrets } from "../src/vault/secrets.ts";
 import { vaultStatusAll } from "../src/vault/status.ts";
-import { type CliFixture, cliFixture } from "./cli-fixture.ts";
+import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
 
 /** What can be done with the vault without opening anything in it: all of it is asked of the site. */
 let f: CliFixture;
@@ -20,8 +19,7 @@ beforeEach(async () => {
       };
     return url.endsWith("/status") ? { json: { collection: "harbor", secrets: [] } } : undefined;
   });
-  process.env["XDG_CONFIG_HOME"] = join(f.work, "config");
-  delete process.env["ARTIFACT_PROFILE"];
+  useProfile(f);
 });
 afterEach(() => f.close());
 

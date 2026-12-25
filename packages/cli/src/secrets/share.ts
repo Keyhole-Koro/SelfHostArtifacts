@@ -1,10 +1,12 @@
-import type { SecretCreateResponse } from "@artifact/shared";
+import type { SecretCreate, SecretCreateResponse } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
 import { ArtifactError } from "../error.ts";
+import { plural } from "../format.ts";
 import { operation } from "../operation.ts";
 import { numberOf, value, values } from "../options.ts";
-import { encryptForLink, readSecretItems } from "../secret.ts";
+import { encryptForLink } from "./encrypt.ts";
 import { file, hours, keys, keysFrom, label } from "./input.ts";
+import { readSecretItems } from "./items.ts";
 
 /** The first browser that opens the link and presses Show reads the values; no further step is needed. */
 export const share = operation({
@@ -45,9 +47,9 @@ export const share = operation({
       label,
       share: envelope,
       expires_in_hours,
-    });
+    } satisfies SecretCreate);
     if (made.mode !== "share") {
-      // A Worker from before share links ignores `share` and makes an ordinary request: undo it.
+      // A site from before share links ignores `share` and makes an ordinary request: undo it.
       await signedJson(s, "DELETE", `/api/v1/secrets/${made.id}`).catch(() => undefined);
       throw new ArtifactError(
         "This deployment does not support share links yet. Update the Worker (pnpm run deploy), then try again.",
@@ -61,7 +63,7 @@ export const share = operation({
       `Share link ${r.id} (${r.names.join(", ")}). Give this whole link, including the part after #, to the recipient:\n${r.url}\n` +
       `The first browser that opens it and presses Show is the only one that can read it. It works until ${r.expires_at}.`,
     agent: (r) =>
-      `Created share link ${r.id} ("${r.label}") with ${r.names.length} item${r.names.length === 1 ? "" : "s"} (${r.names.join(", ")}). ` +
+      `Created share link ${r.id} ("${r.label}") with ${plural(r.names.length, "item")} (${r.names.join(", ")}). ` +
       `Give this whole link, including the part after #, to the user to pass on: ${r.url}\n` +
       `It works until ${r.expires_at}. The first browser that opens it and presses Show is the only one that can read it.`,
   },

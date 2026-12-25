@@ -1,5 +1,5 @@
 import type { MoveRequest, MoveResponse } from "@artifact/shared";
-import { artifactIdFromUrl, session, signedJson } from "../client.ts";
+import { pageIdFrom, session, signedJson } from "../client.ts";
 import { operation } from "../operation.ts";
 import { flag, numberOf, value } from "../options.ts";
 
@@ -45,8 +45,8 @@ export const move = operation({
   },
   run: ({ url, project, parent, position }) => {
     const s = session();
-    const id = artifactIdFromUrl(s, url);
-    const to: MoveRequest = { project, parent: parent && artifactIdFromUrl(s, parent), position };
+    const id = pageIdFrom(s, url);
+    const to: MoveRequest = { project, parent: parent && pageIdFrom(s, parent), position };
     return signedJson<MoveResponse>(s, "PATCH", `/api/v1/artifacts/${id}`, to);
   },
   text: (r) =>

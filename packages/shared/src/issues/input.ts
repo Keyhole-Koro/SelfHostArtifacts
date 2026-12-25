@@ -12,7 +12,6 @@ import {
   issueKeys,
   labels,
   links,
-  MAX_ISSUE_BODY,
   milestone,
   milestoneName,
   NO_CHOICE,
@@ -21,10 +20,11 @@ import {
   pullState,
   state,
   title,
+  trackerKeySchema,
   webAddress,
   written,
 } from "./fields.ts";
-import { trackerKeySchema } from "./names.ts";
+import { MAX_ISSUE_BODY } from "./limits.ts";
 
 export const issueCreateSchema = z
   .object({

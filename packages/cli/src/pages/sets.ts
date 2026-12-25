@@ -1,16 +1,15 @@
-import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   SET_FILE,
   type SetPageResult,
   type SetPublishResponse,
+  type SetRequest,
   type Source,
-  setFileSchema,
   sourceText,
 } from "@artifact/shared";
-import { artifactIdFromUrl, type Session, session, signedJson, uploadMissing } from "../client.ts";
-import { ArtifactError } from "../error.ts";
-import { forgetArtifact } from "../profile.ts";
+import { pageIdFrom, type Session, session, signedJson, uploadMissing } from "../client.ts";
+import { ArtifactError, badArgs } from "../error.ts";
+import { forgetPage } from "../profile.ts";
 import { detectProject } from "../project.ts";
 import { contentsOf } from "./contents.ts";
 import { byHash, filesIn, readLocal } from "./files.ts";
@@ -27,22 +26,6 @@ export interface PublishedSet extends Published {
   source?: Source;
 }
 
-function readSetFile(dir: string) {
-  const path = join(dir, SET_FILE);
-  let raw: unknown;
-  try {
-    raw = JSON.parse(readFileSync(path, "utf8"));
-  } catch (e) {
-    throw new ArtifactError(`${path} is not JSON: ${(e as Error).message}`, "bad_set");
-  }
-  const { data, error } = setFileSchema.safeParse(raw);
-  if (error) {
-    const why = error.issues.map((i) => `${i.path.join(".") || "(top)"}: ${i.message}`).join("; ");
-    throw new ArtifactError(`${path}: ${why}`, "bad_set");
-  }
-  return data;
-}
-
 /**
  * A folder with artifact-set.json: its pages published together, each a page of its own (POST /api/v1/sets).
  * The set file names the set and its pages; every file of the folder goes into every page's version. With
@@ -50,11 +33,12 @@ function readSetFile(dir: string) {
  */
 export async function publishSet(input: PublishInput): Promise<PublishedSet> {
   if (input.title || input.description || input.labels || Object.keys(input.files ?? {}).length)
-    throw new ArtifactError(
+    throw badArgs(
       `A set's pages take their titles, descriptions and labels from ${SET_FILE}, and its files from the folder.`,
-      "bad_args",
     );
   const dir = resolve(input.file_path);
+  // Loaded only now: it brings zod along, which nobody else needs but the MCP server.
+  const { readSetFile } = await import("./set-file.ts");
   const set = readSetFile(dir);
   const s = session();
   const files = filesIn(dir)
@@ -67,8 +51,8 @@ export async function publishSet(input: PublishInput): Promise<PublishedSet> {
     return { ...p, text: p.text ?? text, links };
   });
   const topKey = set.pages.find((p) => !p.parent)!.key;
-  const adopt = input.url ? { [topKey]: artifactIdFromUrl(s, input.url) } : undefined;
-  const parent = input.parent ? artifactIdFromUrl(s, input.parent) : undefined;
+  const adopt = input.url ? { [topKey]: pageIdFrom(s, input.url) } : undefined;
+  const parent = input.parent ? pageIdFrom(s, input.parent) : undefined;
   // With url or parent the set is where that page is; otherwise in the project named after the git repository.
   const project = input.project ?? (adopt || parent ? undefined : detectProject());
   const uploaded = await uploadMissing(s, files);
@@ -82,7 +66,7 @@ export async function publishSet(input: PublishInput): Promise<PublishedSet> {
     allow_connect: input.allow_connect,
     files: byHash(files),
     pages,
-  });
+  } satisfies SetRequest);
   if (input.prune) await moveToTrash(s, r.left);
   const top = r.pages.find((p) => p.key === topKey)!;
   return {
@@ -108,7 +92,7 @@ async function moveToTrash(s: Session, pages: SetPublishResponse["left"]): Promi
     } catch (e) {
       if (!(e instanceof ArtifactError && e.code === "not_found")) throw e; // in the trash already
     }
-    forgetArtifact(id);
+    forgetPage(id);
   }
 }
 
@@ -139,7 +123,7 @@ export function formatSet(r: PublishedSet): string {
 /**
  * What the pages' bars say they were made from, as the site read it back after the publish. Every page should
  * name the build just sent; those that do not are listed. Nothing when the build names no source, or the site
- * does not say (servers older than CLI 0.8.0).
+ * does not say (one before 0.8.0).
  */
 function barLines(r: PublishedSet, width: number): string[] {
   const built = sourceText(r.source);

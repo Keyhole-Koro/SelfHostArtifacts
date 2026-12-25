@@ -140,6 +140,19 @@ describe("a PDF", () => {
     await expect(onPaper(page, "sails.pdf").getByText("PDF.js did not load.")).toBeVisible();
   });
 
+  it("opens in a browser of two years ago, too", async () => {
+    const withoutWhatIsNew = (page: Page) =>
+      page.addInitScript(() => {
+        Reflect.deleteProperty(Map.prototype, "getOrInsertComputed");
+        Reflect.deleteProperty(Uint8Array.prototype, "toHex");
+        Reflect.deleteProperty(Promise, "try");
+        Reflect.deleteProperty(URL, "parse");
+        Reflect.deleteProperty(globalThis, "Iterator");
+      });
+    const page = await opened(pdf(["Main sail"]), withoutWhatIsNew);
+    await expect(onPaper(page, "sails.pdf").getByText("Main sail")).toBeVisible();
+  });
+
   it("is found from a folder as well, by the way that the page gives", async () => {
     const files = { "plans/sails.pdf": pdf(["Main sail"]) };
     const html = `<!doctype html><base href="plans/"><a href="sails.pdf" target="_blank">Sails</a>`;

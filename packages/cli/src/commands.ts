@@ -1,4 +1,4 @@
-import { ArtifactError } from "./error.ts";
+import { badArgs } from "./error.ts";
 import { askedForHelp, helpFor, type Section } from "./help.ts";
 import { ISSUE_COMMANDS, issueCommandOf } from "./issues/commands.ts";
 import { verbOf } from "./issues/line.ts";
@@ -63,9 +63,9 @@ function commandOf(words: string[]): { command: Command; words: string[] } {
     const next = named.filter(({ name }) => group.every((word, i) => word === name[i])).map(({ name }) => name[n]);
     if (!next.length) continue;
     const more = group.join(" ") === "vault target" ? " <collection> <name> …" : ". Run `artifact help`.";
-    throw new ArtifactError(`Usage: artifact ${group.join(" ")} ${[...new Set(next)].join("|")}${more}`, "bad_args");
+    throw badArgs(`Usage: artifact ${group.join(" ")} ${[...new Set(next)].join("|")}${more}`);
   }
-  throw new ArtifactError(`Unknown command "${words[0]}". Run \`artifact help\`.`, "bad_args");
+  throw badArgs(`Unknown command "${words[0]}". Run \`artifact help\`.`);
 }
 
 /** What a command line asks for. Whatever is wrong with it is told here, before anything happens. */

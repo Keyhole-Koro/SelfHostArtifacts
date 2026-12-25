@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
-import { windowsCommand } from "../src/vault/start-tool.ts";
+import { windowsCommand } from "../src/vault/tool.ts";
 
 /** How the tools are found and started on Windows. This is as far as it can be tried without one. */
 const PATH = 'relative;;.;C:\\Program Files\\Cloud SDK\\bin;C:\\npm;"C:\\GitHub CLI"';

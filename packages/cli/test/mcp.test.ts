@@ -1,12 +1,10 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { createServer } from "../src/mcp.ts";
+import { beforeEach, describe, expect, it } from "@artifact/testing";
+import { agent } from "./mcp-fixture.ts";
 
-/** The tools an agent sees. A tool added to or removed from mcp.ts is added or removed here too. */
+/** The tools an agent sees. One that is added to a folder's commands.ts, or removed there, is so here too. */
 const TOOLS = [
   "design",
   "publish",
@@ -42,24 +40,15 @@ const TOOLS = [
   "issue_milestone",
 ];
 
-let client: Client;
-
-beforeEach(async () => {
+beforeEach(() => {
   // An empty config directory: nobody is logged in, and the real profile and the OS keyring stay untouched.
   process.env["XDG_CONFIG_HOME"] = mkdtempSync(join(tmpdir(), "artifact-mcp-test-"));
   process.env["ARTIFACT_KEYRING"] = "file";
-  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  await createServer().connect(serverSide);
-  client = new Client({ name: "mcp-test", version: "0" });
-  await client.connect(clientSide);
-});
-
-afterEach(async () => {
-  await client.close();
 });
 
 describe("MCP server", () => {
   it("lists every tool, each with an object input schema", async () => {
+    const { client } = await agent();
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([...TOOLS].sort());
     for (const tool of tools) expect(tool.inputSchema.type).toBe("object");
@@ -67,6 +56,7 @@ describe("MCP server", () => {
   });
 
   it("answers a call before login with a tool error that tells the agent what to do", async () => {
+    const { client } = await agent();
     const result = await client.callTool({ name: "list", arguments: {} });
     expect(result.isError).toBe(true);
     expect(result.content).toEqual([{ type: "text", text: expect.stringMatching(/^Not logged in\./) }]);

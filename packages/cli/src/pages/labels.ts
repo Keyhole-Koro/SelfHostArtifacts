@@ -1,5 +1,5 @@
 import type { ArtifactDetail, LabelRequest, LabelResponse } from "@artifact/shared";
-import { artifactIdFromUrl, session, signedJson } from "../client.ts";
+import { pageIdFrom, session, signedJson } from "../client.ts";
 import { operation } from "../operation.ts";
 
 export const labels = operation({
@@ -28,7 +28,7 @@ export const labels = operation({
   },
   run: async ({ url, add, remove }): Promise<LabelResponse> => {
     const s = session();
-    const id = artifactIdFromUrl(s, url);
+    const id = pageIdFrom(s, url);
     if (!add?.length && !remove?.length) {
       const page = await signedJson<ArtifactDetail>(s, "GET", `/api/v1/artifacts/${id}`);
       return { id, labels: page.labels ?? [] };

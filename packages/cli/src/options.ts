@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { ArtifactError } from "./error.ts";
+import { type ArtifactError, badArgs } from "./error.ts";
 
 interface Value {
   readonly type: "string";
@@ -58,8 +58,6 @@ export interface Line<O extends Options = Options, Least extends number = number
 /** What every command takes. Not --help: it is answered before a command line is read, so that nothing can take it and go on. */
 export const EVERY_COMMAND: Options = { profile: value, json: flag };
 
-const wrong = (message: string) => new ArtifactError(message, "bad_args");
-
 /**
  * What a line gives a command, by the words after its name. What the command does not take is refused before anything
  * happens: an option that does nothing looks as if it had worked. `instead` may say what does what was probably meant.
@@ -79,21 +77,21 @@ export function lineOf<O extends Options, Least extends number>(
     if (!kind) {
       const own = Object.keys(command.options ?? {}).map((o) => `--${o}`);
       const hint = instead?.(token.name) ?? `it takes ${own.join(", ") || "none"}`;
-      throw wrong(`\`${name}\` does not take --${token.name}: ${hint}.`);
+      throw badArgs(`\`${name}\` does not take --${token.name}: ${hint}.`);
     }
     if (seen.has(token.name) && token.name !== "json" && !("multiple" in kind))
-      throw wrong(`--${token.name} is there twice; give it once.`);
+      throw badArgs(`--${token.name} is there twice; give it once.`);
     if (token.value !== undefined && !token.value.trim() && !("mayBeEmpty" in kind))
-      throw wrong(`--${token.name} needs a value.`);
+      throw badArgs(`--${token.name} needs a value.`);
     seen.add(token.name);
   }
   const [least, most] = command.words ?? [0, 0];
   // The words themselves are left out: one too many may be a value that belongs in a file.
   if (words.length > most)
-    throw wrong(
+    throw badArgs(
       `\`${name}\` takes ${["no word", "one word"][most] ?? `${most} words`} after it, not ${words.length}. \`${name} --help\` shows which.`,
     );
-  const usage = () => wrong(`Usage: artifact ${command.usage ?? command.name}`);
+  const usage = () => badArgs(`Usage: artifact ${command.usage ?? command.name}`);
   // An empty word is as good as none.
   if (words.slice(0, least).filter(Boolean).length < least) throw usage();
   // They were read by these very options, and as many words as it needs are there.
@@ -110,7 +108,7 @@ export function parseLine(args: string[], options: Options) {
     return parseArgs({ args, options, allowPositionals: true, tokens: true });
   } catch (e) {
     if (!(e as { code?: string }).code?.startsWith("ERR_PARSE_ARGS_")) throw e;
-    throw wrong((e as Error).message.replace(/\s*\n\s*/g, " "));
+    throw badArgs((e as Error).message.replace(/\s*\n\s*/g, " "));
   }
 }
 
@@ -122,6 +120,6 @@ export const wordsIn = (args: string[], options: Options): string[] =>
 export function numberOf(value: string | undefined, name: string): number | undefined {
   if (value === undefined) return undefined;
   const n = Number(value);
-  if (!Number.isInteger(n) || n < 1) throw wrong(`--${name} takes a number.`);
+  if (!Number.isInteger(n) || n < 1) throw badArgs(`--${name} takes a number.`);
   return n;
 }

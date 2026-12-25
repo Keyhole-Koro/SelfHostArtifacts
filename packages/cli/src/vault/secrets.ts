@@ -1,4 +1,6 @@
 import {
+  type VaultSecretPatch,
+  type VaultSecretPut,
   type VaultSecretSummary,
   type VaultVersionInfo,
   type VaultVersionResponse,
@@ -6,7 +8,7 @@ import {
 } from "@artifact/shared";
 import { type Session, session, signedJson } from "../client.ts";
 import { open, randomKey, seal, unpackPrivateKey, unwrapWith, wrapTo } from "../crypto.ts";
-import { ArtifactError } from "../error.ts";
+import { ArtifactError, badArgs } from "../error.ts";
 import { openGrant, readCollection } from "./collections.ts";
 import { deviceKey } from "./device-key.ts";
 import { checkName, collectionPath, secretPath } from "./names.ts";
@@ -26,7 +28,7 @@ export async function vaultSecrets(
 const checkedPath = (collectionName: string, secretName: string) =>
   secretPath(checkName("collection", collectionName), checkName("secret", secretName));
 
-export interface VaultSecretDetail extends VaultSecretSummary {
+interface VaultSecretDetail extends VaultSecretSummary {
   collection: string;
   versions: VaultVersionInfo[];
 }
@@ -62,9 +64,9 @@ export async function vaultPut(
     const ciphertext = await seal(dataKey, vaultContext.value(collection, name, version), bytes);
     const wrapped_dek = await wrapTo(public_key, vaultContext.dataKey(collection, name, version), dataKey);
     const { description, usedBy: used_by } = ledger;
-    const body = { description, used_by, version, key_version, wrapped_dek, ciphertext };
+    const next: VaultSecretPut = { description, used_by, version, key_version, wrapped_dek, ciphertext };
     try {
-      const put = await signedJson<{ version: number }>(s, "PUT", secretPath(collection, name), body);
+      const put = await signedJson<{ version: number }>(s, "PUT", secretPath(collection, name), next);
       return { collection, name, version: put.version, bytes: bytes.length, generated: "generate" in source };
     } catch (e) {
       const changed = e instanceof ArtifactError && (e.code === "version_conflict" || e.code === "key_rotated");
@@ -119,7 +121,8 @@ export async function vaultLedger(
   secretName: string,
   { description, usedBy: used_by }: { description?: string | null; usedBy?: string | null },
 ): Promise<VaultSecretSummary> {
-  return signedJson(session(), "PATCH", checkedPath(collectionName, secretName), { description, used_by });
+  const change: VaultSecretPatch = { description, used_by };
+  return signedJson(session(), "PATCH", checkedPath(collectionName, secretName), change);
 }
 
 /** Destroys the value of one version, or the secret with all of them. */
@@ -131,6 +134,6 @@ export async function vaultDestroy(
   const s = session();
   const path = checkedPath(collectionName, secretName);
   if (version === undefined) return signedJson(s, "DELETE", path);
-  if (!Number.isInteger(version) || version < 1) throw new ArtifactError("The version is a number from 1.", "bad_args");
+  if (!Number.isInteger(version) || version < 1) throw badArgs("The version is a number from 1.");
   return signedJson(s, "DELETE", `${path}/versions/${version}`);
 }

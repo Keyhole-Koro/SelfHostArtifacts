@@ -19,7 +19,7 @@ const unb64 = (text: string) => new Uint8Array(Buffer.from(text, "base64url"));
 
 // ---- key pairs: of a computer, of the owner, of a collection ----
 
-export interface KeyPair {
+interface KeyPair {
   /** Raw uncompressed point, base64url: what the site stores and what others wrap to. */
   publicKey: string;
   /** It travels only as JSON, into the key store or wrapped for someone's public key. */

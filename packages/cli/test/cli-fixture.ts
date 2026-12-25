@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
-import { generateKeyPairSync, verify } from "node:crypto";
+import { generateKeyPairSync, type KeyObject, verify } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,9 +9,9 @@ import { fileURLToPath } from "node:url";
 import { CONTENT_HASH_HEADER, canonicalRequest, parseSignatureHeader } from "@artifact/shared";
 
 /**
- * The command itself, run as a person runs it, in a throwaway profile and against a server on this
- * computer. The server notes every request and checks its signature against the address that arrived,
- * as the Worker does.
+ * A stand-in for the site on this computer, and a throwaway profile that is paired with it, in which the
+ * command runs as a person runs it. The stand-in notes every request and checks its signature against the
+ * address that arrived, as the site does.
  */
 
 export interface Ran {
@@ -28,7 +28,7 @@ export interface CliFixture {
   /** Where the command keeps its profile. */
   profile: string;
   origin: string;
-  /** "METHOD /path?query" of every request the server got. */
+  /** "METHOD /path?query" of every request the stand-in got. */
   requests: string[];
   /** The bodies of the requests that had one, as text. */
   bodies: string[];
@@ -36,12 +36,17 @@ export interface CliFixture {
   close(): Promise<void>;
 }
 
-/** What the server answers; nothing: 200 and an empty object. */
-export type Answer = (
-  method: string,
-  url: string,
-  body: string,
-) => { status?: number; json?: unknown; text?: string } | undefined;
+export interface Reply {
+  status?: number;
+  json?: unknown;
+  text?: string;
+  picture?: Uint8Array;
+  /** Where it sends the command to instead. */
+  location?: string;
+}
+
+/** What the stand-in answers. Nothing: 200 and an empty object. "hang up": it breaks off. */
+export type Answer = (method: string, url: string, body: string) => Reply | "hang up" | undefined;
 
 const CLI = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 
@@ -74,50 +79,73 @@ export function runCli(args: string[], env: Record<string, string>, input?: stri
   });
 }
 
-export async function cliFixture(answer: Answer = () => undefined): Promise<CliFixture> {
+/** A home directory with the profile of a computer that is paired with the site at `host`. */
+export function pairedHome(host: string): { work: string; profile: string; publicKey: KeyObject } {
   const work = mkdtempSync(join(tmpdir(), "artifact-cli-fixture-"));
   const profile = join(work, "config", "artifact", "default");
   mkdirSync(profile, { recursive: true, mode: 0o700 });
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   writeFileSync(join(profile, "key.pem"), privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
+  writeFileSync(join(profile, "config.json"), JSON.stringify({ host, device_id: "dev1", device_name: "laptop" }), {
+    mode: 0o600,
+  });
+  return { work, profile, publicKey };
+}
 
+/** From here on, what a test calls in its own process uses the profile in such a home directory. */
+export function useProfile({ work }: { work: string }): void {
+  process.env["XDG_CONFIG_HOME"] = join(work, "config");
+  process.env["ARTIFACT_KEYRING"] = "file";
+  delete process.env["ARTIFACT_PROFILE"];
+}
+
+/** The site asks for a signature wherever its API is called, but not of a computer that is being paired. */
+const needsSignature = (url: string) => url.startsWith("/api/") && !url.startsWith("/api/v1/devices/pair");
+
+function isSigned(req: IncomingMessage, publicKey: KeyObject): boolean {
+  const p = parseSignatureHeader(req.headers.authorization);
+  if (!p) return false;
+  const signed = canonicalRequest(req.method!, req.url!, p.ts, p.nonce, String(req.headers[CONTENT_HASH_HEADER]));
+  return verify(null, Buffer.from(signed), publicKey, Buffer.from(p.sig, "base64url"));
+}
+
+const refusal = (status: number, code: string, message: string): Reply => ({
+  status,
+  json: { error: { code, message } },
+});
+
+export async function cliFixture(answer: Answer = () => undefined): Promise<CliFixture> {
   const requests: string[] = [];
   const bodies: string[] = [];
+
+  const replyTo = (req: IncomingMessage, body: string): Reply | "hang up" => {
+    if (needsSignature(req.url!) && !isSigned(req, publicKey))
+      return refusal(401, "bad_signature", "The signature does not match this request.");
+    try {
+      return answer(req.method!, req.url!, body) ?? { json: {} };
+    } catch (e) {
+      return refusal(500, "test", String(e));
+    }
+  };
+
   const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (d: Buffer) => chunks.push(d));
     req.on("end", () => {
-      const [method, url, body] = [req.method!, req.url!, Buffer.concat(chunks).toString("utf8")];
-      requests.push(`${method} ${url}`);
+      const body = Buffer.concat(chunks).toString("utf8");
+      requests.push(`${req.method} ${req.url}`);
       if (body) bodies.push(body);
-      const p = parseSignatureHeader(req.headers.authorization);
-      const pairing = url.startsWith("/api/v1/devices/pair"); // what a computer asks before the site knows its key
-      const signed =
-        pairing ||
-        (p &&
-          verify(
-            null,
-            Buffer.from(canonicalRequest(method, url, p.ts, p.nonce, String(req.headers[CONTENT_HASH_HEADER]))),
-            publicKey,
-            Buffer.from(p.sig, "base64url"),
-          ));
-      const r = signed
-        ? (answer(method, url, body) ?? { json: {} })
-        : {
-            status: 401,
-            json: { error: { code: "bad_signature", message: "The signature does not match this request." } },
-          };
-      res.writeHead(r.status ?? 200, {
-        "content-type": r.text === undefined ? "application/json" : "text/html; charset=utf-8",
-      });
-      res.end(r.text ?? JSON.stringify(r.json));
+      const reply = replyTo(req, body);
+      if (reply === "hang up") return req.socket.destroy();
+      const { status, json, text, picture, location } = reply;
+      const type = picture ? "image/png" : text === undefined ? "application/json" : "text/html; charset=utf-8";
+      res.writeHead(status ?? (location ? 302 : 200), { "content-type": type, ...(location && { location }) });
+      res.end(picture ?? text ?? JSON.stringify(json));
     });
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
-  writeFileSync(join(profile, "config.json"), JSON.stringify({ host, device_id: "dev1", device_name: "laptop" }), {
-    mode: 0o600,
-  });
+  const { work, profile, publicKey } = pairedHome(host);
 
   return {
     work,

@@ -1,5 +1,8 @@
+import { plural } from "../format.ts";
 import { command, operation } from "../operation.ts";
-import { vaultCollections, vaultCreate, vaultGrant, vaultRevoke, vaultRotate, vaultSecrets } from "../vault.ts";
+import { vaultCollections, vaultCreate, vaultGrant } from "./collections.ts";
+import { vaultRevoke, vaultRotate } from "./rotation.ts";
+import { vaultSecrets } from "./secrets.ts";
 
 export const create = operation({
   name: "vault create",
@@ -53,7 +56,7 @@ export const list = operation({
         : r.collections
             .map(
               (x) =>
-                `${x.name}  ${x.secrets} secret${x.secrets === 1 ? "" : "s"}  ${x.members} reader${x.members === 1 ? "" : "s"}  ${x.readable ? "readable here" : "not readable here"}`,
+                `${x.name}  ${plural(x.secrets, "secret")}  ${plural(x.members, "reader")}  ${x.readable ? "readable here" : "not readable here"}`,
             )
             .join("\n") || "No collections yet. `artifact vault create <name>` makes one.",
     agent: (r) =>

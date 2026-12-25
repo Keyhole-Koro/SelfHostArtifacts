@@ -1,20 +1,12 @@
 import { buffer } from "node:stream/consumers";
-import { ArtifactError } from "../error.ts";
+import { ArtifactError, badArgs } from "../error.ts";
 import { command, operation, tool } from "../operation.ts";
 import { flag, numberOf, orEmpty, value } from "../options.ts";
-import {
-  type PutResult,
-  type ValueSink,
-  type ValueSource,
-  vaultDestroy,
-  vaultLedger,
-  vaultPut,
-  vaultSecret,
-  vaultUse,
-  withoutNewline,
-} from "../vault.ts";
-import { ALLOWED_COMMANDS, ALLOWED_USES, shellQuote } from "../vault-command.ts";
-import { valueAsText } from "../vault-crypto.ts";
+import { ALLOWED_TOOLS, ALLOWED_USES } from "./pipes/check.ts";
+import { type PutResult, vaultDestroy, vaultLedger, vaultPut, vaultSecret } from "./secrets.ts";
+import { shellQuote } from "./shell-quote.ts";
+import { type ValueSink, vaultUse } from "./use.ts";
+import { type ValueSource, valueAsText, withoutNewline } from "./value.ts";
 
 /** A value is opened only on this computer and goes to a file or a command, never into an argument or a conversation. */
 
@@ -44,9 +36,8 @@ async function sourceFrom(o: {
   if (o.from) return { file: o.from };
   if (o.generate) return { generate: numberOf(o.bytes, "bytes") ?? 0 };
   if (o.stdin) return { bytes: withoutNewline(await buffer(process.stdin)) };
-  throw new ArtifactError(
+  throw badArgs(
     "Say where the value comes from: --from <file>, --generate, or --stdin. Do not pass the value as an argument.",
-    "bad_args",
   );
 }
 
@@ -98,10 +89,7 @@ export const put = {
     }),
     run: async ({ collection, name, file_path, generate, bytes = 0, description, used_by }) => {
       if (!file_path && !generate)
-        throw new ArtifactError(
-          "Pass file_path (a file holding the value) or generate: true. Never pass the value itself.",
-          "bad_args",
-        );
+        throw badArgs("Pass file_path (a file holding the value) or generate: true. Never pass the value itself.");
       const source = file_path ? { file: file_path } : { generate: bytes };
       return formatStored(await vaultPut(collection, name, source, { description, usedBy: used_by }));
     },
@@ -111,16 +99,12 @@ export const put = {
 /** Where `vault use` puts the value. */
 function sinkFrom(o: { out?: string; run?: boolean; reveal?: boolean }, words: string[]): ValueSink {
   if (words.length && !o.run)
-    throw new ArtifactError(
-      "Only --run takes a command: artifact vault use <collection> <name> --run -- <command…>",
-      "bad_args",
-    );
+    throw badArgs("Only --run takes a command: artifact vault use <collection> <name> --run -- <command…>");
   if (o.out) return { file: o.out };
   if (o.run) return { command: words };
   if (o.reveal) return { reveal: true };
-  throw new ArtifactError(
+  throw badArgs(
     `Say where the value goes: --out <file>, --reveal (prints it), or --run -- one of:\n${ALLOWED_USES.map((u) => `  ${u}`).join("\n")}`,
-    "bad_args",
   );
 }
 
@@ -173,7 +157,7 @@ export const use = {
               .array(z.string())
               .min(1)
               .describe(
-                `One of the allowed uses as words, e.g. ["gcloud", "secrets", "versions", "add", "mail-api-key", "--data-file=-", "--project", "my-project"]. First word: ${ALLOWED_COMMANDS.join(", ")}. The value goes to its standard input, never into an argument`,
+                `One of the allowed uses as words, e.g. ["gcloud", "secrets", "versions", "add", "mail-api-key", "--data-file=-", "--project", "my-project"]. First word: ${ALLOWED_TOOLS.join(", ")}. The value goes to its standard input, never into an argument`,
               ),
           }),
           z.object({

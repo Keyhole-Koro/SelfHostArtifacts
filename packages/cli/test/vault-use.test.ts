@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import { ArtifactError } from "../src/client.ts";
+import { ArtifactError } from "../src/error.ts";
 import { vaultUse } from "../src/vault/use.ts";
 import { COLLECTION, type Fixture, vaultFixture } from "./vault-fixture.ts";
 
@@ -250,4 +250,19 @@ echo "$base" > "${f.work}/wrangler.base"; cat > /dev/null; echo "Uploaded secret
     await vaultUse(COLLECTION, SECRET, { command: ["wrangler", "secret", "put", SECRET, "--name", "artifacts"] });
     expect(readFileSync(join(f.work, "wrangler.base"), "utf8").trim()).toBe("https://api.cloudflare.com/client/v4");
   });
+});
+
+it("vault use: on Windows a tool is looked for as `vault push` looks for it, in the folders of the PATH", async () => {
+  // As far as it can be tried without one; how it is started there is in vault-windows.test.ts.
+  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+  process.env["PATH"] = "";
+  const command = ["gcloud", "secrets", "versions", "add", "api-key", "--data-file=-"];
+  try {
+    await expect(vaultUse(COLLECTION, SECRET, { command })).rejects.toThrow(
+      "Could not run gcloud: it is in no folder of the PATH.",
+    );
+  } finally {
+    Object.defineProperty(process, "platform", platform);
+  }
 });

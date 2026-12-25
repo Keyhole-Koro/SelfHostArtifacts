@@ -1,10 +1,13 @@
 import type { SecretSummary } from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
+import { fingerprint } from "../crypto.ts";
 import { ArtifactError } from "../error.ts";
+import { plural } from "../format.ts";
 import { operation } from "../operation.ts";
 import { values } from "../options.ts";
-import { encryptForRecipient, fingerprint, readSecretItems } from "../secret.ts";
+import { encryptForRecipient } from "./encrypt.ts";
 import { file, keys, keysFrom, secretId } from "./input.ts";
+import { readSecretItems } from "./items.ts";
 
 const NOT_READY: Record<string, string> = {
   waiting: "Nobody has opened the link yet. Send it to the recipient and wait until the status is claimed.",
@@ -60,7 +63,7 @@ export const send = operation({
   text: {
     person: (r) => `Sent ${r.names.join(", ")} to the browser with key fingerprint ${r.fingerprint}.`,
     agent: (r) =>
-      `Sent ${r.names.length} item${r.names.length === 1 ? "" : "s"} (${r.names.join(", ")}) to the browser whose key fingerprint is ${r.fingerprint}. ` +
+      `Sent ${plural(r.names.length, "item")} (${r.names.join(", ")}) to the browser whose key fingerprint is ${r.fingerprint}. ` +
       "The recipient's page shows them now and deletes them from the server when they are done.",
   },
 });

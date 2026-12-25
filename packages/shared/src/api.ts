@@ -1,4 +1,4 @@
-/** Response bodies of the agent API (`/api/v1/*`), shared by the Worker and the CLI. */
+/** What the API for agents (`/api/v1/*`) answers about pages, and what it is sent to move, label or comment one. */
 
 import type { Source } from "./manifest.ts";
 
@@ -68,7 +68,7 @@ export interface VersionSummary {
   files: Record<string, VersionFile>;
   created_by: string;
   created_at: string;
-  /** What the build said the version was made from, as the page's bar shows it; null: nothing. Older servers leave it out. */
+  /** What the build said the version was made from, as the page's bar shows it; null: nothing. An older site leaves it out. */
   source?: Source | null;
 }
 
@@ -213,7 +213,7 @@ export interface SetPageResult {
   status: "created" | "updated" | "unchanged" | "restored";
   /**
    * What the page's bar says now: its current version's source, read back after the publish (null: nothing), so
-   * the publisher can check that every page says the build it just sent. Older servers leave it out.
+   * the publisher can check that every page says the build it just sent. An older site leaves it out.
    */
   source?: Source | null;
 }
