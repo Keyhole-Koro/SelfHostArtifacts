@@ -6,7 +6,9 @@ import {
   type FrontBlock,
   type FrontField,
   type FrontKind,
+  type FrontStep,
   frontBlockSchemas,
+  frontStepSchema,
   HEADER_FACTS,
   MAX_SHAPE_BYTES,
   REGION_BLOCKS,
@@ -219,6 +221,9 @@ const isOfKnownForm = (says: object): boolean =>
 
 const TEXTS = ["title", "group", "sort", "page", "label", "text", "link"];
 const isValue = (value: unknown): boolean => typeof value === "string" || typeof value === "boolean";
+
+/** Whether this version of the site can take a stored step. */
+export const isKnownStep = (step: FrontStep): boolean => frontStepSchema.safeParse(step).success;
 
 // --- Words ---
 

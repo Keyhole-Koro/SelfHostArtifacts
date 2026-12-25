@@ -83,3 +83,30 @@ describe("a sign that this version of the site does not have", () => {
     expect((await see("/p/Mole")).html).toMatch(/<span class="tile"[^>]*>Mo<\/span>/);
   });
 });
+
+describe("an idea with a step that this version of the site does not know", () => {
+  const sailing = { label: "Sailing", of: "issues", take: "done", where: { milestone: "Launch" } };
+
+  beforeAll(async () => {
+    await store("Slip", { show: "facts", items: [sailing] });
+    await json("POST", "/api/v1/issues/milestones", { project: "Slip", name: "Launch" });
+    await change("Slip", 1, [{ put: { id: "work", title: "At sea" } }]);
+    await env.DB.prepare("update front_changes set steps = ? where project = 'Slip' and n = 2")
+      .bind(JSON.stringify([{ rename: "work", to: "sea" }]))
+      .run();
+  });
+
+  it("keeps nobody from giving a milestone another name", async () => {
+    await json("POST", "/api/v1/issues/milestones", { project: "Slip", name: "Launch", rename: "First sail" });
+    const [last] = (await front("Slip")).history;
+    expect(last.what).toBe("Launch → First sail");
+  });
+
+  it("can only be turned down", async () => {
+    const { status, html } = await see("/p/Slip?idea=2");
+    expect(status, html).toBe(200);
+    expect(html).toContain("does not fit");
+    expect((await send("/p/Slip/front/changes/2/accept")).status).toBe(409);
+    expect((await send("/p/Slip/front/changes/2/refuse")).status).toBe(303);
+  });
+});

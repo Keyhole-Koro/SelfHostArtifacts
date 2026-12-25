@@ -2,7 +2,7 @@
 import type { FrontStep, Shape } from "@artifact/shared";
 import { Refusal } from "../core/refusal.ts";
 import type { Actor, Work } from "../core/work.ts";
-import { checkChange, type Known } from "./check.ts";
+import { checkChange, isKnownStep, type Known } from "./check.ts";
 import {
   countedChange,
   countingNow,
@@ -42,9 +42,11 @@ export interface Proposal {
 
 /**
  * A change that waits, in the front as it is now; `read` is the one that it was made for. None when it does not fit any
- * more, because others changed the same, or took the room or a name that it needs.
+ * more, because others changed the same, or took the room or a name that it needs, or because the site is an older
+ * version by now.
  */
 export function proposed(front: Front, change: ChangeRow, read: Shape, known: Known): Proposal | undefined {
+  if (!change.steps.every(isKnownStep)) return undefined;
   const { steps, shape, meet } = mergeSteps(read, front.shape, change.steps);
   return meet.length || checkChange([front.shape], shape, known).length ? undefined : { steps, shape };
 }

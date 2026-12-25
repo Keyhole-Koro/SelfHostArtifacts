@@ -2,6 +2,7 @@
 import type { FrontStep, Shape } from "@artifact/shared";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
+import { isKnownStep } from "./check.ts";
 import { countingNow, frontIn, shapeAt } from "./fronts.ts";
 import { mergeSteps, stepsBack } from "./steps.ts";
 import { adding, decisionsOf, inForce, readFront, rewriting } from "./store.ts";
@@ -33,7 +34,7 @@ export async function renameOnFront(work: Work, project: string, names: NewNames
 
   for (const change of decisions) {
     if (change.mark && isNamed(change.steps)) statements.push(rewriting({ ...change, steps: renamed(change.steps) }));
-    if (change.state === "waits") {
+    if (change.state === "waits" && change.steps.every(isKnownStep)) {
       const { steps, shape, meet } = mergeSteps(await shapeAt(work, front, change.base), front.shape, change.steps);
       // From now on it is made for the front with the new names, unless it did not fit before either.
       if (!meet.length)
