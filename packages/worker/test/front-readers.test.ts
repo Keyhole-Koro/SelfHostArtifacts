@@ -104,11 +104,13 @@ describe("somebody invited", () => {
     await json("POST", "/api/v1/issues/trackers", { project: "Shop", key: "SHO" });
     await page("Shop", "Prices");
     await env.DB.prepare("update artifacts set restriction = 'view' where project = 'Shop'").run();
-    await see("/p/Shop", owner); // Now its front is chosen: one to read pages.
+    await change("Shop", 0, [{ put: { id: "prices", show: "list", of: "pages" }, in: "centre" }], { asked: "Do that" });
     const words = async (path: string) =>
       wordsOf((await see(path, guest)).html.split('<header class="head">')[1]!).replaceAll(/Shed|Shop/g, "It");
     expect(await words("/p/Shed")).toContain("Issues 0 Nothing here yet");
     for (const inside of ["", "?plain", "/issues", "/pages"])
       expect(await words(`/p/Shop${inside}`), inside).toBe(await words(`/p/Shed${inside}`));
+    const pulse = async (project: string) => (await see(`/p/${project}/pulse`, guest)).html;
+    expect(await pulse("Shop"), "nor do they hear of the front").toBe(await pulse("Shed"));
   });
 });
