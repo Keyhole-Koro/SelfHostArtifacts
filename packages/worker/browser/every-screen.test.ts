@@ -75,7 +75,8 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
   const secret = await send("POST", "/secrets", { label: `The gate of the harbor, ${long}` });
 
   for (const [name, address, words] of [
-    ["All projects", "/", "Harbor"],
+    ["Home", "/", "Latest pages"],
+    ["All pages", "/?all=1", "Sailing plan"],
     ["A project", "/?project=Harbor", "Sailing plan"],
     ["A label", "/?label=plan", "Sailing plan"],
     ["A search", "/search?q=harbor", "Everything that happened"],

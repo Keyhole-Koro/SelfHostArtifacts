@@ -85,7 +85,7 @@ describe("comments", () => {
     await expect(page.getByRole("article")).toContainText("@Noa with bread?");
 
     const hers = await open("/", noa);
-    await hers.getByRole("link", { name: "Notifications, 1 unread" }).click();
+    await hers.getByRole("link", { name: "Notifications 1" }).click();
     await expect(hers.getByRole("listitem").filter({ hasText: "mentioned you" })).toContainText(
       "Mika commented on Menu",
     );

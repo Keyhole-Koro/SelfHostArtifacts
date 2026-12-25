@@ -51,8 +51,9 @@ describe("a passkey", () => {
     const page = await join(await ownerInvite(), "Mika");
     // No script can read the session, and no other site can use it.
     expect(await page.context().cookies()).toMatchObject([{ httpOnly: true, sameSite: "Strict" }]);
+    await page.goto("/account");
     await page.getByText("Mika").click();
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await expect(page.getByText("Signed out")).toBeVisible();
 
     await page.goto(boat);

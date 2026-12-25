@@ -8,7 +8,7 @@ import { all, elementOf } from "./dom.browser.ts";
 import { keepFresh } from "./frame/fresh.browser.ts";
 import { isNear, send, turn } from "./frame/turn.browser.ts";
 import type { Lang } from "./lang.ts";
-import { fullTime, shortTime } from "./when.ts";
+import { fullTime, shortTime, today } from "./when.ts";
 
 const root = document.documentElement;
 const phone = matchMedia("(max-width: 700px)");
@@ -30,6 +30,10 @@ if (root.dataset["ahead"] !== String(ahead)) {
     time.textContent = shortTime(time.dateTime, clock);
     time.title = fullTime(time.dateTime, clock);
   }
+  for (const heading of all("[data-today]"))
+    today(clock).forEach((words, i) => {
+      heading.children[i]!.textContent = words;
+    });
 }
 
 // --- Going somewhere ---

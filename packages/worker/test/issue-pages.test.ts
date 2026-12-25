@@ -86,8 +86,8 @@ describe("the list of issues", () => {
     expect(part(html, "groups")).toContain(`/issues/${plain.key}`);
     expect(part(html, "issues-link")).toContain('class="bell-count warn"');
     // The start page tells the owner how many wait, and nobody else.
-    expect(await (await browserGet("/", owner.cookie)).text()).toContain("need your decision");
-    expect(await (await browserGet("/", member.cookie)).text()).not.toContain("need your decision");
+    expect(await (await browserGet("/?all=1", owner.cookie)).text()).toContain("need your decision");
+    expect(await (await browserGet("/?all=1", member.cookie)).text()).not.toContain("need your decision");
   });
 
   it("is narrowed by words, label, milestone and state, on a board too", async () => {
