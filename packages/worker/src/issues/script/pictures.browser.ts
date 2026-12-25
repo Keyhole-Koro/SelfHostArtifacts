@@ -1,5 +1,5 @@
 /** Pictures in a text: pasted, dropped or picked. A mark stands in the text until a picture has arrived. */
-import { all, elementOf, make } from "../../ui/dom.browser.ts";
+import { all, elementOf, find, make } from "../../ui/dom.browser.ts";
 import { leavePreview } from "./preview.browser.ts";
 import { drawnSize, pictureLink, pictureMark, pictureName } from "./rules.ts";
 import { ask } from "./site.browser.ts";
@@ -10,7 +10,7 @@ const onTheirWay = new Set<Promise<void>>();
 /** Resolves when the pictures that are on their way have arrived, or will not. */
 export const picturesArrived = (): Promise<unknown> => Promise.all(onTheirWay);
 
-export function takePictures(field: HTMLTextAreaElement, files: Iterable<File>): void {
+function takePictures(field: HTMLTextAreaElement, files: Iterable<File>): void {
   leavePreview(field.form!);
   for (const file of files) {
     const taken = takePicture(field, file).finally(() => onTheirWay.delete(taken));
@@ -84,6 +84,11 @@ function addUploading(field: HTMLTextAreaElement, one: 1 | -1): void {
   const uploading = Number(field.dataset["uploading"] ?? 0) + one;
   if (uploading) field.dataset["uploading"] = String(uploading);
   else delete field.dataset["uploading"];
+}
+
+export function pickPictures(picked: HTMLInputElement): void {
+  takePictures(find("textarea[data-upload]", picked.form!), picked.files!);
+  picked.value = ""; // so that the same file can be picked once more
 }
 
 export function pastePictures(field: HTMLTextAreaElement, e: ClipboardEvent): void {

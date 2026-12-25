@@ -14,23 +14,11 @@ import { keepDraft, restoreDrafts } from "./drafts.browser.ts";
 import { fit, offerIssues, suggestKey } from "./fields.browser.ts";
 import { filter, filterSoon } from "./filters.browser.ts";
 import { keepFold, restoreFolds } from "./folds.browser.ts";
-import { dropPictures, holdPictures, markField, pastePictures, takePictures } from "./pictures.browser.ts";
+import { dropPictures, holdPictures, markField, pastePictures, pickPictures } from "./pictures.browser.ts";
 import { leavePreview, togglePreview } from "./preview.browser.ts";
 import { giveUp, sendForm, tick } from "./send.browser.ts";
 import { closeStateMenu, stateMenuKey, toggleStateMenu } from "./states.browser.ts";
 import { look } from "./watch.browser.ts";
-
-// --- The page, and each part that takes the place of an old one ---
-
-function ready(root: ParentNode): void {
-  restoreFolds(root);
-  // They would do nothing without this script, so the site hides them.
-  for (const control of all("label.pictures, [data-toggle-preview]", root)) control.hidden = false;
-  restoreDrafts(root);
-  all<HTMLTextAreaElement>("textarea", root).forEach(fit);
-}
-ready(document);
-document.addEventListener("parts", ({ target }) => ready(target as HTMLElement));
 
 // --- What others change ---
 
@@ -62,10 +50,7 @@ on("input", "[data-suggest-key]", suggestKey);
 on("focusin", "[data-options]", offerIssues);
 on("click", "[data-toggle-preview]", togglePreview);
 on("paste", "textarea[data-upload]", pastePictures);
-on("change", "[data-pick]", (picked: HTMLInputElement) => {
-  takePictures(picked.form!.querySelector("textarea[data-upload]")!, picked.files!);
-  picked.value = "";
-});
+on("change", "[data-pick]", pickPictures);
 // These two do not bubble.
 document.addEventListener(
   "toggle",
@@ -141,3 +126,15 @@ document.addEventListener("keydown", (e) => {
     search.focus();
   }
 });
+
+// --- The page as it comes, and each part that takes the place of an old one ---
+
+function ready(root: ParentNode): void {
+  restoreFolds(root);
+  // They would do nothing without this script, so the site hides them.
+  for (const control of all("label.pictures, [data-toggle-preview]", root)) control.hidden = false;
+  restoreDrafts(root);
+  all<HTMLTextAreaElement>("textarea", root).forEach(fit);
+}
+document.addEventListener("parts", ({ target }) => ready(target as HTMLElement));
+ready(document);
