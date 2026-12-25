@@ -3,14 +3,14 @@ import { listProjects } from "../../pages/lists.ts";
 import { CsrfField } from "../../ui/layout.tsx";
 import { ISSUES } from "../words.tsx";
 import { IssuePage, send } from "./page.tsx";
-import type { C } from "./request.ts";
+import { type C, isOwnerHere } from "./request.ts";
 
 const t = ISSUES;
 
 /** Before the first issue. */
 export async function startPage(c: C) {
-  const viewer = c.get("viewer");
-  const owner = viewer.role === "root" && viewer.sessionKind === "full";
+  const { viewer } = c.var;
+  const owner = isOwnerHere(c);
   const projects = owner ? (await listProjects(c.var.work)).flatMap((p) => (p.project ? [p.project] : [])) : [];
   return send(
     c,

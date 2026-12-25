@@ -13,6 +13,8 @@ import { Hono } from "hono";
 import type { AppEnv } from "../core/app.ts";
 import { base64url, utf8 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
+import type { Work } from "../core/work.ts";
+import { approvedHook, type HookRow, heard } from "./hooks.ts";
 import { applyCommits, applyPulls } from "./pulls.ts";
 
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
@@ -20,7 +22,9 @@ const MAX_BODY_BYTES = 5 * 1024 * 1024;
 const hmacKey = (secret: string) =>
   crypto.subtle.importKey("raw", utf8(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 
-/** The secret to give GitHub with a hook's address. Domain-separated from the other things SESSION_SECRET signs. */
+/** What GitHub is given for a hook: where to write to, and the secret to sign it with. */
+export const hookUrl = (origin: string, id: string): string => `${origin}/hooks/github/${id}`;
+/** Domain-separated from the other things SESSION_SECRET signs. */
 export async function hookSecret(sessionSecret: string, id: string): Promise<string> {
   return base64url(
     new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(sessionSecret), utf8(`github-hook\0${id}`))),
@@ -70,21 +74,13 @@ interface PushEvent {
   sender?: { login?: string };
 }
 
-interface Hook {
-  id: string;
-  source: string;
-  project: string | null;
-}
-
 /** The hook listens to this repository: it is "my-org/app" itself, or one of "my-org". */
-const hears = (hook: Hook, repo: string | undefined): boolean => {
+const hears = (hook: HookRow, repo: string | undefined): boolean => {
   const [is, wants] = [(repo ?? "").toLowerCase(), hook.source.toLowerCase()];
   return wants.includes("/") ? is === wants : is.startsWith(`${wants}/`);
 };
 
-const who = (login: string | undefined) => ({ userId: null, deviceId: null, name: (login ?? "GitHub").slice(0, 100) });
-
-async function onPull(db: D1Database, hook: Hook, e: PullEvent): Promise<string> {
+async function onPull(work: Work, hook: HookRow, e: PullEvent): Promise<string> {
   const p = e.pull_request;
   if (!p?.head?.repo?.full_name || p.head.repo.full_name !== p.base?.repo?.full_name)
     return "a pull request from a fork: left out";
@@ -97,26 +93,29 @@ async function onPull(db: D1Database, hook: Hook, e: PullEvent): Promise<string>
     at: p.updated_at,
     since: p.merged_at ?? p.closed_at ?? undefined,
     into_default: p.base.ref === (e.repository?.default_branch ?? p.base.ref),
+    by: e.sender?.login?.slice(0, 100),
   });
   if (!pull.success) return "a pull request that says too little";
-  const issues = (await applyPulls(db, [pull.data], () => who(e.sender?.login), hook.project))[0]!;
-  return `${pull.data.url.replace(/^https:\/\/[^/]+\//, "").replace("/pull/", "#")} (${pull.data.state}): ${issues.map((i) => i.key).join(", ") || "names no issue"}`;
+  const [issues] = await applyPulls(work, [pull.data], hook.project);
+  const name = pull.data.url.replace(/^https:\/\/[^/]+\//, "").replace("/pull/", "#");
+  return `${name} (${pull.data.state}): ${issues!.map((issue) => issue.key).join(", ") || "names no issue"}`;
 }
 
-async function onPush(db: D1Database, hook: Hook, e: PushEvent): Promise<string> {
+async function onPush(work: Work, hook: HookRow, e: PushEvent): Promise<string> {
   if (e.deleted || e.ref !== `refs/heads/${e.repository?.default_branch}`) return "a push to another branch: left out";
   const commits = (e.commits ?? []).flatMap((c) =>
     typeof c.url === "string" && /^https:\/\/\S+$/.test(c.url) && typeof c.message === "string"
       ? [{ url: c.url, message: c.message }]
       : [],
   );
-  const issues = await applyCommits(db, commits, who(e.sender?.login), hook.project);
+  const issues = await applyCommits(work, commits, e.sender?.login, hook.project);
   return `a push to ${e.repository!.default_branch}: ${issues.join(", ") || "names no issue"}`;
 }
 
+/** Takes in what GitHub tells, and says what came of it. */
 async function onEvent(
-  db: D1Database,
-  hook: Hook,
+  work: Work,
+  hook: HookRow,
   event: string | undefined,
   payload: PullEvent & PushEvent,
 ): Promise<string> {
@@ -124,38 +123,36 @@ async function onEvent(
   if (event !== "pull_request" && event !== "push") return `${(event ?? "nothing").slice(0, 40)}: left out`;
   if (!hears(hook, payload.repository?.full_name))
     return `from ${(payload.repository?.full_name ?? "nowhere").slice(0, 200)}, not ${hook.source}: left out`;
-  return event === "push" ? onPush(db, hook, payload) : onPull(db, hook, payload);
+  return event === "push" ? onPush(work, hook, payload) : onPull(work, hook, payload);
 }
 
 export const hooks = new Hono<AppEnv>();
 
 hooks.post("/github/:id", async (c) => {
-  const id = c.req.param("id");
-  const hook = /^[0-9a-z]{16}$/.test(id)
-    ? await c.env.DB.prepare("select id, source, project from issue_hooks where id = ? and approved_at is not null")
-        .bind(id)
-        .first<Hook>()
-    : null;
+  const { work } = c.var;
+  const hook = await approvedHook(work.db, c.req.param("id"));
   if (!hook) throw new Refusal(404, "not_found", "There is no such hook.");
-  if (Number(c.req.header("content-length") ?? 0) > MAX_BODY_BYTES)
-    throw new Refusal(413, "too_large", "That is more than a hook takes.");
+  const tooLarge = () => new Refusal(413, "too_large", "That is more than a hook takes.");
+  if (Number(c.req.header("content-length") ?? 0) > MAX_BODY_BYTES) throw tooLarge();
   const body = await c.req.arrayBuffer();
-  if (body.byteLength > MAX_BODY_BYTES) throw new Refusal(413, "too_large", "That is more than a hook takes.");
-  if (!(await signed(await hookSecret(c.env.SESSION_SECRET, id), c.req.header("x-hub-signature-256"), body)))
+  if (body.byteLength > MAX_BODY_BYTES) throw tooLarge();
+  if (!(await signed(await hookSecret(c.env.SESSION_SECRET, hook.id), c.req.header("x-hub-signature-256"), body)))
     throw new Refusal(401, "bad_signature", "The signature does not fit the hook's secret.");
+  const result = await onEvent(work, hook, c.req.header("x-github-event"), payloadOf(body));
+  await heard(work.db, hook.id, result);
+  return c.json({ ok: true, result });
+});
+
+function payloadOf(body: ArrayBuffer): object {
   let payload: unknown;
   try {
     payload = JSON.parse(new TextDecoder().decode(body));
   } catch {
     throw new Refusal(400, "bad_request", "Set the hook's content type to application/json.");
   }
-  if (!payload || typeof payload !== "object") throw new Refusal(400, "bad_request", "That is no event of GitHub's.");
-  const result = await onEvent(c.env.DB, hook, c.req.header("x-github-event"), payload);
-  await c.env.DB.prepare("update issue_hooks set last_at = ?, last_result = ? where id = ?")
-    .bind(new Date().toISOString(), result.slice(0, 500), id)
-    .run();
-  return c.json({ ok: true, result });
-});
+  if (payload && typeof payload === "object") return payload;
+  throw new Refusal(400, "bad_request", "That is no event of GitHub's.");
+}
 
 hooks.all("*", () => {
   throw new Refusal(404, "not_found", "GitHub posts here; there is nothing to open.");

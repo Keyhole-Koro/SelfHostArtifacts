@@ -1,0 +1,186 @@
+/** What is said on an issue: comments, the questions among them, and what the owner decided. */
+import { type IssueCommentInput, isClosed } from "@artifact/shared";
+import type { Role } from "../core/app.ts";
+import { audit } from "../core/audit.ts";
+import { randomId } from "../core/encoding.ts";
+import { Refusal } from "../core/refusal.ts";
+import { batch, first, type Sql, sql } from "../core/sql.ts";
+import type { Work } from "../core/work.ts";
+import { authorOf, type Stamp } from "./history.ts";
+import { needComment } from "./issues.ts";
+import {
+  type Answered,
+  checkOwner,
+  closedAsk,
+  openQuestions,
+  settle,
+  toSettle,
+  waitAgain,
+  waitWithout,
+} from "./questions.ts";
+import { followText } from "./refs.ts";
+import { type CommentRow, type IssueRow, keyOf } from "./rows.ts";
+import { indexComment, unindexComment } from "./search.ts";
+import { findComment } from "./store.ts";
+import { changing, tell } from "./writing.ts";
+
+interface NewComment {
+  id: string;
+  body: string;
+  /** The first comment of the thread that it stands in. */
+  thread?: string;
+  asks?: boolean;
+  choices?: string[];
+  answers?: boolean;
+}
+
+const newComment = (origin: string, { issueId, by, at }: Stamp, comment: NewComment): Sql[] => {
+  const { id, body, thread, asks, choices, answers } = comment;
+  return [
+    sql`insert into issue_comments (id, issue_id, reply_to, author_user, author_device, author_name, body, asks, choices,
+        answers, created_at)
+      values (${id}, ${issueId}, ${thread ?? null}, ${by.userId}, ${by.deviceId}, ${by.name}, ${body}, ${asks ? 1 : 0},
+        ${choices?.length ? JSON.stringify(choices) : null}, ${answers ? 1 : 0}, ${at})`,
+    ...indexComment(id),
+    ...followText(origin, { issueId, at }, "", body),
+  ];
+};
+
+/** A question for the owner, as a part of a change that lets the issue wait for them. */
+export const question = (origin: string, stamp: Stamp, body: string, choices?: string[]): Sql[] =>
+  newComment(origin, stamp, { id: randomId(), body, asks: true, choices });
+
+/** A reply to a reply stands with it under the comment that both are about. */
+const threadOf = ({ reply_to, id }: CommentRow): string => reply_to ?? id;
+
+/** Says something beside whatever else happens to the issue: it does not wait for its turn among the changes. */
+export async function addComment(
+  work: Work,
+  issue: IssueRow,
+  { body, replyTo }: { body: string; replyTo?: string },
+  by = authorOf(work),
+): Promise<string> {
+  const { db, config } = work;
+  const [id, at] = [randomId(), new Date().toISOString()];
+  const thread = replyTo ? threadOf(await needComment(db, issue, replyTo)) : undefined;
+  await batch(db, [
+    sql`update issues set updated_at = ${at} where id = ${issue.id}`,
+    ...newComment(config.origin, { issueId: issue.id, by, at }, { id, body, thread }),
+  ]);
+  return id;
+}
+
+/** Asks the owner to decide something. */
+async function ask(
+  work: Work,
+  issue: IssueRow,
+  { body, replyTo, choices }: { body: string; replyTo?: string; choices?: string[] },
+): Promise<string> {
+  const id = randomId();
+  await changing(work, issue, async (change) => {
+    const { issue, fields, statements, at } = change;
+    if (isClosed(issue.state)) throw closedAsk(issue, issue.state);
+    const thread = replyTo ? threadOf(await needComment(work.db, issue, replyTo)) : undefined;
+    fields.decision_at = issue.decision_at ?? at;
+    statements.push(...newComment(work.config.origin, change, { id, body, thread, asks: true, choices }));
+  });
+  return id;
+}
+
+/** Settles a question. `told`: an agent writes down what the owner decided elsewhere; without a question, all are settled. */
+export async function answer(
+  work: Work,
+  issue: IssueRow,
+  { body, told, ...answered }: Answered & { body: string; told?: boolean },
+  by = authorOf(work),
+): Promise<string> {
+  const { db, config } = work;
+  const id = randomId();
+  await changing(work, issue, async (change) => {
+    const { issue, statements, at } = change;
+    const all = told && !answered.replyTo;
+    const settled = all ? await openQuestions(db, issue.id) : await toSettle(db, issue, answered);
+    const thread = all || !settled[0] ? undefined : threadOf(settled[0]);
+    statements.push(
+      ...newComment(config.origin, { ...change, by }, { id, body, thread, answers: !told }),
+      settle(settled, at),
+      waitAgain(issue.id),
+    );
+  });
+  return id;
+}
+
+/** What a computer sends: an agent says it, or (`as_me`) the person whose computer it is. */
+export async function commentFromComputer(work: Work, issue: IssueRow, input: IssueCommentInput): Promise<string> {
+  const { body, reply_to: replyTo, as_of: asOf, choices, as_me, decides, settles } = input;
+  if (input.ask && settles) throw new Refusal(400, "bad_request", "A comment asks or settles, not both.");
+  if (decides && !as_me)
+    throw new Refusal(
+      400,
+      "bad_request",
+      "Only the owner decides. To record what they decided elsewhere, send settles.",
+    );
+  const agent = authorOf(work);
+  const person = as_me ? await personOf(work.db, agent.deviceId) : undefined;
+  if (person && input.ask)
+    throw new Refusal(400, "bad_request", "A question for the owner is asked by an agent, not by a person.");
+  if (input.ask) return ask(work, issue, { body, replyTo, choices });
+  const by = person ? { ...agent, userId: person.id, name: person.name } : agent;
+  if (!decides && !settles) return addComment(work, issue, { body, replyTo }, by);
+  if (!person || !decides) return answer(work, issue, { body, replyTo, asOf, told: true }, by);
+  checkOwner(person.role);
+  const id = await answer(work, issue, { body, replyTo, asOf }, by);
+  // Through a computer one cannot tell the person from an agent on it for sure, so the log keeps who it came from.
+  await audit(work, "issue.decide", { type: "issue", id: keyOf(issue) });
+  return id;
+}
+
+/** The person whose computer it is. */
+async function personOf(db: D1Database, deviceId: string | null): Promise<{ id: string; name: string; role: Role }> {
+  const person = await first<{ id: string; name: string; role: Role }>(
+    db,
+    sql`select u.id, u.name, u.role from devices d join users u on u.id = d.user_id where d.id = ${deviceId}`,
+  );
+  if (person) return person;
+  throw new Refusal(400, "nobody", "This computer belongs to nobody, so nobody can write through it. Pair it again.");
+}
+
+/** Whoever acts wrote it: a person, wherever they did, or an agent on the computer that asks. */
+export const wrote = ({ actor }: Pick<Work, "actor">, { author_user, author_device }: CommentRow): boolean =>
+  actor.type === "device"
+    ? author_user === null && author_device === actor.id
+    : actor.type === "user" && author_user === actor.id;
+
+export function checkWriter(work: Work, comment: CommentRow): void {
+  if (!wrote(work, comment)) throw new Refusal(403, "not_yours", "Only who wrote a comment can change it.");
+}
+
+/** Changes the text of a comment. A question that was decided stays as it was then. */
+export const editComment = (work: Work, issue: IssueRow, id: string, body: string): Promise<void> =>
+  changing(work, issue, async (change) => {
+    const comment = await findComment(work.db, issue.id, id);
+    if (!comment) throw new Refusal(404, "not_found", `${keyOf(issue)} has no such comment (any more).`);
+    if (comment.settled_at)
+      throw new Refusal(409, "settled", "That question was decided as it is. Ask another one instead of changing it.");
+    if (comment.body === body) return;
+    change.statements.push(
+      sql`update issue_comments set body = ${body}, edited_at = ${change.at} where id = ${id}`,
+      ...indexComment(id),
+      ...followText(work.config.origin, change, comment.body, body),
+    );
+  });
+
+/** Deletes a comment; the replies to it stay, as comments of their own. A question that is gone waits for nobody. */
+export const deleteComment = (work: Work, issue: IssueRow, id: string): Promise<void> =>
+  changing(work, issue, async (change) => {
+    const comment = await findComment(work.db, issue.id, id);
+    if (!comment) return;
+    change.statements.push(
+      unindexComment(id),
+      sql`update issue_comments set reply_to = null where reply_to = ${id}`,
+      sql`delete from issue_comments where id = ${id}`,
+      ...(comment.asks && !comment.settled_at ? [waitWithout(comment)] : []),
+    );
+    tell(change, "comment_deleted", { author: comment.author_name });
+    change.statements.push(...followText(work.config.origin, change, comment.body, ""));
+  });

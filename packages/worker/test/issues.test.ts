@@ -217,6 +217,18 @@ describe("an issue", () => {
     });
   });
 
+  it("takes no label more than it may have, and drops none for it", async () => {
+    const labels = Array.from({ length: 20 }, (_, n) => `Label ${n}`);
+    const i = await make("Labeled", { labels });
+    expect(await call("PATCH", `/${i.key}`, { add_labels: ["One more"] })).toEqual({
+      status: 400,
+      body: { error: { code: "too_many_labels", message: "An issue has at most 20 labels." } },
+    });
+    expect((await read(i.key)).labels.sort()).toEqual([...labels].sort());
+    const swapped = await call("PATCH", `/${i.key}`, { add_labels: ["One more"], remove_labels: ["Label 0"] });
+    expect(swapped.body.issue.labels).toContain("One more");
+  });
+
   it("is not taken from who works on it", async () => {
     const i = await make("Mine");
     expect((await call("PATCH", `/${i.key}`, { state: "in_progress", branch: "a" })).status).toBe(200);
@@ -433,6 +445,7 @@ describe("the list", () => {
       expect(keys(await list(`label=Watch&state=${s}`)), s).toEqual([a.key, b.key]);
     expect(keys(await list("label=Watch&state=Closed"))).toEqual([c.key]);
     expect((await call("GET", "?state=someday")).status).toBe(400);
+    expect(await list("label=Watch&state=all&limit=2.5")).toMatchObject({ issues: [{}, {}], more: true });
     expect(keys(await list("project=Nowhere"))).toEqual([]);
   });
 
@@ -612,6 +625,14 @@ describe("pictures", () => {
     expect(
       (await call("POST", "/files", { project: PROJECT, sha256: "0".repeat(64), name: "x.png" })).body.error.code,
     ).toBe("missing_blobs");
+  });
+
+  it("are not empty files", async () => {
+    const sha = await upload(new Uint8Array());
+    expect(await call("POST", "/files", { project: PROJECT, sha256: sha, name: "empty.png" })).toMatchObject({
+      status: 400,
+      body: { error: { code: "bad_picture" } },
+    });
   });
 });
 

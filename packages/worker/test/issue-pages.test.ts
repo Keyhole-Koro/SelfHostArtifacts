@@ -458,6 +458,26 @@ describe("what the reader may not see", () => {
     expect(owners).toContain(">Salaries 2027</a>");
   });
 
+  it("is not named in a list as what another one waits for", async () => {
+    await signedJson(device, "PATCH", `/api/v1/issues/${mine}`, { blocked_by: [hidden.key] });
+    expect((await page(`/issues?project=${OPEN}`)).html).toContain(`Blocked by ${hidden.key}`);
+    const { html } = await page(`/issues?project=${OPEN}`, outsider);
+    expect(html).toContain(`href="/issues/${mine}"`);
+    for (const word of [hidden.key, "Blocked by"]) expect(html, word).not.toContain(word);
+  });
+
+  it("leaves its key a word like any other in a search", async () => {
+    const res = await signedJson(device, "POST", "/api/v1/issues", {
+      project: OPEN,
+      title: `Boats like ${hidden.key}`,
+    });
+    const { key } = ((await res.json()) as { issue: IssueSummary }).issue;
+    const finds = async (who: Session) =>
+      (await page(`/issues?q=${hidden.key}`, who)).html.includes(`href="/issues/${key}"`);
+    // To the owner it is that issue, and not a word.
+    expect([await finds(outsider), await finds(owner)]).toEqual([true, false]);
+  });
+
   it("does not show in how often a page asks for news", async () => {
     const pulse = async (who: Session) =>
       ((await (await browserGet("/issues/pulse", who.cookie)).json()) as { v: string }).v;
@@ -641,6 +661,8 @@ describe("pictures", () => {
     const no = await ask({ text: "x" }, "wrong");
     expect(no.status).toBe(403);
     await no.text();
+    const nothing = await ask(undefined);
+    expect([nothing.status, await nothing.json()]).toEqual([400, { error: "The body must be JSON." }]);
   });
 });
 

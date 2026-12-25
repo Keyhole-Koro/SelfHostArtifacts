@@ -1,85 +1,36 @@
-import {
-  ISSUE_STATES,
-  isClosed,
-  issueCreateSchema,
-  issueRef,
-  MAX_ISSUE_FILE_BYTES,
-  projectSchema,
-  STATE_NAMES,
-  stateFrom,
-  type TrackerSummary,
-} from "@artifact/shared";
+import { issueCreateSchema, issueRef, OPEN_STATES, STATE_NAMES, stateFrom } from "@artifact/shared";
 import { Hono } from "hono";
-import { accessFor } from "../../access/lists.ts";
-import { fromForm, fromScript, passkeyed } from "../../accounts/session.ts";
+import { fromForm, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
-import { sha256Hex } from "../../core/encoding.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { checked, formFields } from "../../core/request.ts";
-import { hiddenProjects } from "../../projects/spaces.ts";
 import { CsrfField } from "../../ui/layout.tsx";
 import { createIssue } from "../changes.ts";
-import { addIssueFile, mayUpload, pictureKind } from "../files.ts";
-import { findIssue, keyOf, listTrackers, trackerOf, trackerSummaries } from "../store.ts";
-import { Writer } from "../ui.tsx";
+import { findIssue } from "../issues.ts";
+import { keyOf } from "../rows.ts";
+import { type Tracker, trackerCalled, trackersInFull } from "../trackers.ts";
 import { ISSUES } from "../words.tsx";
 import { LabelPick } from "./label-pick.tsx";
-import { IssuePage, namesIn, query, send } from "./page.tsx";
-import { canChange, changeable, me, origin } from "./request.ts";
+import { IssuePage, query, send } from "./page.tsx";
+import { type C, canChange } from "./request.ts";
 import { startPage } from "./start.tsx";
+import { Writer } from "./writer.tsx";
 
 export const newScreen = new Hono<AppEnv>();
 
 const t = ISSUES;
 
-newScreen.post("/preview", passkeyed, fromScript, async (c) => {
-  const { text } = (await c.req.json()) as { text?: unknown };
-  const md = typeof text === "string" ? text.slice(0, 100_000) : "";
-  const { render } = await namesIn(c, await accessFor(c.env.DB, c.get("viewer")), [md]);
-  return c.json({ html: String(render(md)) });
-});
-newScreen.post("/files", passkeyed, fromScript, async (c) => {
-  const viewer = c.get("viewer");
-  const tracker = await trackerOf(c.env.DB, checked(projectSchema, c.req.query("project")));
-  if (!tracker || (await hiddenProjects(c.env.DB, viewer)).has(tracker.project))
-    throw new Refusal(404, "not_found", "There is no such project.");
-  await mayUpload(c.env.DB, viewer.userId);
-  // One that is far too large is not even read.
-  const announced = Number(c.req.header("content-length") ?? 0);
-  if (announced > MAX_ISSUE_FILE_BYTES)
-    throw new Refusal(400, "too_large", `A picture is at most ${MAX_ISSUE_FILE_BYTES / 1048576}MB.`);
-  const bytes = new Uint8Array(await c.req.arrayBuffer());
-  pictureKind(bytes.subarray(0, 16), bytes.length);
-  const sha256 = await sha256Hex(bytes);
-  if (!(await c.env.BLOBS.head(`blobs/${sha256}`))) await c.env.BLOBS.put(`blobs/${sha256}`, bytes, { sha256 });
-  return c.json(
-    {
-      path: await addIssueFile(c.env, tracker, {
-        sha256,
-        name: (c.req.query("name") || "picture").slice(0, 200),
-        userId: viewer.userId,
-      }),
-    },
-    201,
-  );
-});
 newScreen.get("/new", passkeyed, async (c) => {
-  const viewer = c.get("viewer");
-  const access = await accessFor(c.env.DB, viewer);
-  const all = await trackerSummaries(c.env.DB, origin(c), access.hiddenProjects);
-  const mine = await changeable(
-    c,
-    all.map((x) => x.project),
-  );
-  const trackers: TrackerSummary[] = all.filter((x) => mine.has(x.project));
+  const { work } = c.var;
+  const all = await trackersInFull(work);
+  const trackers = all.filter(({ changeable }) => changeable);
   if (!trackers.length) return all.length ? c.text(t.readOnly, 403) : startPage(c);
-  const parent = issueRef(c.req.query("parent") ?? "");
-  const found = parent && (await findIssue(c.env.DB, parent));
-  const under = found && trackers.some((x) => x.project === found.project) ? found : undefined;
+  const ref = issueRef(c.req.query("parent") ?? "");
+  const parent = ref && (await findIssue(work, ref));
+  const under = parent && trackers.some(({ project }) => project === parent.project) ? parent : undefined;
+  const wanted = under?.project ?? c.req.query("project");
   const tracker =
-    trackers.find((x) => x.project === (under?.project ?? c.req.query("project"))) ??
-    (trackers.length === 1 ? trackers[0] : undefined);
-  const state = stateFrom(c.req.query("state") ?? "") ?? "todo";
+    trackers.find(({ project }) => project === wanted) ?? (trackers.length === 1 ? trackers[0] : undefined);
   return send(
     c,
     <IssuePage c={c} title={t.newIssue}>
@@ -88,88 +39,96 @@ newScreen.get("/new", passkeyed, async (c) => {
           <a href={`/issues${query({ project: all.length > 1 ? tracker?.project : undefined })}`}>← {t.title}</a>
         </p>
         <h1>{under ? `${t.newIssue}: ${t.partOf.toLowerCase()} ${keyOf(under)}` : t.newIssue}</h1>
-        {trackers.length > 1 && !under && (
-          <form method="get" action="/issues/new" class="filters" data-filters>
-            <select name="project" aria-label="Project" required>
-              {!tracker && <option value="">In which project?</option>}
-              {trackers.map((x) => (
-                <option value={x.project} selected={x === tracker}>
-                  {x.project}
-                </option>
-              ))}
-            </select>
-            <noscript>
-              <button type="submit">Choose</button>
-            </noscript>
-          </form>
-        )}
-        {tracker && (
-          <form method="post" action="/issues/new" class="new-issue" data-send>
-            <CsrfField token={viewer.csrf} />
-            <input type="hidden" name="project" value={tracker.project} />
-            {under && <input type="hidden" name="parent" value={keyOf(under)} />}
-            <input
-              type="text"
-              name="title"
-              required
-              maxlength={300}
-              placeholder={t.issueTitle}
-              aria-label={t.issueTitle}
-              data-draft={`new-title:${tracker.key}`}
-              autofocus
-            />
-            <Writer
-              name="body"
-              project={tracker.project}
-              label={t.description}
-              placeholder={t.description}
-              rows={8}
-              draft={`new-body:${tracker.key}`}
-              submit={
-                <button type="submit" class="primary">
-                  {t.create}
-                </button>
-              }
-            >
-              <div class="field-row" style="flex-wrap:wrap">
-                <select name="state" aria-label={t.state}>
-                  {ISSUE_STATES.filter((s) => !isClosed(s)).map((s) => (
-                    <option value={s} selected={s === state}>
-                      {STATE_NAMES[s]}
-                    </option>
-                  ))}
-                </select>
-                <select name="priority" aria-label={t.priority}>
-                  {t.priorities.map((p, k) => (
-                    <option value={String(k)}>{p}</option>
-                  ))}
-                </select>
-                {tracker.milestones.some((m) => !m.closed) && (
-                  <select name="milestone" aria-label={t.milestone}>
-                    <option value="">{t.noMilestone}</option>
-                    {tracker.milestones
-                      .filter((m) => !m.closed)
-                      .map((m) => (
-                        <option value={m.name} selected={m.name === c.req.query("milestone")}>
-                          {m.name}
-                        </option>
-                      ))}
-                  </select>
-                )}
-              </div>
-              <LabelPick labels={tracker.labels} chosen={c.req.query("label") ? [c.req.query("label")!] : []} />
-            </Writer>
-          </form>
-        )}
+        {trackers.length > 1 && !under && <ProjectPick trackers={trackers} chosen={tracker} />}
+        {tracker && <NewIssue c={c} tracker={tracker} parent={under && keyOf(under)} />}
       </div>
     </IssuePage>,
   );
 });
 
+const ProjectPick = ({ trackers, chosen }: { trackers: Tracker[]; chosen?: Tracker }) => (
+  <form method="get" action="/issues/new" class="filters" data-filters>
+    <select name="project" aria-label="Project" required>
+      {!chosen && <option value="">In which project?</option>}
+      {trackers.map((tracker) => (
+        <option value={tracker.project} selected={tracker === chosen}>
+          {tracker.project}
+        </option>
+      ))}
+    </select>
+    <noscript>
+      <button type="submit">Choose</button>
+    </noscript>
+  </form>
+);
+
+/** The address can say what to begin with: ?state=…&milestone=…&label=…. */
+function NewIssue({ c, tracker, parent }: { c: C; tracker: Tracker; parent?: string }) {
+  const { state: wanted = "", milestone, label } = c.req.query();
+  const state = stateFrom(wanted) ?? "todo";
+  const milestones = tracker.milestones.filter(({ closed_at }) => !closed_at);
+  return (
+    <form method="post" action="/issues/new" class="new-issue" data-send>
+      <CsrfField token={c.var.viewer.csrf} />
+      <input type="hidden" name="project" value={tracker.project} />
+      {parent && <input type="hidden" name="parent" value={parent} />}
+      <input
+        type="text"
+        name="title"
+        required
+        maxlength={300}
+        placeholder={t.issueTitle}
+        aria-label={t.issueTitle}
+        data-draft={`new-title:${tracker.key}`}
+        autofocus
+      />
+      <Writer
+        name="body"
+        project={tracker.project}
+        label={t.description}
+        placeholder={t.description}
+        rows={8}
+        draft={`new-body:${tracker.key}`}
+        submit={
+          <button type="submit" class="primary">
+            {t.create}
+          </button>
+        }
+      >
+        <div class="field-row" style="flex-wrap:wrap">
+          <select name="state" aria-label={t.state}>
+            {OPEN_STATES.map((one) => (
+              <option value={one} selected={one === state}>
+                {STATE_NAMES[one]}
+              </option>
+            ))}
+          </select>
+          <select name="priority" aria-label={t.priority}>
+            {t.priorities.map((name, priority) => (
+              <option value={String(priority)}>{name}</option>
+            ))}
+          </select>
+          {milestones.length > 0 && (
+            <select name="milestone" aria-label={t.milestone}>
+              <option value="">{t.noMilestone}</option>
+              {milestones.map(({ name }) => (
+                <option value={name} selected={name === milestone}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        <LabelPick labels={tracker.labels} chosen={label ? [label] : []} />
+      </Writer>
+    </form>
+  );
+}
+
 newScreen.post("/new", passkeyed, fromForm, async (c) => {
   const f = await formFields(c);
   const project = f.one("project") ?? "";
-  const tracker = (await listTrackers(c.env.DB)).find((x) => x.project === project);
+  const tracker = await trackerCalled(c.var.work, project);
   if (!tracker || !(await canChange(c, tracker.project))) throw new Refusal(403, "read_only", t.readOnly);
   const input = checked(issueCreateSchema, {
     project,
@@ -181,5 +140,5 @@ newScreen.post("/new", passkeyed, fromForm, async (c) => {
     milestone: f.one("milestone") || undefined,
     labels: f.all("labels").filter((l) => l.trim()),
   });
-  return c.redirect(`/issues/${keyOf(await createIssue(c.env.DB, origin(c), input, await me(c)))}`, 303);
+  return c.redirect(`/issues/${keyOf(await createIssue(c.var.work, input))}`, 303);
 });

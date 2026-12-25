@@ -1,0 +1,103 @@
+/**
+ * What the owner has to decide. It is asked in a comment, and each question is settled by itself. The issue's decision_at
+ * tells since when it waits for them, so that "waiting for you" cannot go stale the way a label does.
+ */
+import { type IssueState, STATE_NAMES } from "@artifact/shared";
+import type { Role } from "../core/app.ts";
+import { Refusal } from "../core/refusal.ts";
+import { all, among, type Sql, sql } from "../core/sql.ts";
+import type { Work } from "../core/work.ts";
+import { needComment } from "./issues.ts";
+import { asOf, CLOSED, type CommentRow, type IssueRow, keyOf, OPEN_QUESTION } from "./rows.ts";
+import { findComment } from "./store.ts";
+import { changing, tell } from "./writing.ts";
+
+export function checkOwner(role: Role): void {
+  if (role !== "root") throw new Refusal(403, "not_owner", "Only the owner decides.");
+}
+
+export const closedAsk = (issue: IssueRow, state: IssueState): Refusal =>
+  new Refusal(
+    400,
+    "closed",
+    `${keyOf(issue)} is ${STATE_NAMES[state]}, and a closed issue waits for no decision. Open it again first, or ask in another one.`,
+  );
+
+/** An open issue waits for the owner since its oldest question that is not settled. */
+export const waitAgain = (issueId: string): Sql =>
+  sql`update issues set decision_at = case when state not in ${CLOSED} then
+      (select min(c.created_at) from issue_comments c where c.issue_id = issues.id and ${OPEN_QUESTION}) end
+    where id = ${issueId}`;
+
+/** The same once a question is gone. An issue that the owner had put on top before it was asked stays there. */
+export const waitWithout = ({ issue_id, created_at }: CommentRow): Sql =>
+  sql`${waitAgain(issue_id)} and decision_at >= ${created_at}`;
+
+export const openQuestions = (db: D1Database, issueId: string): Promise<CommentRow[]> =>
+  all(
+    db,
+    sql`select c.* from issue_comments c where c.issue_id = ${issueId} and ${OPEN_QUESTION} order by c.created_at, c.n`,
+  );
+
+export const settle = (questions: CommentRow[], at: string): Sql =>
+  sql`update issue_comments set settled_at = ${at} where id in ${among(questions.map(({ id }) => id))}`;
+
+/** Names questions, in a few of their words. */
+export const gist = (questions: CommentRow[]): string =>
+  questions
+    .map(({ id, body }) => {
+      const text = body.replace(/\s+/g, " ").trim();
+      return `"${text.length > 80 ? `${text.slice(0, 80)}…` : text}" (${id})`;
+    })
+    .join(", ");
+
+/** What is answered. */
+export interface Answered {
+  /** The question, or a reply to it. Without one, the owner had put the issue on top themselves. */
+  replyTo?: string;
+  /** The question's text as it was read (IssueQuestion), so that an answer never falls on one that was rewritten. */
+  asOf?: string;
+}
+
+/** The question that is answered, if there is one. */
+export async function toSettle(db: D1Database, issue: IssueRow, { replyTo, asOf }: Answered): Promise<CommentRow[]> {
+  if (replyTo) return [await questionFor(db, issue, replyTo, asOf)];
+  const open = await openQuestions(db, issue.id);
+  if (open.length)
+    throw new Refusal(
+      409,
+      "which_question",
+      `Say which question this is about (reply_to). ${keyOf(issue)} asks: ${gist(open)}.`,
+    );
+  if (!issue.decision_at) throw new Refusal(409, "nothing_asked", `${keyOf(issue)} waits for no decision (any more).`);
+  return [];
+}
+
+async function questionFor(db: D1Database, issue: IssueRow, id: string, read?: string): Promise<CommentRow> {
+  const named = await needComment(db, issue, id);
+  // What replies to a question is about that question.
+  const question = (!named.asks && named.reply_to && (await findComment(db, issue.id, named.reply_to))) || named;
+  if (!question.asks)
+    throw new Refusal(
+      400,
+      "no_question",
+      "That comment asks nothing. Reply to it without deciding, or name the question.",
+    );
+  if (question.settled_at)
+    throw new Refusal(409, "settled", "That question is settled already. Read what was decided first.");
+  if (read !== undefined && read !== asOf(question))
+    throw new Refusal(
+      409,
+      "question_changed",
+      "The question was changed after you read it. Read it again before you decide.",
+    );
+  return question;
+}
+
+/** Takes a question off the owner's list, or an issue that they put there themselves, without an answer. */
+export const nothingToDecide = (work: Work, issue: IssueRow, answered: Answered): Promise<void> =>
+  changing(work, issue, async (change) => {
+    const settled = await toSettle(work.db, change.issue, answered);
+    change.statements.push(settle(settled, change.at), waitAgain(issue.id));
+    tell(change, "settled", {});
+  });
