@@ -2,7 +2,7 @@
  * Where the keys go. Something always has the focus: when it goes with the screen before, a part of the next one has it,
  * so that one goes on from there with the keyboard, and the keys scroll what one reads.
  */
-import { on } from "../dom.browser.ts";
+import { all, on } from "../dom.browser.ts";
 
 /** Whether nothing has it that one could see and use. */
 export function isLost(): boolean {
@@ -34,13 +34,20 @@ export const HAD_FOCUS = "data-had-focus";
 const PARTS = [".mode", ".panel", ".chosen", ".left", ".right"];
 /** What leads to other screens from around them. */
 const WAYS = ".rail, .dock, .head, .tabs, .places";
-const asking = () => document.querySelector<HTMLElement>("[autofocus]");
+/** On a field that asks for the focus, in the place of `autofocus` when no page loads. */
+const ASKS = "data-asks";
+const asking = () => document.querySelector<HTMLElement>(`[autofocus], [${ASKS}]`);
 /**
- * Notes before the screen changes in which part of it the focus is. What it returns keeps it there, or gives it to a field
- * that has come and asks for it: the browser does that only for a page that loads. Whoever has gone to another screen goes
- * on in its centre, and whoever comes back to one where they were.
+ * Notes before the screen changes into `to` in which part of it the focus is. What it returns keeps it there, or gives it
+ * to a field that has come and asks for it. Whoever has gone to another screen goes on in its centre, and whoever comes
+ * back to one where they were.
  */
-export function keepFocus(): () => void {
+export function keepFocus(to: Element): () => void {
+  // Safari would give it to the field once more when it draws the screen, wherever the reader has gone on by then.
+  for (const field of all("[autofocus]", to)) {
+    field.removeAttribute("autofocus");
+    field.setAttribute(ASKS, "");
+  }
   const focused = document.activeElement;
   const part = PARTS.find((one) => focused?.closest(one));
   const isOnItsWay = !!focused?.closest(WAYS);

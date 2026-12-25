@@ -151,7 +151,7 @@ async function put({ title, app: to }: Look, how: How, signal: AbortSignal, held
     if (standing !== shown) keepScreen(standing, from);
     standing = shown;
     document.title = title;
-    const after = [keepAsked(held), keepFocus(), keepSheet(how), keepSpots(how, held)];
+    const after = [keepAsked(held), keepFocus(to), keepSheet(how), keepSpots(how, held)];
     morph(from, to);
     for (const settle of after) settle();
     // On the way back a search is again as it was, also for whoever has not left its field.

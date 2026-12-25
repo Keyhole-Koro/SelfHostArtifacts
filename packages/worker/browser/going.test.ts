@@ -140,4 +140,15 @@ describe("the focus of whoever goes to another part of the site", () => {
     await go("Notifications");
     await expect(page.getByRole("main", { name: "Notifications" })).toBeFocused();
   });
+
+  it("is given to that field once, and stays with whoever has gone on from there", async () => {
+    const page = await open("/", mika);
+    const settings = rail(page).getByRole("link", { name: "Settings" });
+    // Like somebody who is quicker than the browser, which draws the screen only after this.
+    await settings.evaluate((link) => document.addEventListener("turned", () => link.focus()));
+    await rail(page).getByRole("link", { name: "Search" }).press("Enter");
+    await expect(search(page)).toBeVisible();
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await expect(settings).toBeFocused();
+  });
 });
