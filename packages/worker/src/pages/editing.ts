@@ -10,7 +10,7 @@ import { editableFiles, MAX_SOURCE_BYTES } from "../render/source.ts";
 import type { Clock } from "../ui/when.ts";
 import { readText, storeText } from "./blobs.ts";
 import { homeOf } from "./lists.ts";
-import { instructsAgents, mayChange, pageToChange } from "./pages.ts";
+import { instructsAgents, mayChange, noSuchVersion, pageToChange } from "./pages.ts";
 import { conflict, createPage, type How, type Made, saveVersion } from "./publish.ts";
 import { type ArtifactRow, getArtifact, getVersion, type NewVersion, savedBy, type VersionRow } from "./store.ts";
 import { startingFrom } from "./templates.ts";
@@ -47,6 +47,31 @@ async function saidInHtml(
     text: htmls.map(pageText).join("\n").slice(0, MAX_TEXT_CHARS),
     links: [...new Set(htmls.flatMap((html) => pageLinks(html, config.origin)))].slice(0, 1000),
   };
+}
+
+/**
+ * Makes an older version the latest again, as a version of its own, so that those after it stay to go back to. The page
+ * keeps its title, its labels and its place, which no version has.
+ */
+export async function bringBack(work: Work, page: ArtifactRow, number: number): Promise<Made> {
+  const old = await getVersion(work.db, page.id, number);
+  if (!old) throw noSuchVersion(number);
+  if (number === page.current_version) return { id: page.id, version: number, project: page.project };
+  const { entry, files, allow_connect, source } = old;
+  const said = entry.endsWith(".md")
+    ? saidInMarkdown(work, (await readText(work.blobs, files[entry]!)) ?? "")
+    : await saidInHtml(work, entry, files, {});
+  const { title, description } = page;
+  const version = {
+    title,
+    ...(description && { description }),
+    entry,
+    files,
+    allow_connect,
+    ...said,
+    ...(source && { source }),
+  };
+  return saveVersion(work, page, version, { notes: { from: number } });
 }
 
 // --- A new page ---

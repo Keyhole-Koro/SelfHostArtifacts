@@ -20,6 +20,7 @@ import {
   followLink,
   frameSrcOf,
   ORIGIN,
+  publicLinkOf,
   publish,
   sessionCookie,
   signedRequest,
@@ -242,10 +243,9 @@ describe("a page of a set", () => {
     /** What somebody without an account gets of a file of the set, by the public link of one of its pages. */
     const sharing = async (id: string) => {
       await browserPost(`/a/${id}/share`, alex.cookie, { csrf: alex.csrf });
-      const viewer = await (await browserGet(`/a/${id}?share=1`, alex.cookie)).text();
-      const link = /value="(http[^"]+\/s\/[^"]+)"/.exec(viewer)![1]!;
+      const link = await publicLinkOf(id, alex);
       return async (path: string) => {
-        const src = await frameSrcOf(await SELF.fetch(link));
+        const src = await frameSrcOf(await browserGet(link));
         return (await SELF.fetch(`${ORIGIN}${src.replace(/[^/]+\.html$/, path)}`)).status;
       };
     };

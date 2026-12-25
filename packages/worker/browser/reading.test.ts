@@ -3,6 +3,8 @@ import { afterEach, beforeAll, describe, it, mock } from "@artifact/testing";
 import type { Page } from "playwright";
 import { browserGet, browserPost } from "../test/support/helpers.ts";
 import { BROWSER, comeBack, DESK, expect, inside, mayLog, open, paper } from "./browser.ts";
+import { beside, openBeside, strip } from "./page.ts";
+import { said } from "./project.ts";
 import { type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -15,7 +17,7 @@ afterEach(() => mock.timers.reset());
 /** Makes a public link to a page. */
 async function shared(address: string): Promise<string> {
   await browserPost(`${address}/share`, mika.cookie, { csrf: mika.csrf });
-  const [link] = /\/s\/[\w-]+\/[\w-]+/.exec(await (await browserGet(address, mika.cookie)).text())!;
+  const [link] = /\/s\/[\w-]+\/[\w-]+/.exec(await (await browserGet(`${address}?share=1`, mika.cookie)).text())!;
   return link;
 }
 
@@ -204,8 +206,8 @@ describe("reading a page", () => {
     mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-03-01T23:30:00Z") });
     const boat = await published("Boat", "Red.");
     const tokyo = { ...DESK, timezoneId: "Asia/Tokyo", locale: "en-US" };
-    const page = await open(boat, await person("Ria", "root"), tokyo);
-    await expect(page.getByTitle(/^Mar 2, 2027, 8:30\sAM$/).first()).toBeVisible();
+    const page = await open(`${boat}?versions=1`, await person("Ria", "root"), tokyo);
+    await expect(beside(page).getByTitle("Mar 2, 2027 8:30")).toBeVisible();
   });
 
   it("opens at a place in the page, and keeps the address in step with the place", async () => {
@@ -231,6 +233,27 @@ describe("reading a page", () => {
     await expect(inside(page, "Guide").getByText("Halfway.")).toBeInViewport();
   });
 
+  it("is at the same place again on the way back from another screen, and after a reload", async () => {
+    const lines = "A line.\n\n".repeat(60);
+    const page = await open(await published("Log", `${lines}Halfway.\n\n${lines}`), mika);
+    const halfway = inside(page, "Log").getByText("Halfway.");
+    const spot = () => halfway.evaluate((words) => Math.round(words.getBoundingClientRect().top));
+    await halfway.scrollIntoViewIfNeeded();
+    const before = await spot();
+    // The page tells how far it is a moment after the last movement.
+    await expect
+      .poll(() => page.evaluate(() => (history.state as { spot?: number } | null)?.spot ?? 0))
+      .toBeGreaterThan(0);
+    await page.getByRole("link", { name: "Search", exact: true }).first().click();
+    await expect(page).toHaveTitle(/^Search/);
+    await page.goBack();
+    await expect(halfway).toBeInViewport();
+    expect(Math.abs((await spot()) - before)).toBeLessThanOrEqual(1);
+    await page.reload();
+    await expect(halfway).toBeInViewport();
+    expect(Math.abs((await spot()) - before)).toBeLessThanOrEqual(1);
+  });
+
   it("goes on after an hour in which nobody looked at the page", async () => {
     const files = { "tide.txt": "High at noon." };
     const ask = "fetch('tide.txt').then((answer) => answer.text()).then((tide) => this.after(tide))";
@@ -247,30 +270,45 @@ describe("reading a page", () => {
   });
 
   it("says that a newer version was saved, and shows it", async () => {
-    const boat = await published("Boat", "The boat is red.");
+    const boat = await published("Boat", "The boat is red.", { project: "Quay" });
     const page = await open(boat, mika);
     await expect(inside(page, "Boat").getByText("The boat is red.")).toBeVisible();
     await published("Boat", "The boat is blue.", { over: boat, base_version: 1 });
     await comeBack(page);
-    await page.getByText("laptop saved version 2 · show it").click();
+    await expect(strip(page)).toContainText("laptop saved version 2");
+    await expect(inside(page, "Boat").getByText("The boat is red.")).toBeVisible();
+    await strip(page).getByRole("button", { name: "Show it" }).click();
     await expect(inside(page, "Boat").getByText("The boat is blue.")).toBeVisible();
+    await expect(strip(page)).toBeEmpty();
   });
 
   it("shows an older version, and what changed since", async () => {
     const plan = await published("Plan", "Sail on Monday.\n\nTake bread.");
     await published("Plan", "Sail on Tuesday.\n\nTake bread.", { over: plan, base_version: 1 });
     const page = await open(plan, mika);
-    await page.getByText("History").click();
-    await page.getByRole("link", { name: "v1" }).click();
-    await expect(page.getByText("Version 1 of 2")).toBeVisible();
+    const versions = await openBeside(page, "Versions");
+    await versions.getByRole("link", { name: "Version 1" }).click();
+    const bar = page.getByRole("group", { name: "Version 1" });
+    await expect(bar).toBeVisible();
     await expect(inside(page, "Plan").getByText("Sail on Monday.")).toBeVisible();
-    await page.getByRole("link", { name: "Show the latest" }).click();
+    await bar.getByRole("link", { name: "Show the latest" }).click();
     await expect(inside(page, "Plan").getByText("Sail on Tuesday.")).toBeVisible();
+    await expect(bar).toBeHidden();
 
-    await page.getByText("History").click();
-    await page.getByRole("link", { name: "Compare versions…" }).click();
+    await versions.getByRole("link", { name: "Changes" }).click();
     await expect(page.getByText("Sail on Monday.")).toBeVisible();
     await expect(page.getByText("Sail on Tuesday.")).toBeVisible();
+  });
+
+  it("goes back to an older version, which is a new one then", async () => {
+    const plan = await published("Plan", "Sail on Monday.");
+    await published("Plan", "Sail on Tuesday.", { over: plan, base_version: 1 });
+    const page = await open(`${plan}/v/1?versions=1`, mika);
+    await page.getByRole("button", { name: "Go back to this version" }).click();
+    await expect(said(page)).toContainText("Version 1 is the latest again, as a new version");
+    await expect(page).toHaveURL(new RegExp(`${plan}\\?versions=1`));
+    await expect(inside(page, "Plan").getByText("Sail on Monday.")).toBeVisible();
+    await expect(beside(page).locator(".row[aria-current]")).toContainText(["Version 3"]);
   });
 });
 

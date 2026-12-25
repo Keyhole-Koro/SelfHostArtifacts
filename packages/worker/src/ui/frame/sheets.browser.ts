@@ -17,11 +17,18 @@ export const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const project = () => document.querySelector<HTMLElement>(".proj");
 const left = () => document.querySelector<HTMLElement>(".left");
 
+type Side = "left" | "right";
+/** The reader sees this pane. */
+export function isUp(side: Side): boolean {
+  const pane = project()?.querySelector(`.${side}`);
+  return !!pane && getComputedStyle(pane).display !== "none";
+}
+
 /** On a wide screen a folded pane stays folded in this browser; on a narrower one it comes and goes. */
-export function fold(pane: "left" | "right"): void {
+export function fold(side: Side): void {
   const it = project();
   if (it && wide.matches) {
-    it.classList.toggle(`folded-${pane}`);
+    it.classList.toggle(`folded-${side}`);
     const folded = ["left", "right"].map((one) => `${one}:${it.classList.contains(`folded-${one}`) ? 1 : 0}`);
     remember(FOLDED_COOKIE, folded.join(","));
   } else if (!closeSheet()) left()?.classList.add("open");
@@ -30,10 +37,7 @@ export function fold(pane: "left" | "right"): void {
 
 /** After the panes have come or gone in any way: the buttons say it, the focus is where one is, and a sheet can be pulled. */
 export function told(): void {
-  for (const button of all("a[data-pane]")) {
-    const pane = project()?.querySelector(`.${button.dataset["pane"]}`);
-    button.ariaExpanded = String(!!pane && getComputedStyle(pane).display !== "none");
-  }
+  for (const button of all("a[data-pane]")) button.ariaExpanded = String(isUp(button.dataset["pane"] as Side));
   if (!pull) for (const sheet of all(".sheet")) sheet.style.translate = "";
   cover();
   fades();
@@ -79,7 +83,7 @@ export function closeSheet(): boolean {
 export function dropSheet(): void {
   if (!isSheetUp()) return;
   location.replace("#");
-  history.replaceState(null, "", location.pathname + location.search);
+  history.replaceState(history.state, "", location.pathname + location.search);
 }
 
 /** What had the focus last outside of what has come up. */

@@ -5,6 +5,7 @@
 export function morph(from: Element, to: Element): void {
   if (from.isEqualNode(to)) return;
   attributes(from, to);
+  if (from.hasAttribute("data-own")) return; // What is in it, a script has put there: the frame with a page.
   if (from instanceof HTMLTextAreaElement) text(from, to as HTMLTextAreaElement);
   else if (!isSameTitle(from, to)) children(from, to);
 }

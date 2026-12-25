@@ -19,6 +19,17 @@ export function markPassages(): void {
   };
   document.addEventListener("mouseup", () => setTimeout(tellSelection, 0)); // a click ends a selection only after this
   document.addEventListener("keyup", tellSelection);
+  // A finger that pulls the ends of what is selected does neither. A mouse that rests while it selects goes on.
+  let pressed = false;
+  for (const type of ["pointerdown", "pointerup", "pointercancel"] as const)
+    document.addEventListener(type, ({ pointerType }) => {
+      pressed = type === "pointerdown" && pointerType === "mouse";
+    });
+  let resting: ReturnType<typeof setTimeout> | undefined;
+  document.addEventListener("selectionchange", () => {
+    clearTimeout(resting);
+    if (!pressed) resting = setTimeout(tellSelection, 300);
+  });
 
   document.head.append(make("style", { textContent: STYLE }));
   hear("artifact:highlight", ({ quotes }) => {

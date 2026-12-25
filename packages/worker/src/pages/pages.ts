@@ -16,8 +16,13 @@ export const findPage = (reader: Reader, id: string): Promise<ArtifactRow | unde
 export async function pageToSee(reader: Reader, id: string): Promise<ArtifactRow> {
   const page = await findPage(reader, id);
   if (page) return page;
-  throw new Refusal(404, "not_found", "There is no such page. It may be in the trash, or not open to you.");
+  throw noSuchPage();
 }
+
+export const noSuchPage = () =>
+  new Refusal(404, "not_found", "There is no such page. It may be in the trash, or not open to you.");
+export const noSuchVersion = (asked: string | number) =>
+  new Refusal(404, "not_found", `This page has no version ${asked}.`);
 
 /** The page that an agent names. It sees all of them. */
 export async function pageNamed({ db }: Reader, id: string): Promise<ArtifactRow> {
@@ -35,7 +40,7 @@ export async function versionToSee(
   const page = await pageToSee(reader, id);
   const version = await getVersion(reader.db, id, Number(asked ?? page.current_version));
   if (version) return { page, version };
-  throw new Refusal(404, "not_found", `This page has no version ${asked ?? page.current_version}.`);
+  throw noSuchVersion(asked ?? page.current_version);
 }
 
 /** The page, if whoever asks may change it. */

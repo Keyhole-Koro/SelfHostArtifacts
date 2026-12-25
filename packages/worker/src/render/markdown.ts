@@ -15,6 +15,8 @@ export interface MarkdownOptions {
   issue?: (key: string) => { title: string; closed: boolean } | undefined;
   /** The title of a page of this site that the text links to. */
   page?: (id: string) => string | undefined;
+  /** Whoever a text can name: "@Sam" stands out. */
+  people?: readonly string[] | undefined;
   /** Task boxes can be ticked: each carries its line in the text and what it says there (data-box, data-text). */
   boxes?: boolean;
 }

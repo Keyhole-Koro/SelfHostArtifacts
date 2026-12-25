@@ -32,8 +32,9 @@ export function titleQueries({ actor }: Reader, texts: readonly string[], origin
   return [
     sql`select distinct t.key || '-' || i.number as key, i.title, i.state from ${issuesNamed(refs)}
       where i.deleted_at is null and ${projectVisibleTo(actor, sql`i.project`)}`,
+    // The plus keeps SQLite from going through all pages that are not in the trash.
     sql`select a.id, a.title from artifacts a
-      where a.deleted_at is null and a.id in ${among(pageIdsIn(text, origin))} and ${visibleTo(actor)}`,
+      where a.id in ${among(pageIdsIn(text, origin))} and +a.deleted_at is null and ${visibleTo(actor)}`,
   ];
 }
 

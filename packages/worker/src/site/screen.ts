@@ -11,10 +11,12 @@ export interface OfTheSite extends Omit<Panes, "project" | "heading">, Pick<Fram
   heading: string;
   /** What it is called, if the heading is that of several screens. */
   title?: string;
-  /** What a phone has at the lower edge, if that is not the places of the rail. */
-  dock?: readonly DockPlace[];
+  /** What a phone has at the lower edge, if that is not the places of the rail. Null: a bar of the screen stands there. */
+  dock?: readonly DockPlace[] | null;
   /** It does not follow what changes while it stays open, as to look again costs too much. */
   still?: boolean;
+  /** By what else it notices that something is new, than by that of the site, and where it asks for it. */
+  pulse?(now: string): Frame["pulse"];
 }
 
 /**
@@ -41,7 +43,8 @@ export async function siteScreen<Rows extends object[]>(
   const projects = railProjects(rail);
   const drawn = await draw(answers as unknown as { [I in keyof Rows]: Rows[I][] }, screen, projects);
   if (drawn instanceof Response) return drawn;
-  const { title = drawn.heading, dock, still, at, toast, scripts, ...inPanes } = drawn;
+  const { title = drawn.heading, dock, still, at, toast, scripts, pulse: more, ...inPanes } = drawn;
+  const now = pulseOf(pulse);
   return c.html(
     frame(screen, {
       title: `${title} – ${screen.url.host}`,
@@ -51,7 +54,7 @@ export async function siteScreen<Rows extends object[]>(
       dock: dock && dockOf(screen, dock),
       toast,
       scripts,
-      pulse: still ? undefined : { now: pulseOf(pulse), at: "/pulse" },
+      pulse: still ? undefined : (more?.(now) ?? { now, at: "/pulse" }),
     }),
   );
 }

@@ -1,7 +1,10 @@
 /** Comments beside a page: about a passage of it, in threads, and to somebody by name. */
 import { beforeAll, describe, it } from "@artifact/testing";
+import type { Page } from "playwright";
 import { browserPost, signedJson } from "../test/support/helpers.ts";
-import { expect, inside, onPaper, open } from "./browser.ts";
+import { comeBack, expect, inside, onPaper, open, PHONE } from "./browser.ts";
+import { beside, openBeside } from "./page.ts";
+import { press, said } from "./project.ts";
 import { agent, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -9,80 +12,109 @@ beforeAll(async () => {
   mika = await person("Mika", "root");
 });
 
+const thread = (page: Page) => page.getByRole("article");
+/** The field in which one begins a thread. */
+const field = (page: Page) => page.getByRole("textbox", { name: "Comment on this page" });
+
+/** An agent says something about a page, or about a passage of it. */
+const say = async (address: string, body: string, quote?: string) =>
+  signedJson(await agent(), "POST", `/api/v1/artifacts/${address.slice("/a/".length)}/comments`, { body, quote });
+
 describe("comments", () => {
   it("are about the passage that was selected, which stays marked in the page", async () => {
     const more = "Beans grow outside.\n\n".repeat(60);
     const page = await open(await published("Garden", `Tomatoes grow indoors.\n\n${more}The end.`), mika);
     const text = inside(page, "Garden");
     await text.getByText("Tomatoes grow indoors.").click({ clickCount: 3 });
-    await page.getByRole("button", { name: "Comment on the selection" }).click();
-    await expect(page.getByRole("textbox", { name: "New comment" })).toBeFocused();
+    await press(page, "Comment on the selection");
+    await expect(field(page)).toBeFocused();
+    await expect(beside(page).locator("q")).toHaveText("Tomatoes grow indoors.");
     await page.keyboard.type("Which kind?");
-    await page.getByRole("button", { name: "Comment", exact: true }).click();
+    await press(beside(page), "Send");
 
-    const thread = page.getByRole("article");
-    await expect(thread).toContainText("Which kind?");
+    await expect(thread(page)).toContainText("Which kind?");
+    await expect(field(page)).toHaveValue("");
+    await expect(beside(page).locator("form q")).toHaveCount(0);
     await expect(text.locator("mark")).toHaveText("Tomatoes grow indoors.");
-    await page.getByRole("button", { name: "Comments" }).click();
-    await expect(thread).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(beside(page)).toBeHidden();
     await text.locator("mark").click();
-    await expect(thread).toBeVisible();
+    await expect(thread(page)).toBeInViewport();
     await text.getByText("The end.").scrollIntoViewIfNeeded();
     await expect(text.locator("mark")).not.toBeInViewport();
-    await thread.getByText("Tomatoes grow indoors.").click();
+    await thread(page).getByRole("button", { name: "Tomatoes grow indoors." }).click();
     await expect(text.locator("mark")).toBeInViewport();
+  });
+
+  it("are about the whole page when the passage is taken off again", async () => {
+    const page = await open(`${await published("Garden", "Beans.")}?comments=1`, mika);
+    await inside(page, "Garden").getByText("Beans.").click({ clickCount: 3 });
+    await press(page, "Comment on the selection");
+    await field(page).fill("Which kind?");
+    await press(beside(page), "Not about these words");
+    await expect(field(page)).toBeFocused();
+    await press(beside(page), "Send");
+    await expect(thread(page)).toContainText("Which kind?");
+    await expect(thread(page).locator("q")).toHaveCount(0);
   });
 
   it("leave a link as it was when they are about its words", async () => {
     const map = await published("Map", `See the [garden](${await published("Garden", "Beans.")}).`);
-    const about = { body: "Which one?", quote: "garden" };
-    await signedJson(await agent(), "POST", `/api/v1/artifacts/${map.slice("/a/".length)}/comments`, about);
+    await say(map, "Which one?", "garden");
     const page = await open(map, mika);
     await inside(page, "Map").locator("mark").click();
-    await expect(page.getByRole("article")).toContainText("Which one?");
+    await expect(thread(page)).toContainText("Which one?");
     await expect(onPaper(page, "Garden").getByText("Beans.")).toBeVisible();
   });
 
   it("are answered, settled, opened again and deleted", async () => {
     const page = await open(await published("Boat", "The boat is red."), mika);
-    await page.getByRole("button", { name: "Comments" }).click();
-    await page.getByRole("textbox", { name: "New comment" }).fill("Why red?");
-    await page.getByRole("button", { name: "Comment", exact: true }).click();
+    await openBeside(page, "Comments");
+    await expect(beside(page)).toContainText("Nobody has said anything yet.");
+    await field(page).fill("Why red?");
+    await press(beside(page), "Send");
 
-    const thread = page.getByRole("article");
-    await thread.getByText("Reply").first().click();
-    await thread.getByRole("textbox", { name: "Reply" }).fill("It was on offer.");
-    await thread.getByRole("button", { name: "Reply" }).click();
-    await expect(thread).toContainText("It was on offer.");
+    await thread(page).getByText("Reply", { exact: true }).click();
+    await thread(page).getByRole("textbox", { name: "Reply to You" }).fill("It was on offer.");
+    await press(thread(page), "Send");
+    await expect(thread(page).first()).toContainText("It was on offer.");
 
-    await thread.getByRole("button", { name: "Resolve" }).click();
-    await expect(page.getByText("Resolved (1)")).toBeVisible();
-    await thread.getByRole("button", { name: "Reopen" }).click();
-    await expect(page.getByText("Resolved (1)")).toBeHidden();
+    await press(thread(page).first(), "Settle");
+    await expect(said(page)).toContainText("Settled");
+    await press(said(page), "Undo");
+    await expect(thread(page).first()).toBeVisible();
+    await press(thread(page).first(), "Settle");
+    await beside(page).getByText("1 settled").click();
+    await press(thread(page).first(), "Open again");
+    await expect(beside(page).getByText("1 settled")).toBeHidden();
 
-    page.once("dialog", (question) => question.dismiss());
-    await thread.getByRole("button", { name: "Delete" }).last().click();
-    await page.reload();
-    await expect(thread).toContainText("Why red?");
-    page.once("dialog", (question) => question.accept());
-    await thread.getByRole("button", { name: "Delete" }).last().click();
-    await expect(page.getByText("No comments yet.")).toBeVisible();
+    await thread(page).first().getByLabel("What can be done with the comment by You").first().click();
+    await thread(page).first().getByText("Delete", { exact: true }).first().click();
+    await expect(thread(page).first()).toContainText("It is gone for good, with all answers to it.");
+    await press(thread(page).first(), "Delete");
+    await expect(beside(page)).toContainText("Nobody has said anything yet.");
   });
 
   it("tell somebody who is named with @", async () => {
     await person("Nils");
     const noa = await person("Noa");
-    const page = await open(await published("Menu", "Soup."), mika);
-    await page.getByRole("button", { name: "Comments" }).click();
-    const box = page.getByRole("textbox", { name: "New comment" });
-    await box.pressSequentially("@n");
-    await expect(page.getByRole("listitem").filter({ hasText: "Noa" })).toBeVisible();
-    await box.press("ArrowDown");
-    await box.press("Enter");
-    await expect(box).toHaveValue("@Noa ");
-    await box.pressSequentially("with bread?");
-    await page.getByRole("button", { name: "Comment", exact: true }).click();
-    await expect(page.getByRole("article")).toContainText("@Noa with bread?");
+    const page = await open(`${await published("Menu", "Soup.")}?comments=1`, mika);
+    await field(page).pressSequentially("@n");
+    await expect(page.getByRole("option", { name: "Noa" })).toBeVisible();
+    await field(page).press("ArrowDown");
+    await expect(page.getByRole("option", { selected: true })).toHaveText("Noa");
+    await field(page).press("Enter");
+    await expect(field(page)).toHaveValue("@Noa ");
+    await expect(page.getByRole("option")).toHaveCount(0);
+    // Japanese has no space before the "@", and its keyboard writes a wide one.
+    await field(page).fill("");
+    await field(page).pressSequentially("これは＠no");
+    await page.getByRole("option", { name: "Noa" }).click();
+    await expect(field(page)).toHaveValue("これは@Noa ");
+    await field(page).fill("@Noa ");
+    await field(page).pressSequentially("with bread?");
+    await press(beside(page), "Send");
+    await expect(thread(page)).toContainText("@Noa with bread?");
 
     const hers = await open("/", noa);
     await hers.getByRole("link", { name: "Notifications 1" }).click();
@@ -90,21 +122,40 @@ describe("comments", () => {
     await expect(news).toContainText("Mika commented");
     await expect(news).toContainText("Names you");
     await news.click();
-    await expect(hers.getByRole("article")).toContainText("@Noa with bread?");
+    await expect(thread(hers)).toContainText("@Noa with bread?");
     await hers.goto("/");
     await expect(hers.getByRole("link", { name: "Notifications", exact: true })).toBeVisible();
   });
 
   it("are no news any more once they have been opened beside the page", async () => {
     const boat = await published("Boat", "Red.");
-    const id = boat.slice("/a/".length);
-    await browserPost("/watch", mika.cookie, { csrf: mika.csrf, page: id });
-    await signedJson(await agent(), "POST", `/api/v1/artifacts/${id}/comments`, { body: "Why not blue?" });
+    await browserPost("/watch", mika.cookie, { csrf: mika.csrf, page: boat.slice("/a/".length) });
+    await say(boat, "Why not blue?");
     const page = await open(boat, mika);
-    const bell = page.getByRole("link", { name: /^Notifications/ });
-    await expect(bell).toHaveText("1");
-    await page.getByRole("button", { name: "Comments" }).click();
-    await expect(page.getByRole("article")).toContainText("Why not blue?");
-    await expect(bell).toHaveText("");
+    await expect(page.getByRole("link", { name: "Notifications 1" })).toBeVisible();
+    await page.getByRole("link", { name: "Comments 1" }).click();
+    await expect(thread(page)).toContainText("Why not blue?");
+    await expect(page.getByRole("link", { name: "Notifications", exact: true })).toBeVisible();
+  });
+
+  it("come in while the page is open, and mark their passages", async () => {
+    const boat = await published("Boat", "The boat is red.", { project: "Quay" });
+    const page = await open(`${boat}?comments=1`, mika);
+    await expect(inside(page, "Boat").getByText("The boat is red.")).toBeVisible();
+    await say(boat, "Which red?", "red");
+    await comeBack(page);
+    await expect(thread(page)).toContainText("Which red?");
+    await expect(inside(page, "Boat").locator("mark")).toHaveText("red");
+  });
+
+  it("have a sheet of their own on a phone, which a passage takes down", async () => {
+    const boat = await published("Boat", `The boat is red.\n\n${"It floats.\n\n".repeat(60)}`);
+    await say(boat, "Which red?", "red");
+    const page = await open(boat, mika, PHONE);
+    await page.getByRole("link", { name: "Comments 1" }).tap();
+    await expect(thread(page)).toBeInViewport();
+    await thread(page).getByRole("button", { name: "red" }).tap();
+    await expect(beside(page)).toBeHidden();
+    await expect(inside(page, "Boat").locator("mark")).toBeInViewport();
   });
 });

@@ -10,10 +10,15 @@ const ICONS = {
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   close: '<path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/>',
   computer: '<rect x="5" y="5.5" width="14" height="9.5" rx="1.8"/><path d="M2.8 18.5h18.4"/>',
+  copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V7A2.5 2.5 0 0 0 13 4.5H7A2.5 2.5 0 0 0 4.5 7v6A2.5 2.5 0 0 0 7 15.5h1.5"/>',
+  dock: '<rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="m15.5 15-6-6M9.5 13.5V9H14"/>',
   dots: '<path d="M6 12h.01M12 12h.01M18 12h.01"/>',
   down: '<path d="m6.5 10 5.5 5.5 5.5-5.5"/>',
+  download: '<path d="M12 4.5v10.5M7.3 10.5 12 15.2l4.7-4.7M5 19.5h14"/>',
   find: '<circle cx="11" cy="11" r="6.25"/><path d="m20 20-4.5-4.5"/>',
   flag: '<path d="M6 20.5V4.2M6 5h11.2l-2.6 4 2.6 4H6"/>',
+  float:
+    '<path d="M20 9.5v-2A2.5 2.5 0 0 0 17.5 5h-11A2.5 2.5 0 0 0 4 7.5v9A2.5 2.5 0 0 0 6.5 19h2"/><rect x="11.5" y="12.5" width="9" height="7" rx="1.8"/>',
   front:
     '<path d="M4 8.5V4h4.5M15.5 4H20v4.5M20 15.5V20h-4.5M8.5 20H4v-4.5"/><rect x="9" y="9" width="6" height="6" rx="1"/>',
   grip: '<path d="M9 7h.01M15 7h.01M9 12h.01M15 12h.01M9 17h.01M15 17h.01"/>',
@@ -23,6 +28,7 @@ const ICONS = {
   left: '<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M9.5 5v14"/>',
   list: '<path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>',
   log: '<path d="M4.6 9.2A8 8 0 1 1 4 12.6"/><path d="M4.2 4.8v4.6h4.6M12 8v4.5l3 1.8"/>',
+  move: '<path d="M5 5v6.5a3 3 0 0 0 3 3h11"/><path d="m15 10.5 4 4-4 4"/>',
   narrow: '<path d="M4.5 7h15M7.5 12h9M10.5 17h3"/>',
   next: '<path d="m10 6.5 5.5 5.5-5.5 5.5"/>',
   out: '<path d="M7.5 16.5l9-9M9.5 7.5h7v7"/>',

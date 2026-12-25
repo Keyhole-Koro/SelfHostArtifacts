@@ -134,7 +134,7 @@ describe("an issue's page", () => {
       expect(part(html, "together")).toContain(other);
     expect(part(html, "talk")).toMatch(/sam opened <a [^>]*>harbor#7<\/a>, moved it to In review \(/);
     // The page lists the issue in its turn.
-    expect((await page(`/a/${p.body.id}`)).html).toContain(`/issues/${i.key}`);
+    expect((await page(`/a/${p.body.id}?about=1`)).html).toContain(`href="/issues/${i.key}"`);
     // Small letters lead to the same page.
     expect(await page(`/issues/${i.key.toLowerCase()}`)).toMatchObject({ status: 302, to: `/issues/${i.key}` });
     expect((await page("/issues/HAR-99999")).status).toBe(404);

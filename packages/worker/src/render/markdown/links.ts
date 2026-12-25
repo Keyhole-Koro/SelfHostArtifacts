@@ -19,11 +19,13 @@ export interface Links {
   link(target: Target, label?: string): string;
   /** The issue that a text names by its key, when there is one that the reader may see. */
   issue(key: string): string | undefined;
+  /** Somebody whom the text names, if it has such a name at this place: its HTML, and how long that is in the text. */
+  person(text: string, at: number): { html: string; length: number } | undefined;
   /** A picture that this site keeps for its issues. Undefined for any other: it would tell somebody else who reads it. */
   picture(address: string, words: string): string | undefined;
 }
 
-export function linksOf({ origin, issue, page }: MarkdownOptions): Links {
+export function linksOf({ origin, issue, page, people = [] }: MarkdownOptions): Links {
   const { host } = new URL(origin);
   let titles = MAX_TITLES; // how much they may still take
 
@@ -67,13 +69,21 @@ export function linksOf({ origin, issue, page }: MarkdownOptions): Links {
     return `<a href="${escapeHtml(href)}"${outside} title="${escapeHtml(href)}">${escapeHtml(words)}</a>`;
   }
 
+  // The longest first: "Sam Miller" is not Sam.
+  const names = people.map((name) => `@${name}`).sort((a, b) => b.length - a.length);
+
+  function person(text: string, at: number): { html: string; length: number } | undefined {
+    const name = names.find((one) => text.startsWith(one, at));
+    return name === undefined ? name : { html: `<b class="named">${escapeHtml(name)}</b>`, length: name.length };
+  }
+
   function picture(address: string, words: string): string | undefined {
     const [, path] = PICTURE.exec(address) ?? [];
     if (!path || !target(address)?.onThisSite) return undefined;
     return `<a class="picture" href="${path}" target="_blank" rel="noopener"><img src="${path}" alt="${escapeHtml(words)}" loading="lazy"></a>`;
   }
 
-  return { target, link, issue: issueLink, picture };
+  return { target, link, issue: issueLink, person, picture };
 }
 
 const ISSUE = /^\/issues\/([A-Z][A-Z0-9]{1,9}-\d{1,7})$/;

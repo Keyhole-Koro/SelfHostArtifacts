@@ -15,3 +15,15 @@ export function tellOfTouches(): void {
   document.addEventListener("keydown", touched, true);
   document.addEventListener("pointerup", touched, true);
 }
+
+/** "/" leads to the search of the site from everywhere, so from a page that has no use for it too. */
+export function passKeysOn(): void {
+  window.addEventListener("keydown", (e) => {
+    const { key, target } = e;
+    if (key !== "/" || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (target instanceof HTMLElement && (target.isContentEditable || target.matches("input, textarea, select")))
+      return;
+    e.preventDefault();
+    tell({ type: "artifact:key", key });
+  });
+}

@@ -1,7 +1,8 @@
 /** Papers: a link in a page opens the other page inside it, beside what the person is reading. */
 import { beforeAll, describe, it } from "@artifact/testing";
 import { signedJson, uploadBlob } from "../test/support/helpers.ts";
-import { DESK, expect, inside, kept, mayLog, onPaper, open, PHONE, paper, TABLET } from "./browser.ts";
+import { DESK, expect, inside, kept, mayLog, onPaper, open, PHONE, paper, papers, TABLET } from "./browser.ts";
+import { openBeside } from "./page.ts";
 import { agent, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -30,7 +31,7 @@ describe("papers", () => {
     await expect(page).toHaveURL(map);
     await paper(page, "Engine").getByRole("button", { name: "Float" }).click();
     await paper(page, "Boat").getByRole("button", { name: "Close" }).click(); // which closes the one from inside, too
-    await expect(page.getByRole("region")).toHaveCount(0);
+    await expect(papers(page)).toHaveCount(0);
 
     await openBoth();
     await paper(page, "Engine").getByText("Engine").click();
@@ -48,7 +49,7 @@ describe("papers", () => {
     await inside(page, "Map").getByRole("link", { name: "boat" }).tap();
     await onPaper(page, "Boat").getByRole("link", { name: "engine" }).tap();
     await expect(onPaper(page, "Engine").getByText("It needs oil.")).toBeVisible();
-    await expect(page.getByRole("region")).toHaveCount(3);
+    await expect(papers(page)).toHaveCount(3);
   });
 
   it("lead to the page itself, and are there again on the way back and after a reload", async () => {
@@ -91,7 +92,7 @@ describe("papers", () => {
     await expect(end).not.toBeInViewport();
     await onPaper(page, "Guide").getByRole("link", { name: "to the end" }).click(); // where it is already
     await expect(end).toBeInViewport();
-    await expect(page.getByRole("region")).toHaveCount(1);
+    await expect(papers(page)).toHaveCount(1);
     await paper(page, "Guide").getByRole("button", { name: "Close" }).click();
 
     await inside(page, "Shelf").getByRole("link", { name: "its end" }).click();
@@ -100,11 +101,16 @@ describe("papers", () => {
     await expect(page).toHaveURL(`${guide}#end`);
   });
 
-  it("cover the screen of a phone", async () => {
+  it("cover the page on a phone, but not while what is said about it is open", async () => {
     const page = await open(map, mika, PHONE);
     await inside(page, "Map").getByRole("link", { name: "boat" }).tap();
     await expect(onPaper(page, "Boat").getByText("Red")).toBeVisible();
     expect((await paper(page, "Boat").boundingBox())!.width).toBeGreaterThan(380);
+    const comments = await openBeside(page, "Comments");
+    await expect(comments.getByText("Map", { exact: true })).toBeVisible(); // the page, and not that paper
+    await expect(paper(page, "Boat")).toBeHidden();
+    await comments.getByRole("link", { name: "Close" }).last().tap();
+    await expect(onPaper(page, "Boat").getByText("Red")).toBeVisible();
     await paper(page, "Boat").getByRole("button", { name: "Close" }).tap();
     await inside(page, "Map").getByRole("link", { name: "garden" }).tap();
     await expect(onPaper(page, "Garden").getByText("Beans")).toBeVisible();
@@ -149,60 +155,43 @@ describe("papers", () => {
     expect((await renewed).ok()).toBe(true);
   });
 
-  it("are not kept within reach when they have closed, not even while another one is", async () => {
+  it("are kept within reach no longer when they have closed", async () => {
     const page = await open("about:blank", mika);
     await page.clock.install();
     await page.goto(map);
     await inside(page, "Map").getByRole("link", { name: "boat" }).click();
     await onPaper(page, "Boat").getByRole("link", { name: "engine" }).click();
     await expect(onPaper(page, "Engine").getByText("It needs oil.")).toBeVisible();
-    // Whoever comes back from a frame into the viewer has all that is due renewed at once: not this time.
-    await paper(page, "Engine").getByText("Engine", { exact: true }).click();
     const renewed: string[] = [];
-    let goOn = () => {};
-    const closed = new Promise<void>((done) => {
-      goOn = done;
-    });
-    await page.route(/\/lease$/, async (route) => {
-      renewed.push(new URL(route.request().url()).pathname);
-      await closed;
-      await route.continue();
-    });
+    page.on("request", (request) => renewed.push(new URL(request.url()).pathname));
     await page.clock.fastForward("01:00:00");
-    await expect.poll(() => renewed).toContain(`${boat}/lease`);
+    await expect.poll(() => renewed).toEqual(expect.arrayContaining([`${boat}/lease`, `${engine}/lease`]));
+
     await paper(page, "Engine").getByRole("button", { name: "Close" }).click();
-    const answered = page.waitForResponse((response) => response.url().endsWith(`${boat}/lease`));
-    goOn();
-    await answered;
+    renewed.length = 0;
+    await page.clock.fastForward("01:00:00");
+    await expect.poll(() => renewed).toEqual(expect.arrayContaining([`${boat}/lease`, `${map}/lease`]));
     await page.evaluate(() => fetch("/health").then((response) => response.text())); // after what would be asked now
     expect(renewed).not.toContain(`${engine}/lease`);
   });
 
-  it("stay when Escape is meant for what a person writes beside them", async () => {
+  it("are closed by Escape one after the other, when nothing else is open that it closes", async () => {
     const page = await open(map, mika);
     await inside(page, "Map").getByRole("link", { name: "boat" }).click();
     await expect(onPaper(page, "Boat").getByText("Red")).toBeVisible();
-    await page.getByRole("button", { name: "Comments" }).click();
-    await page.getByPlaceholder(/^Comment on this page/).click();
+    await inside(page, "Map").getByRole("link", { name: "garden" }).click();
+    await expect(onPaper(page, "Garden").getByText("Beans")).toBeVisible();
+    const comments = await openBeside(page, "Comments");
+    await comments.getByPlaceholder("Comment on this page").click();
     await page.keyboard.press("Escape");
-    await expect(paper(page, "Boat")).toBeVisible();
-    await paper(page, "Boat").getByText("Boat", { exact: true }).click();
-    await page.keyboard.press("Escape");
-    await expect(paper(page, "Boat")).toHaveCount(0);
-  });
+    await expect(comments).toBeHidden();
+    await expect(papers(page)).toHaveCount(2);
 
-  it("stay when Escape closes a menu, and are closed by the next one", async () => {
-    const page = await open(map, mika);
-    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
-    await expect(onPaper(page, "Boat").getByText("Red")).toBeVisible();
-    await page.getByLabel("More", { exact: true }).click();
-    const inMenu = page.getByText("How papers are arranged");
-    await expect(inMenu).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(inMenu).toBeHidden();
+    await expect(paper(page, "Garden")).toHaveCount(0); // which was used last
     await expect(paper(page, "Boat")).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(paper(page, "Boat")).toHaveCount(0);
+    await expect(papers(page)).toHaveCount(0);
   });
 
   it("open for what a page can know of a person's click, and for nothing else that it says", async () => {
@@ -213,7 +202,7 @@ describe("papers", () => {
       { type: "artifact:navigate", path: `${boat}/edit` },
       { type: "artifact:paper", file: "../sails.pdf" },
       { type: "artifact:paper", file: "/files/sails.pdf", page: 2 },
-      { type: "artifact:paper-key", key: "Escape" },
+      { type: "artifact:key", key: "Escape" }, // closes a paper only when that says it
       { type: "artifact:carry", item: { page: id, hash: "", label: "Boat" }, x: -400, y: 300 }, // begins outside of it
       { type: "artifact:carry-drop", x: 500, y: 300 },
       { type: "artifact:carry", item: { page: "../boat", hash: "", label: "Boat" }, x: 300, y: 300 },
@@ -224,7 +213,7 @@ describe("papers", () => {
     ];
     // Another window than those of the papers: a frame in the page.
     const stranger = `<script>top.postMessage({ type: "artifact:navigate", path: "${boat}" }, "*"); parent.postMessage("said", "*")</script>`;
-    const pushy = `<!doctype html><button>Try</button><script>
+    const pushy = `<!doctype html><a href="${engine}">Engine</a> <button>Try</button><script>
       document.querySelector("button").onclick = () => {
         for (const message of [null, "text", ...${JSON.stringify(tries)}]) parent.postMessage(message, "*");
         document.body.append(Object.assign(document.createElement("iframe"), { srcdoc: ${JSON.stringify(stranger).replace("</", "<\\/")} }));
@@ -234,9 +223,11 @@ describe("papers", () => {
       });
     </script>`;
     const page = await open(await published("Pushy", pushy), mika);
+    await inside(page, "Pushy").getByRole("link", { name: "Engine" }).click();
+    await expect(onPaper(page, "Engine").getByText("It needs oil.")).toBeVisible();
     await inside(page, "Pushy").getByRole("button", { name: "Try" }).click();
     await expect(onPaper(page, "Map").getByText("The boat")).toBeVisible(); // the last that it said
-    await expect(page.getByRole("region")).toHaveCount(1);
+    await expect(papers(page)).toHaveCount(2);
   });
 
   it("are thirty at most", async () => {
@@ -251,10 +242,10 @@ describe("papers", () => {
     );
     await page.setViewportSize({ width: 2600, height: DESK.viewport.height });
     await page.reload();
-    await expect(page.getByRole("region")).toHaveCount(30);
+    await expect(papers(page)).toHaveCount(30);
     await inside(page, "Shelf").getByRole("link", { name: "boat" }).click();
-    await expect(page.getByRole("region", { name: "Map" })).toHaveCount(30);
-    await expect(page.getByRole("region")).toHaveCount(30);
+    await expect(paper(page, "Map")).toHaveCount(30);
+    await expect(papers(page)).toHaveCount(30);
   });
 
   it("say so when a page cannot be opened, or does not exist", async () => {
@@ -262,9 +253,8 @@ describe("papers", () => {
     const page = await open(map, mika);
     await page.route(/\/token\?/, (route) => route.abort(), { times: 1 });
     await inside(page, "Map").getByRole("link", { name: "boat" }).click();
-    await expect(paper(page, "Page").getByText("This page could not be opened. Try again.")).toBeVisible();
-    await paper(page, "Page").getByRole("button", { name: "Close" }).click();
-    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    await expect(paper(page, "Page").getByText("This page could not be opened.")).toBeVisible();
+    await paper(page, "Page").getByRole("button", { name: "Try again" }).click();
     await expect(onPaper(page, "Boat").getByText("Red")).toBeVisible();
 
     await inside(page, "Map").getByRole("link", { name: "nothing" }).click();

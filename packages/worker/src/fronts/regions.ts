@@ -73,22 +73,24 @@ export function titleOf(block: FrontBlock, lang: Lang): string {
   }
 }
 
+/** The left pane holds all pages of the project, as a tree. */
+export const hasTree = (shape: Shape, there: Around["there"]): boolean =>
+  there.pages <= MOST_LEAVES &&
+  (shape.frame.left ?? []).some(
+    (block) =>
+      block.show === "list" && block.of === "pages" && block.as === "tree" && !Object.keys(block.where ?? {}).length,
+  );
+
 /**
  * Where one can go inside a project: its top, and the full list of each kind that the left pane does not hold already, as
  * a tree of all pages does. None, when that leaves only the top. A list that is narrowed by what is picked has no number:
- * it has fewer rows than there are.
+ * it has fewer rows than there are. `isInside`: they are not at the list itself, but at one thing of it.
  */
-export function placesOf(it: Around, shape: Shape, at: FrontKind | "top"): Place[] {
+export function placesOf(it: Around, shape: Shape, at: FrontKind | "top", isInside = false): Place[] {
   const { look, there } = it;
   const { lang } = it.screen;
-  const isThere = { issues: it.keepsIssues, pages: there.pages > 0 };
-  const inFull = (of: FrontKind) =>
-    there[of] <= MOST_LEAVES &&
-    (shape.frame.left ?? []).some(
-      (block) =>
-        block.show === "list" && block.of === of && block.as === "tree" && !Object.keys(block.where ?? {}).length,
-    );
-  const kinds = (["issues", "pages"] as const).filter((of) => at === of || (isThere[of] && !inFull(of)));
+  const isThere = { issues: it.keepsIssues, pages: there.pages > 0 && !hasTree(shape, there) };
+  const kinds = (["issues", "pages"] as const).filter((of) => (at === of && !isInside) || isThere[of]);
   if (!kinds.length) return [];
   const picked = lastingPicks(shape, look);
   const address = (to: FrontKind | "top") => placeAddress({ project: look.project, picked }, to);

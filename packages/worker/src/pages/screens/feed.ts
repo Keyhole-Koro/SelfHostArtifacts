@@ -23,6 +23,7 @@ import { FEED_WORDS } from "../feed-words.ts";
 import { findNotification, markRead, markSeen, type NotificationRow, notificationsQuery } from "../notifications.ts";
 import { pageToSee } from "../pages.ts";
 import { pageTarget, projectTarget, setWatch, watchingQuery } from "../watches.ts";
+import { backTo } from "./manage.ts";
 
 /** What happened on the pages: all of it, and what somebody is told of. */
 export const feedScreens = new Hono<AppEnv>();
@@ -229,7 +230,7 @@ feedScreens.post("/watch", passkeyed, fromForm, async (c) => {
   if (page) {
     await pageToSee(work, page);
     await setWatch(work.db, viewer.userId, pageTarget(page), on);
-    return c.redirect(`/a/${page}`, 303);
+    return c.redirect(backTo(fields, page, "about"), 303);
   }
   const asked = fields.one("project") ?? "";
   const project = (await all<RailRow>(work.db, railQuery(work))).find(({ name }) => isSameName(name, asked));

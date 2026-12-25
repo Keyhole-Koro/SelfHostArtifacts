@@ -54,7 +54,7 @@ function say(words: string, kind?: "error"): void {
 /** Escape closes the paper even while this frame has the keys, and Ctrl+F (Cmd+F) finds words in the PDF. */
 function heedKey(e: KeyboardEvent): void {
   const typing = document.activeElement === query || document.activeElement === password;
-  if (e.key === "Escape" && !e.defaultPrevented && !typing) tell({ type: "artifact:paper-key", key: "Escape" });
+  if (e.key === "Escape" && !e.defaultPrevented && !typing) tell({ type: "artifact:key", key: "Escape" });
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f") {
     e.preventDefault();
     query.focus();

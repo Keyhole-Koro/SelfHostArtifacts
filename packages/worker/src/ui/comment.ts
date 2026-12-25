@@ -2,8 +2,16 @@ import { type Html, html, type Piece } from "./html.ts";
 import { type Icon, icon } from "./icons.ts";
 import { form, time, title } from "./parts.ts";
 import type { Screen } from "./screen.ts";
+import { FRAME_WORDS } from "./words.ts";
 
 // What people and agents say about a thing, an issue or a page. How it looks is in style/comment.css.
+
+/** Stands where one writes, in a browser that was only let in to look. */
+export function onlyLooks({ lang, url }: Screen): Html {
+  const t = FRAME_WORDS[lang];
+  const next = `/auth/login?next=${encodeURIComponent(url.pathname + url.search)}`;
+  return html`<p class="soft">${title(t.onlyLooks)} <a href="${next}">${t.signInToWrite}</a></p>`;
+}
 
 export interface Comment {
   id: string;

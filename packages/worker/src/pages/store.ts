@@ -39,7 +39,8 @@ export interface VersionRow {
   created_at: string;
 }
 
-interface RawVersionRow extends Omit<VersionRow, "files" | "allow_connect" | "source"> {
+/** As the database has it. */
+export interface RawVersionRow extends Omit<VersionRow, "files" | "allow_connect" | "source"> {
   files: string;
   allow_connect: string | null;
   source: string | null;
@@ -48,7 +49,7 @@ interface RawVersionRow extends Omit<VersionRow, "files" | "allow_connect" | "so
 /** All that a version has but its text, which may be long and is wanted seldom: versionText(). */
 const VERSION = sql`artifact_id, version, entry, files, allow_connect, source, created_by, created_at`;
 
-const parsed = (row: RawVersionRow): VersionRow => ({
+export const parsed = (row: RawVersionRow): VersionRow => ({
   ...row,
   files: JSON.parse(row.files),
   allow_connect: row.allow_connect ? JSON.parse(row.allow_connect) : [],
@@ -59,11 +60,13 @@ const parsed = (row: RawVersionRow): VersionRow => ({
 export const getArtifact = (db: D1Database, id: string): Promise<ArtifactRow | undefined> =>
   first(db, sql`select * from artifacts where id = ${id} and deleted_at is null`);
 
+/** One version of a page; without a number the current one. */
+export const versionQuery = (id: string, version?: number): Sql =>
+  sql`select ${VERSION} from versions where artifact_id = ${id}
+    and version = coalesce(${version ?? null}, (select current_version from artifacts where id = ${id}))`;
+
 export async function getVersion(db: D1Database, id: string, version: number): Promise<VersionRow | undefined> {
-  const row = await first<RawVersionRow>(
-    db,
-    sql`select ${VERSION} from versions where artifact_id = ${id} and version = ${version}`,
-  );
+  const row = await first<RawVersionRow>(db, versionQuery(id, version));
   return row && parsed(row);
 }
 
@@ -128,20 +131,17 @@ export interface VersionAuthor {
   device_id: string | null;
   device_name: string | null;
   owner_name: string | null;
+  owner_id: string | null;
 }
 
-/** Who saved each version of a page, or each of the `newest` ones. The newest comes first. */
-export const versionAuthors = (
-  db: D1Database,
-  id: string,
-  newest = Number.MAX_SAFE_INTEGER,
-): Promise<VersionAuthor[]> =>
-  all(
-    db,
-    sql`select v.version, v.created_at, v.created_by as device_id, d.name as device_name, u.name as owner_name
-      from versions v left join devices d on d.id = v.created_by left join users u on u.id = d.user_id
-      where v.artifact_id = ${id} order by v.version desc limit ${newest}`,
-  );
+/** Who saved each version of a page, or each of `those` versions `v`. The newest comes first. */
+export const versionAuthorsQuery = (id: string, those: Sql = sql`true`): Sql =>
+  sql`select v.version, v.created_at, v.created_by as device_id, d.name as device_name, u.name as owner_name,
+      u.id as owner_id
+    from versions v left join devices d on d.id = v.created_by left join users u on u.id = d.user_id
+    where v.artifact_id = ${id} and ${those} order by v.version desc`;
+
+export const versionAuthors = (db: D1Database, id: string) => all<VersionAuthor>(db, versionAuthorsQuery(id));
 
 /** Who makes versions: an agent's computer, or a person in the browser. */
 export type Maker = Extract<Actor, { id: string }>;

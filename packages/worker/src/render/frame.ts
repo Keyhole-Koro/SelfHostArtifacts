@@ -22,11 +22,3 @@ export const TAKE_LINE = `const takeLine = (frame, token, heard, again) => {
   return (message) => { if (port) port.postMessage(message); else early.push(message); };
 };
 `;
-
-/** startAgain() of frame/start.browser.ts. It goes with the inline scripts of the screens. */
-export const START_AGAIN = `const startAgain = (frame) => {
-  const address = new URL(frame.getAttribute("src"), location.href);
-  address.hash = location.hash;
-  frame.contentWindow.location.replace(address.href);
-};
-`;

@@ -1,4 +1,4 @@
-import { isGoingOn, isShown, turn } from "./turn.browser.ts";
+import { isGoingOn, isShown, lacksSomething, turn } from "./turn.browser.ts";
 
 /**
  * A screen that stays open follows what agents and other people do. Twice a minute, and whenever somebody comes back to
@@ -52,8 +52,8 @@ async function look(): Promise<void> {
     const { pulse } = (await answer.json()) as { pulse: string };
     const now = app()?.dataset;
     if (now?.["pulseAt"] !== at) return; // They have gone on to another one meanwhile.
-    // New is also a screen that the way back did not reach, as there was no network.
-    const isNew = !isShown() || pulse !== now["pulse"] || Date.now() - drawn > WHOLE_AFTER;
+    // New is also a screen that the way back did not reach, or not as a whole, as there was no network.
+    const isNew = !isShown() || lacksSomething() || pulse !== now["pulse"] || Date.now() - drawn > WHOLE_AFTER;
     if (isNew && !isBusy()) await turn(location.href, "refresh");
   } catch {
     // No network: the next time.

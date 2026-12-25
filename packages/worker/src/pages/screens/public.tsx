@@ -1,31 +1,15 @@
 import { Hono, type MiddlewareHandler } from "hono";
 import { raw } from "hono/html";
-import { fromForm, onlyOwner } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { forScript, Refusal } from "../../core/refusal.ts";
 import { mintContentToken, renewContentLease, SANDBOX_FLAGS, signedContentClaims } from "../../render/content.ts";
 import { frameSrc } from "../../render/doc.ts";
 import { START_FRAME } from "../../render/frame.ts";
 import { Time, TOKENS } from "../../ui/layout.tsx";
-import { closeLink, openLink, sharedPage, sharedVersion } from "../share.ts";
+import { sharedPage, sharedVersion } from "../share.ts";
 import { VIEWER_STYLES } from "./viewer-styles.ts";
 
 export const publicScreens = new Hono<AppEnv>();
-
-publicScreens.post("/a/:id/share", onlyOwner, fromForm, async (c) => {
-  await openLink(c.var.work, c.req.param("id"));
-  return c.redirect(`/a/${c.req.param("id")}?share=1`, 303);
-});
-
-publicScreens.post("/a/:id/share/reset", onlyOwner, fromForm, async (c) => {
-  await openLink(c.var.work, c.req.param("id"), { anew: true });
-  return c.redirect(`/a/${c.req.param("id")}?share=1`, 303);
-});
-
-publicScreens.post("/a/:id/share/off", onlyOwner, fromForm, async (c) => {
-  await closeLink(c.var.work, c.req.param("id"));
-  return c.redirect(`/a/${c.req.param("id")}?share=1`, 303);
-});
 
 /** Search engines leave out what somebody was sent a link to, also after the link was turned off. */
 const unlisted: MiddlewareHandler<AppEnv> = async (c, next) => {

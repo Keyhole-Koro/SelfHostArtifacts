@@ -52,9 +52,10 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
     labels: [long.slice(0, 30)],
   });
   await signedFetch(device, "DELETE", `/api/v1/artifacts/${(await published(`Old ${long}`, "Gone.")).slice(3)}`);
+  const alone = await published("Adrift", "Nobody knows where.");
   await browserPost("/watch", mika.cookie, { csrf: mika.csrf, page: id });
   await browserPost(`${page}/share`, mika.cookie, { csrf: mika.csrf });
-  const [shared] = /\/s\/[\w-]+\/[\w-]+/.exec(await (await browserGet(page, mika.cookie)).text())!;
+  const [shared] = /\/s\/[\w-]+\/[\w-]+/.exec(await (await browserGet(`${page}?share=1`, mika.cookie)).text())!;
   await send("POST", `/artifacts/${id}/comments`, { body: `Who has the ${long}?`, quote: "take the lamp" });
 
   const key = await issue("Paint the boat", {
@@ -89,6 +90,11 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
     ["A page", page, "Leave on Tuesday"],
     ["A page of HTML", chart, "High at noon"],
     ["The comments", `${page}?comments=1`, "Who has the"],
+    ["What is known of a page", `${page}?about=1`, "Labels"],
+    ["Who may read a page", `${page}?access=1`, "Who sees it"],
+    ["The public link of a page", `${page}?share=1`, "Public link"],
+    ["The versions of a page", `${page}?versions=1`, "latest"],
+    ["A page in no project", alone, "Nobody knows where"],
     ["An older version", `${page}/v/1`, "Leave on Monday"],
     ["A comparison", `${page}/diff?from=1&to=2`, "Leave on Tuesday"],
     ["The editor", `${page}/edit`, "Leave on Tuesday"],

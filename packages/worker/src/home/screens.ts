@@ -7,7 +7,7 @@ import { attempt } from "../core/attempt.ts";
 import { allOf, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import type { FactsRow } from "../fronts/blocks/facts.ts";
-import { issueLine } from "../fronts/done.ts";
+import { thingLine } from "../fronts/done.ts";
 import { faceOf } from "../fronts/face.ts";
 import { type PulseRow, pulseOf, sitePulseQuery } from "../fronts/pulse.ts";
 import { tidy } from "../fronts/shape.ts";
@@ -72,7 +72,7 @@ homeScreens.get("/", signedIn, async (c) => {
       projects,
       body: html`<main class="home" aria-labelledby="${HERE}"><header class="head"><div class="line">${dayHeading(screen.clock)}</div></header>${body}</main>`,
       pulse: { now: pulseOf(pulse), at: "/pulse" },
-      toast: issueLine(screen, addressOf),
+      toast: thingLine(screen, addressOf),
     }),
   );
 });

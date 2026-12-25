@@ -30,7 +30,7 @@ export interface CommentRow {
 }
 
 /** With the person whose agent wrote it. */
-export type ListedComment = CommentRow & { agent_of: string | null; by_owner: number };
+export type ListedComment = CommentRow & { agent_of: string | null; agent_of_id: string | null; by_owner: number };
 
 export interface Thread {
   first: ListedComment;
@@ -43,14 +43,13 @@ export const MAX_QUOTE_CHARS = 500;
 // --- What is there ---
 
 /** The comments on a page, the oldest first. */
-export const listComments = (db: D1Database, page: string): Promise<ListedComment[]> =>
-  all(
-    db,
-    sql`select c.*, u.name as agent_of,
-        exists (select 1 from users w where w.id = c.author_user and w.role = 'root') as by_owner from comments c
-      left join devices d on d.id = c.author_device left join users u on u.id = d.user_id
-      where c.artifact_id = ${page} order by c.created_at, c.id`,
-  );
+export const commentsQuery = (page: string): Sql =>
+  sql`select c.*, u.name as agent_of, u.id as agent_of_id,
+      exists (select 1 from users w where w.id = c.author_user and w.role = 'root') as by_owner from comments c
+    left join devices d on d.id = c.author_device left join users u on u.id = d.user_id
+    where c.artifact_id = ${page} order by c.created_at, c.id`;
+
+export const listComments = (db: D1Database, page: string): Promise<ListedComment[]> => all(db, commentsQuery(page));
 
 /** Threads, oldest first, each with its replies. */
 export function threadsOf(comments: ListedComment[]): Thread[] {
@@ -72,9 +71,14 @@ const isThread = (page: string, id: string): Sql => sql`${isHere(page, id)} and 
 export const OPEN_THREADS = sql`(select count(*) from comments
   where artifact_id = a.id and ${STARTS_THREAD} and resolved_at is null)`;
 
+/** The threads of a page that wait to be settled, each with the passage that it is about. */
+export const openThreadsQuery = (page: string): Sql =>
+  sql`select id, quote from comments where artifact_id = ${page} and ${STARTS_THREAD} and resolved_at is null
+    order by created_at, id`;
+
 /** Who can be named in a comment on this page: everybody who sees it. */
-export const peopleToName = (db: D1Database, page: string): Promise<{ id: string; name: string }[]> =>
-  all(db, sql`select u.id, u.name from users u where ${whoSees(page)} order by u.name`);
+export const namesQuery = (page: string): Sql =>
+  sql`select u.id, u.name from users u where ${whoSees(page)} order by u.name`;
 
 // --- Who may do what with them, on a page that they see ---
 

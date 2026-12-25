@@ -1,4 +1,5 @@
 import { all, csrf, find, make } from "../dom.browser.ts";
+import { showPart } from "../go.browser.ts";
 import type { Lang } from "../lang.ts";
 import { type Answer, isSignedOut, pageOf, post, reach, sayWhy } from "../reach.browser.ts";
 import { keepAsked } from "./asked.browser.ts";
@@ -20,9 +21,9 @@ const root = document.documentElement;
 const t = SCRIPT_WORDS[root.lang as Lang];
 const app = (from: ParentNode = document) => from.querySelector<HTMLElement>(".app");
 
-/** The addresses of screens with this frame. A page has none so far, and a file of an issue is no screen. */
+/** The addresses of screens with this frame. Where a page is edited or compared has none so far, a file is no screen. */
 const FRAMED =
-  /^\/(?:$|(?:pages|activity|notifications|search|new|account)$|(?:p|projects)\/|settings(?:\/|$)|issues(?:\/(?!files\/)|$))/;
+  /^\/(?:$|(?:pages|activity|notifications|search|new|account)$|(?:p|projects)\/|settings(?:\/|$)|issues(?:\/(?!files\/)|$)|a\/[0-9a-z]{16}(?:\/v\/\d+)?$)/;
 /** Whether one can go from here to there without a page that loads. */
 export const isNear = ({ origin, pathname }: URL): boolean =>
   !!app() && origin === location.origin && FRAMED.test(pathname);
@@ -33,7 +34,7 @@ function withoutDid(address: URL | string): URL {
   if (url.searchParams.has("did")) url.searchParams.delete("did");
   return url;
 }
-history.replaceState(null, "", withoutDid(location.href));
+history.replaceState(history.state, "", withoutDid(location.href));
 
 /** The address without what only opens a sheet. */
 const addressNow = () => location.pathname + location.search;
@@ -76,7 +77,7 @@ export async function turn(address: string, how: How = "push", held?: Element | 
   try {
     const answer = await reach(address, { signal });
     if (signal.aborted) return;
-    if (!answer) return isAsked ? say(t.unreachable) : undefined;
+    if (!answer) return isAsked || lacksSomething() ? say(t.unreachable) : undefined;
     const isThere = answer.ok && isNear(answer.url);
     // The answer does not tell to which part of the screen the link leads.
     if (how === "push") answer.url.hash = new URL(address, location.href).hash;
@@ -85,6 +86,9 @@ export async function turn(address: string, how: How = "push", held?: Element | 
     isDone(signal);
   }
 }
+
+/** A screen that has come back from before lacks what only the server can say, such as where the files of a page are. */
+export const lacksSomething = (): boolean => !!document.querySelector("[data-kept]");
 
 /**
  * Sends a form as if the page did, and shows where it leads. What the server refuses, it says in a line. Another press
@@ -148,9 +152,9 @@ async function put({ title, app: to }: Look, how: How, signal: AbortSignal, held
     // On the way back a search is again as it was, also for whoever has not left its field.
     if (how === "back")
       for (const field of all<HTMLInputElement>("[data-live]", from)) field.value = field.defaultValue;
-    document.dispatchEvent(new Event("turned"));
+    document.dispatchEvent(new CustomEvent("turned", { detail: how }));
     // Only when it is gone to does the browser scroll to a part of the screen, and mark it (:target).
-    if (how === "push" && location.hash) location.replace(location.hash);
+    if (how === "push" && location.hash) showPart(location.hash);
   };
   const isAlreadyThere = how === "back" && isDrawn;
   if (!glides(from, to) || isAlreadyThere || !document.startViewTransition || calm.matches || phone.matches)

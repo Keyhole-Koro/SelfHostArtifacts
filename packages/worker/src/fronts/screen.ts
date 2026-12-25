@@ -7,6 +7,8 @@ import {
   dockOf,
   type Frame,
   frame,
+  homePlace,
+  leftPlace,
   type Panes,
   panes,
   projectAddress,
@@ -68,7 +70,7 @@ export function projectScreen(it: Around, drawn: Drawn): Html {
     trail,
     facts: trail ? null : regions.header,
     tools: tools ?? (mayChange && it.front && !bar ? changeButton(it, at) : null),
-    places: arranging ? [] : placesOf(it, shape, at),
+    places: arranging ? [] : placesOf(it, shape, at, !!trail),
     place: drawn.place,
     filled: drawn.filled,
     left: regions.left,
@@ -118,9 +120,9 @@ function dockPlaces(it: Around, { places = [], left }: Panes, at: Drawn["at"]): 
   const t = FRAME_WORDS[screen.lang];
   const more = !!left || places.length > 3;
   return [
-    { href: "/", icon: "home", label: t.home, waiting: screen.viewer.deciding },
+    homePlace(screen),
     ...places.slice(0, more ? 2 : 3),
-    ...(more ? [{ href: "#left", icon: "list" as const, label: t.more }] : []),
+    ...(more ? [leftPlace(screen)] : []),
     ...(mayChange && it.front
       ? [
           {
@@ -136,11 +138,11 @@ function dockPlaces(it: Around, { places = [], left }: Panes, at: Drawn["at"]): 
 
 /** The same where one thing of the project stands: home, the list that it is in, all else at the left, and what one does. */
 function dockInside({ screen }: Around, { places = [], left }: Panes, { acts = [] }: Drawn): DockPlace[] {
-  const t = FRAME_WORDS[screen.lang];
   return [
-    { href: "/", icon: "home", label: t.home, waiting: screen.viewer.deciding },
-    ...places.filter(({ current }) => current),
-    ...(left || places.length ? [{ href: "#left", icon: "list" as const, label: t.more }] : []),
+    homePlace(screen),
+    // There is room for five. The list stands also at the left.
+    ...(acts.length < 3 ? places.filter(({ current }) => current) : []),
+    ...(left || places.length ? [leftPlace(screen)] : []),
     ...acts,
   ];
 }

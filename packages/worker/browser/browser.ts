@@ -111,7 +111,9 @@ export function inside(where: Page | Locator, title: string): FrameLocator {
 }
 
 /** A paper is a page that a link has opened inside the page: its frame with the bar, and what is written on it. */
-export const paper = (page: Page, title: string): Locator => page.getByRole("region", { name: title });
+export const papers = (page: Page): Locator => page.getByRole("main").getByRole("region");
+export const paper = (page: Page, title: string): Locator =>
+  page.getByRole("main").getByRole("region", { name: title });
 export const onPaper = (page: Page, title: string): FrameLocator => paper(page, title).frameLocator("iframe");
 
 /** What the site has kept in the browser, such as the papers that are open: it does that a moment after each change. */

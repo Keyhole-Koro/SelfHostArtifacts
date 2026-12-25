@@ -107,11 +107,11 @@ describe("projects", () => {
     );
   });
 
-  it("lets the owner move a page from its viewer, and not a viewer", async () => {
+  it("lets the owner move a page beside it, and not a viewer", async () => {
     const device = await createDevice();
     const page = await publish(device, PAGE, { project: "Epsilon" });
     const owner = await sessionCookie("root");
-    const html = await (await browserGet(`/a/${page.body.id}`, owner.cookie)).text();
+    const html = await (await browserGet(`/a/${page.body.id}?move=1`, owner.cookie)).text();
     expect(html).toContain(`action="/a/${page.body.id}/project"`);
     expect(html).toContain('href="/p/Epsilon"');
 
@@ -127,7 +127,7 @@ describe("projects", () => {
     ).toBe(400);
 
     const viewer = await sessionCookie("viewer");
-    expect(await (await browserGet(`/a/${page.body.id}`, viewer.cookie)).text()).not.toContain('/project"');
+    expect(await (await browserGet(`/a/${page.body.id}?move=1`, viewer.cookie)).text()).not.toContain('/project"');
     expect(
       (await browserPost(`/a/${page.body.id}/project`, viewer.cookie, { csrf: viewer.csrf, project: "Eta" })).status,
     ).toBe(403);

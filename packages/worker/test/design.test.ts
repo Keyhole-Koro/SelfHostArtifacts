@@ -146,9 +146,8 @@ describe("design instructions", () => {
     expect(await (await browserGet("/projects/Begun", owner.cookie)).text()).not.toContain(
       "Write instructions for Begun",
     );
-    const page = await (await browserGet(`/a/${id}`, owner.cookie)).text();
-    expect(page).toContain("agents follow this");
-    expect(page).toContain("Agents read this page before they make a page in Begun, and follow it");
+    const page = await (await browserGet(`/a/${id}?about=1`, owner.cookie)).text();
+    expect(page).toContain("Read it before they make a page in Begun, and follow it");
 
     const all = await begin("");
     expect(all.status).toBe(303);
@@ -171,7 +170,7 @@ describe("design instructions", () => {
     // Neither the label, nor the template, nor a copy of a labeled template page.
     const label = await browserPost(`/a/${notes}/labels`, editor.cookie, {
       csrf: editor.csrf,
-      add: `x, ${DESIGN_LABEL}`,
+      labels: `x, ${DESIGN_LABEL}`,
     });
     expect([label.status, await label.text()]).toEqual([
       403,
@@ -209,19 +208,22 @@ describe("design instructions", () => {
       { error: "Agents follow this page, so only the owner can change it." },
     ]);
     expect(
-      (await browserPost(`/a/${mine}/labels/remove`, editor.cookie, { csrf: editor.csrf, label: DESIGN_LABEL })).status,
+      (await browserPost(`/a/${mine}/labels`, editor.cookie, { csrf: editor.csrf, had: DESIGN_LABEL, labels: "" }))
+        .status,
     ).toBe(403);
-    const page = await (await browserGet(`/a/${mine}`, editor.cookie)).text();
+    const page = await (await browserGet(`/a/${mine}?about=1`, editor.cookie)).text();
     expect(page).toContain("Look");
     expect(page).not.toContain(`href="/a/${mine}/edit"`);
-    expect(page).not.toContain("agents follow this");
+    expect(page).not.toContain("follow it");
     expect(await texts()).toEqual(["# Look\n\nCalm."]);
 
     // The owner's agent labels a page the editor saved last: agents follow it once the owner has saved it.
     await signedJson(device, "POST", `/api/v1/artifacts/${notes}/labels`, { add: [DESIGN_LABEL] });
     expect((await design(device, "Mine")).left_out).toEqual([{ url: `${ORIGIN}/a/${notes}`, why: "author" }]);
     expect(await texts()).toEqual(["# Look\n\nCalm."]);
-    expect(await (await browserGet(`/a/${notes}`, owner.cookie)).text()).toContain("agents do not follow this");
+    expect(await (await browserGet(`/a/${notes}?about=1`, owner.cookie)).text()).toContain(
+      "Do not follow it: Viewer saved it last. They do once you have saved it yourself",
+    );
     expect(await (await browserGet("/settings/design", owner.cookie)).text()).toContain(
       "Viewer saved it last. Read it, and save it yourself if agents are to follow it.",
     );

@@ -43,18 +43,6 @@ export function childrenOf(rows: TreeRow[]): Map<string | null, TreeRow[]> {
   return out;
 }
 
-/** The pages from the top down to (not including) `id`. */
-export function ancestorsOf(rows: TreeRow[], id: string): TreeRow[] {
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  const out: TreeRow[] = [];
-  let at = byId.get(id)?.parent;
-  while (at && byId.has(at) && !out.some((r) => r.id === at)) {
-    out.unshift(byId.get(at)!);
-    at = byId.get(at)!.parent;
-  }
-  return out;
-}
-
 /** The pages with the same parent as `id`, in order, its own entry included. */
 export function siblingsOf(rows: TreeRow[], id: string): TreeRow[] {
   const self = rows.find((r) => r.id === id);

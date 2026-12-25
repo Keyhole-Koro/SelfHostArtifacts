@@ -7,6 +7,7 @@ import { sql } from "../../core/sql.ts";
 import { around } from "../../fronts/around.ts";
 import { inside } from "../../fronts/inside.ts";
 import { renderMarkdown } from "../../render/markdown.ts";
+import { onlyLooks } from "../../ui/comment.ts";
 import { projectAddress } from "../../ui/frame.ts";
 import { attributes, type Html, html, type Piece, raw } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
@@ -171,10 +172,7 @@ function parts({ screen: { lang }, issue }: Shown, add: string | false): Html | 
 /** The field for the next comment, or why there is none. */
 function say({ screen, key, row: { project }, mayWrite, mayChange }: Shown, isFirst: boolean): Html {
   const t = ISSUE_WORDS[screen.lang];
-  if (!mayWrite) {
-    const next = `/auth/login?next=${encodeURIComponent(`/issues/${key}`)}`;
-    return html`<p class="soft">${title(t.viewOnly)} <a href="${next}">${t.signIn}</a></p>`;
-  }
+  if (!mayWrite) return onlyLooks(screen);
   const field = writer(screen, {
     label: t.comment,
     says: t.write,

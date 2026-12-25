@@ -1,10 +1,10 @@
 /** Where papers go: the two layouts, all canvases together, and what is dropped among them. */
 import { describe, expect, it } from "@artifact/testing";
-import { arrange, dropAt, nothing, type Placed } from "../src/ui/papers/arrange.ts";
-import type { Box, Placement, Rect } from "../src/ui/papers/engine.ts";
-import { clampBox, floatNear, shares, simpleLayout } from "../src/ui/papers/layout.ts";
-import { createEngine } from "../src/ui/papers/paper-in-paper.ts";
-import { type Paper, Papers, type Sheet } from "../src/ui/papers/state.ts";
+import { arrange, contentOf, dropAt, nothing, type Placed, stack } from "../src/pages/papers/arrange.ts";
+import type { Box, Placement, Rect } from "../src/pages/papers/engine.ts";
+import { BAR, clampBox, floatNear, GAP, shares, simpleLayout } from "../src/pages/papers/layout.ts";
+import { createEngine } from "../src/pages/papers/paper-in-paper.ts";
+import { type Paper, Papers, type Sheet } from "../src/pages/papers/state.ts";
 
 /** A page, and how to open papers in it. */
 function page() {
@@ -61,9 +61,9 @@ describe("the simple layout", () => {
     for (const paper of [engine, sails, oil]) {
       const [outer, inner] = [boxOf(all, paper.parent), boxOf(all, paper)];
       expect(outer.bar).toBe(true);
-      expect(outer.content!.y).toBe(34);
+      expect(outer.content!.y).toBe(BAR);
       expect(inner.x).toBeGreaterThanOrEqual(outer.x);
-      expect(inner.y).toBeGreaterThanOrEqual(outer.y + 34);
+      expect(inner.y).toBeGreaterThanOrEqual(outer.y + BAR);
       expect(right(inner)).toBeLessThanOrEqual(right(outer));
       expect(bottom(inner)).toBeLessThanOrEqual(bottom(outer));
     }
@@ -107,7 +107,7 @@ describe("the simple layout", () => {
     const [outer, inner] = [boxOf(all, kites), boxOf(all, string)];
     expect(inner).toMatchObject({ x: outer.x, w: outer.w });
     // The room there is taller than wide, so it goes above the content, below the bar.
-    expect(inner.y).toBe(outer.y + 34);
+    expect(inner.y).toBe(outer.y + BAR);
     expect(outer.y + outer.content!.y).toBeGreaterThan(bottom(inner));
     expectInside(all.boxes, 2000, 900);
   });
@@ -142,8 +142,8 @@ describe("the simple layout", () => {
     const engine = open(boat);
     const all = simpleLayout(papers, boat, 480, 360, true);
     expect(boxOf(all, boat)).toMatchObject({ x: 0, y: 0, w: 480, h: 360, bar: true });
-    expect(boxOf(all, boat).content!.y).toBe(34);
-    expect(boxOf(all, engine).y).toBe(34);
+    expect(boxOf(all, boat).content!.y).toBe(BAR);
+    expect(boxOf(all, engine).y).toBe(BAR);
   });
 
   it("keeps a floating paper inside the area, and floats it near where it was", () => {
@@ -190,7 +190,7 @@ describe("paper-in-paper's layout", () => {
     expect(root.y + root.content!.y).toBe(0);
     for (const id of ids) expect(boxes.get(id)!.bar, id).toBe(true);
     expect(boxes.get("c")!.x).toBeGreaterThanOrEqual(boxes.get("p0")!.x);
-    expect(boxes.get("c")!.y).toBeGreaterThanOrEqual(boxes.get("p0")!.y + 34);
+    expect(boxes.get("c")!.y).toBeGreaterThanOrEqual(boxes.get("p0")!.y + BAR);
   });
 
   it("gives the paper the reader uses more room, and folds the others into tabs when the room runs out", () => {
@@ -207,7 +207,7 @@ describe("paper-in-paper's layout", () => {
     expect(small.labels.length).toBeGreaterThan(0);
     expect(small.labels.map(({ id }) => id)).not.toContain("p4");
     for (const [id, { content }] of small.boxes)
-      if (id !== "root" && content) expect(Math.min(content.w, content.h + 34), id).toBeGreaterThanOrEqual(150);
+      if (id !== "root" && content) expect(Math.min(content.w, content.h + BAR), id).toBeGreaterThanOrEqual(150);
     for (const { id, y, h } of small.labels) {
       expect(ids).toContain(id);
       expect(y).toBeGreaterThanOrEqual(0);
@@ -262,13 +262,13 @@ describe("paper-in-paper's layout", () => {
     engine.add("g", "f", null, "Inside");
     const { boxes } = engine.layout(480, 360, true);
     expect(boxes.get("f")).toMatchObject({ x: 0, y: 0, w: 480, h: 360, bar: true });
-    expect(boxes.get("g")!.y).toBeGreaterThanOrEqual(34);
+    expect(boxes.get("g")!.y).toBeGreaterThanOrEqual(BAR);
     engine.remove("f");
     expect(engine.layout(480, 360, true).boxes.size).toBe(0);
   });
 });
 
-describe("the frame's area", () => {
+describe("the desk", () => {
   it("has the floating papers above the others, inside it, each with a corner to size it by", () => {
     const { papers, root, open } = page();
     const [boat, garden, kites] = [open(), open(), open()];
@@ -282,22 +282,56 @@ describe("the frame's area", () => {
     expect(layers).toEqual([...layers].sort((a, b) => a - b));
     expect(new Set(layers).size).toBe(5);
     expect(all.corners).toMatchObject([
-      { paper: garden, box: { x: 784, y: 584, w: 16, h: 16 } },
-      { paper: kites, box: { x: 294, y: 194 } },
+      { paper: garden, box: { x: 772, y: 572, w: 28, h: 28 } },
+      { paper: kites, box: { x: 282, y: 182 } },
     ]);
     for (const { sheet, layer } of all.lines) expect(layer).toBeGreaterThan(of(sheet).layer);
   });
 
-  it("says how much of the page's right side is covered, where the page has its button", () => {
-    const { papers, open } = page();
-    expect(arrange(papers, 1000, 600).cover).toBe(0);
+  it("shows a little of a sheet around each paper that lies on it, whatever lays them out", () => {
+    for (const engine of [undefined, createEngine]) {
+      const { papers, root, open } = page();
+      if (engine) papers.layOutWith(engine);
+      const [boat, garden] = [open(), open()];
+      const sails = open(boat);
+      const { sheets } = arrange(papers, 1200, 700);
+      const of = (sheet: Sheet) => sheets.get(sheet)!;
+      const shown = contentOf(of(root))!;
+      expect(shown).toMatchObject({ x: 0, y: 0, h: 700 });
+      for (const paper of [boat, garden, sails]) {
+        const [{ box }, { room }] = [of(paper), of(paper.parent)];
+        const around = [box.x - room.x, box.y - room.y, right(room) - right(box), bottom(room) - bottom(box)];
+        for (const gap of around) expect(gap, paper.id).toBeGreaterThanOrEqual(GAP);
+        expect(overlap(box, contentOf(of(paper.parent))!), paper.id).toBe(false);
+      }
+      expect(Math.max(of(garden).box.x, of(boat).box.x) - right(shown)).toBeGreaterThanOrEqual(GAP);
+      expect(overlap(of(garden).box, of(boat).box)).toBe(false);
+    }
+  });
+
+  it("has room for one thing at a time where it is narrow, and then the last one touched covers it", () => {
+    const { papers, root, open } = page();
     const boat = open();
-    const { cover } = arrange(papers, 1000, 600);
-    expect(cover).toBe(1000 - 542); // all that is right of the page's own content
-    papers.float(boat, { x: 900, y: 300, w: 300, h: 200 });
-    expect(arrange(papers, 1000, 600).cover).toBe(0);
-    papers.canvasOf(boat).box = { x: 600, y: 20, w: 300, h: 200 };
-    expect(arrange(papers, 1000, 600).cover).toBe(400);
+    const engine = open(boat);
+    papers.touch(engine);
+    papers.touch(boat);
+    const { sheets, lines, corners } = stack(papers, 390, 700);
+    expect([...sheets].sort(([, a], [, b]) => a.layer - b.layer).map(([sheet]) => sheet)).toEqual([root, engine, boat]);
+    expect(contentOf(sheets.get(root)!)).toEqual({ x: 0, y: 0, w: 390, h: 700 });
+    for (const paper of [boat, engine]) {
+      expect(sheets.get(paper)!.box).toEqual({ x: 0, y: 0, w: 390, h: 700 });
+      expect(contentOf(sheets.get(paper)!)).toEqual({ x: 0, y: BAR, w: 390, h: 700 - BAR });
+    }
+    expect([...lines, ...corners]).toEqual([]);
+  });
+
+  it("shows nothing but the page there while something beside it is about the page", () => {
+    const { papers, root, open } = page();
+    open(open());
+    const { sheets, lines, corners } = stack(papers, 390, 700, true);
+    expect([...sheets.keys()]).toEqual([root]);
+    expect(contentOf(sheets.get(root)!)).toEqual({ x: 0, y: 0, w: 390, h: 700 });
+    expect([...lines, ...corners]).toEqual([]);
   });
 
   it("shows the papers that paper-in-paper folds away as tabs, and closes those that it closes", () => {
@@ -309,7 +343,7 @@ describe("the frame's area", () => {
     arrange(papers, 700, 300);
     for (let round = 0; round < 5; round++) papers.makeRoom(garden);
     const { tabs, sheets } = arrange(papers, 440, 300);
-    expect(tabs).toMatchObject([{ paper: boat, box: { x: 0, w: 22 } }]);
+    expect(tabs).toMatchObject([{ paper: boat, box: { x: 0, w: 36 } }]);
     expect([...sheets.keys()]).toEqual([root, garden, engine]);
     for (let round = 0; round < 60; round++) papers.makeRoom(garden);
     expect(arrange(papers, 440, 300).tabs).toEqual([]);
@@ -318,7 +352,7 @@ describe("the frame's area", () => {
   });
 });
 
-describe("what is dropped in the frame's area", () => {
+describe("what is dropped on the desk", () => {
   /** Where something goes: its parent, the paper that is behind it then, and whether it goes before the content. */
   const goes = (papers: Papers, x: number, y: number, dragged?: Paper) => {
     const drop = dropAt(papers, arrange(papers, 1200, 600), x, y, dragged);
@@ -378,17 +412,17 @@ describe("what is dropped in the frame's area", () => {
   it("is shown by a line in the room, in front of what comes next or at the end", () => {
     const { papers, open } = page();
     open();
-    const all = arrange(papers, 1206, 700); // the content is 655 wide, the paper 545
+    const all = arrange(papers, 1206, 700); // the content is 655 wide, and the paper 539 with six pixels around it
     expect(dropAt(papers, all, 10, 300)).toMatchObject({
       room: { x: 0, y: 0, w: 1206, h: 700 },
       line: { x: 2, y: 8, w: 4, h: 684 },
     });
-    expect(dropAt(papers, all, 600, 300)!.line).toEqual({ x: 658, y: 8, w: 4, h: 684 });
+    expect(dropAt(papers, all, 600, 300)!.line).toEqual({ x: 658, y: 14, w: 4, h: 672 });
     expect(dropAt(papers, all, 1200, 10)!.line).toEqual({ x: 1200, y: 8, w: 4, h: 684 });
     expect(dropAt(papers, all, 1200, 100)).toMatchObject({
-      room: { x: 661, y: 34, w: 545, h: 666 },
-      line: { x: 669, y: 36, w: 529, h: 4 },
+      room: { x: 661, y: 46, w: 539, h: 648 },
+      line: { x: 669, y: 48, w: 523, h: 4 },
     });
-    expect(dropAt(papers, all, 1200, 600)!.line).toEqual({ x: 669, y: 694, w: 529, h: 4 });
+    expect(dropAt(papers, all, 1200, 600)!.line).toEqual({ x: 669, y: 688, w: 523, h: 4 });
   });
 });

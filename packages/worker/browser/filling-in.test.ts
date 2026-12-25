@@ -118,7 +118,7 @@ ${forged} <input type="checkbox" data-fill="1" title="Forged"> <span class="fill
     await bread.fill("Mika");
     await expect(page.getByText("Saving…")).toBeVisible();
     await page.evaluate(() => {
-      Object.defineProperty(document, "visibilityState", { value: "hidden" });
+      Object.defineProperty(document, "hidden", { value: true });
       document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
     });
     await expect(page.getByText("Saved", { exact: true })).toBeVisible();
@@ -170,10 +170,11 @@ ${forged} <input type="checkbox" data-fill="1" title="Forged"> <span class="fill
     await page.context().setOffline(true);
     await bread.fill("Mika");
     await expect(page.getByText("Not saved yet: the site could not be reached.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
     await page.context().setOffline(false);
-    await page.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 
+    await page.context().unrouteAll(); // or Playwright would hold back a request that outlives the page and is redirected
     await page.context().clearCookies();
     await bread.fill("Noa");
     await expect(page.getByText("Not saved: you are signed out.")).toBeVisible();

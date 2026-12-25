@@ -1,0 +1,134 @@
+/**
+ * A page on its screen. The server draws an empty `.stage` and says at it what the page is (pages/screens/page-view.ts).
+ * What is in it the scripts here put there, and no answer of the server touches it again: the page stays as it is while
+ * the panel beside it comes and goes.
+ */
+import { tokenIn } from "../../render/frame/line.browser.ts";
+import { type Arrived, arrived, type FromFrame, type ToFrame } from "../../render/messages.ts";
+import { make } from "../../ui/dom.browser.ts";
+import { isSignedOut, reach, sayWhy } from "../../ui/reach.browser.ts";
+import type { Source } from "../papers/items.ts";
+import { keepOpen } from "./lease.browser.ts";
+import { Strip } from "./strip.browser.ts";
+
+/** What is open of the page: one version of it, in a frame of its own. */
+export interface Open {
+  readonly frame: HTMLIFrameElement;
+  /** What opens the files of this version, in their address. Only the document there knows it. */
+  readonly token: string;
+  readonly base: string;
+  /** What the reader has filled in makes a new version of what is open. */
+  version: number;
+  /** Ends when another version is opened in its place, or another screen. */
+  readonly over: AbortSignal;
+}
+
+/**
+ * What happens on it: a version was `opened`, and is `ready` to hear what the screen says; or the server has `told` more
+ * of the page, as after every step on its screen and whenever something is new.
+ */
+type Happening = "opened" | "ready" | "told";
+
+export class Stage {
+  /** Where the page is, with the papers that are open in it (../papers/desk.browser.ts). */
+  readonly area = make("div", { className: "desk" });
+  /** What there is to say of it, below. */
+  readonly strip = new Strip();
+  /** The address of its screen, whatever is open beside the page. */
+  readonly path = location.pathname;
+  readonly #end = new AbortController();
+  /** Ends when another screen comes in the place of this one. */
+  readonly over = this.#end.signal;
+  readonly box: HTMLElement;
+  /** The place in the page that its address names. */
+  hash = "";
+  open!: Open;
+  #closing: AbortController | undefined;
+
+  constructor(box: HTMLElement) {
+    this.box = box;
+    this.over.addEventListener("abort", () => this.#closing?.abort());
+    box.replaceChildren(this.area, this.strip.element);
+  }
+
+  /** What the server has said last. */
+  get about() {
+    const { page = "", title = "", src = "", version, by = "", quotes = "[]", engine = "" } = this.box.dataset;
+    const is = (what: string) => this.box.dataset[what] !== undefined;
+    return {
+      page,
+      title,
+      /** An address of its files, for ten minutes. */
+      src,
+      /** The version that belongs on this screen, and who has saved it. */
+      version: Number(version),
+      by,
+      /** The passages with open comments, as JSON. */
+      quotes,
+      /** The script of the other layout of the papers. */
+      engine,
+      /** The reader may fill in the fields of the page, */
+      canFill: is("fill"),
+      /** may comment on it, */
+      canSay: is("say"),
+      /** and has just brought back an older version, which is a newer one now. */
+      isAsked: is("asked"),
+    };
+  }
+
+  /** The page as it is open, for whatever shows files of it. */
+  get source(): Source {
+    const { base, version } = this.open;
+    return { id: this.about.page, version, base };
+  }
+
+  when(what: Happening, act: () => void): void {
+    this.box.addEventListener(what, act, { signal: this.over });
+  }
+  happened(what: Happening): void {
+    this.box.dispatchEvent(new Event(what));
+  }
+
+  /** Hears the messages of this type that come out of the page's frame. */
+  hears(type: FromFrame["type"], heard: (message: Arrived) => void, signal = this.over): void {
+    const listen = ({ data, source }: MessageEvent) => {
+      const message = arrived(data);
+      if (message?.type === type && source === this.open.frame.contentWindow) heard(message);
+    };
+    addEventListener("message", listen, { signal });
+  }
+  tell(message: ToFrame): void {
+    this.open.frame.contentWindow?.postMessage(message, "*");
+  }
+
+  /** Opens a version of the page in the place of the one that is open. */
+  show(src: string, version: number): void {
+    this.#closing?.abort();
+    this.open?.frame.remove();
+    this.#closing = new AbortController();
+    const { signal: over } = this.#closing;
+    const { page, title } = this.about;
+    // A browser opens a frame that comes back at the address which it had there the last time. It knows it by its name.
+    const frame = make("iframe", { title, name: crypto.randomUUID(), src: src + this.hash });
+    frame.setAttribute("sandbox", this.box.dataset["sandbox"] ?? "");
+    const token = tokenIn(src);
+    this.open = { frame, token, base: `/c/${token}/`, version, over };
+    keepOpen(frame, page, token, over, () => this.hash);
+    this.hears("artifact:ready", (message) => message["token"] === token && this.happened("ready"), over);
+    this.area.prepend(frame);
+    this.happened("opened");
+  }
+
+  /** Opens the latest version. The reader stays where they are in the page. */
+  async showLatest(): Promise<void> {
+    const answer = await reach(`/a/${this.about.page}/token?lease=1`, { headers: { accept: "application/json" } });
+    if (this.over.aborted) return;
+    if (!answer?.ok || isSignedOut(answer)) return sayWhy(answer);
+    const { src, version } = JSON.parse(answer.text) as { src: string; version: number };
+    this.show(src, version);
+  }
+
+  end(): void {
+    this.#end.abort();
+  }
+}

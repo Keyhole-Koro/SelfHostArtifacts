@@ -55,20 +55,17 @@ export interface LinkedPage {
 }
 
 /** The pages that link to this one. */
-export const linkedFrom = ({ db, actor }: Reader, id: string): Promise<LinkedPage[]> =>
-  all(
-    db,
-    sql`select a.id, a.title, a.project from links l join artifacts a on a.id = l.from_id
-      where l.to_id = ${id} and a.deleted_at is null and ${visibleTo(actor)} order by a.title`,
-  );
+export const linkedFromQuery = ({ actor }: Pick<Reader, "actor">, id: string): Sql =>
+  sql`select a.id, a.title, a.project from links l join artifacts a on a.id = l.from_id
+    where l.to_id = ${id} and a.deleted_at is null and ${visibleTo(actor)} order by a.title`;
 
 /** The pages that this one links to. */
-export const linksTo = ({ db, actor }: Reader, id: string): Promise<LinkedPage[]> =>
-  all(
-    db,
-    sql`select a.id, a.title, a.project from links l join artifacts a on a.id = l.to_id
-      where l.from_id = ${id} and a.deleted_at is null and ${visibleTo(actor)} order by a.title`,
-  );
+export const linksToQuery = ({ actor }: Pick<Reader, "actor">, id: string): Sql =>
+  sql`select a.id, a.title, a.project from links l join artifacts a on a.id = l.to_id
+    where l.from_id = ${id} and a.deleted_at is null and ${visibleTo(actor)} order by a.title`;
+
+export const linkedFrom = (reader: Reader, id: string) => all<LinkedPage>(reader.db, linkedFromQuery(reader, id));
+export const linksTo = (reader: Reader, id: string) => all<LinkedPage>(reader.db, linksToQuery(reader, id));
 
 // --- Search ---
 

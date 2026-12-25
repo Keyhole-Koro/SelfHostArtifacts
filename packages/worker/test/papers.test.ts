@@ -1,10 +1,10 @@
 /** The papers in a page: what they can show, what is open where, and what is kept of that. */
 import { describe, expect, it } from "@artifact/testing";
+import type { Engine } from "../src/pages/papers/engine.ts";
+import { isPageItself, itemFrom, pageOfPath, type Source } from "../src/pages/papers/items.ts";
+import { itemOf, readSaved, toSave } from "../src/pages/papers/saved.ts";
+import { divide, type Paper, Papers, type Sheet } from "../src/pages/papers/state.ts";
 import { pathOfPage } from "../src/render/links.ts";
-import type { Engine } from "../src/ui/papers/engine.ts";
-import { itemFrom, pageOfPath, type Source } from "../src/ui/papers/items.ts";
-import { itemOf, readSaved, toSave } from "../src/ui/papers/saved.ts";
-import { divide, type Paper, Papers, type Sheet } from "../src/ui/papers/state.ts";
 
 const ID = "abcdefghijklmnop";
 const source: Source = { id: ID, version: 1, base: "/c/token/" };
@@ -42,6 +42,13 @@ describe("what may be carried into the paper", () => {
     expect(itemFrom({ page: ID, version: 1.5 }, undefined)).toEqual({ page: ID, hash: "" });
     for (const bad of [{ page: "nope" }, { page: `${ID}x` }, {}, null, "files/a.pdf", 42])
       expect(itemFrom(bad, source), JSON.stringify(bad)).toBeUndefined();
+  });
+
+  it("knows a link to a place in the page itself from one to another version of it, or to another page", () => {
+    const leads = (path: string, from = source) => isPageItself(pageOfPath(path)!, from);
+    expect([leads(`/a/${ID}#boats`), leads(`/a/${ID}/v/1#boats`)]).toEqual([true, true]);
+    expect([leads(`/a/${ID}/v/2#boats`), leads(`/a/${"z".repeat(16)}#boats`)]).toEqual([false, false]);
+    expect(isPageItself({ page: ID, hash: "" }, undefined)).toBe(false);
   });
 });
 
@@ -130,6 +137,19 @@ describe("open papers", () => {
     papers.touch(garden);
     papers.close(garden);
     expect(papers.focused).toBeUndefined();
+  });
+
+  it("are left in turn, the one that was used last first, whatever is touched between them", () => {
+    const { papers, root, open } = page();
+    expect(papers.lastUsed).toBeUndefined();
+    const [boat, garden, kites] = [open(), open(), open()];
+    for (const sheet of [kites, boat, garden, root]) papers.touch(sheet);
+    const left: (Paper | undefined)[] = [];
+    while (papers.lastUsed) {
+      left.push(papers.lastUsed);
+      papers.close(papers.lastUsed);
+    }
+    expect(left).toEqual([garden, boat, kites]);
   });
 
   it("share what two of them have when the line between them moves", () => {

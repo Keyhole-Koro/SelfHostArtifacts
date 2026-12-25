@@ -5,7 +5,9 @@ import {
   browserPost,
   claimsOf,
   createDevice,
+  frameSrcOf,
   ORIGIN,
+  publicLinkOf,
   publish,
   ROOT,
   ranOut,
@@ -20,21 +22,12 @@ async function publishPage(html = "<h1>hello public</h1>") {
   return { device, id: body.id as string };
 }
 
-/** Turns the public link on as the owner and returns its path, read from the viewer page. */
+/** Turns the public link on as the owner and returns its path. */
 async function share(id: string, owner: { cookie: string; csrf: string }, path = ""): Promise<string> {
   const res = await browserPost(`/a/${id}/share${path}`, owner.cookie, { csrf: owner.csrf });
   expect(res.status).toBe(303);
   expect(res.headers.get("location")).toBe(`/a/${id}?share=1`);
-  const page = await (await browserGet(`/a/${id}?share=1`, owner.cookie)).text();
-  const url = page.match(/value="(http[^"]+\/s\/[^"]+)"/)?.[1];
-  expect(url).toBeDefined();
-  return new URL(url!).pathname;
-}
-
-async function iframeSrc(res: Response): Promise<string> {
-  const src = (await res.text()).match(/<iframe id="frame" src="([^"]+)"/)?.[1];
-  expect(src).toBeDefined();
-  return src!.replaceAll("&amp;", "&");
+  return publicLinkOf(id, owner);
 }
 
 describe("public links", () => {
@@ -47,7 +40,7 @@ describe("public links", () => {
     const res = await browserGet(path);
     expect(res.status).toBe(200);
     expect(res.headers.get("x-robots-tag")).toContain("noindex");
-    const src = await iframeSrc(res);
+    const src = await frameSrcOf(res);
     const content = await browserGet(src);
     expect(content.status).toBe(200);
     expect(await content.text()).toBe("<h1>hello public</h1>");
@@ -85,7 +78,7 @@ describe("public links", () => {
     const { device, id } = await publishPage("<p>v1</p>");
     const path = await share(id, owner);
     await publish(device, { "index.html": "<p>v2</p>" }, { id, base_version: 1 } as never);
-    const src = await iframeSrc(await browserGet(path));
+    const src = await frameSrcOf(await browserGet(path));
     expect(await (await browserGet(src)).text()).toBe("<p>v2</p>");
   });
 
@@ -93,7 +86,7 @@ describe("public links", () => {
     const owner = await sessionCookie(ROOT);
     const { id } = await publishPage();
     const path = await share(id, owner);
-    const src = await iframeSrc(await browserGet(path));
+    const src = await frameSrcOf(await browserGet(path));
     expect((await browserPost(`/a/${id}/share/off`, owner.cookie, { csrf: owner.csrf })).status).toBe(303);
     expect((await browserGet(path)).status).toBe(404);
     expect((await browserGet(`${path}/token`)).status).toBe(404);
@@ -117,9 +110,9 @@ describe("public links", () => {
   it("a new link ends the frames that were opened with the old one, and none gives the page's source", async () => {
     const owner = await sessionCookie(ROOT);
     const { id } = await publishPage();
-    const old = await iframeSrc(await browserGet(await share(id, owner)));
+    const old = await frameSrcOf(await browserGet(await share(id, owner)));
     expect((await browserGet(old)).status).toBe(200);
-    const now = await iframeSrc(await browserGet(await share(id, owner, "/reset")));
+    const now = await frameSrcOf(await browserGet(await share(id, owner, "/reset")));
     expect([(await browserGet(old)).status, (await browserGet(now)).status]).toEqual([403, 200]);
     expect((await browserGet(now.replace(/index\.html$/, "!artifact/raw/index.html"))).status).toBe(404);
   });
@@ -166,8 +159,8 @@ describe("public links", () => {
       .bind(id)
       .first<{ share_nonce: string | null }>();
     expect(row?.share_nonce).toBeNull();
-    // A viewer does not see the Share panel.
-    expect(await (await browserGet(`/a/${id}`, viewer.cookie)).text()).not.toContain("Create public link");
+    // Nobody else is offered it.
+    expect(await (await browserGet(`/a/${id}?share=1`, viewer.cookie)).text()).not.toContain(`/a/${id}/share"`);
   });
 
   it("records turning links on and off without the key", async () => {
@@ -197,7 +190,7 @@ describe("public links", () => {
     const owner = await sessionCookie(ROOT);
     const { id } = await publishPage();
     const path = await share(id, owner);
-    const src = await iframeSrc(await browserGet(path));
+    const src = await frameSrcOf(await browserGet(path));
     expect(claimsOf(src)).toHaveProperty("l");
     const late = await ranOut(src);
     expect((await browserGet(late)).status).toBe(403);

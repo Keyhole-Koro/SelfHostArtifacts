@@ -28,6 +28,8 @@ export const FRAME_WORDS = inLanguages({
     chooseProject: "Choose a project",
     copy: "Copy",
     copied: "Copied",
+    onlyLooks: "This browser only looks: it was signed in by a link from a computer.",
+    signInToWrite: "Sign in to write",
   },
   ja: {
     home: "ホーム",
@@ -50,6 +52,8 @@ export const FRAME_WORDS = inLanguages({
     chooseProject: "プロジェクトを選ぶ",
     copy: "コピー",
     copied: "コピーしました",
+    onlyLooks: "このブラウザーは見るだけです。パソコンのリンクでログインしています。",
+    signInToWrite: "ログインして書く",
   },
 });
 

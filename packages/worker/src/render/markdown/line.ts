@@ -68,7 +68,7 @@ export function lineToHtml(text: string, links: Links, depth = 0): string {
 }
 
 /** With these begins all that is more than plain text. */
-const SIGNS = /[\\\n`[!<&*_~hA-Z]/g;
+const SIGNS = /[\\\n`[!<&*_~h@A-Z]/g;
 
 /** Undefined for a sign that means nothing but itself. */
 function foundAt(line: Line, i: number): Found | undefined {
@@ -90,6 +90,8 @@ function foundAt(line: Line, i: number): Found | undefined {
     case "_":
     case "~":
       return emphasisAt(line, i);
+    case "@":
+      return personAt(line, i);
     case "h":
     case "H":
       return bareUrlAt(line, i) ?? issueAt(line, i);
@@ -167,6 +169,12 @@ function emphasisAt({ text, emphasisEnd, within }: Line, i: number): Found {
   if (end === undefined) return { html: mark, end: from };
   const tag = sign === "~" ? "del" : mark.length === 2 ? "strong" : "em";
   return { html: `<${tag}>${within(text.slice(from, end))}</${tag}>`, end: end + mark.length };
+}
+
+/** "@Sam", but not what stands in an address like sam@example.com. */
+function personAt({ text, links }: Line, i: number): Found | undefined {
+  const found = WORD.test(text[i - 1] ?? "") ? undefined : links.person(text, i);
+  return found && { html: found.html, end: i + found.length };
 }
 
 function issueAt({ text, links }: Line, i: number): Found | undefined {

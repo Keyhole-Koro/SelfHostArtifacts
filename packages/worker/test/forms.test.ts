@@ -17,7 +17,6 @@ const FORMS: Record<string, string[]> = {
     "POST /a/:id/access/remove",
     "POST /a/:id/edit",
     "POST /a/:id/labels",
-    "POST /a/:id/labels/remove",
     "POST /a/:id/order",
     "POST /a/:id/parent",
     "POST /a/:id/presence",
@@ -25,6 +24,8 @@ const FORMS: Record<string, string[]> = {
     "POST /a/:id/share",
     "POST /a/:id/share/off",
     "POST /a/:id/share/reset",
+    "POST /a/:id/trash",
+    "POST /a/:id/versions",
     "POST /issues/:key/delete",
     "POST /issues/new",
     "POST /p/:project/front/arrange",
@@ -77,7 +78,6 @@ const FORMS: Record<string, string[]> = {
   "login login 200 403 403": ["DELETE /a/:id/presence", "POST /account/passkeys/options", "POST /account/phone-link"],
   "login login 303 403 403": ["POST /account/sessions/revoke-others", "POST /notifications/read"],
   // A session that only looks may do this too.
-  "login 200 200 403 403": ["POST /a/:id/seen"],
   "login 400 400 403 403": ["POST /a/:id/lease"],
   // Whoever comes to sign in, with an invite or for a secret.
   "200 200 200 403 200": ["POST /auth/passkey/login/options"],

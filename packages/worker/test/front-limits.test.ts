@@ -11,7 +11,7 @@ import { ORIGIN } from "./support/helpers.ts";
 import { begin, change, guest, json, owner, page, see, send } from "./support/project.ts";
 import { createExecutionContext, env, waitOnExecutionContext } from "./support/runtime.ts";
 
-const [ISSUES, OPEN, PAGES, CHANGES] = [3000, 300, 300, 40];
+const [ISSUES, OPEN, PAGES, COMMENTS, CHANGES] = [3000, 300, 300, 200, 40];
 
 /**
  * The rows that a screen may read, not far above what it does read. Only who looks for words, picks a label, or asks for
@@ -39,10 +39,14 @@ const MOST: Record<string, number> = {
   "/p/Harbor/issues?as=board&issues.label=area+3": 17_000,
   "/p/Harbor/issues?as=board&q=thing": 34_000,
   "/p/Harbor/pages": 4_700,
-  "/p/Harbor/pages?order=read": 5_200,
+  "/p/Harbor/pages?order=read": 5_400,
   "/p/Harbor/pages?q=page": 6_300,
   "/p/Pond/pages?q=page": 1_000,
   "/new?project=Harbor": 5_600,
+  "/a/HARpage7": 5_900,
+  "/a/HARpage7?comments=1": 6_200,
+  "/a/HARpage7?about=1": 7_700,
+  "/a/HARpage7?versions=1": 5_800,
   "/issues/HAR-7": 7_200,
   "/issues/HAR-7?edit=1": 7_200,
   "/issues/new?project=Harbor": 6_600,
@@ -69,6 +73,8 @@ const MOST_FOR_GUESTS: Record<string, number> = {
   "/p/Harbor/issues?as=board": 11_600,
   "/p/Harbor/pages": 8_000,
   "/p/Harbor/pages?q=page": 10_800,
+  "/a/HARpage7": 9_600,
+  "/a/HARpage7?about=1": 9_700,
   "/issues/HAR-7": 10_300,
   "/issues": 13_600,
   "/issues?as=board": 14_300,
@@ -121,6 +127,19 @@ async function fillProject(name: string, key: string): Promise<void> {
       `'${key}page' || k, 'Page ' || k, '${name}', k, 1, ${day("k")}, ${day("k")}`,
     ),
     rows(PAGES, "labels (artifact_id, label)", `'${key}page' || k, 'part ' || (k % 6)`),
+    rows(
+      PAGES,
+      "versions (artifact_id, version, entry, files, created_by, created_at)",
+      `'${key}page' || k, 1, 'index.md', '{}', 'kim', ${day("k")}`,
+    ),
+    // Each links to one of the first pages, about one of which there has been much to say.
+    rows(PAGES, "links (from_id, to_id)", `'${key}page' || k, '${key}page' || (k % 7 + 1)`),
+    rows(
+      COMMENTS,
+      "comments (id, artifact_id, version, reply_to, author_name, body, resolved_at, created_at)",
+      `'${key}said' || k, '${key}page7', 1, case when k % 4 then '${key}said' || (k - k % 4) end, 'Kim', 'See page ' || k,
+        case when k % 8 = 0 then ${day("k")} end, ${day("k")}`,
+    ),
     rows(
       ISSUES,
       "activity (id, at, artifact_id, project, kind, actor_name)",
@@ -196,15 +215,22 @@ describe("the screens of a large project, and those of its site", () => {
     ] as const)
       for (const [path, allowed] of Object.entries(most)) {
         const spent = await cost(path, who);
-        // A search asks for pages and for issues at the same time, each by itself; an issue for all that hangs on it.
-        const times = path.startsWith("/search?") ? 4 : path.startsWith("/issues/") ? 6 : 3;
+        // A search asks for pages and for issues at the same time, each by itself, and an issue for all that hangs on it.
+        // For a page that goes with what stands beside it; and to open one notes that they have read it.
+        const times = path.startsWith("/search?")
+          ? 4
+          : path.startsWith("/issues/")
+            ? 6
+            : path.startsWith("/a/")
+              ? 7
+              : 3;
         if (spent.asked > times || spent.read > allowed) tooMuch.push({ path, allowed, ...spent });
       }
     expect(tooMuch).toEqual([]);
   });
 
   it("asks next to nothing whether there is anything new", async () => {
-    for (const pulse of ["/p/Harbor/pulse", "/pulse"])
+    for (const pulse of ["/p/Harbor/pulse", "/pulse", "/a/HARpage7/pulse?project=Harbor"])
       for (const who of [owner, guest]) expect((await cost(pulse, who)).read, pulse).toBeLessThan(60);
   });
 });

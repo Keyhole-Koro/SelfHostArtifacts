@@ -57,7 +57,12 @@ mark.artifact-comment { background: color-mix(in srgb, #f5c400 35%, transparent)
 textarea.fill { font: inherit; color: inherit; display: inline-block; width: 16em; min-width: min(16em, 100%); max-width: 100%; box-sizing: border-box; margin: 0; padding: 2px 8px; background: var(--bg); border: 1px solid var(--border); border-bottom-color: var(--text-2); border-radius: 6px; resize: none; overflow: hidden; vertical-align: middle; }
 textarea.fill:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
 td textarea.fill, th textarea.fill { width: 100%; min-width: 8em; }
-input[type=checkbox][data-fill]:not(:disabled) { width: 1.1em; height: 1.1em; cursor: pointer; accent-color: var(--accent); }
 li:has(> input[type=checkbox]:first-child), li:has(> p:first-child > input[type=checkbox]:first-child) { list-style: none; }
-li > input[type=checkbox]:first-child, li > p:first-child > input[type=checkbox]:first-child { margin: 0 0.4em 0 -1.3em; vertical-align: -0.1em; }
+li > input[type=checkbox]:first-child, li > p:first-child > input[type=checkbox]:first-child { width: 1rem; height: 1rem; margin: 0 0.4rem 0 -1.4rem; vertical-align: -0.125em; }
+input[type=checkbox][data-fill]:not(:disabled) { position: relative; cursor: pointer; accent-color: var(--accent); }
+input[type=checkbox][data-fill]:not(:disabled)::after { content: ""; position: absolute; inset: -5px -8px; }
+@media (pointer: coarse) {
+  li:has(> input[type=checkbox]:first-child) { padding-block: 5px; }
+  input[type=checkbox][data-fill]:not(:disabled)::after { inset: -10px -14px; }
+}
 `;

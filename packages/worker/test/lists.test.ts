@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { all, batch, sql } from "../src/core/sql.ts";
 import type { Actor, Reader } from "../src/core/work.ts";
 import { listActivity } from "../src/pages/activity.ts";
-import { homePages, listArtifacts, listLabels, listMarkdownPages, listProjects } from "../src/pages/lists.ts";
+import { listArtifacts, listLabels, listMarkdownPages, listProjects } from "../src/pages/lists.ts";
 import { type NotificationRow, notificationsQuery } from "../src/pages/notifications.ts";
 import { linkedFrom, linksTo, search } from "../src/pages/search.ts";
 import { treeFor, wholeTree } from "../src/pages/tree.ts";
@@ -88,8 +88,6 @@ describe("what somebody invited gets to see", () => {
       { label: "river", count: 2 },
     ]);
     expect(await listLabels(forAnn, "Closed")).toEqual([]);
-    expect([...(await homePages(forAnn)).keys()]).toEqual(["Open"]);
-    expect([...(await homePages(forAgents)).keys()]).toEqual(["Closed", "Open"]);
     expect(ids(await listMarkdownPages(forAnn, "Open"))).toEqual(["o1", "o2"]);
     expect(ids(await linksTo(forAnn, "o1"))).toEqual(["o2"]);
     expect(ids(await linkedFrom(forAnn, "o1"))).toEqual(["o2"]);

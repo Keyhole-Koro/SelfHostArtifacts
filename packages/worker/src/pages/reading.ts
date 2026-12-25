@@ -1,151 +1,187 @@
 import { DESIGN_LABEL, type IssueState } from "@artifact/shared";
-import { isOwner } from "../access/access.ts";
-import { type AccessRow, listAccess, type PathRestriction, restrictionsOn } from "../access/restrictions.ts";
-import type { Reader } from "../core/work.ts";
-import { issuesOfPage } from "../issues/lists.ts";
-import { peopleWhoCanSee, projectByName } from "../projects/store.ts";
-import { listComments, peopleToName, type Thread, threadsOf } from "./comments.ts";
+import { changeableBy, isOwner, visibleTo } from "../access/access.ts";
+import { type AccessRow, accessQuery, type PathPage, pathQuery } from "../access/restrictions.ts";
+import { allOf, type Sql, sql } from "../core/sql.ts";
+import { personOf, type Reader, type Work } from "../core/work.ts";
+import { issuesOfPageQuery } from "../issues/lists.ts";
+import { peopleQuery } from "../projects/store.ts";
+import { commentsQuery, type ListedComment, namesQuery, openThreadsQuery, type Thread, threadsOf } from "./comments.ts";
 import { type DesignPage, designPages } from "./design.ts";
-import { labelsOf } from "./labels.ts";
+import { HOME_LABEL, type HomePage, homeQuery, labelsQuery } from "./lists.ts";
+import { noSuchPage, noSuchVersion } from "./pages.ts";
+import { editingQuery } from "./presence.ts";
+import { type LinkedPage, linkedFromQuery, linksToQuery } from "./search.ts";
+import { shareActive, shareKey, sharePath } from "./share.ts";
 import {
-  HOME_LABEL,
-  type HomePage,
-  homePages,
-  listLabels,
-  listMarkdownPages,
-  listProjects,
-  type MarkdownPage,
-  type ProjectStats,
-} from "./lists.ts";
-import { mayChange } from "./pages.ts";
-import { type LinkedPage, linkedFrom, linksTo } from "./search.ts";
-import { type ArtifactRow, type VersionAuthor, type VersionRow, versionAuthors } from "./store.ts";
-import { TEMPLATE_LABEL } from "./templates.ts";
-import { ancestorsOf, type TreeRow, treeFor } from "./tree.ts";
-import { pageTarget, projectTarget, watching } from "./watches.ts";
+  type ArtifactRow,
+  parsed,
+  type RawVersionRow,
+  type VersionAuthor,
+  type VersionRow,
+  versionAuthorsQuery,
+  versionQuery,
+} from "./store.ts";
+import { type TreeRow, treeQuery } from "./tree.ts";
+import { pageTarget, projectTarget, watchingQuery } from "./watches.ts";
 
-/**
- * What the screens of a page show: what is there for whoever asks, and what they may do with it.
- * Whoever is not `passkeyed` has a session that only looks, and may do nothing.
- */
+// What the screen of a page shows: the page as it is for whoever looks, and what stands in the part that is open beside
+// it. The database is far away, so each of these asks for all that it needs at once.
 
-export interface PageReading {
+export interface PageLook {
   page: ArtifactRow;
-  /** The version that is shown, and who saved which, the newest first. */
+  /** The version that is shown. */
   version: VersionRow;
-  versions: VersionAuthor[];
+  isLatest: boolean;
+  /** Who saved the version that is shown, the latest one, and the first. */
+  authors: VersionAuthor[];
   labels: string[];
-  /** On the page and on the pages above it. */
-  restrictions: PathRestriction[];
-  /** For the owner, when the page has instructions for agents: whether these get them. */
-  design?: DesignPage;
-
-  /** The pages of its project, and those of them that are above it, from the top down. */
-  tree: TreeRow[];
-  above: TreeRow[];
-  membersOnly: boolean;
-  /** The projects one can go to, each with its front page if it has one. */
-  projects: ProjectStats[];
-  homes: Map<string, HomePage>;
-
-  linkedFrom: LinkedPage[];
-  linksTo: LinkedPage[];
-  issues: { key: string; title: string; state: IssueState }[];
-
-  threads: Thread[];
-  /** Who can be named in a comment. */
-  people: { id: string; name: string }[];
-
-  watched: { page: boolean; project: boolean };
+  /** The page and those above it, from the page up. */
+  path: PathPage[];
+  /** The page on which its project begins, for which the name of the project stands. */
+  home: string | undefined;
+  /** The threads that wait to be settled, with the passages that they are about. */
+  open: { id: string; quote: string | null }[];
+  /** Who else is editing it now. */
+  editing: string[];
   may: {
-    /** Comment on it, and watch it. */
+    /** Comment on it, and be told what changes. */
     join: boolean;
-    /** Edit, label, move and restrict it, and add pages next to it. */
+    /** Edit, label, move and restrict it, and add pages under it. */
     change: boolean;
-    /** Make a public link to it, and move it to another project. */
+    /** Make a public link to it, move it to another project, and delete it. */
     own: boolean;
   };
 }
 
-export async function readPage(
+/** The page at an address, in the version that this asks for. A session that is not `full` only looks. */
+export async function lookAt(
   reader: Reader,
-  { page, version }: { page: ArtifactRow; version: VersionRow },
-  passkeyed: boolean,
-): Promise<PageReading> {
+  id: string,
+  { version: asked, full }: { version?: number | undefined; full: boolean },
+): Promise<PageLook> {
   const { db, actor } = reader;
-  const { id, project } = page;
-  // Where it is.
-  const [tree, projects, homes, kept] = await Promise.all([
-    treeFor(reader, project),
-    listProjects(reader),
-    homePages(reader),
-    project === null ? undefined : projectByName(db, project),
+  const latest = sql`(select current_version from artifacts where id = ${id})`;
+  type Answers = [
+    ArtifactRow & { changes: number },
+    RawVersionRow,
+    VersionAuthor,
+    { label: string },
+    PathPage,
+    HomePage,
+    PageLook["open"][number],
+    { name: string },
+  ];
+  const [[row], [version], authors, labels, path, [home], open, others] = await allOf<Answers>(db, [
+    sql`select a.*, ${changeableBy(actor)} as changes from artifacts a
+      where a.id = ${id} and a.deleted_at is null and ${visibleTo(actor)}`,
+    versionQuery(id, asked),
+    versionAuthorsQuery(id, sql`v.version in (1, ${asked ?? null}, ${latest})`),
+    sql`select label from labels where artifact_id = ${id} order by label`,
+    pathQuery(id),
+    homeQuery(sql`(select project from artifacts where id = ${id})`),
+    openThreadsQuery(id),
+    editingQuery(id, personOf(actor) ?? ""),
   ]);
-  // What it is, and what it belongs to.
-  const [versions, labels, restrictions, from, to, issues] = await Promise.all([
-    versionAuthors(db, id),
-    labelsOf(db, [id]).then((all) => all.get(id) ?? []),
-    restrictionsOn(db, id),
-    linkedFrom(reader, id),
-    linksTo(reader, id),
-    issuesOfPage(reader, id),
-  ]);
-  // What is said about it, and by whom.
-  const [comments, people, watched, change] = await Promise.all([
-    listComments(db, id),
-    peopleToName(db, id),
-    watching(reader, [pageTarget(id), ...(project === null ? [] : [projectTarget(project)])]),
-    passkeyed && mayChange(reader, id),
-  ]);
-  const instructs = isOwner(actor) && labels.includes(DESIGN_LABEL);
+  if (!row) throw noSuchPage();
+  if (!version) throw noSuchVersion(asked ?? row.current_version);
+  const { changes, ...page } = row;
   return {
     page,
-    version,
-    versions,
-    labels,
-    restrictions,
-    design: instructs ? (await designPages(db, { project })).find((design) => design.id === id) : undefined,
-    tree,
-    above: ancestorsOf(tree, id),
-    membersOnly: kept?.access === "members",
-    projects,
-    homes,
-    linkedFrom: from,
-    linksTo: to,
-    issues,
-    threads: threadsOf(comments),
-    people,
-    watched: { page: watched.has(pageTarget(id)), project: project !== null && watched.has(projectTarget(project)) },
-    may: { join: passkeyed, change, own: passkeyed && isOwner(actor) },
+    version: parsed(version),
+    isLatest: version.version === page.current_version,
+    authors,
+    labels: labels.map(({ label }) => label),
+    path,
+    home: home?.id,
+    open,
+    editing: others.map(({ name }) => name),
+    may: { join: full, change: full && changes === 1, own: full && isOwner(actor) },
   };
 }
 
-/** What those who may change a page choose from. */
-export interface PageChoices {
+/** What is known of a page besides, and what whoever may change it chooses from. */
+export interface PageDetails {
+  issues: { key: string; title: string; state: IssueState }[];
+  linkedFrom: LinkedPage[];
+  linksTo: LinkedPage[];
+  watched: { page: boolean; project: boolean };
   /** Whom its restriction lets in, and whom it can: whoever sees its project. The owner is never kept out. */
   letIn: AccessRow[];
   people: { id: string; name: string }[];
-  /** The project's pages that a new one can start from. */
-  templates: MarkdownPage[];
   /** Labels that other pages of the project have. */
   labels: string[];
+  /** The pages of its project. */
+  tree: TreeRow[];
+  /** For the owner, when the page has instructions for agents: whether these get them. */
+  design: DesignPage | undefined;
+  /** For the owner: the address of its public link, if there is one, */
+  link: string | undefined;
+  /** and whether that opens it to anybody signed in who does not see it here. */
+  isKept: boolean;
 }
 
-export async function pageChoices(
-  reader: Reader,
-  { page, labels }: Pick<PageReading, "page" | "labels">,
-): Promise<PageChoices> {
-  const [letIn, people, templates, inUse] = await Promise.all([
-    listAccess(reader.db, page.id),
-    peopleWhoCanSee(reader.db, page.project),
-    listMarkdownPages(reader, page.project, TEMPLATE_LABEL),
-    listLabels(reader, page.project),
+const NOTHING = sql`select null where false`;
+
+export async function pageDetails(work: Work, { page, labels, may, path }: PageLook): Promise<PageDetails> {
+  const { db, actor } = work;
+  const { id, project } = page;
+  const targets = [pageTarget(id), ...(project === null ? [] : [projectTarget(project)])];
+  const forWhoChanges = (query: Sql) => (may.change ? query : NOTHING);
+  type Answers = [
+    PageDetails["issues"][number],
+    LinkedPage,
+    LinkedPage,
+    { target: string },
+    AccessRow,
+    { id: string; name: string; role: string },
+    { label: string },
+    TreeRow,
+    { access: string },
+  ];
+  const secret = work.env.CONTENT_TOKEN_SECRET;
+  const [answers, design, key] = await Promise.all([
+    allOf<Answers>(db, [
+      issuesOfPageQuery(work, id),
+      linkedFromQuery(work, id),
+      linksToQuery(work, id),
+      watchingQuery(work, targets),
+      forWhoChanges(accessQuery(id)),
+      forWhoChanges(peopleQuery(project)),
+      forWhoChanges(labelsQuery(work, project)),
+      forWhoChanges(treeQuery(actor, project)),
+      forWhoChanges(sql`select access from spaces where name = ${project}`),
+    ]),
+    isOwner(actor) && labels.includes(DESIGN_LABEL) ? designPages(db, { project }) : [],
+    may.own && shareActive(page) ? shareKey(secret, id, page.share_nonce) : undefined,
   ]);
+  const [issues, linkedFrom, linksTo, watched, letIn, people, inUse, tree, [space]] = answers;
+  const watches = new Set(watched.map(({ target }) => target));
   const taken = [...labels, HOME_LABEL, DESIGN_LABEL];
   return {
+    issues,
+    linkedFrom,
+    linksTo,
+    watched: { page: watches.has(pageTarget(id)), project: project !== null && watches.has(projectTarget(project)) },
     letIn,
     people: people.filter(({ role }) => role !== "root"),
-    templates,
     labels: inUse.map(({ label }) => label).filter((label) => !taken.includes(label)),
+    tree,
+    design: design.find((page) => page.id === id),
+    link: key && work.config.origin + sharePath(id, key),
+    isKept: space?.access === "members" || path.some(({ restriction }) => restriction === "view"),
   };
+}
+
+export interface PageTalk {
+  threads: Thread[];
+  /** Who can be named in a comment. */
+  people: { id: string; name: string }[];
+}
+
+export async function pageTalk({ db }: Reader, { page: { id } }: PageLook): Promise<PageTalk> {
+  const [comments, people] = await allOf<[ListedComment, PageTalk["people"][number]]>(db, [
+    commentsQuery(id),
+    namesQuery(id),
+  ]);
+  return { threads: threadsOf(comments), people };
 }

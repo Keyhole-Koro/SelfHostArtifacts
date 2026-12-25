@@ -52,13 +52,13 @@ describe("a session that only looks", () => {
     const offers = /<form method="post" action="(?!\/auth\/logout")|href="\/a\/\w+\/edit"/;
     const offered = () =>
       Promise.all(
-        [`/a/${child}`, "/activity?project=Pier"].map(async (path) =>
+        [`/a/${child}?about=1`, `/a/${child}?comments=1`, "/activity?project=Pier"].map(async (path) =>
           offers.test(await (await browserGet(path, owner.cookie)).text()),
         ),
       );
-    expect(await offered()).toEqual([true, true]);
+    expect(await offered()).toEqual([true, true, true]);
     await env.DB.prepare("update sessions set session_kind = 'device' where user_id = ?").bind(owner.userId).run();
-    expect(await offered()).toEqual([false, false]);
+    expect(await offered()).toEqual([false, false, false]);
   });
 });
 
@@ -110,14 +110,15 @@ describe("page restrictions", () => {
       can: "edit",
     });
     expect(await sees(other, child)).toBe(true);
-    expect((await browserPost(`/a/${child}/labels`, other.cookie, { csrf: other.csrf, add: "x" })).status).toBe(403);
-    expect((await browserPost(`/a/${child}/labels`, editor.cookie, { csrf: editor.csrf, add: "x" })).status).toBe(303);
+    const label = async (who: Who, labels: string) =>
+      (await browserPost(`/a/${child}/labels`, who.cookie, { csrf: who.csrf, labels })).status;
+    expect([await label(other, "x"), await label(editor, "x")]).toEqual([403, 303]);
     // The owner, whom nothing keeps out, is not among those to let in.
-    const toLetIn = await (await browserGet(`/a/${parent}`, owner.cookie)).text();
+    const toLetIn = await (await browserGet(`/a/${parent}?access=1`, owner.cookie)).text();
     expect(toLetIn).toContain(`<option value="${other.userId}">`);
     expect(toLetIn).not.toContain(`<option value="${owner.userId}">`);
     const forOther = await (await browserGet(`/a/${child}`, other.cookie)).text();
-    expect(forOther).toMatch(/class="badge public"[^>]*>\s*restricted\s*</);
+    expect(forOther).toContain(`href="/a/${child}?access=1">Limited</a>`);
     // Nobody can lock themselves out, and only people who may see the project can be let in.
     expect(
       (await browserPost(`/a/${parent}/access/remove`, editor.cookie, { csrf: editor.csrf, user: editor.userId }))
@@ -141,7 +142,7 @@ describe("page restrictions", () => {
     // Taken off, somebody reads it like everyone else.
     const { csrf, cookie } = owner;
     expect((await browserPost(`/a/${parent}/access/remove`, cookie, { csrf, user: editor.userId })).status).toBe(303);
-    expect((await browserPost(`/a/${child}/labels`, editor.cookie, { csrf: editor.csrf, add: "y" })).status).toBe(403);
+    expect(await label(editor, "y")).toBe(403);
   });
 
   it("tell only the people who may see the page", async () => {
@@ -162,11 +163,11 @@ describe("page restrictions", () => {
         .first<{ n: number }>())!.n;
     expect(await told(editor)).toBe(1);
     expect(await told(other)).toBe(0);
-    // The comment box suggests only the people who may see it.
-    const page = await (await browserGet(`/a/${child}`, editor.cookie)).text();
-    const people = JSON.parse(/const people = (\[.*?\]);/.exec(page)![1]!) as { id: string }[];
-    expect(people.map((p) => p.id)).toContain(editor.userId);
-    expect(people.map((p) => p.id)).not.toContain(other.userId);
+    // Only those who may see it are offered to be named in a comment.
+    const page = await (await browserGet(`/a/${child}?comments=1`, editor.cookie)).text();
+    const names = /data-names="([^"]*)"/.exec(page)![1]!;
+    expect(names).toContain(editor.userId);
+    expect(names).not.toContain(other.userId);
   });
 
   it("are asked at every address of a page, also of somebody who was taken off while it was open", async () => {
@@ -221,7 +222,7 @@ describe("page restrictions", () => {
     const { device, owner, reader, parent } = await setup("Named");
     const shut = (await publish(device, PAGE, { project: "Named", title: "Payroll", links: [parent] })).body
       .id as string;
-    const seen = async () => (await browserGet(`/a/${parent}`, reader.cookie)).text();
+    const seen = async () => (await browserGet(`/a/${parent}?about=1`, reader.cookie)).text();
     expect(await seen()).toContain("Linked from");
     await browserPost(`/a/${shut}/access`, owner.cookie, { csrf: owner.csrf, restriction: "view" });
     expect(await seen()).not.toContain("Payroll");

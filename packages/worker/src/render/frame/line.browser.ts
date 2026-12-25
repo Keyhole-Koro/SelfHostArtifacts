@@ -44,18 +44,20 @@ export function openLine(): Line {
 }
 
 /**
- * In the screen: takes the line of the document at `token` in `frame`. Gives what to answer with, which waits until the
- * line is there. `reopened` is called when the same address is opened in the frame once more: that has no line.
+ * In the screen: takes the line of the document at `token` in `frame`, unless that is `over`. Gives what to answer with,
+ * which waits until the line is there. `reopened` is called when the same address is opened in the frame once more: that
+ * has no line.
  */
 export function takeLine(
   frame: HTMLIFrameElement,
   token: string,
   heard: (message: Arrived) => void,
   reopened = () => {},
+  over?: AbortSignal,
 ): (message: ToEditor) => void {
   const waiting: ToEditor[] = [];
   let line: MessagePort | undefined;
-  window.addEventListener("message", (e) => {
+  const open = (e: MessageEvent) => {
     const message = arrived(e.data);
     const [port] = e.ports;
     if (e.source !== frame.contentWindow || message?.type !== "artifact:line" || message["token"] !== token) return;
@@ -64,7 +66,8 @@ export function takeLine(
     line = port;
     hearAt(line, heard);
     for (const early of waiting) line.postMessage(early);
-  });
+  };
+  window.addEventListener("message", open, over && { signal: over });
   return (message) => {
     if (line) line.postMessage(message);
     else waiting.push(message);

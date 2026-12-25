@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, describe, it, mock } from "@artifact/testing";
 import type { Page } from "playwright";
 import { browserPost, contentSrc } from "../test/support/helpers.ts";
-import { DESK, expect, inside, mayLog, open } from "./browser.ts";
+import { expect, inside, mayLog, open } from "./browser.ts";
 import { type Person, person, published, stored } from "./seed.ts";
 
 let mika: Person;
@@ -218,29 +218,46 @@ describe("on the way back to a page, the frame", () => {
     await expect(inside(page, "Boat").getByText("The boat floats.")).toBeVisible();
   });
 
-  it("says that the address has run out when the one of now has, too, and does not try for ever", async () => {
+  /** The computer sleeps after the screen has come, and before what is in the frame has. Tells how often that is asked for. */
+  async function sleepFirst(page: Page): Promise<() => number> {
+    let asked = 0;
+    await page.route(/\/c\//, (route) => {
+      if (route.request().isNavigationRequest() && asked++ === 0)
+        mock.timers.enable({ apis: ["Date"], now: Date.now() + 3_600_000 });
+      return route.continue();
+    });
+    return () => asked;
+  }
+
+  it("shows the page also when its address has run out before it could come", async () => {
     mayLog(/403/);
     const boat = await published("Boat", "<p>The boat floats.</p>");
     const page = await open("/", mika);
-    let asked = 0;
-    await page.route(/\/c\//, (route) => {
-      // The computer has slept since the screen came.
-      if (asked++ === 0) mock.timers.enable({ apis: ["Date"], now: Date.now() + 3_600_000 });
-      return route.continue();
-    });
+    const asked = await sleepFirst(page);
     await page.goto(boat);
-    await page.waitForLoadState("networkidle");
-    await expect(inside(page, "Boat").getByText("This link has expired.")).toBeVisible();
-    expect(asked).toBe(2);
+    await expect(inside(page, "Boat").getByText("The boat floats.")).toBeVisible();
+    expect(asked()).toBe(2);
   });
 
-  it("is told again what to show wherever the browser could have kept something older for it", async () => {
+  it("says that the address has run out when it cannot be made to last longer, and does not try for ever", async () => {
+    mayLog(/403|Failed to load resource/);
+    const boat = await published("Boat", "<p>The boat floats.</p>");
+    const page = await open("/", mika);
+    const asked = await sleepFirst(page);
+    await page.route(/\/lease$/, (route) => route.abort());
+    await page.goto(boat);
+    await expect(inside(page, "Boat").getByText("This link has expired.")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(asked()).toBe(1);
+  });
+
+  it("of an editor is told again what to show wherever the browser could have kept something older for it", async () => {
     mayLog(/focus-without-user-activation/); // when the editor asks for the focus before the first click into it
     const boat = await published("Boat", "<p>The boat floats.</p>");
     const trip = await published("Trip", "Who: {{field}}\n");
     /** Whether the screen tells its frame the address once more: at first, after a reload, and with the Back button. */
-    async function told(address: string, userAgent?: string): Promise<boolean[]> {
-      const page = await open("/", mika, { ...DESK, userAgent });
+    async function told(address: string): Promise<boolean[]> {
+      const page = await open("/", mika);
       await page.addInitScript(() => {
         const isTold = () => document.documentElement.setAttribute("data-told", "");
         new MutationObserver(isTold).observe(document, { subtree: true, attributeFilter: ["src"] });
@@ -254,15 +271,6 @@ describe("on the way back to a page, the frame", () => {
       }
       return all;
     }
-    // Where nothing is saved, the browser may put the person back at the place in the page where they were. But after
-    // a reload they see the page as it is now, and Firefox alone has to be told so.
-    expect(await told(boat)).toEqual([false, false, false]);
-    expect(await told(boat, "Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0")).toEqual([
-      false,
-      true,
-      false,
-    ]);
-    expect(await told(trip)).toEqual([false, true, true]);
     expect(await told(`${trip}/edit`)).toEqual([false, true, true]);
     expect(await told(`${boat}/edit`)).toEqual([false, true, true]);
   });

@@ -89,8 +89,6 @@ export const ISSUE_WORDS = inLanguages({
     picture: "Add a picture",
     clash:
       "Somebody changed the same place while you were writing. This is what the description says now. Take over what you need: saving replaces it with your text.",
-    viewOnly: "This browser only looks: it was signed in by a link from a computer.",
-    signIn: "Sign in to write",
     readOnly: "You can comment. Only who can edit the project changes its issues.",
 
     // What it said before
@@ -187,8 +185,6 @@ export const ISSUE_WORDS = inLanguages({
     picture: "画像を足す",
     clash:
       "書いているあいだに、同じところがほかで変わりました。いまの説明は下のとおりです。残したいところを取り込んでから保存してください。保存すると、あなたの文に置き換わります。",
-    viewOnly: "このブラウザーは見るだけです。パソコンのリンクでログインしています。",
-    signIn: "ログインして書く",
     readOnly: "コメントはできます。課題を変えられるのは、プロジェクトを編集できる人だけです。",
 
     before: "前の説明",

@@ -141,8 +141,8 @@ describe("links between pages", () => {
     };
     expect(detail.linked_from).toEqual([expect.objectContaining({ id: source.body.id, title: "Source" })]);
     const { cookie } = await sessionCookie("viewer");
-    const html = await (await browserGet(`/a/${target.body.id}`, cookie)).text();
-    expect(html).toContain("Linked from");
+    const html = await (await browserGet(`/a/${target.body.id}?about=1`, cookie)).text();
+    expect(html).toContain("<h3>Linked from</h3>");
     expect(html).toContain(`href="/a/${source.body.id}"`);
     // A new version that no longer links there takes the link away.
     await publish(device, PAGE, { id: source.body.id, title: "Source", links: [] });

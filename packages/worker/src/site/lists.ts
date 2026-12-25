@@ -4,7 +4,7 @@ import { isOwner } from "../access/access.ts";
 import { signedIn, stillSignedIn } from "../accounts/session.ts";
 import type { AppEnv } from "../core/app.ts";
 import { all, first, type Sql } from "../core/sql.ts";
-import { issueLine } from "../fronts/done.ts";
+import { thingLine } from "../fronts/done.ts";
 import type { WideLook } from "../fronts/kinds.ts";
 import { type CountRow, countQuery } from "../fronts/lists/counts.ts";
 import { LISTS } from "../fronts/lists/index.ts";
@@ -78,7 +78,7 @@ siteLists.get("/:kind{issues|pages}", signedIn, async (c) => {
               close: addressWith(screen.url, { open: null }),
             }
           : undefined,
-        toast: issueLine(screen),
+        toast: thingLine(screen),
       };
     },
   );

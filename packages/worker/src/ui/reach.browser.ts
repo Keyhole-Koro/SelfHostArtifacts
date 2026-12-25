@@ -1,5 +1,5 @@
 /** What our scripts ask of the site, and what the reader hears when nothing comes of it. */
-import { csrf, make } from "./dom.browser.ts";
+import { all, csrf, make } from "./dom.browser.ts";
 import { say } from "./frame/toast.browser.ts";
 import { SCRIPT_WORDS } from "./frame/words.ts";
 import type { Lang } from "./lang.ts";
@@ -29,7 +29,12 @@ export async function reach(address: string, what: RequestInit = {}): Promise<An
   }
 }
 
-export const pageOf = (text: string): Document => new DOMParser().parseFromString(text, "text/html");
+/** A screen as the server has written it, without what is there for browsers that run no scripts: it would come to life. */
+export function pageOf(text: string): Document {
+  const page = new DOMParser().parseFromString(text, "text/html");
+  for (const other of all("noscript", page)) other.remove();
+  return page;
+}
 
 /**
  * Sends `what` a token makes. Whoever has signed in again since this screen was drawn has another token now than it. Then

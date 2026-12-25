@@ -496,7 +496,8 @@ form[aria-busy="true"] {
     display: none;
   }
 }
-/* There the panel takes the room of the left pane. */
+/* Without room for both, a panel takes that of the left pane, which gets it back when it is asked for (frame.browser.ts).
+   What fills the centre needs more than a list does: a page has the room for a paper beside it (papers/desk.browser.ts). */
 @media (min-width: 1000px) and (max-width: 1099px) {
   .proj.has-panel {
     --l: 0px;
@@ -506,6 +507,14 @@ form[aria-busy="true"] {
   }
   .proj.has-panel > .tabs {
     display: flex;
+  }
+}
+@media (min-width: 1100px) and (max-width: 1279px) {
+  .proj.has-panel:has(> .filled) {
+    --l: 0px;
+  }
+  .proj.has-panel:has(> .filled) > .left {
+    display: none;
   }
 }
 

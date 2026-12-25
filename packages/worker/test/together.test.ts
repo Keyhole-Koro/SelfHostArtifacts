@@ -35,7 +35,7 @@ const now = async (id: string) =>
   }>;
 
 describe("editing together", () => {
-  it("shows who else has the editor open, and the latest version to viewers", async () => {
+  it("shows who else has the editor open, in the editor and beside the page", async () => {
     const owner = await sessionCookie("root");
     const sam = await sessionCookie("viewer");
     await browserPost("/projects/Together/members", owner.cookie, {
@@ -50,16 +50,14 @@ describe("editing together", () => {
       version: number;
     };
     expect(forSam).toMatchObject({ editing: ["Owner"], version: 1 });
-    const state = (await (await browserGet(`/a/${id}/state`, sam.cookie)).json()) as {
-      editing: string[];
-      version: number;
-      by: string;
-    };
-    expect(state).toEqual({ version: 1, by: "Owner", editing: ["Owner"] });
+    const screen = async () => (await browserGet(`/a/${id}`, sam.cookie)).text();
+    const pulse = async () => (await browserGet(`/a/${id}/pulse?project=Together`, sam.cookie)).json();
+    expect(await screen()).toContain("Owner editing now");
+    const during = await pulse();
     await json(`/a/${id}/presence`, owner, "DELETE");
-    expect(((await (await browserGet(`/a/${id}/state`, sam.cookie)).json()) as { editing: string[] }).editing).toEqual(
-      [],
-    );
+    // A page that stays open hears that something is new, and then no longer says it.
+    expect(await pulse()).not.toEqual(during);
+    expect(await screen()).not.toContain("editing now");
     // Someone who may not change the page cannot say they edit it.
     const reader = await sessionCookie("viewer");
     expect((await json(`/a/${id}/presence`, reader, "POST", {})).status).toBe(403);

@@ -7,7 +7,9 @@ import {
   browserPost,
   contentSrc,
   createDevice,
+  frameSrcOf,
   ORIGIN,
+  publicLinkOf,
   publish,
   sessionCookie,
   signedFetch,
@@ -107,11 +109,8 @@ describe("macros", () => {
 
     // A public link of the page shows the page, but none of the other pages.
     await browserPost(`/a/${page.body.id}/share`, owner.cookie, { csrf: owner.csrf });
-    const shared = await (await browserGet(`/a/${page.body.id}?share=1`, owner.cookie)).text();
-    const link = new URL(shared.match(/value="(http[^"]+\/s\/[^"]+)"/)![1]!).pathname;
-    const publicPage = await (await SELF.fetch(`${ORIGIN}${link}`)).text();
-    const src = publicPage.match(/<iframe id="frame" src="([^"]+)"/)![1]!.replaceAll("&amp;", "&");
-    expect(await macrosFor(src)).toEqual({ public: true });
+    const shared = await browserGet(await publicLinkOf(page.body.id, owner));
+    expect(await macrosFor(await frameSrcOf(shared))).toEqual({ public: true });
   });
 
   it("start a new page from a built-in template or a template page of the project", async () => {

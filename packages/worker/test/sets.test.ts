@@ -13,6 +13,7 @@ import {
   uploadBlob,
 } from "./support/helpers.ts";
 import { overtakenBy } from "./support/overtaken.ts";
+import { wordsOf } from "./support/project.ts";
 import { env, SELF } from "./support/runtime.ts";
 
 /** A build: a map with a film of one flow under it, and a script they share. */
@@ -296,15 +297,13 @@ describe("page sets", () => {
     ]);
     expect(again.body.pages.map((p: any) => p.source)).toEqual([source, source]);
     const { cookie } = await sessionCookie("root");
-    const html = await (await browserGet(`/a/${byKey(again.body, "film/key").id}`, cookie)).text();
-    expect(html).toContain("from Harbor 28adebb");
-    expect(html).not.toContain("+ changes");
+    const about = async () => (await browserGet(`/a/${byKey(again.body, "film/key").id}?about=1`, cookie)).text();
+    expect(await about()).toContain("Harbor 28adebb");
+    expect(await about()).not.toContain("not committed");
     // A build that says nothing of its source leaves what the version says, and the answer says what is there.
     const silent = await publishSet(device, BUILD, { key: "resourced" });
     expect(silent.body.pages.map((p: any) => p.source)).toEqual([source, source]);
-    expect(await (await browserGet(`/a/${byKey(again.body, "film/key").id}`, cookie)).text()).toContain(
-      "from Harbor 28adebb",
-    );
+    expect(await about()).toContain("Harbor 28adebb");
     expect((await detail(device, byKey(again.body, "film/key").id)).versions[0].source).toEqual(source);
   });
 
@@ -369,18 +368,19 @@ describe("page sets", () => {
     expect(await navOf(lone.body.id)).toContain("const PAGES = {};");
   });
 
-  it("says in the page's bar what the version was made from", async () => {
+  it("says beside the page what the version was made from", async () => {
     const device = await createDevice();
     const { body } = await publishSet(device, BUILD, {
       key: "sourced",
       source: { repo: "Harbor", commit: "4a9a5f5", generator: "Chartroom 3974836", dirty: true },
     });
     const { cookie } = await sessionCookie("root");
-    const html = await (await browserGet(`/a/${byKey(body, "map").id}`, cookie)).text();
-    expect(html).toContain("from Harbor 4a9a5f5 + changes");
-    expect(html).toContain("Made by Chartroom 3974836 from Harbor 4a9a5f5, with changes not committed yet");
+    const about = async (id: string) => wordsOf(await (await browserGet(`/a/${id}?about=1`, cookie)).text());
+    expect(await about(byKey(body, "map").id)).toContain(
+      "Made from Harbor 4a9a5f5 with changes that were not committed by Chartroom 3974836",
+    );
     const plain = await publish(device, { "index.html": "<p>plain</p>" });
-    expect(await (await browserGet(`/a/${plain.body.id}`, cookie)).text()).not.toContain('class="meta source"');
+    expect(await about(plain.body.id)).not.toContain("Made from");
   });
 
   it("refuses a set whose pages do not hold together", async () => {

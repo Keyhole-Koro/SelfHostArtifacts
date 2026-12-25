@@ -128,13 +128,17 @@ describe("artifact content", () => {
   });
 });
 
-describe("viewer page", () => {
+describe("the screen of a page", () => {
   it("frames the content without allow-same-origin", async () => {
     const { id, cookie } = await published();
     const res = await browserGet(`/a/${id}`, cookie);
     const html = await res.text();
+    const flags = "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals";
+    // Its script makes the frame, which is there without scripts too.
+    expect(html).toMatch(/<div class="stage"[^>]* data-src="\/c\/[^"]+\/index.html"/);
+    expect(html).toContain(` data-sandbox="${flags}"`);
     expect(html).toMatch(
-      /<iframe id="frame" src="\/c\/[^"]+\/index.html" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals"/,
+      new RegExp(`<noscript><iframe src="/c/[^"]+/index.html" sandbox="${flags}" title="Test page"></iframe>`),
     );
     expect(html).not.toContain("allow-same-origin");
     expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
@@ -143,8 +147,8 @@ describe("viewer page", () => {
   it("opens a new tab through a link that makes a fresh URL of the shown version, without a lease", async () => {
     const { id, cookie, device } = await published({ "index.html": "v1" });
     await publish(device, { "index.html": "v2" }, { id, base_version: 1 });
-    const html = await (await browserGet(`/a/${id}/v/1`, cookie)).text();
-    expect(html).toContain(`id="open" href="/a/${id}/open?v=1"`);
+    const html = await (await browserGet(`/a/${id}/v/1?about=1`, cookie)).text();
+    expect(html).toContain(`href="/a/${id}/open?v=1" target="_blank"`);
     const res = await browserGet(`/a/${id}/open?v=1`, cookie);
     expect(res.status).toBe(302);
     const src = res.headers.get("location")!;
@@ -156,7 +160,7 @@ describe("viewer page", () => {
   });
 });
 
-/** Asks for another ten minutes of a frame URL's lease, as the viewer page's script does. */
+/** Asks for another ten minutes of a frame URL's lease, as the script of a page's screen does. */
 function renew(id: string, who: { cookie: string; csrf: string }, token: string, headers: Record<string, string> = {}) {
   return SELF.fetch(`${ORIGIN}/a/${id}/lease`, {
     method: "POST",
@@ -167,7 +171,7 @@ function renew(id: string, who: { cookie: string; csrf: string }, token: string,
 }
 
 describe("frame leases", () => {
-  it("keeps the frame's URL serving past its ten minutes while the viewer renews the lease", async () => {
+  it("keeps the frame's URL serving past its ten minutes while the screen renews the lease", async () => {
     const { id } = await published();
     const owner = await sessionCookie(ROOT);
     const src = await frameSrcOf(await browserGet(`/a/${id}`, owner.cookie));
@@ -193,7 +197,7 @@ describe("frame leases", () => {
     expect((await SELF.fetch(`${ORIGIN}${late}`)).status).toBe(403);
   });
 
-  it("is renewed only by the person the URL was made for, for that page, from the viewer page", async () => {
+  it("is renewed only by the person the URL was made for, for that page, from the site", async () => {
     const { id, device } = await published();
     const other = await published();
     const owner = await sessionCookie(ROOT);

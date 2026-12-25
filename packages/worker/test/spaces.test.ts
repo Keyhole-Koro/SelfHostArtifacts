@@ -10,6 +10,7 @@ import {
   uploadBlob,
 } from "./support/helpers.ts";
 import { overtakenBy } from "./support/overtaken.ts";
+import { partOf, wordsOf } from "./support/project.ts";
 import { env } from "./support/runtime.ts";
 
 const PAGE = { "index.html": "<p>hi</p>" };
@@ -319,15 +320,16 @@ describe("the page tree in a project", () => {
     for (const id of [below, built]) expect((await browserGet(`/a/${id}`, other.cookie)).status).toBe(404);
   });
 
-  it("shows a page with the trail above it and its project's pages beside it", async () => {
+  it("shows a page with the way to it above, and its project's pages beside it", async () => {
     const device = await createDevice();
     const top = await publish(device, PAGE, { project: "TreeG", title: "Handbook" });
     const child = await publish(device, PAGE, { parent: top.body.id, title: "Chapter one" });
     const { cookie } = await sessionCookie("viewer");
     const page = await (await browserGet(`/a/${child.body.id}`, cookie)).text();
-    expect(page).toContain(`<a href="/a/${top.body.id}" title="Handbook">Handbook</a>`);
-    expect(page).toContain('id="side"');
-    expect(page).toContain('aria-current="page"');
+    expect(partOf(page, '<nav class="trail"')).toContain(`<a href="/a/${top.body.id}">Handbook</a>`);
+    const beside = partOf(page, 'data-region="left"');
+    expect(wordsOf(beside)).toContain("Handbook Chapter one");
+    expect(beside).toMatch(new RegExp(`href="/a/${child.body.id}"[^>]* aria-current="true"`));
   });
 
   it("lets the owner move a page from the browser", async () => {
@@ -395,7 +397,7 @@ describe("who rearranges a project", () => {
     expect(
       (await browserPost(`/a/${b.body.id}/project`, editor.cookie, { csrf: editor.csrf, project: "Elsewhere" })).status,
     ).not.toBe(303);
-    const html = await (await browserGet(`/a/${b.body.id}`, editor.cookie)).text();
+    const html = await (await browserGet(`/a/${b.body.id}?move=1`, editor.cookie)).text();
     expect(html).toContain(`action="/a/${b.body.id}/parent"`);
     expect(html).not.toContain(`action="/a/${b.body.id}/project"`);
   });

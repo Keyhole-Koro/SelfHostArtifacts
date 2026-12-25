@@ -268,7 +268,7 @@ describe("what a request asks of the database", () => {
     expect(costs.filter((c) => c.asked > 40)).toEqual([]);
     // There are 65 issues, and a page reads its lists several times: far less than each milestone or label times each issue.
     expect(costs.filter((c) => !c.name.startsWith("bring") && c.read > 65 * 100)).toEqual([]);
-    // Open screens ask for this twice a minute. It takes one or two rows for each project, and three more for an invited one.
-    expect(costs.filter((c) => /pulse|anything new/.test(c.name) && c.read > 30)).toEqual([]);
+    // Open screens ask for this twice a minute. It takes a few rows, and for somebody invited so many for each project.
+    expect(costs.filter((c) => /pulse|anything new/.test(c.name) && c.read > 70)).toEqual([]);
   });
 });

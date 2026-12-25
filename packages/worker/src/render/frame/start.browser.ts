@@ -2,10 +2,10 @@
 import { find } from "../../ui/dom.browser.ts";
 import { arrived } from "../messages.ts";
 
-/** Opens the address that the frame was given once more, at the place in the address bar. The history stays as it is. */
-export function startAgain(frame: HTMLIFrameElement): void {
+/** Opens the address that the frame was given once more, at a place in it. The history of the browser stays as it is. */
+export function startAgain(frame: HTMLIFrameElement, hash = location.hash): void {
   const address = new URL(frame.getAttribute("src") ?? "", location.href);
-  address.hash = location.hash;
+  address.hash = hash;
   frame.contentWindow?.location.replace(address.href);
 }
 

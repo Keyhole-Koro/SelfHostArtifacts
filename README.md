@@ -381,7 +381,8 @@ It starts a throwaway local deployment, adds sample people, publishes the pages 
 through the real CLI and writes `docs/images/*.png`. The shots are listed at the top of
 `scripts/screenshots.mjs`.
 
-The design (in Japanese) is in [docs/design.md](docs/design.md).
+How the code is laid out, with the rules that it follows, is in [docs/code.md](docs/code.md); the design (in Japanese) is
+in [docs/design.md](docs/design.md).
 
 ## License
 

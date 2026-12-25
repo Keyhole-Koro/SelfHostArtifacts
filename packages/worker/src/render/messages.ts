@@ -19,11 +19,15 @@ export type FromFrame =
   | { type: "artifact:ready"; token: string }
   | { type: "artifact:navigate"; path: string }
   | { type: "artifact:paper"; file: string; page?: number }
-  | { type: "artifact:hash"; hash: string }
+  /** The place in the page that its address names. With `step` the reader has gone there, and can go back from it. */
+  | { type: "artifact:hash"; hash: string; step?: boolean }
+  /** How far the page is scrolled, once it rests. */
+  | { type: "artifact:spot"; y: number }
   | { type: "artifact:selection"; text: string }
   | { type: "artifact:comment"; id: string }
   | { type: "artifact:touch" }
-  | { type: "artifact:paper-key"; key: "Escape" }
+  /** A key that is for the screen, as the page has done nothing with it. */
+  | { type: "artifact:key"; key: "Escape" | "/" }
   | ({ type: "artifact:carry"; item: Carried } & Place)
   | ({ type: "artifact:carry-move" | "artifact:carry-drop" } & Place)
   | ({ type: "artifact:carry-cancel" } & Partial<Place>)
@@ -36,6 +40,8 @@ export type ToFrame =
   | { type: "artifact:highlight"; quotes: { id: string; text: string }[] }
   | { type: "artifact:focus"; id: string }
   | { type: "artifact:hash"; hash: string }
+  /** The screen keeps the reader's place in this page, and they were here the last time. */
+  | { type: "artifact:spot"; y?: number | undefined }
   | { type: "artifact:carry-off"; off: boolean };
 
 /** On the line, from an editor or from the fields of a page that is being filled in. */

@@ -1,6 +1,7 @@
 /**
- * What the site answers for papers: the files of a page in one, what the viewer has for them, and their scripts. The
- * screen for a PDF is in pdf.test.ts, what is open in papers.test.ts, and where it goes in papers-layout.test.ts.
+ * What the site answers for papers: the files of a page in one, what the screen of a page has for them, and their
+ * scripts. The screen for a PDF is in pdf.test.ts, what is open in papers.test.ts, and where it goes in
+ * papers-layout.test.ts.
  */
 import { describe, expect, it } from "@artifact/testing";
 import packageJson from "../package.json";
@@ -10,7 +11,6 @@ import {
   browserPost,
   claimsOf,
   createDevice,
-  frameSrcOf,
   ORIGIN,
   publish,
   ROOT,
@@ -19,18 +19,14 @@ import {
 } from "./support/helpers.ts";
 import { SELF } from "./support/runtime.ts";
 
-/** A page with a PDF beside it, and the viewer's frame URL for it. */
+/** A page with a PDF beside it. */
 async function pageWithPdf() {
   const device = await createDevice();
   const { body } = await publish(device, {
     "index.html": '<a href="files/a.pdf">a</a>',
     "files/a.pdf": "%PDF-1.4\n%%EOF\n",
   });
-  const owner = await sessionCookie(ROOT);
-  const viewer = await browserGet(`/a/${body.id}`, owner.cookie);
-  const html = await viewer.clone().text();
-  const src = await frameSrcOf(viewer);
-  return { id: body.id as string, owner, html, src, base: `/c/${tokenOf(src)}/` };
+  return { id: body.id as string, owner: await sessionCookie(ROOT) };
 }
 
 describe("a page in the paper", () => {
@@ -43,7 +39,7 @@ describe("a page in the paper", () => {
       redirect: "manual",
     });
 
-  it("gets a content URL with a lease the viewer can renew, and the page's title", async () => {
+  it("gets a content URL with a lease that the screen can renew, and the page's title", async () => {
     const { id, owner } = await pageWithPdf();
     const plain = (await (await browserGet(`/a/${id}/token`, owner.cookie)).json()) as { src: string; title: string };
     expect(claimsOf(plain.src).l).toBeUndefined(); // the source editor's, as before
@@ -120,36 +116,42 @@ describe("the paper's download button", () => {
   });
 });
 
-describe("the paper in the viewer", () => {
-  it("has the papers' parts in the frame's area, for the frame's own files", async () => {
-    const { html, base, owner } = await pageWithPdf();
-    expect(html).toContain('<script src="/assets/paper.js" defer=""></script>');
-    expect(html).toMatch(/<div id="frame-area" class="frame-area" [^>]*><iframe id="frame" /);
-    // The papers' files are the frame's: the same token, which the viewer keeps renewing.
-    expect(html).toContain(`data-base="${base}"`);
-    // For renewing the lease of another page shown in a paper.
-    expect(html).toContain(`data-csrf="${owner.csrf}"`);
-    // Which page and version the frame shows, for the download button.
-    expect(html).toMatch(/data-id="[0-9a-z]{16}" data-version="1"/);
-    for (const id of ["paper-template", "paper-ghost", "paper-zone", "paper-marker", "paper-tip"])
-      expect(html, id).toContain(`id="${id}"`);
-    // A paper's frame has the same sandbox, and is empty until the script opens something in it.
-    expect(html).toMatch(new RegExp(`<iframe class="pp-frame" sandbox="${SANDBOX_FLAGS}" title="[^"]+"></iframe>`));
-    for (const part of ["pp-kind", "pp-open", "pp-download", "pp-float", "pp-close", "pp-note"])
-      expect(html, part).toMatch(new RegExp(`class="([^"]* )?${part}[ "]`));
-    // The buttons say what they do, not only show an icon.
-    for (const word of ["Go to page", "Download", "Float", "Close", "Opens here", "Put back"])
-      expect(html, word).toContain(word);
+describe("papers on the screen of a page", () => {
+  it("have what each one is made of in a template, in the reader's language", async () => {
+    const { id, owner } = await pageWithPdf();
+    const template = async (language: string) => {
+      const html = await (await browserGet(`/a/${id}`, owner.cookie, { "accept-language": language })).text();
+      const [, inner = "", rest = ""] = /<template data-paper>([\s\S]*?)<\/template>([\s\S]*)/.exec(html) ?? [];
+      expect(rest).not.toContain("pp-"); // none is there before something opens
+      return inner;
+    };
+    const paper = await template("en");
+    // The frame in it may do what the page's own may, and is empty until something opens there.
+    expect(paper).toContain(`<iframe class="pp-frame" sandbox="${SANDBOX_FLAGS}" title="Paper"></iframe>`);
+    // The buttons say what they do, not only show a sign.
+    const words = (html: string) => [...html.matchAll(/<span class="pp-word">([^<]*)</g)].map(([, word]) => word);
+    expect(words(paper)).toEqual(["Go to page", "Download", "Float", "Put back"]);
+    expect(paper).toContain('aria-label="Close"');
+    expect(words(await template("ja"))).toEqual(["このページへ", "保存", "浮かせる", "戻す"]);
   });
 
-  it("lets the reader pick how papers are arranged, in the page's menu", async () => {
-    const { html } = await pageWithPdf();
-    expect(html).toContain('<input type="radio" name="paper-layout" value="simple"/>');
-    expect(html).toContain('<input type="radio" name="paper-layout" value="pip"/>');
+  it("are laid out as the reader picks it among what is known of the page", async () => {
+    const { id, owner } = await pageWithPdf();
+    const html = await (await browserGet(`/a/${id}?about=1`, owner.cookie)).text();
+    const layouts = [...html.matchAll(/<input type="radio" name="paper-layout" value="(\w+)"( checked)?/g)];
+    expect(layouts.map(([, name, isOn]) => [name, !!isOn])).toEqual([
+      ["simple", true],
+      ["pip", false],
+    ]);
   });
 
-  it("serves paper-in-paper's layout as a script of its own, which parses", async () => {
-    const res = await SELF.fetch(`${ORIGIN}/assets/paper-pip.js`);
+  it("take paper-in-paper's layout from a script of its own, which only those who pick it load", async () => {
+    const { id, owner } = await pageWithPdf();
+    const html = await (await browserGet(`/a/${id}`, owner.cookie)).text();
+    const [, address = "none"] = /data-engine="([^"]+)"/.exec(html) ?? [];
+    expect(address).toMatch(/^\/assets\/paper-pip\.js\?[0-9a-f]{8}$/);
+    expect(html).not.toContain(`<script src="${address}"`);
+    const res = await browserGet(address);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
     const text = await res.text();
@@ -158,14 +160,5 @@ describe("the paper in the viewer", () => {
     const name = "@keyhole-koro/paper-in-paper";
     const version = packageJson.devDependencies[name];
     expect(text).toContain(`/*! ${name} ${version} | MIT License | Copyright (c) 2026 Keyhole-Koro */`);
-  });
-
-  it("serves the paper's script, which parses", async () => {
-    const res = await SELF.fetch(`${ORIGIN}/assets/paper.js`);
-    expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
-    const text = await res.text();
-    expect(() => new Function(text)).not.toThrow();
-    expect(text).toContain('"/assets/paper-pip.js"'); // which it loads only when the reader picks that layout
   });
 });

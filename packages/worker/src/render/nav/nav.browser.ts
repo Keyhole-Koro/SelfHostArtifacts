@@ -5,7 +5,7 @@
  * (messages.ts). A page in a tab of its own has no screen around it, and this does nothing.
  */
 import { tell } from "../frame/line.browser.ts";
-import { tellOfTouches } from "../frame/touch.browser.ts";
+import { passKeysOn, tellOfTouches } from "../frame/touch.browser.ts";
 import { letLinksBeCarried } from "./carry.browser.ts";
 import { openLinks, token } from "./links.browser.ts";
 import { markPassages } from "./passages.browser.ts";
@@ -15,6 +15,7 @@ if (window.parent !== window) {
   openLinks();
   letLinksBeCarried();
   tellOfTouches();
+  passKeysOn();
   keepPlace();
   markPassages();
   // The token says that this is the page which the viewer has opened: it tells no other what people have commented on.

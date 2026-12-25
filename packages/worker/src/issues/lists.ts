@@ -134,11 +134,8 @@ export async function pulse({ db, actor }: Reader): Promise<string> {
 }
 
 /** The issues that a page belongs to: they link to it, or their texts do. */
-export const issuesOfPage = ({ db, actor }: Reader, pageId: string) =>
-  all<{ key: string; title: string; state: IssueState }>(
-    db,
-    sql`select t.key || '-' || i.number as key, i.title, i.state from ${ISSUES_BY_KEY}
-      where i.id in (select issue_id from issue_refs where page_id = ${pageId}) and i.deleted_at is null
-        and ${projectVisibleTo(actor, sql`i.project`)}
-      order by ${BY_STATE}`,
-  );
+export const issuesOfPageQuery = ({ actor }: Pick<Reader, "actor">, pageId: string): Sql =>
+  sql`select t.key || '-' || i.number as key, i.title, i.state from ${ISSUES_BY_KEY}
+    where i.id in (select issue_id from issue_refs where page_id = ${pageId}) and i.deleted_at is null
+      and ${projectVisibleTo(actor, sql`i.project`)}
+    order by ${BY_STATE}`;

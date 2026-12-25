@@ -48,8 +48,8 @@ describe("comments", () => {
     const html = await (await browserGet(`/a/${page.body.id}?comments=1`, bob.cookie)).text();
     expect(html).toContain("Is it &lt;b&gt;32&lt;/b&gt;?");
     expect(html).toContain("Yes, 32.");
-    expect(html).toContain("thirty-two \\u003c/script\\u003e slots");
-    expect(html).not.toContain('thirty-two </script> slots"');
+    expect(html).toContain("<q>thirty-two &lt;/script&gt; slots</q>");
+    expect(html).not.toContain("thirty-two </script> slots");
     expect(rowOf(await (await browserGet("/pages", bob.cookie)).text(), page.body.id)).toContain("1 comment");
 
     // Settling: not by someone else, but by the thread's author or the owner.

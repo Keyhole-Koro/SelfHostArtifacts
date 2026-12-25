@@ -45,11 +45,19 @@ const STILL = { mouse: 5, finger: 10 };
 const EDGE = 56;
 const SPEED = 0.6;
 
-export function carry<Place>(how: Carrying<Place>): void {
+/** Lets things be carried, until `over`. */
+export function carry<Place>(how: Carrying<Place>, over = new AbortController().signal): void {
   let held: Held<Place> | undefined;
+  over.addEventListener("abort", letGo);
+  const hears = <Type extends keyof DocumentEventMap>(
+    type: Type,
+    heard: (event: DocumentEventMap[Type]) => void,
+    options?: AddEventListenerOptions,
+  ) => document.addEventListener(type, heard, { ...options, signal: over });
 
-  document.addEventListener("pointerdown", (event) => {
-    if (held || event.button) return;
+  hears("pointerdown", (event) => {
+    // With a key a link opens in a tab or a window of its own.
+    if (held || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const pressed = elementOf(event.target);
     const thing = pressed && how.taken(pressed);
     if (!thing) return;
@@ -59,7 +67,7 @@ export function carry<Place>(how: Carrying<Place>): void {
     if (event.pointerType !== "mouse") held.rest = setTimeout(lift, REST);
   });
 
-  document.addEventListener("pointermove", (event) => {
+  hears("pointermove", (event) => {
     if (held?.finger !== event.pointerId) return;
     held.at = pointOf(event);
     if (!held.ghost) {
@@ -72,7 +80,7 @@ export function carry<Place>(how: Carrying<Place>): void {
   });
 
   for (const end of ["pointerup", "pointercancel"] as const)
-    document.addEventListener(end, ({ pointerId }) => {
+    hears(end, ({ pointerId }) => {
       if (held?.finger !== pointerId) return;
       const { thing, ghost, place } = held;
       letGo();
@@ -90,21 +98,22 @@ export function carry<Place>(how: Carrying<Place>): void {
       letGo();
       addEventListener("pointerup", ignoreClick, { once: true });
     },
-    true,
+    { capture: true, signal: over },
   );
 
   // While the hand has something, the browser scrolls nothing, opens no menu, and carries no link of its own.
-  document.addEventListener("touchmove", (event) => held?.ghost && event.preventDefault(), { passive: false });
-  document.addEventListener("contextmenu", (event) => held && event.preventDefault());
-  document.addEventListener("dragstart", (event) => held && event.preventDefault());
+  hears("touchmove", (event) => held?.ghost && event.preventDefault(), { passive: false });
+  hears("contextmenu", (event) => held && event.preventDefault());
+  hears("dragstart", (event) => held && event.preventDefault());
 
   // What the screen shows can change meanwhile (ui/frame/morph.browser.ts), and without the thing there is nothing to carry.
-  document.addEventListener("turned", () => {
+  const turned = () => {
     if (!held?.ghost) return;
     if (!held.thing.isConnected) return letGo();
     held.thing.classList.add("lifted");
     aim(held);
-  });
+  };
+  document.addEventListener("turned", turned, { signal: over });
 
   function lift(): void {
     if (!held) return;

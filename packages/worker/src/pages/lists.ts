@@ -69,21 +69,14 @@ export const listProjects = ({ db, actor }: Reader) =>
       where a.deleted_at is null and ${visibleTo(actor)} group by a.project order by max(a.updated_at) desc`,
   );
 
-/** Those that are projects, by name: without the pages in none. */
-export const byName = (projects: ProjectStats[]): (ProjectStats & { project: string })[] =>
-  projects
-    .flatMap(({ project, ...stats }) => (project === null ? [] : [{ project, ...stats }]))
-    .sort((a, b) => a.project.localeCompare(b.project));
-
 /** The labels in use, with how many pages have them, the most used first. */
-export async function listLabels({ db, actor }: Reader, project?: string | null) {
-  const rows = await all<{ label: string; count: number }>(
-    db,
-    sql`select l.label, count(*) as count from labels l join artifacts a on a.id = l.artifact_id
-      where a.deleted_at is null and ${inProject(project)} and ${visibleTo(actor)} group by l.label`,
-  );
-  return rows.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-}
+export const labelsQuery = ({ actor }: Pick<Reader, "actor">, project?: string | null): Sql =>
+  sql`select l.label, count(*) as count from labels l join artifacts a on a.id = l.artifact_id
+    where a.deleted_at is null and ${inProject(project)} and ${visibleTo(actor)}
+    group by l.label order by count(*) desc, l.label`;
+
+export const listLabels = (reader: Reader, project?: string | null) =>
+  all<{ label: string; count: number }>(reader.db, labelsQuery(reader, project));
 
 /**
  * A project's front page: the label that marks it. The first top-level page of a project with
@@ -101,19 +94,8 @@ const HOMES = sql`select a.id, a.title, a.project from artifacts a
   join labels l on l.artifact_id = a.id and l.label = ${HOME_LABEL}
   where a.deleted_at is null and a.parent is null`;
 
-/** The front pages by project. */
-export async function homePages({ db, actor }: Reader): Promise<Map<string, HomePage>> {
-  const rows = await all<HomePage>(
-    db,
-    sql`${HOMES} and a.project is not null and ${visibleTo(actor)} order by a.project, a.position, a.created_at`,
-  );
-  const homes = new Map<string, HomePage>();
-  for (const row of rows) if (!homes.has(row.project)) homes.set(row.project, row);
-  return homes;
-}
-
 /** The front page of a project, also for those who do not see it: new pages go there by themselves. */
-export const homeQuery = (project: string): Sql =>
+export const homeQuery = (project: string | null | Sql): Sql =>
   sql`${HOMES} and a.project = ${project} order by a.position, a.created_at limit 1`;
 
 export async function homeOf(db: D1Database, project: string | null | undefined): Promise<HomePage | undefined> {

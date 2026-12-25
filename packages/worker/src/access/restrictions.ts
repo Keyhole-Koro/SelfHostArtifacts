@@ -1,4 +1,4 @@
-import { all, batch, run, type Sql, sql } from "../core/sql.ts";
+import { batch, run, type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { purged } from "../pages/trash.ts";
 import { isOwner } from "./access.ts";
@@ -11,26 +11,21 @@ import { isOwner } from "./access.ts";
 export type Restriction = "edit" | "view";
 export type Can = "view" | "edit";
 
-export interface PathRestriction {
+export interface PathPage {
   id: string;
   title: string;
-  restriction: Restriction;
-  /** On the page itself, not on a page above it. */
-  own: boolean;
+  restriction: Restriction | null;
+  /** 0: the page itself, 1: the one above it. */
+  depth: number;
 }
 
-/** The restrictions on a page and on the pages above it, nearest first. */
-export async function restrictionsOn(db: D1Database, id: string): Promise<PathRestriction[]> {
-  const rows = await all<Omit<PathRestriction, "own"> & { depth: number }>(
-    db,
-    sql`with recursive path(id, parent, title, restriction, depth) as (
-        select id, parent, title, restriction, 0 from artifacts where id = ${id}
-        union all select a.id, a.parent, a.title, a.restriction, p.depth + 1
-          from artifacts a join path p on a.id = p.parent where p.depth < 100
-      ) select id, title, restriction, depth from path where restriction is not null order by depth`,
-  );
-  return rows.map(({ depth, ...row }) => ({ ...row, own: depth === 0 }));
-}
+/** A page and those above it, up to the top. Whoever sees the page sees those, too: what closes one closes all below it. */
+export const pathQuery = (id: string): Sql =>
+  sql`with recursive path(id, parent, title, restriction, depth) as (
+      select id, parent, title, restriction, 0 from artifacts where id = ${id}
+      union all select a.id, a.parent, a.title, a.restriction, p.depth + 1
+        from artifacts a join path p on a.id = p.parent where p.depth < 100
+    ) select id, title, restriction, depth from path order by depth`;
 
 export interface AccessRow {
   user_id: string;
@@ -39,12 +34,9 @@ export interface AccessRow {
 }
 
 /** The people that a page's own restriction lets in. */
-export const listAccess = (db: D1Database, id: string): Promise<AccessRow[]> =>
-  all(
-    db,
-    sql`select p.user_id, u.name, p.can from page_access p join users u on u.id = p.user_id
-      where p.artifact_id = ${id} order by u.name`,
-  );
+export const accessQuery = (id: string): Sql =>
+  sql`select p.user_id, u.name, p.can from page_access p join users u on u.id = p.user_id
+    where p.artifact_id = ${id} order by u.name`;
 
 const letIn = (id: string, userId: string, can: Can): Sql =>
   sql`insert into page_access (artifact_id, user_id, can) values (${id}, ${userId}, ${can})

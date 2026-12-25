@@ -117,36 +117,34 @@ describe("labels", () => {
     expect(changed.body.labels).toEqual(["flood", "neap", "slack"]);
   });
 
-  it("are added and removed by editors in the browser, and filter the list", async () => {
+  it("are ticked and written by editors in the browser, and filter the list", async () => {
     const device = await createDevice();
     const page = await publish(device, PAGE, { project: "LabelDocs", title: "Runbook" });
     await publish(device, PAGE, { project: "LabelDocs", labels: ["draft", "ops"] });
     const owner = await sessionCookie("root");
-    const added = await browserPost(`/a/${page.body.id}/labels`, owner.cookie, {
-      csrf: owner.csrf,
-      add: "ops, Runbook",
-    });
-    expect(added.status).toBe(303);
-    const viewer = await (await browserGet(`/a/${page.body.id}`, owner.cookie)).text();
-    expect(viewer).toContain('href="/p/LabelDocs/pages?pages.label=ops"');
-    expect(viewer).toContain('href="/p/LabelDocs/pages?pages.label=runbook"');
-    // It suggests the labels of the project's other pages that this one does not have.
-    expect(viewer).toContain('<option value="draft"');
-    expect(viewer).not.toContain('<option value="ops"');
+    const label = (values: Record<string, string>, who = owner) =>
+      browserPost(`/a/${page.body.id}/labels`, who.cookie, { csrf: who.csrf, ...values });
+    expect((await label({ labels: "ops, Runbook" })).status).toBe(303);
+    // Those of the project's other pages are offered beside its own.
+    const beside = await (await browserGet(`/a/${page.body.id}?about=1`, owner.cookie)).text();
+    expect(beside).toContain('aria-label="Labels: ops, runbook"');
+    expect([...beside.matchAll(/name="labels" value="(\w+)"( checked)?/g)].map(([, name, on]) => [name, !!on])).toEqual(
+      [
+        ["ops", true],
+        ["runbook", true],
+        ["draft", false],
+      ],
+    );
     const labelled = "/pages?pages.label=ops";
     const list = await (await browserGet(labelled, owner.cookie)).text();
     expect(list).toContain(`/a/${page.body.id}`);
     expect(list).toContain("Show all again, not only ops");
-    await browserPost(`/a/${page.body.id}/labels/remove`, owner.cookie, { csrf: owner.csrf, label: "ops" });
+    await label({ had: "ops", labels: "" });
     expect(await (await browserGet(labelled, owner.cookie)).text()).not.toContain(`/a/${page.body.id}`);
     // Someone who may only read the page cannot label it.
     const reader = await sessionCookie("viewer");
-    const refused = await browserPost(`/a/${page.body.id}/labels`, reader.cookie, { csrf: reader.csrf, add: "mine" });
-    expect(refused.status).toBe(403);
-    for (const add of ["", "no!", "x".repeat(31)])
-      expect((await browserPost(`/a/${page.body.id}/labels`, owner.cookie, { csrf: owner.csrf, add })).status).toBe(
-        400,
-      );
+    expect((await label({ labels: "mine" }, reader)).status).toBe(403);
+    for (const labels of ["no!", "x".repeat(31)]) expect((await label({ labels })).status).toBe(400);
     const search = await (await browserGet(`/search?q=${encodeURIComponent("label:runbook")}`, owner.cookie)).text();
     expect(search).toContain(`/a/${page.body.id}`);
   });

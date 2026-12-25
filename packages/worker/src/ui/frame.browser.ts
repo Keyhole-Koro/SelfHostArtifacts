@@ -9,7 +9,7 @@ import { all, elementOf, on, onceStyled, remember } from "./dom.browser.ts";
 import { keepFresh } from "./frame/fresh.browser.ts";
 import "./frame/keys.browser.ts";
 import { reveal } from "./frame/lines.browser.ts";
-import { closeSheet, dropSheet, fold, phone, told } from "./frame/sheets.browser.ts";
+import { closeSheet, dropSheet, fold, isUp, phone, told } from "./frame/sheets.browser.ts";
 import { toast } from "./frame/toast.browser.ts";
 import { goingTo, type How, isNear, isShown, send, turn } from "./frame/turn.browser.ts";
 import { writeOn } from "./frame/writing.browser.ts";
@@ -46,7 +46,7 @@ document.addEventListener("click", (event) => {
   const pane = target.closest<HTMLElement>("a[data-pane]");
   if (pane) {
     event.preventDefault();
-    if (pane.ariaDisabled !== "true") fold(pane.dataset["pane"] as "left" | "right");
+    if (pane.ariaDisabled !== "true") void showOrFold(pane.dataset["pane"] as "left" | "right");
     return;
   }
   const link = target.closest<HTMLAnchorElement>("a[href]");
@@ -70,6 +70,16 @@ on("keydown", "a[role=button]", (button: HTMLElement, event) => {
   button.click();
 });
 
+/** Shows a pane, or folds it. Where there is no room beside a panel, that closes for it. */
+async function showOrFold(side: "left" | "right"): Promise<void> {
+  const wasUp = isUp(side);
+  fold(side);
+  const panel = document.querySelector<HTMLAnchorElement>(".panel [data-close]");
+  if (wasUp || isUp(side) || !panel) return;
+  await turn(panel.href, "push");
+  if (!isUp(side)) fold(side);
+}
+
 /** A row of a table is a link as a whole. */
 const linkOfRow = (target: Element): HTMLAnchorElement | null =>
   getSelection()?.isCollapsed === false ? null : (target.closest("tr[data-row]")?.querySelector("a[href]") ?? null);
@@ -82,6 +92,9 @@ function go(address: string, how: How, held?: Element | null): void {
 addEventListener("popstate", () => {
   if (!isShown()) go(location.href, "back");
 });
+
+// The script of a screen leads somewhere (go.browser.ts).
+document.addEventListener("go", (event) => go((event as CustomEvent<string>).detail, "push"));
 
 document.addEventListener("submit", (event) => {
   const form = event.target as HTMLFormElement;
@@ -119,6 +132,10 @@ const menus = () => all<HTMLDetailsElement>("details[data-menu][open]");
 document.addEventListener("pointerdown", (event) => {
   for (const menu of menus()) if (!menu.contains(event.target as Node)) menu.open = false;
 });
+// A press on a page in its frame is not heard here. The page says so itself (pages/script/).
+document.addEventListener("touched", () => {
+  for (const menu of menus()) menu.open = false;
+});
 document.addEventListener("click", (event) => {
   const menu = elementOf(event.target)?.closest("a, button")?.closest<HTMLDetailsElement>("details[data-menu]");
   if (menu) shut(menu);
@@ -150,12 +167,16 @@ document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
   const field = event.target as HTMLInputElement;
   const [menu] = menus();
+  const beside = document.querySelector<HTMLAnchorElement>("a[data-close]");
   if (field.matches("[data-live]") && field.value) {
-    event.preventDefault();
     field.value = "";
     find(field.form!);
   } else if (menu) shut(menu);
-  else if (!closeSheet()) document.querySelector<HTMLAnchorElement>("a[data-close]")?.click();
+  else if (!closeSheet()) {
+    if (!beside) return;
+    beside.click();
+  }
+  event.preventDefault(); // It has closed something, and nobody else does so for the same press.
 });
 
 // --- Whatever a screen has ---

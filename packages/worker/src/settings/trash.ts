@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { fromForm, onlyOwner } from "../accounts/session.ts";
 import type { AppEnv } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
@@ -90,14 +90,20 @@ trashSettings.post("/trash/pages/:id/restore", onlyOwner, fromForm, async (c) =>
   const id = c.req.param("id");
   await restoreArtifact(c.env.DB, id);
   await audit(c.var.work, "artifact.restore", { type: "artifact", id });
-  return backTo(c, HERE, "page", id);
+  const list = await itsList(c);
+  return list ? c.redirect(list, 303) : backTo(c, HERE, "page", id);
 });
 
 trashSettings.post("/trash/issues/:id/restore", onlyOwner, fromForm, async (c) => {
   const issue = await issueEvenDeleted(c.env.DB, c.req.param("id"));
   if (!issue) throw new Refusal(404, "not_found", "There is no such issue any more.");
   await restoreIssue(c.var.work, issue);
-  // The list from which it was just deleted has the way to undo that.
-  const back = safeNext((await formFields(c)).one("back"), c.var.config.origin);
-  return back.startsWith("/p/") ? c.redirect(back, 303) : backTo(c, HERE, "issue", keyOf(issue));
+  const list = await itsList(c);
+  return list ? c.redirect(list, 303) : backTo(c, HERE, "issue", keyOf(issue));
 });
+
+/** The list from which it was just deleted, which has the way to undo that. */
+async function itsList(c: Context<AppEnv>): Promise<string | undefined> {
+  const back = safeNext((await formFields(c)).one("back"), c.var.config.origin);
+  return /^\/(?:p\/|pages(?:$|\?))/.test(back) ? back : undefined;
+}

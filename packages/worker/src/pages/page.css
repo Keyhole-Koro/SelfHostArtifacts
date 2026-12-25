@@ -1,0 +1,190 @@
+/* A page (pages/screens/page.ts): its own files in a frame that fills the sheet, and a panel beside it. */
+
+/* ---- One thing fills the sheet from edge to edge, and scrolls by itself ---- */
+.centre.filled {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.centre.filled > * {
+  max-width: none;
+}
+.stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.desk {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.desk > iframe,
+.stage + noscript > iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  outline: 0;
+}
+/* What is selected in the page can be commented on. The papers beside it are no part of it (papers/desk.browser.ts). */
+.on-this {
+  position: absolute;
+  z-index: 10000;
+  bottom: calc(var(--under, 0px) + 16px);
+  left: var(--middle, 50%);
+  translate: -50%;
+  box-shadow: var(--float);
+}
+.narrow > .on-this {
+  z-index: 10;
+}
+
+/* ---- What there is to say of it, below it ---- */
+.strip:empty {
+  display: none;
+}
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 8px 6px 20px;
+  border-top: 1px solid var(--line);
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.strip .btn {
+  flex: none;
+  min-height: 32px;
+  margin-inline-start: auto;
+}
+
+/* ---- Around it ---- */
+/* The pages near it hang under the place with all of them. */
+.places + .branch {
+  margin-top: -24px;
+}
+.branch .ic {
+  margin-left: calc(var(--d, 0) * 14px);
+}
+.places + .branch .ic {
+  margin-left: calc(26px + var(--d, 0) * 14px);
+}
+.tool[data-panel] {
+  color: var(--ink);
+}
+.tool[data-panel][aria-expanded="false"] {
+  color: var(--ink-3);
+}
+.head .sign {
+  padding: 0 10px;
+  font-size: var(--t2);
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.panel h2 > small {
+  display: none;
+}
+.proj:has(.pp) > .panel h2 > small {
+  display: block;
+  margin-bottom: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t2);
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+
+/* ---- What is known of it, in groups ---- */
+.group + .group {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.group > .part:first-child {
+  margin-top: 0;
+}
+
+/* ---- What is said about it ---- */
+/* The names that an "@" offers, under the field. */
+.write:has(> .names) {
+  position: relative;
+}
+.names {
+  position: absolute;
+  z-index: 5;
+  inset: calc(100% + 6px) 0 auto;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: var(--float);
+}
+.names li {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.names [aria-selected="true"] {
+  background: var(--fill);
+}
+/* The words in the page that a comment is about look as they are marked there. */
+.passage,
+.quoting {
+  font-size: var(--t2);
+  line-height: 22px;
+}
+.passage q,
+.quoting q {
+  padding: 1px 3px;
+  border-radius: 2px;
+  background: var(--marker);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  overflow-wrap: anywhere;
+  quotes: none;
+}
+.passage {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  margin: 11px -3px 6px;
+  text-align: start;
+}
+.passage::after {
+  content: "";
+  position: absolute;
+  inset: -5px 0 -6px;
+}
+.quoting:not(:empty) {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.quoting q {
+  max-height: 88px;
+  overflow: hidden;
+}
+.quoting .tool {
+  margin: -9px -10px -9px auto;
+}
+.thread-end {
+  margin: 8px 0 -8px -10px;
+}
+.thread-end .tool {
+  font-weight: 400;
+  color: var(--ink-2);
+}

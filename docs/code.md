@@ -14,6 +14,8 @@ its rules, what the API and the pages answer, its words, and what the daily clea
 | `projects/` | Projects and their members |
 | `fronts/` | What stands on the screen of a project, and how its owner and agents change that |
 | `home/` | The first screen: what waits for the owner, the projects, the latest pages |
+| `site/` | Lists of the whole site, and what every screen has around it that is about no project |
+| `settings/` | The settings: the list of them, the trash and the log. What belongs to one thing is in the folder of that |
 | `pages/` | Pages, their versions and their tree, comments, labels, activity, search |
 | `render/` | What the frame of a page shows: Markdown, macros, PDF files, and `/c/…`, which serves it |
 | `issues/` | Issues, what GitHub tells about them, the import from Linear |
@@ -34,7 +36,7 @@ its rules, what the API and the pages answer, its words, and what the daily clea
 - `api.ts` answers agents, `page.tsx` and `settings.tsx` answer people. They read the request, ask the rules and put the
   result into an answer.
 - `words.ts` is what people read.
-- `client.ts` is what runs in the browser.
+- `secret.browser.ts` is what runs in the browser.
 
 Where there are many of them, `api/` and `screens/` have a file for each, as in `pages/` and `issues/`.
 
@@ -89,6 +91,49 @@ export async function sealRequest(db: D1Database, id: string, ciphertext: string
 8. **What comes in is checked once, where it comes in**, with `jsonBody()`, `formFields()` and `checked()`
    (`core/request.ts`) and a schema. What agents send has its schema in `packages/shared`, which the command uses too.
 9. **Comments say why.** What the code does, its names say. A thing has the same name everywhere.
+
+## Screens
+
+What people see is HTML that the server has written, and it can be read and used without a script. A screen reads the
+request, asks the rules for what it shows and draws that with `` html`…` `` (`ui/html.ts`), which escapes every value.
+
+| A screen | is drawn with | as in |
+|---|---|---|
+| of something in a project | `inside()` (`fronts/inside.ts`); the panes of the project stand around it | `issues/screens/issue.ts`, `pages/screens/page.ts` |
+| of the whole site | `siteScreen()` (`site/screen.ts`) | `pages/screens/search.ts` |
+| of the settings | `settings()` (`settings/frame.ts`) | `accounts/screens/settings.ts` |
+| for whoever is not inside the site | `aloneScreen()` (`ui/alone.ts`) | `accounts/screens/sign-in.ts` |
+
+The first two take queries, and a function that draws their answers: so the thing itself and what stands around it are
+asked for in one round trip.
+
+1. **There is one way to draw a thing.** Rows, states, times and numbers are in `ui/parts.ts`, fields and lists of a form in
+   `ui/forms.ts`, values, labels and lines that open in `ui/pieces.ts`, comments in `ui/comment.ts`, signs in `ui/icons.ts`.
+2. **Sizes and colours have names**, in `ui/style/base.css`. Ink says what one can do, the hue of a project which project it
+   is, and vermilion only that something waits for the reader. A screen has one filled button at most.
+3. **All styles are one file.** `ui/style/site.css` takes the others in, so a class is a name for the whole site: look first
+   whether it is taken, also by what Markdown becomes.
+4. **Its words are in both languages**, in the `words.ts` beside it, made with `inLanguages()`. The browser says which one
+   is read (`screen.lang`). A time is drawn with `time()` or `byDay()`: only the browser knows the clock of the reader.
+5. **A form needs no script.** Its answer leads to a screen that says what was done: `addressAfter()` puts that into the
+   address, `saysDone()` says it and has the button that undoes it. Only what no button brings back is asked about first
+   (`sure()`). What is refused is thrown, as everywhere, and `inTheirWords()` gives it words for people.
+6. **An address that was there before leads on** to where the thing is now.
+
+A file `<name>.browser.ts` is for the browser, and comes in as text: `import script from "./<name>.browser.ts?script"`. It may
+import others like it and what needs no zod. `ui/frame.browser.ts` is on every screen. It turns from one screen to the
+next without loading a page: it fetches the HTML of the next one and changes what differs (`ui/frame/morph.browser.ts`). Hence
+
+- a script hears what happens on the document (`on()` in `ui/dom.browser.ts`) and keeps no element of a screen for later;
+- `turned` is said on the document when another screen is there, or something new on the same one;
+- what an element with `data-own` holds belongs to the script that filled it, and stays;
+- a list has its keys (`data-key`, or the address of a row), so that a row that has moved is still the same one.
+
+A screen that stays open asks twice a minute for a few words that change when anything on it does (`fronts/pulse.ts`), and
+reads the rest only then.
+
+`browser/every-screen.test.ts` has a line for each screen, and looks at it on a desk, a tablet and a phone, in the light, in
+the dark and in Japanese: whether it fits, can be read, and is large enough for a finger.
 
 ## The command
 

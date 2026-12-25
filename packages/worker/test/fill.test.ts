@@ -146,21 +146,21 @@ Text {{field}} end
       { project: "Fill", title: "Form", entry: "index.md" },
     );
     const html = await publish(device, { "index.html": "<p>x</p>" }, { project: "Fill" });
-    const bar = async (path: string, cookie: string) =>
-      (await (await browserGet(path, cookie)).text()).includes('id="fill-bar"');
-    expect(await bar(`/a/${md.body.id}`, owner.cookie)).toBe(true);
-    expect(await bar(`/a/${md.body.id}`, editor.cookie)).toBe(true);
-    expect(await bar(`/a/${md.body.id}`, reader.cookie)).toBe(false);
-    expect(await bar(`/a/${html.body.id}`, owner.cookie)).toBe(false);
-    // Filling in saves through the editor's endpoint: a new version, and an old one offers no bar.
+    const canFill = async (path: string, cookie: string) =>
+      /<div class="stage"[^>]* data-fill[ >]/.test(await (await browserGet(path, cookie)).text());
+    expect(await canFill(`/a/${md.body.id}`, owner.cookie)).toBe(true);
+    expect(await canFill(`/a/${md.body.id}`, editor.cookie)).toBe(true);
+    expect(await canFill(`/a/${md.body.id}`, reader.cookie)).toBe(false);
+    expect(await canFill(`/a/${html.body.id}`, owner.cookie)).toBe(false);
+    // Filling in saves through the editor's endpoint: a new version, and an old one is not filled in.
     const saved = await SELF.fetch(`${ORIGIN}/a/${md.body.id}/edit`, {
       method: "POST",
       headers: { cookie: editor.cookie, origin: ORIGIN, "content-type": "application/json", "x-csrf": editor.csrf },
       body: JSON.stringify({ base_version: 1, title: "Form", markdown: "# Form\n\n{{field: 山田}}\n", merge: true }),
     });
     expect(await saved.json()).toEqual({ version: 2, merged: false });
-    expect(await bar(`/a/${md.body.id}/v/1`, owner.cookie)).toBe(false);
-    expect(await bar(`/a/${md.body.id}`, owner.cookie)).toBe(true);
+    expect(await canFill(`/a/${md.body.id}/v/1`, owner.cookie)).toBe(false);
+    expect(await canFill(`/a/${md.body.id}`, owner.cookie)).toBe(true);
   });
 
   it("saves by itself: one line in the feed and one notification for a person's sitting, and the merged text back", async () => {

@@ -3,9 +3,9 @@ import { projectVisibleTo } from "../access/access.ts";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
 import { countOf } from "../fronts/kinds.ts";
-import type { DockPlace, Place } from "../ui/frame.ts";
+import { homePlace, type Place } from "../ui/frame.ts";
 import type { Screen } from "../ui/screen.ts";
-import { FRAME_WORDS, KIND_WORDS } from "../ui/words.ts";
+import { KIND_WORDS } from "../ui/words.ts";
 import type { OfTheSite } from "./screen.ts";
 import { SITE_WORDS } from "./words.ts";
 
@@ -28,7 +28,7 @@ export function aroundLists(
   there: ThereRow,
   at: FrontKind | "activity",
 ): Pick<OfTheSite, "heading" | "places" | "dock"> {
-  const { lang, viewer } = screen;
+  const { lang } = screen;
   const k = KIND_WORDS[lang];
   const places: Place[] = [
     ...(there.issues !== null || at === "issues"
@@ -37,6 +37,5 @@ export function aroundLists(
     { href: "/pages", icon: "page", label: k.pages, n: there.pages, current: at === "pages" },
     { href: "/activity", icon: "log", label: SITE_WORDS[lang].activity, current: at === "activity" },
   ];
-  const home: DockPlace = { href: "/", icon: "home", label: FRAME_WORDS[lang].home, waiting: viewer.deciding };
-  return { heading: SITE_WORDS[lang].all, places, dock: [home, ...places] };
+  return { heading: SITE_WORDS[lang].all, places, dock: [homePlace(screen), ...places] };
 }

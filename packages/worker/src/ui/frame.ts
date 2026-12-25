@@ -76,10 +76,24 @@ export const dockOf = (screen: Screen, places: readonly DockPlace[]): Html =>
       html`<a href="${href}"${attributes({ ...data, "aria-current": current && "page" })}>${icon(name, 24)}<span>${label}</span>${count(waiting)}${newsCount(news)}</a>`,
   )}</nav>`;
 
-function railPlaces({ lang, viewer }: Screen, at: Frame["at"]): DockPlace[] {
+/** The way home, and the one to what stands in the left pane, for a phone. */
+export const homePlace = ({ lang, viewer }: Screen): DockPlace => ({
+  href: "/",
+  icon: "home",
+  label: FRAME_WORDS[lang].home,
+  waiting: viewer.deciding,
+});
+export const leftPlace = ({ lang }: Screen): DockPlace => ({
+  href: "#left",
+  icon: "list",
+  label: FRAME_WORDS[lang].more,
+});
+
+function railPlaces(screen: Screen, at: Frame["at"]): DockPlace[] {
+  const { lang, viewer } = screen;
   const t = FRAME_WORDS[lang];
   return [
-    { href: "/", icon: "home", label: t.home, waiting: viewer.deciding, current: at === "home" },
+    { ...homePlace(screen), current: at === "home" },
     { href: "/search", icon: "find", label: t.search, current: at === "search" },
     {
       href: "/notifications",

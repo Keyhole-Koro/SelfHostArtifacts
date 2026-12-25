@@ -1,0 +1,46 @@
+import type { RailProject } from "../../ui/frame.ts";
+import { addressWith, type Screen } from "../../ui/screen.ts";
+import type { PageLook } from "../reading.ts";
+
+/** A page as its screen shows it: all parts of the screen take this. */
+export interface PageShown extends PageLook {
+  screen: Screen;
+  /** All projects that the reader sees. */
+  projects: readonly RailProject[];
+  open: PageLook["open"];
+  beside: BesideIt;
+}
+
+/** The parts of the panel beside a page. */
+export type Tab = "comments" | "about" | "versions";
+/** The lines in what is known of a page that an address can open. */
+const LINES = ["access", "share", "move"] as const;
+export type Line = (typeof LINES)[number];
+
+/** What stands beside the page: nothing, a part, or a part with one of its lines open. */
+export interface BesideIt {
+  tab?: Tab;
+  line?: Line;
+}
+
+/** Words of addresses from before, for what is among the things that are known of a page now. */
+const ONCE = ["labels", "new"];
+
+export function besideIn({ searchParams }: URL): BesideIt {
+  const has = (word: string) => searchParams.has(word);
+  if (has("comments")) return { tab: "comments" };
+  if (has("versions")) return { tab: "versions" };
+  const line = LINES.find(has);
+  if (line) return { tab: "about", line };
+  return has("about") || ONCE.some(has) ? { tab: "about" } : {};
+}
+
+/** The address of the same page with something else beside it; without a word, with nothing. */
+export function besideAddress({ screen }: Pick<PageShown, "screen">, word?: Tab | Line): string {
+  const none = Object.fromEntries(
+    ["comments", "versions", "before", "about", ...LINES, ...ONCE].map((one) => [one, null]),
+  );
+  return addressWith(screen.url, { ...none, ...(word && { [word]: 1 }) });
+}
+
+export const isRestricted = ({ path }: Pick<PageShown, "path">): boolean => path.some(({ restriction }) => restriction);

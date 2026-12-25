@@ -30,16 +30,21 @@ export type Field = HTMLInputElement | HTMLTextAreaElement;
 export const elementOf = (target: EventTarget | null): Element | null =>
   target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
 
-/** Calls `act` for an event from an element that fits `selector`, or from inside it, whenever that came into the page. */
+/**
+ * Calls `act` for an event from an element that fits `selector`, or from inside it, whenever that came into the page:
+ * until `over` says that it is enough.
+ */
 export function on<Type extends keyof DocumentEventMap, E extends Element>(
   type: Type,
   selector: string,
   act: (element: E, event: DocumentEventMap[Type]) => unknown,
+  over?: AbortSignal,
 ): void {
-  document.addEventListener(type, (event) => {
+  const heard = (event: DocumentEventMap[Type]) => {
     const element = elementOf(event.target)?.closest<E>(selector);
     if (element) act(element, event);
-  });
+  };
+  document.addEventListener(type, heard, over && { signal: over });
 }
 
 /** Calls `act` when the page has its style. Safari runs our scripts before that, while nothing is where it will be. */

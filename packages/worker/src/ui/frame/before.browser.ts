@@ -24,6 +24,11 @@ export function keepScreen(address: string, app: Element): void {
   focused?.removeAttribute(HAD_FOCUS);
   copy.querySelector(".toast")?.remove(); // What was done is not said again.
   for (const form of all("[aria-busy]", copy)) form.removeAttribute("aria-busy"); // Its answer comes to the other one.
+  // What a script has put there begins anew, with what the server says of it then: an address may have run out.
+  for (const own of all("[data-own]", copy)) {
+    own.replaceChildren();
+    own.setAttribute("data-kept", "");
+  }
   before.delete(address);
   before.set(address, { title: document.title, app: copy });
   if (before.size > MANY) before.delete(before.keys().next().value!);

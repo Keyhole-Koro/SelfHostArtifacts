@@ -1,11 +1,21 @@
 import { hear, tell } from "../frame/line.browser.ts";
 
+/** So long a page rests before it says how far it is scrolled. */
+const REST = 250;
+/** What comes later makes a page longer. So long it goes back to its place each time. */
+const GROWS = 5_000;
+
+let known = location.hash;
+/** Only the screen of a page keeps its place. In a paper the browser does as it always does. */
+let isKept = false;
+/** The page is on its way back to where the reader was. */
+let goingBack: AbortController | undefined;
+
 /**
  * The page's #fragment is in the address bar of the screen around it, too: so a link to the page, or a reload, opens it
- * at the same place, and one that is typed there leads to a place in it.
+ * at the same place, and one that is typed there leads to a place in it. How far it is scrolled is kept for the way back.
  */
 export function keepPlace(): void {
-  let known = location.hash;
   const tellPlace = () => {
     if (location.hash === known) return;
     known = location.hash;
@@ -15,11 +25,57 @@ export function keepPlace(): void {
   setInterval(tellPlace, 1000); // no event says that a page has called history.replaceState()
 
   hear("artifact:hash", ({ hash }) => {
-    if (typeof hash !== "string" || hash === location.hash) return;
-    const url = new URL(location.href);
-    url.hash = hash;
-    known = url.hash;
-    // A move within this document and never a reload, for which an empty fragment still needs its "#".
-    location.replace(url.hash ? url.href : `${url.href}#`);
+    if (typeof hash === "string" && hash !== location.hash) goTo(hash);
   });
+  hear("artifact:spot", ({ y }) => {
+    isKept = true;
+    if (typeof y === "number") goBack(y);
+  });
+  let resting: ReturnType<typeof setTimeout> | undefined;
+  window.addEventListener("scroll", () => {
+    clearTimeout(resting);
+    if (isKept && !goingBack) resting = setTimeout(tellSpot, REST);
+  });
+}
+
+const tellSpot = () => tell({ type: "artifact:spot", y: Math.round(window.scrollY) });
+
+/** A move within this document and never a reload, for which an empty fragment still needs its "#". */
+function goTo(hash: string): void {
+  const url = new URL(location.href);
+  url.hash = hash;
+  known = url.hash;
+  location.replace(url.hash ? url.href : `${url.href}#`);
+}
+
+/**
+ * Follows a link to another part of the page. The step that leads back from there belongs to the screen, which may show
+ * something else by then. Says whether the link is one of these.
+ */
+export function step(link: URL): boolean {
+  const [page, hash] = link.href.split("#");
+  if (!isKept || hash === undefined || page !== location.href.split("#")[0]) return false;
+  tellSpot();
+  goTo(link.hash);
+  tell({ type: "artifact:hash", hash: known, step: true });
+  return true;
+}
+
+/** Scrolls to where the reader was, and once more whenever the page has grown, unless the reader goes somewhere. */
+function goBack(y: number): void {
+  goingBack?.abort();
+  const back = new AbortController();
+  goingBack = back;
+  const scroll = () => window.scrollTo({ top: y, behavior: "instant" });
+  const grown = new ResizeObserver(scroll);
+  const end = () => back.abort();
+  back.signal.addEventListener("abort", () => {
+    grown.disconnect();
+    if (goingBack === back) goingBack = undefined;
+  });
+  for (const sign of ["wheel", "touchstart", "pointerdown", "keydown"])
+    window.addEventListener(sign, end, { capture: true, passive: true, signal: back.signal });
+  setTimeout(end, GROWS);
+  scroll();
+  grown.observe(document.documentElement);
 }

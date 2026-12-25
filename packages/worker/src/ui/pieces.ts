@@ -1,6 +1,6 @@
 import { field } from "./forms.ts";
 import { attributes, type Html, html, type Piece } from "./html.ts";
-import { icon } from "./icons.ts";
+import { type Icon, icon } from "./icons.ts";
 import { form, row, title } from "./parts.ts";
 import type { Screen } from "./screen.ts";
 
@@ -25,6 +25,20 @@ export const out = (url: string, called: string, under: readonly Piece[] = []): 
 export const toPage = (id: string, called: string, under: readonly Piece[] = []): Html =>
   row({ href: `/a/${id}`, title: called, sign: html`<span class="ic">${icon("page", 18)}</span>`, under });
 
+export interface Opens {
+  /** Which line it is, so that it stays open on the next screen. */
+  key: string;
+  sign: Icon;
+  says: string;
+  /** How it stands now, at the end of the line. */
+  now?: Piece;
+  isOpen?: boolean;
+}
+
+/** A line that opens in its place, and shows what can be changed there. */
+export const opens = ({ key, sign, says, now, isOpen }: Opens, inner: Piece): Html =>
+  html`<details class="opens" data-key="${key}"${attributes({ open: isOpen })}><summary class="row"><span class="ic">${icon(sign, 18)}</span><span class="t">${says}</span>${now && html`<span class="m">${now}</span>`}${icon("down", 16)}</summary><div class="in">${inner}</div></details>`;
+
 // --- Values that are changed where they stand ---
 
 export interface Values {
@@ -34,14 +48,15 @@ export interface Values {
   /** What it is now, as one sees it and in words. */
   shows: Piece;
   says: string;
-  /** Where the form goes that changes it, and what leads back. */
+  /** Where the form goes that changes it, what leads back, and what else it sends. */
   action: string;
   back?: string;
+  also?: Parameters<typeof form>[2];
   options: readonly { value: string | number; shows: Piece; isNow: boolean }[];
 }
 
 /** A value that looks like what it says, and opens all that it can be. */
-export function valueMenu(screen: Screen, { name, label, shows, says, action, back, options }: Values): Html {
+export function valueMenu(screen: Screen, { name, label, shows, says, action, back, also, options }: Values): Html {
   const buttons = options.map(({ value, shows, isNow }) => {
     const about = attributes({
       name,
@@ -51,7 +66,7 @@ export function valueMenu(screen: Screen, { name, label, shows, says, action, ba
     });
     return html`<button class="row"${about}>${shows}</button>`;
   });
-  return standing(label, says, shows, form(screen, action, { back }, buttons));
+  return standing(label, says, shows, form(screen, action, { ...also, back }, buttons));
 }
 
 const standing = (label: string, says: string, shows: Piece, inner: Html): Html =>

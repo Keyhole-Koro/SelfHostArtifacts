@@ -150,11 +150,19 @@ export async function contentSrc(id: string, cookie: string, version?: number): 
   return body.src;
 }
 
-/** The /c/... URL of the frame in a viewer page or a public page. */
+/** The /c/... URL of the frame in the screen of a page or in a public page. */
 export async function frameSrcOf(res: Response): Promise<string> {
-  const src = (await res.text()).match(/<iframe id="frame" src="([^"]+)"/)?.[1];
+  const src = /<iframe [^>]*src="(\/c\/[^"]+)"/.exec(await res.text())?.[1];
   if (!src) throw new Error("The page has no frame.");
   return src.replaceAll("&amp;", "&");
+}
+
+/** The path of a page's public link, as the owner copies it beside the page. */
+export async function publicLinkOf(id: string, owner: { cookie: string }): Promise<string> {
+  const page = await (await browserGet(`/a/${id}?share=1`, owner.cookie)).text();
+  const link = /data-copy="(http[^"]+\/s\/[^"]+)"/.exec(page)?.[1];
+  if (!link) throw new Error("The page has no public link.");
+  return new URL(link).pathname;
 }
 
 /** The token of a /c/<token>/... URL. */

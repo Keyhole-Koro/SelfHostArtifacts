@@ -39,11 +39,11 @@ const UNDO: Partial<Record<string, string>> = {
 const isState = (word: string | undefined): word is IssueState => ISSUE_STATES.some((state) => state === word);
 
 /**
- * The line that says what was just done to an issue, with the way to undo it: "answered.HAR-3", "settled.HAR-3",
- * "moved.HAR-3.todo.done" with the state that it had and the one that it has now, "deleted.HAR-3.<its id>".
- * `leadsTo`: where the issue opens, if that is not beside what is there.
+ * The line that says what was just done to a thing of a list, with the way to undo it: "answered.HAR-3", "settled.HAR-3",
+ * "moved.HAR-3.todo.done" with the state that it had and the one that it has now, "deleted.HAR-3.<its id>", and for a page
+ * "trashed.<its id>". `leadsTo`: where an issue opens, if that is not beside what is there.
  */
-export function issueLine(screen: Screen, leadsTo?: (key: string) => string): Html | null {
+export function thingLine(screen: Screen, leadsTo?: (key: string) => string): Html | null {
   const { what, about = "" } = justDone(screen) ?? {};
   const t = FRONT_WORDS[screen.lang];
   const [, key, was, is] = /^([A-Z][A-Z0-9]*-\d+)(?:\.([\w-]+))?(?:\.(\w+))?$/.exec(about) ?? [];
@@ -60,6 +60,8 @@ export function issueLine(screen: Screen, leadsTo?: (key: string) => string): Ht
     );
   if (key && was && what === "deleted")
     return toast(t.deleted(key), undo(screen, `/settings/trash/issues/${was}/restore`, { back }));
+  if (what === "trashed" && /^[0-9a-z]{16}$/.test(about))
+    return toast(t.trashed, undo(screen, `/settings/trash/pages/${about}/restore`, { back }));
   return what === "undone" && !about ? toast(t.did.undone) : null;
 }
 
@@ -70,7 +72,7 @@ const undo = (screen: Screen, action: string, values: Record<string, string>): H
 export function doneLine({ screen, project, front, mayChange }: Around): Html | null {
   const { what, about } = justDone(screen) ?? {};
   if (!what || about === undefined) return null;
-  const line = issueLine(screen);
+  const line = thingLine(screen);
   if (line) return line;
 
   const t = FRONT_WORDS[screen.lang];

@@ -1,0 +1,43 @@
+import { Hono } from "hono";
+import { fromForm, passkeyed } from "../../accounts/session.ts";
+import type { AppEnv } from "../../core/app.ts";
+import { Refusal } from "../../core/refusal.ts";
+import { formFields } from "../../core/request.ts";
+import { inTheirWords } from "../../ui/refused.ts";
+import { addComment, deleteComment, MAX_COMMENT_CHARS, MAX_QUOTE_CHARS, settleThread } from "../comments.ts";
+import { PAGE_REFUSED } from "../page-words.ts";
+import { pageToSee } from "../pages.ts";
+import { backTo } from "./manage.ts";
+
+/** What the forms among the comments on a page do (page-talk.ts). */
+export const commentAnswers = new Hono<AppEnv>();
+commentAnswers.onError(inTheirWords(PAGE_REFUSED));
+
+/** A comment on a page, or a reply in one of its threads; a passage quoted from the page starts a thread on it. */
+commentAnswers.post("/a/:id/comments", passkeyed, fromForm, async (c) => {
+  const page = await pageToSee(c.var.work, c.req.param("id"));
+  const fields = await formFields(c);
+  const body = fields.one("body")?.trim() ?? "";
+  if (!body || body.length > MAX_COMMENT_CHARS)
+    throw new Refusal(400, "bad_comment", `A comment is 1 to ${MAX_COMMENT_CHARS} characters.`);
+  const id = await addComment(c.var.work, page, {
+    body,
+    thread: fields.one("reply_to") || undefined,
+    quote: fields.one("quote")?.replace(/\s+/g, " ").trim().slice(0, MAX_QUOTE_CHARS),
+    mentions: fields.one("mentions")?.split(",").filter(Boolean).slice(0, 20),
+  });
+  return c.redirect(`${backTo(fields, page.id, "comments").replace(/#.*/, "")}#c-${id}`, 303);
+});
+
+commentAnswers.post("/a/:id/comments/:cid/resolve", passkeyed, fromForm, async (c) => {
+  const page = await pageToSee(c.var.work, c.req.param("id"));
+  const fields = await formFields(c);
+  await settleThread(c.var.work, page, c.req.param("cid"), fields.one("resolved") !== "0");
+  return c.redirect(backTo(fields, page.id, "comments"), 303);
+});
+
+commentAnswers.post("/a/:id/comments/:cid/delete", passkeyed, fromForm, async (c) => {
+  const page = await pageToSee(c.var.work, c.req.param("id"));
+  await deleteComment(c.var.work, page, c.req.param("cid"));
+  return c.redirect(backTo(await formFields(c), page.id, "comments"), 303);
+});

@@ -63,6 +63,9 @@ describe("activity and notifications", () => {
     await save(1, "b");
     await save(2, "c");
     expect((await inbox(sam.userId)).length).toBe(1);
+    // It came up again with the second one. Whoever opens the page then has read it.
+    await browserGet(`/a/${page.body.id}`, sam.cookie);
+    expect((await inbox(sam.userId)).map(({ read_at }) => read_at === null)).toEqual([false]);
     // An hour goes by. All else is long ago, so that it is the time since the last save that counts.
     await env.DB.prepare("update activity set at = iif(kind = 'updated', ?, '2020-01-01') where artifact_id = ?")
       .bind(new Date(Date.now() - 36e5).toISOString(), page.body.id)

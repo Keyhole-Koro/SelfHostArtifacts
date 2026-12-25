@@ -19,17 +19,18 @@ import { issueFiles } from "./issues/screens/files.ts";
 import { issuePages } from "./issues/screens/index.ts";
 import { ISSUE_SCRIPT } from "./issues/screens/writer.ts";
 import { hooks } from "./issues/webhook.ts";
-import { commentAnswers } from "./pages/screens/comments.tsx";
+import { commentAnswers } from "./pages/screens/comments.ts";
 import { diffScreen } from "./pages/screens/diff.tsx";
 import { editScreen } from "./pages/screens/edit.tsx";
 import { feedScreens } from "./pages/screens/feed.ts";
 import { frameAnswers } from "./pages/screens/frame.ts";
 import { manageAnswers } from "./pages/screens/manage.ts";
 import { newPageScreens } from "./pages/screens/new.ts";
+import { pageScreen } from "./pages/screens/page.ts";
+import { PAGE_SCRIPT, PIP_SCRIPT } from "./pages/screens/page-scripts.ts";
 import { publicScreens } from "./pages/screens/public.tsx";
 import { searchScreen } from "./pages/screens/search.ts";
 import { INDEX_SCRIPT } from "./pages/screens/settings.ts";
-import { viewerScreen } from "./pages/screens/viewer.tsx";
 import { projectPages } from "./projects/settings.ts";
 import { content } from "./render/serve.ts";
 import { secretPages } from "./secrets/page.tsx";
@@ -39,8 +40,6 @@ import { oldAddresses } from "./site/before.ts";
 import { siteLists } from "./site/lists.ts";
 import { assetResponse } from "./ui/assets.ts";
 import { FRAME_SCRIPT, PHRASES_SCRIPT, SITE_STYLE } from "./ui/document.ts";
-import paperInPaper from "./ui/papers/paper-in-paper.browser.ts?script";
-import papers from "./ui/papers/papers.browser.ts?script";
 import { refuse } from "./ui/refused.ts";
 import ui from "./ui/ui.browser.ts?script";
 
@@ -86,9 +85,6 @@ app.route("/issues/files", issueFiles);
 const scripts = {
   "secret.js": secret,
   "ui.js": ui,
-  "paper.js": papers,
-  // paper-in-paper's layout for the papers, loaded only by readers who pick it (ui/papers/choice.browser.ts).
-  "paper-pip.js": paperInPaper,
 };
 for (const [name, code] of Object.entries(scripts)) {
   const headers = { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" };
@@ -103,6 +99,8 @@ const ASSETS = [
   ISSUE_SCRIPT,
   PASSKEY_SCRIPT,
   INDEX_SCRIPT,
+  PAGE_SCRIPT,
+  PIP_SCRIPT,
 ];
 for (const file of ASSETS) app.get(`/assets/${file.name}`, (c) => assetResponse(file, new URL(c.req.url)));
 
@@ -120,7 +118,7 @@ app.route("/projects", projectPages);
 app.route("/issues", issuePages);
 for (const screens of [
   newPageScreens,
-  viewerScreen,
+  pageScreen,
   frameAnswers,
   diffScreen,
   searchScreen,
