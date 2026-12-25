@@ -116,7 +116,7 @@ describe("env file lines", () => {
     expect(statSync(other).mode & 0o777).toBe(0o644);
   });
 
-  it("records nothing derived from the value, which the agent and the Worker see", async () => {
+  it("records nothing derived from the value, which the agent and the site see", async () => {
     const r = await envfile.deliver({ kind: "envfile", path: join(work, ".env"), key: "TOKEN" }, utf8("t0k3n"));
     // A hash prefix would let them test guesses of a weak value offline.
     const hash = createHash("sha256").update("t0k3n").digest("hex");
