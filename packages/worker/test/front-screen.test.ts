@@ -118,8 +118,21 @@ describe("the screen of a project", () => {
     await json("POST", "/api/v1/issues/trackers", { project: "Buoy", key: "BUO" });
     await issue("Buoy", "Paint it red", { state: "done" });
     const { html } = await see("/p/Buoy");
-    expect(blocks(html, "centre")).toEqual(["work", "next"]);
+    expect(blocks(html, "centre")).toEqual(["ask", "work", "next"]);
     expect(read(html, "left")).toContain("Top Issues 0");
+  });
+
+  it("says in one line that nothing waits, and of what is picked no more than that", async () => {
+    await json("POST", "/api/v1/issues/trackers", { project: "Berth", key: "BER" });
+    await issue("Berth", "Count the boats", { state: "todo", priority: "high" });
+    await issue("Berth", "Which boats?", { decision: "All of them?" });
+    const centre = async (path: string, who = owner) => read((await see(path, who)).html, "centre");
+    expect(await centre("/p/Berth?issues.priority=high")).toMatch(
+      /^High priority Nothing of this waits for your answer\. In flight/,
+    );
+    await env.DB.prepare("update issues set decision_at = null where project = 'Berth'").run();
+    expect(await centre("/p/Berth")).toMatch(/^Nothing waits for your answer\. In flight/);
+    expect(await centre("/p/Berth", guest), "it is no concern of others").toMatch(/^In flight/);
   });
 
   it("speaks the language of the browser", async () => {

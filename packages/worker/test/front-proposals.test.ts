@@ -99,12 +99,14 @@ describe("what an agent did by itself", () => {
     await change("Slip", 0, [put("now", { items: [...now.items, done] })], { what: "How much is done" });
     const { html } = await see("/p/Slip");
     expect(partOf(html, 'data-region="header"')).toContain('class="cell tape" data-block="now"');
-    expect(partOf(html, 'data-block="ask"')).toMatch(/Added by an agent.*How much is done.*Keep.*Remove/s);
+    expect(wordsOf(partOf(html, 'data-block="ask"'))).toMatch(
+      /2 Steel .*About this screen Added by an agent How much is done It helps Keep Remove In progress/,
+    );
 
     await page("Cove", "Sand");
     await change("Cove", 0, [{ look: { sign: "map", colour: "sky" } }], { what: "A map as its sign" });
     expect(read((await see("/p/Cove")).html, "centre")).toMatch(
-      /^Added by an agent A map as its sign .*Keep Remove Sand/,
+      /^About this screen Added by an agent A map as its sign .*Keep Remove Sand/,
     );
     await send("/p/Cove/front/changes/1/remove", { back: "/p/Cove" });
     expect((await front("Cove")).shape.look).toBeUndefined();
@@ -121,9 +123,17 @@ describe("what an agent did by itself", () => {
     const folding = { ...owner, cookie: `${owner.cookie}; ${FOLDED_COOKIE}=left:1` };
     const folded = (await see("/p/Berth", folding)).html;
     expect(read(folded, "centre")).toMatch(
-      /^Added by an agent The guides at the left They look for them Keep Remove Bollards/,
+      /^About this screen Added by an agent The guides at the left They look for them Keep Remove Bollards/,
     );
     expect(folded.match(/Added by an agent/g)).toHaveLength(1);
+  });
+
+  it("is said under a block for questions as well while there is none", async () => {
+    await page("Jetty", "Ropes");
+    await change("Jetty", 0, [put("asked", { show: "ask" }, { in: "left" })]);
+    expect(read((await see("/p/Jetty")).html, "left")).toMatch(
+      /Ropes Nothing waits for your answer\. Added by an agent It helps Keep Remove$/,
+    );
   });
 
   it("is new until they have seen it on three days, and only what is drawn is seen", async () => {
@@ -165,7 +175,9 @@ describe("an idea that waits", () => {
   it("is offered under the questions, and beside the front as it is", async () => {
     expect(await wait(0, [put("ask", {}, { in: "right" })])).toMatchObject({ change: 1, became: "waits" });
     const { html } = await see("/p/Harbor");
-    expect(read(html, "centre")).toContain("An agent proposes The question at the right Preview No, thanks");
+    expect(read(html, "centre")).toContain(
+      "2 Steel Write another answer Answer About this screen An agent proposes The question at the right Preview No, thanks",
+    );
     expect(html).toContain('href="/p/Harbor?idea=1"');
     expect(blocks(html, "right")).toEqual([]);
 
@@ -179,6 +191,15 @@ describe("an idea that waits", () => {
     const now = (await see("/p/Harbor?idea=1&side=now")).html;
     expect(blocks(now, "centre")).toEqual(["ask", "work", "next"]);
     expect(partOf(now, 'data-region="centre"')).toContain('class="block is-ask tape"');
+  });
+
+  it("stands in place of the line that nothing waits", async () => {
+    await json("POST", "/api/v1/issues/trackers", { project: "Lantern", key: "LAN" });
+    await issue("Lantern", "Fill the lamps", { state: "in_progress" });
+    await change("Lantern", 0, [{ take_out: "next" }], { what: "Without what comes next" });
+    expect(read((await see("/p/Lantern")).html, "centre")).toMatch(
+      /^About this screen An agent proposes Without what comes next Preview No, thanks In progress 1 Fill the lamps/,
+    );
   });
 
   it("is turned down with a word for the agent, waits again when that was a slip, and is used", async () => {

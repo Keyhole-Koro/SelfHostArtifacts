@@ -88,9 +88,12 @@ function marksOf(it: Around, shape: Shape): Pick<View, "marks" | "above" | "hasN
       say(put.id, drawAddition(it, change, "show" in put));
     else inCentre.push(drawAddition(it, change));
   }
+  const hasNew = added.length > 0;
+  if (!inCentre.length || inPanel) return { marks, hasNew };
+  const ideas = html`<h2 class="h">${FRONT_WORDS[it.screen.lang].change.about}</h2>${inCentre}`;
   const asks = shape.frame.centre?.find(({ show }) => show === "ask")?.id;
-  if (asks && inCentre.length) say(asks, inCentre);
-  return { marks, hasNew: added.length > 0, ...(asks || inPanel ? {} : { above: inCentre }) };
+  if (!asks) return { marks, hasNew, above: html`<section class="block">${ideas}</section>` };
+  return { marks: marks.set(asks, { ...marks.get(asks), ideas }), hasNew };
 }
 
 /** An agent's idea beside the front as it is, both with the real rows, so that one sees what it is good for. */

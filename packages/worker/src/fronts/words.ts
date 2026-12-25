@@ -16,7 +16,14 @@ interface FrontWords {
   fields: Record<string, string>;
   allOf: (n: number | string) => string;
   others: (n: number) => string;
-  nothing: { issues: string; pages: string; values: string };
+  nothing: {
+    issues: string;
+    pages: string;
+    values: string;
+    waiting: string;
+    /** Of what is picked: something else may wait. */
+    waitingHere: string;
+  };
   cannotShow: string;
   newerBlock: string;
   noPage: string;
@@ -69,6 +76,8 @@ interface FrontWords {
     settings: string;
     switch: Record<Standard, string>;
     details: string;
+    /** Above what agents would like to change in it, or have changed. */
+    about: string;
     offered: string;
     preview: string;
     later: string;
@@ -164,7 +173,13 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     },
     allOf: (n) => `All ${n}`,
     others: (n) => `${n} more`,
-    nothing: { issues: "There are none.", pages: "There are none yet.", values: "There are none yet." },
+    nothing: {
+      issues: "There are none.",
+      pages: "There are none yet.",
+      values: "There are none yet.",
+      waiting: "Nothing waits for your answer.",
+      waitingHere: "Nothing of this waits for your answer.",
+    },
     cannotShow: "This could not be loaded. The rest of the screen is up to date.",
     newerBlock: "This version of the site cannot show this block.",
     noPage: "There is no page to show here yet.",
@@ -219,6 +234,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       settings: "Members, GitHub and other settings",
       switch: { work: "Switch to a screen for issues", read: "Switch to a screen for reading" },
       details: "The shape of this screen (JSON)",
+      about: "About this screen",
       offered: "An agent proposes",
       preview: "Preview",
       later: "No, thanks",
@@ -330,7 +346,13 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     },
     allOf: (n) => `${n}件をすべて見る`,
     others: (n) => `ほか${n}件`,
-    nothing: { issues: "いまはありません。", pages: "まだありません。", values: "まだありません。" },
+    nothing: {
+      issues: "いまはありません。",
+      pages: "まだありません。",
+      values: "まだありません。",
+      waiting: "判断待ちはありません。",
+      waitingHere: "条件に合う判断待ちはありません。",
+    },
     cannotShow: "読み込めませんでした。ほかの部分は最新です。",
     newerBlock: "この版のサイトでは表示できないブロックです。",
     noPage: "ここに表示するページは、まだありません。",
@@ -375,6 +397,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       settings: "メンバーやGitHubなどの設定",
       switch: { work: "課題が中心の画面に切り替える", read: "ページが中心の画面に切り替える" },
       details: "画面の定義（JSON）",
+      about: "この画面について",
       offered: "エージェントの提案",
       preview: "プレビュー",
       later: "見送る",

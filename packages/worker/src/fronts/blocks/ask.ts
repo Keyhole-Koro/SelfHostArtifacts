@@ -31,6 +31,12 @@ export const drawAsk: Draw<AskBlock, AskRow[]> = (_block, rows, scene) => {
   return html`${drawAskedIn(rows, scene)}${others > 0 ? more(all, FRONT_WORDS[scene.screen.lang].others(others)) : null}`;
 };
 
+/** That nothing waits, or nothing of what is picked. */
+export const drawNothingWaits = ({ screen, look }: Scene): Html => {
+  const t = FRONT_WORDS[screen.lang].nothing;
+  return html`<p class="empty">${look.picked.issues ? t.waitingHere : t.waiting}</p>`;
+};
+
 export const drawAskedIn = (rows: AskRow[], scene: Scene): Html =>
   drawAsked(rows, scene.screen, {
     mayAnswer: scene.answers,

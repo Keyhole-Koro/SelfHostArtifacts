@@ -6,7 +6,7 @@ import { count } from "../ui/parts.ts";
 import { addressWith, type Screen } from "../ui/screen.ts";
 import { KIND_WORDS } from "../ui/words.ts";
 import type { Around } from "./around.ts";
-import { asks } from "./blocks/ask.ts";
+import { asks, drawNothingWaits } from "./blocks/ask.ts";
 import { type AnyRows, drawBlock, type Filled, type Rows } from "./blocks/index.ts";
 import { drawChips, type PickBlock, takeOff } from "./blocks/pick.ts";
 import { MOST_LEAVES } from "./blocks/tree.ts";
@@ -22,6 +22,8 @@ export interface Mark {
   tape?: boolean;
   /** Stands under it. In the header and the footer there is no room for that. */
   says?: Piece;
+  /** Stands under the questions, for it asks something as well: what agents changed elsewhere, or would like to. */
+  ideas?: Piece;
 }
 export type Marks = ReadonlyMap<string, Mark>;
 
@@ -31,12 +33,13 @@ export const isLine = (region: Region): boolean => region === "header" || region
 /** The blocks of one region; null when none of them has anything to show. */
 export function drawRegion(shape: Shape, filled: Filled, scene: Scene, marks: Marks = new Map()): Piece {
   const drawn = (shape.frame[scene.region] ?? []).map((block) => {
-    const { tape, says } = marks.get(block.id) ?? {};
+    const { tape, says, ideas } = marks.get(block.id) ?? {};
     const inner = drawWhole(block, filled.get(block.id), scene);
     const taped = tape ? " tape" : "";
     if (isLine(scene.region)) return inner && html`<span class="cell${taped}" data-block="${block.id}">${inner}</span>`;
-    if (!inner && !says) return null;
-    return html`<section class="block is-${block.show}${taped}" data-block="${block.id}">${inner || heading(block, [], scene)}${says}</section>`;
+    const shown = inner ?? (asks(block) ? !ideas && drawNothingWaits(scene) : says && heading(block, [], scene));
+    if (!shown && !says && !ideas) return null;
+    return html`<section class="block is-${block.show}${taped}" data-block="${block.id}">${shown}${says}${ideas}</section>`;
   });
   return drawn.some(Boolean) ? drawn : null;
 }

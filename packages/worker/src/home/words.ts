@@ -17,7 +17,7 @@ export const HOME_WORDS = inLanguages({
   },
   ja: {
     waiting: "判断待ち",
-    nothingWaits: "判断を待っている課題はありません。",
+    nothingWaits: "判断待ちはありません。",
     moreWait: (n: number) => `ほか${n}件`,
     latest: "最近のページ",
     allPages: "すべてのページ",
