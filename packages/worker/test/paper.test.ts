@@ -1,3 +1,7 @@
+/**
+ * What the site answers for papers: the files of a page in one, the PDF screen, what the viewer has for them, and their
+ * scripts. What is open is in papers.test.ts, and where it goes in papers-layout.test.ts.
+ */
 import { describe, expect, it } from "@artifact/testing";
 import packageJson from "../package.json";
 import { SANDBOX_FLAGS } from "../src/render/content.ts";
