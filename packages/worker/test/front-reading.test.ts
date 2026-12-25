@@ -2,20 +2,7 @@
 import type { FrontStep } from "@artifact/shared";
 import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { signedFetch } from "./support/helpers.ts";
-import {
-  agent,
-  begin,
-  blocks,
-  change,
-  front,
-  guest,
-  owner,
-  page,
-  partOf,
-  read,
-  see,
-  wordsOf,
-} from "./support/project.ts";
+import { agent, begin, change, front, guest, owner, page, partOf, read, see, wordsOf } from "./support/project.ts";
 import { env } from "./support/runtime.ts";
 
 /** The titles in a part of a screen, each with a ">" for every step that it stands in. */
@@ -116,8 +103,17 @@ describe("a project of very many pages", () => {
     const { html } = await see("/p/Log/pages?order=read&page=11");
     expect(listed(partOf(html, 'data-block="all"'))).toEqual(Array.from({ length: 40 }, (_, i) => `Page ${1001 + i}`));
     expect(wordsOf(partOf(html, 'class="parts"'))).toContain("1001–1040 of 1040");
-    const top = (await see("/p/Log")).html;
-    expect(tree(top), "all of them stand at the top: those around the one that is shown").toHaveLength(200);
-    expect(blocks(top, "left")).toEqual(["pages"]);
+  });
+
+  it("begins its tree a little above the page that is shown, and says at once that there are others", async () => {
+    const begun = (await see("/p/Log")).html;
+    expect(tree(begun), "all of them stand at the top").toHaveLength(200);
+    expect(read(begun, "left")).toMatch(/ Pages 1040 Page 1 .* Page 200 All 1040$/);
+    await env.DB.prepare("insert into visits (user_id, artifact_id, at) values (?, 'Log700', '2027-02-01')")
+      .bind(owner.userId)
+      .run();
+    const { html } = await see("/p/Log");
+    expect(read(html, "left")).toMatch(/ Pages 1040 All 1040 Page 697 Page 698 Page 699 Page 700 Page 701 Page 702 /);
+    expect(html, "the line through them does not begin here").not.toMatch(/class="way[^"]* first"/);
   });
 });

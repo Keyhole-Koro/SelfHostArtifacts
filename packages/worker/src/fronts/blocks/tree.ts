@@ -54,21 +54,25 @@ export const allPages = (look: Look): Sql => routeQuery({ ...look, picked: {} })
 
 /** To draw many more takes longer than the free plan gives to a request. */
 export const MOST_LEAVES = 200;
+/** With more, the tree begins so many before the page that is shown, so that this is in sight. */
+const BEFORE = 4;
 
 export function drawTree(where: Where | undefined, leaves: LeafRow[], scene: Scene): Html {
   const t = FRONT_WORDS[scene.screen.lang];
   if (!leaves.length) return html`<p class="empty">${t.nothing.pages}</p>`;
   const some = nearby(scene.page, leaves);
   const depth = depthIn(some);
-  return html`<div class="rows route">${some.map((leaf, i) =>
+  const all = some.length < leaves.length ? more(allAddress(where, scene), t.allOf(leaves.length)) : null;
+  // Where it does not begin with the first page, it says so at once.
+  return html`${some[0] === leaves[0] ? null : all}<div class="rows route">${some.map((leaf) =>
     row({
       href: `/a/${leaf.id}`,
       title: leaf.title,
-      sign: wayOf(leaf, i, some.length),
+      sign: wayOf(leaf, leaves.indexOf(leaf), leaves.length),
       depth: depth(leaf),
       current: leaf.id === scene.page,
     }),
-  )}</div>${some.length < leaves.length ? more(allAddress(where, scene), t.allOf(leaves.length)) : null}`;
+  )}</div>${all}`;
 }
 
 const allAddress = (where: Where | undefined, { look: { project, picked } }: Scene): string =>
@@ -82,8 +86,8 @@ function nearby(page: string | undefined, leaves: LeafRow[]): LeafRow[] {
   for (let at: string | null | undefined = page; at; at = parents.get(at)) open.add(at);
   const depth = depthIn(leaves);
   const some = leaves.filter((leaf) => depth(leaf) === 0 || open.has(leaf.parent));
-  const at = some.findIndex(({ id }) => id === page);
-  const from = Math.max(0, Math.min(at - MOST_LEAVES / 2, some.length - MOST_LEAVES));
+  if (some.length <= MOST_LEAVES) return some;
+  const from = Math.max(0, some.findIndex(({ id }) => id === page) - BEFORE);
   return some.slice(from, from + MOST_LEAVES);
 }
 
