@@ -47,6 +47,22 @@ describe("reading a page", () => {
     await expect(page).toHaveURL(address);
   });
 
+  it("lets no page take what it holds to another site by going there in its frame", async () => {
+    mayLog(/frame-src|ERR_BLOCKED_BY_CSP/);
+    const script = 'location = "https://example.com/?" + document.querySelector("h1").textContent';
+    const address = await published("Leaving", `<!doctype html><h1>The code is 1234</h1><script>${script}</script>`);
+    const page = await open("/", mika);
+    const told: string[] = [];
+    await page.route("https://example.com/**", (route) => {
+      told.push(route.request().url());
+      return route.abort();
+    });
+    const refused = page.waitForEvent("console", (message) => message.text().includes("frame-src"));
+    await page.goto(address);
+    await refused;
+    expect(told).toEqual([]);
+  });
+
   it("does nothing in the reader's name when a page asks for it by itself", async () => {
     const pushy = await published(
       "Pushy",
