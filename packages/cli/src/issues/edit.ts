@@ -67,6 +67,7 @@ export const CHANGES = {
   picture: values,
   ask: value,
   choice: values,
+  recommend: value,
 };
 const { state: _, ...CHANGES_BUT_STATE } = CHANGES;
 
@@ -95,6 +96,7 @@ const changeFrom = (o: Given<typeof CHANGES>): IssueChange =>
     pictures: o.picture,
     decision: o.ask,
     choices: o.choice,
+    recommended: o.recommend,
   });
 
 const editCommand = command({
@@ -102,7 +104,8 @@ const editCommand = command({
   help: `  artifact issue edit <key> [--title <t>] [--body … | --body-file …] [--state <s>] [--priority <p>] [--labels <a,b>]
                       [--add-label <l>]… [--remove-label <l>]… [--parent <key>|none] [--milestone <m>|none] [--branch <b>|none] [--take]
                       [--check <box>]… [--uncheck <box>]… [--blocks|--blocked-by|--related|--unlink <key>]… [--duplicate-of <key>]
-                      [--link <url>]… [--unlink-url <url>]… [--picture <file>]… [--ask <question> [--choice <c>]…]`,
+                      [--link <url>]… [--unlink-url <url>]… [--picture <file>]…
+                      [--ask <question> [--choice <c>]… [--recommend <c>]]`,
   words: [0, Infinity],
   options: CHANGES,
   run: async ({ words, options }) => {

@@ -16,7 +16,8 @@ const INSTRUCTIONS =
   "It also keeps the issues of the user's projects (HAR-12). Look with issue_list before you make one. When you start on one, call issue_update with " +
   "state in_progress and your branch, whose name has the key in it; when it is refused because another branch has the issue, leave it and tell the user. " +
   'Write "Closes HAR-12" in the pull request ("Part of HAR-12" when more remains): opening it moves the issue to In Review, merging it to Done. ' +
-  "When only the user can decide how to go on, ask with issue_comment, ask and choices: the issue then waits at the top of their list.";
+  "When only the user can decide how to go on, ask with issue_comment and ask: the issue then waits at the top of their list. " +
+  "Give two to four choices whenever the question can be answered by choosing, and name the one you would take (recommended).";
 
 export function createServer(): McpServer {
   const server = new McpServer({ name: "artifact", version: VERSION }, { instructions: INSTRUCTIONS });

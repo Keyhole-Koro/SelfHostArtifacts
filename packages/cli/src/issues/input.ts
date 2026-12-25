@@ -19,4 +19,17 @@ export const pictures = (z: Zod) =>
 
 export const priority = (z: Zod) => z.enum(PRIORITY_NAMES).optional();
 
-export const choices = (z: Zod) => z.array(z.string()).max(8).optional();
+/** What makes a question one that is answered with a tap. */
+export const answers = (z: Zod) => ({
+  choices: z
+    .array(z.string())
+    .max(8)
+    .optional()
+    .describe(
+      "For a question that can be answered by choosing, which most can: two to four answers, each short enough for a button",
+    ),
+  recommended: z
+    .string()
+    .optional()
+    .describe("The one of the choices that you would take, word for word. The question says why"),
+});

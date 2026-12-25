@@ -295,6 +295,8 @@ describe("artifact issue", () => {
         "A, or so",
         "--choice",
         "B",
+        "--recommend",
+        "B",
       ),
     ).toMatch(/^Made: DEC-1 \[Todo\] A title/);
     expect(changes()).toEqual([
@@ -314,6 +316,7 @@ describe("artifact issue", () => {
           links: [{ url: "https://a.example/x" }],
           decision: "Which?",
           choices: ["A, or so", "B"],
+          recommended: "B",
         },
       },
     ]);
@@ -377,6 +380,7 @@ describe("artifact issue", () => {
         ["comment", "DEC-1", "x", "--ask", "Which?"],
         "`artifact issue comment` does not take --ask: `artifact issue ask <key> <question…> [--choice <c>]…` asks the owner.",
       ],
+      [["comment", "DEC-1", "x", "--recommend", "A"], "[--choice <c>]…` asks the owner."],
       [
         ["list", "--priority", "urgent"],
         "`artifact issue list` does not take --priority: it takes --project, --everywhere, --state, --all, --label, --labels, --milestone, --parent, --waiting, --since, --limit.",
@@ -401,9 +405,12 @@ describe("artifact issue", () => {
       [["constructor"], 'there is no "constructor"'],
     ];
     for (const [args, why] of all) expect(await refused(...args), args.join(" ")).toContain(why);
-    // Choices without a question the site refuses.
+    // Choices without a question the site refuses, and advice that is none of them.
     expect(await refused("edit", "DEC-1", "--title", "x", "--choice", "A")).toContain(
       "choices are for a question; there is none",
+    );
+    expect(await refused("edit", "DEC-1", "--ask", "Which?", "--choice", "A", "--recommend", "B")).toContain(
+      "recommended has to be one of the choices, word for word",
     );
     expect(sent.filter((x) => x.path !== "/issues/DEC-1")).toEqual([]);
   });
@@ -430,17 +437,19 @@ describe("artifact issue", () => {
   });
 
   it("asks, answers in the person's name, and comments", async () => {
-    await run("ask", "DEC-1", "Which", "bell?", "--choice", "Brass", "--choice", "Tin");
+    await run("ask", "DEC-1", "Which", "bell?", "--choice", "Brass", "--choice", "Tin", "--recommend", "Tin");
+    await run("edit", "DEC-1", "--ask", "Now?", "--choice", "Yes", "--choice", "No", "--recommend", "Yes");
     await run("comment", "DEC-1", "By", "me", "--as-me", "--reply-to", "c0");
     await run("comment", "DEC-1", "Kim", "takes", "brass.", "--settles", "--reply-to", "q1");
     await run("comment", "DEC-1", "Better", "--edit", "c1");
     await run("comment", "DEC-1", "![x](shot.png)", "--edit", "c1", "--picture", picture());
     expect(
       changes()
-        .filter((x) => x.path.includes("/comments"))
+        .filter((x) => x.path.startsWith("/issues/DEC-1"))
         .map((x) => [x.path, x.body]),
     ).toEqual([
-      ["/issues/DEC-1/comments", { body: "Which bell?", ask: true, choices: ["Brass", "Tin"] }],
+      ["/issues/DEC-1/comments", { body: "Which bell?", ask: true, choices: ["Brass", "Tin"], recommended: "Tin" }],
+      ["/issues/DEC-1", { decision: "Now?", choices: ["Yes", "No"], recommended: "Yes" }],
       ["/issues/DEC-1/comments", { body: "By me", as_me: true, reply_to: "c0" }],
       ["/issues/DEC-1/comments", { body: "Kim takes brass.", settles: true, reply_to: "q1" }],
       ["/issues/DEC-1/comments/c1", { body: "Better" }],
@@ -456,10 +465,13 @@ describe("artifact issue", () => {
     expect(await run("answer", "DEC-1", "Brass.")).toMatch(/^Decided — Which bell\?: http/);
     detail = whole({
       decision_since: NOON,
-      questions: [question("q1", "Which bell?", ["Brass", "Tin"]), question("q2", "Paint it?")],
+      questions: [
+        { ...question("q1", "Which bell?", ["Brass", "Tin"]), recommended: "Tin" },
+        question("q2", "Paint it?"),
+      ],
     });
     await expect(run("answer", "DEC-1", "Yes")).rejects.toThrow(
-      "DEC-1 asks 2 things. Say with --question which one this answers:\n  q1  Which bell?  (Brass / Tin)\n  q2  Paint it?",
+      "DEC-1 asks 2 things. Say with --question which one this answers:\n  q1  Which bell?  (Brass / Tin (recommended))\n  q2  Paint it?",
     );
     expect(await run("answer", "DEC-1", "Yes", "--question", "q2")).toMatch(/^Decided — Paint it\?: /);
     // One who has read it says when, and nothing has to be asked first.
@@ -659,6 +671,7 @@ describe("issues for agents", () => {
           agent_of: "Alex",
           asks: true,
           choices: ["A", "B"],
+          recommended: "B",
         }),
       ],
     });
@@ -667,7 +680,7 @@ describe("issues for agents", () => {
     expect(text).toMatch(/Waits for the user's decision since .*; the question is comment q1/);
     expect(text).toMatch(/\[q0\] laptop \(agent of Alex\), .* — asked the user to decide; settled\n {2}And this\?/);
     expect(text).toMatch(
-      /\[q1\] laptop \(agent of Alex\), .* — asks the user to decide\n {2}Which\?\nChoices:\n {2}1\. A\n {2}2\. B$/,
+      /\[q1\] laptop \(agent of Alex\), .* — asks the user to decide\n {2}Which\?\nChoices:\n {2}1\. A\n {2}2\. B \(recommended\)$/,
     );
     const file = new RegExp(`/issues/files/${name} {2}(\\S+)`).exec(text)![1]!;
     expect(existsSync(file) && readFileSync(file).equals(PICTURE)).toBe(true);
@@ -766,8 +779,9 @@ describe("issues for agents", () => {
 
   it("wait for the user when asked to, and no more once the user has decided", async () => {
     const { call } = await agent();
-    expect(await call("issue_create", { title: "x", question: "Which?", choices: ["A", "B"] })).toMatch(/^Made: DEC-1/);
-    expect(await call("issue_comment", { issue: "DEC-1", body: "Which?", ask: true, choices: ["A"] })).toContain(
+    const which = { choices: ["A", "B"], recommended: "A" };
+    expect(await call("issue_create", { title: "x", question: "Which?", ...which })).toMatch(/^Made: DEC-1/);
+    expect(await call("issue_comment", { issue: "DEC-1", body: "Which?", ask: true, ...which })).toContain(
       "waits for the user's decision",
     );
     expect(
@@ -775,17 +789,18 @@ describe("issues for agents", () => {
     ).toMatch(/^Commented: /);
     await call("issue_comment", { issue: "DEC-1", body: "Typo", edit: "c1" });
     expect(changes().map((x) => [x.method, x.body])).toEqual([
-      ["POST", { project: "Deck", title: "x", decision: "Which?", choices: ["A", "B"] }],
-      ["POST", { body: "Which?", ask: true, choices: ["A"] }],
+      ["POST", { project: "Deck", title: "x", decision: "Which?", ...which }],
+      ["POST", { body: "Which?", ask: true, ...which }],
       ["POST", { body: "The user takes A.", settles: true, reply_to: "q1" }],
       ["PATCH", { body: "Typo" }],
     ]);
     expect(await call("issue_comment", { issue: "DEC-1", body: "x", choices: ["A"] })).toContain(
       "choices are for a question; there is none",
     );
-    expect(await call("issue_comment", { issue: "DEC-1", body: "x", edit: "c1", ask: true })).toMatch(
-      /^ERROR An edit only replaces/,
-    );
+    for (const more of [{ ask: true }, { recommended: "A" }])
+      expect(await call("issue_comment", { issue: "DEC-1", body: "x", edit: "c1", ...more })).toMatch(
+        /^ERROR An edit only replaces/,
+      );
   });
 });
 

@@ -83,8 +83,8 @@ A project can keep issues: what is wrong or wanted, how far it is, and what hang
 
 - **Agents work with them.** The MCP tools and `artifact issue` find the issues of the git repository you are in, start one
   on a branch (refused while another branch has it), tick its boxes and write down what they found.
-- **What only you can decide is asked there**, with choices to pick from. The issue waits at the top of your list, and a
-  badge shows it on every page, until you answer.
+- **What only you can decide is asked there**, with choices to pick from and the one that the agent would take. The issue
+  waits at the top of your list, and a badge shows it on every page, until you answer.
 - **Pull requests move them.** One whose branch or title names an issue puts it In Review when it is opened, and Done when it
   is merged into the default branch. `Part of HAR-12` in its description leaves the issue open, `Related to HAR-12` only
   links it. Run `artifact issue connect` in the repository and say yes in the browser: it sets up the webhook with `gh`,
@@ -261,7 +261,7 @@ calls `publish` and gives you the link. Ask for a change and it republishes to t
 | `delete` | Move a page to the trash (restorable in Settings for 30 days) |
 | `issue_list`, `issue_read` | The issues of the project (by state, label, milestone or words); one issue whole, with its comments |
 | `issue_create`, `issue_update` | Make an issue; change its state, branch, description, boxes, labels, parts and links |
-| `issue_comment` | Write under an issue, or ask you to decide something, with choices |
+| `issue_comment` | Write under an issue, or ask you to decide something, with choices and the one that the agent would take |
 | `issue_milestone` | Make or change a milestone: an aim that several issues lead to |
 | `secret_share` | Encrypt values from a local file and make a link that only the first browser to open it can read |
 | `secret_request` | Make a link for handing a secret to someone |
@@ -303,7 +303,7 @@ artifact issue list                       # the open issues of this repository's
 artifact issue HAR-12                     # one issue with its comments
 artifact issue new "Search is slow" --label Bug --body-file ./notes.md   # --key HAR for a project's first one
 artifact issue start HAR-12               # In Progress, on the branch you are on
-artifact issue ask HAR-12 "Which one?" --choice "This" --choice "That"   # it waits for your decision
+artifact issue ask HAR-12 "Which one?" --choice "This" --choice "That" --recommend "That"   # it waits for your decision
 artifact issue answer HAR-12 "That"       # your decision, in your name
 artifact issue connect                    # from now on this repository's pull requests move the issues they name
 artifact issue sync                       # take in what gh says of the latest pull requests

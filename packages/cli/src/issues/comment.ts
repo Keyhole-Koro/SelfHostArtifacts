@@ -3,8 +3,8 @@ import { session, signedJson } from "../client.ts";
 import { ArtifactError, badArgs } from "../error.ts";
 import { command, tool } from "../operation.ts";
 import { flag, value, values } from "../options.ts";
-import { formatChange, gist, issueLine, USER } from "./format.ts";
-import { choices, key, pictures } from "./input.ts";
+import { choicesOf, formatChange, gist, issueLine, USER } from "./format.ts";
+import { answers, key, pictures } from "./input.ts";
 import { issue, keyOf } from "./issue.ts";
 import { BODY, given, issueAndText } from "./line.ts";
 import { uploadPictures, withPictures } from "./pictures.ts";
@@ -12,9 +12,10 @@ import { uploadPictures, withPictures } from "./pictures.ts";
 interface NewComment {
   body: string;
   reply_to?: string;
-  /** A question for the owner, and what they can pick from. */
+  /** A question for the owner, what they can pick from, and which of it whoever asks would take. */
   ask?: boolean;
   choices?: string[];
+  recommended?: string;
   /** Written by the person at this computer, not an agent; decides: it is the owner's answer to the question in reply_to, as it read then (as_of). */
   as_me?: boolean;
   decides?: boolean;
@@ -96,18 +97,20 @@ export const comment = {
       issue: key(z),
       body: z
         .string()
-        .describe("Markdown. For a question: what is to be decided, what it depends on, and what you would do"),
+        .describe("Markdown. For a question: what is to be decided, what it depends on, and what you would do and why"),
       reply_to: z.string().optional().describe("The id of the comment it answers"),
       ask: z.boolean().optional(),
-      choices: choices(z).describe("With ask: what the user can pick from, the one you would take first"),
+      ...answers(z),
       settles: z.boolean().optional(),
       edit: z.string().optional().describe("The id of a comment you wrote: replaces its text"),
       pictures: pictures(z),
     }),
     run: async ({ issue: named, edit, ...input }) => {
       if (edit) {
-        if (input.ask || input.choices?.length || input.reply_to || input.settles)
-          throw badArgs("An edit only replaces the comment's text: leave ask, choices, reply_to and settles out.");
+        if (input.ask || input.choices?.length || input.recommended || input.reply_to || input.settles)
+          throw badArgs(
+            "An edit only replaces the comment's text: leave ask, choices, recommended, reply_to and settles out.",
+          );
         const changed = await editIssueComment(named, edit, input.body, input.pictures);
         return formatChange(changed, "Changed the comment on", USER);
       }
@@ -119,16 +122,23 @@ export const comment = {
 
 export const ask = command({
   name: "issue ask",
-  help: `  artifact issue ask <key> <question…|--body-file …> [--choice <c>]… [--reply-to <id>] [--picture <file>]…
-                                    Put it among what the owner has to decide`,
+  help: `  artifact issue ask <key> <question…|--body-file …> [--choice <c>]… [--recommend <c>] [--reply-to <id>] [--picture <file>]…
+                                    Put it among what the owner has to decide; --recommend: which choice you would take`,
   words: [0, Infinity],
-  options: { ...BODY, choice: values, "reply-to": value, picture: values },
+  options: { ...BODY, choice: values, recommend: value, "reply-to": value, picture: values },
   run: async (line) => {
     const [key, question] = issueAndText("ask", "question", line);
     const o = line.options;
     return commentOnIssue(
       key,
-      given({ body: question, ask: true, choices: o.choice, reply_to: o["reply-to"], pictures: o.picture }),
+      given({
+        body: question,
+        ask: true,
+        choices: o.choice,
+        recommended: o.recommend,
+        reply_to: o["reply-to"],
+        pictures: o.picture,
+      }),
     );
   },
   text: (r) => `Asked: ${r.url}\n${issueLine(r.issue)}`,
@@ -151,7 +161,7 @@ async function answerIssue(
   const d = await issue(key);
   if (!question && d.questions.length > 1) {
     const asked = d.questions.map(
-      (q) => `  ${q.id}  ${gist(q.body)}${q.choices.length ? `  (${q.choices.join(" / ")})` : ""}`,
+      (q) => `  ${q.id}  ${gist(q.body)}${q.choices.length ? `  (${choicesOf(q).join(" / ")})` : ""}`,
     );
     throw new ArtifactError(
       `${d.key} asks ${d.questions.length} things. Say with --question which one this answers:\n${asked.join("\n")}`,
