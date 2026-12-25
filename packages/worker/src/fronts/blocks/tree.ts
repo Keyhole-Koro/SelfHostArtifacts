@@ -1,70 +1,107 @@
+import type { Where } from "@artifact/shared";
 import { visibleTo } from "../../access/access.ts";
 import { type Sql, sql } from "../../core/sql.ts";
-import type { Reader } from "../../core/work.ts";
+import { HOME_LABEL } from "../../pages/lists.ts";
 import { type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
-import { row } from "../../ui/parts.ts";
-import type { Look } from "../kinds.ts";
-import type { Scene } from "../scene.ts";
+import { more, row } from "../../ui/parts.ts";
+import { fitting, type Look } from "../kinds.ts";
+import { placeAddress, type Scene } from "../scene.ts";
 import { FRONT_WORDS } from "../words.ts";
 
-// The pages of a project in the order in which they are read: as a tree at the side, and as the way to the next one.
+// The pages of a project in the order in which they are read: as a tree at the side, as the way to the next one, and to
+// go on where somebody stopped.
 
 export interface LeafRow {
   id: string;
   title: string;
   parent: string | null;
-  /** Whoever looks has opened it. */
-  seen: number;
-}
-
-/** What a query needs for rows like these. */
-export const LEAVES = {
-  columns: sql`a.id, a.title, a.parent, v.at is not null as seen`,
-  from: ({ actor }: Reader): Sql =>
-    sql`artifacts a left join visits v on v.artifact_id = a.id and v.user_id = ${actor.type === "user" ? actor.id : null}`,
-};
-
-export const leavesQuery = ({ reader, project }: Look): Sql => sql`select ${LEAVES.columns} from ${LEAVES.from(reader)}
-  where a.project = ${project} and a.deleted_at is null and ${visibleTo(reader.actor)} order by a.position, a.title`;
-
-/** How deep a page stands. */
-export interface Placed {
+  /** How many of the shown pages it stands below. */
   depth: number;
+  /** When whoever looks opened it last; null: never, or months ago. */
+  read_at: string | null;
+  /** The page on which the project begins. */
+  is_home: number;
 }
 
-/** All pages from first to last. One page above all others, as a cover is, does not push them in. */
-export function inOrder<Leaf extends LeafRow>(rows: Leaf[]): (Leaf & Placed)[] {
-  const there = new Set(rows.map(({ id }) => id));
-  const below = Map.groupBy(rows, ({ parent }) => (parent !== null && there.has(parent) ? parent : null));
-  const top = below.get(null) ?? [];
-  const pushedIn = top.length === 1 ? 1 : 0;
-  const leaves: (Leaf & Placed)[] = [];
-  const add = (leaf: Leaf, depth: number) => {
-    leaves.push({ ...leaf, depth: Math.max(0, depth - pushedIn) });
-    for (const child of below.get(leaf.id) ?? []) add(child, depth + 1);
-  };
-  for (const leaf of top) add(leaf, 0);
-  return leaves;
+/**
+ * The pages that fit, from first to last: each one before those below it, and those by their position. SQLite takes the
+ * rows of a recursive query out in the order of its `order by`, and stops at the `limit` of a `part`, so nobody has to
+ * read all of them to know which come first. The "+" keeps it to the index on parent: with the one on project it reads
+ * the whole project again for every page.
+ */
+export function routeQuery(look: Look, where?: Where, part: Sql = sql``): Sql {
+  const { project, reader } = look;
+  const me = reader.actor.type === "user" ? reader.actor.id : null;
+  const fits = fitting("pages", look, where);
+  const place = sql`printf('%08d', a.position) || lower(a.title) || char(1) || a.id || char(1)`;
+  return sql`with recursive route (id, title, parent, depth, fits, way) as (
+      select a.id, a.title, a.parent, 0, ${fits}, ${place} as way from artifacts a
+        where a.project = ${project} and a.deleted_at is null and a.parent is null and ${visibleTo(reader.actor)}
+      union all
+      select a.id, a.title, a.parent, depth + fits, ${fits}, way || ${place} from route join artifacts a on a.parent = route.id
+        where +a.project = ${project} and +a.deleted_at is null and ${visibleTo(reader.actor)}
+      order by way)
+    select route.id, title, parent, depth, v.at as read_at,
+      parent is null and route.id in (select artifact_id from labels where label = ${HOME_LABEL}) as is_home
+    from route left join visits v on v.artifact_id = route.id and v.user_id = ${me} where fits ${part}`;
 }
 
-export function drawTree(rows: LeafRow[], { screen, page }: Scene): Html {
-  if (!rows.length) return html`<p class="empty">${FRONT_WORDS[screen.lang].nothing.pages}</p>`;
-  return html`<div class="rows route">${inOrder(rows).map(({ id, title, seen, depth }, i) =>
-    row({ href: `/a/${id}`, title, sign: wayOf(!!seen, i, rows.length), depth, current: id === page }),
-  )}</div>`;
+/** The same rows serve the tree, the steps from one page to the next, and the page on which somebody goes on. */
+export const allPages = (look: Look): Sql => routeQuery({ ...look, picked: {} });
+
+// --- Drawing ---
+
+/** To draw many more takes longer than the free plan gives to a request. */
+export const MOST_LEAVES = 200;
+
+export function drawTree(where: Where | undefined, leaves: LeafRow[], scene: Scene): Html {
+  const t = FRONT_WORDS[scene.screen.lang];
+  if (!leaves.length) return html`<p class="empty">${t.nothing.pages}</p>`;
+  const some = around(scene.page, leaves);
+  const depth = depthIn(some);
+  return html`<div class="rows route">${some.map((leaf, i) =>
+    row({
+      href: `/a/${leaf.id}`,
+      title: leaf.title,
+      sign: wayOf(leaf, i, some.length),
+      depth: depth(leaf),
+      current: leaf.id === scene.page,
+    }),
+  )}</div>${some.length < leaves.length ? more(allAddress(where, scene), t.allOf(leaves.length)) : null}`;
+}
+
+const allAddress = (where: Where | undefined, { look: { project, picked } }: Scene): string =>
+  placeAddress({ project, picked: { ...picked, pages: { ...picked.pages, ...where } }, order: "read" }, "pages");
+
+/** Of a large tree the pages at the top, and those along the way down to the one that is shown, with what is below it. */
+function around(page: string | undefined, leaves: LeafRow[]): LeafRow[] {
+  if (leaves.length <= MOST_LEAVES) return leaves;
+  const parents = new Map(leaves.map(({ id, parent }) => [id, parent]));
+  const open = new Set<string | null>();
+  for (let at: string | null | undefined = page; at; at = parents.get(at)) open.add(at);
+  const depth = depthIn(leaves);
+  const some = leaves.filter((leaf) => depth(leaf) === 0 || open.has(leaf.parent));
+  const at = some.findIndex(({ id }) => id === page);
+  const from = Math.max(0, Math.min(at - MOST_LEAVES / 2, some.length - MOST_LEAVES));
+  return some.slice(from, from + MOST_LEAVES);
+}
+
+/** How far each of some pages stands in. One above all others, as a cover is, does not push them in. */
+export function depthIn(leaves: Pick<LeafRow, "depth">[]): (leaf: Pick<LeafRow, "depth">) => number {
+  const least = Math.min(...leaves.slice(1).map(({ depth }) => depth));
+  return ({ depth }) => Math.max(0, depth - least);
 }
 
 /** The stop of a page on a line through all pages, which has the project's colour as far as one has read. */
-export function wayOf(seen: boolean, at: number, all: number): Html {
-  const classes = ["way", seen && "done", at === 0 && "first", at === all - 1 && "last"];
+export function wayOf({ read_at }: Pick<LeafRow, "read_at">, at: number, all: number): Html {
+  const classes = ["way", read_at && "done", at === 0 && "first", at === all - 1 && "last"];
   return html`<span class="${classes.filter(Boolean).join(" ")}"></span>`;
 }
 
 /** The page before the one that is shown, and the one after it. */
-export function drawSteps(rows: LeafRow[], { screen, page }: Scene): Piece {
+export function drawSteps(leaves: LeafRow[], { screen, page }: Scene): Piece {
   const t = FRONT_WORDS[screen.lang];
-  const leaves = inOrder(rows);
   const at = leaves.findIndex(({ id }) => id === page);
   if (at < 0 || leaves.length < 2) return null;
   const [before, after] = [leaves[at - 1], leaves[at + 1]];

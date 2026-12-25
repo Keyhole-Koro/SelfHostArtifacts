@@ -24,14 +24,19 @@ export const foundIn = (counted: CountRow[]): number[] =>
 /** There are more closed issues every day, and nobody needs their exact number: from here on there are "100+". */
 export const MANY = 100;
 
-/** Whichever state is picked, it counts the others too, as each of them is a place to go to. */
-export function countQuery(kind: FrontKind, look: Look): Sql {
+/**
+ * Whichever state is picked, it counts the others too, as each of them is a place to go to. Undefined: these are all pages
+ * of the project, which are counted for its front.
+ */
+export function countQuery(kind: FrontKind, look: Look): Sql | undefined {
   const { from, row } = KINDS[kind];
   const { state, waiting: _, ...others } = look.picked[kind] ?? {};
   const free = { ...look, picked: { [kind]: others } };
   const found = look.text ? sql`json_group_array(${row})` : sql`null`;
-  if (kind === "pages")
+  if (kind === "pages") {
+    if (!look.text && !look.picked.pages) return undefined;
     return sql`select null as state, count(*) as n, 0 as waits, ${found} as found from ${from} where ${rowsOf(kind, free)}`;
+  }
 
   const waits = isOwner(look.reader.actor) ? sql`count(i.decision_at)` : sql`0`;
   const byState = (closed: boolean) =>

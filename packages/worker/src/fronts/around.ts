@@ -82,7 +82,7 @@ export async function around(c: Context<AppEnv>, name: string, list?: FrontKind)
     frontQuery(name),
     // Whoever sees a project sees all of its issues. The pages can be fewer than the front counts, but not for the owner.
     owner ? NOTHING : sql`select count(*) as pages from artifacts a where ${rowsOf("pages", { ...look, picked: {} })}`,
-    list ? countQuery(list, { ...look, text: spot.text }) : NOTHING,
+    (list && countQuery(list, { ...look, text: spot.text })) ?? NOTHING,
     forOwner(openChangesQuery(name)),
     asked === undefined ? NOTHING : forOwner(changeQuery(name, asked)),
     forOwner(openWishesQuery(name)),

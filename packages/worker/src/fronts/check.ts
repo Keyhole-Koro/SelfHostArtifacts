@@ -79,12 +79,15 @@ export function checkBlock(block: FrontBlock, region: Region, known: Known): str
 function checkWords(block: FrontBlock, known: Known): string[] {
   switch (block.show) {
     case "list": {
-      const { of, as, fields = [], where, group, sort } = block;
+      const { of, as, fields = [], where, group, sort, limit } = block;
       if (as === "tree") {
         if (of !== "pages") return ["as: only pages make a tree."];
-        return group || sort || block.fields
-          ? ["as: a tree has an order of its own, without fields, group and sort."]
-          : [];
+        return [
+          ...(fields.length || group || sort || limit
+            ? ["as: a tree has an order of its own, without fields, group, sort and limit."]
+            : []),
+          ...checkWhere(of, where, known),
+        ];
       }
       return [
         ...fields.flatMap((name) => checkField(of, name, "fields")),

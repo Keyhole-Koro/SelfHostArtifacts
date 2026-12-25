@@ -135,17 +135,21 @@ const PAGES: Complete<"pages"> = {
 
 export const KINDS: Record<FrontKind, KindSql> = { issues: ISSUES, pages: PAGES };
 
+interface Narrowing {
+  but?: string;
+  closed?: boolean;
+}
+
+/** The rows of a kind in a project that a block is about. */
+export const rowsOf = (kind: FrontKind, look: Look, where?: Where, how?: Narrowing): Sql =>
+  sql`${KINDS[kind].inProject(look)} and ${fitting(kind, look, where, how)}`;
+
 /**
- * The rows of a kind that a block is about: those that fit its `where` and what is picked, except in the field `but`. Of
- * the issues only the open ones, unless a state is named or `closed` ones are wanted as well.
+ * That a row fits the `where` of a block and what is picked, except in the field `but`. Of the issues only the open ones
+ * do, unless a state is named or `closed` ones are wanted as well.
  */
-export function rowsOf(
-  kind: FrontKind,
-  look: Look,
-  where: Where = {},
-  { but, closed }: { but?: string; closed?: boolean } = {},
-): Sql {
-  const { inProject, has, says, row } = KINDS[kind];
+export function fitting(kind: FrontKind, look: Look, where: Where = {}, { but, closed }: Narrowing = {}): Sql {
+  const { has, says, row } = KINDS[kind];
   const all = Object.entries(look.picked[kind] ?? {});
   const picked = all.filter(([field]) => field !== but);
   const wanted = [...Object.entries(where), ...picked];
@@ -157,7 +161,7 @@ export function rowsOf(
     const isKnown = look.found && picked.length === all.length;
     conditions.push(isKnown ? sql`${row} in ${among(look.found!)}` : says(look.text, look));
   }
-  return joined([inProject(look), ...conditions], " and ");
+  return conditions.length ? joined(conditions, " and ") : sql`true`;
 }
 
 /** How many rows a block is about. How many a project has of a kind in all is known already, and costs much to count. */

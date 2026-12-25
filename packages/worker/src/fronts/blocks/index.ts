@@ -11,7 +11,7 @@ import { drawFacts, type FactsRow, factsQuery } from "./facts.ts";
 import { drawList, type ListRow, listQuery } from "./list.ts";
 import { drawPage, type PageRow, pageQuery } from "./page.ts";
 import { drawPick, type PickRow, pickQuery } from "./pick.ts";
-import { drawSteps, type LeafRow, leavesQuery } from "./tree.ts";
+import { allPages, drawSteps, type LeafRow } from "./tree.ts";
 
 /** What the database has for a block, by what the block shows. A list of pages as a tree has all of them, in their order. */
 export interface Rows {
@@ -41,7 +41,7 @@ function queryOf(block: FrontBlock, look: Look): Sql | undefined {
     case "page":
       return pageQuery(block, look);
     case "steps":
-      return leavesQuery(look);
+      return allPages(look);
     default:
       return undefined; // Written by a newer version of the site than this one.
   }
@@ -80,7 +80,7 @@ export async function fill(
     const query = queryOf(block, look);
     return query ? [{ id: block.id, query }] : [];
   });
-  // The tree is often wanted twice, at the left and for the steps to the next page.
+  // All pages are often wanted three times: as a tree, for the steps to the next one, and to go on where one stopped.
   const wanted = [...also, ...asked.map(({ query }) => query)];
   const queries = [...new Map(wanted.map((query) => [keyOf(query), query])).values()];
   const place = new Map(queries.map((query, i) => [keyOf(query), i]));
