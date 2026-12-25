@@ -68,10 +68,15 @@ export interface VaultMember {
   revoked_at: string | null;
 }
 
+/** Somebody who can read a collection, as a list tells of them. */
+export type VaultReader = Pick<VaultMember, "id" | "kind" | "device_name">;
+
 export interface VaultCollectionSummary {
   name: string;
   key_version: number;
   members: number;
+  /** Who these members are. Older sites do not say. */
+  readers?: VaultReader[];
   secrets: number;
   /** True when the calling device holds a grant for the current key. */
   readable: boolean;

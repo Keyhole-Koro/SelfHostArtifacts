@@ -545,8 +545,8 @@ alter table secrets add column mode text not null default 'request';  -- request
 3. `vault put`: 値をファイルから読むか生成し、新しいデータ鍵で暗号化、データ鍵をコレクションの公開鍵へ包んで、次の版として置く。読む権限は要らない（公開鍵だけで入れられる）
 4. `vault use`: 端末の鍵で自分の grant を開き、コレクションの鍵でデータ鍵を開き、値を開く。流し先はファイル（600）か、下の「流せるコマンド」の標準入力。人が端末で `--reveal` を付けたときだけ表示する。MCP の `vault_use` はコマンドだけで、ファイルは書かない。読み出しは `audit_events`（`vault.read`）に残る
 5. `vault grant <collection> <device>`: 相手の端末が `artifact vault key` で作った鍵の指紋（公開鍵の SHA-256 の 12 桁）を、`vault devices` の表示と見比べてから包む
-6. `vault revoke`: grant を消して `rotate`。外した端末が読めた値は変えるよう促す
-7. `vault recover --recovery-key`: 持ち主の鍵を開き、すべてのコレクションの持ち主向けの grant を開いて、この端末向けに包み直す。端末は自分自身への grant だけは権限なしで置ける（本物のコレクションの鍵が無ければ開けない grant しか作れないため）
+6. `vault revoke`: grant を消して `rotate`。外した端末が読めた値は変えるよう促す。`list`・`rotate`・`revoke` は、読める相手を名前で出す。知らない端末が混ざっていれば気づける
+7. `vault recover --recovery-key`: 持ち主の鍵を開き、すべてのコレクションの持ち主向けの grant を開いて、この端末向けに包み直す。自分への grant は、コレクションの秘密鍵で付けた署名（`proof`）を見せた端末だけが置ける。1.0 までは誰でも置けた。開けない grant しか作れないので害はないと考えていたが、grant があるだけで一覧が読め、次の `rotate` でその端末にも新しい鍵が包まれるので、外した端末が自分で戻れた。外した端末も、鍵が替わるまでは前の鍵で署名できる。だから `revoke` の `rotate` は、外す相手を名指しする（`without`）
 
 ### API（`/api/v1/vault/*`、端末の署名）
 
@@ -556,13 +556,13 @@ alter table secrets add column mode text not null default 'request';  -- request
 | `GET` | `/members` | メンバー（端末と持ち主）の一覧 |
 | `GET` / `PUT` | `/owner` | 持ち主の鍵と包み。鍵は 1 つだけで、包みは足せる |
 | `POST` / `GET` | `/collections`、`/collections/:name` | 作る（自分と持ち主の grant が必須）、一覧（この端末が読めるか付き）、詳細（自分の grant 付き） |
-| `POST` / `DELETE` | `/collections/:name/grants`、`…/grants/:member` | grant を足す（他人には自分の grant が要る。自分には要らない）、消す（持ち主は消せない。応答に rotate の材料） |
+| `POST` / `DELETE` | `/collections/:name/grants`、`…/grants/:member` | grant を足す（他人には自分の grant、自分にはコレクションの鍵の署名が要る）、消す（持ち主は消せない。応答に rotate の材料） |
 | `GET` / `POST` | `/collections/:name/rotation`、`…/rotate` | rotate の材料（残るメンバーと生きている版）、鍵の入れ替え（生きている版を全部包み直さないと 409。ほかの入れ替え、値の追加や入れ直し、読める相手の増減と同時なら、後のほうが何も書かずに 409 で、CLI は材料を読み直してやり直す。消して入れ直した秘密は名前も版も同じになるので、材料の `secret_id` で見分ける） |
 | `GET` | `/collections/:name/owner-grant` | 持ち主向けの grant（復旧で使う。持ち主の鍵が無ければ開けない） |
 | `GET` / `PUT` / `PATCH` / `DELETE` | `/collections/:name/secrets`、`…/secrets/:secret` | 一覧、新しい版（`version` は今の版 + 1。違えば 409）、台帳（説明・使っているもの）、秘密ごと削除 |
 | `GET` / `DELETE` | `…/secrets/:secret/versions/:version` | 開くための材料（暗号文・包んだデータ鍵・自分の grant・コレクションの公開鍵。`latest` 可）、版の破棄 |
 
-一覧・読み出し・台帳・破棄は、その時点のコレクションの鍵への grant を持つ端末だけ。`put` は端末であれば誰でも。端末を設定画面で失効すると `vault_members` も失効する（`revokeMembersOfDevice`）。
+一覧・読み出し・台帳・破棄は、その時点のコレクションの鍵への grant を持つ端末だけ。`put` は端末であれば誰でも。端末を設定画面で失効すると `vault_members` も失効する（`revokeDeviceMembers`）。
 
 ### D1（0016_vault.sql）
 

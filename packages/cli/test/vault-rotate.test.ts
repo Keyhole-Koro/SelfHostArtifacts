@@ -101,7 +101,13 @@ describe("artifact vault rotate, while another computer changes the collection",
       { code: "versions_missing", change: () => values.push(b) },
       { code: "members_changed", change: () => (members = members.filter((m) => m.id !== "member2")) },
     ];
-    expect(await vaultRotate(NAME)).toEqual({ collection: NAME, key_version: 2, members: 2, versions: 2 });
+    expect(await vaultRotate(NAME)).toEqual({
+      collection: NAME,
+      key_version: 2,
+      members: 2,
+      readers: ["the owner key", "this computer"],
+      versions: 2,
+    });
     expect(
       sent.map((r) => [
         r.grants
@@ -156,6 +162,18 @@ describe("artifact vault rotate, while another computer changes the collection",
         .sort(),
     ).toEqual(["member1", "owner"]);
     expect(f.requests.filter((r) => r.startsWith("DELETE"))).toHaveLength(1);
+  });
+
+  it("says by name who has the new key, and which is which where two have one name", async () => {
+    const [phone] = members.filter((m) => m.id === "member2");
+    members.push({ ...phone!, id: "member3" }, { ...phone!, id: "member4", device_name: "this computer" });
+    expect((await vaultRotate(NAME)).readers).toEqual([
+      "the owner key",
+      "this computer (member1)",
+      "phone (member2)",
+      "phone (member3)",
+      "this computer (member4)",
+    ]);
   });
 
   it("another answer is not tried again", async () => {

@@ -1,4 +1,10 @@
-import type { VaultCollectionSummary, VaultEnvelope, VaultGrantInput, VaultMember } from "@artifact/shared";
+import type {
+  VaultCollectionSummary,
+  VaultEnvelope,
+  VaultGrantInput,
+  VaultMember,
+  VaultReader,
+} from "@artifact/shared";
 import { randomId } from "../../core/encoding.ts";
 import { all, among, batch, batchUnless, first, run, type Sql, sql } from "../../core/sql.ts";
 import { ITS_DEVICE, MEMBER, OWNER_FIRST } from "./members.ts";
@@ -25,14 +31,20 @@ export const collectionByName = (db: D1Database, name: string): Promise<Collecti
 /** All collections. Those that this member can open are `readable`. */
 export async function listCollections(db: D1Database, memberId: string | undefined): Promise<VaultCollectionSummary[]> {
   const itsHolders = holders(sql`c.id`, sql`c.key_version`);
-  const rows = await all<Omit<VaultCollectionSummary, "readable"> & { readable: number }>(
+  const readers = sql`select m.id, m.kind, d.name as device_name from ${itsHolders} ${ITS_DEVICE} order by ${OWNER_FIRST}`;
+  const rows = await all<Omit<VaultCollectionSummary, "readable" | "readers"> & { readable: number; readers: string }>(
     db,
     sql`select c.name, c.key_version, (select count(*) from ${itsHolders}) as members,
+        (select json_group_array(json_object('id', id, 'kind', kind, 'device_name', device_name)) from (${readers})) as readers,
         (select count(*) from vault_secrets s where s.collection_id = c.id) as secrets,
         exists (select 1 from ${itsHolders} where m.id = ${memberId ?? null}) as readable, c.created_at, c.updated_at
       from vault_collections c order by c.name`,
   );
-  return rows.map((row) => ({ ...row, readable: row.readable === 1 }));
+  return rows.map((row) => ({
+    ...row,
+    readers: JSON.parse(row.readers) as VaultReader[],
+    readable: row.readable === 1,
+  }));
 }
 
 export const membersWhoOpen = (db: D1Database, c: CollectionRow): Promise<VaultMember[]> =>

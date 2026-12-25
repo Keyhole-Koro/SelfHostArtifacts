@@ -1,4 +1,4 @@
-import type { VaultMember, VaultOwner } from "@artifact/shared";
+import type { VaultMember, VaultOwner, VaultReader } from "@artifact/shared";
 import { type Session, session, signedJson } from "../client.ts";
 import { fingerprint } from "../crypto.ts";
 import { ArtifactError } from "../error.ts";
@@ -22,6 +22,15 @@ export const withFingerprint = async (member: VaultMember): Promise<VaultDeviceI
 
 export async function vaultDevices(): Promise<VaultDeviceInfo[]> {
   return Promise.all((await listMembers(session())).map(withFingerprint));
+}
+
+/** What to call those who can read a collection. Where two would have one name, each comes with its id. */
+export function readerNames(readers: readonly VaultReader[], here: string | null): string[] {
+  const names = readers.map(({ id, kind, device_name }) =>
+    kind === "owner" ? "the owner key" : id === here ? "this computer" : (device_name ?? id),
+  );
+  const isShared = (name: string) => names.indexOf(name) !== names.lastIndexOf(name);
+  return names.map((name, n) => (isShared(name) ? `${name} (${readers[n]!.id})` : name));
 }
 
 /** The one computer that is called so, by its name or by one of its ids. */

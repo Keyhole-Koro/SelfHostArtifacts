@@ -188,6 +188,7 @@ describe("another computer", () => {
       collection: HARBOR,
       key_version: 2,
       members: 2,
+      readers: ["the owner key", "this computer"],
       versions: 1,
       removed: true,
       member: "member-of-desktop",

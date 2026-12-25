@@ -434,7 +434,11 @@ describe("vault collections and values", () => {
 
     const stranger = await member("other");
     const list = await json(await signedFetch(stranger.device, "GET", "/api/v1/vault/collections"));
-    expect(list.collections.find((c: any) => c.name === name)).toMatchObject({ readable: false, members: 2 });
+    const summary = list.collections.find((c: any) => c.name === name);
+    expect(summary).toMatchObject({ readable: false, members: 2 });
+    const names = detail.grants.map(({ id, kind, device_name }: any) => ({ id, kind, device_name }));
+    expect(summary.readers).toEqual(names);
+    expect(names.map((x: any) => x.kind)).toEqual(["owner", "device"]);
     const dup = await signedJson(m.device, "POST", "/api/v1/vault/collections", {
       name,
       public_key: key.publicKey,

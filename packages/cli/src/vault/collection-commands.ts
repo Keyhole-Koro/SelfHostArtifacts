@@ -1,8 +1,16 @@
+import type { VaultCollectionSummary } from "@artifact/shared";
 import { plural } from "../format.ts";
 import { command, operation } from "../operation.ts";
 import { vaultCollections, vaultCreate, vaultGrant } from "./collections.ts";
+import { readerNames } from "./members.ts";
 import { vaultRevoke, vaultRotate } from "./rotation.ts";
 import { vaultSecrets } from "./secrets.ts";
+
+const canRead = (names: readonly string[]) => `Who can read it: ${names.join(", ")}`;
+
+/** By name, so that the owner sees who should not be there. A site from before 1.0 only counts them. */
+const readersOf = ({ members, readers }: VaultCollectionSummary, here: string | null) =>
+  readers ? `readers: ${readerNames(readers, here).join(", ")}` : plural(members, "reader");
 
 export const create = operation({
   name: "vault create",
@@ -56,7 +64,7 @@ export const list = operation({
         : r.collections
             .map(
               (x) =>
-                `${x.name}  ${plural(x.secrets, "secret")}  ${plural(x.members, "reader")}  ${x.readable ? "readable here" : "not readable here"}`,
+                `${x.name}  ${plural(x.secrets, "secret")}  ${x.readable ? "readable here" : "not readable here"}  ${readersOf(x, r.member_id)}`,
             )
             .join("\n") || "No collections yet. `artifact vault create <name>` makes one.",
     agent: (r) =>
@@ -70,7 +78,7 @@ export const list = operation({
         : r.collections
             .map(
               (x) =>
-                `${x.name}: ${x.secrets} secret(s), ${x.members} reader(s), ${x.readable ? "readable on this computer" : "NOT readable on this computer"}`,
+                `${x.name}: ${plural(x.secrets, "secret")}, ${x.readable ? "readable on this computer" : "NOT readable on this computer"}, ${readersOf(x, r.member_id)}`,
             )
             .join("\n") ||
           "No collections yet. vault_create makes one (the user runs `artifact vault init` first, once).",
@@ -107,7 +115,7 @@ export const revoke = command({
   usage: "vault revoke <collection> <device name | member id>",
   run: ({ words: [collection, device] }) => vaultRevoke(collection, device),
   text: (r) =>
-    `${r.removed ? "Removed" : "There was no grant for"} ${r.member} on ${r.collection}, and replaced the collection key (version ${r.key_version}, ${r.members} readers, ${r.versions} versions re-wrapped). Values that computer could read should be changed too.`,
+    `${r.removed ? "Removed" : "There was no grant for"} ${r.member} on ${r.collection}, and replaced the collection key (version ${r.key_version}, ${plural(r.versions, "secret version")} re-wrapped). ${canRead(r.readers)}. Values that computer could read should be changed too.`,
 });
 
 export const rotate = command({
@@ -117,5 +125,5 @@ export const rotate = command({
   usage: "vault rotate <collection>",
   run: ({ words: [collection] }) => vaultRotate(collection),
   text: (r) =>
-    `Replaced the key of ${r.collection} (version ${r.key_version}): ${r.members} readers, ${r.versions} versions re-wrapped.`,
+    `Replaced the key of ${r.collection} (version ${r.key_version}, ${plural(r.versions, "secret version")} re-wrapped). ${canRead(r.readers)}. \`artifact vault revoke ${r.collection} <device>\` shuts out one that should not.`,
 });

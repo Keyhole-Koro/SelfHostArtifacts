@@ -1,16 +1,24 @@
-import { type VaultCollectionDetail, type VaultRotate, type VaultRotationPlan, vaultContext } from "@artifact/shared";
+import {
+  type VaultCollectionDetail,
+  type VaultReader,
+  type VaultRotate,
+  type VaultRotationPlan,
+  vaultContext,
+} from "@artifact/shared";
 import { session, signedJson } from "../client.ts";
 import { generateKeyPair, packPrivateKey, unpackPrivateKey, unwrapWith, wrapTo } from "../crypto.ts";
 import { ArtifactError } from "../error.ts";
 import { makeGrant, openCollectionKey, readCollection } from "./collections.ts";
 import { deviceKey } from "./device-key.ts";
-import { findDevice, requireOwner } from "./members.ts";
+import { findDevice, readerNames, requireOwner } from "./members.ts";
 import { checkName, collectionPath } from "./names.ts";
 
 interface RotateResult {
   collection: string;
   key_version: number;
   members: number;
+  /** Who can read it now, by name, so that the owner sees who should not. */
+  readers: string[];
   versions: number;
 }
 
@@ -49,12 +57,19 @@ async function rotateOnce(collectionName: string, without?: string): Promise<Rot
 
   const owner = await requireOwner(s);
   // The owner is in it also when the plan does not know one yet, and this computer with the key that it really has.
-  const members = new Map(plan.members.map((m) => [m.id, m.public_key]));
-  members.set(key.memberId, key.publicKey).set(owner.member_id, owner.public_key);
+  const members = new Map<string, VaultReader & { public_key: string }>(plan.members.map((m) => [m.id, m]));
+  members.set(owner.member_id, {
+    id: owner.member_id,
+    kind: "owner",
+    device_name: null,
+    public_key: owner.public_key,
+  });
+  members.set(key.memberId, { id: key.memberId, kind: "device", device_name: null, public_key: key.publicKey });
   // It may have let itself in again since its grant was taken away: it still has the key that is replaced now.
   if (without) members.delete(without);
+  const readers = [...members.values()];
   const grants = [];
-  for (const [id, memberKey] of members) grants.push(await makeGrant(next, collectionKey, id, memberKey));
+  for (const { id, public_key } of readers) grants.push(await makeGrant(next, collectionKey, id, public_key));
 
   const versions = [];
   for (const { secret, secret_id, version, wrapped_dek } of plan.versions) {
@@ -69,7 +84,13 @@ async function rotateOnce(collectionName: string, without?: string): Promise<Rot
     versions,
     without: without ? [without] : [],
   } satisfies VaultRotate);
-  return { collection: name, key_version: rotated.key_version, members: grants.length, versions: versions.length };
+  return {
+    collection: name,
+    key_version: rotated.key_version,
+    members: readers.length,
+    readers: readerNames(readers, key.memberId),
+    versions: versions.length,
+  };
 }
 
 interface RevokeResult extends RotateResult {
