@@ -1,5 +1,8 @@
-import { describe, expect, it } from "@artifact/testing";
-import { windowsCommand } from "../src/vault/tool.ts";
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "@artifact/testing";
+import { filesOf, onPath, runProgram, windowsCommand } from "../src/program.ts";
 
 /** How the tools are found and started on Windows. This is as far as it can be tried without one. */
 const PATH = 'relative;;.;C:\\Program Files\\Cloud SDK\\bin;C:\\npm;"C:\\GitHub CLI"';
@@ -49,5 +52,26 @@ describe("a tool on Windows", () => {
     expect(() => windowsCommand("gh", [], "relative;;.;C:\\npm", (file) => FILES.includes(file))).toThrow(
       "Could not run gh: it is in no folder of the PATH.",
     );
+  });
+});
+
+describe("a program of this computer", () => {
+  const path = process.env["PATH"]!;
+  afterEach(() => (process.env["PATH"] = path));
+
+  it("is found where it would be started, as long as it can be", async () => {
+    const home = mkdtempSync(join(tmpdir(), "programs-"));
+    const at = (folder: string) => join(home, folder, "lantern");
+    for (const folder of ["text", "folder", "first", "second"]) mkdirSync(join(home, folder));
+    mkdirSync(at("folder"));
+    for (const folder of ["text", "first", "second"]) writeFileSync(at(folder), `#!/bin/sh\necho ${folder}\n`);
+    for (const folder of ["first", "second"]) chmodSync(at(folder), 0o755);
+
+    process.env["PATH"] = ["text", "folder", "none", "first", "second"].map((folder) => join(home, folder)).join(":");
+    expect(filesOf("lantern")).toEqual([at("first"), at("second")]);
+    expect((await runProgram("lantern", [])).stdout).toBe("first\n");
+    expect(filesOf(at("second"))).toEqual([at("second")]);
+    expect([onPath("lantern"), onPath("lighthouse")]).toEqual([true, false]);
+    await expect(runProgram("lighthouse", [])).rejects.toThrow(/^Could not run lighthouse: /);
   });
 });

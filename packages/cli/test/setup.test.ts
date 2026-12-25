@@ -1,7 +1,8 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import { type Answer, type CliFixture, cliFixture } from "./cli-fixture.ts";
+import { dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, mock } from "@artifact/testing";
+import { runCommand } from "../src/commands.ts";
+import { type Answer, type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
 
 /** What the site answers a signed request, when it is not to accept the key; pairing it always approves, as dev2. */
 let refusal: { status: number; json: unknown } | undefined;
@@ -30,6 +31,13 @@ let env: Record<string, string>;
 const files = () => ["config.json", "key.pem"].map((name) => readFileSync(join(f.profile, name), "utf8"));
 const registered = () =>
   existsSync(join(f.work, "claude.log")) ? readFileSync(join(f.work, "claude.log"), "utf8") : "";
+/** Puts a program into the home directory: a shell script, or one for another interpreter. */
+function program(path: string, script: string, interpreter = "/bin/sh"): void {
+  const file = join(f.work, path);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `#!${interpreter}\n${script}\n`);
+  chmodSync(file, 0o755);
+}
 const pairings = () => f.requests.filter((r) => r.startsWith("POST /api/v1/devices/pair"));
 
 beforeEach(async () => {
@@ -41,9 +49,7 @@ beforeEach(async () => {
     join(f.profile, "config.json"),
     JSON.stringify({ ...config, vault_member_id: "member1", vault_public_key: "made-up" }),
   );
-  mkdirSync(join(f.work, "bin"));
-  writeFileSync(join(f.work, "bin", "claude"), `#!/bin/sh\necho "$@" >> "$HOME/claude.log"\n`);
-  chmodSync(join(f.work, "bin", "claude"), 0o755);
+  program("bin/claude", 'echo "$@" >> "$HOME/claude.log"');
   env = { PATH: `${join(f.work, "bin")}:/usr/bin:/bin` };
 });
 afterEach(() => f.close());
@@ -105,5 +111,76 @@ describe("artifact setup on a computer that is paired already", () => {
     expect(await f.run(["setup", "--agent", "claude"], { env })).toMatchObject({ code: 0, stderr: "" });
     expect(files()[1]).toMatch(/^-----BEGIN PRIVATE KEY-----/);
     expect(pairings()).toHaveLength(3);
+  });
+});
+
+describe("telling the agents of the MCP server", () => {
+  const setup = (...args: string[]) => f.run(["setup", "--skip-login", ...args], { env });
+
+  it("says why one cannot be told, and that not all of it was done", async () => {
+    program("bin/codex", "", "/no/such/interpreter");
+    program("bin/gemini", "echo The settings cannot be written. >&2; exit 3");
+    const r = await setup();
+    expect(r).toMatchObject({ code: 1, stderr: "" });
+    expect(r.stdout).toMatch(/✗ codex: could not register the MCP server\n {2}Could not run codex: .*ENOENT/);
+    expect(r.stdout).toContain("✗ gemini: could not register the MCP server\n  The settings cannot be written.\n");
+    expect(r.stdout).toContain('✓ claude: MCP server "artifact" registered');
+    // Whether codex has it still is not known. Gemini CLI said that it does not.
+    expect(await f.run(["uninstall", "--agent", "gemini"], { env })).toMatchObject({ code: 0 });
+    const left = await f.run(["uninstall"], { env });
+    expect(left.code).toBe(1);
+    expect(left.stdout).toMatch(/^- codex: Could not run codex: /m);
+  });
+
+  it("puts the new registration in the place of the older one, which stays when that does not work", async () => {
+    const claude = (add: string) =>
+      program(
+        "bin/claude",
+        `echo "$2" >> "$HOME/claude.log"
+        case "$2" in
+          add) ${add};;
+          remove) rm "$HOME/registered" || exit 1;;
+        esac`,
+      );
+    const isThere = () => existsSync(join(f.work, "registered"));
+    writeFileSync(join(f.work, "registered"), "");
+    claude('[ -e "$HOME/registered" ] && { echo "It exists already"; exit 1; }; touch "$HOME/registered"');
+    expect(await setup("--agent", "claude")).toMatchObject({ code: 0 });
+    expect(registered()).toBe("add\nremove\nadd\n");
+    expect(isThere()).toBe(true);
+
+    program("bin/claude", 'echo "This version has no $1."; exit 1');
+    const r = await setup("--agent", "claude");
+    expect(r.code).toBe(1);
+    expect(r.stdout).toContain("✗ claude: could not register the MCP server\n  This version has no mcp.\n");
+    expect(isThere()).toBe(true);
+  });
+
+  it("asks to install the command when npx runs it, before anything else happens", async () => {
+    const script = process.argv[1]!;
+    const { PATH: path, HOME: home } = process.env;
+    const fetched = "npm/_npx/1f/node_modules";
+    program(`${fetched}/.bin/artifact`, "");
+    program(`${fetched}/@keyhole-koro/artifacts/dist/cli.js`, "");
+    useProfile(f);
+    const log = mock.method(console, "log", () => undefined);
+    try {
+      process.argv[1] = join(f.work, fetched, "@keyhole-koro/artifacts/dist/cli.js");
+      process.env["PATH"] = `${join(f.work, fetched, ".bin")}:${env["PATH"]!}`;
+      process.env["HOME"] = f.work;
+      await expect(runCommand(["setup", "--agent", "claude"])).rejects.toThrow(
+        "run `npm i -g @keyhole-koro/artifacts`, then `artifact setup` again.",
+      );
+      expect(f.requests).toEqual([]);
+      expect(registered()).toBe("");
+      // One that is installed as well is there to stay.
+      program("bin/artifact", "");
+      await runCommand(["setup", "--agent", "claude", "--skip-login"]);
+      expect(registered()).toBe("mcp add --scope user artifact -- artifact mcp\n");
+    } finally {
+      log.mock.restore();
+      process.argv[1] = script;
+      Object.assign(process.env, { PATH: path, HOME: home });
+    }
   });
 });

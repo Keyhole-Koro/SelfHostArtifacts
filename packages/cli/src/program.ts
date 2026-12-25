@@ -1,11 +1,11 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
-import { win32 } from "node:path";
+import { accessSync, constants, existsSync, statSync } from "node:fs";
+import { posix, win32 } from "node:path";
 import { text } from "node:stream/consumers";
-import { ArtifactError } from "../error.ts";
+import { ArtifactError } from "./error.ts";
 
-/** The command-line tools that values are given to (gcloud, gh, wrangler, circleci). Each has a login of its own here. */
+/** Other programs of this computer: the tools that values are given to, each with a login of its own, and the agents. */
 
 export interface Ran {
   code: number;
@@ -13,8 +13,8 @@ export interface Ran {
   stderr: string;
 }
 
-/** Runs a tool. A value goes to it as `input`, on its standard input, and never into `args`, which every process here can read. */
-export async function runTool(
+/** Runs a program. A secret goes to it as `input`, on its standard input, and never into `args`, which every process here can read. */
+export async function runProgram(
   bin: string,
   args: string[],
   { input, cwd }: { input?: Uint8Array; cwd?: string } = {},
@@ -30,15 +30,6 @@ export async function runTool(
   }
 }
 
-/** The entry of this name in the list that a tool prints as JSON; nothing when it prints something else, as older ones do. */
-export function listed<T extends { name: string }>({ stdout }: Ran, name: string): T | undefined {
-  try {
-    return (JSON.parse(stdout) as T[]).find((entry) => entry.name === name);
-  } catch {
-    return undefined;
-  }
-}
-
 function start(bin: string, args: string[], cwd?: string): ChildProcessWithoutNullStreams {
   if (process.platform !== "win32") return spawn(bin, args, { cwd });
   const it = windowsCommand(bin, args, process.env["PATH"] ?? "", existsSync);
@@ -46,11 +37,36 @@ function start(bin: string, args: string[], cwd?: string): ChildProcessWithoutNu
 }
 
 /**
- * What to start on Windows, where gcloud and wrangler are .cmd files. Only cmd.exe runs those, and it is given one line
- * (`shell: true`): each word is in quotation marks, and what cmd.exe would not leave alone even there is refused.
- *
- * Only the folders of the PATH are searched. Windows would look in the current folder first, and a project could have a
- * gcloud.cmd of its own there.
+ * Where a program can be, in the order in which the folders are searched. On Windows these are only those of the PATH:
+ * by itself it would look in the current folder first, and a project could have a gcloud.cmd of its own there.
+ */
+function places(bin: string, path: string, isWindows: boolean): string[] {
+  if (!isWindows) return bin.includes("/") ? [bin] : path.split(":").map((folder) => posix.join(folder || ".", bin));
+  const names = /\.(com|exe|bat|cmd)$/i.test(bin) ? [bin] : [".com", ".exe", ".bat", ".cmd"].map((end) => bin + end);
+  const folders = /[\\/]/.test(bin) ? [""] : path.replaceAll('"', "").split(";").filter(win32.isAbsolute);
+  return folders.flatMap((folder) => names.map((name) => win32.join(folder, name)));
+}
+
+function canRun(file: string): boolean {
+  try {
+    accessSync(file, constants.X_OK);
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** The files that a program of this name can be started from. The first one is taken. */
+export const filesOf = (program: string): string[] =>
+  places(program, process.env["PATH"] ?? "", process.platform === "win32").filter(canRun);
+
+/** Whether this computer has a program of this name. */
+export const onPath = (program: string): boolean => filesOf(program).length > 0;
+
+/**
+ * What to start on Windows, where gcloud, wrangler and most agents are .cmd files. Only cmd.exe runs those, and it is
+ * given one line (`shell: true`): each word is in quotation marks, and what cmd.exe would not leave alone even there is
+ * refused.
  */
 export function windowsCommand(
   bin: string,
@@ -58,9 +74,7 @@ export function windowsCommand(
   path: string,
   exists: (file: string) => boolean,
 ): { command: string; args: string[]; shell: boolean } {
-  const names = /\.(com|exe|bat|cmd)$/i.test(bin) ? [bin] : [".com", ".exe", ".bat", ".cmd"].map((end) => bin + end);
-  const folders = /[\\/]/.test(bin) ? [""] : path.replaceAll('"', "").split(";").filter(win32.isAbsolute);
-  const file = folders.flatMap((folder) => names.map((name) => win32.join(folder, name))).find(exists);
+  const file = places(bin, path, true).find(exists);
   if (!file) throw new ArtifactError(`Could not run ${bin}: it is in no folder of the PATH.`, "command_failed");
   if (!/\.(bat|cmd)$/i.test(file)) return { command: file, args, shell: false };
   const words = [file, ...args];

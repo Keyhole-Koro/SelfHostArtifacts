@@ -4,11 +4,11 @@ import { join, resolve } from "node:path";
 import { session } from "../client.ts";
 import { ArtifactError } from "../error.ts";
 import { writePrivateFile } from "../profile.ts";
+import { runProgram } from "../program.ts";
 import { checkName } from "./names.ts";
 import { type CheckedCommand, checkCommand } from "./pipes/check.ts";
 import { shownOutputs } from "./printed.ts";
 import { openSecret } from "./secrets.ts";
-import { runTool } from "./tool.ts";
 
 /** Where a value goes. Only a person at a terminal gets `reveal`. */
 export type ValueSink = { file: string } | { command: string[] } | { reveal: true };
@@ -64,7 +64,7 @@ async function pipeInto({ pipe, args, display }: CheckedCommand, value: Uint8Arr
   pipe.checkValue?.(value);
   const cwd = mkdtempSync(join(tmpdir(), "artifact-vault-"));
   try {
-    const ran = await runTool(pipe.tool, args, { input: value, cwd });
+    const ran = await runProgram(pipe.tool, args, { input: value, cwd });
     const result = { exit_code: ran.code, ...shownOutputs(ran, value) };
     if (ran.code !== 0)
       throw new ArtifactError(

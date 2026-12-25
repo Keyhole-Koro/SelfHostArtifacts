@@ -3,10 +3,10 @@ import { devNull } from "node:os";
 import { resolve } from "node:path";
 import { formatVaultTarget, type VaultTargetSpec } from "@artifact/shared";
 import { ArtifactError } from "../../error.ts";
+import { runProgram } from "../../program.ts";
 import { toolFailed } from "../printed.ts";
-import { listed, runTool } from "../tool.ts";
 import { valueAsText } from "../value.ts";
-import { cutBy, type Destination } from "./destination.ts";
+import { cutBy, type Destination, listed } from "./destination.ts";
 
 /**
  * A secret of a Cloudflare Worker, through wrangler, which deploys the Worker again with it. Whether one of that name
@@ -71,9 +71,9 @@ export const wrangler = {
     // --env-file replaces that list, so nothing is read from the working directory.
     const where = ["--name", worker, ...(config ? ["--config", config] : []), "--env-file", devNull];
     const cwd = folder && resolve(folder);
-    const put = await runTool("wrangler", ["secret", "put", name, ...where], { input: value, cwd });
+    const put = await runProgram("wrangler", ["secret", "put", name, ...where], { input: value, cwd });
     if (put.code !== 0) throw toolFailed(`wrangler secret put ${name}`, put, value);
-    const list = await runTool("wrangler", ["secret", "list", ...where], { cwd });
+    const list = await runProgram("wrangler", ["secret", "list", ...where], { cwd });
     return {
       remoteRef: "put",
       verified: listed(list, name) !== undefined && !cut,
