@@ -17,6 +17,8 @@ export interface Scene {
   page?: string | undefined;
   /** They may answer what is asked: the owner, signed in with a passkey. */
   answers: boolean;
+  /** Milestones that blocks name, and that are not there any more. */
+  gone?: readonly string[];
 }
 
 /** What the file of each block has for drawing it: nothing where there is nothing worth a block. */
@@ -28,6 +30,10 @@ export const rowAddress = ({ screen }: Scene, of: FrontKind, id: string): string
 
 /** Where the forms go that change the front of a project. */
 export const frontAddress = (project: string): string => `${projectAddress(project)}/front`;
+
+/** The milestones in a `where` that are not there any more. */
+export const goneIn = ({ gone = [] }: Scene, where: Where = {}): string[] =>
+  gone.filter((name) => [where["milestone"]].flat().includes(name));
 
 /** The full list of a kind, narrowed like a block and by what is picked already. */
 export const listAddress = ({ project, picked, text }: Look, of: FrontKind, where: Where = {}): string =>

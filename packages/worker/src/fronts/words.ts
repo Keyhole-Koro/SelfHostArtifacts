@@ -32,6 +32,9 @@ interface FrontWords {
   /** The priorities that a row names. */
   urgent: Record<string, string | undefined>;
   noMilestone: string;
+  /** Of milestones that a block names: in a list, and in place of a number. */
+  goneMilestone: (name: string) => string;
+  gone: (names: readonly string[]) => string;
   takeOff: (value: string) => string;
   // An empty project
   emptyTitle: string;
@@ -160,6 +163,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     after: (keys) => `blocked by ${keys}`,
     urgent: { urgent: "urgent", high: "high priority" },
     noMilestone: "No milestone",
+    goneMilestone: (name) => `There is no milestone “${name}” any more.`,
+    gone: (names) => `${names.map((name) => `“${name}”`).join(", ")} ${names.length === 1 ? "is" : "are"} gone`,
     takeOff: (value) => `Show all again, not only ${value}`,
     emptyTitle: "Nothing here yet",
     emptySay: "Pages and issues of this project appear here as soon as there are some.",
@@ -310,6 +315,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     after: (keys) => `${keys}の完了待ち`,
     urgent: { urgent: "緊急", high: "優先度高" },
     noMilestone: "マイルストーンなし",
+    goneMilestone: (name) => `マイルストーン「${name}」は、もうありません。`,
+    gone: (names) => `${names.map((name) => `「${name}」`).join("")}はもうありません`,
     takeOff: (value) => `${value}での絞り込みを外す`,
     emptyTitle: "まだ何もありません",
     emptySay: "このプロジェクトのページや課題ができると、ここに表示されます。",

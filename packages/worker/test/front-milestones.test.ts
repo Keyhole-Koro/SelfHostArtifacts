@@ -2,6 +2,7 @@ import type { FrontStep } from "@artifact/shared";
 import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { overtakenBy } from "./support/overtaken.ts";
 import { agent, begin, blocks, change, front, issue, json, read, see, send } from "./support/project.ts";
+import { env } from "./support/runtime.ts";
 
 // Blocks name milestones, which are renamed and deleted elsewhere.
 
@@ -158,5 +159,68 @@ describe("a milestone that gets another name", () => {
     await bring("First sail", "Berths");
     expect(await found("Quay", "next")).toMatchObject({ n: 2, block: { where: { milestone: "First sail" } } });
     expect((await front("Quay")).history[0].what, "only what the front names").toBe("Launch → First sail");
+  });
+});
+
+describe("a milestone that is gone", () => {
+  const ja = { "accept-language": "ja" };
+  beforeAll(async () => {
+    await plan("Pier");
+    await save("Pier", { name: "Moorings" });
+    await issue("Pier", "Check the ropes", { milestone: "Moorings" });
+    const both = {
+      id: "both",
+      show: "list",
+      of: "issues",
+      title: "Both",
+      where: { milestone: ["Launch", "Moorings"] },
+    };
+    const left = { id: "left", show: "facts", items: [far("Launch"), far("Moorings")] };
+    await change(
+      "Pier",
+      0,
+      [numbers(far("Launch")), next, { put: both, in: "right" }, { put: left, in: "left" }] as FrontStep[],
+      how,
+    );
+    const { id } = (await env.DB.prepare(
+      "select id from issue_milestones where project = 'Pier' and name = 'Launch'",
+    ).first()) as any;
+    await send("/issues/settings/milestone/delete", { id });
+  });
+
+  it("is said by each block that names it, in place of a number or of none", async () => {
+    const { html } = await see("/p/Pier");
+    expect(read(html, "header")).toContain("Sailing “Launch” is gone");
+    expect(read(html, "left")).toContain("Sailing “Launch” is gone Sailing 0 of 1");
+    const [, first, second] = read(html, "right").split("There is no milestone “Launch” any more.");
+    expect(first).toBe(" Both 1 ");
+    expect(second).toContain("Check the ropes");
+  });
+
+  it("is said in Japanese too", async () => {
+    const { html } = await see("/p/Pier", undefined, ja);
+    expect(read(html, "header")).toContain("Sailing 「Launch」はもうありません");
+    expect(read(html, "right")).toContain("マイルストーン「Launch」は、もうありません。");
+  });
+
+  it("is told to agents, as is all that has become wrong in a front by itself", async () => {
+    const say = 'where.milestone: There is no value "Launch". There are Moorings.';
+    const { wrong } = await front("Pier");
+    expect(wrong).toEqual([
+      `header.far: "Sailing": ${say}`,
+      `left.left: "Sailing": ${say}`,
+      `right.next: ${say}`,
+      `right.both: ${say}`,
+    ]);
+    await plan("Buoy");
+    expect((await front("Buoy")).wrong).toBe(undefined);
+  });
+
+  it("is said in an earlier screen, which has the name of that time", async () => {
+    await plan("Strand");
+    await change("Strand", 0, [next], how);
+    await rename("Strand", "First sail");
+    expect(read((await see("/p/Strand?look=1")).html, "right")).toContain("There is no milestone “Launch” any more.");
+    expect(read((await see("/p/Strand")).html, "right")).not.toContain("any more");
   });
 });

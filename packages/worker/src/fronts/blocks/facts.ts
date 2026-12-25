@@ -6,7 +6,7 @@ import type { Lang } from "../../ui/lang.ts";
 import { time } from "../../ui/parts.ts";
 import type { Screen } from "../../ui/screen.ts";
 import { column, columns, KINDS, type Look, rowsOf } from "../kinds.ts";
-import { type Draw, listAddress, type Scene } from "../scene.ts";
+import { type Draw, goneIn, listAddress, type Scene } from "../scene.ts";
 import { FRONT_WORDS, nameOfRows } from "../words.ts";
 
 export type FactsBlock = Extract<FrontBlock, { show: "facts" }>;
@@ -29,7 +29,7 @@ function factValue({ of, take, where }: Fact, look: Look): Sql {
 
 /** On a line of its own in the header and the footer, in the centre as large numbers, at a side as a small table. */
 export const drawFacts: Draw<FactsBlock, FactsRow[]> = ({ items }, [row = {}], scene) => {
-  const facts = items.map((fact, i) => ({ fact, value: row[String(i)] ?? null }));
+  const facts = items.map((fact, i) => ({ fact: orGone(fact, scene), value: row[String(i)] ?? null }));
   if (scene.region === "header" || scene.region === "footer")
     return facts.map(({ fact, value }) => drawFact(fact, value, scene));
   const large = scene.region === "centre";
@@ -38,6 +38,13 @@ export const drawFacts: Draw<FactsBlock, FactsRow[]> = ({ items }, [row = {}], s
       html`<div><dt>${labelOf(fact, scene.screen.lang)}</dt><dd>${fact.link ? out(fact) : says(fact, value, scene.screen, large)}</dd></div>`,
   )}</dl>`;
 };
+
+/** What a fact counts can be gone: then it says that, instead of a number. */
+function orGone(fact: Fact, scene: Scene): Fact {
+  const { lang } = scene.screen;
+  const gone = goneIn(scene, fact.where);
+  return gone.length ? { label: labelOf(fact, lang), text: FRONT_WORDS[lang].gone(gone) } : fact;
+}
 
 export const labelOf = ({ label, of, where, link }: Fact, lang: Lang): string =>
   label ?? (of ? nameOfRows(lang, of, where) : link ? new URL(link).host : "");

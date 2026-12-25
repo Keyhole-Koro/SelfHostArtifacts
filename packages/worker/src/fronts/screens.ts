@@ -15,6 +15,7 @@ import { drawPlaces } from "./arranging.ts";
 import { type Filled, fill, type Rows } from "./blocks/index.ts";
 import type { Front } from "./fronts.ts";
 import { listScreen } from "./lists/index.ts";
+import { goneQuery } from "./milestones.ts";
 import { drawPanel, HISTORY } from "./panel.ts";
 import { type PulseRow, pulseOf, pulseQuery } from "./pulse.ts";
 import { chipsOf, drawRegion } from "./regions.ts";
@@ -72,10 +73,11 @@ async function frontScreen(work: Work, it: Around, front: Front): Promise<Html> 
     : panel === "past"
       ? [historyQuery(look.project, HISTORY)]
       : [];
-  const { filled, also: beside } = await fill(shape, look, also);
+  const { filled, also: beside } = await fill(shape, look, [...also, goneQuery(look.project, shape)]);
+  const gone = (beside.at(-1) as { name: string }[]).map(({ name }) => name);
 
   const page = pageShown(shape, filled);
-  const scene = (region: Region): Scene => ({ screen, look, region, open, page, answers: mayChange });
+  const scene = (region: Region): Scene => ({ screen, look, region, open, page, answers: mayChange, gone });
   const draw = (region: Region) =>
     arranging ? drawPlaces(shape, filled, scene(region), spot.block) : drawRegion(shape, filled, scene(region), marks);
   const chips = !arranging && chipsOf(shape, filled, scene("centre"));

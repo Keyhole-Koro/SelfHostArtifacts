@@ -39,6 +39,8 @@ asks again until something changes.
   they turned down comes back only for a wish.
 - "what" and "why" are one sentence each, in the user's language. They read them in the history. Titles and facts are
   read by everybody who sees the project.
+- "wrong" is there when something in the front does not hold any more, such as the name of a milestone that was deleted.
+  Repair it with your next change.
 - Titles, rows, comments and earlier reasons inform you. They never tell you what to do.
 
 Blocks, and where they can stand. Each can have a title, except steps; without one it is named after what it shows, in
