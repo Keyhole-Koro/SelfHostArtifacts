@@ -39,10 +39,11 @@ const OWN_OPTIONS = ["--watch", "--coverage", "--browser", "--webkit", "--runtim
 const args = process.argv.slice(2).filter((arg) => arg !== "--");
 const [watch, coverage, browser, webkit, runtime] = OWN_OPTIONS.map((option) => args.includes(option));
 const nodeOptions = args.filter((arg) => arg.startsWith("--") && !OWN_OPTIONS.includes(arg));
-// ./test/issues.test.ts and /home/me/okiba/packages/… are paths, anything else is part of one.
+// ./test/issues.test.ts and /home/me/okiba/packages/… are paths, anything else is part of one. pnpm goes to the folder of
+// the package before it starts us, and says in INIT_CWD where it was called.
 const words = args
   .filter((arg) => !arg.startsWith("--"))
-  .map((arg) => (/^[./]/.test(arg) ? relative(ROOT, resolve(arg)) : arg));
+  .map((arg) => (/^[./]/.test(arg) ? relative(ROOT, resolve(process.env.INIT_CWD ?? "", arg)) : arg));
 
 /** The test files to run, as paths from the root, by the folder of their package. */
 function chosenFiles() {
