@@ -111,6 +111,20 @@ describe("what an agent has added by itself", () => {
     expect(await markOf("Jetty", 1)).toBe("unwanted");
   });
 
+  it("is not wanted either when they say so after an agent has taken it away", async () => {
+    await withGuides("Mast");
+    await json("POST", "/api/v1/fronts", { project: "Mast", base: 1, undo: 1, what: "Not needed" });
+    expect(await remove(mio, "Mast", 1, back), "from a screen that still had the button").toBeUndefined();
+    expect(await comesAgain("Mast")).toContain("turned this down");
+  });
+
+  it("stays while the centre has nothing else", async () => {
+    await withGuides("Sail");
+    await move(mio, "Sail", { take_out: "page" });
+    await expect(remove(mio, "Sail", 1, back)).rejects.toThrow("centre: needs a block");
+    expect(await markOf("Sail", 1)).toBe("new");
+  });
+
   it("is not forgotten when something else that they asked for gets its id", async () => {
     await withGuides("Slip");
     await remove(mio, "Slip", 1, back);
@@ -202,6 +216,28 @@ describe("an idea that waits", () => {
     expect(answers.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
     await expect(refuse(mio, "Yard", 1, null)).rejects.toThrow("does not wait for an answer any more");
     await expect(accept(mio, "Yard", 1)).rejects.toThrow("does not wait for an answer any more");
+
+    await page("Lawn", "Moss");
+    await idea("Lawn", 0, [put("page", { title: "Now" })]);
+    // The no of the other one comes when all is read for the yes, and nothing is written.
+    const batch = async (writes: D1PreparedStatement[]) => {
+      await refuse(ren, "Lawn", 1, null);
+      return env.DB.batch(writes);
+    };
+    const db = { prepare: (query: string) => env.DB.prepare(query), batch } as D1Database;
+    await expect(accept({ ...mio, db }, "Lawn", 1)).rejects.toThrow("in the same moment");
+    expect(await historyOf(env.DB, "Lawn", 1)).toMatchObject([{ n: 1, state: "turned_down" }]);
+  });
+
+  it("stands in the history where it came into force, and not where it was made", async () => {
+    await page("Hedge", "Holly");
+    await idea("Hedge", 0, [put("page", { title: "Now" })]);
+    await asked("Hedge", 0, [guides]);
+    await env.DB.prepare(
+      "update front_changes set created_at = '2026-01-01', decided_at = iif(n = 2, '2026-01-02', null) where project = 'Hedge'",
+    ).run();
+    await accept(mio, "Hedge", 1);
+    expect((await historyOf(env.DB, "Hedge", 2)).map(({ n }) => n)).toEqual([1, 2]);
   });
 
   it("is not used when it does not fit any more, whatever took its place", async () => {
