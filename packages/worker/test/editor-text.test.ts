@@ -4,75 +4,16 @@ import { describe, expect, it } from "@artifact/testing";
 import { joinBackward, setBlockType, splitBlock, toggleMark, wrapIn } from "prosemirror-commands";
 import type { Node } from "prosemirror-model";
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from "prosemirror-schema-list";
-import { type Command, EditorState, TextSelection, type Transaction } from "prosemirror-state";
-import { addColumnAfter, addRowAfter, deleteColumn, deleteRow, tableEditing } from "prosemirror-tables";
+import type { Command } from "prosemirror-state";
+import { addColumnAfter, addRowAfter, deleteColumn, deleteRow } from "prosemirror-tables";
+import { making } from "../src/pages/editor/commands.ts";
 import { lookOf } from "../src/pages/editor/look.ts";
 import { read } from "../src/pages/editor/read.ts";
-import { asMarkdownHasIt } from "../src/pages/editor/rules.ts";
 import { schema } from "../src/pages/editor/schema.ts";
-import { write } from "../src/pages/editor/write.ts";
 import { MARKED } from "../src/render/doc.ts";
+import { Writing } from "./support/writing.ts";
 
 const { nodes, marks } = schema;
-
-const makes =
-  (change: (tr: Transaction) => Transaction): Command =>
-  ({ tr }, take) => {
-    take?.(change(tr));
-    return true;
-  };
-
-/** A text in the editor, with what somebody does to it. */
-class Written {
-  readonly #read;
-  #state: EditorState;
-
-  constructor(md: string) {
-    this.#read = read(md);
-    this.#state = EditorState.create({ doc: this.#read.doc, plugins: [tableEditing(), asMarkdownHasIt] });
-  }
-
-  get doc(): Node {
-    return this.#state.doc;
-  }
-  get md(): string {
-    return write({ ...this.#read, doc: this.doc });
-  }
-
-  does(...commands: Command[]): this {
-    for (const command of commands) command(this.#state, (change) => this.#take(change));
-    return this;
-  }
-  types(words: string): this {
-    this.#take(this.#state.tr.insertText(words));
-    return this;
-  }
-  /** Selects these words, or a part of the text from one place to another. */
-  selects(words: string | [from: number, to: number]): this {
-    const [from, to] = typeof words === "string" ? this.#placeOf(words) : words;
-    const { doc, tr } = this.#state;
-    this.#take(tr.setSelection(TextSelection.between(doc.resolve(from), doc.resolve(to))));
-    return this;
-  }
-  /** Goes behind these words. */
-  goes(words: string): this {
-    const [, to] = this.#placeOf(words);
-    return this.selects([to, to]);
-  }
-
-  #take(change: Transaction): void {
-    this.#state = this.#state.apply(change);
-  }
-  #placeOf(words: string): [number, number] {
-    let found = -1;
-    this.doc.descendants((node, at) => {
-      const before = node.isTextblock ? node.textBetween(0, node.content.size, "", "\ufffc").indexOf(words) : -1;
-      if (found < 0 && before >= 0) found = at + 1 + before;
-    });
-    if (found < 0) throw new Error(`There is no "${words}" in ${this.doc}`);
-    return [found, found + words.length];
-  }
-}
 
 const ROOT = join(import.meta.dirname, "../../..");
 const TEXTS = ["README.md", "docs/code.md", "packages/cli/README.md"].concat(
@@ -93,7 +34,7 @@ describe("a text in the editor", () => {
     it(`stays letter by letter as it came where nobody changes it: ${path}`, () => {
       const md = readFileSync(join(ROOT, path), "utf8");
       const lines = md.split("\n");
-      const text = new Written(md);
+      const text = new Writing(md);
       expect(text.md).toBe(md);
 
       // One letter more in one part after the other: all other lines stay.
@@ -102,7 +43,7 @@ describe("a text in the editor", () => {
         if (node.isTextblock && node.childCount) ends.push(at + node.nodeSize - 1);
       });
       for (const end of ends) {
-        const now = new Written(md).selects([end, end]).types("X").md.split("\n");
+        const now = new Writing(md).selects([end, end]).puts("X").md.split("\n");
         expect(now).toHaveLength(lines.length);
         const changed = now.filter((line, i) => line !== lines[i]);
         expect(changed).toHaveLength(1);
@@ -110,29 +51,29 @@ describe("a text in the editor", () => {
       }
     });
 
-  const CASES: [what: string, before: string, change: (text: Written) => void, after: string][] = [
+  const CASES: [what: string, before: string, change: (text: Writing) => void, after: string][] = [
     [
       "a new item has the sign of its list",
       "* a\n* b\n",
-      (text) => text.goes("b").does(splitListItem(nodes.item)).types("c"),
+      (text) => text.goes("b").does(splitListItem(nodes.item)).puts("c"),
       "* a\n* b\n* c\n",
     ],
     [
       "and as much distance as the others",
       "-   a\n\n-   b\n",
-      (text) => text.goes("b").does(splitListItem(nodes.item)).types("c"),
+      (text) => text.goes("b").does(splitListItem(nodes.item)).puts("c"),
       "-   a\n\n-   b\n\n-   c\n",
     ],
     [
       "numbers count on, and what stands in an item moves along with its sign",
       `${"abcdefgh".replace(/./g, (letter, i) => `${i + 1}. ${letter}\n`)}9. i\n   - deep\n`,
-      (text) => text.goes("a").does(splitListItem(nodes.item)).types("new"),
+      (text) => text.goes("a").does(splitListItem(nodes.item)).puts("new"),
       `1. a\n2. new\n${"bcdefgh".replace(/./g, (letter, i) => `${i + 3}. ${letter}\n`)}10. i\n    - deep\n`,
     ],
     [
       "but not where each item has the same",
       "1. a\n1. b\n",
-      (text) => text.goes("b").does(splitListItem(nodes.item)).types("c"),
+      (text) => text.goes("b").does(splitListItem(nodes.item)).puts("c"),
       "1. a\n1. b\n1. c\n",
     ],
     [
@@ -151,7 +92,7 @@ describe("a text in the editor", () => {
     [
       "a box that is ticked changes one letter",
       "- [ ] milk\n- [ ] *eggs*\n",
-      (text) => text.does(makes((tr) => tr.setNodeAttribute(1, "done", true))),
+      (text) => text.does(making((tr) => tr.setNodeAttribute(1, "done", true))),
       "- [x] milk\n- [ ] *eggs*\n",
     ],
     [
@@ -169,7 +110,7 @@ describe("a text in the editor", () => {
     [
       "words in bold keep the signs that they had",
       "A __bold__ and an _italic_ word\n",
-      (text) => text.goes("bol").types("l").goes("ita").types("t"),
+      (text) => text.goes("bol").puts("l").goes("ita").puts("t"),
       "A __bolld__ and an _itatlic_ word\n",
     ],
     [
@@ -178,7 +119,7 @@ describe("a text in the editor", () => {
       (text) => text.selects("two").does(toggleMark(marks.em)).selects("one two").does(toggleMark(marks.strong)),
       "**one *two*** three\n",
     ],
-    ["code with a sign for code in it", "a `b` c\n", (text) => text.goes("b").types("`"), "a `` b` `` c\n"],
+    ["code with a sign for code in it", "a `b` c\n", (text) => text.goes("b").puts("`"), "a `` b` `` c\n"],
     [
       "a link",
       "See the plan.\n",
@@ -188,55 +129,55 @@ describe("a text in the editor", () => {
     [
       "a link keeps the name of its address",
       "The [plan][p] and [notes].\n\n[p]: /a/plan 'All of it'\n[notes]: /a/notes\n",
-      (text) => text.goes("The").types("se"),
+      (text) => text.goes("The").puts("se"),
       "Thesse [plan][p] and [notes].\n\n[p]: /a/plan 'All of it'\n[notes]: /a/notes\n".replace("Thesse", "These"),
     ],
     [
       "until that is gone",
       "The [plan][p].\n\n[p]: /a/plan 'All of it'\n",
-      (text) => text.selects("[p]: /a/plan 'All of it'").does(makes((tr) => tr.deleteSelection())),
+      (text) => text.selects("[p]: /a/plan 'All of it'").does(making((tr) => tr.deleteSelection())),
       'The [plan](/a/plan "All of it").\n',
     ],
     [
       "an address is a link by itself",
       "See\n",
-      (text) => text.goes("See").types(" https://example.com/a_b_c"),
+      (text) => text.goes("See").puts(" https://example.com/a_b_c"),
       "See https://example.com/a_b_c\n",
     ],
     [
       "signs that are words",
       "a\n",
-      (text) => text.goes("a").types(" *b* 3 * 4 [x] <b> &amp; snake_case_name"),
+      (text) => text.goes("a").puts(" *b* 3 * 4 [x] <b> &amp; snake_case_name"),
       "a \\*b\\* 3 \\* 4 \\[x\\] \\<b> \\&amp; snake_case_name\n",
     ],
     [
       "and words that are the name of an address",
       "See [p].\n\nSee\n\n[p]: /a/plan\n",
-      (text) => text.goes("See").types(" [p]"),
+      (text) => text.goes("See").puts(" [p]"),
       "See \\[p\\] [p].\n\nSee\n\n[p]: /a/plan\n",
     ],
     [
       "have a backslash only where it takes one",
       "a\n",
-      (text) => text.goes("a").types(" 3 * 4 = 12 [x] {y}"),
+      (text) => text.goes("a").puts(" 3 * 4 = 12 [x] {y}"),
       "a 3 * 4 = 12 [x] {y}\n",
     ],
     [
       "also at the beginning",
       "a\n\nb\n",
-      (text) => text.selects("a").types("# 1").selects("b").types("1. x"),
+      (text) => text.selects("a").puts("# 1").selects("b").puts("1. x"),
       "\\# 1\n\n1\\. x\n",
     ],
     [
       "a line break",
       "a b\n",
-      (text) => text.selects(" ").does(makes((tr) => tr.replaceSelectionWith(nodes.break.create()))),
+      (text) => text.selects(" ").does(making((tr) => tr.replaceSelectionWith(nodes.break.create()))),
       "a\\\nb\n",
     ],
     [
       "a table keeps the line under its first row",
       "|Boat|In|\n|:--|--:|\n|Blue|5|\n",
-      (text) => text.goes("Blue").types(" | red").does(addRowAfter),
+      (text) => text.goes("Blue").puts(" | red").does(addRowAfter),
       "|Boat|In|\n|:--|--:|\n| Blue \\| red | 5 |\n|  |  |\n",
     ],
     [
@@ -254,13 +195,13 @@ describe("a text in the editor", () => {
     [
       "HTML, comments, fields and macros stay",
       "<!-- For later -->\n\n{{toc}}\n\nPress <kbd>K</kbd> and fill {{field: 1\\|2}} in.\n\n<details>\n<summary>More</summary>\n\nHidden\n\n</details>\n",
-      (text) => text.goes("Press").types(" on").goes("Hidden").types(" words"),
+      (text) => text.goes("Press").puts(" on").goes("Hidden").puts(" words"),
       "<!-- For later -->\n\n{{toc}}\n\nPress on <kbd>K</kbd> and fill {{field: 1\\|2}} in.\n\n<details>\n<summary>More</summary>\n\nHidden words\n\n</details>\n",
     ],
     [
       "a heading with a line under it",
       "Harbour\n=======\n\nText\n",
-      (text) => text.goes("Harbour").types(" log"),
+      (text) => text.goes("Harbour").puts(" log"),
       "Harbour log\n=======\n\nText\n",
     ],
     [
@@ -273,7 +214,7 @@ describe("a text in the editor", () => {
     [
       "code that has such signs",
       "```js\nlet a;\n```\n",
-      (text) => text.goes("let a;").types("\n```"),
+      (text) => text.goes("let a;").puts("\n```"),
       "````js\nlet a;\n```\n````\n",
     ],
     [
@@ -288,15 +229,15 @@ describe("a text in the editor", () => {
       (text) => text.goes("still a").selects([12, 12]).does(joinBackward),
       "a\nstill ab\n",
     ],
-    ["the empty lines at its ends stay", "\n\na\n\n\n", (text) => text.goes("a").types("b"), "\n\nab\n\n\n"],
-    ["the first words", "", (text) => text.types("Hello"), "Hello\n"],
+    ["the empty lines at its ends stay", "\n\na\n\n\n", (text) => text.goes("a").puts("b"), "\n\nab\n\n\n"],
+    ["the first words", "", (text) => text.puts("Hello"), "Hello\n"],
   ];
   for (const [what, before, change, after] of CASES)
     it(what, () => {
-      const text = new Written(before);
+      const text = new Writing(before);
       change(text);
       expect(text.md).toBe(after);
-      expect(lookOf(read(text.md).doc.children)).toBe(lookOf(text.doc.children));
+      expect(lookOf(read(text.md).children)).toBe(lookOf(text.doc.children));
     });
 });
 
@@ -315,7 +256,7 @@ describe("whatever is done to a text", () => {
   const DEEDS: ((among: <Value>(some: readonly Value[]) => Value) => Command)[] = [
     ...Array.from({ length: 3 }, () => (among: <Value>(some: readonly Value[]) => Value): Command => {
       const word = among(WORDS);
-      return makes((tr) => tr.insertText(word));
+      return making((tr) => tr.insertText(word));
     }),
     (among) => toggleMark(among([marks.strong, marks.em, marks.code, marks.strike])),
     (among) => toggleMark(among([marks.strong, marks.em, marks.code, marks.strike])),
@@ -323,7 +264,7 @@ describe("whatever is done to a text", () => {
       toggleMark(marks.link, { href: among(["/a/abc", "https://x.example/a b", "p.md", "https://x.example/(1)"]) }),
     () => splitListItem(nodes.item),
     () => splitBlock,
-    () => makes((tr) => tr.deleteSelection()),
+    () => making((tr) => tr.deleteSelection()),
     (among) => setBlockType(nodes.heading, { level: among([1, 2, 3]) }),
     (among) => setBlockType(among([nodes.paragraph, nodes.pre])),
     (among) => wrapInList(among([nodes.bullets, nodes.numbers])),
@@ -336,7 +277,7 @@ describe("whatever is done to a text", () => {
     for (let seed = 1; seed <= 2000; seed++) {
       const below = numbers(seed);
       const among = <Value>(some: readonly Value[]): Value => some[below(some.length)]!;
-      const text = new Written(among(SOME));
+      const text = new Writing(among(SOME));
       const addresses = sourcesIn(text.doc);
       const did: string[] = [];
       for (let steps = 1 + below(6); steps; steps--) {
@@ -346,15 +287,15 @@ describe("whatever is done to a text", () => {
         did.push(`${DEEDS.indexOf(deed)} at ${from}`);
         text.selects([from, Math.min(end, from + further)]);
         // Some of these commands cannot stand it when nothing but the whole text is around what is selected.
-        if (text.doc.resolve(from).depth) text.does(deed(among));
+        if (text.doc.resolve(from).depth) text.tries(deed(among));
       }
       text.doc.check();
       // What is written in one of these is Markdown and can mean anything.
       if (sourcesIn(text.doc) !== addresses) continue;
       const { md } = text;
-      const again = read(md);
+      const again = new Writing(md);
       expect(lookOf(again.doc.children), `${seed}: ${did.join(", ")}\n${md}`).toBe(lookOf(text.doc.children));
-      expect(write(again)).toBe(md);
+      expect(again.md).toBe(md);
     }
   });
 });

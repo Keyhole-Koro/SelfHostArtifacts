@@ -20,7 +20,10 @@ const thing = (name: string, says: (node: Node) => string): Pick<NodeSpec, "toDO
 });
 
 const nodes = {
-  doc: { content: "block+" },
+  doc: {
+    content: "block+",
+    attrs: { /** The empty lines before the text and after it. */ start: { default: "" }, end: { default: "" } },
+  },
   paragraph: block({ content: "inline*", parseDOM: [{ tag: "p" }], toDOM: () => ["p", 0] }),
   heading: block({
     content: "inline*",

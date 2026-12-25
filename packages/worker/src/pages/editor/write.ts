@@ -7,13 +7,14 @@ import type { Node } from "prosemirror-model";
 import type { AsWritten, Part } from "./as-written.ts";
 import { type Care, type Line, leadsTo, lineOf, longestRun } from "./line.ts";
 import { isAddresses, isNothing, isTask, lookOf } from "./look.ts";
-import { addressesIn, type Read, read } from "./read.ts";
+import { addressesIn, read } from "./read.ts";
 import { schema } from "./schema.ts";
 
 const { nodes, marks } = schema;
 
-export function write({ doc, asWritten, start, end }: Read): string {
+export function write(doc: Node, asWritten: AsWritten): string {
   const text = new Writer(asWritten, doc).blocks(doc);
+  const { start, end } = doc.attrs;
   return start + text + (end || (text && "\n"));
 }
 
@@ -101,7 +102,7 @@ class Writer {
 
   /** Whether a text is read as these blocks. */
   #isRead(text: string, as: readonly Node[]): boolean {
-    return lookOf(read(text + this.#elsewhere).doc.children) === lookOf(as);
+    return lookOf(read(text + this.#elsewhere).children) === lookOf(as);
   }
 
   #block(node: Node, before?: Block): string {
@@ -186,7 +187,7 @@ class Writer {
       return this.#tried(
         (care) => lineOf(cell, { ...care, named: this.#named, isOneLine: true, inTable: true }),
         (text) => {
-          const inTable = read(`| ${text} |\n| --- |`).doc.child(0);
+          const inTable = read(`| ${text} |\n| --- |`).child(0);
           return (
             inTable.type === nodes.table &&
             lookOf([nodes.paragraph.create(null, inTable.child(0).child(0).content)]) === lookOf([words])
