@@ -6,11 +6,14 @@ import { all, onceStyled } from "../dom.browser.ts";
 import { keep, kept } from "../kept.browser.ts";
 import type { How } from "./turn.browser.ts";
 
-/** What can be scrolled: the panes, and in the centre a board and each of its columns. */
-const PANES = ".pane, .board, .slips";
+/** What can be scrolled: the panes, in the centre a board and each of its columns, and home as a whole. */
+const PANES = ".pane, .board, .slips, .home";
 const panes = () => all(PANES);
-/** What a pane shows, in a word. */
-const subjectOf = (pane: HTMLElement): string => pane.dataset["place"] ?? pane.ariaLabel ?? "";
+/** What a pane shows, in a few words. */
+const subjectOf = (pane: HTMLElement): string => {
+  const about = pane.closest<HTMLElement>("[data-about]")?.dataset["about"] ?? "";
+  return `${about} ${pane.dataset["place"] ?? pane.ariaLabel ?? ""}`;
+};
 
 const nameNow = () => `spots:${location.pathname}${location.search}`;
 const [way] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
@@ -51,7 +54,7 @@ export function keepSpots(how: How, held: Element | null = null): () => void {
       const { subject, fixed, top } = before.get(pane) ?? {};
       if (subject === subjectOf(pane)) {
         if (fixed && pane.contains(fixed)) pane.scrollTop += topOf(fixed) - top!;
-      } else if (how !== "back" && pane.closest(".centre, .chosen"))
+      } else if (how !== "back" && pane.closest("main, .chosen"))
         pane.scrollTo({ left: 0, top: 0, behavior: "instant" });
       else goBack(pane);
     }

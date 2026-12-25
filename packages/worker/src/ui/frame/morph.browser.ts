@@ -75,10 +75,13 @@ function removed(node: ChildNode): ChildNode | null {
 
 const isLike = (one: Node, other: Node): boolean => one.nodeType === other.nodeType && one.nodeName === other.nodeName;
 
-/** What tells an element from its siblings: the region or the block that it is, the row, or an id. */
+/**
+ * What tells an element from its siblings: the region or the block that it is, the row, or an id; and what it is about, for
+ * a pane with another issue in it is another pane.
+ */
 function keyOf(node: Node): string {
   if (!(node instanceof Element)) return "";
-  const { region, block, key } = (node as HTMLElement).dataset;
+  const { region, block, key, about = "" } = (node as HTMLElement).dataset;
   const name = node.id || region || block || key || (node.classList.contains("row") && node.getAttribute("href"));
-  return name ? `${node.nodeName} ${name}` : "";
+  return name ? `${node.nodeName} ${name} ${about}` : "";
 }

@@ -124,7 +124,7 @@ describe("home", () => {
     const { html } = await see("/", owner, { "accept-language": "ja" });
     expect(on(html, "waiting")).toMatch(/^判断待ち/);
     expect(on(html, "latest")).toMatch(/^最近のページ .* すべてのページ 更新履歴$/);
-    expect(html).toMatch(/<h1 data-today><span>\d+月\d+日<\/span><small>.曜日<\/small><\/h1>/);
+    expect(html).toMatch(/<h1 id="here" data-today><span>\d+月\d+日<\/span><small>.曜日<\/small><\/h1>/);
   });
 
   it("follows what is new while it stays open", async () => {

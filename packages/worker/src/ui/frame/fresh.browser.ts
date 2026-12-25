@@ -50,8 +50,10 @@ async function look(): Promise<void> {
     // They are not signed in any more, or the project is gone: what somebody reads stays there.
     if (!answer.ok || answer.redirected) return;
     const { pulse } = (await answer.json()) as { pulse: string };
+    const now = app()?.dataset;
+    if (now?.["pulseAt"] !== at) return; // They have gone on to another one meanwhile.
     // New is also a screen that the way back did not reach, as there was no network.
-    const isNew = !isShown() || pulse !== app()?.dataset["pulse"] || Date.now() - drawn > WHOLE_AFTER;
+    const isNew = !isShown() || pulse !== now["pulse"] || Date.now() - drawn > WHOLE_AFTER;
     if (isNew && !isBusy()) await turn(location.href, "refresh");
   } catch {
     // No network: the next time.

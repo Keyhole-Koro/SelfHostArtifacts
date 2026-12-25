@@ -11,10 +11,9 @@ import { NO_BLOCKS } from "./standard.ts";
 import { shapeFor } from "./waiting.ts";
 
 /** What stands in a project in the place of its front: all of a kind, a page, an issue. */
-export interface Inside extends Pick<Drawn, "title" | "trail" | "tools" | "acts" | "panel" | "bar" | "scripts"> {
+export interface Inside
+  extends Pick<Drawn, "title" | "trail" | "tools" | "acts" | "place" | "panel" | "bar" | "scripts"> {
   at: Exclude<Drawn["at"], "top">;
-  /** What tells it from all others of the same place, so that it begins at its top. */
-  view: string;
   /** Its id, if it is a page. The blocks around it mark it, and lead to the ones before and after it. */
   page?: string | undefined;
   /** What it asks the database, in one round trip with the blocks around it. */

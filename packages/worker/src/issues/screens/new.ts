@@ -76,7 +76,6 @@ newScreen.get("/new", passkeyed, async (c) => {
   return c.html(
     await inside(it, {
       at: "issues",
-      view: "new",
       title: t.newIssue,
       trail: [
         { label: KIND_WORDS[lang].issues, href: `${projectAddress(project)}/issues` },

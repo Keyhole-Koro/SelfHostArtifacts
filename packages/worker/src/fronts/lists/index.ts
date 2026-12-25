@@ -41,8 +41,7 @@ export const LISTS: Record<FrontKind, (it: ListPlace) => FullList> = { issues: i
 /** Everything of a kind that there is in a project. Undefined: this part of the list is not there any more. */
 export async function listScreen(it: Around, kind: FrontKind): Promise<Html | undefined> {
   const { screen, spot, front, mayChange } = it;
-  if (kind === "issues" && !it.keepsIssues)
-    return inside(it, { at: kind, view: kind, draw: () => ({ centre: noIssues(it) }) });
+  if (kind === "issues" && !it.keepsIssues) return inside(it, { at: kind, draw: () => ({ centre: noIssues(it) }) });
   const look = { ...it.look, text: spot.text };
   const { project, picked } = look;
   const list = LISTS[kind]({
@@ -56,7 +55,7 @@ export async function listScreen(it: Around, kind: FrontKind): Promise<Html | un
   const { open } = spot;
   return inside(it, {
     at: kind,
-    view: [placeAddress({ project, picked }, kind), spot.order, spot.as, spot.part].join(" "),
+    place: [placeAddress({ project, picked }, kind), spot.order, spot.as, spot.part].join(" "),
     queries: open ? [...list.queries, paneQuery(look.reader, project, open)] : list.queries,
     scripts: list.scripts,
     draw: (answers, scene) => ({

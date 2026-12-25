@@ -1,14 +1,14 @@
 /**
- * What makes the frame feel like one place (ui/frame.ts): inside a project, links and forms change the screen where it
- * differs, the panes fold, sheets on a phone close with a swipe, long lines fade out at their ends. All of it is a
- * comfort: without this script every link and every form still works.
+ * What makes the frame feel like one place (ui/frame.ts): links and forms change the screen where it differs, the panes
+ * fold, sheets on a phone close with a swipe, long lines fade out at their ends. All of it is a comfort: without this
+ * script every link and every form still works.
  */
 import { AHEAD_COOKIE } from "./cookies.ts";
 import "./copy.browser.ts";
 import { all, elementOf, on, onceStyled, remember } from "./dom.browser.ts";
 import { keepFresh } from "./frame/fresh.browser.ts";
 import { reveal } from "./frame/lines.browser.ts";
-import { calm, closeSheet, dropSheet, fold, phone, told } from "./frame/sheets.browser.ts";
+import { closeSheet, dropSheet, fold, phone, told } from "./frame/sheets.browser.ts";
 import { toast } from "./frame/toast.browser.ts";
 import { goingTo, type How, isNear, isShown, send, turn } from "./frame/turn.browser.ts";
 import { writeOn } from "./frame/writing.browser.ts";
@@ -169,4 +169,3 @@ document.addEventListener("turned", drawn);
 onceStyled(drawn);
 addEventListener("load", drawn); // Only now the sheet is there that the address names.
 keepFresh();
-if (!calm.matches) root.classList.add("lively");

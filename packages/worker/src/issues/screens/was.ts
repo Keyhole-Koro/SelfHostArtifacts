@@ -43,7 +43,6 @@ wasScreen.get(`${KEY}/was/:event`, signedIn, async (c) => {
   return c.html(
     await inside(it, {
       at: "issues",
-      view: `${key}/was`,
       title: `${key} ${t.before}`,
       trail: [
         { label: KIND_WORDS[screen.lang].issues, href: `${projectAddress(project)}/issues` },

@@ -60,7 +60,6 @@ export async function settings(
       projects,
       body: panes(screen, {
         heading: owner ? html`<a href="/settings">${icon("back", 24)}${t.settings}</a>` : t.settings,
-        place: heading,
         ...(owner && { left: listOf(screen, at, projects), parts: list ? "list" : "part" }),
         centre: html`<div class="settings"${hue && html` style="--h:${hue}"`}><header><h2>${title(heading)}</h2>${part.lead && html`<p>${part.lead}</p>`}</header>${part.body}</div>`,
       }),

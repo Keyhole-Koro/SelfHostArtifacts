@@ -20,7 +20,7 @@ import { addressNow } from "../site/before.ts";
 import { frame, pagesAddress, projectAddress, type RailProject } from "../ui/frame.ts";
 import { type Html, html, type Piece } from "../ui/html.ts";
 import { hueOf, projectSign, tile } from "../ui/looks.ts";
-import { count, dayHeading, more, row, stateSign, time, title } from "../ui/parts.ts";
+import { count, dayHeading, HERE, more, row, stateSign, time, title } from "../ui/parts.ts";
 import { type Screen, screenOf } from "../ui/screen.ts";
 import { FRAME_WORDS, KIND_WORDS } from "../ui/words.ts";
 import { type LatestPage, lastIn, latestQuery, looseQuery, type ProjectRow, projectsQuery } from "./store.ts";
@@ -70,7 +70,7 @@ homeScreens.get("/", signedIn, async (c) => {
       title: `${FRAME_WORDS[screen.lang].home} – ${screen.url.host}`,
       at: "home",
       projects,
-      body: html`<main class="home"><header class="head"><div class="line">${dayHeading(screen.clock)}</div></header>${body}</main>`,
+      body: html`<main class="home" aria-labelledby="${HERE}"><header class="head"><div class="line">${dayHeading(screen.clock)}</div></header>${body}</main>`,
       pulse: { now: pulseOf(pulse), at: "/pulse" },
       toast: issueLine(screen, addressOf),
     }),

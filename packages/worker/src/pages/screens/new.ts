@@ -60,7 +60,6 @@ newPageScreens.get("/new", passkeyed, async (c) => {
   return c.html(
     await inside(it, {
       at: "pages",
-      view: "new",
       title: t.newPage,
       trail: [{ label: KIND_WORDS[screen.lang].pages, href: pagesAddress(project) }, { label: t.newPage }],
       tools: false,

@@ -20,6 +20,7 @@ on("click", "[data-index] button", async (button: HTMLButtonElement) => {
   button.textContent = words.adding;
   for (;;) {
     const { indexed = 0, left = 0, total = 0, error } = await addSome().catch((): Answer => ({ error: words.failed }));
+    if (!box.isConnected) return; // They have gone to another screen. The rest waits for the next time.
     if (error) {
       line.textContent = error;
       button.textContent = before;

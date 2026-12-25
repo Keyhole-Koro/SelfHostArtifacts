@@ -1,7 +1,8 @@
-import { all, csrf, find } from "../dom.browser.ts";
+import { all, csrf, find, make } from "../dom.browser.ts";
 import type { Lang } from "../lang.ts";
 import { type Answer, isSignedOut, pageOf, post, reach, sayWhy } from "../reach.browser.ts";
 import { keepAsked } from "./asked.browser.ts";
+import { keepScreen, type Look, screenBefore } from "./before.browser.ts";
 import { keepFocus } from "./focus.browser.ts";
 import { morph } from "./morph.browser.ts";
 import { calm, dropSheet, isSheetUp, keepSheet, phone } from "./sheets.browser.ts";
@@ -11,21 +12,20 @@ import { SCRIPT_WORDS } from "./words.ts";
 import { arrived } from "./writing.browser.ts";
 
 /**
- * Going to another address of the same project without loading the page anew, or to home after an answer there, or to an
- * issue after a change of it: the server draws the whole screen as always, and only what differs in it changes here.
- * Without this script the same links and forms load the same screens.
+ * Going from screen to screen without loading the page anew: the server draws the whole screen as always, and only what
+ * differs in it changes here. Without this script the same links and forms load the same screens.
  */
 
 const root = document.documentElement;
 const t = SCRIPT_WORDS[root.lang as Lang];
 const app = (from: ParentNode = document) => from.querySelector<HTMLElement>(".app");
 
-/** The part of the site within which screens are turned this way: home, a project ("/p/Harbor"), or an issue ("/issues/HAR-12"). */
-function placeOf({ origin, pathname, search }: URL): string | undefined {
-  if (origin !== location.origin) return undefined;
-  return pathname + search === "/" ? "/" : /^\/p\/[^/]+|^\/issues\/[A-Z0-9]+-\d+$/.exec(pathname)?.[0];
-}
-export const isNear = (url: URL): boolean => !!placeOf(url) && placeOf(url) === placeOf(new URL(location.href));
+/** The addresses of screens with this frame. A page has none so far, and a file of an issue is no screen. */
+const FRAMED =
+  /^\/(?:$|(?:pages|activity|notifications|search|new|account)$|(?:p|projects)\/|settings(?:\/|$)|issues(?:\/(?!files\/)|$))/;
+/** Whether one can go from here to there without a page that loads. */
+export const isNear = ({ origin, pathname }: URL): boolean =>
+  !!app() && origin === location.origin && FRAMED.test(pathname);
 
 /** What was just done stands in an address for the server alone: a reload would say it again. */
 function withoutDid(address: URL | string): URL {
@@ -37,9 +37,11 @@ history.replaceState(null, "", withoutDid(location.href));
 
 /** The address without what only opens a sheet. */
 const addressNow = () => location.pathname + location.search;
-/** The one whose screen is shown. */
+/** The one whose screen is shown, */
 let shown = addressNow();
 export const isShown = (): boolean => shown === addressNow();
+/** and the one whose screen still stands in the window, until the panes begin to glide. */
+let standing = shown;
 
 /** What was asked for last. Only that is shown, whatever else comes back. */
 let latest: { address: string; stop: AbortController } | undefined;
@@ -66,13 +68,19 @@ export type How = "push" | "replace" | "back" | "refresh";
 /** `held` is an element whose place on the screen stays the same, as it is under the finger. */
 export async function turn(address: string, how: How = "push", held?: Element | null): Promise<void> {
   const signal = ask(address);
-  const isAsked = how !== "refresh";
+  const before = how === "back" ? screenBefore(addressNow()) : undefined;
+  if (before) await put(before, how, signal);
+  if (signal.aborted) return;
+  const isAsked = how !== "refresh" && !before;
   root.classList.toggle("turning", isAsked);
   try {
     const answer = await reach(address, { signal });
     if (signal.aborted) return;
-    if (answer && (isAsked || (answer.ok && isNear(answer.url)))) await show(answer, how, signal, held);
-    else if (isAsked) say(t.unreachable);
+    if (!answer) return isAsked ? say(t.unreachable) : undefined;
+    const isThere = answer.ok && isNear(answer.url);
+    // The answer does not tell to which part of the screen the link leads.
+    if (how === "push") answer.url.hash = new URL(address, location.href).hash;
+    if (isThere || how !== "refresh") await show(answer, isThere && before ? "refresh" : how, signal, held);
   } finally {
     isDone(signal);
   }
@@ -114,16 +122,26 @@ export async function send(form: HTMLFormElement, button: HTMLElement | null): P
 async function show(answer: Answer, how: How, signal: AbortSignal, held?: Element | null): Promise<void> {
   const next = pageOf(answer.text);
   const url = withoutDid(answer.url);
-  const [from, to] = [app(), app(next)];
+  const to = app(next);
+  const [files, wanted] = [filesOf(document), filesOf(next)];
+  const isNewer = [...wanted].some(([name, address]) => (files.get(name) ?? address) !== address);
   // Somewhere else, as when one has to sign in again, or a newer version of the site.
-  if (!isNear(url) || !from || !to || version(next) !== version(document))
-    return how === "refresh" ? location.reload() : location.assign(answer.url);
-  document.title = next.title;
+  if (!isNear(url) || !to || isNewer) return how === "refresh" ? location.reload() : location.assign(answer.url);
+  for (const [name, src] of wanted) if (!files.has(name)) document.head.append(make("script", { src }));
   find<HTMLMetaElement>('meta[name="csrf"]').content = csrf(next);
   record(url, how);
+  await put({ title: next.title, app: to }, how, signal, held);
+}
 
+/** Changes the screen that stands in the window into the one for the address. */
+async function put({ title, app: to }: Look, how: How, signal: AbortSignal, held?: Element | null): Promise<void> {
+  const from = app()!;
+  shown = addressNow();
   const change = () => {
     if (signal.aborted) return;
+    if (standing !== shown) keepScreen(standing, from);
+    standing = shown;
+    document.title = title;
     const after = [keepAsked(held), keepFocus(), keepSheet(how), keepSpots(how, held)];
     morph(from, to);
     for (const settle of after) settle();
@@ -131,8 +149,12 @@ async function show(answer: Answer, how: How, signal: AbortSignal, held?: Elemen
     if (how === "back")
       for (const field of all<HTMLInputElement>("[data-live]", from)) field.value = field.defaultValue;
     document.dispatchEvent(new Event("turned"));
+    // Only when it is gone to does the browser scroll to a part of the screen, and mark it (:target).
+    if (how === "push" && location.hash) location.replace(location.hash);
   };
-  if (sameSize(from, to) || !document.startViewTransition || calm.matches || phone.matches) return change();
+  const isAlreadyThere = how === "back" && isDrawn;
+  if (!glides(from, to) || isAlreadyThere || !document.startViewTransition || calm.matches || phone.matches)
+    return change();
   // Panes glide to their new size instead of jumping.
   root.classList.add("glide");
   const transition = document.startViewTransition(change);
@@ -141,22 +163,35 @@ async function show(answer: Answer, how: How, signal: AbortSignal, held?: Elemen
   void transition.finished.finally(() => root.classList.remove("glide"));
 }
 
+/** Safari draws the way back itself, under a finger that comes from the edge. Then nothing glides there once more. */
+let isDrawn = false;
+addEventListener("popstate", ({ hasUAVisualTransition }) => {
+  isDrawn = hasUAVisualTransition;
+});
+
 /** Writes the address of the screen that comes into the history of the browser. */
 function record(url: URL, how: How): void {
   if (how === "push" && !isSheetUp() && url.href !== location.href) history.pushState(null, "", url);
   else if (how === "push" || how === "replace") {
     // The sheet in which something was chosen closes, and the way back does not lead to it. A form leaves it open.
-    if (how === "push") dropSheet();
-    else url.hash = location.hash;
+    if (how === "replace" && url.pathname === location.pathname) url.hash = location.hash;
+    else dropSheet();
     history.replaceState(null, "", url);
   }
-  shown = addressNow();
 }
 
+/** The panes of a project change their size when others come or go beside them. */
+function glides(from: Element, to: Element): boolean {
+  const [project, next] = [from, to].map((root) => root.querySelector(".head > .line > .name")?.getAttribute("href"));
+  return !!project && project === next && panesOf(from) !== panesOf(to);
+}
 const panesOf = (root: Element) => root.querySelector(".proj")?.className;
-const sameSize = (from: Element, to: Element) => panesOf(from) === panesOf(to);
-/** Of the scripts and the style: with another one, the page has to load anew. */
-const version = (page: Document) =>
-  all<HTMLScriptElement | HTMLLinkElement>("script[src], link[rel=stylesheet]", page)
-    .map((file) => file.getAttribute("src") ?? file.getAttribute("href"))
-    .join();
+
+/** The style and the scripts of a page, each with its address, which is another one as soon as the file is. */
+const filesOf = (page: Document) =>
+  new Map(
+    all<HTMLScriptElement | HTMLLinkElement>("script[src], link[rel=stylesheet]", page).map((file) => {
+      const address = file instanceof HTMLLinkElement ? file.href : file.src;
+      return [new URL(address).pathname, address];
+    }),
+  );

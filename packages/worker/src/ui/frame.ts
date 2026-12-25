@@ -2,7 +2,7 @@ import { type Document, documentOf } from "./document.ts";
 import { attributes, type Html, html, type Piece } from "./html.ts";
 import { type Icon, icon } from "./icons.ts";
 import { hueOf, type KnownProject, tile } from "./looks.ts";
-import { breakable, count, newsCount } from "./parts.ts";
+import { breakable, count, HERE, heading, newsCount } from "./parts.ts";
 import { isFolded, type Pane, type Screen } from "./screen.ts";
 import { FRAME_WORDS } from "./words.ts";
 
@@ -128,8 +128,8 @@ export interface Panes {
    * list or the part, each as a screen of its own.
    */
   parts?: "list" | "part";
-  /** What the centre is about, in a word: with another one it begins at its top. */
-  place?: string;
+  /** What of its address the centre shows, in a word, if the path does not say it: with another one it begins at its top. */
+  place?: string | undefined;
   left?: Piece;
   /** As a function it says itself where in it the right pane stands while there is no room beside it. */
   centre: Piece | ((below: Piece) => Piece);
@@ -164,6 +164,8 @@ export function panes(screen: Screen, all: Panes): Html {
   const right = chosen?.inner ?? all.right;
   const below = all.right && !chosen && !arranging ? html`<div class="below">${all.right}</div>` : null;
   const hasLeft = !!left;
+  // What was typed or opened in a pane goes along to the next screen as long as the pane is about the same.
+  const here = screen.url.pathname;
   const folds = (pane: Pane) => !arranging && !parts && isFolded(screen, pane, folded);
   const classes = [
     "proj",
@@ -183,20 +185,20 @@ export function panes(screen: Screen, all: Panes): Html {
   return html`<div class="${classes.filter(Boolean).join(" ")}"${project ? html` style="--h:${hueOf(project)}"` : null}>
 <header class="head"><div class="line">${
     project
-      ? html`<a class="name" href="${projectAddress(project.name)}" data-choose-project>${tile(project, 19)}${trail.length ? html`<span>${all.heading}</span>` : html`<h1>${all.heading}</h1>`}${icon("down", 18)}</a>`
-      : html`<h1>${all.heading}</h1>`
+      ? html`<a class="name" href="${projectAddress(project.name)}" data-choose-project>${tile(project, 19)}${trail.length ? html`<span>${all.heading}</span>` : heading(all.heading)}${icon("down", 18)}</a>`
+      : heading(all.heading)
   }${trail.length ? html`<nav class="trail" aria-label="${t.trail}">${trail.map(step)}</nav>` : null}${all.facts ? html`<div class="facts" data-region="header">${all.facts}</div>` : null}</div><div class="acts${all.keepTools ? " kept" : ""}">${all.tools}${
     hasLeft && !arranging && !parts && toggle("left", t.leftPane, false)
   }${(all.right || project) && !panel && !arranging && toggle("right", t.rightPane, !right)}</div></header>
 ${places.length ? html`<nav class="tabs" aria-label="${t.places}">${places.map(tab)}</nav>` : null}${
   hasLeft || places.length
-    ? html`<aside class="pane left${arranging || parts ? "" : " sheet"}" id="left" data-region="left" aria-label="${t.leftPane}">${arranging || parts ? null : grab("#")}${
+    ? html`<aside class="pane left${arranging || parts ? "" : " sheet"}" id="left" data-region="left"${attributes({ "data-about": project?.name })} aria-label="${t.leftPane}">${arranging || parts ? null : grab("#")}${
         places.length ? html`<nav class="places" aria-label="${t.places}">${places.map(placeRow)}</nav>` : null
       }${left}</aside>`
     : null
-}<main class="pane centre" data-region="centre"${attributes({ "data-place": all.place })}>${typeof centre === "function" ? centre(below) : [centre, below]}</main>${
+}<main class="pane centre" aria-labelledby="${HERE}" data-region="centre" data-about="${here}"${attributes({ "data-place": all.place })}>${typeof centre === "function" ? centre(below) : [centre, below]}</main>${
     right && !panel
-      ? html`<aside class="pane right${chosen ? " sheet chosen" : ""}" id="right" data-region="right" aria-label="${chosen?.label ?? t.rightPane}">${chosen && grab(chosen.close)}${right}</aside>`
+      ? html`<aside class="pane right${chosen ? " sheet chosen" : ""}" id="right" data-region="right" data-about="${chosen?.label ?? here}" aria-label="${chosen?.label ?? t.rightPane}">${chosen && grab(chosen.close)}${right}</aside>`
       : null
   }${panel ? html`<section class="panel sheet" data-region="panel" aria-label="${panel.label}">${grab(panel.close)}${panel.inner}</section>` : null}${
     all.footer ? html`<footer class="foot" data-region="footer">${all.footer}</footer>` : null
@@ -204,7 +206,7 @@ ${places.length ? html`<nav class="tabs" aria-label="${t.places}">${places.map(t
 }
 
 const step = ({ href, label }: Step): Html =>
-  href ? html`${icon("next", 14)}<a href="${href}">${label}</a>` : html`${icon("next", 14)}<h1>${label}</h1>`;
+  href ? html`${icon("next", 14)}<a href="${href}">${label}</a>` : html`${icon("next", 14)}${heading(label)}`;
 
 const tab = ({ href, label, n, current }: Place): Html =>
   html`<a class="tab" href="${href}"${attributes({ "aria-current": current && "page" })}>${label}${n === undefined ? null : html`<span class="m">${n}</span>`}</a>`;

@@ -45,10 +45,14 @@ export function byDay<What>(
 export const hour = (iso: string, clock: Clock): Html =>
   html`<time datetime="${iso}" title="${fullTime(iso, clock)}">${timeOfDay(iso, clock)}</time>`;
 
-/** Today, large. The browser puts it right for its own clock. */
+/** The id of the one heading of a screen. Its centre is called by it, for whoever goes there and hears where they are. */
+export const HERE = "here";
+export const heading = (says: Piece): Html => html`<h1 id="${HERE}">${says}</h1>`;
+
+/** Today, large, as the heading. The browser puts it right for its own clock. */
 export function dayHeading(clock: Clock): Html {
   const [day, weekday] = today(clock);
-  return html`<h1 data-today><span>${day}</span><small>${weekday}</small></h1>`;
+  return html`<h1 id="${HERE}" data-today><span>${day}</span><small>${weekday}</small></h1>`;
 }
 
 /** A name for a narrow place. A long one breaks where a word begins in it: Tide|Table. */

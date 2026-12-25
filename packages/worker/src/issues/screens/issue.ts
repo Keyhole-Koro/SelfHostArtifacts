@@ -73,7 +73,7 @@ issueScreen.get(KEY, signedIn, async (c) => {
   return c.html(
     await inside(it, {
       at: "issues",
-      view: editing === "1" ? `${key}/edit` : key,
+      place: editing === "1" ? "edit" : undefined,
       title: `${key} ${issue.title}`,
       trail: [{ label: KIND_WORDS[lang].issues, href: `${projectAddress(issue.project)}/issues` }, { label: key }],
       queries: [

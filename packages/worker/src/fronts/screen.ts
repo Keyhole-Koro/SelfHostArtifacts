@@ -39,8 +39,7 @@ export interface Drawn {
   tools?: Piece;
   /** The same for a phone, which has it at the lower edge, beside the ways out. */
   acts?: readonly DockPlace[] | undefined;
-  /** What tells this screen from others of the same place, if that is to begin at its top. */
-  view?: string;
+  place?: Panes["place"];
   shape: Shape;
   regions: Partial<Record<Exclude<Region, "centre">, Piece>> & { centre?: Panes["centre"] };
   chosen?: Beside | undefined;
@@ -66,7 +65,7 @@ export function projectScreen(it: Around, drawn: Drawn): Html {
     facts: trail ? null : regions.header,
     tools: tools ?? (mayChange && it.front && !bar ? changeButton(it, at) : null),
     places: arranging ? [] : placesOf(it, shape, at),
-    place: drawn.view ?? at,
+    place: drawn.place,
     left: regions.left,
     centre: regions.centre,
     right: regions.right,
@@ -86,7 +85,7 @@ export function projectScreen(it: Around, drawn: Drawn): Html {
     dock: bar ? null : dockOf(screen, trail ? dockInside(it, all, drawn) : dockPlaces(it, all, at)),
     toast: drawn.toast ?? doneLine(it),
     pulse: pulseOn(it),
-    scripts: [...(mayChange ? [ARRANGE_SCRIPT] : []), ...(drawn.scripts ?? [])],
+    scripts: arranging ? [ARRANGE_SCRIPT] : drawn.scripts,
   });
 }
 

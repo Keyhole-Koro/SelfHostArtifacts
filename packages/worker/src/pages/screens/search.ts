@@ -32,7 +32,7 @@ searchScreen.get("/search", signedIn, async (c) => {
       at: "search",
       heading,
       title: words ? `${words} – ${heading}` : heading,
-      place: `search ${words}`,
+      place: words,
       centre: html`<section class="block">${findField({ to: "/search", says: t.field, value: words, isAlone: true })}</section>${
         found ? drawFound(found, words, screen, projects) : drawOpened(opened, screen, projects)
       }`,
