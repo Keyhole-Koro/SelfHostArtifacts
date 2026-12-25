@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { formatVaultTarget, leavesPlaintext, parseVaultTarget, type VaultTargetSpec } from "@artifact/shared";
-import { z } from "zod";
 import { profileDir, writePrivateFile } from "../profile.ts";
 import { shellQuote } from "./shell-quote.ts";
 
@@ -13,14 +12,14 @@ import { shellQuote } from "./shell-quote.ts";
  * Worker that was taken over) writes nothing until confirmed here. The MCP tools never add one.
  */
 
-/** The confirmed addresses of each `<collection>/<name>`. What is not as it is written here confirms nothing. */
-const notesSchema = z.record(z.string(), z.array(z.string()).catch([]));
-
 const notesFile = () => join(profileDir(), "vault-plaintext-targets.json");
 
-function readNotes(): z.infer<typeof notesSchema> {
+/** The confirmed addresses of each `<collection>/<name>`. What is not as it is written here confirms nothing. */
+function readNotes(): Record<string, string[]> {
+  const isList = (addresses: unknown) => Array.isArray(addresses) && addresses.every((a) => typeof a === "string");
   try {
-    return notesSchema.parse(JSON.parse(readFileSync(notesFile(), "utf8")));
+    const notes: Record<string, unknown> = JSON.parse(readFileSync(notesFile(), "utf8"));
+    return Object.fromEntries(Object.entries(notes).filter((note): note is [string, string[]] => isList(note[1])));
   } catch {
     return {};
   }

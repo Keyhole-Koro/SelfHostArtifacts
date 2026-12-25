@@ -1,13 +1,5 @@
-import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import {
-  SET_FILE,
-  type SetPageResult,
-  type SetPublishResponse,
-  type Source,
-  setFileSchema,
-  sourceText,
-} from "@artifact/shared";
+import { SET_FILE, type SetPageResult, type SetPublishResponse, type Source, sourceText } from "@artifact/shared";
 import { artifactIdFromUrl, type Session, session, signedJson, uploadMissing } from "../client.ts";
 import { ArtifactError } from "../error.ts";
 import { forgetArtifact } from "../profile.ts";
@@ -27,22 +19,6 @@ export interface PublishedSet extends Published {
   source?: Source;
 }
 
-function readSetFile(dir: string) {
-  const path = join(dir, SET_FILE);
-  let raw: unknown;
-  try {
-    raw = JSON.parse(readFileSync(path, "utf8"));
-  } catch (e) {
-    throw new ArtifactError(`${path} is not JSON: ${(e as Error).message}`, "bad_set");
-  }
-  const { data, error } = setFileSchema.safeParse(raw);
-  if (error) {
-    const why = error.issues.map((i) => `${i.path.join(".") || "(top)"}: ${i.message}`).join("; ");
-    throw new ArtifactError(`${path}: ${why}`, "bad_set");
-  }
-  return data;
-}
-
 /**
  * A folder with artifact-set.json: its pages published together, each a page of its own (POST /api/v1/sets).
  * The set file names the set and its pages; every file of the folder goes into every page's version. With
@@ -55,6 +31,8 @@ export async function publishSet(input: PublishInput): Promise<PublishedSet> {
       "bad_args",
     );
   const dir = resolve(input.file_path);
+  // Loaded here, because it brings zod along, which no other command needs.
+  const { readSetFile } = await import("./set-file.ts");
   const set = readSetFile(dir);
   const s = session();
   const files = filesIn(dir)
