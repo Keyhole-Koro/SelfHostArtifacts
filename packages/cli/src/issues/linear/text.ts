@@ -59,7 +59,7 @@ function addressIn(text: string, at: number, piece: Piece): Address | undefined 
   return AT_LINEAR.test(url) ? { url, label, image: piece.image ?? "", inLink, after } : undefined;
 }
 
-export interface TextContext {
+interface TextContext {
   /** The team's key: links to its issues become links to them here. */
   key: string;
   /** Files kept at Linear → where they are here. */

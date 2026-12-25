@@ -46,7 +46,7 @@ export async function withPictures(project: string, text: string, pictures: stri
   return out;
 }
 
-export interface SavedPicture {
+interface SavedPicture {
   /** As the text has it. */
   path: string;
   /** Where it is on this computer, or why it is not. */

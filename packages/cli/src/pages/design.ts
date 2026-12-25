@@ -6,7 +6,7 @@ import { flag, value } from "../options.ts";
 import { detectProject } from "../project.ts";
 
 /** The user's own design instructions, for every page and for those of a project (null: of none). */
-export type Instructions = DesignResponse & { project: string | null };
+type Instructions = DesignResponse & { project: string | null };
 
 export async function instructionsFor(project: string | null = detectProject() ?? null): Promise<Instructions> {
   const query = project ? `?project=${encodeURIComponent(project)}` : "";

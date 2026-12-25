@@ -2,7 +2,7 @@ import { type ArtifactDetail, type Source, sourceText } from "@artifact/shared";
 import { artifactIdFromUrl, session, signedJson } from "../client.ts";
 
 /** A page as `artifact status <url>` shows it. */
-export interface PageStatus {
+interface PageStatus {
   id: string;
   url: string;
   title: string;

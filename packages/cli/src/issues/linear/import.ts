@@ -24,7 +24,7 @@ import { filesOf } from "./text.ts";
  * brought up to date, but for issues that somebody has changed here since.
  */
 
-export interface LinearImport {
+interface LinearImport {
   team: string;
   project?: string;
   /** The label that says at Linear that the owner has to decide something: here the issue waits for them instead. */
