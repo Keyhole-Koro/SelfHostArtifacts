@@ -16,6 +16,7 @@ import {
   right,
   said,
   search,
+  send,
   titles,
   UPRIGHT,
 } from "./project.ts";
@@ -70,6 +71,30 @@ describe("the focus", () => {
     await press(centre(page).getByRole("button", { name: /Friday/ }));
     await expect(centre(page).getByRole("button", { name: /Friday/ })).toHaveCount(0);
     await expect(centre(page)).toBeFocused();
+  });
+
+  it("is on no answer to the next question of an issue", async () => {
+    await project("Reef", "REE");
+    await send("/issues/REE-3/comments", { body: "Which colour?", ask: true, choices: ["Red", "Blue"] });
+    const page = await open("/p/Reef?open=REE-3", mika);
+    const pane = beside(page, "REE-3");
+    await press(pane.getByRole("button", { name: /Hemp/ }));
+    await expect(pane.getByRole("button", { name: /Hemp/ })).toHaveCount(0);
+    await expect(pane).toBeFocused();
+  });
+
+  it("goes on where a line unfolds: in the text, and in the field for an answer", async () => {
+    const decision = "The rope of the crane is worn.\n\n".repeat(9);
+    await issue("Which rope?", { project: "Cape", key: "CAP", decision, choices: ["Hemp"] });
+    const page = await open("/p/Cape", mika);
+    const line = (words: string) => centre(page).locator("summary", { hasText: words });
+    await press(line("Read on"));
+    await expect(centre(page).locator(".ask .md")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(centre(page).getByRole("button", { name: /Hemp/ })).toBeFocused();
+    await press(line("Write another answer"));
+    await page.keyboard.type("Steel");
+    await expect(centre(page).getByRole("textbox")).toHaveValue("Steel");
   });
 
   it("stays on the button that moves a block, and in its bar where the block is the last", async () => {

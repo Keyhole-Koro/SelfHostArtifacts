@@ -2,6 +2,7 @@
  * Where the keys go. Something always has the focus: when it goes with the screen before, a part of the next one has it,
  * so that one goes on from there with the keyboard, and the keys scroll what one reads.
  */
+import { on } from "../dom.browser.ts";
 
 /** Whether nothing has it that one could see and use. */
 export function isLost(): boolean {
@@ -15,6 +16,17 @@ export function focusOn(part: HTMLElement | null): void {
   part.tabIndex = -1;
   part.focus({ preventScroll: true });
 }
+
+// A line that goes when what it stands for unfolds: the field or the first link in there has it then, or the text above
+// that goes on.
+on("click", ":is(.other, .others, .rest) > summary", (line, event) => {
+  event.preventDefault();
+  const fold = line.parentElement as HTMLDetailsElement;
+  fold.open = true;
+  const first = fold.querySelector<HTMLElement>("textarea, a");
+  if (first) first.focus({ preventScroll: true });
+  else focusOn(fold.previousElementSibling as HTMLElement);
+});
 
 /** On what had it in a screen that one has left and comes back to. */
 export const HAD_FOCUS = "data-had-focus";
