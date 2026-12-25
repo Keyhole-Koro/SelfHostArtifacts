@@ -31,7 +31,7 @@ async function project(name: string, key: string): Promise<void> {
 }
 /** An agent changes the front of a project: because it was asked to, or by itself. */
 const change = (project: string, base: number, steps: FrontStep[], more: object = {}) =>
-  send("/fronts", { project, base, steps, what: "The questions at the right", ...more });
+  send("/fronts", { project, base, steps, what: "The questions at the right", why: "They come first", ...more });
 const asked = { asked: "Do that, please" };
 const askAtTheRight: FrontStep[] = [{ put: { id: "ask" }, in: "right" }];
 
@@ -402,7 +402,7 @@ describe("arranging the blocks", () => {
   /** The blocks of a pane by their names, in their order. */
   const inOrder = (pane: Locator) =>
     pane.locator("[data-block] > a").evaluateAll((all) => all.map((one) => one.ariaLabel));
-  const grip = (page: Page, name: string) => page.getByRole("link", { name, exact: true }).locator(".grip");
+  const grip = (page: Page, name: string) => centre(page).getByRole("link", { name, exact: true }).locator(".grip");
   const arrange = async (name: string, key: string, screen = DESK) => {
     await project(name, key);
     const page = await open(`/p/${name}?panel=ask`, mika, screen);
@@ -552,7 +552,7 @@ describe("every state of it", () => {
     "an earlier screen": () => "?look=1",
     arranging: () => "?arrange=2",
     "arranging a block": () => "?arrange=1&block=ask",
-    "what was done": () => "?did=changed.1",
+    "what was done": () => `?did=${mika.tag}.changed.1`,
     "all issues": () => "/issues",
     "the questions": () => "/issues?issues.waiting=true",
     "issues that are picked": () => `/issues?open=LIG-5&issues.label=${LONG}&issues.state=in_review`,
@@ -581,6 +581,7 @@ describe("every state of it", () => {
       };
       for (const [name, address] of Object.entries(STATES)) {
         await page.goto(`/p/Lighthouse${address()}`);
+        if (name === "what was done") await expect(said(page)).toBeVisible();
         await check(name);
       }
       for (const [name, [address, menu]] of Object.entries(MENUS)) {
