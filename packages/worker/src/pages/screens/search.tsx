@@ -7,8 +7,8 @@ import { semanticEnv } from "../../core/env.ts";
 import { searchIssues } from "../../issues/store.ts";
 import { Page, Time } from "../../ui/layout.tsx";
 import { LabelChips, TREE_STYLES } from "../../ui/tree.tsx";
-import { labeledSearch, labelsOf } from "../labels.ts";
-import { MARK_END, MARK_START } from "../search.ts";
+import { labelsOf } from "../labels.ts";
+import { MARK_END, MARK_START, search, splitLabels } from "../search.ts";
 
 export const searchScreen = new Hono<AppEnv>();
 
@@ -33,9 +33,9 @@ searchScreen.get("/search", signedIn, async (c) => {
   const q = (c.req.query("q") ?? "").trim().slice(0, 200);
   const [hits, issues] = q
     ? await Promise.all([
-        labeledSearch(semanticEnv(c.env), c.var.work.actor, q, 100),
+        search(semanticEnv(c.env), c.var.work.actor, q, 100),
         // Issues have labels of their own: those are chosen on their page.
-        /(^|\s)label:/.test(q) ? [] : searchIssues(c.var.work, q, 9),
+        splitLabels(q).labels.length > 0 ? [] : searchIssues(c.var.work, q, 9),
       ])
     : [[], []];
   const labels = await labelsOf(

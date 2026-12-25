@@ -8,6 +8,7 @@ import {
   signedFetch,
   signedJson,
 } from "./support/helpers.ts";
+import { env } from "./support/runtime.ts";
 
 const PAGE = { "index.html": "<p>The ring holds thirty-two slots.</p>" };
 
@@ -105,19 +106,85 @@ describe("comments", () => {
     const reply = await signedJson(device, "POST", `/api/v1/artifacts/${page.body.id}/comments`, {
       body: "Done: 31 of the 32.",
       reply_to: thread,
+      quote: "thirty-two slots",
       resolve: true,
     });
     expect(reply.status).toBe(201);
     const { comments } = (await (
       await signedFetch(device, "GET", `/api/v1/artifacts/${page.body.id}/comments`)
     ).json()) as {
-      comments: { id: string; author: string; by_agent: boolean; resolved: boolean; reply_to: string | null }[];
+      comments: {
+        id: string;
+        author: string;
+        by_agent: boolean;
+        resolved: boolean;
+        reply_to: string | null;
+        quote: string | null;
+      }[];
     };
     expect(comments.find((c) => c.id === thread)!.resolved).toBe(true);
-    expect(comments.find((c) => c.reply_to === thread)).toMatchObject({ author: "work-laptop", by_agent: true });
+    // Only a thread is about a passage.
+    const answer = { author: "work-laptop", by_agent: true, quote: null };
+    expect(comments.find((c) => c.reply_to === thread)).toMatchObject(answer);
     expect(
       (await signedJson(device, "POST", `/api/v1/artifacts/${page.body.id}/comments`, { body: "x", resolve: true }))
         .status,
     ).toBe(400);
+  });
+
+  it("has 1 to 4,000 characters, from people and agents alike", async () => {
+    const device = await createDevice();
+    const { cookie, csrf } = await sessionCookie("root");
+    const { id } = (await publish(device, PAGE)).body;
+    for (const [body, forPeople, forAgents] of [
+      [" ", 400, 400],
+      ["x".repeat(4001), 400, 400],
+      ["x".repeat(4000), 303, 201],
+    ] as const) {
+      expect((await browserPost(`/a/${id}/comments`, cookie, { csrf, body })).status).toBe(forPeople);
+      expect((await signedJson(device, "POST", `/api/v1/artifacts/${id}/comments`, { body })).status).toBe(forAgents);
+    }
+  });
+
+  it("takes a reply only to a thread of the page, not to a reply or on another page", async () => {
+    const device = await createDevice();
+    const { cookie, csrf } = await sessionCookie("root");
+    const [page, other] = [(await publish(device, PAGE)).body.id, (await publish(device, PAGE)).body.id];
+    const comment = (id: string, body: object) =>
+      signedJson(device, "POST", `/api/v1/artifacts/${id}/comments`, { body: "Hello", ...body });
+    const idOf = async (res: Response) => ((await res.json()) as { id: string }).id;
+    const reply = await idOf(await comment(page, { reply_to: await idOf(await comment(page, {})) }));
+    const elsewhere = await idOf(await comment(other, {}));
+    for (const reply_to of [reply, elsewhere]) {
+      const agent = await comment(page, { reply_to, resolve: true });
+      expect(agent.status).toBe(400);
+      expect(await agent.text()).toContain("reply_to is not a thread on this page");
+      const person = await browserPost(`/a/${page}/comments`, cookie, { csrf, body: "Hello", reply_to });
+      expect(person.status).toBe(400);
+      expect(await person.text()).toBe("That thread is not on this page.");
+      expect((await browserPost(`/a/${page}/comments/${reply_to}/resolve`, cookie, { csrf })).status).toBe(404);
+    }
+    expect((await browserPost(`/a/${page}/comments/${elsewhere}/delete`, cookie, { csrf })).status).toBe(404);
+    const { results } = await env.DB.prepare("select resolved_at from comments where artifact_id in (?, ?)")
+      .bind(page, other)
+      .all();
+    expect(results).toEqual(Array(3).fill({ resolved_at: null }));
+  });
+
+  it("starts a thread for an agent that replies to nothing", async () => {
+    const device = await createDevice();
+    const path = `/api/v1/artifacts/${(await publish(device, PAGE, { project: "Pier" })).body.id}/comments`;
+    const res = await signedJson(device, "POST", path, { body: "Is this still so?", reply_to: "" });
+    const { id, url } = (await res.json()) as { id: string; url: string };
+    expect(url).toContain(`#c-${id}`);
+    expect(await (await signedFetch(device, "GET", path)).json()).toMatchObject({ comments: [{ id, reply_to: null }] });
+    // An older version stored the "" as it was, and nobody could settle the thread, nor find it in a list.
+    await env.DB.prepare("update comments set reply_to = '' where id = ?").bind(id).run();
+    const { cookie, csrf } = await sessionCookie("root");
+    const project = await (await browserGet("/?project=Pier", cookie)).text();
+    expect(project).toContain('title="1 open comment thread"');
+    expect(project).toContain(`?comments=1#c-${id}"`);
+    await browserPost(`${new URL(url).pathname}/comments/${id}/resolve`, cookie, { csrf });
+    expect(await (await signedFetch(device, "GET", path)).json()).toMatchObject({ comments: [{ id, resolved: true }] });
   });
 });

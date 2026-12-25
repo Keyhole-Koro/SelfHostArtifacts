@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
-import { splitLabels } from "../src/pages/labels.ts";
+import { splitLabels } from "../src/pages/search.ts";
 import {
   browserGet,
   browserPost,
@@ -78,9 +78,24 @@ describe("labels", () => {
     expect(both.body.results.map((r) => r.id).sort()).toEqual([a.body.id, b.body.id].sort());
   });
 
+  it("are at most twenty on a page, which a search for two of them finds only if it has both", async () => {
+    const device = await createDevice();
+    const fifteenFrom = (first: number) => Array.from({ length: 15 }, (_, n) => `berth-${first + n}`);
+    const { id } = (await publish(device, PAGE, { labels: fifteenFrom(10) })).body;
+    await publish(device, PAGE, { labels: ["berth-10"] });
+    const more = await call<{ labels: string[] }>(device, "POST", `/api/v1/artifacts/${id}/labels`, {
+      add: fifteenFrom(25),
+    });
+    expect(more.body.labels).toEqual([...fifteenFrom(10), ...fifteenFrom(25).slice(0, 5)]);
+    const query = encodeURIComponent("label:berth-10 label:berth-11");
+    const found = await call<{ results: { id: string }[] }>(device, "GET", `/api/v1/search?q=${query}`);
+    expect(found.body.results.map((page) => page.id)).toEqual([id]);
+  });
+
   it("are added and removed by editors in the browser, and filter the list", async () => {
     const device = await createDevice();
     const page = await publish(device, PAGE, { project: "LabelDocs", title: "Runbook" });
+    await publish(device, PAGE, { project: "LabelDocs", labels: ["draft", "ops"] });
     const owner = await sessionCookie("root");
     const added = await browserPost(`/a/${page.body.id}/labels`, owner.cookie, {
       csrf: owner.csrf,
@@ -90,6 +105,9 @@ describe("labels", () => {
     const viewer = await (await browserGet(`/a/${page.body.id}`, owner.cookie)).text();
     expect(viewer).toContain('href="/?label=ops"');
     expect(viewer).toContain('href="/?label=runbook"');
+    // It suggests the labels of the project's other pages that this one does not have.
+    expect(viewer).toContain('<option value="draft"');
+    expect(viewer).not.toContain('<option value="ops"');
     const list = await (await browserGet("/?label=ops", owner.cookie)).text();
     expect(list).toContain(`/a/${page.body.id}`);
     expect(list).toContain("labeled ops");

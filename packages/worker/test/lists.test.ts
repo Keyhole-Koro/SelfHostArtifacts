@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { batch, sql } from "../src/core/sql.ts";
 import type { Actor, Reader } from "../src/core/work.ts";
-import { listActivity, listNotifications } from "../src/pages/activity.ts";
-import { labeledSearch } from "../src/pages/labels.ts";
+import { listActivity } from "../src/pages/activity.ts";
 import { homePages, listArtifacts, listLabels, listMarkdownPages, listProjects } from "../src/pages/lists.ts";
-import { linkedFrom, linksTo } from "../src/pages/search.ts";
+import { listNotifications } from "../src/pages/notifications.ts";
+import { linkedFrom, linksTo, search } from "../src/pages/search.ts";
 import { treeFor, wholeTree } from "../src/pages/tree.ts";
 import { env } from "./support/runtime.ts";
 
@@ -54,16 +54,29 @@ describe("what somebody invited gets to see", () => {
     expect(ids(await listArtifacts(forAnn, { label: "river", limit: 2 }))).toEqual(["o2", "o1"]);
     expect(ids(await listArtifacts(forAgents, { limit: 2 }))).toEqual(["c5", "c4"]);
     expect((await listActivity(forAnn, { limit: 2 })).map((line) => line.artifact_id)).toEqual(["o2", "o1"]);
-    expect((await listNotifications(forAnn, "ann", 2)).map((line) => line.artifact_id)).toEqual(["o2", "o1"]);
+    expect((await listNotifications(forAnn, 2)).map((line) => line.artifact_id)).toEqual(["o2", "o1"]);
   });
 
   it("finds what they may see, however much else the words match", async () => {
-    const found = async (q: string) => ids(await labeledSearch({ DB: db }, ann, q, 2)).sort();
+    const found = async (q: string) => ids(await search({ DB: db }, ann, q, 2)).sort();
     expect(await found("otters")).toEqual(["o1", "o2"]);
     expect(await found("ot")).toEqual(["o1", "o2"]);
     expect(await found("label:river")).toEqual(["o1", "o2"]);
     expect(await found("label:river label:home otters")).toEqual(["o1", "o2"]);
     expect(await found("label:lake otters")).toEqual([]);
+  });
+
+  it("finds by meaning what they may see, with the labels that they ask for", async () => {
+    const nearest = ["c1", "o3", "o1", "o2"].map((id) => ({ id: `${id}:0`, score: 1 }));
+    const withMeaning = {
+      DB: db,
+      AI: { run: async () => ({ data: [[1]] }) },
+      VECTORS: { query: async () => ({ matches: nearest }), upsert: async () => {}, deleteByIds: async () => {} },
+    };
+    const found = async (q: string) => ids(await search(withMeaning, ann, q, 5));
+    expect(await found("fish")).toEqual(["o1", "o2"]);
+    expect(await found("label:river fish")).toEqual(["o1", "o2"]);
+    expect(await found("label:lake fish")).toEqual([]);
   });
 
   it("counts and names nothing else", async () => {

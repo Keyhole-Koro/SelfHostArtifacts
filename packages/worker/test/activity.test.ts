@@ -79,7 +79,14 @@ describe("activity and notifications", () => {
       reply_to: thread,
       resolve: true,
     });
-    expect((await inbox(bob.userId)).map((n) => n.kind)).toEqual(expect.arrayContaining(["replied", "resolved"]));
+    const told = (await inbox(bob.userId)).map((n) => n.kind);
+    expect(told).toEqual(expect.arrayContaining(["replied", "resolved"]));
+    // That it is open again is no news.
+    await browserPost(`/a/${page.body.id}/comments/${thread}/resolve`, owner.cookie, {
+      csrf: owner.csrf,
+      resolved: "0",
+    });
+    expect((await inbox(bob.userId)).length).toBe(told.length);
   });
 
   it("lists, opens and clears notifications, and shows activity only on pages one may see", async () => {
@@ -103,6 +110,83 @@ describe("activity and notifications", () => {
     expect(await (await browserGet("/?project=FeedOpen", dave.cookie)).text()).toContain("Recent activity");
     await browserPost("/notifications/read", dave.cookie, { csrf: dave.csrf });
     expect((await inbox(dave.userId)).every((n) => n.read_at)).toBe(true);
+  });
+
+  it("tells a person once, for the most direct reason, and that they are named only if the text still names them", async () => {
+    const { id } = (await publish(await createDevice(), PAGE)).body;
+    const owner = await sessionCookie("root");
+    const robin = await sessionCookie({ userId: await namedUser("Robin Park") });
+    // Whoever comments on a page watches it from then on.
+    const asked = await browserPost(`/a/${id}/comments`, robin.cookie, { csrf: robin.csrf, body: "Is this still so?" });
+    const reply_to = asked.headers.get("location")!.split("#c-")[1]!;
+    const say = (form: Record<string, string>) =>
+      browserPost(`/a/${id}/comments`, owner.cookie, { csrf: owner.csrf, mentions: robin.userId, ...form });
+    await say({ body: "It is, @Robin Park", reply_to });
+    await say({ body: "Since the spring", reply_to });
+    await say({ body: "Another matter" });
+    const reasons = (await inbox(robin.userId)).map(({ reason }) => reason);
+    expect(reasons.sort()).toEqual(["mentioned", "thread", "watching"]);
+  });
+
+  it("marks read what somebody has seen of a page or opened, and nothing of anybody else", async () => {
+    const device = await createDevice();
+    const { id } = (await publish(device, PAGE)).body;
+    const [sam, alex] = [await sessionCookie("viewer"), await sessionCookie("viewer")];
+    for (const { cookie, csrf } of [sam, alex]) await browserPost("/watch", cookie, { csrf, page: id });
+    await publish(device, PAGE, { id });
+    await signedJson(device, "POST", `/api/v1/artifacts/${id}/comments`, { body: "Please look" });
+    const unread = async ({ userId }: { userId: string }) =>
+      (await inbox(userId)).flatMap((n) => (n.read_at ? [] : [n.kind])).sort();
+    expect([await unread(sam), await unread(alex)]).toEqual(Array(2).fill(["commented", "updated"]));
+    await browserGet(`/a/${id}`, sam.cookie);
+    expect(await unread(sam)).toEqual(["commented"]);
+    await browserGet(`/a/${id}?comments=1`, sam.cookie);
+    expect([await unread(sam), await unread(alex)]).toEqual([[], ["commented", "updated"]]);
+    await signedJson(device, "POST", `/api/v1/artifacts/${id}/comments`, { body: "And here" });
+    await browserPost("/notifications/read", sam.cookie, { csrf: sam.csrf });
+    expect([await unread(sam), await unread(alex)]).toEqual([[], ["commented", "commented", "updated"]]);
+    const list = await (await browserGet("/notifications", alex.cookie)).text();
+    const newest = /\/notifications\/[0-9a-z]{16}\/open/.exec(list)![0];
+    expect((await browserGet(newest, sam.cookie)).headers.get("location")).toBe("/notifications");
+    expect((await browserGet(newest, alex.cookie)).headers.get("location")).toContain(`/a/${id}`);
+    expect((await unread(alex)).length).toBe(2);
+  });
+
+  it("counts on the bell what the list shows, without pages that are in the trash or were closed to them", async () => {
+    const device = await createDevice();
+    const owner = await sessionCookie("root");
+    const mika = await sessionCookie("viewer");
+    const published = async (project: string) => (await publish(device, PAGE, { project, title: project })).body.id;
+    const [kept, trashed, closed, restricted] = await Promise.all(["Quay", "Slip", "Locker", "Jetty"].map(published));
+    for (const page of [kept!, trashed!, closed!, restricted!]) {
+      await browserPost("/watch", mika.cookie, { csrf: mika.csrf, page });
+      await publish(device, PAGE, { id: page, title: "Changed" });
+    }
+    const unread = async () => {
+      const list = await (await browserGet("/notifications", mika.cookie)).text();
+      const bell = Number(/class="bell-count">(\d+)</.exec(list)?.[1] ?? 0);
+      expect(list.split('<li class="unread">').length - 1).toBe(bell);
+      return bell;
+    };
+    expect(await unread()).toBe(4);
+    await signedJson(device, "DELETE", `/api/v1/artifacts/${trashed}`, {});
+    expect(await unread()).toBe(3);
+    await browserPost("/projects/Locker", owner.cookie, { csrf: owner.csrf, access: "members" });
+    expect(await unread()).toBe(2);
+    await browserPost(`/a/${restricted}/access`, owner.cookie, { csrf: owner.csrf, restriction: "view" });
+    expect(await unread()).toBe(1);
+    // Back from the trash, it is in the list and on the bell again.
+    await browserPost(`/settings/trash/${trashed}/restore`, owner.cookie, { csrf: owner.csrf });
+    expect(await unread()).toBe(2);
+  });
+
+  it("goes on in the feed with what happened before a given time", async () => {
+    const device = await createDevice();
+    const [old, recent] = [(await publish(device, PAGE)).body.id, (await publish(device, PAGE)).body.id];
+    await env.DB.prepare("update activity set at = '2001-01-01T00:00:00.000Z' where artifact_id = ?").bind(old).run();
+    const { cookie } = await sessionCookie("viewer");
+    const older = await (await browserGet("/activity?before=2002-01-01", cookie)).text();
+    expect([older.includes(`/a/${old}`), older.includes(`/a/${recent}`)]).toEqual([true, false]);
   });
 
   it("answers that a change is stored even when the feed cannot take it down", async () => {

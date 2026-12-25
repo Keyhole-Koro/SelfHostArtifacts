@@ -65,6 +65,15 @@ describe("search", () => {
     expect((await search("second wording")).map((h) => h.id)).not.toContain(page.body.id);
   });
 
+  it("answers a limit that is no whole number", async () => {
+    const device = await createDevice();
+    for (const word of ["one", "two", "three"]) await publish(device, PAGE, { title: `Tide table ${word}` });
+    const search = await signedFetch(device, "GET", "/api/v1/search?q=Tide+table&limit=2.5");
+    expect(((await search.json()) as { results: unknown[] }).results.length).toBe(2);
+    const activity = await signedFetch(device, "GET", "/api/v1/activity?limit=2.5");
+    expect(((await activity.json()) as { activity: unknown[] }).activity.length).toBe(2);
+  });
+
   it("shows a viewer only the pages they may see, with the matches marked and the rest escaped", async () => {
     const device = await createDevice();
     const open = await publish(device, PAGE, { title: "Open page", text: "<b>sesame</b> for everyone" });
@@ -77,6 +86,21 @@ describe("search", () => {
     expect(html).not.toContain(`/a/${shut.body.id}`);
     expect(html).toContain("&#60;b&#62;<mark>sesame</mark>");
     expect(await (await browserGet("/search?q=sesame", owner.cookie)).text()).toContain(`/a/${shut.body.id}`);
+  });
+});
+
+describe("the search in the browser", () => {
+  it("finds issues too, but not when it is for pages with a label, however that is written", async () => {
+    const device = await createDevice();
+    const issue = { project: "Jetty", key: "JET", title: "What label:plan stands for" };
+    await signedJson(device, "POST", "/api/v1/issues", issue);
+    const { cookie } = await sessionCookie("viewer");
+    const found = async (q: string) =>
+      (await (await browserGet(`/search?q=${encodeURIComponent(q)}`, cookie)).text()).includes("/issues/JET-1");
+    expect(await found("stands")).toBe(true);
+    expect(await found("label:plan stands")).toBe(false);
+    // As the keyboard of a phone begins a line.
+    expect(await found("Label:plan stands")).toBe(false);
   });
 });
 
@@ -127,6 +151,27 @@ describe("links between pages", () => {
     expect(after.linked_from).toEqual([]);
   });
 
+  it("names no page that is in the trash, as the feed does not, until it is back", async () => {
+    const device = await createDevice();
+    const read = async (path: string) => (await signedFetch(device, "GET", `/api/v1/${path}`)).json();
+    const target = (await publish(device, PAGE, { title: "Tide table" })).body.id;
+    const other = (await publish(device, PAGE, { title: "Ferry times", links: [target] })).body.id;
+    await publish(device, PAGE, { id: target, title: "Tide table", links: [other] });
+    const named = async () => {
+      const { linked_from, links_to } = (await read(`artifacts/${target}`)) as Record<string, { id: string }[]>;
+      const { activity } = (await read("activity")) as { activity: { page: { id: string } }[] };
+      return [linked_from!, links_to!, activity.map(({ page }) => page)].map((pages) =>
+        pages.some(({ id }) => id === other),
+      );
+    };
+    expect(await named()).toEqual([true, true, true]);
+    await signedFetch(device, "DELETE", `/api/v1/artifacts/${other}`);
+    expect(await named()).toEqual([false, false, false]);
+    const { cookie, csrf } = await sessionCookie("root");
+    await browserPost(`/settings/trash/${other}/restore`, cookie, { csrf });
+    expect(await named()).toEqual([true, true, true]);
+  });
+
   it("appends the link script to HTML opened in the viewer, and not to public links or other files", async () => {
     const device = await createDevice();
     const page = await publish(device, { "index.html": "<p>hi</p>", "data.json": "{}" }, { title: "Nav" });
@@ -158,7 +203,13 @@ describe("comparing versions", () => {
       version: 1,
       text: "one\ntwo",
     });
-    expect((await browserGet(`/a/${page.body.id}/diff?from=1&to=2`, owner.cookie)).status).toBe(200);
+    // Of versions that are not asked for, or not there, it compares the latest and the one before.
+    for (const [asked, compared] of [
+      ["", "from = 1, to = 2"],
+      ["?from=7&to=9", "from = 1, to = 2"],
+      ["?from=2&to=1", "from = 2, to = 1"],
+    ])
+      expect(await (await browserGet(`/a/${page.body.id}/diff${asked}`, owner.cookie)).text()).toContain(compared);
     await browserPost("/projects/CompareShut", owner.cookie, { csrf: owner.csrf, access: "members" });
     const stranger = await sessionCookie("viewer");
     expect((await browserGet(`/a/${page.body.id}/text?v=1`, stranger.cookie)).status).toBe(404);

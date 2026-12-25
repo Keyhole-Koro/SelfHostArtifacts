@@ -42,6 +42,23 @@ async function setup(name: string) {
 
 const sees = async (who: Who, id: string) => (await browserGet(`/a/${id}`, who.cookie)).status === 200;
 
+describe("a session that only looks", () => {
+  it("is offered nothing to do, on a page or in a project", async () => {
+    const { owner, child } = await setup("Pier");
+    // Everything that changes something is a form or leads to the editor. Signing out is all that is left.
+    const offers = /<form method="post" action="(?!\/auth\/logout")|href="\/a\/\w+\/edit"/;
+    const offered = () =>
+      Promise.all(
+        [`/a/${child}`, "/?project=Pier"].map(async (path) =>
+          offers.test(await (await browserGet(path, owner.cookie)).text()),
+        ),
+      );
+    expect(await offered()).toEqual([true, true]);
+    await env.DB.prepare("update sessions set session_kind = 'device' where user_id = ?").bind(owner.userId).run();
+    expect(await offered()).toEqual([false, false]);
+  });
+});
+
 describe("page restrictions", () => {
   it("hide a page and the pages under it from everyone not listed, everywhere", async () => {
     const { device, owner, editor, reader, other, parent, child } = await setup("Hush");
@@ -92,6 +109,10 @@ describe("page restrictions", () => {
     expect(await sees(other, child)).toBe(true);
     expect((await browserPost(`/a/${child}/labels`, other.cookie, { csrf: other.csrf, add: "x" })).status).toBe(403);
     expect((await browserPost(`/a/${child}/labels`, editor.cookie, { csrf: editor.csrf, add: "x" })).status).toBe(303);
+    // The owner, whom nothing keeps out, is not among those to let in.
+    const toLetIn = await (await browserGet(`/a/${parent}`, owner.cookie)).text();
+    expect(toLetIn).toContain(`<option value="${other.userId}">`);
+    expect(toLetIn).not.toContain(`<option value="${owner.userId}">`);
     const forOther = await (await browserGet(`/a/${child}`, other.cookie)).text();
     expect(forOther).toMatch(/class="badge public"[^>]*>\s*restricted\s*</);
     // Nobody can lock themselves out, and only people who may see the project can be let in.

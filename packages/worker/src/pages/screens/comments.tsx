@@ -1,128 +1,49 @@
-import { type Context, Hono } from "hono";
+import { Hono } from "hono";
 import { fromForm, fromScript, passkeyed, signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
-import { attempt } from "../../core/attempt.ts";
-import { audit } from "../../core/audit.ts";
-import { IDS } from "../../core/ids.ts";
+import { Refusal } from "../../core/refusal.ts";
 import { formFields } from "../../core/request.ts";
-import { markSeen, pageTarget, record, setWatch } from "../activity.ts";
-import {
-  addComment,
-  type CommentRow,
-  deleteComment,
-  getComment,
-  MAX_COMMENT_CHARS,
-  MAX_QUOTE_CHARS,
-  setResolved,
-  threadPeople,
-} from "../comments.ts";
-import { mayChange, pageToSee } from "../pages.ts";
-import type { ArtifactRow } from "../store.ts";
+import { addComment, deleteComment, MAX_COMMENT_CHARS, MAX_QUOTE_CHARS, settleThread } from "../comments.ts";
+import { markSeen } from "../notifications.ts";
+import { pageToSee } from "../pages.ts";
 
 export const commentAnswers = new Hono<AppEnv>();
 
-/** A comment on a page, or a reply in one of its threads; a passage quoted from the page starts a thread on it. */
+const commentsOf = (page: string, thread?: string) => `/a/${page}?comments=1${thread ? `#c-${thread}` : ""}`;
+
 /** The comments panel was opened: the notifications about this page's comments are answered. */
 commentAnswers.post("/a/:id/seen", signedIn, fromScript, async (c) => {
   const { id } = await pageToSee(c.var.work, c.req.param("id"));
-  const viewer = c.get("viewer");
-  const marked = await markSeen(c.env.DB, viewer.userId, id, { comments: true });
-  return c.json({ unread: Math.max(0, viewer.unread - marked) });
+  const marked = await markSeen(c.var.work, id, { comments: true });
+  return c.json({ unread: Math.max(0, c.var.viewer.unread - marked) });
 });
 
+/** A comment on a page, or a reply in one of its threads; a passage quoted from the page starts a thread on it. */
 commentAnswers.post("/a/:id/comments", passkeyed, fromForm, async (c) => {
-  const id = c.req.param("id");
-  const artifact = await pageToSee(c.var.work, id);
-  const viewer = c.get("viewer");
+  const page = await pageToSee(c.var.work, c.req.param("id"));
   const form = await formFields(c);
   const body = form.one("body")?.trim() ?? "";
   if (!body || body.length > MAX_COMMENT_CHARS)
-    return c.text(`A comment is 1 to ${MAX_COMMENT_CHARS} characters.`, 400);
-  const replyTo = form.one("reply_to") || null;
-  if (replyTo) {
-    const first = await getComment(c.env.DB, replyTo);
-    if (!first || first.artifact_id !== id || first.reply_to) return c.text("That thread is not on this page.", 400);
-  }
-  const quoted = replyTo ? "" : (form.one("quote") ?? "").replace(/\s+/g, " ").trim();
-  const quote = quoted.slice(0, MAX_QUOTE_CHARS) || null;
-  const cid = await addComment(c.env.DB, {
-    artifact_id: id,
-    version: artifact.current_version,
-    reply_to: replyTo,
-    author_user: viewer.userId,
-    author_device: null,
-    author_name: viewer.name,
+    throw new Refusal(400, "bad_request", `A comment is 1 to ${MAX_COMMENT_CHARS} characters.`);
+  const thread = form.one("reply_to") || undefined;
+  const id = await addComment(c.var.work, page, {
     body,
-    quote,
+    thread,
+    quote: form.one("quote")?.replace(/\s+/g, " ").trim().slice(0, MAX_QUOTE_CHARS),
+    mentions: form.one("mentions")?.split(",").filter(Boolean).slice(0, 20),
   });
-  await audit(c.var.work, "comment.create", { type: "artifact", id }, { metadata: { comment: cid, reply: !!replyTo } });
-  await attempt("activity", async () => {
-    // Mentions come from the box's suggestions as user ids; only people still named in the text count.
-    const named = (form.one("mentions") ?? "").split(",").filter(Boolean).slice(0, 20);
-    const { results: people } = await c.env.DB.prepare(`select id, name from users where id in ${IDS}`)
-      .bind(JSON.stringify(named))
-      .all<{ id: string; name: string }>();
-    const mentions = people.filter((u) => body.includes(`@${u.name}`)).map((u) => u.id);
-    await record(c.env.DB, {
-      artifactId: id,
-      project: artifact.project,
-      kind: replyTo ? "replied" : "commented",
-      actor: { userId: viewer.userId, name: viewer.name },
-      commentId: cid,
-      mentions,
-      thread: replyTo ? await threadPeople(c.env.DB, replyTo) : [],
-    });
-    await setWatch(c.env.DB, viewer.userId, pageTarget(id), true);
-  });
-  return c.redirect(`/a/${id}?comments=1#c-${replyTo ?? cid}`, 303);
+  return c.redirect(commentsOf(page.id, thread ?? id), 303);
 });
 
-/** The owner, the project's editors, and whoever started a thread may settle it. */
-async function mayManage(
-  c: Context<AppEnv>,
-  artifact: ArtifactRow,
-  comment: CommentRow,
-  action: "settle" | "delete",
-): Promise<boolean> {
-  const viewer = c.get("viewer");
-  if (viewer.role === "root" || comment.author_user === viewer.userId) return true;
-  return action === "settle" && (await mayChange(c.var.work, artifact.id));
-}
-
 commentAnswers.post("/a/:id/comments/:cid/resolve", passkeyed, fromForm, async (c) => {
-  const id = c.req.param("id");
-  const artifact = await pageToSee(c.var.work, id);
-  const comment = await getComment(c.env.DB, c.req.param("cid"));
-  if (comment?.artifact_id !== id || comment.reply_to) return c.notFound();
-  if (!(await mayManage(c, artifact, comment, "settle")))
-    return c.text("Only the owner, the project's editors and the thread's author can settle it.", 403);
-  const form = await formFields(c);
-  const resolved = form.one("resolved") !== "0";
-  await setResolved(c.env.DB, comment.id, resolved);
-  if (resolved) {
-    const viewer = c.get("viewer");
-    await attempt("activity", async () =>
-      record(c.env.DB, {
-        artifactId: id,
-        project: artifact.project,
-        kind: "resolved",
-        actor: { userId: viewer.userId, name: viewer.name },
-        commentId: comment.id,
-        thread: await threadPeople(c.env.DB, comment.id),
-      }),
-    );
-  }
-  return c.redirect(`/a/${id}?comments=1#c-${comment.id}`, 303);
+  const page = await pageToSee(c.var.work, c.req.param("id"));
+  const thread = c.req.param("cid");
+  await settleThread(c.var.work, page, thread, (await formFields(c)).one("resolved") !== "0");
+  return c.redirect(commentsOf(page.id, thread), 303);
 });
 
 commentAnswers.post("/a/:id/comments/:cid/delete", passkeyed, fromForm, async (c) => {
-  const id = c.req.param("id");
-  const artifact = await pageToSee(c.var.work, id);
-  const comment = await getComment(c.env.DB, c.req.param("cid"));
-  if (comment?.artifact_id !== id) return c.notFound();
-  if (!(await mayManage(c, artifact, comment, "delete")))
-    return c.text("Only the owner and the comment's author can delete it.", 403);
-  await deleteComment(c.env.DB, comment.id);
-  await audit(c.var.work, "comment.delete", { type: "artifact", id }, { metadata: { comment: comment.id } });
-  return c.redirect(`/a/${id}?comments=1`, 303);
+  const page = await pageToSee(c.var.work, c.req.param("id"));
+  await deleteComment(c.var.work, page, c.req.param("cid"));
+  return c.redirect(commentsOf(page.id), 303);
 });

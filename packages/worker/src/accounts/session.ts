@@ -6,6 +6,7 @@ import { Refusal } from "../core/refusal.ts";
 import { first, sql } from "../core/sql.ts";
 import { actAs } from "../core/work.ts";
 import { DECIDING } from "../issues/store.ts";
+import { UNREAD } from "../pages/notifications.ts";
 
 export const SESSION_COOKIE = "__Host-artifact_session";
 const SESSION_DAYS = 30;
@@ -44,7 +45,7 @@ export async function currentViewer(c: Context<AppEnv>): Promise<Viewer | undefi
   if (!id) return undefined;
   const row = await c.env.DB.prepare(
     `select s.csrf, s.expires_at, s.session_kind, u.id as user_id, u.name, u.role,
-            (select count(*) from notifications n where n.user_id = u.id and n.read_at is null) as unread,
+            ${UNREAD.text} as unread,
             case when u.role = 'root' then (${DECIDING}) else 0 end as deciding
      from sessions s join users u on u.id = s.user_id where s.id = ?`,
   )

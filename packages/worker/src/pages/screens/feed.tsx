@@ -4,24 +4,16 @@ import { raw } from "hono/html";
 import { fromForm, passkeyed, signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { formFields } from "../../core/request.ts";
-import { canSeeProject } from "../../projects/spaces.ts";
 import { CsrfField, Page, Time } from "../../ui/layout.tsx";
 import { TREE_STYLES } from "../../ui/tree.tsx";
-import {
-  type ActivityRow,
-  activityHref,
-  listActivity,
-  listNotifications,
-  markRead,
-  pageTarget,
-  projectTarget,
-  setWatch,
-} from "../activity.ts";
+import { type ActivityRow, listActivity } from "../activity.ts";
 import { LIST } from "../list-words.tsx";
-import { listProjects } from "../lists.ts";
+import { byName, listProjects } from "../lists.ts";
+import { findNotification, listNotifications, markRead } from "../notifications.ts";
 import { pageToSee } from "../pages.ts";
+import { pageTarget, projectTarget, setWatch } from "../watches.ts";
 import { actorLabel } from "../who.ts";
-import { PROJECT_STYLES, projectHref } from "./home.tsx";
+import { PROJECT_STYLES, projectHref } from "./list-parts.tsx";
 
 export const feedScreens = new Hono<AppEnv>();
 
@@ -36,6 +28,12 @@ export const ACTIVITY_STYLES = `
 .feed li.unread .quote { color: var(--text); }
 .feed .quote { order: 10; }
 `;
+
+/** Where it happened: the page, at its comment when it is about one. */
+function activityHref(a: ActivityRow): string {
+  const thread = a.thread_id || a.comment_id; // "" is what older versions kept for no thread.
+  return thread ? `/a/${a.artifact_id}?comments=1#c-${thread}` : `/a/${a.artifact_id}`;
+}
 
 /** "Sam's agent (work-laptop) changed Handbook", linking to the page or its comment, with the comment's text. */
 export function ActivityLine(props: { a: ActivityRow; href?: string; project?: boolean }) {
@@ -67,7 +65,7 @@ export function ActivityLine(props: { a: ActivityRow; href?: string; project?: b
 feedScreens.get("/notifications", signedIn, async (c) => {
   const viewer = c.get("viewer");
   const t = LIST;
-  const rows = await listNotifications(c.var.work, viewer.userId);
+  const rows = await listNotifications(c.var.work, 100);
   return c.html(
     <Page title={t.notificationsTitle} viewer={viewer}>
       <style>{raw(ACTIVITY_STYLES)}</style>
@@ -104,18 +102,15 @@ feedScreens.get("/notifications", signedIn, async (c) => {
 
 /** Opens what a notification is about and marks it read. */
 feedScreens.get("/notifications/:nid/open", signedIn, async (c) => {
-  const viewer = c.get("viewer");
-  const row = (await listNotifications(c.var.work, viewer.userId, 500)).find(
-    (n) => n.notification_id === c.req.param("nid"),
-  );
+  const row = await findNotification(c.var.work, c.req.param("nid"));
   if (!row) return c.redirect("/notifications", 303);
   // Reading changes nothing else, so a view-only session may mark it too.
-  await markRead(c.env.DB, viewer.userId, row.notification_id);
+  await markRead(c.var.work, row.notification_id);
   return c.redirect(activityHref(row), 303);
 });
 
 feedScreens.post("/notifications/read", passkeyed, fromForm, async (c) => {
-  await markRead(c.env.DB, c.get("viewer").userId);
+  await markRead(c.var.work);
   return c.redirect("/notifications", 303);
 });
 
@@ -123,15 +118,12 @@ feedScreens.post("/notifications/read", passkeyed, fromForm, async (c) => {
 feedScreens.get("/activity", signedIn, async (c) => {
   const viewer = c.get("viewer");
   const t = LIST;
-  const wanted = projectSchema.safeParse(c.req.query("project")?.trim() ?? "");
-  const project = wanted.success && (await canSeeProject(c.env.DB, viewer, wanted.data)) ? wanted.data : undefined;
+  const project = projectSchema.safeParse(c.req.query("project")?.trim()).data;
   const before = c.req.query("before");
   const at = before && !Number.isNaN(Date.parse(before)) ? new Date(before).toISOString() : undefined;
   const LIMIT = 100;
   const rows = await listActivity(c.var.work, { limit: LIMIT, project, before: at });
-  const projects = (await listProjects(c.var.work))
-    .flatMap((p) => (p.project ? [p.project] : []))
-    .sort((a, b) => a.localeCompare(b));
+  const projects = byName(await listProjects(c.var.work));
   const here = (extra: string) => `/activity?${project ? `project=${encodeURIComponent(project)}&` : ""}${extra}`;
   return c.html(
     <Page title={t.activityTitle} viewer={viewer}>
@@ -143,8 +135,11 @@ feedScreens.get("/activity", signedIn, async (c) => {
           {t.everything}
         </a>
         {projects.map((p) => (
-          <a class={`chip${p === project ? " current" : ""}`} href={`/activity?project=${encodeURIComponent(p)}`}>
-            {p}
+          <a
+            class={`chip${p.project === project ? " current" : ""}`}
+            href={`/activity?project=${encodeURIComponent(p.project)}`}
+          >
+            {p.project}
           </a>
         ))}
       </nav>
@@ -167,20 +162,20 @@ feedScreens.get("/activity", signedIn, async (c) => {
   );
 });
 
-/** Starts or stops watching a page or a project. */
+/** Starts or stops watching a page or a project, of those that they see. */
 feedScreens.post("/watch", passkeyed, fromForm, async (c) => {
-  const viewer = c.get("viewer");
+  const { work, viewer } = c.var;
   const form = await formFields(c);
-  const page = form.one("page") ?? "";
-  const project = form.one("project") ?? "";
   const on = form.one("on") !== "0";
+  const page = form.one("page");
   if (page) {
-    await pageToSee(c.var.work, page);
-    await setWatch(c.env.DB, viewer.userId, pageTarget(page), on);
+    await pageToSee(work, page);
+    await setWatch(work.db, viewer.userId, pageTarget(page), on);
     return c.redirect(`/a/${page}`, 303);
   }
-  if (!project || !projectSchema.safeParse(project).success || !(await canSeeProject(c.env.DB, viewer, project)))
-    return c.notFound();
-  await setWatch(c.env.DB, viewer.userId, projectTarget(project), on);
-  return c.redirect(projectHref(project), 303);
+  const wanted = form.one("project");
+  const seen = byName(await listProjects(work)).find(({ project }) => project === wanted);
+  if (!seen) return c.notFound();
+  await setWatch(work.db, viewer.userId, projectTarget(seen.project), on);
+  return c.redirect(projectHref(seen.project), 303);
 });

@@ -1,4 +1,5 @@
 import { type Context, Hono } from "hono";
+import { z } from "zod";
 import { fromScript, signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { forScript, Refusal } from "../../core/refusal.ts";
@@ -48,6 +49,8 @@ frameAnswers.get("/a/:id/file", signedIn, async (c) => {
   return c.redirect(`/c/${token}/${path.split("/").map(encodeURIComponent).join("/")}`, 302);
 });
 
+const leaseSchema = z.object({ token: z.string() });
+
 /**
  * The viewer page renews the lease of its frame's URL while it is open (see CONTENT_TOKEN_SECONDS).
  * Only the person the URL was made for can, and only while they may still see the page: once
@@ -55,12 +58,10 @@ frameAnswers.get("/a/:id/file", signedIn, async (c) => {
  */
 frameAnswers.post("/a/:id/lease", signedIn, fromScript, async (c) => {
   const id = c.req.param("id");
-  const viewer = c.get("viewer");
-  const body: { token?: unknown } = await c.req.json().catch(() => ({}));
-  const claims =
-    typeof body.token === "string" ? await signedContentClaims(c.env.CONTENT_TOKEN_SECRET, body.token) : undefined;
-  if (!claims?.l || claims.a !== id || claims.u !== viewer.userId || claims.s !== undefined)
-    return c.json({ error: "That is not the lease of this page." }, 400);
+  const asked = leaseSchema.safeParse(await c.req.json().catch(() => undefined));
+  const claims = asked.success ? await signedContentClaims(c.env.CONTENT_TOKEN_SECRET, asked.data.token) : undefined;
+  if (!claims?.l || claims.a !== id || claims.u !== c.var.viewer.userId || claims.s !== undefined)
+    throw new Refusal(400, "bad_request", "That is not the lease of this page.");
   await pageToSee(c.var.work, id);
   return c.json({ exp: await renewContentLease(c.env.DB, claims.l), version: claims.v });
 });

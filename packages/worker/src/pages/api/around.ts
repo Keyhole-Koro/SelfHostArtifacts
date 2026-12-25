@@ -2,22 +2,21 @@ import type { ActivityResponse, DesignResponse, ProjectListResponse, SearchRespo
 import { Hono } from "hono";
 import type { AppEnv } from "../../core/app.ts";
 import { semanticEnv } from "../../core/env.ts";
-import { projectNamed } from "../../projects/spaces.ts";
+import { limitOf } from "../../core/request.ts";
+import { projectNamed } from "../../projects/projects.ts";
 import { listActivity } from "../activity.ts";
 import { blobKey } from "../blobs.ts";
 import { designPages, MAX_DESIGN_CHARS } from "../design.ts";
-import { labeledSearch } from "../labels.ts";
 import { artifactUrl } from "../links.ts";
 import { listProjects } from "../lists.ts";
-import { MARK_END, MARK_START } from "../search.ts";
+import { MARK_END, MARK_START, search } from "../search.ts";
 
 export const aroundApi = new Hono<AppEnv>();
 
 /** Pages whose title, description or text has every word of `q`. An agent sees every project. */
 aroundApi.get("/search", async (c) => {
   const q = (c.req.query("q") ?? "").slice(0, 200);
-  const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 20) || 20, 1), 100);
-  const hits = await labeledSearch(semanticEnv(c.env), c.var.work.actor, q, limit);
+  const hits = await search(semanticEnv(c.env), c.var.work.actor, q, limitOf(c, 20, 100));
   return c.json<SearchResponse>({
     results: hits.map((h) => ({
       id: h.id,
@@ -33,11 +32,10 @@ aroundApi.get("/search", async (c) => {
 
 /** What changed lately: everywhere, in one project (?project=) or on one page (?page=). */
 aroundApi.get("/activity", async (c) => {
-  const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 30) || 30, 1), 200);
   const rows = await listActivity(c.var.work, {
     project: (await projectNamed(c.env.DB, c.req.query("project"))) || undefined,
     artifactId: c.req.query("page") || undefined,
-    limit,
+    limit: limitOf(c, 30, 200),
   });
   return c.json<ActivityResponse>({
     activity: rows.map((a) => ({

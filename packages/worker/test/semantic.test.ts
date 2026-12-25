@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@artifact/testing";
+import { hybridSearch } from "../src/pages/search.ts";
 import {
   chunksOf,
   type Embedder,
   forgetPages,
-  hybridSearch,
   indexPage,
   indexPending,
   type VectorStore,

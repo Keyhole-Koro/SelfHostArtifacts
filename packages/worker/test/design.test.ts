@@ -214,6 +214,7 @@ describe("design instructions", () => {
     const page = await (await browserGet(`/a/${mine}`, editor.cookie)).text();
     expect(page).toContain("Look");
     expect(page).not.toContain(`href="/a/${mine}/edit"`);
+    expect(page).not.toContain("agents follow this");
     expect(await texts()).toEqual(["# Look\n\nCalm."]);
 
     // The owner's agent labels a page the editor saved last: agents follow it once the owner has saved it.
