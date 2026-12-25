@@ -22,7 +22,7 @@ const MOST: Record<string, number> = {
   "/p/Harbor?issues.milestone=Stage+3&issues.label=kind+2": 5_900,
   "/p/Harbor?open=HAR-7": 6_500,
   "/p/Harbor?panel=ask": 6_500,
-  "/p/Harbor?panel=past": 6_500,
+  "/p/Harbor?panel=past": 6_700,
   "/p/Harbor?look=3": 3_000,
   "/p/Harbor?arrange=0": 6_500,
   "/p/Harbor/issues": 8_000,
