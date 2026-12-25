@@ -1,114 +1,30 @@
 /**
- * Pages written in the browser are Markdown (their entry is a .md file). They are shown and
- * edited inside the same sandbox as every other page: the renderer and the editor below are
- * served from /c/<token>/!artifact/ and load their libraries from the CDN with pinned versions
- * (and integrity hashes where the CDN serves a fixed file). The app's own pages load nothing
- * from outside.
+ * How a page is shown that is written in Markdown, which is one whose first file is a .md file: doc.html, a page of ours
+ * in the same sandbox as every other page. Its script is doc/doc.browser.ts. The libraries that it needs come from the
+ * CDN, each in one version, with the hash of the file. The pages outside the sandbox load nothing from elsewhere.
  */
-import { OPEN_LINE } from "./frame.ts";
+import { attribute } from "./attribute.ts";
+
+// For the screen that edits such a page (pages/screens/edit.tsx).
+export { markdownLinks } from "@artifact/shared";
+export { EDITOR_PATH } from "./editor.ts";
 
 export const DOC_PATH = "!artifact/doc.html";
-export const EDITOR_PATH = "!artifact/editor.html";
 
-/** The frame URL of a version: its entry, or the Markdown renderer for a .md entry. */
+/** What the frame shows a version at: its first file, or our page for one in Markdown. */
 export function frameSrc(token: string, entry: string): string {
   return `/c/${token}/${entry.endsWith(".md") ? DOC_PATH : encodeURI(entry)}`;
 }
 
 const MARKED = `<script src="https://cdn.jsdelivr.net/npm/marked@18.2.1/lib/marked.umd.js" integrity="sha384-eGsnYqMR1DwKM8Hap0jzlzZulA9iLneQ1yxDuryiYhQd2xn7qVXF+6yXoP7plj95" crossorigin="anonymous"></script>`;
 const PURIFY = `<script src="https://cdn.jsdelivr.net/npm/dompurify@3.4.18/dist/purify.min.js" integrity="sha384-lkArbWjiZKuE+bzKbj1vOEF7DKYBDNvgwZMCt5OH8bdRB92zpzyNska9Q/XKPHQD" crossorigin="anonymous"></script>`;
-const EDITOR_CSS = `<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@toast-ui/editor@3.2.3/dist/toastui-editor.css" integrity="sha384-udi9FPDSHUG6vLHzZhP8WMnN+ELzFMPWKKV1W7l5SgATWCeWCqSCbCSIHn6oCjwX" crossorigin="anonymous">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@toast-ui/editor@3.2.3/dist/theme/toastui-editor-dark.css" integrity="sha384-Ok3+liBSwABxWE//cTHVpZ2V85VPNgjNP+S5en3dpDbW0Aut8M/BBjKy2WxjJj+g" crossorigin="anonymous">`;
-const CDN = "https://cdn.jsdelivr.net/npm/";
-/**
- * The editor and every module it imports, each at one pinned version, with the file's integrity
- * hash. The editor's ES build imports ProseMirror by bare name. jsDelivr's `+esm` build of it
- * resolved each package's version range on its own, so the page loaded several copies of
- * prosemirror-model and prosemirror-state, `new Editor()` failed ("Adding different instances of
- * a keyed plugin") and every page fell back to plain text. An import map now resolves each name
- * to one file. tui-code-snippet is CommonJS, so its helpers come through `+esm`, which bundles
- * each one whole; the CDN makes those files, so they carry no hash.
- */
-const EDITOR_MODULES: Record<string, [path: string, integrity: string]> = {
-  "@toast-ui/editor": [
-    "@toast-ui/editor@3.2.3/dist/esm/index.js",
-    "sha384-fmGfbO8bslq+UcmnQKYe4+S9ltmhZsOFo4A9HcRmyXjCu+yRw1BrAiFvj+o7WxJp",
-  ],
-  "prosemirror-commands": [
-    "prosemirror-commands@1.7.2/dist/index.js",
-    "sha384-WebZiHVQT3V134moJOj3RBmYQEmf/nTvDwlLe+4SMjTSLg30TbpMNxfgw7y+oMTg",
-  ],
-  "prosemirror-history": [
-    "prosemirror-history@1.5.1/dist/index.js",
-    "sha384-fYpLJu9tKsDJ8EYSRnU265TGKh8ysJ/Hn2grj0i5pecB6N3Ziim1vtLdo2O60Iza",
-  ],
-  "prosemirror-inputrules": [
-    "prosemirror-inputrules@1.6.0/dist/index.js",
-    "sha384-2RzFKwjUlU/bf3lVJparyOjZ/d7u392LOfAdmsMw9FASD3ZCRCheoXzlJFOWE4P2",
-  ],
-  "prosemirror-keymap": [
-    "prosemirror-keymap@1.2.3/dist/index.js",
-    "sha384-rfyXBcNoHYaCnrpEaiyyu7/e2Zpicn4D7GlttYfENnWXlFjSNUI+x/610x0xaLal",
-  ],
-  "prosemirror-model": [
-    "prosemirror-model@1.25.13/dist/index.js",
-    "sha384-OKp9FE6oUMJqB1uk9Qte0Ub4qyQXDf+JnrhC1NQQ6J15OsXzQx7hW8vv/YaodBes",
-  ],
-  "prosemirror-state": [
-    "prosemirror-state@1.4.4/dist/index.js",
-    "sha384-sGbbDHjJrJ3k8SOiST4Ad/TtnreH2RjXL8kYCcCidEC6DbYXEIqwxk1qBbuUY3sy",
-  ],
-  "prosemirror-transform": [
-    "prosemirror-transform@1.12.7/dist/index.js",
-    "sha384-5rzP99Mlbh5f433k1SW/NerqlsCu5e4PsTRacZgdyGGQudtd7XyJcEoHbrFMuine",
-  ],
-  "prosemirror-view": [
-    "prosemirror-view@1.42.9/dist/index.js",
-    "sha384-r86Sb1HfRxSA3gwSeY5SlSrDRlez8nSZYqXItjaqJbahLGNk7F1B+/juXIxC3+k6",
-  ],
-  orderedmap: [
-    "orderedmap@2.1.1/dist/index.js",
-    "sha384-G209vaEmWD5iC9b133nVzSWW8OJcuyarMOZEL2osz2YmnI5cnMQsVHodxrVHRfHt",
-  ],
-  "rope-sequence": [
-    "rope-sequence@1.3.4/dist/index.js",
-    "sha384-uGPtH2VcWU9jpn++Aw+qXuPPWyQ0hrhhL+66a24Xxf2mugsv+krWgWXbAlxz8yor",
-  ],
-  "w3c-keyname": [
-    "w3c-keyname@2.2.8/index.js",
-    "sha384-1cLRGZ765v2w2cWNAbTW6QL/LIGcZsXoCv5mK85ze5/6X/PpExFxU1WvvzqSzr09",
-  ],
-};
-const SNIPPETS = [
-  "array/inArray",
-  "collection/forEach",
-  "collection/forEachArray",
-  "collection/forEachOwnProperties",
-  "collection/toArray",
-  "request/imagePing",
-  "tricks/debounce",
-  "tricks/throttle",
-  "type/isExisty",
-];
-/** The editor as an ES module; the import map below resolves what it imports. */
-export const EDITOR_MODULE = CDN + EDITOR_MODULES["@toast-ui/editor"]![0];
-/** The import map of the editor page: one URL for each name, and the hashes of the fixed files. */
-export const EDITOR_IMPORT_MAP = {
-  imports: {
-    ...Object.fromEntries(Object.entries(EDITOR_MODULES).map(([name, [path]]) => [name, CDN + path])),
-    ...Object.fromEntries(SNIPPETS.map((p) => [`tui-code-snippet/${p}`, `${CDN}tui-code-snippet@2.3.3/${p}.js/+esm`])),
-  },
-  integrity: Object.fromEntries(Object.values(EDITOR_MODULES).map(([path, hash]) => [CDN + path, hash])),
-};
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
-
-/** The renderer page: `entry` relative to the token's root; `nav` adds the viewer's link script. */
+/** For the text in the file `entry`. `nav` says whether nav.js comes with it, as in the viewer. */
 export function docHtml(entry: string, nav: boolean): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="doc.css">${MARKED}${PURIFY}</head>
-<body><main id="doc" data-src="../${esc(encodeURI(entry))}"><p class="loading">Loading…</p></main>
+<body><main id="doc" data-src="../${attribute(encodeURI(entry))}"><p class="loading">Loading…</p></main>
 <script src="doc.js"></script>${nav ? `<script src="nav.js"></script>` : ""}</body></html>`;
 }
 
@@ -149,82 +65,3 @@ input[type=checkbox][data-fill]:not(:disabled) { width: 1.1em; height: 1.1em; cu
 li:has(> input[type=checkbox]:first-child), li:has(> p:first-child > input[type=checkbox]:first-child) { list-style: none; }
 li > input[type=checkbox]:first-child, li > p:first-child > input[type=checkbox]:first-child { margin: 0 0.4em 0 -1.3em; vertical-align: -0.1em; }
 `;
-
-/** The editor page, inside the sandbox; the viewer's edit page asks it for the Markdown to save. */
-export function editorHtml(entry: string): string {
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><script type="importmap">${JSON.stringify(EDITOR_IMPORT_MAP)}</script>${EDITOR_CSS}
-<style>html, body { margin: 0; height: 100%; } #ed { height: 100%; } #plain { box-sizing: border-box; width: 100%; height: 100%; border: 0; padding: 20px; font: 15px/1.6 ui-monospace, monospace; resize: none; outline: none; }
-@media (prefers-color-scheme: dark) { html, #plain { background: #1c1c1b; color: #ecebe8; } }</style></head>
-<body><div id="ed" data-src="../${esc(encodeURI(entry))}"></div><script type="module" src="editor.js"></script></body></html>`;
-}
-
-export const EDITOR_JS = `${OPEN_LINE}const host = document.getElementById("ed");
-const initial = await (await fetch(host.dataset.src)).text();
-let read, insert, set, link;
-try {
-  const load = import(${JSON.stringify(EDITOR_MODULE)});
-  const { default: Editor } = await Promise.race([load, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 15000))]);
-  const ed = new Editor({
-    el: host, height: "100%", initialEditType: "wysiwyg", previewStyle: "vertical", initialValue: initial,
-    usageStatistics: false, autofocus: false, theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
-  });
-  read = () => ed.getMarkdown();
-  insert = (text) => ed.insertText(text);
-  // A link to another page is a real link in both modes; inserting "[title](url)" as text would be escaped in WYSIWYG.
-  link = (href, text) => ed.exec("addLink", { linkUrl: href, linkText: text });
-  // A merge with conflict marks is shown as Markdown, where the marks are plain lines.
-  set = (md, mode) => { if (mode === "markdown" && ed.isWysiwygMode()) ed.changeMode("markdown", true); ed.setMarkdown(md, false); };
-  // A link in the preview opens in a tab: here it would take the editor's place, and the text with it.
-  // One to a section of this text does nothing: a tab would open a second editor, which saves nothing, and
-  // a step in the history here would let Back open this one again with the text it began with.
-  host.addEventListener("click", (e) => {
-    const a = e.target.closest(".toastui-editor-md-preview a[href]");
-    if (!a) return;
-    if (a.getAttribute("href").startsWith("#")) e.preventDefault();
-    else a.target = "_blank";
-  }, true);
-} catch (e) {
-  // Without the editor's library, the Markdown is edited as text; the console says why.
-  console.warn("The editor did not start, so the page is edited as text:", e);
-  const area = document.createElement("textarea");
-  area.id = "plain"; area.value = initial; area.spellcheck = true;
-  host.replaceWith(area);
-  read = () => area.value;
-  insert = (text) => { area.setRangeText(text, area.selectionStart, area.selectionEnd, "end"); area.focus(); };
-  link = (href, text) => insert("[" + text.replace(/[\\[\\]]/g, "") + "](" + href + ")");
-  set = (md) => { area.value = md; };
-}
-// The editor writes Markdown its own way, and without the last line break. A text that nobody changed is given
-// back as it came, and a changed one with that line break: the merge would take it for a change at the end.
-let came = initial, shown = read();
-const get = () => {
-  const now = read();
-  return now === shown ? came : came.endsWith("\\n") && !now.endsWith("\\n") ? now + "\\n" : now;
-};
-const page = openLine();
-page.onmessage = (e) => {
-  const d = e.data || {};
-  if (d.type === "artifact:get") page.postMessage({ type: "artifact:markdown", markdown: get() });
-  if (d.type === "artifact:insert" && typeof d.text === "string") insert(d.text);
-  if (d.type === "artifact:link" && typeof d.href === "string" && typeof d.text === "string") link(d.href, d.text);
-  if (d.type === "artifact:set" && typeof d.markdown === "string") { set(d.markdown, d.mode); came = d.markdown; shown = read(); }
-};
-`;
-
-/** The ids of the pages on `host` that Markdown links to: [text](/a/<id>) or a full URL. */
-export function markdownLinks(md: string, origin: string): string[] {
-  const host = new URL(origin).host;
-  const out = new Set<string>();
-  for (const m of md.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)|<(https?:\/\/[^>\s]+)>/g)) {
-    let url: URL;
-    try {
-      url = new URL(m[1] ?? m[2]!, origin);
-    } catch {
-      continue;
-    }
-    const id = /^\/a\/([0-9a-z]{16})(?:\/|$)/.exec(url.pathname)?.[1];
-    if (id && url.host === host) out.add(id);
-  }
-  return [...out].slice(0, 1000);
-}

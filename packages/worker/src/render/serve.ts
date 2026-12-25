@@ -10,7 +10,9 @@ import { getArtifact, getVersion } from "../pages/store.ts";
 import { jsonInScript } from "../ui/inline.ts";
 import { contentHeaders, readContentToken } from "./content.ts";
 import doc from "./doc/doc.browser.ts?script";
-import { DOC_CSS, DOC_PATH, docHtml, EDITOR_JS, EDITOR_PATH, editorHtml } from "./doc.ts";
+import { DOC_CSS, DOC_PATH, docHtml } from "./doc.ts";
+import editor from "./editor/editor.browser.ts?script";
+import { EDITOR_PATH, editorHtml } from "./editor.ts";
 import { macroData } from "./macro-data.ts";
 import type { MacroData } from "./macros.ts";
 import nav from "./nav/nav.browser.ts?script";
@@ -102,7 +104,7 @@ content.on(["GET", "HEAD"], "/:token/*", async (c) => {
       viewerFrame && version.entry.endsWith(".md")
         ? ["text/html; charset=utf-8", () => editorHtml(version.entry)]
         : undefined,
-    "!artifact/editor.js": viewerFrame ? ["text/javascript; charset=utf-8", () => EDITOR_JS] : undefined,
+    "!artifact/editor.js": viewerFrame ? ["text/javascript; charset=utf-8", () => editor] : undefined,
     [SOURCE_PATH]:
       viewerFrame && !version.entry.endsWith(".md")
         ? ["text/html; charset=utf-8", () => sourceHtml(editableFiles(version.files, version.entry), version.entry)]
