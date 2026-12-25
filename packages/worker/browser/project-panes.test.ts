@@ -155,14 +155,19 @@ describe("a phone on its side", { skip: BROWSER === "webkit" }, () => {
 });
 
 describe("a pane that one folds", () => {
-  it("stays folded in this browser", async () => {
-    await project("Cove", "COV");
-    const page = await open("/p/Cove", mika);
+  it("stays folded in this browser, and only in that project", async () => {
+    await project("Cove (old)", "COV");
+    await project("Inlet", "INL");
+    const page = await open("/p/Cove (old)", mika);
     const fold = page.getByRole("button", { name: "Left pane" });
     await expect(fold).toHaveAttribute("aria-expanded", "true");
     await fold.click();
     await expect(left(page)).toBeHidden();
     await expect(fold).toHaveAttribute("aria-expanded", "false");
+    await follow(rail(page), "Inlet");
+    await expect(left(page)).toBeVisible();
+    await follow(rail(page), "Cove (old)");
+    await expect(left(page)).toBeHidden();
     await page.reload();
     await expect(left(page)).toBeHidden();
     await fold.click();

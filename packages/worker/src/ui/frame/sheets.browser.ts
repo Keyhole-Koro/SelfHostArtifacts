@@ -2,7 +2,7 @@
  * The panes beside the centre. On a wide screen they fold; on a narrower one the left pane comes and goes; on a phone all
  * that is not the centre comes up as a sheet, which can be pulled down again.
  */
-import { FOLDED_COOKIE } from "../cookies.ts";
+import { foldedCookie } from "../cookies.ts";
 import { all, elementOf, ignoreClick, remember } from "../dom.browser.ts";
 import { focusOn, isLost } from "./focus.browser.ts";
 import { fades } from "./lines.browser.ts";
@@ -24,13 +24,13 @@ export function isUp(side: Side): boolean {
   return !!pane && getComputedStyle(pane).display !== "none";
 }
 
-/** On a wide screen a folded pane stays folded in this browser; on a narrower one it comes and goes. */
+/** On a wide screen a folded pane stays folded in its project; on a narrower one it comes and goes. */
 export function fold(side: Side): void {
   const it = project();
   if (it && wide.matches) {
     it.classList.toggle(`folded-${side}`);
     const folded = ["left", "right"].map((one) => `${one}:${it.classList.contains(`folded-${one}`) ? 1 : 0}`);
-    remember(FOLDED_COOKIE, folded.join(","));
+    remember(foldedCookie(it.dataset["project"] ?? ""), folded.join(","));
   } else if (!closeSheet()) left()?.classList.add("open");
   told();
 }

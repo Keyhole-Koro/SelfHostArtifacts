@@ -2,7 +2,7 @@
 import type { FrontStep } from "@artifact/shared";
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator } from "playwright";
-import { FOLDED_COOKIE } from "../src/ui/cookies.ts";
+import { foldedCookie } from "../src/ui/cookies.ts";
 import { signedJson } from "../test/support/helpers.ts";
 import { DESK, expect, open, PHONE, TABLET } from "./browser.ts";
 import { withLateStyle } from "./project.ts";
@@ -81,7 +81,7 @@ describe("an idea of an agent", () => {
       await change("Pier", { steps: [step] });
       for (const [size, screen] of SIZES) {
         const page = await open("/p/Pier", mika, screen);
-        await page.context().addCookies([{ name: FOLDED_COOKIE, value: "left:1,right:1", url: page.url() }]);
+        await page.context().addCookies([{ name: foldedCookie("Pier"), value: "left:1,right:1", url: page.url() }]);
         await page.goto(`/p/Pier?idea=${i + 1}`);
         const changed = page.locator(".tape:visible").getByRole("heading", { name });
         await changed.scrollIntoViewIfNeeded();
@@ -101,7 +101,7 @@ describe("what an agent has added at the left by itself", () => {
     for (const [size, screen] of SIZES)
       for (const folded of ["left:0", "left:1"]) {
         const page = await open("/p/Mole", mika, screen);
-        await page.context().addCookies([{ name: FOLDED_COOKIE, value: folded, url: page.url() }]);
+        await page.context().addCookies([{ name: foldedCookie("Mole"), value: folded, url: page.url() }]);
         await page.goto("/p/Mole");
         const said = page.getByText("Added by an agent").filter({ visible: true });
         await expect(said, `${folded} on ${size}`).toHaveCount(1);

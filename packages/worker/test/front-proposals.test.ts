@@ -1,7 +1,7 @@
 import type { FrontStep } from "@artifact/shared";
 import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { all, sql } from "../src/core/sql.ts";
-import { FOLDED_COOKIE } from "../src/ui/cookies.ts";
+import { foldedCookie } from "../src/ui/cookies.ts";
 import { sessionCookie } from "./support/helpers.ts";
 import {
   begin,
@@ -124,7 +124,7 @@ describe("what an agent did by itself", () => {
     expect(below).toMatch(/^><section class="block is-list tape" data-block="guides"/);
     expect(wordsOf(below.split("</section>")[0]!)).toMatch(/Guides 1 Bollards .*They look for them Keep Remove$/);
 
-    const folding = { ...owner, cookie: `${owner.cookie}; ${FOLDED_COOKIE}=left:1` };
+    const folding = { ...owner, cookie: `${owner.cookie}; ${foldedCookie("Berth")}=left:1` };
     const folded = (await see("/p/Berth", folding)).html;
     expect(read(folded, "centre")).toBe("Added by an agent The guides at the left They look for them Keep Remove");
     expect(folded.match(/Added by an agent/g)).toHaveLength(1);
@@ -306,7 +306,7 @@ describe("an idea that waits", () => {
     const steps = [guides, put("notes", { show: "list", of: "pages" }, { in: "right" })];
     await change("Creek", 0, [{ fold: ["left"] }], { asked: "Fold it" });
     await change("Creek", 1, steps);
-    const folded = { ...owner, cookie: `${owner.cookie}; ${FOLDED_COOKIE}=right:1` };
+    const folded = { ...owner, cookie: `${owner.cookie}; ${foldedCookie("Creek")}=right:1` };
     expect((await see("/p/Creek", folded)).html).toContain("folded-left");
     const { html } = await see("/p/Creek?idea=2", folded);
     expect(html).not.toMatch(/class="proj[^"]* folded-/);

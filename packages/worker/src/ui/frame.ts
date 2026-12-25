@@ -211,7 +211,7 @@ export function panes(screen: Screen, all: Panes): Html {
   const toggle = (pane: Pane, label: string, off: boolean) =>
     html`<a class="tool" href="#${pane}" role="button" data-pane="${pane}" aria-label="${label}" aria-expanded="${String(!off && !folds(pane))}"${attributes({ "aria-disabled": off && "true" })}>${icon(pane)}</a>`;
   const name = trail.length ? html`<span>${all.heading}</span>` : heading(all.heading);
-  return html`<div class="${classes.filter(Boolean).join(" ")}"${project ? html` style="--h:${hueOf(project)}"` : null}>
+  return html`<div class="${classes.filter(Boolean).join(" ")}"${project && attributes({ "data-project": project.name, style: `--h:${hueOf(project)}` })}>
 <header class="head"><div class="line">${
     project
       ? html`<a class="name" href="${projectAddress(project.name)}" data-choose-project>${tile(project, 19)}${name}${icon("down", 18)}</a>`

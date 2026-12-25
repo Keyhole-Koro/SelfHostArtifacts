@@ -3,5 +3,5 @@
 
 /** How many minutes the reader's clocks are ahead of UTC. */
 export const AHEAD_COOKIE = "ahead";
-/** Which panes they folded: "left:1,right:0". */
-export const FOLDED_COOKIE = "folded";
+/** Which panes they folded in a project, or where there is none (""): "left:1,right:0". */
+export const foldedCookie = (project: string): string => `folded.${encodeURIComponent(project)}`;
