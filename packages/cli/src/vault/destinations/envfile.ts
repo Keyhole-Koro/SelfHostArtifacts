@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
-import util from "node:util";
+import { parseEnv } from "node:util";
 import { ArtifactError } from "../../error.ts";
 import { writePrivateFile } from "../../profile.ts";
 import { valueAsText } from "../value.ts";
@@ -59,14 +59,11 @@ export const envfile = {
       throw new ArtifactError(`An env file line cannot hold a value ${why}; use --out <file> instead.`, "bad_value");
     refuseLink(spec);
     const { created } = writeLine(path, key, text);
-    const read = util.parseEnv?.(readFileSync(path, "utf8")); // not in Node before 20.12
-    const verified = read?.[key] === text;
-    const hidden =
-      read && !verified
-        ? "Node reads something else there: a line above may have a quotation mark that is not closed"
-        : undefined;
     // No remote ref: a file names nothing, and a hash of the value would let whoever sees the record
     // (the agent, the Worker) test guesses of a weak value.
-    return { verified, note: hidden ?? (created ? "file created" : undefined) };
+    if (parseEnv(readFileSync(path, "utf8"))[key] === text)
+      return { verified: true, note: created ? "file created" : undefined };
+    const hidden = "Node reads something else there: a line above may have a quotation mark that is not closed";
+    return { verified: false, note: hidden };
   },
 } satisfies Destination<"envfile">;

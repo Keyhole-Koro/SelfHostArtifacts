@@ -117,10 +117,11 @@ export function parseJson(text: string): SecretItem[] {
   });
 }
 
-/** What JSON says, with its numbers as text: as numbers, long ones would lose digits. Node 20 does not say how one was written. */
+/** What JSON says, with its numbers as text: as numbers, long ones would lose digits. */
 const numbersAsWritten = (json: string): unknown =>
-  JSON.parse(json, (_key, value: unknown, context?: { source?: string }) =>
-    typeof value === "number" ? (context?.source ?? value) : value,
+  // Node tells how a value was written, which TypeScript does not know.
+  JSON.parse(json, (_key, value: unknown, context?: { source: string }) =>
+    typeof value === "number" ? context!.source : value,
   );
 
 /**
