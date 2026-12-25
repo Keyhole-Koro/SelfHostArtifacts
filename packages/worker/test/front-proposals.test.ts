@@ -5,6 +5,7 @@ import { FOLDED_COOKIE } from "../src/ui/cookies.ts";
 import { sessionCookie } from "./support/helpers.ts";
 import {
   begin,
+  below,
   blocks,
   change,
   did,
@@ -113,13 +114,15 @@ describe("what an agent did by itself", () => {
     await page("Berth", "Bollards");
     await change("Berth", 0, [guides], { what: "The guides at the left", why: "They look for them" });
     const { html } = await see("/p/Berth");
-    const below = html.split('class="below"')[1]!;
-    expect(below).toMatch(/^><section class="block is-list tape" data-block="guides"/);
-    expect(wordsOf(below.split("</section>")[0]!)).toMatch(/Guides 1 Bollards .*They look for them Keep Remove$/);
+    const [marked] = below(html);
+    expect(marked).toMatch(/^<section class="block is-list tape" data-block="guides"/);
+    expect(wordsOf(marked!)).toMatch(/Guides 1 Bollards .*They look for them Keep Remove$/);
 
     const folding = { ...owner, cookie: `${owner.cookie}; ${FOLDED_COOKIE}=left:1` };
     const folded = (await see("/p/Berth", folding)).html;
-    expect(read(folded, "centre")).toBe("Added by an agent The guides at the left They look for them Keep Remove");
+    expect(read(folded, "centre")).toMatch(
+      /^Added by an agent The guides at the left They look for them Keep Remove Bollards/,
+    );
     expect(folded.match(/Added by an agent/g)).toHaveLength(1);
   });
 
@@ -289,11 +292,12 @@ describe("an idea that waits", () => {
     expect((await see("/p/Creek", folded)).html).toContain("folded-left");
     const { html } = await see("/p/Creek?idea=2", folded);
     expect(html).not.toMatch(/class="proj[^"]* folded-/);
-    const below = html.split('class="below"')[1]!;
-    expect(below, "the left pane is out of sight below 1000 px").toMatch(
-      /^><section class="[^"]* tape" data-block="guides"/,
+    const [marked, others] = below(html);
+    expect(marked, "the left pane is out of sight below 1000 px").toMatch(
+      /^<section class="[^"]* tape" data-block="guides"/,
     );
-    expect(below, "and only what is other in it").not.toMatch(/^[\s\S]*data-block="pages"[\s\S]*data-region="right"/);
+    expect(marked, "and only what is other in it").not.toContain('data-block="pages"');
+    expect(others).toContain('data-block="notes"');
   });
 });
 

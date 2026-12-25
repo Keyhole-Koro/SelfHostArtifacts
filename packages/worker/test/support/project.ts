@@ -78,9 +78,29 @@ export const hiddenIn = (html: string, path: string): Record<string, string> => 
 
 /** What stands in a region. */
 export const read = (html: string, region: string): string => wordsOf(partOf(html, `data-region="${region}"`));
-/** What follows a mark, up to the next region. What stands at the right is under the centre too, for narrow windows. */
+/** What follows a mark, up to the next region, without what stands in the centre only for narrow windows. */
 export const partOf = (html: string, mark: string): string =>
-  html.split(mark)[1]?.split(/data-region=|class="below"|class="shade"/)[0] ?? "";
+  withoutBelow(html.split(mark)[1]?.split(/data-region=|class="shade"/)[0] ?? "");
+/** What the centre has of the panes in a narrow window, one part after the other. */
+export const below = (html: string): string[] =>
+  html
+    .split('<div class="below">')
+    .slice(1)
+    .map((part) => part.slice(0, endOfDiv(part)));
+const withoutBelow = (html: string): string =>
+  html
+    .split('<div class="below">')
+    .map((part, i) => (i ? part.slice(endOfDiv(part)) : part))
+    .join("");
+/** Where a div ends in what follows its opening tag. */
+function endOfDiv(html: string): number {
+  let open = 1;
+  for (const { 0: tag, index } of html.matchAll(/<\/?div\b/g)) {
+    open += tag === "<div" ? 1 : -1;
+    if (!open) return index;
+  }
+  return html.length;
+}
 export const wordsOf = (html: string): string =>
   html
     .replace(/^[^>]*>/, "")

@@ -108,14 +108,38 @@ describe("a question", () => {
     expect(await opened(page)).toEqual([]);
   });
 
-  it("is open where one sees it, wherever the questions stand", async () => {
+  it("is open where one sees it, wherever the questions stand, and in a narrow window above all else", async () => {
     await project("Pier", "PIE");
     await change("Pier", 0, askAtTheRight, asked);
     for (const [size, screen] of Object.entries(SIZES)) {
       const page = await open("/p/Pier", mika, screen);
       expect(await opened(page), size).toEqual(["Which rope?"]);
+      const [first] = await centre(page).locator(".block:visible").all();
+      await expect(first!, size).toContainText(
+        size === "desk" || size === "tablet" ? "Repair the crane" : "Which rope?",
+      );
       await page.close();
     }
+  });
+
+  it("is one press away while something else stands in its place, and nothing moves for that", async () => {
+    await project("Slope", "SLO");
+    await change("Slope", 0, askAtTheRight, asked);
+    const page = await open("/p/Slope", mika, TABLET);
+    const back = page.getByRole("banner").getByText("Waiting for you");
+    await expect(back).toBeHidden();
+    const row = centre(page).getByRole("link", { name: "Repair the crane" });
+    const { y } = await place(row);
+    await row.click();
+    await expect(beside(page, "SLO-1")).toBeVisible();
+    expect((await place(row)).y).toBe(y);
+    await back.click();
+    await expect(titleOf(page, "Which rope?")).toBeVisible();
+    await expect(back).toBeHidden();
+    await page.getByRole("button", { name: "Right pane" }).click();
+    await expect(titleOf(page, "Which rope?")).toBeHidden();
+    await back.click();
+    await expect(titleOf(page, "Which rope?")).toBeVisible();
   });
 });
 

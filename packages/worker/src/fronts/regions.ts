@@ -1,10 +1,12 @@
 import type { FrontBlock, FrontKind, Region, Shape } from "@artifact/shared";
 import type { Place } from "../ui/frame.ts";
-import { type Html, html, type Piece } from "../ui/html.ts";
+import { attributes, type Html, html, type Piece } from "../ui/html.ts";
 import type { Lang } from "../ui/lang.ts";
 import { count } from "../ui/parts.ts";
+import { addressWith, type Screen } from "../ui/screen.ts";
 import { KIND_WORDS } from "../ui/words.ts";
 import type { Around } from "./around.ts";
+import { asks } from "./blocks/ask.ts";
 import { type AnyRows, drawBlock, type Filled, type Rows } from "./blocks/index.ts";
 import { drawChips, type PickBlock, takeOff } from "./blocks/pick.ts";
 import { MOST_LEAVES } from "./blocks/tree.ts";
@@ -37,6 +39,35 @@ export function drawRegion(shape: Shape, filled: Filled, scene: Scene, marks: Ma
     return html`<section class="block is-${block.show}${taped}" data-block="${block.id}">${inner || heading(block, [], scene)}${says}</section>`;
   });
   return drawn.some(Boolean) ? drawn : null;
+}
+
+/** Those blocks of a pane that stand in the centre as well, for windows in which there is no room for the pane. */
+export function drawBelow(
+  shape: Shape,
+  filled: Filled,
+  scene: Scene,
+  marks: Marks,
+  those: (block: FrontBlock) => boolean,
+): Piece {
+  const frame = { [scene.region]: shape.frame[scene.region]?.filter(those) };
+  const drawn = drawRegion({ ...shape, frame }, filled, scene, marks);
+  return drawn && html`<div class="below">${drawn}</div>`;
+}
+
+/**
+ * The way to the questions that wait, for when the pane with them is out of sight in a wide window: it is folded, or
+ * something else stands in its place (`isCovered`). Of the first only the browser knows, so the style says when this shows.
+ * It is in the header, since a line that came into the centre would push away the row that has just been pressed.
+ */
+export function wayToAsked(shape: Shape, filled: Filled, screen: Screen, isCovered: boolean): Piece {
+  const { region, block } = blocksOf(shape).find((placed) => asks(placed.block)) ?? {};
+  const [first] = (block && (filled.get(block.id) as Rows["ask"] | undefined)) ?? [];
+  if (!block || !first || region === "centre") return null;
+  const to =
+    isCovered && region === "right"
+      ? { href: addressWith(screen.url, { open: null, panel: null, say: null }) }
+      : { href: `#${region}`, role: "button", "data-pane": region };
+  return html`<a class="tool text to-asked at-${region}"${attributes(to)}>${titleOf(block, screen.lang)}${count(first.total)}</a>`;
 }
 
 /** A block with its heading; null when it has nothing to show. */

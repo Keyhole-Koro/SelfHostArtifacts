@@ -9,6 +9,7 @@ import { type Draw, listAddress, rowAddress, type Scene } from "../scene.ts";
 import { FRONT_WORDS } from "../words.ts";
 
 export type AskBlock = Extract<FrontBlock, { show: "ask" }>;
+export const asks = (block: FrontBlock): block is AskBlock => block.show === "ask";
 
 /** An issue that waits for the owner, with what is asked. */
 export interface AskRow extends AskedIssue {

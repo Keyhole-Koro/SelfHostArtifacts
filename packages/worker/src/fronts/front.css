@@ -341,6 +341,17 @@ td .cell {
 .asks + .more {
   margin-left: 14px;
 }
+/* The way to them in the header, while the pane with them is out of sight. A narrow window has them in the centre. */
+.tool.to-asked {
+  display: none;
+  color: var(--ink);
+}
+@media (min-width: 1000px) {
+  .folded-left .to-asked.at-left,
+  .proj:is(.folded-right, .has-panel, :has(> .chosen)) .to-asked.at-right {
+    display: inline-flex;
+  }
+}
 /* The values of a long choice after the first ones */
 .others[open] > summary {
   display: none;

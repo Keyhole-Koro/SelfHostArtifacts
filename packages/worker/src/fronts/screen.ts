@@ -39,6 +39,8 @@ export interface Drawn {
   trail?: readonly Step[] | undefined;
   /** What can be done with it, at the end of the header. Without it: the way to change the screen. */
   tools?: Piece;
+  /** Before that: the way to the questions that wait, for when the pane with them is out of sight. */
+  toAsked?: Piece;
   /** The same for a phone, which has it at the lower edge, beside the ways out. */
   acts?: readonly DockPlace[] | undefined;
   place?: Panes["place"];
@@ -69,7 +71,7 @@ export function projectScreen(it: Around, drawn: Drawn): Html {
     heading: project.name,
     trail,
     facts: trail ? null : regions.header,
-    tools: tools ?? (mayChange && it.front && !bar ? changeButton(it, at) : null),
+    tools: [drawn.toAsked, tools ?? (mayChange && it.front && !bar && changeButton(it, at))],
     places: arranging ? [] : placesOf(it, shape, at, !!trail),
     place: drawn.place,
     filled: drawn.filled,
