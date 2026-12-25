@@ -1,7 +1,7 @@
 /** Filling in a page where it is read: its fields and ticks are saved by themselves, whoever else fills it in too. */
 import { beforeAll, describe, it } from "@artifact/testing";
 import { expect, inside, mayLog, open } from "./browser.ts";
-import { type Person, person, published } from "./seed.ts";
+import { type Person, person, published, stored } from "./seed.ts";
 
 let mika: Person;
 let noa: Person;
@@ -38,6 +38,63 @@ describe("filling in a page", () => {
     await trip.getByRole("textbox", { name: "Bread" }).fill("Mika");
     await trip.getByRole("textbox", { name: "Bread" }).press("Enter");
     await expect(trip.getByRole("textbox", { name: "Salt" })).toBeFocused();
+  });
+
+  it("keeps a value whatever is in it, on one line, and its box grows with it", async () => {
+    const address = await list();
+    const page = await open(address, mika);
+    const bread = inside(page, "Trip").getByRole("textbox", { name: "Bread" });
+    const low = (await bread.boundingBox())!.height;
+    await bread.fill("a|b } c\\d `e` {{field}}");
+    await bread.press("Home");
+    await bread.evaluate(() => document.execCommand("insertText", false, "two\r\nlines ")); // as a paste does
+    await expect(bread).toHaveValue("two lines a|b } c\\d `e` {{field}}");
+    await bread.press("X"); // the caret is where the paste has ended
+    await expect(bread).toHaveValue("two lines Xa|b } c\\d `e` {{field}}");
+    await bread.press("End");
+    await bread.pressSequentially(" and so on".repeat(20));
+    expect((await bread.boundingBox())!.height).toBeGreaterThan(low);
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    const value = await bread.inputValue();
+    await page.reload();
+    await expect(bread).toHaveValue(value);
+    await expect(inside(page, "Trip").getByRole("textbox", { name: "Salt" })).toHaveValue("");
+  });
+
+  it("is possible in a sentence, too, where the box is as wide as what is in it", async () => {
+    const page = await open(await published("Trip", "On {{field}} we leave.\n"), mika);
+    const day = inside(page, "Trip").getByRole("textbox", { name: "On we leave." });
+    const narrow = (await day.boundingBox())!.width;
+    await day.fill("the first day after the storm that has no rain");
+    await expect.poll(async () => (await day.boundingBox())!.width).toBeGreaterThan(narrow);
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  });
+
+  it("changes only what the text of the page has to fill in, whatever else looks like that", async () => {
+    const theirs = await published("Theirs", "Theirs: {{field: x}}\n\n- [x] their box\n", { project: "Harbor" });
+    // What our script writes in place of a field and beside a box, as far as a text can know it.
+    const forged = "\ue0000\ue001 &#xe000;0&#xe001; \ue0021\ue003";
+    const words = `Name: {{field}}
+
+- [ ] pay the bill
+- [ ] water the plants
+
+${forged} <input type="checkbox" data-fill="1" title="Forged"> <span class="fill" data-fill="0">mine</span>
+
+{{include ${theirs}}}
+`;
+    const address = await published("Tasks", words, { project: "Harbor" });
+    const page = await open(address, mika);
+    const tasks = inside(page, "Tasks");
+    const box = (item: string) => tasks.getByRole("listitem").filter({ hasText: item }).getByRole("checkbox");
+    await expect(tasks.getByRole("textbox")).toHaveCount(1);
+    await expect(box("their box")).toBeDisabled();
+    await expect(tasks.getByText("Theirs: x")).toBeVisible();
+    await tasks.getByTitle("Forged").check();
+    await box("water the plants").check();
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await expect(box("pay the bill")).not.toBeChecked();
+    expect(await stored(address)).toBe(words.replace("[ ] water", "[x] water"));
   });
 
   it("saves what waits when the person goes elsewhere", async () => {
@@ -88,6 +145,21 @@ describe("filling in a page", () => {
     await expect(inside(his, "Trip").getByRole("textbox", { name: "Bread" })).toHaveValue("Noa");
     await his.getByRole("button", { name: "Reload" }).click();
     await expect(inside(his, "Trip").getByRole("textbox", { name: "Bread" })).toHaveValue("Mika");
+  });
+
+  it("asks for a reload when somebody else has changed what there is to fill in", async () => {
+    const address = await published("Shopping", "- [ ] milk\n- [ ] rice\n- [ ] eggs\n- [ ] salt\n- [ ] tea\n");
+    const page = await open(address, mika);
+    const eggs = inside(page, "Shopping").getByRole("listitem").filter({ hasText: "eggs" }).getByRole("checkbox");
+    await expect(eggs).toBeEnabled();
+    const theirs = "- [ ] bread\n- [ ] milk\n- [ ] rice\n- [ ] eggs\n- [ ] salt\n";
+    await published("Shopping", theirs, { over: address, base_version: 1 });
+    await eggs.check();
+    await expect(page.getByText(/^Someone else changed this page while you filled it in/)).toBeVisible();
+    expect(await stored(address)).toBe(theirs.replace("[ ] eggs", "[x] eggs"));
+    await page.getByRole("button", { name: "Reload" }).click();
+    await expect(inside(page, "Shopping").getByRole("listitem")).toHaveCount(5);
+    await expect(eggs).toBeChecked();
   });
 
   it("keeps what was filled in while the site cannot be reached, or the person is signed out", async () => {

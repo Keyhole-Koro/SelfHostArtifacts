@@ -1,5 +1,5 @@
 /** What can be open in a paper, and how a link says it. The page that the link is in can say whatever it likes. */
-import { pdfFileOf, pdfPage } from "../../render/links.ts";
+import { pathOfPage, pdfFileOf, pdfPage } from "../../render/links.ts";
 
 export interface PageItem {
   page: string;
@@ -34,8 +34,6 @@ export function pageOfPath(path: unknown): PageItem | undefined {
     ? { page: found[1]!, version: found[2] ? Number(found[2]) : undefined, hash: found[3] ?? "" }
     : undefined;
 }
-export const pathOfPage = ({ page, version, hash }: PageItem): string =>
-  `/a/${page}${version ? `/v/${version}` : ""}${hash}`;
 
 /** What a message says that somebody carries out of a frame. The frame shows files of `source`. */
 export function itemFrom(value: unknown, source: Source | undefined): Item | undefined {

@@ -51,7 +51,7 @@ describe("artifact content", () => {
     const src = await contentSrc(id, cookie);
     const page = await SELF.fetch(`${ORIGIN}${src}`);
     expect(page.status).toBe(200);
-    // The viewer's link script follows the page's own bytes (see NAV_JS in content.ts).
+    // In the viewer our script follows the page's own bytes (render/nav.ts).
     expect(withoutNav(await page.text())).toBe("<h1>hi</h1>");
     const css = await SELF.fetch(new URL("css/site.css", `${ORIGIN}${src}`));
     expect(css.headers.get("content-type")).toBe("text/css; charset=utf-8");
@@ -65,8 +65,9 @@ describe("artifact content", () => {
       /^sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals;/,
     );
     expect(csp).not.toContain("allow-same-origin");
-    // The site by name too: Safari's engine no longer takes 'self' for the page's own files in the sandbox.
     expect(csp).toContain(`connect-src 'self' ${ORIGIN};`);
+    // The site by name wherever it may be: Safari's engine does not take it for 'self' in a sandbox.
+    expect(csp.replaceAll(`'self' ${ORIGIN}`, "")).not.toContain("'self'");
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
     expect(res.headers.get("strict-transport-security")).toBe("max-age=31536000; includeSubDomains");

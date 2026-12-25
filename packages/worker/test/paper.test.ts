@@ -1,11 +1,10 @@
 /**
- * What the site answers for papers: the files of a page in one, the PDF screen, what the viewer has for them, and their
- * scripts. What is open is in papers.test.ts, and where it goes in papers-layout.test.ts.
+ * What the site answers for papers: the files of a page in one, what the viewer has for them, and their scripts. The
+ * screen for a PDF is in pdf.test.ts, what is open in papers.test.ts, and where it goes in papers-layout.test.ts.
  */
 import { describe, expect, it } from "@artifact/testing";
 import packageJson from "../package.json";
 import { SANDBOX_FLAGS } from "../src/render/content.ts";
-import { PDF_JS, PDFJS_MODULES, PDFJS_VERSION } from "../src/render/pdf.ts";
 import {
   browserGet,
   browserPost,
@@ -19,8 +18,6 @@ import {
   tokenOf,
 } from "./support/helpers.ts";
 import { SELF } from "./support/runtime.ts";
-
-const PDFJS_FOLDER = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/`;
 
 /** A page with a PDF beside it, and the viewer's frame URL for it. */
 async function pageWithPdf() {
@@ -123,58 +120,6 @@ describe("the paper's download button", () => {
   });
 });
 
-describe("the PDF screen", () => {
-  it("is served beside every page, with PDF.js at one pinned version and its integrity hashes", async () => {
-    const { src } = await pageWithPdf();
-    const res = await SELF.fetch(`${ORIGIN}${src.replace(/index\.html$/, "!artifact/pdf.html")}`);
-    expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
-    const html = await res.text();
-    // The import map comes before the script that imports PDF.js, so its hashes apply.
-    expect(html.indexOf('<script type="importmap">')).toBeLessThan(html.indexOf('<script src="pdf.js">'));
-    const map = JSON.parse(/<script type="importmap">(.*?)<\/script>/s.exec(html)![1]!) as {
-      integrity: Record<string, string>;
-    };
-    for (const m of Object.values(PDFJS_MODULES)) {
-      expect(m.url.startsWith(PDFJS_FOLDER), m.url).toBe(true);
-      expect(map.integrity[m.url], m.url).toBe(m.integrity);
-      expect(m.integrity).toMatch(/^sha384-[A-Za-z0-9+/]{64}$/);
-    }
-    expect(html).toMatch(
-      new RegExp(
-        `<link rel="stylesheet" href="${PDFJS_FOLDER.replaceAll(".", "\\.")}web/pdf_viewer\\.css" integrity="sha384-[A-Za-z0-9+/]{64}" crossorigin="anonymous">`,
-      ),
-    );
-  });
-
-  it("runs in the same sandbox, and only it may fetch PDF.js's data from the pinned folder", async () => {
-    const { src } = await pageWithPdf();
-    const screen = await SELF.fetch(`${ORIGIN}${src.replace(/index\.html$/, "!artifact/pdf.html")}`);
-    const csp = screen.headers.get("content-security-policy")!;
-    expect(csp.startsWith(`sandbox ${SANDBOX_FLAGS};`)).toBe(true);
-    expect(csp).toContain(`connect-src 'self' ${ORIGIN} ${PDFJS_FOLDER};`);
-    // The page itself and its other files keep the plain policy.
-    for (const path of ["index.html", "files/a.pdf", "!artifact/pdf.js"]) {
-      const other = await SELF.fetch(`${ORIGIN}${src.replace(/index\.html$/, path)}`);
-      expect(other.status, path).toBe(200);
-      expect(other.headers.get("content-security-policy"), path).toContain(`connect-src 'self' ${ORIGIN};`);
-    }
-  });
-
-  it("serves its script, which parses and imports the pinned modules, and its styles", async () => {
-    const { src } = await pageWithPdf();
-    const js = await SELF.fetch(`${ORIGIN}${src.replace(/index\.html$/, "!artifact/pdf.js")}`);
-    expect(js.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
-    const text = await js.text();
-    expect(text).toBe(PDF_JS);
-    expect(() => new Function(text)).not.toThrow();
-    for (const m of Object.values(PDFJS_MODULES)) expect(text).toContain(JSON.stringify(m.url).slice(1, -1));
-    const css = await SELF.fetch(`${ORIGIN}${src.replace(/index\.html$/, "!artifact/pdf.css")}`);
-    expect(css.headers.get("content-type")).toBe("text/css; charset=utf-8");
-    expect(await css.text()).toContain(".container {");
-  });
-});
-
 describe("the paper in the viewer", () => {
   it("has the papers' parts in the frame's area, for the frame's own files", async () => {
     const { html, base, owner } = await pageWithPdf();
@@ -222,25 +167,5 @@ describe("the paper in the viewer", () => {
     const text = await res.text();
     expect(() => new Function(text)).not.toThrow();
     expect(text).toContain('"/assets/paper-pip.js"'); // which it loads only when the reader picks that layout
-  });
-
-  it("is asked for by the page's link script, which parses", async () => {
-    const { src } = await pageWithPdf();
-    const nav = await (await SELF.fetch(`${ORIGIN}${src.replace(/index\.html$/, "!artifact/nav.js")}`)).text();
-    expect(nav).toContain('type: "artifact:paper"');
-    expect(nav).toContain("function pdfOfLink(");
-    for (const type of [
-      "artifact:carry",
-      "artifact:carry-move",
-      "artifact:carry-drop",
-      "artifact:carry-cancel",
-      "artifact:carry-off",
-      "artifact:touch",
-    ])
-      expect(nav, type).toContain(`"${type}"`);
-    // Links are read as the browser reads them, <base href> included.
-    expect(nav).toContain("document.baseURI");
-    expect(nav).not.toContain("location.href); }");
-    expect(() => new Function(nav)).not.toThrow();
   });
 });

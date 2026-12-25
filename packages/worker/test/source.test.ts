@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
-import { Channel, openTab } from "./browser.ts";
+import { changedIn, previewOf, type SourceFile } from "../src/render/source/files.ts";
 import {
   browserGet,
   contentSrc,
@@ -8,7 +8,6 @@ import {
   publish,
   sessionCookie,
   signedFetch,
-  tokenOf,
 } from "./support/helpers.ts";
 import { SELF } from "./support/runtime.ts";
 
@@ -127,64 +126,71 @@ describe("changing an HTML page's source in the browser", () => {
     expect((await save(id, owner, { base_version: 4, files: body.merged_files, merge: true })).status).toBe(400);
   });
 
-  it("merges each file from the version its text is from, so that settling one conflict overwrites no other file", async () => {
+  it("merges each file from the version that its text is from, which has to be one that the page had", async () => {
     const { device, id, read } = await page();
     const owner = await sessionCookie("root");
-    const html = await (await browserGet(`/a/${id}/edit`, owner.cookie)).text();
-    const sent: any[] = [];
-    const tab = openTab(html, `${ORIGIN}/a/${id}/edit`, async (url, init) => {
-      if (init?.method === "POST" && url.endsWith("/edit")) sent.push(JSON.parse(String(init.body)));
-      return SELF.fetch(new URL(url, ORIGIN).href, {
-        method: init?.method,
-        body: init?.body,
-        headers: { ...(init?.headers as Record<string, string>), cookie: owner.cookie, origin: ORIGIN },
-      });
-    });
-    // The editor in the frame, with what the person changed so far.
-    let mine: Record<string, string> = { "index.html": HTML.replace("All good", "Mine") };
-    const { port1, port2 } = new Channel(),
-      frame = tab.root.querySelector("iframe")!;
-    tab.message({ type: "artifact:line", token: tokenOf(frame.getAttribute("src")!) }, frame.contentWindow, [port2]);
-    port1.onmessage = ({ data }) => {
-      if (data.type === "artifact:get-files") port1.postMessage({ type: "artifact:files", files: mine });
-      if (data.type === "artifact:set-files") mine = data.files;
-    };
-    // Someone else changes the same line of the page, and the colour in its styles.
-    const theirs = {
-      "index.html": HTML.replace("All good", "Theirs"),
-      "style.css": "h1 { color: green; }",
-      "logo.png": "PNG",
-    };
+    const html = (words: string) => HTML.replace("All good", words);
+    const theirs = { "index.html": html("Theirs"), "style.css": "h1 { color: green; }", "logo.png": "PNG" };
     await publish(device, theirs, { id, title: "Status", base_version: 1 });
-    tab.get("save").fire("click");
-    await tab.tick(100);
-    expect(tab.get("status").textContent).toMatch(/^1 part changed both by you and in v2/);
-    expect(mine["index.html"]).toContain("<<<<<<< your text\n<p>Mine</p>");
-    // The person settles that, and only now changes the styles, still as they opened them.
-    mine = { "index.html": HTML.replace("All good", "Both"), "style.css": "h1 { color: blue; }" };
-    tab.get("save").fire("click");
-    await tab.tick(100);
-    expect(sent.at(-1)).toMatchObject({ base_version: 1, file_bases: { "index.html": 2 } });
-    expect(tab.get("status").textContent).toMatch(/^1 part changed both by you and in v2/);
-    expect(mine["style.css"]).toContain(
+    // The page is settled with version 2 already, and the styles are still those of version 1 with a change.
+    const mine = { "index.html": html("Both"), "style.css": "h1 { color: blue; }" };
+    const clash = await save(id, owner, { base_version: 1, file_bases: { "index.html": 2 }, files: mine, merge: true });
+    expect(clash.status).toBe(409);
+    const { merged_files } = (await clash.json()) as { merged_files: Record<string, string> };
+    expect(merged_files["index.html"]).toBe(mine["index.html"]);
+    expect(merged_files["style.css"]).toContain(
       "<<<<<<< your text\nh1 { color: blue; }\n=======\nh1 { color: green; }\n>>>>>>> v2",
     );
-    expect(mine["index.html"]).toBe(HTML.replace("All good", "Both"));
-    expect(await read("style.css")).toBe("h1 { color: green; }");
-    // Both settled: saved as they are.
-    mine = { ...mine, "style.css": "h1 { color: teal; }" };
-    tab.get("save").fire("click");
-    await tab.tick(100);
-    expect(await read("style.css")).toBe("h1 { color: teal; }");
-    expect(await read("index.html")).toBe(HTML.replace("All good", "Both"));
-    // A version that the page never had is not merged from.
-    const wrong = await save(id, owner, {
-      base_version: 1,
-      file_bases: { "style.css": 99 },
-      files: { "style.css": "h1 {}" },
-      merge: true,
-    });
+    expect(await read("style.css")).toBe(theirs["style.css"]);
+
+    const wrong = await save(id, owner, { base_version: 1, file_bases: { "style.css": 99 }, files: mine, merge: true });
     expect(wrong.status).toBe(409);
-    expect(Object.keys((await wrong.json()) as object)).not.toContain("merged_files");
+    expect(await wrong.json()).not.toHaveProperty("merged_files");
+  });
+});
+
+describe("the files of a page while its source is changed", () => {
+  const file = (path: string, read: string, text = read): SourceFile => ({ path, read, text });
+
+  it("are saved when their text is another, or was put together with somebody else's", () => {
+    const files = [
+      file("same.html", "a"),
+      file("boat.css", "a", "b"),
+      { ...file("tide.js", "a"), merged: true },
+      { ...file("unread.txt", "", "b"), failed: true },
+    ];
+    expect(changedIn(files)).toEqual({ "boat.css": "b", "tide.js": "a" });
+  });
+
+  it("are in the preview as they are now, styles and scripts in the place of the links to them", () => {
+    const html = [
+      '<head lang="en">',
+      '<link rel="stylesheet" href="./boat.css">',
+      "<link rel=stylesheet href=same.css>",
+      "<script defer src='tide.js'></script>",
+      "<script src=../tide.js></script>",
+    ];
+    const files = [
+      file("sea side/index.html", "", html.join("\n")),
+      file("sea side/boat.css", "", "a { color: red }"),
+      file("sea side/same.css", "b { color: red }"),
+      file("sea side/tide.js", "", '"</script>$&"'),
+      file("tide.js", "", "another()"),
+    ];
+    expect(previewOf("sea side/index.html", files, "https://artifacts.example/c/tok/").split("\n")).toEqual([
+      '<head lang="en"><base href="https://artifacts.example/c/tok/sea%20side/">',
+      "<style>a { color: red }</style>",
+      html[2],
+      '<script defer >"<\\/script>$&"</script>',
+      html[4],
+    ]);
+  });
+
+  it("are found from the preview, which still begins with the page's doctype", () => {
+    const preview = (html: string) => previewOf("index.html", [file("index.html", "", html)], "/c/tok/");
+    const base = '<base href="/c/tok/">';
+    expect(preview("<!DOCTYPE html>\n<h1>Boat</h1>")).toBe(`<!DOCTYPE html>${base}\n<h1>Boat</h1>`);
+    expect(preview("<!doctype html><head><title>Boat</title>")).toBe(`<!doctype html><head>${base}<title>Boat</title>`);
+    expect(preview("<header>Boat</header>")).toBe(`${base}<header>Boat</header>`);
   });
 });
