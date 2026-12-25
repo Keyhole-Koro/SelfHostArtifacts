@@ -86,13 +86,17 @@ export const passkeyById = (db: D1Database, id: string): Promise<PasskeyRow | un
   first(db, sql`select * from passkeys where id = ${id}`);
 
 /** Adds the passkey if there is its user, and not this passkey already. */
-const newPasskey = (p: NewPasskey): Sql =>
+const newPasskey = (p: NewPasskey, asLongAs: Sql = sql`true`): Sql =>
   sql`insert into passkeys (id, user_id, public_key, counter, transports, label, created_at)
     select ${p.id}, id, ${p.public_key}, ${p.counter}, ${p.transports}, ${p.label}, ${p.created_at}
-    from users where id = ${p.user_id} on conflict (id) do nothing`;
+    from users where id = ${p.user_id} and ${asLongAs} on conflict (id) do nothing`;
 
-export async function insertPasskey(db: D1Database, passkey: NewPasskey): Promise<boolean> {
-  return (await run(db, newPasskey(passkey))) > 0;
+/** Whether a browser is still signed in. What it asked for before it was signed out may arrive after that. */
+const signedInStill = ({ userId, sessionId }: Session): Sql =>
+  sql`exists (select 1 from sessions where id = ${sessionId} and user_id = ${userId})`;
+
+export async function insertPasskey(db: D1Database, viewer: Session, passkey: NewPasskey): Promise<boolean> {
+  return (await run(db, newPasskey(passkey, signedInStill(viewer)))) > 0;
 }
 
 export async function markPasskeyUsed(db: D1Database, id: string, counter: number, now: string): Promise<void> {
@@ -106,9 +110,10 @@ export async function markPasskeyUsed(db: D1Database, id: string, counter: numbe
 export async function deletePasskey(db: D1Database, viewer: Session, id: string): Promise<boolean> {
   const theirs = sql`select 1 from passkeys where user_id = ${viewer.userId}`;
   const removable = sql`exists (${theirs} and id = ${id}) and exists (${theirs} and id <> ${id})`;
-  const [, removed = 0] = await batch(db, [
+  const [, , removed = 0] = await batch(db, [
     // First, for the condition holds only as long as the passkey is there.
     sql`${otherSessions(viewer)} and ${removable}`,
+    sql`${unusedLinks(viewer.userId)} and ${removable}`,
     sql`delete from passkeys where id = ${id} and ${removable}`,
   ]);
   return removed > 0;
@@ -148,7 +153,13 @@ export async function countOtherSessions(db: D1Database, viewer: Session, now: s
   return (await first<{ n: number }>(db, query))!.n;
 }
 
-export const deleteOtherSessions = (db: D1Database, viewer: Session): Promise<number> => run(db, otherSessions(viewer));
+/** Links that a session made to open the next one with. They end with it. */
+const unusedLinks = (userId: string): Sql => sql`delete from login_links where user_id = ${userId} and used_at is null`;
+
+export async function deleteOtherSessions(db: D1Database, viewer: Session): Promise<number> {
+  const [ended = 0] = await batch(db, [otherSessions(viewer), unusedLinks(viewer.userId)]);
+  return ended;
+}
 
 // --- Links that work once: invites, and those that sign a browser in ---
 
@@ -194,9 +205,9 @@ export async function useInvite(
   const [used = 0] = await batch(db, [
     sql`update invites set used_at = ${now}, used_by = ${user.id}
       where token_hash = ${tokenHash} and ${works(now)} and not exists (select 1 from passkeys where id = ${passkey.id})`,
-    // The same answer may come twice: then there are the user and the passkey already.
+    // Only for the answer that used it just now: the same one may come again after its user was removed.
     sql`insert into users (id, name, role, created_at) select ${user.id}, ${user.name}, ${user.role}, ${now}
-      from invites where token_hash = ${tokenHash} and used_by = ${user.id} on conflict (id) do nothing`,
+      from invites where token_hash = ${tokenHash} and used_by = ${user.id} and used_at = ${now} on conflict (id) do nothing`,
     newPasskey(passkey),
   ]);
   return used > 0;
@@ -214,12 +225,25 @@ export interface LoginLinkRow {
   used_at: string | null;
 }
 
-export async function insertLoginLink(db: D1Database, link: Omit<LoginLinkRow, "used_at">): Promise<void> {
-  await run(
+/** Who asks for a link: a browser that is signed in, or a computer. */
+export type Asking = { sessionId: string } | { deviceId: string };
+
+/** False, and there is no link, when the browser was signed out or the computer revoked meanwhile. */
+export async function insertLoginLink(
+  db: D1Database,
+  link: Omit<LoginLinkRow, "used_at">,
+  by: Asking,
+): Promise<boolean> {
+  const still =
+    "sessionId" in by
+      ? signedInStill({ userId: link.user_id, sessionId: by.sessionId })
+      : sql`exists (select 1 from devices where id = ${by.deviceId} and revoked_at is null)`;
+  const made = await run(
     db,
     sql`insert into login_links (token_hash, user_id, next, expires_at, session_kind)
-      values (${link.token_hash}, ${link.user_id}, ${link.next}, ${link.expires_at}, ${link.session_kind})`,
+      select ${link.token_hash}, ${link.user_id}, ${link.next}, ${link.expires_at}, ${link.session_kind} where ${still}`,
   );
+  return made > 0;
 }
 
 export const useLoginLink = (db: D1Database, tokenHash: string, now: string): Promise<LoginLinkRow | undefined> =>
@@ -249,11 +273,19 @@ export async function markDeviceUsed(db: D1Database, id: string, now: string): P
   await run(db, sql`update devices set last_used_at = ${now} where id = ${id}`);
 }
 
-/** Computers `which` can sign nothing any more, nor be given new keys in the vault. */
-const revoked = (which: Sql, now: string): Sql[] => [
-  revokeDeviceMembers(sql`select id from devices where ${which}`, now),
-  sql`update devices set revoked_at = ${now} where ${which} and revoked_at is null`,
-];
+/**
+ * Computers `which` can sign nothing any more, nor be given new keys in the vault, and what they opened in a browser
+ * ends. A session does not say which computer opened it, so those of the same person's other computers end too.
+ */
+const revoked = (which: Sql, now: string): Sql[] => {
+  const opened = sql`session_kind = 'device' and user_id in (select user_id from devices where ${which})`;
+  return [
+    revokeDeviceMembers(sql`select id from devices where ${which}`, now),
+    sql`delete from sessions where ${opened}`,
+    sql`delete from login_links where ${opened}`,
+    sql`update devices set revoked_at = ${now} where ${which} and revoked_at is null`,
+  ];
+};
 
 export async function revokeDevice(db: D1Database, id: string, now: string): Promise<void> {
   await batch(db, revoked(sql`id = ${id}`, now));

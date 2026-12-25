@@ -118,7 +118,7 @@ accountScreen.post("/account/passkeys/verify", passkeyed, fromScript, async (c) 
   if (ceremony?.kind !== "register" || ceremony.userId !== c.var.viewer.userId || ceremony.inviteHash)
     throw new Refusal(400, "too_late", "The request took too long. Try again.");
   const { response } = await jsonBody(c, registrationSchema, NOT_VERIFIED);
-  await addPasskey(c.var.work, await verifyRegistration(c.var.work, ceremony, response));
+  await addPasskey(c.var.work, c.var.viewer, await verifyRegistration(c.var.work, ceremony, response));
   return c.json({ next: addressIn(c, HERE, "added") });
 });
 
@@ -156,7 +156,7 @@ function phoneSection(screen: Screen): Html {
 }
 
 accountScreen.post("/account/phone-link", passkeyed, fromForm, async (c) => {
-  const url = await linkForPhone(c.var.work, c.var.viewer.userId);
+  const url = await linkForPhone(c.var.work, c.var.viewer);
   // Dark modules on white whatever the theme: phone cameras read that most reliably.
   const qr = renderSVG(url, { border: 2, pixelSize: 6, whiteColor: "#ffffff", blackColor: "#000000" });
   return settings(c, "account", ({ lang, viewer }) => {

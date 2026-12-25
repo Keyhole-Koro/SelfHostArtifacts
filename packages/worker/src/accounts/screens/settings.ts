@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { AppEnv } from "../../core/app.ts";
+import { listHooks } from "../../issues/hooks.ts";
 import { backTo, saysDone, settings } from "../../settings/frame.ts";
 import { copyLine, item, items, sure } from "../../ui/forms.ts";
 import { type Html, html } from "../../ui/html.ts";
@@ -80,11 +81,13 @@ const LOGIN = "artifact login";
 accountSettings.get("/devices", onlyOwner, (c) =>
   settings(c, "devices", async (screen) => {
     const t = COMPUTER_WORDS[screen.lang];
-    const devices = await listDevices(c.env.DB);
+    const [devices, hooks] = await Promise.all([listDevices(c.env.DB), listHooks(c.env.DB)]);
+    const knownTo = (id: string) =>
+      hooks.filter((hook) => hook.device_id === id && hook.approved_at).map(({ source }) => source);
     return {
       lead: withCommand(LOGIN, t.may),
       body: html`<section>${items(
-        devices.map((device) => computer(screen, device)),
+        devices.map((device) => computer(screen, device, knownTo(device.id))),
         t.none,
       )}</section>`,
       toast: saysDone(screen, t.did),
@@ -92,7 +95,7 @@ accountSettings.get("/devices", onlyOwner, (c) =>
   }),
 );
 
-function computer(screen: Screen, { id, name, created_at, last_used_at }: DeviceRow): Html {
+function computer(screen: Screen, { id, name, created_at, last_used_at }: DeviceRow, hooks: readonly string[]): Html {
   const { lang, clock } = screen;
   const t = COMPUTER_WORDS[lang];
   return item({
@@ -105,7 +108,7 @@ function computer(screen: Screen, { id, name, created_at, last_used_at }: Device
     acts: sure(screen, {
       does: t.remove,
       to: name,
-      says: withCommand(LOGIN, t.removes(name)),
+      says: html`${withCommand(LOGIN, t.removes(name))}${hooks.length ? html` ${title(t.knows(hooks.join(", ")))}` : null}`,
       action: `/settings/devices/${id}/revoke`,
     }),
   });

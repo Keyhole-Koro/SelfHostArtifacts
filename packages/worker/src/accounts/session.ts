@@ -13,6 +13,10 @@ import { deleteOtherSessions, deleteSession, getUser, insertSession } from "./st
 export const SESSION_COOKIE = "__Host-artifact_session";
 const SESSION_DAYS = 30;
 
+/** What was asked for before the browser was signed out, or the computer taken off the site, and arrives after that. */
+export const signedOut = () =>
+  new Refusal(403, "signed_out", "This browser was signed out, or this computer taken off the site, a moment ago.");
+
 /** Signs somebody in, in this browser. What the rest of the request does is theirs. */
 export async function startSession(c: Context<AppEnv>, userId: string, sessionKind: SessionKind): Promise<void> {
   const id = randomToken();

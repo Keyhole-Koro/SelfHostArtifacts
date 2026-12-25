@@ -239,7 +239,11 @@ export const COMPUTER_WORDS = inLanguages({
     lastUsed: "Last used",
     notUsed: "Not used yet",
     remove: "Remove",
-    removes: (name: string) => [`${name} can do nothing here any more. To connect it again, run `, " on it."],
+    removes: (name: string) => [
+      `${name} can do nothing here any more, and browsers that the command has opened are signed out. To connect it again, run `,
+      " on it.",
+    ],
+    knows: (sources: string) => `It knows the secret of ${sources}: connect GitHub again afterwards.`,
     did: { removed: (name: string) => `${name} was removed` },
   },
   ja: {
@@ -252,7 +256,11 @@ export const COMPUTER_WORDS = inLanguages({
     lastUsed: "最後に使用",
     notUsed: "まだ使っていません",
     remove: "外す",
-    removes: (name: string) => [`${name}からは、何もできなくなります。またつなぐときは、${name}で`, "を実行します。"],
+    removes: (name: string) => [
+      `${name}からは何もできなくなり、コマンドで開いたブラウザもログアウトします。またつなぐときは、${name}で`,
+      "を実行します。",
+    ],
+    knows: (sources: string) => `GitHubの${sources}のSecretを知っているので、外したあとでつなぎ直してください。`,
     did: { removed: (name: string) => `${name}を外しました` },
   },
 });
@@ -266,6 +274,7 @@ export const ACCOUNT_REFUSED = inLanguages<Refused>({
     answered: "このログインは、もう済んでいます。もう一度お試しください。",
     too_late: "時間がかかりすぎました。もう一度お試しください。",
     passkey_exists: "このパスキーは、もう登録されています。",
+    signed_out: "このブラウザは、さきほどログアウトされました。もう一度ログインしてください。",
     last_passkey: "最後の1つは外せません。先に別のパスキーを足してください。",
     invite_used: "この招待は、ほかの人が先に使いました。",
     invite_ended: "この招待リンクは、もう使えません。新しいリンクを送ってもらってください。",
