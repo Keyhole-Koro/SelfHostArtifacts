@@ -40,11 +40,11 @@ export interface PublishedFile {
   refused?: true;
 }
 
-export interface State {
+interface State {
   files: Record<string, PublishedFile>;
 }
 
-export function configRoot(): string {
+function configRoot(): string {
   const base = process.env["XDG_CONFIG_HOME"] || join(homedir(), ".config");
   return join(base, "artifact");
 }

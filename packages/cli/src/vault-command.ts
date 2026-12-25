@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ArtifactError } from "./client.ts";
+import { ArtifactError } from "./error.ts";
 
 /**
  * What a vault value may be piped into (`artifact vault use --run`, MCP `vault_use`), and how.

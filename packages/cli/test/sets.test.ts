@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import { ArtifactError } from "../src/client.ts";
+import { ArtifactError } from "../src/error.ts";
 import { publishPage } from "../src/pages/publish.ts";
 import { formatSet, publishSet } from "../src/pages/sets.ts";
 import { formatPageStatus, pageStatus } from "../src/pages/status.ts";

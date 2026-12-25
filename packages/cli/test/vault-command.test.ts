@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "@artifact/testing";
-import { ArtifactError } from "../src/client.ts";
+import { ArtifactError } from "../src/error.ts";
 import { ALLOWED_USES, checkCommand, containsValue, pipeValue, shellQuote, WITHHELD } from "../src/vault-command.ts";
 
 afterEach(() => {

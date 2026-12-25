@@ -37,7 +37,7 @@ export function session(): Session {
   return { config: config as Session["config"], origin: originFor(config.host), key };
 }
 
-export interface RequestOptions {
+interface RequestOptions {
   json?: unknown;
   body?: Uint8Array;
   /** Declared body hash; for blob uploads it is the blob's own hash. */
@@ -66,13 +66,11 @@ export async function signedFetch(
   };
   if (opts.json !== undefined) headers["content-type"] = "application/json";
   else if (body) headers["content-type"] = "application/octet-stream";
-  let res: Response;
   try {
-    res = await fetch(`${origin}${sent}`, { method, headers, body });
+    return await fetch(`${origin}${sent}`, { method, headers, body });
   } catch (e) {
     throw new ArtifactError(`Could not reach ${s.origin}: ${(e as Error).message}`, "network");
   }
-  return res;
 }
 
 /** Throws the server's error message when the response is not OK. */
