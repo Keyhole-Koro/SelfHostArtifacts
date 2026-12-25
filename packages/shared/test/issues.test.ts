@@ -191,7 +191,7 @@ describe("which issues a pull request is for", () => {
     expect(pull("Part of HAR-12: x", "", "har-12")).toEqual({ "HAR-12": "contributes" });
   });
   it("is not taken in by what only looks like it", () => {
-    expect(pull("Read UTF-8 and SHA-256, prefix MEDX-1", "", "fix-2")).toEqual({});
+    expect(pull("Read UTF-8 and SHA-256, prefix HARX-1", "", "fix-2")).toEqual({});
     expect(pull("Fix", "`Closes HAR-1`\n```\nCloses HAR-2\n```\n<!-- Closes HAR-3 -->")).toEqual({});
     expect(pull("Fix", "It discloses HAR-1. Uncloses HAR-2")).toEqual({});
     expect(pull("ahar-12 har-12x", "", "cohar-12/har-12a")).toEqual({});
