@@ -37,8 +37,9 @@ export function previewOf(page: string, files: SourceFile[], root: string): stri
       html = html.replace(script, (_, before, after) => `<script${before}${after}>${code}</script>`);
     }
   }
-  const base = `<base href="${root}${inAddress(folder)}">`;
-  return /<head\b[^>]*>/i.test(html) ? html.replace(/<head\b[^>]*>/i, (head) => head + base) : base + html;
+  // It belongs in the head. In a page without one it comes after the doctype, which counts only with nothing before it.
+  const [before = ""] = /^.*?<head\b[^>]*>/is.exec(html) ?? /^\s*<!doctype\b[^>]*>/i.exec(html) ?? [];
+  return `${before}<base href="${root}${inAddress(folder)}">${html.slice(before.length)}`;
 }
 
 /** A pattern for these very words. */

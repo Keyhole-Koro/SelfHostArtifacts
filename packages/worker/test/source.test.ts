@@ -185,4 +185,12 @@ describe("the files of a page while its source is changed", () => {
       html[4],
     ]);
   });
+
+  it("are found from the preview, which still begins with the page's doctype", () => {
+    const preview = (html: string) => previewOf("index.html", [file("index.html", "", html)], "/c/tok/");
+    const base = '<base href="/c/tok/">';
+    expect(preview("<!DOCTYPE html>\n<h1>Boat</h1>")).toBe(`<!DOCTYPE html>${base}\n<h1>Boat</h1>`);
+    expect(preview("<!doctype html><head><title>Boat</title>")).toBe(`<!doctype html><head>${base}<title>Boat</title>`);
+    expect(preview("<header>Boat</header>")).toBe(`${base}<header>Boat</header>`);
+  });
 });
