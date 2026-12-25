@@ -1,5 +1,6 @@
 /** Puts what the macros of a page show (macros.ts) into the places that they have in it. */
 import { all, make } from "../../ui/dom.browser.ts";
+import { textOf } from "../frame/file.browser.ts";
 import type { MacroData, MacroPage } from "../macros.ts";
 import type { Draw } from "./draw.browser.ts";
 
@@ -23,7 +24,7 @@ export async function showMacros(main: HTMLElement, draw: Draw): Promise<void> {
 /** Undefined when it could not be loaded. */
 async function load(): Promise<MacroData | undefined> {
   try {
-    return (await (await fetch("macros.json")).json()) as MacroData;
+    return JSON.parse(await textOf("macros.json")) as MacroData;
   } catch {
     return undefined;
   }

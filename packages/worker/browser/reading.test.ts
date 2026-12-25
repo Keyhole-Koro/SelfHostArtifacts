@@ -192,6 +192,14 @@ describe("reading a page", () => {
     await expect(inside(page, "Boat").getByText("The boat is **red**.")).toBeVisible();
   });
 
+  it("says so when the site does not give the text, and shows nothing else in its place", async () => {
+    mayLog(/Failed to load resource/);
+    const page = await open("/", mika);
+    await page.route(/index\.md/, (route) => route.fulfill({ status: 410, body: "This link has expired" }));
+    await page.goto(await published("Boat", "Red."));
+    await expect(inside(page, "Boat").getByRole("main")).toHaveText("This page could not be loaded.");
+  });
+
   it("tells times by the reader's own clock", async () => {
     mock.timers.enable({ apis: ["Date"], now: Date.parse("2027-03-01T23:30:00Z") });
     const boat = await published("Boat", "Red.");

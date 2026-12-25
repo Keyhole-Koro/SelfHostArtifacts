@@ -53,6 +53,20 @@ describe("editing a page written in Markdown", () => {
     await expect(text.getByRole("listitem").filter({ hasText: "Garden" })).toBeVisible();
   });
 
+  it("saves nothing when the text could not be loaded, and says so", async () => {
+    mayLog(/Failed to load resource/);
+    const boat = await published("Boat", "The boat is red.");
+    const page = await open("about:blank", mika);
+    await page.clock.install();
+    await page.route(/index\.md/, (route) => route.fulfill({ status: 410, body: "This link has expired" }));
+    await page.goto(`${boat}/edit`);
+    await expect(line(page, "This page could not be loaded.")).toBeVisible();
+    await save(page);
+    await page.clock.runFor(6000);
+    await expect(page.getByText("The editor did not answer.")).toBeVisible();
+    expect(await stored(boat)).toBe("The boat is red.");
+  });
+
   it("leaves a text as it came when nobody changed it, though the editor writes Markdown its own way", async () => {
     const words = "- Red\n- Blue\n";
     const boat = await published("Boat", words);

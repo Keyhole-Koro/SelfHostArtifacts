@@ -3,6 +3,7 @@
  * a preview of the page beside it. The screen around it chooses the file, and asks for the changed ones to save them.
  */
 import { find, make } from "../../ui/dom.browser.ts";
+import { textOf } from "../frame/file.browser.ts";
 import { openLine } from "../frame/line.browser.ts";
 import { inAddress } from "../links.ts";
 import { changedIn, previewOf, type SourceFile } from "./files.ts";
@@ -80,9 +81,7 @@ async function start(): Promise<void> {
 /** The very bytes of a file, without the script that comes with a page in the viewer. */
 async function readFile(root: string, path: string): Promise<SourceFile> {
   try {
-    const response = await fetch(`${root}!artifact/raw/${inAddress(path)}`);
-    if (!response.ok) throw new Error(String(response.status));
-    const read = await response.text();
+    const read = await textOf(`${root}!artifact/raw/${inAddress(path)}`);
     return { path, read, text: read };
   } catch {
     return { path, read: "", text: "", failed: true };

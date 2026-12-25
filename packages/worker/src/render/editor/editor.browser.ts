@@ -3,6 +3,7 @@
  * that does not load. The screen around it asks for the text to save it, and puts links and other things in.
  */
 import { elementOf, find, make } from "../../ui/dom.browser.ts";
+import { textOf } from "../frame/file.browser.ts";
 import { openLine } from "../frame/line.browser.ts";
 
 /** What one writes in. */
@@ -36,7 +37,13 @@ void start();
 async function start(): Promise<void> {
   const place = find("#ed");
   const file = place.dataset["src"] ?? "";
-  const md = await (await fetch(file)).text();
+  let md: string;
+  try {
+    md = await textOf(file);
+  } catch {
+    place.textContent = "This page could not be loaded."; // and there is nothing that could be saved
+    return;
+  }
   // From here on a path in the text counts from the file that it is in: so the pictures are found that are beside it. The
   // links to a section, which this breaks, lead nowhere here anyway (keepOpen).
   document.head.append(make("base", { href: file }));
