@@ -1,0 +1,135 @@
+/**
+ * The panes beside the centre. On a wide screen they fold; on a narrower one the left pane comes and goes; on a phone all
+ * that is not the centre comes up as a sheet, which can be pulled down again.
+ */
+import { FOLDED_COOKIE } from "../cookies.ts";
+import { all, elementOf, ignoreClick, remember } from "../dom.browser.ts";
+import { focusOn, isLost } from "./focus.browser.ts";
+import { fades } from "./lines.browser.ts";
+import type { How } from "./turn.browser.ts";
+
+/** Where the panes beside the centre are sheets, and so are the projects. */
+export const phone = matchMedia("(max-width: 700px)");
+const wide = matchMedia("(min-width: 1000px)");
+/** For whoever has asked for it nothing moves by itself. */
+export const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+const project = () => document.querySelector<HTMLElement>(".proj");
+const left = () => document.querySelector<HTMLElement>(".left");
+
+/** On a wide screen a folded pane stays folded in this browser; on a narrower one it comes and goes. */
+export function fold(pane: "left" | "right"): void {
+  const it = project();
+  if (it && wide.matches) {
+    it.classList.toggle(`folded-${pane}`);
+    const folded = ["left", "right"].map((one) => `${one}:${it.classList.contains(`folded-${one}`) ? 1 : 0}`);
+    remember(FOLDED_COOKIE, folded.join(","));
+  } else if (!closeSheet()) left()?.classList.add("open");
+  told();
+}
+
+/** After the panes have come or gone in any way: the buttons say it, the focus is where one is, and a sheet can be pulled. */
+export function told(): void {
+  for (const button of all("a[data-pane]")) {
+    const pane = project()?.querySelector(`.${button.dataset["pane"]}`);
+    button.ariaExpanded = String(!!pane && getComputedStyle(pane).display !== "none");
+  }
+  if (!pull) for (const sheet of all(".sheet")) sheet.style.translate = "";
+  cover();
+  fades();
+}
+addEventListener("resize", told);
+// Safari tells of a new size first, and only then what kind of screen that is.
+for (const kind of [phone, wide])
+  kind.addEventListener("change", () => {
+    left()?.classList.remove("open"); // What was a pane does not come up as a sheet.
+    told();
+  });
+
+/** Before the screen changes: what was asked for closes with the choice in it, and otherwise stays open. */
+export function keepSheet(how: How): () => void {
+  const stays = how !== "push" && !!left()?.matches(".open");
+  return () => {
+    if (stays) left()?.classList.add("open");
+  };
+}
+
+/** A sheet in the address (:target) that was opened here closes with a step back. One that was there has none before it. */
+let openedHere = false;
+addEventListener("hashchange", ({ oldURL }) => {
+  openedHere = !new URL(oldURL).hash && !!location.hash;
+  told();
+});
+
+/** Closes what was asked for, and tells whether there was something. What was chosen has a link of its own for that. */
+export function closeSheet(): boolean {
+  if (left()?.matches(".open")) {
+    left()!.classList.remove("open");
+    told();
+  } else if (openedHere) history.back();
+  else if (location.hash) dropSheet();
+  else return false;
+  return true;
+}
+
+/** Takes the sheet out of the address, which closes it without a step in the history of the browser. */
+export function dropSheet(): void {
+  if (!location.hash) return;
+  location.replace("#");
+  history.replaceState(null, "", location.pathname + location.search);
+}
+
+/** What had the focus last outside of what has come up. */
+let opener: HTMLElement | undefined;
+
+/**
+ * What lies behind a sheet is out of reach, for the keyboard and for who hears the screen too. When a sheet has gone, or
+ * what stood beside the centre, the focus goes back to where it was.
+ */
+function cover(): void {
+  const up = all(".sheet:is(:target, .open, .chosen, .panel)");
+  const sheet = up.find((one) => one.matches(":target, .open")) ?? up[0];
+  const focused = document.activeElement as HTMLElement;
+  const covers = !!sheet && phone.matches;
+  for (const part of all(".rail, .dock, .head, .pane, .panel, .foot, .mode")) part.inert = covers && part !== sheet;
+  if (sheet && !sheet.contains(focused)) {
+    opener = focused;
+    if (covers) focusOn(sheet);
+  } else if (!sheet) {
+    if (isLost()) opener?.focus({ preventScroll: true });
+    opener = undefined;
+  }
+  if (isLost()) focusOn(document.querySelector("main"));
+}
+
+/** A sheet that is pulled down at its upper edge. */
+let pull: { sheet: HTMLElement; grab: HTMLAnchorElement; finger: number; from: number; down: number } | undefined;
+document.addEventListener("pointerdown", (event) => {
+  const grab = elementOf(event.target)?.closest<HTMLAnchorElement>(".grab");
+  if (!grab || pull) return;
+  grab.setPointerCapture(event.pointerId);
+  pull = { sheet: grab.closest<HTMLElement>(".sheet")!, grab, finger: event.pointerId, from: event.clientY, down: 0 };
+  pull.sheet.classList.add("pulled");
+});
+document.addEventListener("pointermove", (event) => {
+  if (event.pointerId !== pull?.finger) return;
+  pull.down = Math.max(0, event.clientY - pull.from);
+  pull.sheet.style.translate = `0 ${pull.down}px`;
+});
+for (const end of ["pointerup", "pointercancel"])
+  document.addEventListener(end, async (event) => {
+    if ((event as PointerEvent).pointerId !== pull?.finger) return;
+    const { sheet, grab, down } = pull;
+    pull = undefined;
+    sheet.classList.remove("pulled");
+    if (down) ignoreClick();
+    const closes = end === "pointerup" && down > 80;
+    sheet.style.translate = closes ? "0 100%" : "";
+    if (!closes) return;
+    await Promise.allSettled(sheet.getAnimations().map(({ finished }) => finished));
+    grab.click();
+  });
+// With a mouse, and with a long press on an iPad, a link would be carried away instead.
+document.addEventListener("dragstart", (event) => {
+  if (pull) event.preventDefault();
+});

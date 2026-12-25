@@ -9,6 +9,8 @@
   height: 100%;
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr);
+  /* The camera of a phone on its side */
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 }
 .rail,
 .dock,
@@ -18,6 +20,10 @@
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+/* A part of the screen has the focus only so that the keys scroll it: it is nothing to press. */
+[tabindex="-1"]:focus {
+  outline: none;
 }
 
 /* ---- The rail ---- */
@@ -368,6 +374,12 @@ a.grab,
   background: var(--fill-2);
 }
 
+/* These stand at the edge of something that scrolls, which would cut off a ring around them. */
+:is(.facts, .tabs) a:focus-visible,
+.grab:focus-visible {
+  outline-offset: -4px;
+}
+
 /* ---- The bar that says that a screen is not shown as it is: a proposal, or how it was ---- */
 .mode {
   grid-area: mode;
@@ -436,6 +448,29 @@ a.grab,
 
 .dock {
   display: none;
+}
+
+/* ---- What was pressed is on its way. It shows as soon as that takes longer than a moment. ---- */
+.turning::before {
+  content: "";
+  position: fixed;
+  z-index: 60;
+  inset: 0 0 auto;
+  border-top: 2px solid var(--ink);
+  transform-origin: left;
+  animation: on-its-way 10s cubic-bezier(0, 0.7, 0.3, 1) 0.15s both;
+}
+@keyframes on-its-way {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(0.95);
+  }
+}
+form[aria-busy="true"] {
+  opacity: 0.5;
+  transition: opacity 0.2s 0.15s;
 }
 
 /* ---- From 1000 px ---- */
@@ -655,9 +690,6 @@ a.grab,
   .sheet.pulled {
     transition: none;
   }
-  .sheet:focus {
-    outline: none;
-  }
   .sheet.left {
     padding-inline: 4px;
   }
@@ -761,6 +793,7 @@ a.grab,
   }
 
   .mode {
+    position: relative; /* for what comes up from it (.no in fronts/change.css) */
     margin: 0;
     border-radius: 16px 16px 0 0;
     flex-wrap: wrap;
@@ -812,5 +845,22 @@ a.grab,
 @keyframes dim {
   from {
     opacity: 0;
+  }
+}
+
+/* ---- Where the system has all colours: no ground and no shadow tells things apart there, so lines do ---- */
+@media (forced-colors: active) {
+  :is(.btn, .write, .find, .pop, .toast, .mode, .sheet, .paper, .centre, .hold, [tabindex="-1"]:focus) {
+    outline: 1px solid;
+    outline-offset: -1px;
+  }
+  .app :is([aria-current], [aria-pressed="true"]) {
+    outline: 3px solid;
+    outline-offset: -3px;
+  }
+  :is(.write, .find):focus-within,
+  :focus-visible:not([tabindex="-1"], textarea, input) {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
   }
 }

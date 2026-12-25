@@ -36,6 +36,20 @@ describe("home", () => {
     await expect(page.getByRole("main")).toContainText("Nothing waits for your answer.");
   });
 
+  it("stays where one is after an answer, with the next question from its title on", async () => {
+    for (const title of ["Which mast?", "Which flag?"])
+      await issue(title, { decision: "Red or blue?\n\n".repeat(9), choices: ["Red", "Blue"] });
+    const page = await open("/", mika, { ...PHONE, viewport: { width: 390, height: 500 } });
+    let loads = 0;
+    page.on("load", () => loads++);
+    const red = opened(page).getByRole("button", { name: /^\d Red/ });
+    await red.click();
+    await expect(opened(page).getByText("Which flag?")).toBeInViewport({ ratio: 1 });
+    await red.click();
+    await expect(page.getByRole("main")).toContainText("Nothing waits for your answer.");
+    expect(loads).toBe(0);
+  });
+
   it("leads to a project by its card, and to the issue by its key", async () => {
     await issue("Which sail?", { decision: "The red one?" });
     const page = await open("/", mika);

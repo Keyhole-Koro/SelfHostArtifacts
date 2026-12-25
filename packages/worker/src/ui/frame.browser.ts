@@ -3,23 +3,19 @@
  * differs, the panes fold, sheets on a phone close with a swipe, long lines fade out at their ends. All of it is a
  * comfort: without this script every link and every form still works.
  */
-import { AHEAD_COOKIE, FOLDED_COOKIE } from "./cookies.ts";
+import { AHEAD_COOKIE } from "./cookies.ts";
 import "./copy.browser.ts";
-import { all, elementOf } from "./dom.browser.ts";
+import { all, elementOf, on, onceStyled, remember } from "./dom.browser.ts";
 import { keepFresh } from "./frame/fresh.browser.ts";
-import { isNear, send, turn } from "./frame/turn.browser.ts";
+import { reveal } from "./frame/lines.browser.ts";
+import { calm, closeSheet, dropSheet, fold, phone, told } from "./frame/sheets.browser.ts";
+import { toast } from "./frame/toast.browser.ts";
+import { goingTo, type How, isNear, isShown, send, turn } from "./frame/turn.browser.ts";
+import { writeOn } from "./frame/writing.browser.ts";
 import type { Lang } from "./lang.ts";
 import { fullTime, shortTime, today } from "./when.ts";
 
 const root = document.documentElement;
-const phone = matchMedia("(max-width: 700px)");
-const wide = matchMedia("(min-width: 1000px)");
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
-
-const remember = (name: string, value: string) => {
-  // biome-ignore lint/suspicious/noDocumentCookie: Safari has no cookieStore before 18.4, and nothing in it needs escaping.
-  document.cookie = `${name}=${value}; path=/; max-age=34560000; samesite=lax`;
-};
 
 // --- Times: the server writes them for the clock that the browser told it last ---
 
@@ -49,32 +45,41 @@ document.addEventListener("click", (event) => {
   const pane = target.closest<HTMLElement>("a[data-pane]");
   if (pane) {
     event.preventDefault();
-    return fold(pane.dataset["pane"] as "left" | "right");
-  }
-  const link = target.closest<HTMLAnchorElement>("a[href]") ?? linkOfRow(target);
-  if (!link || (link.target && link.target !== "_self") || link.hasAttribute("download")) return;
-  if (link.getAttribute("href") === "#") {
-    event.preventDefault();
-    return closeSheet();
-  }
-  if (link.getAttribute("href")!.startsWith("#")) return; // A sheet, which the style opens (:target).
-  if (link.matches("[data-choose-project]") && phone.matches) {
-    event.preventDefault();
-    location.hash = "projects";
+    if (pane.ariaDisabled !== "true") fold(pane.dataset["pane"] as "left" | "right");
     return;
   }
-  const url = new URL(link.href);
-  if (!isNear(url)) return;
+  const link = target.closest<HTMLAnchorElement>("a[href]");
+  if (!link) return linkOfRow(target)?.click();
+  if ((link.target && link.target !== "_self") || link.hasAttribute("download")) return;
+  const href = link.getAttribute("href")!;
+  if (href === "#") closeSheet();
+  else if (href.startsWith("#"))
+    return; // a sheet, which the style opens (:target)
+  else if (link.matches("[data-choose-project]") && phone.matches) location.hash = "projects";
+  else if (isNear(new URL(link.href))) go(link.href, "push", link.closest("[data-open], tr") && link);
+  // The sheet in which another project was chosen does not stand open when one comes back.
+  else return dropSheet();
   event.preventDefault();
-  void turn(link.href, { held: link.closest("[data-open], tr") ? link : null });
+});
+
+// A link that says that it is a button is pressed like one.
+on("keydown", "a[role=button]", (button: HTMLElement, event) => {
+  if (event.key !== " ") return;
+  event.preventDefault();
+  button.click();
 });
 
 /** A row of a table is a link as a whole. */
 const linkOfRow = (target: Element): HTMLAnchorElement | null =>
   getSelection()?.isCollapsed === false ? null : (target.closest("tr[data-row]")?.querySelector("a[href]") ?? null);
 
+function go(address: string, how: How, held?: Element | null): void {
+  clearTimeout(soon); // whoever goes on has left the search
+  void turn(address, how, held);
+}
+
 addEventListener("popstate", () => {
-  if (isNear(new URL(location.href)) && !location.hash) void turn(location.href, { how: "stay" });
+  if (!isShown()) go(location.href, "back");
 });
 
 document.addEventListener("submit", (event) => {
@@ -87,13 +92,14 @@ document.addEventListener("submit", (event) => {
 
 /** A form that asks for another screen. While one goes on writing in it, the way back leads to where one began. */
 function find(form: HTMLFormElement): void {
-  clearTimeout(soon);
   const query = new URLSearchParams(new FormData(form) as unknown as Record<string, string>);
   for (const [name, value] of [...query]) if (!value.trim()) query.delete(name);
+  const now = new URLSearchParams(location.search);
+  // What stands open beside the list need not be among what is found, but is among all.
+  if (now.has("open") && !query.has("q")) query.set("open", now.get("open")!);
   const url = new URL(form.action);
   url.search = query.toString();
-  if (url.href !== location.href)
-    void turn(url.href, { how: new URLSearchParams(location.search).has("q") ? "replace" : "push" });
+  if (url.href !== goingTo()) go(url.href, now.has("q") ? "replace" : "push");
 }
 
 let soon: ReturnType<typeof setTimeout> | undefined;
@@ -106,107 +112,7 @@ for (const wrote of ["input", "compositionend"] as const)
     if (!(event as InputEvent).isComposing) soon = setTimeout(() => find(field.form!), 250);
   });
 
-// --- Panes ---
-
-const project = () => document.querySelector<HTMLElement>(".proj");
-
-/** On a wide screen a folded pane stays folded in this browser; on a narrower one it comes and goes. */
-function fold(pane: "left" | "right"): void {
-  const it = project();
-  if (!it) return;
-  if (wide.matches) {
-    it.classList.toggle(`folded-${pane}`);
-    const folded = ["left", "right"].map((one) => `${one}:${it.classList.contains(`folded-${one}`) ? 1 : 0}`);
-    remember(FOLDED_COOKIE, folded.join(","));
-  } else {
-    it.querySelector(".left")?.classList.toggle("open");
-  }
-  told();
-}
-
-/** After the panes have come or gone in any way: the buttons say it, and a sheet is ready for the next pull. */
-function told(): void {
-  for (const button of all("a[data-pane]")) {
-    const pane = project()?.querySelector(`.${button.dataset["pane"]}`);
-    button.ariaExpanded = String(!!pane && getComputedStyle(pane).display !== "none");
-  }
-  if (!pull) for (const sheet of all(".sheet")) sheet.style.translate = "";
-  cover();
-  fades();
-}
-addEventListener("hashchange", told);
-
-// --- Sheets on a phone ---
-
-/** The one on top: what was chosen closes by its own link, one that was asked for goes back to where it was not. */
-function closeSheet(): void {
-  const open = document.querySelector(".left.open");
-  open?.classList.remove("open");
-  if (open) told();
-  else if (location.hash) history.back();
-}
-
-/** What had the focus before a sheet came up. */
-let before: HTMLElement | undefined;
-
-/** What lies behind a sheet is out of reach, for the keyboard and for who hears the screen too. */
-function cover(): void {
-  const sheets = phone.matches ? all(".sheet:is(:target, .open, .chosen, .panel)") : [];
-  const sheet = sheets.find((one) => one.matches(":target, .open")) ?? sheets[0];
-  const focused = document.activeElement as HTMLElement;
-  for (const part of all(".rail, .dock, .head, .pane, .panel, .foot, .mode")) part.inert = !!sheet && part !== sheet;
-  if (sheet && !sheet.contains(focused)) {
-    before ??= focused;
-    sheet.tabIndex = -1;
-    sheet.focus({ preventScroll: true });
-  } else if (!sheet && before) {
-    if (before.isConnected) before.focus({ preventScroll: true });
-    before = undefined;
-  }
-}
-
-/** A sheet that is pulled down at its upper edge. */
-let pull: { sheet: HTMLElement; grab: HTMLAnchorElement; from: number; down: number } | undefined;
-document.addEventListener("pointerdown", (event) => {
-  const grab = elementOf(event.target)?.closest<HTMLAnchorElement>(".grab");
-  if (!grab) return;
-  grab.setPointerCapture(event.pointerId);
-  pull = { sheet: grab.closest<HTMLElement>(".sheet")!, grab, from: event.clientY, down: 0 };
-  pull.sheet.classList.add("pulled");
-});
-document.addEventListener("pointermove", (event) => {
-  if (!pull) return;
-  pull.down = Math.max(0, event.clientY - pull.from);
-  pull.sheet.style.translate = `0 ${pull.down}px`;
-});
-for (const end of ["pointerup", "pointercancel"])
-  document.addEventListener(end, async () => {
-    if (!pull) return;
-    const { sheet, grab, down } = pull;
-    pull = undefined;
-    sheet.classList.remove("pulled");
-    // The browser takes the end of a pull with a mouse for a click, too.
-    if (down) {
-      const drop = (event: Event) => {
-        if (!event.isTrusted) return; // our own, below
-        event.preventDefault();
-        event.stopPropagation();
-      };
-      addEventListener("click", drop, true);
-      setTimeout(() => removeEventListener("click", drop, true));
-    }
-    const closes = end === "pointerup" && down > 80;
-    sheet.style.translate = closes ? "0 100%" : "";
-    if (!closes) return;
-    await Promise.allSettled(sheet.getAnimations().map(({ finished }) => finished));
-    grab.click();
-  });
-// With a mouse, and with a long press on an iPad, a link would be carried away instead.
-document.addEventListener("dragstart", (event) => {
-  if (pull) event.preventDefault();
-});
-
-// --- Menus (details[data-menu]) close with a choice, on a press elsewhere, and first of all on Escape ---
+// --- Menus (details[data-menu]) close with a choice, on a press elsewhere, and on Escape ---
 
 const menus = () => all<HTMLDetailsElement>("details[data-menu][open]");
 document.addEventListener("pointerdown", (event) => {
@@ -230,70 +136,30 @@ function shut(menu: HTMLDetailsElement): void {
   menu.querySelector("summary")?.focus({ preventScroll: true });
 }
 
+/** One thing at a time, the innermost first: the words of a search, a menu, a sheet, what stands beside the centre. */
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || event.defaultPrevented) return;
+  // While one composes a word the key belongs to that, which Safari says by the number alone.
+  if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+  const field = event.target as HTMLInputElement;
   const [menu] = menus();
-  if (menu) return shut(menu);
-  if (location.hash || document.querySelector(".left.open")) return closeSheet();
-  document.querySelector<HTMLAnchorElement>("a[data-close]")?.click();
+  if (field.matches("[data-live]") && field.value) {
+    event.preventDefault();
+    field.value = "";
+    find(field.form!);
+  } else if (menu) shut(menu);
+  else if (!closeSheet()) document.querySelector<HTMLAnchorElement>("a[data-close]")?.click();
 });
 
-// --- Lines that go on beyond their place ---
-
-const LINES = ".facts, .foot, .chips, .tabs";
-function fades(): void {
-  for (const line of all(LINES)) {
-    line.classList.toggle("goes-on", line.scrollLeft + line.clientWidth < line.scrollWidth - 2);
-    line.classList.toggle("came-from", line.scrollLeft > 2);
-  }
-}
-document.addEventListener("scroll", (event) => elementOf(event.target)?.matches(LINES) && fades(), true);
-addEventListener("resize", told);
-
-/** What is chosen in such a line is in sight. */
-function reveal(): void {
-  for (const chosen of all(".chips [aria-current], .tabs [aria-current]")) {
-    const line = chosen.closest<HTMLElement>(LINES)!;
-    const [from, to] = [chosen.offsetLeft - line.offsetLeft, chosen.offsetWidth];
-    if (from < line.scrollLeft || from + to > line.scrollLeft + line.clientWidth)
-      line.scrollLeft = from - line.clientWidth / 2 + to / 2;
-  }
-}
-
 // --- Whatever a screen has ---
-
-/** A field is as high as what is written in it, also where the browser cannot do that by itself. */
-function grow(field: Element | null): void {
-  if (!(field instanceof HTMLTextAreaElement) || CSS.supports("field-sizing", "content")) return;
-  field.style.height = "auto";
-  field.style.height = `${field.scrollHeight}px`;
-}
-document.addEventListener("input", (event) => grow(event.target as Element));
-
-let going: ReturnType<typeof setTimeout> | undefined;
-/** The line that says what was done goes by itself, and a reload does not say it again. */
-function toast(): void {
-  const url = new URL(location.href);
-  if (url.searchParams.has("did")) {
-    url.searchParams.delete("did");
-    history.replaceState(null, "", url);
-  }
-  clearTimeout(going);
-  const line = document.querySelector<HTMLElement>(".toast");
-  if (!line) return;
-  const under = all(".mode, .dock").find((bar) => getComputedStyle(bar).display !== "none");
-  if (under) line.style.bottom = `${innerHeight - under.getBoundingClientRect().top + 12}px`;
-  going = setTimeout(() => line.remove(), line.querySelector("button, a") ? 8000 : 4000);
-}
 
 function drawn(): void {
   told();
   reveal();
   toast();
+  writeOn();
 }
 document.addEventListener("turned", drawn);
-// Safari does not wait for the style before it runs this, and without it nothing is where it will be.
-if (document.styleSheets.length) drawn();
-else addEventListener("load", drawn);
+onceStyled(drawn);
+addEventListener("load", drawn); // Only now the sheet is there that the address names.
 keepFresh();
 if (!calm.matches) root.classList.add("lively");

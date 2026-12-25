@@ -1,7 +1,7 @@
 /** Which layout the reader has picked, in the page's menu. This browser remembers it. */
 import { all, make } from "../dom.browser.ts";
+import { keep, kept } from "../kept.browser.ts";
 import { draw } from "./draw.browser.ts";
-import { remember, remembered } from "./kept.browser.ts";
 import { area, papers } from "./viewer.browser.ts";
 
 const KEY = "artifact.paperLayout";
@@ -36,12 +36,12 @@ function check(value: string): void {
   for (const choice of choices) choice.checked = choice.value === value;
 }
 
-const last = remembered(KEY) === "pip" ? "pip" : "simple";
+const last = kept(KEY) === "pip" ? "pip" : "simple";
 check(last);
 area.dataset.layout = "simple";
 if (last === "pip") void pick(last);
 for (const choice of choices)
   choice.addEventListener("change", () => {
-    remember(KEY, choice.value);
+    keep(KEY, choice.value);
     void pick(choice.value);
   });

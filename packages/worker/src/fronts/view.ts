@@ -99,7 +99,7 @@ function compareBar(it: Around, front: Front, change: ChangeRow): Html {
     html`<a href="${addressWith(screen.url, { side: now ? "now" : null })}"${spot.now === now ? html` aria-current="true"` : null}>${label}</a>`;
   const answer = (deed: string, inner: Piece) =>
     form(screen, `${frontAddress(project.name)}/changes/${change.n}/${deed}`, { back: without }, inner);
-  const reason = html`<textarea name="answer" rows="2" maxlength="300" aria-label="${t.change.whyNot}" placeholder="${t.change.whyNot}"></textarea><button class="btn">${t.compare.not}</button>`;
+  const reason = html`<textarea name="answer" rows="2" maxlength="300" data-draft="no:${project.name}.${change.n}" aria-label="${t.change.whyNot}" placeholder="${t.change.whyNot}"></textarea><button class="btn">${t.compare.not}</button>`;
   const lines = idea ? [change.why, ...changesBetween(front.shape, idea.shape, screen.lang)] : [t.compare.doesNotFit];
   return bar(
     t.compare.label,

@@ -19,7 +19,7 @@ import { addressNow } from "../site/before.ts";
 import { frame, pagesAddress, projectAddress, type RailProject } from "../ui/frame.ts";
 import { type Html, html, type Piece } from "../ui/html.ts";
 import { hueOf, projectSign, tile } from "../ui/looks.ts";
-import { count, dayHeading, more, row, STATE_SIGNS, time, title } from "../ui/parts.ts";
+import { count, dayHeading, more, row, stateSign, time, title } from "../ui/parts.ts";
 import { type Screen, screenOf } from "../ui/screen.ts";
 import { FRAME_WORDS, KIND_WORDS } from "../ui/words.ts";
 import { type LatestPage, lastIn, latestQuery, looseQuery, type ProjectRow, projectsQuery } from "./store.ts";
@@ -117,7 +117,7 @@ async function cards(
   return html`<nav class="cards" aria-label="${t.projects}">${all.map(
     ({ project, last }, i) =>
       html`<a class="card" href="${projectAddress(project.name)}" style="--h:${hueOf(project)}">${tile(project)}${count(project.waiting)}<span class="what"><b><span>${project.name}</span>${last && time(last.at, screen.clock)}</b>${
-        last && html`<span class="last">${last.state && STATE_SIGNS[last.state]}${title(last.title)}</span>`
+        last && html`<span class="last">${last.state && stateSign(last.state, screen.lang)}${title(last.title)}</span>`
       }</span>${numbers[i] && faces[i]!.draw(numbers[i][0], screen)}</a>`,
   )}${loose > 0 && html`<a class="card loose" href="${pagesAddress(null)}"><span class="what">${t.noProject}</span><span class="face">${KIND_WORDS[screen.lang].nPages(loose)}</span></a>`}</nav>`;
 }

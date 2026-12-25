@@ -23,6 +23,9 @@ export function make<Tag extends keyof HTMLElementTagNameMap>(
   return made;
 }
 
+/** What somebody writes in, or picks. */
+export type Field = HTMLInputElement | HTMLTextAreaElement;
+
 /** The element that an event is about: what was clicked may be the text in it. */
 export const elementOf = (target: EventTarget | null): Element | null =>
   target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
@@ -39,5 +42,29 @@ export function on<Type extends keyof DocumentEventMap, E extends Element>(
   });
 }
 
+/** Calls `act` when the page has its style. Safari runs our scripts before that, while nothing is where it will be. */
+export function onceStyled(act: () => void): void {
+  if (document.styleSheets.length) act();
+  else addEventListener("load", act);
+}
+
+/** The browser reports the end of a pull as a click, too. That one goes nowhere. */
+export function ignoreClick(): void {
+  const ignore = (event: Event) => {
+    if (!event.isTrusted) return; // It is one of our own.
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  addEventListener("click", ignore, true);
+  setTimeout(() => removeEventListener("click", ignore, true));
+}
+
 /** What the server asks of every change that a script sends, as the header x-csrf or in a form's data. */
-export const csrf = (): string => document.querySelector<HTMLMetaElement>('meta[name="csrf"]')?.content ?? "";
+export const csrf = (page: Document = document): string =>
+  page.querySelector<HTMLMetaElement>('meta[name="csrf"]')?.content ?? "";
+
+/** Keeps something in this browser that the server wants to know when it writes a page (cookies.ts). */
+export function remember(cookie: string, value: string): void {
+  // biome-ignore lint/suspicious/noDocumentCookie: Safari has no cookieStore before 18.4, and nothing in it needs escaping.
+  document.cookie = `${cookie}=${value}; path=/; max-age=34560000; samesite=lax`;
+}

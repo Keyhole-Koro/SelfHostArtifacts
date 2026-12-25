@@ -5,7 +5,8 @@
 export function morph(from: Element, to: Element): void {
   if (from.isEqualNode(to)) return;
   attributes(from, to);
-  if (!isSameTitle(from, to)) children(from, to);
+  if (from instanceof HTMLTextAreaElement) text(from, to as HTMLTextAreaElement);
+  else if (!isSameTitle(from, to)) children(from, to);
 }
 
 /** Ours may have marks of ui/phrases.browser.ts in it, of which the server knows nothing. */
@@ -13,17 +14,26 @@ const isSameTitle = (from: Element, to: Element) => from.classList.contains("w")
 
 function attributes(from: Element, to: Element): void {
   for (const { name } of [...from.attributes])
-    if (!to.hasAttribute(name) && !isTheirs(from, name)) from.removeAttribute(name);
+    if (!to.hasAttribute(name) && !isOurs(from, name)) from.removeAttribute(name);
   for (const { name, value } of to.attributes) {
-    if (from.getAttribute(name) === value || isTheirs(from, name)) continue;
+    if (from.getAttribute(name) === value || isOurs(from, name)) continue;
     from.setAttribute(name, value);
     // What somebody has written in a field stands there whatever its attribute says.
     if (name === "value" && from instanceof HTMLInputElement && from !== document.activeElement) from.value = value;
   }
 }
 
-/** Whether something is folded open is the reader's business. */
-const isTheirs = (element: Element, name: string) => name === "open" && element instanceof HTMLDetailsElement;
+/** What the server has written in a field stands there as long as the reader has written nothing in it. */
+function text(from: HTMLTextAreaElement, { defaultValue }: HTMLTextAreaElement): void {
+  if (from.defaultValue === defaultValue) return;
+  const isTheirs = from.value && from.value !== from.defaultValue;
+  from.defaultValue = defaultValue;
+  if (!isTheirs) from.value = defaultValue;
+}
+
+/** Only this page knows that a form is on its way, where the focus is, and what its reader has folded open. */
+const isOurs = (element: Element, name: string) =>
+  name === "aria-busy" || name === "tabindex" || (name === "open" && element instanceof HTMLDetailsElement);
 
 function children(from: Element, to: Element): void {
   const old = new Map<string, Element>();
@@ -38,6 +48,8 @@ function children(from: Element, to: Element): void {
     while (at instanceof Element && keyOf(at) && !wanted.has(keyOf(at))) at = removed(at);
     const key = next instanceof Element ? keyOf(next) : "";
     const same = key ? old.get(key) : at && !keyOf(at) && isLike(at, next) ? at : undefined;
+    // What has no key gives way to what has one, which stays in its place: a frame that is moved loads anew.
+    if (key && same) while (at && at !== same && !keyOf(at)) at = removed(at);
     if (!same) {
       from.insertBefore(document.importNode(next, true), at);
       continue;

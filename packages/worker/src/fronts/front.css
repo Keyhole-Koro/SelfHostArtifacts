@@ -411,6 +411,11 @@ tr[aria-selected="true"] td:last-child {
 /* ---- Answers ---- */
 .answer {
   margin-top: 12px;
+  transition: opacity 0.3s;
+}
+.just-opened .answer {
+  opacity: 0.5;
+  pointer-events: none;
 }
 .choices {
   max-width: 46em;

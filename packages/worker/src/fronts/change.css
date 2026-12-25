@@ -400,6 +400,9 @@
 .cell > .hold {
   inset: -9px;
 }
+.hold:focus-visible {
+  outline-offset: -3px;
+}
 .grip {
   position: absolute;
   top: 0;
@@ -442,7 +445,11 @@
 :is(.facts, .foot) > .slot::after {
   --long: 7px;
 }
-.takes > .slot {
+/* An empty region is not made lower by the line: then what the finger points at would be another one. */
+.takes > .slot::after {
+  --mark: var(--ink);
+}
+.slot + .here {
   display: none;
 }
 .here {
@@ -587,6 +594,9 @@
     bottom: 0;
     margin-inline: -10px;
     width: auto;
+  }
+  .arranging > .mode::after {
+    inset-inline: 0;
   }
   .moves {
     flex: 1 0 100%;

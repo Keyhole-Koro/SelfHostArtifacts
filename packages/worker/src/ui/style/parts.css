@@ -493,8 +493,9 @@ mark {
   font-variant-numeric: tabular-nums;
 }
 a.fact {
-  padding-block: 12px;
-  margin-block: -12px;
+  padding: 12px 8px;
+  margin: -12px -8px;
+  border-radius: 10px;
 }
 a.fact[target] {
   gap: 2px;
@@ -552,7 +553,9 @@ a.fact[target] {
 .toast p {
   padding: 10px 12px 10px 0;
 }
-.toast button {
+.toast :is(a, button) {
+  display: inline-flex;
+  align-items: center;
   font-weight: 600;
   min-height: 40px;
   padding: 0 14px;

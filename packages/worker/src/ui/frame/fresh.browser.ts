@@ -1,5 +1,5 @@
-import { all } from "../dom.browser.ts";
-import { isGoingOn, turn } from "./turn.browser.ts";
+import { all, type Field } from "../dom.browser.ts";
+import { isGoingOn, isShown, turn } from "./turn.browser.ts";
 
 /**
  * A screen that stays open follows what agents and other people do. Twice a minute, and whenever somebody comes back to
@@ -29,15 +29,14 @@ for (const sign of ["pointerdown", "pointermove", "keydown", "input", "wheel", "
     { capture: true, passive: true },
   );
 
-/** They are in the middle of something: another screen is on its way, a menu is open, a text is not sent yet. */
+/** They are in the middle of something: another screen is on its way, a menu is open, a text is being written. */
 const isBusy = (): boolean =>
   isGoingOn() ||
   Date.now() - touched < STILL ||
   getSelection()?.isCollapsed === false ||
   !!document.querySelector("details[data-menu][open], .toast, .lifted, .pulled") ||
-  all<HTMLInputElement | HTMLTextAreaElement>("textarea, input:not([type=hidden])").some(
-    ({ value, defaultValue }) => value !== defaultValue,
-  );
+  isWriting(document.activeElement as Field);
+const isWriting = (field: Field) => field.matches("textarea, input") && field.value !== field.defaultValue;
 
 let asking = false;
 async function look(): Promise<void> {
@@ -49,8 +48,9 @@ async function look(): Promise<void> {
     // They are not signed in any more, or the project is gone: what somebody reads stays there.
     if (!answer.ok || answer.redirected) return;
     const { pulse } = (await answer.json()) as { pulse: string };
-    const isNew = pulse !== app()?.dataset["pulse"] || Date.now() - drawn > WHOLE_AFTER;
-    if (isNew && !isBusy()) await turn(location.href, { how: "stay", held: firstInSight(), quiet: true });
+    // New is also a screen that the way back did not reach, as there was no network.
+    const isNew = !isShown() || pulse !== app()?.dataset["pulse"] || Date.now() - drawn > WHOLE_AFTER;
+    if (isNew && !isBusy()) await turn(location.href, "refresh", firstInSight());
   } catch {
     // No network: the next time.
   } finally {

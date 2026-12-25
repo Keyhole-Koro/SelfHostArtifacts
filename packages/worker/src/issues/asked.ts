@@ -70,7 +70,7 @@ const WORDS = inLanguages({
 
 /**
  * Issues that wait. One stands open, the others are a line each: answering one thing after the other is easier than
- * choosing. `leadsTo` says where the key of an issue leads.
+ * choosing. Our script keeps that so (ui/frame/asked.browser.ts). `leadsTo` says where the key of an issue leads.
  */
 export const drawAsked = (
   issues: readonly AskedIssue[],
@@ -79,7 +79,7 @@ export const drawAsked = (
 ): Html =>
   html`<div class="asks">${issues.map(
     (issue, i) =>
-      html`<details class="q" name="asked" data-key="${issue.key}"${i ? null : html` open`}><summary class="q-top"><span class="dot"></span><span class="t">${title(issue.title)}</span><a class="k" href="${leadsTo(issue.key)}">${named && html`<span class="of">${issue.project} </span>`}${issue.key}</a></summary><div class="in">${answers(issue, screen, { mayAnswer })}</div></details>`,
+      html`<details class="q" data-key="${issue.key}"${i ? null : html` open`}><summary class="q-top"><span class="dot"></span><span class="t">${title(issue.title)}</span><a class="k" href="${leadsTo(issue.key)}">${named && html`<span class="of">${issue.project} </span>`}${issue.key}</a></summary><div class="in">${answers(issue, screen, { mayAnswer })}</div></details>`,
   )}</div>`;
 
 /** The questions of an issue, each with what can be said to it: a tap on a choice, or an answer in one's own words. */
@@ -87,9 +87,9 @@ export function answers(issue: AskedIssue, screen: Screen, { mayAnswer }: { mayA
   const t = WORDS[screen.lang];
   const questions = JSON.parse(issue.questions) as Question[];
   if (!questions.length)
-    return html`<p class="soft">${t.asksNothing}</p>${mayAnswer ? form(html`${field()}${settle()}`) : null}`;
+    return html`<p class="soft">${t.asksNothing}</p>${mayAnswer ? form(html`${field(issue.key)}${settle()}`) : null}`;
   return questions.map((question) => {
-    const inner = question.choices.length ? choose(question) : html`${field()}${settle()}`;
+    const inner = question.choices.length ? choose(question) : html`${field(question.id)}${settle()}`;
     return html`<div class="ask">${folded(question.body, screen)}${mayAnswer ? form(inner, question) : null}</div>`;
   });
 
@@ -100,15 +100,15 @@ export function answers(issue: AskedIssue, screen: Screen, { mayAnswer }: { mayA
   }
 
   /** One under the other, to compare them, and with numbers, for somebody may speak of "the second one". */
-  function choose({ choices, recommended }: Question): Html {
+  function choose({ id, choices, recommended }: Question): Html {
     return html`<div class="choices">${choices.map((choice, i) => {
       const says = choice === recommended && html`<span class="tag">${t.recommended}</span>`;
       return html`<button class="choice" name="choice" value="${choice}"><span class="n">${i + 1}</span>${title(choice)}${says}</button>`;
-    })}<details class="other"><summary class="choice"><span class="n">${icon("write", 16)}</span>${title(t.other)}</summary>${field()}</details></div>`;
+    })}<details class="other"><summary class="choice"><span class="n">${icon("write", 16)}</span>${title(t.other)}</summary>${field(id)}</details></div>`;
   }
 
-  function field(): Html {
-    return html`<div class="write"><textarea name="body" rows="1" aria-label="${t.write}" placeholder="${t.write}"></textarea><button class="btn go">${t.answer}</button></div>`;
+  function field(about: string): Html {
+    return html`<div class="write"><textarea name="body" rows="1" data-draft="answer:${about}" aria-label="${t.write}" placeholder="${t.write}"></textarea><button class="btn go">${t.answer}</button></div>`;
   }
 
   function settle(): Html {

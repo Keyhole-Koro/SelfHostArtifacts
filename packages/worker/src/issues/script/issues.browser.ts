@@ -9,9 +9,10 @@
  * Here is what happens when; how it is done is in the files beside this one, each with the state that it needs.
  */
 import { all, elementOf, on } from "../../ui/dom.browser.ts";
+import { keepDraft, restoreDrafts } from "../../ui/drafts.browser.ts";
+import { fitAll } from "../../ui/fit.browser.ts";
 import { dropCard, holdCard, letCardGo, liftCard, markColumn } from "./board.browser.ts";
-import { keepDraft, restoreDrafts } from "./drafts.browser.ts";
-import { fit, offerIssues } from "./fields.browser.ts";
+import { offerIssues } from "./fields.browser.ts";
 import { filter, filterSoon } from "./filters.browser.ts";
 import { keepFold, restoreFolds } from "./folds.browser.ts";
 import { dropPictures, holdPictures, markField, pastePictures, pickPictures } from "./pictures.browser.ts";
@@ -45,26 +46,17 @@ on("click", "[data-close]", giveUp);
 // --- Writing ---
 
 on("input", "[data-draft]", keepDraft);
-on("input", "textarea", fit);
 on("focusin", "[data-options]", offerIssues);
 on("click", "[data-toggle-preview]", togglePreview);
 on("paste", "textarea[data-upload]", pastePictures);
 on("change", "[data-pick]", pickPictures);
-// These two do not bubble.
-document.addEventListener(
-  "toggle",
-  ({ target }) => {
-    if (target instanceof HTMLDetailsElement && target.open) all<HTMLTextAreaElement>("textarea", target).forEach(fit);
-  },
-  true,
-);
 document.addEventListener(
   "invalid",
   ({ target }) => {
     // Something is missing in a text that is behind its preview.
     if (target instanceof HTMLTextAreaElement && target.hidden) leavePreview(target.form!);
   },
-  true,
+  true, // It does not bubble.
 );
 
 // --- Lists ---
@@ -133,7 +125,7 @@ function ready(root: ParentNode): void {
   // They would do nothing without this script, so the site hides them.
   for (const control of all("label.pictures, [data-toggle-preview]", root)) control.hidden = false;
   restoreDrafts(root);
-  all<HTMLTextAreaElement>("textarea", root).forEach(fit);
+  fitAll(root);
 }
 document.addEventListener("parts", ({ target }) => ready(target as HTMLElement));
 ready(document);

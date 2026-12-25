@@ -20,6 +20,19 @@ describe("sign-in and roles", () => {
     expect(res.headers.get("location")).toBe("/auth/login?next=%2Fsettings");
   });
 
+  it("leads back from a form to the page that it stands on, and never to another site", async () => {
+    const from = async (referer: string) => {
+      const res = await SELF.fetch(`${ORIGIN}/issues/HAR-1/comments`, {
+        method: "POST",
+        headers: { origin: ORIGIN, referer },
+        redirect: "manual",
+      });
+      return res.headers.get("location");
+    };
+    expect(await from(`${ORIGIN}/p/Harbor?open=HAR-1`)).toBe("/auth/login?next=%2Fp%2FHarbor%3Fopen%3DHAR-1");
+    expect(await from("https://evil.example/p/Harbor")).toBe("/auth/login?next=%2F");
+  });
+
   it("dev login (DEV_LOGIN) signs in as the owner with a strict session cookie", async () => {
     const res = await browserGet("/auth/login?next=/settings");
     expect(res.headers.get("location")).toBe("/settings");

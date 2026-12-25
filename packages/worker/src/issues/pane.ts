@@ -8,7 +8,7 @@ import { attributes, type Html, html, type Piece, raw } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import { inLanguages } from "../ui/lang.ts";
 import { hueOf, type KnownProject } from "../ui/looks.ts";
-import { title as called, form, row, STATE_SIGNS, time } from "../ui/parts.ts";
+import { title as called, form, row, STATES, stateSign, time } from "../ui/parts.ts";
 import { addressAfter, addressWith, type Screen } from "../ui/screen.ts";
 import { KIND_WORDS } from "../ui/words.ts";
 import { type AskedIssue, answers, QUESTIONS } from "./asked.ts";
@@ -187,15 +187,15 @@ export function drawPane(rows: PaneRow[] | undefined, screen: Screen, { mayAnswe
 
   /** Its state, and for whoever may change it all others to choose from. */
   function stands({ key, state: now, changeable }: PaneRow): Html {
-    const says = html`${STATE_SIGNS[now]}<span>${k.states[now]}</span>`;
+    const says = html`${stateSign(now)}<span>${k.states[now]}</span>`;
     if (!changeable || screen.viewer.sessionKind !== "full") return says;
     const back = addressAfter(screen, "moved", `${key}.${now}`);
-    const states = Object.entries(STATE_SIGNS).map(([state, sign]) => {
+    const states = STATES.map((state) => {
       const isNow = state === now;
       return html`<button class="row" name="state" value="${state}"${attributes({
         type: isNow && "button", // which changes nothing
         "aria-current": isNow && "true",
-      })}>${sign}<span class="t">${k.states[state as IssueState]}</span></button>`;
+      })}>${stateSign(state)}<span class="t">${k.states[state]}</span></button>`;
     });
     return html`<details class="menu stands" data-menu><summary aria-label="${t.state}: ${k.states[now]}">${says}${icon("down", 16)}</summary><div class="pop">${form(screen, `/issues/${key}`, { back }, states)}</div></details>`;
   }
@@ -215,7 +215,7 @@ export function drawPane(rows: PaneRow[] | undefined, screen: Screen, { mayAnswe
         row({
           href: addressWith(screen.url, { open: key }),
           title,
-          sign: STATE_SIGNS[state],
+          sign: stateSign(state, screen.lang),
           under: [key],
           data: { "data-open": true },
         }),

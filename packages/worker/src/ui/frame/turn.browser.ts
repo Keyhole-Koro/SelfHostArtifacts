@@ -1,104 +1,166 @@
-import { all } from "../dom.browser.ts";
+import { all, csrf, make } from "../dom.browser.ts";
+import type { Lang } from "../lang.ts";
+import { refusalWords } from "../refusal-words.ts";
+import { keepAsked } from "./asked.browser.ts";
+import { keepFocus } from "./focus.browser.ts";
 import { morph } from "./morph.browser.ts";
+import { calm, dropSheet, keepSheet, phone } from "./sheets.browser.ts";
+import { keepSpots } from "./spots.browser.ts";
+import { say } from "./toast.browser.ts";
+import { SCRIPT_WORDS } from "./words.ts";
+import { arrived } from "./writing.browser.ts";
 
 /**
- * Going to another address of the same project without loading the page anew: the server draws the whole screen as always,
- * and only what differs in it changes here. Without this script the same links and forms load the same screens.
+ * Going to another address of the same project without loading the page anew, or to home after an answer there: the server
+ * draws the whole screen as always, and only what differs in it changes here. Without this script the same links and forms
+ * load the same screens.
  */
 
+const root = document.documentElement;
+const lang = root.lang as Lang;
+const t = SCRIPT_WORDS[lang];
 const app = (from: ParentNode = document) => from.querySelector<HTMLElement>(".app");
 
-/** The part of the site within which screens are turned this way: "/p/Harbor". */
-const placeOf = (url: URL): string | undefined =>
-  url.origin === location.origin ? /^\/p\/[^/]+/.exec(url.pathname)?.[0] : undefined;
+/** The part of the site within which screens are turned this way: home, or a project ("/p/Harbor"). */
+function placeOf({ origin, pathname, search }: URL): string | undefined {
+  if (origin !== location.origin) return undefined;
+  return pathname + search === "/" ? "/" : /^\/p\/[^/]+/.exec(pathname)?.[0];
+}
 export const isNear = (url: URL): boolean => !!placeOf(url) && placeOf(url) === placeOf(new URL(location.href));
 
-/** What was asked for last. Only that is shown, whatever else comes back. */
-let latest: AbortController | undefined;
-function ask(): AbortSignal {
-  latest?.abort();
-  latest = new AbortController();
-  return latest.signal;
+/** What was just done stands in an address for the server alone: a reload would say it again. */
+function withoutDid(address: URL | string): URL {
+  const url = new URL(address);
+  if (url.searchParams.has("did")) url.searchParams.delete("did");
+  return url;
 }
-const root = document.documentElement;
+history.replaceState(null, "", withoutDid(location.href));
+
+/** The address without what only opens a sheet. */
+const addressNow = () => location.pathname + location.search;
+/** The one whose screen is shown. */
+let shown = addressNow();
+export const isShown = (): boolean => shown === addressNow();
+
+/** What was asked for last. Only that is shown, whatever else comes back. */
+let latest: { address: string; stop: AbortController } | undefined;
+function ask(address: string): AbortSignal {
+  latest?.stop.abort();
+  latest = { address, stop: new AbortController() };
+  return latest.stop.signal;
+}
 /** Another screen is on its way. */
 export const isGoingOn = (): boolean => root.classList.contains("turning");
+/** Where the reader will be, as soon as it is there. */
+export const goingTo = (): string => (isGoingOn() ? latest!.address : location.href);
 const isDone = (signal: AbortSignal) => {
-  if (latest?.signal === signal) root.classList.remove("turning");
+  if (latest?.stop.signal === signal) root.classList.remove("turning");
 };
 
-export interface Turn {
-  /** What becomes of the history of the browser: a new entry, another address for this one, or nothing. */
-  how?: "push" | "replace" | "stay";
-  /** An element whose place on the screen stays the same, as it is under the finger. */
-  held?: Element | null | undefined;
-  /** Nobody asked for it: when it does not work, everything stays as it is. */
-  quiet?: boolean;
-}
+/**
+ * How a screen comes in the place of the one before: with a step in the history of the browser that leads back to that
+ * one, without a step, as the way back itself (or forward again), or because something in it is new. For the last nobody
+ * has asked: when it does not work, everything stays as it is.
+ */
+export type How = "push" | "replace" | "back" | "refresh";
 
-export async function turn(url: string, { how = "push", held, quiet = false }: Turn = {}): Promise<void> {
-  const signal = ask();
-  root.classList.toggle("turning", !quiet);
+/** `held` is an element whose place on the screen stays the same, as it is under the finger. */
+export async function turn(address: string, how: How = "push", held?: Element | null): Promise<void> {
+  const signal = ask(address);
+  const isAsked = how !== "refresh";
+  root.classList.toggle("turning", isAsked);
   try {
-    const answer = await fetch(url, { signal, headers: { accept: "text/html" } });
-    if (!quiet || (answer.ok && !answer.redirected)) await show(answer, { how, held }, url);
-  } catch (error) {
-    if (!quiet && (error as Error).name !== "AbortError") location.assign(url);
+    const answer = await reach(address, { signal });
+    if (signal.aborted) return;
+    if (answer && (isAsked || (answer.ok && isNear(answer.url)))) await show(answer, how, signal, held);
+    else if (isAsked) say(t.unreachable);
   } finally {
     isDone(signal);
   }
 }
 
-/** Sends a form as if the page did, and shows where it leads. What the server refuses, it says in a line. */
-export async function send(form: HTMLFormElement, button: HTMLElement | null, held?: Element | null): Promise<void> {
+/**
+ * Sends a form as if the page did, and shows where it leads. What the server refuses, it says in a line. Another press
+ * on the form does nothing until its answer is there.
+ */
+export async function send(form: HTMLFormElement, button: HTMLElement | null): Promise<void> {
+  if (form.ariaBusy === "true") return;
   const body = new URLSearchParams(new FormData(form, button) as unknown as Record<string, string>);
-  const signal = ask();
+  const signal = ask(location.href);
   root.classList.add("turning");
-  form.inert = true;
+  form.ariaBusy = "true";
   try {
-    const answer = await fetch(form.action, { method: "post", body, headers: { accept: "text/html" } });
-    // They have gone on to another screen meanwhile, and stay there.
-    if (signal.aborted) return answer.ok ? undefined : say(await answer.text());
-    if (!answer.ok) {
-      // It is refused because something is not any more as this screen shows it.
-      await turn(location.href, { how: "stay" });
-      return say(await answer.text());
+    const answer = await post(form.action, body);
+    form.ariaBusy = null;
+    if (!answer || answer.url.pathname.startsWith("/auth/")) {
+      form.dispatchEvent(new Event("unsent", { bubbles: true })); // What shows already as if it were done goes back.
+      return answer ? say(t.signedOut, signIn()) : say(t.notSent);
     }
-    form.reset();
-    await show(answer, { how: "replace", held }, form.action);
-  } catch {
-    say(
-      document.documentElement.lang === "ja"
-        ? "送信できませんでした。通信を確かめてください。"
-        : "Not sent. Is the network there?",
-    );
+    if (answer.ok) arrived(form, body);
+    if (answer.ok && !signal.aborted) return await show(answer, "replace", signal, form);
+    // It is refused because something is not any more as this screen shows it. Or they have gone on to another screen
+    // meanwhile, and stay there: what has changed shows on that one too, unless a third one is on its way.
+    if (!signal.aborted || !isGoingOn()) await turn(location.href, "refresh");
+    if (!answer.ok) say(refusalWords(answer.status, answer.text, lang));
   } finally {
-    form.inert = false;
     isDone(signal);
   }
 }
 
-async function show(answer: Response, { how, held }: Turn, asked: string): Promise<void> {
-  const url = new URL(answer.url || asked, location.href);
-  url.hash = new URL(asked, location.href).hash;
-  const next = new DOMParser().parseFromString(await answer.text(), "text/html");
+/** Whoever has signed in again since this screen was drawn has another token now than its forms. Then it goes once more. */
+async function post(address: string, body: URLSearchParams): Promise<Answer | undefined> {
+  const answer = await reach(address, { method: "post", body });
+  if (answer?.status !== 403) return answer;
+  const token = csrf(pageOf((await reach(location.href))?.text ?? ""));
+  if (!token || token === body.get("csrf")) return answer;
+  body.set("csrf", token);
+  return reach(address, { method: "post", body });
+}
+
+/** The way to sign in again, and back here. */
+const signIn = () => make("a", { href: `/auth/login?next=${encodeURIComponent(addressNow())}` }, t.signIn);
+
+interface Answer {
+  ok: boolean;
+  status: number;
+  /** Where it has led to. */
+  url: URL;
+  text: string;
+}
+
+/** Undefined when the site cannot be reached, or need not be any more. */
+async function reach(address: string, what: RequestInit = {}): Promise<Answer | undefined> {
+  try {
+    const answer = await fetch(address, { headers: { accept: "text/html" }, ...what });
+    return { ok: answer.ok, status: answer.status, url: new URL(answer.url), text: await answer.text() };
+  } catch {
+    return undefined;
+  }
+}
+
+const pageOf = (text: string): Document => new DOMParser().parseFromString(text, "text/html");
+
+async function show(answer: Answer, how: How, signal: AbortSignal, held?: Element | null): Promise<void> {
+  const next = pageOf(answer.text);
+  const url = withoutDid(answer.url);
   const [from, to] = [app(), app(next)];
   // Somewhere else, as when one has to sign in again, or a newer version of the site.
-  if (!isNear(url) || !from || !to || version(next) !== version(document)) return location.assign(url);
+  if (!isNear(url) || !from || !to || version(next) !== version(document))
+    return how === "refresh" ? location.reload() : location.assign(answer.url);
   document.title = next.title;
-  if (how === "push") history.pushState(null, "", url);
-  else if (how === "replace") history.replaceState(null, "", url);
+  record(url, how);
 
-  const top = held?.isConnected ? held.getBoundingClientRect().top : undefined;
   const change = () => {
-    const place = placeKey(from);
+    if (signal.aborted) return;
+    const after = [keepAsked(held), keepFocus(), keepSheet(how), keepSpots(how, held)];
     morph(from, to);
-    openOne(from, to);
-    if (place !== placeKey(from)) from.querySelector(".centre")?.scrollTo({ top: 0 });
-    else if (top !== undefined && held!.isConnected) keepAt(held!, top);
+    for (const settle of after) settle();
+    // On the way back a search is again as it was, also for whoever has not left its field.
+    if (how === "back")
+      for (const field of all<HTMLInputElement>("[data-live]", from)) field.value = field.defaultValue;
     document.dispatchEvent(new Event("turned"));
   };
-  if (sameSize(from, to) || !document.startViewTransition || calm.matches || innerWidth <= 700) return change();
+  if (sameSize(from, to) || !document.startViewTransition || calm.matches || phone.matches) return change();
   // Panes glide to their new size instead of jumping.
   root.classList.add("glide");
   const transition = document.startViewTransition(change);
@@ -107,7 +169,18 @@ async function show(answer: Response, { how, held }: Turn, asked: string): Promi
   void transition.finished.finally(() => root.classList.remove("glide"));
 }
 
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
+/** Writes the address of the screen that comes into the history of the browser. */
+function record(url: URL, how: How): void {
+  if (how === "push" && !location.hash && url.href !== location.href) history.pushState(null, "", url);
+  else if (how === "push" || how === "replace") {
+    // The sheet in which something was chosen closes, and the way back does not lead to it. A form leaves it open.
+    if (how === "push") dropSheet();
+    else url.hash = location.hash;
+    history.replaceState(null, "", url);
+  }
+  shown = addressNow();
+}
+
 const panesOf = (root: Element) => root.querySelector(".proj")?.className;
 const sameSize = (from: Element, to: Element) => panesOf(from) === panesOf(to);
 /** Of the scripts and the style: with another one, the page has to load anew. */
@@ -115,31 +188,3 @@ const version = (page: Document) =>
   all<HTMLScriptElement | HTMLLinkElement>("script[src], link[rel=stylesheet]", page)
     .map((file) => file.getAttribute("src") ?? file.getAttribute("href"))
     .join();
-/** Another list, or another page in the centre, begins at its top. */
-const placeKey = (root: Element) => root.querySelector<HTMLElement>(".centre")?.dataset["place"] ?? location.pathname;
-
-/** Of things of which one is open at a time, the one that the server means, when none of those here is left. */
-function openOne(from: Element, to: Element): void {
-  for (const wanted of all<HTMLDetailsElement>("details[name][open]", to)) {
-    const group = all<HTMLDetailsElement>(`details[name="${wanted.name}"]`, from);
-    if (group.some((one) => one.open)) continue;
-    const same = group.find((one) => one.dataset["key"] === wanted.dataset["key"]);
-    if (same) same.open = true;
-  }
-}
-
-function keepAt(element: Element, top: number): void {
-  const pane = element.closest(".pane");
-  if (pane) pane.scrollTop += element.getBoundingClientRect().top - top;
-}
-
-/** A line at the lower edge, for what no screen says. */
-export function say(text: string): void {
-  document.querySelector(".toast")?.remove();
-  const toast = document.createElement("div");
-  toast.className = "toast";
-  toast.role = "status";
-  toast.append(Object.assign(document.createElement("p"), { textContent: text.trim().slice(0, 300) }));
-  app()?.append(toast);
-  document.dispatchEvent(new Event("turned"));
-}

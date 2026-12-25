@@ -1,17 +1,19 @@
 import { describe, expect, it } from "@artifact/testing";
-import { drawnSize, keyFor, pictureLink, pictureMark, pictureName, refusalWords } from "../src/issues/script/rules.ts";
+import { drawnSize, keyFor, pictureLink, pictureMark, pictureName } from "../src/issues/script/rules.ts";
+import { refusalWords } from "../src/ui/refusal-words.ts";
 
-describe("what the script of the issues says", () => {
-  it("tells what the site said when it refuses, from JSON too", () => {
+describe("what our scripts say when the site refuses", () => {
+  it("is what the site said, from JSON too", () => {
     expect(refusalWords(404, "There is no such issue (any more).")).toBe("There is no such issue (any more).");
     expect(refusalWords(400, '{"error":"Not a picture."}')).toBe("Not a picture.");
     expect(refusalWords(400, "{rope} is no key.")).toBe("{rope} is no key.");
   });
 
-  it("does not repeat a page that something on the way has sent", () => {
+  it("is no page that something on the way has sent", () => {
     const own = "It did not work (502). Try again.";
     for (const answer of ["", "<h1>Bad gateway</h1>", "x".repeat(600), '{"error":{"code":"internal"}}'])
       expect(refusalWords(502, answer)).toBe(own);
+    expect(refusalWords(502, "<h1>Bad gateway</h1>", "ja")).toContain("もう一度");
   });
 });
 

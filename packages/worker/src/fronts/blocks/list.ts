@@ -2,7 +2,7 @@ import { FRONT_FIELDS, type FrontBlock, type FrontKind, type IssueState, type Wh
 import { type Sql, sql } from "../../core/sql.ts";
 import { type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
-import { row as line, more, STATE_SIGNS, time, title } from "../../ui/parts.ts";
+import { row as line, more, stateSign, time, title } from "../../ui/parts.ts";
 import { column, columns, countOf, KINDS, type Look, rowsOf, type WideLook, wordOf } from "../kinds.ts";
 import { nameOfRows, nameOfValue } from "../row-names.ts";
 import { type Draw, goneIn, listAddress, rowAddress, type Scene, signOf } from "../scene.ts";
@@ -157,7 +157,7 @@ function drawRows(block: ListBlock, rows: ListRow[], scene: Scene): Html {
       // Of which project it is counts more there than its state, which the heading above it says.
       sign:
         signOf(scene, row["project"] as string | null) ??
-        (row.state ? STATE_SIGNS[row.state] : html`<span class="ic">${icon("page", 18)}</span>`),
+        (row.state ? stateSign(row.state, scene.screen.lang) : html`<span class="ic">${icon("page", 18)}</span>`),
       under: [
         scene.projects && row["project"],
         ...under.map((field) => (field === "priority" ? drawUrgency(row, scene) : drawValue(field, row, scene))),
@@ -186,7 +186,7 @@ function drawTable(block: ListBlock, rows: ListRow[], scene: Scene): Html {
     (field) => html`<th class="${kind(field)}">${t.fields[field]}</th>`,
   )}</tr></thead><tbody>${rows.map(
     (row) =>
-      html`<tr data-row aria-selected="${String(isChosen(block, row, scene))}"><td><div class="cell">${row.state ? STATE_SIGNS[row.state] : null}<a href="${rowAddress(scene, block.of, row.id)}"${opens(block)["data-open"] ? html` data-open` : null}>${title(row.title)}</a></div></td>${fields.map(
+      html`<tr data-row aria-selected="${String(isChosen(block, row, scene))}"><td><div class="cell">${row.state ? stateSign(row.state, scene.screen.lang) : null}<a href="${rowAddress(scene, block.of, row.id)}"${opens(block)["data-open"] ? html` data-open` : null}>${title(row.title)}</a></div></td>${fields.map(
         (field) => html`<td class="${kind(field)}">${drawValue(field, row, scene)}</td>`,
       )}</tr>`,
   )}</tbody></table></div>`;

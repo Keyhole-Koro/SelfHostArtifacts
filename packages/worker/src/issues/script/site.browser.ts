@@ -1,6 +1,6 @@
 /** How the script sends something to the site, and what the person hears when that does not work. */
 import { csrf } from "../../ui/dom.browser.ts";
-import { refusalWords } from "./rules.ts";
+import { refusalWords } from "../../ui/refusal-words.ts";
 import { toast } from "./toast.browser.ts";
 
 const UNREACHABLE = "The site cannot be reached. What you wrote is still here.";

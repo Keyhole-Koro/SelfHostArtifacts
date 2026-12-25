@@ -1,19 +1,5 @@
 /** What the script of the issues' pages decides without the page. */
 
-/** What the person is told when the site refuses: its own words, but no page that something on the way has sent. */
-export function refusalWords(status: number, answer: string): string {
-  let words = answer;
-  if (answer.startsWith("{")) {
-    try {
-      words = JSON.parse(answer).error || answer;
-    } catch {
-      // It only looks like JSON.
-    }
-  }
-  if (words && words.length < 600 && !words.startsWith("<")) return words;
-  return `It did not work (${status}). Try again.`;
-}
-
 /** A key for a project that the site does not know: what its name begins with. A key begins with a letter. */
 export const keyFor = (project: string): string =>
   project

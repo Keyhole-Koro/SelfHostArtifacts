@@ -1,17 +1,20 @@
 import type { IssueState } from "@artifact/shared";
 import { attributes, type Html, html, type Piece, raw } from "./html.ts";
 import { icon } from "./icons.ts";
+import type { Lang } from "./lang.ts";
 import { justDone, type Screen } from "./screen.ts";
 import { type Clock, dayName, fullTime, shortDay, shortTime, timeOfDay, today } from "./when.ts";
+import { KIND_WORDS } from "./words.ts";
 
 // The parts that many screens have. How they look is in style/parts.css.
 
 /**
  * A title, or another short text that somebody wrote. Its lines break between words (style/base.css), and a number stays
- * on one line with what it counts. Japanese says that it is, as the site itself may speak another language.
+ * on one line with what it counts. Japanese says that it is, as the site itself may speak another language, and Hebrew
+ * runs its own way.
  */
 export const title = (text: string): Html =>
-  html`<span class="w"${/[ぁ-ヿ]/.test(text) ? html` lang="ja"` : null}>${text.replace(/(\d) (?=[ぁ-ヿ一-鿿])/g, "$1\u00a0")}</span>`;
+  html`<span class="w" dir="auto"${/[ぁ-ヿ]/.test(text) ? html` lang="ja"` : null}>${text.replace(/(\d) (?=[ぁ-ヿ一-鿿])/g, "$1\u00a0")}</span>`;
 
 /** A sentence in two halves, with a command between them as somebody has to type it. */
 export const withCommand = (command: string, [before = "", after = ""]: readonly string[]): Html =>
@@ -64,24 +67,25 @@ export const count = (n: number): Piece => n > 0 && html`<span class="count">${n
 /** How many are only news. */
 export const newsCount = (n: number): Piece => n > 0 && html`<span class="count quiet">${n > 99 ? "99+" : n}</span>`;
 
-const signOf = (inner: string) =>
-  raw(`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">${inner}</svg>`);
 const ring = (colour: string, more = "") =>
   `<circle cx="8" cy="8" r="6.2" stroke="var(--${colour})" stroke-width="1.6"${more}/>`;
 
-/** Where an issue stands, as a sign of 16 px at the beginning of a row. */
-export const STATE_SIGNS: Record<IssueState, Html> = {
-  in_review: signOf(`${ring("shu")}<circle cx="8" cy="8" r="2.75" fill="var(--shu)"/>`),
-  in_progress: signOf(`${ring("p")}<path d="M8 4.5a3.5 3.5 0 0 1 0 7z" fill="var(--p)"/>`),
-  todo: signOf(ring("ink-3")),
-  backlog: signOf(ring("ink-3", ' stroke-dasharray="2.1 2.23"')),
-  done: signOf(
-    '<circle cx="8" cy="8" r="7" fill="var(--p)"/><path d="m5 8.2 2.1 2.1L11.1 6" stroke="var(--paper)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
-  ),
-  canceled: signOf(
-    `${ring("ink-3")}<path d="m5.9 5.9 4.2 4.2M10.1 5.9l-4.2 4.2" stroke="var(--ink-3)" stroke-width="1.6" stroke-linecap="round"/>`,
-  ),
+const SIGNS: Record<IssueState, string> = {
+  in_review: `${ring("shu")}<circle cx="8" cy="8" r="2.75" fill="var(--shu)"/>`,
+  in_progress: `${ring("p")}<path d="M8 4.5a3.5 3.5 0 0 1 0 7z" fill="var(--p)"/>`,
+  todo: ring("ink-3"),
+  backlog: ring("ink-3", ' stroke-dasharray="2.1 2.23"'),
+  done: '<circle cx="8" cy="8" r="7" fill="var(--p)"/><path d="m5 8.2 2.1 2.1L11.1 6" stroke="var(--paper)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  canceled: `${ring("ink-3")}<path d="m5.9 5.9 4.2 4.2M10.1 5.9l-4.2 4.2" stroke="var(--ink-3)" stroke-width="1.6" stroke-linecap="round"/>`,
 };
+/** The states of an issue in the order in which one chooses from them. */
+export const STATES = Object.keys(SIGNS) as IssueState[];
+
+/** Where an issue stands, as a sign of 16 px. Unless its name stands beside it, `lang` tells it to whoever hears the screen. */
+export function stateSign(state: IssueState, lang?: Lang): Html {
+  const says = lang ? `role="img" aria-label="${KIND_WORDS[lang].states[state]}"` : 'aria-hidden="true"';
+  return raw(`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" ${says}>${SIGNS[state]}</svg>`);
+}
 
 export interface Row {
   href: string;
