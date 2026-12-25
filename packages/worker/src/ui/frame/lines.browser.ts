@@ -1,7 +1,7 @@
 /** Lines that go on beyond their place: they fade out where they do, and what one chooses in them is in sight. */
 import { all, elementOf, on } from "../dom.browser.ts";
 
-const LINES = ".facts, .foot, .chips, .tabs";
+const LINES = ".facts, .foot, .chips, .tabs, .tools";
 
 export function fades(): void {
   for (const line of all(LINES)) {

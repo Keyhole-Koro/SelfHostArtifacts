@@ -6,7 +6,8 @@ import { all, elementOf } from "../dom.browser.ts";
 
 document.addEventListener("keydown", (event) => {
   if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
-  if (elementOf(event.target)?.matches("input, textarea, select")) return;
+  const within = elementOf(event.target);
+  if (within?.matches("input, textarea, select") || (within as HTMLElement | null)?.isContentEditable) return;
   const those = all(`[aria-keyshortcuts="${CSS.escape(event.key)}"]`).filter((one) => one.checkVisibility());
   // The search of the whole site is for the screens that have none of their own.
   const pressed = those.find((one) => one.closest("main")) ?? those[0];

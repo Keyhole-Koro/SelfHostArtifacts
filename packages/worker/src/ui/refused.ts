@@ -43,8 +43,9 @@ export function refuse(c: Context<AppEnv>, refusal: Refusal, own?: Record<Lang, 
   const words: Refused<never> = { ...ANYWHERE[visit.lang], ...own?.[visit.lang] };
   const known = Object.hasOwn(words, code) ? words[code]! : message;
   const says = typeof known === "string" ? known : known(extra as never);
-  if (c.get("forScript")) return c.json({ error: says, ...extra }, status);
-  if (!asksForScreen(c)) return c.text(says, status, { "x-refused": code });
+  const about = { "x-refused": code };
+  if (c.get("forScript")) return c.json({ error: says, ...extra }, status, about);
+  if (!asksForScreen(c)) return c.text(says, status, about);
   const ways = c.req.method === "GET" ? waysOn(c, visit, status) : wayBack(c, visit);
   return c.html(
     aloneScreen(visit, { heading: headingOf(c, visit, status), inner: html`<p>${title(says)}</p>${ways}` }),

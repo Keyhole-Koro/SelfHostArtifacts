@@ -122,7 +122,7 @@
   font-weight: 400;
   color: var(--ink-2);
 }
-.seg > [aria-current="true"] {
+.seg > :is([aria-current="true"], [aria-pressed="true"]) {
   background: var(--chosen);
   color: var(--ink);
   font-weight: 600;

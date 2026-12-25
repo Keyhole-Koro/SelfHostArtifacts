@@ -13,6 +13,7 @@ import { closeSheet, dropSheet, fold, isUp, phone, told } from "./frame/sheets.b
 import { toast } from "./frame/toast.browser.ts";
 import { goingTo, type How, isNear, isShown, send, turn } from "./frame/turn.browser.ts";
 import { writeOn } from "./frame/writing.browser.ts";
+import type { Way } from "./go.browser.ts";
 import type { Lang } from "./lang.ts";
 import { fullTime, shortTime, today } from "./when.ts";
 
@@ -52,6 +53,8 @@ document.addEventListener("click", (event) => {
   }
   const link = target.closest<HTMLAnchorElement>("a[href]");
   if (!link) return linkOfRow(target)?.click();
+  // In a text that one is writing, it is a part of that.
+  if (link.isContentEditable) return;
   if ((link.target && link.target !== "_self") || link.hasAttribute("download")) return;
   const href = link.getAttribute("href")!;
   if (href === "#") closeSheet();
@@ -95,7 +98,10 @@ addEventListener("popstate", () => {
 });
 
 // The script of a screen leads somewhere (go.browser.ts).
-document.addEventListener("go", (event) => go((event as CustomEvent<string>).detail, "push"));
+document.addEventListener("go", (event) => {
+  const { address, how } = (event as CustomEvent<Way>).detail;
+  go(address, how);
+});
 
 document.addEventListener("submit", (event) => {
   const form = event.target as HTMLFormElement;

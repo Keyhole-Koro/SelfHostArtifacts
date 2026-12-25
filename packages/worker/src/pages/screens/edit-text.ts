@@ -160,7 +160,7 @@ const links = (t: Words): Html =>
   card(
     "link",
     html`<summary class="tool"${named(t.link, "Ctrl+K")}>${icon("link", 20)}</summary>`,
-    html`<div class="leads" hidden><p></p><div class="buttons"><a class="btn" target="_blank" rel="noopener">${t.open}</a><button type="button" class="btn" data-does="unlink">${t.deeds.unlink}</button></div></div>${finder("link-to", t.linkTo)}`,
+    html`<div class="in-link" hidden><p></p><div class="buttons"><a class="btn" target="_blank" rel="noopener">${t.open}</a><button type="button" class="btn" data-does="unlink">${t.deeds.unlink}</button></div></div>${finder("link-to", t.linkTo)}`,
   );
 
 /** What can be put in. Of some of it one has to say which: that is another step in the same card. */
@@ -178,8 +178,8 @@ function things(t: Words, labels: readonly { label: string }[]): Html {
     deed("toc", deeds.toc, "list"),
     deed("children", deeds.children, "page"),
     deed("recent", deeds.recent, "log"),
-    line(t.labelled, { "data-to": "label" }, "label"),
-    line(t.include, { "data-to": "include" }, "dock"),
+    line(`${t.labelled}…`, { "data-to": "label" }, "label"),
+    line(`${t.include}…`, { "data-to": "include" }, "dock"),
   ];
   return card("things", html`<summary class="tool"${named(t.put)}>${icon("plus", 20)}</summary>`, [
     html`<section data-step="first">${first}</section>`,

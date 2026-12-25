@@ -33,7 +33,8 @@ export class Stage {
   /** Where the page is, with the papers that are open in it (../papers/desk.browser.ts). */
   readonly area = make("div", { className: "desk" });
   /** What there is to say of it, below. */
-  readonly strip = new Strip();
+  /** What there is to say: a newer version, what is filled in, how papers work. */
+  readonly strip = new Strip(["newer", "filling", "papers"]);
   /** The address of its screen, whatever is open beside the page. */
   readonly path = location.pathname;
   readonly #end = new AbortController();

@@ -7,6 +7,8 @@ export const PAGE_SCRIPT_WORDS = inLanguages({
     show: "Show it",
     /** A button on a passage that is selected in the page. */
     onThis: "Comment on the selection",
+    /** The button that leads to the editor, when there is something there that is not saved yet. */
+    goOn: "Go on writing",
 
     // What is filled in on the page
     saving: "Saving…",
@@ -34,6 +36,7 @@ export const PAGE_SCRIPT_WORDS = inLanguages({
     newer: (n, by) => (by ? `${by} が第${n}版を保存しました` : `第${n}版があります`),
     show: "開く",
     onThis: "選んだ所にコメント",
+    goOn: "続きを書く",
 
     saving: "保存中…",
     saved: "保存しました",

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@artifact/testing";
-import { drawnSize } from "../src/core/pictures.ts";
-import { pictureLink, pictureName } from "../src/issues/script/rules.ts";
+import { drawnSize, pictureLink, pictureName } from "../src/core/pictures.ts";
 import { refusalWords } from "../src/ui/refusal-words.ts";
 
 describe("what our scripts say when the site refuses", () => {

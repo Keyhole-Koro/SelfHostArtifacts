@@ -4,10 +4,13 @@
  * away when the text does not show them any more (pages/editing.ts).
  */
 
-const PUT_IN = /^pictures\/[a-z0-9-]+-[0-9a-f]{6}\.(?:png|jpg|webp|gif)$/;
+const PUT_IN = /pictures\/[a-z0-9-]+-[0-9a-f]{6}\.(?:png|jpg|webp|gif)/g;
+
+/** The paths of this kind that a text names. */
+export const pathsPutIn = (markdown: string): string[] => markdown.match(PUT_IN) ?? [];
 
 /** Whether the editor has given a picture this path, as the text names it. */
-export const isPutIn = (path: string): boolean => PUT_IN.test(path);
+export const isPutIn = (path: string): boolean => pathsPutIn(path)[0] === path;
 
 /** The path of a picture, for the text, from the name of its file. */
 export function pathForPicture(file: string, sha256: string, kind: string): string {

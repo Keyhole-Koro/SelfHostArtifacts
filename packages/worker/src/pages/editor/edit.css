@@ -10,7 +10,9 @@
   min-height: 0;
   padding-bottom: env(safe-area-inset-bottom);
   /* What is written has its edge here, and so has all else. */
-  --side: max(24px, calc((100% - 760px) / 2 + 24px));
+  --least: 24px;
+  --width: 760px;
+  --side: max(var(--least), calc((100% - var(--width)) / 2 + 24px));
 }
 
 /* ---- The title is written where it stands on the page ---- */
@@ -44,6 +46,10 @@
   .writing > .head .acts {
     gap: 0;
   }
+  /* The keys take enough of a small screen. */
+  .writing > .foot {
+    display: none;
+  }
 }
 
 /* ---- The tools: one line, which goes on beyond the edge where there is no room ---- */
@@ -71,7 +77,7 @@
   margin-inline-start: auto;
   padding-inline: 10px;
 }
-.tools [aria-pressed="true"],
+.tools > [aria-pressed="true"],
 .tools > [open] > summary {
   background: var(--fill-2);
   color: var(--ink);
@@ -79,12 +85,18 @@
 .tools [data-card="kinds"] > summary {
   justify-content: space-between;
   width: 96px;
+  white-space: nowrap;
+}
+:lang(en) .tools [data-card="kinds"] > summary {
+  width: 112px;
 }
 /* They come with the text that they are for. While that is written as Markdown, only the way back is there. */
 .editor:not(:has(> .written > *)) > .tools > *,
-.editor:has(> .written > .doc[hidden]) > .tools > :not([data-markdown]),
-.editor:has(.sides) > .tools > * {
+.editor:has(> .written > .doc[hidden]) > .tools > :not([data-markdown]) {
   visibility: hidden;
+}
+.editor:has(.sides) > .tools {
+  display: none;
 }
 /* What a line leaves out at its end would also cut off what opens under it. */
 .tools:has(> [open]) {
@@ -102,9 +114,6 @@
   padding: 6px;
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-.tools > [data-card="kinds"] > .pop {
-  width: 236px;
 }
 .tools > [data-card="link"] > .pop {
   width: 340px;
@@ -163,12 +172,12 @@
 }
 
 /* The link that one is in, and the pages that a name finds */
-.leads > p {
+.in-link > p {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.leads > .buttons {
+.in-link > .buttons {
   margin: 0 12px 14px;
 }
 .those {
@@ -199,7 +208,11 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
-.written:not(:has(> *)) {
+/* A bar at one side only would move the text away from under its tools. */
+.written {
+  scrollbar-gutter: stable both-edges;
+}
+.written:not(:has(> :not([hidden]))) {
   display: none;
 }
 .written > .doc {
@@ -226,7 +239,7 @@
 }
 @media (max-width: 700px) {
   .editor {
-    --side: 20px;
+    --least: 20px;
   }
   .editor > textarea {
     padding-block: 28px 64px;
@@ -303,15 +316,29 @@ img.ProseMirror-separator {
   pointer-events: none;
 }
 
+.ProseMirror [data-field].ProseMirror-selectednode {
+  outline-offset: 0;
+}
+
 /* The box of a task stands beside its words, which are a part of their own here. */
 .ProseMirror li {
   position: relative;
 }
 .md.ProseMirror li > input[type="checkbox"]:first-child {
+  --above: 0.35em;
   position: absolute;
-  top: 0.35em;
+  top: var(--above);
   left: -1.4em;
   margin: 0;
+}
+@media (pointer: coarse) {
+  .md.ProseMirror li > input[type="checkbox"]:first-child {
+    top: calc(var(--above) + 5px);
+  }
+  .those > li {
+    min-height: 44px;
+    padding-block: 10px;
+  }
 }
 /* The page shows no lines between columns. Here one has to see where one can write. */
 .ProseMirror :is(th, td) {
@@ -359,6 +386,7 @@ img.ProseMirror-separator {
   align-items: center;
   gap: 10px;
   max-width: 100%;
+  margin-block: 4px;
   padding: 12px 16px;
   border-radius: 12px;
   background: var(--fill);
@@ -367,14 +395,28 @@ img.ProseMirror-separator {
   line-height: 20px;
   vertical-align: bottom;
 }
+.no-sight > svg {
+  flex: none;
+}
+.no-sight small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+/* What there is to say about it stands where the text does. */
+.editor > .strip {
+  padding-inline: var(--side);
+}
 
 /* ---- Both have changed the same lines: one says what stays ---- */
+.editor:has(.sides) {
+  --width: 1000px;
+}
 .sides {
   display: grid;
   gap: 28px;
-  max-width: 1000px;
-  margin: 0 auto;
-  padding: 32px 24px 64px;
+  padding: 32px var(--side) 64px;
+  outline: none;
 }
 .sides > section {
   display: grid;
@@ -418,9 +460,6 @@ img.ProseMirror-separator {
   justify-self: start;
 }
 @container sheet (max-width: 640px) {
-  .sides {
-    padding-inline: 20px;
-  }
   .sides .two {
     grid-template-columns: minmax(0, 1fr);
   }

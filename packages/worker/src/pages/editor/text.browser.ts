@@ -1,0 +1,336 @@
+/**
+ * The text of a page, to write in: as the page shows it, or as Markdown in a field. What nobody touches stays as it was
+ * written, letter by letter (write.ts).
+ */
+
+import { MAX_FILE_BYTES } from "@artifact/shared/pages";
+import { keymap } from "prosemirror-keymap";
+import { type Command, EditorState, Plugin, TextSelection, type Transaction } from "prosemirror-state";
+import { EditorView } from "prosemirror-view";
+import type { Part } from "../../core/merge.ts";
+import { pictureLink, pictureName, withoutKind } from "../../core/pictures.ts";
+import { find, make } from "../../ui/dom.browser.ts";
+import { say } from "../../ui/frame/toast.browser.ts";
+import { isJapanese, type Lang } from "../../ui/lang.ts";
+import { picturesIn } from "../../ui/pictures.browser.ts";
+import { type Answer, post } from "../../ui/reach.browser.ts";
+import { AsWritten } from "./as-written.ts";
+import { drawSides } from "./clash.browser.ts";
+import { putPictures, takeOver } from "./commands.ts";
+import type { Draft } from "./drafts.browser.ts";
+import type { Clash, Editor, Saved, Sheet } from "./editor.browser.ts";
+import { Files } from "./files.browser.ts";
+import { withWideEnds } from "./line-ends.ts";
+import { pasting, pastingBlocks } from "./paste.browser.ts";
+import { pathsPutIn } from "./picture-paths.ts";
+import { Pictures } from "./pictures.browser.ts";
+import { placeInMarkdown, placeInText } from "./place.ts";
+import { schema } from "./schema.ts";
+import { Tools } from "./tools.browser.ts";
+import { TYPING } from "./typing.ts";
+import { notes, presses, selected, views } from "./views.browser.ts";
+import { EDIT_WORDS } from "./words.ts";
+import { write } from "./write.ts";
+
+const t = EDIT_WORDS[document.documentElement.lang as Lang];
+const { nodes } = schema;
+
+const hasMouse = matchMedia("(pointer: fine)");
+
+interface Body {
+  markdown: string;
+}
+
+export class TextSheet implements Sheet<Body> {
+  readonly #editor: Editor;
+  readonly #form: HTMLFormElement;
+  /** Here the text stands as Markdown: until this script has come, and for whoever wants it so. */
+  readonly #field: HTMLTextAreaElement;
+  readonly #toggle: HTMLButtonElement;
+  readonly #view: EditorView;
+  readonly #tools: Tools;
+  readonly #asWritten = new AsWritten();
+  readonly #pictures: Pictures;
+  /** The text as the site has it, and its version. */
+  #came: { markdown: string; base: number };
+  #isHeld = false;
+  /** Both sides of what others have changed too, while somebody chooses. */
+  #sides: HTMLElement | undefined;
+
+  constructor(editor: Editor) {
+    const { box, page, name, over } = editor;
+    this.#editor = editor;
+    this.#form = box.closest("form")!;
+    this.#field = find<HTMLTextAreaElement>("textarea[name=markdown]", this.#form);
+    this.#field.classList.remove("late");
+    this.#toggle = find<HTMLButtonElement>("[data-markdown]", this.#form);
+    this.#came = { markdown: this.#field.defaultValue, base: Number(box.dataset["version"]) };
+    this.#pictures = new Pictures(page, name);
+    const files = new Files(box.dataset, this.#pictures);
+    const titles = new Map(Object.entries(JSON.parse(box.dataset["titles"]!) as Record<string, string>));
+    const takePictures = (all: File[]) => void this.#takePictures(all);
+    this.#view = new EditorView(box, {
+      state: this.#begin([
+        pasting({ asWritten: this.#asWritten, takePictures }),
+        presses(files, () => this.#tools.open("kinds")),
+        keymap({ "Mod-k": this.#toTools("link"), "Alt-F10": this.#toTools() }),
+        notes,
+        selected,
+        ...TYPING,
+        pastingBlocks,
+        // While it is on its way to the site, nothing in it changes.
+        new Plugin({ filterTransaction: (tr) => !this.#isHeld || !tr.docChanged }),
+      ]),
+      nodeViews: views(files, titles),
+      // The page shows its text like that (render/doc.ts).
+      attributes: {
+        class: "md doc",
+        lang: isJapanese(this.#came.markdown) ? "ja" : "en",
+        role: "textbox",
+        "aria-multiline": "true",
+        "aria-label": t.text,
+      },
+      scrollMargin: 24,
+      scrollThreshold: 24,
+      dispatchTransaction: (tr) => this.#change(tr),
+    });
+    this.#field.value = this.#came.markdown;
+    const turn = () => this.#turn();
+    this.#tools = new Tools(
+      find(".tools", this.#form),
+      { view: this.#view, files, page, titles, takePictures, turn },
+      over,
+    );
+    this.#listen(over);
+  }
+
+  #begin(plugins: Plugin[]): EditorState {
+    const state = EditorState.create({ schema, plugins });
+    const { tr } = state;
+    const isNew = this.#take(tr, this.#came.markdown, this.#came.base);
+    tr.setSelection(isNew ? TextSelection.atEnd(tr.doc) : TextSelection.atStart(tr.doc));
+    return state.apply(tr.setMeta("addToHistory", false));
+  }
+
+  /** Puts another text in the place of this one. Whether there is only a title in it: then one goes on below that. */
+  #take(tr: Transaction, markdown: string, base = this.base): boolean {
+    const { doc } = takeOver(tr, markdown, this.#asWritten).setDocAttribute("base", base);
+    const isNew = doc.childCount === 1 && doc.firstChild!.type === nodes.heading;
+    if (isNew) tr.insert(doc.content.size, nodes.paragraph.create());
+    return isNew;
+  }
+
+  /** Opens one of their cards, or goes to where one was in their line. */
+  #toTools(card?: string): Command {
+    return () => {
+      if (card) this.#tools.open(card);
+      else this.#tools.focus();
+      return true;
+    };
+  }
+
+  #listen(signal: AbortSignal): void {
+    this.#field.addEventListener("input", () => this.#editor.changed(), { signal });
+    this.#field.addEventListener(
+      "paste",
+      (event) => {
+        const pictures = picturesIn(event.clipboardData);
+        if (pictures.length) event.preventDefault();
+        void this.#takePictures(pictures);
+      },
+      { signal },
+    );
+    // Beside the text, too: else the browser would open the file in place of this screen.
+    this.#form.addEventListener("dragover", (event) => hasFiles(event) && event.preventDefault(), { signal });
+    this.#form.addEventListener(
+      "drop",
+      (event) => {
+        if (event.defaultPrevented || !hasFiles(event)) return;
+        event.preventDefault();
+        void this.#takePictures(picturesIn(event.dataTransfer));
+      },
+      { signal },
+    );
+  }
+
+  #change(tr: Transaction): void {
+    this.#view.updateState(this.#view.state.apply(tr));
+    this.#tools.update();
+    if (tr.docChanged) this.#editor.changed();
+  }
+
+  // --- What is written ---
+
+  get #isMarkdown(): boolean {
+    return this.#toggle.ariaPressed === "true";
+  }
+  get #markdown(): string {
+    return this.#isMarkdown ? this.#field.value : write(this.#view.state.doc, this.#asWritten);
+  }
+  get base(): number {
+    return this.#view.state.doc.attrs["base"];
+  }
+  get written(): Body | undefined {
+    const markdown = this.#markdown;
+    return markdown === this.#came.markdown && this.base === this.#came.base ? undefined : { markdown };
+  }
+
+  /** `isStep`: one can go back to what stood there before. */
+  #putIn(markdown: string, base?: number, isStep = true): void {
+    const { tr } = this.#view.state;
+    this.#take(tr, markdown, base);
+    this.#view.dispatch(tr.setMeta("addToHistory", isStep));
+    this.#field.value = markdown;
+  }
+
+  takeUp({ base, body }: Draft<Body>): void {
+    if (!body) return;
+    this.#putIn(body.markdown, base, false);
+    const paths = pathsPutIn(body.markdown).filter((path) => !this.#came.markdown.includes(path));
+    void this.#pictures.takeUp(paths).then((isWhole) => {
+      if (!isWhole) this.#editor.say("pictures", { words: t.lostPictures });
+    });
+  }
+
+  drop(): () => void {
+    const { markdown, base } = { markdown: this.#markdown, base: this.base };
+    this.#putIn(this.#came.markdown, this.#came.base);
+    this.#editor.say("pictures");
+    return () => this.#putIn(markdown, base);
+  }
+
+  // --- As the page shows it, or as Markdown ---
+
+  /** Goes from one to the other, and stays where one was. */
+  #turn(): void {
+    const field = this.#field;
+    const isHere = this.#form.contains(document.activeElement);
+    if (this.#isMarkdown) {
+      const place = placeInText(field.value, field.selectionStart);
+      this.#show(false);
+      this.#putIn(field.value);
+      const { doc, tr } = this.#view.state;
+      const $at = doc.resolve(Math.min(place, doc.content.size));
+      this.#view.dispatch(tr.setSelection(TextSelection.near($at)).scrollIntoView());
+    } else {
+      const { doc, selection } = this.#view.state;
+      field.value = this.#markdown;
+      const place = placeInMarkdown(doc, selection.from, this.#asWritten);
+      const isTop = !this.#editor.box.scrollTop;
+      this.#show(true);
+      field.setSelectionRange(place, place);
+      field.scrollTop = isTop ? 0 : heightAt(field, place) - field.clientHeight / 3;
+    }
+    if (isHere || hasMouse.matches) this.focus();
+  }
+  #show(isMarkdown: boolean): void {
+    this.#toggle.ariaPressed = String(isMarkdown);
+    this.#view.dom.hidden = isMarkdown;
+  }
+
+  focus(): void {
+    if (this.#sides) this.#sides.focus();
+    else if (this.#isMarkdown) this.#field.focus({ preventScroll: true });
+    else this.#view.focus();
+  }
+
+  // --- Pictures ---
+
+  async #takePictures(files: File[]): Promise<void> {
+    const taken: { src: string; alt: string }[] = [];
+    for (const file of files) {
+      const src = file.size > MAX_FILE_BYTES ? undefined : await this.#pictures.take(file);
+      if (src) taken.push({ src, alt: withoutKind(pictureName(file.name)) });
+      else say(file.size > MAX_FILE_BYTES ? t.largePicture(file.name) : t.noPicture(file.name));
+    }
+    if (!taken.length || this.#editor.over.aborted) return;
+    if (this.#isMarkdown) this.#type(taken.map(({ src, alt }) => pictureLink(alt, src)).join("\n\n"));
+    else putPictures(taken)(this.#view.state, this.#view.dispatch);
+    const areKept = await Promise.all(taken.map(({ src }) => this.#pictures.keep(src)));
+    if (!areKept.every(Boolean)) this.#editor.say("pictures", { words: t.notKept });
+  }
+
+  /** Types into the field, so that the browser can take that back like all else that was typed there. */
+  #type(words: string): void {
+    this.#field.focus();
+    if (!document.execCommand("insertText", false, words)) this.#field.setRangeText(words);
+  }
+
+  // --- Saving ---
+
+  hold(isHeld: boolean): void {
+    this.#isHeld = isHeld;
+    this.#field.readOnly = isHeld;
+  }
+
+  async save(about: object): Promise<Answer | undefined> {
+    const markdown = this.written?.markdown;
+    if (markdown === undefined) return this.#send(about);
+    const isWide = "wideEnds" in this.#editor.box.dataset;
+    for (let isAgain = false; ; isAgain = true) {
+      const sent = await this.#pictures.send(markdown);
+      if ("refused" in sent) return sent.refused;
+      const answer = await this.#send({ ...about, ...sent, markdown: isWide ? withWideEnds(markdown) : markdown });
+      if (isAgain || answer?.refused !== "missing_blobs") return answer;
+      this.#pictures.sendAnew();
+    }
+  }
+  #send(body: object): Promise<Answer | undefined> {
+    const headers = { "content-type": "application/json" };
+    return post(`/a/${this.#editor.page}/edit`, (token) => ({
+      headers: { ...headers, "x-csrf": token },
+      body: JSON.stringify(body),
+    }));
+  }
+
+  saved({ version, markdown }: Saved): void {
+    // A field has one sign for the end of a line, and so has the editor.
+    const text = markdown?.replace(/\r\n?/g, "\n") ?? this.#markdown;
+    this.#came = { markdown: text, base: version };
+    this.#putIn(text, version);
+    for (const about of ["clash", "pictures"] as const) this.#editor.say(about);
+  }
+
+  // --- Others have changed the same ---
+
+  clash({ parts, conflicts = 1, current_version: base, by }: Clash): boolean {
+    if (!Array.isArray(parts)) return false;
+    this.#sides = drawSides(parts as Part[], t.clash(conflicts, base, by), by, (markdown) => {
+      this.#sides?.remove();
+      this.#sides = undefined;
+      this.#show(this.#isMarkdown);
+      this.#putIn(markdown, base);
+      this.#editor.say("clash", { words: t.taken });
+      this.focus();
+    });
+    this.#view.dom.hidden = true;
+    this.#editor.box.append(this.#sides);
+    this.#editor.box.scrollTop = 0;
+    this.focus();
+    return true;
+  }
+  isChoosing(): boolean {
+    if (!this.#sides) return false;
+    find<HTMLButtonElement>(":scope > .btn", this.#sides).click();
+    return true;
+  }
+
+  end(): void {
+    this.#view.destroy();
+  }
+}
+
+const hasFiles = ({ dataTransfer }: DragEvent): boolean => !!dataTransfer?.types.includes("Files");
+
+/** How far below its top a place in the text of a field is: as in a box of its width with the text before that place. */
+function heightAt(field: HTMLTextAreaElement, at: number): number {
+  const { width, padding, font, lineHeight, tabSize } = getComputedStyle(field);
+  const copy = make("div", {}, field.value.slice(0, at), make("span", {}, "|"));
+  Object.assign(copy.style, { width, padding, font, lineHeight, tabSize });
+  Object.assign(copy.style, { position: "absolute", visibility: "hidden", boxSizing: "border-box" });
+  Object.assign(copy.style, { whiteSpace: "pre-wrap", overflowWrap: "break-word" });
+  field.after(copy);
+  const { offsetTop } = find("span", copy);
+  copy.remove();
+  return offsetTop;
+}

@@ -138,7 +138,9 @@ editScreen.get("/a/:id/links", passkeyed, forScript, async (c) => {
   const { work } = c.var;
   const page = await pageToChange(work, c.req.param("id"));
   const asked = { query: c.req.query("q") ?? "", toShow: c.req.query("show") === "1" };
-  return c.json({ pages: await offerPages(work, page, asked) });
+  const pages = await offerPages(work, page, asked);
+  // Where a page is only counts when that is somewhere else.
+  return c.json({ pages: pages.map((one) => (one.project === page.project ? { ...one, project: undefined } : one)) });
 });
 
 // --- Who else is there ---

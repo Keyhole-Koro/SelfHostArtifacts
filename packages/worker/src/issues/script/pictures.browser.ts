@@ -1,11 +1,11 @@
 /** Pictures in a text: pasted, dropped or picked. A mark stands in the text until a picture has arrived. */
+import { pictureLink, pictureName } from "../../core/pictures.ts";
 import { all, elementOf, find } from "../../ui/dom.browser.ts";
 import { say } from "../../ui/frame/toast.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
 import { picturesIn, showable } from "../../ui/pictures.browser.ts";
 import { ask } from "../../ui/reach.browser.ts";
 import { leavePreview } from "./preview.browser.ts";
-import { pictureLink, pictureName } from "./rules.ts";
 import { WRITING_WORDS } from "./words.ts";
 
 const t = WRITING_WORDS[document.documentElement.lang as Lang];

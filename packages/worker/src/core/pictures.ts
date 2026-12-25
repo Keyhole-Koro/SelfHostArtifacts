@@ -21,6 +21,14 @@ export function kindOf(head: Uint8Array): string | undefined {
   return at(0, "RIFF") && at(8, "WEBP") ? "webp" : undefined;
 }
 
+/** What a picture is called in the text: its file's name without what would end the link too early. */
+export const pictureName = (file: string): string => file.replace(/[[\]()\\\s]+/g, " ").trim() || "picture";
+
+export const pictureLink = (name: string, path: string): string => `![${withoutKind(name)}](${path})`;
+
+/** A name without the ending that says what kind of file it is. */
+export const withoutKind = (name: string): string => name.replace(/ ?\.[a-z0-9]{2,5}$/i, "");
+
 /** The largest square that Safari on an iPad can draw on. */
 const LARGEST = 4096;
 

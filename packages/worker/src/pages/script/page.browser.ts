@@ -2,8 +2,10 @@
  * The screen of a page: opens the page in its frame, keeps it open, and lets the frame and the screen around it work
  * together. The frame's script (ui/frame.browser.ts) goes from screen to screen, and says when it has "turned".
  */
+import { all, find } from "../../ui/dom.browser.ts";
 import type { How } from "../../ui/frame/turn.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
+import { draftAt } from "../editor/drafts.browser.ts";
 import { layPapers } from "../papers/papers.browser.ts";
 import { fillIn } from "./filling.browser.ts";
 import "./mentions.browser.ts";
@@ -27,8 +29,14 @@ function offerNewer(stage: Stage): void {
 
 const PARTS = [keepPlace, markPassages, fillIn, offerNewer, layPapers, takeKeys];
 
+/** Whoever has begun to write in the page, and not saved that, goes on there. */
+function sayBegun(): void {
+  for (const link of all("a[data-begun]")) if (draftAt(link.dataset["begun"]!)) find("span", link).textContent = t.goOn;
+}
+
 let stage: Stage | undefined;
 function look(): void {
+  sayBegun();
   const box = document.querySelector<HTMLElement>(".stage");
   if (stage && stage.box !== box) {
     stage.end();

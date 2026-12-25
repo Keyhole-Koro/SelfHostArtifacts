@@ -10,7 +10,7 @@ import { paperTemplate } from "../papers/template.ts";
 import { shareActive } from "../share.ts";
 import { whoSaved } from "../who.ts";
 import { PIP_SCRIPT } from "./page-scripts.ts";
-import { besideAddress, isRestricted, type PageShown, type Tab } from "./page-shown.ts";
+import { besideAddress, draftName, isRestricted, type PageShown, type Tab } from "./page-shown.ts";
 import { stage } from "./stage.ts";
 
 /** What is drawn of a page wherever it is, in a project or in none. */
@@ -82,16 +82,23 @@ function tools(shown: PageShown): Html {
   return html`${editing.length > 0 && html`<span class="sign">${t.editing(editing.join(", "))}</span>`}${
     shareActive(page) && sign(t.onTheWeb, "share")
   }${isRestricted(shown) && sign(t.limited, "access")}${
-    canEdit(shown) && html`<a class="tool text" href="/a/${page.id}/edit">${icon("write", 20)}${t.edit}</a>`
+    canEdit(shown) &&
+    html`<a class="tool text" href="/a/${page.id}/edit" data-begun="${draftName(screen.viewer, page.id)}">${icon("write", 20)}<span>${t.edit}</span></a>`
   }<a class="tool text" href="${besideAddress(shown, isOpen ? undefined : "comments")}" aria-expanded="${String(isOpen)}">${icon("chat", 20)}${t.comments}${newsCount(open.length)}</a>`;
 }
 
 function acts(shown: PageShown): DockPlace[] {
   const { screen, page, open } = shown;
   const t = PAGE_WORDS[screen.lang];
+  const edit: DockPlace = {
+    href: `/a/${page.id}/edit`,
+    icon: "write",
+    label: t.edit,
+    data: { "data-begun": draftName(screen.viewer, page.id) },
+  };
   return [
     { href: besideAddress(shown, "comments"), icon: "chat", label: t.comments, news: open.length },
-    ...(canEdit(shown) ? [{ href: `/a/${page.id}/edit`, icon: "write" as const, label: t.edit }] : []),
+    ...(canEdit(shown) ? [edit] : []),
     { href: besideAddress(shown, "about"), icon: "dots", label: t.thisPage },
   ];
 }

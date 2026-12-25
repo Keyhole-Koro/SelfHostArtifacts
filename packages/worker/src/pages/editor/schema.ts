@@ -2,7 +2,7 @@
  * What a text in the editor is made of: the parts that Markdown knows, with what the page shows for them. Attributes that
  * nobody sees tell how a part was written, so that a part that has changed is written like that again (write.ts).
  */
-import { type DOMOutputSpec, type MarkSpec, type Node, type NodeSpec, Schema } from "prosemirror-model";
+import { type DOMOutputSpec, type Mark, type MarkSpec, type Node, type NodeSpec, Schema } from "prosemirror-model";
 import { tableNodes } from "prosemirror-tables";
 import { urlToOpen } from "./links.ts";
 
@@ -13,7 +13,7 @@ const block = (spec: NodeSpec): NodeSpec => ({ group: "block", ...spec, attrs: {
 
 const HEADINGS = [1, 2, 3, 4, 5, 6];
 
-/** One that stands in the text as a single thing: it is drawn by view.browser.ts, and this is what is copied of it. */
+/** One that stands in the text as a single thing. What it says is copied of it. */
 const thing = (name: string, says: (node: Node) => string): Pick<NodeSpec, "toDOM" | "leafText"> => ({
   toDOM: (node): DOMOutputSpec => ["span", { [`data-${name}`]: node.attrs["text"] }, says(node)],
   leafText: says,
@@ -22,7 +22,13 @@ const thing = (name: string, says: (node: Node) => string): Pick<NodeSpec, "toDO
 const nodes = {
   doc: {
     content: "block+",
-    attrs: { /** The empty lines before the text and after it. */ start: { default: "" }, end: { default: "" } },
+    attrs: {
+      /** The empty lines before the text, and all that comes after it. Without that, a line ends as lines do. */
+      start: { default: "" },
+      end: { default: null },
+      /** The version of the page that the text goes back to. It goes along with the text when a change is undone. */
+      base: { default: 0 },
+    },
   },
   paragraph: block({ content: "inline*", parseDOM: [{ tag: "p" }], toDOM: () => ["p", 0] }),
   heading: block({
@@ -206,7 +212,11 @@ const marks = {
     parseDOM: [
       { tag: "strong" },
       { tag: "b" },
-      { style: "font-weight=400", clearMark: ({ type }) => type.name === "strong" },
+      // Some programs have everything in a <b> that is none.
+      ...["400", "normal"].map((weight) => ({
+        style: `font-weight=${weight}`,
+        clearMark: ({ type }: Mark) => type.name === "strong",
+      })),
       { style: "font-weight", getAttrs: (weight) => /^(bold(er)?|[5-9]\d\d)$/.test(weight) && null },
     ],
     toDOM: () => ["strong", 0],

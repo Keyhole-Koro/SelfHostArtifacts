@@ -51,6 +51,7 @@ describe("a refusal", () => {
     const answer = await app.request("/thing", { method: "POST" });
     expect(answer.status).toBe(409);
     expect(await answer.json()).toEqual({ error: "Someone has it. Pick another.", by: "Robin" });
+    expect(answer.headers.get("x-refused")).toBe("taken");
   });
 
   it("tells everybody else in plain text", async () => {

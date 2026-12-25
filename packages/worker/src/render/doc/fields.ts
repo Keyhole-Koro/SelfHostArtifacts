@@ -58,7 +58,7 @@ export function fieldsIn(md: string): Field[] {
 export const oneLine = (typed: string): string => typed.replace(/[\r\n]+/g, " ").trim();
 
 /** A field as it is written with this value. */
-function written(value: string | boolean): string {
+export function written(value: string | boolean): string {
   if (typeof value === "boolean") return value ? "[x]" : "[ ]";
   const line = oneLine(value).replace(/[\\}|`]/g, "\\$&");
   return line ? `{{field: ${line}}}` : "{{field}}";

@@ -32,7 +32,10 @@ const marked = new Marked({
 /** A text in Markdown as the editor has it. `asWritten` hears how each part of it is written. */
 export function read(md: string, asWritten = new AsWritten()): Node {
   const [, start, text = "", end] = /^((?:[ \t]*\n)*)(.*?)([ \t\n]*)$/s.exec(md) ?? [];
-  return nodes.doc.create({ start, end }, filled(blocksOf(marked.lexer(text) as Token[], asWritten)));
+  return nodes.doc.create(
+    { start, end: text ? end : null },
+    filled(blocksOf(marked.lexer(text) as Token[], asWritten)),
+  );
 }
 
 /** Where the links lead that have only a name in the text, by that name: [name]: /address. */

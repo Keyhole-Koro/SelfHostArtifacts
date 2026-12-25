@@ -15,7 +15,7 @@ const { nodes, marks } = schema;
 export function write(doc: Node, asWritten: AsWritten): string {
   const text = new Writer(asWritten, doc).blocks(doc);
   const { start, end } = doc.attrs;
-  return start + text + (end || (text && "\n"));
+  return start + text + (end ?? (text && "\n"));
 }
 
 /** What is tried to have words read as words, from the least on. */

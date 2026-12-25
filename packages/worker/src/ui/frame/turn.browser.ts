@@ -22,9 +22,9 @@ const root = document.documentElement;
 const t = SCRIPT_WORDS[root.lang as Lang];
 const app = (from: ParentNode = document) => from.querySelector<HTMLElement>(".app");
 
-/** The addresses of screens with this frame. Where a page is edited has none so far, and a file is no screen. */
+/** The addresses of screens with this frame. A file is no screen. */
 const FRAMED =
-  /^\/(?:$|(?:pages|activity|notifications|search|new|account)$|(?:p|projects)\/|settings(?:\/|$)|issues(?:\/(?!files\/)|$)|a\/[0-9a-z]{16}(?:\/v\/\d+|\/diff)?$)/;
+  /^\/(?:$|(?:pages|activity|notifications|search|new|account)$|(?:p|projects)\/|settings(?:\/|$)|issues(?:\/(?!files\/)|$)|a\/[0-9a-z]{16}(?:\/v\/\d+|\/diff|\/edit)?$)/;
 /** Whether one can go from here to there without a page that loads. */
 export const isNear = ({ origin, pathname }: URL): boolean =>
   !!app() && origin === location.origin && FRAMED.test(pathname);

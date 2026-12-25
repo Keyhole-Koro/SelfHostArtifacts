@@ -14,6 +14,7 @@ import {
   styleOf,
   takeOver,
 } from "../src/pages/editor/commands.ts";
+import { asAddress, typedAddress } from "../src/pages/editor/links.ts";
 import { read } from "../src/pages/editor/read.ts";
 import { Writing } from "./support/writing.ts";
 
@@ -112,6 +113,43 @@ describe("addresses in a text", () => {
   });
 });
 
+describe("an address that somebody writes where one is asked for", () => {
+  it("is one of a site, of a page or a place here, or of a file beside the text", () => {
+    const written = {
+      "https://example.com/tide?at=noon": "https://example.com/tide?at=noon",
+      " www.example.com ": "https://www.example.com",
+      "example.com": "https://example.com",
+      "a.example.com:8080/tide": "https://a.example.com:8080/tide",
+      "mika@example.com": "mailto:mika@example.com",
+      "tel:+123": "tel:+123",
+      "/a/abc": "/a/abc",
+      "#noon": "#noon",
+      "tide.txt": "tide.txt",
+      "example.com/tide.txt": "https://example.com/tide.txt",
+    };
+    for (const [words, href] of Object.entries(written)) expect(typedAddress(words), words).toBe(href);
+  });
+  it("and no words of a title", () => {
+    for (const words of [
+      "",
+      "Tide",
+      "Tide tables",
+      "潮の表",
+      "v1.2",
+      "see example.com",
+      "javascript:alert(1)",
+      "/",
+      "#",
+    ])
+      expect(typedAddress(words), words).toBe(undefined);
+  });
+  it("is an address without a site only there, not in what is pasted on words", () => {
+    expect(asAddress(" https://example.com/tide ")).toBe("https://example.com/tide");
+    expect(asAddress("example.com")).toBe(undefined);
+    expect(asAddress("https://example.com and more")).toBe(undefined);
+  });
+});
+
 describe("keys in the editor", () => {
   cases([
     [
@@ -174,6 +212,12 @@ describe("the buttons of the editor", () => {
     ["code of several lines", "a **b**\n\nc\n", (one) => one.selects("a b").does("pre"), "```\na b\n```\n\nc\n"],
     ["a list, and none", "a\n", (one) => one.goes("a").does("bullets", "bullets"), "a\n"],
     ["another list", "- a\n- b\n", (one) => one.goes("a").does("numbers"), "1. a\n2. b\n"],
+    [
+      "a tick with a key",
+      "- [ ] a\n  - [ ] b\n",
+      (one) => one.goes("b").presses({ key: "Enter", keyCode: 13, ctrlKey: true }),
+      "- [ ] a\n  - [x] b\n",
+    ],
     ["boxes for a list", "- a\n- [x] b\n", (one) => one.goes("a").does("tasks"), "- [ ] a\n- [x] b\n"],
     ["no boxes", "- [ ] a\n- [x] b\n", (one) => one.goes("a").does("bullets"), "- a\n- b\n"],
     ["a list that goes on", "- a\n\nb\n\n- c\n", (one) => one.goes("b").does("bullets"), "- a\n- b\n- c\n"],
@@ -317,10 +361,26 @@ describe("a text that was changed elsewhere", () => {
   const md = "\n# Tide\n\n| a|b |\n|--|--|\n| c|d |\n\n- red\n- blue\n\nend\n";
   const takes = (text: string) => (one: Writing) => one.does(making((tr) => takeOver(tr, text, one.asWritten)));
   cases([
-    ["is taken over", md, takes("# Tides\n\n- red\n* blue"), "# Tides\n\n- red\n* blue\n"],
+    ["is taken over", md, takes("# Tides\n\n- red\n* blue\n"), "# Tides\n\n- red\n* blue\n"],
     ["with each space of it", md, takes(md.replace("| c|d |", "| c | d |")), md.replace("| c|d |", "| c | d |")],
     ["and can be taken back", md, (one) => takes("new\n\n\n")(one).does("undo"), md],
   ]);
+
+  it("stands there letter by letter, also what its last line ends with", () => {
+    for (const text of [
+      "",
+      "\n",
+      "one",
+      "one\n",
+      "\n\none\n\n\n",
+      "- a\n- b",
+      "```\none",
+      "| a |\n|--|\n|b|",
+      "[x]: /y",
+    ])
+      expect(takes(text)(new Writing()).md).toBe(text);
+    expect(takes("one")(new Writing()).goes("one").types("⏎two").md).toBe("one\n\ntwo");
+  });
 
   it("leaves one where one was, in what is still the same", () => {
     const one = new Writing(md).goes("red");

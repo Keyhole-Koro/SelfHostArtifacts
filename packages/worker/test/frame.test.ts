@@ -10,16 +10,12 @@ describe("the frame that a screen shows a page in", () => {
     return / name="([^"]*)"/.exec(frame)?.[1];
   }
 
-  it("has a new name each time in the editors, whose text the browser would else keep", async () => {
-    const device = await createDevice();
+  it("has a new name each time in the editor of its files, whose text the browser would else keep", async () => {
     const owner = await sessionCookie("root");
-    const form = await publish(device, { "index.md": "{{field}}\n" }, { title: "Form", entry: "index.md" });
-    const plain = await publish(device, { "index.html": "<p>x</p>" }, { title: "Plain" });
-    for (const { body } of [form, plain]) {
-      const path = `/a/${body.id}/edit`;
-      const name = await nameIn(path, owner.cookie);
-      expect(name, path).toMatch(/^[0-9a-z]{16}$/);
-      expect(await nameIn(path, owner.cookie), path).not.toBe(name);
-    }
+    const { body } = await publish(await createDevice(), { "index.html": "<p>x</p>" }, { title: "Plain" });
+    const path = `/a/${body.id}/edit`;
+    const name = await nameIn(path, owner.cookie);
+    expect(name).toMatch(/^[0-9a-z]{16}$/);
+    expect(await nameIn(path, owner.cookie)).not.toBe(name);
   });
 });

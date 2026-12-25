@@ -183,12 +183,20 @@ const outOfCode: Command = ({ selection, storedMarks, tr }, take) => {
   return true;
 };
 
+/** Ticks the box of the task in which one is writing, or takes the tick away. */
+const tick = making((tr) => {
+  const item = around(tr.selection.$from, [nodes.item]);
+  const done = item?.node.attrs["done"];
+  return typeof done === "boolean" ? tr.setNodeAttribute(item!.at, "done", !done) : undefined;
+});
+
 const indent = making((tr) => (tr.selection.$from.parent.type.spec.code ? tr.insertText("  ") : undefined));
 
 const KEYS: Record<string, Command> = {
   Backspace: chainCommands(undoInputRule, toPlain, baseKeymap["Backspace"]!),
   Enter: chainCommands(turnLine, nextCell(true), nextItem, baseKeymap["Enter"]!),
   "Shift-Enter": chainCommands(newlineInCode, newLine),
+  "Mod-Enter": chainCommands(tick, baseKeymap["Mod-Enter"]!),
   // Where there is nothing to move, the key leads out of the text as everywhere.
   Tab: chainCommands(nextCell(false), sinkListItem(nodes.item), indent),
   "Shift-Tab": chainCommands(goToNextCell(-1), liftListItem(nodes.item)),

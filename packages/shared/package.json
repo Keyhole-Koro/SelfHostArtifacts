@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./issue-states": "./src/issues/states.ts",
+    "./pages": "./src/pages.ts",
     "./secret-crypto": "./src/secret-crypto.ts"
   },
   "scripts": {

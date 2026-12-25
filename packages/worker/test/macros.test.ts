@@ -177,7 +177,6 @@ describe("macros", () => {
     const made = await browserPost("/new", owner.cookie, { csrf: owner.csrf, project: "Inserting", title: "Hub" });
     const id = /\/a\/([0-9a-z]{16})\/edit$/.exec(made.headers.get("location") ?? "")![1]!;
     const edit = await (await browserGet(`/a/${id}/edit`, owner.cookie)).text();
-    expect(edit).toContain('<option value="{{toc}}">Table of contents</option>');
-    expect(edit).toContain('<option value="{{children}}">');
+    for (const name of ["toc", "children", "recent"]) expect(edit).toContain(`data-does="${name}"`);
   });
 });

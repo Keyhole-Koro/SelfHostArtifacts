@@ -226,7 +226,7 @@ describe("an issue's page", () => {
     // What it said before each rewrite can be read, by who sees the issue.
     const was = /\/issues\/[A-Z]+-\d+\/was\/[a-z0-9]+/.exec((await page(`/issues/${i.key}`)).html)![0];
     const diff = await page(was);
-    expect(diff.html).toContain("<del>three</del><ins>three by the agent</ins>");
+    expect(diff.html).toContain("<del>three</del><ins>three<b> by the agent</b></ins>");
     expect((await page(was, stranger)).status).toBe(404);
   });
 
