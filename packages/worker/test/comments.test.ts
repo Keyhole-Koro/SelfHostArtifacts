@@ -173,14 +173,17 @@ describe("comments", () => {
 
   it("starts a thread for an agent that replies to nothing", async () => {
     const device = await createDevice();
-    const path = `/api/v1/artifacts/${(await publish(device, PAGE)).body.id}/comments`;
+    const path = `/api/v1/artifacts/${(await publish(device, PAGE, { project: "Pier" })).body.id}/comments`;
     const res = await signedJson(device, "POST", path, { body: "Is this still so?", reply_to: "" });
     const { id, url } = (await res.json()) as { id: string; url: string };
     expect(url).toContain(`#c-${id}`);
     expect(await (await signedFetch(device, "GET", path)).json()).toMatchObject({ comments: [{ id, reply_to: null }] });
-    // An older version stored the "" as it was, and nobody could settle the thread.
+    // An older version stored the "" as it was, and nobody could settle the thread, nor find it in a list.
     await env.DB.prepare("update comments set reply_to = '' where id = ?").bind(id).run();
     const { cookie, csrf } = await sessionCookie("root");
+    const project = await (await browserGet("/?project=Pier", cookie)).text();
+    expect(project).toContain('title="1 open comment thread"');
+    expect(project).toContain(`?comments=1#c-${id}"`);
     await browserPost(`${new URL(url).pathname}/comments/${id}/resolve`, cookie, { csrf });
     expect(await (await signedFetch(device, "GET", path)).json()).toMatchObject({ comments: [{ id, resolved: true }] });
   });

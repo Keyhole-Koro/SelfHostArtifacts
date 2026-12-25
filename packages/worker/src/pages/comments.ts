@@ -62,15 +62,17 @@ export function threadsOf(comments: ListedComment[]): Thread[] {
 /** This comment, if it is on this page. */
 const isHere = (page: string, id: string): Sql => sql`id = ${id} and artifact_id = ${page}`;
 
-/** And starts a thread. An empty reply_to is what older versions kept when an agent sent one. */
-const isThread = (page: string, id: string): Sql => sql`${isHere(page, id)} and coalesce(reply_to, '') = ''`;
+/** A comment that starts a thread. An empty reply_to is what older versions kept when an agent sent one. */
+const STARTS_THREAD = sql`coalesce(reply_to, '') = ''`;
+
+const isThread = (page: string, id: string): Sql => sql`${isHere(page, id)} and ${STARTS_THREAD}`;
 
 /** How many threads of each page wait to be settled. */
 export async function openThreadCounts(db: D1Database): Promise<Map<string, number>> {
   const rows = await all<{ page: string; threads: number }>(
     db,
     sql`select artifact_id as page, count(*) as threads from comments
-      where reply_to is null and resolved_at is null group by artifact_id`,
+      where ${STARTS_THREAD} and resolved_at is null group by artifact_id`,
   );
   return new Map(rows.map((row) => [row.page, row.threads]));
 }

@@ -31,7 +31,7 @@ export const ACTIVITY_STYLES = `
 
 /** Where it happened: the page, at its comment when it is about one. */
 function activityHref(a: ActivityRow): string {
-  const thread = a.thread_id ?? a.comment_id;
+  const thread = a.thread_id || a.comment_id; // "" is what older versions kept for no thread.
   return thread ? `/a/${a.artifact_id}?comments=1#c-${thread}` : `/a/${a.artifact_id}`;
 }
 
