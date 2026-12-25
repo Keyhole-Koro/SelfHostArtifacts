@@ -24,6 +24,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -186,7 +187,8 @@ async function compare() {
   return report(sessions, results, { name, only: values.only, temp });
 }
 
-const temp = mkdtempSync(join(tmpdir(), "artifact-compare-"));
+// On macOS it lies behind a link, and what a command prints names the folder itself.
+const temp = realpathSync(mkdtempSync(join(tmpdir(), "artifact-compare-")));
 const running = new Set();
 process.on("exit", () => {
   for (const child of running) process.kill(-child.pid, "SIGKILL"); // a session with the commands that it has started

@@ -50,7 +50,8 @@ function readBundle(path, root) {
   const bundle = readFileSync(path, "utf8");
   const lineStarts = [0, ...Array.from(bundle.matchAll(/\n/g), ({ index }) => index + 1)];
   const map = JSON.parse(readFileSync(`${path}.map`, "utf8"));
-  const names = map.sources.map((source) => relative(root, resolve(dirname(path), source)));
+  // Each source is an address, so in the name of a folder # and ö are written as %23 and %C3%B6.
+  const names = map.sources.map((source) => relative(root, resolve(dirname(path), decodeURIComponent(source))));
   const wanted = names.map((name) => /^packages\/(?!testing\/)[^/]+\/src\//.test(name));
   const places = [];
   let [source, line] = [0, 0];

@@ -24,6 +24,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -201,7 +202,8 @@ async function run(bundles, temp) {
 async function main() {
   const chosen = chosenFiles();
 
-  const temp = mkdtempSync(join(tmpdir(), "artifact-tests-"));
+  // On macOS it lies behind a link, and V8 names the folder itself.
+  const temp = await realpath(mkdtempSync(join(tmpdir(), "artifact-tests-")));
   process.on("exit", () => rmSync(temp, { recursive: true, force: true }));
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
   // For the packages that are not in the bundles.
