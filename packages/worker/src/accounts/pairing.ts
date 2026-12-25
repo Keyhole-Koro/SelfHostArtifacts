@@ -68,8 +68,9 @@ export async function approve(work: Work, { code, name }: PairingRow, userId: st
   return true;
 }
 
+/** Keeps the computer out. False when the request does not wait any more. */
 export async function deny(work: Work, { code, name }: PairingRow): Promise<boolean> {
-  await denyPairing(work.db, code, new Date().toISOString());
+  if (!(await denyPairing(work.db, code, new Date().toISOString()))) return false;
   await audit(work, "device.deny", { type: "pairing" }, { metadata: { name } });
   return true;
 }

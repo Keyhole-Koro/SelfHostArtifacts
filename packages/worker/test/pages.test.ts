@@ -234,12 +234,12 @@ describe("settings", () => {
 });
 
 describe("device pairing", () => {
-  async function startPairing() {
+  async function startPairing(address = "unknown") {
     const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
     const raw = new Uint8Array((await crypto.subtle.exportKey("raw", pair.publicKey)) as ArrayBuffer);
     const res = await SELF.fetch(`${ORIGIN}/api/v1/devices/pair`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "cf-connecting-ip": address },
       body: JSON.stringify({ name: "codex-laptop", public_key: base64url(raw) }),
     });
     expect(res.status).toBe(201);
@@ -289,6 +289,19 @@ describe("device pairing", () => {
       .first<{ n: number }>();
     expect(pairing?.device_id).toBeTruthy();
     expect(devices?.n).toBe(1);
+  });
+
+  it("takes one of two decisions at once, and tells the other how the request stands", async () => {
+    const { code } = await startPairing("203.0.113.6"); // The other tests have used up what one address may ask for.
+    const root = await sessionCookie(ROOT);
+    const decide = (decision: string) => browserPost(`/pair/${code}`, root.cookie, { csrf: root.csrf, decision });
+    const answers = await Promise.all([decide("approve"), decide("deny")]);
+    expect(answers.map((res) => res.status).sort()).toEqual([200, 303]);
+    expect(answers.find((res) => res.status === 303)!.headers.get("location")).toBe(`/pair/${code}`);
+    const { results } = await env.DB.prepare("select action from audit_events where actor_id = ?")
+      .bind(root.userId)
+      .all();
+    expect(results).toEqual([{ action: (await poll(code)).status === "approved" ? "device.approve" : "device.deny" }]);
   });
 
   it("does not let a viewer approve", async () => {
