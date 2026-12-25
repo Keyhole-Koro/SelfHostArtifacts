@@ -201,22 +201,25 @@ describe("an idea that waits", () => {
 
   it("names all that it would change", async () => {
     await forWork("Wharf", "WHA");
-    const tide = put("tide", { show: "facts", items: [{ label: "Tide", text: "low" }] }, { in: "footer" });
+    const facts = [
+      { label: "Tide", text: "low" },
+      { of: "pages", take: "count" },
+    ];
     const steps = [
       put("work", { title: "At work" }),
       put("next", {}, { after: "ask" }),
       { take_out: "changed" },
-      tide,
+      put("tide", { show: "facts", items: facts }, { in: "footer" }),
       { fold: ["left"] },
       { look: { sign: "map" } },
     ] as FrontStep[];
     await change("Wharf", 0, steps, { what: "Tidied up", why: "x" });
     expect(bar((await see("/p/Wharf?idea=1")).html)).toContain(
-      "Changed: At work, sign and colour New: Numbers Taken away: Recent pages Moved: At work Folded: Left",
+      "Changed: At work, sign and colour New: Tide / Pages Taken away: Recent pages Moved: At work Folded: Left",
     );
     const ja = await see("/p/Wharf?idea=1", owner, { "accept-language": "ja" });
     expect(bar(ja.html)).toContain(
-      "変更：At work、マークと色 追加：数字 外す：最近のページ 移動：At work 折りたたむ：左",
+      "変更：At work、マークと色 追加：Tide / ページ 外す：最近のページ 移動：At work 折りたたむ：左",
     );
   });
 
