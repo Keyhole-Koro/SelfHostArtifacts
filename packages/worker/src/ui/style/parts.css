@@ -306,7 +306,8 @@ a.fact[target] {
   /* What it says begins and ends 18 px from its edges, with a button and without one. */
   padding: 0 4px 0 18px;
   min-height: 48px;
-  max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  width: max-content; /* else it is at most half as wide as the window, as it begins in the middle */
+  max-width: min(640px, 100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
   display: flex;
   gap: 6px;
   align-items: center;

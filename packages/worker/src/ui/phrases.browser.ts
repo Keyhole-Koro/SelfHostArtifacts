@@ -20,6 +20,7 @@ if (!CSS.supports("word-break", "auto-phrase")) {
         title.replaceChildren(first!, ...others.flatMap((one) => [document.createElement("wbr"), one]));
     }
   };
-  document.addEventListener("turned", mark);
+  // Another screen has come, or a line that a script says (frame/toast.browser.ts).
+  for (const came of ["turned", "said"]) document.addEventListener(came, mark);
   mark();
 }

@@ -22,8 +22,10 @@ export function toast(): void {
 /** Says something that no screen says. `act` is what can be done about it. */
 export function say(text: string, act?: HTMLElement): void {
   document.querySelector(".toast")?.remove();
-  const line = make("div", { className: "toast", role: "status" }, make("p", {}, text.trim().slice(0, 300)));
+  const words = make("span", { className: "w" }, text.trim().slice(0, 300));
+  const line = make("div", { className: "toast", role: "status" }, make("p", {}, words));
   if (act) line.append(act);
   document.querySelector(".app")?.append(line);
+  document.dispatchEvent(new Event("said"));
   toast();
 }
