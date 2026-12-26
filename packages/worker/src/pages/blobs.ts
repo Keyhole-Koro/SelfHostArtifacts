@@ -74,15 +74,28 @@ export const stillKept = (hashes: string[]): Sql =>
   sql`not exists (select 1 from json_each(${JSON.stringify([...new Set(hashes)])})
     where value not in (select sha256 from blobs) and value not in ${USED})`;
 
-/** Deletes the files that no version of a page and no issue uses. Says how many. */
+/**
+ * Deletes the files that no version of a page and no issue uses. Says how many. The table also forgets those that the
+ * bucket has lost: whoever publishes one again is asked to send it, and the pages that have it are whole again.
+ */
 export async function deleteUnusedFiles({ db, blobs }: Pick<Work, "db" | "blobs">, now: Date): Promise<number> {
   const since = daysBefore(now, DAYS_OF_GRACE);
   // The table forgets them first: whoever wants to use one from now on is asked to send it again.
   await run(db, sql`delete from blobs where kept_at < ${since} and sha256 not in ${USED}`);
   let deleted = 0;
   let cursor: string | undefined;
+  let after = "";
   do {
     const page = await blobs.list({ prefix: blobKey(""), cursor, limit: 1000 });
+    // The bucket lists them in order: what the table has up to the last of these, and they do not, is lost.
+    const there = page.objects.map(({ key }) => key.slice(blobKey("").length));
+    const last = page.truncated ? (there.at(-1) ?? after) : "f".repeat(64);
+    await run(
+      db,
+      sql`delete from blobs
+        where sha256 > ${after} and sha256 <= ${last} and kept_at < ${since} and sha256 not in ${among(there)}`,
+    );
+    after = last;
     const old = page.objects.filter(({ uploaded }) => uploaded.toISOString() < since);
     // Hardly any is unknown to the table. Only then the versions are asked too, one of which has it if the site was
     // updated while somebody published.
