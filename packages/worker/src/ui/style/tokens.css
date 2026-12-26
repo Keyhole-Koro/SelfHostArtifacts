@@ -19,7 +19,8 @@
   --on-bar-2: rgb(255 255 255 / 0.72);
   --bar-fill: rgb(255 255 255 / 0.12);
   --chosen: var(--paper);
-  /* What is picked in the left pane, where paper is the mark of the place where one is: always less than that */
+  /* On the floor: the place where one is, and what is picked in the left pane, which is always marked much less than that */
+  --here: var(--paper);
   --picked: var(--fill);
   /* As words are marked in a page that somebody has commented on (render/nav/passages.browser.ts) */
   --marker: rgb(245 196 0 / 0.35);
@@ -60,6 +61,7 @@
     --bar: #353530;
     --bar-fill: rgb(255 255 255 / 0.13);
     --chosen: #4a4a45;
+    --here: #2c2c2a;
     --picked: rgb(255 255 255 / 0.04);
     --edge: 0 0 0 1px rgb(255 255 255 / 0.07);
     --float: 0 0 0 1px rgb(255 255 255 / 0.12), 0 12px 40px rgb(0 0 0 / 0.6);

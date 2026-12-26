@@ -22,16 +22,15 @@ import {
 } from "./project.ts";
 import { type Person, person } from "./seed.ts";
 
-/** How much lighter or darker something is than the ground of the screen, of 255. */
-const standsOut = (it: Locator) =>
+/** How light something is as it is drawn on the ground of the screen, of 255. */
+const lightness = (it: Locator): Promise<number> =>
   it.evaluate((element) => {
     const canvas = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
-    const [ground, colour] = [document.body, element].map((drawn) => {
+    for (const drawn of [document.body, element]) {
       canvas.fillStyle = getComputedStyle(drawn).backgroundColor;
       canvas.fillRect(0, 0, 1, 1);
-      return canvas.getImageData(0, 0, 1, 1).data[0] as number;
-    }) as [number, number];
-    return Math.abs(colour - ground);
+    }
+    return canvas.getImageData(0, 0, 1, 1).data[0] as number;
   });
 
 let mika: Person;
@@ -208,7 +207,7 @@ describe("a pane that one folds", () => {
 });
 
 describe("the left pane", () => {
-  it("marks the place where one is as the centre looks, and what one has picked less than that", async () => {
+  it("marks what one has picked otherwise than the place where one is, by day and by night", async () => {
     await project("Spit", "SPI");
     await change("Spit", 0, [{ put: { id: "states", show: "pick", of: "issues", field: "state" }, in: "left" }], asked);
     const page = await open("/p/Spit", mika);
@@ -217,10 +216,9 @@ describe("the left pane", () => {
     await expect(all).toHaveAttribute("aria-current", "true");
     for (const colorScheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme });
-      const paper = await centre(page).evaluate((it) => getComputedStyle(it).backgroundColor);
-      await expect(top).toHaveCSS("background-color", paper);
-      expect(await standsOut(all), colorScheme).toBeLessThan(await standsOut(top));
-      expect(await standsOut(all), colorScheme).toBeGreaterThan(5);
+      const [ground, here, picked] = await Promise.all([page.locator("body"), top, all].map(lightness));
+      expect(Math.abs(picked! - ground!), colorScheme).toBeGreaterThan(5);
+      expect(Math.abs(here! - picked!), "one can tell them apart").toBeGreaterThan(12);
     }
   });
 });
