@@ -25,7 +25,7 @@ import { FRONT_WORDS } from "./words.ts";
 // a change of the front that counts at once, so there is nothing to save. The screen keeps the number of the change that
 // was in force when it began, for taking all moves back.
 
-/** What one can do with a block: the word of its button, which the address has too when it is done. */
+/** What one can do with a block, by the word that its button sends. */
 export const MOVES = [...REGIONS, "up", "down", "earlier", "later", "off"] as const;
 export type MoveTo = (typeof MOVES)[number];
 

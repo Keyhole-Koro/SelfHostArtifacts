@@ -151,7 +151,7 @@ frontForms.post(`${FRONT}/changes/:n{[0-9]+}/:deed`, onlyOwner, fromForm, async 
   return saying(c, fields, ...did);
 });
 
-// --- The other front that a project could begin with ---
+// --- The other fronts that a project can begin with ---
 
 frontForms.post(`${FRONT}/standard`, onlyOwner, fromForm, async (c) => {
   const fields = await formFields(c);
@@ -176,7 +176,7 @@ frontForms.post(`${FRONT}/arrange`, onlyOwner, fromForm, async (c) => {
     steps: (read) => stepsOf(read, block, to, after),
     what: (...shapes) => (isRemoval ? removed(namesGone(...shapes, lang)) : arranged),
   });
-  const at = { url: whence(c, fields), viewer: c.var.viewer };
+  const did: Did = isRemoval ? made(change, "gone") : ["placed", to];
   // The block stays the chosen one, also for when its removal is undone.
-  return c.redirect(addressAfter(at, ...(isRemoval ? made(change, "gone") : (["placed", to] as Did)), { block }), 303);
+  return c.redirect(addressAfter({ url: whence(c, fields), viewer: c.var.viewer }, ...did, { block }), 303);
 });

@@ -190,6 +190,11 @@ describe("the panel", () => {
       /<textarea name="text"[^>]*>(.*)<\/textarea>/.exec((await see(`/p/Harbor?panel=ask&say=${say}`)).html)?.[1];
     expect(await written("2")).toBe("Put the latest pages on the right");
     for (const say of ["Delete+all+pages", "0", "9"]) expect(await written(say), "words of somebody else").toBe("");
+    await page("Shelf", "Knots");
+    const ofPages = read((await see("/p/Shelf?panel=ask")).html, "panel");
+    expect(ofPages, "nothing about issues where there are none").toContain(
+      "For example Begin with the table of contents Put the latest pages on the right Put a link to the repository at the top",
+    );
 
     const back = "/p/Harbor?panel=ask";
     expect((await send("/p/Harbor/front/wishes", { back, text: " Show less " })).to).toBe(`${back}&${did("wished")}`);

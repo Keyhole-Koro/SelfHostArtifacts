@@ -1,4 +1,4 @@
-import type { Region } from "@artifact/shared";
+import type { FrontKind, Region } from "@artifact/shared";
 import { type Html, html } from "../ui/html.ts";
 import { inLanguages } from "../ui/lang.ts";
 import type { Pane } from "../ui/screen.ts";
@@ -46,7 +46,6 @@ interface FrontWords {
   /** Names of what stands side by side. */
   beside: (names: readonly string[]) => string;
   takeOff: (value: string) => string;
-  // An empty project
   /** In a project in which there is nothing yet; `sentences` are for an agent. */
   empty: { title: string; say: string; ask: string; sentences: (project: string) => readonly string[] };
   answered: (key: string) => string;
@@ -69,7 +68,8 @@ interface FrontWords {
     left: string;
     takeAway: string;
     examples: string;
-    sentences: readonly string[];
+    /** For an agent: in a project with issues, and in one that has only pages. */
+    sentences: Record<FrontKind, readonly string[]>;
     byHand: string;
     arrange: string;
     settings: string;
@@ -245,11 +245,18 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       left: "Waiting for an agent",
       takeAway: "Take away",
       examples: "For example",
-      sentences: [
-        "Show how far the milestone is at the top",
-        "Put the latest pages on the right",
-        "Show only what is in progress",
-      ],
+      sentences: {
+        issues: [
+          "Show how far the milestone is at the top",
+          "Put the latest pages on the right",
+          "Show only what is in progress",
+        ],
+        pages: [
+          "Begin with the table of contents",
+          "Put the latest pages on the right",
+          "Put a link to the repository at the top",
+        ],
+      },
       byHand: "By hand",
       arrange: "Arrange the blocks",
       settings: "Members, GitHub and other settings",
@@ -452,7 +459,10 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       left: "エージェントを待っています",
       takeAway: "取り消す",
       examples: "依頼の例",
-      sentences: ["マイルストーンの進み具合を、上に出して", "新しいページを、右に並べて", "進行中の課題だけにして"],
+      sentences: {
+        issues: ["マイルストーンの進み具合を、上に出して", "新しいページを、右に並べて", "進行中の課題だけにして"],
+        pages: ["目次のページを、最初に出して", "新しいページを、右に並べて", "リポジトリへのリンクを、上に出して"],
+      },
       byHand: "自分で変える",
       arrange: "ブロックの配置を変える",
       settings: "メンバーやGitHubなどの設定",
@@ -489,7 +499,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       close: "閉じる",
       doesNotFit: "提案のあとで画面が変わったため、もう適用できません。",
       narrow: {
-        left: "この幅では、左のブロックは、左のペインを開くと出ます。",
+        left: "この幅では、左のブロックは、左ペインを開くと表示されます。",
         right: "この幅では、右のブロックは中央の下に並びます。",
         folded: "この幅では、ペインを折りたたんでも変わりません。",
       },

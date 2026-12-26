@@ -43,6 +43,7 @@ function drawAsking(it: Around, front: Front): Html {
   const action = `${frontAddress(project.name)}/wishes`;
   const back = addressWith(screen.url, { panel: "ask", say: null });
   const waits = open.find(({ state }) => state === "waits");
+  const sentences = t.sentences[it.keepsIssues ? "issues" : "pages"];
   return html`${form(
     screen,
     action,
@@ -53,7 +54,7 @@ function drawAsking(it: Around, front: Front): Html {
       says: t.write,
       send: t.send,
       draft: `wish:${project.name}`,
-      value: t.sentences[(spot.say ?? 0) - 1],
+      value: sentences[(spot.say ?? 0) - 1],
     }),
   )}<p class="hint">${title(t.hint)}</p>
 ${waits && drawOffer(it, waits)}${open.filter(({ mark }) => mark === "new").map((change) => drawAddition(it, change))}${
@@ -68,7 +69,7 @@ ${waits && drawOffer(it, waits)}${open.filter(({ mark }) => mark === "new").map(
           )}</li>`,
       )}</ul>`
     : null
-}<h3>${t.examples}</h3><div class="rows">${t.sentences.map((says, i) => leads(addressWith(screen.url, { panel: "ask", say: i + 1 }), says))}</div>
+}<h3>${t.examples}</h3><div class="rows">${sentences.map((says, i) => leads(addressWith(screen.url, { panel: "ask", say: i + 1 }), says))}</div>
 <h3>${t.byHand}</h3><div class="rows">${leads(addressWith(screen.url, { panel: null, say: null, open: null, arrange: front.n }), t.arrange)}${drawOthers(it, front)}${leads(settingsAddress(project.name), t.settings)}</div>
 <details class="shape"><summary>${t.details}${icon("next", 16)}</summary><pre>${JSON.stringify(front.shape, null, 1)}</pre></details>`;
 }

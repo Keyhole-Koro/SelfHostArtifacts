@@ -540,7 +540,7 @@ form[aria-busy="true"] {
     display: none;
   }
 }
-/* What is to be said only there */
+/* What is said only while there is one column */
 @media (min-width: 1000px) {
   :is(.mode, .region) .narrow {
     display: none;
