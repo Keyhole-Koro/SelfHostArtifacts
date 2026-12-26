@@ -20,7 +20,7 @@ let mika: Person;
 /** Each screen: its address, and words on it by which one sees that it is there. */
 const SCREENS = new Map<string, [address: string, words: string]>();
 /** Those that one sees without signing in. */
-const FOR_GUESTS = ["A public page", "Signing in", "An invite", "A secret"];
+const FOR_GUESTS = ["A public page", "Out of a public page", "Signing in", "Signed out", "An invite", "A secret"];
 
 beforeAll(async () => {
   // Names and texts of people are not always short.
@@ -163,7 +163,9 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
     ["Settings of a project", "/projects/Harbor", "Milestones"],
     ["A computer that asks to publish", await asksToPublish("studio"), "studio"],
     ["A public page", link, "Leave on Tuesday"],
+    ["Out of a public page", "/auth/login?next=%2Fa%2Fnothing&from=public", "This link is not public"],
     ["Signing in", "/auth/login", "Sign in with a passkey"],
+    ["Signed out", "/auth/logout", "Sign in again"],
     ["An invite", `/invite/${invite}`, "Your name"],
     ["A secret", new URL(((await secret.json()) as { url: string }).url).pathname, "The gate of the harbor"],
     ["Nothing", "/a/nothing", "not"],

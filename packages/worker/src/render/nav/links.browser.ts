@@ -58,7 +58,7 @@ export function openLinks(): void {
 function sayNotPublic(link: Element): void {
   const url = urlOf(link);
   if (!url || url.pathname.startsWith(base)) return;
-  link.setAttribute("href", url.origin + leavingPublic(url.pathname) + url.hash);
+  link.setAttribute("href", url.origin + leavingPublic(url.pathname + url.search) + url.hash);
 }
 
 /**

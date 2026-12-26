@@ -55,16 +55,17 @@ describe("a public page", () => {
     const other = await published("Ropes", `# Ropes\n\n${LINES}## Knots\n\n${LINES}`);
     const nothing = "/a/0000000000000000";
     const markdown = await published("Harbor plan", `The [ropes](${other}) and the [sails](${nothing}).`);
-    const html = await published("Harbor map", `<!doctype html><a href="${other}#knots">ropes</a>`);
+    const html = await published("Harbor map", `<!doctype html><a href="${other}?panel=comments#knots">ropes</a>`);
     const said: string[] = [];
     for (const [title, address, name, leadsTo] of [
       ["Harbor plan", markdown, "ropes", other],
       ["Harbor plan", markdown, "sails", nothing],
-      ["Harbor map", html, "ropes", other],
+      ["Harbor map", html, "ropes", `${other}?panel=comments`],
     ] as const) {
       const page = await open(await shared(address, mika));
       const tab = await inTab(page, title, name);
       await expect(tab).toHaveURL(new RegExp(`/auth/login\\?next=${encodeURIComponent(leadsTo)}&from=public`));
+      await expect(tab).toHaveTitle(/^This link is not public/);
       await expect(tab.getByRole("heading", { name: "This link is not public" })).toBeVisible();
       await expect(tab.getByText("ask the person who sent you the page")).toBeVisible();
       // Whoever belongs to the site goes on from here.
@@ -76,7 +77,7 @@ describe("a public page", () => {
     expect(said[1]).toBe(said[0]);
     // Whoever is signed in is there, at the heading that the link names.
     const tab = await inTab(await open(await shared(html, mika), mika), "Harbor map", "ropes");
-    await expect(tab).toHaveURL(`${other}#knots`);
+    await expect(tab).toHaveURL(`${other}?panel=comments#knots`);
     await expect(inside(tab, "Ropes").getByRole("heading", { name: "Knots" })).toBeInViewport();
   });
 
