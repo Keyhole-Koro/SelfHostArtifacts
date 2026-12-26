@@ -17,7 +17,7 @@ const main = find("#doc");
 /** The server has written what the reader speaks. From here on the page says what its text is written in. */
 const t = DOC_WORDS[page.lang as Lang];
 const line = openLine(); // before the text is there, for that may have links in it
-void show();
+void show().finally(() => main.removeAttribute("aria-busy")); // nav/passages.browser.ts waits for it
 
 async function show(): Promise<void> {
   const file = main.dataset["src"] ?? "";

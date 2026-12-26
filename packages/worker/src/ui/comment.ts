@@ -1,4 +1,4 @@
-import { type Html, html, type Piece } from "./html.ts";
+import { attributes, type Html, html, type Piece } from "./html.ts";
 import { type Icon, icon } from "./icons.ts";
 import { form, time, title } from "./parts.ts";
 import type { Screen } from "./screen.ts";
@@ -17,6 +17,10 @@ export interface Comment {
   id: string;
   /** The address of the screen that has all of them, where this is another one. */
   page?: string;
+  /** Where its time leads, if not to itself among the others. */
+  link?: string;
+  /** No address leads to it here: it stands a second time on the screen. */
+  apart?: boolean;
   /** Who wrote it, in the words of the reader. */
   who: string;
   at: string;
@@ -34,9 +38,9 @@ export interface Comment {
 /** One comment. An address can lead to it: #c-<id>. */
 export const comment = (
   { clock }: Screen,
-  { id, page = "", who, at, tag, also = [], ways, text, under }: Comment,
+  { id, page = "", link = `${page}#c-${id}`, apart = false, who, at, tag, also = [], ways, text, under }: Comment,
 ): Html =>
-  html`<article class="comment" id="c-${id}"><header><b>${who}</b>${tag && html`<span class="tag">${tag}</span>`}<a href="${page}#c-${id}">${time(at, clock)}</a>${also.map((one) => one && html`<span>${one}</span>`)}${ways}</header>${text}${under}</article>`;
+  html`<article class="comment"${attributes({ id: !apart && `c-${id}` })}><header><b>${who}</b>${tag && html`<span class="tag">${tag}</span>`}<a href="${link}">${time(at, clock)}</a>${also.map((one) => one && html`<span>${one}</span>`)}${ways}</header>${text}${under}</article>`;
 
 /** Those that answer a comment, under it. */
 export const answersIn = (all: readonly Html[]): Piece => all.length > 0 && html`<div class="answers">${all}</div>`;

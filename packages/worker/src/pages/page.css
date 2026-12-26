@@ -53,7 +53,10 @@
   border: 0;
   outline: 0;
 }
-/* What is selected in the page can be commented on. The papers beside it are no part of it (papers/desk.browser.ts). */
+/*
+ * What is selected in the page can be commented on: the button stands at the selection, where the page says that this
+ * is, and at the lower edge of the page where it does not. The papers beside it are no part of it (papers/desk.browser.ts).
+ */
 .on-this {
   position: absolute;
   z-index: 10000;
@@ -62,8 +65,113 @@
   translate: -50%;
   box-shadow: var(--float);
 }
+.on-this.placed {
+  bottom: auto;
+  translate: none;
+}
 .narrow > .on-this {
   z-index: 10;
+}
+
+/*
+ * ---- What is said about a passage, at the passage (script/card.browser.ts) ----
+ * The script takes the card onto the desk and gives it its place: under the passage, or above it. It lies on the page and
+ * under the papers beside that (papers/arrange.ts). Without a script it stands in a corner of the page.
+ */
+.remark {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  width: 360px;
+  max-width: calc(100% - 24px);
+  max-height: min(480px, 70%);
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: var(--float);
+}
+.centre > .remark {
+  display: none;
+  right: 12px;
+  bottom: 12px;
+}
+@media (scripting: none) {
+  .centre > .remark {
+    display: flex;
+  }
+}
+/* Until the page has said where the passage is. It can have the focus by then. */
+.desk > .remark:not(.placed) {
+  opacity: 0;
+  pointer-events: none;
+}
+/* One that was just pressed has the height of a short thread before it has the thread. */
+.remark[data-coming] {
+  min-height: 172px;
+}
+.remark > header {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-height: 48px;
+  padding: 0 4px 0 16px;
+}
+.remark > header > h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.remark > header .tool.text {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.remark > .said {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 6px 16px 16px;
+}
+.remark > .said > .comment + .comment {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.remark > footer {
+  flex: none;
+  padding: 0 10px 10px;
+}
+.remark > footer > .soft {
+  padding: 2px 6px 4px;
+  font-size: var(--t2);
+}
+/* In a card the field is as high as one line until somebody writes more, and the names stand above it. */
+.remark .write.tall textarea {
+  min-height: 40px;
+}
+.remark .names {
+  inset: auto 0 calc(100% + 6px);
+}
+@media (max-width: 700px) {
+  /* A sheet at the lower edge of the page, above the bar: the page stays in reach above it. */
+  .remark.sheet {
+    position: absolute;
+    z-index: 10;
+    inset: auto 0 0;
+    width: auto;
+    max-width: none;
+    max-height: 60%;
+    padding: 18px 0 0;
+    overflow: visible;
+  }
+  .remark > .said {
+    padding-bottom: 12px;
+  }
+  .remark > footer {
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+  }
 }
 
 /* ---- What there is to say of it, below it ---- */

@@ -20,6 +20,7 @@ import { dayName } from "../../ui/when.ts";
 import { whoDid } from "../../ui/who.ts";
 import { FRAME_WORDS } from "../../ui/words.ts";
 import { type ActivityRow, activityQuery } from "../activity.ts";
+import { threadAddress } from "../comments.ts";
 import { FEED_WORDS } from "../feed-words.ts";
 import { findNotification, markRead, markSeen, type NotificationRow, notificationsQuery } from "../notifications.ts";
 import { pageToSee } from "../pages.ts";
@@ -170,10 +171,12 @@ function drawLine(one: Line, screen: Screen, { projects, href, because, news = f
   });
 }
 
-/** Where it happened: the page, at its comment when it is about one. */
-function addressOf({ artifact_id, thread_id, comment_id }: ActivityRow): string {
-  const thread = thread_id || comment_id; // "" is what older versions kept for no thread.
-  return thread ? `/a/${artifact_id}?comments=1#c-${thread}` : `/a/${artifact_id}`;
+/** Where it happened: the page, at the thread of its comment when it is about one. */
+function addressOf({ artifact_id, thread_id, comment_id, thread_quote, thread_settled }: ActivityRow): string {
+  const id = thread_id || comment_id; // "" is what older versions kept for no thread.
+  return id
+    ? threadAddress(artifact_id, { id, quote: thread_quote, resolved_at: thread_settled })
+    : `/a/${artifact_id}`;
 }
 
 feedScreens.get("/notifications", signedIn, (c) =>

@@ -48,11 +48,17 @@ export async function markRead(reader: Reader, id?: string): Promise<void> {
 }
 
 /**
- * Marks read what they have now seen of a page: its changes, or its comments as well. Says how many that were. Somebody
+ * Marks read what they have now seen of a page: its changes, with the comments of the `thread` whose card is open at its
+ * passage, or with all `comments`. Says how many that were. Somebody
  * can have thousands that they never read, so it goes through what happened to the page since the oldest of these: an
  * unread one is always as old as what it tells of.
  */
-export function markSeen(reader: Reader, page: string, { comments }: { comments: boolean }): Promise<number> {
+export function markSeen(
+  reader: Reader,
+  page: string,
+  { comments, thread }: { comments: boolean; thread?: string | undefined },
+): Promise<number> {
+  const inThread = sql`v.comment_id in (select id from comments where id = ${thread ?? null} or reply_to = ${thread ?? null})`;
   const unread = sql`${theirs(reader)} and n.read_at is null`;
   return run(
     reader.db,
@@ -60,6 +66,6 @@ export function markSeen(reader: Reader, page: string, { comments }: { comments:
       select n.id from activity v
         cross join notifications n on ${unread} and n.created_at = v.at and n.activity_id = v.id
       where v.artifact_id = ${page} and v.at >= (select min(n.created_at) from notifications n where ${unread})
-        and ${comments ? sql`true` : sql`v.comment_id is null`})`,
+        and ${comments ? sql`true` : sql`(v.comment_id is null or ${inThread})`})`,
   );
 }

@@ -71,10 +71,33 @@ const isThread = (page: string, id: string): Sql => sql`${isHere(page, id)} and 
 export const OPEN_THREADS = sql`(select count(*) from comments
   where artifact_id = a.id and ${STARTS_THREAD} and resolved_at is null)`;
 
-/** The threads of a page that wait to be settled, each with the passage that it is about. */
-export const openThreadsQuery = (page: string): Sql<{ id: string; quote: string | null }> =>
-  sql`select id, quote from comments where artifact_id = ${page} and ${STARTS_THREAD} and resolved_at is null
-    order by created_at, id`;
+/** A thread that waits to be settled: the passage that it is about, and how many comments it has. */
+export interface OpenThread {
+  id: string;
+  quote: string | null;
+  count: number;
+}
+
+/** Those of a page, the oldest first. */
+export const openThreadsQuery = (page: string): Sql<OpenThread> =>
+  sql`select id, quote, 1 + (select count(*) from comments r where r.reply_to = comments.id) as count from comments
+    where artifact_id = ${page} and ${STARTS_THREAD} and resolved_at is null order by created_at, id`;
+
+/** The words of a passage as they are compared: a page has blanks where a quote has others. */
+const wordsOf = (quote: string): string => quote.replace(/\s+/g, " ").trim();
+
+/** Two passages are the same words of the page: threads about them share a place in it. */
+export const sameWords = (one: string | null, other: string | null): boolean =>
+  !!one && !!other && wordsOf(one) === wordsOf(other);
+
+/**
+ * The address of a thread: the page with the card at its passage, or with all comments beside it when the thread is
+ * about the whole page or settled. The page's script goes there too when the passage is not in the page any more.
+ */
+export const threadAddress = (
+  page: string,
+  { id, quote, resolved_at }: Pick<CommentRow, "id" | "quote" | "resolved_at">,
+): string => (quote && !resolved_at ? `/a/${page}?thread=${id}` : `/a/${page}?comments=1#c-${id}`);
 
 /** Who can be named in a comment on this page: everybody who sees it. */
 export const namesQuery = (page: string): Sql<{ id: string; name: string }> =>

@@ -118,9 +118,12 @@ export interface ActivityRow {
   agent_of_id: string | null;
   /** 1 when the owner did it themselves. */
   by_owner: number;
-  /** For a comment, a reply or a resolution: the comment's text, and the thread it is in. */
+  /** For a comment, a reply or a resolution: the comment's text, and the thread it is in, */
   comment_body: string | null;
   thread_id: string | null;
+  /** with the passage that the thread is about, and when it was settled. */
+  thread_quote: string | null;
+  thread_settled: string | null;
 }
 
 /**
@@ -130,10 +133,11 @@ export interface ActivityRow {
 export const LINE = {
   columns: sql`v.*, a.title, a.project as page_project, du.name as agent_of, d.user_id as agent_of_id,
     exists (select 1 from users w where w.id = v.actor_user and w.role = 'root') as by_owner, cm.body as comment_body,
-    coalesce(cm.reply_to, cm.id) as thread_id`,
+    th.id as thread_id, th.quote as thread_quote, th.resolved_at as thread_settled`,
   joins: sql`cross join artifacts a on a.id = v.artifact_id
     left join devices d on d.id = v.actor_device left join users du on du.id = d.user_id
-    left join comments cm on cm.id = v.comment_id`,
+    left join comments cm on cm.id = v.comment_id
+    left join comments th on th.id = coalesce(nullif(cm.reply_to, ''), cm.id)`,
 };
 
 interface Feed {

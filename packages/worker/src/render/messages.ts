@@ -13,6 +13,26 @@ interface Place {
   y: number;
 }
 
+/** A box there. */
+export interface Box extends Place {
+  width: number;
+  height: number;
+}
+
+/** A passage of the page that a thread of comments is about. */
+export interface Quote {
+  /** The thread. */
+  id: string;
+  text: string;
+  /** How many comments are about these words. From two on the page shows the number. */
+  count: number;
+  /** What the passage is called behind its own words, for whoever hears the page: " (2 comments)". */
+  label: string;
+}
+
+/** In the place of a thread: the passage that somebody is about to comment on. No comment has such an id. */
+export const DRAFT = "+";
+
 /** What a link leads to, and the words on it. */
 export type Carried = { label: string } & Target;
 
@@ -25,8 +45,17 @@ export type FromFrame =
   | { type: "artifact:hash"; hash: string; step?: boolean }
   /** How far the page is scrolled, once it rests. */
   | { type: "artifact:spot"; y: number }
-  | { type: "artifact:selection"; text: string }
+  /** What is selected, and where its first line and its last one are. */
+  | { type: "artifact:selection"; text: string; first?: Box; last?: Box }
+  /** A marked passage was pressed: the thread that it is about. */
   | { type: "artifact:comment"; id: string }
+  /**
+   * Where the passage of the open card is now: its last line, and how far up its first one begins. Without them the
+   * passage is not in the page.
+   */
+  | ({ type: "artifact:place"; id: string; top?: number } & Partial<Box>)
+  /** A press in the page that is not on the passage of the open card. */
+  | { type: "artifact:elsewhere" }
   | { type: "artifact:touch" }
   /** A key that is for the screen, as the page has done nothing with it. */
   | { type: "artifact:key"; key: "Escape" | "/" }
@@ -41,8 +70,14 @@ export type FromFrame =
 
 /** To the script in the frame. */
 export type ToFrame =
-  | { type: "artifact:highlight"; quotes: { id: string; text: string }[] }
+  | { type: "artifact:highlight"; quotes: Quote[] }
   | { type: "artifact:focus"; id: string }
+  /**
+   * A card is open at the passage of this thread, or at what is selected (DRAFT), until another one is named or none: the
+   * page marks it stronger and tells where it is (artifact:place). The card needs `room` beside the passage; `below` it
+   * is a sheet that covers so much of the page's lower edge. When it closes, the `keys` may go back to the passage.
+   */
+  | { type: "artifact:card"; id?: string | undefined; room?: number; below?: boolean; keys?: boolean }
   | { type: "artifact:hash"; hash: string }
   /** The screen keeps the reader's place in this page, and they were here the last time. */
   | { type: "artifact:spot"; y?: number | undefined }

@@ -1,0 +1,305 @@
+/**
+ * The card at a passage of the page: what is said about it, where it is said about. The address names the thread
+ * (?thread=<id>), and the server draws the card for it beside the stage (screens/page-talk.ts). This takes it onto the
+ * desk, to where the page says that the passage is, and keeps it there while the page scrolls. On a phone it is a sheet
+ * at the lower edge, and the page scrolls the passage into what the sheet leaves of it.
+ *
+ * The page in the frame is anybody's: it says where a passage is, and that it was pressed, and nothing else. What a card
+ * holds comes from the server alone, for threads that the server has named.
+ */
+import { type Box, DRAFT, type Quote } from "../../render/messages.ts";
+import { find, make } from "../../ui/dom.browser.ts";
+import { restoreDrafts } from "../../ui/drafts.browser.ts";
+import { fitAll } from "../../ui/fit.browser.ts";
+import { morph } from "../../ui/frame/morph.browser.ts";
+import { goTo, showPart } from "../../ui/go.browser.ts";
+import { stayAboveKeyboard } from "../editor/keyboard.browser.ts";
+import type { Stage } from "./stage.browser.ts";
+
+/** Where the card is a sheet. */
+const phone = matchMedia("(max-width: 700px)");
+
+/** How far the card keeps from the passage, and from the edge of the page. */
+const GAP = 8;
+const EDGE = 12;
+const WIDTH = 360;
+/** As high as what is in it, up to this, and to this share of the page's height. */
+const HIGHEST = 480;
+const SHARE = 0.7;
+/** No place in a window is further out. */
+const FAR = 100_000;
+
+const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const within = (value: number, least: number, most: number): number => Math.max(least, Math.min(value, most));
+
+/** A box that a page has told of, if it is one. */
+export function boxOf(told: unknown): Box | undefined {
+  const { x, y, width, height } = Object(told) as Partial<Record<string, unknown>>;
+  if (!isNumber(x) || !isNumber(y) || !isNumber(width) || !isNumber(height)) return undefined;
+  return {
+    x: within(x, -FAR, FAR),
+    y: within(y, -FAR, FAR),
+    width: within(width, 0, FAR),
+    height: within(height, 0, FAR),
+  };
+}
+
+/** Sets a property of a style when it is another one: the browser lays out anew for each that is set. */
+function style(one: HTMLElement, name: "left" | "top" | "bottom" | "width" | "maxHeight", value: string): void {
+  if (one.style[name] !== value) one.style[name] = value;
+}
+
+export interface Card {
+  /** Opens the card of a thread at its passage. */
+  open(thread: string): void;
+  /** Opens a card at what is selected in the page, in which one begins a thread about these words. */
+  write(words: string): void;
+  isWriting(): boolean;
+}
+
+export function keepCard(stage: Stage, passages: () => Quote[]): Card {
+  /** Where the passage of the open card is: its last line, and how far up it begins. */
+  let place: (Box & { top: number }) | undefined;
+  let side: "under" | "above" = "under";
+  /** What had the focus before the card: the page, or something on the screen. */
+  let before: Element | null = null;
+  /** On a phone the card came with a step in the history, which its closing takes back. */
+  let stepped = false;
+  /** The page hears what the screen says, and what it knows of the card. */
+  let hears = false;
+  let toldPage = "";
+  /** The comment beside the page that comes into sight as soon as it is there. */
+  let awaited = "";
+  let keyboard: AbortController | undefined;
+  let looking = 0;
+
+  const card = () => stage.area.querySelector<HTMLElement>(":scope > .remark");
+  const threadOf = (one: HTMLElement): string => one.dataset["card"] ?? "";
+  /** The thread that the address names. */
+  const named = () => new URLSearchParams(location.search).get("thread");
+  const addressWith = (thread: string | null): string => {
+    const url = new URL(location.href);
+    if (thread) url.searchParams.set("thread", thread);
+    else url.searchParams.delete("thread");
+    return url.pathname + url.search + url.hash;
+  };
+  const highest = () => Math.min(HIGHEST, Math.round(stage.open.frame.offsetHeight * SHARE));
+
+  // --- Where it is ---
+
+  /** Tells the page at which passage the card is, and how much room it needs there. */
+  function tellPage(keys = false): void {
+    if (!hears) return;
+    const one = card();
+    const below = !!one && phone.matches;
+    const room = one ? (below ? one.offsetHeight : highest()) : 0;
+    const id = one ? threadOf(one) : undefined;
+    const now = JSON.stringify([id, room, below]);
+    if (now === toldPage) return;
+    toldPage = now;
+    stage.tell({ type: "artifact:card", id, room, below, ...(keys && { keys }) });
+  }
+
+  /** Puts the card under the last line of its passage, or above the passage where there is no room under it. */
+  function lay(): void {
+    const one = card();
+    if (!one) return;
+    const page = stage.open.frame;
+    if (phone.matches) {
+      for (const name of ["left", "top", "bottom", "width", "maxHeight"] as const) style(one, name, "");
+      one.classList.add("placed");
+      return;
+    }
+    const width = Math.min(WIDTH, page.offsetWidth - 2 * EDGE);
+    style(one, "width", `${width}px`);
+    style(one, "maxHeight", `${highest()}px`);
+    // It belongs to the page: where a paper covers that, there is no place for it.
+    const isAt = !!place && page.style.visibility !== "hidden";
+    one.classList.toggle("placed", isAt);
+    if (!place || !isAt) return;
+    const height = one.offsetHeight;
+    const [under, above] = [place.y + place.height + GAP, place.top - GAP];
+    const [fitsUnder, fitsAbove] = [under + height <= page.offsetHeight - EDGE, above - height >= EDGE];
+    if (side === "under" && !fitsUnder && fitsAbove) side = "above";
+    else if (side === "above" && !fitsAbove && fitsUnder) side = "under";
+    style(one, "left", `${page.offsetLeft + within(place.x, EDGE, page.offsetWidth - width - EDGE)}px`);
+    style(one, "top", side === "under" ? `${page.offsetTop + under}px` : "auto");
+    // From its lower edge it grows upwards, and the passage stays in sight.
+    style(one, "bottom", side === "above" ? `${stage.area.clientHeight - page.offsetTop - above}px` : "auto");
+  }
+
+  /** Before every picture that the browser draws: the page may have got another place, and the card another height. */
+  function look(): void {
+    looking = 0;
+    if (stage.over.aborted || !card()) return;
+    lay();
+    tellPage();
+    looking = requestAnimationFrame(look);
+  }
+  stage.over.addEventListener("abort", () => cancelAnimationFrame(looking));
+
+  stage.hears("artifact:place", (told) => {
+    const one = card();
+    if (!one || told["id"] !== threadOf(one)) return;
+    const [box, { top }] = [boxOf(told), told];
+    if (box && isNumber(top)) {
+      place = { ...box, top: within(top, -FAR, FAR) };
+      return lay();
+    }
+    // The words are not in the page as it is now: the thread is among all of them, beside the page.
+    put(undefined);
+    if (threadOf(one) === DRAFT) leave();
+    else toPanel(threadOf(one));
+  });
+  // The page loads anew, or another version of it. It is told of the card once it knows the passages.
+  stage.when("opened", () => {
+    [hears, toldPage, place] = [false, "", undefined];
+  });
+  stage.when("ready", () => {
+    hears = true;
+    tellPage();
+  });
+
+  // --- What is in it ---
+
+  /** Puts a card onto the desk, in the place of the one that is there, or takes that one away. */
+  function put(one: HTMLElement | undefined): void {
+    const old = card();
+    if (old === one) return;
+    const hadFocus = !!old?.contains(document.activeElement);
+    if (!old) before = document.activeElement;
+    old?.remove();
+    [place, side] = [undefined, "under"];
+    keyboard?.abort();
+    keyboard = undefined;
+    if (one) {
+      stage.area.append(one);
+      keyboard = new AbortController();
+      if (phone.matches) stayAboveKeyboard(keyboard.signal);
+      restoreDrafts(one);
+      fitAll(one);
+      lay();
+      if (hadFocus) focusOn(one);
+      looking ||= requestAnimationFrame(look);
+    } else if (hadFocus && before instanceof HTMLElement && before.isConnected) {
+      before.focus({ preventScroll: true });
+      // The page gives the keys to the passage: the frame knows no more what had them in it.
+      tellPage(before === stage.open.frame);
+    }
+    tellPage();
+  }
+  const focusOn = (one: HTMLElement) => {
+    one.tabIndex = -1;
+    one.focus({ preventScroll: true });
+  };
+
+  /** What the server has drawn for the address takes the place of what is on the desk, or changes it where it differs. */
+  function take(): void {
+    const drawn = stage.box.parentElement?.querySelector<HTMLElement>(":scope > .remark");
+    const [old, id] = [card(), named()];
+    if (!id) stepped = false;
+    if (drawn && old && threadOf(old) === threadOf(drawn)) {
+      const said = old.querySelector(".said");
+      const comments = old.querySelectorAll(".comment").length;
+      morph(old, drawn);
+      drawn.remove();
+      restoreDrafts(old);
+      fitAll(old);
+      lay();
+      // What was just sent stands at the end of the thread, above the field.
+      if (said && comments && old.querySelectorAll(".comment").length > comments) said.scrollTop = said.scrollHeight;
+    } else if (drawn) put(drawn);
+    // One that was opened here is on its way until the address names it.
+    else if (old && threadOf(old) !== DRAFT && (id === threadOf(old) || !("coming" in old.dataset))) put(undefined);
+    // The address names a thread that has no place in the page.
+    if (id && !drawn && !card()) toPanel(id);
+    if (!awaited) return;
+    const comment = document.getElementById(awaited.slice(1));
+    if (!comment) return;
+    const fold = comment.closest("details");
+    if (fold) fold.open = true;
+    showPart(awaited);
+    awaited = "";
+  }
+  stage.when("opened", take);
+  stage.when("told", take);
+
+  /** Shows a thread among all of them, beside the page. */
+  function toPanel(thread: string): void {
+    awaited = `#c-${thread}`;
+    goTo(`${stage.path}?comments=1`, "replace");
+  }
+
+  // --- It comes and goes ---
+
+  function open(thread: string): void {
+    if (!passages().some(({ id }) => id === thread)) return;
+    const old = card();
+    if (old && threadOf(old) === thread) return;
+    // At once, and empty: what is said comes with the answer of the server.
+    const shell = make("section", { className: "remark sheet" });
+    shell.dataset["card"] = thread;
+    shell.dataset["coming"] = "";
+    put(shell);
+    focusOn(shell);
+    // On a phone the way back closes it, like every sheet there. From card to card is no step.
+    const steps = phone.matches && !named() && !stepped;
+    stepped ||= steps;
+    goTo(addressWith(thread), steps ? "push" : "replace");
+  }
+
+  function write(words: string): void {
+    const { content } = find<HTMLTemplateElement>("template[data-new-card]");
+    const one = find(".remark", document.importNode(content, true));
+    find<HTMLInputElement>("input[name=quote]", one).value = words;
+    find<HTMLInputElement>("input[name=back]", one).value = addressWith(null);
+    put(one);
+    find("textarea", one).focus({ preventScroll: true });
+    if (!phone.matches || stepped) return;
+    stepped = true;
+    history.pushState({ ...history.state, card: DRAFT }, "");
+  }
+  // The way back from a card that somebody writes in: nothing else has changed on the screen.
+  addEventListener(
+    "popstate",
+    () => {
+      const one = card();
+      if (!one || threadOf(one) !== DRAFT || history.state?.card === DRAFT) return;
+      stepped = false;
+      put(undefined);
+    },
+    { signal: stage.over },
+  );
+
+  /** Takes the card away, and the thread out of the address. */
+  function close(): void {
+    if (!card()) return;
+    put(undefined);
+    leave();
+  }
+  function leave(): void {
+    const wasStep = stepped;
+    stepped = false;
+    if (wasStep) history.back();
+    else if (named()) goTo(addressWith(null), "replace");
+  }
+
+  // Its close button, and the upper edge by which a sheet is pulled down, are links for whoever has no script.
+  document.addEventListener(
+    "click",
+    (event) => {
+      const link = (event.target as Element).closest?.(".remark :is([data-close], .grab)");
+      if (!link || !stage.area.contains(link)) return;
+      event.preventDefault();
+      close();
+    },
+    { capture: true, signal: stage.over },
+  );
+  // Escape closes it also when the keys go to the page, and so does a press anywhere else in the page.
+  stage.hears("artifact:key", ({ key }) => {
+    if (key === "Escape") close();
+  });
+  stage.hears("artifact:elsewhere", close);
+
+  return { open, write, isWriting: () => !!card() && threadOf(card()!) === DRAFT };
+}

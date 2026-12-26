@@ -21,41 +21,19 @@ const say = async (address: string, body: string, quote?: string) =>
   signedJson(await agent(), "POST", `/api/v1/artifacts/${address.slice("/a/".length)}/comments`, { body, quote });
 
 describe("comments", () => {
-  it("are about the passage that was selected, which stays marked in the page", async () => {
+  it("show their passage in the page, from where they stand beside it", async () => {
     const more = "Beans grow outside.\n\n".repeat(60);
-    const page = await open(await published("Garden", `Tomatoes grow indoors.\n\n${more}The end.`), mika);
+    const garden = await published("Garden", `Tomatoes grow indoors.\n\n${more}The end.`);
+    await say(garden, "Which kind?", "Tomatoes grow indoors.");
+    const page = await open(`${garden}?comments=1`, mika);
     const text = inside(page, "Garden");
-    await text.getByText("Tomatoes grow indoors.").click({ clickCount: 3 });
-    await press(page, "Comment on the selection");
-    await expect(field(page)).toBeFocused();
-    await expect(beside(page).locator("q")).toHaveText("Tomatoes grow indoors.");
-    await page.keyboard.type("Which kind?");
-    await press(beside(page), "Send");
-
-    await expect(thread(page)).toContainText("Which kind?");
-    await expect(field(page)).toHaveValue("");
-    await expect(beside(page).locator("form q")).toHaveCount(0);
     await expect(text.locator("mark")).toHaveText("Tomatoes grow indoors.");
-    await page.keyboard.press("Escape");
-    await expect(beside(page)).toBeHidden();
-    await text.locator("mark").click();
-    await expect(thread(page)).toBeInViewport();
     await text.getByText("The end.").scrollIntoViewIfNeeded();
     await expect(text.locator("mark")).not.toBeInViewport();
     await thread(page).getByRole("button", { name: "Tomatoes grow indoors." }).click();
     await expect(text.locator("mark")).toBeInViewport();
-  });
-
-  it("are about the whole page when the passage is taken off again", async () => {
-    const page = await open(`${await published("Garden", "Beans.")}?comments=1`, mika);
-    await inside(page, "Garden").getByText("Beans.").click({ clickCount: 3 });
-    await press(page, "Comment on the selection");
-    await field(page).fill("Which kind?");
-    await press(beside(page), "Not about these words");
-    await expect(field(page)).toBeFocused();
-    await press(beside(page), "Send");
-    await expect(thread(page)).toContainText("Which kind?");
-    await expect(thread(page).locator("q")).toHaveCount(0);
+    // No card opens over the same thread beside the page.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
   it("leave a link as it was when they are about its words", async () => {
@@ -63,7 +41,7 @@ describe("comments", () => {
     await say(map, "Which one?", "garden");
     const page = await open(map, mika);
     await inside(page, "Map").locator("mark").click();
-    await expect(thread(page)).toContainText("Which one?");
+    await expect(page.getByRole("dialog", { name: "Comments on these words" })).toContainText("Which one?");
     await expect(onPaper(page, "Garden").getByText("Beans.")).toBeVisible();
   });
 

@@ -1,11 +1,11 @@
 import { DESIGN_LABEL } from "@okiba/shared";
 import { changeableBy, isOwner, visibleTo } from "../access/access.ts";
 import { type AccessRow, accessQuery, type PathPage, pathQuery } from "../access/restrictions.ts";
-import { allOf, NOTHING, type Sql, sql } from "../core/sql.ts";
+import { all, allOf, NOTHING, type Sql, sql } from "../core/sql.ts";
 import { personOf, type Reader, type Work } from "../core/work.ts";
 import { type IssueOfPage, issuesOfPageQuery } from "../issues/lists.ts";
 import { peopleQuery } from "../projects/store.ts";
-import { commentsQuery, namesQuery, openThreadsQuery, type Thread, threadsOf } from "./comments.ts";
+import { commentsQuery, namesQuery, type OpenThread, openThreadsQuery, type Thread, threadsOf } from "./comments.ts";
 import { type DesignPage, designPages } from "./design.ts";
 import { HOME_LABEL, homeQuery, labelsQuery } from "./lists.ts";
 import { noSuchPage, noSuchVersion } from "./pages.ts";
@@ -39,9 +39,11 @@ export interface PageLook {
   /** The page on which its project begins, for which the name of the project stands. */
   home: string | undefined;
   /** The threads that wait to be settled, with the passages that they are about. */
-  open: { id: string; quote: string | null }[];
+  open: OpenThread[];
   /** Who else is editing it now. */
   editing: string[];
+  /** Who can be named in a comment: everybody who sees the page. */
+  people: { id: string; name: string }[];
   may: {
     /** Comment on it, and be told what changes. */
     join: boolean;
@@ -60,7 +62,7 @@ export async function lookAt(
 ): Promise<PageLook> {
   const { db, actor } = reader;
   const latest = sql`(select current_version from artifacts where id = ${id})`;
-  const [[row], [version], authors, labels, path, [home], open, others] = await allOf(db, [
+  const [[row], [version], authors, labels, path, [home], open, others, people] = await allOf(db, [
     sql<PageRecord & { changes: number }>`select a.*, ${changeableBy(actor)} as changes from artifacts a
       where a.id = ${id} and a.deleted_at is null and ${visibleTo(actor)}`,
     versionQuery(id, asked),
@@ -70,6 +72,7 @@ export async function lookAt(
     homeQuery(sql`(select project from artifacts where id = ${id})`),
     openThreadsQuery(id),
     editingQuery(id, personOf(actor) ?? ""),
+    namesQuery(id),
   ]);
   if (!row) throw noSuchPage();
   if (!version) throw noSuchVersion(asked ?? row.current_version);
@@ -84,6 +87,7 @@ export async function lookAt(
     home: home?.id,
     open,
     editing: others.map(({ name }) => name),
+    people,
     may: { join: full, change: full && changes === 1, own: full && isOwner(actor) },
   };
 }
@@ -148,13 +152,6 @@ export async function pageDetails(work: Work, { page, labels, may, path }: PageL
   };
 }
 
-export interface PageTalk {
-  threads: Thread[];
-  /** Who can be named in a comment. */
-  people: { id: string; name: string }[];
-}
-
-export async function pageTalk({ db }: Reader, { page: { id } }: PageLook): Promise<PageTalk> {
-  const [comments, people] = await allOf(db, [commentsQuery(id), namesQuery(id)]);
-  return { threads: threadsOf(comments), people };
-}
+/** All that is said about a page, in threads, the oldest first. */
+export const pageTalk = async ({ db }: Reader, { page: { id } }: PageLook): Promise<Thread[]> =>
+  threadsOf(await all(db, commentsQuery(id)));
