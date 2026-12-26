@@ -12,6 +12,9 @@ interface About {
   state: IssueState;
 }
 
+/** To the issue that a refusal is about. */
+export const toIssue = ({ issue }: Partial<About>): string | undefined => issue && `/issues/${issue}`;
+
 /** For who answers, or changes an issue, on a screen that others were faster than. */
 export const ISSUE_REFUSED = inLanguages<Refused<About>>({
   en: {

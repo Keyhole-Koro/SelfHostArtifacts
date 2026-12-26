@@ -2,7 +2,7 @@ import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator, Page } from "playwright";
 import { answered, expect, hold, mayLog, open, PHONE, signIn, TABLET } from "./browser.ts";
 import { beside, centre, follow, panel, press, project, said, UPRIGHT } from "./project.ts";
-import { elsewhere, issue, type Person, person } from "./seed.ts";
+import { changed, elsewhere, issue, type Person, person } from "./seed.ts";
 
 let mika: Person;
 beforeAll(async () => {
@@ -77,6 +77,24 @@ describe("what one writes on the screen of a project", () => {
     await press(page, "Answer");
     await press(said(page), "Undo");
     await expect(answer(page)).toHaveValue("Hemp, as it floats");
+  });
+
+  it("stands in the field for a comment, one press away, when nobody asks for it any more", async () => {
+    mayLog(/status of 4/);
+    const key = await issue("Which rope?", { project: "Reef", key: "REE", decision: "What do you think?" });
+    const page = await open("/p/Reef", mika, PHONE);
+    await answer(page).fill("Hemp, as it floats");
+    await changed(key, { state: "canceled" });
+    await press(page, "Answer");
+    await expect(said(page)).toContainText(`${key} is closed: Canceled.`);
+    await expect(answer(page)).toHaveCount(0);
+    await follow(said(page), "Show it");
+    await expect(page).toHaveURL(`/issues/${key}`);
+    await expect(page.getByRole("textbox", { name: "Comment" })).toHaveValue("Hemp, as it floats");
+    await press(page, "Comment");
+    await expect(page.getByRole("article").last()).toContainText("Hemp, as it floats");
+    await page.reload();
+    await expect(page.getByRole("textbox", { name: "Comment" }), "and it is no draft any more").toHaveValue("");
   });
 
   it("makes room for an example only where nothing is written", async () => {

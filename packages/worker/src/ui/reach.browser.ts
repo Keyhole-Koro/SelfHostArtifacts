@@ -16,6 +16,8 @@ export interface Answer {
   text: string;
   /** The code of a refusal (ui/refused.ts). */
   refused: string | null;
+  /** The address of what the refusal is about. */
+  about: string | null;
 }
 
 /** Undefined when the site cannot be reached, or need not be any more. */
@@ -23,7 +25,8 @@ export async function reach(address: string, what: RequestInit = {}): Promise<An
   try {
     const answer = await fetch(address, { headers: { accept: "text/html" }, ...what });
     const { ok, status, url, headers } = answer;
-    return { ok, status, url: new URL(url), text: await answer.text(), refused: headers.get("x-refused") };
+    const [refused, about] = [headers.get("x-refused"), headers.get("x-about")];
+    return { ok, status, url: new URL(url), text: await answer.text(), refused, about };
   } catch {
     return undefined;
   }
@@ -57,7 +60,11 @@ export function sayWhy(answer: Answer | undefined): void {
   else if (isSignedOut(answer)) {
     const back = encodeURIComponent(location.pathname + location.search);
     say(t.signedOut, make("a", { href: `/auth/login?next=${back}` }, t.signIn));
-  } else say(refusalWords(answer.status, answer.text, lang));
+  } else {
+    const { status, text, about } = answer;
+    const isElsewhere = about && about !== location.pathname;
+    say(refusalWords(status, text, lang), isElsewhere ? make("a", { href: about }, t.show) : undefined);
+  }
 }
 
 /** Sends something that is no form, and gets what the site makes of it. Undefined, and the reader knows why, if nothing. */

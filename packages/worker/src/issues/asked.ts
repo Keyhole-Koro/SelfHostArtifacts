@@ -138,7 +138,7 @@ export function answers(
   }
 
   function field(about: string): Html {
-    return html`<div class="write"><textarea name="body" rows="1" data-draft="answer:${about}" aria-label="${t.write}" placeholder="${t.write}"></textarea><button class="btn go">${t.answer}</button></div>`;
+    return html`<div class="write"><textarea name="body" rows="1" data-draft="answer:${about}" data-else="comment:${key}" aria-label="${t.write}" placeholder="${t.write}"></textarea><button class="btn go">${t.answer}</button></div>`;
   }
 
   function settle(): Html {

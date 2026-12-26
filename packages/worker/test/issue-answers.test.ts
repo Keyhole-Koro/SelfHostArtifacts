@@ -18,7 +18,8 @@ const asking = (key: string, body: string, more: object = {}) =>
 async function send(path: string, form: Record<string, string>, language = "en") {
   const all = { csrf: owner.csrf, ...form };
   const answer = await browserPost(`/issues/${path}`, owner.cookie, all, ORIGIN, { "accept-language": language });
-  return { status: answer.status, to: answer.headers.get("location"), text: await answer.text() };
+  const { status, headers } = answer;
+  return { status, to: headers.get("location"), about: headers.get("x-about"), text: await answer.text() };
 }
 /** Answers the oldest question of an issue that is still open. */
 async function answer(key: string, form: Record<string, string>) {
@@ -78,7 +79,7 @@ describe("an answer", () => {
     const key = await issue("Harbor", "Name the boat", { decision: "Which name?", choices: ["Gull", "Tern"] });
     const { all } = await answer(key, { choice: "Gull", body: "**Not** the other one." });
     const late = await send(`${key}/comments`, { ...all, choice: "Tern" }, "en");
-    expect(late).toMatchObject({ status: 409, text: `${key} is answered already: “Gull”` });
+    expect(late).toMatchObject({ status: 409, text: `${key} is answered already: “Gull”`, about: `/issues/${key}` });
     expect((await send(`${key}/comments`, all, "ja")).text).toBe(`${key}には、もう「Gull」と答えています。`);
     const agentAsks = json("POST", `${api}/${key}/comments`, { body: "Tern", settles: true, reply_to: all.reply_to });
     await expect(agentAsks, "an agent reads what to do next").rejects.toThrow(/Read what was decided first/);
@@ -92,6 +93,16 @@ describe("an answer", () => {
     );
   });
 
+  it("to an issue that waited without a question, and does not any more, leads to it", async () => {
+    const key = await issue("Harbor", "Look at the anchor");
+    await json("PATCH", `${api}/${key}`, { waiting: true });
+    await send(`${key}/comments`, { decides: "1", settle: "1" });
+    expect(await send(`${key}/comments`, { decides: "1", body: "It is fine." })).toMatchObject({
+      status: 409,
+      about: `/issues/${key}`,
+    });
+  });
+
   it("is not taken on an issue that was closed meanwhile", async () => {
     const key = await issue("Harbor", "Lend the boat", COLOURS);
     const [{ id, as_of }] = (await read(key)).questions;
@@ -100,6 +111,7 @@ describe("an answer", () => {
     expect(await send(`${key}/comments`, form)).toMatchObject({
       status: 400,
       text: `${key} is closed: Canceled. To answer, open it again first.`,
+      about: `/issues/${key}`,
     });
     expect((await send(`${key}/comments`, { ...form, settle: "1" }, "ja")).text).toBe(
       `${key}は取りやめになっています。答えるなら、先に状態を戻してください。`,
