@@ -366,6 +366,20 @@ describe("a page of a set", () => {
   });
 });
 
+it("an agent hears that a page stays closed that it takes from under a closed one", async () => {
+  const alex = await sessionCookie("root");
+  const laptop = await computer("laptop", alex.userId);
+  const add = async (title: string, more: object) =>
+    (await publish(laptop.device, { "index.html": `<h1>${title}</h1>` }, { title, ...more })).body.id as string;
+  const wages = await add("Wages", { project: "Ropewalk" });
+  const bonus = await add("Bonus", { parent: wages });
+  await browserPost(`/a/${wages}/access`, alex.cookie, { csrf: alex.csrf, restriction: "view" });
+  const { stdout } = await laptop.run(["move", bonus, "--parent", "top"]);
+  expect(stdout).toBe(
+    "Now in Ropewalk, at the top, place 2. Only the people whom the owner let in can see it. The owner decides that, on the page.\n",
+  );
+});
+
 it("what an invited person writes is never told as the owner's", async () => {
   const alex = await sessionCookie("root");
   const robin = await sessionCookie("viewer");

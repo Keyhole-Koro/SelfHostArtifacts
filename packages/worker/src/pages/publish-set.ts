@@ -226,7 +226,7 @@ async function keepUp(
   notes: AuditMetadata,
 ): Promise<void> {
   const { id } = page;
-  const { holds, statements } = await moving(work.db, page, place);
+  const { holds, statements } = await moving(work, page, place);
   if (source && JSON.stringify(version.source) !== JSON.stringify(source))
     statements.push(setVersionSource(id, version.version, source));
   const links = next.links?.filter((link) => link !== id);

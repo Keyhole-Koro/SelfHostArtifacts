@@ -120,6 +120,8 @@ export interface MoveResponse {
   project: string | null;
   parent: string | null;
   position: number;
+  /** Its own, with what it has kept of the pages that it was under. Older sites do not say. */
+  restriction?: PageSummary["restriction"];
 }
 
 export interface CommentSummary {

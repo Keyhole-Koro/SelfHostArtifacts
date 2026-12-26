@@ -45,7 +45,8 @@ beforeEach(async () => {
 describe("on a site with many pages, the rows that are read grow with the pages, not with their square", () => {
   it("when a page with many under it moves to another project", async () => {
     const { db, spent } = counted(env.DB);
-    await move(db, (await getPage(db, FRONT))!, { project: "Ferry" });
+    const actor = { type: "device", id: "laptop", name: "laptop" } as const;
+    await move({ db, actor }, (await getPage(db, FRONT))!, { project: "Ferry" });
     expect(await env.DB.prepare("select count(*) as n from artifacts where project = 'Ferry'").first()).toEqual({
       n: PAGES + 1,
     });

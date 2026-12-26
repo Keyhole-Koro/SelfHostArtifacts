@@ -82,7 +82,7 @@ export async function saveVersion(
   { place = page, ...how }: How & { place?: Place } = {},
 ): Promise<Made> {
   const made = { id: page.id, version: page.current_version + 1, project: place.project };
-  const moves = await moving(work.db, page, place);
+  const moves = await moving(work, page, place);
   if (!(await addVersion(work.db, page.id, made.version, version, makerOf(work), moves))) {
     const latest = await getPage(work.db, page.id);
     if (latest && latest.current_version !== page.current_version) throw conflict(work, latest.current_version);
