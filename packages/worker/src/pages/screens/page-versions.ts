@@ -15,8 +15,11 @@ export function drawVersions({ screen, page, version: shown }: PageShown, rows: 
   const lines = rows.slice(0, MANY_VERSIONS).map((one, i) => {
     const isLatest = one.version === page.current_version;
     const before = rows[i + 1]?.version;
+    const alone = `/a/${page.id}${isLatest ? "" : `/v/${one.version}`}`;
     return row({
-      href: `/a/${page.id}${isLatest ? "" : `/v/${one.version}`}?versions=1`,
+      href: `${alone}?versions=1`,
+      // Another one is no further step. On a phone the list covers the page, and goes with the choice.
+      data: { "data-swap": true, "data-alone": alone },
       title: t.version(one.version),
       under: [time(one.created_at, screen.clock), whoSaved(one, screen)],
       also: before !== undefined && { href: `/a/${page.id}/diff?from=${before}&to=${one.version}`, says: t.changes },

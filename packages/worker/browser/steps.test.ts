@@ -124,6 +124,48 @@ describe("what stands beside a page", () => {
   });
 });
 
+describe("an older version of a page", () => {
+  const plan = async () => {
+    const lines = (day: string) =>
+      `${"A line.\n\n".repeat(60)}Sail on ${day}.\n\n${"A line.\n\n".repeat(60)}Take bread.\n\n${"A line.\n\n".repeat(60)}`;
+    const at = await published("Plan", lines("Monday"));
+    await published("Plan", lines("Tuesday"), { over: at, base_version: 1 });
+    await published("Plan", lines("Friday"), { over: at, base_version: 2 });
+    return at;
+  };
+  const bar = (page: Page, n: number) => page.getByRole("group", { name: `Version ${n}` });
+  it("is one step from the latest, whichever ones one looks at, and the way to the latest is that step back", async () => {
+    const at = await plan();
+    const page = await open(at, mika);
+    const versions = await openBeside(page, "Versions");
+    for (const n of [1, 2, 1]) {
+      await versions.getByRole("link", { name: `Version ${n}` }).click();
+      await expect(bar(page, n)).toBeVisible();
+    }
+    await close(versions);
+    await expect(versions).toBeHidden();
+    await expect(page).toHaveURL(`${at}/v/1`);
+    await bar(page, 1).getByRole("link", { name: "Show the latest" }).click();
+    await expect(inside(page, "Plan").getByText("Sail on Friday.")).toBeVisible();
+    await expect(page).toHaveURL(at);
+    await page.goForward();
+    await expect(bar(page, 1)).toBeVisible();
+    expect(await wayOut(page, at)).toEqual([at]);
+  });
+
+  it("is in sight on a phone as soon as it is chosen: the sheet with the versions goes down", async () => {
+    const at = await plan();
+    const page = await open(at, mika, PHONE);
+    const versions = await openBeside(page, "Versions");
+    await versions.getByRole("link", { name: "Version 1" }).tap();
+    await expect(bar(page, 1)).toBeVisible();
+    await expect(versions).toBeHidden();
+    await expect(inside(page, "Plan").getByText("A line.").first()).toBeInViewport();
+    await expect(page).toHaveURL(`${at}/v/1`);
+    expect(await wayOut(page, at)).toEqual([at]);
+  });
+});
+
 describe("a paper on a narrow page, which is a step of its own,", () => {
   it("stays when what stands beside the page is closed, and closes with the step back", async () => {
     const more = { project: "Quay" };

@@ -71,7 +71,7 @@ document.addEventListener("click", (event) => {
   else if (href.startsWith("#"))
     return; // a sheet, which the style opens (:target)
   else if (link.matches("[data-choose-project]") && phone.matches) location.hash = "projects";
-  else if (isNear(new URL(link.href))) void go(link.href, "push", heldBy(link), staysAtStep(link));
+  else if (isNear(new URL(link.href))) void go(addressOf(link), "push", heldBy(link), staysAtStep(link));
   // The sheet in which another project was chosen does not stand open when one comes back.
   else return dropSheet();
   event.preventDefault();
@@ -116,6 +116,13 @@ const staysAtStep = (link: HTMLAnchorElement): boolean =>
   (link.pathname === location.pathname && isBesideOpen());
 /** Something stands where the right pane does: a panel, or what was chosen in a list. */
 const isBesideOpen = (): boolean => !!document.querySelector(".panel, .chosen");
+
+/**
+ * Where a link leads. On a phone, what stands beside a screen covers it: a link there that chooses what the screen shows
+ * says where that is without what covers it (`data-alone`).
+ */
+const addressOf = (link: HTMLAnchorElement): string =>
+  phone.matches && link.dataset["alone"] ? new URL(link.dataset["alone"], location.href).href : link.href;
 
 /** `inPlace`: in the place of this step. Where the step was opened from there, that is the step back, which is there at once. */
 function go(address: string, how: How, held?: Element | null, inPlace = false): Promise<void> {

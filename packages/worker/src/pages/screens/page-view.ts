@@ -137,7 +137,7 @@ function oldBar(shown: PageShown): Html {
     );
   return bar(
     t.version(version.version),
-    html`<p>${t.version(version.version)}<small>${author && html`${time(author.created_at, screen.clock)} · ${whoSaved(author, screen)}`}</small></p><div class="c"><a class="btn flat" href="${changes}">${t.changes}</a>${again}<a class="btn go" href="${latest}">${t.showLatest}</a></div>`,
+    html`<p>${t.version(version.version)}<small>${author && html`${time(author.created_at, screen.clock)} · ${whoSaved(author, screen)}`}</small></p><div class="c"><a class="btn flat" href="${changes}">${t.changes}</a>${again}<a class="btn go" href="${latest}" data-swap>${t.showLatest}</a></div>`,
   );
 }
 
