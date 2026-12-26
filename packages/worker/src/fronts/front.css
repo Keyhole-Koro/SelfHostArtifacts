@@ -153,8 +153,12 @@ td .cell {
 :where(.tablebox) tr[aria-selected="true"] td:last-child {
   border-radius: 0 10px 10px 0;
 }
+/* The row that was pressed, until what it opens is there (ui/style/frame.css) */
+:where(.tablebox) tr[aria-busy="true"] td {
+  background: var(--fill-2);
+}
 @media (hover: hover) {
-  :where(.tablebox) tr[data-row]:hover:not([aria-selected="true"]) td {
+  :where(.tablebox) tr[data-row]:hover:not([aria-selected="true"], [aria-busy="true"]) td {
     background: var(--fill);
   }
 }
@@ -699,6 +703,9 @@ td .cell {
   }
   .tablebox tr:is([aria-selected="true"], :active) {
     background: var(--fill);
+  }
+  .tablebox tr[aria-busy="true"] {
+    background: var(--fill-2);
   }
   .tablebox tr td {
     display: inline-block;

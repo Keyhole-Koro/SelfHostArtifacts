@@ -10,6 +10,7 @@ import { glide } from "./glide.browser.ts";
 import { morph } from "./morph.browser.ts";
 import { dropSheet, isSheetAStep, isSheetUp, keepSheet } from "./sheets.browser.ts";
 import { keepSpots } from "./spots.browser.ts";
+import { letGo, take } from "./taken.browser.ts";
 import { say } from "./toast.browser.ts";
 import { SCRIPT_WORDS } from "./words.ts";
 import { arrived } from "./writing.browser.ts";
@@ -48,9 +49,11 @@ let standing = shown;
 
 /** What was asked for last. Only that is shown, whatever else comes back. */
 let latest: { address: string; stop: AbortController } | undefined;
-function ask(address: string): AbortSignal {
+/** `pressed` is what has asked for it, if the reader has: it looks pressed until the answer is there. */
+function ask(address: string, pressed?: Element | null): AbortSignal {
   latest?.stop.abort();
   latest = { address, stop: new AbortController() };
+  take(pressed);
   return latest.stop.signal;
 }
 /** Another screen is on its way. */
@@ -60,6 +63,7 @@ export const goingTo = (): string => (isGoingOn() ? latest!.address : location.h
 const isDone = (signal: AbortSignal) => {
   if (latest?.stop.signal !== signal) return;
   root.classList.remove("turning");
+  letGo();
   // What stands on a screen as if something had come already goes back, if that has not come by now.
   document.dispatchEvent(new Event("rested"));
 };
@@ -118,10 +122,17 @@ export function stepBack(): Promise<void> {
 
 /**
  * `held` is an element whose place on the screen stays the same, as it is under the finger. `inPlace`: what comes is
- * gone to, and stands in the place of this step all the same, as it only changes what the step shows.
+ * gone to, and stands in the place of this step all the same, as it only changes what the step shows. `pressed` is what
+ * the reader has pressed for it.
  */
-export async function turn(address: string, how: How = "push", held?: Element | null, inPlace = false): Promise<void> {
-  const signal = ask(address);
+export async function turn(
+  address: string,
+  how: How = "push",
+  held?: Element | null,
+  inPlace = false,
+  pressed?: Element | null,
+): Promise<void> {
+  const signal = ask(address, pressed);
   const [at, folded] = [addressNow(), document.cookie];
   const before = how === "back" ? screenBefore(at) : undefined;
   if (before) await put(before, how, signal, held);
@@ -133,7 +144,7 @@ export async function turn(address: string, how: How = "push", held?: Element | 
     // Whoever has gone forward again before the way back was there stays where they are.
     if (signal.aborted || (how === "back" && at !== addressNow())) return;
     // They have folded a pane meanwhile, and this one was drawn without knowing that.
-    if (document.cookie !== folded) return turn(address, how, held, inPlace);
+    if (document.cookie !== folded) return turn(address, how, held, inPlace, pressed);
     if (!answer) return isAsked || lacksSomething() ? say(t.unreachable) : undefined;
     const isThere = answer.ok && isNear(answer.url);
     // The answer does not tell to which part of the screen the link leads.
@@ -154,7 +165,7 @@ export const lacksSomething = (): boolean => !!document.querySelector("[data-kep
 export async function send(form: HTMLFormElement, button: HTMLElement | null): Promise<void> {
   if (form.ariaBusy === "true") return;
   const body = new URLSearchParams(new FormData(form, button) as unknown as Record<string, string>);
-  const signal = ask(location.href);
+  const signal = ask(location.href, button);
   root.classList.add("turning");
   form.ariaBusy = "true";
   try {

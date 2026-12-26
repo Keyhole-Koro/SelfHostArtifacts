@@ -468,7 +468,30 @@ a.grab,
   display: none;
 }
 
-/* ---- What was pressed is on its way. It shows as soon as that takes longer than a moment. ---- */
+/* ---- What was pressed is on its way. At the thing itself that shows at once: it stays as it looks under the press, a
+   veil over whatever ground it has, until its screen is there (frame/taken.browser.ts). ---- */
+.app :is(a, summary, button)[aria-busy="true"] {
+  background-image: linear-gradient(var(--fill-2), var(--fill-2));
+}
+:is(.rail, .dock) a[aria-busy="true"],
+:is(.tab, .chip)[aria-busy="true"],
+.seg > [aria-busy="true"] {
+  color: var(--ink);
+}
+.app .seg > [aria-busy="true"] {
+  background-image: linear-gradient(var(--sunk), var(--sunk));
+}
+/* The ring that cuts a number out of the floor has the veil too. */
+.rail a[aria-busy="true"] :is(.count, .idea) {
+  box-shadow:
+    0 0 0 2px var(--fill-2),
+    0 0 0 2px var(--ground);
+}
+.app .mode :is(a, button)[aria-busy="true"] {
+  background-image: linear-gradient(var(--bar-fill), var(--bar-fill));
+  color: var(--on-bar);
+}
+/* And at the upper edge, as soon as it takes longer than a moment. */
 .turning::before {
   content: "";
   position: fixed;
@@ -925,6 +948,10 @@ form[aria-busy="true"] {
   }
   .app :is([aria-current], [aria-pressed="true"]) {
     outline: 3px solid;
+    outline-offset: -3px;
+  }
+  .app :is(a, summary, button, tr)[aria-busy="true"] {
+    outline: 3px dashed;
     outline-offset: -3px;
   }
   :is(.write, .find):focus-within,

@@ -19,6 +19,8 @@
   --on-bar-2: rgb(255 255 255 / 0.72);
   --bar-fill: rgb(255 255 255 / 0.12);
   --chosen: var(--paper);
+  /* In a switch, what is pressed and on its way: it goes in, as what is chosen there stands out */
+  --sunk: var(--fill-2);
   /* On the floor: the place where one is, and what is picked in the left pane, which is always marked much less than that */
   --here: var(--paper);
   --picked: var(--fill);
@@ -61,6 +63,7 @@
     --bar: #353530;
     --bar-fill: rgb(255 255 255 / 0.13);
     --chosen: #4a4a45;
+    --sunk: rgb(0 0 0 / 0.28);
     --here: #2c2c2a;
     --picked: rgb(255 255 255 / 0.04);
     --edge: 0 0 0 1px rgb(255 255 255 / 0.07);

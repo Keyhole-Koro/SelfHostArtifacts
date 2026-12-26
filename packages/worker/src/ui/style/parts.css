@@ -289,9 +289,9 @@ a.fact[target] {
 }
 
 @media (hover: hover) {
-  .row:not([aria-current]):hover,
-  .rail a:not([aria-current]):hover,
-  .more:hover {
+  .row:not([aria-current], [aria-busy="true"]):hover,
+  .rail a:not([aria-current], [aria-busy="true"]):hover,
+  .more:not([aria-busy="true"]):hover {
     background-color: var(--fill);
   }
   a.fact:hover {

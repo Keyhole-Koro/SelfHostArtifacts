@@ -10,6 +10,7 @@ import { keepFresh } from "./frame/fresh.browser.ts";
 import "./frame/keys.browser.ts";
 import { revealInLines } from "./frame/lines.browser.ts";
 import { closeSheet, dropSheet, fold, isUp, phone, told } from "./frame/sheets.browser.ts";
+import { pressedBy, take } from "./frame/taken.browser.ts";
 import { toast } from "./frame/toast.browser.ts";
 import {
   beganBeside,
@@ -72,8 +73,7 @@ document.addEventListener("click", (event) => {
   else if (href.startsWith("#"))
     return; // a sheet, which the style opens (:target)
   else if (link.matches("[data-choose-project]") && phone.matches) location.hash = "projects";
-  else if (isNear(new URL(link.href)))
-    void go(addressOf(link), "push", heldBy(link), staysAtStep(link), link.matches("[data-give-up]"));
+  else if (isNear(new URL(link.href))) void press(link);
   // The sheet in which another project was chosen does not stand open when one comes back.
   else return dropSheet();
   event.preventDefault();
@@ -94,6 +94,16 @@ async function showOrFold(side: "left" | "right"): Promise<void> {
   if (wasUp || isUp(side) || !panel) return;
   await go(panel.href, "push", null, true);
   if (!isUp(side)) fold(side);
+}
+
+/**
+ * A link is pressed: the screen turns to where it leads, and the link looks pressed until then. Pressed again meanwhile,
+ * it is on its way already, and does not set out anew.
+ */
+function press(link: HTMLAnchorElement): Promise<void> {
+  const address = addressOf(link);
+  if (address !== location.href && address === goingTo()) return Promise.resolve(take(pressedBy(link)));
+  return go(address, "push", heldBy(link), staysAtStep(link), link.matches("[data-give-up]"), pressedBy(link));
 }
 
 /** What stays where it is on the screen: the row that is pressed, and once more when that closes what it has opened. */
@@ -129,7 +139,7 @@ const addressOf = (link: HTMLAnchorElement): string =>
 /**
  * `inPlace`: in the place of this step. Where the step was opened from there, that is the step back, which is there at
  * once. `endsRound`: it leaves a form for the screen from which that was opened. If something stood beside that screen
- * then, the step with it is left as well.
+ * then, the step with it is left as well. `pressed` is what the reader has pressed for it.
  */
 function go(
   address: string,
@@ -137,11 +147,14 @@ function go(
   held?: Element | null,
   inPlace = false,
   endsRound = how === "replace",
+  pressed?: Element,
 ): Promise<void> {
   clearTimeout(soon); // whoever goes on has left the search
-  if (inPlace && leadsBack(address)) return stepBack().then(() => turn(location.href, "back", held));
-  if (endsRound && beganBeside(address)) return stepBack().then(() => go(address, how, held, inPlace, endsRound));
-  return turn(address, how, held, inPlace);
+  take(pressed);
+  if (inPlace && leadsBack(address)) return stepBack().then(() => turn(location.href, "back", held, false, pressed));
+  if (endsRound && beganBeside(address))
+    return stepBack().then(() => go(address, how, held, inPlace, endsRound, pressed));
+  return turn(address, how, held, inPlace, pressed);
 }
 
 addEventListener("popstate", () => {

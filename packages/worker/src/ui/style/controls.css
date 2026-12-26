@@ -249,14 +249,18 @@
 }
 
 @media (hover: hover) {
-  .btn:not(.go):hover,
-  .tool:hover,
-  .chip:not([aria-current]):hover {
+  .btn:not(.go, [aria-busy="true"]):hover,
+  .tool:not([aria-busy="true"]):hover,
+  .chip:not([aria-current], [aria-busy="true"]):hover {
     background-color: var(--fill);
   }
   .btn.go:hover {
     background: color-mix(in srgb, var(--ink) 86%, var(--paper));
   }
+}
+/* It is on its way (frame.css): the veil that says so elsewhere does not show on ink. */
+.btn.go[aria-busy="true"] {
+  background: color-mix(in srgb, var(--ink) 78%, var(--paper));
 }
 @media (max-width: 700px) {
   .chips {

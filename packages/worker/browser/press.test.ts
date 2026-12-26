@@ -1,0 +1,110 @@
+/**
+ * A press is answered at once, at the thing pressed, and does what was pressed: it looks taken until its screen is there,
+ * a second press neither begins it anew nor does it twice, and nothing comes under a pointer or a finger that rests.
+ */
+import { beforeAll, describe, it } from "@rolltop/testing";
+import type { Locator, Page } from "playwright";
+import { expect, hold, mayLog, open, PHONE } from "./browser.ts";
+import { openBeside } from "./page.ts";
+import { centre, left, places, project, said, UPRIGHT } from "./project.ts";
+import { type Person, person, published } from "./seed.ts";
+
+let mika: Person;
+beforeAll(async () => {
+  mika = await person("Mika", "root");
+});
+
+/** What looks pressed, because it is on its way. */
+const taken = (page: Page) => page.locator("[aria-busy=true]:is(a, summary, tr, button)");
+/** Whether this does, right now: nobody waits for it. */
+const isTaken = (one: Locator) => one.evaluate((pressed) => pressed.ariaBusy === "true");
+const link = (where: Locator, name: string | RegExp) => where.getByRole("link", { name });
+/** The projects at the edge. On home the centre has them too. */
+const rail = (page: Page) => page.locator(".rail");
+
+describe("what is pressed, when its screen takes a while", () => {
+  /** Presses it while the site is slow to answer at `address`, and looks at it before and after the answer. */
+  async function pressSlowly(page: Page, pressed: Locator, address: RegExp, there: RegExp): Promise<void> {
+    const goOn = await hold(page, address);
+    await pressed.click();
+    expect(await isTaken(pressed), "at once").toBe(true);
+    await expect(taken(page)).toHaveCount(1);
+    await expect(page).not.toHaveURL(there);
+    goOn();
+    await expect(page).toHaveURL(there);
+    await expect(taken(page)).toHaveCount(0);
+    await page.unroute(address);
+  }
+
+  it("looks pressed at once and until then: in the rail, in the left pane, in a switch and in a line of places", async () => {
+    await project("Harbor", "HAR");
+    await project("Quay", "QUA");
+    const boat = await published("Boat", "The boat is red.", { project: "Harbor" });
+    const tides = await published("Tides", "High at noon.", { project: "Harbor" });
+    const page = await open("/p/Quay", mika);
+    await pressSlowly(page, link(rail(page), /^Harbor/), /\/p\/Harbor$/, /\/p\/Harbor$/);
+    await page.goto(boat);
+    await pressSlowly(page, link(left(page), "Tides").first(), new RegExp(`${tides}$`), new RegExp(`${tides}$`));
+    const versions = link(await openBeside(page, "Details"), /^Versions/);
+    await pressSlowly(page, versions, /\?versions=1/, /\?versions=1/);
+    await expect(versions).toHaveAttribute("aria-current", "true");
+    await page.goto("/p/Harbor/issues");
+    await pressSlowly(page, link(centre(page), "Board"), /as=board/, /as=board/);
+    await pressSlowly(page, link(centre(page), "Repair the crane"), /open=HAR-1/, /open=HAR-1/);
+
+    const upright = await open("/p/Harbor", mika, UPRIGHT);
+    await pressSlowly(upright, link(places(upright), /^Issues/), /\/issues$/, /\/issues$/);
+  });
+
+  it("looks pressed under a finger: a row on a phone, and a place at its lower edge", async () => {
+    await project("Pier", "PIE");
+    const page = await open("/p/Pier", mika, PHONE);
+    const row = link(centre(page), "Repair the crane");
+    const goOn = await hold(page, /open=PIE-1/);
+    await row.tap();
+    expect(await isTaken(row)).toBe(true);
+    goOn();
+    await expect(page).toHaveURL(/open=PIE-1/);
+    await expect(taken(page)).toHaveCount(0);
+  });
+
+  it("is let go when its screen does not come", async () => {
+    await project("Mole", "MOL");
+    const page = await open("/", mika);
+    mayLog(/Failed to load resource|net::ERR|due to access control checks/);
+    await page.route(/\/p\/Mole$/, (route) => route.abort());
+    const mole = link(rail(page), /^Mole/);
+    await mole.click();
+    await expect(said(page)).toContainText("cannot be reached");
+    await expect(taken(page)).toHaveCount(0);
+    await expect(link(rail(page), "Home")).toHaveAttribute("aria-current", "page");
+  });
+
+  it("is asked for once, however often it is pressed meanwhile, and another press goes where that one leads", async () => {
+    await project("Jetty", "JET");
+    await project("Wharf", "WHA");
+    const page = await open("/", mika);
+    let asked = 0;
+    page.on("request", (request) => (asked += Number(/\/p\/Jetty$/.test(request.url()))));
+    const goOn = await hold(page, /\/p\/Jetty$/);
+    const jetty = link(rail(page), /^Jetty/);
+    const steps = await page.evaluate(() => history.length);
+    await jetty.click();
+    await jetty.click();
+    await jetty.press("Enter");
+    expect(await isTaken(jetty)).toBe(true);
+    expect(asked).toBe(1);
+    goOn();
+    await expect(page).toHaveTitle(/^Jetty/);
+    expect(await page.evaluate(() => history.length), "one step").toBe(steps + 1);
+
+    const stop = await hold(page, /\/p\/Jetty\/issues$/);
+    const issues = link(left(page), /^Issues/);
+    await issues.click();
+    await link(rail(page), /^Wharf/).click();
+    expect(await isTaken(issues), "what is not waited for any more").toBe(false);
+    await expect(page).toHaveTitle(/^Wharf/);
+    await expect(taken(page)).toHaveCount(0);
+    stop();
+  });
+});
