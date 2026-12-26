@@ -6,7 +6,7 @@ import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator, Page } from "playwright";
 import { comeBack, expect, hold, inside, mayLog, open, PHONE } from "./browser.ts";
 import { openBeside, strip } from "./page.ts";
-import { centre, left, places, project, said, UPRIGHT } from "./project.ts";
+import { beside, centre, left, places, project, said, UPRIGHT } from "./project.ts";
 import { type Person, person, published } from "./seed.ts";
 
 let mika: Person;
@@ -144,5 +144,64 @@ describe("a page that takes a while", () => {
     goOn();
     await expect(inside(page, "Tides").getByText("High at noon.")).toBeVisible();
     await expect(waits).toHaveCount(0);
+  });
+});
+
+describe("the button of a form, on a slow line", () => {
+  it("looks pressed at once, until the answer is there", async () => {
+    await project("Cove", "COV");
+    const page = await open("/p/Cove", mika);
+    const steel = centre(page).getByRole("button", { name: /Steel/ });
+    const goOn = await hold(page, /\/comments$/);
+    await steel.click();
+    expect(await isTaken(steel)).toBe(true);
+    goOn();
+    await expect(said(page)).toContainText("Steel");
+    await expect(taken(page)).toHaveCount(0);
+  });
+});
+
+describe("a value that is changed where it stands, on a slow line", () => {
+  const state = (pane: Locator) => pane.locator(".stands > summary").first();
+  const pick = async (pane: Locator, name: string) => {
+    await state(pane).click();
+    await pane.getByRole("button", { name, exact: true }).click();
+  };
+
+  it("stands there at once and looks pressed, and what is chosen meanwhile is sent after it", async () => {
+    await project("Dock", "DOC");
+    const page = await open("/p/Dock/issues?open=DOC-2", mika);
+    const pane = beside(page, "DOC-2");
+    const sent: string[] = [];
+    page.on("request", (request) => request.method() === "POST" && sent.push(request.postData() ?? ""));
+    const goOn = await hold(page, /\/issues\/DOC-2$/);
+    await pick(pane, "In review");
+    await expect(state(pane)).toHaveAccessibleName("State: In review");
+    await expect(state(pane)).toHaveText("In review");
+    expect(await isTaken(state(pane))).toBe(true);
+    await pick(pane, "Done");
+    await expect(state(pane)).toHaveText("Done");
+    expect(await isTaken(state(pane))).toBe(true);
+    await pick(pane, "Done");
+    goOn();
+    await expect(said(page)).toContainText("DOC-2 is now in “Done”");
+    await expect(state(pane)).toHaveAccessibleName("State: Done");
+    await expect(taken(page)).toHaveCount(0);
+    expect(sent.map((body) => new URLSearchParams(body).get("state"))).toEqual(["in_review", "done"]);
+    await page.reload();
+    await expect(state(pane)).toHaveAccessibleName("State: Done");
+  });
+
+  it("is as it was when the site cannot be told", async () => {
+    await project("Slip", "SLI");
+    const page = await open("/p/Slip/issues?open=SLI-2", mika);
+    const pane = beside(page, "SLI-2");
+    mayLog(/Failed to load resource|net::ERR|due to access control checks/);
+    await page.route(/\/issues\/SLI-2$/, (route) => route.abort());
+    await pick(pane, "In review");
+    await expect(said(page)).toContainText("Not sent");
+    await expect(state(pane)).toHaveAccessibleName("State: Not begun");
+    await expect(state(pane)).toHaveText("Not begun");
+    await expect(taken(page)).toHaveCount(0);
   });
 });
