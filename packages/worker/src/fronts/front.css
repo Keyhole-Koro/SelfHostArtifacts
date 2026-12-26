@@ -384,7 +384,10 @@ td .cell {
 .ask > .soft + .md {
   margin-top: 8px;
 }
-/* A long text shows its first lines, and the others at a press. */
+/* A long text shows its first lines, and the others at a press. They stand closer, so that it is always words that fade. */
+.md:has(+ .rest:not([open], .where-narrow)) > * + * {
+  margin-top: 0.35em;
+}
 .md:has(+ .rest:not([open], .where-narrow)) {
   max-height: 8.5em;
   overflow: hidden;
@@ -407,6 +410,9 @@ td .cell {
     max-height: 8.5em;
     overflow: hidden;
     mask-image: linear-gradient(#000 5.1em, transparent);
+  }
+  .md:has(+ .rest:not([open])) > * + * {
+    margin-top: 0.35em;
   }
   .rest.where-narrow:not([open]) > summary {
     display: inline-flex;

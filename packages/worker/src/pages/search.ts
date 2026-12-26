@@ -195,9 +195,10 @@ export async function searchPages(
         or instr(lower(p.body), lower(${word})))`,
     )
     .reduce((before, word) => sql`${before} and ${word}`);
+  const from = sql`max(instr(lower(p.body), lower(${words[0]!})) - 60, 1)`;
   const hits = await all<SearchHit>(
     db,
-    sql`select ${HIT}, substr(p.body, max(instr(lower(p.body), lower(${words[0]!})) - 60, 1), 160) as snippet
+    sql`select ${HIT}, iif(${from} > 1, '…', '') || substr(p.body, ${from}, 160) as snippet
       from page_text p cross join artifacts a on a.id = p.id
       where ${everyWord} and ${wanted}
       order by a.updated_at desc limit ${limit}`,

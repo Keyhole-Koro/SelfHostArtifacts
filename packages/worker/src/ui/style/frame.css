@@ -61,6 +61,7 @@
   padding-bottom: 2px; /* for the tail of a g, which would be cut off */
   max-width: 70px;
   text-align: center;
+  text-wrap: wrap; /* WebKit makes three "pretty" lines of two. */
   overflow: hidden;
   overflow-wrap: anywhere;
   display: -webkit-box;
@@ -207,6 +208,7 @@ a.grab,
   white-space: nowrap;
 }
 .head h1 small {
+  line-height: 1;
   font-size: var(--t3);
   color: var(--ink-2);
   margin-left: 8px;
@@ -250,8 +252,10 @@ a.grab,
 }
 .trail > a {
   flex-shrink: 4;
-  padding-block: 8px;
-  margin-block: -8px;
+  /* A finger finds the shortest name as well (課題), and the signs on both sides stand equally far from each. */
+  min-width: calc(2em + 8px);
+  padding: 8px 4px;
+  margin: -8px -4px;
 }
 .trail > h1 {
   font-size: var(--t3);
@@ -596,6 +600,13 @@ form[aria-busy="true"] {
     color: var(--ink-2);
     white-space: nowrap;
   }
+  /* Five names have no room in half of a phone, which is one at twice the size. The signs have it. */
+  @media (max-width: 260px) {
+    .dock:has(> :nth-child(5)) a > span:not([class]) {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+  }
   .dock a:active {
     background: var(--fill-2);
   }
@@ -676,7 +687,9 @@ form[aria-busy="true"] {
     position: absolute;
     clip-path: inset(50%);
   }
+  /* The first line is as high everywhere, with a tile and without one: no title jumps from screen to screen. */
   .head h1 {
+    line-height: 44px;
     overflow: hidden;
     text-overflow: ellipsis;
   }

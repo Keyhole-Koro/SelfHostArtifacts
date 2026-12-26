@@ -201,6 +201,24 @@ describe("every screen", () => {
         }
         expect(wrong).toEqual([]);
       });
+
+  it("has its name at the same height on a phone, so that nothing jumps from one to the next", async () => {
+    mayLog(/404/); // of "Nothing"
+    const page = await open("/", mika, PHONE);
+    const other: string[] = [];
+    for (const [name, [address]] of SCREENS) {
+      if (FOR_GUESTS.includes(name)) continue;
+      await page.goto(address);
+      const middle = await page.evaluate(() => {
+        const line = [...document.querySelectorAll(".head h1")].find((one) => one.checkVisibility());
+        if (!line) return 28; // It has no header.
+        const { top, height } = line.getBoundingClientRect();
+        return top + height / 2 - line.closest(".head")!.getBoundingClientRect().top;
+      });
+      if (Math.abs(middle - 28) > 1) other.push(`${name}: ${middle}`);
+    }
+    expect(other).toEqual([]);
+  });
 });
 
 async function draw(page: Page, name: string): Promise<void> {

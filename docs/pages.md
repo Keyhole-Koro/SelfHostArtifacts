@@ -51,7 +51,7 @@ it with `okiba reindex`; **Settings → Search** adds them to what is found by m
 
 **New page** opens an editor, as you see it or in Markdown. A page can begin from a template: meeting notes, a decision
 record, a how-to, or any page of the project that has the label `template`. HTML pages that an agent wrote can be changed
-too: **Details → Edit the HTML** has their files beside a live preview.
+too: **Edit** has their files beside a live preview.
 
 When two people have the same page open, each sees the other. Saving after somebody else puts both changes together;
 where both changed the same lines, these are marked for you to settle. What you typed stays in the browser until it is

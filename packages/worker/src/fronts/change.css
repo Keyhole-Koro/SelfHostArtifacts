@@ -105,6 +105,7 @@
   font-size: var(--t4);
 }
 .panel > .seg {
+  flex-wrap: wrap;
   margin: 0 20px;
   flex-shrink: 0;
 }
@@ -604,7 +605,8 @@
   .arranging > .mode > .moves .c,
   .arranging > .mode > .last .flat {
     order: 1;
-    flex: none;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
   }
   .arranging > .mode > .last .flat {
     margin: 0 -12px 0 auto;
@@ -613,8 +615,14 @@
     order: 2;
     flex-wrap: wrap;
   }
+  /* In a narrow window, as at twice the size, they go on in a second line. */
   .whereto > .seg {
     flex: 1 0 100%;
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .whereto > .seg > * {
+    flex: auto;
   }
   .mode .whereto button {
     padding-inline: 8px;

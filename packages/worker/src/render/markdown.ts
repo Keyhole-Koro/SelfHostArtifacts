@@ -37,7 +37,7 @@ export function firstLine(md: string, max = 160): string {
   for (const line of md.split("\n")) {
     if (!line.trim()) continue;
     const text = wordsOf(line.trim().slice(0, max * 12));
-    if (!text || /^[-|:\s`~+]+$/.test(text)) continue;
+    if (!text || ONLY_MARKS.test(text)) continue;
     if (/^\s{0,3}#{1,6}\s/.test(line)) heading = text;
     else if (/^\s{0,3}>/.test(line)) quoted ||= under(text);
     else return shortened(under(text), max);
@@ -45,13 +45,36 @@ export function firstLine(md: string, max = 160): string {
   return shortened(quoted || heading, max);
 }
 
+/**
+ * Some lines of a text without their marks, as an excerpt. It may be cut anywhere, and begins with "…" where it is: what is
+ * left there of the address of a link says nothing, and goes as well.
+ */
+export function plainText(md: string): string {
+  const isCut = md.startsWith("…");
+  const words = (isCut ? md.slice(1).replace(/^[!-'*-~]*\)/, "") : md)
+    .split("\n")
+    .filter((line) => !/^\s*(?:```|~~~)/.test(line))
+    .map((line) => wordsOf(/^\s*\||\|\s*$/.test(line) ? line.replaceAll("|", " ") : line))
+    .filter((line) => !ONLY_MARKS.test(line))
+    .join(" ")
+    .replace(/\]\([^\s)]*(?:\)|$)/g, "")
+    .replace(/\[([^[\]]*)$/, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+  return isCut ? `…${words}` : words;
+}
+
+/** The line under the head of a table, and one that parts two texts. */
+const ONLY_MARKS = /^[-|:\s`~+*…]*$/;
+
 /** What a line says, without the marks before it and in it. */
 function wordsOf(line: string): string {
   const words = line
-    .replace(/^\s*(?:#{1,6}|>|[-*+]|\d{1,9}[.)]|\+\+\+)\s+/, "")
+    .replace(/^\s*(?:>\s*)*(?:(?:#{1,6}|[-*+]|\d{1,9}[.)]|\+\+\+)\s+)?/, "")
     .replace(/^\[[ xX]\]\s+/, "")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1");
   return unescaped(words)
+    .replace(/(^|[^\w*])\*(?=[^\s*])([^*]+)\*(?![\w*])/g, "$1$2")
     .replace(/\*\*|__|~~|`/g, "")
     .trim();
 }

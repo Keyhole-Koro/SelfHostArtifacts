@@ -115,7 +115,9 @@ async function cards(
   return html`<nav class="cards" aria-label="${t.projects}">${all.map(
     ({ project, last }, i) =>
       html`<a class="card" href="${projectAddress(project.name)}" style="--h:${hueOf(project)}">${tile(project)}${count(project.waiting)}<span class="what"><b><span>${project.name}</span>${last && time(last.at, screen.clock)}</b>${
-        last && html`<span class="last">${last.state && stateSign(last.state, screen.lang)}${title(last.title)}</span>`
+        last
+          ? html`<span class="last">${last.state && stateSign(last.state, screen.lang)}${title(last.title)}</span>`
+          : html`<span class="last">${t.emptyTitle}</span>`
       }</span>${numbers[i] && faces[i]!.draw(numbers[i][0], screen)}</a>`,
   )}${loose > 0 && html`<a class="card loose" href="${pagesAddress(null)}"><span class="what">${t.noProject}</span><span class="face">${KIND_WORDS[screen.lang].nPages(loose)}</span></a>`}</nav>`;
 }

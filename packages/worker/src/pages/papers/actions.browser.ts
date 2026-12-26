@@ -5,6 +5,7 @@ import { floatNear } from "./layout.ts";
 import { load } from "./load.browser.ts";
 import { itemOf, type SavedPaper, type SavedPapers } from "./saved.ts";
 import { isPaper, type Paper, type Place, type Sheet } from "./state.ts";
+import { stepOnto, stepsBackFrom } from "./steps.browser.ts";
 
 /** The reader opens something at a place. What is open in the same sheet already is shown instead. */
 export function open(desk: Desk, item: Item, place: Place): void {
@@ -14,6 +15,7 @@ export function open(desk: Desk, item: Item, place: Place): void {
     desk.flash(there);
   }
   const paper = there ?? add(desk, item, place);
+  if (paper && !there) stepOnto(desk);
   // The next key is for what has opened: Escape closes it.
   if (paper) desk.focusOn(paper);
   else if (isPaper(place.parent)) desk.flash(place.parent);
@@ -37,7 +39,12 @@ export function reveal(desk: Desk, paper: Paper): void {
   touch(desk, paper);
   desk.draw();
 }
+/** The reader closes a paper. */
 export function close(desk: Desk, paper: Paper): void {
+  if (!stepsBackFrom(desk, paper)) take(desk, paper);
+}
+/** Takes a paper off the desk, with all that is in it. */
+export function take(desk: Desk, paper: Paper): void {
   const { papers } = desk;
   const { parent } = paper;
   const hadFocus = desk.viewOf(paper).section.contains(document.activeElement);

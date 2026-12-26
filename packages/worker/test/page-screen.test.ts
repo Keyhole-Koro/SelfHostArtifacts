@@ -190,7 +190,7 @@ describe("the screen of a page", () => {
       "公開リンク なし",
       "課題 Ask for the tides",
       "ここへのリンク",
-      "ごみ箱に入れる",
+      "ゴミ箱に入れる",
     ])
       expect(wordsOf(panel(html))).toContain(words);
   });
@@ -233,7 +233,7 @@ describe("the screen of a page", () => {
     ] as const)
       expect((await see(path, who)).status, path).toBe(404);
     expect((await see(`/a/${hidden}`)).status).toBe(200);
-    expect(tools((await see(`/a/${hidden}`)).html)).toBe("Limited Edit Comments".replace("Edit ", ""));
+    expect(tools((await see(`/a/${hidden}`)).html)).toBe("Limited Edit Comments");
   });
 });
 
@@ -248,7 +248,7 @@ describe("who finds what beside a page", () => {
     expect(forms(panel(await beside(owner, "comments=1")))).toEqual(to("comments"));
   });
 
-  it("an editor: all but the public link, the way to another project, and the bin", async () => {
+  it("an editor: all but the public link, the way to another project, and the trash", async () => {
     const html = await beside(editor);
     expect(forms(panel(html))).toEqual([...to("access", "labels", "order", "parent"), "/watch"].sort());
     expect(lines(panel(html))).toEqual(["access", "move", "papers"]);
@@ -328,7 +328,7 @@ describe("what was done with a page", () => {
     expect(tools((await see(`/a/${id}`)).html)).toBe("Edit Comments 1");
   });
 
-  it("is said in the list of its project when it goes to the bin, and brings it back from there", async () => {
+  it("is said in the list of its project when it goes to the trash, and brings it back from there", async () => {
     const id = await text("Not wanted", { parent: plans });
     const gone = await press((await see(`/a/${id}?about=1`)).html, {}, "/trash");
     expect(gone.to).toBe(`/p/Harbor/pages?${did(`trashed.${id}`)}`);
@@ -475,7 +475,7 @@ describe("a page that is in no project", () => {
     expect(linkTo(html, "No project")).toBe("/pages?project=");
     expect(branch(html)).toEqual(["Parts of the arm", "Screws"]);
     expect(wordsOf(panel(html))).toContain("Who sees it Everyone here");
-    expect(dock(html)).toEqual(["Home", "Menu", "Comments", "This page"]);
+    expect(dock(html)).toEqual(["Home", "Menu", "Comments", "Edit", "This page"]);
   });
 
   it("takes a new page under it, which is in no project either", async () => {

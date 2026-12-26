@@ -52,7 +52,7 @@ export const FRAME_WORDS = inLanguages({
     undo: "元に戻す",
     copy: "コピー",
     copied: "コピーしました",
-    onlyLooks: "このブラウザーは見るだけです。パソコンのリンクでログインしています。",
+    onlyLooks: "このブラウザは見るだけです。パソコンのリンクでログインしています。",
     signInToWrite: "ログインして書く",
   },
 });

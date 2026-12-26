@@ -3,20 +3,32 @@ import { all, make } from "../dom.browser.ts";
 
 let going: ReturnType<typeof setTimeout> | undefined;
 
-/**
- * The line stands above a bar or a field that it would cover, and goes by itself, unless something in it has the focus or
- * is open.
- */
-export function toast(): void {
-  clearTimeout(going);
-  const line = document.querySelector<HTMLElement>(".toast");
+const lineNow = () => document.querySelector<HTMLElement>(".toast");
+
+/** It stands above a bar that it would cover, and above the field in which one writes, unless that leaves no room there. */
+function clear(): void {
+  const line = lineNow();
   if (!line) return;
+  line.style.bottom = "";
   const place = line.getBoundingClientRect();
-  const covered = all(".mode, .dock, .tell")
+  const covered = all(".mode, .dock, .tell, :is(.write, .writer):focus-within")
     .map((bar) => bar.getBoundingClientRect())
     .filter((bar) => bar.left < place.right && bar.right > place.left)
-    .filter((bar) => bar.top < place.bottom && bar.bottom > place.top);
+    .filter((bar) => bar.top < place.bottom && bar.bottom > place.top)
+    .filter((bar) => bar.top > place.height + 24);
   if (covered.length) line.style.bottom = `${innerHeight - Math.min(...covered.map(({ top }) => top)) + 12}px`;
+}
+// As soon as the field is in sight. Whoever leaves it to press the line finds that where it was.
+document.addEventListener("focusin", ({ target }) => {
+  if ((target as Element).closest(".write, .writer")) requestAnimationFrame(clear);
+});
+
+/** It goes by itself, unless something in it has the focus or is open. */
+export function toast(): void {
+  clearTimeout(going);
+  const line = lineNow();
+  if (!line) return;
+  clear();
   const wait = () => {
     going = setTimeout(
       () => (line.contains(document.activeElement) || line.querySelector("[open]") ? wait() : line.remove()),

@@ -165,6 +165,25 @@ describe("a phone on its side", { skip: BROWSER === "webkit" }, () => {
   });
 });
 
+describe("a phone at twice the size", () => {
+  it("has all buttons in the window, and nothing over the other", async () => {
+    await project("Skerry", "SKE");
+    for (const locale of ["en-US", "ja-JP"])
+      for (const address of ["/p/Skerry", "/p/Skerry?arrange=1&block=next", "/p/Skerry?panel=ask"]) {
+        const page = await open(address, mika, { ...PHONE, viewport: { width: 195, height: 422 }, locale });
+        const beyond = await page
+          .locator(":is(.dock, .mode, .panel) :is(a, button):visible")
+          .evaluateAll((all) =>
+            all.filter((one) => one.getBoundingClientRect().right > innerWidth).map((one) => one.textContent),
+          );
+        expect(beyond, `${address} in ${locale}`).toEqual([]);
+        for (const name of await page.locator(".dock a > span:not([class])").all())
+          await expect(name).toHaveCSS("clip-path", "inset(50%)");
+        await page.close();
+      }
+  });
+});
+
 describe("a pane that one folds", () => {
   it("stays folded in this browser, and only in that project", async () => {
     await project("Cove (old)", "COV");

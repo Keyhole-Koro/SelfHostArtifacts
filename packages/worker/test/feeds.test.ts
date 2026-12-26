@@ -56,7 +56,7 @@ describe("the activity", () => {
     await longAgo("2025-03-04T10:00:00.000Z");
     await again(map, "Map");
     await say(map, "Where is north?", guest);
-    await comment(map, "At the top.\n\nAs always.");
+    await comment(map, "At the **top**.\n\nAs always.");
 
     const [today, then] = days(await centre("/activity"));
     expect(today).toEqual([

@@ -116,6 +116,32 @@ describe("papers", () => {
     await expect(onPaper(page, "Garden").getByText("Beans")).toBeVisible();
   });
 
+  it("are closed by the way back on a phone, one after the other", async () => {
+    const page = await open("/pages", mika, PHONE);
+    await page.getByRole("link", { name: "Map" }).tap();
+    const openBoth = async () => {
+      await inside(page, "Map").getByRole("link", { name: "boat" }).tap();
+      await onPaper(page, "Boat").getByRole("link", { name: "engine" }).tap();
+      await expect(onPaper(page, "Engine").getByText("It needs oil.")).toBeVisible();
+    };
+    await openBoth();
+    await page.goBack();
+    await expect(paper(page, "Engine")).toHaveCount(0);
+    await expect(onPaper(page, "Boat").getByText("Red")).toBeVisible();
+    await page.goBack();
+    await expect(papers(page)).toHaveCount(0);
+    await expect(page).toHaveURL(map);
+
+    // Whoever has closed them by their button does not go back through them once more.
+    await openBoth();
+    await paper(page, "Engine").getByRole("button", { name: "Close" }).tap();
+    await expect(paper(page, "Engine")).toHaveCount(0);
+    await paper(page, "Boat").getByRole("button", { name: "Close" }).tap();
+    await expect(papers(page)).toHaveCount(0);
+    await page.goBack();
+    await expect(page).toHaveURL("/pages");
+  });
+
   it("open for the links between the files of a folder that was published together", async () => {
     const files = { "map.html": `<a href="sea/tides.html">Tides</a>`, "sea/tides.html": "High at noon." };
     const sent: Record<string, string> = {};

@@ -110,7 +110,7 @@
 }
 /* The way back to it, for a phone */
 .listed > .head h1 a {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   min-height: 44px;
 }
@@ -128,9 +128,6 @@
 }
 
 @media (max-width: 700px) {
-  .listed:not(.at-list) > .head {
-    padding-block: 0;
-  }
   .listed:not(.at-list) > .head h1 {
     font-size: var(--t3);
     font-weight: 400;

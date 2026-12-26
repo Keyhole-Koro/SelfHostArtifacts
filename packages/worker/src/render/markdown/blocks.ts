@@ -255,9 +255,11 @@ function list(part: Part, from: number): Block {
 function itemToHtml([head = "", ...rest]: string[], { inLine, within, boxes }: Part): string {
   const [box = "", done, line] = /^\[([ xX])\]\s+(?:\u0001(\d+)\u0001)?/.exec(head) ?? [];
   const words = head.slice(box.length);
-  const html = rest.length ? within([words, ...rest]) : inLine(words);
+  const text = inLine(words);
+  const html = rest.length ? within([words, ...rest]) : text;
   if (!box) return `<li>${html}</li>`;
+  const label = ` aria-label="${text.replace(/<[^>]*>/g, "")}"`;
   const isDone = done !== " ";
   const tick = line ? ` data-box="${line}" data-text="${escapeHtml(boxes.get(Number(line)) ?? "")}"` : " disabled";
-  return `<li class="task${isDone ? " done" : ""}"><input type="checkbox"${isDone ? " checked" : ""}${tick}> ${html}</li>`;
+  return `<li class="task${isDone ? " done" : ""}"><input type="checkbox"${isDone ? " checked" : ""}${tick}${label}> ${html}</li>`;
 }

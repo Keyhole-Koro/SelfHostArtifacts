@@ -18,18 +18,22 @@ export interface TalkShown extends PageShown {
   render(markdown: string): Html;
 }
 
-/** What people and agents say about a page: the field for more of it, the threads, and those that are settled. */
+/**
+ * What people and agents say about a page: the field for more of it, the threads, and those that are settled. The newest
+ * thread comes first: what somebody has just sent stands right under the field.
+ */
 export function drawTalk(shown: TalkShown): Html {
   const { screen, talk, may } = shown;
   const t = PAGE_WORDS[screen.lang];
   const isSettled = ({ first }: Thread) => first.resolved_at !== null;
-  const open = talk.threads.filter((thread) => !isSettled(thread));
-  const settled = talk.threads.filter(isSettled);
+  const threads = talk.threads.toReversed();
+  const open = threads.filter((thread) => !isSettled(thread));
+  const settled = threads.filter(isSettled);
   // The script offers these names behind an "@".
   const names = may.join && JSON.stringify(talk.people.map(({ id, name }) => [id, name]));
   return html`<div class="talk"${attributes({ "data-names": names })}>${may.join ? begin(shown) : onlyLooks(screen)}${open.map(
     (thread) => drawThread(shown, thread),
-  )}${!talk.threads.length && html`<p class="empty">${title(t.noComments)}</p>`}${
+  )}${!threads.length && html`<p class="empty">${title(t.noComments)}</p>`}${
     settled.length > 0 &&
     html`<details class="fold" data-key="settled"><summary>${t.settled(settled.length)}${icon("down", 16)}</summary>${settled.map((thread) => drawThread(shown, thread))}</details>`
   }</div>`;

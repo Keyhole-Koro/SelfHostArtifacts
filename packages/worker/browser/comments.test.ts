@@ -148,6 +148,16 @@ describe("comments", () => {
     await expect(inside(page, "Boat").locator("mark")).toHaveText("red");
   });
 
+  it("stand under the field as soon as they are sent, also on a phone and among many others", async () => {
+    const boat = await published("Boat", "The boat is red.");
+    for (let n = 1; n <= 8; n++) await say(boat, `Said before, ${n}.`);
+    const page = await open(`${boat}?comments=1`, mika, PHONE);
+    await field(page).fill("Said now.");
+    await beside(page).getByRole("button", { name: "Send" }).first().tap();
+    await expect(thread(page).first()).toContainText("Said now.");
+    await expect(thread(page).first()).toBeInViewport({ ratio: 1 });
+  });
+
   it("have a sheet of their own on a phone, which a passage takes down", async () => {
     const boat = await published("Boat", `The boat is red.\n\n${"It floats.\n\n".repeat(60)}`);
     await say(boat, "Which red?", "red");

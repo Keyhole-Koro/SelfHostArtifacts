@@ -122,12 +122,12 @@ export function wayOf({ read_at }: Pick<LeafRow, "read_at">, at: number, all: nu
   return html`<span class="${classes.filter(Boolean).join(" ")}"></span>`;
 }
 
-/** The page before the one that is shown, and the one after it. If that is only offered, it is itself the next one. */
-export function drawSteps(leaves: LeafRow[], { screen, page, isOffered }: Scene): Piece {
+/** The page before the one that is shown or offered, and the one after it. */
+export function drawSteps(leaves: LeafRow[], { screen, page }: Scene): Piece {
   const t = FRONT_WORDS[screen.lang];
   const at = leaves.findIndex(({ id }) => id === page);
   if (at < 0 || leaves.length < 2) return null;
-  const [before, after] = [leaves[at - 1], leaves[isOffered ? at : at + 1]];
+  const [before, after] = [leaves[at - 1], leaves[at + 1]];
   return html`${
     before
       ? html`<a class="step" href="/a/${before.id}" rel="prev" aria-label="${t.previous}: ${before.title}">${icon("back", 18)}<span class="big">${before.title}</span></a>`

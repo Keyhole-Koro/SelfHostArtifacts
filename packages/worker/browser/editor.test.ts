@@ -94,12 +94,12 @@ describe("writing in a page", () => {
     await page.keyboard.type("Sail **early** and `quietly`.");
     await expect(textOf(page).getByRole("heading", { name: "Food" })).toBeVisible();
     await expect(textOf(page).getByRole("checkbox")).toHaveCount(2);
-    await textOf(page).getByRole("checkbox").first().click();
+    await textOf(page).getByRole("checkbox", { name: "bread" }).click();
     await expect(textOf(page).locator("strong")).toHaveText("early");
     await save(page);
     const shown = inside(page, "Plan");
-    await expect(shown.getByRole("checkbox").first()).toBeChecked();
-    await expect(shown.getByRole("checkbox").last()).not.toBeChecked();
+    await expect(shown.getByRole("checkbox", { name: "bread" })).toBeChecked();
+    await expect(shown.getByRole("checkbox", { name: "salt" })).not.toBeChecked();
     expect(await stored(new URL(page.url()).pathname)).toBe(
       "# Plan\n\n## Food\n\n- [x] bread\n- [ ] salt\n\nSail **early** and `quietly`.\n",
     );

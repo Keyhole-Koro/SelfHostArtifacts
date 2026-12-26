@@ -6,8 +6,8 @@
 import { jaModel, Parser } from "budoux";
 import { all } from "./dom.browser.ts";
 
-/** A shorter title has nothing worth marking. */
-const SHORT = 9;
+/** A shorter title has room in one line even in the narrowest place, which is under the sign of a project. */
+const SHORT = 7;
 
 if (!CSS.supports("word-break", "auto-phrase")) {
   const phrases = new Parser(jaModel);
