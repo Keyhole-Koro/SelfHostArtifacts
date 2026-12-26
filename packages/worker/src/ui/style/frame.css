@@ -61,6 +61,7 @@
   padding-bottom: 2px; /* for the tail of a g, which would be cut off */
   max-width: 70px;
   text-align: center;
+  text-wrap: wrap; /* WebKit makes three "pretty" lines of two. */
   overflow: hidden;
   overflow-wrap: anywhere;
   display: -webkit-box;
