@@ -175,7 +175,9 @@ export async function send(form: HTMLFormElement, button: HTMLElement | null): P
       body.set("csrf", token);
       return { body };
     });
+    // The answer is there: what a script does next with the form finds neither it nor its button on their way.
     form.ariaBusy = null;
+    letGo();
     if (!answer || isSignedOut(answer)) {
       form.dispatchEvent(new Event("unsent", { bubbles: true })); // What shows already as if it were done goes back.
       return sayWhy(answer);
