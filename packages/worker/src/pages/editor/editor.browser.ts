@@ -1,6 +1,10 @@
 /**
  * The screen on which somebody writes in a page, whatever they write in (a Sheet): it keeps what is not saved yet, says who
  * else is there, saves, and leads back to the page.
+ *
+ * Saving with the keys (Ctrl or Cmd with S) is what one does while writing: it stays here, and the caret where it is. The
+ * button is for whoever is done, and leads back to the page. Either way one can go on writing while it is on its way:
+ * the site gets the text as it was at the press, and what comes later waits here like all that is not saved.
  */
 import { find, isConverting, make } from "../../ui/dom.browser.ts";
 import { say } from "../../ui/frame/toast.browser.ts";
@@ -15,6 +19,7 @@ import { EDIT_WORDS } from "./words.ts";
 
 const lang = document.documentElement.lang as Lang;
 const t = EDIT_WORDS[lang];
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
 /** So long after the last key it is kept in this browser. */
 const PAUSE = 400;
@@ -60,11 +65,9 @@ export interface Sheet<Body extends object = object> {
   takeUp(draft: Draft<Body>): void;
   /** Goes back to what came from the site. What this gives undoes that. */
   drop(): () => void;
-  /** While something is on its way, nothing in it can be changed. */
-  hold(isHeld: boolean): void;
-  /** Saves it, together with `about`. Undefined when the site cannot be reached. */
+  /** Saves it as it is now, together with `about`. Undefined when the site cannot be reached. */
   save(about: object): Promise<Answer | undefined>;
-  /** It is saved like this now. */
+  /** What was sent last is saved like this now. What has been written since stays, on top of that. */
   saved(now: Saved): void;
   /** Lets them choose where others have changed the same, if it can. */
   clash(answer: Clash): boolean;
@@ -84,6 +87,7 @@ export class Editor {
   readonly #over = new AbortController();
   readonly #form: HTMLFormElement;
   readonly #title: HTMLInputElement;
+  readonly #saves: HTMLButtonElement;
   readonly #strip: Strip<About>;
   readonly #sheet: Sheet;
   /** The version that is the latest one now. */
@@ -106,6 +110,8 @@ export class Editor {
     this.#title = find<HTMLInputElement>('.head input[name="title"]');
     // What stands in a screen that has come back is from before.
     this.#title.value = this.#title.defaultValue;
+    this.#saves = find<HTMLButtonElement>('.head button[form="edit"]');
+    if (isMac) this.#saves.title = this.#saves.title.replace("Ctrl+", "⌘");
     this.#strip = new Strip(ABOUT, () => this.#sheet.focus(), find(".strip", this.#form));
     this.#sheet = open(this);
     this.#takeUp();
@@ -141,7 +147,7 @@ export class Editor {
     if (isConverting(event) || event.altKey || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s")
       return;
     event.preventDefault();
-    this.#form.requestSubmit();
+    void this.#save(true);
   }
 
   // --- What is not saved yet ---
@@ -237,10 +243,22 @@ export class Editor {
     }));
   }
 
-  async #submitted(event: SubmitEvent): Promise<void> {
+  /** The button, or Enter in a field of the form: whoever is done saves, and is led back to the page. */
+  #submitted(event: SubmitEvent): void {
     event.preventDefault();
+    void this.#save(false);
+  }
+
+  /** `stays`: one goes on writing here. */
+  async #save(stays: boolean): Promise<void> {
     if (this.#isSaving || this.#sheet.isChoosing()) return;
-    this.#hold(true);
+    if (stays && !this.#draft) {
+      this.say("saving", { words: t.nothingNew });
+      return;
+    }
+    this.#isSaving = true;
+    // The press is answered at once, where it leads to. The words come when it takes long.
+    this.#saves.ariaBusy = "true";
     this.say("saving");
     const late = setTimeout(() => this.say("saving", { words: t.saving, isUrgent: true }), SHORT);
     const title = this.#newTitle;
@@ -248,36 +266,45 @@ export class Editor {
     let answer = await this.#sheet.save(about);
     for (let i = 0; i < RACES && wasOvertaken(answer); i++) answer = await this.#sheet.save(about);
     clearTimeout(late);
-    this.#hold(false);
+    this.#isSaving = false;
+    this.#saves.ariaBusy = null;
     this.say("saving");
-    if (answer?.ok && !isSignedOut(answer)) this.#saved(JSON.parse(answer.text) as Saved);
-    else this.#refused(answer);
+    if (answer?.ok && !isSignedOut(answer)) this.#saved(JSON.parse(answer.text) as Saved, stays, title);
+    else this.#refused(answer, stays);
   }
 
-  #hold(isHeld: boolean): void {
-    this.#isSaving = isHeld;
-    this.#title.readOnly = isHeld;
-    this.#sheet.hold(isHeld);
-  }
-
-  #saved(now: Saved): void {
-    this.#title.defaultValue = this.#title.value = this.#title.value.trim();
-    this.#latest = now.version;
+  /** `title` is the one that went to the site, if it was another one. */
+  #saved(now: Saved, stays: boolean, title: string | undefined): void {
+    if (title !== undefined) {
+      document.title = document.title.replace(this.#title.defaultValue, title);
+      this.#title.defaultValue = title;
+    }
+    this.#latest = Math.max(this.#latest, now.version);
     this.#sheet.saved(now);
-    this.#isDone = true;
+    // What was written while it was on its way is kept, and goes back to what is saved now.
     clearTimeout(this.#keeping);
-    dropDraft(this.name);
+    this.#isDone = false;
+    this.#keep();
+    const isLeft = !!this.#draft;
+    this.#isDone = !isLeft;
+    this.say("kept");
+    this.#tellNewer();
     // Whoever has left meanwhile stays where they are.
-    if (!this.over.aborted) goTo(now.to, "replace");
+    if (this.over.aborted) return;
+    // Nobody is led away from what they are still writing.
+    if (stays || isLeft)
+      this.say("saving", { words: (now.merged ? t.savedWithOthers : t.savedAt)(timeOf(Date.now())) });
+    else goTo(now.to, "replace");
   }
 
-  #refused(answer: Answer | undefined): void {
+  #refused(answer: Answer | undefined, stays: boolean): void {
     // It is kept as it is now, whatever comes of it.
     this.#keep();
-    if (answer?.status !== 409 || !this.#clash(answer)) this.say("saving", { ...this.#why(answer), isUrgent: true });
+    if (answer?.status !== 409 || !this.#clash(answer))
+      this.say("saving", { ...this.#why(answer, stays), isUrgent: true });
   }
-  #why(answer: Answer | undefined): Line {
-    if (!answer) return { words: t.notReached, act: { says: t.again, does: () => this.#form.requestSubmit() } };
+  #why(answer: Answer | undefined, stays: boolean): Line {
+    if (!answer) return { words: t.notReached, act: { says: t.again, does: () => this.#save(stays) } };
     if (!isSignedOut(answer)) return { words: refusalWords(answer.status, answer.text, lang) };
     const back = encodeURIComponent(location.pathname + location.search);
     const does = () => location.assign(`/auth/login?next=${back}`);

@@ -6,7 +6,7 @@
 import { MAX_FILE_BYTES } from "@rolltop/shared/pages";
 import { closeHistory } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
-import { type Command, EditorState, Plugin, TextSelection, type Transaction } from "prosemirror-state";
+import { type Command, EditorState, type Plugin, TextSelection, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import type { Part } from "../../../core/merge.ts";
 import { pictureLink, pictureName, withoutKind } from "../../../core/pictures.ts";
@@ -18,6 +18,7 @@ import type { Answer } from "../../../ui/reach.browser.ts";
 import { drawSides } from "../clash.browser.ts";
 import type { Draft } from "../drafts.browser.ts";
 import type { Clash, Editor, Saved, Sheet } from "../editor.browser.ts";
+import { withLater } from "../later.ts";
 import { withWideEnds } from "../line-ends.ts";
 import { EDIT_WORDS } from "../words.ts";
 import { AsWritten } from "./as-written.ts";
@@ -54,7 +55,8 @@ export class TextSheet implements Sheet<Body> {
   readonly #pictures: Pictures;
   /** The text as the site has it, and its version. */
   #came: { markdown: string; base: number };
-  #isHeld = false;
+  /** The text as it went to the site last. */
+  #sent = "";
   /** Both sides of what others have changed too, while somebody chooses. */
   #sides: HTMLElement | undefined;
 
@@ -80,8 +82,6 @@ export class TextSheet implements Sheet<Body> {
         ...TYPING,
         tabStays((hasStayed) => this.#editor.say("hint", hasStayed ? { words: t.tabStays } : undefined)),
         pastingBlocks,
-        // While it is on its way to the site, nothing in it changes.
-        new Plugin({ filterTransaction: (tr) => !this.#isHeld || !tr.docChanged }),
       ]),
       nodeViews: views(files, titles),
       // The page shows its text like that (render/doc.ts).
@@ -176,7 +176,11 @@ export class TextSheet implements Sheet<Body> {
   }
 
   #change(tr: Transaction): void {
+    const { box } = this.#editor;
+    const top = box.scrollTop;
     this.#view.updateState(this.#view.state.apply(tr));
+    // A text that goes back to another version is drawn anew as a whole, and WebKit shows it from its top then.
+    if (!tr.doc.sameMarkup(tr.before) && !tr.scrolledIntoView) box.scrollTop = top;
     this.#tools.update();
     if (tr.docChanged) this.#editor.changed();
   }
@@ -203,7 +207,17 @@ export class TextSheet implements Sheet<Body> {
     const tr = closeHistory(this.#view.state.tr);
     this.#take(tr, markdown, base);
     this.#view.dispatch(tr.setMeta("addToHistory", isStep));
-    this.#field.value = markdown;
+    this.#fill(markdown);
+  }
+  /** Whoever writes in the field stays where they are in it. */
+  #fill(markdown: string): void {
+    const field = this.#field;
+    if (field.value === markdown) return;
+    const { selectionStart, selectionEnd, scrollTop } = field;
+    field.value = markdown;
+    if (!this.#isMarkdown) return;
+    field.setSelectionRange(selectionStart, selectionEnd);
+    field.scrollTop = scrollTop;
   }
 
   takeUp({ base, body }: Draft<Body>): void {
@@ -283,13 +297,9 @@ export class TextSheet implements Sheet<Body> {
 
   // --- Saving ---
 
-  hold(isHeld: boolean): void {
-    this.#isHeld = isHeld;
-    this.#field.readOnly = isHeld;
-  }
-
   async save(about: object): Promise<Answer | undefined> {
     const markdown = this.written?.markdown;
+    this.#sent = markdown ?? this.#came.markdown;
     if (markdown === undefined) return this.#editor.send(about);
     const isWide = "wideEnds" in this.#editor.box.dataset;
     for (let isAgain = false; ; isAgain = true) {
@@ -307,9 +317,18 @@ export class TextSheet implements Sheet<Body> {
     // Nothing but the title was sent, and others have changed the text: what stands here is still from before that.
     if (merged && markdown === undefined) return;
     // A field has one sign for the end of a line, and so has the editor.
-    const text = markdown?.replace(/\r\n?/g, "\n") ?? this.#markdown;
+    const text = markdown?.replace(/\r\n?/g, "\n") ?? this.#sent;
+    const now = withLater(this.#sent, this.#markdown, text);
+    // What was written while it was on its way is in the lines that others have changed: the next save lets one choose.
+    if (now === undefined) return;
     this.#came = { markdown: text, base: version };
-    this.#putIn(text, version);
+    if (now !== this.#markdown) this.#putIn(now, version);
+    // The text is the same, so there is no step to take back: whoever goes back from here saves what stands there then.
+    // What is written next is a step of its own, so that one can go back to what is saved.
+    else
+      this.#view.dispatch(
+        closeHistory(this.#view.state.tr).setDocAttribute("base", version).setMeta("addToHistory", false),
+      );
   }
 
   // --- Others have changed the same ---

@@ -4,7 +4,7 @@
  */
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { indentOnInput } from "@codemirror/language";
-import { EditorState, type Extension, type StateEffect } from "@codemirror/state";
+import { EditorState, type Extension, type StateEffect, type TransactionSpec } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, lineNumbers, type ViewUpdate } from "@codemirror/view";
 import type { Part } from "../../../core/merge.ts";
 import type { Pressed } from "../../../render/preview/pressed.ts";
@@ -17,8 +17,9 @@ import { type Answer, isSignedOut, reach } from "../../../ui/reach.browser.ts";
 import { drawSides } from "../clash.browser.ts";
 import type { Draft } from "../drafts.browser.ts";
 import type { Clash, Editor, Saved, Sheet } from "../editor.browser.ts";
+import { withLater } from "../later.ts";
 import { EDIT_WORDS } from "../words.ts";
-import { OpenFiles, toSave, type Written, withText } from "./files.ts";
+import { OpenFiles, toSave, type Written, withBase, withText } from "./files.ts";
 import { finding } from "./find.browser.ts";
 import { Halves, type View } from "./halves.browser.ts";
 import { lookOf } from "./look.ts";
@@ -53,7 +54,8 @@ export class CodeSheet implements Sheet<Body> {
   #page: string;
   /** The file that was asked for last. Only that is shown, whatever else comes. */
   #wanted: string;
-  #isHeld = false;
+  /** What went to the site last, and the version that it went back to. */
+  #sent: { files: Record<string, Written>; base: number } = { files: {}, base: 0 };
   /** Both sides of what others have changed too, while somebody chooses. */
   #sides: HTMLElement | undefined;
 
@@ -111,8 +113,6 @@ export class CodeSheet implements Sheet<Body> {
       ]),
       finding(find<HTMLTemplateElement>("[data-finding]", this.#form)),
       keymap.of([...historyKeymap, ...defaultKeymap, indentWithTab]),
-      // While it is on its way to the site, nothing in it changes.
-      EditorState.changeFilter.of(() => !this.#isHeld),
       EditorView.contentAttributes.of({ "aria-label": t.textOf(path) }),
       EditorView.updateListener.of((update) => this.#updated(update)),
     ];
@@ -253,28 +253,37 @@ export class CodeSheet implements Sheet<Body> {
 
   /** Puts another text into a file, which goes back to another version with that. One can undo it. */
   #put(path: string, text: string, base: number): void {
-    const state = this.#files.state(path)!;
-    const step = withText(state, text, base);
-    if (path === this.#path) this.#view.dispatch(step);
-    else this.#files.note(path, state.update(step).state);
+    this.#step(path, withText(this.#files.state(path)!, text, base));
     this.#changed();
+  }
+  #step(path: string, step: TransactionSpec): void {
+    if (path === this.#path) this.#view.dispatch(step);
+    else this.#files.note(path, this.#files.state(path)!.update(step).state);
   }
 
   // --- Saving ---
 
-  hold(isHeld: boolean): void {
-    this.#isHeld = isHeld;
-  }
-
   save(about: object): Promise<Answer | undefined> {
     const { base, written } = this;
+    this.#sent = { files: written?.files ?? {}, base };
     return this.#editor.send({ ...about, ...(written && toSave(written.files, base)) });
   }
 
-  saved({ version, files = {} }: Saved): void {
+  saved({ version, merged, files = {} }: Saved): void {
     for (const about of ["clash", "files"] as const) this.#editor.say(about);
-    for (const [path, { text }] of Object.entries(this.#files.written)) this.#put(path, files[path] ?? text, version);
-    this.#files.saved();
+    for (const [path, sent] of Object.entries(this.#sent.files)) {
+      const text = (files[path] ?? sent.text).replace(/\r\n?/g, "\n");
+      const stands = this.#files.state(path)!.doc.toString();
+      const now = withLater(sent.text, stands, text);
+      // What was written while it was on its way is in the lines that others have changed: the next save lets one choose.
+      if (now === undefined) continue;
+      if (now !== stands) this.#put(path, now, version);
+      // The text is the same, so there is no step to take back: whoever goes back from here saves what stands there then.
+      else this.#step(path, withBase(version));
+      this.#files.saved(path, text, version);
+    }
+    if (!merged) for (const path of this.#files.movedOn(this.#sent.base, version)) this.#step(path, withBase(version));
+    this.#tools.update();
   }
 
   // --- Others have changed the same ---

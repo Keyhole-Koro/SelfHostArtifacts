@@ -1,7 +1,7 @@
 /** The keys in the text of a page while one writes: where they lead, what they leave alone, and where the caret is. */
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator, Page } from "playwright";
-import { BROWSER, DESK, expect, hold, inside, kept, mayLog, open } from "./browser.ts";
+import { answered, BROWSER, DESK, expect, hold, inside, kept, mayLog, open } from "./browser.ts";
 import { strip, textOf } from "./page.ts";
 import { type Person, person, published, stored } from "./seed.ts";
 
@@ -302,6 +302,87 @@ describe("the caret of somebody who writes on a tablet", () => {
     await page.setViewportSize({ width: 1194, height: 600 });
     await expect.poll(down).toBeLessThan(1);
     await expect.poll(down).toBeGreaterThan(0);
+  });
+});
+
+describe("saving with the keys", () => {
+  const saves = (page: Page) => page.getByRole("button", { name: "Save" });
+  /** Where the caret is, from the upper edge of the window. */
+  const caretAt = (page: Page): Promise<number> =>
+    page.evaluate(() => Math.round(getSelection()!.getRangeAt(0).getBoundingClientRect().top));
+
+  /** Resolves when the site has answered, and the editor has done with that what it does. */
+  async function saveWithKeys(page: Page): Promise<void> {
+    const landed = answered(page, /\/edit$/);
+    await page.keyboard.press("ControlOrMeta+s");
+    await landed;
+  }
+
+  it("stays where one writes, with the caret where it was, and loses no key that is pressed meanwhile", async () => {
+    const lines = Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of the log.`).join("\n\n");
+    const log = await published("Log", lines);
+    const page = await edit(log);
+    await goBehind(page, "Line 40 of the log.");
+    await page.keyboard.type(" Calm sea.");
+    const goOn = await hold(page, /\/edit$/);
+    await page.keyboard.press("ControlOrMeta+s");
+    // The press is answered at once, long before the site is.
+    await expect(saves(page)).toHaveAttribute("aria-busy", "true");
+    await page.keyboard.type(" No wind.");
+    await page.getByLabel("Title").press("End");
+    await page.keyboard.type("book");
+    await textOf(page).focus();
+    await expect(strip(page)).toHaveText("Saving…");
+    const at = await caretAt(page);
+    goOn();
+    await expect(strip(page)).toHaveText(/^Saved at \d\d?:\d\d\.$/);
+    await expect(saves(page)).not.toHaveAttribute("aria-busy");
+    await expect(page).toHaveURL(`${log}/edit`);
+    await expect(textOf(page)).toBeFocused();
+    expect(await caretAt(page)).toBe(at);
+    // The site has what there was when the keys were pressed, and what came later waits here for the next time.
+    expect(await stored(log)).toContain("Line 40 of the log. Calm sea.\n");
+    await expect(textOf(page).getByText("Line 40 of the log. Calm sea. No wind.")).toBeVisible();
+    await expect(page.getByLabel("Title")).toHaveValue("Logbook");
+    await expect.poll(() => kept(page)).toContain("Calm sea. No wind.");
+    await page.keyboard.type(" Rain.");
+    await saveWithKeys(page);
+    expect(await stored(log)).toContain("Line 40 of the log. Calm sea. No wind. Rain.\n");
+    expect(await kept(page)).toBe("");
+    await expect(page).toHaveURL(`${log}/edit`);
+    // Taking back goes on behind it, and the next save has what stands there then.
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(textOf(page).getByText("Line 40 of the log. Calm sea. No wind.", { exact: true })).toBeVisible();
+    await saveWithKeys(page);
+    expect(await stored(log)).toContain("Line 40 of the log. Calm sea. No wind.\n");
+    // With nothing new, nothing is sent, and that is said.
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(strip(page)).toHaveText("Nothing new to save.");
+    // The button is for whoever is done: it saves and leads back to the page.
+    await page.keyboard.type(" Fog.");
+    await saves(page).click();
+    await expect(page).toHaveURL(log);
+    await expect(inside(page, "Logbook").getByText("Calm sea. No wind. Fog.")).toBeVisible();
+  });
+
+  it("stays in the Markdown of a text as well, and says what the site says when it cannot save", async () => {
+    mayLog(/Failed to load resource|503/);
+    const boat = await published("Boat", "The boat is red.\n\nIt has a sail.\n");
+    const page = await edit(boat);
+    await tools(page).getByRole("button", { name: "Markdown", exact: true }).click();
+    const field = page.getByLabel("Text of the page, in Markdown");
+    await field.evaluate((one: HTMLTextAreaElement) => one.setSelectionRange(16, 16));
+    await page.keyboard.type(" It floats.");
+    await page.route(/\/edit$/, (route) => route.abort());
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(strip(page)).toContainText("Not saved: the site could not be reached.");
+    await page.unroute(/\/edit$/);
+    await strip(page).getByRole("button", { name: "Try again" }).click();
+    await expect(strip(page)).toHaveText(/^Saved at /);
+    await expect(page).toHaveURL(`${boat}/edit`);
+    await expect(field).toBeFocused();
+    expect(await field.evaluate((one: HTMLTextAreaElement) => one.selectionStart)).toBe(27);
+    expect(await stored(boat)).toBe("The boat is red. It floats.\n\nIt has a sail.\n");
   });
 });
 

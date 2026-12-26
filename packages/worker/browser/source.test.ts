@@ -1,7 +1,7 @@
 /** Changing the files of a page in HTML in the browser: the code, the page beside it as it becomes, and two people at a time. */
 import { afterEach, beforeAll, describe, it, mock } from "@rolltop/testing";
 import type { FrameLocator, Page } from "playwright";
-import { DESK, expect, inside, kept, mayLog, open, PHONE, TABLET } from "./browser.ts";
+import { answered, DESK, expect, hold, inside, kept, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import { problems } from "./checks.ts";
 import { strip } from "./page.ts";
 import { said } from "./project.ts";
@@ -176,9 +176,45 @@ describe("changing the files of a page in HTML", () => {
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     await expect(code(page, "boat.css")).toBeFocused();
+    // Saving with the keys stays where one writes,
     await page.keyboard.press("ControlOrMeta+s");
-    await expect(page).toHaveURL(boat);
+    await expect(strip(page)).toHaveText(/^Saved at /);
+    await expect(code(page, "boat.css")).toBeFocused();
     expect(await stored(boat, "index.html")).toBe("  <h1>Boat</h1> /c");
+    // and the button leads back to the page.
+    await page.getByRole("button", { name: "Save" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(boat);
+  });
+
+  it("goes on while a save is on its way, in every file, and saves the rest the next time", async () => {
+    const boat = await published("Boat", "<h1>Boat</h1>\n<p>Hull</p>\n", { files: { "boat.css": "h1 {}\n" } });
+    const page = await edit(boat);
+    await code(page).getByText("<p>Hull</p>").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type("<p>Mast</p>");
+    const goOn = await hold(page, /\/edit$/);
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(page.getByRole("button", { name: "Save" })).toHaveAttribute("aria-busy", "true");
+    await page.keyboard.type("<p>Sail</p>");
+    const landed = answered(page, /\/edit$/);
+    goOn();
+    await landed;
+    await expect(strip(page)).toHaveText(/^Saved at /);
+    await expect(code(page)).toBeFocused();
+    expect(await stored(boat, "index.html")).toBe("<h1>Boat</h1>\n<p>Hull</p><p>Mast</p>\n");
+    await expect(code(page)).toContainText("<p>Hull</p><p>Mast</p><p>Sail</p>");
+    await expect.poll(() => kept(page)).toContain("<p>Sail</p>");
+    // Nobody else has saved between, so a file that is changed only now is not put together with anything.
+    await goTo(page, "boat.css");
+    await rewrite(page, "h1 { color: navy }\n", "boat.css");
+    const next = answered(page, /\/edit$/);
+    await page.keyboard.press("ControlOrMeta+s");
+    await next;
+    await expect(strip(page)).toHaveText(/^Saved at \d\d?:\d\d\.$/);
+    expect(await stored(boat, "boat.css")).toBe("h1 { color: navy }\n");
+    expect(await stored(boat, "index.html")).toBe("<h1>Boat</h1>\n<p>Hull</p><p>Mast</p><p>Sail</p>\n");
+    expect(await kept(page)).toBe("");
   });
 });
 

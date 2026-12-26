@@ -77,7 +77,11 @@ describe("writing in a page", () => {
     expect(await stored(boat)).toBe(words);
     await page.getByRole("link", { name: "Edit" }).click();
     await writeBehind(page, "Blue", " and white");
+    // Saving with the keys stays in the text, and the button leads back to the page.
     await page.keyboard.press("ControlOrMeta+s");
+    await expect(strip(page)).toHaveText(/^Saved at /);
+    expect(await stored(boat)).toBe(words.replace("Blue", "Blue and white"));
+    await save(page);
     await expect(inside(page, "Our boat").getByText("Blue and white")).toBeVisible();
     expect(await stored(boat)).toBe(words.replace("Blue", "Blue and white"));
   });

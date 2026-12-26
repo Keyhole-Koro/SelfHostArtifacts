@@ -73,7 +73,7 @@ async function editing(c: Context<AppEnv>, id: string, file?: string, again?: Ag
     queries: editor.queries,
     draw: (answers, { screen }) => ({
       trail: [...stepsAbove(look), { label: title }],
-      tools: html`<a class="btn flat" href="/a/${id}" data-give-up>${t.giveUp}</a><button class="btn go" form="edit">${t.save}</button>`,
+      tools: html`<a class="btn flat" href="/a/${id}" data-give-up>${t.giveUp}</a><button class="btn go" form="edit" title="${t.saveLeaves}">${t.save}</button>`,
       centre: editor.draw(screen, answers),
       filled: true,
       writing: true,
