@@ -88,7 +88,7 @@ table.data tr:last-child td { border-bottom: 0; }
     <li><div><strong>Open the owner link</strong><p>The deploy script prints a link that works once. Opening it asks for your name and creates a passkey: you now own the site.</p></div></li>
     <li><div><strong>Pair your computer</strong><p><code>artifact setup</code> makes an Ed25519 key on the computer and shows a code; you approve it in the browser. Agents on that computer can now publish.</p></div></li>
     <li><div><strong>Add your phone</strong><p>Account → Show QR code. Scanning it signs the phone in for two minutes; add a passkey there and the phone signs in on its own from then on.</p></div></li>
-    <li><div><strong>Invite people</strong><p>Settings → Create invite link. Whoever opens it first picks a name and creates a passkey. They can read every artifact, nothing more.</p></div></li>
+    <li><div><strong>Invite people</strong><p>Settings → Create invite link. Whoever opens it first picks a name and creates a passkey. They can read what is open to everybody who is signed in, nothing more.</p></div></li>
   </ol>
 
   <h2>Every way in</h2>
@@ -104,12 +104,12 @@ table.data tr:last-child td { border-bottom: 0; }
     </table>
   </div>
 
-  <div class="callout"><strong>Lost every passkey?</strong>Run <code>artifact open</code> on a paired computer, or <code>pnpm run deploy --owner-link</code> for a new owner link.</div>
+  <div class="callout"><strong>Lost every passkey?</strong>Run <code>pnpm run deploy --owner-link</code> for a new owner link. <code>okiba open</code> on a paired computer signs you in as well, but only to look.</div>
 
   <h2>What the server stores</h2>
-  <p>Public keys only. Passkeys keep their private keys on your devices, and paired computers keep theirs in <code>~/.config/artifact</code>. Invite and sign-in links are stored as SHA-256 hashes, so a database leak does not hand out working links.</p>
+  <p>Public keys only. Passkeys keep their private keys on your devices, and paired computers keep theirs in <code>~/.config/okiba</code>. Invite and sign-in links are stored as SHA-256 hashes, so a database leak does not hand out working links.</p>
 
-  <footer>Source: docs/design.md in SelfHostArtifacts. Built from the selfhost-artifact-design starter (examples/sign-in-explained).</footer>
+  <footer>Source: docs/design.md in Okiba. Built from the okiba-design starter (examples/sign-in-explained).</footer>
 </main>
 </body>
 </html>

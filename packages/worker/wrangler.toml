@@ -1,5 +1,7 @@
 # Development defaults. For a real deployment, `pnpm run deploy` (scripts/deploy.mjs) writes
 # wrangler.local.toml (git-ignored) with your hostname and resource ids, and deploys with it.
+# The Worker, the database and the bucket have the name that the project had up to 0.10. They keep it: under another one
+# the next deploy of a site that is there would make a second, empty one.
 name = "artifacts"
 main = "dist/index.js"
 compatibility_date = "2026-08-15"

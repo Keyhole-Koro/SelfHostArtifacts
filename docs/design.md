@@ -1,4 +1,4 @@
-# SelfHostArtifacts 設計
+# Okiba 設計
 
 Codex CLI・Gemini CLI（と将来ほかのエージェント）が、HTML のページを公開して非公開 URL で見られるようにする。Claude の Artifact の自前版。Cloudflare（Workers・D1・R2）だけで動き、ドメインは設定で自由に決められる。
 
@@ -19,7 +19,7 @@ v1 でやらないこと（後述のフェーズで検討）: 他人への共有
 [Codex / Gemini / Claude]
    │ stdio MCP（または CLI）＋ skill
    ▼
-[artifact（ローカルの npm パッケージ）] ── ローカルのファイルを読む・端末の秘密鍵で署名する
+[okiba（ローカルの npm パッケージ）] ── ローカルのファイルを読む・端末の秘密鍵で署名する
    │ HTTPS（署名付きリクエスト）
    ▼
 [Worker]  APP_HOST（例: artifacts.example.com）── D1（メタデータ）・R2（ファイル）
@@ -106,7 +106,7 @@ example.com なら `APP_HOST = "artifacts.example.com"`。
 
 ### トークン
 
-- `/c/:token/` のトークンは HMAC で署名し、artifact id・版・有効期限（10分）を含む。外枠を開くたびに新しく作る
+- `/c/:token/` のトークンは HMAC で署名し、ページの id・版・有効期限（10分）を含む。外枠を開くたびに新しく作る
 - トークンがパスの中にあるので、`styles.css` や `data.json` のような相対 URL はそのまま同じトークンの下で解決される。cookie が要らない
 - 外枠（`/a/:id` と公開リンクの `/s/:id/:key`）の iframe のトークンには、リースの id（`l`）も入れる。外枠は開いている間、期限の2分前に `POST /a/:id/lease`（公開リンクは `POST /s/:id/:key/lease`）でリースを10分延ばす。期限を過ぎたトークンも、リースが切れていなければ配信する。だから iframe の URL は変わらず、中のページは読み直されない（2026-11-21 から。それまでは外枠が8分ごとに iframe を新しいトークンで読み直していて、開いた paper・スクロール・入力などページの状態が消えていた）
   - 延ばせるのは、トークンを作った本人（`u`）のセッションで、CSRF と Origin を確かめ、その人がまだページを見られるときだけ。見られなくなったりページが消えたりすると延びないので、URL は今までと同じく10分以内に止まる。公開リンクは配信のたびに nonce を確かめるので、止めればその場で読めなくなる
@@ -491,7 +491,7 @@ create table audit_events (     -- セキュリティ操作の追記専用ログ
 6. 相手の画面が暗号文を取り、秘密鍵で復号して表示する。「保存した」を押すと、サーバーの暗号文とブラウザの鍵を消す
 
 - **暗号**: 送る側が使い捨ての P-256 鍵で ECDH → HKDF-SHA256（salt は送る側と受け取る側の公開鍵を続けたもの、info は `artifact-secret v1\0<id>`）→ AES-256-GCM（追加認証データも同じ）。別のリクエストへ暗号文を付け替えると復号できない。ブラウザ側のコードは `@artifact/shared/secret-crypto` で、`/assets/secret.js` と、Worker と CLI のテストが同じものを使う
-- **artifact と分けた理由**: artifact は版を残し、消してもゴミ箱に残り、一覧に出て、中身を平文で置き、sandbox の枠で動く（鍵を保存できない）。秘密のリクエストは版を持たず、受け取り・削除・期限で暗号文をその場で消し、一覧は `/settings/secrets` にだけ出す。受け取る画面はサイト本体の画面（パスキーのログインと同じ CSP）
+- **ページと分けた理由**: ページは版を残し、消してもゴミ箱に残り、一覧に出て、中身を平文で置き、sandbox の枠で動く（鍵を保存できない）。秘密のリクエストは版を持たず、受け取り・削除・期限で暗号文をその場で消し、一覧は `/settings/secrets` にだけ出す。受け取る画面はサイト本体の画面（パスキーのログインと同じ CSP）
 - **期限**: 既定 72 時間、最長 168 時間。Safari は 7 日使われなかったサイトのデータ（鍵）を消すため。毎日の Cron が期限切れの暗号文を消し、終わったリクエストは 30 日後に行ごと消す
 - **受け取る人のアカウントは求めない**: 外の人にパスキーを作ってもらわずに済む。代わりに、受け取る前のリンクの横取りは、開いた時刻・IP・指紋を見てから送ることで防ぐ
 - **守れないこと**: Worker を乗っ取られて偽の受け取り画面を配られる場合と、受け取る人の端末が乗っ取られている場合。Web で暗号化する仕組みに共通の限界
@@ -782,7 +782,7 @@ R2 は無料プランでも Paid でも無料枠が同じで、超えた分だ�
 1回の操作で使う量:
 
 - 閲覧1回: Worker 6リクエスト（外枠1 + ページ本体とその付属ファイル5）、R2 get 5回、D1 はセッションの読み取り数行
-- 公開1回: Worker 4リクエスト（check・ファイルの put 2・manifest）、R2 put 2回、D1 書き込み 約12行（ファイル・版・Artifact の更新・署名の nonce の記録と掃除）
+- 公開1回: Worker 4リクエスト（check・ファイルの put 2・manifest）、R2 put 2回、D1 書き込み 約12行（ファイル・版・ページの更新・署名の nonce の記録と掃除）
 - 保存量は、公開1回で増える分（重複を除いた新しいファイル）で数える
 
 ### 個人で使う場合
@@ -859,14 +859,14 @@ claude mcp add --scope user artifact -- artifact mcp
 書かれる中身は、たとえば Codex なら:
 
 ```toml
-[mcp_servers.artifact]
-command = "artifact"
+[mcp_servers.okiba]
+command = "okiba"
 args = ["mcp"]
 ```
 
 ## AI から見た使い方
 
-AI にとって `artifact` は、**ページの MCP ツール4つ**（と秘密の受け渡しの5つ。「秘密の受け渡し」の節）と **skill 2つ**（`selfhost-artifact-design`、`selfhost-artifact-publish`）。
+AI にとって Okiba は、**MCP のツール**（下の表）と **skill 2つ**（`okiba-design`、`okiba-publish`）。
 
 ### ツール
 
@@ -1324,10 +1324,10 @@ Cloudflare 側の設定（D1・R2 の binding、Custom Domain、Cron、Rate Limi
 ## リポジトリ構成
 
 ```
-SelfHostArtifacts/
+okiba/
   packages/
     worker/        # 画面・API・ページ本体を1つの Worker で（Hono）
-    cli/           # artifact（CLI + stdio MCP）
+    cli/           # okiba（CLI + stdio MCP）
     shared/        # manifest の zod スキーマ、API の型、署名の作り方
     testing/       # テストの expect
   skills/
@@ -1349,18 +1349,20 @@ npm に公開するのは `packages/cli` だけ（`@keyhole-koro/artifacts`）�
 
 1. **v1（最小）**: Worker（ログイン、root と閲覧者、API、閲覧の外枠とページ本体）、D1・R2、`artifact setup/login/publish/list/read/delete`、stdio MCP、skills。Codex と Gemini の両方から1枚公開して開けるところまで
 2. **v2**: 版の履歴と比較、ラベル、タイトル・説明の編集、端末の管理画面
-3. **v3（共有）**: Artifact ごとの共有リンク（署名付き、期限つき、失効できる）、Artifact ごとに見せる相手を絞る
+3. **v3（共有）**: ページごとの共有リンク（署名付き、期限つき、失効できる）、ページごとに見せる相手を絞る
 4. **スペース（Confluence のように）**: 2026-11-19 に持ち主と決めた計画。段階ごとに本番に出す
    1. プロジェクトの木と見せる相手（済み。「スペース」の節）
    2. ページどうしのリンクと被リンク、本文の全文検索、版どうしの差分（済み。「検索・リンク・版の比較」の節）
    3. ブラウザで書くページ（Markdown を元にし、見たまま編集もできる）と、ページ全体・本文の一部へのコメント（済み。「ブラウザで書くページ」と「コメント」の節）
    4. 意味で探す検索（済み。「意味で探す」の節）
 5. **課題（Issues）**（済み。「課題（Issues）」の節）
-6. **v4（ページの機能）**: ページから使える共有 DB とページごとの保存領域（外枠が `postMessage` で受けて、Artifact ごとの Durable Object に読み書きする。sandbox のページは localStorage が使えないので、その代わり）、コメント
+6. **v4（ページの機能）**: ページから使える共有 DB とページごとの保存領域（外枠が `postMessage` で受けて、ページごとの Durable Object に読み書きする。sandbox のページは localStorage が使えないので、その代わり）、コメント
 
 ## 決定事項
 
-- 名前: npm パッケージ `@keyhole-koro/artifacts`、コマンド `artifact`、リポジトリ `SelfHostArtifacts`
+- 名前（2026-12-25 に改名。1.0 から）: Okiba。npm パッケージ `@keyhole-koro/okiba`、コマンド `okiba`、MCP サーバー `okiba`、skill `okiba-design`・`okiba-publish`
+  - 0.10 までは SelfHostArtifacts、`@keyhole-koro/artifacts`、`artifact` だった。使っている人が一度に全部を変えなくてよいように、前の名前も読む: コマンド `artifact`、環境変数 `ARTIFACT_*`、`artifact-set.json`。`~/.config/artifact` がある端末は、そこを使い続ける
+  - 外と約束した名前と、データの名前は変えない: API のパス（`/api/v1/artifacts`）、ページの中の `!artifact/`、署名のヘッダー、Cookie、暗号に混ぜる文字列（`artifact-secret v1` など。変えると、前に暗号化したものが開かない）、D1 の表、Cloudflare の Worker・D1・R2・Vectorize の名前（変えると、次のデプロイで空のサイトがもう 1 つできる）
 - ライセンス: MIT（Keyhole-Koro）
 - ホスト: 1つ（example.com では `artifacts.example.com`）。パスで振り分ける。ページ本体は opaque origin で隔離する
 - 認証: 人はパスキー（招待リンクで登録）、エージェントは端末ごとの Ed25519 鍵
