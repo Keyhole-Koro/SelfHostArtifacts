@@ -1,0 +1,71 @@
+# What changed
+
+## 1.0.0 (not released yet)
+
+SelfHostArtifacts is called **Okiba** now, and most of it was built anew.
+
+### What you have to do
+
+Your site keeps its address, pages, passkeys, computers and secrets. Update it as always (`pnpm run deploy`, or a push to
+`publish`); leave the names in `wrangler.toml` as they are.
+
+On each computer:
+
+```bash
+npm rm -g @keyhole-koro/artifacts        # first: both packages bring the command `artifact`
+npm i -g @keyhole-koro/okiba
+okiba setup --skip-login                 # the tools and skills under their new names; the pairing stays
+```
+
+Then start your agents again. If you had allowed the tools of the old name (`mcp__artifact__publish` and so on), allow
+those of the new one: `mcp__okiba__…`.
+
+Nothing else has to change at once. `artifact` still runs the command, `ARTIFACT_…` and `artifact-set.json` are still read,
+and `~/.config/artifact` stays in use where it is. Computers that you update later go on working with the new site.
+
+### New
+
+- **Every project has a screen of its own**, with the projects at the left. What it shows first fits what is in it, and you
+  or your agents change it: see [docs/projects.md](docs/projects.md).
+- **All screens are new**, for a phone, a tablet and a desk, in light and dark, and in English and Japanese. Going from
+  one to another keeps your place, and what you typed.
+- **New editors** for Markdown and HTML. Drafts stay in the browser, a change of one word changes one word in the file, and
+  the HTML editor shows which file a mistake is in.
+- **What you have to decide** can have choices to press, and says which one the agent would take.
+- Answers and undoing take the place of "Are you sure?".
+
+### Better
+
+- The command starts faster and brings 3 packages instead of 98.
+- Mistakes are refused with what to do next. MCP tools no longer pass over an argument that they do not know.
+- Publishing a folder names the files that it leaves out.
+- Lists, search and feeds read far fewer rows of the database.
+
+### Put right
+
+- **Vault**: a computer could be let into a collection by one that was not in it itself. Look once at who reads yours
+  (`okiba vault list`); if there is a name that you do not know, take it away and change the values.
+- **Rights**: a restricted page of a set could be read through another page of it; signing out or taking away a computer
+  left things that had been begun; pages under one that went to the trash could be open to more people than before.
+- Markdown pages find their own pictures and files. Links to PDFs and pages work on a public link. PDFs open in older
+  browsers.
+- Links from other sites open the page, not the screen for signing in.
+- Two people who change the same thing at the same moment no longer undo each other: publishing, moving, milestones,
+  issues, notes of the command.
+- An issue that a pull request closed is not opened again by importing from Linear once more.
+- A secret of several lines keeps them.
+
+### Gone
+
+- `/a/<id>/text`, `/a/<id>/state` and other addresses that only the old screens asked for. Those that people keep lead to
+  where the thing is now.
+
+## 0.10.1 (2026-12-25)
+
+Pages load their own files in Safari 27 again. Many corrections to merging, publishing and the vault.
+
+## 0.10.0 (2026-12-24)
+
+Issues, with pull requests from GitHub and an import from Linear.
+
+Older versions: see the [tags](https://github.com/Keyhole-Koro/SelfHostArtifacts/tags).

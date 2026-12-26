@@ -1,0 +1,84 @@
+# Secrets
+
+Two things for passwords and API keys: the **vault** keeps those that your computers and agents use again and again; a
+**link** hands one to somebody else, once. In both, values are encrypted on your computer, and an agent works with them
+without seeing them. The server holds what it cannot open.
+
+## The vault
+
+```bash
+okiba vault init                       # once: this computer's key, the owner's key, and a recovery key to write down
+okiba vault create harbor-prod         # a collection: one for each project and environment
+okiba vault put harbor-prod MAIL_API_KEY --from ./mail.key --used-by "Cloud Run harbor-web"
+okiba vault put harbor-prod SESSION_SECRET --generate       # a random value that nobody ever sees
+```
+
+The recovery key is shown once. With it a new computer can open everything (`okiba vault recover`); without it, and without
+any computer that is let in, nobody can.
+
+### Using a value
+
+```bash
+okiba vault use harbor-prod MAIL_API_KEY --run -- gcloud secrets versions add mail-api-key --data-file=-
+okiba vault use harbor-prod MAIL_API_KEY --out /tmp/mail.key      # a file that only you can read
+```
+
+`--run` pipes the value into one of four commands that store it, and into nothing else: `gcloud secrets versions add`,
+`gh secret set`, `wrangler secret put`, `circleci context store-secret`. Output that contains the value is withheld. That
+is also all that an agent can do with a value through its tools; files and showing a value are for people at a terminal.
+
+### Keeping the places up to date
+
+Say once where a value belongs, and from then on `push` brings each new version to all of them:
+
+```bash
+okiba vault target add harbor-prod MAIL_API_KEY gcp://harbor-123456/harbor-mail-api-key
+okiba vault status harbor-prod         # which have the current version, and which are behind
+okiba vault push harbor-prod --dry-run
+okiba vault push harbor-prod
+```
+
+| Place | Address |
+|---|---|
+| Google Secret Manager | `gcp://<project>/<secret>` |
+| GitHub Actions | `github://<owner>/<repo>/<NAME>[?environment=…]` |
+| A Cloudflare Worker | `wrangler://<worker>/<NAME>` |
+| A CircleCI context | `circleci://gh/<organization>/<context>/<NAME>[?token=<collection>/<name>]` |
+| A file on this computer | `envfile:///path/.env#NAME`, only added at a terminal, as the value stands there readable |
+
+`okiba vault import` takes a value from Secret Manager into the vault.
+
+### Other computers
+
+```bash
+okiba vault grant harbor-prod my-laptop       # after comparing its fingerprint (okiba vault key there)
+okiba vault revoke harbor-prod old-laptop     # take it away, and replace the collection's key
+```
+
+Change the values that a lost computer could read: what it has read, it may have kept.
+
+## Handing something over
+
+| | `okiba secret share` | `okiba secret request`, then `send` |
+|---|---|---|
+| How | The values are encrypted now. The link carries the key behind its `#`, which browsers never send | The recipient's browser makes a key first. You compare its fingerprint, then send |
+| For | Most cases: one message, one press | When you want to be sure who opened it before anything is sent |
+
+```bash
+okiba secret share ./mail.env --label "Mail passwords" --key SMTP_PASSWORD=notify@example.com
+okiba secret status <id>               # whether, when and from where it was opened
+```
+
+The first browser that opens the link and presses **Show** reads the values; no other can after that, even with the link.
+Whoever is faster than the recipient would be the one to read them: `status` and **Settings → Secrets** show who that was.
+The recipient needs no account. What the server holds is deleted when they are done or when the link ends: after 72 hours,
+or as long as `--hours` says, up to 168.
+
+## What this does not stop
+
+- A computer that somebody else controls: it opens what it is let into.
+- An agent that may run any command at your terminal can do what you can do there. What it may run is set in the agent.
+- A server that somebody else has taken over could serve a false page to a recipient. Compare fingerprints where that
+  matters (`secret request`, `vault grant`).
+
+How the keys are nested, and which algorithms are used, is in [design.md](design.md#金庫vault) (Japanese).

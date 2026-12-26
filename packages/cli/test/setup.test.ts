@@ -156,6 +156,19 @@ describe("telling the agents of the MCP server", () => {
     expect(isThere()).toBe(true);
   });
 
+  it("says that permissions go by the name, when the older one had another", async () => {
+    program(
+      "bin/claude",
+      `case "$2 $5" in "remove artifact") rm "$HOME/old" 2>/dev/null || exit 1;; "remove okiba") exit 1;; esac`,
+    );
+    writeFileSync(join(f.work, "old"), "");
+    const says = async () => (await f.run(["setup", "--skip-login", "--agent", "claude"], { env })).stdout;
+    expect(await says()).toContain(
+      '! It was called "artifact". What you allowed as mcp__artifact__… has to be allowed again as mcp__okiba__…\n',
+    );
+    expect(await says()).not.toContain("allowed");
+  });
+
   it("asks to install the command when npx runs it, before anything else happens", async () => {
     const script = process.argv[1]!;
     const { PATH: path, HOME: home } = process.env;

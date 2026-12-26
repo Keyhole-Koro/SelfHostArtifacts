@@ -81,7 +81,7 @@ function ownerInvite(host) {
 
 async function main() {
   const prev = previous();
-  console.log("Deploy artifact to your Cloudflare account.\n");
+  console.log("Deploy Okiba to your Cloudflare account.\n");
 
   if (!DRY_RUN) {
     try {
@@ -98,7 +98,7 @@ async function main() {
 
   const host = (await ask("Hostname (a subdomain of a zone on this account)", prev.host)).toLowerCase();
   if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host)) throw new Error(`Not a hostname: ${host}`);
-  const keep = await ask("Versions to keep per artifact (0 = all)", prev.keep ?? "0");
+  const keep = await ask("Versions to keep of each page (0 = all)", prev.keep ?? "0");
   const trash = await ask("Days before the trash is emptied", prev.trash ?? "30");
 
   let dbId = prev.dbId && !/^0{8}-/.test(prev.dbId) ? prev.dbId : undefined;

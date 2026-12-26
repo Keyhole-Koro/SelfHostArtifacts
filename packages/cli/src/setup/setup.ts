@@ -51,6 +51,10 @@ export const setup = command({
           ? `✓ ${agent}: MCP server "${serverName()}" registered`
           : `✗ ${agent}: could not register the MCP server\n  ${r.output}`,
       );
+      if (r.renamed)
+        console.log(
+          `! It was called "${r.renamed.from}". What you allowed as mcp__${r.renamed.from}__… has to be allowed again as mcp__${r.renamed.to}__…`,
+        );
     }
     installSkillsFor(agents, (names) => names && `skills ${names}`);
     console.log("\nRestart your agents so they pick up the new MCP server and skills.");

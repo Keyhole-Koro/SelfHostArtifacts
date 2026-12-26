@@ -71,11 +71,19 @@ async function mcp(agent: AgentCommand, ...args: string[]): Promise<Outcome> {
 /** Codex has one place for its servers; for the others, all projects of this user are named. */
 const scope = (agent: AgentCommand) => (agent === "codex" ? [] : ["--scope", "user"]);
 
-/** Registers the MCP server with the agent's own command, in the place of an older registration, also one of the old name. */
-export async function registerMcp(agent: AgentCommand, launch: string[]): Promise<Outcome> {
+/**
+ * Registers the MCP server with the agent's own command, in the place of an older registration. `renamed` is there when
+ * that had the old name: Claude Code has the permissions of tools under the name of their server, so they do not count now.
+ */
+export async function registerMcp(
+  agent: AgentCommand,
+  launch: string[],
+): Promise<Outcome & { renamed?: { from: string; to: string } }> {
   const added = await addMcp(agent, launch);
-  if (added.ok) await removeMcp(agent, oldServerName());
-  return added;
+  if (!added.ok) return added;
+  const { ok: hadOne } = await removeMcp(agent, oldServerName());
+  // Codex says the same whether it had one or not, and keeps no permissions by name.
+  return hadOne && agent === "claude" ? { ...added, renamed: { from: oldServerName(), to: serverName() } } : added;
 }
 
 async function addMcp(agent: AgentCommand, launch: string[]): Promise<Outcome> {
