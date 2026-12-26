@@ -42,6 +42,13 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   one to another keeps your place, and what you typed.
 - **New editors** for Markdown and HTML. Drafts stay in the browser, a change of one word changes one word in the file, and
   the HTML editor shows which file a mistake is in.
+  - Ctrl+S (⌘S) saves and you go on writing, with the caret where it was. The button Save is for when you are done: it
+    saves and goes back to the page. What you type while a save is on its way is kept.
+  - Edit opens the text at the line that you were reading, and the page comes back at the line where you wrote, after
+    Save, Cancel and Back. "Go on writing" goes on behind the last letter.
+  - With Japanese input on, the wide signs begin what the narrow ones do (`ー`, `１。`, `［　］`, `＃`, `＞`), once the
+    conversion is confirmed. The Enter that confirms a conversion only confirms it, in every field, in Safari too.
+  - Tab stays in the text (Escape, then Tab, leads out), and the arrows go up and down the rows of a table.
 - **What you have to decide** can have choices to press, and says which one the agent would take.
 - **Comments on a passage open at the passage.** The words have a small marker; a press on them opens what is said in a
   card right there, with the field for an answer, and a sheet on a phone. Select words and press "Comment here" to begin.
