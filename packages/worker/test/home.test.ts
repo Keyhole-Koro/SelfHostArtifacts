@@ -56,7 +56,7 @@ describe("home", () => {
     )
       .bind(owner.userId)
       .run();
-    expect(on(await home(), "cards")).toMatch(/Stars 1\/2 pages/);
+    expect(on(await home(), "cards")).toMatch(/Stars 1 of 2 pages/);
     expect(on(await home(guest), "cards"), "how far somebody else has read").toMatch(/Stars 2 pages/);
   });
 

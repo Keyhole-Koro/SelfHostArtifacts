@@ -9,6 +9,7 @@ import {
   change,
   front,
   guest,
+  issue,
   owner,
   page,
   partOf,
@@ -144,5 +145,15 @@ describe("a project of very many pages", () => {
       / Pages 1 of 1040 All 1040 Page 697 Page 698 Page 699 Page 700 Page 701 Page 702 /,
     );
     expect(html, "the line through them does not begin here").not.toMatch(/class="way[^"]* first"/);
+  });
+
+  it("has the page that one reads in sight among its neighbours where one works", async () => {
+    await fill("Ledger", 300, "null");
+    await issue("Ledger", "Sort the shelves", { key: "LED" });
+    const last = await page("Ledger", "The last one");
+    const { html } = await see(`/a/${last}`);
+    const beside = partOf(html, 'data-block="branch"');
+    expect(wordsOf(beside)).toMatch(/Page 102 Page 103 .* Page 300 The last one 301 pages Recent /);
+    expect(beside).not.toMatch(/Page 101</);
   });
 });

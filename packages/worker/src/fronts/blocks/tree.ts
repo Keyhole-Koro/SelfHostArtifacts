@@ -89,9 +89,16 @@ function nearby(page: string | undefined, leaves: LeafRow[]): LeafRow[] {
   for (let at: string | null | undefined = page; at; at = parents.get(at)) open.add(at);
   const depth = depthIn(leaves);
   const some = leaves.filter((leaf) => depth(leaf) === 0 || open.has(leaf.parent));
-  if (some.length <= MOST_LEAVES) return some;
-  const from = Math.max(0, some.findIndex(({ id }) => id === page) - BEFORE);
-  return some.slice(from, from + MOST_LEAVES);
+  return inSight(
+    some,
+    some.findIndex(({ id }) => id === page),
+  );
+}
+
+/** Of more than can be drawn those around the one at `at`. */
+export function inSight<One>(all: One[], at: number): One[] {
+  const from = all.length > MOST_LEAVES ? Math.max(0, Math.min(at - BEFORE, all.length - MOST_LEAVES)) : 0;
+  return all.slice(from, from + MOST_LEAVES);
 }
 
 /** How far each of some pages stands in. One above all others, as a cover is, does not push them in. */

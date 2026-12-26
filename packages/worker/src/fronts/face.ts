@@ -9,6 +9,7 @@ import { isKnown } from "./check.ts";
 import type { Look } from "./kinds.ts";
 import { goneQuery } from "./milestones.ts";
 import { hasTree } from "./regions.ts";
+import { FRONT_WORDS } from "./words.ts";
 
 /** What says most about a project at a glance: a number, or how far something is. */
 export interface Face {
@@ -47,7 +48,7 @@ function drawPages(row: FactsRow | undefined, { lang }: Screen, areInOrder: bool
   const [read, all] = JSON.parse(String(row?.["0"] ?? "[0,0]")) as [number, number];
   const pages = KIND_WORDS[lang].nPages;
   if (!read || !areInOrder) return all > 0 && face(null, pages(all));
-  return face(barOf(row!["0"]!), `${read}/${pages(all)}`);
+  return face(barOf(row!["0"]!), FRONT_WORDS[lang].doneOf(read, pages(all)));
 }
 
 const face = (first: Piece, second: Piece): Html => html`<span class="face">${first}<span>${second}</span></span>`;

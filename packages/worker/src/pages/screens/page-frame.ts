@@ -4,12 +4,12 @@ import type { AppEnv } from "../../core/app.ts";
 import type { Sql } from "../../core/sql.ts";
 import type { Around } from "../../fronts/around.ts";
 import type { AnyRows } from "../../fronts/blocks/index.ts";
-import { MOST_LEAVES } from "../../fronts/blocks/tree.ts";
+import { inSight } from "../../fronts/blocks/tree.ts";
 import { type Inside, type InsideDrawn, inside } from "../../fronts/inside.ts";
 import { marksPage } from "../../fronts/regions.ts";
 import { siteScreen } from "../../site/screen.ts";
 import { type Frame, homePlace, leftPlace, pagesAddress, type RailProject } from "../../ui/frame.ts";
-import { type Html, html, type Piece } from "../../ui/html.ts";
+import { html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import type { Lang } from "../../ui/lang.ts";
 import { more, row } from "../../ui/parts.ts";
@@ -82,23 +82,22 @@ function branch({ id: here, project }: AboutPage["page"], tree: TreeRow[], lang:
   const [children, byId] = [childrenOf(tree), new Map(tree.map((one) => [one.id, one]))];
   const onTheWay = new Set<string>();
   for (let one = byId.get(here); one && !onTheWay.has(one.id); one = byId.get(one.parent ?? "")) onTheWay.add(one.id);
-  const rows = (parent: string | null, depth: number): Html[] =>
-    (children.get(parent) ?? []).flatMap(({ id, title }) => [
-      row({
-        href: `/a/${id}`,
-        title,
-        sign: html`<span class="ic">${icon("page", 18)}</span>`,
-        depth,
-        current: id === here,
-      }),
-      ...(onTheWay.has(id) ? rows(id, depth + 1) : []),
+  const below = (parent: string | null, depth: number): (TreeRow & { depth: number })[] =>
+    (children.get(parent) ?? []).flatMap((one) => [
+      { ...one, depth },
+      ...(onTheWay.has(one.id) ? below(one.id, depth + 1) : []),
     ]);
-  const all = rows(null, 0);
+  const all = below(null, 0);
+  const some = inSight(
+    all,
+    all.findIndex(({ id }) => id === here),
+  );
+  const sign = html`<span class="ic">${icon("page", 18)}</span>`;
   const t = KIND_WORDS[lang];
   return (
     all.length > 1 &&
-    html`<nav class="branch" data-block="branch" aria-label="${t.pages}"><div class="rows">${all.slice(0, MOST_LEAVES)}</div>${
-      all.length > MOST_LEAVES && more(pagesAddress(project), t.nPages(tree.length))
-    }</nav>`
+    html`<nav class="branch" data-block="branch" aria-label="${t.pages}"><div class="rows">${some.map(
+      ({ id, title, depth }) => row({ href: `/a/${id}`, title, sign, depth, current: id === here }),
+    )}</div>${some.length < all.length && more(pagesAddress(project), t.nPages(tree.length))}</nav>`
   );
 }

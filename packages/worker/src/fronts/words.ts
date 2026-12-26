@@ -33,7 +33,7 @@ interface FrontWords {
   readOn: string;
   previous: string;
   next: string;
-  doneOf: (done: number, all: number) => string;
+  doneOf: (done: number, all: number | string) => string;
   version: (n: number) => string;
   comments: (n: number) => string;
   notWaiting: string;
