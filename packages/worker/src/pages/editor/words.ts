@@ -107,6 +107,8 @@ export const EDIT_WORDS = inLanguages({
     noSight: "This picture is not shown here",
     gone: "This picture cannot be shown",
     noPages: "No page has this name",
+    looking: "Looking…",
+    signedOutHere: "You are signed out, so no pages can be found. Save to sign in again.",
     noPicture: (name: string) => `“${name}” is no picture that can be shown here. Use PNG, JPEG, WebP or GIF.`,
     largePicture: (name: string) => `“${name}” is too large. A picture has at most 25 MB.`,
 
@@ -246,6 +248,8 @@ export const EDIT_WORDS = inLanguages({
     noSight: "この画像は、ここでは表示しません",
     gone: "この画像は表示できません",
     noPages: "その名前のページはありません",
+    looking: "探しています…",
+    signedOutHere: "ログインが切れていて、ページを探せません。保存すると、ログインし直せます。",
     noPicture: (name) => `「${name}」は、ここに出せる画像ではありません。PNG、JPEG、WebP、GIFを使ってください。`,
     largePicture: (name) => `「${name}」は大きすぎます。画像は1枚25MBまでです。`,
 

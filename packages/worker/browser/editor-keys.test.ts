@@ -1,7 +1,7 @@
 /** The keys in the text of a page while one writes: where they lead, what they leave alone, and where the caret is. */
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator, Page } from "playwright";
-import { BROWSER, DESK, expect, open } from "./browser.ts";
+import { BROWSER, DESK, expect, hold, mayLog, open } from "./browser.ts";
 import { strip, textOf } from "./page.ts";
 import { type Person, person, published } from "./seed.ts";
 
@@ -166,6 +166,65 @@ describe("the signs of Markdown as a Japanese keyboard writes them", () => {
     await write(page, "　", "space");
     await page.keyboard.press("Backspace");
     expect(await made(page)).toEqual(["p:ー　"]);
+  });
+});
+
+describe("the card that finds a page to link to", () => {
+  const link = (page: Page) => page.getByRole("combobox", { name: "Name of a page, or an address" });
+  const offered = (page: Page) => tools(page).getByRole("option");
+  /** Selects the words of a line, and opens the card for them. */
+  async function linkFrom(page: Page, words: string): Promise<void> {
+    await goBehind(page, words);
+    await page.keyboard.press("Shift+Home");
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(link(page)).toBeFocused();
+  }
+
+  it("links to nothing that nobody has chosen", async () => {
+    const more = { project: "Harbor" };
+    await published("Garden", "Beans.\n", more);
+    const page = await edit(await published("Boat", "The ropes are new.\n", more));
+    await linkFrom(page, "The ropes are new.");
+    await expect(offered(page).first()).toHaveText("Garden");
+    await expect(tools(page).getByRole("option", { selected: true })).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await expect(link(page)).toBeFocused();
+    await expect(textOf(page).getByRole("link")).toHaveCount(0);
+    await page.keyboard.press("ArrowUp"); // the last of them
+    await page.keyboard.press("ArrowDown");
+    await expect(tools(page).getByRole("option", { selected: true })).toHaveText("Garden");
+    await page.keyboard.press("Enter");
+    await expect(textOf(page).getByRole("link", { name: "The ropes are new." })).toBeVisible();
+    await expect(textOf(page)).toBeFocused();
+  });
+
+  it("says that it is looking while the site takes its time, and that the site cannot be reached", async () => {
+    mayLog(/ERR_INTERNET_DISCONNECTED|Failed to load|access control checks|network connection|offline/i);
+    const more = { project: "Harbor" };
+    await published("Orchard", "Pears.\n", more);
+    const page = await edit(await published("Boat", "The ropes are new.\n", more));
+    const goOn = await hold(page, /\/links\?/);
+    await linkFrom(page, "The ropes are new.");
+    await expect(offered(page)).toHaveText(["Looking…"]);
+    await page.keyboard.type("orch");
+    await page.keyboard.press("Enter"); // before the site has answered
+    await expect(offered(page)).toHaveText(["Looking…"]);
+    await expect(textOf(page).getByRole("link")).toHaveCount(0);
+    goOn();
+    await expect(textOf(page).getByRole("link", { name: "The ropes are new." })).toHaveAttribute("href", /^\/a\//);
+
+    await page.unroute(/\/links\?/);
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(offered(page).first()).toHaveText("Orchard");
+    await page.context().setOffline(true);
+    await page.keyboard.type("orch");
+    await expect(offered(page).last()).toHaveText("The site cannot be reached. Check your connection.");
+    await page.keyboard.press("Enter");
+    await expect(link(page)).toBeFocused();
+    await page.context().setOffline(false);
+    await page.keyboard.type("a");
+    await expect(offered(page)).toHaveText(["Orchard"]);
   });
 });
 

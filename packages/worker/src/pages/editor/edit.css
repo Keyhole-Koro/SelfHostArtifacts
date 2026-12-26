@@ -192,6 +192,10 @@
   line-height: 24px;
   cursor: pointer;
 }
+/* Why there is nothing to choose: that is no row to press. */
+.those > [aria-disabled="true"] {
+  cursor: default;
+}
 .those small {
   margin-left: 8px;
   font-size: var(--t2);

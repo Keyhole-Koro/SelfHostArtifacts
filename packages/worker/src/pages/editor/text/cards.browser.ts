@@ -1,17 +1,28 @@
 /** What opens under some of the tools: a field that finds pages, the link that one is in, and what can be put in. */
 import type { EditorView } from "prosemirror-view";
 import { all, find, isConverting, make } from "../../../ui/dom.browser.ts";
+import { SCRIPT_WORDS } from "../../../ui/frame/words.ts";
 import type { Lang } from "../../../ui/lang.ts";
-import { reach } from "../../../ui/reach.browser.ts";
+import { type Answer, isSignedOut, reach } from "../../../ui/reach.browser.ts";
+import { refusalWords } from "../../../ui/refusal-words.ts";
 import { EDIT_WORDS } from "../words.ts";
 import { linkAt, putMacro, setLink } from "./commands.ts";
 import type { Files } from "./files.browser.ts";
 import { typedAddress } from "./links.ts";
 
-const t = EDIT_WORDS[document.documentElement.lang as Lang];
+const lang = document.documentElement.lang as Lang;
+const t = EDIT_WORDS[lang];
 
 /** So long after the last key it is looked for. */
 const PAUSE = 180;
+/** An answer that takes no longer than this needs no words. */
+const SHORT = 400;
+
+/** Why the site has offered no pages. */
+function whyNot(answer: Answer | undefined): string {
+  if (!answer) return SCRIPT_WORDS[lang].unreachable;
+  return isSignedOut(answer) ? t.signedOutHere : refusalWords(answer.status, answer.text, lang);
+}
 
 /** What a link can lead to. */
 interface Goal {
@@ -32,12 +43,17 @@ class Finder {
   /** The address that they have written themselves, and the pages that fit their words. */
   #own: Goal | undefined;
   #found: Goal[] = [];
-  #chosen = 0;
+  /** The one that Enter takes. None, while nothing is written and the arrows have not led to one. */
+  #chosen = -1;
   #waiting: ReturnType<typeof setTimeout> | undefined;
   /** What stands there was found for the words before these. */
   #isOld = false;
   /** Whoever has pressed Enter before the answer to their words has come gets the first of it. */
   #isAwaited = false;
+  /** The answer takes long, or there was none: then why. */
+  #isLate = false;
+  #late: ReturnType<typeof setTimeout> | undefined;
+  #failed: string | undefined;
   /** Of two answers, the one to the older question may come later. */
   #asked = 0;
 
@@ -51,7 +67,7 @@ class Finder {
       clearTimeout(this.#waiting);
       this.#waiting = setTimeout(() => this.#look(), PAUSE);
       this.#asked++; // An answer that is on its way is none to these words.
-      [this.#isOld, this.#isAwaited] = [true, false];
+      [this.#isOld, this.#isAwaited, this.#failed] = [true, false, undefined];
       this.#show(this.#found);
     });
     field.addEventListener("keydown", (event) => this.#pressed(event));
@@ -60,17 +76,27 @@ class Finder {
   /** Begins anew, with the pages that have changed last. */
   open(): void {
     this.field.value = "";
-    [this.#isOld, this.#isAwaited] = [true, false];
+    [this.#isOld, this.#isAwaited, this.#isLate, this.#failed] = [true, false, false, undefined];
     this.#show([]);
     void this.#look();
   }
 
   async #look(): Promise<void> {
     const asked = ++this.#asked;
+    clearTimeout(this.#late);
+    this.#late = setTimeout(() => {
+      this.#isLate = true;
+      this.#draw();
+    }, SHORT);
     const answer = await reach(`${this.#ask}q=${encodeURIComponent(this.field.value.trim())}`);
-    if (asked !== this.#asked || !answer?.ok || !answer.text.startsWith("{")) return;
+    if (asked !== this.#asked) return;
+    clearTimeout(this.#late);
+    [this.#isOld, this.#isLate] = [false, false];
+    if (!answer?.ok || isSignedOut(answer) || !answer.text.startsWith("{")) {
+      [this.#failed, this.#isAwaited] = [whyNot(answer), false];
+      return this.#show([]);
+    }
     const { pages } = JSON.parse(answer.text) as { pages: (Pick<Goal, "title" | "project"> & { id: string })[] };
-    this.#isOld = false;
     this.#show(pages.map(({ id, title, project }) => ({ href: `/a/${id}`, title, project })));
     const [first] = this.#goals;
     if (this.#isAwaited && first && document.activeElement === this.field) this.#choose(first);
@@ -81,7 +107,8 @@ class Finder {
     const title = this.field.value.trim();
     const href = this.#takesAddresses && typedAddress(title);
     this.#own = href ? { href, title } : undefined;
-    this.#chosen = 0;
+    // What fits their words best is taken by Enter. Without words nothing fits better than anything else.
+    this.#chosen = title ? 0 : -1;
     this.#draw();
   }
   get #goals(): Goal[] {
@@ -97,29 +124,39 @@ class Finder {
       item.addEventListener("click", () => this.#choose(goal));
       return item;
     });
-    if (!items.length && !this.#isOld && this.field.value.trim())
-      items.push(make("li", { role: "option", ariaDisabled: "true", className: "soft" }, t.noPages));
+    // Why there is nothing to choose, or not yet.
+    const isLooking = this.#isOld && (this.#isAwaited || (this.#isLate && !items.length));
+    const isNone = !items.length && !this.#isOld && this.field.value.trim();
+    const note = this.#failed ?? (isLooking ? t.looking : isNone ? t.noPages : undefined);
+    if (note) items.push(make("li", { role: "option", ariaDisabled: "true", className: "soft" }, note));
     this.#list.replaceChildren(...items);
     this.field.ariaExpanded = String(items.length > 0);
-    if (this.#goals.length) this.field.setAttribute("aria-activedescendant", `${id}-${this.#chosen}`);
+    if (this.#goals[this.#chosen]) this.field.setAttribute("aria-activedescendant", `${id}-${this.#chosen}`);
     else this.field.removeAttribute("aria-activedescendant");
-    this.#list.children[this.#chosen]?.scrollIntoView({ block: "nearest" });
+    this.#list.children[Math.max(this.#chosen, 0)]?.scrollIntoView({ block: "nearest" });
   }
 
   #pressed(event: KeyboardEvent): void {
     if (isConverting(event)) return;
     const { length } = this.#goals;
-    const by = { ArrowDown: 1, ArrowUp: length - 1 }[event.key];
-    if (by && length) {
-      this.#chosen = (this.#chosen + by) % length;
+    const to = { ArrowDown: this.#chosen + 1, ArrowUp: (this.#chosen < 0 ? length : this.#chosen) - 1 }[event.key];
+    if (to !== undefined && length) {
+      this.#chosen = (to + length) % length;
       this.#draw();
     } else if (event.key === "Enter") {
       // It sends no form, also while there is nothing to choose.
       const goal = this.#goals[this.#chosen];
-      if (this.#isOld && !this.#own && !this.#chosen) this.#isAwaited = true;
+      if (this.#isOld && !this.#own && this.#chosen <= 0) this.#await();
       else if (goal) this.#choose(goal);
     } else return;
     event.preventDefault();
+  }
+
+  /** The words are theirs, and what the site finds for them first is taken. What stands there was found for others. */
+  #await(): void {
+    if (!this.field.value.trim()) return;
+    this.#isAwaited = true;
+    this.#show([]);
   }
 }
 
