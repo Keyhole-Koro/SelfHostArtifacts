@@ -103,7 +103,11 @@ export const issueCommentBody = written.pipe(
 const choice = oneLine.pipe(z.string().min(1, "a choice is empty").max(300, "a choice is at most 300 characters"));
 /** What the owner can pick from when something is to be decided, and which of it whoever asks would take. */
 export const choosing = {
-  choices: z.array(choice).max(8, "at most 8 choices").optional(),
+  choices: z
+    .array(choice)
+    .max(8, "at most 8 choices")
+    .refine((all) => new Set(all).size === all.length, "a choice is there twice")
+    .optional(),
   recommended: choice.optional(),
 };
 /** For choices that came without a question: there is nothing to pick then. */
