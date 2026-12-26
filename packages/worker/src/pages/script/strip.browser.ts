@@ -8,16 +8,25 @@ export interface Line {
   isUrgent?: boolean;
 }
 
+const hasMouse = matchMedia("(pointer: fine)");
+
 /** The line under a page. It takes no room as long as there is nothing to say. */
 export class Strip<About extends string> {
   readonly element: HTMLElement;
   /** What it can be about. The first of them that has a line is heard. */
   readonly #about: readonly About[];
   readonly #lines = new Map<About, Line>();
+  readonly #goOn: () => void;
   #does: () => unknown = () => {};
 
-  constructor(about: readonly About[], element: HTMLElement = make("div", { className: "strip", role: "status" })) {
+  /** `goOn` gives the keys back to where one was writing or reading, when the button that had them is gone. */
+  constructor(
+    about: readonly About[],
+    goOn: () => void,
+    element: HTMLElement = make("div", { className: "strip", role: "status" }),
+  ) {
     this.#about = about;
+    this.#goOn = goOn;
     this.element = element;
   }
 
@@ -31,7 +40,12 @@ export class Strip<About extends string> {
     this.#does = act?.does ?? (() => {});
     // The same line stays: it is not said once more, and its button keeps the focus.
     if (this.element.textContent === words + (act?.says ?? "")) return;
-    const button = () => make("button", { type: "button", className: "btn", onclick: () => this.#does() }, act!.says);
-    this.element.replaceChildren(...(words ? [make("p", {}, words)] : []), ...(act ? [button()] : []));
+    const hadKeys = this.element.contains(document.activeElement);
+    const button = act && make("button", { type: "button", className: "btn", onclick: () => this.#does() }, act.says);
+    this.element.replaceChildren(...(words ? [make("p", {}, words)] : []), ...(button ? [button] : []));
+    if (!hadKeys) return;
+    // On a touch screen that would bring up the keyboard: there they go to the button that has come in its place.
+    if (hasMouse.matches) this.#goOn();
+    else button?.focus();
   }
 }

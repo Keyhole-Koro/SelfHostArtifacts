@@ -33,7 +33,7 @@ export class Stage {
   /** Where the page is, with the papers that are open in it (../papers/desk.browser.ts). */
   readonly area = make("div", { className: "desk" });
   /** What there is to say: a newer version, what is filled in, how papers work. */
-  readonly strip = new Strip(["newer", "filling", "papers"]);
+  readonly strip = new Strip(["newer", "filling", "papers"], () => this.#giveKeys());
   /** The address of its screen, whatever is open beside the page. */
   readonly path = location.pathname;
   readonly #end = new AbortController();
@@ -119,6 +119,12 @@ export class Stage {
     this.hears("artifact:ready", (message) => message["token"] === token && this.happened("ready"), over);
     this.area.prepend(frame);
     this.happened("opened");
+  }
+
+  /** The keys go on in the page, in the field that was being filled in or wherever else they were. */
+  #giveKeys(): void {
+    this.open?.frame.focus({ preventScroll: true });
+    this.tell({ type: "artifact:keys" });
   }
 
   /** Opens the latest version. The reader stays where they are in the page. */

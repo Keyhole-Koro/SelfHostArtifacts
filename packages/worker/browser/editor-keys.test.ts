@@ -1,7 +1,7 @@
 /** The keys in the text of a page while one writes: where they lead, what they leave alone, and where the caret is. */
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator, Page } from "playwright";
-import { BROWSER, DESK, expect, hold, mayLog, open } from "./browser.ts";
+import { BROWSER, DESK, expect, hold, inside, kept, mayLog, open } from "./browser.ts";
 import { strip, textOf } from "./page.ts";
 import { type Person, person, published } from "./seed.ts";
 
@@ -225,6 +225,44 @@ describe("the card that finds a page to link to", () => {
     await page.context().setOffline(false);
     await page.keyboard.type("a");
     await expect(offered(page)).toHaveText(["Orchard"]);
+  });
+});
+
+describe("a button of the line under a text or a page", () => {
+  it("gives the keys back to the text when it has dropped what was written, by a press or by a key", async () => {
+    const boat = await published("Boat", "The boat is red.\n", { project: "Harbor" });
+    const page = await edit(boat);
+    await goBehind(page, "The boat is red.");
+    await page.keyboard.type(" It floats.");
+    await expect.poll(() => kept(page)).toContain("It floats.");
+    await page.reload();
+    await strip(page).getByRole("button", { name: "Drop it" }).click();
+    await expect(strip(page)).toHaveText("DroppedUndo");
+    await expect(textOf(page)).toBeFocused();
+    await page.keyboard.type("/");
+    await expect(page).toHaveURL(`${boat}/edit`);
+    await strip(page).getByRole("button", { name: "Undo" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(textOf(page)).toBeFocused();
+    await expect(textOf(page)).toContainText("It floats.");
+  });
+
+  it("gives them back to the field that was being filled in when it has saved that", async () => {
+    mayLog(/Failed to load resource|access control checks|ERR_FAILED/);
+    const trip = await published("Trip", "| What | Who |\n|---|---|\n| Bread | {{field}} |\n");
+    const page = await open(trip, mika);
+    const bread = inside(page, "Trip").getByRole("textbox", { name: "Bread" });
+    await page.route(/\/edit$/, (route) => route.abort());
+    await bread.click();
+    await page.keyboard.type("Mika");
+    const again = page.getByRole("button", { name: "Try again" });
+    await expect(again).toBeVisible();
+    await page.unroute(/\/edit$/);
+    await again.click();
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await page.keyboard.type(" and Rin");
+    await expect(bread).toHaveValue("Mika and Rin");
+    await expect(page).toHaveURL(trip);
   });
 });
 

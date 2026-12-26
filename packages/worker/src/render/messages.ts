@@ -87,6 +87,8 @@ export type ToFrame =
    */
   | { type: "artifact:card"; id?: string | undefined; room?: number; below?: boolean; keys?: boolean }
   | { type: "artifact:hash"; hash: string }
+  /** The keys are the page's again, after a press on the screen around it: they go on in what had them before. */
+  | { type: "artifact:keys" }
   /** The screen keeps the reader's place in this page, and they were here the last time. */
   | { type: "artifact:spot"; y?: number | undefined }
   | { type: "artifact:carry-off"; off: boolean }

@@ -106,7 +106,7 @@ export class Editor {
     this.#title = find<HTMLInputElement>('.head input[name="title"]');
     // What stands in a screen that has come back is from before.
     this.#title.value = this.#title.defaultValue;
-    this.#strip = new Strip(ABOUT, find(".strip", this.#form));
+    this.#strip = new Strip(ABOUT, () => this.#sheet.focus(), find(".strip", this.#form));
     this.#sheet = open(this);
     this.#takeUp();
     this.#listen();
@@ -194,7 +194,6 @@ export class Editor {
       this.#title.value = title;
       this.changed();
       this.say("kept");
-      this.#sheet.focus();
     };
     this.say("kept", { words: t.dropped, act: { says: t.undo, does } });
   }
