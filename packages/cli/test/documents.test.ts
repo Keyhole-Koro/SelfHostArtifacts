@@ -41,4 +41,9 @@ describe("the documents", () => {
     expect(named).toContain("deploy");
     expect(named.filter((name) => !scripts[name])).toEqual([]);
   });
+
+  it("say first what is new in the version that the command has", () => {
+    const { version } = JSON.parse(read("packages/cli/package.json")) as { version: string };
+    expect(/^## (\S+)/m.exec(read("CHANGELOG.md"))?.[1]).toBe(version);
+  });
 });
