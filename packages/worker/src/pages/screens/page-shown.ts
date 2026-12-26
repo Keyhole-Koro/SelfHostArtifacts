@@ -35,13 +35,17 @@ export function besideIn({ searchParams }: URL): BesideIt {
   return has("about") || ONCE.some(has) ? { tab: "about" } : {};
 }
 
-/** The address of the same page with something else beside it; without a word, with nothing. */
-export function besideAddress({ screen }: Pick<PageShown, "screen">, word?: Tab | Line): string {
+/** What changes in an address so that something else stands beside the page; without a word, nothing. */
+export function besideWords(word?: Tab | Line): Record<string, 1 | null> {
   const none = Object.fromEntries(
     ["comments", "versions", "before", "about", ...LINES, ...ONCE].map((one) => [one, null]),
   );
-  return addressWith(screen.url, { ...none, ...(word && { [word]: 1 }) });
+  return { ...none, ...(word && { [word]: 1 }) };
 }
+
+/** The address of the same page with something else beside it; without a word, with nothing. */
+export const besideAddress = ({ screen }: Pick<PageShown, "screen">, word?: Tab | Line): string =>
+  addressWith(screen.url, besideWords(word));
 
 /** Under what a browser keeps the text that they are writing for a page (../editor/drafts.browser.ts). */
 export const draftName = ({ userId }: Pick<Screen["viewer"], "userId">, page: string): string =>

@@ -231,6 +231,34 @@ describe("what is known of a page", () => {
     await expect(guest.getByText("This link has expired or was turned off.")).toBeVisible();
   });
 
+  it("has the keys on Copy when a public link is made, and the line open when the screen is loaded anew", async () => {
+    const page = await open(await published("Regatta", "Sunday at nine."), mika);
+    const share = await openLine(page, "Public link");
+    const [link, copy] = [share.getByRole("code"), share.getByRole("button", { name: "Copy" })];
+    await press(share, "Make the link");
+    await expect(copy).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(share.getByRole("button", { name: "Copied" })).toBeFocused();
+    // Each new link is one that nobody has copied yet.
+    for (let times = 0; times < 2; times++) {
+      const before = (await link.textContent())!;
+      await share.getByText("New link").first().click();
+      await press(share, "New link");
+      await expect(link).not.toHaveText(before);
+      await expect(copy).toBeFocused();
+    }
+    const made = (await link.textContent())!;
+    await page.reload();
+    await expect(link).toHaveText(made);
+    await expect(copy).not.toBeFocused();
+    // What does not make a link leaves the keys where they are.
+    await press(share, "30 more days");
+    await expect(said(page)).toHaveText("The link is open for longer");
+    await expect(copy).not.toBeFocused();
+    await page.reload();
+    await expect(link).toHaveText(made);
+  });
+
   it("copies the link to the page", async () => {
     const boat = await published("Boat", "Red.");
     const page = await open(boat, mika);

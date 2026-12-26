@@ -55,6 +55,10 @@ describe("the settings of the site", () => {
     await page.getByRole("button", { name: "Create an invite link" }).click();
     await expect(page.getByRole("heading", { name: "Invite link" })).toBeVisible();
     const link = await page.getByText(/\/invite\//).textContent();
+    // The one thing to do with it is to take it along: Enter copies.
+    await expect(page.getByRole("button", { name: "Copy" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "Copied" })).toBeFocused();
     await page.getByRole("link", { name: "Back to the people" }).click();
     await expect(line(page, "1 invite link")).toContainText("Not used yet");
     const robin = await open(new URL(link!).pathname);

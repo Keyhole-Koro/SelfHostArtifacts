@@ -6,7 +6,7 @@ import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { type Icon, icon } from "../../ui/icons.ts";
 import { form, row, stateSign, time, title } from "../../ui/parts.ts";
 import { labelMenu, opens, part, props, toPage, valueMenu } from "../../ui/pieces.ts";
-import { addressAfter } from "../../ui/screen.ts";
+import { addressAfter, justDone } from "../../ui/screen.ts";
 import { FRAME_WORDS } from "../../ui/words.ts";
 import { PAGE_WORDS } from "../page-words.ts";
 import type { PageDetails } from "../reading.ts";
@@ -16,7 +16,7 @@ import type { VersionAuthor } from "../store.ts";
 import { siblingsOf } from "../tree.ts";
 import { whoSaved } from "../who.ts";
 import { parentChoices } from "./choices.ts";
-import type { PageShown } from "./page-shown.ts";
+import { besideWords, type Line, type PageShown } from "./page-shown.ts";
 
 export interface AboutShown extends PageShown {
   details: PageDetails;
@@ -31,8 +31,12 @@ export const drawAbout = (shown: AboutShown): Html =>
 
 /** The address to which a form about the page goes. */
 const at = ({ page }: PageShown, deed: string): string => `/a/${page.id}/${deed}`;
-/** What it leads back to, with what it did. */
-const back = ({ screen }: PageShown, did: string, about?: string): string => addressAfter(screen, did, about);
+/**
+ * What it leads back to, with what it did. A form in a line that opens leads back to that line: whoever loads the screen
+ * anew finds it as open as they left it.
+ */
+const back = ({ screen }: PageShown, did: string, about?: string, line?: Line): string =>
+  addressAfter(screen, did, about, line && besideWords(line));
 
 // --- What is known of it ---
 
@@ -129,7 +133,7 @@ function access(shown: AboutShown): Piece {
     form(
       screen,
       at(shown, "access"),
-      { back: back(shown, "access") },
+      { back: back(shown, "access", "", "access") },
       html`${radios("restriction", restriction, t.modes, t.access)}<button class="btn go">${t.save}</button>`,
     ),
     restriction && letIn(shown, restriction),
@@ -143,7 +147,7 @@ function letIn(shown: AboutShown, restriction: Restriction): Html {
   const { screen, details } = shown;
   const t = PAGE_WORDS[screen.lang];
   const action = at(shown, "access/people");
-  const listed = back(shown, "listed");
+  const listed = back(shown, "listed", "", "access");
   const says = (can: Can) => ({ value: can, shows: html`<span class="t">${t.can[can]}</span>` });
   const those = details.letIn.map(({ user_id, name, can }) =>
     item({
@@ -163,7 +167,7 @@ function letIn(shown: AboutShown, restriction: Restriction): Html {
       }${form(
         screen,
         at(shown, "access/remove"),
-        { user: user_id, back: back(shown, "unlisted") },
+        { user: user_id, back: back(shown, "unlisted", "", "access") },
         html`<button class="tool" aria-label="${t.takeOff(name)}">${icon("close", 18)}</button>`,
       )}`,
     }),
@@ -189,19 +193,21 @@ function link(shown: AboutShown): Piece {
   const { screen, page, details } = shown;
   const t = PAGE_WORDS[screen.lang];
   const deed = (address: string, did: string, inner: Piece) =>
-    form(screen, at(shown, address), { back: back(shown, did) }, inner);
+    form(screen, at(shown, address), { back: back(shown, did, "", "share") }, inner);
   // Nobody can open the link as it is until now any more after that, and nothing brings it back.
   const endsOld = (does: string, address: string, did: string) =>
     card(
       { does },
       html`<p>${title(t.newLinkSays)}</p>${deed(address, did, html`<button class="btn go">${does}</button>`)}`,
     );
+  // A link that was just made is there to be taken along.
+  const isNew = ["shared", "reset"].includes(justDone(screen)?.what ?? "");
   // Whoever is kept from the page here reads it with the link.
   const skips = details.isKept && html`<p>${title(t.linkSkips)}</p>`;
   const shared = page.set_id && html`<p>${title(t.shareSet)}</p>`;
   if (!shareActive(page))
     return html`<p>${title(t.linkNone(SHARE_DAYS))}</p>${skips}${shared}${deed("share", "shared", html`<button class="btn go">${t.makeLink}</button>`)}`;
-  return html`<p>${title(t.linkOpen)}</p>${skips}${shared}${copyLine(details.link ?? "", FRAME_WORDS[screen.lang])}
+  return html`<p>${title(t.linkOpen)}</p>${skips}${shared}${copyLine(details.link ?? "", FRAME_WORDS[screen.lang], undefined, isNew)}
 <p>${t.until} ${time(page.share_expires_at, screen.clock)}</p><div class="buttons">${deed("share", "extended", html`<button class="btn">${t.extend(SHARE_DAYS)}</button>`)}${endsOld(t.turnOff, "share/off", "unshared")}</div><div class="buttons">${endsOld(t.newLink, "share/reset", "reset")}</div>`;
 }
 
@@ -280,7 +286,7 @@ function move(shown: AboutShown): Piece {
     form(
       screen,
       at(shown, "parent"),
-      { back: back(shown, "moved", parent ?? "-") },
+      { back: back(shown, "moved", parent ?? "-", "move") },
       html`${select({
         name: "parent",
         id: "move-under",
@@ -293,7 +299,7 @@ function move(shown: AboutShown): Piece {
       html`<div class="part"><h3>${t.order}</h3>${form(
         screen,
         at(shown, "order"),
-        { back: back(shown, "moved") },
+        { back: back(shown, "moved", "", "move") },
         html`<div class="buttons">${step("up", t.earlier, "up", place <= 0)}${step("down", t.later, "down", place === siblings.length - 1)}</div>`,
       )}</div>`,
     may.own &&
@@ -312,7 +318,7 @@ function toProject(shown: AboutShown, names: readonly string[]): Html {
     form(
       screen,
       at(shown, "project"),
-      { back: back(shown, "moved") },
+      { back: back(shown, "moved", "", "move") },
       html`${inner}<button class="btn">${t.toProject}</button>`,
     );
   return html`${go(

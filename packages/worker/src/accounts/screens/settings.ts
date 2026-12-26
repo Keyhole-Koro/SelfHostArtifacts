@@ -83,7 +83,7 @@ for (const at of ["/invites", "/invites/:sealed"])
       return {
         title: t.invited,
         lead: title(waits ? t.sendIt : t.notShown),
-        body: html`<section>${waits ? copyLine(inviteLink(work, token), FRAME_WORDS[screen.lang]) : inviteForm(screen)}${back}</section>`,
+        body: html`<section>${waits ? copyLine(inviteLink(work, token), FRAME_WORDS[screen.lang], undefined, true) : inviteForm(screen)}${back}</section>`,
       };
     });
   });
