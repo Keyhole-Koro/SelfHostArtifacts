@@ -66,7 +66,8 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
   });
   await issue(`Mend the sail before anything else is done with ${long}`, { state: "in_progress", priority: "high" });
   await issue("Count whales", { state: "backlog", parent: key });
-  await send("POST", `/issues/${key}/comments`, { body: `Blue is ${long}.` });
+  for (const body of [`Red is ${long}.\n\n`.repeat(12), `Blue is ${long}.`])
+    await send("POST", `/issues/${key}/comments`, { body });
   await issue("Light the lamp", { project: "Lantern", key: "LAN" });
   const empty = await issue("Look at the sky", { body: `Bring ${long}.` });
   await changed(empty, { body: "" });
