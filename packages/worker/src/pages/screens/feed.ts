@@ -7,6 +7,7 @@ import { all } from "../../core/sql.ts";
 import { chip } from "../../fronts/blocks/pick.ts";
 import { isSameName } from "../../projects/projects.ts";
 import { type RailRow, railQuery } from "../../projects/rail.ts";
+import { plainText } from "../../render/markdown.ts";
 import { aroundLists, type ThereRow, thereQuery } from "../../site/places.ts";
 import { siteScreen } from "../../site/screen.ts";
 import type { RailProject } from "../../ui/frame.ts";
@@ -151,7 +152,7 @@ function drawLine(one: Line, screen: Screen, { projects, href, because, news = f
     viewer.userId,
     lang,
   );
-  const said = one.kind !== "resolved" && one.comment_body?.replace(/\s+/g, " ").trim().slice(0, 200);
+  const said = one.kind !== "resolved" && plainText((one.comment_body ?? "").slice(0, 600)).slice(0, 200);
   return row({
     href: href ?? addressOf(one),
     title: one.title,

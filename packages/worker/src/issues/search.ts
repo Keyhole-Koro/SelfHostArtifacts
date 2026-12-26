@@ -65,9 +65,9 @@ export async function searchIssues(reader: Reader, text: string, limit: number):
 }
 
 function snippetOf(body: string, words: string[]): string {
-  const text = body.replace(/\s+/g, " ");
-  const at = Math.max(0, ...words.map((word) => text.toLowerCase().indexOf(word.toLowerCase())));
+  const text = body.toLowerCase();
+  const at = Math.max(0, ...words.map((word) => text.indexOf(word.toLowerCase())));
   const from = Math.max(0, at - 50);
   const to = from + 160;
-  return markAll(`${from ? "…" : ""}${text.slice(from, to)}${to < text.length ? "…" : ""}`, words);
+  return markAll(`${from ? "…" : ""}${body.slice(from, to)}${to < body.length ? "…" : ""}`, words);
 }

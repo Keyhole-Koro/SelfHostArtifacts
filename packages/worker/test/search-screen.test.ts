@@ -49,6 +49,22 @@ describe("the screen of the search", () => {
     expect((await see("/search?q=seven")).html).toContain("<title>seven – Search – ");
   });
 
+  it("shows what a text says there, and not how that is written", async () => {
+    const chart = await page("Harbor", "Chart");
+    const list = "- [ ] Ask **the keeper**\n\n| Light | Height |\n|---|--:|\n| North | 40 m |";
+    await page("Harbor", "Lights", {
+      text: `See [the chart](/a/${chart}) of the shoals.\n\n${"The tide is high. ".repeat(2)}\n${list}`,
+    });
+    await issue("Harbor", "Mend the lamp", { body: `# Goal\n\n${list}` });
+    const says = wordsOf(await find("keeper"));
+    expect(says).toContain("Mend the lamp Harbor HAR-2 Not begun Goal Ask the keeper Light Height North 40 m");
+    // Both ways of looking: with the index, and for a word that is too short for it.
+    for (const words of ["keeper", "40"])
+      expect(wordsOf(await find(words))).toMatch(/Lights Harbor …[^-[|]*Ask the keeper Light Height North 4/);
+    expect(wordsOf(await find("shoals"))).not.toContain(chart.slice(-4));
+    expect(wordsOf(await find("of"))).not.toContain(chart.slice(-4));
+  });
+
   it("shows nobody what is closed to them, nor that there is anything", async () => {
     expect(groups(await find("seven", guest))).toEqual([
       ["Issues", "Paint the buoys"],

@@ -4,6 +4,7 @@ import type { AppEnv } from "../../core/app.ts";
 import { semanticEnv } from "../../core/env.ts";
 import type { Work } from "../../core/work.ts";
 import { type IssueHit, searchIssues } from "../../issues/search.ts";
+import { plainText } from "../../render/markdown.ts";
 import { siteScreen } from "../../site/screen.ts";
 import type { RailProject } from "../../ui/frame.ts";
 import { type Html, html, type Piece } from "../../ui/html.ts";
@@ -112,9 +113,10 @@ const list = (name: string, rows: Html[], end?: Piece): Piece =>
   html`<section class="block is-list"><h2>${name}</h2><div class="rows">${rows}</div>${end}</section>`;
 
 /** The words around those that were found, which are marked. Nothing where they only repeat the title. */
-function excerpt(found: { title: string; snippet: string }): Piece {
-  const parts = found.snippet.split(MARKS);
-  if (!found.snippet || parts.filter((part) => !MARKS.test(part)).join("") === found.title) return null;
+function excerpt({ title, snippet }: { title: string; snippet: string }): Piece {
+  const parts = plainText(snippet).split(MARKS);
+  const says = parts.filter((part) => !MARKS.test(part)).join("");
+  if (!says || says === title) return null;
   let depth = 0; // One word can be a part of another one.
   return html`${parts.map((part) => {
     if (part === MARK_START) depth++;

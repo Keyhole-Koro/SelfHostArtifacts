@@ -1,5 +1,5 @@
 import { cpuTime, describe, expect, it } from "@okiba/testing";
-import { firstLine, type MarkdownOptions, renderMarkdown } from "../src/render/markdown.ts";
+import { firstLine, type MarkdownOptions, plainText, renderMarkdown } from "../src/render/markdown.ts";
 
 const ORIGIN = "https://pages.example.com";
 const PAGE = "0123456789abcdef";
@@ -373,6 +373,21 @@ describe("markdown of issues", () => {
     expect(firstLine("## Rope\n> Hemp or steel?\n\nSteel.")).toBe("Rope: Steel.");
     expect(firstLine("> Hemp or steel?\n> And when?")).toBe("Hemp or steel?");
     expect(firstLine("## Rope\n> Hemp or steel?")).toBe("Rope: Hemp or steel?");
+  });
+
+  it("takes the marks from a few lines for an excerpt, wherever they are cut", () => {
+    expect(
+      plainText("# Tides\n\nThe **height** at _noon_ and *night*.\n\n| Port | High |\n|---|--:|\n| South | 1.4 m |"),
+    ).toBe("Tides The height at _noon_ and night. Port High South 1.4 m");
+    expect(
+      plainText("- [x] Sails\n- [ ] Ask [the keeper](/a/0123456789abcdef)\n> > said `so`\n\n---\n```js\nrun()\n```"),
+    ).toBe("Sails Ask the keeper said so run()");
+    expect(plainText("…789abcdef) has them.\n\nSee [the tab")).toBe("…has them. See the tab");
+    expect(plainText("…keeper](/a/0123456789abcdef) has them, and [the table](/a/01234")).toBe(
+      "…keeper has them, and the table",
+    );
+    // What only looks like it stays.
+    expect(plainText("Fine :) 2 * 3 * 4, snake_case, #5")).toBe("Fine :) 2 * 3 * 4, snake_case, #5");
   });
 
   it("cuts a long line between letters as one sees them, and not inside a number", () => {
