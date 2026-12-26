@@ -219,6 +219,10 @@ describe("signing out", () => {
     const screen = await read(await browserPost("/auth/logout", cookie, { csrf }, ORIGIN, JAPANESE));
     expect(screen).toMatchObject({ status: 200, sheet: "ログアウトしました もう一度ログイン", ways: ["/auth/login"] });
     expect((await browserGet("/", cookie)).status).toBe(302);
+    // The log says so without the id of the session, which is what the cookie held.
+    const { results } = await env.DB.prepare("select * from audit_events where action = 'auth.logout'").all();
+    expect(results).toHaveLength(1);
+    expect(JSON.stringify(results)).not.toContain(cookie.split("=")[1]!);
   });
 });
 
