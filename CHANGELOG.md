@@ -45,7 +45,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - **What you have to decide** can have choices to press, and says which one the agent would take.
 - **Comments on a passage open at the passage.** The words have a small marker; a press on them opens what is said in a
   card right there, with the field for an answer, and a sheet on a phone. Select words and press "Comment here" to begin.
-  Notifications and the list of what happened lead to that card. All comments are still beside the page.
+  Notifications and the list of what happened lead to that card. All comments are still beside the page. Words that
+  stand more than once in a page are marked where you selected them.
 - Answers and undoing take the place of "Are you sure?".
 
 ### Better
