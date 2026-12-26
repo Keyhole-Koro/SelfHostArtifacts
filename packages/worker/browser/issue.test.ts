@@ -2,7 +2,7 @@
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Page } from "playwright";
 import { signedJson } from "../test/support/helpers.ts";
-import { comeBack, expect, mayLog, open, PHONE } from "./browser.ts";
+import { BROWSER, comeBack, expect, mayLog, open, PHONE } from "./browser.ts";
 import { centre, choose, follow, press, right, said } from "./project.ts";
 import { agent, changed, elsewhere, issue, type Person, person, reworded } from "./seed.ts";
 
@@ -308,6 +308,33 @@ describe("an issue", () => {
     await expect(right(page).getByRole("link", { name: /Buy a rope/ })).toBeVisible();
     await press(right(page), "Take off: https://example.com/tides");
     await expect(link).toHaveCount(0);
+  });
+
+  it("is linked with another one from the keyboard, in the way that changes least, and a wrong key is corrected in its field", async () => {
+    mayLog(/Failed to load resource/); // the 404 of an issue that there is not
+    const [rope, key] = [await issue("Splice a rope"), await issue("Rig the mast")];
+    const page = await open(`/issues/${key}`, mika);
+    const opener = right(page).getByText("Link an issue");
+    await opener.focus();
+    await page.keyboard.press("Enter");
+    const how = page.getByRole("combobox", { name: "How they belong together" });
+    await expect(how, "what says least of the two comes first").toHaveValue("related");
+    const other = page.getByRole("combobox", { name: "Issue", exact: true });
+    // Playwright's WebKit gives the Enter in a field that suggests something to its suggestions, and sends nothing.
+    const add = () => (BROWSER === "webkit" ? press(right(page), "Add") : page.keyboard.press("Enter"));
+    await other.focus();
+    await page.keyboard.type("HAR-99999");
+    await add();
+    await expect(said(page)).toContainText("There is no issue HAR-99999.");
+    await expect(other, "which has to be corrected").toBeFocused();
+    await expect(other).toHaveValue("HAR-99999");
+    await other.fill(rope);
+    await add();
+    const together = right(page).getByRole("region", { name: "What belongs to it" });
+    await expect(together.getByRole("link", { name: /Splice a rope/ })).toBeVisible();
+    await expect(together.getByRole("heading", { name: "Related to" })).toBeVisible();
+    await expect(together.getByRole("heading", { name: "Blocked by" })).toHaveCount(0);
+    await expect(opener, "the keys go on where they were").toBeFocused();
   });
 
   it("is deleted without a question, and brought back from the same line", async () => {
