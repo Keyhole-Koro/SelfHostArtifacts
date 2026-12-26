@@ -141,7 +141,7 @@ export const ISSUE_WORDS = inLanguages({
     pulls: "PR",
     pages: "ページ",
     links: "リンク",
-    commits: (n) => `コミット ${n}件`,
+    commits: (n) => `コミット${n}件`,
     pull: { draft: "下書き", open: "未マージ", merged: "マージ済み", closed: "取り下げ" },
     takeOff: "外す",
     linkIssue: "課題をつなぐ",

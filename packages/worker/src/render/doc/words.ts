@@ -30,7 +30,7 @@ export const DOC_WORDS = inLanguages({
     notEmbedded: {
       elsewhere: "埋め込めるのは、同じプロジェクトのページだけです。",
       itself: "ページに自分自身は埋め込めません。",
-      html: "埋め込めるのは、Markdown で書かれたページだけです。",
+      html: "埋め込めるのは、Markdownで書かれたページだけです。",
       large: "このページは大きすぎて、埋め込めません。",
     },
     fillIn: "記入",

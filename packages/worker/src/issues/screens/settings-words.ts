@@ -107,14 +107,14 @@ export const ISSUE_SETTINGS_WORDS = inLanguages({
       `つないだ${who}は、もう外されています。Secretを知っているので、まだ課題を動かせます。一度やめて、つなぎ直してください。`,
     enter: "GitHubに入れるもの",
     where:
-      "リポジトリの Settings → Webhooks → Add webhook を開きます。Content type は application/json、Events は Pull requests と Pushes です。",
+      "リポジトリのSettings → Webhooks → Add webhookを開きます。Content typeはapplication/json、EventsはPull requestsとPushesです。",
     address: "Payload URL",
     secret: "Secret",
     hidden: "ボタンでコピーできます",
     end: "やめる",
     ends: (source: string) => `${source}についてGitHubが知らせてきても受け取らず、課題も動かなくなります。`,
     source: "リポジトリ",
-    sourceIs: "my-org/app の形で書きます。my-org だけなら、そのすべてのリポジトリが対象です。",
+    sourceIs: "my-org/appの形で書きます。my-orgだけなら、そのすべてのリポジトリが対象です。",
     moves: "動かすもの",
     did: {
       started: "課題を使えるようになりました",
@@ -135,7 +135,7 @@ export const ISSUE_SETTINGS_REFUSED = inLanguages<Refused>({
   },
   ja: {
     bad_key: "記号は、英字で始まる2〜10文字の英数字にしてください。",
-    bad_source: "リポジトリは、my-org/app か my-org の形で書いてください。",
+    bad_source: "リポジトリは、my-org/appかmy-orgの形で書いてください。",
     bad_milestone: "マイルストーンの名前か期日が正しくありません。",
     tracker_exists: "このプロジェクトは、もう別の記号で課題を使っています。",
     key_taken: "その記号は、別のプロジェクトが使っています。別の記号にしてください。",

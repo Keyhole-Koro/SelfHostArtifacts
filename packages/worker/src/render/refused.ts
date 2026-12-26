@@ -25,11 +25,11 @@ const WORDS = inLanguages<Refused<About>>({
     bytes_missing: "The site has lost this file.",
   },
   ja: {
-    ran_out: "このアドレスで開けるのは 10 分間だけです。",
+    ran_out: "このアドレスで開けるのは10分間だけです。",
     link_ended: "この公開リンクは、オフにされたか、期限が切れています。",
     page_gone: "このページは削除されました。",
     version_gone: "この版はもうありません。",
-    no_file: ({ file }) => `このページに ${file} というファイルはありません。`,
+    no_file: ({ file }) => `このページに${file}というファイルはありません。`,
     bad_path: "このページに、そのファイルはありません。",
     bytes_missing: "このファイルは、サイトから失われています。",
   },

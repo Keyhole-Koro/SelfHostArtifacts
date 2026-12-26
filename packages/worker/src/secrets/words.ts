@@ -16,7 +16,7 @@ export const SECRET_WORDS = inLanguages({
     kept: "The site cannot read the secret. It has only an encrypted copy, and deletes that when you are done.",
   },
   ja: {
-    noscript: "受け取るには、JavaScript を有効にしてください。",
+    noscript: "受け取るには、JavaScriptを有効にしてください。",
     shared: "あなた宛ての秘密が入っています。「表示する」を押すと、そのあとはこのブラウザでしか見られません。",
     open: "表示する",
     asked: "秘密は、届くとここに表示されます。閉じてしまっても、あとでこのブラウザで同じリンクを開けば、受け取れます。",

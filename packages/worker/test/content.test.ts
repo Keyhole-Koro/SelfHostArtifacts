@@ -109,7 +109,7 @@ describe("artifact content", () => {
     // In a tab of its own nothing does, so there is a way back.
     const alone = await read(late, "document", "ja");
     expect(alone.html).toContain('<html lang="ja">');
-    expect(alone.says).toBe("このアドレスで開けるのは 10 分間だけです。 ページを開き直す");
+    expect(alone.says).toBe("このアドレスで開けるのは10分間だけです。 ページを開き直す");
     expect(alone.html).toContain(`<a href="/a/${id}">ページを開き直す</a>`);
     expect(alone.html).not.toContain("<script>");
     const other = await read(new URL("oars.html", ORIGIN + open).pathname, "iframe");

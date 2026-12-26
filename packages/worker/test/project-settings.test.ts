@@ -126,7 +126,7 @@ describe("the issues of a project", () => {
     const github = async () => section((await see("/projects/Dock")).html, "github");
     expect(await github()).toContain("(DOC-12)");
     expect((await send("/projects/Dock/hooks", { source: "no repository", of: "this" }, owner, JAPANESE)).text).toBe(
-      "リポジトリは、my-org/app か my-org の形で書いてください。",
+      "リポジトリは、my-org/appかmy-orgの形で書いてください。",
     );
     const { to } = await send("/projects/Dock/hooks", { source: "https://github.com/x/dock.git", of: "this" });
     const { html } = await see(to);

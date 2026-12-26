@@ -8,7 +8,7 @@ export const WRITING_WORDS = inLanguages({
     noPicture: (name: string) => `“${name}” is no picture that can be shown here. Use PNG, JPEG, WebP or GIF.`,
   },
   ja: {
-    uploading: (name, nth) => `${name} を送信中（${nth}）…`,
-    noPicture: (name) => `「${name}」は、ここに出せる画像ではありません。PNG、JPEG、WebP、GIF を使ってください。`,
+    uploading: (name, nth) => `${name}を送信中（${nth}）…`,
+    noPicture: (name) => `「${name}」は、ここに出せる画像ではありません。PNG、JPEG、WebP、GIFを使ってください。`,
   },
 });
