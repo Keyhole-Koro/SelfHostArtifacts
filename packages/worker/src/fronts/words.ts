@@ -163,7 +163,7 @@ interface FrontWords {
     lost: string;
   };
   /** What was just done (done.ts). What they have "made" of the screen themselves, the history says in `deeds`. */
-  did: Record<Exclude<Done, "answered" | "told" | "settled" | "moved" | "deleted" | "made">, string>;
+  did: Record<Exclude<Done, "answered" | "told" | "settled" | "moved" | "deleted" | "made" | "placed">, string>;
   /** Something is undone, but not what was changed again since. */
   undoneExcept: (names: readonly string[]) => string;
   /** Nothing is, as all of it was. */

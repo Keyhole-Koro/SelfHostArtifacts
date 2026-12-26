@@ -206,7 +206,7 @@ describe("an idea that waits", () => {
     await issue("Lantern", "Fill the lamps", { state: "in_progress" });
     await change("Lantern", 0, [{ take_out: "next" }], { what: "Without what comes next" });
     expect(read((await see("/p/Lantern")).html, "centre")).toMatch(
-      /^About this screen An agent proposes Without what comes next Preview No, thanks In progress 1 Fill the lamps/,
+      /^About this screen An agent proposes Without what comes next It helps Preview No, thanks In progress 1 Fill the lamps/,
     );
   });
 

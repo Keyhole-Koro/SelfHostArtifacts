@@ -137,13 +137,13 @@ describe("the screen of a project", () => {
   it("has the same places at the same spots of the bar of a phone, whatever there is in it", async () => {
     await page("Tides", "Spring");
     await json("POST", "/api/v1/issues/trackers", { project: "Vane", key: "VAN" });
-    expect(dock((await see("/p/Harbor")).html)).toEqual(["Home 1", "Top", "Issues", "Menu", "Screen"]);
-    expect(dock((await see("/p/Harbor/pages")).html)).toEqual(["Home 1", "Top", "Issues", "Menu", "Screen"]);
-    const book = ["Home 1", "Top", "Pages", "Menu", "Screen"];
+    expect(dock((await see("/p/Harbor")).html)).toEqual(["Home 2", "Top", "Issues", "Menu", "Screen"]);
+    expect(dock((await see("/p/Harbor/pages")).html)).toEqual(["Home 2", "Top", "Issues", "Menu", "Screen"]);
+    const book = ["Home 2", "Top", "Pages", "Menu", "Screen"];
     expect(dock((await see("/p/Tides")).html), "the pages stand at the left as well").toEqual(book);
     expect(dock((await see("/p/Tides", guest)).html), "who cannot change it").toEqual(["Home", "Top", "Pages", "Menu"]);
     const { html } = await see("/p/Vane");
-    expect(dock(html), "nothing in it yet").toEqual(["Home 1", "Top", "Issues", "Menu", "Screen"]);
+    expect(dock(html), "nothing in it yet").toEqual(["Home 2", "Top", "Issues", "Menu", "Screen"]);
     expect(html, "so there is no screen to change").toMatch(/<a role="link" aria-disabled="true">.*<span>Screen/);
   });
 
@@ -161,11 +161,11 @@ describe("the screen of a project", () => {
     await issue("Berth", "Which boats?", { decision: "All of them?" });
     const centre = async (path: string, who = owner) => read((await see(path, who)).html, "centre");
     expect(await centre("/p/Berth?issues.priority=high")).toMatch(
-      /^High priority Nothing of this waits for your answer\. In flight/,
+      /^High priority Nothing of this waits for your answer\. In review \/ In progress/,
     );
     await env.DB.prepare("update issues set decision_at = null where project = 'Berth'").run();
-    expect(await centre("/p/Berth")).toMatch(/^Nothing waits for your answer\. In flight/);
-    expect(await centre("/p/Berth", guest), "it is no concern of others").toMatch(/^In flight/);
+    expect(await centre("/p/Berth")).toMatch(/^Nothing waits for your answer\. In review \/ In progress/);
+    expect(await centre("/p/Berth", guest), "it is no concern of others").toMatch(/^In review \/ In progress/);
   });
 
   it("speaks the language of the browser", async () => {
