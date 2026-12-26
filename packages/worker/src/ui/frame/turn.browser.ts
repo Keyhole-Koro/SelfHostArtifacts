@@ -8,6 +8,7 @@ import { keepScreen, type Look, screenBefore } from "./before.browser.ts";
 import { keepFocus } from "./focus.browser.ts";
 import { glide } from "./glide.browser.ts";
 import { morph } from "./morph.browser.ts";
+import { sayLineOf } from "./said.browser.ts";
 import { dropSheet, isSheetUp, keepSheet } from "./sheets.browser.ts";
 import { keepSpots } from "./spots.browser.ts";
 import { say } from "./toast.browser.ts";
@@ -130,7 +131,8 @@ export async function send(form: HTMLFormElement, button: HTMLElement | null): P
     const look = () => turn(location.href, "refresh");
     if (!signal.aborted || !isGoingOn()) await look();
     else document.addEventListener("turned", look, { once: true });
-    if (answer.ok) return;
+    // What was done is said where they are, as soon as that screen stands.
+    if (answer.ok) return void rest().then(() => sayLineOf(answer));
     // The screen may go on by itself, as when what it showed is gone: the line is for the one that stands in the end.
     await rest();
     sayWhy(answer);

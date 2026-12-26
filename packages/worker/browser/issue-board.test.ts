@@ -153,6 +153,39 @@ describe("carrying an issue on a board", () => {
     await expect(page.locator(".on-way")).toHaveCount(0);
   });
 
+  it("is said where one has gone on meanwhile, with the way to take it back from there", async () => {
+    const page = await board("Narrows", "NAR", {
+      "Stow the sail": { state: "todo" },
+      "Check the buoy": { state: "todo" },
+    });
+    const goOn = await hold(page, /\/issues\/NAR-1$/);
+    await carry(page, "Stow the sail", "In review");
+    await card(page, "Check the buoy").click();
+    await expect(beside(page, "NAR-2")).toBeVisible();
+    goOn();
+    await expect(said(page)).toContainText("NAR-1 is now in “In review”");
+    await expect(beside(page, "NAR-2")).toBeVisible();
+    expect(await cards(page, "In review")).toEqual(["Stow the sail"]);
+    await expect(card(page, "Stow the sail")).not.toHaveClass(/on-way/);
+    await press(said(page), "Undo");
+    await expect(said(page)).toHaveText("Undone");
+    await expect.poll(() => cards(page, "Not begun")).toEqual(["Stow the sail", "Check the buoy"]);
+    await expect(beside(page, "NAR-2"), "and one stays where one is").toBeVisible();
+    await expect(page).toHaveURL(/\?as=board&open=NAR-2$/);
+
+    // On another screen too.
+    const goOnAgain = await hold(page, /\/issues\/NAR-2$/);
+    await carry(page, "Check the buoy", "In progress");
+    expect(await cards(page, "In progress")).toEqual(["Check the buoy"]);
+    await follow(places(page), /^Top/);
+    await expect(page).toHaveURL(/\/p\/Narrows$/);
+    goOnAgain();
+    await expect(said(page)).toContainText("NAR-2 is now in “In progress”");
+    await press(said(page), "Undo");
+    await expect(said(page)).toHaveText("Undone");
+    await expect(page).toHaveURL(/\/p\/Narrows$/);
+  });
+
   it("goes on with several at once, whichever answer comes first", async () => {
     const page = await board("Inlet", "INL", {
       "Wash the sails": { state: "todo" },
