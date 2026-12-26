@@ -337,6 +337,8 @@ a.fact[target] {
     padding: 16px 16px 12px;
   }
   .toast {
+    /* Above what stands at the lower edge there: the bar with the ways, or a field. */
+    bottom: calc(71px + env(safe-area-inset-bottom));
     width: 100%;
     justify-content: space-between;
   }

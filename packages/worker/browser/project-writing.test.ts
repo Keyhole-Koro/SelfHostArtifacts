@@ -201,6 +201,15 @@ describe("the field for the agent beside a list", () => {
     expect(top).toBe(0);
   });
 
+  it("has no line over it on a phone without a script either", async () => {
+    const key = await issue("Mend the net", strand);
+    const page = await open(`/p/Strand?open=${key}`, mika, { ...PHONE, javaScriptEnabled: false });
+    await field(page, key).fill("With the strong thread");
+    await press(beside(page, key), "Comment");
+    const [line, box] = [(await said(page).boundingBox())!, (await field(page, key).boundingBox())!];
+    expect(line.y + line.height).toBeLessThanOrEqual(box.y);
+  });
+
   it("has the words again that one takes back, and no line lies over them", async () => {
     const words = "With the strong thread,\nwhich lies on the shelf,\nand not before the tide is in";
     for (const [size, screen] of Object.entries({ phone: PHONE, upright: UPRIGHT })) {
