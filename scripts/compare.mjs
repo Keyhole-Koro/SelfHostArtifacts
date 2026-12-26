@@ -36,7 +36,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { build } from "esbuild";
 import { browserScripts } from "../packages/worker/scripts/browser-scripts.mjs";
@@ -109,6 +109,7 @@ async function prepare(source, folder) {
   }
   const bundle = (entry, outfile, more) =>
     build({
+      absWorkingDir: source,
       entryPoints: [entry],
       outfile,
       bundle: true,
@@ -132,6 +133,12 @@ async function prepare(source, folder) {
       define: { __ARTIFACT_VERSION__: '"0.0.0"', setTimeout: "waitNoTime" },
     }),
   ]);
+  // The texts for the browser name the files that they were made of. The packages of an earlier version are those of this
+  // tree, and must not look as if they came from elsewhere.
+  if (source !== ROOT) {
+    const worker = readFileSync(join(folder, "worker.mjs"), "utf8");
+    writeFileSync(join(folder, "worker.mjs"), worker.replaceAll(`${relative(realpathSync(source), ROOT)}/`, ""));
+  }
   symlinkSync(at.skills, join(folder, "cli/skills"));
   writeFileSync(
     join(folder, "version.json"),

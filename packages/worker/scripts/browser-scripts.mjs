@@ -1,7 +1,7 @@
 import { join, resolve } from "node:path";
 import { build } from "esbuild";
 
-/** The texts name the files that they were made of, seen from here: they are the same wherever the build is started. */
+/** The texts name the files that they were made of, seen from here unless a build says from where. */
 const ROOT = join(import.meta.dirname, "../../..");
 
 /** How a script is made, and how a stylesheet is. */
@@ -25,7 +25,7 @@ const HOW = {
  */
 export const browserScripts = {
   name: "browser scripts",
-  setup({ initialOptions: { alias, nodePaths }, onResolve, onLoad }) {
+  setup({ initialOptions: { absWorkingDir = ROOT, alias, nodePaths }, onResolve, onLoad }) {
     onResolve({ filter: /\?(script|style)$/ }, ({ path, resolveDir }) => {
       const [file, made] = path.split("?");
       return { path: join(resolveDir, file), namespace: "browser", pluginData: HOW[made] };
@@ -33,7 +33,7 @@ export const browserScripts = {
     onLoad({ filter: /./, namespace: "browser" }, async ({ path, pluginData }) => {
       const { outputFiles, metafile } = await build({
         ...pluginData,
-        absWorkingDir: ROOT,
+        absWorkingDir,
         entryPoints: [path],
         bundle: true,
         write: false,
@@ -44,7 +44,9 @@ export const browserScripts = {
         alias,
         nodePaths,
       });
-      const watchFiles = Object.keys(metafile.inputs).map((file) => resolve(ROOT, file.replace(/^browser:/, "")));
+      const watchFiles = Object.keys(metafile.inputs).map((file) =>
+        resolve(absWorkingDir, file.replace(/^browser:/, "")),
+      );
       return { contents: outputFiles[0].text, loader: "text", watchFiles };
     });
   },
