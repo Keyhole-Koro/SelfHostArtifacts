@@ -216,6 +216,48 @@ describe("an issue", () => {
     await expect(labels).toHaveText("sails");
   });
 
+  it("has the labels that are ticked when their menu closes, and those from before when one gives up", async () => {
+    await issue("Paint the boat", { labels: ["outside", "paint"] });
+    const page = await see("Mend the sail");
+    const labels = fact(page, "Labels");
+    const tick = (name: string) => right(page).getByRole("checkbox", { name });
+    const beside = () => centre(page).getByRole("heading", { name: "Mend the sail" }).click();
+    await labels.click();
+    await tick("outside").check();
+    await beside();
+    await expect(labels, "a press beside it closes it, as it does a menu that one picks from").toHaveText("outside");
+    await page.reload();
+    await expect(labels).toHaveText("outside");
+
+    await labels.click();
+    await tick("paint").check();
+    await tick("outside").uncheck();
+    await page.keyboard.press("Escape");
+    await expect(tick("paint")).toBeHidden();
+    await expect(labels).toBeFocused();
+    await labels.click();
+    await expect(tick("paint"), "what is not so is not shown").not.toBeChecked();
+    await expect(tick("outside")).toBeChecked();
+    await expect(labels).toHaveText("outside");
+
+    await right(page).getByRole("textbox", { name: "A new label" }).fill("sails");
+    await labels.click(); // on what has opened it
+    await expect(labels).toHaveText("outside, sails");
+
+    // What does not arrive is in sight again, and is said.
+    mayLog(/Failed to load resource|ERR_FAILED/);
+    await page.route(/\/issues\/HAR-\d+$/, (route) =>
+      route.request().method() === "POST" ? route.abort() : route.continue(),
+    );
+    await labels.click();
+    await tick("paint").check();
+    await beside();
+    await expect(said(page)).toContainText("Not sent");
+    await expect(tick("paint")).toBeVisible();
+    await expect(tick("paint")).toBeChecked();
+    await expect(labels).toHaveText("outside, sails");
+  });
+
   it("hands over the name of its branch", async () => {
     const page = await see("Mend the sail", { branch: "mend-the-sail" });
     await press(right(page), "Copy");

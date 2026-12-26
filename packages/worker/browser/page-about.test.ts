@@ -84,6 +84,24 @@ describe("what is known of a page", () => {
     await expect(labels).toHaveText("plants");
   });
 
+  it("has the labels that are ticked when their menu closes, by a press into the page too", async () => {
+    await published("Field", "Peas.", { labels: ["plants"] });
+    const page = await open(await published("Garden", "Beans.", { labels: ["summer"] }), mika);
+    await openBeside(page, "Details");
+    const labels = beside(page).getByLabel(/^Labels/);
+    await labels.click();
+    await page.getByRole("checkbox", { name: "plants" }).check();
+    await inside(page, "Garden").getByText("Beans.").click();
+    await expect(said(page)).toContainText("Labels are saved");
+    await expect(labels).toHaveText("plants, summer");
+    await labels.click();
+    await page.getByRole("checkbox", { name: "summer" }).uncheck();
+    await page.keyboard.press("Escape");
+    await labels.click();
+    await expect(page.getByRole("checkbox", { name: "summer" }), "Escape gives up").toBeChecked();
+    await expect(labels).toHaveText("plants, summer");
+  });
+
   it("puts a page under another, back again, and into another project", async () => {
     await published("Guide", "Start here.", { project: "Harbor" });
     await published("Hulls", "Three of them.", { project: "Shipyard" });
