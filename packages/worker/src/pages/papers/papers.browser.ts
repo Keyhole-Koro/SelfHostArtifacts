@@ -13,7 +13,7 @@
  */
 import { elementOf } from "../../ui/dom.browser.ts";
 import type { Stage } from "../script/stage.browser.ts";
-import { close, reopenAll } from "./actions.browser.ts";
+import { close, reopenAll, take } from "./actions.browser.ts";
 import { carryFromLists } from "./carry.browser.ts";
 import { layOutAsPicked } from "./choice.browser.ts";
 import { Desk } from "./desk.browser.ts";
@@ -21,6 +21,7 @@ import { dragPapers } from "./drag.browser.ts";
 import { hearFrames, tellFrames } from "./frames.browser.ts";
 import { letGo, letGoOfClosed } from "./held.browser.ts";
 import { keeper, keptPapers } from "./kept.browser.ts";
+import { closeOnTheWayBack } from "./steps.browser.ts";
 import { explain } from "./tip.browser.ts";
 
 /** Opens what the links in a page lead to beside it. */
@@ -48,6 +49,7 @@ function begin(stage: Stage): Desk {
   dragPapers(desk);
   carryFromLists(desk);
   layOutAsPicked(desk);
+  closeOnTheWayBack(desk, (paper) => take(desk, paper));
 
   const resized = new ResizeObserver(() => {
     if (desk.fit()) tellFrames(desk);
