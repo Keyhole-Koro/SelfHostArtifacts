@@ -41,7 +41,10 @@ async function moves(site, { alex, sam, robin, laptop }) {
   const plan = await laptop.publish("Plan", page("Plan"), { project: "Harbor", labels: ["home"], description: "All" });
   const crane = await laptop.publish("Crane", page("Crane"), { project: "Harbor", labels: ["plan"] });
   const loose = await laptop.publish("Loose", page("Loose"), { labels: ["plan"], description: "Of no project" });
-  await site.read([alex, sam], ["/?project=&label=plan", "/?project=Harbor&label=plan", "/?label=home"]);
+  await site.read(
+    [alex, sam],
+    ["/pages?project=&pages.label=plan", "/p/Harbor/pages?pages.label=plan", "/pages?pages.label=home"],
+  );
   await alex.post(`/a/${crane}/project`, { project: "Harbor" });
   await alex.post("/a/0123456789abcdef/project", { project: "Harbor" });
   await laptop.publish("Crane", page("Crane"), { id: crane, parent: loose });
@@ -132,7 +135,7 @@ async function written(site, { alex, laptop }) {
   await save(drawn, { base_version: 2, files: { "index.html": `${"<p>All of it. </p>".repeat(8000)}\n` } });
   await alex.get(`/a/${drawn}/diff?from=2&to=3`);
   await save(drawn, { base_version: 3, files: { "index.html": text } });
-  await site.read([alex], [`/a/${drawn}/text`, "/search?q=words", "/search?q=caf%C3%A9", '/search?q=%3Cb%3E+"%26']);
+  await site.read([alex], ["/search?q=words", "/search?q=caf%C3%A9", '/search?q=%3Cb%3E+"%26']);
   await laptop.send("PUT", `/api/v1/artifacts/${drawn}/text`, {
     version: 4,
     text: 'A <b>\u0003 & "what" isn\'t\u0000 there',
@@ -165,12 +168,12 @@ async function lost(site, { nobody, alex, laptop }) {
   const frame = tokenIn(await alex.get(`/a/${some}/token`));
   const shared = tokenIn(await nobody.get(link));
   const inside = async () => {
-    for (const path of ["", "logo.svg", "!artifact/raw/logo.svg", "!artifact/nav.js", "!artifact/macros.json"])
+    for (const path of ["", "logo.svg", "!artifact/preview.html", "!artifact/nav.js", "!artifact/macros.json"])
       for (const token of [frame, shared]) await site.ask("The frame", "GET", `/c/${token}/${path}`);
     for (const path of ["", "/token", "/open"]) await nobody.get(`${link}${path}`);
     await site.read(
       [alex],
-      [some, notes].flatMap((id) => ["", "/edit", "/text", "/diff", "/open", "/v/1"].map((path) => `/a/${id}${path}`)),
+      [some, notes].flatMap((id) => ["", "/edit", "/links", "/diff", "/open", "/v/1"].map((path) => `/a/${id}${path}`)),
     );
     await alex.get(`/a/${some}/file?path=tides.pdf`);
     await laptop.get(`/api/v1/artifacts/${some}/files/logo.svg`);
@@ -194,10 +197,10 @@ async function lost(site, { nobody, alex, laptop }) {
 
   // Who saved a version, and what a project says of itself.
   await site.change("update devices set user_id = null where id like 'web-%'");
-  await site.read([alex], [`/a/${notes}`, `/a/${notes}/state`]);
+  await site.read([alex], [`/a/${notes}`, `/a/${notes}/pulse`]);
   await site.change("update versions set created_by = 'nobody' where artifact_id in (?, ?)", some, notes);
   await site.change("delete from spaces where name = 'ebb'");
-  await site.read([alex], [`/a/${some}`, `/a/${some}/state`, `/a/${notes}/diff`, "/projects/ebb"]);
+  await site.read([alex], [`/a/${some}`, `/a/${some}/pulse`, `/a/${notes}/diff`, "/projects/ebb"]);
   await alex.call("POST", `/a/${notes}/edit`, { title: "x", base_version: 1, merge: true, markdown: "x\n" });
 
   // The bytes of the files, then the versions.
@@ -210,10 +213,10 @@ async function lost(site, { nobody, alex, laptop }) {
 
   // The record of what happened, and every passkey.
   await site.change("update audit_events set result = 'denied', actor_label = null");
-  await alex.get("/settings");
+  await alex.get("/settings/log");
   await site.change("delete from audit_events");
   await site.change("delete from passkeys");
-  await site.read([alex], ["/settings", "/account"]);
+  await site.read([alex], ["/settings", "/settings/people", "/settings/log", "/account"]);
   clock.now += DAY + HOUR;
   await site.cleanUp();
 }

@@ -57,13 +57,7 @@ export default async function together(open) {
     await agent(wrong);
   await say(sam, { body: "x" }, "0123456789abcdef");
   await laptop.get(`/api/v1/artifacts/${page}/comments`);
-  await site.read(all, [
-    `/a/${page}?comments=1`,
-    "/?project=Harbor",
-    "/notifications",
-    "/activity",
-    `/a/${page}/state`,
-  ]);
+  await site.read(all, [`/a/${page}?comments=1`, "/p/Harbor", "/notifications", "/activity", `/a/${page}/pulse`]);
 
   // Threads are settled, opened again, and deleted, by those who may.
   const change = (who, comment, what, form = {}, id = page) => who.post(`/a/${id}/comments/${comment}/${what}`, form);
@@ -89,8 +83,7 @@ export default async function together(open) {
   await robin.get(`/notifications/${told}/open`); // which is not theirs
   await sam.get(`/notifications/${told}/open`);
   await sam.get("/notifications/nothing/open");
-  await sam.call("POST", `/a/${page}/seen`, {});
-  await sam.call("POST", "/a/0123456789abcdef/seen", {});
+  await sam.get(`/a/${page}`); // whatever they were told of a page is read when they look at it
   await sam.get("/notifications");
   await robin.post("/notifications/read", {});
   await robin.get("/notifications");
@@ -138,7 +131,6 @@ export default async function together(open) {
       [`/a/${other}/comments/${long}/delete`, {}],
       ["/watch", { project: "Harbor" }],
       ["/notifications/read", {}],
-      ["POST", `/a/${other}/seen`, {}],
     ],
   );
   await site.noteTables("at the end");

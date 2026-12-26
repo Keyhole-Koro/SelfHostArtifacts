@@ -40,12 +40,12 @@ async function connect(site, alex, at) {
     "POST /api/v1/issues/hooks",
     (hook) => {
       id = hook.id;
-      return alex.post(`/issues/settings/hook/${decision}`, { id });
+      return alex.post(`/projects/harbor/hooks/${decision}`, { id });
     },
   ];
   const nothing = ["GET /api/v1/issues/hooks", () => {}];
   const hello = ["GET /api/v1/issues/hooks", () => site.gitHub(id, "ping", { zen: "Keep it simple." })];
-  await at.run(command, { env: { ARTIFACT_BROWSER: "" }, meanwhile: [decide("delete")] });
+  await at.run(command, { env: { ARTIFACT_BROWSER: "" }, meanwhile: [decide("refuse")] });
   await at.run(command);
   await at.run("issue connect", {
     env: { ARTIFACT_BROWSER: "" },
@@ -80,7 +80,7 @@ async function connect(site, alex, at) {
   await at.run(`${command} --repo my-org/other --project harbor`, { meanwhile: [decide("approve")] });
   at.says["gh repo view"] = about("ADMIN", "my-org/third");
   at.says["gh api repos/my-org/third/hooks"] = "[]";
-  const gone = () => alex.post("/issues/settings/hook/delete", { id });
+  const gone = () => alex.post("/projects/harbor/hooks/end", { id });
   await at.run(`${command} --repo my-org/third --project harbor`, {
     meanwhile: [decide("approve"), ["GET /api/v1/issues/hooks", gone]],
   });

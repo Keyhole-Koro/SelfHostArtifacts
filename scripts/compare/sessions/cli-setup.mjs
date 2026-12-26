@@ -91,7 +91,7 @@ export default async function setup(open, version) {
   await at.run("install-skills");
 
   // The owner takes away what they gave.
-  const { text } = await alex.get("/settings");
+  const { text } = await alex.get("/settings/devices");
   for (const [path] of text.matchAll(/\/settings\/devices\/\w+\/revoke/g)) await alex.post(path, {});
   await at.run("list");
   for (const config of ['{"host": "pages.example.com"}', "{"]) {

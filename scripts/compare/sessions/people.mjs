@@ -45,7 +45,7 @@ export default async function people(open) {
   const sam = await site.viewer("Sam Lee", alex);
   await sam.get("/settings");
   const robin = await site.viewer("Robin Fox", alex);
-  await alex.get("/settings");
+  await alex.get("/settings/people");
   const link = await invited(alex);
   const late = new Browser(site, "Too late");
   await late.call("POST", `${link}/options`, { name: "  " });
@@ -59,7 +59,7 @@ export default async function people(open) {
   await alex.signIn();
   await invited(alex);
   await invited(alex);
-  await alex.get("/settings");
+  await alex.get("/settings/people");
   await alex.post("/settings/invites/revoke", {});
 
   // An account: its name, its passkeys, its browsers.
@@ -102,7 +102,7 @@ export default async function people(open) {
 
   // Computers that ask to publish: one is let in, one is not, one waits too long, and one asks too often.
   const laptop = await site.computer("work-laptop", alex);
-  await alex.get("/settings");
+  await alex.get("/settings/devices");
   const other = new Computer(site, "other-laptop");
   const ask = async (computer, from) => {
     const { headers, body } = computer.introduction();
@@ -170,7 +170,7 @@ export default async function people(open) {
       ["/settings/devices/nothing/revoke", {}],
       ["/settings/secrets/nothing/delete", {}],
       ["/settings/connect/nothing/revoke", {}],
-      ["/settings/trash/nothing/restore", {}],
+      ["/settings/trash/pages/nothing/restore", {}],
       ["POST", "/settings/search/index", {}],
       ["/pair/AAAA-AAAA", { decision: "approve" }],
       ["/auth/logout", {}],
@@ -182,15 +182,15 @@ export default async function people(open) {
   const notes = await laptop.publish("Notes", { "index.md": "# Notes\n\n{{recent}}\n" }, { project: "Harbor" });
   const frame = tokenIn(await robin.get(`/a/${notes}/token`));
   const ids = (page) => [...page.text.matchAll(/\/settings\/(?:users|devices)\/\w+\/\w+/g)].map(([path]) => path);
-  const settings = await alex.get("/settings");
+  const people = ids(await alex.get("/settings/people"));
+  const devices = ids(await alex.get("/settings/devices"));
   await alex.post(`/settings/users/${alex.id}/remove`, {});
   await alex.post("/settings/devices/nothing/revoke", {});
-  for (const path of ids(settings)) await alex.post(path, {});
-  await alex.post(`/settings/users/${/"\/settings\/users\/(\w+)/.exec(settings.text)?.[1]}/remove`, {});
+  for (const path of [...people, ...devices, ...people.slice(0, 1)]) await alex.post(path, {});
   await robin.get("/");
   await site.ask("Robin's frame", "GET", `/c/${frame}/!artifact/macros.json`);
   await laptop.get("/api/v1/artifacts");
-  await alex.get("/settings");
+  await alex.get("/settings/log");
   await site.noteTables("at the end");
 
   // A site from before there were accounts: its first computer makes the owner. No other can.
@@ -207,7 +207,7 @@ export default async function people(open) {
     if (json?.url) {
       const reader = new Browser(early, `Opened by ${name}`);
       await reader.get(pathOf(json.url));
-      await early.read([reader], [`/a/${page}`, "/?all=1"]);
+      await early.read([reader], [`/a/${page}`, "/pages"]);
     }
     await computer.get("/api/v1/artifacts");
   }

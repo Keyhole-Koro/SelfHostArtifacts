@@ -79,7 +79,7 @@ async function handedOver(site, alex, laptop) {
   await api("PUT", `/${asked.id}/sealed`, { envelope: FOR });
   await at(asked, "/sealed");
   await at(asked, "/sealed");
-  await alex.get("/settings");
+  await alex.get("/settings/secrets");
   await at(asked, "/received", "", { origin: "https://example.org" });
   await at(asked, "/received", "");
   for (const path of ["", "/state", "/sealed"]) await at(asked, path);
@@ -120,7 +120,7 @@ async function handedOver(site, alex, laptop) {
   await api("PUT", "/nothing/sealed", {});
   await api("DELETE", "/nothing");
   for (const link of ["/secret/short", `/secret/${"x".repeat(43)}`]) await site.nobody.get(link);
-  await alex.get("/settings");
+  await alex.get("/settings/secrets");
   // What is left of them after a while.
   clock.now += 3 * DAY;
   await site.cleanUp();
@@ -270,7 +270,7 @@ async function vault(site, alex, sam, laptop) {
   await rotate({ key_version: 3, grants: [...both, ...grants(other?.id)] });
   await put("LATE", { key_version: 3 });
   for (const name of ["TOKEN", "API_KEY"]) await api("DELETE", `/collections/prod/secrets/${name}`);
-  await alex.get("/settings");
+  await alex.get("/settings/devices");
   await alex.post(`/settings/devices/${desk.id}/revoke`, {});
   await api("GET", "/members");
   await ask(desk, "GET", "/members");

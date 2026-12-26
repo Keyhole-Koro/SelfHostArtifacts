@@ -30,11 +30,11 @@ export default async function access(open) {
     });
   const lists = [
     "/",
-    "/?all=1",
-    "/?project=Harbor",
-    "/?project=Lantern",
-    "/?project=Lantern&label=plan",
-    "/?label=plan",
+    "/pages",
+    "/p/Harbor",
+    "/p/Lantern",
+    "/p/Lantern/pages?pages.label=plan",
+    "/pages?pages.label=plan",
     "/search?q=about",
     "/activity",
     "/notifications",
@@ -56,7 +56,7 @@ export default async function access(open) {
   await alex.post("/projects/Harbor/members/remove", { user: sam.id });
   await site.read(everybody, [...lists, ...pages]);
   await alex.post("/projects/Lantern/members", { user: sam.id, role: "editor" });
-  await site.read([sam], [`/a/${id.oil}`, `/a/${id.oil}/edit`, "/?project=Lantern"]);
+  await site.read([sam], [`/a/${id.oil}`, `/a/${id.oil}/edit`, "/p/Lantern"]);
 
   // Pages that only some may change, or see.
   const restrict = (who, page, restriction) => who.post(`/a/${id[page]}/access`, { restriction });
@@ -78,10 +78,9 @@ export default async function access(open) {
     [alex, sam, robin],
     [`/a/${id.harbor}?access=1`, `/a/${id.ferry}?access=1`, `/a/${id.hook}?access=1`, `/a/${id.crane}?access=1`],
   );
-  for (const what of ["/v/1", "/token", "/open", "/text", "/diff", "/state", "/file?path=tides.pdf", "/edit"])
+  for (const what of ["/v/1", "/token", "/open", "/diff", "/pulse", "/links", "/file?path=tides.pdf", "/edit"])
     await site.read([sam, robin], [`/a/${id.hook}${what}`, `/a/${id.ferry}${what}`]);
   await sam.call("POST", `/a/${id.hook}/lease`, {});
-  await sam.call("POST", `/a/${id.hook}/seen`, {});
   await sam.post(`/a/${id.hook}/comments`, { body: "Hello?" });
   await sam.post("/watch", { page: id.hook });
   await sam.post("/watch", { project: "Lantern" });
@@ -94,10 +93,10 @@ export default async function access(open) {
   await site.read([sam, robin], ["/notifications", "/activity"]);
   // A page that is opened to all again, and one whose restriction goes on below it when it is deleted.
   await restrict(alex, "ferry", "");
-  await site.read([sam, robin], [`/a/${id.ferry}`, "/?project=Harbor"]);
+  await site.read([sam, robin], [`/a/${id.ferry}`, "/p/Harbor"]);
   await laptop.send("DELETE", `/api/v1/artifacts/${id.crane}`);
-  await site.read([alex, sam, robin], [`/a/${id.hook}`, "/?project=Harbor"]);
-  await alex.post(`/settings/trash/${id.crane}/restore`, {});
+  await site.read([alex, sam, robin], [`/a/${id.hook}`, "/p/Harbor"]);
+  await alex.post(`/settings/trash/pages/${id.crane}/restore`, {});
 
   // Below a page that is deleted, everybody may do the lesser of what they could do before.
   for (const [name, restriction, under, people] of [
@@ -117,13 +116,12 @@ export default async function access(open) {
   }
 
   // An editor arranges the pages of a project, and nobody else's.
-  await robin.post(`/a/${id.ferry}/labels`, { add: "tide" });
-  await robin.post(`/a/${id.ferry}/labels/remove`, { label: "plan" });
+  await robin.post(`/a/${id.ferry}/labels`, { had: "plan", labels: "tide" });
   await robin.post(`/a/${id.ferry}/parent`, { parent: id.harbor });
   await robin.post(`/a/${id.ferry}/parent`, { parent: id.hook });
   await robin.post(`/a/${id.ferry}/order`, { dir: "down" });
   await robin.post(`/a/${id.oil}/order`, { dir: "down" });
-  await robin.get("/?project=Harbor");
+  await robin.get("/p/Harbor");
 
   // A link for anybody. Links that people have must open in every version, so this one is made here, as share.ts does.
   await alex.post(`/a/${id.notes}/share`, {});
@@ -139,14 +137,7 @@ export default async function access(open) {
   const loose = tokenIn(await nobody.get(`${link}/token`));
   await nobody.get(`${link}/open`);
   const frame = (token, path) => site.ask("The frame of the link", "GET", `/c/${token}/${path}`);
-  for (const path of [
-    "",
-    "!artifact/nav.js",
-    "!artifact/source.html",
-    "!artifact/raw/index.html",
-    "!artifact/pdf.html",
-    "tides.pdf",
-  ])
+  for (const path of ["", "!artifact/nav.js", "!artifact/preview.html", "!artifact/pdf.html", "tides.pdf"])
     await frame(shared, path);
   const lease = (body, headers = { "content-type": "application/json" }) =>
     site.ask("Nobody", "POST", `${link}/lease`, { headers, body });

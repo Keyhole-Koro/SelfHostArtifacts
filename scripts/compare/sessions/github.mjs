@@ -25,17 +25,15 @@ export default async function github(open) {
   for (const wrong of [{}, { source: "a b", project: "Lantern" }, { source: "my-org/app", project: "Nowhere" }])
     await ask(wrong);
   await site.gitHub(app?.id, "ping", {});
-  await alex.get("/issues/settings");
-  await alex.post("/issues/settings/hook/approve", { id: app?.id });
-  await alex.post("/issues/settings/hook/approve", { id: app?.id });
+  await alex.get("/projects/Lantern");
+  for (const _ of ["once", "again"]) await alex.post("/projects/Lantern/hooks/approve", { id: app?.id });
   await ask({ source: "my-org/app", project: "Lantern" });
-  await alex.post("/issues/settings/hook", { source: "my-org", project: "" });
-  await alex.post("/issues/settings/hook", { source: "my-org/app", project: "Nowhere" });
-  await alex.post("/issues/settings/hook", { source: "?" });
+  await alex.post("/projects/Lantern/hooks", { source: "my-org", of: "all" });
+  await alex.post("/projects/Nowhere/hooks", { source: "my-org/app" });
+  await alex.post("/projects/Lantern/hooks", { source: "?" });
   await api("GET", "/hooks");
-  const whole = /\/hooks\/github\/(\w+)/.exec(
-    (await alex.get("/issues/settings")).text.split("What to enter on GitHub").at(-1),
-  )?.[1];
+  await alex.get("/projects/Lantern");
+  const { id: whole } = await site.env.DB.prepare("select id from issue_hooks where project is null").first();
   const tell = (event, body, id = app?.id) => site.gitHub(id, event, body);
 
   // Pull requests come, change, and are merged.
@@ -146,7 +144,7 @@ export default async function github(open) {
     }),
     whole,
   );
-  await alex.get("/issues/settings");
+  await alex.get("/projects/Harbor");
   await look("HAR-1", "LAN-3");
 
   // What an agent has read with `gh`.
@@ -167,7 +165,7 @@ export default async function github(open) {
   await told({ url: "x", title: "x", branch: "x", state: "x" });
   await look("LAN-5");
   await site.read([alex, sam], ["/issues", "/issues/LAN-1", "/issues/LAN-3", "/issues/LAN-5"]);
-  await alex.post("/issues/settings/hook/delete", { id: whole });
+  await alex.post("/projects/Harbor/hooks/end", { id: whole });
   await tell("ping", {}, whole);
   await laptop.get("/api/v1/issues/hooks");
 
@@ -269,7 +267,7 @@ export default async function github(open) {
   await bring({ issues: Array.from({ length: 21 }, (_, n) => issue(n + 20)) });
   await bring({ from: "?" });
   await look("FER-7", "FER-9", "FER-13");
-  await site.read([alex], ["/issues?project=Ferry&state=all", "/issues/FER-7", "/issues/FER-9", "/issues/settings"]);
+  await site.read([alex], ["/p/Ferry/issues", "/issues/FER-7", "/issues/FER-9", "/projects/Ferry"]);
 
   // A request that nobody answers is forgotten.
   await ask({ source: "yet/another", project: "Harbor" });

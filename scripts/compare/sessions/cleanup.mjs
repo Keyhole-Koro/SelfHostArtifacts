@@ -76,10 +76,13 @@ async function month(open, migrations) {
   await site.noteTables("two hours later");
   await around(site, uploaded + DAY + 2 * SECOND, "a day after the upload");
   await around(site, start + 7 * DAY, "a week later");
-  await alex.get("/settings");
+  await alex.get("/settings/trash");
   await around(site, deleted + 30 * DAY, "a month after the page was deleted");
   await alex.signIn();
-  await site.read([alex], [`/a/${kept}`, "/settings", "/issues/HAR-1", "/issues/HAR-2", used, "/activity"]);
+  await site.read(
+    [alex],
+    [`/a/${kept}`, "/settings/trash", "/settings/log", "/issues/HAR-1", "/issues/HAR-2", used, "/activity"],
+  );
   await alex.get(`/a/${gone}`);
   await around(site, start + 90 * DAY, "a quarter later");
   await around(site, start + 180 * DAY, "half a year later");
