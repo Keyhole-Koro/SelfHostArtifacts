@@ -192,6 +192,17 @@ const tick = making((tr) => {
 
 const indent = making((tr) => (tr.selection.$from.parent.type.spec.code ? tr.insertText("  ") : undefined));
 
+/**
+ * The key is the editor's own, also while there is nothing to take back or to do again. Else the browser would do it its
+ * own way, and for Shift with a small letter, as it comes with Caps Lock on, the key without Shift would be tried.
+ */
+const always =
+  (does: Command): Command =>
+  (state, take, view) => {
+    does(state, take, view);
+    return true;
+  };
+
 const KEYS: Record<string, Command> = {
   Backspace: chainCommands(undoInputRule, toPlain, baseKeymap["Backspace"]!),
   Enter: chainCommands(turnLine, nextCell(true), nextItem, baseKeymap["Enter"]!),
@@ -201,9 +212,9 @@ const KEYS: Record<string, Command> = {
   Tab: chainCommands(nextCell(false), sinkListItem(nodes.item), indent),
   "Shift-Tab": chainCommands(goToNextCell(-1), liftListItem(nodes.item)),
   ArrowRight: outOfCode,
-  "Mod-z": DEEDS.undo.does,
-  "Mod-y": DEEDS.redo.does,
-  "Shift-Mod-z": DEEDS.redo.does,
+  "Mod-z": always(DEEDS.undo.does),
+  "Mod-y": always(DEEDS.redo.does),
+  "Shift-Mod-z": always(DEEDS.redo.does),
   "Mod-b": DEEDS.strong.does,
   "Mod-i": DEEDS.em.does,
   "Mod-e": DEEDS.code.does,
