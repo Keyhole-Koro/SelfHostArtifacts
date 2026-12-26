@@ -266,6 +266,45 @@ describe("a button of the line under a text or a page", () => {
   });
 });
 
+describe("the caret of somebody who writes on a tablet", () => {
+  it("is in sight again when the tablet is turned", async () => {
+    const lines = Array.from({ length: 40 }, (_, i) => `Line ${i + 1} about the tide and the harbour.`).join("\n\n");
+    const upright = { viewport: { width: 834, height: 1194 }, hasTouch: true, isMobile: true };
+    const page = await edit(await published("Boat", `# Boat\n\n${lines}\n`, { project: "Harbor" }), mika, upright);
+    /** How far the caret is from the lower edge of what one sees. Less than nothing: below it. */
+    const room = () => page.evaluate(() => innerHeight - getSelection()!.getRangeAt(0).getBoundingClientRect().bottom);
+    await textOf(page).getByText("Line 22 about").tap();
+    await page.keyboard.type("X");
+    expect(await room()).toBeGreaterThan(0);
+    expect(await room()).toBeLessThan(1194 - 834); // so it is below the edge once the window is lower
+    await page.setViewportSize({ width: 1194, height: 834 });
+    await expect.poll(room).toBeGreaterThan(0);
+    await expect(textOf(page)).toBeFocused();
+    await page.keyboard.type("Y");
+    await expect(textOf(page).getByText("XY")).toBeInViewport();
+    // In the field that has the text as Markdown, too.
+    await tools(page).getByRole("button", { name: "Markdown", exact: true }).tap();
+    const field = page.getByRole("textbox", { name: "Text of the page, in Markdown" });
+    await expect(field).toBeFocused();
+    /** How far down in what is seen of the field its caret is: between 0 and 1 while it is in sight. No line is broken. */
+    const down = () =>
+      field.evaluate((field: HTMLTextAreaElement) => {
+        const { lineHeight, paddingTop } = getComputedStyle(field);
+        const lines = field.value.slice(0, field.selectionStart).split("\n").length;
+        const bottom = parseFloat(paddingTop) + lines * parseFloat(lineHeight);
+        return (bottom - field.scrollTop) / field.clientHeight;
+      });
+    await page.setViewportSize({ width: 834, height: 1194 });
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    expect(await down()).toBeLessThan(1);
+    await page.setViewportSize({ width: 1194, height: 600 });
+    await expect.poll(down).toBeLessThan(1);
+    await expect.poll(down).toBeGreaterThan(0);
+  });
+});
+
 describe("the keys of somebody who writes", () => {
   it("take nothing back when there is nothing to do again, in whatever case the letter comes", async () => {
     const page = await edit(await published("Plan", "Start.\n"));

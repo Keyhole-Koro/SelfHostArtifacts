@@ -132,6 +132,22 @@ export class TextSheet implements Sheet<Body> {
   }
 
   #listen(signal: AbortSignal): void {
+    // A tablet that is turned, or a window that gets lower, leaves the line in which one writes below its edge.
+    const toCaret = () => {
+      const field = this.#field;
+      if (signal.aborted) return;
+      if (this.#view.hasFocus()) this.#view.dispatch(this.#view.state.tr.scrollIntoView());
+      if (document.activeElement !== field) return;
+      const at = heightAt(field, field.selectionStart);
+      if (
+        at < field.scrollTop ||
+        at > field.scrollTop + field.clientHeight - 2 * parseFloat(getComputedStyle(field).lineHeight)
+      )
+        field.scrollTop = at - field.clientHeight / 3;
+    };
+    // Once the screen has the height that is left of it (keyboard.browser.ts).
+    const resized = () => requestAnimationFrame(toCaret);
+    for (const sized of [window, window.visualViewport]) sized?.addEventListener("resize", resized, { signal });
     this.#field.addEventListener("input", () => this.#editor.changed(), { signal });
     this.#field.addEventListener(
       "paste",
