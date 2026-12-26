@@ -40,14 +40,19 @@ const saidInMarkdown = ({ config }: Work, markdown: string): Said => ({
   links: markdownLinks(markdown, config.origin),
 });
 
-/** The same of a page's HTML files, its entry first. `texts` has those that were written just now. */
+/**
+ * The same of a page's HTML files, its entry first. `texts` has those that were written just now. A page of a set has the
+ * files of all the others too, which may be closed to its readers, so it says only what its entry does, as when it was
+ * published.
+ */
 async function saidInHtml(
   { blobs, config }: Work,
+  { set_id }: Pick<PageRecord, "set_id">,
   entry: string,
   files: NewVersion["files"],
   texts: Record<string, string>,
 ): Promise<Said> {
-  const others = Object.keys(files).filter((path) => path !== entry && /\.html?$/i.test(path));
+  const others = set_id ? [] : Object.keys(files).filter((path) => path !== entry && /\.html?$/i.test(path));
   const htmls = await Promise.all(
     [entry, ...others].map(async (path) => texts[path] ?? (await readText(blobs, files[path]!)) ?? ""),
   );
@@ -58,10 +63,10 @@ async function saidInHtml(
 }
 
 /** The same of a version as it is kept. */
-const saidIn = async (work: Work, { entry, files }: Pick<VersionRow, "entry" | "files">): Promise<Said> =>
+const saidIn = async (work: Work, page: PageRecord, { entry, files }: VersionRow): Promise<Said> =>
   entry.endsWith(".md")
     ? saidInMarkdown(work, (await readText(work.blobs, files[entry]!)) ?? "")
-    : saidInHtml(work, entry, files, {});
+    : saidInHtml(work, page, entry, files, {});
 
 /**
  * Makes an older version the latest again, as a version of its own, so that those after it stay to go back to. The page
@@ -79,7 +84,7 @@ export async function bringBack(work: Work, page: PageRecord, number: number): P
     entry,
     files,
     allow_connect,
-    ...(await saidIn(work, old)),
+    ...(await saidIn(work, page, old)),
     ...(source && { source }),
   };
   return saveVersion(work, page, version, { notes: { from: number } });
@@ -208,9 +213,10 @@ export async function saveEdit(work: Work, edited: Edited, save: Save): Promise<
 
 /** Nothing but the title was written, so the page keeps what is in it by now, whoever that is from. */
 async function saveTitle(work: Work, edited: Edited, save: Save): Promise<Saved> {
-  const { version } = edited;
+  const { page, version } = edited;
   const merged = save.base_version !== version.version;
-  const number = await saveIfNew(work, edited, save, version.files, () => saidIn(work, version), { notes: { merged } });
+  const said = () => saidIn(work, page, version);
+  const number = await saveIfNew(work, edited, save, version.files, said, { notes: { merged } });
   return { version: number, merged };
 }
 
@@ -249,7 +255,7 @@ async function withPictures(
 }
 
 async function saveFiles(work: Work, edited: Edited, save: Save, written: Record<string, string>): Promise<Saved> {
-  const { version } = edited;
+  const { page, version } = edited;
   const editable = new Set(await filesToEdit(work.db, edited));
   for (const [path, text] of Object.entries(written)) {
     if (!editable.has(path)) throw new Refusal(400, "bad_path", `${path} cannot be changed here.`);
@@ -263,7 +269,7 @@ async function saveFiles(work: Work, edited: Edited, save: Save, written: Record
     if (save.merge) await refuseMarks(work, "source", text, now);
     files[path] = await storeText(work, text, now.type);
   }
-  const said = () => saidInHtml(work, version.entry, files, texts);
+  const said = () => saidInHtml(work, page, version.entry, files, texts);
   const notes = { merged, files: Object.keys(texts).length };
   const number = await saveIfNew(work, edited, save, files, said, { notes });
   return { version: number, merged, ...(merged ? { files: texts } : {}) };

@@ -1,5 +1,6 @@
 import type { VersionFile } from "@okiba/shared";
 import { Hono } from "hono";
+import { visibleTo } from "../../access/access.ts";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { all, sql } from "../../core/sql.ts";
@@ -12,6 +13,7 @@ import { time, title } from "../../ui/parts.ts";
 import { type Screen, visitOf } from "../../ui/screen.ts";
 import { PAGE_WORDS } from "../page-words.ts";
 import { noSuchVersion, pageToSee } from "../pages.ts";
+import { closedEntriesQuery } from "../sets.ts";
 import { type VersionAuthor, versionAuthorsQuery } from "../store.ts";
 import { whoSaved } from "../who.ts";
 import { pageFrame } from "./page-frame.ts";
@@ -53,23 +55,23 @@ compareScreen.get("/a/:id/diff", signedIn, async (c) => {
 
   const query = sql`select version, entry, files, text from versions
     where artifact_id = ${id} and version in (${from.version}, ${to.version})`;
-  const draw = (screen: Screen, rows: Contents[]): Html => {
+  const draw = (screen: Screen, rows: Contents[], closed: { entry: string }[]): Html => {
     const [before, after] = [from, to].map(({ version }) => rows.find((row) => row.version === version)!) as [
       Contents,
       Contents,
     ];
-    return html`<section class="block">${choices(id, screen, versions, from, to)}${texts(before, after, screen)}${otherFiles(before, after, screen)}</section>`;
+    return html`<section class="block">${choices(id, screen, versions, from, to)}${texts(before, after, screen)}${otherFiles(before, after, new Set(closed.map(({ entry }) => entry)), screen)}</section>`;
   };
   const t = PAGE_WORDS[visitOf(c).lang];
   return pageFrame(c, it, {
     page,
     title: `${page.title} ${t.changes}`,
     place: `${from.version} ${to.version}`,
-    queries: [query],
-    draw: ([rows], { screen }) => ({
+    queries: [query, closedEntriesQuery(page.set_id, visibleTo(work.actor))],
+    draw: ([rows, closed], { screen }) => ({
       trail: [{ label: page.title, href: `/a/${id}` }, { label: t.changes }],
       tools: false,
-      centre: draw(screen, rows as Contents[]),
+      centre: draw(screen, rows as Contents[], closed as { entry: string }[]),
     }),
   });
 });
@@ -103,15 +105,19 @@ function texts(before: Contents, after: Contents, { lang }: Screen): Html {
   return drawChanges(before.text!, after.text!, lang);
 }
 
-/** The files that are others now. That a page in Markdown is among them, its text has said already. */
-function otherFiles(before: Contents, after: Contents, { lang }: Screen) {
+/**
+ * The files that are others now, but for those of pages of the same set that are `closed` to the reader. That a page in
+ * Markdown is among them, its text has said already.
+ */
+function otherFiles(before: Contents, after: Contents, closed: ReadonlySet<string>, { lang }: Screen) {
   const t = PAGE_WORDS[lang];
   const [were, are] = [before, after].map(({ files }): Record<string, VersionFile> => JSON.parse(files)) as [
     Record<string, VersionFile>,
     Record<string, VersionFile>,
   ];
   const changed = [...new Set([...Object.keys(were), ...Object.keys(are)])]
-    .filter((path) => were[path]?.sha256 !== are[path]?.sha256 && !(path === after.entry && path.endsWith(".md")))
+    .filter((path) => were[path]?.sha256 !== are[path]?.sha256)
+    .filter((path) => (path === after.entry ? !path.endsWith(".md") : !closed.has(path)))
     .sort();
   return (
     changed.length > 0 &&

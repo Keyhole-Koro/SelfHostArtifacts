@@ -84,16 +84,23 @@ describe("search by meaning", () => {
     const AI = fakeAI(),
       VECTORS = fakeIndex();
     const sem = { DB: env.DB, AI, VECTORS };
-    const page = await publish(
-      device,
-      { "index.html": "<p>x</p>" },
-      { title: "Long page", text: Array.from({ length: 3 }, (_, k) => `paragraph ${k} `.repeat(70)).join("\n") },
-    );
+    const long = {
+      title: "Long page",
+      text: Array.from({ length: 3 }, (_, k) => `paragraph ${k} `.repeat(70)).join("\n"),
+    };
+    const page = await publish(device, { "index.html": "<p>x</p>" }, long);
     expect(await indexPage(sem, page.body.id)).toBe(true);
     const first = [...VECTORS.vectors.keys()].filter((k) => k.startsWith(page.body.id));
     expect(first.length).toBeGreaterThan(1);
     expect(await indexPage(sem, page.body.id)).toBe(false);
     await publish(device, { "index.html": "<p>y</p>" }, { id: page.body.id, title: "Long page", text: "short now" });
+    expect(await indexPage(sem, page.body.id)).toBe(true);
+    expect([...VECTORS.vectors.keys()].filter((k) => k.startsWith(page.body.id))).toEqual([`${page.body.id}:0`]);
+    // The same when the text of a version is read again.
+    await publish(device, { "index.html": "<p>x</p>" }, { id: page.body.id, ...long });
+    await indexPage(sem, page.body.id);
+    const again = { version: 3, text: "short after all", links: [] };
+    await signedJson(device, "PUT", `/api/v1/artifacts/${page.body.id}/text`, again);
     expect(await indexPage(sem, page.body.id)).toBe(true);
     expect([...VECTORS.vectors.keys()].filter((k) => k.startsWith(page.body.id))).toEqual([`${page.body.id}:0`]);
     await env.DB.prepare("delete from artifacts where id = ?").bind(page.body.id).run();

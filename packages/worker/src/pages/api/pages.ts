@@ -141,6 +141,7 @@ pagesApi.get("/artifacts/:id", async (c) => {
   const link = ({ id, title }: LinkedPage) => ({ id, url: pageUrl(c, id), title });
   return c.json<PageDetail>({
     ...summary(c, page, current?.allow_connect ?? [], labels.get(page.id) ?? []),
+    in_set: page.set_id !== null,
     linked_from: from.map(link),
     links_to: to.map(link),
     versions: versions.map(({ version, entry, files, created_by, created_at, source }) => ({

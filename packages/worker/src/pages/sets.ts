@@ -82,14 +82,10 @@ export async function entriesOfOthers(
  * What pages of a set begin with or once did, if they are in the trash or `open` does not hold for them. The versions of
  * all other pages have these files too. A file with which an open page begins is not among them.
  */
-export async function closedEntries(db: D1Database, setId: string, open: Sql): Promise<string[]> {
+export function closedEntriesQuery(setId: string | null, open: Sql): Sql {
   const isOpen = sql`(a.deleted_at is null and ${open})`;
-  const rows = await all<{ entry: string }>(
-    db,
-    sql`select v.entry from artifacts a join versions v on v.artifact_id = a.id
-        where a.set_id = ${setId} and not ${isOpen}
-      except select v.entry from artifacts a join versions v on v.artifact_id = a.id and v.version = a.current_version
-        where a.set_id = ${setId} and ${isOpen}`,
-  );
-  return rows.map(({ entry }) => entry);
+  return sql`select v.entry from artifacts a join versions v on v.artifact_id = a.id
+      where a.set_id = ${setId} and not ${isOpen}
+    except select v.entry from artifacts a join versions v on v.artifact_id = a.id and v.version = a.current_version
+      where a.set_id = ${setId} and ${isOpen}`;
 }

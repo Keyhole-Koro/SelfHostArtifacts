@@ -80,6 +80,8 @@ export interface LinkSummary {
 }
 
 export interface PageDetail extends PageSummary {
+  /** Published in a set, so that its versions have the files of the set's other pages too. An older site leaves it out. */
+  in_set?: boolean;
   versions: VersionSummary[];
   /** Pages whose current version links to this one. */
   linked_from: LinkSummary[];
