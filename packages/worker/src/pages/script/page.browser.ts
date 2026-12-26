@@ -31,7 +31,8 @@ const PARTS = [keepPlace, markPassages, fillIn, offerNewer, layPapers, takeKeys]
 
 /** Whoever has begun to write in the page, and not saved that, goes on there. */
 function sayBegun(): void {
-  for (const link of all("a[data-begun]")) if (draftAt(link.dataset["begun"]!)) find("span", link).textContent = t.goOn;
+  for (const link of all("a[data-begun]"))
+    if (draftAt(link.dataset["begun"]!)) find("span:not(.ic)", link).textContent = t.goOn;
 }
 
 let stage: Stage | undefined;

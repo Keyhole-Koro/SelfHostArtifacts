@@ -23,6 +23,7 @@ export class Preview {
   readonly #frame: HTMLIFrameElement;
   /** What it shows now. Undefined while the text of the page is not there yet. */
   readonly #look: () => Shown | undefined;
+  #shown: Shown | undefined;
   #isReady = false;
   #isInSight = false;
   /** Something is another one now, and it does not show that yet. */
@@ -50,6 +51,8 @@ export class Preview {
     if (source !== this.#frame.contentWindow) return;
     const message = arrived(data);
     if (message?.type === "artifact:ready" && message["token"] === token) {
+      // It can have begun anew, and shows nothing then.
+      this.#shown = undefined;
       this.#isReady = true;
       this.#draw();
     }
@@ -77,6 +80,14 @@ export class Preview {
     if (!shown) return;
     clearTimeout(this.#waiting);
     this.#isOld = false;
+    // Whoever has only looked at another file, or gone back and forth, finds the page as they have left it.
+    if (this.#shown && isSame(this.#shown, shown)) return;
+    this.#shown = shown;
     this.#frame.contentWindow!.postMessage({ type: "artifact:preview", ...shown }, "*");
   }
 }
+
+const isSame = (a: Shown, b: Shown): boolean =>
+  a.page === b.page &&
+  Object.keys(a.texts).length === Object.keys(b.texts).length &&
+  Object.entries(a.texts).every(([path, text]) => b.texts[path] === text);

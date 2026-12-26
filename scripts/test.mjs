@@ -104,7 +104,7 @@ function bundler(home, files, temp, toRun) {
 const samePlace = {
   name: "same place",
   setup(build) {
-    build.onLoad({ filter: /\.tsx?$/ }, ({ path }) => {
+    build.onLoad({ filter: /\.ts$/ }, ({ path }) => {
       const source = readFileSync(path, "utf8");
       if (!source.includes("import.meta.") || path.includes("node_modules")) return undefined;
       const contents = source

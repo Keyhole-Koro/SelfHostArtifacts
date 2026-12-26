@@ -9,7 +9,7 @@ export type Piece = Html | string | number | false | null | undefined | readonly
 
 /**
  * Markup with values in it: html`<b>${name}</b>`. Every value is escaped, so it can also stand in an attribute, between
- * quotes. Our screens are written with it: it takes a third of the time that JSX takes, and a request has 10 ms.
+ * quotes. All that the site shows is written with it: that takes a third of the time that JSX takes, and a request has 10 ms.
  */
 export const html = template as (strings: TemplateStringsArray, ...pieces: Piece[]) => Html;
 

@@ -36,7 +36,7 @@ export type FromFrame =
   | { type: "artifact:ran-out" }
   /** In the preview of a page that somebody is changing. */
   | ({ type: "artifact:pressed" } & Pressed)
-  /** With a port: the line on which an editor or the fields of a page and the screen talk alone. */
+  /** With a port: the line on which the fields of a page and the screen talk alone. */
   | { type: "artifact:line"; token: string };
 
 /** To the script in the frame. */
@@ -50,29 +50,15 @@ export type ToFrame =
   /** To the preview: which file it shows, and the texts of that and of all that are others now. */
   | { type: "artifact:preview"; page: string; texts: Texts };
 
-/** On the line, from an editor or from the fields of a page that is being filled in. */
-export type FromEditor =
-  | { type: "artifact:markdown"; markdown: string }
-  | { type: "artifact:files"; files: Record<string, string> }
-  | { type: "artifact:opened"; path: string }
-  | { type: "artifact:fill-change"; version: number; count: number; markdown: string }
-  | { type: "artifact:fill-stale" };
+/** On the line, from the fields of a page that is being filled in. */
+export type FromFields =
+  { type: "artifact:fill-change"; version: number; count: number; markdown: string } | { type: "artifact:fill-stale" };
 
 /** On the line, to them. */
-export type ToEditor =
-  | { type: "artifact:get" }
-  | { type: "artifact:insert"; text: string }
-  | { type: "artifact:link"; href: string; text: string }
-  | { type: "artifact:set"; markdown: string; mode?: "markdown" }
-  | { type: "artifact:get-files" }
-  | { type: "artifact:set-files"; files: Record<string, string> }
-  | { type: "artifact:open"; path: string }
-  | { type: "artifact:preview"; on: boolean }
-  | { type: "artifact:root"; root: string }
-  | { type: "artifact:fill-on"; version: number }
-  | { type: "artifact:fill-saved"; version: number; markdown: string };
+export type ToFields =
+  { type: "artifact:fill-on"; version: number } | { type: "artifact:fill-saved"; version: number; markdown: string };
 
-export type Message = FromFrame | ToFrame | FromEditor | ToEditor;
+export type Message = FromFrame | ToFrame | FromFields | ToFields;
 
 /** A message as it arrives: one of ours by its type, with fields that nobody has looked at yet. */
 export type Arrived = { type: Message["type"] } & Partial<Record<string, unknown>>;

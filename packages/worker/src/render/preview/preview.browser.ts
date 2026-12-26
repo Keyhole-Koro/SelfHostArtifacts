@@ -67,7 +67,9 @@ window.addEventListener("message", ({ source, data }) => {
   if (source !== shown?.contentWindow) return;
   const { type, y, words, at, before } = message;
   if (type === "artifact:spot" && typeof y === "number") scrolled.set(now, y);
-  if (type === "artifact:pressed" && typeof words === "string" && typeof at === "number" && typeof before === "number")
+  // The page can say so by itself, and would turn the code under the hands of whoever writes there.
+  if (type !== "artifact:pressed" || !navigator.userActivation.isActive) return;
+  if (typeof words === "string" && typeof at === "number" && typeof before === "number")
     tell({ type, words, at, before });
 });
 

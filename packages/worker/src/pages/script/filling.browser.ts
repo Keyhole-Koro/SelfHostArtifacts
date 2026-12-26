@@ -4,7 +4,7 @@
  * what others have saved meanwhile, as it does for the editor (pages/editing.ts). The line under the page says how it went.
  */
 import { takeLine } from "../../render/frame/line.browser.ts";
-import type { Arrived, ToEditor } from "../../render/messages.ts";
+import type { Arrived, ToFields } from "../../render/messages.ts";
 import { make } from "../../ui/dom.browser.ts";
 import { say } from "../../ui/frame/toast.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
@@ -62,7 +62,7 @@ class Filling {
   readonly #open: Open;
   readonly #page: string;
   readonly #title: string;
-  readonly #tell: (message: ToEditor) => void;
+  readonly #tell: (message: ToFields) => void;
   /** The version that the text in the page is from. */
   #base: number;
   /** That text with what is filled in, while it waits to be saved. */

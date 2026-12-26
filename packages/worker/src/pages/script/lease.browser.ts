@@ -2,7 +2,6 @@
  * The address of a page's files opens them for ten minutes. While a page is open here that is made longer, so that what
  * is in a frame goes on working, and is never loaded anew.
  */
-import { startAgain } from "../../render/frame/start.browser.ts";
 import { arrived } from "../../render/messages.ts";
 import { post } from "../../ui/reach.browser.ts";
 
@@ -46,6 +45,13 @@ export function keepOpen(
     if ((await renew(token, lease)) && !over.aborted) startAgain(frame, hash());
   };
   addEventListener("message", heard, { signal: over });
+}
+
+/** Opens the address that the frame was given once more, at a place in it. The history of the browser stays as it is. */
+function startAgain(frame: HTMLIFrameElement, hash: string): void {
+  const address = new URL(frame.getAttribute("src") ?? "", location.href);
+  address.hash = hash;
+  frame.contentWindow?.location.replace(address.href);
 }
 
 /** Opens the address for longer, also when it has run out. Tells whether it is open. */

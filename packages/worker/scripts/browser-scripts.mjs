@@ -14,12 +14,12 @@ const HOW = {
  * What runs in the browser is written in files of its own, `<name>.browser.ts`, and so are the styles. The Worker imports
  * such a file as the text that it serves:
  *
- *     import ui from "./ui.browser.ts?script";
+ *     import frame from "./frame.browser.ts?script";
  *     import site from "./style/site.css?style";
  *
- * This esbuild plugin makes that text: one file without imports. A script may carry another one along in the same way. The licence of a library that is in it, a comment that
- * begins with "/*!", is at its end. Whatever bundles the Worker has the plugin: build.mjs beside this folder, and the
- * tests and the comparison in scripts/ at the root.
+ * This esbuild plugin makes that text: one file without imports. A script may carry another one along in the same way. The
+ * licence of a library that is in it, a comment that begins with "/*!", is at its end. Whatever bundles the Worker has the
+ * plugin: build.mjs beside this folder, and the tests and the comparison in scripts/ at the root.
  *
  * @type {import("esbuild").Plugin}
  */

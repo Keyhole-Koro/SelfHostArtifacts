@@ -465,8 +465,8 @@ describe("every state of it", () => {
     it(`fits on ${size}, and can be read and used there`, async () => {
       const page = await open("/p/Lighthouse", mika, screen);
       const wrong: string[] = [];
-      const check = async (name: string, small?: string) => {
-        const found = await problems(page, { byFinger: screen !== DESK, ...(small ? { small } : {}) });
+      const check = async (name: string) => {
+        const found = await problems(page, { byFinger: screen !== DESK });
         wrong.push(...found.map((problem) => `${name}: ${problem}`));
       };
       for (const [name, address] of Object.entries(STATES)) {
@@ -477,7 +477,7 @@ describe("every state of it", () => {
       for (const [name, [address, menu]] of Object.entries(MENUS)) {
         await page.goto(`/p/Lighthouse${address}`);
         await page.locator("summary", { hasText: menu }).first().click();
-        await check(name, ":not(.pop *)"); // What lies under a menu is not to be hit now.
+        await check(name);
       }
       expect(wrong).toEqual([]);
     });

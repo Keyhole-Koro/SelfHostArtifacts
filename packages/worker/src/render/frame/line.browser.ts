@@ -4,11 +4,11 @@
  * Whatever is open in the frame may send messages to the screen, and hears those that the screen sends to the frame.
  * That is enough to follow a link. But some of what a frame says is saved in the reader's name, and then it has to come
  * from the very document that the screen has opened: a link in a page, or the browser's Back button, can put a page of
- * somebody else into the frame. So a page that is filled in and the editors have a line of their own to the screen. The
- * document opens it: before any link in it can be clicked, it sends one end of a channel and the token of its own
- * address, which nobody else's page knows. Only the first line counts.
+ * somebody else into the frame. So a page that is filled in has a line of its own to the screen. The document opens it:
+ * before any link in it can be clicked, it sends one end of a channel and the token of its own address, which nobody
+ * else's page knows. Only the first line counts.
  */
-import { type Arrived, arrived, type FromEditor, type FromFrame, type ToEditor, type ToFrame } from "../messages.ts";
+import { type Arrived, arrived, type FromFields, type FromFrame, type ToFields, type ToFrame } from "../messages.ts";
 
 /** In the frame: says something to the screen around it. In a tab of its own a document has none, and talks to nobody. */
 export function tell(message: FromFrame, ports: MessagePort[] = []): void {
@@ -28,7 +28,7 @@ export const tokenIn = (path: string): string => path.split("/")[2] ?? "";
 
 /** The end of the line that the document in the frame has. */
 export interface Line {
-  tell(message: FromEditor): void;
+  tell(message: FromFields): void;
   /** What the screen has said until now has waited. */
   hear(heard: (message: Arrived) => void): void;
 }
@@ -54,8 +54,8 @@ export function takeLine(
   heard: (message: Arrived) => void,
   reopened = () => {},
   over?: AbortSignal,
-): (message: ToEditor) => void {
-  const waiting: ToEditor[] = [];
+): (message: ToFields) => void {
+  const waiting: ToFields[] = [];
   let line: MessagePort | undefined;
   const open = (e: MessageEvent) => {
     const message = arrived(e.data);

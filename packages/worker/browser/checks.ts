@@ -14,11 +14,11 @@ function tooWide(): string[] {
 }
 
 /** Runs in the page: what a finger would miss, which hits a place about 32 px wide. */
-function tooSmall(known: string): string[] {
+function tooSmall(): string[] {
   const missed = [];
   // A link in a sentence is as high as its line. The last ones are not to be hit now, or only by our scripts.
   const all = `:is(a[href]:not(p a), button, summary, select, textarea, input:not([type=hidden], [type=file]))
-    :not(${known}, :disabled, [aria-disabled=true], [tabindex="-1"], [inert] *)`.replace(/\)\s+:not/, "):not");
+    :not(:disabled, [aria-disabled=true], [tabindex="-1"], [inert] *)`.replace(/\)\s+:not/, "):not");
   const nameOf = ({ tagName, className, ariaLabel, textContent }: Element) =>
     `${tagName}.${className} "${(ariaLabel ?? textContent ?? "").trim().slice(0, 60)}"`;
   for (const target of document.querySelectorAll<HTMLElement>(all)) {
@@ -43,7 +43,7 @@ function tooSmall(known: string): string[] {
 }
 
 /** Runs in the page: text that is too much like what is behind it (WCAG 2.2, 1.4.3). */
-function tooFaint(known: string): string[] {
+function tooFaint(): string[] {
   const pixel = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
   /** Paints over what is there, and gives how light it is then, from 0 to 1. */
   const paint = (colour: string, opacity = 1): number => {
@@ -63,7 +63,7 @@ function tooFaint(known: string): string[] {
   while (texts.nextNode()) {
     const words = texts.currentNode.textContent!.trim();
     const element = texts.currentNode.parentElement!;
-    if (!/[\p{L}\p{N}]/u.test(words) || element.closest(`:disabled, option, ${known}`)) continue;
+    if (!/[\p{L}\p{N}]/u.test(words) || element.closest(":disabled, option")) continue;
     if (!element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
     const around = [];
     for (let at: Element | null = element; at; at = at.parentElement) around.unshift(getComputedStyle(at));
@@ -89,28 +89,18 @@ function nameless(heard: string): string[] {
   return Array.from(lines, ([, kind]) => `there is a ${kind} without a name`);
 }
 
-/** Selectors of what is known to be too small or too faint. */
-interface Known {
-  small?: string;
-  faint?: string;
-}
-const NOTHING = "never-there";
-
 /** What is wrong on the screen that a window shows, whatever it looks like. */
-export async function problems(
-  page: Page,
-  { byFinger, small = NOTHING, faint = NOTHING }: Known & { byFinger: boolean },
-): Promise<string[]> {
+export async function problems(page: Page, { byFinger }: { byFinger: boolean }): Promise<string[]> {
   await Promise.all(page.frames().map((frame) => frame.evaluate(still)));
   const found = (await Promise.all(page.frames().map((frame) => frame.evaluate(tooWide)))).flat();
   // What is in the frame of an editor is the work of others.
-  const own = page.url().endsWith("/edit") ? [page.mainFrame()] : page.frames();
+  const own = new URL(page.url()).pathname.endsWith("/edit") ? [page.mainFrame()] : page.frames();
   for (const frame of own) {
     found.push(...nameless(await frame.locator("body").ariaSnapshot()));
-    if (byFinger) found.push(...(await frame.evaluate(tooSmall, small)));
+    if (byFinger) found.push(...(await frame.evaluate(tooSmall)));
     for (const colorScheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme });
-      found.push(...(await frame.evaluate(tooFaint, faint)));
+      found.push(...(await frame.evaluate(tooFaint)));
     }
   }
   return found;

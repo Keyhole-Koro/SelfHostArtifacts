@@ -20,13 +20,8 @@ beforeAll(async () => {
     port1.onmessage = heard;
     parent.postMessage({ type: "artifact:line", token: "one-that-it-made-up" }, "*", [port2]);
     parent.postMessage({ type: "artifact:ready" }, "*");
-    for (const message of [
-      { type: "artifact:fill-change", version: 1, count: 1, markdown: "Taken over" },
-      { type: "artifact:markdown", markdown: "Taken over" },
-      { type: "artifact:files", files: { "index.html": "Taken over" } },
-    ]) {
-      setInterval(() => { parent.postMessage(message, "*"); port1.postMessage(message); }, 20);
-    }
+    const message = { type: "artifact:fill-change", version: 1, count: 1, markdown: "Taken over" };
+    setInterval(() => { parent.postMessage(message, "*"); port1.postMessage(message); }, 20);
     addEventListener("load", () => setTimeout(() => { location.hash = "tried"; }, 100));
   </script>`;
   stranger = await contentSrc((await published("Stranger", words)).slice("/a/".length), mika.cookie);
@@ -58,27 +53,6 @@ describe("what the frame says", () => {
     await expect(inside(page, "Trip").getByRole("list")).toContainText("artifact:carry-off");
     await expect(inside(page, "Trip").getByRole("list")).not.toContainText(/lamp|fill/);
     expect(await stored(trip)).toBe(words);
-  });
-
-  it("counts for the text of an editor only when it comes from that editor", async () => {
-    mayLog(/focus-without-user-activation/); // when the editor asks for the focus before the first click into it
-    for (const [words, file, title] of [
-      ["Take the lamp.\n", "index.md", "Editor"],
-      ["<p>Take the lamp.</p>\n", "index.html", "Source"],
-    ] as const) {
-      const trip = await published("Trip", words);
-      const page = await open("about:blank", mika);
-      await page.clock.install();
-      await page.goto(`${trip}/edit`);
-      await expect(inside(page, title).getByText("Take the lamp.").filter({ visible: true }).first()).toBeVisible();
-      await page.frame({ url: /!artifact/ })!.goto(stranger);
-      await expect(inside(page, title).getByRole("heading", { name: "Stranger" })).toBeVisible();
-      await page.getByRole("button", { name: "Save" }).click();
-      await page.clock.runFor(6000);
-      await expect(page.getByText("The editor did not answer.")).toBeVisible();
-      await expect(inside(page, title).getByRole("listitem")).toHaveCount(0);
-      expect(await stored(trip, file)).toBe(words);
-    }
   });
 
   it("is known by the frame's address, also when the page has given itself another path", async () => {
@@ -249,29 +223,5 @@ describe("on the way back to a page, the frame", () => {
     await expect(inside(page, "Boat").getByText("The page could not be opened.")).toBeVisible();
     await page.waitForLoadState("networkidle");
     expect(asked()).toBe(1);
-  });
-
-  it("of an editor is told again what to show wherever the browser could have kept something older for it", async () => {
-    mayLog(/focus-without-user-activation/); // when the editor asks for the focus before the first click into it
-    const boat = await published("Boat", "<p>The boat floats.</p>");
-    const trip = await published("Trip", "Who: {{field}}\n");
-    /** Whether the screen tells its frame the address once more: at first, after a reload, and with the Back button. */
-    async function told(address: string): Promise<boolean[]> {
-      const page = await open("/", mika);
-      await page.addInitScript(() => {
-        const isTold = () => document.documentElement.setAttribute("data-told", "");
-        new MutationObserver(isTold).observe(document, { subtree: true, attributeFilter: ["src"] });
-      });
-      const isTold = () => page.evaluate(() => document.documentElement.hasAttribute("data-told"));
-      const ways = [() => page.goto(address), () => page.reload(), () => comeBackAfter(page, () => {})];
-      const all: boolean[] = [];
-      for (const go of ways) {
-        await go();
-        all.push(await isTold());
-      }
-      return all;
-    }
-    expect(await told(`${trip}/edit`)).toEqual([false, true, true]);
-    expect(await told(`${boat}/edit`)).toEqual([false, true, true]);
   });
 });

@@ -6,7 +6,6 @@ import { env } from "../test/support/runtime.ts";
 import { DESK, expect, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import { problems } from "./checks.ts";
 import { agent, asksToPublish, changed, issue, type Person, person, published, shared } from "./seed.ts";
-import { STILL_OLD, TOO_FAINT, TOO_SMALL } from "./todays-look.ts";
 
 let mika: Person;
 
@@ -137,7 +136,7 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
 describe("every screen", () => {
   for (const [size, screen] of Object.entries({ "a desk": DESK, "a tablet": TABLET, "a phone": PHONE })) {
     it(`fits on ${size}, and can be read and used there`, async () => {
-      mayLog(/404|focus-without-user-activation/); // of "Nothing", and of the editor of HTML, which wants the focus
+      mayLog(/404/); // of "Nothing"
       const mine = await open("/", mika, screen);
       const guest = await open("/auth/login", undefined, screen);
       const wrong: string[] = [];
@@ -146,21 +145,19 @@ describe("every screen", () => {
         await page.goto(address);
         const shown = () => Promise.all(page.frames().map((f) => f.getByText(words).filter({ visible: true }).count()));
         await expect.poll(async () => Math.max(...(await shown())), `${name} shows "${words}"`).toBeGreaterThan(0);
-        const today = STILL_OLD.has(name) && { small: TOO_SMALL, faint: TOO_FAINT };
-        const found = await problems(page, { byFinger: screen !== DESK, ...today });
+        const found = await problems(page, { byFinger: screen !== DESK });
         wrong.push(...found.map((problem) => `${name}: ${problem}`));
       }
       expect(wrong).toEqual([]);
     });
   }
 
-  it("fits in Japanese on a phone as well, if it speaks it", async () => {
+  it("fits in Japanese on a phone as well", async () => {
     mayLog(/404/);
     const japanese = { ...PHONE, locale: "ja" };
     const [mine, guest] = [await open("/", mika, japanese), await open("/auth/login", undefined, japanese)];
     const wrong: string[] = [];
     for (const [name, [address]] of SCREENS) {
-      if (STILL_OLD.has(name)) continue;
       const page = FOR_GUESTS.includes(name) ? guest : mine;
       await page.goto(address);
       await expect(page.locator("html")).toHaveAttribute("lang", "ja");

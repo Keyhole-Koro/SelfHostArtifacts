@@ -40,7 +40,6 @@ import { siteLists } from "./site/lists.ts";
 import { assetResponse } from "./ui/assets.ts";
 import { FRAME_SCRIPT, PHRASES_SCRIPT, SITE_STYLE } from "./ui/document.ts";
 import { refuse } from "./ui/refused.ts";
-import ui from "./ui/ui.browser.ts?script";
 
 export const app = new Hono<AppEnv>();
 
@@ -81,13 +80,6 @@ app.route("/api/v1", api);
 app.route("/c", content);
 app.route("/hooks", hooks);
 app.route("/issues/files", issueFiles);
-const scripts = {
-  "ui.js": ui,
-};
-for (const [name, code] of Object.entries(scripts)) {
-  const headers = { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" };
-  app.get(`/assets/${name}`, (c) => c.body(code, 200, headers));
-}
 const ASSETS = [
   SITE_STYLE,
   FRAME_SCRIPT,

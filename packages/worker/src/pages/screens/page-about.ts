@@ -16,7 +16,7 @@ import type { VersionAuthor } from "../store.ts";
 import { siblingsOf } from "../tree.ts";
 import { whoSaved } from "../who.ts";
 import { parentChoices } from "./choices.ts";
-import type { PageShown } from "./page-shown.ts";
+import { draftName, type PageShown } from "./page-shown.ts";
 
 export interface AboutShown extends PageShown {
   details: PageDetails;
@@ -237,7 +237,7 @@ function deeds(shown: AboutShown): Html {
     may.change &&
     isLatest &&
     isHtml &&
-    html`<a class="row" href="/a/${page.id}/edit">${line("write", t.editSource)}</a>`
+    html`<a class="row" href="/a/${page.id}/edit" data-begun="${draftName(screen.viewer, page.id)}">${line("write", t.editSource)}</a>`
   }${may.change && html`<a class="row" href="/new?${String(below)}">${line("plus", t.newBelow)}</a>`}${
     may.change && opens({ key: "move", sign: "move", says: t.move, isOpen: beside.line === "move" }, move(shown))
   }${may.join && follow(shown)}<button type="button" class="row" data-copy="${screen.url.origin}/a/${page.id}" data-copied="${t.copied}">${line("copy", t.copyLink)}</button>

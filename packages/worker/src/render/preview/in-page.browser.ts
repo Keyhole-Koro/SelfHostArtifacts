@@ -30,6 +30,18 @@ HTMLElement.prototype.focus = function (how) {
   if (navigator.userActivation.hasBeenActive) focus.call(this, how);
 };
 
+// To Safari on an iPad a finger has pressed something only if that, or what it is in below the body, listens for it.
+const nothing = () => {};
+const listen = () => {
+  for (const part of document.body.children) part.addEventListener("click", nothing);
+};
+document.addEventListener("DOMContentLoaded", () => {
+  listen();
+  new MutationObserver(listen).observe(document.body, { childList: true });
+});
+// It would show so by a grey ground under all of that.
+document.documentElement.style.setProperty("-webkit-tap-highlight-color", "transparent");
+
 // After the page itself, which may have a use for either.
 window.addEventListener("submit", (event) => event.preventDefault());
 window.addEventListener("click", (event) => {
