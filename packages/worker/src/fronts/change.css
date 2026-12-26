@@ -275,6 +275,10 @@
   grid-auto-columns: auto;
   margin: 0;
 }
+/* No bold letters: the buttons beside the chosen one would move. */
+.whereto > .seg > * {
+  font-weight: 400;
+}
 .whereto button:disabled {
   opacity: 0.4;
 }
