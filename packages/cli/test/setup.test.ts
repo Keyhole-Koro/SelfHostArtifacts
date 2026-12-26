@@ -71,12 +71,12 @@ describe("artifact setup on a computer that is paired already", () => {
       expect(r).toMatchObject({ code: 0, stderr: "" });
       expect(r.stdout).toContain(`✓ already paired with ${f.origin} as "laptop"\n`);
       expect(r.stdout.includes("It keeps that name.")).toBe(args[0] === "--name");
-      expect(r.stdout).toContain('✓ claude: MCP server "artifact" registered');
+      expect(r.stdout).toContain('✓ claude: MCP server "okiba" registered');
     }
     expect(files()).toEqual(before);
     expect(pairings()).toEqual([]);
     expect(registered().match(/^mcp add /gm)).toHaveLength(3);
-    expect(existsSync(join(f.work, ".claude", "skills", "selfhost-artifact-publish", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(f.work, ".claude", "skills", "okiba-publish", "SKILL.md"))).toBe(true);
   });
 
   it("changes nothing when the site cannot say whether the key works", async () => {
@@ -124,7 +124,7 @@ describe("telling the agents of the MCP server", () => {
     expect(r).toMatchObject({ code: 1, stderr: "" });
     expect(r.stdout).toMatch(/✗ codex: could not register the MCP server\n {2}Could not run codex: .*ENOENT/);
     expect(r.stdout).toContain("✗ gemini: could not register the MCP server\n  The settings cannot be written.\n");
-    expect(r.stdout).toContain('✓ claude: MCP server "artifact" registered');
+    expect(r.stdout).toContain('✓ claude: MCP server "okiba" registered');
     // Whether codex has it still is not known. Gemini CLI said that it does not.
     expect(await f.run(["uninstall", "--agent", "gemini"], { env })).toMatchObject({ code: 0 });
     const left = await f.run(["uninstall"], { env });
@@ -139,14 +139,14 @@ describe("telling the agents of the MCP server", () => {
         `echo "$2" >> "$HOME/claude.log"
         case "$2" in
           add) ${add};;
-          remove) rm "$HOME/registered" || exit 1;;
+          remove) rm "$HOME/registered-$5" || exit 1;;
         esac`,
       );
-    const isThere = () => existsSync(join(f.work, "registered"));
-    writeFileSync(join(f.work, "registered"), "");
-    claude('[ -e "$HOME/registered" ] && { echo "It exists already"; exit 1; }; touch "$HOME/registered"');
+    const isThere = () => existsSync(join(f.work, "registered-okiba"));
+    writeFileSync(join(f.work, "registered-okiba"), "");
+    claude('[ -e "$HOME/registered-$5" ] && { echo "It exists already"; exit 1; }; touch "$HOME/registered-$5"');
     expect(await setup("--agent", "claude")).toMatchObject({ code: 0 });
-    expect(registered()).toBe("add\nremove\nadd\n");
+    expect(registered(), "and the one of the old name goes").toBe("add\nremove\nadd\nremove\n");
     expect(isThere()).toBe(true);
 
     program("bin/claude", 'echo "This version has no $1."; exit 1');
@@ -160,7 +160,7 @@ describe("telling the agents of the MCP server", () => {
     const script = process.argv[1]!;
     const { PATH: path, HOME: home } = process.env;
     const fetched = "npm/_npx/1f/node_modules";
-    program(`${fetched}/.bin/artifact`, "");
+    program(`${fetched}/.bin/okiba`, "");
     program(`${fetched}/@keyhole-koro/artifacts/dist/cli.js`, "");
     useProfile(f);
     const log = mock.method(console, "log", () => undefined);
@@ -174,9 +174,9 @@ describe("telling the agents of the MCP server", () => {
       expect(f.requests).toEqual([]);
       expect(registered()).toBe("");
       // One that is installed as well is there to stay.
-      program("bin/artifact", "");
+      program("bin/okiba", "");
       await runCommand(["setup", "--agent", "claude", "--skip-login"]);
-      expect(registered()).toBe("mcp add --scope user artifact -- artifact mcp\n");
+      expect(registered()).toBe("mcp add --scope user okiba -- okiba mcp\nmcp remove --scope user artifact\n");
     } finally {
       log.mock.restore();
       process.argv[1] = script;

@@ -25,23 +25,24 @@ export function detectAgents(): AgentCommand[] {
   return AGENTS.filter(onPath);
 }
 
-/** MCP server name: "artifact", or "artifact-<profile>" for other profiles. */
-export function serverName(): string {
-  const profile = profileName();
-  return profile === "default" ? "artifact" : `artifact-${profile}`;
-}
+/** The name of the MCP server: "okiba", or "okiba-<profile>" for other profiles. */
+export const serverName = (): string => nameIn("okiba");
+/** What an agent knew it by up to 0.10. */
+const oldServerName = (): string => nameIn("artifact");
+
+const nameIn = (name: string): string => (profileName() === "default" ? name : `${name}-${profileName()}`);
 
 /** The folder of commands that npx, or a project's script, has on the PATH only while it runs. */
 const FOR_NOW = /[\\/]node_modules[\\/]\.bin[\\/]/;
 /** Where npx, pnpm dlx and bunx keep what they fetch to run it once. */
 const FETCHED = /[\\/](_npx|dlx|bunx-[^\\/]+)[\\/]/;
 
-/** How agents are to start the MCP server: `artifact mcp` when that is on the PATH to stay, else node with this script. */
+/** How agents are to start the MCP server: `okiba mcp` when that is on the PATH to stay, else node with this script. */
 export function launchCommand(): string[] {
   const args = [...(profileName() === "default" ? [] : ["--profile", profileName()]), "mcp"];
-  const isInstalled = filesOf("artifact").some((file) => !FOR_NOW.test(file));
+  const isInstalled = filesOf("okiba").some((file) => !FOR_NOW.test(file));
   // On Windows it is a .cmd file there, which not every agent can start.
-  if (isInstalled && process.platform !== "win32") return ["artifact", ...args];
+  if (isInstalled && process.platform !== "win32") return ["okiba", ...args];
   const script = realpathSync(process.argv[1]!);
   if (FETCHED.test(script))
     throw new ArtifactError(
@@ -70,17 +71,29 @@ async function mcp(agent: AgentCommand, ...args: string[]): Promise<Outcome> {
 /** Codex has one place for its servers; for the others, all projects of this user are named. */
 const scope = (agent: AgentCommand) => (agent === "codex" ? [] : ["--scope", "user"]);
 
-/** Registers the MCP server with the agent's own command, in the place of an older registration. */
+/** Registers the MCP server with the agent's own command, in the place of an older registration, also one of the old name. */
 export async function registerMcp(agent: AgentCommand, launch: string[]): Promise<Outcome> {
+  const added = await addMcp(agent, launch);
+  if (added.ok) await removeMcp(agent, oldServerName());
+  return added;
+}
+
+async function addMcp(agent: AgentCommand, launch: string[]): Promise<Outcome> {
   const add = () => mcp(agent, "add", ...scope(agent), serverName(), ...(agent === "gemini" ? [] : ["--"]), ...launch);
   const added = await add();
   // Claude Code refuses a name that it has already. Only then the older one is taken out first: it works until then.
-  if (added.ok || !(await unregisterMcp(agent)).ok) return added;
+  if (added.ok || !(await removeMcp(agent, serverName())).ok) return added;
   return add();
 }
 
-export const unregisterMcp = (agent: AgentCommand): Promise<Outcome> =>
-  mcp(agent, "remove", ...scope(agent), serverName());
+const removeMcp = (agent: AgentCommand, name: string) => mcp(agent, "remove", ...scope(agent), name);
+
+/** Takes the MCP server away under both names. What it says is about the one that was there. */
+export async function unregisterMcp(agent: AgentCommand): Promise<Outcome> {
+  const old = await removeMcp(agent, oldServerName());
+  const now = await removeMcp(agent, serverName());
+  return old.ok ? old : now;
+}
 
 /** Codex and Gemini CLI both read ~/.agents/skills; Claude Code reads ~/.claude/skills. */
 export function skillDirsFor(agents: readonly AgentCommand[]): string[] {

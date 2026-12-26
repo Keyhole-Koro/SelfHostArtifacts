@@ -1,11 +1,11 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { SET_FILE, setFileSchema } from "@artifact/shared";
+import { OLD_SET_FILE, SET_FILE, setFileSchema } from "@artifact/shared";
 import { ArtifactError } from "../error.ts";
 
-/** What artifact-set.json in this folder says of its pages. */
+/** What the set file in this folder says of its pages. */
 export function readSetFile(dir: string) {
-  const path = join(dir, SET_FILE);
+  const path = join(dir, existsSync(join(dir, SET_FILE)) ? SET_FILE : OLD_SET_FILE);
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(path, "utf8"));

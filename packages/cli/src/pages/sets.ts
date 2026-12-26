@@ -1,5 +1,6 @@
 import { join, resolve } from "node:path";
 import {
+  OLD_SET_FILE,
   SET_FILE,
   type SetPageResult,
   type SetPublishResponse,
@@ -42,7 +43,9 @@ export async function publishSet(input: PublishInput): Promise<PublishedSet> {
   const set = readSetFile(dir);
   const s = session();
   const { files: paths, left_out } = filesIn(dir);
-  const files = paths.filter((path) => path !== SET_FILE).map((path) => readLocal(path, join(dir, path)));
+  const files = paths
+    .filter((path) => path !== SET_FILE && path !== OLD_SET_FILE)
+    .map((path) => readLocal(path, join(dir, path)));
   const pages = set.pages.map((p) => {
     const entry = files.find((f) => f.published === p.entry);
     if (!entry) throw new ArtifactError(`${p.key}: ${p.entry} is not in ${dir}.`, "no_entry");

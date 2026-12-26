@@ -11,7 +11,8 @@
   },
   "type": "module",
   "bin": {
-    "artifact": "dist/cli.js"
+    "artifact": "dist/cli.js",
+    "okiba": "dist/cli.js"
   },
   "files": [
     "dist",

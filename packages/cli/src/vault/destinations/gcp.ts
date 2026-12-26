@@ -2,6 +2,7 @@ import type { VaultTargetSpec } from "@artifact/shared";
 import { sha256Hex, utf8 } from "../../bytes.ts";
 import { ArtifactError } from "../../error.ts";
 import { type Ran, runProgram } from "../../program.ts";
+import { setting } from "../../setting.ts";
 import { said, toolFailed } from "../printed.ts";
 import type { Destination } from "./destination.ts";
 
@@ -9,7 +10,7 @@ import type { Destination } from "./destination.ts";
 
 /** ARTIFACT_GCLOUD names a wrapper to run in its place. */
 const gcloud = (args: string[], input?: Uint8Array) =>
-  runProgram(process.env["ARTIFACT_GCLOUD"] || "gcloud", ["secrets", "versions", ...args], { input });
+  runProgram(setting("GCLOUD") || "gcloud", ["secrets", "versions", ...args], { input });
 
 /** The version number in gcloud's "Created version [3] of the secret [name]." */
 export function gcloudVersionOf(output: string): string | undefined {

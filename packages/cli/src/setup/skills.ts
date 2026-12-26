@@ -5,17 +5,16 @@ import { command } from "../operation.ts";
 import { value } from "../options.ts";
 import { AGENTS, type AgentCommand, agentsFrom, skillDirsFor } from "./agents.ts";
 
-/** Marks a skill folder as installed by `artifact`, so we only ever replace or remove our own. */
-const MARKER = ".installed-by-artifact";
+/** Marks a skill folder as installed by this command, which only ever replaces or removes its own. */
+const MARKER = ".installed-by-okiba";
+const isOwn = (skill: string): boolean =>
+  [MARKER, ".installed-by-artifact"].some((marker) => existsSync(join(skill, marker)));
 
-/**
- * Names our skills had in 0.1.0. They collided with Claude Code's own artifact-design skill and
- * hid it, so they are removed (when they carry our marker) whenever skills are installed.
- */
-const LEGACY_SKILLS = ["artifact-design", "artifact-publish"];
+/** What our skills were called up to 0.10, and in 0.1.0. Those that are ours go whenever the skills are installed. */
+const LEGACY_SKILLS = ["selfhost-artifact-design", "selfhost-artifact-publish", "artifact-design", "artifact-publish"];
 
 function removeOwn(targetDir: string, names: string[]): string[] {
-  const own = names.filter((name) => existsSync(join(targetDir, name, MARKER)));
+  const own = names.filter((name) => isOwn(join(targetDir, name)));
   for (const name of own) rmSync(join(targetDir, name), { recursive: true, force: true });
   return own;
 }
@@ -24,7 +23,7 @@ function removeOwn(targetDir: string, names: string[]): string[] {
 function bundledSkillsDir(): string {
   const here = dirname(fileURLToPath(import.meta.url));
   for (const candidate of [join(here, "..", "skills"), join(here, "..", "..", "..", "..", "skills")])
-    if (existsSync(join(candidate, "selfhost-artifact-design", "SKILL.md"))) return candidate;
+    if (existsSync(join(candidate, "okiba-design", "SKILL.md"))) return candidate;
   throw new Error("The bundled skills are missing from this installation.");
 }
 
@@ -42,7 +41,7 @@ export function installSkills(targetDir: string): SkillInstall {
   mkdirSync(targetDir, { recursive: true });
   for (const skill of readdirSync(source)) {
     const dest = join(targetDir, skill);
-    if (existsSync(dest) && !existsSync(join(dest, MARKER))) {
+    if (existsSync(dest) && !isOwn(dest)) {
       result.skipped.push(skill);
       continue;
     }

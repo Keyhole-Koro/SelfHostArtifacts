@@ -94,7 +94,7 @@ export function runCli(args: string[], env: Record<string, string>, around: Arou
 /** A home directory with the profile of a computer that is paired with the site at `host`. */
 export function pairedHome(host: string): { work: string; profile: string; publicKey: KeyObject } {
   const work = mkdtempSync(join(tmpdir(), "artifact-cli-fixture-"));
-  const profile = join(work, "config", "artifact", "default");
+  const profile = join(work, "config", "okiba", "default");
   mkdirSync(profile, { recursive: true, mode: 0o700 });
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   writeFileSync(join(profile, "key.pem"), privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });

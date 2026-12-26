@@ -5,6 +5,7 @@ import {
   extensionOf,
   type Manifest,
   type Noted,
+  OLD_SET_FILE,
   type PublishResponse,
   SET_FILE,
 } from "@artifact/shared";
@@ -104,7 +105,7 @@ async function pageToUpdate(
 
 export async function publishPage(input: PublishInput): Promise<Published | PublishedSet> {
   const target = resolve(input.file_path);
-  if (existsSync(join(target, SET_FILE))) return publishSet(input);
+  if ([SET_FILE, OLD_SET_FILE].some((name) => existsSync(join(target, name)))) return publishSet(input);
   if (input.prune)
     throw badArgs(`--prune is for a folder with ${SET_FILE}: a set's pages that its build no longer makes.`);
   const s = session();

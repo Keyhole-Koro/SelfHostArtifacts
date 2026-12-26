@@ -96,7 +96,7 @@ export async function runCommand(args: string[]): Promise<void> {
 
   const { command, line } = readLine(args);
   const { profile, json } = line.options;
-  if (typeof profile === "string") process.env["ARTIFACT_PROFILE"] = profile;
+  if (typeof profile === "string") process.env["OKIBA_PROFILE"] = profile;
   const result = await command.run(line);
   if (command.failed?.(result)) process.exitCode = 1;
   if (!command.text) return;

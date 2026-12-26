@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { profileDir, profileName, writePrivateFile } from "../profile.ts";
+import { setting } from "../setting.ts";
 
 /**
  * Where the device's vault key (a P-256 private key as JWK JSON) lives: the operating system's
@@ -11,6 +12,7 @@ import { profileDir, profileName, writePrivateFile } from "../profile.ts";
 
 export type KeyStore = "keyring" | "file";
 
+/** The name from before the command was called Okiba: the keys that are there are found by it. */
 const SERVICE = "artifact";
 const account = () => `${profileName()}/vault-key`;
 export const vaultKeyFile = () => join(profileDir(), "vault-key.json");
@@ -28,7 +30,7 @@ interface KeyringLibrary {
 export const keyringLibrary = { load: () => import("@napi-rs/keyring") as Promise<KeyringLibrary> };
 
 /** Set by `ARTIFACT_KEYRING=file`: the keyring is neither read nor written. */
-export const keyringOff = (): boolean => process.env["ARTIFACT_KEYRING"] === "file";
+export const keyringOff = (): boolean => setting("KEYRING") === "file";
 
 /**
  * The key's place in the keyring; throws when there is no keyring to be reached. On Linux the library must

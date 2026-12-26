@@ -112,7 +112,7 @@ beforeEach(async () => {
   });
   delete process.env["ARTIFACT_PROFILE"];
   for (const computer of ["laptop", "desktop"]) {
-    const profile = join(f.work, computer, "artifact/default");
+    const profile = join(f.work, computer, "okiba/default");
     cpSync(f.profile, profile, { recursive: true });
     const config = JSON.parse(readFileSync(join(profile, "config.json"), "utf8")) as object;
     writeFileSync(

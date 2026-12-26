@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { flag, type Given, value } from "../options.ts";
 import { onPath } from "../program.ts";
+import { setting } from "../setting.ts";
 
 /** What every command that opens a page takes. */
 export const BROWSER_OPTIONS = { browser: value, "no-browser": flag };
@@ -63,7 +64,7 @@ function browserCommand(choice: string | undefined): string[] {
  */
 export function openBrowser(url: string, options: Given<typeof BROWSER_OPTIONS>): void {
   if (options["no-browser"]) return;
-  const choice = options.browser || process.env["ARTIFACT_BROWSER"] || process.env["BROWSER"] || undefined;
+  const choice = options.browser || setting("BROWSER") || process.env["BROWSER"] || undefined;
   if (choice && /^(none|false|0|off)$/i.test(choice)) return;
   const [command, ...args] = browserCommand(choice);
   try {

@@ -87,7 +87,7 @@ describe("keystore (file fallback)", () => {
     expect(await loadVaultKeys()).toEqual({ keys: [] });
     const json = JSON.stringify((await generateKeyPair()).privateJwk);
     expect(await saveVaultKey(json)).toBe("file");
-    const path = join(process.env["XDG_CONFIG_HOME"]!, "artifact", "default", "vault-key.json");
+    const path = join(process.env["XDG_CONFIG_HOME"]!, "okiba", "default", "vault-key.json");
     expect(readFileSync(path, "utf8")).toBe(json);
     expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(await loadVaultKeys()).toEqual({ keys: [{ json, store: "file" }] });

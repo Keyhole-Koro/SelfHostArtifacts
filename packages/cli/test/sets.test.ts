@@ -202,7 +202,7 @@ describe("publishing a folder with artifact-set.json", () => {
     const page = join(mkdtempSync(join(f.work, "page-")), "page.html");
     writeFileSync(page, "<h1>One page</h1>");
     await expect(publishPage({ file_path: page, prune: true })).rejects.toThrow(
-      /--prune is for a folder with artifact-set\.json/,
+      /--prune is for a folder with okiba-set\.json/,
     );
     expect(setRequest).toBeUndefined();
   });

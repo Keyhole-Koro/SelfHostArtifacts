@@ -15,9 +15,10 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { ArtifactError } from "./error.ts";
 import { alone } from "./lock.ts";
+import { setting } from "./setting.ts";
 
 /**
- * What the command keeps on this computer is in a folder for each profile, ~/.config/artifact/<profile>/:
+ * What the command keeps on this computer is in a folder for each profile, ~/.config/okiba/<profile>/:
  *   config.json                   the site's host, this device's id, and its public key for the vault
  *   key.pem                       the device's Ed25519 private key, which signs its requests (0600)
  *   state.json                    which local file was published as which page
@@ -49,13 +50,18 @@ interface State {
   files: Record<string, PublishedFile>;
 }
 
+/**
+ * Up to 0.10 the folder was ~/.config/artifact. A computer that has it keeps it, where it is: an older version of the
+ * command, which an agent may still be running, looks for the same keys and notes there.
+ */
 function configRoot(): string {
   const base = process.env["XDG_CONFIG_HOME"] || join(homedir(), ".config");
-  return join(base, "artifact");
+  const [now, before] = [join(base, "okiba"), join(base, "artifact")];
+  return !existsSync(now) && existsSync(before) ? before : now;
 }
 
 export function profileName(): string {
-  return process.env["ARTIFACT_PROFILE"] || "default";
+  return setting("PROFILE") || "default";
 }
 
 export function profileDir(profile = profileName()): string {
