@@ -108,6 +108,12 @@ issueForms.post(`${KEY}/delete`, onlyOwner, fromForm, async (c) => {
   return c.redirect(addressAfter({ url: list, viewer: c.var.viewer }, "deleted", `${keyOf(issue)}.${issue.id}`), 303);
 });
 
+/** What stands in the field for a comment. */
+function written(text = ""): string {
+  if (!text.trim()) throw new Refusal(400, "nothing_written", "Write something first.");
+  return checked(issueCommentBody, text, "too_long");
+}
+
 /** A comment, or (`decides`) what the owner decided: a choice, a word of their own, or that there is nothing to decide. */
 issueForms.post(`${KEY}/comments`, passkeyed, fromForm, async (c) => {
   const { work, viewer } = c.var;
@@ -123,7 +129,7 @@ issueForms.post(`${KEY}/comments`, passkeyed, fromForm, async (c) => {
   }
   const text = [decides ? f.one("choice")?.trim() : "", f.one("body")?.trim()].filter(Boolean).join("\n\n");
   if (!text && decides) throw new Refusal(400, "empty", "Pick a choice or write what you decided.");
-  const body = checked(issueCommentBody, text);
+  const body = written(text);
   const id = decides
     ? await answer(work, issue, { body, replyTo, asOf })
     : await addComment(work, issue, { body, replyTo });
@@ -134,7 +140,7 @@ issueForms.post(`${KEY}/comments`, passkeyed, fromForm, async (c) => {
 issueForms.post(`${KEY}/comments/:id`, passkeyed, fromForm, async (c) => {
   const { issue, comment } = await itsComment(c);
   checkWriter(c.var.work, comment);
-  await editComment(c.var.work, issue, comment.id, checked(issueCommentBody, (await formFields(c)).one("body")));
+  await editComment(c.var.work, issue, comment.id, written((await formFields(c)).one("body")));
   return c.redirect(`/issues/${keyOf(issue)}#c-${comment.id}`, 303);
 });
 

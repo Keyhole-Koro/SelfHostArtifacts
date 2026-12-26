@@ -1,4 +1,4 @@
-import { type IssueState, MAX_ISSUE_FILE_BYTES, MAX_ISSUE_LABELS } from "@artifact/shared";
+import { type IssueState, MAX_ISSUE_COMMENT, MAX_ISSUE_FILE_BYTES, MAX_ISSUE_LABELS } from "@artifact/shared";
 import { firstLine } from "../render/markdown.ts";
 import { inLanguages } from "../ui/lang.ts";
 import type { Refused } from "../ui/refused.ts";
@@ -28,6 +28,8 @@ export const ISSUE_REFUSED = inLanguages<Refused<About>>({
     nothing_asked: "Nothing waits for a decision here any more.",
     gone_on: ({ issue }) => `${issue} has moved on since, so this can’t be undone. Write a comment instead.`,
     empty: "Pick a choice, or write your answer.",
+    nothing_written: "Write something first.",
+    too_long: `A comment can have ${MAX_ISSUE_COMMENT} characters at most.`,
     body_conflict: "Somebody changed the same place while you were writing, so nothing is saved yet.",
     no_box: "The description changed meanwhile. It stands here as it is now.",
     no_milestone: "There is no such milestone any more.",
@@ -45,6 +47,8 @@ export const ISSUE_REFUSED = inLanguages<Refused<About>>({
     nothing_asked: "判断を待っているものは、もうありません。",
     gone_on: ({ issue }) => `${issue}は、そのあと動きがあったので元に戻せません。コメントで伝えてください。`,
     empty: "答えを選ぶか、書いてください。",
+    nothing_written: "何か書いてから送ってください。",
+    too_long: `コメントは${MAX_ISSUE_COMMENT}文字までです。`,
     not_found: "見つかりません。もうないか、番号が違います。",
     not_owner: "判断できるのはオーナーだけです。",
     not_yours: "書き直せるのは、自分のコメントだけです。",

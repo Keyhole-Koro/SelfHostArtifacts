@@ -132,4 +132,12 @@ describe("the field for the agent at the foot of an issue", () => {
       text: `${key} has moved on since, so this can’t be undone. Write a comment instead.`,
     });
   });
+
+  it("says in the reader's language that spaces alone tell nothing", async () => {
+    const key = await issue("Harbor", "Fold the sails", { state: "todo" });
+    const spaces = { body: "  \n " };
+    const answer = await send(`/issues/${key}/comments`, spaces, owner, JA);
+    expect(answer).toMatchObject({ status: 400, text: "何か書いてから送ってください。" });
+    expect((await send(`/issues/${key}/comments`, spaces)).text).toBe("Write something first.");
+  });
 });
