@@ -110,7 +110,7 @@ asked for in one round trip.
 1. **There is one way to draw a thing.** Rows, states, times and numbers are in `ui/parts.ts`, fields and lists of a form in
    `ui/forms.ts`, values, labels and lines that open in `ui/pieces.ts`, comments in `ui/comment.ts`, signs in `ui/icons.ts`.
 2. **Sizes and colours have names**, in `ui/style/base.css`. Ink says what one can do, the hue of a project which project it
-   is, and vermilion only that something waits for the reader. A screen has one filled button at most.
+   is, and vermilion only that something waits for the reader. A sheet has one filled button at most: the centre, or a pane.
 3. **All styles are one file.** `ui/style/site.css` takes the others in, so a class is a name for the whole site: look first
    whether it is taken, also by what Markdown becomes.
 4. **Its words are in both languages**, in the `words.ts` beside it, made with `inLanguages()`. The browser says which one

@@ -26,7 +26,6 @@ export const FRAME_WORDS = inLanguages({
     close: "Close",
     back: "Back",
     undo: "Undo",
-    chooseProject: "Choose a project",
     copy: "Copy",
     copied: "Copied",
     onlyLooks: "This browser only looks: it was signed in by a link from a computer.",
@@ -51,7 +50,6 @@ export const FRAME_WORDS = inLanguages({
     close: "閉じる",
     back: "戻る",
     undo: "元に戻す",
-    chooseProject: "プロジェクトを選ぶ",
     copy: "コピー",
     copied: "コピーしました",
     onlyLooks: "このブラウザーは見るだけです。パソコンのリンクでログインしています。",
@@ -62,7 +60,6 @@ export const FRAME_WORDS = inLanguages({
 export interface KindWords {
   issues: string;
   pages: string;
-  nIssues: (n: number) => string;
   nPages: (n: number) => string;
   states: Record<IssueState, string>;
   priorities: Record<(typeof PRIORITY_NAMES)[number], string>;
@@ -73,7 +70,6 @@ export const KIND_WORDS = inLanguages<KindWords>({
   en: {
     issues: "Issues",
     pages: "Pages",
-    nIssues: (n) => `${n} issue${n === 1 ? "" : "s"}`,
     nPages: (n) => `${n} page${n === 1 ? "" : "s"}`,
     states: {
       backlog: "Backlog",
@@ -88,7 +84,6 @@ export const KIND_WORDS = inLanguages<KindWords>({
   ja: {
     issues: "課題",
     pages: "ページ",
-    nIssues: (n) => `${n}件の課題`,
     nPages: (n) => `${n}ページ`,
     states: {
       backlog: "バックログ",
