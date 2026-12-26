@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import type { AppEnv, Viewer } from "../core/app.ts";
-import { AHEAD_COOKIE, foldedCookie } from "./cookies.ts";
+import { AHEAD_COOKIE, foldedCookie, issuesCookie } from "./cookies.ts";
 import { type Lang, langOf } from "./lang.ts";
 import type { Clock } from "./when.ts";
 
@@ -20,6 +20,8 @@ export interface Screen extends Visit {
   viewer: Viewer;
   /** The panes that they folded or unfolded in this browser, where this screen is. */
   folded: Partial<Record<Pane, boolean>>;
+  /** The issues here were on a board when they chose between that and the list the last time, in this browser. */
+  onBoard: boolean;
 }
 
 export function visitOf(c: Context<AppEnv>): Visit {
@@ -36,6 +38,7 @@ export const screenOf = (c: Context<AppEnv>, project = ""): Screen => ({
   ...visitOf(c),
   viewer: c.var.viewer,
   folded: foldedIn(getCookie(c, foldedCookie(project)) ?? ""),
+  onBoard: getCookie(c, issuesCookie(project)) === "board",
 });
 
 /** "left:1,right:0" says that the left pane is folded and the right one is not, whatever a front says. */

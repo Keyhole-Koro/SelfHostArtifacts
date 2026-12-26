@@ -35,7 +35,7 @@ siteLists.get("/:kind{issues|pages}", signedIn, async (c) => {
   const now = loose ? undefined : addressNow(url);
   if (now) return c.redirect(now, 302);
 
-  const spot = spotIn(url);
+  const spot = spotIn(url, screen.onBoard);
   const { open } = spot;
   const look: WideLook = {
     reader: work,

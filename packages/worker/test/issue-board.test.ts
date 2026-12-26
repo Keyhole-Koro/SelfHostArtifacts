@@ -94,6 +94,41 @@ describe("the board of a project", () => {
     expect(linkTo(nothing, "Show all")).toBe(HARBOR);
   });
 
+  it("is what a browser gets again in which it was chosen last, where the address names no other way", async () => {
+    const remembers = (way: string) => ({ ...owner, cookie: `${owner.cookie}; issues.Harbor=${way}` });
+    const isBoard = (html: string) => html.includes('class="board"');
+    const onBoard = remembers("board");
+    const plain = await centre("/p/Harbor/issues", onBoard);
+    expect(isBoard(plain)).toBe(true);
+    expect(linkTo(plain, "List"), "which has to be said then").toBe("/p/Harbor/issues?as=list");
+    expect(linkTo(plain, "Board")).toBe(HARBOR);
+    expect(isBoard(await centre("/p/Harbor/issues?issues.label=Gear&q=the", onBoard)), "narrowed too").toBe(true);
+
+    const list = await centre("/p/Harbor/issues?as=list", onBoard);
+    expect(isBoard(list)).toBe(false);
+    expect(linkTo(list, "Open 4"), "whoever looks at the list stays in it").toBe("/p/Harbor/issues?as=list");
+    expect(linkTo(list, "Not begun 2")).toBe("/p/Harbor/issues?as=list&issues.state=todo");
+    // A board has all states and no questions: an address that names one of these means the list.
+    for (const narrowed of ["issues.state=todo", "issues.waiting=true", "issues.state=done&page=1"]) {
+      const html = await centre(`/p/Harbor/issues?${narrowed}`, onBoard);
+      expect(isBoard(html), narrowed).toBe(false);
+      expect(linkTo(html, "List"), narrowed).toBe(`/p/Harbor/issues?${narrowed.replace("&page=1", "")}&as=list`);
+    }
+
+    expect(isBoard(await centre("/p/Harbor/issues", remembers("list")))).toBe(false);
+    expect(isBoard(await centre("/p/Harbor/issues", remembers("anything")))).toBe(false);
+    expect(isBoard(await centre(HARBOR, remembers("list"))), "the address comes first").toBe(true);
+    expect(linkTo(await centre(HARBOR, remembers("list")), "List")).toBe("/p/Harbor/issues");
+    expect(isBoard(await centre("/p/Harbor/issues")), "and it is this project alone").toBe(false);
+    expect(isBoard(await centre("/issues", onBoard)), "the issues of all projects are remembered by themselves").toBe(
+      false,
+    );
+    expect(isBoard(await centre("/issues", { ...owner, cookie: `${owner.cookie}; issues.=board` }))).toBe(true);
+    // What says which way a press chooses is for the script, which keeps it (ui/frame/ways.browser.ts).
+    expect(plain).toMatch(/<a href="\/p\/Harbor\/issues\?as=list" data-remember="issues\.Harbor=list">List<\/a>/);
+    expect(plain).toMatch(/data-remember="issues\.Harbor=board" aria-current="true">Board</);
+  });
+
   it("has the first of what only grows, and leads to all of it", async () => {
     await json("POST", "/api/v1/issues/trackers", { project: "Long", key: "LONG" });
     await env.DB.batch([

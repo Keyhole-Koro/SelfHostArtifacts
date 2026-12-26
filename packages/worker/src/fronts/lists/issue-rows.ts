@@ -13,7 +13,7 @@ import { FRONT_WORDS } from "../words.ts";
 import { foundIn, isNarrowed, MANY } from "./counts.ts";
 import type { ListPlace } from "./index.ts";
 import type { IssueWay } from "./issues.ts";
-import { drawNothing, drawPart, drawTakeOffs } from "./parts.ts";
+import { drawNothing, drawPart, drawTakeOffs, listAs } from "./parts.ts";
 import { LIST_WORDS } from "./words.ts";
 
 const ROWS = 50;
@@ -86,8 +86,15 @@ export function issueRows(it: ListPlace): IssueWay {
     const t = LIST_WORDS[lang];
     const open = counted.filter(({ state }) => !isClosed(state!));
     const waits = sum(open.map((row) => row.waits));
+    // Whoever looks at the list stays in it, also where the board would come by itself.
     const to = (state: string | null, waiting: string | null) =>
-      addressWith(url, { "issues.state": state, "issues.waiting": waiting, open: null, page: null });
+      addressWith(url, {
+        "issues.state": state,
+        "issues.waiting": waiting,
+        open: null,
+        page: null,
+        as: listAs(scene.screen),
+      });
     const there = STATES.map((state) => ({ state, n: counted.find((row) => row.state === state)?.n ?? 0 }));
     // The other chips show a state, and those that wait.
     const others = ["milestone", "label", "priority", ...(asks ? [] : ["waiting"])];

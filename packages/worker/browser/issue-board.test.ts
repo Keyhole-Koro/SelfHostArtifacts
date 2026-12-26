@@ -2,7 +2,7 @@
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator, Page } from "playwright";
 import { answered, BROWSER, comeBack, DESK, expect, hold, mayLog, open, PHONE, TABLET } from "./browser.ts";
-import { beside, centre, follow, place, press, said } from "./project.ts";
+import { beside, centre, follow, place, places, press, right, said, titles } from "./project.ts";
 import { changed, issue, type Person, person } from "./seed.ts";
 
 let mika: Person;
@@ -215,6 +215,50 @@ describe("a board", () => {
     await card(page, "Sweep the pier").tap();
     await expect(beside(page, "SHO-1")).toBeVisible();
     await expect(card(page, "Sweep the pier")).toBeInViewport({ ratio: 1 });
+  });
+
+  it("is what one comes back to after it was chosen, until the list is", async () => {
+    await issue("Caulk the seams", { project: "Bight", key: "BIG", state: "todo" });
+    await issue("Mend the net", { project: "Fjord", key: "FJO", state: "todo" });
+    const page = await open("/p/Bight/issues", mika);
+    const asked: string[] = [];
+    page.on("request", (request) => request.url().includes("/p/Bight") && asked.push(new URL(request.url()).search));
+    const way = (name: string) => centre(page).getByRole("link", { name, exact: true });
+    const leaveAndReturn = async () => {
+      await follow(places(page), /^Top/);
+      await expect(page).toHaveURL(/\/p\/Bight$/);
+      await follow(places(page), /^Issues/);
+      await expect(page).toHaveURL(/\/p\/Bight\/issues$/);
+    };
+    await way("Board").click();
+    await expect(column(page, "Not begun")).toBeVisible();
+    expect(asked, "once, and drawn with what was chosen").toEqual(["?as=board"]);
+    await leaveAndReturn();
+    await expect(column(page, "Not begun")).toBeVisible();
+    await expect(way("Board")).toHaveAttribute("aria-current", "true");
+
+    // From an issue that was opened on it, and after that is deleted.
+    await card(page, "Caulk the seams").click();
+    await follow(beside(page, "BIG-1"), "Open the issue");
+    await follow(page.getByRole("navigation", { name: "Where this is" }), "Issues");
+    await expect(column(page, "Not begun")).toBeVisible();
+    await page.goBack();
+    await press(right(page), "Delete the issue");
+    await expect(said(page)).toContainText("BIG-1 is deleted");
+    await expect(page.locator(".board")).toBeVisible();
+    await press(said(page), "Undo");
+    await expect(card(page, "Caulk the seams")).toBeVisible();
+
+    await page.goto("/p/Fjord/issues");
+    await expect(centre(page).locator(".board"), "another project is as it was left itself").toHaveCount(0);
+    await page.goto("/p/Bight/issues");
+    await expect(column(page, "Not begun")).toBeVisible();
+    await way("List").click();
+    await expect(centre(page).locator(".board")).toHaveCount(0);
+    await expect(way("List")).toHaveAttribute("aria-current", "true");
+    await leaveAndReturn();
+    await expect.poll(() => titles(page)).toEqual(["Caulk the seams"]);
+    await expect(centre(page).locator(".board")).toHaveCount(0);
   });
 
   it("is on the way back as one has left it", async () => {
