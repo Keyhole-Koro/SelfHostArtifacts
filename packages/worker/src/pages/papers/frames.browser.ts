@@ -7,14 +7,13 @@
  */
 import { pdfFileOf, pdfPage } from "../../render/links.ts";
 import { type Arrived, arrived, type ToFrame } from "../../render/messages.ts";
+import { readerActs } from "../script/stage.browser.ts";
 import { close, open, touch } from "./actions.browser.ts";
 import { endCarry, moveCarry, startCarry } from "./carry.browser.ts";
 import type { Desk } from "./desk.browser.ts";
 import { letGo } from "./held.browser.ts";
 import { fieldsOf, isNumber, isPageItself, itemFrom, pageOfPath } from "./items.ts";
 import { isPaper, type Sheet } from "./state.ts";
-
-const readerActs = (): boolean => navigator.userActivation?.isActive ?? true;
 
 const tell = (desk: Desk, sheet: Sheet, message: ToFrame): void =>
   desk.frameOf(sheet).contentWindow?.postMessage(message, "*");

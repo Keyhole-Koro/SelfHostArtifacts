@@ -135,6 +135,12 @@ export class Stage {
   }
 }
 
+/**
+ * Whether the reader has just pressed something, or a key: a click or a key in a frame counts for the screen around it
+ * too, the browser says. What a page may say only for a press counts only then, for the page is anybody's.
+ */
+export const readerActs = (): boolean => navigator.userActivation?.isActive ?? true;
+
 /** The keys scroll the page as soon as it is there, unless they are at work somewhere else. */
 export function takeKeys(stage: Stage): void {
   stage.when("ready", () => {
