@@ -42,7 +42,7 @@ export async function inside(it: Around, thing: Inside): Promise<Html> {
   const { queries = [], draw, page, ...rest } = thing;
   const shape = shapeFor(look.reader.actor, it.front?.shape ?? NO_BLOCKS);
   // What was picked for one place alone narrows nothing outside of it.
-  const outside = { ...look, picked: lastingPicks(shape, look) };
+  const outside = { ...look, picked: lastingPicks(shape, look), page };
   const { header, left: beside, footer } = shape.frame;
   // The centre with all of a kind has whatever a list of that kind has at the left.
   const isRepeated = (block: FrontBlock) => !thing.title && block.show === "list" && block.of === thing.at;

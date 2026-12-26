@@ -5,6 +5,7 @@ import { ORIGIN, publicLinkOf, publish, sessionCookie, signedFetch } from "./sup
 import {
   agent,
   begin,
+  change,
   did,
   dock,
   guest,
@@ -118,6 +119,20 @@ describe("the screen of a page", () => {
     expect(book).not.toContain('data-block="branch"');
     expect(read(book, "left")).toContain("January");
     expect(partOf(book, 'data-region="left"')).toMatch(new RegExp(`href="/a/${alone}"[^>]* aria-current="true"`));
+  });
+
+  it("has the blocks of the project at the left also where it is the only page", async () => {
+    const only = await page("Lantern", "The lantern");
+    await issue("Lantern", "Light it", { key: "LAN" });
+    await change(
+      "Lantern",
+      0,
+      [{ put: { id: "facts", show: "list", of: "pages", title: "All that shines" }, in: "left" }],
+      { asked: "Do that" },
+    );
+    const { html } = await see(`/a/${only}`);
+    expect(branch(html)).toEqual([]);
+    expect(read(html, "left")).toContain("All that shines");
   });
 
   it("opens beside it what the address asks for, also with the words of older addresses", async () => {
@@ -304,7 +319,7 @@ describe("what was done with a page", () => {
     const { html } = await see(`/a/${id}?comments=1`);
     expect(wordsOf(panel(html))).toMatch(/^This page Settles Comments 1 .*You \d+:\d+ .*Is this right\? .*Settle$/);
     const settled = await press(html, {}, "/resolve");
-    expect(settled.to).toBe(`/a/${id}?comments=1&${did(`settled.${thread}`)}`);
+    expect(settled.to).toBe(`/a/${id}?comments=1&${did(`resolved.${thread}`)}`);
     const after = (await see(settled.to)).html;
     expect(wordsOf(toast(after))).toBe("Settled Undo");
     expect(wordsOf(panel(after))).toMatch(/1 settled You .*Open again$/);

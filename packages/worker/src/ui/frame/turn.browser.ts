@@ -1,4 +1,5 @@
 import { all, csrf, type Field, find, make } from "../dom.browser.ts";
+import { passDraftsOn } from "../drafts.browser.ts";
 import { showPart } from "../go.browser.ts";
 import type { Lang } from "../lang.ts";
 import { type Answer, isSignedOut, pageOf, post, reach, sayWhy } from "../reach.browser.ts";
@@ -117,6 +118,7 @@ export async function send(form: HTMLFormElement, button: HTMLElement | null): P
     }
     if (answer.ok) arrived(form, body);
     if (answer.ok && !signal.aborted) return await show(answer, "replace", signal, form);
+    if (answer.about) passDraftsOn(form);
     // It is refused because something is not any more as this screen shows it. Or they have gone on to another screen
     // meanwhile, and stay there: what has changed shows on that one too, as soon as it is there.
     const look = () => turn(location.href, "refresh");

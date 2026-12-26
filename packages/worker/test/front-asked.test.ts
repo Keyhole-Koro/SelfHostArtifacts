@@ -59,6 +59,7 @@ describe("questions that stand beside the centre", () => {
     expect(await way("/p/Quay"), "which unfolds the pane").toBe("#right");
     expect(await way("/p/Quay?open=QUA-1", guest)).toBeUndefined();
     expect(await way("/p/Quay?issues.priority=high&open=QUA-1"), "there are none").toBeUndefined();
+    expect(await way("/p/Quay?arrange=0"), "the blocks are being moved").toBeUndefined();
   });
 });
 

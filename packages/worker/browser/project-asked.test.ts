@@ -142,6 +142,21 @@ describe("a question", () => {
     await back.click();
     await expect(titleOf(page, "Which rope?")).toBeVisible();
   });
+
+  it("is so too at the left, where the panel takes the room of that pane", async () => {
+    await project("Fjord", "FJO");
+    await change("Fjord", 0, [{ put: { id: "ask" }, in: "left" }], asked);
+    const page = await open("/p/Fjord?panel=ask", mika, { viewport: { width: 1080, height: 800 } });
+    const back = page.getByRole("banner").getByText("Waiting for you");
+    await expect(titleOf(page, "Which rope?")).toBeHidden();
+    await back.click();
+    await expect(titleOf(page, "Which rope?")).toBeVisible();
+    await expect(back).toBeHidden();
+    await page.setViewportSize({ width: 1194, height: 800 });
+    await page.goto("/p/Fjord?panel=ask");
+    await expect(titleOf(page, "Which rope?"), "with room for both").toBeVisible();
+    await expect(back).toBeHidden();
+  });
 });
 
 describe("an answer", () => {
@@ -191,6 +206,7 @@ describe("a double tap", () => {
     const { x, y } = await place(second);
     const sent: string[] = [];
     page.on("request", (request) => request.method() === "POST" && sent.push(request.url()));
+    page.on("popup", (other) => sent.push(other.url()));
     await page.mouse.click(x, y);
     await page.clock.runFor(1000);
     expect(sent).toEqual([]);
@@ -221,12 +237,17 @@ describe("a double tap", () => {
     await isMeantOnce(page, () => row.click(), hemp(beside(page, "CRE-1")));
   });
 
-  it("on what opens an issue in review does not mark it as done", async () => {
-    await issue("Paint the pier", { project: "Shoal", key: "SHO", state: "in_review" });
-    const page = await open("/p/Shoal/issues", mika, PHONE);
-    const row = centre(page).getByRole("link", { name: "Paint the pier" });
-    const done = beside(page, "SHO-1").getByRole("button", { name: "Mark as done" });
-    await isMeantOnce(page, () => row.click(), done);
+  it("on what opens an issue in review does not mark it as done, or go to its pull request", async () => {
+    const key = await issue("Paint the pier", { project: "Shoal", key: "SHO", state: "in_review" });
+    const url = "https://github.com/x/shoal/pull/7";
+    const pull = { url, title: key, state: "open", branch: "pier", body: "", into_default: true, by: "sam" };
+    await send("/issues/pulls", { pulls: [pull] });
+    for (const name of ["View PR", "Mark as done"]) {
+      const page = await open("/p/Shoal/issues", mika, PHONE);
+      await page.context().route(url, (route) => route.fulfill({ body: "Pull request 7" }));
+      const row = centre(page).getByRole("link", { name: "Paint the pier" });
+      await isMeantOnce(page, () => row.click(), beside(page, key).locator(".review").getByText(name));
+    }
   });
 
   it("on what takes a sentence for an agent back leaves the next one there", async () => {

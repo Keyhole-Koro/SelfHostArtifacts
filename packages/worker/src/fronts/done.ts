@@ -44,9 +44,9 @@ const UNDO: Partial<Record<string, string>> = {
 const isState = (word: string | undefined): word is IssueState => ISSUE_STATES.some((state) => state === word);
 
 /**
- * The line that says what was just done to a thing of a list, with the way to undo it: "answered.HAR-3" and "told.HAR-3",
- * with what they have `said`; "settled.HAR-3"; "moved.HAR-3.todo.done" with the state that it had and the one that it has now;
- * "deleted.HAR-3.<its id>"; and for a page "trashed.<its id>".
+ * The line that says what was just done to a thing of a list, with the way to undo it: "answered.HAR-3.<the comment>" and
+ * "told.HAR-3.<the comment>", which is what they have `said`; "settled.HAR-3"; "moved.HAR-3.todo.done" with the state that
+ * it had and the one that it has now; "deleted.HAR-3.<its id>"; and for a page "trashed.<its id>".
  */
 export function thingLine(screen: Screen, said: JustSaid | undefined): Html | null {
   const { what, about = "" } = justDone(screen) ?? {};

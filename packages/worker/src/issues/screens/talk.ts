@@ -142,7 +142,7 @@ function said(shown: Shown, one: CommentBy, under?: Piece): Html {
   const { screen, isOwner } = shown;
   const t = ISSUE_WORDS[screen.lang];
   const { asks, settled_at, author_user, device_name, edited_at } = one;
-  const waits = asks === 1 && !settled_at && isOwner;
+  const waits = asks === 1 && !settled_at && isOwner && !!shown.row.decision_at;
   return comment(screen, {
     ...headOf(one, screen),
     also: [author_user && device_name && t.via(device_name), edited_at && t.edited],

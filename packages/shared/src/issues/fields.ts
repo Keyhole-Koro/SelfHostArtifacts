@@ -1,12 +1,11 @@
 /** What the parts of an issue have to be when they are sent. */
 import { z } from "zod";
 import { oneLine } from "../manifest.ts";
-import { MAX_ISSUE_BODY, MAX_ISSUE_LABELS } from "./limits.ts";
+import { MAX_ISSUE_BODY, MAX_ISSUE_COMMENT, MAX_ISSUE_LABELS } from "./limits.ts";
 import { issueRef, MAX_WEB_ADDRESS, WEB_ADDRESS } from "./names.ts";
 import { PRIORITY_NAMES, STATE_NAMES, stateFrom } from "./states.ts";
 
 const MAX_TITLE = 300;
-const MAX_COMMENT = 50_000;
 
 /** Line ends as this site keeps them, whatever computer the text was written on. */
 export const written = z.string().transform((text) => text.replace(/\r\n?/g, "\n"));
@@ -99,7 +98,11 @@ export const milestoneName = oneLine.pipe(z.string().min(1, "a milestone needs a
 export const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a day is written 2027-01-31");
 
 export const issueCommentBody = written.pipe(
-  z.string().trim().min(1, "the comment is empty").max(MAX_COMMENT, `a comment is at most ${MAX_COMMENT} characters`),
+  z
+    .string()
+    .trim()
+    .min(1, "the comment is empty")
+    .max(MAX_ISSUE_COMMENT, `a comment is at most ${MAX_ISSUE_COMMENT} characters`),
 );
 
 const choice = oneLine.pipe(z.string().min(1, "a choice is empty").max(300, "a choice is at most 300 characters"));

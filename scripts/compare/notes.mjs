@@ -5,6 +5,7 @@ import { createHash, createHmac } from "node:crypto";
 /** What is drawn by chance: ids, tokens, what is signed with a secret, and codes. Also hashes, which may be of a token. */
 const DRAWN = new RegExp(
   [
+    /(?<="proof": ")(?<proof>[\w-]{86})(?=")/, // a signature of this kind has a number drawn by chance in it
     /(?<![\w-])(?<signed>eyJ[\w-]+)\.[\w-]{43}(?![\w-])/,
     /(?:(?<![\w-])|(?<=nonce-))(?<token>[\w-]{43})(?![\w-])/,
     /(?<![0-9A-Za-z])(?<hash>[0-9a-f]{64})(?![0-9A-Za-z])/,

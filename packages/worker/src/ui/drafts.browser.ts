@@ -31,6 +31,16 @@ export function forgetDrafts(form: HTMLFormElement): () => void {
   };
 }
 
+/** Where nothing is asked any more, what was written in answer is a draft for the field that `data-else` names. */
+export function passDraftsOn(form: HTMLFormElement): void {
+  for (const field of all<Field>("[data-else]", form)) {
+    const other = PREFIX + field.dataset["else"];
+    if (kept(other)) continue; // Something else was begun there. Both stay as they are.
+    keep(other, kept(nameOf(field)));
+    keep(nameOf(field));
+  }
+}
+
 export function restoreDrafts(root: ParentNode): void {
   for (const field of all<Field>("[data-draft]", root)) {
     const draft = kept(nameOf(field));

@@ -86,11 +86,13 @@ it("has what is marked in sight as soon as the pane with it comes up", async () 
   await expect(left(phone).getByRole("link", { name: "Close" }), "the sheet can be pulled down").toBeInViewport();
 });
 
-it("has the pages under the one that comes next, but never beside the left pane", async () => {
+it("has the pages under the one that comes next, with that in sight, but never beside the left pane", async () => {
   const mika = await person("Mika", "root");
   await voyage(mika.userId);
   const pages = (page: Page) => centre(page).getByRole("heading", { name: "Pages 30 of 40" });
-  await expect(pages(await open("/p/Voyage", mika, PHONE))).toBeVisible();
+  const phone = await open("/p/Voyage", mika, PHONE);
+  await expect(pages(phone)).toBeVisible();
+  await expect(centre(phone).getByRole("link", { name: "Day 31", exact: true })).toBeInViewport({ ratio: 1 });
   const upright = await open("/p/Voyage", mika, UPRIGHT);
   await expect(pages(upright)).toBeVisible();
   await press(upright, "Left pane");

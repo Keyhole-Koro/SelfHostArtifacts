@@ -34,30 +34,39 @@ const PROGRAMS = /^\/(?:api|hooks)\//;
 /**
  * Answers a request that is refused, in the form that whoever asked can use. A program gets the words as they are: they
  * name fields and commands. A person gets words of their own language, from `own` or from those above, on a screen when
- * the browser has asked for one, and else as text for the script that asks, with the code beside it.
+ * the browser has asked for one, and else as text for the script that asks, with the code beside it. Both lead to what it is
+ * `about`, if that has an address.
  */
-export function refuse(c: Context<AppEnv>, refusal: Refusal, own?: Record<Lang, Refused<never>>): Response {
+export function refuse(
+  c: Context<AppEnv>,
+  refusal: Refusal,
+  own?: Record<Lang, Refused<never>>,
+  about?: string,
+): Response {
   const { status, code, message, extra } = refusal;
   if (PROGRAMS.test(c.req.path)) return c.json({ error: { code, message }, ...extra }, status);
   const visit = visitOf(c);
   const words: Refused<never> = { ...ANYWHERE[visit.lang], ...own?.[visit.lang] };
   const known = Object.hasOwn(words, code) ? words[code]! : message;
   const says = typeof known === "string" ? known : known(extra as never);
-  const about = { "x-refused": code };
-  if (c.get("forScript")) return c.json({ error: says, ...extra }, status, about);
-  if (!asksForScreen(c)) return c.text(says, status, about);
-  const ways = c.req.method === "GET" ? waysOn(c, visit, status) : wayBack(c, visit);
+  const headers = { "x-refused": code, ...(about && { "x-about": about }) };
+  if (c.get("forScript")) return c.json({ error: says, ...extra }, status, headers);
+  if (!asksForScreen(c)) return c.text(says, status, headers);
+  const ways = c.req.method === "GET" ? waysOn(c, visit, status) : wayBack(c, visit, about);
   return c.html(
     aloneScreen(visit, { heading: headingOf(c, visit, status), inner: html`<p>${title(says)}</p>${ways}` }),
     status,
   );
 }
 
-/** For the forms of a part of the site, whose refusals have words there. */
+/** For the forms of a part of the site, whose refusals have words there. `leadsTo` gives the address of what one is about. */
 export const inTheirWords =
-  <About extends object>(words: Record<Lang, Refused<About>>): ErrorHandler<AppEnv> =>
+  <About extends object>(
+    words: Record<Lang, Refused<About>>,
+    leadsTo?: (about: Partial<About>) => string | undefined,
+  ): ErrorHandler<AppEnv> =>
   (error, c) => {
-    if (error instanceof Refusal) return refuse(c, error, words);
+    if (error instanceof Refusal) return refuse(c, error, words, leadsTo?.(error.extra));
     throw error;
   };
 
@@ -69,6 +78,7 @@ const SCREEN = inLanguages({
     broken: "Something went wrong",
     again: "Try again",
     back: "Back to the page before",
+    show: "Show it",
   },
   ja: {
     nothing: "見つかりません",
@@ -77,6 +87,7 @@ const SCREEN = inLanguages({
     broken: "うまくいきませんでした",
     again: "もう一度開く",
     back: "前の画面に戻る",
+    show: "開く",
   },
 });
 
@@ -93,11 +104,12 @@ function headingOf({ req }: Context<AppEnv>, { lang }: Visit, status: number): s
   return status === 403 ? t.closed : status === 404 ? t.nothing : t.notDone;
 }
 
-/** To the page that the form was on. */
-function wayBack({ req, var: { config } }: Context<AppEnv>, { lang }: Visit): Html {
+/** To the page that the form was on, and to what the refusal is about. */
+function wayBack({ req, var: { config } }: Context<AppEnv>, { lang }: Visit, about?: string): Html {
   const from = req.header("referer") ?? "";
   const href = from.startsWith(`${config.origin}/`) ? from.slice(config.origin.length) : "/";
-  return html`<p class="acts"><a class="btn go" href="${href}">${SCREEN[lang].back}</a></p>`;
+  const t = SCREEN[lang];
+  return html`<p class="acts"><a class="btn go" href="${href}">${t.back}</a>${about && html`<a class="btn" href="${about}">${t.show}</a>`}</p>`;
 }
 
 /** Whoever is not signed in has nowhere to go here. */

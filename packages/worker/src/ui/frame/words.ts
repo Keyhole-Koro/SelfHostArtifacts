@@ -7,11 +7,13 @@ export const SCRIPT_WORDS = inLanguages({
     notSent: "Not sent. Check your connection.",
     signedOut: "Not sent: you are signed out. What you wrote is kept on this device.",
     signIn: "Sign in",
+    show: "Show it",
   },
   ja: {
     unreachable: "サイトにつながりません。通信を確かめてください。",
     notSent: "送信できませんでした。通信を確かめてください。",
     signedOut: "ログインが切れていて、送信できませんでした。書いたものはこの端末に残っています。",
     signIn: "ログイン",
+    show: "開く",
   },
 });

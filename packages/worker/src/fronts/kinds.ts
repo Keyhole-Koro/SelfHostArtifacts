@@ -24,6 +24,8 @@ export interface WideLook {
   there?: Readonly<Record<FrontKind, number>>;
   /** On the full list of a kind: only the rows that have these words. */
   text?: string | undefined;
+  /** The page that is read beside the blocks. A list by months has it, however old it is. */
+  page?: string | undefined;
   /** The issues that have them among those that fit what is picked, once they are known (lists/counts.ts). */
   found?: readonly number[] | undefined;
 }

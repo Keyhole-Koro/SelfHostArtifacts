@@ -55,6 +55,7 @@ interface FrontWords {
   takeOff: (value: string) => string;
   /** In a project in which there is nothing yet; `sentences` are for an agent. */
   empty: { title: string; say: string; ask: string; sentences: (project: string) => readonly string[] };
+  /** `answer` is how it begins; nothing where it has no words. */
   answered: (key: string, answer: string) => string;
   told: (key: string) => string;
   /** The issue has another state now. */
@@ -205,7 +206,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       pages: "There are none yet.",
       values: "There are none yet.",
       waiting: "Nothing waits for your answer.",
-      waitingHere: "Nothing of this waits for your answer.",
+      waitingHere: "Nothing here waits for your answer.",
     },
     cannotShow: "This could not be loaded. The rest of the screen is up to date.",
     newerBlock: "This version of the site cannot show this block.",
@@ -244,7 +245,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
         `Make a page in ${project} of each document in this folder`,
       ],
     },
-    answered: (key, answer) => `${key} is answered: “${answer}”`,
+    answered: (key, answer) => `${key} is answered${answer && `: “${answer}”`}`,
     told: (key) => `Sent to ${key}`,
     settled: (key) => `${key} is off your list`,
     moved: (key, state) => `${key} is now in “${state}”`,
@@ -311,7 +312,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       close: "Close",
       doesNotFit: "The screen has changed since, and this does not fit any more.",
       narrow: {
-        left: "At this width, blocks at the left show when you open the left pane.",
+        left: "At this width, blocks at the left are in the menu.",
         right: "At this width, blocks at the right stand below the centre.",
         folded: "At this width, folding a pane changes nothing.",
       },
@@ -466,7 +467,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
         `このフォルダーの資料を、${project}のページにして`,
       ],
     },
-    answered: (key, answer) => `${key}に「${answer}」と答えました`,
+    answered: (key, answer) => `${key}に${answer && `「${answer}」と`}答えました`,
     told: (key) => `${key}に伝えました`,
     settled: (key) => `${key}は判断不要にしました`,
     moved: (key, state) => `${key}を${state}にしました`,
@@ -525,7 +526,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       close: "閉じる",
       doesNotFit: "提案のあとで画面が変わったため、もう適用できません。",
       narrow: {
-        left: "この幅では、左のブロックは、左ペインを開くと表示されます。",
+        left: "この幅では、左のブロックはメニューに表示されます。",
         right: "この幅では、右のブロックは中央の下に並びます。",
         folded: "この幅では、ペインを折りたたんでも変わりません。",
       },
@@ -602,8 +603,8 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     did: {
       changed: "画面を変更しました",
       kept: "このまま残します",
-      refused: "提案を見送りました",
-      explained: "理由を次のエージェントに伝えます",
+      refused: "見送りました",
+      explained: "理由を伝えます",
       wished: "次のエージェントに伝えます",
       unwished: "依頼を取り消しました",
       arranged: "配置を変更しました",
