@@ -1,7 +1,10 @@
 /** What holds on every screen of the site, whatever it looks like: it fits, and one can read it and hit what is on it. */
 import type { Page } from "playwright";
 
-/** Runs in the page: waits until what comes up with a movement is where it belongs. */
+/** Waits until what comes up with a movement is where it belongs. */
+export async function settled(page: Page): Promise<void> {
+  await Promise.all(page.frames().map((frame) => frame.evaluate(still)));
+}
 async function still(): Promise<void> {
   const moving = document.getAnimations().filter(({ effect }) => effect?.getComputedTiming().endTime !== Infinity);
   await Promise.allSettled(moving.map(({ finished }) => finished));
@@ -62,7 +65,7 @@ function tooFaint(known: string): string[] {
   while (texts.nextNode()) {
     const words = texts.currentNode.textContent!.trim();
     const element = texts.currentNode.parentElement!;
-    if (!/[\p{L}\p{N}]/u.test(words) || element.closest(`:disabled, option, ${known}`)) continue;
+    if (!/[\p{L}\p{N}]/u.test(words) || element.closest(`:disabled, [aria-disabled=true], option, ${known}`)) continue;
     if (!element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
     const around = [];
     for (let at: Element | null = element; at; at = at.parentElement) around.unshift(getComputedStyle(at));
@@ -100,7 +103,7 @@ export async function problems(
   page: Page,
   { byFinger, small = NOTHING, faint = NOTHING }: Known & { byFinger: boolean },
 ): Promise<string[]> {
-  await Promise.all(page.frames().map((frame) => frame.evaluate(still)));
+  await settled(page);
   const found = (await Promise.all(page.frames().map((frame) => frame.evaluate(tooWide)))).flat();
   // What is in the frame of an editor is the work of others.
   const own = page.url().endsWith("/edit") ? [page.mainFrame()] : page.frames();

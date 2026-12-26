@@ -128,9 +128,9 @@ function checkWords(block: FrontBlock, known: Known): string[] {
         checkFact(fact, known).map((say) => `${fact.label ? `"${fact.label}"` : `items.${i}`}: ${say}`),
       );
     case "page":
-      return ["home", "stopped"].includes(block.page) || known.hasPage(block.page)
+      return ["home", "newest", "stopped"].includes(block.page) || known.hasPage(block.page)
         ? []
-        : [`page: this project has no page "${block.page}". Give its id, "home" or "stopped".`];
+        : [`page: this project has no page "${block.page}". Give its id, "home", "newest" or "stopped".`];
     default:
       return [];
   }
@@ -148,6 +148,9 @@ function checkFact({ label, text, link, of, take, where }: Fact, known: Known): 
 const checkRows = ({ of, where, group, sort }: ListBlock, known?: Known): string[] => [
   ...(group ? checkField(of, group, "group") : []),
   ...(sort ? checkField(of, sort.replace(/^-/, ""), "sort") : []),
+  ...(group && sort && fieldsOf(of)[group]?.time && sort.replace(/^-/, "") !== group
+    ? [`sort: months stand in the order of "${group}", so leave this out.`]
+    : []),
   ...checkWhere(of, where, known),
 ];
 
@@ -168,7 +171,7 @@ const SERVES = {
   fields: () => true,
   where: ({ narrows }: FrontField) => !!narrows,
   field: ({ narrows }: FrontField) => !!narrows,
-  group: ({ narrows }: FrontField) => narrows === "one",
+  group: ({ narrows, time }: FrontField) => narrows === "one" || !!time,
   sort: ({ sorts }: FrontField) => !!sorts,
 };
 

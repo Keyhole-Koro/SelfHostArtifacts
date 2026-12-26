@@ -1,7 +1,9 @@
-import type { Region } from "@artifact/shared";
+import type { FrontKind, Region } from "@artifact/shared";
 import { type Html, html } from "../ui/html.ts";
 import { inLanguages } from "../ui/lang.ts";
+import type { Pane } from "../ui/screen.ts";
 import type { KindWords } from "../ui/words.ts";
+import type { MoveTo } from "./arranging.ts";
 import type { Done } from "./done.ts";
 import type { Standard } from "./standard.ts";
 
@@ -29,8 +31,6 @@ interface FrontWords {
   noPage: string;
   read: string;
   readOn: string;
-  /** How many pages of all they have read. */
-  pagesRead: (n: number, all: number) => string;
   previous: string;
   next: string;
   doneOf: (done: number, all: number) => string;
@@ -47,11 +47,14 @@ interface FrontWords {
   gone: (names: readonly string[]) => string;
   /** What rows are called: what they are, if there is a word for that, and what narrows them. */
   narrowed: (rows: string, by: readonly string[]) => string;
+  /** …and if they stand in groups, by what: a field, or a month. */
+  inGroups: (rows: string, by: string) => string;
+  month: string;
+  /** Names of what stands side by side. */
+  beside: (names: readonly string[]) => string;
   takeOff: (value: string) => string;
-  // An empty project
-  emptyTitle: string;
-  emptySay: string;
-  emptyAsk: string;
+  /** In a project in which there is nothing yet; `sentences` are for an agent. */
+  empty: { title: string; say: string; ask: string; sentences: (project: string) => readonly string[] };
   answered: (key: string, answer: string) => string;
   told: (key: string) => string;
   /** The issue has another state now. */
@@ -71,7 +74,8 @@ interface FrontWords {
     left: string;
     takeAway: string;
     examples: string;
-    sentences: readonly string[];
+    /** For an agent: in a project with issues, and in one that has only pages. */
+    sentences: Record<FrontKind, readonly string[]>;
     byHand: string;
     arrange: string;
     settings: string;
@@ -86,6 +90,7 @@ interface FrontWords {
     keep: string;
     unwanted: string;
     whyNot: string;
+    sayWhy: string;
     current: string;
     began: string;
     turnedDown: string;
@@ -99,27 +104,46 @@ interface FrontWords {
     leads: (host: string) => string;
   };
   // The bar at the lower edge
-  compare: { label: string; now: string; idea: string; use: string; not: string; close: string; doesNotFit: string };
+  compare: {
+    label: string;
+    now: string;
+    idea: string;
+    use: string;
+    not: string;
+    close: string;
+    doesNotFit: string;
+    /** What becomes of the panes in a window that has no room for them. */
+    narrow: Record<Pane | "folded", string>;
+  };
   look: { label: string; of: (when: Html) => Html; first: string; back: string; close: string; undo: string };
   move: {
     label: string;
     say: string;
-    pick: string;
+    /** On the buttons; "earlier" and "later" for what stands beside others in a line. */
+    go: Record<Exclude<MoveTo, Region>, string>;
+    /** Of the regions, for a window with one column. */
+    wide: string;
+    onWide: string;
+    /** Where the block has just gone. That it was taken off, the history says in `deeds`. */
+    placed: Record<Exclude<MoveTo, "off">, string>;
+    /** Where it can stand, and why not everywhere. */
+    anywhere: string;
+    last: string;
+    full: (regions: readonly string[]) => string;
+    unfit: (what: string, regions: readonly string[]) => string;
     done: string;
     undo: string;
-    earlier: string;
-    later: string;
-    off: string;
     here: string;
     regions: Record<Region, string>;
-    /** What a block without a title is called, by what it shows. */
+    /** What a block without a title is called, by what it shows, and which page. */
     blocks: Record<string, string>;
   };
   /** What the history says of what the owner did by hand. */
   deeds: {
     arranged: string;
     undid: (what: string) => string;
-    returned: (what: string) => string;
+    removed: (names: readonly string[]) => string;
+    returned: (when: string) => string;
     began: string;
     switched: Record<Standard, string>;
   };
@@ -138,8 +162,8 @@ interface FrontWords {
     /** Of a block that does not stand there any more. */
     lost: string;
   };
-  /** What was just done (done.ts). */
-  did: Record<Exclude<Done, "answered" | "told" | "settled" | "moved" | "deleted">, string>;
+  /** What was just done (done.ts). What they have "made" of the screen themselves, the history says in `deeds`. */
+  did: Record<Exclude<Done, "answered" | "told" | "settled" | "moved" | "deleted" | "made">, string>;
   /** Something is undone, but not what was changed again since. */
   undoneExcept: (names: readonly string[]) => string;
   /** Nothing is, as all of it was. */
@@ -186,7 +210,6 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     noPage: "There is no page to show here yet.",
     read: "Read",
     readOn: "Read on",
-    pagesRead: (n, all) => (n < all ? `${n} of ${all} pages read` : `All ${all} pages read`),
     previous: "Previous",
     next: "Next",
     doneOf: (done, all) => `${done} of ${all}`,
@@ -205,10 +228,20 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     goneMilestone: (name) => `There is no milestone “${name}” any more.`,
     gone: (names) => `${names.map((name) => `“${name}”`).join(", ")} ${names.length === 1 ? "is" : "are"} gone`,
     narrowed: (rows, by) => [rows, by.join(", ")].filter(Boolean).join(": "),
+    inGroups: (rows, by) => `${rows} by ${by.toLowerCase()}`,
+    month: "Month",
+    beside: (names) => names.join(" / "),
     takeOff: (value) => `Show all again, not only ${value}`,
-    emptyTitle: "Nothing here yet",
-    emptySay: "Pages and issues of this project appear here as soon as there are some.",
-    emptyAsk: "Tell your agent, for example:",
+    empty: {
+      title: "Nothing here yet",
+      say: "Pages and issues of this project appear here as soon as there are some.",
+      ask: "Tell your agent, for example",
+      sentences: (project) => [
+        `Write up the plan as a page in ${project}`,
+        `File what is left to do as issues in ${project}`,
+        `Make a page in ${project} of each document in this folder`,
+      ],
+    },
     answered: (key, answer) => `${key} is answered: “${answer}”`,
     told: (key) => `Sent to ${key}`,
     settled: (key) => `${key} is off your list`,
@@ -226,15 +259,26 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       left: "Waiting for an agent",
       takeAway: "Take away",
       examples: "For example",
-      sentences: [
-        "Show how far the milestone is at the top",
-        "Put the latest pages on the right",
-        "Show only what is in progress",
-      ],
+      sentences: {
+        issues: [
+          "Show how far the milestone is at the top",
+          "Put the latest pages on the right",
+          "Show only what is in progress",
+        ],
+        pages: [
+          "Begin with the table of contents",
+          "Put the latest pages on the right",
+          "Put a link to the repository at the top",
+        ],
+      },
       byHand: "By hand",
       arrange: "Arrange the blocks",
       settings: "Members, GitHub and other settings",
-      switch: { work: "Switch to a screen for issues", read: "Switch to a screen for reading" },
+      switch: {
+        work: "Switch to a screen for issues",
+        read: "Switch to a screen for reading",
+        log: "Switch to a screen that begins with the newest page",
+      },
       details: "The shape of this screen (JSON)",
       about: "About this screen",
       offered: "An agent proposes",
@@ -243,9 +287,10 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       isNew: "Added by an agent",
       keep: "Keep",
       unwanted: "Remove",
-      whyNot: "Why not? (optional)",
+      whyNot: "Why not?",
+      sayWhy: "Say why",
       current: "Now",
-      began: "The screen that every project begins with",
+      began: "The screen that this project began with",
       turnedDown: "Turned down",
       lapsed: "Not answered",
       withdrawn: "Withdrawn",
@@ -262,6 +307,11 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       not: "No, thanks",
       close: "Close",
       doesNotFit: "The screen has changed since, and this does not fit any more.",
+      narrow: {
+        left: "At this width, blocks at the left show when you open the left pane.",
+        right: "At this width, blocks at the right stand below the centre.",
+        folded: "At this width, folding a pane changes nothing.",
+      },
     },
     look: {
       label: "An earlier screen",
@@ -273,23 +323,51 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     },
     move: {
       label: "Arrange the blocks",
-      say: "Drag a block, or choose one and then its place",
-      pick: "Choose its place",
+      say: "Drag a block, or choose one and use the buttons",
+      go: { up: "Up", down: "Down", earlier: "Earlier", later: "Later", off: "Take off" },
+      wide: "On a wide screen",
+      onWide: " (on a wide screen)",
+      placed: {
+        header: "Moved to the header",
+        left: "Moved to the left",
+        centre: "Moved to the centre",
+        right: "Moved to the right",
+        footer: "Moved to the footer",
+        up: "Moved up",
+        down: "Moved down",
+        earlier: "One place earlier",
+        later: "One place later",
+      },
+      anywhere: "It can go anywhere",
+      last: "The last block of the centre has to stay there",
+      full: (regions) => `Full: ${regions.join(", ")}`,
+      unfit: (_, regions) => `Not for this kind: ${regions.join(", ")}`,
       done: "Done",
       undo: "Undo all",
-      earlier: "One place earlier",
-      later: "One place later",
-      off: "Take this block off the screen",
       here: "Place for a block",
       regions: { header: "Header", left: "Left", centre: "Centre", right: "Right", footer: "Footer" },
-      blocks: { ask: "What waits", list: "List", pick: "Choice", facts: "Numbers", page: "Page", steps: "Next page" },
+      blocks: {
+        ask: "What waits",
+        list: "List",
+        pick: "Choice",
+        facts: "Numbers",
+        page: "Page",
+        stopped: "The page to read next",
+        newest: "The newest page",
+        steps: "Next page",
+      },
     },
     deeds: {
       arranged: "Arranged by hand",
       undid: (what) => `Taken back: ${what}`,
-      returned: (what) => `Back to “${what}”`,
+      removed: (names) => `Removed ${names.map((name) => `“${name}”`).join(", ")}`,
+      returned: (when) => `Back to the screen as of ${when}`,
       began: "Back to the first screen",
-      switched: { work: "Switched to a screen for issues", read: "Switched to a screen for reading" },
+      switched: {
+        work: "Switched to a screen for issues",
+        read: "Switched to a screen for reading",
+        log: "Switched to a screen that begins with the newest page",
+      },
     },
     parts: {
       added: "New",
@@ -307,11 +385,10 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     did: {
       changed: "The screen is changed",
       kept: "It stays",
-      took: "Removed",
       refused: "Turned down",
+      explained: "The next agent will read why",
       wished: "Kept for the next agent",
       unwished: "Taken away",
-      returned: "The earlier screen is back",
       arranged: "The new arrangement is in use",
       undone: "Undone",
       gone: "It was gone already",
@@ -360,7 +437,6 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     noPage: "ここに表示するページは、まだありません。",
     read: "読む",
     readOn: "続きを読む",
-    pagesRead: (n, all) => (n < all ? `${all}ページ中${n}ページを読みました` : `${all}ページすべてを読みました`),
     previous: "前",
     next: "次",
     doneOf: (done, all) => `${done}/${all}`,
@@ -373,10 +449,20 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     goneMilestone: (name) => `マイルストーン「${name}」は、もうありません。`,
     gone: (names) => `${names.map((name) => `「${name}」`).join("")}はもうありません`,
     narrowed: (rows, by) => [rows, by.join("、")].filter(Boolean).join("："),
+    inGroups: (rows, by) => `${rows}（${by}別）`,
+    month: "月",
+    beside: (names) => names.join("・"),
     takeOff: (value) => `「${value}」の絞り込みを外す`,
-    emptyTitle: "まだ何もありません",
-    emptySay: "このプロジェクトのページや課題ができると、ここに表示されます。",
-    emptyAsk: "エージェントに、たとえばこう頼んでください。",
+    empty: {
+      title: "まだ何もありません",
+      say: "このプロジェクトのページや課題ができると、ここに表示されます。",
+      ask: "エージェントへの頼み方の例",
+      sentences: (project) => [
+        `いまの計画を、${project}のページにまとめて`,
+        `残っている作業を、${project}の課題にして`,
+        `このフォルダーの資料を、${project}のページにして`,
+      ],
+    },
     answered: (key, answer) => `${key}に「${answer}」と答えました`,
     told: (key) => `${key}に伝えました`,
     settled: (key) => `${key}は判断不要にしました`,
@@ -394,11 +480,18 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       left: "エージェントを待っています",
       takeAway: "取り消す",
       examples: "依頼の例",
-      sentences: ["マイルストーンの進み具合を、上に出して", "新しいページを、右に並べて", "進行中の課題だけにして"],
+      sentences: {
+        issues: ["マイルストーンの進み具合を、上に出して", "新しいページを、右に並べて", "進行中の課題だけにして"],
+        pages: ["目次のページを、最初に出して", "新しいページを、右に並べて", "リポジトリへのリンクを、上に出して"],
+      },
       byHand: "自分で変える",
       arrange: "ブロックの配置を変える",
       settings: "メンバーやGitHubなどの設定",
-      switch: { work: "課題が中心の画面に切り替える", read: "ページが中心の画面に切り替える" },
+      switch: {
+        work: "課題が中心の画面に切り替える",
+        read: "ページを順に読む画面に切り替える",
+        log: "新しいページから並ぶ画面に切り替える",
+      },
       details: "画面の定義（JSON）",
       about: "この画面について",
       offered: "エージェントの提案",
@@ -407,9 +500,10 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       isNew: "エージェントが追加",
       keep: "残す",
       unwanted: "外す",
-      whyNot: "見送る理由（書かなくてもかまいません）",
+      whyNot: "見送る理由",
+      sayWhy: "理由を書く",
       current: "現在",
-      began: "どのプロジェクトも、この画面から始まります",
+      began: "このプロジェクトは、この画面から始まりました",
       turnedDown: "見送り",
       lapsed: "返事なし",
       withdrawn: "取り下げ",
@@ -426,6 +520,11 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       not: "見送る",
       close: "閉じる",
       doesNotFit: "提案のあとで画面が変わったため、もう適用できません。",
+      narrow: {
+        left: "この幅では、左のブロックは、左ペインを開くと表示されます。",
+        right: "この幅では、右のブロックは中央の下に並びます。",
+        folded: "この幅では、ペインを折りたたんでも変わりません。",
+      },
     },
     look: {
       label: "前の画面",
@@ -437,23 +536,51 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     },
     move: {
       label: "配置を変える",
-      say: "ブロックをつかんで動かすか、選んでから移動先を選びます",
-      pick: "移動先を選んでください",
+      say: "ブロックをつかんで動かすか、選んでからボタンで動かします",
+      go: { up: "上へ", down: "下へ", earlier: "前へ", later: "後ろへ", off: "外す" },
+      wide: "広い画面での場所",
+      onWide: "（広い画面で）",
+      placed: {
+        header: "ヘッダーに移しました",
+        left: "左に移しました",
+        centre: "中央に移しました",
+        right: "右に移しました",
+        footer: "フッターに移しました",
+        up: "上に移しました",
+        down: "下に移しました",
+        earlier: "前に移しました",
+        later: "後ろに移しました",
+      },
+      anywhere: "どこにでも置けます",
+      last: "中央の最後の1つなので、動かせません",
+      full: (regions) => `${regions.join("・")}はいっぱいです`,
+      unfit: (what, regions) => `${what}は${regions.join("・")}に置けません`,
       done: "完了",
       undo: "すべて取り消す",
-      earlier: "1つ前へ移動",
-      later: "1つ後ろへ移動",
-      off: "このブロックを外す",
       here: "ここに置けます",
       regions: { header: "ヘッダー", left: "左", centre: "中央", right: "右", footer: "フッター" },
-      blocks: { ask: "判断待ち", list: "一覧", pick: "絞り込み", facts: "数字", page: "ページ", steps: "前後のページ" },
+      blocks: {
+        ask: "判断待ち",
+        list: "一覧",
+        pick: "絞り込み",
+        facts: "数字",
+        page: "ページ",
+        stopped: "次に読むページ",
+        newest: "最新のページ",
+        steps: "前後のページ",
+      },
     },
     deeds: {
-      arranged: "配置を変更",
+      arranged: "配置を変更しました",
       undid: (what) => `取り消し：${what}`,
-      returned: (what) => `「${what}」の時点に戻した`,
-      began: "最初の画面に戻した",
-      switched: { work: "課題が中心の画面に切り替えた", read: "ページが中心の画面に切り替えた" },
+      removed: (names) => `「${names.join("」「")}」を外しました`,
+      returned: (when) => `${when}の画面に戻しました`,
+      began: "最初の画面に戻しました",
+      switched: {
+        work: "課題が中心の画面に切り替えました",
+        read: "ページを順に読む画面に切り替えました",
+        log: "新しいページから並ぶ画面に切り替えました",
+      },
     },
     parts: {
       added: "追加",
@@ -471,11 +598,10 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     did: {
       changed: "画面を変更しました",
       kept: "このまま残します",
-      took: "外しました",
       refused: "提案を見送りました",
+      explained: "理由を次のエージェントに伝えます",
       wished: "次のエージェントに伝えます",
       unwished: "依頼を取り消しました",
-      returned: "前の画面に戻しました",
       arranged: "配置を変更しました",
       undone: "元に戻しました",
       gone: "もう外れています",

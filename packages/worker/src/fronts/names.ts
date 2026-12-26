@@ -4,14 +4,17 @@ import type { Lang } from "../ui/lang.ts";
 import { labelOf } from "./blocks/facts.ts";
 import { isKnown } from "./check.ts";
 import { titleOf } from "./regions.ts";
-import { differences, idsIn, movedIn, placeOf, written } from "./shape.ts";
+import { differences, factsIn, idsIn, movedIn, placeOf, written } from "./shape.ts";
 import { FRONT_WORDS } from "./words.ts";
 
 /** A block: its title; without one the names of its facts, or what such blocks do. */
 export function nameOf(block: FrontBlock, lang: Lang): string {
+  const { beside, move } = FRONT_WORDS[lang];
   const facts = block.show === "facts" && isKnown(block) ? block.items : [];
-  const labels = facts.map((fact) => labelOf(fact, lang)).join(" / ");
-  return titleOf(block, lang) || labels || FRONT_WORDS[lang].move.blocks[block.show] || block.id;
+  const labels = beside(facts.map((fact) => labelOf(fact, lang)));
+  const kind =
+    block.show === "page" && Object.hasOwn(move.blocks, String(block.page)) ? String(block.page) : block.show;
+  return titleOf(block, lang) || labels || move.blocks[kind] || block.id;
 }
 
 /** Parts (see `differences`) of a shape. */
@@ -23,6 +26,19 @@ export const namesOf = (shape: Shape, parts: readonly string[], lang: Lang): str
     if (what !== "block") return what === "look" ? t.look : t.folds;
     const block = placeOf(shape, name)?.block;
     return block ? nameOf(block, lang) : t.lost;
+  });
+
+/** What stands in a shape, but not in the one `after`: blocks, facts of a block that stays, a sign and a colour. */
+export const namesGone = (before: Shape, after: Shape, lang: Lang): string[] =>
+  differences(before, after).flatMap((part) => {
+    if (part === "look") return FRONT_WORDS[lang].parts.look;
+    const [what, id = ""] = part.split(":");
+    const was = what === "block" && placeOf(before, id)?.block;
+    if (!was) return [];
+    const is = placeOf(after, id)?.block;
+    if (!is) return nameOf(was, lang);
+    const left = factsIn(is).map(written);
+    return factsIn(was).flatMap((fact) => (left.includes(written(fact)) ? [] : labelOf(fact, lang)));
   });
 
 /** What is different in a shape from the one `before`, in a few lines: "Moved: Next up → Right". */

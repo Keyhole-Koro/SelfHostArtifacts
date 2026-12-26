@@ -94,7 +94,7 @@ describe("finding a page", () => {
   it("has the pages at the side of a phone, too, closed at first", async () => {
     const page = await open(guide, mika, PHONE);
     await expect(left(page)).toBeHidden();
-    await page.getByRole("link", { name: "All", exact: true }).tap();
+    await page.getByRole("link", { name: "Menu", exact: true }).tap();
     await left(page).getByRole("link", { name: "Boat", exact: true }).tap();
     await expect(page).toHaveURL(boat);
   });

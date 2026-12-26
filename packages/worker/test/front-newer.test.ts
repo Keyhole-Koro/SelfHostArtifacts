@@ -54,7 +54,7 @@ describe("a block that this version of the site does not know", () => {
     });
 
     it(`goes when it ${what}, by hand or by an agent`, async () => {
-      const off = await send(`/p/${project}/front/arrange`, { base: "1", block: "one", off: "1" });
+      const off = await send(`/p/${project}/front/arrange`, { base: "1", block: "one", to: "off" });
       expect(off.status, off.text).toBe(303);
       expect(blocks((await see(`/p/${project}`)).html, "right")).toEqual([]);
       await send(`/p/${project}/front/changes/2/undo`);

@@ -1,9 +1,10 @@
 import type { Actor } from "../../core/work.ts";
 import { answersIn, comment, onlyLooks, replyIn, sureRow, ways } from "../../ui/comment.ts";
+import { message } from "../../ui/forms.ts";
 import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { form, title } from "../../ui/parts.ts";
-import { addressAfter, addressWith } from "../../ui/screen.ts";
+import { addressAfter, addressWith, type Screen } from "../../ui/screen.ts";
 import { type ListedComment, MAX_COMMENT_CHARS, mayDelete, maySettle, type Thread } from "../comments.ts";
 import { PAGE_WORDS } from "../page-words.ts";
 import type { PageTalk } from "../reading.ts";
@@ -34,18 +35,8 @@ export function drawTalk(shown: TalkShown): Html {
   }</div>`;
 }
 
-/** A field that grows, with a round button in its corner. */
-const write = (says: string, send: string, draft: string, more: Parameters<typeof attributes>[0] = {}): Html =>
-  html`<div class="write tall"><textarea${attributes({
-    name: "body",
-    required: true,
-    maxlength: MAX_COMMENT_CHARS,
-    rows: 2,
-    "data-draft": draft,
-    "aria-label": says,
-    placeholder: says,
-    ...more,
-  })}></textarea><button class="btn go" aria-label="${send}">${icon("send", 20)}</button></div>`;
+const write = (says: string, draft: string, { lang }: Screen, id?: string): Html =>
+  message({ name: "body", max: MAX_COMMENT_CHARS, says, send: PAGE_WORDS[lang].send, draft, id });
 
 /** Begins a thread: about the page, or about a passage of it, which the script puts above the field (script/passages). */
 function begin({ screen, page }: PageShown): Html {
@@ -55,7 +46,7 @@ function begin({ screen, page }: PageShown): Html {
     screen,
     `/a/${page.id}/comments`,
     { back: addressWith(screen.url, {}), mentions: "" },
-    html`${quoting}${write(t.write, t.send, `page:${page.id}`, { id: "say" })}<p class="hint">${title(t.writeHint)}</p>`,
+    html`${quoting}${write(t.write, `page:${page.id}`, screen, "say")}<p class="hint">${title(t.writeHint)}</p>`,
   )}`;
 }
 
@@ -89,7 +80,7 @@ function reply({ screen, page }: PageShown, first: ListedComment): Html {
       screen,
       `/a/${page.id}/comments`,
       { back: addressWith(screen.url, {}), reply_to: first.id, mentions: "" },
-      write(t.replyTo(whoSaid(first, screen)), t.send, `page:${page.id}:${first.id}`),
+      write(t.replyTo(whoSaid(first, screen)), `page:${page.id}:${first.id}`, screen),
     ),
   );
 }

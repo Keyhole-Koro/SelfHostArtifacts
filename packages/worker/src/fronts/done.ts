@@ -1,6 +1,7 @@
 import { ISSUE_STATES, type IssueState } from "@artifact/shared";
 import type { JustSaid } from "../issues/asked.ts";
 import { firstLine } from "../render/markdown.ts";
+import { card, message } from "../ui/forms.ts";
 import { type Html, html } from "../ui/html.ts";
 import { form, toast } from "../ui/parts.ts";
 import { addressAfter, addressWith, justDone, type Screen } from "../ui/screen.ts";
@@ -13,15 +14,16 @@ import { FRONT_WORDS } from "./words.ts";
 /** What can be done on the screen of a project. Its forms lead back to the screen with one of these in the address. */
 export type Done =
   | "changed"
+  | "made"
   | "kept"
-  | "took"
   | "gone"
   | "refused"
+  | "explained"
   | "wished"
   | "unwished"
-  | "returned"
   | "same"
   | "arranged"
+  | "placed"
   | "answered"
   | "told"
   | "settled"
@@ -33,10 +35,10 @@ export type Done =
 /** What undoes it, as the last word of the address of a form (forms.ts), for the change whose number stands behind it. */
 const UNDO: Partial<Record<string, string>> = {
   changed: "undo",
-  took: "undo",
-  returned: "undo",
+  made: "undo",
   arranged: "unarrange",
   refused: "reopen",
+  explained: "reopen",
 };
 
 const isState = (word: string | undefined): word is IssueState => ISSUE_STATES.some((state) => state === word);
@@ -76,8 +78,8 @@ const undo = (screen: Screen, action: string, values: Record<string, string>): H
 export function doneLine({ screen, project, front, mayChange, said }: Around): Html | null {
   const { what, about } = justDone(screen) ?? {};
   if (!what || about === undefined) return null;
-  const line = thingLine(screen, said);
-  if (line) return line;
+  const ofThing = thingLine(screen, said);
+  if (ofThing) return ofThing;
 
   const t = FRONT_WORDS[screen.lang];
   // "undone.block:work,order:left", or "nothing.…" of the same: what was changed again since, and stays.
@@ -86,12 +88,24 @@ export function doneLine({ screen, project, front, mayChange, said }: Around): H
     return toast(what === "undone" ? t.undoneExcept(names) : t.notUndone(names));
   }
 
-  // About the screen: "changed.12", with the number of the change.
-  if (!Object.hasOwn(t.did, what)) return null;
-  const change = mayChange && /^\d+$/.test(about) && UNDO[what];
-  return toast(
-    t.did[what as keyof typeof t.did],
-    change &&
-      undo(screen, `${frontAddress(project.name)}/changes/${about}/${change}`, { back: addressWith(screen.url, {}) }),
-  );
+  // About the screen: "changed.12", with the number of the change. What they have "made" of it themselves is said as the
+  // history says it, unless somebody has changed the screen since.
+  const says = what === "made" ? "changed" : what;
+  if (!Object.hasOwn(t.did, says)) return null;
+  const n = mayChange && /^\d+$/.test(about) ? Number(about) : undefined;
+  const own = what === "made" && front && front.n === n && front.what;
+  const line = own || t.did[says as keyof typeof t.did];
+  if (n === undefined || !UNDO[what]) return toast(line);
+  const [change, back] = [`${frontAddress(project.name)}/changes/${n}`, addressWith(screen.url, {})];
+  const why = {
+    name: "answer",
+    max: 300,
+    says: t.change.whyNot,
+    send: t.change.send,
+    draft: `no:${project.name}.${n}`,
+  };
+  return toast(line, [
+    what === "refused" && card({ does: t.change.sayWhy }, form(screen, `${change}/explain`, { back }, message(why))),
+    undo(screen, `${change}/${UNDO[what]}`, { back }),
+  ]);
 }

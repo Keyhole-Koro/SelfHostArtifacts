@@ -10,7 +10,7 @@ import { check } from "./check.ts";
 import { knownIn, needFront } from "./fronts.ts";
 import { GUIDE, hintFor } from "./guide.ts";
 import { partName } from "./steps.ts";
-import { type ChangeRow, dayOf, historyOf, openWishes } from "./store.ts";
+import { type ChangeRow, dayOf, fitting, historyOf, openWishes } from "./store.ts";
 import { tellChanges, tellRows } from "./told.ts";
 
 /** The fronts of projects for agents. At /api/v1/fronts. */
@@ -23,14 +23,15 @@ frontsApi.get("/", async (c) => {
   const work = c.var.work;
   const project = await projectNamed(work.db, checked(projectSchema, c.req.query("project")));
   const front = await needFront(work, project);
-  const [changes, wishes, { filled }, known] = await Promise.all([
+  const [changes, wishes, { filled }, known, fits] = await Promise.all([
     historyOf(work.db, project, HISTORY),
     openWishes(work.db, project),
     fill(front.shape, { reader: work, project, picked: {} }),
     knownIn(work.db, project),
+    fitting(work.db, project),
   ]);
   const wrong = check(front.shape, known);
-  const hint = hintFor(front);
+  const hint = hintFor(front, fits);
   return c.json({
     project,
     url: frontUrl(work, project),

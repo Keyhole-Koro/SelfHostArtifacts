@@ -4,7 +4,7 @@ import { icon } from "./icons.ts";
 import { isJapanese, type Lang } from "./lang.ts";
 import { justDone, type Screen } from "./screen.ts";
 import { type Clock, dayName, fullTime, shortDay, shortTime, timeOfDay, today } from "./when.ts";
-import { KIND_WORDS } from "./words.ts";
+import { FRAME_WORDS, KIND_WORDS } from "./words.ts";
 
 // The parts that many screens have. How they look is in style/parts.css.
 
@@ -70,6 +70,9 @@ export const bar = (done: number, all: number): Piece =>
 export const count = (n: number): Piece => n > 0 && html`<span class="count">${n > 99 ? "99+" : n}</span>`;
 /** How many are only news. */
 export const newsCount = (n: number): Piece => n > 0 && html`<span class="count quiet">${n > 99 ? "99+" : n}</span>`;
+/** An agent would like to change it. Only one idea waits at a time, and it can wait: so it has no number, and no colour. */
+export const ideaDot = (lang: Lang): Html =>
+  html`<span class="idea" role="img" title="${FRAME_WORDS[lang].idea}"></span>`;
 
 const ring = (colour: string, more = "") =>
   `<circle cx="8" cy="8" r="6.2" stroke="var(--${colour})" stroke-width="1.6"${more}/>`;

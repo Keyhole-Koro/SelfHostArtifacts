@@ -270,10 +270,11 @@ describe("changing the screen of a project", () => {
     await expect(kept).toHaveCount(0);
   });
 
-  it("shows an idea beside what is there; a no with its reason can be taken back", async () => {
+  it("shows an idea beside what is there; a no counts at once, takes a reason, and can be taken back", async () => {
     await project("Ferry", "FER");
     await change("Ferry", 0, askAtTheRight, { why: "The work is what you look for" });
     const page = await open("/p/Ferry", mika);
+    await page.clock.install();
     await expect(blocks(right(page))).toHaveCount(0);
     await follow(centre(page), "Preview");
     await expect(blocks(right(page))).toContainText(["Waiting for you"]);
@@ -283,21 +284,23 @@ describe("changing the screen of a project", () => {
     await expect(blocks(centre(page))).toContainText(["Waiting for you"]);
     await follow(compare, "Proposal");
 
-    await compare.getByText("No, thanks").first().click();
-    await compare.getByRole("textbox", { name: "Why not? (optional)" }).fill("I answer first");
+    const kept = async () =>
+      ((await (await signedFetch(await agent(), "GET", "/api/v1/fronts?project=Ferry")).json()) as any).history[0];
     await press(compare, "No, thanks");
     await expect(compare).toHaveCount(0);
     await expect(centre(page).getByText("An agent proposes")).toHaveCount(0);
-    const { history } = (await (await signedFetch(await agent(), "GET", "/api/v1/fronts?project=Ferry")).json()) as any;
-    expect(history[0]).toMatchObject({ state: "turned_down", answer: "I answer first" });
+    await expect(said(page)).toContainText("Turned down");
+    expect((await kept()).state).toBe("turned_down");
+    await said(page).getByText("Say why").click();
+    const why = said(page).getByRole("textbox", { name: "Why not?" });
+    await expect(why).toBeFocused();
+    await page.clock.runFor(20_000);
+    await why.fill("I answer first");
+    await press(said(page), "Send");
+    await expect(said(page)).toContainText("The next agent will read why");
+    expect(await kept()).toMatchObject({ state: "turned_down", answer: "I answer first" });
     await press(said(page), "Undo");
     await expect(centre(page).getByText("An agent proposes")).toBeVisible();
-
-    const phone = await open("/p/Ferry?idea=1", mika, PHONE);
-    await bar(phone, "Compare").getByText("No, thanks").first().click();
-    await bar(phone, "Compare").getByRole("textbox").fill("Not on a phone");
-    await press(bar(phone, "Compare"), "No, thanks");
-    await expect(said(phone)).toBeVisible();
   });
 
   it("uses an idea, and undoes that", async () => {
@@ -347,7 +350,7 @@ describe("changing the screen of a project", () => {
     await expect(panel(page)).toBeVisible();
     await follow(panel(page), "The first screen");
     await press(look, "Go back to it");
-    await expect(said(page)).toContainText("The earlier screen is back");
+    await expect(said(page)).toContainText("Back to the first screen");
     await expect(blocks(centre(page))).toContainText(["Waiting for you"]);
   });
 });
@@ -367,7 +370,7 @@ describe("without scripts", () => {
     await expect(said(page)).toContainText("The screen is changed");
     await page.goto("/p/Skerry?arrange=1&block=work");
     await press(bar(page, "Arrange the blocks"), "Right");
-    await expect(right(page).getByRole("link", { name: "In flight" })).toBeAttached();
+    await expect(right(page).getByRole("link", { name: "In review / In progress" })).toBeAttached();
   });
 });
 

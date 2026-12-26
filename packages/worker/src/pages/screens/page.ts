@@ -7,7 +7,7 @@ import type { Work } from "../../core/work.ts";
 import { type Around, around } from "../../fronts/around.ts";
 import { inside } from "../../fronts/inside.ts";
 import { type PulseRow, pulseOf, pulseQuery, sitePulseQuery } from "../../fronts/pulse.ts";
-import { hasTree } from "../../fronts/regions.ts";
+import { marksPage } from "../../fronts/regions.ts";
 import { type NamedIssue, type NamedPage, titleQueries, titlesFrom } from "../../issues/titles.ts";
 import { mintContentToken } from "../../render/content.ts";
 import { frameSrc } from "../../render/doc.ts";
@@ -98,13 +98,13 @@ type View = (
 function inProject(it: Around, look: PageLook, names: ReturnType<typeof titleQueries>, draw: View, at: string) {
   const { screen, front, project } = it;
   const { page } = look;
-  // Where the left pane holds no tree of the pages, those around this one stand there first, and it is marked there.
-  const isInTree = front && hasTree(front.shape, it.there);
+  // Where the left pane does not have the pages, those around this one stand there first, and it is marked there.
+  const isAtLeft = !!front && marksPage(front.shape);
   return inside(it, {
     at: "pages",
-    page: isInTree ? page.id : undefined,
+    page: isAtLeft ? page.id : undefined,
     title: page.title,
-    queries: isInTree ? names : [...names, treeQuery(it.look.reader.actor, project.name)],
+    queries: isAtLeft ? names : [...names, treeQuery(it.look.reader.actor, project.name)],
     scripts: [PAGE_SCRIPT],
     draw(answers) {
       const [issues, pages, around] = answers as [NamedIssue[]?, NamedPage[]?, TreeRow[]?];

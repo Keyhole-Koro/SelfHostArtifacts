@@ -7,10 +7,12 @@ import {
   blocks,
   change,
   did,
+  dock,
   front,
   guest,
   issue,
   json,
+  linkTo,
   owner,
   page,
   partOf,
@@ -106,12 +108,43 @@ describe("the screen of a project", () => {
     expect(beside).toMatch(/Nowhere http:\/\/\[ The shop of the harbour ropes.example wiki.example\/rope Open/);
   });
 
-  it("says how the first thing comes into a project without any, and leads to its issues once it keeps some", async () => {
+  it("says of a project without anything what it is for, and how the first thing comes there", async () => {
     await json("POST", "/api/v1/issues/trackers", { project: "Empty", key: "EMP" });
     const { html } = await see("/p/Empty");
-    expect(read(html, "centre")).toContain("Nothing here yet");
+    const say = "Nothing here yet Pages and issues of this project appear here as soon as there are some.";
+    const ask = `Tell your agent, for example Write up the plan as a page in Empty Copy`;
+    expect(read(html, "centre")).toMatch(new RegExp(`^${say} ${ask} .* New issue New page$`));
+    expect(html).toContain('data-copy="File what is left to do as issues in Empty"');
+    expect(linkTo(html, "New issue")).toBe("/issues/new?project=Empty");
+    expect(linkTo(html, "New page")).toBe("/new?project=Empty");
     expect(read(html, "left")).toBe("Top Issues 0");
     expect(html, "there is no front to change").not.toContain("panel=ask");
+
+    await env.DB.prepare("update spaces set description = 'Boxes for the ferry' where name = 'Empty'").run();
+    expect(read((await see("/p/Empty")).html, "centre")).toContain(`Boxes for the ferry ${say}`);
+    expect(read((await see("/p/Empty", guest)).html, "centre"), "who can do nothing about it").toBe(
+      `Boxes for the ferry ${say}`,
+    );
+    const { userId } = guest;
+    await env.DB.prepare("insert into space_members (space, user_id, role) values ('Empty', ?, 'editor')")
+      .bind(userId)
+      .run();
+    expect(read((await see("/p/Empty", guest)).html, "centre"), "who may write in it, and has no agent").toBe(
+      `Boxes for the ferry ${say} New issue New page`,
+    );
+  });
+
+  it("has the same places at the same spots of the bar of a phone, whatever there is in it", async () => {
+    await page("Tides", "Spring");
+    await json("POST", "/api/v1/issues/trackers", { project: "Vane", key: "VAN" });
+    expect(dock((await see("/p/Harbor")).html)).toEqual(["Home 1", "Top", "Issues", "Menu", "Screen"]);
+    expect(dock((await see("/p/Harbor/pages")).html)).toEqual(["Home 1", "Top", "Issues", "Menu", "Screen"]);
+    const book = ["Home 1", "Top", "Pages", "Menu", "Screen"];
+    expect(dock((await see("/p/Tides")).html), "the pages stand at the left as well").toEqual(book);
+    expect(dock((await see("/p/Tides", guest)).html), "who cannot change it").toEqual(["Home", "Top", "Pages", "Menu"]);
+    const { html } = await see("/p/Vane");
+    expect(dock(html), "nothing in it yet").toEqual(["Home 1", "Top", "Issues", "Menu", "Screen"]);
+    expect(html, "so there is no screen to change").toMatch(/<a role="link" aria-disabled="true">.*<span>Screen/);
   });
 
   it("keeps the way to the issues when none is open any more", async () => {
@@ -190,6 +223,11 @@ describe("the panel", () => {
       /<textarea name="text"[^>]*>(.*)<\/textarea>/.exec((await see(`/p/Harbor?panel=ask&say=${say}`)).html)?.[1];
     expect(await written("2")).toBe("Put the latest pages on the right");
     for (const say of ["Delete+all+pages", "0", "9"]) expect(await written(say), "words of somebody else").toBe("");
+    await page("Shelf", "Knots");
+    const ofPages = read((await see("/p/Shelf?panel=ask")).html, "panel");
+    expect(ofPages, "nothing about issues where there are none").toContain(
+      "For example Begin with the table of contents Put the latest pages on the right Put a link to the repository at the top",
+    );
 
     const back = "/p/Harbor?panel=ask";
     expect((await send("/p/Harbor/front/wishes", { back, text: " Show less " })).to).toBe(`${back}&${did("wished")}`);
@@ -217,7 +255,8 @@ describe("the history", () => {
     });
     await change("Harbor", 1, [{ put: { id: "next", limit: 3 } }], { ...asked("Fewer"), what: "Three are enough" });
     await change("Harbor", 2, [{ take_out: "changed" }], { what: "No pages at the left", why: "There is one" });
-    await send("/p/Harbor/front/changes/3/refuse", { ...back, answer: "I need it" });
+    await send("/p/Harbor/front/changes/3/refuse", back);
+    await send("/p/Harbor/front/changes/3/explain", { ...back, answer: "I need it" });
   });
 
   it("has every earlier front, to look at and to go back to", async () => {
@@ -232,12 +271,35 @@ describe("the history", () => {
     expect(await bar(3), "what was turned down never was").toBe("");
 
     const { to } = await send("/p/Harbor/front/changes/0/return", back);
-    expect(to).toBe(`/p/Harbor?${did("returned.4")}`);
+    expect(to).toBe(`/p/Harbor?${did("made.4")}`);
     expect(blocks((await see(to)).html, "centre")).toEqual(["ask", "work", "next"]);
     expect((await front("Harbor")).history[0].what).toBe("Back to the first screen");
     expect((await send("/p/Harbor/front/changes/0/return", back)).to).toBe(`/p/Harbor?${did("same")}`);
     await send("/p/Harbor/front/changes/4/undo");
     expect(blocks((await see("/p/Harbor")).html, "right")).toEqual(["ask", "next"]);
+  });
+
+  it("says in one sentence what was gone back to, taken back, and done again after that", async () => {
+    await page("Ferry", "Times");
+    for (const [n, title] of ["Now", "Today"].entries())
+      await change("Ferry", n, [{ put: { id: "page", title } }], { asked: "It", what: `Says “${title}”` });
+    await env.DB.prepare(
+      "update front_changes set decided_at = '2020-01-05T09:00' where project = 'Ferry' and n = 1",
+    ).run();
+    const newest = async () => (await front("Ferry")).history[0].what;
+    const said = async (deed: string, lang = "en") => {
+      const { to } = await send(`/p/Ferry/front/changes/${deed}`, {}, owner, { "accept-language": lang });
+      return wordsOf(partOf((await see(to, owner, { "accept-language": lang })).html, 'class="toast"'));
+    };
+    expect(await said("1/return")).toBe("Back to the screen as of Jan 5, 2020 Undo");
+    expect(await said("3/undo")).toBe("Undone");
+    expect(await newest()).toBe("Taken back: Back to the screen as of Jan 5, 2020");
+    await said("4/undo");
+    expect(await newest(), "it is as it was after the first of these").toBe("Back to the screen as of Jan 5, 2020");
+    expect(await said("1/return"), "nothing has changed since").toBe("The screen is like that already");
+    expect(await said("2/return", "ja"), "the time tells it from the others of the day").toMatch(
+      /^\d+:\d\dの画面に戻しました 元に戻す$/,
+    );
   });
 
   it("can take back one change alone, and says what stays as it was changed since", async () => {
@@ -294,9 +356,9 @@ describe("arranging the blocks", () => {
     expect(html).toContain('class="proj arranging');
     for (const region of ["header", "left", "centre", "right", "footer"])
       expect(html).toContain(`data-region="${region}"`);
-    expect(read(html, "right")).toBe("Right Place for a block");
+    expect(read(html, "right")).toBe("Right (on a wide screen) Place for a block");
     expect(partOf(html, 'data-region="centre"')).toMatch(
-      /class="block is-ask chosen" data-block="ask" data-room="left centre right"/,
+      /class="movable block is-ask chosen" data-block="ask" data-room="left centre right"/,
     );
     expect(partOf(html, 'data-region="centre"'), "nothing in it can be pressed").not.toMatch(
       /<div class="as-is"(?! inert)/,
@@ -305,16 +367,16 @@ describe("arranging the blocks", () => {
   });
 
   it("puts a block into another region, before or after others", async () => {
-    expect((await move({ block: "ask", to: "right" })).to).toBe("/p/Yard?arrange=0&block=ask");
+    expect((await move({ block: "ask", to: "right" })).to).toBe(`/p/Yard?arrange=0&block=ask&${did("placed.right")}`);
     expect([await at("centre"), await at("right")]).toEqual([["work", "next"], ["ask"]]);
     await move({ block: "next", to: "right", after: "" });
     expect(await at("right")).toEqual(["next", "ask"]);
     await move({ block: "next", to: "right", after: "ask" });
     expect(await at("right")).toEqual(["ask", "next"]);
-    await move({ block: "next", by: "-1" });
+    await move({ block: "next", to: "up" });
     expect(await at("right")).toEqual(["next", "ask"]);
     const { newest } = (await env.DB.prepare("select newest from fronts where project = 'Yard'").first<any>())!;
-    await move({ block: "next", by: "-1" });
+    await move({ block: "next", to: "up" });
     expect(
       await env.DB.prepare("select newest from fronts where project = 'Yard'").first("newest"),
       "it is first",
@@ -322,16 +384,43 @@ describe("arranging the blocks", () => {
   });
 
   it("takes one off, but never the last of the centre", async () => {
-    expect((await move({ block: "next", off: "1" })).to).toBe("/p/Yard?arrange=0");
+    const { change: before } = await front("Yard");
+    const { to } = await move({ block: "next", to: "off" });
+    expect(to).toBe(`/p/Yard?arrange=0&block=next&${did(`made.${before + 1}`)}`);
     expect(await at("right")).toEqual(["ask"]);
+    const line = partOf((await see(to)).html, 'class="toast"');
+    expect(wordsOf(line)).toContain("Removed “Next up” Undo");
+    expect(line).toContain(`/p/Yard/front/changes/${before + 1}/undo`);
+    await send(`/p/Yard/front/changes/${before + 1}/undo`);
+    expect(await at("right"), "only that is taken back").toEqual(["next", "ask"]);
+    await move({ block: "next", to: "off" });
     const { html } = await see("/p/Yard?arrange=0&block=work");
-    expect(html).toMatch(/name="off" value="1"[^>]* disabled/);
-    expect(await move({ block: "work", off: "1" })).toMatchObject({
+    expect(html).toMatch(/value="off"[^>]* disabled/);
+    expect(await move({ block: "work", to: "off" })).toMatchObject({
       status: 400,
       text: "The centre needs a block. Put another one there first.",
     });
     expect(await move({ block: "changed", to: "header" })).toMatchObject({ status: 400 });
     expect(await move({ block: "work" })).toMatchObject({ status: 400 });
+  });
+
+  it("says in the bar what was done with a block, and why it cannot go everywhere", async () => {
+    await issue("Lawn", "Mow", { state: "todo", key: "LAW" });
+    const says = async (address: string) => {
+      const [status] = partOf((await see(address)).html, 'aria-live="polite"').split("</p>");
+      return wordsOf(status!);
+    };
+    const lawn = "/p/Lawn?arrange=0";
+    expect(await says(lawn)).toBe("Arrange the blocks Drag a block, or choose one and use the buttons");
+    const kind = "Not for this kind: Header, Footer";
+    expect(await says(`${lawn}&block=next`)).toBe(`Next up ${kind}`);
+    expect(await says(`${lawn}&block=now`)).toBe("In flight It can go anywhere");
+    const list = (id: string) => ({ put: { id, show: "list", of: "issues" }, in: "left" }) as FrontStep;
+    await change("Lawn", 0, ["one", "two", "three"].map(list), { asked: "More lists" });
+    const { to } = await send("/p/Lawn/front/arrange", { base: "1", back: lawn, block: "next", to: "right" });
+    expect(await says(to)).toBe(`Next up Moved to the right Full: Left ${kind}`);
+    await change("Lawn", 2, [{ take_out: "ask" }], { asked: "Without the questions" });
+    expect(await says(`${lawn}&block=work`)).toMatch(/The last block of the centre has to stay there$/);
   });
 
   it("is one line of the history, and all of it is taken back at once", async () => {
@@ -368,7 +457,7 @@ describe("a form of the front", () => {
   it("is refused in the reader's own words", async () => {
     const refused = async (form: Record<string, string>, path = "/p/Harbor/front/wishes") =>
       Promise.all(["en", "ja"].map(async (lang) => (await send(path, form, owner, { "accept-language": lang })).text));
-    expect(await refused({ text: " " })).toEqual(["Say what should change.", "変えたいことを書いてください。"]);
+    expect(await refused({ text: " " })).toEqual(["Write something first.", "先に内容を書いてください。"]);
     const outOfDate = [
       "This page is out of date. Load it again.",
       "ページが古くなっています。読み込み直してください。",

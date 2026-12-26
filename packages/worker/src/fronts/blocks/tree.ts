@@ -47,6 +47,9 @@ export function routeQuery(look: Look, where?: Where, part: Sql = sql``): Sql {
     from route left join visits v on v.artifact_id = route.id and v.user_id = ${me} where fits ${part}`;
 }
 
+/** How many of these pages they have read. */
+export const readOf = (leaves: readonly Partial<LeafRow>[]): number => leaves.filter(({ read_at }) => read_at).length;
+
 /** The same rows serve the tree, the steps from one page to the next, and the page on which somebody goes on. */
 export const allPages = (look: Look): Sql => routeQuery({ ...look, picked: {} });
 

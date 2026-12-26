@@ -69,7 +69,7 @@
   word-break: normal;
 }
 .panel .offer {
-  margin: 0 0 14px;
+  margin: 14px 0 0;
 }
 @container sheet (max-width: 470px) {
   .offer {
@@ -213,81 +213,73 @@
   margin-top: 2px;
 }
 
-/* ---- In the bar: a no with room for a word, and the moves of a block ---- */
-.no {
-  position: relative;
+/* Where one begins to look at an idea */
+[data-first] {
+  scroll-margin-top: 24px;
 }
-.no > form {
-  position: absolute;
-  z-index: 5;
-  right: 0;
-  bottom: calc(100% + 18px);
-  width: 320px;
-  display: grid;
-  gap: 8px;
-  padding: 12px;
-  border-radius: 14px;
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: var(--float);
-}
-.no textarea {
-  width: 100%;
-  min-height: 72px;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--fill);
-  font-size: 1rem;
-  resize: none;
-}
-.no textarea::placeholder {
-  color: var(--ink-2);
-  opacity: 1;
-}
-.no form .btn {
-  background: var(--ink);
-  color: var(--on-ink);
-}
-.moves > form {
-  display: flex;
-  align-items: center;
+
+/* ---- In the bar: the moves of a block. All its parts stand in it as if they were its own. ---- */
+.arranging > .mode {
+  flex-wrap: wrap;
   gap: 10px 16px;
 }
-.map {
-  display: grid;
-  grid-template: "h h h" 32px "l c r" 36px "f f f" 32px / 58px 70px 58px;
-  gap: 3px;
-  margin-block: -2px;
+.arranging > .mode :is(.moves, .last, form) {
+  display: contents;
 }
-.map button {
-  border-radius: 6px;
-  background: var(--bar-fill);
-  font-size: 0.75rem;
-  text-align: center;
+.arranging > .mode p {
+  flex: 1 1 160px;
 }
-.map button[aria-pressed="true"] {
-  background: #ffffff;
-  color: #1c1b18;
-  font-weight: 600;
+.which {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
 }
-.map button:disabled {
-  opacity: 0.35;
+.which > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.to-header {
-  grid-area: h;
+.which > span {
+  flex: none;
+  font-size: var(--t2);
+  font-weight: 400;
+  line-height: 1;
 }
-.to-left {
-  grid-area: l;
+/* As high as its longest sentences are, so that nothing jumps. */
+.arranging > .mode p > small {
+  min-height: 2lh;
 }
-.to-centre {
-  grid-area: c;
+.arranging > .mode small > .w {
+  display: block;
 }
-.to-right {
-  grid-area: r;
+@media (max-width: 340px) {
+  .arranging > .mode p > small {
+    min-height: 3lh;
+  }
 }
-.to-footer {
-  grid-area: f;
+.whereto {
+  order: 1;
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+}
+.whereto > small {
+  font-size: var(--t2);
+  color: var(--on-bar-2);
+}
+.whereto > .seg {
+  grid-auto-columns: auto;
+  margin: 0;
+}
+.whereto button:disabled {
+  opacity: 0.4;
+}
+@media (min-width: 1100px) {
+  .whereto {
+    order: 0;
+    flex: none;
+  }
 }
 
 /* ---- Arranging: every block shows its corners, the chosen one in full ink. Nothing in it can be pressed. ---- */
@@ -317,7 +309,7 @@
   align-items: center;
   gap: 30px;
 }
-.arranging .block {
+.movable.block {
   --ground-of-it: var(--paper);
   max-height: 156px;
   overflow: clip;
@@ -327,7 +319,7 @@
   box-shadow: none;
   flex-shrink: 0;
 }
-.arranging :is(.left, .right) .block {
+.arranging :is(.left, .right) .movable {
   --ground-of-it: var(--ground);
 }
 .as-is > :is(h2, .h:first-child) {
@@ -345,14 +337,14 @@
 .as-is > :is(h2, .props, .empty) {
   padding: 0;
 }
-.arranging .block :is(.rows, .more) {
+.movable.block :is(.rows, .more) {
   margin-inline: -10px;
 }
-.arranging .block :is(.row, .more) {
+.movable.block :is(.row, .more) {
   padding-inline: 10px;
 }
 /* What does not fit fades out at the lower edge. */
-.arranging .block::before {
+.movable.block::before {
   content: "";
   position: absolute;
   z-index: 1;
@@ -360,7 +352,7 @@
   height: 44px;
   background: linear-gradient(transparent, var(--ground-of-it));
 }
-.arranging [data-block]::after,
+.movable::after,
 .slot::after,
 .here::after {
   content: "";
@@ -369,24 +361,24 @@
   z-index: 2;
   pointer-events: none;
 }
-.arranging [data-block]::after {
+.movable::after {
   --mark: color-mix(in srgb, var(--ink) 34%, transparent);
 }
-.arranging .cell::after {
+.movable.cell::after {
   inset: -9px;
   --long: 8px;
 }
-.arranging .chosen::after {
+.movable.chosen::after {
   --mark: var(--ink);
   --thick: 3px;
 }
 .arranging .block.chosen {
   --ground-of-it: color-mix(in srgb, var(--ink) 7%, var(--paper));
 }
-.arranging .cell {
+.movable.cell {
   padding-right: 22px;
 }
-.arranging .cell > .as-is {
+.movable.cell > .as-is {
   display: inline-flex;
   align-items: baseline;
   gap: 26px;
@@ -421,10 +413,6 @@
 }
 .lifted {
   opacity: 0.3;
-}
-.takes {
-  background-color: color-mix(in srgb, var(--ink) 7%, var(--paper));
-  border-radius: 14px;
 }
 .slot {
   position: relative;
@@ -471,14 +459,18 @@
   inset: -3px;
   --long: 6px;
 }
+/* What the hand has is a card with some room around the thing, which is as wide as it was. */
 .ghost {
+  --room: 6px;
   position: fixed;
   z-index: 40;
   left: 0;
   top: 0;
-  padding: 6px;
+  box-sizing: content-box;
+  padding: var(--room);
+  margin: calc(var(--room) * -1);
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--paper);
   box-shadow: var(--float);
   pointer-events: none;
@@ -486,6 +478,9 @@
 }
 .ghost > * {
   width: 100%;
+}
+.ghost:has(> .cell) {
+  --room: 14px;
 }
 
 @media (min-width: 1000px) {
@@ -503,6 +498,7 @@
     overflow: auto;
     overscroll-behavior: contain;
     padding: 0 10px;
+    scroll-padding: 10px 0 9.5rem; /* The bar covers so much of its lower edge. */
   }
   .arranging > * {
     flex-shrink: 0;
@@ -524,7 +520,7 @@
     padding-left: 0;
     margin: 0;
   }
-  .arranging .pane .block:not(.chosen) {
+  .arranging .pane .movable:not(.chosen) {
     --ground-of-it: var(--paper);
   }
   .arranging > .head {
@@ -577,12 +573,8 @@
   .panel > .body {
     padding-bottom: calc(28px + env(safe-area-inset-bottom));
   }
-  .no {
-    position: static;
-  }
-  .no > form {
-    inset: auto 10px calc(100% + 10px);
-    width: auto;
+  .proj.arranging {
+    scroll-padding-bottom: 15rem;
   }
   .arranging > .head {
     padding-top: 6px;
@@ -596,16 +588,28 @@
     width: auto;
   }
   .arranging > .mode::after {
-    inset-inline: 0;
+    display: none;
   }
-  .moves {
+  /* "Done" stands beside the words, and what takes all back beside what moves one. */
+  .arranging > .mode p {
+    flex: 1 1 calc(100% - 100px);
+  }
+  .arranging > .mode > .moves .c,
+  .arranging > .mode > .last .flat {
+    order: 1;
+    flex: none;
+  }
+  .arranging > .mode > .last .flat {
+    margin: 0 -12px 0 auto;
+  }
+  .whereto {
+    order: 2;
+    flex-wrap: wrap;
+  }
+  .whereto > .seg {
     flex: 1 0 100%;
   }
-  .moves > form {
-    flex-wrap: wrap;
-    justify-content: space-between;
-  }
-  .mode .c.last {
-    justify-content: flex-end;
+  .mode .whereto button {
+    padding-inline: 8px;
   }
 }

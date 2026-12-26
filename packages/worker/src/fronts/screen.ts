@@ -16,15 +16,13 @@ import {
 } from "../ui/frame.ts";
 import { attributes, type Html, html, type Piece } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
-import { count } from "../ui/parts.ts";
+import { ideaDot } from "../ui/parts.ts";
 import { addressWith } from "../ui/screen.ts";
 import { FRAME_WORDS, KIND_WORDS } from "../ui/words.ts";
 import type { Around } from "./around.ts";
 import arrangeScript from "./arrange.browser.ts?script";
 import { doneLine } from "./done.ts";
-import { placesOf } from "./regions.ts";
-import { NO_BLOCKS } from "./standard.ts";
-import { FRONT_WORDS } from "./words.ts";
+import { placeIn, placesOf } from "./regions.ts";
 
 /** For whoever can arrange blocks. */
 export const ARRANGE_SCRIPT: Asset = asset("arrange.js", arrangeScript);
@@ -92,7 +90,7 @@ export function projectScreen(it: Around, drawn: Drawn): Html {
     at: { project: project.name },
     projects,
     body: panes(screen, all),
-    dock: bar ? null : dockOf(screen, trail ? dockInside(it, all, drawn) : dockPlaces(it, all, at)),
+    dock: bar ? null : dockOf(screen, trail ? dockInside(it, drawn) : dockPlaces(it, drawn)),
     toast: drawn.toast ?? doneLine(it),
     pulse: drawn.pulse ?? pulseOn(it),
     scripts: arranging ? [ARRANGE_SCRIPT] : drawn.scripts,
@@ -101,7 +99,7 @@ export function projectScreen(it: Around, drawn: Drawn): Html {
 
 const pulseOn = ({ project, pulse }: Around) => ({ now: pulse, at: `${projectAddress(project.name)}/pulse` });
 
-const waitsForAWord = ({ open }: Around): number => open.filter(({ state }) => state === "waits").length;
+const hasIdea = ({ open }: Around): boolean => open.some(({ state }) => state === "waits");
 
 /** Only the top can be changed. From a list, whoever wants to is led there. */
 const toChange = ({ screen, project }: Around, at: Drawn["at"], also: { open?: null } = {}): string =>
@@ -113,25 +111,24 @@ function changeButton(it: Around, at: Drawn["at"]): Html {
   const { screen, spot } = it;
   const t = FRAME_WORDS[screen.lang];
   const href = spot.panel ? addressWith(screen.url, { panel: null, say: null }) : toChange(it, at);
-  return html`<a class="tool text" href="${href}"${attributes({ "aria-expanded": spot.panel && "true" })}>${icon("front", 20)}${t.change}${!spot.panel && count(waitsForAWord(it))}</a>`;
+  return html`<a class="tool text" href="${href}"${attributes({ "aria-expanded": spot.panel && "true" })}>${icon("blocks", 20)}${t.change}${!spot.panel && hasIdea(it) && ideaDot(screen.lang)}</a>`;
 }
 
-/** At the lower edge of a phone: home, the first places, all else at the left, and changing the screen. */
-function dockPlaces(it: Around, { places = [], left }: Panes, at: Drawn["at"]): DockPlace[] {
-  const { screen, mayChange } = it;
-  const t = FRAME_WORDS[screen.lang];
-  const more = !!left || places.length > 3;
+/** At the lower edge of a phone: the same places at the same spots in every project, for the thumb. */
+function dockPlaces(it: Around, { at, shape }: Drawn): DockPlace[] {
+  const { screen, mayChange, front, keepsIssues } = it;
+  const places = ["top", keepsIssues ? "issues" : "pages"] as const;
   return [
     homePlace(screen),
-    ...places.slice(0, more ? 2 : 3),
-    ...(more ? [leftPlace(screen)] : []),
-    ...(mayChange && it.front
+    ...places.map((to) => ({ ...placeIn(it, shape, to), current: at === to })),
+    leftPlace(screen),
+    ...(mayChange
       ? [
           {
-            href: toChange(it, at, { open: null }),
-            icon: "front" as const,
-            label: t.changeShort,
-            waiting: waitsForAWord(it),
+            href: front && toChange(it, at, { open: null }),
+            icon: "blocks" as const,
+            label: FRAME_WORDS[screen.lang].screen,
+            idea: hasIdea(it),
           },
         ]
       : []),
@@ -139,19 +136,12 @@ function dockPlaces(it: Around, { places = [], left }: Panes, at: Drawn["at"]): 
 }
 
 /** The same where one thing of the project stands: home, the list that it is in, all else at the left, and what one does. */
-function dockInside({ screen }: Around, { places = [], left }: Panes, { acts = [] }: Drawn): DockPlace[] {
+function dockInside(it: Around, { at, shape, acts = [] }: Drawn): DockPlace[] {
   return [
-    homePlace(screen),
+    homePlace(it.screen),
     // There is room for five. The list stands also at the left.
-    ...(acts.length < 3 ? places.filter(({ current }) => current) : []),
-    ...(left || places.length ? [leftPlace(screen)] : []),
+    ...(acts.length < 3 ? [{ ...placeIn(it, shape, at), current: true }] : []),
+    leftPlace(it.screen),
     ...acts,
   ];
-}
-
-/** A project in which there is nothing. It says how the first thing comes there. */
-export function emptyScreen(it: Around): Html {
-  const t = FRONT_WORDS[it.screen.lang];
-  const centre = html`<section class="block"><h2>${t.emptyTitle}</h2><p class="soft">${t.emptySay}</p></section>`;
-  return projectScreen(it, { at: "top", shape: NO_BLOCKS, regions: { centre } });
 }

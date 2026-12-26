@@ -12,6 +12,8 @@ import { hasPageFor, isThereFor } from "../projects/rail.ts";
  */
 export type PulseRow = Record<string, string | number | null>;
 
+/** How many ideas of agents wait for the owner, in all projects: each shows at the rail. */
+const IDEAS = sql`(select count(*) from front_changes where state = 'waits')`;
 /** When an issue changed last: anywhere, and in the project `s` of a query. */
 const ANY_ISSUE = sql`(select updated_at from issues order by updated_at desc limit 1)`;
 const ITS_ISSUE = sql`(select max(at) from (select (select updated_at from issues where project = s.name and state = value
@@ -37,7 +39,7 @@ export function pulseQuery({ actor }: Pick<Reader, "actor">, project: string): S
     ? sql`, (select deleted_at from artifacts where project = s.name and deleted_at is not null
           order by deleted_at desc limit 1) as trashed,
         coalesce(f.newest, 0) as newest,
-        (select count(*) from front_changes where state = 'waits' and project = s.name) as waits,
+        ${IDEAS} as ideas,
         (select count(*) from front_wishes where done_at is null and project = s.name) as wishes`
     : sql``;
   // Somebody invited is shown no front where there is nothing for them (around.ts), so nothing is told of it either.
@@ -54,7 +56,7 @@ export function pulseQuery({ actor }: Pick<Reader, "actor">, project: string): S
 export const sitePulseQuery = ({ actor }: Pick<Reader, "actor">): Sql =>
   isOwner(actor)
     ? sql`select ${itsBell(actor)}, ${ANY_ISSUE} as issue, (select at from activity order by at desc limit 1) as page,
-        (select max(changed_at) from issue_trackers) as other,
+        (select max(changed_at) from issue_trackers) as other, ${IDEAS} as ideas,
         (select deleted_at from artifacts where deleted_at is not null order by deleted_at desc limit 1) as trashed`
     : sql`select ${itsBell(actor)}, max(issue) as issue, max(page) as page, max(other) as other from (
         select ${ITS_ISSUE} as issue, ${pageIn(actor, sql`s.name`)} as page, ${ITS_NEWS} as other

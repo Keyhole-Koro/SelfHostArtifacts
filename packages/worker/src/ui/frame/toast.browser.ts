@@ -3,7 +3,10 @@ import { all, make } from "../dom.browser.ts";
 
 let going: ReturnType<typeof setTimeout> | undefined;
 
-/** The line stands above a bar or a field that it would cover, and goes by itself, unless its button has the focus. */
+/**
+ * The line stands above a bar or a field that it would cover, and goes by itself, unless something in it has the focus or
+ * is open.
+ */
 export function toast(): void {
   clearTimeout(going);
   const line = document.querySelector<HTMLElement>(".toast");
@@ -16,7 +19,7 @@ export function toast(): void {
   if (covered.length) line.style.bottom = `${innerHeight - Math.min(...covered.map(({ top }) => top)) + 12}px`;
   const wait = () => {
     going = setTimeout(
-      () => (line.contains(document.activeElement) ? wait() : line.remove()),
+      () => (line.contains(document.activeElement) || line.querySelector("[open]") ? wait() : line.remove()),
       line.querySelector("button, a") ? 8000 : 4000,
     );
   };

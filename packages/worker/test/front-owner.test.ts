@@ -59,10 +59,12 @@ const markOf = async (project: string, n: number) =>
 /** An agent does it by itself. */
 const idea = (project: string, base: number, steps: FrontStep[]) => change(project, base, steps, { why: "It helps" });
 const asked = (project: string, base: number, steps: FrontStep[]) => change(project, base, steps, { asked: "Do it" });
+const byHand = () => "Arranged by hand";
 /** Moves a block by hand. */
 const move = async (work: Work, project: string, step: FrontStep) =>
-  arrange(work, project, { base: (await frontOf(work, project))!.n, steps: () => [step], what: "Arranged by hand" });
+  arrange(work, project, { base: (await frontOf(work, project))!.n, steps: () => [step], what: byHand });
 const back = ({ what }: { what: string }) => `Back: ${what}`;
+const off = () => "Taken off";
 
 describe("what an agent has added by itself", () => {
   /** A project for reading, with a list of guides that an agent has added. */
@@ -83,7 +85,7 @@ describe("what an agent has added by itself", () => {
     await withGuides("Pier");
     await move(mio, "Pier", put("guides", {}, { in: "right" }));
     expect(await markOf("Pier", 1), "it is the same one there").toBe("new");
-    expect(await remove(mio, "Pier", 1, back)).toBe(3);
+    expect(await remove(mio, "Pier", 1, off)).toBe(3);
     expect([await idsOf("Pier"), await idsOf("Pier", "right")]).toEqual([["page"], []]);
     expect(await comesAgain("Pier")).toContain("The user turned this down on the site (change 1)");
   });
@@ -94,7 +96,7 @@ describe("what an agent has added by itself", () => {
     const facts = (...items: object[]) => put("numbers", { show: "facts", items }, { in: "footer" });
     await idea("Weir", 0, [facts(pages)]);
     await asked("Weir", 1, [facts(pages, { ...pages, label: "To read" })]);
-    await remove(mio, "Weir", 1, back);
+    await remove(mio, "Weir", 1, off);
     expect((await shapeOf("Weir")).frame.footer?.at(-1)).toMatchObject({ items: [{ label: "To read" }] });
     expect(await markOf("Weir", 1)).toBe("unwanted");
   });
@@ -104,7 +106,7 @@ describe("what an agent has added by itself", () => {
     await move(mio, "Dock", { take_out: "guides" });
     expect(await markOf("Dock", 1)).toBe("unwanted");
     expect(await comesAgain("Dock")).toContain("turned this down");
-    expect(await remove(mio, "Dock", 1, back), "from another window, a moment later").toBeUndefined();
+    expect(await remove(mio, "Dock", 1, off), "from another window, a moment later").toBeUndefined();
 
     await withGuides("Jetty");
     await goBackTo(mio, "Jetty", 0, () => "Back");
@@ -114,20 +116,20 @@ describe("what an agent has added by itself", () => {
   it("is not wanted either when they say so after an agent has taken it away", async () => {
     await withGuides("Mast");
     await json("POST", "/api/v1/fronts", { project: "Mast", base: 1, undo: 1, what: "Not needed" });
-    expect(await remove(mio, "Mast", 1, back), "from a screen that still had the button").toBeUndefined();
+    expect(await remove(mio, "Mast", 1, off), "from a screen that still had the button").toBeUndefined();
     expect(await comesAgain("Mast")).toContain("turned this down");
   });
 
   it("stays while the centre has nothing else", async () => {
     await withGuides("Sail");
     await move(mio, "Sail", { take_out: "page" });
-    await expect(remove(mio, "Sail", 1, back)).rejects.toThrow("centre: needs a block");
+    await expect(remove(mio, "Sail", 1, off)).rejects.toThrow("centre: needs a block");
     expect(await markOf("Sail", 1)).toBe("new");
   });
 
   it("is not forgotten when something else that they asked for gets its id", async () => {
     await withGuides("Slip");
-    await remove(mio, "Slip", 1, back);
+    await remove(mio, "Slip", 1, off);
     await asked("Slip", 2, [put("guides", { show: "list", of: "pages", as: "tree" }, { in: "right" })]);
     expect(await markOf("Slip", 1)).toBe("unwanted");
     const more = put("more", { show: "list", of: "pages" }, { in: "centre" });
@@ -136,13 +138,13 @@ describe("what an agent has added by itself", () => {
 
   it("is new again when its removal is undone, and stays when they say so", async () => {
     await withGuides("Quay");
-    const removal = (await remove(mio, "Quay", 1, back))!;
+    const removal = (await remove(mio, "Quay", 1, off))!;
     await takeBack(mio, "Quay", removal, back);
     expect(await idsOf("Quay")).toEqual(["page", "guides"]);
     expect(await markOf("Quay", 1)).toBe("new");
     await keep(mio, "Quay", 1);
     expect(await markOf("Quay", 1)).toBe("kept");
-    await remove(mio, "Quay", 1, back);
+    await remove(mio, "Quay", 1, off);
     expect(await markOf("Quay", 1), "from a screen that still had the button").toBe("unwanted");
     await expect(keep(mio, "Quay", 1), "it cannot stay when it is gone").rejects.toThrow("any more");
   });
@@ -210,7 +212,7 @@ describe("what stood on the front and was taken off", () => {
   it("does not hide what they said no to, nor what waits, however much of it there is", async () => {
     await page("Sluice", "Gates");
     await idea("Sluice", 0, [guides]);
-    await remove(mio, "Sluice", 1, back);
+    await remove(mio, "Sluice", 1, off);
     await idea("Sluice", 2, [put("page", { title: "Now" })]);
     const week = (n: number) => put("week", { show: "facts", items: [{ label: `Week ${n}`, text: "At sea" }] });
     await asked("Sluice", 2, [{ ...week(4), in: "right" } as FrontStep]);
@@ -223,16 +225,16 @@ describe("an idea that waits", () => {
   it("is answered once: a yes and a no at the same moment do not both count", async () => {
     await page("Yard", "Weeds");
     await idea("Yard", 0, [put("page", { title: "Now" })]);
-    const answers = await Promise.allSettled([refuse(mio, "Yard", 1, null), accept(ren, "Yard", 1)]);
+    const answers = await Promise.allSettled([refuse(mio, "Yard", 1), accept(ren, "Yard", 1)]);
     expect(answers.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
-    await expect(refuse(mio, "Yard", 1, null)).rejects.toThrow("does not wait for an answer any more");
+    await expect(refuse(mio, "Yard", 1)).rejects.toThrow("does not wait for an answer any more");
     await expect(accept(mio, "Yard", 1)).rejects.toThrow("does not wait for an answer any more");
 
     await page("Lawn", "Moss");
     await idea("Lawn", 0, [put("page", { title: "Now" })]);
     // The no of the other one comes when all is read for the yes, and nothing is written.
     const batch = async (writes: D1PreparedStatement[]) => {
-      await refuse(ren, "Lawn", 1, null);
+      await refuse(ren, "Lawn", 1);
       return env.DB.batch(writes);
     };
     const db = { prepare: (query: string) => env.DB.prepare(query), batch } as D1Database;
@@ -256,7 +258,7 @@ describe("an idea that waits", () => {
     await idea("Shed", 0, [put("map", { show: "page", page: "home" }, { in: "centre" }), { take_out: "page" }]);
     await asked("Shed", 0, [put("page", { title: "Tools" })]);
     await expect(accept(mio, "Shed", 1), "the same block was changed").rejects.toThrow("does not fit any more");
-    await refuse(mio, "Shed", 1, null);
+    await refuse(mio, "Shed", 1);
 
     const lists = (...ids: string[]) => ids.map((id) => put(id, { show: "list", of: "pages" }, { in: "right" }));
     await idea("Shed", 2, lists("a"));
@@ -267,7 +269,7 @@ describe("an idea that waits", () => {
   it("takes along what somebody said about the same thing before", async () => {
     await page("Loft", "Ropes");
     await idea("Loft", 0, [guides]);
-    await remove(mio, "Loft", 1, back);
+    await remove(mio, "Loft", 1, off);
     await json("POST", "/api/v1/fronts", {
       project: "Loft",
       base: 2,
@@ -275,7 +277,7 @@ describe("an idea that waits", () => {
       what: "A title",
       why: "x",
     });
-    await refuse(mio, "Loft", 3, "No titles");
+    await refuse(mio, "Loft", 3);
     await reopen(mio, "Loft", 3);
     await accept(mio, "Loft", 3);
     expect(await markOf("Loft", 1), "a yes to one thing says nothing about another").toBe("unwanted");

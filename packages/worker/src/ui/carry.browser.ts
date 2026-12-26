@@ -11,13 +11,15 @@ export interface Point {
 
 /** What can be carried, and where to. */
 export interface Carrying<Place> {
+  /** What is taken is a grip, on which a finger does nothing else: it lifts the thing without a rest. */
+  atOnce?: boolean;
   /** What somebody takes who presses there. */
   taken(pressed: Element): HTMLElement | null | undefined;
   /** Where it would come to stand. Undefined: nowhere. */
   placeAt(at: Point, thing: HTMLElement): Place | undefined;
   /** Shows that place, or none. */
   show(place: Place | undefined): void;
-  /** What can be scrolled: it goes on by itself while something is held at its edge. */
+  /** What can be scrolled: it goes on by itself while something is held at its edge, or at that of what covers a part. */
   scrollers(): Iterable<HTMLElement>;
   land(thing: HTMLElement, place: Place): void;
 }
@@ -64,7 +66,7 @@ export function carry<Place>(how: Carrying<Place>, over = new AbortController().
     const { left, top } = thing.getBoundingClientRect();
     const at = pointOf(event);
     held = { thing, finger: event.pointerId, from: at, on: { x: at.x - left, y: at.y - top }, at };
-    if (event.pointerType !== "mouse") held.rest = setTimeout(lift, REST);
+    if (event.pointerType !== "mouse" && !how.atOnce) held.rest = setTimeout(lift, REST);
   });
 
   hears("pointermove", (event) => {
@@ -149,10 +151,11 @@ export function carry<Place>(how: Carrying<Place>, over = new AbortController().
     const far = Math.min(now - before, 50) * SPEED;
     for (const box of how.scrollers()) {
       const { left, right, top, bottom } = box.getBoundingClientRect();
+      const covered = Number.parseFloat(getComputedStyle(box).scrollPaddingBottom) || 0;
       const spot = [box.scrollLeft, box.scrollTop];
       box.scrollBy({
         left: push(held.at.x, left, right) * far,
-        top: push(held.at.y, top, bottom) * far,
+        top: push(held.at.y, top, bottom - covered) * far,
         behavior: "instant",
       });
       if (box.scrollLeft !== spot[0] || box.scrollTop !== spot[1]) aim(held);
@@ -166,13 +169,14 @@ const pointOf = ({ clientX: x, clientY: y }: PointerEvent): Point => ({ x, y });
 /** Whether a hand there pushes against one of two edges: -1, 0 or 1. */
 const push = (at: number, from: number, to: number): number => (at < from + EDGE ? -1 : at > to - EDGE ? 1 : 0);
 
-/** It is no part of the screen, which changes under the hand, and so it brings the colour of its project (--h) along. */
+/** It is no part of the screen, which changes under the hand, and so it brings along what a thing has from around it. */
 function pictureOf(thing: HTMLElement): HTMLElement {
   const ghost = document.createElement("div");
   ghost.className = "ghost";
   ghost.style.width = `${thing.offsetWidth}px`;
   ghost.style.height = `${thing.offsetHeight}px`;
-  ghost.style.setProperty("--h", getComputedStyle(thing).getPropertyValue("--h"));
+  const style = getComputedStyle(thing);
+  for (const its of ["font", "color", "--h"]) ghost.style.setProperty(its, style.getPropertyValue(its));
   ghost.append(thing.cloneNode(true));
   document.body.append(ghost);
   return ghost;

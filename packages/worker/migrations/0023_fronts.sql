@@ -2,7 +2,7 @@
 -- change in steps; packages/shared/src/front.ts has the form of both.
 create table fronts (
   project text primary key,          -- the project's name, as in artifacts.project
-  standard text not null,            -- work | read: the front it began with, chosen once by counting what there was
+  standard text not null,            -- work | read | log: the front it began with, chosen once by counting what there was
   n integer not null default 0,      -- the change in force; 0: none, so the standard front stands
   newest integer not null default 0  -- the last number that a change was given, whatever became of it
 );

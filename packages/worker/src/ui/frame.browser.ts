@@ -8,7 +8,7 @@ import "./copy.browser.ts";
 import { all, elementOf, on, onceStyled, remember } from "./dom.browser.ts";
 import { keepFresh } from "./frame/fresh.browser.ts";
 import "./frame/keys.browser.ts";
-import { reveal } from "./frame/lines.browser.ts";
+import { revealInLines } from "./frame/lines.browser.ts";
 import { closeSheet, dropSheet, fold, isUp, phone, told } from "./frame/sheets.browser.ts";
 import { toast } from "./frame/toast.browser.ts";
 import { goingTo, type How, isNear, isShown, send, turn } from "./frame/turn.browser.ts";
@@ -140,12 +140,14 @@ document.addEventListener("click", (event) => {
   const menu = elementOf(event.target)?.closest("a, button")?.closest<HTMLDetailsElement>("details[data-menu]");
   if (menu) shut(menu);
 });
-// One that opens at the end of a pane is in sight as a whole.
+// One that opens at the end of a pane is in sight as a whole, and one is in the field that it is for.
 document.addEventListener(
   "toggle",
   ({ target }) => {
     const menu = target as HTMLDetailsElement;
-    if (menu.open && menu.matches("[data-menu]")) menu.querySelector(".pop")?.scrollIntoView({ block: "nearest" });
+    if (!menu.open || !menu.matches("[data-menu]")) return;
+    menu.querySelector(".pop")?.scrollIntoView({ block: "nearest" });
+    menu.querySelector<HTMLElement>(".pop textarea")?.focus({ preventScroll: true });
   },
   true,
 );
@@ -183,7 +185,7 @@ document.addEventListener("keydown", (event) => {
 
 function drawn(): void {
   told();
-  reveal();
+  revealInLines();
   writeOn();
   toast();
 }

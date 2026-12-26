@@ -78,7 +78,7 @@ export async function around(c: Context<AppEnv>, name: string, list?: FrontKind)
   const { work } = c.var;
   const owner = isOwner(work.actor);
   const forOwner = (query: Sql) => (owner ? query : NOTHING);
-  const screen = screenOf(c);
+  const screen = screenOf(c, name);
   const spot = spotIn(screen.url);
   const look: Look = { reader: work, project: name, picked: pickedFor(work.actor, spot.picked) };
   const ifNamed = (n: number | undefined, query: (project: string, n: number) => Sql) =>
@@ -149,7 +149,7 @@ export async function around(c: Context<AppEnv>, name: string, list?: FrontKind)
     pulse: pulseOf(pulse),
   };
   // From the first time that the owner opens it, a project keeps the front that it has.
-  if (owner && front && !row.standard) work.later("front", () => keepStandard(work.db, name, front.standard));
+  if (owner && front && !front.isKept) work.later("front", () => keepStandard(work.db, name, front.standard));
   return it;
 }
 

@@ -13,14 +13,15 @@ import { drawPlaces } from "./arranging.ts";
 import { asks } from "./blocks/ask.ts";
 import { type Filled, fill, type Rows } from "./blocks/index.ts";
 import { pageIn } from "./blocks/page.ts";
+import { emptyScreen } from "./empty.ts";
 import type { Front } from "./fronts.ts";
 import { listScreen } from "./lists/index.ts";
 import { goneQuery } from "./milestones.ts";
 import { drawPanel, HISTORY } from "./panel.ts";
 import { type PulseRow, pulseOf, pulseQuery } from "./pulse.ts";
-import { chipsOf, drawBelow, drawRegion, wayToAsked } from "./regions.ts";
+import { chipsOf, drawBelow, drawRegion, pagesOf, wayToAsked } from "./regions.ts";
 import type { Scene } from "./scene.ts";
-import { emptyScreen, projectScreen } from "./screen.ts";
+import { projectScreen } from "./screen.ts";
 import { blocksOf } from "./shape.ts";
 import { changeOf, historyQuery, type StoredChange, seeMarked } from "./store.ts";
 import { panesWith, viewOf } from "./view.ts";
@@ -38,7 +39,7 @@ frontScreens.get("/p/:project", signedIn, async (c) => {
     const panel = named && !spot.open ? "past" : null;
     return c.redirect(addressWith(screen.url, { idea: null, side: null, panel }), 302);
   }
-  return c.html(await (it.front ? frontScreen(c.var.work, it, it.front) : emptyScreen(it)));
+  return c.html(await (it.front ? frontScreen(c.var.work, it, it.front) : emptyScreen(c.var.work, it)));
 });
 
 frontScreens.get("/p/:project/:kind{issues|pages}", signedIn, async (c) => {
@@ -79,15 +80,16 @@ async function frontScreen(work: Work, it: Around, front: Front): Promise<Html> 
     arranging ? drawPlaces(shape, filled, scene(region), spot.block) : drawRegion(shape, filled, scene(region), marks);
   const below = (region: Region, those: (block: FrontBlock) => boolean) =>
     drawBelow(shape, filled, scene(region), marks, those);
-  // A narrow window has no room for the panes. So the centre begins with what waits for an answer in one of them, then says
-  // what is marked at the left, and ends with the rest of the right one.
+  // A narrow window has no room for the panes. So the centre begins with what waits for an answer in one of them, then has
+  // what has tape around it at the left, and ends with the rest of the right one.
   const centre = () => [
     chipsOf(shape, filled, scene("centre")),
     below("left", asks),
     below("right", asks),
     above,
-    below("left", (block) => marks.has(block.id) && !asks(block)),
+    below("left", (block) => !!marks.get(block.id)?.tape && !asks(block)),
     draw("centre"),
+    pagesOf(shape, filled, scene("centre"), marks),
     below("right", (block) => !asks(block)),
   ];
   if (hasNew) work.later("front", () => seeMarked(work.db, look.project, dateNow(screen.clock)));

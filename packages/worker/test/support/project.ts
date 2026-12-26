@@ -78,18 +78,18 @@ export const hiddenIn = (html: string, path: string): Record<string, string> => 
 
 /** What stands in a region. */
 export const read = (html: string, region: string): string => wordsOf(partOf(html, `data-region="${region}"`));
-/** What follows a mark, up to the next region, without what stands in the centre only for narrow windows. */
+/** What follows a mark, up to the next region, without what stands in the centre only while a pane is not there. */
 export const partOf = (html: string, mark: string): string =>
   withoutBelow(html.split(mark)[1]?.split(/data-region=|class="shade"/)[0] ?? "");
-/** What the centre has of the panes in a narrow window, one part after the other. */
-export const below = (html: string): string[] =>
+/** What the centre has of the panes in a narrow window, or "of-left" while the left one is not there: one part after the other. */
+export const below = (html: string, which = "below"): string[] =>
   html
-    .split('<div class="below">')
+    .split(`<div class="${which}">`)
     .slice(1)
     .map((part) => part.slice(0, endOfDiv(part)));
 const withoutBelow = (html: string): string =>
   html
-    .split('<div class="below">')
+    .split(/<div class="(?:below|of-left)">/)
     .map((part, i) => (i ? part.slice(endOfDiv(part)) : part))
     .join("");
 /** Where a div ends in what follows its opening tag. */
@@ -124,6 +124,11 @@ export const listed = (html: string): string[] =>
   [
     ...(html.split('data-block="all"')[1] ?? "").matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>|<span class="w"[^>]*>([^<]*)</g),
   ].map(([, heading, title]) => (heading === undefined ? title! : `# ${wordsOf(`>${heading}`)}`));
+/** The places in the bar of a phone. */
+export const dock = (html: string): string[] =>
+  [...(html.split('class="dock"')[1] ?? "").split("</nav>")[0]!.matchAll(/<a [^>]*>([\s\S]*?)<\/a>/g)].map(
+    ([, inner]) => wordsOf(`>${inner}`),
+  );
 /** The blocks of a region by their ids. */
 export const blocks = (html: string, region: string): string[] =>
   [...partOf(html, `data-region="${region}"`).matchAll(/data-block="([^"]+)"/g)].map(([, id]) => id!);

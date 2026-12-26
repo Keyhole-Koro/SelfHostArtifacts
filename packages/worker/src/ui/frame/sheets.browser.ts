@@ -2,10 +2,11 @@
  * The panes beside the centre. On a wide screen they fold; on a narrower one the left pane comes and goes; on a phone all
  * that is not the centre comes up as a sheet, which can be pulled down again.
  */
-import { FOLDED_COOKIE } from "../cookies.ts";
+import { foldedCookie } from "../cookies.ts";
 import { all, elementOf, ignoreClick, remember } from "../dom.browser.ts";
 import { focusOn, isLost } from "./focus.browser.ts";
 import { fades } from "./lines.browser.ts";
+import { reveal } from "./sight.browser.ts";
 import type { How } from "./turn.browser.ts";
 
 /** Where the panes beside the centre are sheets, and so are the projects. */
@@ -24,13 +25,13 @@ export function isUp(side: Side): boolean {
   return !!pane && getComputedStyle(pane).display !== "none";
 }
 
-/** On a wide screen a folded pane stays folded in this browser; on a narrower one it comes and goes. */
+/** On a wide screen a folded pane stays folded in its project; on a narrower one it comes and goes. */
 export function fold(side: Side): void {
   const it = project();
   if (it && wide.matches) {
     it.classList.toggle(`folded-${side}`);
     const folded = ["left", "right"].map((one) => `${one}:${it.classList.contains(`folded-${one}`) ? 1 : 0}`);
-    remember(FOLDED_COOKIE, folded.join(","));
+    remember(foldedCookie(it.dataset["project"] ?? ""), folded.join(","));
   } else if (!closeSheet()) left()?.classList.add("open");
   told();
 }
@@ -41,6 +42,7 @@ export function told(): void {
   if (!pull) for (const sheet of all(".sheet")) sheet.style.translate = "";
   cover();
   fades();
+  reveal();
 }
 addEventListener("resize", told);
 // Safari tells of a new size first, and only then what kind of screen that is.
@@ -89,20 +91,25 @@ export function dropSheet(): void {
 
 /** What had the focus last outside of what has come up. */
 let opener: HTMLElement | undefined;
+let hadPanel = false;
 
 /**
- * What lies behind a sheet is out of reach, for the keyboard and for who hears the screen too. When a sheet has gone, or
- * what stood beside the centre, the focus goes back to where it was.
+ * What lies behind a sheet is out of reach, for the keyboard and for who hears the screen too. A panel gets the focus also
+ * where it stands beside the centre: whoever opens one wants to do something there. An issue does not, as one goes on in
+ * the list with the keys. When a sheet has gone, or what stood beside the centre, the focus goes back to where it was.
  */
 function cover(): void {
   const up = all(".sheet:is(:target, .open, .chosen, .panel)");
   const sheet = up.find((one) => one.matches(":target, .open")) ?? up[0];
   const focused = document.activeElement as HTMLElement;
   const covers = !!sheet && phone.matches;
+  const hasPanel = !!sheet?.matches(".panel");
+  const wantsFocus = covers || (hasPanel && !hadPanel);
+  hadPanel = hasPanel;
   for (const part of all(".rail, .dock, .head, .pane, .panel, .foot, .mode")) part.inert = covers && part !== sheet;
   if (sheet && !sheet.contains(focused)) {
     opener = focused;
-    if (covers) focusOn(sheet);
+    if (wantsFocus) focusOn(sheet);
   } else if (!sheet) {
     if (isLost()) opener?.focus({ preventScroll: true });
     opener = undefined;
