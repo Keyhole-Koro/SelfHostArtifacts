@@ -19,7 +19,10 @@ const MAX_CHUNKS = 16;
 const MIN_SCORE = 0.5;
 /** Pages embedded in one go: each takes a few calls, and a request may make only so many. */
 export const INDEX_BATCH = 10;
-/** As many passages as Vectorize gives without their metadata. Of a long page many are close, and leave no room for another. */
+/**
+ * As many passages as Vectorize gives without their metadata. Of a long page many are close, and leave no room for another.
+ * It has no way to ask for more, and does not know who sees a page: those that the reader does not see take up room too.
+ */
 const MOST_MATCHES = 100;
 /** Vectors forgotten in one call. */
 const FORGET_BATCH = 100;

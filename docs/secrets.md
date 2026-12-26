@@ -71,8 +71,8 @@ okiba secret status <id>               # whether, when and from where it was ope
 
 The first browser that opens the link and presses **Show** reads the values; no other can after that, even with the link.
 Whoever is faster than the recipient would be the one to read them: `status` and **Settings → Secrets** show who that was.
-The recipient needs no account. What the server holds is deleted when they are done or when the link ends: after 72 hours,
-or as long as `--hours` says, up to 168.
+The recipient needs no account. The link ends after 72 hours, or as long as `--hours` says, up to 168. What the server holds
+is deleted when they are done, or within a day after the link has ended.
 
 ## What this does not stop
 
