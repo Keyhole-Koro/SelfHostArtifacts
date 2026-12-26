@@ -47,7 +47,10 @@ on("input", FIELDS, (field: HTMLTextAreaElement) => {
   if (!people.length) return;
   const list = make("ul", { className: "names", id: "names", role: "listbox" });
   offer = { field, list, at: before.length - written.length - 1, people, chosen: 0 };
-  field.after(list);
+  // In a card at a passage the field is at the lower edge: the names stand above it, as a part of the card.
+  const foot = field.closest(".remark > footer");
+  if (foot) foot.prepend(list);
+  else field.after(list);
   field.setAttribute("aria-controls", list.id);
   draw(offer);
   list.scrollIntoView({ block: "nearest" });
@@ -64,6 +67,8 @@ function draw({ field, list, people, chosen }: Offer): void {
     }),
   );
   field.setAttribute("aria-activedescendant", `name-${chosen}`);
+  // Of many names a few are in sight at once.
+  list.children[chosen]?.scrollIntoView({ block: "nearest" });
 }
 
 function choose({ id, name }: Person): void {

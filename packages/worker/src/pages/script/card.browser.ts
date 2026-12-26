@@ -7,14 +7,18 @@
  * The page in the frame is anybody's: it says where a passage is, and that it was pressed, and nothing else. What a card
  * holds comes from the server alone, for threads that the server has named.
  */
-import { type Box, DRAFT, type Quote } from "../../render/messages.ts";
-import { find, make } from "../../ui/dom.browser.ts";
+import { type Box, DRAFT, LONGEST, type Quote } from "../../render/messages.ts";
+import { find } from "../../ui/dom.browser.ts";
 import { restoreDrafts } from "../../ui/drafts.browser.ts";
 import { fitAll } from "../../ui/fit.browser.ts";
 import { morph } from "../../ui/frame/morph.browser.ts";
 import { goTo, showPart } from "../../ui/go.browser.ts";
+import type { Lang } from "../../ui/lang.ts";
 import { stayAboveKeyboard } from "../editor/keyboard.browser.ts";
-import type { Stage } from "./stage.browser.ts";
+import { readerActs, type Stage } from "./stage.browser.ts";
+import { PAGE_SCRIPT_WORDS } from "./words.ts";
+
+const t = PAGE_SCRIPT_WORDS[document.documentElement.lang as Lang];
 
 /** Where the card is a sheet. */
 const phone = matchMedia("(max-width: 700px)");
@@ -30,6 +34,10 @@ const HIGHEST = 480;
 const SHARE = 0.7;
 /** No place in a window is further out. */
 const FAR = 100_000;
+/** For so many pictures a passage has not moved when it rests. */
+const RESTS = 2;
+/** What somebody writes in. */
+const FIELDS = "input, textarea, select, [contenteditable]";
 
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const within = (value: number, least: number, most: number): number => Math.max(least, Math.min(value, most));
@@ -65,8 +73,20 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
   let side: "under" | "above" = "under";
   /** What had the focus before the card: the page, or something on the screen. */
   let before: Element | null = null;
-  /** On a phone the card came with a step in the history, which its closing takes back. */
-  let stepped = false;
+  /**
+   * On a phone the card came with a step in the history, which its closing takes back. A step that a card to write in
+   * has left, where the page was loaded anew since, is that of the next card.
+   */
+  let stepped = phone.matches && history.state?.card === DRAFT;
+  /** The card that is asked for will be such a step, once the address names it. */
+  let steps = false;
+  /** The thread that was pressed last, until the site is asked for its card: before the next picture, and once. */
+  let wanted: string | undefined;
+  /** A form of the card is on its way: what comes of it is what the reader has said. */
+  let sent = false;
+  /** For how many pictures the passage has been where it is, and whether the card has shown at it. */
+  let still = 0;
+  let shows = false;
   /** The page hears what the screen says, and what it knows of the card. */
   let hears = false;
   let toldPage = "";
@@ -77,6 +97,8 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
 
   const card = () => stage.area.querySelector<HTMLElement>(":scope > .remark");
   const threadOf = (one: HTMLElement): string => one.dataset["card"] ?? "";
+  /** It was pressed, and the server has not drawn it yet. */
+  const isComing = (one: HTMLElement): boolean => "coming" in one.dataset;
   /** The thread that the address names. */
   const named = () => new URLSearchParams(location.search).get("thread");
   const addressWith = (thread: string | null): string => {
@@ -115,8 +137,10 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
     const width = Math.min(WIDTH, page.offsetWidth - 2 * EDGE);
     style(one, "width", `${width}px`);
     style(one, "maxHeight", `${highest()}px`);
+    // It shows once its passage rests: the page says where that is a picture later, and may be on its way to it.
+    shows ||= !!place && still >= RESTS;
     // It belongs to the page: where a paper covers that, there is no place for it.
-    const isAt = !!place && page.style.visibility !== "hidden";
+    const isAt = shows && !!place && page.style.visibility !== "hidden";
     one.classList.toggle("placed", isAt);
     if (!place || !isAt) return;
     const height = one.offsetHeight;
@@ -163,6 +187,8 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
   function look(): void {
     looking = 0;
     if (stage.over.aborted || !card()) return;
+    if (wanted) ask(wanted);
+    still++;
     lay();
     layMenu();
     tellPage();
@@ -173,19 +199,23 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
   stage.hears("artifact:place", (told) => {
     const one = card();
     if (!one || told["id"] !== threadOf(one)) return;
-    const [box, { top }] = [boxOf(told), told];
-    if (box && isNumber(top)) {
-      place = { ...box, top: within(top, -FAR, FAR) };
-      return lay();
+    const { x, y, width, height, top } = told;
+    if ([x, y, width, height, top].every((value) => value === undefined)) {
+      // The words are not in the page as it is now: the thread is among all of them, beside the page.
+      put(undefined);
+      if (threadOf(one) === DRAFT) leave();
+      else toPanel(threadOf(one));
+      return;
     }
-    // The words are not in the page as it is now: the thread is among all of them, beside the page.
-    put(undefined);
-    if (threadOf(one) === DRAFT) leave();
-    else toPanel(threadOf(one));
+    // What is no place leaves the card where it is. The next picture has it at its place (look).
+    const box = boxOf(told);
+    if (!box || !isNumber(top)) return;
+    place = { ...box, top: within(top, -FAR, FAR) };
+    still = 0;
   });
   // The page loads anew, or another version of it. It is told of the card once it knows the passages.
   stage.when("opened", () => {
-    [hears, toldPage, place] = [false, "", undefined];
+    [hears, toldPage, place, shows] = [false, "", undefined, false];
   });
   stage.when("ready", () => {
     hears = true;
@@ -201,9 +231,11 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
     const hadFocus = !!old?.contains(document.activeElement);
     if (!old) before = document.activeElement;
     old?.remove();
-    [place, side] = [undefined, "under"];
+    [place, side, shows] = [undefined, "under", false];
     keyboard?.abort();
     keyboard = undefined;
+    // One that takes the place of another does not come up from the lower edge again, as the first does on a phone.
+    stage.area.classList.toggle("swapped", !!old && !!one);
     if (one) {
       stage.area.append(one);
       keyboard = new AbortController();
@@ -229,8 +261,12 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
   function take(): void {
     const drawn = stage.box.parentElement?.querySelector<HTMLElement>(":scope > .remark");
     const [old, id] = [card(), named()];
-    if (!id) stepped = false;
-    if (drawn && old && threadOf(old) === threadOf(drawn)) {
+    const [at, isSent] = [old && threadOf(old), sent];
+    sent = false;
+    // The address names the card that was asked for: the step that led to it is there.
+    stepped ||= steps && !!id;
+    steps = false;
+    if (drawn && old && at === threadOf(drawn)) {
       const said = old.querySelector(".said");
       const comments = old.querySelectorAll(".comment").length;
       morph(old, drawn);
@@ -238,11 +274,16 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
       restoreDrafts(old);
       fitAll(old);
       lay();
-      // What was just sent stands at the end of the thread, above the field.
-      if (said && comments && old.querySelectorAll(".comment").length > comments) said.scrollTop = said.scrollHeight;
-    } else if (drawn) put(drawn);
-    // One that was opened here is on its way until the address names it.
-    else if (old && threadOf(old) !== DRAFT && (id === threadOf(old) || !("coming" in old.dataset))) put(undefined);
+      // What the reader has just sent stands at the end of the thread, above the field. What others say meanwhile comes
+      // below what is read, and moves nothing.
+      if (isSent && said && old.querySelectorAll(".comment").length > comments) said.scrollTop = said.scrollHeight;
+    }
+    // One that somebody writes in stays until they send it, or close it.
+    else if (old && at === DRAFT && !isSent) drawn?.remove();
+    else if (drawn) put(drawn);
+    // The address names it and the server has not drawn it: it has no place. Or it is named no more, and not on its way.
+    else if (old && at !== DRAFT && (id === at || !isComing(old))) put(undefined);
+    if (old && !card()) stepped = false;
     // The address names a thread that has no place in the page.
     if (id && !drawn && !card()) toPanel(id);
     if (!awaited) return;
@@ -253,8 +294,22 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
     showPart(awaited);
     awaited = "";
   }
-  stage.when("opened", take);
+  // With the screen comes what the server has drawn for its address. A version that is opened later says nothing new of
+  // the thread: the page tells where the passage is in it, or that it is gone.
+  let isTaken = false;
+  stage.when("opened", () => {
+    if (!isTaken) take();
+    isTaken = true;
+  });
   stage.when("told", take);
+  for (const type of ["submit", "unsent", "refused"])
+    document.addEventListener(
+      type,
+      ({ target }) => {
+        if (card()?.contains(target as Node)) sent = type === "submit";
+      },
+      { capture: true, signal: stage.over },
+    );
 
   /** Shows a thread among all of them, beside the page. */
   function toPanel(thread: string): void {
@@ -264,39 +319,81 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
 
   // --- It comes and goes ---
 
+  /** What the server keeps ready for a card that is on its way (screens/page-talk.ts): its top line. */
+  function shell(thread: string, count: number): HTMLElement {
+    const { content } = find<HTMLTemplateElement>("template[data-coming-card]");
+    const one = find(".remark", document.importNode(content, true));
+    one.dataset["card"] = thread;
+    // The room of a short thread, so that little moves when the thread is there.
+    one.dataset["coming"] = count > 1 ? "more" : "";
+    find("h2", one).textContent = t.comments(count);
+    return one;
+  }
+
   function open(thread: string): void {
-    if (!passages().some(({ id }) => id === thread)) return;
+    const passage = passages().find(({ id }) => id === thread);
     const old = card();
-    if (old && threadOf(old) === thread) return;
-    // At once, and empty: what is said comes with the answer of the server.
-    const shell = make("section", { className: "remark sheet" });
-    shell.dataset["card"] = thread;
-    shell.dataset["coming"] = "";
-    put(shell);
-    focusOn(shell);
+    if (!passage || (old && threadOf(old) === thread)) return;
+    // The keys go to the card, unless they are at work in a field of the screen: a page may say this while one writes.
+    const writes = !!document.activeElement?.matches(FIELDS) && !old?.contains(document.activeElement);
+    // At once: what is said comes with the answer of the server.
+    const one = shell(thread, passage.count);
+    put(one);
+    if (!writes) focusOn(one);
+    wanted = thread;
+  }
+  /** Asks the site for the card that was pressed last: of many that a page tells of at once, for one. */
+  function ask(thread: string): void {
+    wanted = undefined;
+    const one = card();
+    if (!one || threadOf(one) !== thread) return;
     // On a phone the way back closes it, like every sheet there. From card to card is no step.
-    const steps = phone.matches && !named() && !stepped;
-    stepped ||= steps;
+    steps = phone.matches && !named() && !stepped;
     goTo(addressWith(thread), steps ? "push" : "replace");
   }
+  // Nothing is on its way any more (ui/frame/turn.browser.ts): a card that has not come by now does not come.
+  document.addEventListener(
+    "rested",
+    () => {
+      const one = card();
+      if (!one || !isComing(one) || wanted) return;
+      steps = false;
+      put(undefined);
+      leave();
+    },
+    { signal: stage.over },
+  );
 
   function write(words: string): void {
     const { content } = find<HTMLTemplateElement>("template[data-new-card]");
     const one = find(".remark", document.importNode(content, true));
     find<HTMLInputElement>("input[name=quote]", one).value = words;
     find<HTMLInputElement>("input[name=back]", one).value = addressWith(null);
+    wanted = undefined;
     put(one);
     find("textarea", one).focus({ preventScroll: true });
+    // It stands in the place of the card that the address names, and so the address names none.
+    if (named()) goTo(addressWith(null), "replace");
     if (!phone.matches || stepped) return;
     stepped = true;
     history.pushState({ ...history.state, card: DRAFT }, "");
   }
-  // The way back from a card that somebody writes in: nothing else has changed on the screen.
+  // The page has marked more than was selected, where only so the words are found at their place: the comment is about
+  // what is marked.
+  stage.hears("artifact:passage", ({ text }) => {
+    const one = card();
+    if (!one || threadOf(one) !== DRAFT || typeof text !== "string" || !text.trim()) return;
+    find<HTMLInputElement>("input[name=quote]", one).value = text.slice(0, LONGEST);
+  });
+  // The way back, or forward: the card goes at once, like every sheet. What else is new the server says a moment later.
   addEventListener(
     "popstate",
     () => {
       const one = card();
-      if (!one || threadOf(one) !== DRAFT || history.state?.card === DRAFT) return;
+      const isStep = history.state?.card === DRAFT;
+      // A step that a card to write in has left is that of the next card.
+      if (!one) stepped = phone.matches && isStep;
+      if (!one || (threadOf(one) === DRAFT ? isStep : named() === threadOf(one))) return;
       stepped = false;
       put(undefined);
     },
@@ -305,16 +402,33 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
 
   /** Takes the card away, and the thread out of the address. */
   function close(): void {
-    if (!card()) return;
+    const one = card();
+    if (!one) return;
+    wanted = undefined;
     put(undefined);
-    leave();
+    leave(isComing(one));
   }
-  function leave(): void {
+  /** `asked`: the site is asked for the card, whose address is not there yet. */
+  function leave(asked = false): void {
     const wasStep = stepped;
-    stepped = false;
+    [stepped, steps] = [false, false];
     if (wasStep) history.back();
-    else if (named()) goTo(addressWith(null), "replace");
+    else if (named() || asked) goTo(addressWith(null), "replace");
   }
+
+  // Whoever writes in a card that has gone out of sight with its passage sees both again.
+  document.addEventListener(
+    "keydown",
+    ({ target }) => {
+      const one = card();
+      if (!one?.contains(target as Node) || !one.classList.contains("placed") || phone.matches) return;
+      const [box, room] = [one.getBoundingClientRect(), stage.area.getBoundingClientRect()];
+      if (box.top >= room.top && box.bottom <= room.bottom) return;
+      toldPage = "";
+      tellPage();
+    },
+    { signal: stage.over },
+  );
 
   // Its close button, and the upper edge by which a sheet is pulled down, are links for whoever has no script.
   document.addEventListener(
@@ -331,7 +445,9 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
   stage.hears("artifact:key", ({ key }) => {
     if (key === "Escape") close();
   });
-  stage.hears("artifact:elsewhere", close);
+  stage.hears("artifact:elsewhere", () => {
+    if (readerActs()) close();
+  });
 
   return { open, write, isWriting: () => !!card() && threadOf(card()!) === DRAFT };
 }
