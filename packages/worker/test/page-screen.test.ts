@@ -5,6 +5,7 @@ import { ORIGIN, publicLinkOf, publish, sessionCookie, signedFetch } from "./sup
 import {
   agent,
   begin,
+  change,
   did,
   guest,
   hiddenIn,
@@ -121,6 +122,20 @@ describe("the screen of a page", () => {
     expect(book).not.toContain('data-block="branch"');
     expect(read(book, "left")).toContain("January");
     expect(partOf(book, 'data-region="left"')).toMatch(new RegExp(`href="/a/${alone}"[^>]* aria-current="true"`));
+  });
+
+  it("has the blocks of the project at the left also where it is the only page", async () => {
+    const only = await page("Lantern", "The lantern");
+    await issue("Lantern", "Light it", { key: "LAN" });
+    await change(
+      "Lantern",
+      0,
+      [{ put: { id: "facts", show: "list", of: "pages", title: "All that shines" }, in: "left" }],
+      { asked: "Do that" },
+    );
+    const { html } = await see(`/a/${only}`);
+    expect(branch(html)).toEqual([]);
+    expect(read(html, "left")).toContain("All that shines");
   });
 
   it("opens beside it what the address asks for, also with the words of older addresses", async () => {
