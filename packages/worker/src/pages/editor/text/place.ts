@@ -30,3 +30,22 @@ export function placeInText(md: string, place: number): number {
   // In an address, say, it is no part of the words: then it is where the text before it ends.
   return found ?? TextSelection.atEnd(read(before)).head;
 }
+
+/**
+ * Where the first words go in a text that was just begun, as from a template: into the first line that has none, or
+ * behind the first one that ends with a colon. Where nothing waits for words, behind the first line below the title.
+ */
+export function placeToBegin(doc: Node): number {
+  let waiting: number | undefined;
+  let below: number | undefined;
+  doc.descendants((node, at) => {
+    if (waiting !== undefined || !node.isTextblock) return waiting === undefined;
+    const isTitle = at === 0 && node.type === schema.nodes.heading;
+    if (isTitle || node.type.spec.code) return false;
+    const end = at + node.nodeSize - 1;
+    below ??= end;
+    if (!node.content.size || /[:：]$/.test(node.textContent.trimEnd())) waiting = end;
+    return false;
+  });
+  return waiting ?? below ?? TextSelection.atStart(doc).head;
+}

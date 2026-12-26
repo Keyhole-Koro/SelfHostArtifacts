@@ -3,7 +3,7 @@ import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator, Page } from "playwright";
 import { BROWSER, DESK, expect, hold, inside, kept, mayLog, open } from "./browser.ts";
 import { strip, textOf } from "./page.ts";
-import { type Person, person, published } from "./seed.ts";
+import { type Person, person, published, stored } from "./seed.ts";
 
 let mika: Person;
 beforeAll(async () => {
@@ -302,6 +302,45 @@ describe("the caret of somebody who writes on a tablet", () => {
     await page.setViewportSize({ width: 1194, height: 600 });
     await expect.poll(down).toBeLessThan(1);
     await expect.poll(down).toBeGreaterThan(0);
+  });
+});
+
+describe("a page that begins from a template", () => {
+  it("has the caret where its first words go, and a box to write behind where a task has no words yet", async () => {
+    await published("Harbor guide", "# Harbor guide\n", { project: "Harbor" });
+    const page = await open("/new?project=Harbor", mika);
+    await page.getByLabel("Start from").selectOption({ label: "Meeting notes" });
+    await page.getByLabel("Title").fill("Monday meeting");
+    await page.getByLabel("Title").press("Enter");
+    await expect(textOf(page)).toBeFocused();
+    await page.keyboard.type(" Sam, Robin");
+    await expect(textOf(page).getByText("Attendees: Sam, Robin")).toBeVisible();
+    await expect(textOf(page).getByRole("heading", { level: 1 })).toHaveText("Monday meeting");
+    await expect(textOf(page).locator("strong").nth(1)).toHaveText("Attendees:");
+    const task = textOf(page).getByRole("checkbox");
+    await expect(task).not.toBeChecked();
+    await expect(textOf(page).getByRole("listitem").last()).toHaveText("");
+    await textOf(page).getByRole("listitem").last().click();
+    await page.keyboard.type("call the harbour master");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(
+      inside(page, "Monday meeting").getByRole("checkbox", { name: "call the harbour master" }),
+    ).toBeVisible();
+    const text = await stored(new URL(page.url()).pathname);
+    expect(text).toContain("**Attendees:** Sam, Robin\n");
+    expect(text).toContain("## Agenda\n\n- \n\n## Notes");
+    expect(text).toContain("- [ ] call the harbour master\n");
+  });
+
+  it("has the caret below its title where nothing waits for words", async () => {
+    const page = await open("/new?project=Harbor", mika);
+    await page.getByLabel("Start from").selectOption({ label: "Decision record" });
+    await page.getByLabel("Title").fill("Which paint");
+    await page.getByLabel("Title").press("Enter");
+    await expect(textOf(page)).toBeFocused();
+    await page.keyboard.type("!");
+    await expect(textOf(page).getByRole("heading", { level: 1 })).toHaveText("Which paint");
+    await expect(textOf(page).getByText("Status: Proposed!")).toBeVisible();
   });
 });
 

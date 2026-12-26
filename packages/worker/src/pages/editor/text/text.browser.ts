@@ -26,7 +26,7 @@ import { Files } from "./files.browser.ts";
 import { pasting, pastingBlocks } from "./paste.browser.ts";
 import { pathsPutIn } from "./picture-paths.ts";
 import { Pictures } from "./pictures.browser.ts";
-import { placeInMarkdown, placeInText } from "./place.ts";
+import { placeInMarkdown, placeInText, placeToBegin } from "./place.ts";
 import { schema } from "./schema.ts";
 import { Tools } from "./tools.browser.ts";
 import { TYPING, tabStays } from "./typing.ts";
@@ -110,8 +110,12 @@ export class TextSheet implements Sheet<Body> {
     const state = EditorState.create({ schema, plugins });
     const { tr } = state;
     const isNew = this.#take(tr, this.#came.markdown, this.#came.base);
-    tr.setSelection(isNew ? TextSelection.atEnd(tr.doc) : TextSelection.atStart(tr.doc));
-    return state.apply(tr.setMeta("addToHistory", false));
+    // A page of which there is only the first version was just begun, from a template or by an agent.
+    const isBegun = this.#came.base === 1;
+    const at = isNew ? TextSelection.atEnd(tr.doc) : isBegun ? placeToBegin(tr.doc) : TextSelection.atStart(tr.doc);
+    tr.setSelection(typeof at === "number" ? TextSelection.create(tr.doc, at) : at);
+    // What is written behind “**Attendees:**” is not bold too.
+    return state.apply(tr.setStoredMarks([]).setMeta("addToHistory", false));
   }
 
   /** Puts another text in the place of this one. Whether there is only a title in it: then one goes on below that. */

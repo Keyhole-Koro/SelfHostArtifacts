@@ -42,7 +42,7 @@ export const BUILT_IN_TEMPLATES = inLanguages({
     meeting: {
       name: "Meeting notes",
       body: (t, d) =>
-        `# ${t}\n\n**Date:** ${d}\n\n**Attendees:**\n\n## Agenda\n\n- \n\n## Notes\n\n## Action items\n\n- [ ] \n`,
+        `# ${t}\n\n**Date:** ${d}\n\n**Attendees:**\n\n## Agenda\n\n- \n\n## Notes\n\n## Action items\n\n- [ ]\n`,
     },
     decision: {
       name: "Decision record",
@@ -63,8 +63,7 @@ export const BUILT_IN_TEMPLATES = inLanguages({
     blank: { name: "白紙", body: (t) => `# ${t}\n\n` },
     meeting: {
       name: "議事録",
-      body: (t, d) =>
-        `# ${t}\n\n**日付：** ${d}\n\n**出席者：**\n\n## 議題\n\n- \n\n## メモ\n\n## やること\n\n- [ ] \n`,
+      body: (t, d) => `# ${t}\n\n**日付：** ${d}\n\n**出席者：**\n\n## 議題\n\n- \n\n## メモ\n\n## やること\n\n- [ ]\n`,
     },
     decision: {
       name: "決定の記録",
