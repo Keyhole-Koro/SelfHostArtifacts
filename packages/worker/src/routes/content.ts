@@ -209,11 +209,21 @@ const NAV_JS = `(() => {
     }
     return false;
   }
+  // Takes a mark away. Marking split the page's text in three (before, marked, after): they are joined in the first
+  // again, which is the page's own, so a passage that reaches across the place of an old mark is found like any other.
+  function unmark(m) {
+    const before = m.previousSibling, inner = m.firstChild, after = m.nextSibling;
+    const text = (n) => n !== null && n.nodeType === 3;
+    if (!text(before) || !text(inner) || m.childNodes.length !== 1) { m.replaceWith(...m.childNodes); return; }
+    before.data += inner.data + (text(after) ? after.data : "");
+    if (text(after)) after.remove();
+    m.remove();
+  }
   window.addEventListener("message", (e) => {
     if (e.source !== window.parent) return;
     const d = e.data || {};
     if (d.type === "artifact:highlight" && Array.isArray(d.quotes)) {
-      for (const m of document.querySelectorAll("mark.artifact-comment")) m.replaceWith(...m.childNodes);
+      for (const m of document.querySelectorAll("mark.artifact-comment")) unmark(m);
       for (const q of d.quotes) if (q && typeof q.id === "string" && typeof q.text === "string" && q.text) mark(q.id, q.text);
     }
     if (d.type === "artifact:focus") {
@@ -221,6 +231,8 @@ const NAV_JS = `(() => {
       const m = document.querySelector('mark.artifact-comment[data-comment="' + String(d.id).replace(/[^0-9a-z]/g, "") + '"]');
       if (m) m.scrollIntoView({ block: "center", behavior: "smooth" });
     }
+    // The comments changed while this page stayed open: it says once more which page it is, and is told the passages again.
+    if (d.type === "artifact:ready?") ready();
     if (d.type === "artifact:carry-off") carryOff = d.off === true;
     if (d.type === "artifact:hash" && typeof d.hash === "string" && d.hash !== location.hash) {
       // A move within this document (an empty fragment still needs its "#"), never a reload.

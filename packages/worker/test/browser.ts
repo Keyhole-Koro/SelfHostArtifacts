@@ -128,6 +128,9 @@ export class El {
   fire(type: string, more: object = {}): void {
     for (let at: El | null = this; at; at = at.parentElement) for (const [t, fn] of [...at.listeners]) if (t === type) fn({ type, target: this, preventDefault() {}, ...more });
   }
+  dispatchEvent(event: { type: string }): void {
+    this.fire(event.type);
+  }
   /** One of "a, b": each a tag, .class, [attr], [attr="value"] or all of them, with elements above it before a space. */
   matches(selector: string): boolean {
     return selector.split(",").some((one) => {
@@ -287,6 +290,16 @@ export function openTab(html: string, url: string, fetch: (url: string, init?: R
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) },
     navigator: { userAgent: "" }, performance: { getEntriesByType: () => [{ type: "navigate" }] },
     innerWidth: 1200, MessageChannel: Channel, NodeFilter: { SHOW_TEXT: 4 }, getComputedStyle: () => ({}),
+    // What a script reads of a page it was answered with, and of a form it sends itself.
+    DOMParser: class {
+      parseFromString(text: string) {
+        const page = parse(text);
+        return { getElementById: (id: string) => page.querySelector(`[id="${id}"]`), querySelectorAll: (s: string) => page.querySelectorAll(s) };
+      }
+    },
+    FormData: function (form: El) {
+      return form.querySelectorAll("input, textarea").map((field) => [field.getAttribute("name") ?? "", field.value]);
+    },
     setTimeout: (fn: () => void, ms?: number) => wait(fn, ms), clearTimeout: (id: number) => timers.delete(id), setInterval: (fn: () => void, ms: number) => wait(fn, ms, ms),
   };
   window["window"] = window;
