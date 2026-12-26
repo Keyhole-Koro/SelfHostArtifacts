@@ -5,7 +5,7 @@ import { sha256Hex } from "../src/core/encoding.ts";
 import { signedJson } from "../test/support/helpers.ts";
 import { env, ORIGIN } from "../test/support/runtime.ts";
 import { BROWSER, DESK, expect, inside, mayLog, open, PHONE, signIn } from "./browser.ts";
-import { agent, elsewhere, issue, type Person, person, published } from "./seed.ts";
+import { agent, asksToPublish, elsewhere, issue, type Person, person, published } from "./seed.ts";
 
 /** The link that the deployment prints for whoever becomes the owner. */
 async function ownerInvite(): Promise<string> {
@@ -308,6 +308,62 @@ describe("the screen for signing in", () => {
     await expect(inside(page, "Boat").getByText("Red.")).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL("about:blank");
+  });
+});
+
+describe("before the site, the first key", () => {
+  it("is for the one thing on the screen: Enter signs in, and the name of an invite is typed at once", async () => {
+    const mika = await person("Mika", "root");
+    const boat = await published("Boat", `# Boat\n\n${LONG}\n\n## Sails\n\nRed.`);
+    const page = await open("about:blank");
+    await passkeyOf(page, mika);
+    const button = page.getByRole("button", { name: "Sign in with a passkey" });
+    await page.goto("/auth/login");
+    await expect(button).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL("/");
+    // Also when the address names a part of the screen that was asked for: a browser gives the keys to nothing then.
+    await page.context().clearCookies();
+    await page.goto(`${boat}#sails`);
+    await expect(button).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(`${boat}#sails`);
+
+    const invite = await open(await ownerInvite());
+    await expect(invite.getByRole("textbox", { name: "Your name" })).toBeFocused();
+    await invite.keyboard.type("Noa");
+    await expect(invite.getByRole("textbox", { name: "Your name" })).toHaveValue("Noa");
+  });
+
+  it("leads on from a screen that has one way on: back in after signing out, and from a link that has ended", async () => {
+    mayLog(/403|404/);
+    await person("Noa", "root");
+    const mika = await person("Mika");
+    const page = await open("/account", mika);
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByRole("link", { name: "Sign in again" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeFocused();
+    for (const ended of ["/auth/link/none", "/invite/none"]) {
+      await page.goto(ended);
+      await expect(page.getByRole("link", { name: "Sign in" })).toBeFocused();
+    }
+  });
+
+  it("is not for a screen that asks: nothing there is answered by a key that was pressed for another screen", async () => {
+    const mika = await person("Mika", "root");
+    const page = await open("/account", mika);
+    await page.getByRole("button", { name: "Show the QR code" }).click();
+    await page.getByText("Show the link instead").click();
+    const link = await page.getByText("/auth/link/").innerText();
+    const other = await open("about:blank");
+    await other.setContent(`<a href="${link}">Look at this</a>`);
+    await other.getByRole("link").click();
+    await expect(other.getByRole("heading", { name: "Sign in as Mika?" })).toBeVisible();
+    await expect(other.getByRole("button", { name: "Sign in" })).not.toBeFocused();
+    const asks = await open(await asksToPublish("studio"), mika);
+    await expect(asks.getByRole("button", { name: "Connect" })).toBeVisible();
+    await expect(asks.getByRole("button", { name: "Connect" })).not.toBeFocused();
   });
 });
 

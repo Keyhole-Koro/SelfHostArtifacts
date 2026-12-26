@@ -89,6 +89,13 @@ describe("a secret", () => {
     expect(await keptBy(phone)).toContain('"records":[]'); // the browser has thrown its key away
   });
 
+  it("is shown by the first key: Show has the keys, though the address has the key of the link after its #", async () => {
+    const page = await open((await shared()).link);
+    await expect(page.getByRole("button", { name: "Show" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("listitem").filter({ hasText: "Gate" })).toBeVisible();
+  });
+
   it("that is shared by a link is nobody's until somebody presses Show, whoever looks at the link", async () => {
     const { id, url, link } = await shared();
     const page = await open(url);

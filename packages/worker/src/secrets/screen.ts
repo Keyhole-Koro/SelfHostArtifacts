@@ -58,7 +58,7 @@ function atFirst({ mode }: SecretRow, status: SecretStatus, lang: Lang): Html {
   const t = SECRET_WORDS[lang];
   if (status !== "waiting" && status !== "claimed") return html`<p class="late">${t.loading}</p>`;
   return mode === "share"
-    ? html`<p>${title(t.shared)}</p><form class="acts" method="dialog"><button class="btn go">${t.open}</button></form>`
+    ? html`<p>${title(t.shared)}</p><form class="acts" method="dialog"><button class="btn go" autofocus>${t.open}</button></form>`
     : html`<p>${title(t.asked)}</p><p>${title(t.digits)}</p><p class="code">&nbsp;</p>`;
 }
 

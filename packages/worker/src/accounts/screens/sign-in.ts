@@ -61,7 +61,7 @@ const goingOn = (visit: Visit, heading: string, goesOn: string): Html =>
 const ended = (visit: Visit, heading: string, why: string): Html =>
   aloneScreen(visit, {
     heading,
-    inner: html`<p>${title(why)}</p><p class="acts"><a class="btn" href="/auth/login">${COMING_IN[visit.lang].signIn}</a></p>`,
+    inner: html`<p>${title(why)}</p><p class="acts"><a class="btn" href="/auth/login" autofocus>${COMING_IN[visit.lang].signIn}</a></p>`,
   });
 
 // --- With a passkey ---
@@ -95,7 +95,7 @@ auth.get("/login", async (c) => {
       options: "/auth/passkey/login/options",
       verify: `/auth/passkey/login/verify?next=${encodeURIComponent(next)}`,
     },
-    html`<button class="btn go">${t.withPasskey}</button>`,
+    html`<button class="btn go" autofocus>${t.withPasskey}</button>`,
   );
   return c.html(
     aloneScreen(visit, {
@@ -127,7 +127,7 @@ auth.post("/passkey/login/verify", forScript, sameOrigin, async (c) => {
 function saysSignedOut(c: Context<AppEnv>) {
   const visit = visitOf(c);
   const t = COMING_IN[visit.lang];
-  const inner = html`<p class="acts"><a class="btn go" href="/auth/login">${t.signInAgain}</a></p>`;
+  const inner = html`<p class="acts"><a class="btn go" href="/auth/login" autofocus>${t.signInAgain}</a></p>`;
   return c.html(aloneScreen(visit, { heading: t.signedOut, inner }));
 }
 
@@ -199,7 +199,7 @@ invites.get("/:token", async (c) => {
   const invite = await inviteBehind(c.var.work, token);
   if (!invite) return c.html(ended(visit, t.inviteEnded, t.inviteLasts), 404);
   const [heading, may] = invite.role === "root" ? [t.becomeOwner, t.ownerMay] : [t.invited, t.guestMay];
-  const more = { required: true, maxlength: 64, autocomplete: "name" };
+  const more = { required: true, maxlength: 64, autocomplete: "name", autofocus: true };
   const form = passkeyForm(
     "register",
     { options: `/invite/${token}/options`, verify: `/invite/${token}/verify` },

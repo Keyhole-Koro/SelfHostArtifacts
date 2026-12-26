@@ -55,6 +55,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - Mistakes are refused with what to do next. MCP tools no longer pass over an argument that they do not know.
 - Publishing a folder names the files that it leaves out.
 - Lists, search and feeds read far fewer rows of the database.
+- Before you are in, the first key does the one thing that the screen is for: Enter signs in or shows a secret, and the
+  name on an invite is typed at once.
 
 ### Put right
 
