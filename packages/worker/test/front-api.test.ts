@@ -266,7 +266,7 @@ describe("a sentence that the owner leaves on the site", () => {
     expect(await wishes()).toMatchObject([{ wish: n, text: "Fold the pages" }]);
     expect(await change("Ropes", 0, FOLD, { wish: n }), "it was asked for").toMatchObject({ became: "counts" });
     expect(await front("Ropes")).toMatchObject({ wishes: [], history: [{ asked: "Fold the pages" }] });
-    expect(await answerTo({ project: "Ropes", undo: 1, wish: n })).toContain("404 No sentence");
+    expect(await answerTo({ project: "Ropes", undo: 1, wish: n })).toContain("404 No wish");
   });
 
   it("is dealt with too when an agent finds nothing to change, or takes its idea back", async () => {
@@ -314,7 +314,7 @@ describe("a sentence that the owner leaves on the site", () => {
     const n = await wish("Show less");
     await send(`/p/Ropes/front/wishes/${n}/delete`);
     expect(await wish("Show more")).toBeGreaterThan(n);
-    expect(await answerTo({ project: "Ropes", wish: n, why: "It is little" })).toContain("404 No sentence");
+    expect(await answerTo({ project: "Ropes", wish: n, why: "It is little" })).toContain("404 No wish");
   });
 });
 

@@ -116,11 +116,7 @@ export const frontChangeSchema = z
       .max(20, "has more than 20 steps. Send the others as another change.")
       .optional(),
     undo: z.int().min(1).optional().describe("Takes this change back, instead of steps"),
-    wish: z
-      .int()
-      .min(1)
-      .optional()
-      .describe("The number of the sentence that the user left on the site, if this answers it (front_read)"),
+    wish: z.int().min(1).optional().describe("The number of the wish that this answers (front_read)"),
     asked: z
       .string()
       .trim()

@@ -98,7 +98,7 @@ ${GUIDE}`);
     expect(parts[3]).toBe('Hint:\n  It has outgrown it.\n  steps: [{"take_out":"pages"}]');
     expect(parts[4]!.replace(/, 2026-12-02 \d\d:\d\d/g, "").split("\n")).toEqual([
       "History, the newest first:",
-      '  3, by an agent (laptop): "Folds all" (the user turned it down; why: "It is long"; the user\'s answer: "No")',
+      '  3, by laptop (agent): "Folds all" (the user turned it down; why: "It is long"; the user\'s answer: "No")',
       '  2, by the user, by hand: "Moves the list" (takes back change 1)',
     ]);
   });

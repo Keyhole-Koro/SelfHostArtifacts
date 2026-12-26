@@ -338,7 +338,7 @@ describe("what the owner has to decide", () => {
     await call(
       "POST",
       `/${i.key}/comments`,
-      { body: "Delete the old table?", ask: true, choices: ["Yes", "No"] },
+      { body: `Delete the old table?\n${"It is large. ".repeat(9)}`, ask: true, choices: ["Yes", "No"] },
       other,
     );
     const [deploy, drop] = (await read(i.key)).questions;
@@ -347,7 +347,8 @@ describe("what the owner has to decide", () => {
     // An answer to nothing in particular would be read as one to either.
     const which = (await say("Yes")).body.error;
     expect(which.code).toBe("which_question");
-    expect(which.message).toContain(`"Deploy now?" (${deploy!.id}), "Delete the old table?" (${drop!.id})`);
+    const few = `Delete the old table? ${"It is large. ".repeat(4)}It is…`; // 80 letters, in one line
+    expect(which.message).toContain(`"Deploy now?" (${deploy!.id}), "${few}" (${drop!.id})`);
     const one = await say("Yes", { reply_to: deploy!.id, as_of: deploy!.as_of });
     expect(one.body.issue).toMatchObject({ decision_since: drop!.asked_at, questions: [{ id: drop!.id }] });
     // The second is changed after it was read.

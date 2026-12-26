@@ -18,7 +18,8 @@ const noteIn = async (project: string, more: object = {}): Promise<string | unde
   (await json("POST", "/api/v1/issues", { project, title: "Look at the ropes", ...more })).note;
 
 describe("a wish that waits", () => {
-  const told = "The owner left a wish for the screen of Harbor: “Put the tides first”. front_read shows it.";
+  const told =
+    "The user left a wish for the front of Harbor: “Put the tides first”. front_read shows it (artifact front read in a shell).";
   let key: string;
   let sheet: string;
 
@@ -64,7 +65,7 @@ describe("a wish that waits", () => {
     expect(await noteIn("Harbor"), "the oldest comes first").toBe(told);
     await judge("Harbor", { wish: first });
     expect(await noteIn("Harbor")).toBe(
-      `The owner left a wish for the screen of Harbor: “${"🌊".repeat(119)}…”. front_read shows it.`,
+      `The user left a wish for the front of Harbor: “${"🌊".repeat(119)}…”. front_read shows it (artifact front read in a shell).`,
     );
     const [{ wish: second }] = (await front("Harbor")).wishes;
     await judge("Harbor", { wish: second });
@@ -94,7 +95,7 @@ describe("a hint", () => {
     await page("Mole", "Stones");
     expect((await front("Mole")).standard).toBe("read");
     const told =
-      "Mole still has the screen for reading that it began with, though the one for work may fit better by now. front_read tells how to judge that.";
+      "Mole still has the front for reading that it began with, though the one for work may fit better by now. front_read tells how to judge that (artifact front read --guide in a shell).";
     expect(await noteIn("Mole", { key: "MOL" })).toBe(told);
     expect(await noteIn("Mole")).toBeUndefined();
     await daysLater("Mole", 13);
@@ -114,7 +115,7 @@ describe("a hint", () => {
     // Nobody answers what is asked on an issue that is deleted.
     await send(`/issues/${await issue("Quay", "Buy a broom", asks)}/delete`);
     for (let n = 1; n < 5; n++) expect(await noteIn("Quay", asks), `${n} without`).toBeUndefined();
-    expect(await noteIn("Quay", asks)).toMatch(/^In Quay, 5 or more questions wait for the owner with no choices/);
+    expect(await noteIn("Quay", asks)).toMatch(/^In Quay, 5 or more questions wait for the user with no choices/);
   });
 
   it("waits for a change, as programs read lists all day long, and comes after a wish", async () => {
@@ -127,7 +128,7 @@ describe("a hint", () => {
     expect(await noteIn("Basin")).toContain("left a wish");
     const [{ wish: n }] = (await front("Basin")).wishes;
     await send(`/p/Basin/front/wishes/${n}/delete`);
-    expect(await noteIn("Basin")).toContain("Basin still has the screen for reading");
+    expect(await noteIn("Basin")).toContain("Basin still has the front for reading");
   });
 
   it("is not for a project whose screen nobody has opened", async () => {

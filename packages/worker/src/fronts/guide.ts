@@ -31,7 +31,7 @@ A front is what a project shows on its first screen, in a frame that is the same
 blocks stand in which region. You change it in steps (front_change); you never write HTML, colours, sizes or code.
 
 First the "wishes", sentences that the user left on the site for you: do what they say, and give the number in "wish"
-instead of "asked", also when nothing needs to change. Without it the sentence goes on waiting.
+instead of "asked", also when nothing needs to change. Without it the wish goes on waiting.
 
 Then judge. Look at what is there, not at what would be nice. Most projects are fine with the front that the site gives
 them: then send neither steps nor undo, with one sentence in "what" and the reason in "why". It is remembered, and nobody

@@ -11,6 +11,7 @@ import { localMinute, plural } from "../format.ts";
 import { command, tool } from "../operation.ts";
 import { flag, value } from "../options.ts";
 import { detectProject } from "../project.ts";
+import { writtenBy } from "../words.ts";
 
 /** The project whose front is meant: that of the git repository in which this runs, unless another one is named. */
 export function projectMeant(named = detectProject()): string {
@@ -74,7 +75,7 @@ function tellChange({ change, state, what, why, asked, answer, undoes, by, by_ag
     why && `why: ${quoted(why)}`,
     answer && `the user's answer: ${quoted(answer)}`,
   ].filter(Boolean);
-  const who = by_agent ? `an agent (${by})` : "the user, by hand";
+  const who = by_agent ? writtenBy({ author: by, by_agent }) : "the user, by hand";
   return `${change}, ${localMinute(at)}, by ${who}: ${quoted(what)}${more.length ? ` (${more.join("; ")})` : ""}`;
 }
 
@@ -82,8 +83,8 @@ export const read = {
   command: command({
     name: "front read",
     help: `  artifact front read [--project <name>] [--guide]
-                                    What stands on the first screen of this git repository's project, what you wished for there,
-                                    and what was changed; --guide: how an agent judges and changes it`,
+                                    The front of this git repository's project, which is its first screen: what stands there,
+                                    what you wished for, and what was changed; --guide: how an agent judges and changes it`,
     options: { project: value, guide: flag },
     run: ({ options: { project } }) => readFront(project),
     text: (r, { options: { guide } }) =>
@@ -92,7 +93,7 @@ export const read = {
 
   tool: tool({
     name: "front_read",
-    title: "Read the screen of a project",
+    title: "Read the front of a project",
     description:
       "The front of a project: what the user sees first when they open it on the site. It says which blocks stand there and what each shows now, what the user " +
       "wrote there for you, and what was changed before and why; with the first call also how to judge and change it. Read it before front_change.",

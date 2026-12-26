@@ -5,7 +5,8 @@ import { runCommand } from "../src/commands.ts";
 import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
 import { agent } from "./mcp-fixture.ts";
 
-const NOTE = "The owner left a wish for the screen of Harbor: “Put the tides first”. front_read shows it.";
+const NOTE =
+  "The user left a wish for the front of Harbor: “Put the tides first”. front_read shows it (artifact front read in a shell).";
 
 /** A site with one page and one issue, which has something to say about their project. Both say the same in their text. */
 let site: CliFixture;
@@ -59,7 +60,7 @@ afterEach(() => {
 describe("what the site says besides", () => {
   const isLast = (said: string, what: string) => {
     expect(said.split("\n").at(-1), what).toBe(NOTE);
-    expect(said.match(/^The owner left/gm), "the title of the issue is no line of its own").toHaveLength(1);
+    expect(said.match(/^The user left/gm), "the title of the issue is no line of its own").toHaveLength(1);
   };
   const set = { set: "atlas", title: "The map", pages: [{ key: "map", title: "The map", entry: "index.html" }] };
 

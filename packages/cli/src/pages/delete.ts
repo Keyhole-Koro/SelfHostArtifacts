@@ -13,7 +13,7 @@ export const remove = operation({
   tool: {
     title: "Delete a page",
     description:
-      "Move a page to the trash; the owner can restore it from Settings for 30 days. Only do this when the user asked for this page to be deleted.",
+      "Move a page to the trash; the user can restore it from Settings for 30 days. Only do this when they asked for this page to be deleted.",
     annotations: { destructiveHint: true },
     input: (z) => ({ url: z.string() }),
   },

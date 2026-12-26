@@ -50,7 +50,7 @@ export const change = operation({
   command: {
     help: `  artifact front change --base <n> --what <sentence> [--steps <file|-> | --undo <n>] [--asked <words> | --wish <n>]
                       [--why <sentence>] [--project <name>]
-                                    Change that screen, as an agent does. --base: the change that you read; --steps: a list of
+                                    Change the front, as an agent does. --base: the change that you read; --steps: a list of
                                     steps, as JSON; --undo: a change to take back. With neither it is noted that all is well`,
     usage: "front change --base <n> --what <sentence> [--steps <file|-> | --undo <n>]",
     options: {
@@ -79,7 +79,7 @@ export const change = operation({
     },
   },
   tool: {
-    title: "Change the screen of a project",
+    title: "Change the front of a project",
     description:
       "Change the front of a project, in the steps that front_read explains: when the user asks for it, for a wish that they left on the site, or when it does not " +
       "fit the project any more. Most projects need nothing. What they asked for counts at once; of your own ideas only a small addition now and then does, and the " +

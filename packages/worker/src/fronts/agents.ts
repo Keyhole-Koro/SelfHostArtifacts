@@ -171,11 +171,7 @@ const nothingLeft = ({ n }: ChangeRow) =>
 async function needWish(work: Work, project: string, id: number): Promise<WishRow> {
   const wish = await wishBy(work.db, project, id);
   if (wish) return wish;
-  throw new Refusal(
-    404,
-    "no_wish",
-    `No sentence ${id} waits for an answer in ${project}. Read the front again (front_read).`,
-  );
+  throw new Refusal(404, "no_wish", `No wish ${id} waits in ${project}. Read the front again (front_read).`);
 }
 
 interface Planned {
