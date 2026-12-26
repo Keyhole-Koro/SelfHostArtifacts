@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { all, batch, sql } from "../src/core/sql.ts";
 import type { Actor, Reader } from "../src/core/work.ts";
 import { listActivity } from "../src/pages/activity.ts";
-import { listArtifacts, listLabels, listMarkdownPages, listProjects } from "../src/pages/lists.ts";
+import { labelsQuery, listArtifacts, listProjects, markdownPagesQuery } from "../src/pages/lists.ts";
 import { type NotificationRow, notificationsQuery } from "../src/pages/notifications.ts";
 import { linkedFrom, linksTo, search } from "../src/pages/search.ts";
 import { treeFor, wholeTree } from "../src/pages/tree.ts";
@@ -83,12 +83,12 @@ describe("what somebody invited gets to see", () => {
 
   it("counts and names nothing else", async () => {
     expect((await listProjects(forAnn)).map(({ project, count }) => [project, count])).toEqual([["Open", 2]]);
-    expect(await listLabels(forAnn)).toEqual([
+    expect(await all(db, labelsQuery(forAnn))).toEqual([
       { label: "home", count: 2 },
       { label: "river", count: 2 },
     ]);
-    expect(await listLabels(forAnn, "Closed")).toEqual([]);
-    expect(ids(await listMarkdownPages(forAnn, "Open"))).toEqual(["o1", "o2"]);
+    expect(await all(db, labelsQuery(forAnn, "Closed"))).toEqual([]);
+    expect(ids(await all(db, markdownPagesQuery(forAnn, "Open")))).toEqual(["o1", "o2"]);
     expect(ids(await linksTo(forAnn, "o1"))).toEqual(["o2"]);
     expect(ids(await linkedFrom(forAnn, "o1"))).toEqual(["o2"]);
     expect(ids(await linkedFrom(forAgents, "o1"))).toEqual(["c1", "o2", "o3"]);

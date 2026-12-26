@@ -2,7 +2,7 @@
 import { MAX_ISSUE_BODY, MAX_ISSUE_FILE_BYTES, projectSchema } from "@artifact/shared";
 import { Hono } from "hono";
 import { z } from "zod";
-import { fromScript, passkeyed, signedIn } from "../../accounts/session.ts";
+import { fromScript, signedIn, stillPasskeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { PICTURE_TYPES } from "../../core/pictures.ts";
 import { Refusal } from "../../core/refusal.ts";
@@ -59,7 +59,7 @@ export function writer({ lang }: Screen, { label, value, says, project, draft, m
 
 export const writerRequests = new Hono<AppEnv>();
 
-writerRequests.post("/preview", passkeyed, fromScript, async (c) => {
+writerRequests.post("/preview", stillPasskeyed, fromScript, async (c) => {
   const { text } = await jsonBody(c, z.object({ text: z.string().catch("") }));
   const { work } = c.var;
   const markdown = text.slice(0, MAX_ISSUE_BODY);
@@ -73,7 +73,7 @@ writerRequests.get("/options", signedIn, async (c) => {
   return c.json({ issues: rows.map((issue) => ({ key: keyOf(issue), title: issue.title })) });
 });
 
-writerRequests.post("/files", passkeyed, fromScript, async (c) => {
+writerRequests.post("/files", stillPasskeyed, fromScript, async (c) => {
   const { work, viewer } = c.var;
   const tracker = await trackerOf(work, checked(projectSchema, c.req.query("project")));
   if (!tracker) throw new Refusal(404, "not_found", "There is no such project.");

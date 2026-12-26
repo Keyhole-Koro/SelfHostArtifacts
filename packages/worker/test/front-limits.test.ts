@@ -7,8 +7,8 @@ import type { FrontStep } from "@artifact/shared";
 import { afterAll, beforeAll, describe, expect, it } from "@artifact/testing";
 import { app } from "../src/index.ts";
 import { counted, type Spent } from "./support/counted.ts";
-import { ORIGIN } from "./support/helpers.ts";
-import { begin, change, guest, json, owner, page, see, send } from "./support/project.ts";
+import { ORIGIN, publish } from "./support/helpers.ts";
+import { agent, begin, change, guest, json, owner, page, see, send } from "./support/project.ts";
 import { createExecutionContext, env, waitOnExecutionContext } from "./support/runtime.ts";
 
 const [ISSUES, OPEN, PAGES, COMMENTS, CHANGES] = [3000, 300, 300, 200, 40];
@@ -227,6 +227,23 @@ describe("the screens of a large project, and those of its site", () => {
         if (spent.asked > times || spent.read > allowed) tooMuch.push({ path, allowed, ...spent });
       }
     expect(tooMuch).toEqual([]);
+  });
+
+  it("asks no more where one writes a page or compares two versions of it", async () => {
+    for (const entry of ["index.md", "index.html"]) {
+      const files = (words: string) => ({ [entry]: `<p>${words}</p>`, "more.css": "p { color: red }" });
+      const { id } = (await publish(agent, files("One"), { title: "Written", project: "Harbor", entry })).body;
+      await publish(agent, files("Two"), { id, entry, base_version: 1 });
+      const most = {
+        // To write in Markdown one is offered the labels of the project, too.
+        [`/a/${id}/edit`]: entry === "index.md" ? 7_800 : 5_900,
+        [`/a/${id}/diff?from=1&to=2`]: 5_900,
+        [`/a/${id}/files?path=more.css`]: entry === "index.html" ? 60 : 0,
+        [`/a/${id}/links?q=page+7`]: 5_000,
+      };
+      for (const [path, allowed] of Object.entries(most))
+        if (allowed) expect((await cost(path)).read, path).toBeLessThan(allowed);
+    }
   });
 
   it("asks next to nothing whether there is anything new", async () => {

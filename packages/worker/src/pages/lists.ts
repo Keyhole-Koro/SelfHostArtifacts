@@ -51,9 +51,6 @@ export const markdownPagesQuery = ({ actor }: Pick<Reader, "actor">, project: st
       and ${visibleTo(actor)}
     order by a.title`;
 
-export const listMarkdownPages = (reader: Reader, project: string | null, label?: string) =>
-  all<MarkdownPage>(reader.db, markdownPagesQuery(reader, project, label));
-
 export interface ProjectStats {
   /** Null stands for the pages in no project. */
   project: string | null;
@@ -74,9 +71,6 @@ export const labelsQuery = ({ actor }: Pick<Reader, "actor">, project?: string |
   sql`select l.label, count(*) as count from labels l join artifacts a on a.id = l.artifact_id
     where a.deleted_at is null and ${inProject(project)} and ${visibleTo(actor)}
     group by l.label order by count(*) desc, l.label`;
-
-export const listLabels = (reader: Reader, project?: string | null) =>
-  all<{ label: string; count: number }>(reader.db, labelsQuery(reader, project));
 
 /**
  * A project's front page: the label that marks it. The first top-level page of a project with

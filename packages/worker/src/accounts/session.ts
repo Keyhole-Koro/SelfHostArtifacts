@@ -59,6 +59,7 @@ export const tagOf = async (csrf: string): Promise<string> => (await sha256Hex(c
 
 /** For the bell and for home, on every screen. */
 const COUNTS = sql`${UNREAD} as unread, case when u.role = 'root' then ${DECIDING} else 0 end as deciding`;
+const NO_COUNTS = sql`0 as unread, 0 as deciding`;
 
 /** The signed-in user. Removing a user deletes their sessions, so access ends at once. */
 export async function currentViewer(c: Context<AppEnv>, { counts = COUNTS } = {}): Promise<Viewer | undefined> {
@@ -106,10 +107,11 @@ function loginRedirect(c: Context<AppEnv>) {
 
 /** Everybody who is signed in, also for looking only (`artifact open`). Others are sent to sign in. */
 export const signedIn = viewerWho(() => true);
-/** The same for what a screen that stays open asks again and again, for which nothing is counted. */
-export const stillSignedIn = viewerWho(() => true, { counts: sql`0 as unread, 0 as deciding` });
 /** Whoever signed in with a passkey in this browser. */
 export const passkeyed = viewerWho((viewer) => viewer.sessionKind === "full");
+/** The same two for what the script of an open screen asks, again and again, and for which nothing is counted. */
+export const stillSignedIn = viewerWho(() => true, { counts: NO_COUNTS });
+export const stillPasskeyed = viewerWho((viewer) => viewer.sessionKind === "full", { counts: NO_COUNTS });
 /** The owner, signed in with a passkey in this browser. */
 export const onlyOwner = viewerWho((viewer) => viewer.sessionKind === "full", { role: "root" });
 

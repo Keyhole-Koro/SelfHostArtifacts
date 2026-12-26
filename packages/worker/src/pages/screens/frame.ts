@@ -1,6 +1,6 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
-import { fromScript, signedIn } from "../../accounts/session.ts";
+import { fromScript, signedIn, stillSignedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { forScript, Refusal } from "../../core/refusal.ts";
 import { mintContentToken, renewContentLease, signedContentClaims } from "../../render/content.ts";
@@ -18,7 +18,7 @@ const tokenFor = async (c: Context<AppEnv>, page: string, version: number): Prom
  * out. With ?lease=1 it is for the paper beside a page (../papers/load.browser.ts), which renews its lease
  * while it shows the page, as the viewer does for its own frame; the title is for the paper's bar.
  */
-frameAnswers.get("/a/:id/token", signedIn, forScript, async (c) => {
+frameAnswers.get("/a/:id/token", stillSignedIn, forScript, async (c) => {
   const { page, version } = await versionToSee(c.var.work, c.req.param("id"), c.req.query("v"));
   const leased = c.req.query("lease") === "1";
   const { token, exp } = await mintContentToken(
@@ -53,7 +53,7 @@ const leaseSchema = z.object({ token: z.string() });
  * Only the person the URL was made for can, and only while they may still see the page: once
  * they may not, the URL stops within ten minutes, as a token without a lease would.
  */
-frameAnswers.post("/a/:id/lease", signedIn, fromScript, async (c) => {
+frameAnswers.post("/a/:id/lease", stillSignedIn, fromScript, async (c) => {
   const id = c.req.param("id");
   const asked = leaseSchema.safeParse(await c.req.json().catch(() => undefined));
   const claims = asked.success ? await signedContentClaims(c.env.CONTENT_TOKEN_SECRET, asked.data.token) : undefined;

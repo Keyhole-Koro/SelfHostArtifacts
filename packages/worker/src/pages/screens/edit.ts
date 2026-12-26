@@ -5,7 +5,7 @@
  */
 import type { VersionFile } from "@artifact/shared";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
-import { fromForm, fromScript, passkeyed } from "../../accounts/session.ts";
+import { fromForm, fromScript, passkeyed, stillPasskeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { forScript, Refusal } from "../../core/refusal.ts";
 import { checked, formFields } from "../../core/request.ts";
@@ -150,7 +150,7 @@ async function sentForm(
 }
 
 /** The text of one more file of a page, as a version has it. */
-editScreen.get("/a/:id/files", passkeyed, forScript, async (c) => {
+editScreen.get("/a/:id/files", stillPasskeyed, forScript, async (c) => {
   const { work } = c.var;
   const page = await pageToChange(work, c.req.param("id"));
   const { version } = await versionToSee(work, page.id, c.req.query("v"));
@@ -162,7 +162,7 @@ editScreen.get("/a/:id/files", passkeyed, forScript, async (c) => {
 });
 
 /** A picture that is put into the text. The page has it once the text that shows it is saved. */
-editScreen.post("/a/:id/files", passkeyed, fromScript, async (c) => {
+editScreen.post("/a/:id/files", stillPasskeyed, fromScript, async (c) => {
   const { work } = c.var;
   await pageToEdit(work, c.req.param("id"));
   const sha256 = await keepPicture(work, Number(c.req.header("content-length")), () => c.req.arrayBuffer());
@@ -170,7 +170,7 @@ editScreen.post("/a/:id/files", passkeyed, fromScript, async (c) => {
 });
 
 /** The pages that the words after ?q= can mean, for a link. With &show=1 only those whose text this one can show. */
-editScreen.get("/a/:id/links", passkeyed, forScript, async (c) => {
+editScreen.get("/a/:id/links", stillPasskeyed, forScript, async (c) => {
   const { work } = c.var;
   const page = await pageToChange(work, c.req.param("id"));
   const asked = { query: c.req.query("q") ?? "", toShow: c.req.query("show") === "1" };
@@ -182,7 +182,7 @@ editScreen.get("/a/:id/links", passkeyed, forScript, async (c) => {
 // --- Who else is there ---
 
 /** An open editor says that it is still open. The answer says who else edits, and which version is the latest now. */
-editScreen.post("/a/:id/presence", passkeyed, fromScript, async (c) => {
+editScreen.post("/a/:id/presence", stillPasskeyed, fromScript, async (c) => {
   const { work, viewer } = c.var;
   const page = await pageToChange(work, c.req.param("id"));
   await beat(work.db, page.id, viewer);
@@ -190,7 +190,7 @@ editScreen.post("/a/:id/presence", passkeyed, fromScript, async (c) => {
   return c.json({ version: page.current_version, editing: others, every: BEAT_SECONDS });
 });
 
-editScreen.delete("/a/:id/presence", passkeyed, fromScript, async (c) => {
+editScreen.delete("/a/:id/presence", stillPasskeyed, fromScript, async (c) => {
   await leave(c.var.work.db, c.req.param("id"), c.var.viewer.userId);
   return c.json({ ok: true });
 });
