@@ -121,7 +121,7 @@ describe("a page that is refused", () => {
     expect(await says(`/a/${id}/comments/gone/delete`, JAPANESE)).toEqual([404, "このコメントは、もうありません。"]);
     expect(await says("/projects/Nowhere")).toEqual([
       404,
-      "There is no project Nowhere. One begins with its first page or issue.",
+      "There is no such project. One begins with its first page or issue.",
     ]);
   });
 
