@@ -134,6 +134,25 @@ describe("an issue beside the lists", () => {
   });
 });
 
+describe("the row of an issue", () => {
+  it("stays where it is on the screen when the issue opens beside the list, and when that closes", async () => {
+    const at = { project: "Fen", key: "FEN", state: "in_progress" };
+    const long = "that takes one line in the whole width of the window, and two of them beside an open issue";
+    for (let i = 1; i <= 24; i++) await issue(`Repair crane ${i}, with a title ${long}`, at);
+    const page = await open("/p/Fen/issues", mika, UPRIGHT);
+    const row = centre(page).getByRole("link", { name: "Repair crane 12," });
+    const top = async () => (await row.boundingBox())!.y;
+    await centre(page).evaluate((pane) => pane.scrollBy(0, 500));
+    const before = await top();
+    await row.click();
+    await expect(beside(page, "FEN-12")).toBeVisible();
+    expect(Math.abs((await top()) - before)).toBeLessThan(2);
+    await follow(beside(page, "FEN-12"), "Close");
+    await expect(beside(page, "FEN-12")).toHaveCount(0);
+    expect(Math.abs((await top()) - before)).toBeLessThan(2);
+  });
+});
+
 describe("what is asked for last", () => {
   it("is what is shown, however late the panes begin to glide", async () => {
     await project("Reef", "REE");
