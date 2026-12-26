@@ -256,6 +256,15 @@ describe("a sentence that the owner leaves on the site", () => {
     expect(await wishes()).toEqual([]);
   });
 
+  it("is answered without steps when the front is like that already, which the refusal of steps says", async () => {
+    const n = await wish("Fold the pages again");
+    expect(await answerTo({ project: "Ropes", base: 1, steps: FOLD, wish: n })).toMatch(
+      /^409 .* like that already\. To answer the wish with that, send it without steps\.$/,
+    );
+    expect(await answerTo({ project: "Ropes", base: 1, wish: n, what: "They are folded" })).toBe("200 noted");
+    expect(await wishes()).toEqual([]);
+  });
+
   it("waits again when the change that answered it came to nothing without their yes or no", async () => {
     const n = await wish("Link to the ropewalk");
     const link: FrontStep = {

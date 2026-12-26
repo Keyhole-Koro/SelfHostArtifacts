@@ -114,7 +114,7 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
   const { steps, stays, earlier } = undone
     ? await takenBack(work, front, undone)
     : await merged(work, front, base, change.steps!);
-  if (!steps.length) throw undone ? nothingLeft(undone) : nothingChanges();
+  if (!steps.length) throw undone ? nothingLeft(undone) : nothingChanges(change);
   const after = takeSteps(before, steps);
   await mustBeRight(work, front, after, earlier);
 
@@ -158,8 +158,12 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
   };
 }
 
-const nothingChanges = () =>
-  new Refusal(409, "nothing_changes", "This changes nothing: the front is like that already.");
+const nothingChanges = ({ wish }: FrontChange) =>
+  new Refusal(
+    409,
+    "nothing_changes",
+    `This changes nothing: the front is like that already.${wish ? " To answer the wish with that, send it without steps." : ""}`,
+  );
 
 const nothingLeft = ({ n }: ChangeRow) =>
   new Refusal(409, "changed_since", `Nothing is left to take back: all that change ${n} did was changed again since.`);
