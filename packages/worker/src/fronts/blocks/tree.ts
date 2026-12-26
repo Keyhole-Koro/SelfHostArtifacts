@@ -57,17 +57,22 @@ export const allPages = (look: Look): Sql => routeQuery({ ...look, picked: {} })
 
 /** To draw many more takes longer than the free plan gives to a request. */
 export const MOST_LEAVES = 200;
-/** With more, the tree begins so many before the page that is shown, so that this is in sight. */
+/**
+ * Where the page that is shown would be out of sight, the tree begins so many before it: with more leaves than that, and
+ * in the centre when it is further down than this. The pane at the left goes to it by itself (ui/frame/sight.browser.ts).
+ */
 const BEFORE = 4;
+const FAR = 8;
 
 export function drawTree(where: Where | undefined, leaves: LeafRow[], scene: Scene): Html {
   const t = FRONT_WORDS[scene.screen.lang];
   if (!leaves.length) return html`<p class="empty">${t.nothing.pages}</p>`;
-  const some = nearby(scene.page, leaves);
+  const some = nearby(scene, leaves);
   const depth = depthIn(some);
-  const all = some.length < leaves.length ? more(allAddress(where, scene), t.allOf(leaves.length)) : null;
+  const all = more(allAddress(where, scene), t.allOf(leaves.length));
+  const from = leaves.indexOf(some[0]!);
   // Where it does not begin with the first page, it says so at once.
-  return html`${some[0] === leaves[0] ? null : all}<div class="rows route">${some.map((leaf) =>
+  return html`${from > 0 && all}<div class="rows route">${some.map((leaf) =>
     row({
       href: `/a/${leaf.id}`,
       title: leaf.title,
@@ -75,23 +80,29 @@ export function drawTree(where: Where | undefined, leaves: LeafRow[], scene: Sce
       depth: depth(leaf),
       current: leaf.id === scene.page,
     }),
-  )}</div>${all}`;
+  )}</div>${from + some.length < leaves.length && all}`;
 }
 
 const allAddress = (where: Where | undefined, { look: { project, picked } }: Scene): string =>
   placeAddress({ project, picked: { ...picked, pages: { ...picked.pages, ...where } }, order: "read" }, "pages");
 
+/** The pages from which on the one that is shown is in sight. */
+function nearby({ page, region }: Scene, leaves: LeafRow[]): LeafRow[] {
+  const some = opened(page, leaves);
+  const at = some.findIndex(({ id }) => id === page);
+  const isInSight = region === "left" ? some.length <= MOST_LEAVES : at <= FAR;
+  const from = isInSight ? 0 : Math.max(0, at - BEFORE);
+  return some.slice(from, from + MOST_LEAVES);
+}
+
 /** Of a large tree the pages at the top, and those along the way down to the one that is shown, with what is below it. */
-function nearby(page: string | undefined, leaves: LeafRow[]): LeafRow[] {
+function opened(page: string | undefined, leaves: LeafRow[]): LeafRow[] {
   if (leaves.length <= MOST_LEAVES) return leaves;
   const parents = new Map(leaves.map(({ id, parent }) => [id, parent]));
   const open = new Set<string | null>();
   for (let at: string | null | undefined = page; at; at = parents.get(at)) open.add(at);
   const depth = depthIn(leaves);
-  const some = leaves.filter((leaf) => depth(leaf) === 0 || open.has(leaf.parent));
-  if (some.length <= MOST_LEAVES) return some;
-  const from = Math.max(0, some.findIndex(({ id }) => id === page) - BEFORE);
-  return some.slice(from, from + MOST_LEAVES);
+  return leaves.filter((leaf) => depth(leaf) === 0 || open.has(leaf.parent));
 }
 
 /** How far each of some pages stands in. One above all others, as a cover is, does not push them in. */
@@ -106,12 +117,12 @@ export function wayOf({ read_at }: Pick<LeafRow, "read_at">, at: number, all: nu
   return html`<span class="${classes.filter(Boolean).join(" ")}"></span>`;
 }
 
-/** The page before the one that is shown, and the one after it. */
-export function drawSteps(leaves: LeafRow[], { screen, page }: Scene): Piece {
+/** The page before the one that is shown, and the one after it; or that one itself, as long as nobody has opened it. */
+export function drawSteps(leaves: LeafRow[], { screen, page, isOffered }: Scene): Piece {
   const t = FRONT_WORDS[screen.lang];
   const at = leaves.findIndex(({ id }) => id === page);
   if (at < 0 || leaves.length < 2) return null;
-  const [before, after] = [leaves[at - 1], leaves[at + 1]];
+  const [before, after] = [leaves[at - 1], leaves[isOffered ? at : at + 1]];
   return html`${
     before
       ? html`<a class="step" href="/a/${before.id}" rel="prev" aria-label="${t.previous}: ${before.title}">${icon("back", 18)}<span class="big">${before.title}</span></a>`

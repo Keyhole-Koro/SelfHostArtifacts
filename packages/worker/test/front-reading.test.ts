@@ -61,8 +61,8 @@ describe("a project that is there to be read", () => {
     expect(read(html, "left")).toMatch(/^Pages 2 of 4 Tides /);
     const left = partOf(html, 'data-region="left"');
     expect(left.match(/class="way done/g), "the line through them tells it as well").toHaveLength(2);
-    expect(read(html, "footer")).toBe("Cover");
-    await see(`/a/${ids["Tides"]}`);
+    expect(read(html, "footer"), "nobody has opened the page that it offers, so that one is next").toBe("Tides");
+    expect(read((await see(`/a/${ids["Tides"]}`)).html, "footer")).toBe("Cover");
     await see(`/a/${ids["Winds"]}`);
     expect(await offered(), "simply the next one, when they have read all").toBe("Storms Read");
   });
@@ -94,14 +94,14 @@ describe("a project that is there to be read", () => {
     const { html } = await see("/p/Almanac");
     expect(tree(html)).toEqual(["Winds", "Storms"]);
     expect(read(html, "left"), "it does not hold all pages, so there is a way to them").toMatch(/^Top Pages 4 /);
-    expect(read(html, "footer")).toBe("Cover Storms");
+    expect(read(html, "footer")).toBe("Cover Winds");
     await change("Almanac", 1, [{ put: { id: "pages", where: null } }], { asked: "All of them" });
     const all = (await see("/p/Almanac")).html;
     expect(tree(all)).toEqual(["Tides", "Cover", ">Winds", ">>Storms"]);
     expect(read(all, "left")).not.toMatch(/^Top/);
     const picked = (await see("/p/Almanac?pages.label=weather")).html;
     expect(tree(picked)).toEqual(["Winds", "Storms"]);
-    expect(read(picked, "footer")).toBe("Cover Storms");
+    expect(read(picked, "footer")).toBe("Cover Winds");
   });
 });
 
@@ -123,6 +123,22 @@ describe("a project of very many pages", () => {
     expect(all).toBe("/p/Atlas/pages?order=read");
     const list = partOf((await see(all!)).html, 'data-block="all"');
     expect(listed(list).slice(0, 4)).toEqual(["Page 1", "Page 2", ">Page 32", ">Page 62"]);
+  });
+
+  it("begins the pages in the centre near the one that is shown, when that would be far down", async () => {
+    await fill("Voyage", 60, "null");
+    const at = async (n: number) => {
+      await env.DB.prepare(
+        `insert into visits (user_id, artifact_id, at) values (?, 'Voyage${n - 1}', '2027-02-01T09:${n + 10}')`,
+      )
+        .bind(owner.userId)
+        .run();
+      const { html } = await see("/p/Voyage");
+      expect(tree(partOf(html, 'data-region="left"')), "that pane goes there by itself").toHaveLength(60);
+      return wordsOf(below(html, "of-left")[0]!);
+    };
+    expect(await at(9)).toMatch(/^Pages 1 of 60 Page 1 .* Page 60$/);
+    expect(await at(45)).toMatch(/^Pages 2 of 60 All 60 Page 41 Page 42 Page 43 Page 44 Page 45 .* Page 60$/);
   });
 
   it("is read to its end in parts, however many there are", async () => {

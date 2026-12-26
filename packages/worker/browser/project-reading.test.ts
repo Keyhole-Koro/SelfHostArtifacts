@@ -26,10 +26,10 @@ it("offers the next page to somebody who comes back from reading, by the way bac
   await expect(offered).toHaveText("Tides");
   await expect(pages).toHaveText("Pages1 of 3");
 
-  await page.getByRole("contentinfo").getByRole("link", { name: "Next: Winds" }).click();
+  await page.getByRole("contentinfo").getByRole("link", { name: "Next: Tides" }).click();
   await page.waitForURL(/\/a\//);
   await page.goto("/p/Almanac");
-  await expect(offered).toHaveText("Tides");
+  await expect(offered, "whoever goes on there skips nothing").toHaveText("Winds");
   await expect(pages).toHaveText("Pages2 of 3");
 });
 
@@ -41,7 +41,7 @@ it("has the pages before and after in sight on a phone, however long their names
   await follow(centre(page), "Read");
   await page.waitForURL(/\/a\//);
   await page.goto("/p/Crossing");
-  for (const name of [`Previous: ${day(1)}`, `Next: ${day(3)}`]) {
+  for (const name of [`Previous: ${day(1)}`, `Next: ${day(2)}`]) {
     const { x, width } = (await page.getByRole("link", { name }).boundingBox())!;
     expect(x, name).toBeGreaterThanOrEqual(0);
     expect(x + width, name).toBeLessThanOrEqual(PHONE.viewport.width);
@@ -86,11 +86,13 @@ it("has what is marked in sight as soon as the pane with it comes up", async () 
   await expect(left(phone).getByRole("link", { name: "Close" }), "the sheet can be pulled down").toBeInViewport();
 });
 
-it("has the pages under the one that comes next, but never beside the left pane", async () => {
+it("has the pages under the one that comes next, with that in sight, but never beside the left pane", async () => {
   const mika = await person("Mika", "root");
   await voyage(mika.userId);
   const pages = (page: Page) => centre(page).getByRole("heading", { name: "Pages 30 of 40" });
-  await expect(pages(await open("/p/Voyage", mika, PHONE))).toBeVisible();
+  const phone = await open("/p/Voyage", mika, PHONE);
+  await expect(pages(phone)).toBeVisible();
+  await expect(centre(phone).getByRole("link", { name: "Day 31", exact: true })).toBeInViewport({ ratio: 1 });
   const upright = await open("/p/Voyage", mika, UPRIGHT);
   await expect(pages(upright)).toBeVisible();
   await press(upright, "Left pane");
