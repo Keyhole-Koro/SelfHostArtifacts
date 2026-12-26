@@ -301,6 +301,19 @@ describe("a board", () => {
     await expect(centre(page).locator(".board")).toHaveCount(0);
   });
 
+  it("has a card in sight again that comes back to a long column when its move is undone", async () => {
+    const page = await board("Sound", "SOU", many("todo", 20), { viewport: { width: 1200, height: 600 } });
+    // The one that was changed first is the last of its column.
+    const last = card(page, "Plank 1 of");
+    await last.scrollIntoViewIfNeeded();
+    await carry(page, "Plank 1 of", "In review");
+    await expect(said(page)).toContainText("SOU-1 is now in “In review”");
+    await press(said(page), "Undo");
+    await expect(said(page)).toHaveText("Undone");
+    expect((await cards(page, "Not begun"))[0], "as the one that was changed last").toBe("Plank 1 of the todo");
+    await expect(last).toBeInViewport({ ratio: 1 });
+  });
+
   it("is on the way back as one has left it", async () => {
     const page = await board("Lagoon", "LAG", many("in_review", 12), PHONE);
     await card(page, "Plank 2 of").scrollIntoViewIfNeeded();

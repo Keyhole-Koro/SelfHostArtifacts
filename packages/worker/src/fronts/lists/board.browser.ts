@@ -126,3 +126,26 @@ for (const end of ["unsent", "refused"])
     const [card, column] = [cardOf(it.key), columnFor(it.from)];
     if (card && column) put(card, column, it.before ? column.querySelector(`[data-key="${it.before}"]`) : null);
   });
+
+// --- A move that is taken back ---
+
+/** The card whose move the line at the lower edge takes back just now, and the column to which it returns. */
+let comesBack: { key: string; to: string } | undefined;
+document.addEventListener("submit", ({ target }) => {
+  const form = target as HTMLFormElement;
+  const [, key] = /\/issues\/([^/]+)$/.exec(form.action) ?? [];
+  const state = form.elements.namedItem("state") as HTMLInputElement | null;
+  if (key && state && form.closest(".toast")) comesBack = { key, to: state.value };
+});
+// It comes to stand first among those that are as urgent, which in a long column can be far from what is in sight: from
+// where one looks, it would simply be gone.
+document.addEventListener("turned", () => {
+  const card = comesBack && cardOf(comesBack.key);
+  if (!card || columnOf(card).dataset["state"] !== comesBack?.to) return;
+  comesBack = undefined;
+  card.scrollIntoView({ block: "nearest", inline: "nearest" });
+});
+for (const end of ["unsent", "refused"])
+  document.addEventListener(end, ({ target }) => {
+    if ((target as Element).closest(".toast")) comesBack = undefined;
+  });
