@@ -7,7 +7,7 @@ call and give you an address that only you, and the people you invite, can open.
 *Okiba* (置き場) is Japanese for a place where things are put. Until 1.0 this was SelfHostArtifacts; what was set up under
 that name [goes on working](CHANGELOG.md).
 
-![A page open in its project: a cost estimate with tiles and a chart](docs/images/viewer.png)
+![A project: at the top what waits for a decision, with three answers to press, below it the issues in review and in progress, at the left its latest pages](docs/images/project.png)
 
 ```
 Agent ──stdio MCP──▶ okiba (on your computer) ──signed HTTPS──▶ Worker ── D1 + R2
@@ -53,9 +53,9 @@ requests move them, and what only you can decide waits at the top of your list, 
 **[Secrets](docs/secrets.md).** A vault for API keys, encrypted on your computers and piped straight to where they belong,
 without the agent seeing them; and links that hand a password to somebody, for one browser only.
 
-| What there is to do | One issue, with something to decide |
+| A page in its project | One issue, with something to decide |
 |---|---|
-| ![The issues of a project: two that need a decision on top, then those in progress, in review and to do](docs/images/issues.png) | ![An issue that asks which change should win, with three choices as buttons, above its description and parts](docs/images/issue.png) |
+| ![A cost estimate with tiles and a chart, beside the tree of the project's pages](docs/images/viewer.png) | ![An issue that asks which change should win, with three choices to press, above its description and parts](docs/images/issue.png) |
 
 <table>
 <tr>

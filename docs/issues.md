@@ -11,6 +11,8 @@ Each has a state (Backlog, Todo, In Progress, In Review, Done, Canceled), a prio
 boxes to tick, parts, and links to other issues, pages and pull requests. There is a list and a board; both can be narrowed
 by anything an issue has. Text is Markdown, and pictures can be pasted.
 
+![The issues of a project in a list: in review, in progress, not begun](images/issues.png)
+
 ## What only you can decide
 
 An agent that cannot go on without you asks in the issue, with answers to choose from and the one that it would take. The issue then waits at the top of your list, on the first screen and in the project, until you press an answer
