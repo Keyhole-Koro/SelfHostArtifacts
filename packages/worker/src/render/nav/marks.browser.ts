@@ -22,7 +22,7 @@ export const STYLE = `${MARKS}{background:rgba(245,196,0,.35);color:inherit;curs
 ${MARKS}[data-says]{padding-right:.2em;border-radius:0 .8em .8em 0}
 ${MARKS}.on{background:rgba(245,196,0,.7)}
 ${MARKS}.new{box-shadow:inset 0 -2px #f5c400}
-${MARKS}:focus-visible{outline:auto;outline-offset:2px}
+${MARKS}:focus-visible{outline:auto;outline-offset:0}
 ${MARKS}[data-says]::after{content:"\\2060" attr(data-says);margin-left:.3em;padding:.15em .5em .15em 1.65em;border-radius:1em;background:#f5c400 ${SIGN} .45em 50%/1em 1em no-repeat;color:#2b2200;font:600 clamp(10px,.6875em,13px)/1 system-ui,sans-serif;letter-spacing:0;text-transform:none;white-space:nowrap;vertical-align:.1em;-webkit-user-select:none;user-select:none}
 ${MARKS}[data-says=""]::after{padding-right:.45em;padding-left:1.45em}
 html.artifact-below::after{content:"";display:block;height:var(--artifact-below)}`;
