@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { STANDARD_SHAPES } from "../src/fronts/standard.ts";
 import { begin, change, did, front, guest, issue, json, page, partOf, see, send, wordsOf } from "./support/project.ts";
 
-// A project begins with the front for work or with the one for reading, and keeps it. It can outgrow it.
+// A project begins with one of the standard fronts, and keeps it. It can outgrow it.
 
 const TO_WORK = "Switch to a screen for issues";
 const TO_READ = "Switch to a screen for reading";
@@ -28,7 +28,8 @@ describe("the other front that a project could begin with", () => {
 
   it("comes into force like any other change, which can be undone", async () => {
     const { to } = await switchTo("Almanac", "work");
-    expect(to).toBe(`/p/Almanac?panel=ask&${did("changed.1")}`);
+    expect(to).toBe(`/p/Almanac?panel=ask&${did("made.1")}`);
+    expect(wordsOf(partOf((await see(to)).html, 'class="toast"'))).toBe("Switched to a screen for issues Undo");
     const { shape, standard, history } = await front("Almanac");
     expect(shape).toEqual(STANDARD_SHAPES.work);
     expect(standard, "the one that it began with").toBe("read");
@@ -55,7 +56,7 @@ describe("the other front that a project could begin with", () => {
     expect(await panel("Almanac")).toContain(TO_WORK);
   });
 
-  it("is put there by the owner only, and is one of the two", async () => {
+  it("is put there by the owner only, and is one of those that there are", async () => {
     expect((await switchTo("Almanac", "work", guest)).status).toBe(403);
     expect((await switchTo("Almanac", "play")).status).toBe(400);
     expect((await front("Almanac")).shape).toEqual(STANDARD_SHAPES.read);

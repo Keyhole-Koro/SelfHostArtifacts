@@ -2,7 +2,8 @@
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator } from "playwright";
 import { signedJson } from "../test/support/helpers.ts";
-import { DESK, expect, open, PHONE } from "./browser.ts";
+import { DESK, expect, mayLog, open, PHONE } from "./browser.ts";
+import { choose, said, send } from "./project.ts";
 import { agent, issue, type Person, person, published } from "./seed.ts";
 
 const QUESTION = "キャンセル料を、いつから、いくら取りますか";
@@ -80,5 +81,22 @@ describe("a title in Japanese", () => {
     const lines = await linesOf(page.getByText("リンクが途中で切れています"));
     expect(lines.length).toBeGreaterThan(1);
     for (const line of lines) expect(line).toMatch(/(?:。|、|届いた)$/);
+  });
+});
+
+describe("a refusal in Japanese", () => {
+  it("breaks between phrases as well", async () => {
+    mayLog(/409/);
+    const asks = { project: "Quay", key: "QUA", decision: "決めてください。", choices: ["鋼のロープ", "麻のロープ"] };
+    const key = await issue("ロープを選ぶ", asks);
+    const page = await open("/p/Quay", mika, { ...PHONE, locale: "ja-JP" });
+    const settled = { body: "船長は、いつもの鋼のロープがよいそうです", settles: true };
+    await send(`/issues/${key}/comments`, settled);
+    await choose(page.getByRole("main"), "麻のロープ");
+    await expect(said(page)).toContainText("と答えています");
+    expect(await linesOf(said(page).locator("p"))).toEqual([
+      "QUA-1には、もう「船長は、いつもの鋼の",
+      "ロープがよいそうです」と答えています。",
+    ]);
   });
 });

@@ -1,15 +1,17 @@
 /** The panes of a project: folded, as sheets on a phone, and in a window that changes its size. */
 import { beforeAll, describe, it } from "@artifact/testing";
-import type { ViewportSize } from "playwright";
+import type { Locator, ViewportSize } from "playwright";
 import { BROWSER, expect, hold, holdAnswer, open, PHONE } from "./browser.ts";
 import {
+  asked,
   beside,
   centre,
+  change,
   choose,
+  dock,
   follow,
   heading,
   left,
-  menu,
   places,
   press,
   project,
@@ -19,6 +21,18 @@ import {
   UPRIGHT,
 } from "./project.ts";
 import { type Person, person } from "./seed.ts";
+
+/** How much lighter or darker something is than the ground of the screen, of 255. */
+const standsOut = (it: Locator) =>
+  it.evaluate((element) => {
+    const canvas = new OffscreenCanvas(1, 1).getContext("2d") as OffscreenCanvasRenderingContext2D;
+    const [ground, colour] = [document.body, element].map((drawn) => {
+      canvas.fillStyle = getComputedStyle(drawn).backgroundColor;
+      canvas.fillRect(0, 0, 1, 1);
+      return canvas.getImageData(0, 0, 1, 1).data[0] as number;
+    }) as [number, number];
+    return Math.abs(colour - ground);
+  });
 
 let mika: Person;
 beforeAll(async () => {
@@ -43,7 +57,7 @@ describe("a sheet on a phone", () => {
     await project("Inlet", "INL");
     const page = await open("/p/Basin", mika, PHONE);
     await expect(left(page)).toBeHidden();
-    await follow(menu(page), "All");
+    await follow(dock(page), "Menu");
     await expect(left(page).getByText("Map of the harbour")).toBeInViewport();
     await pull(left(page).getByRole("link", { name: "Close" }), 0, 220);
     await expect(left(page)).toBeHidden();
@@ -61,7 +75,7 @@ describe("a sheet on a phone", () => {
   it("closes when something in it is chosen, and the way back leads to where it was opened", async () => {
     await project("Harbor", "HAR");
     const page = await open("/p/Harbor", mika, PHONE);
-    await follow(menu(page), "All");
+    await follow(dock(page), "Menu");
     await follow(left(page), "Issues");
     await expect(heading(page, "Issues")).toBeVisible();
     await expect(left(page)).toBeHidden();
@@ -84,7 +98,7 @@ describe("a sheet on a phone", () => {
     await page.keyboard.press("Escape");
     await expect(left(page)).toBeHidden();
     await expect(page).toHaveURL(/\/p\/Dock$/);
-    await follow(menu(page), "All");
+    await follow(dock(page), "Menu");
     await expect(left(page)).toBeInViewport();
     await page.keyboard.press("Escape");
     await expect(left(page)).toBeHidden();
@@ -111,12 +125,12 @@ describe("a sheet on a phone", () => {
   it("leads where one goes in it, also while one still waits for the way back", async () => {
     await project("Fjord", "FJO");
     const page = await open("/p/Fjord", mika, PHONE);
-    await follow(menu(page), "Issues");
+    await follow(dock(page), "Issues");
     await expect(heading(page, "Issues")).toBeVisible();
     await page.reload(); // It has not kept the screen before any more.
     await hold(page, /\/p\/Fjord$/);
     await page.goBack();
-    await follow(menu(page), "All");
+    await follow(dock(page), "Menu");
     await follow(left(page), "Pages");
     await expect(heading(page, "Pages")).toBeVisible();
     await expect(page).toHaveURL(/\/pages$/);
@@ -153,14 +167,19 @@ describe("a phone on its side", { skip: BROWSER === "webkit" }, () => {
 });
 
 describe("a pane that one folds", () => {
-  it("stays folded in this browser", async () => {
-    await project("Cove", "COV");
-    const page = await open("/p/Cove", mika);
+  it("stays folded in this browser, and only in that project", async () => {
+    await project("Cove (old)", "COV");
+    await project("Inlet", "INL");
+    const page = await open("/p/Cove (old)", mika);
     const fold = page.getByRole("button", { name: "Left pane" });
     await expect(fold).toHaveAttribute("aria-expanded", "true");
     await fold.click();
     await expect(left(page)).toBeHidden();
     await expect(fold).toHaveAttribute("aria-expanded", "false");
+    await follow(rail(page), "Inlet");
+    await expect(left(page)).toBeVisible();
+    await follow(rail(page), "Cove (old)");
+    await expect(left(page)).toBeHidden();
     await page.reload();
     await expect(left(page)).toBeHidden();
     await fold.click();
@@ -185,6 +204,24 @@ describe("a pane that one folds", () => {
     goOn();
     await expect(heading(page, "Waiting for you")).toBeVisible();
     await expect(left(page)).toBeHidden();
+  });
+});
+
+describe("the left pane", () => {
+  it("marks the place where one is as the centre looks, and what one has picked less than that", async () => {
+    await project("Spit", "SPI");
+    await change("Spit", 0, [{ put: { id: "states", show: "pick", of: "issues", field: "state" }, in: "left" }], asked);
+    const page = await open("/p/Spit", mika);
+    const top = left(page).getByRole("link", { name: "Top" });
+    const all = left(page).getByRole("link", { name: "All", exact: true });
+    await expect(all).toHaveAttribute("aria-current", "true");
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      const paper = await centre(page).evaluate((it) => getComputedStyle(it).backgroundColor);
+      await expect(top).toHaveCSS("background-color", paper);
+      expect(await standsOut(all), colorScheme).toBeLessThan(await standsOut(top));
+      expect(await standsOut(all), colorScheme).toBeGreaterThan(5);
+    }
   });
 });
 

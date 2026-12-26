@@ -12,6 +12,7 @@ import {
   follow,
   left,
   panel,
+  place,
   project,
   rail,
   right,
@@ -64,6 +65,17 @@ describe("the focus", () => {
     await expect(row).toBeFocused();
   });
 
+  it("goes into the panel that opens beside the centre, and back to its button when that closes", async () => {
+    await project("Jetty", "JET");
+    const page = await open("/p/Jetty", mika);
+    const opener = link(page, "Change this screen");
+    await press(opener);
+    await expect(panel(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  });
+
   it("is on the next question after an answer, and in the centre after the last one", async () => {
     await project("Pier", "PIE");
     await issue("Which day?", { project: "Pier", key: "PIE", decision: "When do we light it?", choices: ["Friday"] });
@@ -99,14 +111,26 @@ describe("the focus", () => {
     await expect(centre(page).getByRole("textbox")).toHaveValue("Steel");
   });
 
+  it("is never under the field at the foot of an issue", async () => {
+    const key = await issue("Mend the net", { project: "Shoal", key: "SHO", body: "Knot by knot.\n\n".repeat(60) });
+    const page = await open(`/p/Shoal?open=${key}`, mika, PHONE);
+    const whole = link(beside(page, key), "Open the issue");
+    await whole.evaluate((one) => one.scrollIntoView({ block: "end" })); // It lies under the field now.
+    await beside(page, key).getByRole("textbox").focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(whole).toBeFocused();
+    const { x, y } = await place(whole);
+    expect(await whole.evaluate((one, [x, y]) => one.contains(document.elementFromPoint(x!, y!)), [x, y])).toBe(true);
+  });
+
   it("stays on the button that moves a block, and in its bar where the block is the last", async () => {
     await project("Quay", "QUA");
     const page = await open("/p/Quay?arrange=1", mika);
     const tools = bar(page, "Arrange the blocks");
     await press(link(centre(page), "Waiting for you"));
-    const later = button(tools, "One place later");
+    const later = button(tools, "Down");
     await press(later);
-    await expect(button(tools, "One place earlier")).toBeEnabled();
+    await expect(button(tools, "Up")).toBeEnabled();
     await expect(later).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(later).toBeDisabled();
@@ -169,7 +193,7 @@ describe("a button", () => {
     await page.clock.install();
     await press(centre(page).getByRole("button", { name: /Steel/ }));
     await expect(said(page)).toBeVisible();
-    await link(said(page), "Open").focus();
+    await button(said(page), "Undo").focus();
     await page.clock.fastForward(60_000);
     await expect(said(page)).toBeVisible();
     await centre(page).focus();

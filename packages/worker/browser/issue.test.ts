@@ -112,7 +112,7 @@ describe("an issue", () => {
     await fact(page, "Priority").click();
     await press(right(page), "Urgent");
     await expect(page.getByText("You set its priority to urgent")).toBeVisible();
-    await expect(centre(page).getByText("Urgent priority")).toBeVisible();
+    await expect(centre(page).locator(".tag", { hasText: "Urgent" })).toBeVisible();
     expect(await isSame(page)).toBe(true);
 
     await state(page).click();

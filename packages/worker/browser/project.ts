@@ -31,7 +31,7 @@ export const askAtTheRight: FrontStep[] = [{ put: { id: "ask" }, in: "right" }];
 
 /** The projects at the edge, which are a sheet on a phone, the bar that is there instead, and the places of a project. */
 export const rail = (page: Page) => page.getByRole("navigation", { name: "Projects" });
-export const menu = (page: Page) => page.getByRole("navigation", { name: "Menu" });
+export const dock = (page: Page) => page.getByRole("navigation", { name: "Main places" });
 export const places = (page: Page) => page.getByRole("navigation", { name: "In this project" });
 export const centre = (page: Page) => page.getByRole("main");
 export const left = (page: Page) => page.getByRole("complementary", { name: "Left pane" });

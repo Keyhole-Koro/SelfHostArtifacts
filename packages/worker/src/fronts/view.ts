@@ -53,11 +53,19 @@ export function viewOf(it: Around, front: Front): View {
   return { shape: front.shape, ...marksOf(it, front.shape) };
 }
 
-/** Tape around what is other in this shape than in the one beside it. */
+/** Tape around what is other in this shape than in the one beside it; in each region one looks first where that begins. */
 function tapeOn(shape: Shape, other: Shape): Marks {
   const changed = differences(other, shape).flatMap((part) => (part.startsWith("block:") ? [part.slice(6)] : []));
   const moved = REGIONS.flatMap((region) => movedIn(idsIn(other, region), idsIn(shape, region)));
-  return new Map([...changed, ...moved].map((id) => [id, { tape: true }]));
+  const marks = new Map<string, Mark>([...changed, ...moved].map((id) => [id, { tape: true }]));
+  for (const region of REGIONS) {
+    const [is, was] = [idsIn(shape, region), idsIn(other, region)];
+    // Where a block has gone, the next one has come up to its place, unless it was the last one.
+    const first =
+      is.find((id, i) => marks.has(id) || id !== was[i]) ?? (is.length < was.length ? is.at(-1) : undefined);
+    if (first) marks.set(first, { ...marks.get(first), isFirst: true });
+  }
+  return marks;
 }
 
 /** The panes in which something is marked. */
@@ -88,9 +96,18 @@ function marksOf(it: Around, shape: Shape): Pick<View, "marks" | "above" | "hasN
       say(put.id, drawAddition(it, change, "show" in put));
     else inCentre.push(drawAddition(it, change));
   }
+  const hasNew = added.length > 0;
+  if (!inCentre.length || inPanel) return { marks, hasNew };
+  const ideas = html`<h2 class="h">${FRONT_WORDS[it.screen.lang].change.about}</h2>${inCentre}`;
   const asks = shape.frame.centre?.find(({ show }) => show === "ask")?.id;
-  if (asks && inCentre.length) say(asks, inCentre);
-  return { marks, hasNew: added.length > 0, ...(asks || inPanel ? {} : { above: inCentre }) };
+  if (!asks) return { marks, hasNew, above: html`<section class="block">${ideas}</section>` };
+  return { marks: marks.set(asks, { ...marks.get(asks), ideas }), hasNew };
+}
+
+/** What an idea does that looks different in a window without room for panes. */
+function narrowIn(now: Shape, idea: Shape): (Pane | "folded")[] {
+  const panes = panesWith(tapeOn(idea, now), idea);
+  return differences(now, idea).includes("folded") ? [...panes, "folded"] : panes;
 }
 
 /** An agent's idea beside the front as it is, both with the real rows, so that one sees what it is good for. */
@@ -100,21 +117,24 @@ function compareBar(it: Around, front: Front, change: ChangeRow): Html {
   const without = addressWith(screen.url, { idea: null, side: null });
   const side = (now: boolean, label: string) =>
     html`<a href="${addressWith(screen.url, { side: now ? "now" : null })}"${spot.now === now ? html` aria-current="true"` : null}>${label}</a>`;
-  const answer = (deed: string, inner: Piece) =>
-    form(screen, `${frontAddress(project.name)}/changes/${change.n}/${deed}`, { back: without }, inner);
-  const reason = html`<textarea name="answer" rows="2" maxlength="300" data-draft="no:${project.name}.${change.n}" aria-label="${t.change.whyNot}" placeholder="${t.change.whyNot}"></textarea><button class="btn">${t.compare.not}</button>`;
+  const answer = (deed: string, says: string, kind: string) =>
+    form(
+      screen,
+      `${frontAddress(project.name)}/changes/${change.n}/${deed}`,
+      { back: without },
+      html`<button class="btn ${kind}">${says}</button>`,
+    );
   const lines = idea ? [change.why, ...changesBetween(front.shape, idea.shape, screen.lang)] : [t.compare.doesNotFit];
+  const narrow = idea ? narrowIn(front.shape, idea.shape) : [];
   return bar(
     t.compare.label,
-    html`<p><small>${t.change.offered}</small>${title(change.what)}${lines.map((line) => line && html`<small>${title(line)}</small>`)}${drawNewPlaces(it, change)}</p><div class="c">${
+    html`<p><small>${t.change.offered}</small>${title(change.what)}${lines.map((line) => line && html`<small>${title(line)}</small>`)}${narrow.map((what) => html`<small class="narrow">${title(t.compare.narrow[what])}</small>`)}${drawNewPlaces(it, change)}</p><div class="c">${
       idea ? html`<div class="seg">${side(true, t.compare.now)}${side(false, t.compare.idea)}</div>` : null
-    }<details class="no" data-menu><summary class="btn flat">${t.compare.not}</summary>${answer("refuse", reason)}</details>${
-      idea ? answer("accept", html`<button class="btn go">${t.compare.use}</button>`) : null
-    }</div><a class="tool" href="${without}" data-close aria-label="${t.compare.close}">${icon("close", 20)}</a>`,
+    }${answer("refuse", t.compare.not, "flat")}${idea ? answer("accept", t.compare.use, "go") : null}</div><a class="tool" href="${without}" data-close aria-label="${t.compare.close}">${icon("close", 20)}</a>`,
   );
 }
 
-/** The front as it was after a change, or as every project begins. */
+/** The front as it was after a change, or as the project began. */
 function lookBar({ screen, project }: Around, change: ChangeRow | undefined): Html {
   const t = FRONT_WORDS[screen.lang];
   const without = { look: null, open: null };

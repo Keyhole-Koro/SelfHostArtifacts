@@ -1,4 +1,11 @@
-import { type FrontKind, type IssueState, OPEN_STATES, type Where } from "@artifact/shared";
+import {
+  FRONT_FIELDS,
+  type FrontField,
+  type FrontKind,
+  type IssueState,
+  OPEN_STATES,
+  type Where,
+} from "@artifact/shared";
 import type { Lang } from "../ui/lang.ts";
 import { KIND_WORDS, type KindWords } from "../ui/words.ts";
 import { FRONT_WORDS } from "./words.ts";
@@ -15,6 +22,21 @@ export function nameOfRows(lang: Lang, of: FrontKind, where: Where = {}): string
   const are = where["waiting"] === true ? t.waiting : nameOfStates(lang, words("state") as IssueState[]);
   if (are || by.length) return t.narrowed(are, by);
   return where["waiting"] === false ? t.notWaiting : KIND_WORDS[lang][of];
+}
+
+/**
+ * What a list in groups is called that has no title: like the headings in it, "In review / In progress". Which months or
+ * milestones there are nobody knows before its rows: that is "Pages by month".
+ */
+export function nameOfGroups(lang: Lang, of: FrontKind, group: string, where: Where = {}): string {
+  const t = FRONT_WORDS[lang];
+  const { [group]: those, ...others } = where;
+  if (those === undefined) {
+    const { time } = (FRONT_FIELDS[of] as Record<string, FrontField>)[group] ?? {};
+    return t.inGroups(nameOfRows(lang, of, others), time ? t.month : (t.fields[group] ?? group));
+  }
+  const headings = [those].flat().map((one) => nameOfRows(lang, of, { [group]: one } as Where));
+  return t.narrowed(t.beside(headings), Object.keys(others).length ? [nameOfRows(lang, of, others)] : []);
 }
 
 function nameOfStates(lang: Lang, states: IssueState[]): string {

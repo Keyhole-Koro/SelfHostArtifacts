@@ -20,7 +20,8 @@ if (!CSS.supports("word-break", "auto-phrase")) {
         title.replaceChildren(first!, ...others.flatMap((one) => [document.createElement("wbr"), one]));
     }
   };
-  document.addEventListener("turned", mark); // before anything is measured there
+  // Another screen, and the line that says what was done (frame/toast.browser.ts), are measured as soon as they are there.
+  for (const came of ["turned", "said"]) document.addEventListener(came, mark);
   // What a script says by itself comes at any time.
   new MutationObserver(mark).observe(document.body, { childList: true, characterData: true, subtree: true });
   mark();

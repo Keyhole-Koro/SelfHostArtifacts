@@ -243,7 +243,7 @@ describe("the history that an agent reads", () => {
   it("tells what the owner did by hand from what agents did", async () => {
     await page("Quay", "Steps");
     await change("Quay", 0, [{ fold: ["left"] }], { asked: "Fold the pages" });
-    await send("/p/Quay/front/arrange", { base: "1", block: "steps", off: "1" });
+    await send("/p/Quay/front/arrange", { base: "1", block: "steps", to: "off" });
     expect((await front("Quay")).history).toMatchObject([{ by_agent: false }, { by: "laptop", by_agent: true }]);
   });
 });

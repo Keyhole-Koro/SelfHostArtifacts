@@ -52,6 +52,28 @@ export const longText = ({ name, label, value, hint, id = `field-${name}`, more 
     ...more,
   })}>${value}</textarea>${hint && html`<small id="${id}-hint">${hint}</small>`}</div>`;
 
+export interface Message extends Pick<Field, "name" | "value" | "id"> {
+  /** What to write, in the empty field. */
+  says: string;
+  /** What the button does, for whoever only hears it. */
+  send: string;
+  max: number;
+  /** Under this name the browser keeps what is not sent yet. */
+  draft: string;
+}
+
+/** Words for somebody: a field that grows, with a round button in its corner that sends them. */
+export const message = ({ name, says, send, max, draft, value, id }: Message): Html =>
+  html`<div class="write tall"><textarea${attributes({
+    id,
+    name,
+    required: true,
+    maxlength: max,
+    "data-draft": draft,
+    "aria-label": says,
+    placeholder: says,
+  })}>${value}</textarea><button class="btn go" aria-label="${send}">${icon("send", 20)}</button></div>`;
+
 /** One of a few, all in sight, each with what it means. */
 export const radios = (
   name: string,

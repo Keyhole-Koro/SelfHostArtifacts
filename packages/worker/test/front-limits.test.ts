@@ -15,22 +15,24 @@ const [ISSUES, OPEN, PAGES, COMMENTS, CHANGES] = [3000, 300, 300, 200, 40];
 
 /**
  * The rows that a screen may read, not far above what it does read. Only who looks for words, picks a label, or asks for
- * closed issues, may have the 2,700 read that are closed. Up to 450 are for the bell of somebody who has read nothing yet.
+ * closed issues, may have the 2,700 read that are closed. No open issue has the label "over". Up to 450 are for the bell of
+ * somebody who has read nothing yet.
  */
 const MOST: Record<string, number> = {
   "/": 1_700,
-  "/p/Harbor": 7_000,
+  "/p/Harbor": 7_100,
   "/p/Harbor?issues.milestone=Stage+3&issues.label=kind+2": 6_400,
-  "/p/Harbor?open=HAR-7": 7_000,
-  "/p/Harbor?panel=ask": 7_000,
-  "/p/Harbor?panel=past": 7_200,
-  "/p/Harbor?look=3": 3_500,
-  "/p/Harbor?arrange=0": 7_050,
+  "/p/Harbor?open=HAR-7": 7_100,
+  "/p/Harbor?panel=ask": 7_100,
+  "/p/Harbor?panel=past": 7_300,
+  "/p/Harbor?look=3": 3_600,
+  "/p/Harbor?arrange=0": 7_100,
   "/p/Harbor/issues": 8_500,
   "/p/Harbor/issues?page=3": 8_500,
   "/p/Harbor/issues?issues.waiting=true": 6_300,
   "/p/Harbor/issues?issues.label=area+3": 11_200,
   "/p/Harbor/issues?issues.label=nowhere": 13_700,
+  "/p/Harbor/issues?issues.label=over": 40_000,
   "/p/Harbor/issues?issues.state=done&issues.label=area+3": 39_500,
   "/p/Harbor/issues?q=1234": 7_500,
   "/p/Harbor/issues?q=thing": 20_000,
@@ -68,7 +70,7 @@ const MOST: Record<string, number> = {
 /** Somebody invited has the pages counted that they see, which costs three rows for each, and seven for each at the bell. */
 const MOST_FOR_GUESTS: Record<string, number> = {
   "/": 2_150,
-  "/p/Harbor": 9_500,
+  "/p/Harbor": 9_600,
   "/p/Harbor/issues": 11_500,
   "/p/Harbor/issues?as=board": 11_600,
   "/p/Harbor/pages": 8_000,
@@ -127,6 +129,7 @@ async function fillProject(name: string, key: string): Promise<void> {
     ),
     rows(ISSUES, "issue_labels (issue_id, label)", `'${key}' || k, 'area ' || (k % 12)`),
     rows(ISSUES, "issue_labels (issue_id, label)", `'${key}' || k, 'kind ' || (k % 5)`),
+    rows(200, "issue_labels (issue_id, label)", `'${key}' || (${OPEN} + k), 'over'`),
     rows(
       ISSUES,
       "issue_refs (issue_id, url, kind, title, state, created_at, updated_at)",

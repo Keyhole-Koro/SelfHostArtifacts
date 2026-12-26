@@ -235,11 +235,22 @@ td .cell {
 .step:active {
   background: var(--fill-2);
 }
+/* Both have their names in sight, though not always all of them. The signs stand where the text above begins and ends. */
 .foot .cell:has(.step) {
   display: flex;
   flex: 1;
+  min-width: min(100%, 320px);
   justify-content: space-between;
-  margin-left: -18px;
+  margin-left: -12px;
+}
+@media (max-width: 700px) {
+  .foot .cell:has(.step) {
+    margin-right: -12px;
+  }
+}
+.step > .big {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .is-page .cover {
@@ -341,6 +352,17 @@ td .cell {
 .asks + .more {
   margin-left: 14px;
 }
+/* The way to them in the header, while the pane with them is out of sight. A narrow window has them in the centre. */
+.tool.to-asked {
+  display: none;
+  color: var(--ink);
+}
+@media (min-width: 1000px) {
+  .folded-left .to-asked.at-left,
+  .proj:is(.folded-right, .has-panel, :has(> .chosen)) .to-asked.at-right {
+    display: inline-flex;
+  }
+}
 /* The values of a long choice after the first ones */
 .others[open] > summary {
   display: none;
@@ -352,6 +374,9 @@ td .cell {
 }
 .ask > .md {
   max-width: 46em;
+}
+.ask > .soft + .md {
+  margin-top: 8px;
 }
 /* A long text shows its first lines, and the others at a press. */
 .md:has(+ .rest:not([open], .where-narrow)) {
@@ -387,7 +412,7 @@ td .cell {
   margin-top: 12px;
 }
 /* What takes an answer at one tap, and has come just now, is to be read first. */
-:is(.answer, .offer, .wishes) form {
+:is(.answer, .offer, .wishes, .review) form {
   transition: opacity 0.3s;
 }
 .just-come form {
@@ -494,7 +519,7 @@ td .cell {
   color: var(--ink-2);
   opacity: 1;
 }
-.write:focus-within {
+.write:has(:focus-visible) {
   box-shadow: 0 0 0 2px var(--ink);
 }
 .settle {
@@ -513,18 +538,23 @@ td .cell {
   font-size: var(--t2);
   color: var(--ink-2);
 }
-.detail .over .k {
-  margin-left: auto;
-  font-variant-numeric: tabular-nums;
-}
 .detail .over .tool {
-  margin: -9px -12px -9px -4px;
+  margin: -9px -12px -9px auto;
 }
 .right .detail > h2 {
   font-size: var(--t4);
   line-height: 1.45;
   color: var(--ink);
-  margin: 6px 0 0;
+  margin: 6px 0 4px;
+}
+/* Its key, and when it was made by whom: in a second line where there is no room for that */
+.made {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
 }
 .detail .now {
   margin-top: 14px;
@@ -535,22 +565,58 @@ td .cell {
 .detail .now .write {
   background: var(--paper);
 }
+.review {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
 .detail .say,
 .detail > .props {
   margin-top: 16px;
 }
-.said {
-  padding: 6px 10px;
+.detail .talk {
+  margin-top: 8px;
 }
-.said small {
-  display: flex;
-  gap: 8px;
-  font-size: var(--t2);
-  color: var(--ink-2);
+/* There is no menu at its end. */
+.detail .comment > header {
+  padding-right: 0;
 }
 .detail > .more {
   padding: 0 10px;
   margin: 14px -10px -10px;
+}
+/* It stays at the foot of the pane, while all else moves under it and fades. Without the pixel over the edge a line of
+   that would show below it: a pane has a pixel of padding there, or ends inside of one. */
+.tell {
+  position: sticky;
+  bottom: -1px;
+  z-index: 1;
+  margin: 24px -20px -20px;
+  padding: 0 20px 14px;
+  border-radius: 0 0 14px 14px;
+  background: var(--paper);
+}
+.tell::before {
+  content: "";
+  position: absolute;
+  z-index: -1; /* under the line around the field */
+  inset: -20px 0 100%;
+  background: linear-gradient(transparent, var(--paper));
+  pointer-events: none;
+}
+/* While one writes or goes by keys somewhere else in the issue, that must not lie under it. */
+.detail:has(:focus-visible) .tell:not(:has(:focus-visible)) {
+  position: relative;
+}
+@media (max-width: 700px) {
+  .tell {
+    margin: 24px -16px 0;
+    padding: 0 16px calc(12px + env(safe-area-inset-bottom));
+  }
+  .sheet:has(.tell) {
+    padding-bottom: 0;
+  }
 }
 
 /* ---- Tape on the floor: four corners around a place. Vermilion: it waits for a word. Ink: it is held. ---- */
@@ -562,7 +628,7 @@ td .cell {
   z-index: 1;
 }
 .tape::after,
-.arranging [data-block]::after,
+.movable::after,
 .slot::after,
 .here::after {
   --mark: var(--shu);
@@ -645,19 +711,48 @@ td .cell {
   }
 }
 
-/* ---- The choices at the left as chips: only while that pane is not there ---- */
+/* ---- What the left pane has, in the centre: its choices as chips, its pages. Only while that pane is not there ---- */
+.of-left {
+  display: contents;
+}
 @media (min-width: 1000px) {
-  .has-left:not(.folded-left, .has-panel) :is(.chips.picks, .chip.picks) {
+  .has-left:not(.folded-left, .has-panel) :is(.chips.picks, .chip.picks, .of-left) {
     display: none;
   }
 }
 @media (min-width: 1100px) {
-  .has-left.has-panel:not(.folded-left) :is(.chips.picks, .chip.picks) {
+  .has-left.has-panel:not(.folded-left) :is(.chips.picks, .chip.picks, .of-left) {
     display: none;
   }
 }
 @media (min-width: 701px) and (max-width: 999px) {
-  .proj:has(> .left:is(:target, .open)) :is(.chips.picks, .chip.picks) {
+  .proj:has(> .left:is(:target, .open)) :is(.chips.picks, .chip.picks, .of-left) {
     display: none;
   }
+}
+
+/* ---- A project in which there is nothing yet ---- */
+.begins {
+  display: grid;
+  gap: 8px;
+  max-width: 560px;
+}
+.begins > h2 {
+  margin: 0;
+}
+.begins > .about {
+  margin-bottom: 14px;
+  white-space: pre-line;
+}
+.begins > h3 {
+  margin-top: 20px;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.begins > .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
 }

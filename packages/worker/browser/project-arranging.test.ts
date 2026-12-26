@@ -39,7 +39,7 @@ async function arrange(name: string, key: string, screen: object = DESK): Promis
   await project(name, key);
   const page = await open(`/p/${name}?panel=ask`, mika, screen);
   await follow(panel(page), "Arrange the blocks");
-  await expect.poll(() => inOrder(centre(page))).toEqual(["Waiting for you", "In flight", "Next up"]);
+  await expect.poll(() => inOrder(centre(page))).toEqual(["Waiting for you", "In review / In progress", "Next up"]);
   return page;
 }
 
@@ -48,11 +48,15 @@ describe("the buttons for arranging", () => {
     const page = await arrange("Reef", "REE");
     await block(page, "Next up").press("Enter");
     await expect(tools(page)).toContainText("Next up");
-    await press(tools(page), "One place earlier");
-    await expect.poll(() => inOrder(centre(page))).toEqual(["Waiting for you", "Next up", "In flight"]);
+    await press(tools(page), "Up");
+    await expect.poll(() => inOrder(centre(page))).toEqual(["Waiting for you", "Next up", "In review / In progress"]);
     await press(tools(page), "Right");
     await expect.poll(() => inOrder(right(page))).toEqual(["Next up"]);
-    await press(tools(page), "Take this block off the screen");
+    await press(tools(page), "Take off");
+    await expect(said(page)).toContainText("Removed “Next up”");
+    await press(said(page), "Undo");
+    await expect.poll(() => inOrder(right(page)), "only that is undone").toEqual(["Next up"]);
+    await press(tools(page), "Take off");
     await expect.poll(() => inOrder(right(page))).toEqual([]);
     await follow(tools(page), "Done");
     await expect(said(page)).toContainText("The new arrangement is in use");
@@ -64,20 +68,35 @@ describe("the buttons for arranging", () => {
     const page = await arrange("Quay", "QUA");
     await block(page, "Waiting for you").click();
     const goOn = await hold(page, /\/front\/arrange$/);
-    for (const _ of [1, 2]) await press(tools(page), "One place later");
+    for (const _ of [1, 2]) await press(tools(page), "Down");
     goOn();
-    await expect.poll(() => inOrder(centre(page))).toEqual(["In flight", "Next up", "Waiting for you"]);
+    await expect.poll(() => inOrder(centre(page))).toEqual(["In review / In progress", "Next up", "Waiting for you"]);
   });
 
   it("count each press also for whoever is done before the moves are", async () => {
     const page = await arrange("Basin", "BAS");
     await block(page, "Waiting for you").click();
     const goOn = await hold(page, /\/front\/arrange$/);
-    for (const _ of [1, 2]) await press(tools(page), "One place later");
+    for (const _ of [1, 2]) await press(tools(page), "Down");
     await follow(tools(page), "Done");
     goOn();
     await expect(said(page)).toContainText("The new arrangement is in use");
     await expect(blocks(centre(page))).toContainText(["Next up", "Waiting for you"]);
+  });
+
+  it("keep it in sight on a phone, where the regions stand under each other", async () => {
+    const page = await arrange("Buoy", "BUO", { ...PHONE, viewport: { width: 390, height: 600 } });
+    await block(page, "Next up").click();
+    const isInSight = () =>
+      page.evaluate(() => {
+        const [it, bar] = [".chosen", ".mode"].map((one) => document.querySelector(one)!.getBoundingClientRect());
+        return it!.top >= 0 && it!.bottom <= bar!.top;
+      });
+    for (const to of ["Left", "Right"]) {
+      await press(tools(page), to);
+      await expect(tools(page)).toContainText(`Moved to the ${to.toLowerCase()}`);
+      expect(await isInSight(), to).toBe(true);
+    }
   });
 });
 
@@ -95,20 +114,32 @@ describe("pulling a block", () => {
     const page = await arrange("Cove", "COV");
     const [from, to] = [await place(grip(page, "Next up")), await place(grip(page, "Waiting for you"))];
     await pull(grip(page, "Next up"), 0, to.y - from.y - 30);
-    await expect.poll(() => inOrder(centre(page))).toEqual(["Next up", "Waiting for you", "In flight"]);
+    await expect.poll(() => inOrder(centre(page))).toEqual(["Next up", "Waiting for you", "In review / In progress"]);
     const slot = await place(right(page));
-    const at = await place(grip(page, "In flight"));
-    await pull(grip(page, "In flight"), slot.x - at.x, slot.y - at.y);
-    await expect.poll(() => inOrder(right(page))).toEqual(["In flight"]);
+    const at = await place(grip(page, "In review / In progress"));
+    await pull(grip(page, "In review / In progress"), slot.x - at.x, slot.y - at.y);
+    await expect.poll(() => inOrder(right(page))).toEqual(["In review / In progress"]);
     await page.reload();
-    await expect.poll(() => inOrder(right(page))).toEqual(["In flight"]);
+    await expect.poll(() => inOrder(right(page))).toEqual(["In review / In progress"]);
+  });
+
+  it("has it in the hand as it was, with the same letters", async () => {
+    const page = await arrange("Mooring", "MOO");
+    const fact = page.locator("[data-block=now]");
+    const { x, y } = await place(fact.locator(".grip"));
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 30, y);
+    const width = (what: Locator) => what.locator(".as-is").evaluate((it) => (it as HTMLElement).offsetWidth);
+    expect(await width(ghost(page))).toBe(await width(fact.first()));
+    await page.mouse.up();
   });
 
   it("goes on with the next one while the last is on its way", async () => {
     const page = await arrange("Pier", "PIE");
     const goOn = await hold(page, /\/front\/arrange$/);
     const top = (await place(grip(page, "Waiting for you"))).y - 30;
-    for (const name of ["In flight", "Next up"]) {
+    for (const name of ["In review / In progress", "Next up"]) {
       await take(page, name, { at: top });
       await page.mouse.up();
     }
@@ -119,18 +150,18 @@ describe("pulling a block", () => {
     await expect(ghost(page)).toBeVisible();
     await page.mouse.up();
     await page.reload();
-    await expect.poll(() => inOrder(centre(page))).toEqual(["Next up", "In flight", "Waiting for you"]);
+    await expect.poll(() => inOrder(centre(page))).toEqual(["Next up", "In review / In progress", "Waiting for you"]);
   });
 
   it("leaves alone what somebody else has moved or taken off meanwhile", async () => {
     const page = await arrange("Haven", "HAV");
     const goOn = await hold(page, /\/front\/arrange$/);
     const top = (await place(grip(page, "Waiting for you"))).y - 30;
-    for (const name of ["In flight", "Next up"]) {
+    for (const name of ["In review / In progress", "Next up"]) {
       await take(page, name, { at: top });
       await page.mouse.up();
     }
-    await take(page, "In flight", { down: 30 });
+    await take(page, "In review / In progress", { down: 30 });
     await change("Haven", 0, [{ put: { id: "ask" }, in: "right" }, { take_out: "work" }], asked);
     goOn();
     await expect(ghost(page)).toHaveCount(0);
@@ -146,7 +177,7 @@ describe("pulling a block", () => {
     await expect(ghost(page)).toHaveCount(0);
     await page.mouse.move(0, 0);
     await page.mouse.up();
-    expect(await inOrder(centre(page))).toEqual(["Waiting for you", "In flight", "Next up"]);
+    expect(await inOrder(centre(page))).toEqual(["Waiting for you", "In review / In progress", "Next up"]);
     await expect(tools(page)).toBeVisible();
     await expect(page).not.toHaveURL(/block=/);
   });
@@ -157,7 +188,7 @@ describe("pulling a block", () => {
     await take(page, "Waiting for you", { at: y + height - 30 });
     await expect(page.locator("main > .here:last-child")).toHaveCount(1);
     await page.mouse.up();
-    await expect.poll(() => inOrder(centre(page))).toEqual(["In flight", "Next up", "Waiting for you"]);
+    await expect.poll(() => inOrder(centre(page))).toEqual(["In review / In progress", "Next up", "Waiting for you"]);
   });
 
   it("scrolls a phone above the bar, which covers its lower edge", async () => {
@@ -174,7 +205,7 @@ describe("pulling a block", () => {
     await page.context().setOffline(true);
     await pull(grip(page, "Next up"), 0, -300);
     await expect(said(page)).toHaveText("Not sent. Check your connection.");
-    expect(await inOrder(centre(page))).toEqual(["Waiting for you", "In flight", "Next up"]);
+    expect(await inOrder(centre(page))).toEqual(["Waiting for you", "In review / In progress", "Next up"]);
   });
 });
 
@@ -193,7 +224,7 @@ describe("pulling a block with a finger", { skip: BROWSER === "webkit" }, () => 
     await touch("touchStart", from);
     for (let i = 1; i <= 10; i++) await touch("touchMove", { x: from.x, y: from.y + ((to.y - 30 - from.y) * i) / 10 });
     await touch("touchEnd");
-    await expect.poll(() => inOrder(centre(page))).toEqual(["Next up", "Waiting for you", "In flight"]);
+    await expect.poll(() => inOrder(centre(page))).toEqual(["Next up", "Waiting for you", "In review / In progress"]);
   });
 
   it("does not mind a thumb that rests on the screen", async () => {
@@ -209,6 +240,6 @@ describe("pulling a block with a finger", { skip: BROWSER === "webkit" }, () => 
     await touch("touchEnd", { ...thumb, y: thumb.y + 9 });
     await expect(ghost(page)).toBeVisible();
     await touch("touchEnd");
-    await expect.poll(() => inOrder(centre(page))).toEqual(["Next up", "Waiting for you", "In flight"]);
+    await expect.poll(() => inOrder(centre(page))).toEqual(["Next up", "Waiting for you", "In review / In progress"]);
   });
 });

@@ -27,6 +27,12 @@ export function shortTime(iso: string, { now, ahead, lang }: Clock): string {
   return dayOf(at, lang, at.getUTCFullYear() !== today.getUTCFullYear());
 }
 
+/** The same in a sentence that is kept, where "yesterday" would be wrong tomorrow: 15:20 of the same day, or else the day. */
+export function keptTime(iso: string, clock: Clock): string {
+  const day = dateNow({ ...clock, now: Date.parse(iso) });
+  return day === dateNow(clock) ? timeOfDay(iso, clock) : shortDay(day, clock);
+}
+
 /** The time of day alone, for what stands under the name of its day. */
 export function timeOfDay(iso: string, { ahead }: Pick<Clock, "ahead">): string {
   const at = new Date(Date.parse(iso) + ahead * 6e4);
@@ -45,6 +51,15 @@ export function dayName(iso: string, clock: Clock): string {
   const isThis = year === new Date(now + ahead * 6e4).getUTCFullYear();
   if (lang === "ja") return `${isThis ? "" : `${year}年`}${day}（${weekday[0]}）`;
   return isThis ? `${weekday}, ${day}` : `${day}, ${year}`;
+}
+
+/** The month of a time, over what came in it: "December", with the year if it is another one. */
+export function monthName(iso: string, { now, ahead, lang }: Clock): string {
+  const at = new Date(Date.parse(iso) + ahead * 6e4);
+  const [year, month] = [at.getUTCFullYear(), at.getUTCMonth()];
+  const isThis = year === new Date(now + ahead * 6e4).getUTCFullYear();
+  if (lang === "ja") return `${isThis ? "" : `${year}年`}${month + 1}月`;
+  return `${LONG_MONTHS[month]}${isThis ? "" : ` ${year}`}`;
 }
 
 /** A time with everything, for whoever points at the short one. */

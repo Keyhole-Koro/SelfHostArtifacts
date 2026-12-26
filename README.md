@@ -381,6 +381,14 @@ Node's own test runner runs the tests, bundled by `scripts/test.mjs`; `packages/
 `expect` they use. The Worker's tests run on Node too, with stand-ins for D1 and R2 that keep
 Cloudflare's limits (`packages/worker/test/support`).
 
+To see what a change does to how the site looks, have the test of every screen draw them all, at each
+size, in both languages, in light and in dark. `LOOK_ONLY` picks some by the names they have in that test:
+
+```bash
+LOOK_AT=test-results/look pnpm test:browser every-screen
+LOOK_AT=test-results/look LOOK_ONLY="board|idea" pnpm test:browser every-screen --webkit
+```
+
 `pnpm compare` is there for the rebuild that leads to 1.0, which touches nearly all of the code and
 must not change an answer by accident; after that it will be made smaller.
 

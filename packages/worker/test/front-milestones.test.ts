@@ -85,7 +85,7 @@ describe("a milestone that gets another name", () => {
     expect(await change("Wharf", 0, [numbers(far("Launch"))])).toMatchObject({ change: 1, became: "counts" });
     await rename("Wharf", "First sail");
     expect(blocks((await see("/p/Wharf")).html, "header")).toEqual(["now", "far"]);
-    expect((await send("/p/Wharf/front/changes/1/remove")).to).toContain("took.3");
+    expect((await send("/p/Wharf/front/changes/1/remove")).to).toContain("made.3");
     expect(blocks((await see("/p/Wharf")).html, "header")).toEqual(["now"]);
   });
 

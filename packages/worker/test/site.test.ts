@@ -103,13 +103,13 @@ describe("the lists over all projects", () => {
       expect((await see(path, guest)).html).not.toContain(secret);
     }
     const beside = (await see("/issues?open=HAR-2")).html;
-    expect(read(beside, "right")).toMatch(/HAR-2 Which rope\? .*1 Hemp 2 Steel/);
+    expect(read(beside, "right")).toMatch(/Which rope\? HAR-2 .*1 Hemp 2 Steel/);
     const answer = await send("/issues/HAR-2/comments", {
       ...hiddenIn(beside, "/issues/HAR-2/comments"),
       choice: "Steel",
     });
     expect(answer.to).toBe(`/issues?open=HAR-2&${did("answered.HAR-2")}`);
-    expect(wordsOf(partOf((await see(answer.to)).html, 'class="toast"'))).toMatch(/HAR-2.* Open/);
+    expect(wordsOf(partOf((await see(answer.to)).html, 'class="toast"'))).toContain("HAR-2 is answered: “Steel” Undo");
   });
 
   it("change the state of an issue beside the list, and back again", async () => {

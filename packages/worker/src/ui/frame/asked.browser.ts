@@ -37,8 +37,11 @@ function bringUp(question: Question, behavior: ScrollBehavior): void {
   pane.scrollBy({ top: by, behavior });
 }
 
-/** What else takes an answer at one tap: what one issue asks, what agents would like to change, and what they are told. */
-const AT_ONE_TAP = ".now, .offer, .wishes";
+/**
+ * What else takes an answer at one tap: what one issue asks or what was made for it, what agents would like to change, and
+ * what they are told.
+ */
+const AT_ONE_TAP = ".now, .review, .offer, .wishes";
 
 /**
  * What has come into sight takes no answer for a moment. It may have come under the finger just now, and the second tap
@@ -52,7 +55,8 @@ function letRead(part: Element): void {
 /**
  * Notes before the screen changes which question of each list is open. What it returns keeps that afterwards, also when
  * the reader has folded all of them. If it is gone, the one after it opens, and comes into sight if `held`, where the
- * reader is, was in the one that has gone.
+ * reader is, was in the one that has gone. One that has come back opens as well: they have just taken their answer back
+ * in the line at the lower edge.
  */
 export function keepAsked(held: Element | null = null): () => void {
   const lists = all(".asks").map((list) => {
@@ -60,19 +64,22 @@ export function keepAsked(held: Element | null = null): () => void {
     const at = questions.findIndex((one) => one.open);
     const open = questions[at];
     const after = [...questions.slice(at), ...questions.slice(0, at).reverse()];
-    return { list, open, after, said: open?.textContent, hasFocus: !!open?.contains(document.activeElement) };
+    const hasFocus = !!open?.contains(document.activeElement);
+    return { list, questions, open, after, said: open?.textContent, hasFocus };
   });
   const pressed = held?.closest(".q");
+  const isUndone = !!held?.closest(".toast");
   const others = new Map(all(AT_ONE_TAP).map((one) => [one, one.textContent]));
   return () => {
     for (const one of all(AT_ONE_TAP)) if (others.get(one) !== one.textContent) letRead(one);
-    for (const { list, open, after, said, hasFocus } of lists) {
-      const next = open && after.find((one) => one.isConnected);
+    for (const { list, questions, open, after, said, hasFocus } of lists) {
+      const back = isUndone ? questionsIn(list).find((one) => !questions.includes(one)) : undefined;
+      const next = back ?? (open && after.find((one) => one.isConnected));
       if (open && !next) continue; // The whole list is another one.
       openOnly(next, list);
       if (!next || next.textContent === said) continue;
       letRead(next);
-      if (open !== pressed) continue;
+      if (open !== pressed && !back) continue;
       bringUp(next, "instant");
       if (hasFocus) titleOf(next).focus({ preventScroll: true });
     }

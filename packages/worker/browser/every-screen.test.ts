@@ -1,10 +1,18 @@
-/** What holds on every screen of the site, at each size, in light and in dark, whatever it looks like. */
+/**
+ * What holds on every screen of the site, at each size, in both languages, in light and in dark, whatever it looks like.
+ *
+ * With LOOK_AT=<folder> there is also a picture of each, for whoever changes how the site looks. LOOK_ONLY has the names
+ * of some screens, or parts of them: "board|idea".
+ */
+import { resolve } from "node:path";
 import { beforeAll, describe, it } from "@artifact/testing";
+import type { Page } from "playwright";
 import { sha256Hex } from "../src/core/encoding.ts";
 import { browserGet, browserPost, signedFetch, signedJson } from "../test/support/helpers.ts";
 import { env } from "../test/support/runtime.ts";
 import { DESK, expect, mayLog, open, PHONE, TABLET } from "./browser.ts";
-import { problems } from "./checks.ts";
+import { problems, settled } from "./checks.ts";
+import { asked, change, UPRIGHT } from "./project.ts";
 import { agent, asksToPublish, changed, issue, type Person, person, published, shared } from "./seed.ts";
 
 let mika: Person;
@@ -35,6 +43,14 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
   const device = await agent();
   const send = (method: string, path: string, body: object) => signedJson(device, method, `/api/v1${path}`, body);
 
+  const key = await issue("Paint the boat", {
+    body: plan,
+    labels: ["Boat", long.slice(0, 30)],
+    priority: "urgent",
+    decision: `Red or blue, ${long}?`,
+    choices: ["Red", long],
+  });
+
   const page = await published("Sailing plan", plan, { project: "Harbor", labels: ["plan", "summer"] });
   const id = page.slice("/a/".length);
   await published("Sailing plan", plan.replace("Monday", "Tuesday"), { over: page });
@@ -56,13 +72,6 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
   const link = await shared(page, mika);
   await send("POST", `/artifacts/${id}/comments`, { body: `Who has the ${long}?`, quote: "take the lamp" });
 
-  const key = await issue("Paint the boat", {
-    body: plan,
-    labels: ["Boat", long.slice(0, 30)],
-    priority: "urgent",
-    decision: `Red or blue, ${long}?`,
-    choices: ["Red", long],
-  });
   await issue(`Mend the sail before anything else is done with ${long}`, { state: "in_progress", priority: "high" });
   await issue("Count whales", { state: "backlog", parent: key });
   await send("POST", `/issues/${key}/comments`, { body: `Blue is ${long}.` });
@@ -70,6 +79,22 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
   const empty = await issue("Look at the sky", { body: `Bring ${long}.` });
   await changed(empty, { body: "" });
   const was = /\/was\/[\w-]+/.exec(await (await browserGet(`/issues/${empty}`, mika.cookie)).text())![0];
+
+  // The front of the project: one change that the owner has asked for, and an idea of an agent.
+  const news = { put: { id: "changed", title: `New from ${long}` }, in: "right" } as const;
+  await change("Harbor", 0, [news], { ...asked, what: "New pages at the right" });
+  const next = { put: { id: "next", title: `What comes after ${long}`, limit: 3 } };
+  const why = `Nobody at ${long} looks at more than three, and the number in the header stood for nothing`;
+  await change("Harbor", 1, [next, { take_out: "now" }], { what: `Three issues that come next for ${long}`, why });
+  await send("POST", "/issues/trackers", { project: "Cove", key: "COV" });
+  for (let i = 1; i <= 9; i++) {
+    const chapter = await published(`${i}. The ${i}. day of the ${long}`, "Wind.", { project: "Logbook" });
+    if (i < 4) await browserGet(chapter, mika.cookie);
+    const entry = (await published(`What the ${long} did today`, "Wind.", { project: "Journal" })).slice("/a/".length);
+    await env.DB.prepare("update artifacts set created_at = ? where id = ?")
+      .bind(`2026-0${i}-01T09:00:00Z`, entry)
+      .run();
+  }
 
   const invite = crypto.randomUUID();
   await env.DB.prepare("insert into invites (token_hash, role, expires_at) values (?, 'viewer', '2999-01-01')")
@@ -79,6 +104,18 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
 
   for (const [name, address, words] of [
     ["Home", "/", "Latest pages"],
+    ["The projects, on a phone", "/p/Harbor#projects", "Harbor"],
+    ["A project", "/p/Harbor", "Red or blue"],
+    ["The left pane, on a phone", "/p/Harbor#left", "Red or blue"],
+    ["A project without anything", "/p/Cove", "COV"],
+    ["A project to read", "/p/Logbook", "The 4. day"],
+    ["A log", "/p/Journal", "September"],
+    ["Changing a screen", "/p/Harbor?panel=ask", "Three issues"],
+    ["How a screen was changed", "/p/Harbor?panel=past", "New pages"],
+    ["A screen as it was", "/p/Harbor?look=0", "Red or blue"],
+    ["An idea for a screen", "/p/Harbor?idea=2", "What comes after"],
+    ["An idea for a screen, now", "/p/Harbor?idea=2&side=now", "In flight"],
+    ["Arranging the blocks", "/p/Harbor?arrange=1&block=changed", "New from"],
     ["All pages", "/pages", "Sailing plan"],
     ["Pages with a label", "/pages?pages.label=plan", "Sailing plan"],
     ["The pages of a project", "/p/Harbor/pages", "Sailing plan"],
@@ -133,36 +170,43 @@ Leave on Monday, with \`lamp\` and [rope](https://example.com/shop).
     SCREENS.set(name, [address, words]);
 });
 
-describe("every screen", () => {
-  for (const [size, screen] of Object.entries({ "a desk": DESK, "a tablet": TABLET, "a phone": PHONE })) {
-    it(`fits on ${size}, and can be read and used there`, async () => {
-      mayLog(/404/); // of "Nothing"
-      const mine = await open("/", mika, screen);
-      const guest = await open("/auth/login", undefined, screen);
-      const wrong: string[] = [];
-      for (const [name, [address, words]] of SCREENS) {
-        const page = FOR_GUESTS.includes(name) ? guest : mine;
-        await page.goto(address);
-        const shown = () => Promise.all(page.frames().map((f) => f.getByText(words).filter({ visible: true }).count()));
-        await expect.poll(async () => Math.max(...(await shown())), `${name} shows "${words}"`).toBeGreaterThan(0);
-        const found = await problems(page, { byFinger: screen !== DESK });
-        wrong.push(...found.map((problem) => `${name}: ${problem}`));
-      }
-      expect(wrong).toEqual([]);
-    });
-  }
+const SIZES = { "a desk": DESK, "a tablet": TABLET, "an upright tablet": UPRIGHT, "a phone": PHONE };
+const { LOOK_AT, LOOK_ONLY = "." } = process.env;
 
-  it("fits in Japanese on a phone as well", async () => {
-    mayLog(/404/);
-    const japanese = { ...PHONE, locale: "ja" };
-    const [mine, guest] = [await open("/", mika, japanese), await open("/auth/login", undefined, japanese)];
-    const wrong: string[] = [];
-    for (const [name, [address]] of SCREENS) {
-      const page = FOR_GUESTS.includes(name) ? guest : mine;
-      await page.goto(address);
-      await expect(page.locator("html")).toHaveAttribute("lang", "ja");
-      wrong.push(...(await problems(page, { byFinger: true })).map((problem) => `${name}: ${problem}`));
-    }
-    expect(wrong).toEqual([]);
-  });
+describe("every screen", () => {
+  for (const [size, screen] of Object.entries(SIZES))
+    for (const [language, locale] of [
+      ["English", "en"],
+      ["Japanese", "ja"],
+    ] as const)
+      it(`fits on ${size} in ${language}, and can be read and used there`, async () => {
+        mayLog(/404/); // of "Nothing"
+        const how = { ...screen, locale, deviceScaleFactor: LOOK_AT ? 2 : 1 };
+        const mine = await open("/", mika, how);
+        const guest = await open("/auth/login", undefined, how);
+        const wrong: string[] = [];
+        for (const [name, [address, words]] of SCREENS) {
+          if (!name.match(LOOK_ONLY)) continue;
+          const page = FOR_GUESTS.includes(name) ? guest : mine;
+          await page.goto(address);
+          await expect(page.locator("html")).toHaveAttribute("lang", locale);
+          const shown = () =>
+            Promise.all(page.frames().map((f) => f.getByText(words).filter({ visible: true }).count()));
+          if (locale === "en")
+            await expect.poll(async () => Math.max(...(await shown())), `${name} shows "${words}"`).toBeGreaterThan(0);
+          if (LOOK_AT) await draw(page, `${name} ${size.replace(/^an? /, "")} ${locale}`);
+          const found = await problems(page, { byFinger: screen !== DESK });
+          wrong.push(...found.map((problem) => `${name}: ${problem}`));
+        }
+        expect(wrong).toEqual([]);
+      });
 });
+
+async function draw(page: Page, name: string): Promise<void> {
+  await settled(page);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    const file = `${name} ${colorScheme}.png`.replaceAll(/[ ,]+/g, "-");
+    await page.screenshot({ path: resolve(LOOK_AT!, file) });
+  }
+}

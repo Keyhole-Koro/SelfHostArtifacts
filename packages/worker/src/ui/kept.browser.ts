@@ -12,7 +12,7 @@ export function kept(name: string, store: Store = "localStorage"): string | null
 }
 
 /** Keeps `value` under this name; nothing, or an empty text, forgets what was there. */
-export function keep(name: string, value?: string, store: Store = "localStorage"): void {
+export function keep(name: string, value?: string | null, store: Store = "localStorage"): void {
   try {
     if (value) window[store].setItem(name, value);
     else window[store].removeItem(name);

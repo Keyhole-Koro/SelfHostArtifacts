@@ -112,7 +112,7 @@ describe("the screen of an issue", () => {
   it("speaks the reader's language", async () => {
     const { html } = await see(`/issues/${key}`, owner, JA);
     expect(html).toContain('<html lang="ja"');
-    for (const word of ["判断待ち", "優先度 高", "エージェント（laptop）が作成", "ほかの答えを書く"])
+    for (const word of ["判断待ち", "優先度高", "エージェント（laptop）が作成", "ほかの答えを書く"])
       expect(wordsOf(block(html, "issue"))).toContain(word);
     for (const word of ["優先度 高", "マイルストーン Summer", "ラベル Map, Tides", "ブランチ har-tides コピー"])
       expect(wordsOf(block(html, "facts", "right"))).toContain(word);
@@ -207,7 +207,7 @@ describe("what was done to an issue", () => {
     expect(moved.to).toBe(`/issues/${key}?${did(`moved.${key}.in_progress.done`)}`);
     const said = await line(moved);
     expect(wordsOf(said)).toContain(`${key} is now in “Done” Undo`);
-    expect(wordsOf(toast((await see(moved.to, owner, JA)).html))).toContain(`${key}を「完了」にしました 元に戻す`);
+    expect(wordsOf(toast((await see(moved.to, owner, JA)).html))).toContain(`${key}を完了にしました 元に戻す`);
     expect(wordsOf(await line(await press(said, 'name="state"')))).toContain("Undone");
     expect((await whole(key)).state).toBe("in_progress");
     // Only whoever did it is told, and nobody who has only been given the address.
@@ -262,7 +262,7 @@ describe("what was done to an issue", () => {
     const answered = await send(`/issues/${key}/comments`, { ...hidden, choice: "Chain" });
     expect(answered.to).toBe(`/issues/${key}?${did(`answered.${key}`)}`);
     const after = (await see(answered.to)).html;
-    expect(wordsOf(toast(after))).toContain(`${key} is answered Undo`);
+    expect(wordsOf(toast(after))).toContain(`${key} is answered: “Chain” Undo`);
     expect(wordsOf(block(after, "talk"))).toMatch(
       /Question .* Rope or chain\? Rope Chain \( ?Taken ?\) You Decided .* Chain/,
     );

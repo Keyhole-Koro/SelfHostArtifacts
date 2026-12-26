@@ -26,6 +26,7 @@ import {
   changesSince,
   decisionsOf,
   dropMarked,
+  explainRefusal,
   insertChange,
   keepMarked,
   type Marks,
@@ -75,10 +76,15 @@ export async function accept(work: Work, project: string, n: number): Promise<vo
   await tell(work, "front.accept", project, n);
 }
 
-/** The owner says no to the change that waits, with a word for the agent if they like. */
-export async function refuse(work: Work, project: string, n: number, answer: string | null): Promise<void> {
-  if (!(await refuseChange(work.db, { project, n }, answer, new Date().toISOString()))) throw decided();
+/** The owner says no to the change that waits. */
+export async function refuse(work: Work, project: string, n: number): Promise<void> {
+  if (!(await refuseChange(work.db, { project, n }, new Date().toISOString()))) throw decided();
   await tell(work, "front.refuse", project, n);
+}
+
+/** …and why, if they like. Agents read it in the history, and when they try the same again. */
+export async function explain(work: Work, project: string, n: number, answer: string): Promise<void> {
+  if (!(await explainRefusal(work.db, { project, n }, answer))) throw changedMeanwhile();
 }
 
 /** The no to a change was a slip: it waits again, unless another one does by now. */
@@ -97,11 +103,14 @@ export async function keep(work: Work, project: string, n: number): Promise<void
   if (!(await keepMarked(work.db, project, n))) throw decided();
 }
 
+/** What the history says of a change, by the front before and after it. */
+type Told = (before: Shape, after: Shape) => string;
+
 /**
  * The owner does not want what an agent has added by itself. It goes, wherever it stands by now, and the no is remembered
  * in any case. Gives the number of the new change; none when nothing of it was left.
  */
-export async function remove(work: Work, project: string, n: number, what: Says): Promise<number | undefined> {
+export async function remove(work: Work, project: string, n: number, what: Told): Promise<number | undefined> {
   const front = await needFront(work, project);
   const change = await countedChange(work, front, n);
   if (!change.mark) throw decided();
@@ -113,7 +122,8 @@ export async function remove(work: Work, project: string, n: number, what: Says)
   const shape = takeSteps(front.shape, steps);
   await mustBeRight(work, front, shape);
   // Also when something stands there still that says the same.
-  return putInForce(work, front, { steps, shape, undoes: n, what: what(change) }, [{ n, mark: "unwanted" }]);
+  const row = { steps, shape, undoes: n, what: what(front.shape, shape) };
+  return putInForce(work, front, row, [{ n, mark: "unwanted" }]);
 }
 
 // --- What they change themselves ---
@@ -121,24 +131,31 @@ export async function remove(work: Work, project: string, n: number, what: Says)
 /** What the history says of a deed, by the change that it is about. */
 type Says = (change: ChangeRow) => string;
 
-/** Who arranges blocks makes many small changes. As long as there is no longer break between them, they are told as one. */
+/**
+ * Who arranges blocks makes many small changes. Those of which the same is said are told as one, as long as there is no
+ * longer break between them.
+ */
 const BREAK = 30 * 60_000;
 
-/** What the owner moves by hand: `steps` for the shape that they looked at, which change `base` made. */
+/**
+ * What the owner moves by hand: `steps` for the shape that they looked at, which change `base` made. Gives the number of
+ * the new change; none when nothing had to be done.
+ */
 export async function arrange(
   work: Work,
   project: string,
-  { base, steps: stepsFor, what }: { base: number; steps: (read: Shape) => FrontStep[]; what: string },
-): Promise<void> {
+  { base, steps: stepsFor, what }: { base: number; steps: (read: Shape) => FrontStep[]; what: Told },
+): Promise<number | undefined> {
   const front = await needFront(work, project);
   const read = await shapeAt(work, front, base);
   const { steps, shape, meet } = mergeSteps(read, front.shape, stepsFor(read));
   if (meet.length) throw changedMeanwhile();
-  if (!steps.length) return;
+  if (!steps.length) return undefined;
   await mustBeRight(work, front, shape);
-  const last = await changeBy(work.db, project, front.n);
-  const goesOn = last && isMove(last, work.actor) && Date.now() - Date.parse(last.created_at) < BREAK;
-  await putInForce(work, front, { steps, shape, what, began: goesOn ? last.began : front.newest + 1 });
+  const [says, last] = [what(front.shape, shape), await changeBy(work.db, project, front.n)];
+  const isOneMore = last && isMove(last, work.actor) && last.what === says;
+  const goesOn = isOneMore && Date.now() - Date.parse(last.created_at) < BREAK;
+  return putInForce(work, front, { steps, shape, what: says, began: goesOn ? last.began : front.newest + 1 });
 }
 
 const isMove = ({ began, author_user }: ChangeRow, by: Actor): boolean =>
@@ -158,7 +175,9 @@ export async function takeBack(work: Work, project: string, n: number, what: Say
   if (!steps.length) return { stays };
   const shape = takeSteps(front.shape, steps);
   await mustBeRight(work, front, shape, earlier);
-  return { n: await putInForce(work, front, { steps, shape, undoes: n, what: what(change) }), stays };
+  // What takes back a move by hand is one too: whoever goes on arranging can take back all of them at once.
+  const began = isMove(change, work.actor) ? front.newest + 1 : null;
+  return { n: await putInForce(work, front, { steps, shape, undoes: n, began, what: what(change) }), stays };
 }
 
 /** Takes back all that this person has moved by hand since change `since`, and nothing of anybody else. */
@@ -202,7 +221,7 @@ export async function goBackTo(
   return becomes(work, front, change?.shape ?? STANDARD_SHAPES[front.standard], what(change));
 }
 
-/** Puts one of the two standard fronts in force, whichever the project began with. Gives what `goBackTo` gives. */
+/** Puts one of the standard fronts in force, whichever the project began with. Gives what `goBackTo` gives. */
 export const switchTo = async (
   work: Work,
   project: string,

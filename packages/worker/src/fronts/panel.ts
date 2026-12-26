@@ -1,3 +1,4 @@
+import { message } from "../ui/forms.ts";
 import { type Beside, settingsAddress } from "../ui/frame.ts";
 import { attributes, type Html, html, type Piece } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
@@ -8,7 +9,7 @@ import type { Front } from "./fronts.ts";
 import { mini } from "./mini.ts";
 import { frontAddress } from "./scene.ts";
 import { blocksOf, newPlaces, placeOf } from "./shape.ts";
-import { STANDARD_SHAPES, type Standard } from "./standard.ts";
+import { LOG, STANDARD_SHAPES, STANDARDS, type Standard } from "./standard.ts";
 import { factsPut } from "./steps.ts";
 import { type ChangeRow, dayOf } from "./store.ts";
 import { FRONT_WORDS } from "./words.ts";
@@ -42,42 +43,52 @@ function drawAsking(it: Around, front: Front): Html {
   const action = `${frontAddress(project.name)}/wishes`;
   const back = addressWith(screen.url, { panel: "ask", say: null });
   const waits = open.find(({ state }) => state === "waits");
-  return html`${waits && drawOffer(it, waits)}${open.filter(({ mark }) => mark === "new").map((change) => drawAddition(it, change))}
-${form(
-  screen,
-  action,
-  { back },
-  html`<div class="write tall"><textarea name="text" required maxlength="500" data-draft="wish:${project.name}" aria-label="${t.write}" placeholder="${t.write}">${t.sentences[(spot.say ?? 0) - 1]}</textarea><button class="btn go" aria-label="${t.send}">${icon("send", 20)}</button></div>`,
-)}<p class="hint">${title(t.hint)}</p>${
-    wishes.length
-      ? html`<h3>${t.left}</h3><ul class="wishes">${wishes.map(
-          ({ id, text, created_at }) =>
-            html`<li data-key="${id}"><p>${title(text)}<small>${time(created_at, screen.clock)}</small></p>${form(
-              screen,
-              `${action}/${id}/delete`,
-              { back },
-              html`<button class="btn flat">${t.takeAway}</button>`,
-            )}</li>`,
-        )}</ul>`
-      : null
-  }<h3>${t.examples}</h3><div class="rows">${t.sentences.map((says, i) => leads(addressWith(screen.url, { panel: "ask", say: i + 1 }), says))}</div>
-<h3>${t.byHand}</h3><div class="rows">${leads(addressWith(screen.url, { panel: null, say: null, open: null, arrange: front.n }), t.arrange)}${drawOther(it, front)}${leads(settingsAddress(project.name), t.settings)}</div>
+  const sentences = t.sentences[it.keepsIssues ? "issues" : "pages"];
+  return html`${form(
+    screen,
+    action,
+    { back },
+    message({
+      name: "text",
+      max: 500,
+      says: t.write,
+      send: t.send,
+      draft: `wish:${project.name}`,
+      value: sentences[(spot.say ?? 0) - 1],
+    }),
+  )}<p class="hint">${title(t.hint)}</p>
+${waits && drawOffer(it, waits)}${open.filter(({ mark }) => mark === "new").map((change) => drawAddition(it, change))}${
+  wishes.length
+    ? html`<h3>${t.left}</h3><ul class="wishes">${wishes.map(
+        ({ id, text, created_at }) =>
+          html`<li data-key="${id}"><p>${title(text)}<small>${time(created_at, screen.clock)}</small></p>${form(
+            screen,
+            `${action}/${id}/delete`,
+            { back },
+            html`<button class="btn flat">${t.takeAway}</button>`,
+          )}</li>`,
+      )}</ul>`
+    : null
+}<h3>${t.examples}</h3><div class="rows">${sentences.map((says, i) => leads(addressWith(screen.url, { panel: "ask", say: i + 1 }), says))}</div>
+<h3>${t.byHand}</h3><div class="rows">${leads(addressWith(screen.url, { panel: null, say: null, open: null, arrange: front.n }), t.arrange)}${drawOthers(it, front)}${leads(settingsAddress(project.name), t.settings)}</div>
 <details class="shape"><summary>${t.details}${icon("next", 16)}</summary><pre>${JSON.stringify(front.shape, null, 1)}</pre></details>`;
 }
 
-/** The way to the other one of the two fronts that a project can begin with, once there is something for it to show. */
-function drawOther({ screen, project }: Around, { standard, shape, counts }: Front): Piece {
+/** The ways to the other fronts that a project can begin with, as far as there is something for them to show. */
+function drawOthers({ screen, project }: Around, front: Front): Piece {
+  const { standard, shape, counts } = front;
   // It can have been switched since it began. Which one it is, its blocks tell, however they are arranged.
   const has = (name: Standard) =>
     blocksOf(STANDARD_SHAPES[name]).filter(({ block }) => placeOf(shape, block.id)).length;
-  const isForWork = has("work") === has("read") ? standard === "work" : has("work") > has("read");
-  const other = isForWork ? "read" : "work";
-  if (!counts[isForWork ? "pages" : "issues"]) return null;
-  return form(
-    screen,
-    `${frontAddress(project.name)}/standard`,
-    { to: other, back: addressWith(screen.url, {}) },
-    html`<button class="row">${says(FRONT_WORDS[screen.lang].change.switch[other])}</button>`,
+  const [now] = [standard, ...STANDARDS.filter((name) => name !== standard)].sort((a, b) => has(b) - has(a));
+  const shows = { work: counts.issues, read: counts.pages, log: counts.pages >= LOG };
+  return STANDARDS.filter((name) => name !== now && shows[name]).map((to) =>
+    form(
+      screen,
+      `${frontAddress(project.name)}/standard`,
+      { to, back: addressWith(screen.url, {}) },
+      html`<button class="row">${says(FRONT_WORDS[screen.lang].change.switch[to])}</button>`,
+    ),
   );
 }
 
@@ -90,7 +101,7 @@ export function drawOffer(it: Around, change: ChangeRow): Html {
   const t = FRONT_WORDS[it.screen.lang].change;
   const preview = addressWith(it.screen.url, { idea: change.n, panel: null, say: null, open: null });
   return offer(
-    html`<small>${t.offered}</small>${title(change.what)}${drawNewPlaces(it, change)}`,
+    html`<small>${t.offered}</small>${title(change.what)}${reasonOf(change)}${drawNewPlaces(it, change)}`,
     html`<a class="btn" href="${preview}">${t.preview}</a>${deed(it, change.n, "refuse", t.later)}`,
   );
 }
@@ -106,13 +117,15 @@ export const drawNewPlaces = ({ screen, front }: Around, { steps }: ChangeRow): 
   );
 
 /** What an agent added. It counts already, and one tap takes it away again. Under the block itself it needs no name. */
-export function drawAddition(it: Around, { n, what, why }: ChangeRow, isHere = false): Html {
+export function drawAddition(it: Around, change: ChangeRow, isHere = false): Html {
   const t = FRONT_WORDS[it.screen.lang].change;
   return offer(
-    html`<small>${t.isNew}</small>${isHere ? null : title(what)}${why ? html`<small>${title(why)}</small>` : null}`,
-    html`${deed(it, n, "keep", t.keep)}${deed(it, n, "remove", t.unwanted)}`,
+    html`<small>${t.isNew}</small>${isHere ? null : title(change.what)}${reasonOf(change)}`,
+    html`${deed(it, change.n, "keep", t.keep)}${deed(it, change.n, "remove", t.unwanted)}`,
   );
 }
+
+const reasonOf = ({ why }: ChangeRow): Piece => why && html`<small>${title(why)}</small>`;
 
 const offer = (says: Html, buttons: Html): Html =>
   html`<div class="offer"><span class="ic">${icon("front", 20)}</span><p>${says}</p><div class="c">${buttons}</div></div>`;

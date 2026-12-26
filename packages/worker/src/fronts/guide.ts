@@ -10,14 +10,15 @@ import {
 } from "@artifact/shared";
 import { DAYS_BETWEEN_ADDITIONS } from "./consent.ts";
 import type { Front } from "./fronts.ts";
-import { STANDARD_SHAPES } from "./standard.ts";
+import { STANDARD_SHAPES, type Standard } from "./standard.ts";
 import { stepsBack } from "./steps.ts";
 
 /** The fields of a kind, with what can be done with each. */
 const fields = (kind: keyof typeof FRONT_FIELDS): string =>
   Object.entries<FrontField>(FRONT_FIELDS[kind])
-    .map(([name, { narrows, values, sorts }]) => {
-      const can = [narrows && "where, pick", narrows === "one" && "group", sorts && "sort"].filter(Boolean).join(", ");
+    .map(([name, { narrows, values, sorts, time }]) => {
+      const group = time ? "group (by month)" : narrows === "one" && "group";
+      const can = [narrows && "where, pick", group, sorts && "sort"].filter(Boolean).join(", ");
       return `  ${name}${values ? ` (${values.join(", ")})` : ""}${can ? `: ${can}` : ""}`;
     })
     .join("\n");
@@ -60,7 +61,7 @@ the reader's language.
   pick (${where("pick")}): the values of one field with their counts. The one that is picked narrows every block of its kind. of, field, title
   facts (${where("facts")}): numbers, texts and links. title, items, each with a label and one of: text; link (https); of and take
     (count, done: how many of all are done, last: when one changed last), with where
-  page (${where("page")}): one page. title, page: its id, "home", or "stopped": the next page that the reader has not read yet
+  page (${where("page")}): one page. title, page: its id, "home", "newest", or "stopped": the next page that the reader has not read yet
   steps (${where("steps")}): the pages before and after the one that is shown
 
 Fields of issues (only open ones are shown, unless "where" names a closed state):
@@ -90,11 +91,15 @@ function where(show: keyof typeof FRONT_BLOCKS): string {
 }
 
 /**
- * What to think about in a project that still has the front that it began with, though it would begin with another one today.
- * Once somebody has changed the front, or found that it is good as it is, that holds, as it does for the note (note.ts).
+ * What to think about in a project that still has the front that it began with, though it would begin with the one for
+ * `fits` today. Once somebody has changed the front, or found that it is good as it is, that holds, as it does for the
+ * note (note.ts).
  */
-export function hintFor({ standard, fits, shape, newest }: Front): { say: string; steps: FrontStep[] } | undefined {
-  if (newest || fits === standard) return undefined;
+export function hintFor(
+  { standard, shape, newest }: Front,
+  fits: Standard | null,
+): { say: string; steps: FrontStep[] } | undefined {
+  if (!fits || newest || fits === standard) return undefined;
   return {
     say: `It still has the front for ${STANDARD_IS_FOR[standard]} that it began with. With what is in it now, it would begin with the one for ${STANDARD_IS_FOR[fits]}, to which these steps lead.`,
     steps: stepsBack(STANDARD_SHAPES[fits], shape, shape).steps,

@@ -13,6 +13,7 @@ import {
   place,
   press,
   project,
+  said,
   send,
   UPRIGHT,
 } from "./project.ts";
@@ -108,14 +109,38 @@ describe("a question", () => {
     expect(await opened(page)).toEqual([]);
   });
 
-  it("is open where one sees it, wherever the questions stand", async () => {
+  it("is open where one sees it, wherever the questions stand, and in a narrow window above all else", async () => {
     await project("Pier", "PIE");
     await change("Pier", 0, askAtTheRight, asked);
     for (const [size, screen] of Object.entries(SIZES)) {
       const page = await open("/p/Pier", mika, screen);
       expect(await opened(page), size).toEqual(["Which rope?"]);
+      const [first] = await centre(page).locator(".block:visible").all();
+      await expect(first!, size).toContainText(
+        size === "desk" || size === "tablet" ? "Repair the crane" : "Which rope?",
+      );
       await page.close();
     }
+  });
+
+  it("is one press away while something else stands in its place, and nothing moves for that", async () => {
+    await project("Slope", "SLO");
+    await change("Slope", 0, askAtTheRight, asked);
+    const page = await open("/p/Slope", mika, TABLET);
+    const back = page.getByRole("banner").getByText("Waiting for you");
+    await expect(back).toBeHidden();
+    const row = centre(page).getByRole("link", { name: "Repair the crane" });
+    const { y } = await place(row);
+    await row.click();
+    await expect(beside(page, "SLO-1")).toBeVisible();
+    expect((await place(row)).y).toBe(y);
+    await back.click();
+    await expect(titleOf(page, "Which rope?")).toBeVisible();
+    await expect(back).toBeHidden();
+    await page.getByRole("button", { name: "Right pane" }).click();
+    await expect(titleOf(page, "Which rope?")).toBeHidden();
+    await back.click();
+    await expect(titleOf(page, "Which rope?")).toBeVisible();
   });
 });
 
@@ -133,6 +158,25 @@ describe("an answer", () => {
       await expect(question(page, answered)).toHaveCount(0);
       expect(await opened(page), path).toEqual([next]);
       expect(await offFrom(0, titleOf(page, next)), path).toBeGreaterThan(-1);
+      await page.close();
+    }
+  });
+});
+
+describe("an answer that is taken back", () => {
+  it("in the line that says so has its question open again, in sight", async () => {
+    await ask("Sluice", "SLU", FIVE);
+    for (const path of ["/p/Sluice", "/p/Sluice/issues?issues.waiting=true"]) {
+      const page = await open(path, mika, low(PHONE));
+      await titleOf(page, "Second rope").click();
+      await choose(question(page, "Second rope"), "Wire");
+      await expect(said(page)).toHaveText("SLU-2 is answered: “Wire”Undo");
+      await expect(question(page, "Second rope")).toHaveCount(0);
+      expect(await opened(page), path).toEqual(["Third rope"]);
+      await press(said(page), "Undo");
+      await expect(said(page)).toHaveText("Undone");
+      expect(await opened(page), path).toEqual(["Second rope"]);
+      await expect(titleOf(page, "Second rope"), path).toBeInViewport({ ratio: 1 });
       await page.close();
     }
   });
@@ -175,6 +219,14 @@ describe("a double tap", () => {
     const page = await open("/p/Creek/issues", mika, PHONE);
     const row = centre(page).getByRole("link", { name: "First rope" });
     await isMeantOnce(page, () => row.click(), hemp(beside(page, "CRE-1")));
+  });
+
+  it("on what opens an issue in review does not mark it as done", async () => {
+    await issue("Paint the pier", { project: "Shoal", key: "SHO", state: "in_review" });
+    const page = await open("/p/Shoal/issues", mika, PHONE);
+    const row = centre(page).getByRole("link", { name: "Paint the pier" });
+    const done = beside(page, "SHO-1").getByRole("button", { name: "Mark as done" });
+    await isMeantOnce(page, () => row.click(), done);
   });
 
   it("on what takes a sentence for an agent back leaves the next one there", async () => {

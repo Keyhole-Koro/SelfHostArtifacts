@@ -24,7 +24,7 @@ async function sure(page: Page, does: string, to: string): Promise<void> {
 describe("the settings of the site", () => {
   it("have a list of their parts, which is a screen of its own on a phone", async () => {
     const page = await open("/", mika, PHONE);
-    await page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("navigation", { name: "Main places" }).getByRole("link", { name: "Settings" }).click();
     const parts = page.getByRole("navigation", { name: "Settings" });
     await expect(parts.getByRole("link", { name: "Account" })).toBeVisible();
     await expect(page.getByRole("main")).toBeHidden();

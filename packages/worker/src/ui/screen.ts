@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import type { AppEnv, Viewer } from "../core/app.ts";
-import { AHEAD_COOKIE, FOLDED_COOKIE } from "./cookies.ts";
+import { AHEAD_COOKIE, foldedCookie } from "./cookies.ts";
 import { type Lang, langOf } from "./lang.ts";
 import type { Clock } from "./when.ts";
 
@@ -18,7 +18,7 @@ export interface Visit {
 /** Who looks at a screen of ours, where, and how they want it. Whatever draws a part of one takes this. */
 export interface Screen extends Visit {
   viewer: Viewer;
-  /** The panes that they folded or unfolded in this browser. */
+  /** The panes that they folded or unfolded in this browser, where this screen is. */
   folded: Partial<Record<Pane, boolean>>;
 }
 
@@ -32,10 +32,10 @@ export function visitOf(c: Context<AppEnv>): Visit {
   };
 }
 
-export const screenOf = (c: Context<AppEnv>): Screen => ({
+export const screenOf = (c: Context<AppEnv>, project = ""): Screen => ({
   ...visitOf(c),
   viewer: c.var.viewer,
-  folded: foldedIn(getCookie(c, FOLDED_COOKIE) ?? ""),
+  folded: foldedIn(getCookie(c, foldedCookie(project)) ?? ""),
 });
 
 /** "left:1,right:0" says that the left pane is folded and the right one is not, whatever a front says. */

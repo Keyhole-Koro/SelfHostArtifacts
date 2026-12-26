@@ -1,4 +1,6 @@
-import type { IssueState } from "@artifact/shared";
+import { type IssueState, isClosed, PRIORITY_NAMES } from "@artifact/shared";
+import { FRONT_WORDS } from "../fronts/words.ts";
+import type { Comment } from "../ui/comment.ts";
 import { type Html, html } from "../ui/html.ts";
 import type { Lang } from "../ui/lang.ts";
 import { STATES, stateSign } from "../ui/parts.ts";
@@ -7,6 +9,7 @@ import { addressAfter, type Screen } from "../ui/screen.ts";
 import { whoDid } from "../ui/who.ts";
 import { KIND_WORDS } from "../ui/words.ts";
 import type { AgentOf } from "./history.ts";
+import type { CommentRow } from "./rows.ts";
 import { ISSUE_WORDS } from "./screens/issue-words.ts";
 
 // What an issue is drawn with, both beside a list (pane.ts) and on its own screen (screens/issue.ts).
@@ -18,6 +21,18 @@ export const whoActed = (by: { actor_name: string; actor_user: string | null } &
   whoWas(by.actor_name, by.actor_user, by, screen);
 const whoWas = (name: string, person: string | null, by: AgentOf, { viewer, lang }: Screen): string =>
   whoDid({ name, person, agentOf: by.agent_of, agentOfId: by.agent_of_id }, viewer.userId, lang);
+
+/** A comment on an issue, and whose agent wrote it. */
+export interface Said
+  extends Pick<CommentRow, "id" | "author_name" | "author_user" | "created_at" | "body" | "asks" | "answers">,
+    AgentOf {}
+
+/** Who said it and when, and in a word that it asks or decides something. */
+export function headOf(one: Said, screen: Screen): Pick<Comment, "id" | "who" | "at" | "tag"> {
+  const t = ISSUE_WORDS[screen.lang];
+  const tag = one.asks === 1 ? t.question : one.answers === 1 && t.decided;
+  return { id: one.id, who: whoWrote(one, screen), at: one.created_at, tag };
+}
 
 /** "App#251" for a pull request, "App@1a2b3c4" for a commit, else the address without its scheme. */
 export function shortAddress(url: string): string {
@@ -41,22 +56,36 @@ export const pullRow = (pull: Ref & { state: string | null }, lang: Lang): Html 
 export const linkRow = ({ url, title }: Ref): Html =>
   title ? out(url, title, [URL.parse(url)?.host ?? url]) : out(url, shortAddress(url));
 
-/** Where an issue stands. For whoever `may` change that, the others are there to choose from. */
-export function stands(screen: Screen, { key, state: now }: { key: string; state: IssueState }, may: boolean): Html {
+interface Standing {
+  state: IssueState;
+  priority: number;
+}
+
+/** That an issue is more urgent than others, in a word. Of one that is closed nobody asks that any more. */
+export function urgency({ state, priority }: Standing, lang: Lang): string | false {
+  const name = PRIORITY_NAMES[priority];
+  return (name === "urgent" || name === "high") && !isClosed(state) && FRONT_WORDS[lang].priorities[name];
+}
+
+/** Where an issue stands, and whether it is urgent. For whoever `may` change it, the other states are there to choose from. */
+export function stands(screen: Screen, { key, ...issue }: Standing & { key: string }, may: boolean): Html {
   const { states } = KIND_WORDS[screen.lang];
+  const now = issue.state;
   const shows = html`${stateSign(now)}<span>${states[now]}</span>`;
-  if (!may) return shows;
-  return valueMenu(screen, {
-    name: "state",
-    label: ISSUE_WORDS[screen.lang].state,
-    shows,
-    says: states[now],
-    action: `/issues/${key}`,
-    back: addressAfter(screen, "moved", `${key}.${now}`),
-    options: STATES.map((state) => ({
-      value: state,
-      shows: html`${stateSign(state)}<span class="t">${states[state]}</span>`,
-      isNow: state === now,
-    })),
-  });
+  const menu = () =>
+    valueMenu(screen, {
+      name: "state",
+      label: ISSUE_WORDS[screen.lang].state,
+      shows,
+      says: states[now],
+      action: `/issues/${key}`,
+      back: addressAfter(screen, "moved", `${key}.${now}`),
+      options: STATES.map((state) => ({
+        value: state,
+        shows: html`${stateSign(state)}<span class="t">${states[state]}</span>`,
+        isNow: state === now,
+      })),
+    });
+  const urgent = urgency(issue, screen.lang);
+  return html`${may ? menu() : shows}${urgent && html`<span class="tag">${urgent}</span>`}`;
 }

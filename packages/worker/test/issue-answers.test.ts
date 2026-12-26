@@ -1,7 +1,7 @@
 /** What issues ask the owner, as it is drawn on a screen, and what becomes of an answer. */
 import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { browserPost, ORIGIN, signedFetch } from "./support/helpers.ts";
-import { agent, begin, issue, json, owner, partOf, see, wordsOf } from "./support/project.ts";
+import { agent, begin, did, hiddenIn, issue, json, owner, partOf, see, wordsOf } from "./support/project.ts";
 
 beforeAll(async () => {
   await begin();
@@ -110,10 +110,60 @@ describe("an answer", () => {
       status: 400,
       text: `${key} is closed: Canceled. To answer, open it again first.`,
     });
-    expect((await send(`${key}/comments`, form, "ja")).text).toContain("「取りやめ」になっています");
-    expect((await read(key)).comments).toBe(1);
+    expect((await send(`${key}/comments`, { ...form, settle: "1" }, "ja")).text).toBe(
+      `${key}は取りやめになっています。答えるなら、先に状態を戻してください。`,
+    );
+    await json("PATCH", `${api}/${key}`, { state: "todo" });
+    expect((await read(key)).questions, "opened again, it asks as before").toMatchObject([{ id }]);
+    await json("PATCH", `${api}/${key}`, { state: "canceled" });
     await json("POST", `${api}/${key}/comments`, { body: "They said red.", settles: true });
     expect((await read(key)).comments, "an agent may still write down what was decided").toBe(2);
+  });
+});
+
+describe("the line after an answer", () => {
+  /** Answers, and gives the line that the front of the project has then. */
+  async function line(key: string, form: Record<string, string>, language = "en"): Promise<string> {
+    const { to } = await answer(key, { back: `/p/Harbor?${did(`answered.${key}`)}`, ...form });
+    return partOf((await see(to!, owner, { "accept-language": language })).html, 'class="toast"');
+  }
+  /** Presses what takes it back. */
+  const takeBack = (key: string, line: string, language?: string) => {
+    const [, action] = new RegExp(`/issues/(${key}/comments/[^"]+)`).exec(line)!;
+    return send(action!, hiddenIn(line, `/issues/${action}`), language);
+  };
+
+  it("says what was answered, the beginning of what is long, and no mark of how it was written", async () => {
+    const key = await issue("Harbor", "Mend the net", COLOURS);
+    await asking(key, "How?");
+    expect(wordsOf(await line(key, { choice: "Red" }, "ja"))).toContain(`${key}に「Red」と答えました 元に戻す`);
+    expect(
+      wordsOf(await line(key, { body: "**Twice**, with the thread that was left over.\n\nNot today." })),
+    ).toContain(`${key} is answered: “Twice, with the thread that w…” Undo`);
+  });
+
+  it("takes it back, unless somebody has gone on from it", async () => {
+    const key = await issue("Harbor", "Clean the hull", COLOURS);
+    const first = await line(key, { choice: "Red" });
+    expect(await takeBack(key, first)).toMatchObject({ status: 303, to: `/p/Harbor?${did("undone")}` });
+    expect((await read(key)).questions).toHaveLength(1);
+    const again = await line(key, { choice: "Blue" });
+    await json("POST", `${api}/${key}/comments`, { body: "Blue it is. I have bought the paint." });
+    expect(await takeBack(key, again)).toMatchObject({
+      status: 409,
+      text: `${key} has gone on since. Say in a comment what should be different.`,
+    });
+    expect((await takeBack(key, again, "ja")).text).toContain("取り消せません");
+    expect((await read(key)).questions).toEqual([]);
+  });
+
+  it("is about an answer of whoever looks, and is none when that is gone", async () => {
+    const key = await issue("Harbor", "Coil the ropes", COLOURS);
+    const said = `/p/Harbor?${did(`answered.${key}`)}`;
+    const { html } = await see(said);
+    expect(html).not.toContain('class="toast"');
+    await json("POST", `${api}/${key}/comments`, { body: "They said red.", settles: true });
+    expect((await see(said)).html).not.toContain('class="toast"');
   });
 });
 

@@ -7,7 +7,7 @@ import { namesInUse } from "../projects/store.ts";
 import { checkChange, type Known, knownOf, notOne } from "./check.ts";
 import { stepsWithout } from "./ideas.ts";
 import { namesLabels } from "./shape.ts";
-import { STANDARD_SHAPES, type Standard, standardFor } from "./standard.ts";
+import { STANDARD_SHAPES, type Standard } from "./standard.ts";
 import { stepsBack } from "./steps.ts";
 import {
   type ChangeRow,
@@ -24,25 +24,20 @@ import {
 
 /** A project's front as it stands. */
 export interface Front extends FrontRow {
-  /** The one that it began with. */
   standard: Standard;
-  /** The one that it would begin with today, which can be another one. */
-  fits: Standard;
   shape: Shape;
 }
 
 /** The front of a project by what is kept of it; none while there is nothing in the project. */
 export function frontIn(row: FrontRow): Front | undefined {
-  const now = standardFor(row);
-  const standard = row.standard ?? now;
-  return standard && { ...row, standard, fits: now ?? standard, shape: row.shape ?? STANDARD_SHAPES[standard] };
+  const { standard, shape } = row;
+  return standard ? { ...row, standard, shape: shape ?? STANDARD_SHAPES[standard] } : undefined;
 }
 
-/** The front of a project. The first time it is asked for, its standard front is chosen. */
+/** The front of a project. The first time it is asked for, its standard front is kept. */
 export async function frontOf(work: Work, project: string): Promise<Front | undefined> {
-  const row = await readFront(work.db, project);
-  const front = frontIn(row);
-  if (front && !row.standard) await keepStandard(work.db, project, front.standard);
+  const front = frontIn(await readFront(work.db, project));
+  if (front && !front.isKept) await keepStandard(work.db, project, front.standard);
   return front;
 }
 

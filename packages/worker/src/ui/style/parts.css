@@ -57,6 +57,13 @@
   background: var(--ink-2);
   color: var(--ground);
 }
+/* An agent has an idea for it, which can wait */
+.idea {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-2);
+}
 /* A number beside a title */
 .n {
   font-weight: 400;
@@ -303,18 +310,20 @@ a.fact[target] {
   color: var(--on-bar);
   border-radius: 14px;
   box-shadow: var(--float);
-  padding: 0 6px 0 18px;
+  /* What it says begins and ends 18 px from its edges, with a button and without one. */
+  padding: 0 4px 0 18px;
   min-height: 48px;
-  max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  width: max-content; /* else it is at most half as wide as the window, as it begins in the middle */
+  max-width: min(640px, 100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
   animation: rise 0.22s var(--ease);
 }
 .toast p {
-  padding: 10px 12px 10px 0;
+  padding: 10px 14px 10px 0;
 }
-.toast :is(a, button) {
+.toast :is(a, button, .btn):not(.pop *) {
   display: inline-flex;
   align-items: center;
   font-weight: 600;
@@ -323,6 +332,16 @@ a.fact[target] {
   border-radius: 10px;
   background: var(--bar-fill);
   white-space: nowrap;
+}
+/* A card opens above it, and is as wide. */
+.toast > .menu {
+  position: static;
+}
+.toast .pop {
+  inset: auto 0 calc(100% + 8px);
+  width: auto;
+  padding: 8px;
+  color: var(--ink);
 }
 @keyframes rise {
   from {
@@ -336,6 +355,8 @@ a.fact[target] {
   }
   .toast {
     width: 100%;
-    justify-content: space-between;
+  }
+  .toast p {
+    flex: 1;
   }
 }

@@ -200,12 +200,16 @@ export const editComment = (
 
 /**
  * Deletes a comment; the replies to it stay, as comments of their own. A question that is gone waits for nobody, and one
- * whose answer is gone waits again.
+ * whose answer is gone waits again. `ifLast`: only as long as nothing has happened on the issue since.
  */
-export const deleteComment = (work: Work, issue: IssueRow, id: string): Promise<void> =>
+export const deleteComment = (work: Work, issue: IssueRow, id: string, { ifLast = false } = {}): Promise<void> =>
   changing(work, issue, async (change) => {
     const comment = await findComment(work.db, issue.id, id);
     if (!comment) return;
+    if (ifLast && change.issue.updated_at !== comment.created_at)
+      throw new Refusal(409, "gone_on", `Something has happened on ${keyOf(issue)} since. Read it first.`, {
+        issue: keyOf(issue),
+      });
     change.statements.push(
       unindexComment(id),
       sql`update issue_comments set reply_to = null where reply_to = ${id}`,

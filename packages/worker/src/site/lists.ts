@@ -12,6 +12,7 @@ import { type PulseRow, pulseOf, sitePulseQuery } from "../fronts/pulse.ts";
 import { placeAddress, type Scene } from "../fronts/scene.ts";
 import { spotIn } from "../fronts/spot.ts";
 import { pickedFor } from "../fronts/waiting.ts";
+import { type JustSaid, justSaidQuery } from "../issues/asked.ts";
 import { drawPane, type PaneRow, paneQuery } from "../issues/pane.ts";
 import { html } from "../ui/html.ts";
 import { addressWith, screenOf } from "../ui/screen.ts";
@@ -27,7 +28,8 @@ export const siteLists = new Hono<AppEnv>();
 siteLists.get("/:kind{issues|pages}", signedIn, async (c) => {
   const kind = c.req.param("kind") as FrontKind;
   const { work } = c.var;
-  const { url, viewer } = screenOf(c);
+  const screen = screenOf(c);
+  const { url, viewer } = screen;
   // Pages can be in no project: ?project= has those. Any other name leads to the list of that project.
   const loose = kind === "pages" && url.searchParams.get("project") === "";
   const now = loose ? undefined : addressNow(url);
@@ -44,7 +46,7 @@ siteLists.get("/:kind{issues|pages}", signedIn, async (c) => {
   const counted = await all<CountRow>(work.db, countQuery(kind, look)!);
   const mayChange = isOwner(work.actor) && viewer.sessionKind === "full";
   const list = LISTS[kind]({
-    screen: screenOf(c),
+    screen,
     spot,
     look,
     counted,
@@ -56,10 +58,10 @@ siteLists.get("/:kind{issues|pages}", signedIn, async (c) => {
     return c.redirect(addressWith(url, { page: null }), 302);
 
   const beside: Sql[] = open ? [paneQuery(work, undefined, open)] : [];
-  return siteScreen<[ThereRow, ...object[]]>(
+  return siteScreen<[ThereRow, JustSaid, ...object[]]>(
     c,
-    [thereQuery(work), ...list.queries, ...beside],
-    ([[there], ...answers], screen, projects) => {
+    [thereQuery(work), justSaidQuery(screen), ...list.queries, ...beside],
+    ([[there], [said], ...answers], _, projects) => {
       const t = SITE_WORDS[screen.lang];
       const scene: Scene = { screen, look, region: "centre", open, answers: mayChange, projects };
       const isEmpty = kind === "issues" && there!.issues === null;
@@ -78,7 +80,7 @@ siteLists.get("/:kind{issues|pages}", signedIn, async (c) => {
               close: addressWith(screen.url, { open: null }),
             }
           : undefined,
-        toast: thingLine(screen),
+        toast: thingLine(screen, said),
       };
     },
   );

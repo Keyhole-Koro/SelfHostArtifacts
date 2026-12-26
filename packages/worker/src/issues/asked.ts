@@ -4,7 +4,7 @@ import { type Html, html, type Piece, raw } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import { inLanguages, type Lang } from "../ui/lang.ts";
 import { form as sends, title } from "../ui/parts.ts";
-import { addressAfter, type Screen } from "../ui/screen.ts";
+import { addressAfter, justDone, type Screen } from "../ui/screen.ts";
 import { ISSUES_BY_KEY, OPEN_QUESTION } from "./rows.ts";
 
 // What issues ask their owner, wherever it is shown: on the front of a project, at home, beside a list and on the issue.
@@ -14,6 +14,7 @@ export interface AskedIssue {
   key: string;
   title: string;
   project: string;
+  body: string;
   /** Since when it waits. */
   since: string;
   /** JSON: its open questions, as QUESTIONS has them. None: it waits without saying for what. */
@@ -41,10 +42,29 @@ const FIRST_TO_ANSWER = sql`not exists (select 1 from issue_comments c where c.i
 
 /** Of the issues `i` for which `those` holds, the ones to answer first, and in each row how many there are in all. */
 export const askedQuery = (those: Sql, limit: number, skip = 0): Sql =>
-  sql`select t.key || '-' || i.number as key, i.title, i.project, i.decision_at as since, ${QUESTIONS} as questions, one.total from (
+  sql`select t.key || '-' || i.number as key, i.title, i.project, i.body, i.decision_at as since, ${QUESTIONS} as questions, one.total from (
       select i.id as row, row_number() over (order by ${FIRST_TO_ANSWER}) as at, count(*) over () as total
       from issues i where ${those} order by at limit ${limit} offset ${skip}
     ) one cross join ${ISSUES_BY_KEY} where i.id = one.row order by one.at`;
+
+/** What whoever looks has just written about an issue. */
+export interface JustSaid {
+  id: string;
+  body: string;
+}
+
+/**
+ * Their last answer to the issue of which the screen is to say that it is answered, or their last comment on the one whose
+ * agent is told something; nothing on any other screen.
+ */
+export function justSaidQuery(screen: Screen): Sql {
+  const { what, about = "" } = justDone(screen) ?? {};
+  if (what !== "answered" && what !== "told") return sql`select null where false`;
+  const [tracker = "", number] = about.split("-");
+  return sql`select c.id, c.body from ${ISSUES_BY_KEY} join issue_comments c on c.issue_id = i.id
+    where t.key = ${tracker} and i.number = ${Number(number)} and c.answers = ${what === "answered" ? 1 : 0}
+      and c.author_user = ${screen.viewer.userId} order by c.created_at desc, c.n desc limit 1`;
+}
 
 const WORDS = inLanguages({
   en: {
@@ -78,11 +98,12 @@ export const drawAsked = (
 ): Html =>
   html`<div class="asks">${issues.map(
     (issue, i) =>
-      html`<details class="q" data-key="${issue.key}"${i ? null : html` open`}><summary class="q-top"><span class="dot"></span><span class="t">${title(issue.title)}</span><a class="k" href="${leadsTo(issue.key)}">${named && html`<span class="of">${issue.project} </span>`}${issue.key}</a></summary><div class="in">${answers(issue.key, JSON.parse(issue.questions), screen, { mayAnswer })}</div></details>`,
+      html`<details class="q" data-key="${issue.key}"${i ? null : html` open`}><summary class="q-top"><span class="dot"></span><span class="t">${title(issue.title)}</span><a class="k" href="${leadsTo(issue.key)}">${named && html`<span class="of">${issue.project} </span>`}${issue.key}</a></summary><div class="in">${answers(issue.key, JSON.parse(issue.questions), screen, { mayAnswer, body: issue.body })}</div></details>`,
   )}</div>`;
 
 /**
- * The questions of an issue, each with what can be said to it: a tap on a choice, or an answer in one's own words.
+ * The questions of an issue, each with what can be said to it: a tap on a choice, or an answer in one's own words. While
+ * nobody has written one, the `body` of the issue says what it is about; a screen that has it anyway leaves it out.
  * `render` draws a text with the names of the issues and pages that it leads to, where those are known.
  */
 export function answers(
@@ -91,21 +112,26 @@ export function answers(
   screen: Screen,
   {
     mayAnswer,
+    body,
     render = (markdown) => raw(renderMarkdown(markdown, { origin: screen.url.origin })),
-  }: { mayAnswer: boolean; render?: (markdown: string) => Html },
+  }: { mayAnswer: boolean; body?: string; render?: (markdown: string) => Html },
 ): Piece {
   const t = WORDS[screen.lang];
   if (!questions.length)
-    return html`<p class="soft">${t.asksNothing}</p>${mayAnswer ? form(html`${field(key)}${settle()}`) : null}`;
+    return html`<div class="ask"><p class="soft">${title(t.asksNothing)}</p>${body?.trim() && written(body)}${mayAnswer ? form(html`${field(key)}${settle()}`) : null}</div>`;
   return questions.map((question) => {
     const inner = question.choices.length ? choose(question) : html`${field(question.id)}${settle()}`;
-    return html`<div class="ask" data-key="${question.id}">${folded(question.body, render(question.body), screen.lang)}${mayAnswer ? form(inner, question) : null}</div>`;
+    return html`<div class="ask" data-key="${question.id}">${written(question.body)}${mayAnswer ? form(inner, question) : null}</div>`;
   });
 
+  function written(markdown: string): Html {
+    return folded(markdown, render(markdown), screen.lang);
+  }
+
   function form(inner: Html, question?: Question): Html {
-    const about = { decides: 1, reply_to: question?.id, as_of: question?.as_of };
     const back = addressAfter(screen, "answered", key);
-    return html`<div class="answer">${sends(screen, `/issues/${key}/comments`, { ...about, back }, inner)}</div>`;
+    const values = { decides: 1, reply_to: question?.id, as_of: question?.as_of, back };
+    return html`<div class="answer">${sends(screen, `/issues/${key}/comments`, values, inner)}</div>`;
   }
 
   /** One under the other, to compare them, and with numbers, for somebody may speak of "the second one". */
@@ -125,8 +151,8 @@ export function answers(
   }
 }
 
-/** What somebody wrote; of a long text the beginning, so that the answers stay in sight, and the rest at a press. */
-function folded(markdown: string, drawn: Html, lang: Lang): Html {
+/** What somebody wrote; of a long text the beginning, so that what follows stays in sight, and the rest at a press. */
+export function folded(markdown: string, drawn: Html, lang: Lang): Html {
   // Only the browser knows how wide the place is, so a text is long everywhere, or only where lines are short.
   const long = isLong(markdown, 46) ? "rest" : isLong(markdown, 20) ? "rest where-narrow" : null;
   return html`<div class="md">${drawn}</div>${

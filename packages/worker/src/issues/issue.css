@@ -8,9 +8,6 @@
   flex-wrap: wrap;
   gap: 4px 10px;
 }
-.issue .over .k {
-  margin-left: 0;
-}
 .issue > h2 {
   display: block;
   margin: 0 0 4px;

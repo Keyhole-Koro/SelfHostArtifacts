@@ -1,8 +1,18 @@
-import { FRONT_FIELDS, type FrontBlock, type FrontKind, type IssueState, type Where } from "@artifact/shared";
+import {
+  FRONT_FIELDS,
+  type FrontBlock,
+  type FrontField,
+  type FrontKind,
+  type IssueState,
+  type Where,
+} from "@artifact/shared";
 import { type Sql, sql } from "../../core/sql.ts";
+import { urgency } from "../../issues/pieces.ts";
 import { type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { type Row as Line, row as line, more, stateSign, time, title } from "../../ui/parts.ts";
+import type { Screen } from "../../ui/screen.ts";
+import { monthName } from "../../ui/when.ts";
 import { column, columns, countOf, KINDS, type Look, rowsOf, type WideLook, wordOf } from "../kinds.ts";
 import { nameOfRows, nameOfValue } from "../row-names.ts";
 import { type Draw, goneIn, listAddress, rowAddress, type Scene, signOf } from "../scene.ts";
@@ -34,9 +44,12 @@ const USUAL_LIMIT = 20;
 export const fieldsOf = ({ of, fields }: ListBlock): readonly string[] =>
   (fields ?? USUAL_FIELDS[of]).filter((field) => Object.hasOwn(FRONT_FIELDS[of], field));
 
+const isTime = (of: FrontKind, field: string): boolean =>
+  !!(FRONT_FIELDS[of] as Record<string, FrontField>)[field]?.time;
+
 /**
  * The first rows, and how many there are; of groups the first rows of each, so that a long one does not push the others off
- * the list.
+ * the list. Only of months it is the latest that count.
  */
 export function listQuery(block: ListBlock, look: Look): Sql {
   const { of, where, group } = block;
@@ -44,7 +57,7 @@ export function listQuery(block: ListBlock, look: Look): Sql {
   const { from, row, rank, value } = KINDS[of];
   const those = sql`from ${from} where ${rowsOf(of, look, where)}`;
   const limit = sql`limit ${block.limit ?? USUAL_LIMIT}`;
-  if (!group)
+  if (!group || isTime(of, group))
     return shownOf(
       block,
       look,
@@ -79,11 +92,13 @@ export function shownOf(block: ListBlock, { reader, project }: WideLook, chosen:
   return sql`select ${columns(shown)} from (${chosen}) one cross join ${from} where ${row} = one."row" order by ${orderOf(block)}`;
 }
 
-function orderOf({ of, group, sort }: ListBlock): Sql {
+function orderOf({ of, group, sort: asked }: ListBlock): Sql {
   const { rank, usual } = KINDS[of];
+  const byMonth = !!group && isTime(of, group);
+  const sort = asked ?? (byMonth ? `-${group}` : undefined);
   const field = sort?.replace(/^-/, "");
   return columns([
-    ...(group && rank[group] ? [rank[group]] : []),
+    ...(group && !byMonth && rank[group] ? [rank[group]] : []),
     ...(field && rank[field] ? [sort === field ? rank[field] : sql`${rank[field]} desc`] : []),
     usual,
   ]);
@@ -105,23 +120,23 @@ export const drawList: Draw<ListBlock, ListRow[] | LeafRow[]> = (block, rows, sc
 
 export function drawGroups(block: ListBlock, rows: ListRow[], scene: Scene): Html[] {
   const draw = block.as === "table" ? drawTable : drawRows;
-  return groupsOf(block, rows).map((group) => {
+  return groupsOf(block, rows, scene.screen).map((group) => {
     const heading = group.name === undefined ? null : drawHeading(block, group, scene);
     return html`${heading}${draw(block, group.rows, scene)}`;
   });
 }
 
 interface Group {
-  /** Undefined: the list has no groups. Null: these have nothing in the field. */
+  /** Undefined: the list has no groups. Null: these have nothing in the field. Of a time, the name of the month. */
   name?: string | number | null;
   rows: ListRow[];
 }
 
-function groupsOf({ group: field }: ListBlock, rows: ListRow[]): Group[] {
+function groupsOf({ of, group: field }: ListBlock, rows: ListRow[], { clock }: Screen): Group[] {
   if (!field) return [{ rows }];
   const groups: Group[] = [];
   for (const row of rows) {
-    const name = row[field] ?? null;
+    const name = isTime(of, field) ? monthName(String(row[field]), clock) : (row[field] ?? null);
     if (groups.at(-1)?.name !== name || !groups.length) groups.push({ name, rows: [] });
     groups.at(-1)!.rows.push(row);
   }
@@ -131,6 +146,8 @@ function groupsOf({ group: field }: ListBlock, rows: ListRow[]): Group[] {
 /** What a group has in common, and how many there are; when not all of them are shown, it leads to them. */
 function drawHeading({ of, group, where }: ListBlock, { name, rows }: Group, scene: Scene): Html {
   const { lang } = scene.screen;
+  // The browser asks for it once more, if its months begin at another time (frame.browser.ts).
+  if (isTime(of, group!)) return html`<h3 class="h" data-days>${name}</h3>`;
   const count = rows[0]!.in_group ?? rows.length;
   const those: Where | null = name === null || name === undefined ? null : { [group!]: wordOf(group!, name) };
   const says = html`${those ? nameOfRows(lang, of, those) : FRONT_WORDS[lang].noMilestone}<span class="n">${count}</span>`;
@@ -139,12 +156,11 @@ function drawHeading({ of, group, where }: ListBlock, { name, rows }: Group, sce
   return html`<h3 class="h"><a href="${all}">${says}${icon("next", 16)}</a></h3>`;
 }
 
-const TIMES = ["updated", "opened", "created"];
 /** These say what people have written, which may be long. All others stay on one line. */
 const WORDS = ["milestone", "label", "by", "blocked", "pulls"];
 /** One time stands at the end of the line, where all of them make a column. In the left pane it would take a third of it. */
-const timeAtEnd = (fields: readonly string[], { region }: Scene) =>
-  region === "left" ? undefined : fields.findLast((field) => TIMES.includes(field));
+const timeAtEnd = (of: FrontKind, fields: readonly string[], { region }: Scene) =>
+  region === "left" ? undefined : fields.findLast((field) => isTime(of, field));
 
 const drawRows = (block: ListBlock, rows: ListRow[], scene: Scene): Html =>
   html`<div class="rows">${rows.map((row) => line(lineOf(block, row, scene)))}</div>`;
@@ -152,7 +168,7 @@ const drawRows = (block: ListBlock, rows: ListRow[], scene: Scene): Html =>
 /** What a line says of one of the rows. */
 export function lineOf(block: ListBlock, row: ListRow, scene: Scene): Line {
   const fields = fieldsOf(block).filter((field) => field !== "title");
-  const last = timeAtEnd(fields, scene);
+  const last = timeAtEnd(block.of, fields, scene);
   const under = fields.filter((field) => field !== last);
   return {
     href: rowAddress(scene, block.of, row.id),
@@ -175,11 +191,11 @@ export function lineOf(block: ListBlock, row: ListRow, scene: Scene): Line {
 function drawTable(block: ListBlock, rows: ListRow[], scene: Scene): Html {
   const t = FRONT_WORDS[scene.screen.lang];
   const fields = fieldsOf(block).filter((field) => field !== "title");
-  const last = timeAtEnd(fields, scene);
+  const last = timeAtEnd(block.of, fields, scene);
   const kind = (field: string) =>
     [
       !WORDS.includes(field) && "short",
-      (TIMES.includes(field) || field === "version" || field === "comments") && "r",
+      (isTime(block.of, field) || field === "version" || field === "comments") && "r",
       field === last && "at",
     ]
       .filter(Boolean)
@@ -241,10 +257,8 @@ function drawValue(field: string, row: ListRow, { screen }: Scene): Piece {
 const PULLS = 3;
 
 /** Only what is above the ordinary is worth a word in a row. */
-function drawUrgency(row: ListRow, { screen }: Scene): Piece {
-  const priority = wordOf("priority", row["priority"]!);
-  return (priority === "urgent" || priority === "high") && FRONT_WORDS[screen.lang].priorities[priority];
-}
+const drawUrgency = ({ state, priority }: ListRow, { screen }: Scene): Piece =>
+  state && urgency({ state, priority: Number(priority) }, screen.lang);
 
 /** "#12", or the whole address if it is no pull request of GitHub. */
 const pullName = (url: string): string => /\/pull\/(\d+)/.exec(url)?.[1]?.replace(/^/, "#") ?? url;

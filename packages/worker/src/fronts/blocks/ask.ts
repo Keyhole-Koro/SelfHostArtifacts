@@ -9,6 +9,7 @@ import { type Draw, listAddress, rowAddress, type Scene } from "../scene.ts";
 import { FRONT_WORDS } from "../words.ts";
 
 export type AskBlock = Extract<FrontBlock, { show: "ask" }>;
+export const asks = (block: FrontBlock): block is AskBlock => block.show === "ask";
 
 /** An issue that waits for the owner, with what is asked. */
 export interface AskRow extends AskedIssue {
@@ -28,6 +29,12 @@ export const drawAsk: Draw<AskBlock, AskRow[]> = (_block, rows, scene) => {
   const others = rows[0]!.total - rows.length;
   const all = listAddress(scene.look, "issues", { waiting: true });
   return html`${drawAskedIn(rows, scene)}${others > 0 ? more(all, FRONT_WORDS[scene.screen.lang].others(others)) : null}`;
+};
+
+/** That nothing waits, or nothing of what is picked. */
+export const drawNothingWaits = ({ screen, look }: Scene): Html => {
+  const t = FRONT_WORDS[screen.lang].nothing;
+  return html`<p class="empty">${look.picked.issues ? t.waitingHere : t.waiting}</p>`;
 };
 
 export const drawAskedIn = (rows: AskRow[], scene: Scene): Html =>

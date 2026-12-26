@@ -6,7 +6,7 @@ import type { Around } from "../../fronts/around.ts";
 import type { AnyRows } from "../../fronts/blocks/index.ts";
 import { MOST_LEAVES } from "../../fronts/blocks/tree.ts";
 import { type Inside, type InsideDrawn, inside } from "../../fronts/inside.ts";
-import { hasTree } from "../../fronts/regions.ts";
+import { marksPage } from "../../fronts/regions.ts";
 import { siteScreen } from "../../site/screen.ts";
 import { type Frame, homePlace, leftPlace, pagesAddress, type RailProject } from "../../ui/frame.ts";
 import { type Html, html, type Piece } from "../../ui/html.ts";
@@ -41,19 +41,19 @@ export async function pageFrame(
   const pagesAround = treeQuery(c.var.work.actor, page.project);
   if (it) {
     const { lang } = it.screen;
-    // Where the left pane holds no tree of the pages, those around this one stand there first, and it is marked there.
-    const isInTree = it.front && hasTree(it.front.shape, it.there);
+    // Where the left pane does not have the pages, those around this one stand there first, and it is marked there.
+    const isAtLeft = !!it.front && marksPage(it.front.shape);
     const screen = await inside(it, {
       ...thing,
       at: "pages",
-      page: isInTree ? page.id : undefined,
-      queries: isInTree ? queries : [...queries, pagesAround],
+      page: isAtLeft ? page.id : undefined,
+      queries: isAtLeft ? queries : [...queries, pagesAround],
       draw(answers) {
         const { trail = [], ...drawn } = draw(answers, { screen: it.screen, projects: it.projects });
         return {
           ...drawn,
           trail: [{ label: KIND_WORDS[lang].pages, href: pagesAddress(it.project.name) }, ...trail],
-          left: !isInTree && branch(page, (answers.at(-1) ?? []) as TreeRow[], lang),
+          left: !isAtLeft && branch(page, (answers.at(-1) ?? []) as TreeRow[], lang),
           pulse: pulse?.(it.pulse),
         };
       },

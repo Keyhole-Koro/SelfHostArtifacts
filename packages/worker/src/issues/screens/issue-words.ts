@@ -27,7 +27,6 @@ export const ISSUE_WORDS = inLanguages({
     updated: "Updated",
     none: "None",
     madeBy: (who: string) => `${who} opened it`,
-    urgency: (priority: string) => `${priority} priority`,
 
     // What it has to do with others
     together: "What belongs to it",
@@ -57,15 +56,17 @@ export const ISSUE_WORDS = inLanguages({
     unref: "The link is taken off",
 
     // Deciding
+    seePull: "View PR",
+    finish: "Mark as done",
     waits: "Waits for your decision",
     toWaiting: "Put on my list",
-    answered: (key: string) => `${key} is answered`,
     remove: "Delete the issue",
 
     // Talking
     talk: "Comments and history",
     comments: "Comments",
     comment: "Comment",
+    tell: "Tell the agent",
     write: "Write a comment",
     send: "Comment",
     reply: "Reply",
@@ -127,7 +128,6 @@ export const ISSUE_WORDS = inLanguages({
     updated: "更新",
     none: "なし",
     madeBy: (who) => `${who}が作成`,
-    urgency: (priority) => `優先度 ${priority}`,
 
     together: "つながり",
     parts: "内訳",
@@ -155,14 +155,16 @@ export const ISSUE_WORDS = inLanguages({
     unlinked: (key) => `${key}とのつながりを外しました`,
     unref: "リンクを外しました",
 
+    seePull: "PRを見る",
+    finish: "完了にする",
     waits: "判断待ち",
     toWaiting: "判断待ちにする",
-    answered: (key) => `${key}に答えました`,
     remove: "課題を削除",
 
     talk: "コメントと履歴",
     comments: "コメント",
     comment: "コメント",
+    tell: "エージェントに伝える",
     write: "コメントを書く",
     send: "コメントする",
     reply: "返信",

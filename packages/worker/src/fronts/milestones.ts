@@ -1,5 +1,5 @@
 /** Blocks name milestones, which are renamed and deleted elsewhere. */
-import type { Shape } from "@artifact/shared";
+import type { FrontBlock, Shape } from "@artifact/shared";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { isKnownStep } from "./check.ts";
@@ -53,9 +53,9 @@ export async function renameOnFront(work: Work, project: string, names: NewNames
   return statements;
 }
 
-/** Of the milestones that blocks of a shape name, those that are not there any more, each as a row with its `name`. */
-export const goneQuery = (project: string, shape: Shape): Sql =>
-  sql`select value as name from json_each(${JSON.stringify(milestonesIn(shape))})
+/** Of the milestones that a block names, or one of a shape, those that are not there any more, each as a row with its `name`. */
+export const goneQuery = (project: string, named: Shape | FrontBlock): Sql =>
+  sql`select value as name from json_each(${JSON.stringify(milestonesIn(named))})
     where value not in (select name from issue_milestones where project = ${project})`;
 
 /** The names of milestones in what blocks say, each once. */

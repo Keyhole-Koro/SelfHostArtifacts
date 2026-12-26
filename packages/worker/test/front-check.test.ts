@@ -67,7 +67,7 @@ describe("what is wrong with a front", () => {
 
   it("is told with the place, what there is instead, and what was probably meant", () => {
     expect(wrong({ ...work, group: "status" })).toEqual([
-      'centre.work: group: There is no field "status". Did you mean "state"? There are state, priority, milestone and waiting.',
+      'centre.work: group: There is no field "status". Did you mean "state"? There are state, priority, milestone, waiting, opened and updated.',
     ]);
     expect(wrong({ ...work, where: { milestone: "Lunch", priority: "hihg" } })).toEqual([
       'centre.work: where.milestone: There is no value "Lunch". There are Launch and Moorings.',
@@ -86,6 +86,10 @@ describe("what is wrong with a front", () => {
     expect(wrong({ ...work, group: "label" })[0], "a row can have many labels").toContain('There is no field "label"');
     expect(wrong({ ...work, sort: "title" })[0]).toContain("There are priority, opened and updated.");
     expect(wrong({ ...work, sort: "-updated" })).toEqual([]);
+    expect(wrong({ ...work, group: "updated" }), "by months").toEqual([]);
+    expect(wrong({ ...work, group: "updated", sort: "opened" })).toEqual([
+      'centre.work: sort: months stand in the order of "updated", so leave this out.',
+    ]);
     expect(wrong({ show: "pick", of: "issues", field: "title" }, "left")[0]).toContain('There is no field "title"');
     expect(wrong({ ...work, as: "tree" })).toEqual(["centre.work: as: only pages make a tree."]);
     const tree = { ...work, of: "pages", as: "tree" };
@@ -98,7 +102,7 @@ describe("what is wrong with a front", () => {
   it("is a page that the project does not have", () => {
     expect(wrong({ id: "map", show: "page", page: "home" })).toEqual([]);
     expect(wrong({ id: "map", show: "page", page: "elsewhere" })).toEqual([
-      'centre.map: page: this project has no page "elsewhere". Give its id (the end of its address), "home" or "stopped".',
+      'centre.map: page: this project has no page "elsewhere". Give its id (the end of its address), "home", "newest" or "stopped".',
     ]);
   });
 

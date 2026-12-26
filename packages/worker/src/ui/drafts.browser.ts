@@ -22,8 +22,13 @@ export function keepDraft(field: Field): void {
   else keep(nameOf(field), base ? JSON.stringify({ text: field.value, base: base.value }) : field.value);
 }
 
-export function forgetDrafts(form: HTMLFormElement): void {
-  for (const field of all<Field>("[data-draft]", form)) keep(nameOf(field));
+/** What it returns makes drafts of them again, where nothing else was begun since. */
+export function forgetDrafts(form: HTMLFormElement): () => void {
+  const drafts = all<Field>("[data-draft]", form).map((field) => [nameOf(field), kept(nameOf(field))] as const);
+  for (const [name] of drafts) keep(name);
+  return () => {
+    for (const [name, draft] of drafts) if (!kept(name)) keep(name, draft);
+  };
 }
 
 export function restoreDrafts(root: ParentNode): void {

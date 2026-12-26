@@ -5,7 +5,7 @@ import { inLanguages } from "../../ui/lang.ts";
 import { form, time, title } from "../../ui/parts.ts";
 import type { CommentBy } from "../detail.ts";
 import type { HistoryRow } from "../history.ts";
-import { shortAddress, whoActed, whoWrote } from "../pieces.ts";
+import { headOf, shortAddress, whoActed, whoWrote } from "../pieces.ts";
 import { choicesOf } from "../rows.ts";
 import { type Detail, happened, type Naming, together } from "./happened.ts";
 import { ISSUE_WORDS } from "./issue-words.ts";
@@ -141,13 +141,10 @@ function reply(shown: Shown, comment: CommentBy): Html {
 function said(shown: Shown, one: CommentBy, under?: Piece): Html {
   const { screen, isOwner } = shown;
   const t = ISSUE_WORDS[screen.lang];
-  const { id, asks, answers, settled_at, author_user, device_name, created_at, edited_at } = one;
+  const { asks, settled_at, author_user, device_name, edited_at } = one;
   const waits = asks === 1 && !settled_at && isOwner;
   return comment(screen, {
-    id,
-    who: whoWrote(one, screen),
-    at: created_at,
-    tag: asks === 1 ? t.question : answers === 1 && t.decided,
+    ...headOf(one, screen),
     also: [author_user && device_name && t.via(device_name), edited_at && t.edited],
     ways: waysWith(shown, one),
     text: waits ? html`<p class="soft"><a href="#ask">${title(t.askedAbove)}</a></p>` : text(shown, one),

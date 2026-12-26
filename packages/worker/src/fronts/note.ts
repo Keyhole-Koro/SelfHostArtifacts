@@ -21,9 +21,8 @@ interface NoteRow {
   wish: string | null;
   /** Null: no hint is due, or nobody has opened the front yet. */
   standard: Standard | null;
-  newest: number | null;
-  pages: number;
-  filed: number;
+  /** The one that it would begin with today; null too once somebody has judged the one that is there. */
+  fits: Standard | null;
   /** Open questions without choices, counted up to MANY. */
   typed: number;
 }
@@ -33,10 +32,9 @@ interface NoteRow {
  * those of the project instead.
  */
 export const noteQuery = (project: string, now: Date): Sql =>
-  sql`select f.standard, f.newest,
+  sql`select f.standard,
       (select text from front_wishes where project = p.name and done_at is null order by id limit 1) as wish,
-      exists (select 1 from artifacts where project = p.name and deleted_at is null) as pages,
-      exists (select 1 from issues where project = p.name and deleted_at is null) as filed,
+      case when f.standard is not null and f.newest = 0 then ${standardFor(project)} end as fits,
       (select count(*) from (select 1 from issues i join issue_comments c on c.issue_id = i.id
         where i.decision_at > '' and +i.project = ${project} and i.deleted_at is null
           and ${OPEN_QUESTION} and c.choices is null limit ${MANY})) as typed
@@ -63,11 +61,10 @@ async function noteIn({ db, later }: Work, project: string, to: "change" | "list
   return hint;
 }
 
-function hintIn(project: string, { standard, newest, pages, filed, typed }: Omit<NoteRow, "wish">): string | undefined {
+function hintIn(project: string, { standard, fits, typed }: Omit<NoteRow, "wish">): string | undefined {
   if (!standard) return undefined;
-  const fits = standardFor({ counts: { pages }, hasIssues: !!filed });
   // Once somebody has changed the front, or found that it is good as it is, that holds.
-  if (!newest && fits && fits !== standard)
+  if (fits && fits !== standard)
     return `${project} still has the front for ${STANDARD_IS_FOR[standard]} that it began with, though the one for ${STANDARD_IS_FOR[fits]} may fit better by now. front_read tells how to judge that (artifact front read --guide in a shell).`;
   if (typed === MANY)
     return `In ${project}, ${MANY} or more questions wait for the user with no choices to tap (issue_list with waiting). Where an answer can be picked, give yours some: issue_comment with edit, choices and recommended.`;

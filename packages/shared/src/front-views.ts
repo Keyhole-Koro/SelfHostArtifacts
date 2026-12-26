@@ -15,8 +15,8 @@ export interface FrontCounts {
   waiting: number;
 }
 
-/** The two standard fronts, one of which a project begins with, and what agents are told that each is for. */
-export const STANDARD_IS_FOR = { work: "work", read: "reading" } as const;
+/** The standard fronts, one of which a project begins with, and what agents are told that each is for. */
+export const STANDARD_IS_FOR = { work: "work", read: "reading", log: "a log" } as const;
 
 /** A line of the history. */
 export interface FrontChangeSummary {

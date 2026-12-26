@@ -197,8 +197,7 @@
   margin: 0;
 }
 .ghost:has(> .row) {
-  padding: 0;
-  border-radius: 12px;
+  --room: 0px;
   background: none;
 }
 :root:has(> body > .ghost) {

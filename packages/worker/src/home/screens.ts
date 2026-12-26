@@ -13,7 +13,8 @@ import { type PulseRow, pulseOf, sitePulseQuery } from "../fronts/pulse.ts";
 import { tidy } from "../fronts/shape.ts";
 import { STANDARD_SHAPES, type Standard } from "../fronts/standard.ts";
 import { shapeFor } from "../fronts/waiting.ts";
-import { type AskedIssue, askedQuery, drawAsked } from "../issues/asked.ts";
+import { FRONT_WORDS } from "../fronts/words.ts";
+import { type AskedIssue, askedQuery, drawAsked, type JustSaid, justSaidQuery } from "../issues/asked.ts";
 import { OPEN } from "../issues/rows.ts";
 import { type RailRow, railProjects, railQuery } from "../projects/rail.ts";
 import { addressNow } from "../site/before.ts";
@@ -33,16 +34,15 @@ const QUESTIONS = 4;
 const PAGES = 8;
 
 type AskedRow = AskedIssue & { total: number };
-/** Nothing opens beside what stands here. */
-const addressOf = (key: string): string => `/issues/${key}`;
 
 homeScreens.get("/", signedIn, async (c) => {
   const now = addressNow(new URL(c.req.url));
   if (now) return c.redirect(now, 302);
   const { work } = c.var;
   const owner = isOwner(work.actor);
-  const [[pulse], rail, rows, latest, [loose], asked] = await allOf<
-    [PulseRow, RailRow, ProjectRow, LatestPage, { n: number }, AskedRow]
+  const screen = screenOf(c);
+  const [[pulse], rail, rows, latest, [loose], asked, [said]] = await allOf<
+    [PulseRow, RailRow, ProjectRow, LatestPage, { n: number }, AskedRow, JustSaid]
   >(work.db, [
     // First: what changes from here on is noticed the next time.
     sitePulseQuery(work),
@@ -53,8 +53,8 @@ homeScreens.get("/", signedIn, async (c) => {
     owner
       ? askedQuery(sql`i.decision_at is not null and i.deleted_at is null and i.state in ${OPEN}`, QUESTIONS)
       : sql`select null where false`,
+    justSaidQuery(screen),
   ]);
-  const screen = screenOf(c);
   const projects = railProjects(rail);
   const isEmpty = !projects.length && !latest.length;
   const works = owner && rows.some(({ issue }) => issue);
@@ -72,7 +72,7 @@ homeScreens.get("/", signedIn, async (c) => {
       projects,
       body: html`<main class="home" aria-labelledby="${HERE}"><header class="head"><div class="line">${dayHeading(screen.clock)}</div></header>${body}</main>`,
       pulse: { now: pulseOf(pulse), at: "/pulse" },
-      toast: thingLine(screen, addressOf),
+      toast: thingLine(screen, said),
     }),
   );
 });
@@ -80,12 +80,13 @@ homeScreens.get("/", signedIn, async (c) => {
 /** The issues that wait for the owner, in all projects. While none does, a line says so where issues are kept. */
 function waiting(asked: AskedRow[], screen: Screen, works: boolean): Piece {
   const t = HOME_WORDS[screen.lang];
-  if (!asked.length) return works && html`<p class="paper waiting soft">${t.nothingWaits}</p>`;
+  const none = FRONT_WORDS[screen.lang].nothing.waiting;
+  if (!asked.length) return works && html`<section class="paper waiting"><p class="empty">${none}</p></section>`;
   const { total } = asked[0]!;
   const mayAnswer = screen.viewer.sessionKind === "full";
   return html`<section class="paper waiting"><h2>${t.waiting}${count(total)}</h2>${drawAsked(asked, screen, {
     mayAnswer,
-    leadsTo: addressOf,
+    leadsTo: (key) => `/issues/${key}`, // Nothing opens beside what stands here.
     named: true,
   })}${total > asked.length && more("/issues?issues.waiting=true", t.moreWait(total - asked.length))}</section>`;
 }
