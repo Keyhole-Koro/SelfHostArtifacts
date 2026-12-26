@@ -1,5 +1,5 @@
 /** What is said about a passage of a page: a marker at the passage, and a card that opens there. */
-import { beforeAll, describe, it } from "@okiba/testing";
+import { beforeAll, describe, it } from "@rolltop/testing";
 import type { FrameLocator, Locator, Page } from "playwright";
 import { browserGet, browserPost, signedJson } from "../test/support/helpers.ts";
 import { comeBack, DESK, expect, hold, inside, mayLog, onPaper, open, PHONE, paper, TABLET } from "./browser.ts";
