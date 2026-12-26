@@ -40,6 +40,10 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   or your agents change it: see [docs/projects.md](docs/projects.md).
 - **All screens are new**, for a phone, a tablet and a desk, in light and dark, and in English and Japanese. Going from
   one to another keeps your place, and what you typed.
+- **Back takes one step out of what you stepped into.** What opens beside a screen (the comments, details and versions
+  of a page, an issue beside a list) is one step, however often you look and whatever you look at. Closing it, saving and
+  cancelling lead back to the step before, so that Back never opens again what you have closed, and never shows the same
+  screen twice.
 - **New editors** for Markdown and HTML. Drafts stay in the browser, a change of one word changes one word in the file, and
   the HTML editor shows which file a mistake is in.
 - **What you have to decide** can have choices to press, and says which one the agent would take.

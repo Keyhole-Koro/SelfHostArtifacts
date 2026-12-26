@@ -71,6 +71,9 @@ addEventListener("hashchange", ({ oldURL }) => {
   told();
 });
 
+/** The sheet that is up came with a step of its own, from the same screen without it. */
+export const isSheetAStep = (): boolean => openedHere && isSheetUp();
+
 /** Closes what was asked for, and tells whether there was something. What was chosen has a link of its own for that. */
 export function closeSheet(): boolean {
   if (left()?.matches(".open")) {

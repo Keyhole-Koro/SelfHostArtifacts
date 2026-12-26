@@ -49,7 +49,7 @@ describe("the screen of a project", () => {
     await expect(beside).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(beside).toHaveCount(0);
-    await page.goBack();
+    await page.goForward(); // Closing it was the step back to the lists alone.
     await expect(beside).toBeVisible();
   });
 

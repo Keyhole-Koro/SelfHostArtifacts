@@ -11,7 +11,17 @@ import "./frame/keys.browser.ts";
 import { revealInLines } from "./frame/lines.browser.ts";
 import { closeSheet, dropSheet, fold, isUp, phone, told } from "./frame/sheets.browser.ts";
 import { toast } from "./frame/toast.browser.ts";
-import { goingTo, type How, isNear, isShown, send, turn } from "./frame/turn.browser.ts";
+import {
+  goingTo,
+  type How,
+  isNear,
+  isShown,
+  isSteppingBack,
+  leadsBack,
+  send,
+  stepBack,
+  turn,
+} from "./frame/turn.browser.ts";
 import { writeOn } from "./frame/writing.browser.ts";
 import type { Way } from "./go.browser.ts";
 import type { Lang } from "./lang.ts";
@@ -61,7 +71,7 @@ document.addEventListener("click", (event) => {
   else if (href.startsWith("#"))
     return; // a sheet, which the style opens (:target)
   else if (link.matches("[data-choose-project]") && phone.matches) location.hash = "projects";
-  else if (isNear(new URL(link.href))) go(link.href, "push", heldBy(link));
+  else if (isNear(new URL(link.href))) void go(link.href, "push", heldBy(link), staysAtStep(link));
   // The sheet in which another project was chosen does not stand open when one comes back.
   else return dropSheet();
   event.preventDefault();
@@ -80,7 +90,7 @@ async function showOrFold(side: "left" | "right"): Promise<void> {
   fold(side);
   const panel = document.querySelector<HTMLAnchorElement>(".panel [data-close]");
   if (wasUp || isUp(side) || !panel) return;
-  await turn(panel.href, "push");
+  await go(panel.href, "push", null, true);
   if (!isUp(side)) fold(side);
 }
 
@@ -95,19 +105,33 @@ function heldBy(link: HTMLAnchorElement): Element | null {
 const linkOfRow = (target: Element): HTMLAnchorElement | null =>
   getSelection()?.isCollapsed === false ? null : (target.closest("tr[data-row]")?.querySelector("a[href]") ?? null);
 
-function go(address: string, how: How, held?: Element | null): void {
+/**
+ * Back takes one step out of what one has stepped into. So what one looks at beside a screen is one step at most, however
+ * often one looks: a link that only changes what a step shows goes there in the place of that step. Such is one in a
+ * switch (`.seg`), one that says so (`data-swap`), one that closes or gives up what is open, and any to the same screen
+ * while something stands beside it. Only what opens beside a screen that has nothing there is a step of its own.
+ */
+const staysAtStep = (link: HTMLAnchorElement): boolean =>
+  link.matches(".seg a, [data-swap], [data-close], [data-give-up], .grab, .shade") ||
+  (link.pathname === location.pathname && isBesideOpen());
+/** Something stands where the right pane does: a panel, or what was chosen in a list. */
+const isBesideOpen = (): boolean => !!document.querySelector(".panel, .chosen");
+
+/** `inPlace`: in the place of this step. Where the step was opened from there, that is the step back, which is there at once. */
+function go(address: string, how: How, held?: Element | null, inPlace = false): Promise<void> {
   clearTimeout(soon); // whoever goes on has left the search
-  void turn(address, how, held);
+  if (inPlace && leadsBack(address)) return stepBack().then(() => turn(location.href, "back", held));
+  return turn(address, how, held, inPlace);
 }
 
 addEventListener("popstate", () => {
-  if (!isShown()) go(location.href, "back");
+  if (!isShown() && !isSteppingBack()) void go(location.href, "back");
 });
 
 // The script of a screen leads somewhere (go.browser.ts).
 document.addEventListener("go", (event) => {
   const { address, how } = (event as CustomEvent<Way>).detail;
-  go(address, how);
+  void go(address, how);
 });
 
 document.addEventListener("submit", (event) => {
@@ -127,7 +151,7 @@ function find(form: HTMLFormElement): void {
   if (now.has("open") && !query.has("q")) query.set("open", now.get("open")!);
   const url = new URL(form.action);
   url.search = query.toString();
-  if (url.href !== goingTo()) go(url.href, now.has("q") ? "replace" : "push");
+  if (url.href !== goingTo()) void go(url.href, now.has("q") ? "replace" : "push", null, isBesideOpen());
 }
 
 let soon: ReturnType<typeof setTimeout> | undefined;

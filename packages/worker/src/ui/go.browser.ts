@@ -14,3 +14,11 @@ export function showPart(hash: string): void {
   location.replace(hash);
   history.replaceState(state, "");
 }
+
+/**
+ * Adds a step to the history of the browser at the address that is there, with what a script keeps at it. Where the step
+ * before was opened from is not true of this one, and stays there (frame/turn.browser.ts).
+ */
+export function stepHere(kept: object): void {
+  history.pushState({ ...history.state, ...kept, from: undefined }, "");
+}

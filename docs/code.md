@@ -179,7 +179,11 @@ next without loading a page: it fetches the HTML of the next one and changes wha
 - a script hears what happens on the document (`on()` in `ui/dom.browser.ts`) and keeps no element of a screen for later;
 - `turned` is said on the document when another screen is there, or something new on the same one;
 - what an element with `data-own` holds belongs to the script that filled it, and stays;
-- a list has its keys (`data-key`, or the address of a row), so that a row that has moved is still the same one.
+- a list has its keys (`data-key`, or the address of a row), so that a row that has moved is still the same one;
+- a link is a step in the history of the browser, unless it only changes what a step shows: one in a switch (`.seg`), one
+  that closes (`data-close`) or gives up (`data-give-up`), any to the same path while something stands beside the centre,
+  and one that says so itself (`data-swap`). What leads to where a step was opened from, such as the answer to a form, is
+  the step back. No screen counts steps for that: see 「戻る」 in [design.md](design.md).
 
 A screen that stays open asks twice a minute for a few words that change when anything on it does (`fronts/pulse.ts`), and
 reads the rest only then.

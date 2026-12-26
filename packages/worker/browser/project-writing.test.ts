@@ -22,7 +22,7 @@ describe("what one writes on the screen of a project", () => {
     await answer(page).last().fill("The red one, as it");
     await follow(centre(page), "Paint the pier");
     await expect(beside(page, "HAR-2")).toBeVisible();
-    await page.goBack();
+    await follow(centre(page), "HAR-1");
     await expect(answer(beside(page, "HAR-1"))).toHaveValue("The red one, as it");
     await page.reload();
     await expect(answer(beside(page, "HAR-1"))).toHaveValue("The red one, as it");

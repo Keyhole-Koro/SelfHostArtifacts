@@ -8,7 +8,7 @@ import { keepScreen, type Look, screenBefore } from "./before.browser.ts";
 import { keepFocus } from "./focus.browser.ts";
 import { glide } from "./glide.browser.ts";
 import { morph } from "./morph.browser.ts";
-import { dropSheet, isSheetUp, keepSheet } from "./sheets.browser.ts";
+import { dropSheet, isSheetAStep, isSheetUp, keepSheet } from "./sheets.browser.ts";
 import { keepSpots } from "./spots.browser.ts";
 import { say } from "./toast.browser.ts";
 import { SCRIPT_WORDS } from "./words.ts";
@@ -74,12 +74,46 @@ const rest = (): Promise<unknown> =>
  */
 export type How = "push" | "replace" | "back" | "refresh";
 
-/** `held` is an element whose place on the screen stays the same, as it is under the finger. */
-export async function turn(address: string, how: How = "push", held?: Element | null): Promise<void> {
+/**
+ * What a step in the history has with it: the address from which it was opened, where this script has added it. So what
+ * is closed, given up or answered there leads back to that step, and not to a second one like it (`leadsBack`).
+ */
+interface Step {
+  from?: string;
+}
+const stepNow = (): Step => (history.state as Step | null) ?? {};
+
+/** Whether this step was opened from that address: going there is then the step back. */
+export function leadsBack(address: URL | string): boolean {
+  const { pathname, search } = new URL(address, location.href);
+  return stepNow().from === pathname + search;
+}
+
+let back: Promise<void> | undefined;
+/** The browser is on its way to the step before, because something here has asked for that (`stepBack`). */
+export const isSteppingBack = (): boolean => !!back;
+/** Takes the step back, once however often it is asked for meanwhile. Resolves when the browser is there. */
+export function stepBack(): Promise<void> {
+  back ??= new Promise((done) => {
+    const there = () => {
+      back = undefined;
+      done();
+    };
+    addEventListener("popstate", there, { once: true });
+    history.back();
+  });
+  return back;
+}
+
+/**
+ * `held` is an element whose place on the screen stays the same, as it is under the finger. `inPlace`: what comes is
+ * gone to, and stands in the place of this step all the same, as it only changes what the step shows.
+ */
+export async function turn(address: string, how: How = "push", held?: Element | null, inPlace = false): Promise<void> {
   const signal = ask(address);
   const [at, folded] = [addressNow(), document.cookie];
   const before = how === "back" ? screenBefore(at) : undefined;
-  if (before) await put(before, how, signal);
+  if (before) await put(before, how, signal, held);
   if (signal.aborted) return;
   const isAsked = how !== "refresh" && !before;
   root.classList.toggle("turning", isAsked);
@@ -88,12 +122,12 @@ export async function turn(address: string, how: How = "push", held?: Element | 
     // Whoever has gone forward again before the way back was there stays where they are.
     if (signal.aborted || (how === "back" && at !== addressNow())) return;
     // They have folded a pane meanwhile, and this one was drawn without knowing that.
-    if (document.cookie !== folded) return turn(address, how, held);
+    if (document.cookie !== folded) return turn(address, how, held, inPlace);
     if (!answer) return isAsked || lacksSomething() ? say(t.unreachable) : undefined;
     const isThere = answer.ok && isNear(answer.url);
     // The answer does not tell to which part of the screen the link leads.
     if (how === "push") answer.url.hash = new URL(address, location.href).hash;
-    if (isThere || how !== "refresh") await show(answer, isThere && before ? "refresh" : how, signal, held);
+    if (isThere || how !== "refresh") await show(answer, isThere && before ? "refresh" : how, signal, held, inPlace);
   } finally {
     isDone(signal);
   }
@@ -140,7 +174,13 @@ export async function send(form: HTMLFormElement, button: HTMLElement | null): P
   }
 }
 
-async function show(answer: Answer, how: How, signal: AbortSignal, held?: Element | null): Promise<void> {
+async function show(
+  answer: Answer,
+  how: How,
+  signal: AbortSignal,
+  held?: Element | null,
+  inPlace = false,
+): Promise<void> {
   const next = pageOf(answer.text);
   const url = withoutDid(answer.url);
   const to = app(next);
@@ -150,7 +190,10 @@ async function show(answer: Answer, how: How, signal: AbortSignal, held?: Elemen
   if (!isNear(url) || !to || isNewer) return how === "refresh" ? location.reload() : location.assign(answer.url);
   for (const [name, src] of wanted) if (!files.has(name)) document.head.append(make("script", { src }));
   find<HTMLMetaElement>('meta[name="csrf"]').content = csrf(next);
-  record(url, how);
+  // It ends where it began: the answer stands in the step from which this one was opened, and no second one like it.
+  if ((how === "replace" || inPlace) && leadsBack(url)) await stepBack();
+  if (signal.aborted) return;
+  record(url, how, inPlace);
   await put({ title: next.title, app: to }, how, signal, held);
 }
 
@@ -178,12 +221,20 @@ async function put({ title, app: to }: Look, how: How, signal: AbortSignal, held
 }
 
 /** Writes the address of the screen that comes into the history of the browser. */
-function record(url: URL, how: How): void {
-  if (how === "push" && !isSheetUp() && url.href !== location.href) history.pushState(null, "", url);
-  else if (how === "push" || how === "replace") {
-    if (how === "replace" && url.pathname === location.pathname) url.hash = location.hash;
-    history.replaceState(null, "", url); // The way back does not lead to a sheet.
+function record(url: URL, how: How, inPlace: boolean): void {
+  if (how !== "push" && how !== "replace") return;
+  const isStep = how === "push" && !inPlace && url.href !== location.href;
+  const from = addressNow();
+  if (isStep && !isSheetUp()) {
+    history.pushState({ from } satisfies Step, "", url);
+    return;
   }
+  if (how === "replace" && url.pathname === location.pathname) url.hash = location.hash;
+  // The way back does not lead to a sheet: the screen that was chosen in one takes the place of its step.
+  const step: Step = isStep && isSheetAStep() ? { from } : { from: stepNow().from };
+  // What else the step has with it belongs to the screen that it shows, such as the place in a page.
+  const kept = url.pathname === location.pathname ? (history.state as object | null) : null;
+  history.replaceState(kept || step.from !== undefined ? { ...kept, ...step } : null, "", url);
 }
 
 /** The style and the scripts of a page, each with its address, which is another one as soon as the file is. */

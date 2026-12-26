@@ -36,7 +36,7 @@ describe("what is known of a page", () => {
     await openBeside(page, "Comments");
     await follow(beside(page), "Close");
     await expect(beside(page)).toBeHidden();
-    await page.goBack();
+    await page.goForward(); // Closing it was the step back.
     await expect(beside(page).getByRole("textbox")).toBeVisible();
     await expect(inside(page, "Boat").getByRole("button")).toHaveText("Pressed");
   });

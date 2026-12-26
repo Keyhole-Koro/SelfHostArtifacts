@@ -12,7 +12,7 @@ import { find } from "../../ui/dom.browser.ts";
 import { restoreDrafts } from "../../ui/drafts.browser.ts";
 import { fitAll } from "../../ui/fit.browser.ts";
 import { morph } from "../../ui/frame/morph.browser.ts";
-import { goTo, showPart } from "../../ui/go.browser.ts";
+import { goTo, showPart, stepHere } from "../../ui/go.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
 import { stayAboveKeyboard } from "../editor/keyboard.browser.ts";
 import { readerActs, type Stage } from "./stage.browser.ts";
@@ -382,7 +382,7 @@ export function keepCard(stage: Stage, passages: () => Quote[]): Card {
     if (named()) goTo(addressWith(null), "replace");
     if (!phone.matches || stepped) return;
     stepped = true;
-    history.pushState({ ...history.state, card: DRAFT }, "");
+    stepHere({ card: DRAFT });
   }
   // The page has marked more than was selected, where only so the words are found at their place: the comment is about
   // what is marked.

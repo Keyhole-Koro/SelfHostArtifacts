@@ -81,7 +81,7 @@ export function drawPlaces(shape: Shape, filled: Filled, scene: Scene, chosen: s
     const tag = isLine(region) ? "cell" : `block is-${block.show}`;
     return html`<div class="movable ${tag}${block.id === chosen ? " chosen" : ""}" data-block="${block.id}" data-room="${roomFor(shape, { region, block }).join(" ")}"><div class="as-is" inert>${
       inner || html`<p class="soft">${name}</p>`
-    }</div><a class="hold" href="${addressWith(screen.url, { block: block.id === chosen ? null : block.id })}" draggable="false" aria-label="${name}"${attributes({ "aria-current": block.id === chosen && "true" })}><span class="grip">${icon("grip", 20)}</span></a></div>`;
+    }</div><a class="hold" href="${addressWith(screen.url, { block: block.id === chosen ? null : block.id })}" draggable="false" data-swap aria-label="${name}"${attributes({ "aria-current": block.id === chosen && "true" })}><span class="grip">${icon("grip", 20)}</span></a></div>`;
   })}${blocks.length ? null : html`<span class="slot">${isInvited && t.here}</span>`}`;
 }
 

@@ -2,6 +2,7 @@
  * On a narrow desk a paper covers what it was opened from, as if one had gone to another page. So it is a step in the
  * history of the browser there, and the way back closes it.
  */
+import { stepHere } from "../../ui/go.browser.ts";
 import type { Desk } from "./desk.browser.ts";
 import type { Paper } from "./state.ts";
 
@@ -19,7 +20,7 @@ export function stepOnto({ papers, isNarrow }: Desk): void {
   if (!isNarrow) return;
   const open = papers.all.length;
   history.replaceState({ ...step(), papers: open - 1 } satisfies Step, "");
-  history.pushState({ ...step(), papers: open, isOpening: true } satisfies Step, "");
+  stepHere({ papers: open, isOpening: true } satisfies Step);
 }
 
 /** On its way back, which takes a moment: a second press would lead out of the page. */
