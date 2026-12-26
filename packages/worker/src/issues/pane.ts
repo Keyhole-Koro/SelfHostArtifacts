@@ -46,7 +46,7 @@ const LAST_COMMENTS = 3;
 const SAID = sql`c.issue_id = i.id and not (i.decision_at is not null and ${OPEN_QUESTION})`;
 
 /** An issue of this project, or of any that they see. */
-export function paneQuery({ actor }: Reader, project: string | undefined, key: string): Sql {
+export function paneQuery({ actor }: Reader, project: string | undefined, key: string): Sql<PaneRow> {
   const [, tracker = "", number = ""] = /^([A-Za-z][A-Za-z0-9]*)-(\d{1,7})$/.exec(key) ?? [];
   // With the "+" SQLite finds the parts by their index on parent, and not by reading the whole project.
   const other = (which: Sql) => sql`(select json_group_array(json_object('key', key, 'title', title, 'state', state))

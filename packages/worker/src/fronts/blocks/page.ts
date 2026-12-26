@@ -15,7 +15,7 @@ export type PageBlock = Extract<FrontBlock, { show: "page" }>;
 /** The page itself; to go on where somebody stopped, all pages in their order. Of the newest one also when it came. */
 export type PageRow = Pick<LeafRow, "id" | "title"> & Partial<LeafRow> & { created_at?: string };
 
-export function pageQuery({ page }: PageBlock, look: Look): Sql {
+export function pageQuery({ page }: PageBlock, look: Look): Sql<PageRow> {
   if (page === "stopped") return allPages(look);
   const theirs = sql`a.project = ${look.project} and a.deleted_at is null and ${visibleTo(look.reader.actor)}`;
   if (page === "newest")

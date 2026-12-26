@@ -89,8 +89,7 @@ export async function deleteMember(db: D1Database, project: string, userId: stri
 }
 
 /** Everybody who sees a project (null: the pages in none), for letting them in on a page of it. */
-export const peopleQuery = (project: string | null): Sql =>
+export const peopleQuery = (project: string | null): Sql<{ id: string; name: string; role: string }> =>
   sql`select u.id, u.name, u.role from users u where ${whoSeesProject(project)} order by u.name`;
 
-export const peopleWhoCanSee = (db: D1Database, project: string | null) =>
-  all<{ id: string; name: string; role: string }>(db, peopleQuery(project));
+export const peopleWhoCanSee = (db: D1Database, project: string | null) => all(db, peopleQuery(project));

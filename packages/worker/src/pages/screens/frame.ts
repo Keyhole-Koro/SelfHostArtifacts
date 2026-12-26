@@ -11,7 +11,7 @@ export const frameAnswers = new Hono<AppEnv>();
 
 /** For a link that is followed now: it works for this person only, and for ten minutes. */
 const tokenFor = async (c: Context<AppEnv>, page: string, version: number): Promise<string> =>
-  (await mintContentToken(c.env.CONTENT_TOKEN_SECRET, page, version, undefined, c.var.viewer.userId)).token;
+  (await mintContentToken(c.env.CONTENT_TOKEN_SECRET, { page, version, user: c.var.viewer.userId })).token;
 
 /**
  * A fresh content URL. Without a lease, the source editor hands one to its frame before the last runs
@@ -21,14 +21,12 @@ const tokenFor = async (c: Context<AppEnv>, page: string, version: number): Prom
 frameAnswers.get("/a/:id/token", stillSignedIn, forScript, async (c) => {
   const { page, version } = await versionToSee(c.var.work, c.req.param("id"), c.req.query("v"));
   const leased = c.req.query("lease") === "1";
-  const { token, exp } = await mintContentToken(
-    c.env.CONTENT_TOKEN_SECRET,
-    page.id,
-    version.version,
-    undefined,
-    c.var.viewer.userId,
+  const { token, exp } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, {
+    page: page.id,
+    version: version.version,
+    user: c.var.viewer.userId,
     leased,
-  );
+  });
   return c.json({ src: frameSrc(token, version.entry), exp, title: page.title, version: version.version });
 });
 

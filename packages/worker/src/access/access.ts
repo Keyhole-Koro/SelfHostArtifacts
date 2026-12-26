@@ -32,6 +32,10 @@ export function projectChangeableBy(who: Actor, column: Sql): Sql {
   return sql`${column} in (select space from space_members where user_id = ${who.id} and role = 'editor')`;
 }
 
+/** The same as a question of its own, for a screen that asks it together with others. */
+export const mayChangeQuery = (who: Actor, project: string | null): Sql<{ may: number }> =>
+  sql`select ${projectChangeableBy(who, sql`${project}`)} as may`;
+
 /** They see the page `a` of the query, which is not in the trash. */
 export function visibleTo(who: Actor, a: Sql = sql`a`): Sql {
   if (isOwner(who)) return sql`true`;
@@ -68,8 +72,8 @@ export const whoSeesProject = (project: string | null): Sql => sql`(u.role = 'ro
     or not exists (select 1 from spaces s where s.name = ${project} and s.access = 'members')
     or exists (select 1 from space_members m where m.space = ${project} and m.user_id = u.id))`;
 
-/** The people `u` of a query who see the page with this id. */
-export const whoSees = (page: string): Sql => sql`(u.role = 'root' or (
+/** The people `u` of a query who see the page with this id, or with the one in a column. */
+export const whoSees = (page: string | Sql): Sql => sql`(u.role = 'root' or (
     not exists (select 1 from artifacts a join spaces s on s.name = a.project and s.access = 'members'
       where a.id = ${page} and not exists (select 1 from space_members m where m.space = s.name and m.user_id = u.id))
     and not exists (

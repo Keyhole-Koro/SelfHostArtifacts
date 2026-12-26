@@ -253,7 +253,7 @@ echo "$base" > "${f.work}/wrangler.base"; cat > /dev/null; echo "Uploaded secret
 });
 
 it("vault use: on Windows a tool is looked for as `vault push` looks for it, in the folders of the PATH", async () => {
-  // As far as it can be tried without one; how it is started there is in vault-windows.test.ts.
+  // As far as it can be tried without one; how it is started there is in program.test.ts.
   const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
   Object.defineProperty(process, "platform", { ...platform, value: "win32" });
   process.env["PATH"] = "";

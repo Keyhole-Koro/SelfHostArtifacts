@@ -58,12 +58,3 @@ export function loadConfig(env: Env): Config {
     devLogin,
   };
 }
-
-/** The bindings that search by meaning uses, typed down to the calls it makes. */
-export function semanticEnv(env: Env): import("../pages/semantic.ts").SemanticEnv {
-  return {
-    DB: env.DB,
-    AI: env.AI as unknown as import("../pages/semantic.ts").Embedder | undefined,
-    VECTORS: env.VECTORS as unknown as import("../pages/semantic.ts").VectorStore | undefined,
-  };
-}

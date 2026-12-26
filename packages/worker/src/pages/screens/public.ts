@@ -27,15 +27,8 @@ const unlisted: MiddlewareHandler<AppEnv> = async (c, next) => {
 publicScreens.get("/s/:id/:key", unlisted, async (c) => {
   const { id, key } = c.req.param();
   const { page, version } = await sharedVersion(c.var.work, id, key);
-  const { CONTENT_TOKEN_SECRET } = c.env;
-  const { token } = await mintContentToken(
-    CONTENT_TOKEN_SECRET,
-    page.id,
-    version.version,
-    page.share_nonce,
-    undefined,
-    true,
-  );
+  const opens = { page: page.id, version: version.version, share: page.share_nonce, leased: true };
+  const { token } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, opens);
   const visit = visitOf(c);
   const t = PAGE_WORDS[visit.lang];
   const at = sharePath(id, key);
@@ -63,13 +56,15 @@ publicScreens.post("/s/:id/:key/lease", unlisted, forScript, async (c) => {
 /** The page in a tab of its own: a fresh address of the latest version, which the link itself does not give away. */
 publicScreens.get("/s/:id/:key/open", unlisted, async (c) => {
   const { page, version } = await sharedVersion(c.var.work, c.req.param("id"), c.req.param("key"));
-  const { token } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, page.id, version.version, page.share_nonce);
+  const opens = { page: page.id, version: version.version, share: page.share_nonce };
+  const { token } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, opens);
   return c.redirect(frameSrc(token, version.entry), 302);
 });
 
 /** A fresh address of the latest version. Public pages that were opened before frames had leases load anew with it. */
 publicScreens.get("/s/:id/:key/token", unlisted, forScript, async (c) => {
   const { page, version } = await sharedVersion(c.var.work, c.req.param("id"), c.req.param("key"));
-  const { token, exp } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, page.id, version.version, page.share_nonce);
+  const opens = { page: page.id, version: version.version, share: page.share_nonce };
+  const { token, exp } = await mintContentToken(c.env.CONTENT_TOKEN_SECRET, opens);
   return c.json({ src: frameSrc(token, version.entry), exp });
 });

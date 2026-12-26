@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import type { AppEnv } from "../core/app.ts";
-import { allOf, type Sql } from "../core/sql.ts";
+import { type Answers, allOf, type Queries } from "../core/sql.ts";
 import { type PulseRow, pulseOf, sitePulseQuery } from "../fronts/pulse.ts";
 import { type RailRow, railProjects, railQuery } from "../projects/rail.ts";
 import { type DockPlace, dockOf, type Frame, frame, type Panes, panes, type RailProject } from "../ui/frame.ts";
@@ -23,25 +23,21 @@ export interface OfTheSite extends Omit<Panes, "project" | "heading">, Pick<Fram
  * Such a screen: `queries` go to the database together with what stands around it, and `draw` gets the answers. It may
  * also find that there is something else to answer.
  */
-export async function siteScreen<Rows extends object[]>(
+export async function siteScreen<Rows extends unknown[] | []>(
   c: Context<AppEnv>,
-  queries: { readonly [I in keyof Rows]: Sql },
-  draw: (
-    answers: { [I in keyof Rows]: Rows[I][] },
-    screen: Screen,
-    projects: RailProject[],
-  ) => OfTheSite | Response | Promise<Response>,
+  queries: Queries<Rows>,
+  draw: (answers: Answers<Rows>, screen: Screen, projects: RailProject[]) => OfTheSite | Response | Promise<Response>,
 ): Promise<Response> {
   const { work } = c.var;
-  const [[pulse], rail, ...answers] = await allOf<[PulseRow, RailRow, ...object[]]>(work.db, [
+  const [[pulse], rail, ...answers] = await allOf<[PulseRow, RailRow, ...Rows]>(work.db, [
     // First: what changes from here on is noticed the next time.
     sitePulseQuery(work),
     railQuery(work),
-    ...(queries as readonly Sql[]),
+    ...queries,
   ]);
   const screen = screenOf(c);
   const projects = railProjects(rail);
-  const drawn = await draw(answers as unknown as { [I in keyof Rows]: Rows[I][] }, screen, projects);
+  const drawn = await draw(answers, screen, projects);
   if (drawn instanceof Response) return drawn;
   const { title = drawn.heading, dock, still, at, toast, scripts, pulse: more, ...inPanes } = drawn;
   const now = pulseOf(pulse);

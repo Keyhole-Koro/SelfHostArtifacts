@@ -29,25 +29,21 @@ export type MilestoneWithCounts = MilestoneRow & { total: number; done: number }
  * of them, and not for every issue.
  */
 export async function trackersInFull({ db, actor }: Reader): Promise<Tracker[]> {
-  const [trackers, counts, milestones, labels] = await allOf<
-    [
-      TrackerRow & { changeable: number },
-      { project: string; open: number; deciding: number },
-      MilestoneWithCounts,
-      { project: string; label: string },
-    ]
-  >(db, [
-    sql`select t.*, ${projectChangeableBy(actor, sql`t.project`)} as changeable from issue_trackers t
+  const [trackers, counts, milestones, labels] = await allOf(db, [
+    sql<TrackerRow & { changeable: number }>`select t.*,
+        ${projectChangeableBy(actor, sql`t.project`)} as changeable from issue_trackers t
       where ${projectVisibleTo(actor, sql`t.project`)} order by t.project collate nocase`,
-    sql`select i.project, count(*) as open, count(i.decision_at) as deciding from issues i
+    sql<{ project: string; open: number; deciding: number }>`select i.project, count(*) as open,
+        count(i.decision_at) as deciding from issues i
       where i.deleted_at is null and i.state not in ${CLOSED}
       group by i.project having ${projectVisibleTo(actor, sql`i.project`)}`,
-    sql`select m.*, coalesce(n.total, 0) as total, coalesce(n.done, 0) as done from issue_milestones m
+    sql<MilestoneWithCounts>`select m.*, coalesce(n.total, 0) as total, coalesce(n.done, 0) as done from issue_milestones m
       left join (select milestone, count(*) as total, sum(state = 'done') as done from issues
         where milestone is not null and deleted_at is null and state <> 'canceled' group by milestone) n
         on n.milestone = m.id
       where ${projectVisibleTo(actor, sql`m.project`)} order by ${BY_DUE}`,
-    sql`select i.project, l.label, count(*) as n from issue_labels l join issues i on i.id = l.issue_id
+    sql<{ project: string; label: string }>`select i.project, l.label, count(*) as n
+      from issue_labels l join issues i on i.id = l.issue_id
       where i.deleted_at is null
       group by i.project, l.label having ${projectVisibleTo(actor, sql`i.project`)} order by n desc, l.label`,
   ]);

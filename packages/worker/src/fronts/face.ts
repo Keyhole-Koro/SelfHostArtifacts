@@ -13,7 +13,7 @@ import { FRONT_WORDS } from "./words.ts";
 
 /** What says most about a project at a glance: a number, or how far something is. */
 export interface Face {
-  query: Sql;
+  query: Sql<FactsRow>;
   draw(row: FactsRow | undefined, screen: Screen): Piece;
 }
 
@@ -38,7 +38,7 @@ function drawFact(fact: Fact, value: string | number | null, screen: Screen): Ht
   return face(html`<b>${says(fact, value, screen, false)}</b>`, label);
 }
 
-const readQuery = ({ reader: { actor }, project }: Look): Sql =>
+const readQuery = ({ reader: { actor }, project }: Look): Sql<FactsRow> =>
   sql`select json_array(count(v.at), count(*)) as "0" from artifacts a
     left join visits v on v.artifact_id = a.id and v.user_id = ${actor.type === "user" ? actor.id : null}
     where a.project = ${project} and a.deleted_at is null and ${visibleTo(actor)}`;

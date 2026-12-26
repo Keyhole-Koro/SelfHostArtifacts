@@ -61,12 +61,12 @@ export const getPage = (db: D1Database, id: string): Promise<PageRecord | undefi
   first(db, sql`select * from artifacts where id = ${id} and deleted_at is null`);
 
 /** One version of a page; without a number the current one. */
-export const versionQuery = (id: string, version?: number): Sql =>
+export const versionQuery = (id: string, version?: number): Sql<RawVersionRow> =>
   sql`select ${VERSION} from versions where artifact_id = ${id}
     and version = coalesce(${version ?? null}, (select current_version from artifacts where id = ${id}))`;
 
 export async function getVersion(db: D1Database, id: string, version: number): Promise<VersionRow | undefined> {
-  const row = await first<RawVersionRow>(db, versionQuery(id, version));
+  const row = await first(db, versionQuery(id, version));
   return row && parsed(row);
 }
 
@@ -86,14 +86,12 @@ export interface WholePage {
 /** The page `a` of which `which` is true, also when it is in the trash. */
 export async function wholePage(db: D1Database, which: Sql): Promise<WholePage | undefined> {
   const its = (id: Sql): Sql => sql`${id} = (select a.id from artifacts a where ${which})`;
-  const [pages, versions, labels, links] = await allOf<
-    [PageRecord, RawVersionRow & { text: string | null }, { label: string }, { to_id: string }]
-  >(db, [
-    sql`select a.* from artifacts a where ${which}`,
-    sql`select ${VERSION}, text from versions where ${its(sql`artifact_id`)}
+  const [pages, versions, labels, links] = await allOf(db, [
+    sql<PageRecord>`select a.* from artifacts a where ${which}`,
+    sql<RawVersionRow & { text: string | null }>`select ${VERSION}, text from versions where ${its(sql`artifact_id`)}
       and version = (select current_version from artifacts where id = artifact_id)`,
-    sql`select label from labels where ${its(sql`artifact_id`)}`,
-    sql`select to_id from links where ${its(sql`from_id`)}`,
+    sql<{ label: string }>`select label from labels where ${its(sql`artifact_id`)}`,
+    sql<{ to_id: string }>`select to_id from links where ${its(sql`from_id`)}`,
   ]);
   const [[page], [version]] = [pages, versions];
   if (!page || !version) return undefined;
@@ -126,7 +124,7 @@ export interface VersionAuthor {
 }
 
 /** Who saved each version of a page, or each of `those` versions `v`. The newest comes first. */
-export const versionAuthorsQuery = (id: string, those: Sql = sql`true`): Sql =>
+export const versionAuthorsQuery = (id: string, those: Sql = sql`true`): Sql<VersionAuthor> =>
   sql`select v.version, v.created_at, v.created_by as device_id, d.name as device_name, u.name as owner_name,
       u.id as owner_id
     from versions v left join devices d on d.id = v.created_by left join users u on u.id = d.user_id

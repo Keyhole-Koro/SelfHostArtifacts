@@ -4,10 +4,15 @@
  *
  *     const open = sql`finished_at is null and expires_at > ${now}`;
  *     await run(db, sql`update secrets set opened_at = ${now} where id = ${id} and ${open}`);
+ *
+ * A query that is asked elsewhere than where it is written says what its rows are, sql<SecretRow>`select …`. So whoever
+ * asks several together (`allOf`) gets each answer with the type of its own query.
  */
-export class Sql {
+export class Sql<Row = unknown> {
   readonly text: string;
   readonly values: readonly SqlValue[];
+  /** Only the compiler knows of it. */
+  declare readonly row?: Row;
 
   constructor(text: string, values: readonly SqlValue[]) {
     this.text = text;
@@ -17,7 +22,7 @@ export class Sql {
 
 export type SqlValue = string | number | null;
 
-export function sql(texts: TemplateStringsArray, ...parts: (SqlValue | Sql)[]): Sql {
+export function sql<Row = unknown>(texts: TemplateStringsArray, ...parts: (SqlValue | Sql)[]): Sql<Row> {
   let text = texts[0]!;
   const values: SqlValue[] = [];
   parts.forEach((part, i) => {
@@ -30,7 +35,7 @@ export function sql(texts: TemplateStringsArray, ...parts: (SqlValue | Sql)[]): 
     }
     text += texts[i + 1]!;
   });
-  return new Sql(text, values);
+  return new Sql<Row>(text, values);
 }
 
 /** Those of a list, as in `id in ${among(ids)}`: one value however long the list is, since D1 binds at most 100. */
@@ -38,7 +43,7 @@ export const among = (values: readonly SqlValue[]): Sql =>
   sql`(select value from json_each(${JSON.stringify(values)}))`;
 
 /** Pieces as one, with `between` between them: joined(conditions, " and "). */
-export const joined = (pieces: readonly Sql[], between: string): Sql =>
+export const joined = <Row = unknown>(pieces: readonly Sql<Row>[], between: string): Sql<Row> =>
   new Sql(
     pieces.map((piece) => piece.text).join(between),
     pieces.flatMap((piece) => piece.values),
@@ -46,11 +51,11 @@ export const joined = (pieces: readonly Sql[], between: string): Sql =>
 
 const statement = (db: D1Database, query: Sql): D1PreparedStatement => db.prepare(query.text).bind(...query.values);
 
-export async function all<Row>(db: D1Database, query: Sql): Promise<Row[]> {
+export async function all<Row>(db: D1Database, query: Sql<Row>): Promise<Row[]> {
   return (await statement(db, query).all<Row>()).results;
 }
 
-export async function first<Row>(db: D1Database, query: Sql): Promise<Row | undefined> {
+export async function first<Row>(db: D1Database, query: Sql<Row>): Promise<Row | undefined> {
   return (await statement(db, query).first<Row>()) ?? undefined;
 }
 
@@ -59,13 +64,23 @@ export async function run(db: D1Database, query: Sql): Promise<number> {
   return (await statement(db, query).run()).meta.changes ?? 0;
 }
 
-/** The rows of several questions, `allOf<[A, B]>`. They go to the database together: it is far away, and each time counts. */
-export async function allOf<Rows extends unknown[]>(
+/** Several queries, and the rows that each of them gets. `Rows` has the row of each, in their order. */
+export type Queries<Rows extends unknown[]> = { readonly [K in keyof Rows]: Sql<Rows[K]> };
+export type Answers<Rows extends unknown[]> = { [K in keyof Rows]: Rows[K][] };
+/** The same where one may fail and the others go on without it: that one is undefined. */
+export type SomeAnswers<Rows extends unknown[]> = { [K in keyof Rows]: Rows[K][] | undefined };
+
+/** Asks nothing, where a query of several is not needed. */
+export const NOTHING = sql<never>`select null where false`;
+
+/** The rows of several queries. They go to the database together: it is far away, and each time counts. */
+export async function allOf<Rows extends unknown[] | []>(
   db: D1Database,
-  queries: { readonly [K in keyof Rows]: Sql },
-): Promise<{ [K in keyof Rows]: Rows[K][] }> {
-  const answers = queries.length ? await db.batch(queries.map((query) => statement(db, query))) : [];
-  return answers.map(({ results }) => results) as { [K in keyof Rows]: Rows[K][] };
+  queries: Queries<Rows>,
+): Promise<Answers<Rows>> {
+  const all = queries as readonly Sql[];
+  const answers = all.length ? await db.batch(all.map((query) => statement(db, query))) : [];
+  return answers.map(({ results }) => results) as Answers<Rows>;
 }
 
 /** Runs them in one transaction, all or none, and says how many rows each changed. */

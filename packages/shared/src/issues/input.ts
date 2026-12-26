@@ -103,7 +103,7 @@ export const issueCommentSchema = z
     /** It asks the owner to decide something: the issue waits for them, at the top of the list. */
     ask: z.boolean().optional(),
     ...choosing,
-    /** The person whose computer this is wrote it (in Agent Deck, or with --as-me), not an agent. */
+    /** The person whose computer this is wrote it (with --as-me, or in a program that shows the issues), not an agent. */
     as_me: z.boolean().optional(),
     /**
      * With as_me, by the owner: it decides the question that `reply_to` names. `as_of` tells which text of the question

@@ -1,13 +1,13 @@
-import { DESIGN_LABEL, type IssueState } from "@okiba/shared";
+import { DESIGN_LABEL } from "@okiba/shared";
 import { changeableBy, isOwner, visibleTo } from "../access/access.ts";
 import { type AccessRow, accessQuery, type PathPage, pathQuery } from "../access/restrictions.ts";
-import { allOf, type Sql, sql } from "../core/sql.ts";
+import { allOf, NOTHING, type Sql, sql } from "../core/sql.ts";
 import { personOf, type Reader, type Work } from "../core/work.ts";
-import { issuesOfPageQuery } from "../issues/lists.ts";
+import { type IssueOfPage, issuesOfPageQuery } from "../issues/lists.ts";
 import { peopleQuery } from "../projects/store.ts";
-import { commentsQuery, type ListedComment, namesQuery, openThreadsQuery, type Thread, threadsOf } from "./comments.ts";
+import { commentsQuery, namesQuery, openThreadsQuery, type Thread, threadsOf } from "./comments.ts";
 import { type DesignPage, designPages } from "./design.ts";
-import { HOME_LABEL, type HomePage, homeQuery, labelsQuery } from "./lists.ts";
+import { HOME_LABEL, homeQuery, labelsQuery } from "./lists.ts";
 import { noSuchPage, noSuchVersion } from "./pages.ts";
 import { editingQuery } from "./presence.ts";
 import { type LinkedPage, linkedFromQuery, linksToQuery } from "./search.ts";
@@ -15,7 +15,6 @@ import { shareActive, shareKey, sharePath } from "./share.ts";
 import {
   type PageRecord,
   parsed,
-  type RawVersionRow,
   type VersionAuthor,
   type VersionRow,
   versionAuthorsQuery,
@@ -61,22 +60,12 @@ export async function lookAt(
 ): Promise<PageLook> {
   const { db, actor } = reader;
   const latest = sql`(select current_version from artifacts where id = ${id})`;
-  type Answers = [
-    PageRecord & { changes: number },
-    RawVersionRow,
-    VersionAuthor,
-    { label: string },
-    PathPage,
-    HomePage,
-    PageLook["open"][number],
-    { name: string },
-  ];
-  const [[row], [version], authors, labels, path, [home], open, others] = await allOf<Answers>(db, [
-    sql`select a.*, ${changeableBy(actor)} as changes from artifacts a
+  const [[row], [version], authors, labels, path, [home], open, others] = await allOf(db, [
+    sql<PageRecord & { changes: number }>`select a.*, ${changeableBy(actor)} as changes from artifacts a
       where a.id = ${id} and a.deleted_at is null and ${visibleTo(actor)}`,
     versionQuery(id, asked),
     versionAuthorsQuery(id, sql`v.version in (1, ${asked ?? null}, ${latest})`),
-    sql`select label from labels where artifact_id = ${id} order by label`,
+    sql<{ label: string }>`select label from labels where artifact_id = ${id} order by label`,
     pathQuery(id),
     homeQuery(sql`(select project from artifacts where id = ${id})`),
     openThreadsQuery(id),
@@ -101,7 +90,7 @@ export async function lookAt(
 
 /** What is known of a page besides, and what whoever may change it chooses from. */
 export interface PageDetails {
-  issues: { key: string; title: string; state: IssueState }[];
+  issues: IssueOfPage[];
   linkedFrom: LinkedPage[];
   linksTo: LinkedPage[];
   watched: { page: boolean; project: boolean };
@@ -120,27 +109,14 @@ export interface PageDetails {
   isKept: boolean;
 }
 
-const NOTHING = sql`select null where false`;
-
 export async function pageDetails(work: Work, { page, labels, may, path }: PageLook): Promise<PageDetails> {
   const { db, actor } = work;
   const { id, project } = page;
   const targets = [pageTarget(id), ...(project === null ? [] : [projectTarget(project)])];
-  const forWhoChanges = (query: Sql) => (may.change ? query : NOTHING);
-  type Answers = [
-    PageDetails["issues"][number],
-    LinkedPage,
-    LinkedPage,
-    { target: string },
-    AccessRow,
-    { id: string; name: string; role: string },
-    { label: string },
-    TreeRow,
-    { access: string },
-  ];
+  const forWhoChanges = <Row>(query: Sql<Row>): Sql<Row> => (may.change ? query : NOTHING);
   const secret = work.env.CONTENT_TOKEN_SECRET;
   const [answers, design, key] = await Promise.all([
-    allOf<Answers>(db, [
+    allOf(db, [
       issuesOfPageQuery(work, id),
       linkedFromQuery(work, id),
       linksToQuery(work, id),
@@ -149,7 +125,7 @@ export async function pageDetails(work: Work, { page, labels, may, path }: PageL
       forWhoChanges(peopleQuery(project)),
       forWhoChanges(labelsQuery(work, project)),
       forWhoChanges(treeQuery(actor, project)),
-      forWhoChanges(sql`select access from spaces where name = ${project}`),
+      forWhoChanges(sql<{ access: string }>`select access from spaces where name = ${project}`),
     ]),
     isOwner(actor) && labels.includes(DESIGN_LABEL) ? designPages(db, { project }) : [],
     may.own && shareActive(page) ? shareKey(secret, id, page.share_nonce) : undefined,
@@ -179,9 +155,6 @@ export interface PageTalk {
 }
 
 export async function pageTalk({ db }: Reader, { page: { id } }: PageLook): Promise<PageTalk> {
-  const [comments, people] = await allOf<[ListedComment, PageTalk["people"][number]]>(db, [
-    commentsQuery(id),
-    namesQuery(id),
-  ]);
+  const [comments, people] = await allOf(db, [commentsQuery(id), namesQuery(id)]);
   return { threads: threadsOf(comments), people };
 }

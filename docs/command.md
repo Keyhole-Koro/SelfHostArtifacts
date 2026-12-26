@@ -34,12 +34,15 @@ afterwards. `okiba uninstall` takes both away.
 | Option | Environment | |
 |---|---|---|
 | `--profile <name>` | `OKIBA_PROFILE` | Another site, or another key for the same one |
-| `--browser <name>` | `OKIBA_BROWSER` | For `login` and `open`: `chrome`, `firefox`, `edge`, `safari`, a command, or `none` to only print the address |
+| `--browser <name>` | `OKIBA_BROWSER` | For `login` and `open`: `chrome`, `firefox`, `edge`, `safari`, a command, or `none` to only print the address. Without it, `BROWSER`, then the browser of the system |
 | | `OKIBA_PROJECT` | The project, instead of the git repository's name |
 | | `OKIBA_KEYRING=file` | Keep the vault's key in a file, where there is no keyring |
 | | `OKIBA_GCLOUD` | The command to run for `gcloud` |
+| | `CIRCLECI_TOKEN` | For `vault push` to CircleCI: the API token, where the target names no secret that holds it |
+| | `CIRCLECI_API_BASE` | Another address of CircleCI's API, for a CircleCI server of your own |
+| | `LINEAR_API_KEY` | For `issue import linear`: the key for Linear, instead of the one that the `linear` command keeps |
 
-Keys and notes are in `~/.config/okiba/<profile>`. Up to 0.10 the command was called `artifact`: that name still runs it,
+Keys and notes are in `~/.config/okiba/<profile>` (`XDG_CONFIG_HOME` puts them elsewhere). Up to 0.10 the command was called `artifact`: that name still runs it,
 `ARTIFACT_…` is read where `OKIBA_…` is not set, and a computer that has `~/.config/artifact` goes on using it.
 
 ## MCP tools

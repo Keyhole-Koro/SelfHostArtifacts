@@ -34,7 +34,7 @@ interface CardRow extends ListRow {
 }
 
 /** A board: a column for each state, from which an issue is carried to the next one (board.browser.ts). */
-export function issueBoard(it: ListPlace): IssueWay {
+export function issueBoard(it: ListPlace): IssueWay<CardRow> {
   const { look, counted } = it;
   const { actor } = look.reader;
   const { state: _, ...picked } = look.picked.issues ?? {};
@@ -69,7 +69,7 @@ export function issueBoard(it: ListPlace): IssueWay {
     size: 1,
     total: 0,
     shown,
-    query: shownOf(block, shown, joined(COLUMNS.map(firstIn), " union all "), sql`${mayCarry} as may`),
+    query: shownOf<CardRow>(block, shown, joined(COLUMNS.map(firstIn), " union all "), sql`${mayCarry} as may`),
     scripts: [BOARD_SCRIPT],
     draw(rows, scene, add) {
       const takeOffs = drawTakeOffs(it, "issues", ["milestone", "label", "priority", "waiting"], scene);
@@ -80,13 +80,12 @@ export function issueBoard(it: ListPlace): IssueWay {
         const cannot = html`<p class="empty">${FRONT_WORDS[scene.screen.lang].cannotShow}</p>`;
         return html`${chips}${board(html`<div class="column">${rows ? drawNothing(it, "issues") : cannot}</div>`)}`;
       }
-      const cards = rows as CardRow[];
       const columns = COLUMNS.map((state) => {
-        const those = cards.filter((card) => card.state === state);
+        const those = rows.filter((card) => card.state === state);
         // Nobody begins what is done already.
         return drawColumn(state, those, scene, isClosed(state) ? undefined : add?.(state));
       });
-      return html`${chips}${board(columns)}${cards.some(({ may }) => may) && carried(scene)}`;
+      return html`${chips}${board(columns)}${rows.some(({ may }) => may) && carried(scene)}`;
     },
   };
 

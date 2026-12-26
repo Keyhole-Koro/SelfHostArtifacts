@@ -16,7 +16,7 @@ export interface ProjectRow {
 }
 
 /** The issues are in the index by state, so each state is asked for its last one. */
-export const projectsQuery = ({ actor }: Pick<Reader, "actor">): Sql =>
+export const projectsQuery = ({ actor }: Pick<Reader, "actor">): Sql<ProjectRow> =>
   sql`select s.name, f.standard, c.shape,
       (select json_array(a.title, a.updated_at) from artifacts a
         where a.project = s.name and a.deleted_at is null and ${visibleTo(actor)} order by a.updated_at desc limit 1) as page,
@@ -50,10 +50,10 @@ export interface LatestPage {
 }
 
 /** The pages that changed last, wherever they are. */
-export const latestQuery = ({ actor }: Pick<Reader, "actor">, limit: number): Sql =>
+export const latestQuery = ({ actor }: Pick<Reader, "actor">, limit: number): Sql<LatestPage> =>
   sql`select a.id, a.title, a.project, a.updated_at from artifacts a
     where a.deleted_at is null and ${visibleTo(actor)} order by a.updated_at desc limit ${limit}`;
 
 /** How many pages are in no project, in a row of its own. */
-export const looseQuery = ({ actor }: Pick<Reader, "actor">): Sql =>
+export const looseQuery = ({ actor }: Pick<Reader, "actor">): Sql<{ n: number }> =>
   sql`select count(*) as n from artifacts a where a.project is null and a.deleted_at is null and ${visibleTo(actor)}`;

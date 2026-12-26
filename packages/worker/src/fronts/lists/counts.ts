@@ -35,7 +35,7 @@ export const isNarrowed = ({ text, picked: { issues = {} } }: WideLook): boolean
  * Whichever state is picked, it counts the others too, as each of them is a place to go to. Undefined: these are all pages
  * of a project, which are counted for its front.
  */
-export function countQuery(kind: FrontKind, look: WideLook): Sql | undefined {
+export function countQuery(kind: FrontKind, look: WideLook): Sql<CountRow> | undefined {
   const { from, row } = KINDS[kind];
   const { state, waiting: _, ...others } = look.picked[kind] ?? {};
   const free = { ...look, picked: { [kind]: others } };
@@ -47,7 +47,7 @@ export function countQuery(kind: FrontKind, look: WideLook): Sql | undefined {
   const found = look.text ? sql`json_group_array(${row})` : sql`null`;
   const waits = isOwner(look.reader.actor) ? sql`count(i.decision_at)` : sql`0`;
   const byState = (closed: boolean) =>
-    sql`select i.state, count(*) as n, ${waits} as waits, ${found} as found
+    sql<CountRow>`select i.state, count(*) as n, ${waits} as waits, ${found} as found
       from ${from} where ${rowsOf(kind, free, {}, { closed })} group by i.state`;
   if (look.text || [state].flat().some((one) => isClosed(one as IssueState))) return byState(true);
   // Those that the list shows are counted to the end.

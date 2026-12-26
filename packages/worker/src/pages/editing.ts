@@ -139,7 +139,7 @@ interface Edited {
 export async function pageToEdit(reader: Reader, id: string): Promise<Edited> {
   const page = await pageToChange(reader, id);
   const version = await getVersion(reader.db, id, page.current_version);
-  if (!version) throw new Refusal(404, "not_found", "404 Not Found");
+  if (!version) throw noSuchVersion(page.current_version);
   if (!canBeEdited(version)) throw notEditable();
   return { page, version };
 }

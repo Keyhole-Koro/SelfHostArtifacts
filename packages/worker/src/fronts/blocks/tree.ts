@@ -30,7 +30,7 @@ export interface LeafRow {
  * read all of them to know which come first. The "+" keeps it to the index on parent: with the one on project it reads
  * the whole project again for every page.
  */
-export function routeQuery(look: Look, where?: Where, part: Sql = sql``): Sql {
+export function routeQuery(look: Look, where?: Where, part: Sql = sql``): Sql<LeafRow> {
   const { project, reader } = look;
   const me = reader.actor.type === "user" ? reader.actor.id : null;
   const fits = fitting("pages", look, where);
@@ -51,7 +51,7 @@ export function routeQuery(look: Look, where?: Where, part: Sql = sql``): Sql {
 export const readOf = (leaves: readonly Partial<LeafRow>[]): number => leaves.filter(({ read_at }) => read_at).length;
 
 /** The same rows serve the tree, the steps from one page to the next, and the page on which somebody goes on. */
-export const allPages = (look: Look): Sql => routeQuery({ ...look, picked: {} });
+export const allPages = (look: Look): Sql<LeafRow> => routeQuery({ ...look, picked: {} });
 
 // --- Drawing ---
 

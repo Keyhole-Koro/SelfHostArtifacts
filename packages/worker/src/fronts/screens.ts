@@ -2,9 +2,9 @@ import type { FrontBlock, FrontKind, Region, Shape } from "@okiba/shared";
 import { Hono } from "hono";
 import { signedIn, stillSignedIn } from "../accounts/session.ts";
 import type { AppEnv } from "../core/app.ts";
-import { first, type Sql } from "../core/sql.ts";
+import { first, NOTHING } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
-import { drawPane, type PaneRow, paneQuery } from "../issues/pane.ts";
+import { drawPane, paneQuery } from "../issues/pane.ts";
 import type { Html } from "../ui/html.ts";
 import { addressWith } from "../ui/screen.ts";
 import { dateNow } from "../ui/when.ts";
@@ -18,12 +18,12 @@ import type { Front } from "./fronts.ts";
 import { listScreen } from "./lists/index.ts";
 import { goneQuery } from "./milestones.ts";
 import { drawPanel, HISTORY } from "./panel.ts";
-import { type PulseRow, pulseOf, pulseQuery } from "./pulse.ts";
+import { pulseOf, pulseQuery } from "./pulse.ts";
 import { chipsOf, drawBelow, drawRegion, pagesOf, wayToAsked } from "./regions.ts";
 import type { Scene } from "./scene.ts";
 import { projectScreen } from "./screen.ts";
 import { blocksOf } from "./shape.ts";
-import { changeOf, historyQuery, type StoredChange, seeMarked } from "./store.ts";
+import { changeOf, historyQuery, seeMarked } from "./store.ts";
 import { panesWith, viewOf } from "./view.ts";
 import { shapeFor } from "./waiting.ts";
 
@@ -52,7 +52,7 @@ frontScreens.get("/p/:project/:kind{issues|pages}", signedIn, async (c) => {
 
 /** Whether anything is new on a screen of it that stays open. */
 frontScreens.get("/p/:project/pulse", stillSignedIn, async (c) => {
-  const row = await first<PulseRow>(c.var.work.db, pulseQuery(c.var.work, c.req.param("project")));
+  const row = await first(c.var.work.db, pulseQuery(c.var.work, c.req.param("project")));
   return row ? c.json({ pulse: pulseOf(row) }) : c.notFound();
 });
 
@@ -67,12 +67,13 @@ async function frontScreen(work: Work, it: Around, front: Front): Promise<Html> 
   const panel = mayChange && !bar ? spot.panel : undefined;
   const open = !panel && !arranging && !compares ? spot.open : undefined;
 
-  const asked: Sql[] = [goneQuery(look.project, shape)];
-  if (open) asked.push(paneQuery(look.reader, look.project, open));
-  if (panel === "past") asked.push(historyQuery(look.project, HISTORY));
-  const { filled, also } = await fill(shape, look, asked);
-  const [milestones, beside] = also;
-  const gone = (milestones as { name: string }[] | undefined)?.map(({ name }) => name);
+  const { filled, also } = await fill(shape, look, [
+    goneQuery(look.project, shape),
+    open ? paneQuery(look.reader, look.project, open) : NOTHING,
+    panel === "past" ? historyQuery(look.project, HISTORY) : NOTHING,
+  ]);
+  const [milestones, pane, past] = also;
+  const gone = milestones?.map(({ name }) => name);
 
   const page = pageShown(shape, filled);
   const scene = (region: Region): Scene => ({
@@ -112,11 +113,11 @@ async function frontScreen(work: Work, it: Around, front: Front): Promise<Html> 
       chosen: open
         ? {
             label: open,
-            inner: drawPane(beside as PaneRow[] | undefined, screen, { mayAnswer: mayChange }),
+            inner: drawPane(pane, screen, { mayAnswer: mayChange }),
             close: addressWith(screen.url, { open: null }),
           }
         : undefined,
-      panel: panel && drawPanel(it, front, (beside as StoredChange[] | undefined)?.map(changeOf)),
+      panel: panel && drawPanel(it, front, past?.map(changeOf)),
       bar,
       arranging,
     },

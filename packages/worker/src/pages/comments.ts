@@ -43,7 +43,7 @@ export const MAX_QUOTE_CHARS = 500;
 // --- What is there ---
 
 /** The comments on a page, the oldest first. */
-export const commentsQuery = (page: string): Sql =>
+export const commentsQuery = (page: string): Sql<ListedComment> =>
   sql`select c.*, u.name as agent_of, u.id as agent_of_id,
       exists (select 1 from users w where w.id = c.author_user and w.role = 'root') as by_owner from comments c
     left join devices d on d.id = c.author_device left join users u on u.id = d.user_id
@@ -72,12 +72,12 @@ export const OPEN_THREADS = sql`(select count(*) from comments
   where artifact_id = a.id and ${STARTS_THREAD} and resolved_at is null)`;
 
 /** The threads of a page that wait to be settled, each with the passage that it is about. */
-export const openThreadsQuery = (page: string): Sql =>
+export const openThreadsQuery = (page: string): Sql<{ id: string; quote: string | null }> =>
   sql`select id, quote from comments where artifact_id = ${page} and ${STARTS_THREAD} and resolved_at is null
     order by created_at, id`;
 
 /** Who can be named in a comment on this page: everybody who sees it. */
-export const namesQuery = (page: string): Sql =>
+export const namesQuery = (page: string): Sql<{ id: string; name: string }> =>
   sql`select u.id, u.name from users u where ${whoSees(page)} order by u.name`;
 
 // --- Who may do what with them, on a page that they see ---
@@ -167,7 +167,7 @@ export async function deleteComment(work: Work, page: PageRecord, id: string): P
 
 const target = (page: PageRecord) => ({ type: "artifact", id: page.id });
 
-const notThere = () => new Refusal(404, "not_found", "404 Not Found");
+const notThere = () => new Refusal(404, "no_comment", "There is no such comment (any more).");
 
 const resolve = (page: PageRecord, thread: string, at: string | null): Sql =>
   sql`update comments set resolved_at = ${at} where ${isThread(page.id, thread)}`;

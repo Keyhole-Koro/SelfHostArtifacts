@@ -88,8 +88,8 @@ newScreen.get("/new", passkeyed, async (c) => {
         centre: begin(it, {
           tracker,
           above,
-          milestones: milestones as MilestoneName[],
-          labels: labels as UsedLabel[],
+          milestones,
+          labels,
         }),
       }),
       scripts: [ISSUE_SCRIPT],

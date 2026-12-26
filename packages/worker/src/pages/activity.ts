@@ -147,7 +147,10 @@ interface Feed {
  * The feed, the newest first: of one page or one project if given, and with `before` only what is older. A page that
  * they see may have come from a project that they do not: what happened there is not listed under its name.
  */
-export function activityQuery({ actor }: Pick<Reader, "actor">, { project, pageId, before, limit }: Feed): Sql {
+export function activityQuery(
+  { actor }: Pick<Reader, "actor">,
+  { project, pageId, before, limit }: Feed,
+): Sql<ActivityRow> {
   const inProject = sql`v.project = ${project ?? null} and ${projectVisibleTo(actor, sql`v.project`)}`;
   const about = pageId ? sql`v.artifact_id = ${pageId}` : project ? inProject : sql`true`;
   return sql`select ${LINE.columns} from activity v ${LINE.joins}

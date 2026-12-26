@@ -27,6 +27,7 @@ export const PAGE_REFUSED = inLanguages<Refused>({
     bad_label: "ラベルは、文字、数字、-、_だけの1語（30文字まで）です。",
     too_many_labels: "ラベルが多すぎます。使わないものを外してください。",
     bad_comment: "コメントは4000文字までです。",
+    no_comment: "このコメントは、もうありません。",
     bad_thread: "返信先のコメントは、もうありません。",
     not_yours: "それができるのは、書いた人とオーナー、またはページを編集できる人だけです。",
     not_editable: "このページは、ブラウザーでは変えられません。",

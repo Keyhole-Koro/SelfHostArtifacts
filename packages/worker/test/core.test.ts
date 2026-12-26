@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { AppEnv } from "../src/core/app.ts";
 import { Refusal } from "../src/core/refusal.ts";
 import { checked, formFields, jsonBody, limitOf } from "../src/core/request.ts";
-import { all, among, batch, first, run, sql } from "../src/core/sql.ts";
+import { all, allOf, among, batch, first, run, sql } from "../src/core/sql.ts";
 import { env } from "./support/runtime.ts";
 
 const db = env.DB;
@@ -23,6 +23,18 @@ describe("sql`…`", () => {
     const query = sql`select ${"a"} where ${either} and ${"d"} is not null`;
     expect(query.text).toBe("select ? where (label = ? or label = ?) and ? is not null");
     expect(query.values).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("gives each of several queries its own rows, of which the compiler knows", async () => {
+    const label = sql<{ label: string }>`select 'crew' as label`;
+    const count = sql<{ n: number }>`select 3 as n union select 4`;
+    const [labels, counts] = await allOf(db, [label, count]);
+    expect(labels.map((row) => row.label)).toEqual(["crew"]);
+    expect(counts.map((row) => row.n)).toEqual([3, 4]);
+    // @ts-expect-error: their answers are not in this order, which `pnpm typecheck` has to notice.
+    await allOf<[{ n: number }, { label: string }]>(db, [label, count]);
+    // @ts-expect-error: a query that does not say what its rows are is no answer to anything.
+    await all<{ n: number }>(db, sql<unknown>`select 3 as n`);
   });
 
   it("finds those of a list, however long it is", async () => {

@@ -18,7 +18,7 @@ export interface MilestoneName {
 }
 
 /** Those that an issue of the project can be put in: the open ones, and the one that it is in (`own`, its id). */
-export const milestonesToChoose = (project: string, own: string | null = null): Sql =>
+export const milestonesToChoose = (project: string, own: string | null = null): Sql<MilestoneName> =>
   sql`select m.name from issue_milestones m where m.project = ${project} and (m.closed_at is null or m.id = ${own})
     order by ${BY_DUE}`;
 

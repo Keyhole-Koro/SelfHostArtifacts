@@ -4,19 +4,19 @@ import { isOwner } from "../access/access.ts";
 import { signedIn } from "../accounts/session.ts";
 import type { AppEnv } from "../core/app.ts";
 import { attempt } from "../core/attempt.ts";
-import { allOf, sql } from "../core/sql.ts";
+import { allOf, NOTHING, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import type { FactsRow } from "../fronts/blocks/facts.ts";
 import { thingLine } from "../fronts/done.ts";
 import { faceOf } from "../fronts/face.ts";
-import { type PulseRow, pulseOf, sitePulseQuery } from "../fronts/pulse.ts";
+import { pulseOf, sitePulseQuery } from "../fronts/pulse.ts";
 import { tidy } from "../fronts/shape.ts";
 import { STANDARD_SHAPES, type Standard } from "../fronts/standard.ts";
 import { shapeFor } from "../fronts/waiting.ts";
 import { FRONT_WORDS } from "../fronts/words.ts";
-import { type AskedIssue, askedQuery, drawAsked, type JustSaid, justSaidQuery } from "../issues/asked.ts";
+import { type AskedRow, askedQuery, drawAsked, justSaidQuery } from "../issues/asked.ts";
 import { OPEN } from "../issues/rows.ts";
-import { type RailRow, railProjects, railQuery } from "../projects/rail.ts";
+import { railProjects, railQuery } from "../projects/rail.ts";
 import { addressNow } from "../site/before.ts";
 import { frame, pagesAddress, projectAddress, type RailProject } from "../ui/frame.ts";
 import { type Html, html, type Piece } from "../ui/html.ts";
@@ -33,17 +33,13 @@ export const homeScreens = new Hono<AppEnv>();
 const QUESTIONS = 4;
 const PAGES = 8;
 
-type AskedRow = AskedIssue & { total: number };
-
 homeScreens.get("/", signedIn, async (c) => {
   const now = addressNow(new URL(c.req.url));
   if (now) return c.redirect(now, 302);
   const { work } = c.var;
   const owner = isOwner(work.actor);
   const screen = screenOf(c);
-  const [[pulse], rail, rows, latest, [loose], asked, [said]] = await allOf<
-    [PulseRow, RailRow, ProjectRow, LatestPage, { n: number }, AskedRow, JustSaid]
-  >(work.db, [
+  const [[pulse], rail, rows, latest, [loose], asked, [said]] = await allOf(work.db, [
     // First: what changes from here on is noticed the next time.
     sitePulseQuery(work),
     railQuery(work),
@@ -52,7 +48,7 @@ homeScreens.get("/", signedIn, async (c) => {
     looseQuery(work),
     owner
       ? askedQuery(sql`i.decision_at is not null and i.deleted_at is null and i.state in ${OPEN}`, QUESTIONS)
-      : sql`select null where false`,
+      : NOTHING,
     justSaidQuery(screen),
   ]);
   const projects = railProjects(rail);
@@ -109,7 +105,7 @@ async function cards(
   );
   let numbers: (FactsRow[] | undefined)[] = [];
   await attempt("the numbers of the projects at home", async () => {
-    numbers = await allOf<FactsRow[]>(
+    numbers = await allOf(
       work.db,
       faces.map(({ query }) => query),
     );

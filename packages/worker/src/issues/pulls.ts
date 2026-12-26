@@ -89,11 +89,12 @@ interface About {
 async function casesFor(db: D1Database, { keys, urls, project }: About): Promise<Case[]> {
   const about = sql`(select i.id from ${issuesNamed(keys.map((key) => issueRef(key)!))}
     union select issue_id from issue_refs where url in ${among(urls)})`;
-  const [issues, refs, set] = await allOf<[IssueRow, RefRow, { issue_id: string; at: string }]>(db, [
-    sql`select ${ISSUE} from ${ISSUES_BY_KEY} where i.id in ${about} and i.deleted_at is null
+  const [issues, refs, set] = await allOf(db, [
+    sql<IssueRow>`select ${ISSUE} from ${ISSUES_BY_KEY} where i.id in ${about} and i.deleted_at is null
       and ${project === null ? sql`true` : sql`i.project = ${project}`} order by i.project, i.number`,
-    sql`select * from issue_refs where kind in ('pull', 'commit') and issue_id in ${about}`,
-    sql`select issue_id, max(at) as at from issue_events where issue_id in ${about} and (kind = 'imported'
+    sql<RefRow>`select * from issue_refs where kind in ('pull', 'commit') and issue_id in ${about}`,
+    sql<{ issue_id: string; at: string }>`select issue_id, max(at) as at from issue_events
+      where issue_id in ${about} and (kind = 'imported'
         or (kind = 'created' and detail is not null)
         or (kind = 'state' and json_extract(detail, '$.by') is null))
       group by issue_id`,

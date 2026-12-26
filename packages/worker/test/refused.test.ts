@@ -6,7 +6,7 @@ import { forScript, Refusal } from "../src/core/refusal.ts";
 import { inLanguages } from "../src/ui/lang.ts";
 import { inTheirWords, refuse } from "../src/ui/refused.ts";
 import { browserGet, ORIGIN } from "./support/helpers.ts";
-import { begin, guest, issue, owner, page, wordsOf } from "./support/project.ts";
+import { begin, guest, issue, owner, page, send, wordsOf } from "./support/project.ts";
 import { SELF } from "./support/runtime.ts";
 
 /** What a browser says when somebody follows a link or sends a form, and when a script of ours asks. */
@@ -107,8 +107,26 @@ describe("a page that is refused", () => {
     expect(await screen("/p/Nowhere", owner, {})).toMatchObject({ status: 404 });
   });
 
+  it("says what is not there, when a form was about something that is gone", async () => {
+    const id = await page("Harbor", "Berths");
+    const says = async (path: string, headers = {}) => {
+      const { status, text } = await send(path, { project: "Harbor" }, owner, headers);
+      return [status, text];
+    };
+    const noPage = [404, "There is no such page. It may be in the trash, or not open to you."];
+    for (const what of ["share", "share/off", "project", "edit"])
+      expect(await says(`/a/0123456789abcdef/${what}`), what).toEqual(noPage);
+    for (const what of ["resolve", "delete"])
+      expect(await says(`/a/${id}/comments/gone/${what}`), what).toEqual([404, "There is no such comment (any more)."]);
+    expect(await says(`/a/${id}/comments/gone/delete`, JAPANESE)).toEqual([404, "このコメントは、もうありません。"]);
+    expect(await says("/projects/Nowhere")).toEqual([
+      404,
+      "There is no such project. One begins with its first page or issue.",
+    ]);
+  });
+
   it("leads back to the page with the form, and never to another site", async () => {
-    const send = async (referer: string) => {
+    const from = async (referer: string) => {
       const answer = await SELF.fetch(`${ORIGIN}/issues/new`, {
         method: "POST",
         redirect: "manual",
@@ -117,13 +135,13 @@ describe("a page that is refused", () => {
       });
       return { status: answer.status, ...drawn(await answer.text()) };
     };
-    expect(await send(`${ORIGIN}/issues/new?project=Harbor`)).toMatchObject({
+    expect(await from(`${ORIGIN}/issues/new?project=Harbor`)).toMatchObject({
       status: 403,
       words: "できませんでした ページが古くなっています。読み込み直してください。 前の画面に戻る",
       ways: ["/issues/new?project=Harbor"],
     });
-    expect((await send("https://elsewhere.example/issues/new")).ways).toEqual(["/"]);
-    expect((await send(`${ORIGIN}.elsewhere.example/`)).ways).toEqual(["/"]);
+    expect((await from("https://elsewhere.example/issues/new")).ways).toEqual(["/"]);
+    expect((await from(`${ORIGIN}.elsewhere.example/`)).ways).toEqual(["/"]);
   });
 
   it("leads to the issue that it is about", async () => {

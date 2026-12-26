@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
-import { semanticEnv } from "../../core/env.ts";
+import type { Env } from "../../core/env.ts";
 import type { Work } from "../../core/work.ts";
 import { type IssueHit, searchIssues } from "../../issues/search.ts";
 import { siteScreen } from "../../site/screen.ts";
@@ -23,9 +23,9 @@ const [PAGES, ISSUES, OPENED] = [100, 8, 12];
 searchScreen.get("/search", signedIn, async (c) => {
   const { work } = c.var;
   const words = (c.req.query("q") ?? "").trim().slice(0, 200);
-  const found = words ? await find(work, semanticEnv(c.env), words) : undefined;
+  const found = words ? await find(work, c.env, words) : undefined;
   const queries = found ? [] : [openedQuery(work, OPENED)];
-  return siteScreen<OpenedPage[]>(c, queries, ([opened = []], screen, projects) => {
+  return siteScreen(c, queries, ([opened = []], screen, projects) => {
     const { search: heading } = FRAME_WORDS[screen.lang];
     const t = SEARCH_WORDS[screen.lang];
     return {
@@ -47,7 +47,7 @@ interface Found {
   issues: IssueHit[];
 }
 
-async function find(work: Work, env: ReturnType<typeof semanticEnv>, words: string): Promise<Found> {
+async function find(work: Work, env: Env, words: string): Promise<Found> {
   // Issues have labels of their own: one looks for those in their list.
   const isForPages = splitLabels(words).labels.length > 0;
   const [pages, issues] = await Promise.all([

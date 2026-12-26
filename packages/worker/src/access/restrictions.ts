@@ -20,7 +20,7 @@ export interface PathPage {
 }
 
 /** A page and those above it, up to the top. Whoever sees the page sees those, too: what closes one closes all below it. */
-export const pathQuery = (id: string): Sql =>
+export const pathQuery = (id: string): Sql<PathPage> =>
   sql`with recursive path(id, parent, title, restriction, depth) as (
       select id, parent, title, restriction, 0 from artifacts where id = ${id}
       union all select a.id, a.parent, a.title, a.restriction, p.depth + 1
@@ -34,7 +34,7 @@ export interface AccessRow {
 }
 
 /** The people that a page's own restriction lets in. */
-export const accessQuery = (id: string): Sql =>
+export const accessQuery = (id: string): Sql<AccessRow> =>
   sql`select p.user_id, u.name, p.can from page_access p join users u on u.id = p.user_id
     where p.artifact_id = ${id} order by u.name`;
 

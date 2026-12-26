@@ -55,7 +55,7 @@ const isTime = (of: FrontKind, field: string): boolean =>
  * The first rows, and how many there are; of groups the first rows of each, so that a long one does not push the others off
  * the list. Only of months it is the latest that count.
  */
-export function listQuery(block: ListBlock, look: Look): Sql {
+export function listQuery(block: ListBlock, look: Look): Sql<ListRow | LeafRow> {
   const { of, where, group } = block;
   if (block.as === "tree") return routeQuery(look, where);
   const { from, id, row, rank, value } = KINDS[of];
@@ -80,7 +80,7 @@ export function listQuery(block: ListBlock, look: Look): Sql {
 }
 
 /** Some of all rows in their order, for the full list of a kind, which knows already how many there are. */
-export const partQuery = (block: ListBlock, look: WideLook, skip: number): Sql =>
+export const partQuery = (block: ListBlock, look: WideLook, skip: number): Sql<ListRow> =>
   shownOf(
     block,
     look,
@@ -89,7 +89,12 @@ export const partQuery = (block: ListBlock, look: WideLook, skip: number): Sql =
   );
 
 /** What the list shows of the rows that are `chosen`. So nothing is looked up for a row that is left out. */
-export function shownOf(block: ListBlock, { reader, project }: WideLook, chosen: Sql, ...more: Sql[]): Sql {
+export function shownOf<Row extends ListRow = ListRow>(
+  block: ListBlock,
+  { reader, project }: WideLook,
+  chosen: Sql,
+  ...more: Sql[]
+): Sql<Row> {
   const { id, row, from, value } = KINDS[block.of];
   const values = value(reader);
   const wanted = new Set([...fieldsOf(block), "title"]);

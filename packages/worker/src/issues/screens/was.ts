@@ -1,8 +1,7 @@
 import { Hono } from "hono";
-import { projectChangeableBy } from "../../access/access.ts";
+import { mayChangeQuery } from "../../access/access.ts";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
-import { sql } from "../../core/sql.ts";
 import { around } from "../../fronts/around.ts";
 import { inside } from "../../fronts/inside.ts";
 import { drawChanges } from "../../ui/changes.ts";
@@ -50,8 +49,8 @@ wasScreen.get(`${KEY}/was/:event`, signedIn, async (c) => {
         { label: t.before },
       ],
       tools: false,
-      queries: [sql`select ${projectChangeableBy(work.actor, sql`${project}`)} as may`],
-      draw: ([may]) => ({ centre: draw(mayWrite(c) && !!(may as { may: number }[] | undefined)?.[0]?.may) }),
+      queries: [mayChangeQuery(work.actor, project)],
+      draw: ([may]) => ({ centre: draw(mayWrite(c) && !!may?.[0]?.may) }),
     }),
   );
 });

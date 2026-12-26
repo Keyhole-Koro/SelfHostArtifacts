@@ -1,5 +1,6 @@
 import { join, resolve } from "node:path";
 import { build } from "esbuild";
+import { licencesIn } from "../../../scripts/licences.mjs";
 
 /** The texts name the files that they were made of, seen from here unless a build says from where. */
 const ROOT = join(import.meta.dirname, "../../..");
@@ -18,8 +19,8 @@ const HOW = {
  *     import site from "./style/site.css?style";
  *
  * This esbuild plugin makes that text: one file without imports. A script may carry another one along in the same way. The
- * licence of a library that is in it, a comment that begins with "/*!", is at its end. Whatever bundles the Worker has the
- * plugin: build.mjs beside this folder, and the tests and the comparison in scripts/ at the root.
+ * licences of the libraries in it are at its end. Whatever bundles the Worker has the plugin: build.mjs beside this folder,
+ * and the tests and the comparison in scripts/ at the root.
  *
  * @type {import("esbuild").Plugin}
  */
@@ -47,7 +48,9 @@ export const browserScripts = {
       const watchFiles = Object.keys(metafile.inputs).map((file) =>
         resolve(absWorkingDir, file.replace(/^browser:/, "")),
       );
-      return { contents: outputFiles[0].text, loader: "text", watchFiles };
+      const licences = licencesIn(metafile.outputs, absWorkingDir);
+      const contents = outputFiles[0].text + (licences && `/*!\n${licences}*/\n`);
+      return { contents, loader: "text", watchFiles };
     });
   },
 };

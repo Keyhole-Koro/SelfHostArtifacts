@@ -25,7 +25,11 @@ export interface NamedPage {
 }
 
 /** What asks for them, for a screen that has more to ask: first for the issues, then for the pages. */
-export function titleQueries({ actor }: Reader, texts: readonly string[], origin: string): [issues: Sql, pages: Sql] {
+export function titleQueries(
+  { actor }: Reader,
+  texts: readonly string[],
+  origin: string,
+): [issues: Sql<NamedIssue>, pages: Sql<NamedPage>] {
   const text = texts.join("\n");
   const keys = [...text.matchAll(/(?<![A-Za-z0-9_-])[A-Z][A-Z0-9]{1,9}-\d{1,7}(?![A-Za-z0-9_])/g)].map(([key]) => key);
   const refs = [...new Set(keys)].slice(0, MANY).map((key) => issueRef(key)!);
@@ -46,5 +50,5 @@ export function titlesFrom(issues: readonly NamedIssue[] = [], pages: readonly N
 
 export async function titlesIn(work: Work, texts: readonly string[]): Promise<Titles> {
   const queries = titleQueries(work, texts, work.config.origin);
-  return titlesFrom(...(await allOf<[NamedIssue, NamedPage]>(work.db, queries)));
+  return titlesFrom(...(await allOf(work.db, queries)));
 }

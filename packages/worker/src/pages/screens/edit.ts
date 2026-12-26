@@ -36,7 +36,7 @@ import { BEAT_SECONDS, beat, editing as editors, leave } from "../presence.ts";
 import { lookAt } from "../reading.ts";
 import { offerPages } from "../search.ts";
 import { codeEditor } from "./edit-code.ts";
-import type { Again } from "./edit-parts.ts";
+import type { Again, Writing } from "./edit-parts.ts";
 import { textEditor } from "./edit-text.ts";
 import { pageFrame } from "./page-frame.ts";
 import { stepsAbove } from "./page-view.ts";
@@ -58,10 +58,10 @@ async function editing(c: Context<AppEnv>, id: string, file?: string, again?: Ag
   if (!canBeEdited(version)) throw notEditable();
   const { project } = page;
   const isText = version.entry.endsWith(".md");
-  const [it, editor] = await Promise.all([
-    project === null ? undefined : around(c, project),
-    isText ? textEditor(work, page, version, again) : codeEditor(work, page, version, file, again),
-  ]);
+  const written: Promise<Writing> = isText
+    ? textEditor(work, page, version, again)
+    : codeEditor(work, page, version, file, again);
+  const [it, editor] = await Promise.all([project === null ? undefined : around(c, project), written]);
   if (it instanceof Response) return it;
   const t = EDIT_WORDS[visitOf(c).lang];
   // The title stands where it does on the page. It is a part of the form in the centre, like the button that sends that.

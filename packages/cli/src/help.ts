@@ -40,7 +40,7 @@ export function helpFor(all: readonly Section[], words: readonly string[]): stri
       .filter((s) => s.commands.length);
     if (found.length) return helpAbout(found);
   }
-  return `okiba ${VERSION} — publish private HTML pages to your own deployment\n\n${helpAbout(all)}\n`;
+  return `okiba ${VERSION} — private pages, issues and secrets on your own Cloudflare account\n\n${helpAbout(all)}\n`;
 }
 
 /**

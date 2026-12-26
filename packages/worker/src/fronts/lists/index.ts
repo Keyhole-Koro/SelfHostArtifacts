@@ -1,13 +1,12 @@
 import type { FrontKind } from "@okiba/shared";
-import type { Sql } from "../../core/sql.ts";
-import { drawPane, type PaneRow, paneQuery } from "../../issues/pane.ts";
+import { NOTHING, type Queries, type SomeAnswers } from "../../core/sql.ts";
+import { drawPane, paneQuery } from "../../issues/pane.ts";
 import type { Asset } from "../../ui/assets.ts";
 import { settingsAddress } from "../../ui/frame.ts";
 import { type Html, html, type Piece } from "../../ui/html.ts";
 import { addressWith } from "../../ui/screen.ts";
 import { KIND_WORDS } from "../../ui/words.ts";
 import type { Around } from "../around.ts";
-import type { AnyRows } from "../blocks/index.ts";
 import { inside } from "../inside.ts";
 import type { WideLook } from "../kinds.ts";
 import { hasTree } from "../regions.ts";
@@ -27,14 +26,14 @@ export interface ListPlace extends Pick<Around, "screen" | "spot" | "counted" | 
 }
 
 /** What the full list of a kind asks the database, and how it draws the answers. */
-export interface FullList {
+export interface FullList<Rows extends unknown[] = unknown[]> {
   /** How many rows a part of the list has, and all parts together. */
   size: number;
   total: number;
-  queries: Sql[];
+  queries: Queries<Rows>;
   scripts?: readonly Asset[] | undefined;
   /** An answer is undefined where the database gave none. */
-  draw(answers: (AnyRows | undefined)[], scene: Scene): Piece;
+  draw(answers: SomeAnswers<Rows>, scene: Scene): Piece;
 }
 
 export const LISTS: Record<FrontKind, (it: ListPlace) => FullList> = { issues: issueList, pages: pageList };
@@ -57,14 +56,14 @@ export async function listScreen(it: Around, kind: FrontKind): Promise<Html | un
   return inside(it, {
     at: kind,
     place: [placeAddress({ project, picked }, kind), spot.order, spot.as, spot.part].join(" "),
-    queries: open ? [...list.queries, paneQuery(look.reader, project, open)] : list.queries,
+    queries: [open ? paneQuery(look.reader, project, open) : NOTHING, ...list.queries],
     scripts: list.scripts,
-    draw: (answers, scene) => ({
+    draw: ([pane, ...answers], scene) => ({
       centre: list.draw(answers, { ...scene, look }),
       chosen: open
         ? {
             label: open,
-            inner: drawPane(answers.at(-1) as PaneRow[] | undefined, screen, { mayAnswer: mayChange }),
+            inner: drawPane(pane, screen, { mayAnswer: mayChange }),
             close: addressWith(screen.url, { open: null }),
           }
         : undefined,

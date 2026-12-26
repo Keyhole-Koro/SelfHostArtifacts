@@ -22,7 +22,7 @@ export interface OpenedPage {
 }
 
 /** The pages that whoever looks opened last. */
-export const openedQuery = ({ actor }: Reader, limit: number): Sql =>
+export const openedQuery = ({ actor }: Reader, limit: number): Sql<OpenedPage> =>
   sql`select a.id, a.title, a.project, v.at from visits v join artifacts a on a.id = v.artifact_id
     where v.user_id = ${personOf(actor)} and a.deleted_at is null and ${visibleTo(actor)}
     order by v.at desc limit ${limit}`;

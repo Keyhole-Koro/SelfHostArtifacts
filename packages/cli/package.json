@@ -1,7 +1,19 @@
 {
   "name": "@keyhole-koro/okiba",
   "version": "0.10.1",
-  "description": "Publish private HTML pages from Codex, Gemini CLI and Claude Code to your own Cloudflare deployment",
+  "description": "A place on your own Cloudflare account for what you and your coding agents make: private pages, issues and secrets",
+  "keywords": [
+    "claude-code",
+    "cloudflare-workers",
+    "codex",
+    "gemini-cli",
+    "issue-tracker",
+    "mcp",
+    "secrets",
+    "self-hosted"
+  ],
+  "homepage": "https://github.com/Keyhole-Koro/SelfHostArtifacts#readme",
+  "bugs": "https://github.com/Keyhole-Koro/SelfHostArtifacts/issues",
   "license": "MIT",
   "author": "Keyhole-Koro",
   "repository": {

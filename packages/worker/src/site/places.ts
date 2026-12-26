@@ -16,7 +16,7 @@ export interface ThereRow {
   pages: number;
 }
 
-export function thereQuery(reader: Reader): Sql {
+export function thereQuery(reader: Reader): Sql<ThereRow> {
   const all = { reader, project: undefined, picked: {} };
   const some = sql`exists (select 1 from issue_trackers k where ${projectVisibleTo(reader.actor, sql`k.project`)})`;
   return sql`select case when ${some} then ${countOf("issues", all)} end as issues, ${countOf("pages", all)} as pages`;

@@ -55,17 +55,17 @@ export interface LinkedPage {
 }
 
 /** The pages that link to this one. */
-export const linkedFromQuery = ({ actor }: Pick<Reader, "actor">, id: string): Sql =>
+export const linkedFromQuery = ({ actor }: Pick<Reader, "actor">, id: string): Sql<LinkedPage> =>
   sql`select a.id, a.title, a.project from links l join artifacts a on a.id = l.from_id
     where l.to_id = ${id} and a.deleted_at is null and ${visibleTo(actor)} order by a.title`;
 
 /** The pages that this one links to. */
-export const linksToQuery = ({ actor }: Pick<Reader, "actor">, id: string): Sql =>
+export const linksToQuery = ({ actor }: Pick<Reader, "actor">, id: string): Sql<LinkedPage> =>
   sql`select a.id, a.title, a.project from links l join artifacts a on a.id = l.to_id
     where l.from_id = ${id} and a.deleted_at is null and ${visibleTo(actor)} order by a.title`;
 
-export const linkedFrom = (reader: Reader, id: string) => all<LinkedPage>(reader.db, linkedFromQuery(reader, id));
-export const linksTo = (reader: Reader, id: string) => all<LinkedPage>(reader.db, linksToQuery(reader, id));
+export const linkedFrom = (reader: Reader, id: string) => all(reader.db, linkedFromQuery(reader, id));
+export const linksTo = (reader: Reader, id: string) => all(reader.db, linksToQuery(reader, id));
 
 // --- Search ---
 
@@ -240,7 +240,7 @@ export function offerPages(
   const inMarkdown = sql`exists (select 1 from versions v
     where v.artifact_id = a.id and v.version = a.current_version and v.entry like '%.md')`;
   const named = [...wordsOf(query).map(namedWith), ...(toShow ? [inMarkdown] : []), visibleTo(actor)];
-  const some = (where: Sql) => sql`select * from (select a.id, a.title, a.project from artifacts a
+  const some = (where: Sql) => sql<OfferedPage>`select * from (select a.id, a.title, a.project from artifacts a
     where a.deleted_at is null and ${where} and a.id != ${from.id} and ${joined(named, " and ")}
     order by a.updated_at desc limit ${OFFERED})`;
   const near = some(sql`a.project is ${from.project}`);

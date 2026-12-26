@@ -2,6 +2,7 @@
  * What is around all that somebody writes in: the form, which can be sent as it is, the tools above, and what there is to
  * say below. The scripts of the editors put what they draw into it (../editor/).
  */
+import type { Queries, SomeAnswers } from "../../core/sql.ts";
 import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { type Icon, icon } from "../../ui/icons.ts";
 import type { Screen } from "../../ui/screen.ts";
@@ -14,6 +15,12 @@ export interface Again {
   text: string;
   /** What they have to do about it. */
   says: string;
+}
+
+/** The two ways to write: what each asks the database, and how it draws the answers. */
+export interface Writing<Rows extends unknown[] = unknown[]> {
+  queries: Queries<Rows>;
+  draw(screen: Screen, answers: SomeAnswers<Rows>): Html;
 }
 
 export type About = Parameters<typeof attributes>[0];

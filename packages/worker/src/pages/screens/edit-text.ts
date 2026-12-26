@@ -4,29 +4,34 @@ import { PICTURE_TYPES } from "../../core/pictures.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { among, sql } from "../../core/sql.ts";
 import { personOf, type Work } from "../../core/work.ts";
-import type { AnyRows } from "../../fronts/blocks/index.ts";
 import { mintContentToken } from "../../render/content.ts";
 import { folderOf } from "../../render/links.ts";
 import { includedId, macrosIn } from "../../render/macros.ts";
 import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { type Icon, icon } from "../../ui/icons.ts";
-import type { Screen } from "../../ui/screen.ts";
 import { readToChange } from "../blobs.ts";
 import { hasWideEnds } from "../editor/line-ends.ts";
 import type { DeedName } from "../editor/text/commands.ts";
 import { EDIT_WORDS } from "../editor/words.ts";
 import { labelsQuery } from "../lists.ts";
 import type { PageRecord, VersionRow } from "../store.ts";
-import { type About, type Again, card, editForm, named, RULE, tool, toolLine } from "./edit-parts.ts";
+import { type About, type Again, card, editForm, named, RULE, tool, toolLine, type Writing } from "./edit-parts.ts";
 
 /** How many labels there are to choose from. */
 const MOST_LABELS = 40;
 
-export async function textEditor(work: Work, page: PageRecord, version: VersionRow, again?: Again) {
+type Rows = [title: { id: string; title: string }, { label: string }];
+
+export async function textEditor(
+  work: Work,
+  page: PageRecord,
+  version: VersionRow,
+  again?: Again,
+): Promise<Writing<Rows>> {
   const reader = personOf(work.actor) ?? undefined;
   const [now, { token }] = await Promise.all([
     readToChange(work.blobs, version.files[version.entry]!),
-    mintContentToken(work.env.CONTENT_TOKEN_SECRET, page.id, version.version, undefined, reader),
+    mintContentToken(work.env.CONTENT_TOKEN_SECRET, { page: page.id, version: version.version, user: reader }),
   ]);
   const text = again?.text ?? (now ?? "").replace(/^\ufeff/, "");
   const included = macrosIn(text).flatMap(({ name, arg }) => (name === "include" && includedId(arg)) || []);
@@ -36,11 +41,11 @@ export async function textEditor(work: Work, page: PageRecord, version: VersionR
         where a.id in ${among(included)} and +a.deleted_at is null and ${visibleTo(work.actor)}`,
       labelsQuery(work),
     ],
-    draw(screen: Screen, [titles = [], labels = []]: readonly (AnyRows | undefined)[]): Html {
+    draw(screen, [titles = [], labels = []]): Html {
       // To write over a text that could not be read would lose it.
       if (now === undefined) throw new Refusal(410, "text_gone", "The text of this page could not be read.");
       const t = EDIT_WORDS[screen.lang];
-      const known = (titles as { id: string; title: string }[]).map((one) => [one.id, one.title]);
+      const known = titles.map((one) => [one.id, one.title]);
       return editForm(screen, {
         page,
         version,
@@ -51,7 +56,7 @@ export async function textEditor(work: Work, page: PageRecord, version: VersionR
           "data-titles": JSON.stringify(Object.fromEntries(known)),
           "data-wide-ends": hasWideEnds(now),
         },
-        tools: tools(t, (labels as { label: string }[]).slice(0, MOST_LABELS)),
+        tools: tools(t, labels.slice(0, MOST_LABELS)),
         field: { name: "markdown", label: t.asField, text },
         again,
       });

@@ -6,8 +6,8 @@ import { formFields } from "../../core/request.ts";
 import { all } from "../../core/sql.ts";
 import { chip } from "../../fronts/blocks/pick.ts";
 import { isSameName } from "../../projects/projects.ts";
-import { type RailRow, railQuery } from "../../projects/rail.ts";
-import { aroundLists, type ThereRow, thereQuery } from "../../site/places.ts";
+import { railQuery } from "../../projects/rail.ts";
+import { aroundLists, thereQuery } from "../../site/places.ts";
 import { siteScreen } from "../../site/screen.ts";
 import type { RailProject } from "../../ui/frame.ts";
 import { type Html, html, type Piece } from "../../ui/html.ts";
@@ -36,7 +36,7 @@ feedScreens.get("/activity", signedIn, (c) => {
   const project = projectSchema.safeParse(c.req.query("project")?.trim()).data;
   const since = Date.parse(c.req.query("before") ?? "");
   const before = Number.isNaN(since) ? undefined : new Date(since).toISOString();
-  return siteScreen<[ThereRow, ActivityRow, { target: string }]>(
+  return siteScreen(
     c,
     [
       thereQuery(work),
@@ -176,7 +176,7 @@ function addressOf({ artifact_id, thread_id, comment_id }: ActivityRow): string 
 }
 
 feedScreens.get("/notifications", signedIn, (c) =>
-  siteScreen<[NotificationRow]>(c, [notificationsQuery(c.var.work, ROWS)], ([rows], screen, projects) => {
+  siteScreen(c, [notificationsQuery(c.var.work, ROWS)], ([rows], screen, projects) => {
     const t = FEED_WORDS[screen.lang];
     const mayRead = screen.viewer.unread > 0 && screen.viewer.sessionKind === "full";
     const line = (one: Line<NotificationRow>) =>
@@ -233,7 +233,7 @@ feedScreens.post("/watch", passkeyed, fromForm, async (c) => {
     return c.redirect(backTo(fields, page, "about"), 303);
   }
   const asked = fields.one("project") ?? "";
-  const project = (await all<RailRow>(work.db, railQuery(work))).find(({ name }) => isSameName(name, asked));
+  const project = (await all(work.db, railQuery(work))).find(({ name }) => isSameName(name, asked));
   if (!project) return c.notFound();
   await setWatch(work.db, viewer.userId, projectTarget(project.name), on);
   const url = new URL(`/activity?project=${encodeURIComponent(project.name)}`, config.origin);
