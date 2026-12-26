@@ -126,13 +126,19 @@ describe("an issue", () => {
   });
 
   it("has the line that says what was done above the field in which one writes then", async () => {
-    const key = await issue("Mend the sail", { project: "Harbor", key: "HAR" });
+    const key = await issue("Mend the sail", { project: "Harbor", key: "HAR", body: "It is torn.\n\n".repeat(30) });
     const page = await open(`/issues/${key}`, mika, PHONE);
     await state(page).click();
     await press(centre(page), "In progress");
     await expect(said(page)).toHaveText(/ is now in “In progress”/);
     await page.getByRole("navigation").last().getByRole("link", { name: "Comment" }).click();
-    await centre(page).getByRole("button", { name: "Comment", exact: true }).click({ trial: true });
+    await expect(comment(page)).toBeFocused();
+    const between = () =>
+      page.evaluate(() => {
+        const [line, field] = [".toast", ".writer"].map((one) => document.querySelector(one)!.getBoundingClientRect());
+        return Math.round(field!.top - line!.bottom);
+      });
+    await expect.poll(between, { timeout: 5000 }).toBe(12); // The line goes by itself soon after.
     await press(said(page), "Undo");
     await expect(state(page)).toHaveText("Not begun");
   });
