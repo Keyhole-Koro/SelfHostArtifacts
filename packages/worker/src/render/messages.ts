@@ -4,6 +4,8 @@
  * looks at where a message comes from and at every field (`arrived()` promises only the type).
  */
 import type { Target } from "./links.ts";
+import type { Texts } from "./preview/page-with.ts";
+import type { Pressed } from "./preview/pressed.ts";
 
 /** A place in the frame's own window, in CSS pixels. */
 interface Place {
@@ -32,6 +34,8 @@ export type FromFrame =
   | ({ type: "artifact:carry-move" | "artifact:carry-drop" } & Place)
   | ({ type: "artifact:carry-cancel" } & Partial<Place>)
   | { type: "artifact:ran-out" }
+  /** In the preview of a page that somebody is changing. */
+  | ({ type: "artifact:pressed" } & Pressed)
   /** With a port: the line on which an editor or the fields of a page and the screen talk alone. */
   | { type: "artifact:line"; token: string };
 
@@ -42,7 +46,9 @@ export type ToFrame =
   | { type: "artifact:hash"; hash: string }
   /** The screen keeps the reader's place in this page, and they were here the last time. */
   | { type: "artifact:spot"; y?: number | undefined }
-  | { type: "artifact:carry-off"; off: boolean };
+  | { type: "artifact:carry-off"; off: boolean }
+  /** To the preview: which file it shows, and the texts of that and of all that are others now. */
+  | { type: "artifact:preview"; page: string; texts: Texts };
 
 /** On the line, from an editor or from the fields of a page that is being filled in. */
 export type FromEditor =

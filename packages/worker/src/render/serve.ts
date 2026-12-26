@@ -30,6 +30,8 @@ import pdf from "./pdf/pdf.browser.ts?script";
 import pdfStyle from "./pdf/pdf.css?style";
 import { PDFJS_FOLDER } from "./pdf/pdfjs.ts";
 import { pdfHtml } from "./pdf.ts";
+import preview from "./preview/preview.browser.ts?script";
+import { PREVIEW_PATH, previewHtml } from "./preview.ts";
 import { refusedHtml } from "./refused.ts";
 import source from "./source/source.browser.ts?script";
 import { editableFiles, RAW_PREFIX, SOURCE_PATH, sourceHtml } from "./source.ts";
@@ -181,6 +183,10 @@ function editorFile(work: Work, shown: Shown, path: string): Served | undefined 
   const isMarkdown = entry.endsWith(".md");
   if (path.startsWith(RAW_PREFIX)) return rawFile(work, shown.version, path.slice(RAW_PREFIX.length));
   switch (path) {
+    case PREVIEW_PATH:
+      return isMarkdown ? undefined : { type: HTML, body: () => previewHtml(shown.lang, shown.page.title) };
+    case "!artifact/preview.js":
+      return { type: SCRIPT, body: () => preview };
     case EDITOR_PATH:
       return isMarkdown ? { type: HTML, body: () => editorHtml(entry) } : undefined;
     case "!artifact/editor.js":

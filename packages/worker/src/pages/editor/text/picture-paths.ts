@@ -22,6 +22,3 @@ export function pathForPicture(file: string, sha256: string, kind: string): stri
   const name = words.join("-").slice(0, 40).replace(/-$/, "") || "picture";
   return `pictures/${name}-${sha256.slice(0, 6)}.${kind}`;
 }
-
-/** The folder in which a file of a page is: "docs/" for docs/boat.md. */
-export const folderOf = (path: string): string => path.slice(0, path.lastIndexOf("/") + 1);

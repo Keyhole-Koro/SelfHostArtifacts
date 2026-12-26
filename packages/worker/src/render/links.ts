@@ -23,6 +23,9 @@ export function targetOf(url: URL, host: string, base: string, pages: ReadonlyMa
 /** The path of a file as an address has it. */
 export const inAddress = (path: string): string => path.split("/").map(encodeURIComponent).join("/");
 
+/** The folder in which a file of a page is: "docs/" for docs/boat.md. */
+export const folderOf = (path: string): string => path.slice(0, path.lastIndexOf("/") + 1);
+
 /** The address of a page. */
 export const pathOfPage = ({ page, version, hash }: { page: string; version?: number; hash: string }): string =>
   `/a/${page}${version ? `/v/${version}` : ""}${hash}`;
