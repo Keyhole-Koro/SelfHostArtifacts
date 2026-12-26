@@ -36,18 +36,39 @@ function sayBegun(): void {
 }
 
 let stage: Stage | undefined;
+/** The reader has pressed something on this screen: what comes next, they have asked for here. */
+let hasActed = false;
+for (const act of ["click", "submit"])
+  document.addEventListener(
+    act,
+    () => {
+      hasActed = true;
+    },
+    { capture: true },
+  );
+
+/** Where the reader was in the page that this screen showed, for the next screen if that shows the same page. */
+let handed: { page: string; spot: number | undefined } | undefined;
+
 function look(): void {
   sayBegun();
   const box = document.querySelector<HTMLElement>(".stage");
   if (stage && stage.box !== box) {
+    // Whoever goes from one version of a page to another stays at the lines that they were at. The way back that the
+    // browser offers leads to where they were at that step.
+    handed = hasActed ? { page: stage.about.page, spot: stage.spot } : undefined;
     stage.end();
     stage = undefined;
   }
+  hasActed = false;
+  if (!box) handed = undefined;
   // A screen that has come back waits for what the server says of it now: its address may have run out.
   if (!box || "kept" in box.dataset) return;
   if (stage) stage.happened("told");
   else {
     stage = new Stage(box);
+    if (handed?.page === stage.about.page) stage.spot = handed.spot;
+    handed = undefined;
     for (const part of PARTS) part(stage);
     const { src, version } = stage.about;
     stage.show(src, version);

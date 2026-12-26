@@ -134,6 +134,9 @@ describe("an older version of a page", () => {
     return at;
   };
   const bar = (page: Page, n: number) => page.getByRole("group", { name: `Version ${n}` });
+  /** How far from the upper edge of the page some words are. */
+  const topOf = (words: Locator) => words.evaluate((one) => Math.round(one.getBoundingClientRect().top));
+
   it("is one step from the latest, whichever ones one looks at, and the way to the latest is that step back", async () => {
     const at = await plan();
     const page = await open(at, mika);
@@ -151,6 +154,43 @@ describe("an older version of a page", () => {
     await page.goForward();
     await expect(bar(page, 1)).toBeVisible();
     expect(await wayOut(page, at)).toEqual([at]);
+  });
+
+  it("shows the lines that one was at, and so does the latest after it", async () => {
+    const at = await plan();
+    const page = await open(at, mika);
+    const [sail, bread] = ["Sail on", "Take bread."].map((words) => inside(page, "Plan").getByText(words));
+    /** Turns the wheel over the page, and waits until the page has said where it rests. */
+    const wheel = async (down: number, least: number) => {
+      await page.mouse.move(500, 450);
+      await page.mouse.wheel(0, down);
+      await expect
+        .poll(() => page.evaluate(() => (history.state as { spot?: number } | null)?.spot ?? 0))
+        .toBeGreaterThan(least);
+    };
+    await expect(inside(page, "Plan").getByText("Sail on Friday.")).toBeAttached();
+    await wheel(2000, 1500);
+    const before = await topOf(sail!);
+    const versions = await openBeside(page, "Versions");
+    await versions.getByRole("link", { name: "Version 1" }).click();
+    await expect(inside(page, "Plan").getByText("Sail on Monday.")).toBeInViewport();
+    await expect.poll(() => topOf(sail!)).toBe(before);
+
+    await wheel(2400, 3500);
+    const further = await topOf(bread!);
+    await bar(page, 1).getByRole("link", { name: "Show the latest" }).click();
+    await expect(inside(page, "Plan").getByText("Sail on Friday.")).toBeAttached();
+    await expect.poll(() => topOf(bread!)).toBe(further);
+
+    await versions.getByRole("link", { name: "Version 2" }).click();
+    await expect(inside(page, "Plan").getByText("Sail on Tuesday.")).toBeAttached();
+    await expect.poll(() => topOf(bread!)).toBe(further);
+    await page.getByRole("button", { name: "Go back to this version" }).click();
+    await expect(said(page)).toContainText("Version 2 is the latest again");
+    await expect(inside(page, "Plan").getByText("Sail on Tuesday.")).toBeAttached();
+    await expect.poll(() => topOf(bread!)).toBe(further);
+    // The step has the place with it, for whoever comes back to it from another screen.
+    expect(await page.evaluate(() => (history.state as { spot?: number }).spot)).toBeGreaterThan(3500);
   });
 
   it("is in sight on a phone as soon as it is chosen: the sheet with the versions goes down", async () => {

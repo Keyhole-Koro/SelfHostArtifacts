@@ -44,6 +44,7 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   of a page, an issue beside a list) is one step, however often you look and whatever you look at. Closing it, saving and
   cancelling lead back to the step before, so that Back never opens again what you have closed, and never shows the same
   screen twice.
+- An older version of a page opens at the lines that you were reading, and so does the latest after it.
 - **New editors** for Markdown and HTML. Drafts stay in the browser, a change of one word changes one word in the file, and
   the HTML editor shows which file a mistake is in.
 - **What you have to decide** can have choices to press, and says which one the agent would take.

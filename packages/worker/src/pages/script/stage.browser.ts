@@ -42,6 +42,8 @@ export class Stage {
   readonly box: HTMLElement;
   /** The place in the page that its address names. */
   hash = "";
+  /** How far the reader has scrolled in it, as the page has told last (place.browser.ts). */
+  spot: number | undefined;
   open!: Open;
   #closing: AbortController | undefined;
 

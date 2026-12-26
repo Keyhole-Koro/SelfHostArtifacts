@@ -18,7 +18,9 @@ const kept = (): Kept => (history.state as Kept | null) ?? {};
 
 export function keepPlace(stage: Stage): void {
   stage.hash = isOurs(location.hash) ? "" : location.hash;
-  let { spot } = kept();
+  // Where the reader was in another version of the page a moment ago, or at this step of the history.
+  let spot = stage.spot ?? kept().spot;
+  stage.spot = spot;
   /** Another screen may be on its way, with its own address. */
   const isHere = () => location.pathname === stage.path;
   const note = () => {
@@ -27,6 +29,8 @@ export function keepPlace(stage: Stage): void {
     if (!url.hash) url.hash = stage.hash;
     history.replaceState({ ...kept(), spot } satisfies Kept, "", url);
   };
+  // The place that was handed on belongs to this step from now on.
+  if (spot !== kept().spot) note();
 
   let isFirst = false;
   stage.when("opened", () => {
@@ -42,7 +46,7 @@ export function keepPlace(stage: Stage): void {
 
   stage.hears("artifact:spot", ({ y }) => {
     if (typeof y !== "number" || !Number.isFinite(y)) return;
-    spot = y;
+    stage.spot = spot = y;
     note();
   });
   /** The reader is at another place in the page, or has gone there, and can go back from it: that is a step. */
@@ -74,7 +78,7 @@ export function keepPlace(stage: Stage): void {
       stage.hash = hash;
       stage.tell({ type: "artifact:hash", hash });
       if (kept().spot === undefined) return;
-      ({ spot } = kept());
+      stage.spot = spot = kept().spot;
       stage.tell({ type: "artifact:spot", y: spot });
     },
     { signal: stage.over },
