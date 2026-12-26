@@ -47,9 +47,6 @@
   max-width: 100%;
   overflow-x: auto;
 }
-.doc td {
-  overflow-wrap: anywhere;
-}
 .doc :is(th, td) {
   font-size: 0.9375rem;
 }

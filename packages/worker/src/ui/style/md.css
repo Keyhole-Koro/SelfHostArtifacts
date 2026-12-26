@@ -106,14 +106,25 @@
 .md table {
   border-collapse: collapse;
 }
+/* Words stay whole, and a table that is too wide for them moves in its box. */
 .md :is(th, td) {
+  max-width: 36em;
   padding: 7px 20px 6px 0;
   border-bottom: 1px solid var(--line);
   font-size: var(--t2);
   line-height: 1.6;
+  overflow-wrap: break-word;
   vertical-align: top;
 }
+/* Japanese has no spaces between words. This leaves short ones in one line beside a long text, of which a line fits. */
+@media (max-width: 700px) {
+  .md :is(th, td) {
+    min-width: calc(3em + 21px);
+    max-width: 18em;
+  }
+}
 .md th {
+  word-break: keep-all;
   font-weight: 400;
   text-align: left;
   color: var(--ink-2);

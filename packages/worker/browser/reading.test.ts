@@ -1,7 +1,7 @@
 /** Reading a page: in its frame, beside the list of its project, and through its versions. */
 import { afterEach, beforeAll, describe, it, mock } from "@okiba/testing";
 import type { Page } from "playwright";
-import { BROWSER, comeBack, DESK, expect, inside, mayLog, open, paper } from "./browser.ts";
+import { BROWSER, comeBack, DESK, expect, inside, mayLog, open, PHONE, paper } from "./browser.ts";
 import { beside, openBeside, strip } from "./page.ts";
 import { said } from "./project.ts";
 import { type Person, person, published, shared } from "./seed.ts";
@@ -124,6 +124,24 @@ describe("reading a page", () => {
     await page.reload();
     await expect(text.getByText("This list could not be loaded.")).toBeVisible();
     await expect(text.getByText("No sections yet.")).toBeVisible(); // which it needs to ask nobody for
+  });
+
+  it("keeps the words in a table whole on a phone, and lets one move it in its box", async () => {
+    const long = "Everything that one has to know before the boat leaves, and what to do when it does not.";
+    const far = `https://example.com/${"a".repeat(200)}`;
+    const text = `| Who | Wind | 状態 | Notes |\n|---|---|---|---|\n| Mika | north | 進行中 | ${long.repeat(3)} |\n| Noa | west | 済み | ${far} |`;
+    const page = await open(await published("Crew", text), mika, PHONE);
+    const table = inside(page, "Crew").getByRole("table");
+    const lines = await table.locator("tr > :nth-child(-n + 3)").evaluateAll((cells) =>
+      cells.map((cell) => {
+        const words = document.createRange();
+        words.selectNodeContents(cell);
+        return words.getClientRects().length;
+      }),
+    );
+    expect(lines).toEqual(Array(9).fill(1));
+    expect(await table.evaluate((box) => box.scrollWidth - box.clientWidth)).toBeGreaterThan(0);
+    expect(await table.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   });
 
   it("shows no other pages on a public link", async () => {
