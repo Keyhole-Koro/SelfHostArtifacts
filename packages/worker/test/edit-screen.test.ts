@@ -63,7 +63,7 @@ describe("where somebody writes in a page", () => {
     expect(wordsOf(partOf(html, 'class="trail"').split("</nav>")[0]!)).toBe("Pages Plans");
     expect(html).toContain('<h1 id="here"><input name="title" form="edit" value="Voyage"');
     expect(field(html)).toBe(body);
-    expect(html).toContain('class="proj writing');
+    expect(html).toContain('class="proj writing has-left folded-left"');
     expect(html).not.toContain('class="dock"');
     expect(html).not.toContain("data-pulse");
     expect(wordsOf(partOf(html, '<div class="acts').split("</header>")[0]!)).toBe("Cancel Save");

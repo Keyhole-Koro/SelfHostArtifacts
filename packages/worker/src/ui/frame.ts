@@ -172,7 +172,7 @@ export interface Panes {
   mode?: Piece;
   /** What stands in the panes is being moved: all of them are there, and nothing in them leads anywhere. */
   arranging?: boolean | undefined;
-  /** Somebody writes in the centre: nothing around it comes, goes or folds. A phone has the tools in the header, and no bar. */
+  /** Somebody writes in the centre, and has all the room: the panes are folded and stay so. A phone has the tools in the header, and no bar. */
   writing?: boolean | undefined;
   /** The panes that are folded unless the reader says otherwise. */
   folded?: readonly Pane[];
@@ -197,7 +197,7 @@ export function panes(screen: Screen, all: Panes): Html {
   const hasLeft = !!left;
   // What was typed or opened in a pane goes along to the next screen as long as the pane is about the same.
   const here = screen.url.pathname;
-  const folds = (pane: Pane) => !arranging && !parts && isFolded(screen, pane, folded);
+  const folds = (pane: Pane) => !arranging && !parts && (writing || isFolded(screen, pane, folded));
   const classes = [
     "proj",
     arranging && "arranging",
