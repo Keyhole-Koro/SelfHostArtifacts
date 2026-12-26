@@ -30,7 +30,9 @@ its rules, what the API and the pages answer, its words, and what the daily clea
 
 `secrets/` is the smallest one, and the example for the others:
 
-- `store.ts` is SQL and nothing else: a function for each question and each change.
+- `store.ts` is SQL and nothing else: a function for each question and each change. In the larger folders other files have
+  SQL too: those named after what they ask or keep (`pages/lists.ts`, `issues/labels.ts`), and a screen, for a question
+  that nobody else has. What two of them need is a function or a named piece in one place.
 - `secrets.ts`, named after the thing, has the rules: what is allowed, what is checked first, what the audit log is told.
   It takes a `Work` (below) and knows neither Hono nor the form of the answer.
 - `api.ts` answers agents, `screen.ts` and `settings.ts` answer people. They read the request, ask the rules and put the
@@ -40,7 +42,52 @@ its rules, what the API and the pages answer, its words, and what the daily clea
 
 Where there are many of them, `api/` and `screens/` have a file for each, as in `pages/` and `issues/`.
 
-One request goes through three of them:
+### Three that are large
+
+**`pages/`**: `store.ts` reads and writes pages and versions, `pages.ts` says whether somebody may open one or change it,
+and `lists.ts` lists them. A new version is made in `publish.ts`, whether an agent, a build (`publish-set.ts`) or somebody
+in the browser (`editing.ts`) sends it; `changes.ts` has what changes without one.
+
+| Folder | What is in it |
+|---|---|
+| `screens/` | `page.ts` is the screen of a page, and the `page-….ts` beside it are its parts; `edit.ts` that on which one writes; `public.ts` that behind a public link |
+| `script/` | What runs on the screen of a page: it opens the page in its frame, and has comments, fields and the place in it |
+| `papers/` | What opens beside the page or on it: `state.ts` says what is open, `layout.ts` and `paper-in-paper.ts` where it goes, `desk.browser.ts` puts it there |
+| `editor/` | `editor.browser.ts` keeps what is written and saves it, `text/` writes in Markdown and `code/` in the files of an HTML page |
+
+What runs in the frame, beside the page's own scripts, is in `render/`.
+
+**`issues/`**: every change goes through `writing.ts`, which plans it from the issue as it was read and writes it in one
+batch. `changes.ts`, `comments.ts` and `questions.ts` say what is changed, `links.ts`, `refs.ts` and `milestones.ts` what an
+issue has to do with other things. `rows.ts` has what the queries share. `lists.ts` and `summaries.ts` read many issues,
+`detail.ts` all of one, and `pane.ts` the one that is open beside a list. `trackers.ts` is about the projects that keep
+issues and their keys, `hooks.ts`, `webhook.ts` and `pulls.ts` about GitHub.
+
+**`fronts/`**: a front is what stands first on the screen of a project. Its `shape` is JSON: which blocks are in which region
+(header, left, centre, right, footer). Both words, and what a block can be, are in `packages/shared/src/front.ts`. A `step`
+changes a shape. A change is one or more of them, and one that an agent has thought of is an `idea`: it waits for the owner's
+yes, unless it only adds a little.
+
+| File | What it means |
+|---|---|
+| `standard.ts` | The three shapes with which a project begins: `work`, `read` and `log` |
+| `shape.ts`, `steps.ts`, `check.ts` | Compare shapes; change one; say what is wrong with one |
+| `fronts.ts`, `owner.ts`, `agents.ts` | The front that is in force; what its owner does to it; what agents do |
+| `consent.ts`, `ideas.ts`, `waiting.ts` | When an idea counts without being asked about; what it is about; what only the owner sees |
+| `spot.ts` | Where the reader is, read from the address: what is picked, opened, compared or arranged |
+| `around.ts` | What every screen of a project asks the database for: the project, its front, the other projects |
+| `view.ts` | The front as this screen shows it: as it is, as it was, or as an idea would make it |
+| `kinds.ts`, `blocks/`, `lists/` | How issues and pages are narrowed and sorted; what each kind of block asks and draws; the full lists |
+| `scene.ts` | What a block is told when it is drawn: for whom, in which region, what is open |
+| `regions.ts`, `screen.ts` | Draw the blocks of a region; put the regions, the rail and the header together |
+| `screens.ts`, `inside.ts` | The screen of a front; that of a page or an issue, with the front around it |
+| `arranging.ts`, `panel.ts`, `done.ts` | Move blocks; wish for something and see the history; say what was just done |
+| `told.ts`, `guide.ts`, `note.ts` | For agents, who see no screen: a front in words; what they can do; what the owner wishes |
+| `face.ts`, `mini.ts` | The number that says most about a project, for the list of all; a small drawing of a shape, for the history |
+
+### One request
+
+A request goes through three files:
 
 ```ts
 // api.ts
@@ -92,7 +139,10 @@ export async function sealRequest(db: D1Database, id: string, ciphertext: string
 7. **There is one way to do a thing.** When a second place needs it, it moves to where both can use it.
 8. **What comes in is checked once, where it comes in**, with `jsonBody()`, `formFields()` and `checked()`
    (`core/request.ts`) and a schema. What agents send has its schema in `packages/shared`, which the command uses too.
-9. **Comments say why.** What the code does, its names say. A thing has the same name everywhere.
+9. **Comments say why.** What the code does, its names say. A thing has the same name everywhere, but
+   for a page: up to 0.10 it was called an artifact, and it still is where older commands, kept pages and the data of a site
+   ask for it by that name. Those are the tables, `/api/v1/artifacts`, the audit log, `!artifact/…` and the messages
+   `artifact:…` between a page and the screen around it.
 
 ## Screens
 
@@ -136,7 +186,7 @@ reads the rest only then.
 
 `browser/every-screen.test.ts` has a line for each screen, and looks at it on a desk, on a tablet either way up and on a
 phone, in both languages, in the light and in the dark: whether it fits, can be read, and is large enough for a finger. It
-draws them too, for you to look at (see "Development" in the README).
+draws them too, for you to look at (see [CONTRIBUTING.md](../CONTRIBUTING.md#tests)).
 
 ## The command
 
@@ -200,7 +250,7 @@ each start; `build.mjs` stops when one does.
 A test file is about one thing, in `packages/*/test`. Most ask the site over HTTP, as an agent or a browser does, and look
 at the answer: they stay as they are when the code behind the answer is rewritten. Tools, and what is hard to reach from
 outside, have tests of their own. How to run them, and those in a real browser and on the real runtime, is in the
-[README](../README.md#development).
+[CONTRIBUTING.md](../CONTRIBUTING.md#tests).
 
 Before and after a change that should not be seen from outside, `pnpm compare` asks both versions the same few thousand
 questions and shows every answer that differs.
