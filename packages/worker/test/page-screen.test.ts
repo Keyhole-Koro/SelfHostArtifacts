@@ -360,6 +360,14 @@ describe("what was done with a page", () => {
     expect((await about(id)).labels).toEqual(["rope"]);
   });
 
+  it("is said at the top when an agent has let the page talk to other sites", async () => {
+    const id = await page("Harbor", "Live tides", { allow_connect: ["api.example.com"] });
+    const { html } = await see(`/a/${id}`);
+    expect(linkTo(html, "Outside contacts")).toBe(`/a/${id}?about=1`);
+    expect(wordsOf(panel((await see(`/a/${id}?about=1`)).html))).toContain("Connects to api.example.com");
+    expect((await see(`/a/${await page("Harbor", "Still tides")}`)).html).not.toContain("Outside contacts");
+  });
+
   it("is said for whom the page is limited to", async () => {
     const id = await text("Limited");
     const sent = async (more: Record<string, string>, ...marks: string[]) =>

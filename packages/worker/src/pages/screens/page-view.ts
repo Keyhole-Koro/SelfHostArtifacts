@@ -74,14 +74,14 @@ const canEdit = ({ version, isLatest, may }: PageShown): boolean =>
   isLatest && may.change && version.entry.endsWith(".md");
 
 function tools(shown: PageShown): Html {
-  const { screen, page, editing, open, beside } = shown;
+  const { screen, page, version, editing, open, beside } = shown;
   const t = PAGE_WORDS[screen.lang];
-  const sign = (says: string, to: "share" | "access") =>
+  const sign = (says: string, to: "share" | "access" | "about") =>
     html`<a class="tool text sign" href="${besideAddress(shown, to)}">${says}</a>`;
   const isOpen = beside.tab === "comments";
   return html`${editing.length > 0 && html`<span class="sign">${t.editing(editing.join(", "))}</span>`}${
     shareActive(page) && sign(t.onTheWeb, "share")
-  }${isRestricted(shown) && sign(t.limited, "access")}${
+  }${isRestricted(shown) && sign(t.limited, "access")}${version.allow_connect.length > 0 && sign(t.reachesOut, "about")}${
     canEdit(shown) &&
     html`<a class="tool text" href="/a/${page.id}/edit" data-begun="${draftName(screen.viewer, page.id)}">${icon("write", 20)}<span>${t.edit}</span></a>`
   }<a class="tool text" href="${besideAddress(shown, isOpen ? undefined : "comments")}" aria-expanded="${String(isOpen)}">${icon("chat", 20)}${t.comments}${newsCount(open.length)}</a>`;

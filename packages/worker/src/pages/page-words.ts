@@ -62,6 +62,7 @@ export const PAGE_WORDS = inLanguages({
     edit: "Edit",
     onTheWeb: "On the web",
     limited: "Limited",
+    reachesOut: "Outside contacts",
     editing: (names: string) => `${names} editing now`,
 
     // Beside it: what is known of it
@@ -242,6 +243,7 @@ export const PAGE_WORDS = inLanguages({
     edit: "編集",
     onTheWeb: "公開中",
     limited: "限定",
+    reachesOut: "外部と通信",
     editing: (names: string) => `${names}が編集中`,
 
     updated: "更新",
