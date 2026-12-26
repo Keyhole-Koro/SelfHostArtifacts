@@ -2,7 +2,7 @@
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Page } from "playwright";
 import { DESK, expect, inside, mayLog, open, PHONE, TABLET } from "./browser.ts";
-import { beside, openBeside, openLine } from "./page.ts";
+import { beside, openBeside, openLine, textOf } from "./page.ts";
 import { follow, left, press, said, UPRIGHT } from "./project.ts";
 import { type Person, person, published } from "./seed.ts";
 
@@ -247,7 +247,7 @@ describe("what is known of a page", () => {
     await follow(beside(page), "New page under this one");
     await page.getByRole("textbox", { name: "Title" }).fill("Tides");
     await page.getByRole("main").getByRole("button").last().click();
-    await inside(page, "Editor").locator("[contenteditable]:visible").fill("High at noon.");
+    await textOf(page).fill("High at noon.");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(inside(page, "Tides").getByText("High at noon.")).toBeVisible();
     await expect(trail(page).getByRole("link", { name: "Guide" })).toBeVisible();

@@ -3,6 +3,7 @@ import { beforeAll, describe, it } from "@artifact/testing";
 import type { Page } from "playwright";
 import { signedFetch, signedJson } from "../test/support/helpers.ts";
 import { expect, inside, mayLog, open, PHONE } from "./browser.ts";
+import { textOf } from "./page.ts";
 import { right } from "./project.ts";
 import { agent, asksToPublish, elsewhere, issue, type Person, person, published } from "./seed.ts";
 
@@ -76,7 +77,7 @@ describe("the settings of the site", () => {
     const page = await open("/settings/design", mika);
     await expect(page.getByText(/^Nothing written yet: agents go by/)).toBeVisible();
     await page.getByRole("button", { name: "Write instructions for every page" }).click();
-    await inside(page, "Editor").locator("[contenteditable]:visible").fill("Use calm colours.");
+    await textOf(page).fill("Use calm colours.");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(inside(page, "Design instructions").getByText("Use calm colours.")).toBeVisible();
     await page.goto("/settings/design");

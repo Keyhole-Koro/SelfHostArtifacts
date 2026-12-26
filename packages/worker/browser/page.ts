@@ -6,6 +6,8 @@ import { expect } from "./browser.ts";
 export const beside = (page: Page): Locator => page.getByRole("region", { name: "This page" });
 /** The line below the page: what is being saved, and that there is a newer version. */
 export const strip = (page: Page): Locator => page.locator(".strip");
+/** The text of a page in Markdown while one writes in it. */
+export const textOf = (page: Page): Locator => page.getByRole("textbox", { name: "Text of the page", exact: true });
 
 /** Opens a part of it, from the header or the lower edge of a phone. */
 export async function openBeside(page: Page, part: "Comments" | "Details" | "Versions"): Promise<Locator> {

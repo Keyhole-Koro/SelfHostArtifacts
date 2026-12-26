@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, it, mock } from "@artifact/testing";
 import type { Locator, Page } from "playwright";
 import { comeBack, DESK, expect, inside, kept, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import { problems } from "./checks.ts";
-import { strip } from "./page.ts";
+import { strip, textOf } from "./page.ts";
 import { said } from "./project.ts";
 import { type Person, person, published, stored } from "./seed.ts";
 
@@ -19,7 +19,6 @@ afterEach(() => mock.timers.reset());
 const BOAT = "The boat is red.\n";
 
 /** Where one writes, and the field that has the same as Markdown. */
-const text = (page: Page) => page.getByRole("textbox", { name: "Text of the page", exact: true });
 const field = (page: Page) => page.getByRole("textbox", { name: "Text of the page, in Markdown" });
 const title = (page: Page) => page.getByRole("textbox", { name: "Title" });
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Tools" });
@@ -34,13 +33,13 @@ const save = (page: Page) => page.getByRole("button", { name: "Save" }).click();
 /** Opens the editor, and waits until one can write there. */
 async function edit(address: string, who = mika, screen: object = DESK): Promise<Page> {
   const page = await open(`${address}/edit`, who, screen);
-  await expect(text(page)).toBeVisible();
+  await expect(textOf(page)).toBeVisible();
   return page;
 }
 
 /** Puts the caret behind the words with which a line ends. */
 async function goBehind(page: Page, words: string): Promise<void> {
-  await text(page).getByText(words).first().click();
+  await textOf(page).getByText(words).first().click();
   await page.keyboard.press("End");
 }
 async function writeBehind(page: Page, words: string, more: string): Promise<void> {
@@ -54,10 +53,10 @@ describe("writing in a page", () => {
     const page = await open(boat, mika);
     await page.evaluate(() => document.body.append("the same document"));
     await page.getByRole("link", { name: "Edit" }).click();
-    await expect(text(page)).toBeFocused();
+    await expect(textOf(page)).toBeFocused();
     await title(page).fill("Our boat");
     await page.keyboard.press("Enter"); // leads to the text
-    await expect(text(page)).toBeFocused();
+    await expect(textOf(page)).toBeFocused();
     await writeBehind(page, "The boat is red.", " It floats.");
     await save(page);
     await expect(page).toHaveURL(boat);
@@ -93,10 +92,10 @@ describe("writing in a page", () => {
       await page.keyboard.press("Enter");
     }
     await page.keyboard.type("Sail **early** and `quietly`.");
-    await expect(text(page).getByRole("heading", { name: "Food" })).toBeVisible();
-    await expect(text(page).getByRole("checkbox")).toHaveCount(2);
-    await text(page).getByRole("checkbox").first().click();
-    await expect(text(page).locator("strong")).toHaveText("early");
+    await expect(textOf(page).getByRole("heading", { name: "Food" })).toBeVisible();
+    await expect(textOf(page).getByRole("checkbox")).toHaveCount(2);
+    await textOf(page).getByRole("checkbox").first().click();
+    await expect(textOf(page).locator("strong")).toHaveText("early");
     await save(page);
     const shown = inside(page, "Plan");
     await expect(shown.getByRole("checkbox").first()).toBeChecked();
@@ -120,7 +119,7 @@ describe("writing in a page", () => {
     await expect(field(page)).toHaveValue(/The \*\*sail\*\* is white\. The mast too\.\n\nThe end\.\n$/);
     await toggle(page).click();
     await page.keyboard.type(" And the flag.");
-    await expect(text(page).getByText("The sail is white. The mast too. And the flag.")).toBeInViewport();
+    await expect(textOf(page).getByText("The sail is white. The mast too. And the flag.")).toBeInViewport();
     await save(page);
     await expect(page).toHaveURL(boat);
     expect(await stored(boat)).toContain("The **sail** is white. The mast too. And the flag.\n\nThe end.\n");
@@ -141,9 +140,9 @@ describe("writing in a page", () => {
     await writeBehind(page, "The boat is red.", " /c");
     await page.keyboard.press("Shift+Home");
     await page.keyboard.press("ControlOrMeta+b");
-    await expect(text(page).locator("strong")).toHaveText("The boat is red. /c");
+    await expect(textOf(page).locator("strong")).toHaveText("The boat is red. /c");
     await page.keyboard.press("ControlOrMeta+z");
-    await expect(text(page).locator("strong")).toBeHidden();
+    await expect(textOf(page).locator("strong")).toBeHidden();
     await expect(page).toHaveURL(`${boat}/edit`);
   });
 });
@@ -151,23 +150,23 @@ describe("writing in a page", () => {
 describe("the tools above a text", () => {
   it("say what one is in, and make something else of it", async () => {
     const page = await edit(await published("Boat", BOAT));
-    await text(page).getByText("The boat").dblclick(); // which selects a word
+    await textOf(page).getByText("The boat").dblclick(); // which selects a word
     await expect(tool(page, "Bold")).toHaveAttribute("aria-pressed", "false");
     await tool(page, "Bold").click();
     await expect(tool(page, "Bold")).toHaveAttribute("aria-pressed", "true");
-    await expect(text(page).locator("strong")).toHaveCount(1);
-    await expect(text(page)).toBeFocused();
+    await expect(textOf(page).locator("strong")).toHaveCount(1);
+    await expect(textOf(page)).toBeFocused();
     await expect(kind(page)).toHaveText("Text");
     await kind(page).click();
     await inCard(page, "Heading 2").click();
     await expect(kind(page)).toHaveText("Heading 2");
-    await expect(text(page).getByRole("heading", { level: 2 })).toHaveText("The boat is red.");
+    await expect(textOf(page).getByRole("heading", { level: 2 })).toHaveText("The boat is red.");
     await tool(page, "Undo").click();
     await tool(page, "Undo").click();
     await expect(tool(page, "Undo")).toHaveAttribute("aria-disabled", "true");
-    await expect(text(page).locator("strong")).toHaveCount(0);
+    await expect(textOf(page).locator("strong")).toHaveCount(0);
     await tool(page, "Redo").click();
-    await expect(text(page).locator("strong")).toHaveCount(1);
+    await expect(textOf(page).locator("strong")).toHaveCount(1);
   });
 
   it("can be used with the keys alone", async () => {
@@ -178,8 +177,8 @@ describe("the tools above a text", () => {
     await page.keyboard.press("ArrowRight");
     await expect(tool(page, "Bold")).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(text(page).locator("strong")).toHaveText("The boat is red.");
-    await expect(text(page)).toBeFocused();
+    await expect(textOf(page).locator("strong")).toHaveText("The boat is red.");
+    await expect(textOf(page)).toBeFocused();
     await page.keyboard.press("Alt+F10");
     await page.keyboard.press("Home");
     await page.keyboard.press("Enter");
@@ -187,13 +186,13 @@ describe("the tools above a text", () => {
     await expect(inCard(page, "Text")).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
-    await expect(text(page).getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(textOf(page).getByRole("heading", { level: 1 })).toBeVisible();
     await page.keyboard.press("ControlOrMeta+k");
     const link = page.getByRole("combobox", { name: "Name of a page, or an address" });
     await expect(link).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(link).toBeHidden();
-    await expect(text(page)).toBeFocused();
+    await expect(textOf(page)).toBeFocused();
   });
 
   it("put in a link to a page or to an address, and take it away", async () => {
@@ -206,22 +205,22 @@ describe("the tools above a text", () => {
     // Whoever types fast has pressed Enter before the site has answered.
     await page.keyboard.type("gard");
     await page.keyboard.press("Enter");
-    const link = text(page).getByRole("link", { name: "Garden" });
+    const link = textOf(page).getByRole("link", { name: "Garden" });
     await expect(link).toHaveAttribute("href", garden);
-    await expect(text(page)).toBeFocused();
-    await text(page)
+    await expect(textOf(page)).toBeFocused();
+    await textOf(page)
       .getByText("ropes")
       .dblclick({ position: { x: 2, y: 8 } });
     await page.keyboard.press("ControlOrMeta+k");
     await page.keyboard.type("example.com/look");
     await page.keyboard.press("Enter");
-    await expect(text(page).getByRole("link", { name: "Look" })).toHaveAttribute("href", "https://example.com/look");
-    await text(page).getByRole("link", { name: "Look" }).click();
+    await expect(textOf(page).getByRole("link", { name: "Look" })).toHaveAttribute("href", "https://example.com/look");
+    await textOf(page).getByRole("link", { name: "Look" }).click();
     await tool(page, "Link").click();
     await expect(tools(page).getByText("https://example.com/look")).toBeVisible();
     await expect(tools(page).getByRole("link", { name: "Open" })).toHaveAttribute("href", "https://example.com/look");
     await inCard(page, "No link any more").click();
-    await expect(text(page).getByRole("link")).toHaveCount(1);
+    await expect(textOf(page).getByRole("link")).toHaveCount(1);
     await save(page);
     await expect(inside(page, "Map").getByRole("link", { name: "Garden" })).toHaveAttribute("href", garden);
     expect(await stored(map)).toBe(`Look here: the ropes. And [Garden](${garden})\n`);
@@ -230,14 +229,14 @@ describe("the tools above a text", () => {
   it("open a link in a tab, while a press on it only leads into its words", async () => {
     const files = { "tide.txt": "High at noon." };
     const page = await edit(await published("Boat", "The [sail](#sail), the [tide](tide.txt).\n", { files }));
-    await text(page).getByRole("link", { name: "tide" }).click();
+    await textOf(page).getByRole("link", { name: "tide" }).click();
     await expect(page).toHaveURL(/edit$/);
     const tab = page.context().waitForEvent("page");
-    await text(page)
+    await textOf(page)
       .getByRole("link", { name: "tide" })
       .click({ modifiers: ["ControlOrMeta"] });
     await expect((await tab).getByText("High at noon.")).toBeVisible();
-    await text(page).getByRole("link", { name: "sail" }).click();
+    await textOf(page).getByRole("link", { name: "sail" }).click();
     await tool(page, "Link").click();
     await expect(tools(page).getByRole("link", { name: "Open" })).toHaveAttribute("href", /^\/a\/\w+#sail$/);
   });
@@ -252,18 +251,18 @@ describe("the tools above a text", () => {
     };
     await writeBehind(page, "Who sails:", " ");
     await put("Field to fill in");
-    await text(page).locator("[data-field]").click();
+    await textOf(page).locator("[data-field]").click();
     await tools(page).getByRole("textbox", { name: "Filled in" }).fill("Noa | Mika");
     await page.keyboard.press("Enter");
-    await expect(text(page).locator("[data-field]")).toHaveText("Noa | Mika");
+    await expect(textOf(page).locator("[data-field]")).toHaveText("Noa | Mika");
     await page.keyboard.press("ArrowRight");
     await put("Pages with a label…");
     await inCard(page, "sky").click();
-    await expect(text(page).getByText("Pages with the label “sky”")).toBeVisible();
+    await expect(textOf(page).getByText("Pages with the label “sky”")).toBeVisible();
     await put("Text of another page…");
     await page.getByRole("combobox", { name: "Name of the page" }).fill("weath");
     await tools(page).getByRole("option", { name: "Weather" }).click();
-    await expect(text(page).getByText("Text of “Weather”")).toBeVisible();
+    await expect(textOf(page).getByText("Text of “Weather”")).toBeVisible();
     await save(page);
     const shown = inside(page, "Captain");
     await expect(shown.getByRole("textbox")).toHaveValue("Noa | Mika");
@@ -282,13 +281,13 @@ describe("the tools above a text", () => {
       await page.keyboard.press("Tab");
     }
     await page.keyboard.type("Gull"); // in a row that came with the last key
-    await expect(text(page).getByRole("row")).toHaveCount(4);
+    await expect(textOf(page).getByRole("row")).toHaveCount(4);
     await expect(kind(page)).toHaveText("Table");
-    await text(page).getByRole("columnheader").last().click();
+    await textOf(page).getByRole("columnheader").last().click();
     await kind(page).click();
     await inCard(page, "Delete column").click();
     await page.keyboard.press("Escape"); // It stays open for more of that.
-    await text(page).getByText("blue").click();
+    await textOf(page).getByText("blue").click();
     await kind(page).click();
     await inCard(page, "To the right").click();
     await page.keyboard.press("Escape");
@@ -328,9 +327,9 @@ describe("pictures in a text", () => {
     const files = { "docs/boat.md": words, "docs/boat.svg": drawing };
     const boat = await published("Boat", "", { entry: "docs/boat.md", files });
     const page = await edit(boat);
-    await isShown(text(page).getByRole("img", { name: "Drawing" }));
-    await expect(text(page).getByText("This picture is not shown here")).toBeVisible(); // it is on another site
-    await text(page)
+    await isShown(textOf(page).getByRole("img", { name: "Drawing" }));
+    await expect(textOf(page).getByText("This picture is not shown here")).toBeVisible(); // it is on another site
+    await textOf(page)
       .getByText("The boat is red.")
       .click({ position: { x: 1, y: 12 } });
     await page.keyboard.type("Look: ");
@@ -344,32 +343,32 @@ describe("pictures in a text", () => {
       files: { "boat.svg": drawing, "tide.svg": drawing },
     });
     const page = await edit(boat);
-    await isShown(text(page).getByRole("img", { name: "Drawing" }));
+    await isShown(textOf(page).getByRole("img", { name: "Drawing" }));
     mock.timers.enable({ apis: ["Date"], now: Date.now() + 3_600_000 }); // for the site, which runs in this process
     mayLog(/Failed to load resource/);
     await toggle(page).click();
     await field(page).fill("![Drawing](boat.svg)\n\n![Tide](tide.svg)\n");
     await toggle(page).click();
-    await isShown(text(page).getByRole("img", { name: "Tide" }));
+    await isShown(textOf(page).getByRole("img", { name: "Tide" }));
   });
 
   it("are pasted, dropped and picked, and come to the site with the text", async () => {
     const boat = await published("Boat", BOAT);
     const page = await edit(boat);
     await goBehind(page, "The boat is red.");
-    await paste(page, text(page), "The sail.png");
-    await isShown(text(page).getByRole("img", { name: "The sail" }));
+    await paste(page, textOf(page), "The sail.png");
+    await isShown(textOf(page).getByRole("img", { name: "The sail" }));
     const dataTransfer = await asFile(page, "mast.png");
-    const { x, y } = (await text(page).getByText("The boat is red.").boundingBox())!;
-    await text(page).dispatchEvent("drop", { dataTransfer, clientX: x + 2, clientY: y + 5 });
-    await isShown(text(page).getByRole("img", { name: "mast" }));
+    const { x, y } = (await textOf(page).getByText("The boat is red.").boundingBox())!;
+    await textOf(page).dispatchEvent("drop", { dataTransfer, clientX: x + 2, clientY: y + 5 });
+    await isShown(textOf(page).getByRole("img", { name: "mast" }));
     const chooser = page.waitForEvent("filechooser");
     await tool(page, "Put in").click();
     await inCard(page, "Picture").click();
     await (await chooser).setFiles({ name: "flag.png", mimeType: "image/png", buffer: PIXEL });
-    await expect(text(page).getByRole("img", { name: "flag" })).toHaveJSProperty("naturalWidth", 1);
+    await expect(textOf(page).getByRole("img", { name: "flag" })).toHaveJSProperty("naturalWidth", 1);
     // What it shows is said to whoever does not see it.
-    await text(page).getByRole("img", { name: "flag" }).click();
+    await textOf(page).getByRole("img", { name: "flag" }).click();
     await kind(page).click();
     await tools(page)
       .getByRole("textbox", { name: /^What it shows/ })
@@ -391,7 +390,7 @@ describe("pictures in a text", () => {
       buffer: Buffer.from("no picture"),
     });
     await expect(said(page).filter({ hasText: "“boat.tiff” is no picture that can be shown here" })).toBeVisible();
-    await expect(text(page)).toHaveText("The boat is red.");
+    await expect(textOf(page)).toHaveText("The boat is red.");
   });
 });
 
@@ -423,19 +422,19 @@ describe("what somebody has written and not saved", () => {
     const page = await edit(boat);
     await title(page).fill("Our boat");
     await writeBehind(page, "The boat is red.", " It floats. ");
-    await paste(page, text(page), "sail.png");
-    await isShown(text(page).getByRole("img", { name: "sail" }));
+    await paste(page, textOf(page), "sail.png");
+    await isShown(textOf(page).getByRole("img", { name: "sail" }));
     await isKept(page, "pictures/sail-");
     await expect.poll(() => keptPictures(page)).toBe(1);
     await page.reload();
     await expect(strip(page)).toContainText(/^Your changes from \d+:\d\d, not saved yet\./);
     await expect(title(page)).toHaveValue("Our boat");
-    await expect(text(page)).toContainText("The boat is red. It floats.");
-    await isShown(text(page).getByRole("img", { name: "sail" }));
+    await expect(textOf(page)).toContainText("The boat is red. It floats.");
+    await isShown(textOf(page).getByRole("img", { name: "sail" }));
     await save(page);
     await isShown(inside(page, "Our boat").getByRole("img", { name: "sail" }));
     await page.getByRole("link", { name: "Edit" }).click();
-    await expect(text(page)).toContainText("The boat is red. It floats.");
+    await expect(textOf(page)).toContainText("The boat is red. It floats.");
     await expect(strip(page)).toBeEmpty();
     await expect.poll(() => keptPictures(page)).toBe(0);
   });
@@ -452,18 +451,18 @@ describe("what somebody has written and not saved", () => {
     await expect(goOn).toBeVisible();
     await page.reload();
     await goOn.click();
-    await expect(text(page)).toHaveText("The boat is red. It floats.");
+    await expect(textOf(page)).toHaveText("The boat is red. It floats.");
     // It is dropped, taken back, and dropped once more.
     const drop = strip(page).getByRole("button", { name: "Drop it" });
     await drop.click();
-    await expect(text(page)).toHaveText("The boat is red.");
+    await expect(textOf(page)).toHaveText("The boat is red.");
     await strip(page).getByRole("button", { name: "Undo" }).click();
-    await expect(text(page)).toHaveText("The boat is red. It floats.");
+    await expect(textOf(page)).toHaveText("The boat is red. It floats.");
     await page.getByRole("link", { name: "Cancel" }).click();
     await expect(said(page).getByText("Dropped")).toBeVisible();
     await expect(page.getByRole("banner").getByRole("link", { name: "Edit" })).toBeVisible();
     await said(page).getByRole("button", { name: "Undo" }).click();
-    await expect(text(page)).toHaveText("The boat is red. It floats.");
+    await expect(textOf(page)).toHaveText("The boat is red. It floats.");
   });
 
   it("is given up without a trace", async () => {
@@ -475,14 +474,14 @@ describe("what somebody has written and not saved", () => {
     await expect(inside(page, "Boat").getByText("The boat is red.", { exact: true })).toBeVisible();
     expect(await kept(page)).not.toContain("It sinks.");
     await page.getByRole("link", { name: "Edit" }).click();
-    await expect(text(page)).toHaveText("The boat is red.");
+    await expect(textOf(page)).toHaveText("The boat is red.");
   });
 
   it("is none where nobody has written anything, whatever the text ends with", async () => {
     const boat = await published("Boat", "The boat is red."); // without a line break at its end
     const page = await open(boat, mika);
     await page.getByRole("link", { name: "Edit" }).click();
-    await expect(text(page)).toBeVisible();
+    await expect(textOf(page)).toBeVisible();
     await page.goBack();
     await expect(inside(page, "Boat").getByText("The boat is red.")).toBeVisible();
     await expect(said(page)).toBeHidden();
@@ -497,7 +496,7 @@ describe("what somebody has written and not saved", () => {
     await page.context().setOffline(true);
     await save(page);
     await expect(strip(page)).toContainText("Not saved: the site could not be reached.");
-    await expect(text(page)).toHaveText("The boat is red. It floats.");
+    await expect(textOf(page)).toHaveText("The boat is red. It floats.");
     await page.context().setOffline(false);
     const cookies = await page.context().cookies();
     await page.context().clearCookies();
@@ -551,10 +550,10 @@ describe("writing together with others", () => {
     await expect(sides.getByText("Sail on Monday. At night.")).toBeVisible();
     await sides.getByRole("button", { name: "Mika" }).first().click();
     await sides.getByRole("button", { name: "Go on with this" }).click();
-    await expect(text(his)).toHaveText("Sail on Monday. At noon.bread and fishbread and salt");
+    await expect(textOf(his)).toHaveText("Sail on Monday. At noon.bread and fishbread and salt");
     await expect(strip(his)).toHaveText("Look at it once more, and save.");
     await his.keyboard.press("ControlOrMeta+z"); // one can go back to what one had
-    await expect(text(his)).toHaveText("Sail on Monday. At night.bread and fish");
+    await expect(textOf(his)).toHaveText("Sail on Monday. At night.bread and fish");
     await his.keyboard.press("ControlOrMeta+Shift+z");
     await save(his);
     await expect(inside(his, "Plan").getByText("Sail on Monday. At noon.")).toBeVisible();
@@ -568,9 +567,9 @@ describe("writing by finger", () => {
       const words = "# Boat\n\nThe boat is red. {{field}}\n\n- [ ] sail\n\n| Boat | Colour |\n|--|--|\n| Ida | red |\n";
       const page = await edit(await published("Boat", words, { project: "Harbor" }), mika, screen);
       const fine = async () => expect(await problems(page, { byFinger: true })).toEqual([]);
-      await expect(text(page)).not.toBeFocused(); // that would bring up the keyboard
+      await expect(textOf(page)).not.toBeFocused(); // that would bring up the keyboard
       await fine();
-      await text(page).getByText("Ida").tap();
+      await textOf(page).getByText("Ida").tap();
       await kind(page).tap();
       await expect(inCard(page, "Row below")).toBeVisible();
       await fine();
@@ -587,9 +586,9 @@ describe("writing by finger", () => {
       await expect(tools(page).getByText("No page has this name")).toBeVisible();
       await fine();
       await page.keyboard.press("Escape");
-      await text(page).getByRole("checkbox").tap();
-      await expect(text(page).getByRole("checkbox")).toBeChecked();
-      await text(page).locator("[data-field]").tap();
+      await textOf(page).getByRole("checkbox").tap();
+      await expect(textOf(page).getByRole("checkbox")).toBeChecked();
+      await textOf(page).locator("[data-field]").tap();
       await page.keyboard.type("Ida");
       await page.keyboard.press("Enter");
       await toggle(page).tap();
