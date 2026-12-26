@@ -1,4 +1,4 @@
-import type { SecretCreate, SecretCreateResponse } from "@artifact/shared";
+import type { SecretCreate, SecretCreateResponse } from "@okiba/shared";
 import { session, signedJson } from "../client.ts";
 import { operation } from "../operation.ts";
 import { numberOf, value } from "../options.ts";
@@ -8,7 +8,7 @@ import { hours, label } from "./input.ts";
 export const request = operation({
   name: "secret request",
   command: {
-    help: "  artifact secret request --label <l> [--hours n]   Make a link for the recipient (72 h by default, at most 168)",
+    help: "  okiba secret request --label <l> [--hours n]      Make a link for the recipient (72 h by default, at most 168)",
     usage: "secret request --label <what it is> [--hours n]",
     options: { label: value, hours: value },
     input: ({ options: o, usage }) => {

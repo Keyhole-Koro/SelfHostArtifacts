@@ -24,7 +24,7 @@ export interface ConflictError extends ApiError {
   current_version: number;
 }
 
-export interface ArtifactSummary {
+export interface PageSummary {
   id: string;
   url: string;
   title: string;
@@ -44,7 +44,7 @@ export interface ArtifactSummary {
 }
 
 export interface ListResponse {
-  artifacts: ArtifactSummary[];
+  artifacts: PageSummary[];
 }
 
 export interface ProjectCount {
@@ -79,7 +79,7 @@ export interface LinkSummary {
   title: string;
 }
 
-export interface ArtifactDetail extends ArtifactSummary {
+export interface PageDetail extends PageSummary {
   versions: VersionSummary[];
   /** Pages whose current version links to this one. */
   linked_from: LinkSummary[];
@@ -230,6 +230,6 @@ export interface SetPublishResponse extends Noted {
   /** The project the set's pages are in. */
   project: string | null;
   pages: SetPageResult[];
-  /** Pages of the set that this build no longer has. They stay; `artifact publish --prune` moves them to the trash. */
+  /** Pages of the set that this build no longer has. They stay; `okiba publish --prune` moves them to the trash. */
   left: { key: string; id: string; url: string }[];
 }

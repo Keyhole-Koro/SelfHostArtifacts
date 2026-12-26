@@ -10,7 +10,7 @@ import {
   type IssueSummary,
   PRIORITY_NAMES,
   STATE_NAMES,
-} from "@artifact/shared";
+} from "@okiba/shared";
 import { localMinute, plural, withNote } from "../format.ts";
 import { writtenBy } from "../words.ts";
 

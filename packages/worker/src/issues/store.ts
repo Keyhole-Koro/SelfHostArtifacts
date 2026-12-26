@@ -1,5 +1,5 @@
 /** Finding issues and their comments. */
-import type { IssueRef } from "@artifact/shared";
+import type { IssueRef } from "@okiba/shared";
 import { projectVisibleTo } from "../access/access.ts";
 import { all, first, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";

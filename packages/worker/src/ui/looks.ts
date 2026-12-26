@@ -1,4 +1,4 @@
-import { type PROJECT_COLOURS, PROJECT_SIGNS, type ProjectLook } from "@artifact/shared";
+import { type PROJECT_COLOURS, PROJECT_SIGNS, type ProjectLook } from "@okiba/shared";
 import { type Html, html } from "./html.ts";
 import { icon } from "./icons.ts";
 

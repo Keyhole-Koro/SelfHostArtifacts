@@ -1,12 +1,6 @@
-import {
-  type FrontChangeSummary,
-  type FrontCounts,
-  type FrontResponse,
-  REGIONS,
-  STANDARD_IS_FOR,
-} from "@artifact/shared";
+import { type FrontChangeSummary, type FrontCounts, type FrontResponse, REGIONS, STANDARD_IS_FOR } from "@okiba/shared";
 import { session, signedJson } from "../client.ts";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 import { localMinute, plural } from "../format.ts";
 import { command, tool } from "../operation.ts";
 import { flag, value } from "../options.ts";
@@ -16,7 +10,7 @@ import { writtenBy } from "../words.ts";
 /** The project whose front is meant: that of the git repository in which this runs, unless another one is named. */
 export function projectMeant(named = detectProject()): string {
   if (named) return named;
-  throw new ArtifactError("Name the project: this is not a git repository with one.", "no_project");
+  throw new CommandError("Name the project: this is not a git repository with one.", "no_project");
 }
 
 const readFront = (project?: string): Promise<FrontResponse> =>
@@ -82,13 +76,13 @@ function tellChange({ change, state, what, why, asked, answer, undoes, by, by_ag
 export const read = {
   command: command({
     name: "front read",
-    help: `  artifact front read [--project <name>] [--guide]
+    help: `  okiba front read [--project <name>] [--guide]
                                     The front of this git repository's project, which is its first screen: what stands there,
                                     what you wished for, and what was changed; --guide: how an agent judges and changes it`,
     options: { project: value, guide: flag },
     run: ({ options: { project } }) => readFront(project),
     text: (r, { options: { guide } }) =>
-      `${formatFront(r)}\n\n${guide ? r.guide : "How to judge and change it: artifact front read --guide"}`,
+      `${formatFront(r)}\n\n${guide ? r.guide : "How to judge and change it: okiba front read --guide"}`,
   }),
 
   tool: tool({

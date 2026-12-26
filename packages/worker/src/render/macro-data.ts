@@ -1,10 +1,10 @@
 /** What the macros of a page show (macros.ts) to one person: only pages that they may see. */
-import { labelSchema, type VersionFile } from "@artifact/shared";
+import { labelSchema, type VersionFile } from "@okiba/shared";
 import type { Reader, Work } from "../core/work.ts";
 import { blobKey } from "../pages/blobs.ts";
-import { listArtifacts } from "../pages/lists.ts";
+import { listPages } from "../pages/lists.ts";
 import { findPage } from "../pages/pages.ts";
-import { type ArtifactRow, getVersion } from "../pages/store.ts";
+import { getVersion, type PageRecord } from "../pages/store.ts";
 import { childrenOf, treeFor } from "../pages/tree.ts";
 import { includedId, type MacroData, type MacroPage, macrosIn } from "./macros.ts";
 
@@ -18,7 +18,7 @@ const RECENT_LENGTH = 10;
 type PageReader = Reader & Pick<Work, "blobs">;
 
 /** For the macros in `file`, which has the text of `page`. */
-export async function macroData(reader: PageReader, page: ArtifactRow, file: VersionFile): Promise<MacroData> {
+export async function macroData(reader: PageReader, page: PageRecord, file: VersionFile): Promise<MacroData> {
   const macros = macrosIn((await textOf(reader, file)) ?? "");
   const argsOf = (name: string) => [...new Set(macros.filter((it) => it.name === name).map(({ arg }) => arg))];
   const [children, recent] = [argsOf("children"), argsOf("recent")];
@@ -41,7 +41,7 @@ async function byArg<Shown>(args: string[], show: (arg: string) => Promise<Shown
 
 const href = (id: string) => `/a/${id}`;
 
-async function pagesUnder(reader: Reader, page: ArtifactRow): Promise<MacroPage[]> {
+async function pagesUnder(reader: Reader, page: PageRecord): Promise<MacroPage[]> {
   const children = childrenOf(await treeFor(reader, page.project)).get(page.id) ?? [];
   return children.map(({ id, title }) => ({ title, href: href(id) }));
 }
@@ -51,15 +51,15 @@ async function pagesLabeled(reader: Reader, arg: string): Promise<MacroPage[]> {
   return label.success ? pagesLike(reader, { label: label.data, limit: LIST_LENGTH }) : [];
 }
 
-async function pagesLike(reader: Reader, wanted: Parameters<typeof listArtifacts>[1]): Promise<MacroPage[]> {
-  const pages = await listArtifacts(reader, wanted);
+async function pagesLike(reader: Reader, wanted: Parameters<typeof listPages>[1]): Promise<MacroPage[]> {
+  const pages = await listPages(reader, wanted);
   return pages.map(({ id, title, updated_at }) => ({ title, href: href(id), updated_at }));
 }
 
 type Included = NonNullable<MacroData["include"]>[string];
 
 /** The page that a macro of `page` embeds, or why it does not. */
-async function included(reader: PageReader, page: ArtifactRow, arg: string): Promise<Included> {
+async function included(reader: PageReader, page: PageRecord, arg: string): Promise<Included> {
   const id = includedId(arg);
   const target = id ? await findPage(reader, id) : undefined;
   if (target?.project !== page.project) return { error: "elsewhere" };

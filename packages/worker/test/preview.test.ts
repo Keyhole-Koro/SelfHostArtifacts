@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@artifact/testing";
+import { describe, expect, it } from "@okiba/testing";
 import inPage from "../src/render/preview/in-page.browser.ts?script";
 import { pageWith } from "../src/render/preview/page-with.ts";
 import { pressedIn } from "../src/render/preview/pressed.ts";

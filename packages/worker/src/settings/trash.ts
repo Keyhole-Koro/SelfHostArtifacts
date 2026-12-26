@@ -9,7 +9,7 @@ import { type IssueRow, keyOf } from "../issues/rows.ts";
 import { issueEvenDeleted } from "../issues/store.ts";
 import { restoreIssue, trashedIssues } from "../issues/trash.ts";
 import { listTrash } from "../pages/lists.ts";
-import { type ArtifactRow, restoreArtifact } from "../pages/store.ts";
+import { type PageRecord, takeFromTrash } from "../pages/store.ts";
 import { item, items } from "../ui/forms.ts";
 import { type Html, html } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
@@ -49,7 +49,7 @@ interface Deleted {
   at: string;
 }
 
-const deletedPage = ({ id, title: called, project, deleted_at }: ArtifactRow): Deleted => ({
+const deletedPage = ({ id, title: called, project, deleted_at }: PageRecord): Deleted => ({
   what: "page",
   id,
   called,
@@ -88,7 +88,7 @@ function broughtBack(screen: Screen) {
 
 trashSettings.post("/trash/pages/:id/restore", onlyOwner, fromForm, async (c) => {
   const id = c.req.param("id");
-  await restoreArtifact(c.env.DB, id);
+  await takeFromTrash(c.env.DB, id);
   await audit(c.var.work, "artifact.restore", { type: "artifact", id });
   const list = await itsList(c);
   return list ? c.redirect(list, 303) : backTo(c, HERE, "page", id);

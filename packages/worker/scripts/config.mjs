@@ -17,7 +17,7 @@ export const VECTOR_DIMENSIONS = 1024;
  * predictable name in a shared temp directory can receive the values.
  */
 export function withSecretsFile(secrets, use) {
-  const dir = mkdtempSync(join(tmpdir(), "artifact-secrets-"));
+  const dir = mkdtempSync(join(tmpdir(), "okiba-secrets-"));
   try {
     const file = join(dir, "secrets.json");
     writeFileSync(file, JSON.stringify(secrets), { mode: 0o600, flag: "wx" });

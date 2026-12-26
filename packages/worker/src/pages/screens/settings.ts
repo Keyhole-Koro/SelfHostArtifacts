@@ -14,7 +14,7 @@ import { inTheirWords } from "../../ui/refused.ts";
 import type { Screen } from "../../ui/screen.ts";
 import { designPages } from "../design.ts";
 import script from "../index-pages.browser.ts?script";
-import { listArtifacts, listProjects } from "../lists.ts";
+import { listPages, listProjects } from "../lists.ts";
 import { indexPending, pendingPages, semanticOn } from "../semantic.ts";
 import { PAGE_SETTINGS_REFUSED, PAGE_SETTINGS_WORDS } from "../settings-words.ts";
 import { revokeConnect } from "../store.ts";
@@ -43,7 +43,7 @@ pageSettings.get("/design", onlyOwner, (c) =>
 pageSettings.get("/external", onlyOwner, (c) =>
   settings(c, "external", async (screen) => {
     const t = PAGE_SETTINGS_WORDS[screen.lang].external;
-    const pages = await listArtifacts(c.var.work, { connecting: true, limit: 1000 });
+    const pages = await listPages(c.var.work, { connecting: true, limit: 1000 });
     const lines = pages.map(({ id, title: called, allow_connect }) =>
       item({
         sign: icon("page", 18),

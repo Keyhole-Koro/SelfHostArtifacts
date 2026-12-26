@@ -2,14 +2,14 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "@artifact/testing";
-import { ArtifactError } from "../src/error.ts";
+import { afterEach, describe, expect, it } from "@okiba/testing";
+import { CommandError } from "../src/error.ts";
 import { ALLOWED_USES, checkCommand } from "../src/vault/pipes/check.ts";
 import { containsValue, shownOutputs, WITHHELD } from "../src/vault/printed.ts";
 import { shellQuote } from "../src/vault/shell-quote.ts";
 
 afterEach(() => {
-  delete process.env["ARTIFACT_GCLOUD"];
+  delete process.env["OKIBA_GCLOUD"];
 });
 
 describe("checkCommand", () => {
@@ -59,9 +59,9 @@ describe("checkCommand", () => {
     ).toEqual(["context", "store-secret", "github", "my-org", "my-context", "API_KEY"]);
   });
 
-  it("runs gcloud itself, not the ARTIFACT_GCLOUD wrapper that vault push takes", () => {
+  it("runs gcloud itself, not the OKIBA_GCLOUD wrapper that vault push takes", () => {
     // A wrapper is a program of its own, often kept where an agent edits files.
-    process.env["ARTIFACT_GCLOUD"] = "/home/me/tools/gcloud-wrapper";
+    process.env["OKIBA_GCLOUD"] = "/home/me/tools/gcloud-wrapper";
     const { pipe, display } = checkCommand(["gcloud", "secrets", "versions", "add", "api-key", "--data-file=-"]);
     expect(pipe.tool).toBe("gcloud");
     expect(display).toBe("gcloud secrets versions add api-key --data-file=-");
@@ -109,7 +109,7 @@ describe("checkCommand", () => {
       ["/usr/bin/gh", "secret", "set", "API_KEY", "--repo", "owner/repo"], // another program by path
       [],
     ];
-    for (const command of smuggled) expect(() => checkCommand(command), JSON.stringify(command)).toThrow(ArtifactError);
+    for (const command of smuggled) expect(() => checkCommand(command), JSON.stringify(command)).toThrow(CommandError);
   });
 
   it("says what is allowed", () => {
@@ -123,13 +123,13 @@ describe("checkCommand", () => {
       message = (e as Error).message;
     }
     for (const use of ALLOWED_USES) expect(message).toContain(use);
-    expect(message).toContain("artifact vault use <collection> <name> --out <file>");
+    expect(message).toContain("okiba vault use <collection> <name> --out <file>");
   });
 });
 
 describe("shellQuote", () => {
   it("quotes a word so that a shell reads it back as it was, running nothing", () => {
-    const dir = mkdtempSync(join(tmpdir(), "artifact-quote-test-"));
+    const dir = mkdtempSync(join(tmpdir(), "okiba-quote-test-"));
     const words = [
       `envfile:///tmp/a'$(touch ${dir}/ran)'/.env#KEY`,
       "prod env",

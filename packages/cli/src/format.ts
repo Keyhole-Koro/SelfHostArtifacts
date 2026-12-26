@@ -1,4 +1,4 @@
-import type { Noted } from "@artifact/shared";
+import type { Noted } from "@okiba/shared";
 
 /** What several commands tell, in the same words. */
 

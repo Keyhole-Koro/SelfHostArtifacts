@@ -1,6 +1,6 @@
 /** A project that is there to be read: its pages in their order, how far somebody has come, and where they go on. */
-import type { FrontStep } from "@artifact/shared";
-import { beforeAll, describe, expect, it } from "@artifact/testing";
+import type { FrontStep } from "@okiba/shared";
+import { beforeAll, describe, expect, it } from "@okiba/testing";
 import { signedFetch } from "./support/helpers.ts";
 import {
   agent,

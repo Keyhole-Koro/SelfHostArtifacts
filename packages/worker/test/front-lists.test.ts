@@ -1,5 +1,5 @@
 /** The full lists of a project: all its issues, all its pages, and what is changed beside them. */
-import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { beforeAll, describe, expect, it } from "@okiba/testing";
 import { D1 } from "./support/d1.ts";
 import { signedJson } from "./support/helpers.ts";
 import {

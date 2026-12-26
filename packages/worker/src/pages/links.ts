@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import type { AppEnv } from "../core/app.ts";
 
-export function artifactUrl(c: Context<AppEnv>, id: string): string {
+export function pageUrl(c: Context<AppEnv>, id: string): string {
   return `${c.var.config.origin}/a/${id}`;
 }

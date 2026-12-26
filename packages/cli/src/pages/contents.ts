@@ -1,4 +1,4 @@
-import { MAX_LINKS, MAX_TEXT_CHARS, markdownLinks, pageLinks, pageText } from "@artifact/shared";
+import { MAX_LINKS, MAX_TEXT_CHARS, markdownLinks, pageLinks, pageText } from "@okiba/shared";
 
 /**
  * What a page says, for the search, and which pages it links to. `sources` are its entry and then its other HTML files;

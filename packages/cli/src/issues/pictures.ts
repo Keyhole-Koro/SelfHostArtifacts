@@ -1,9 +1,9 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { type IssueDetail, MAX_ISSUE_FILE_BYTES } from "@artifact/shared";
+import { type IssueDetail, MAX_ISSUE_FILE_BYTES } from "@okiba/shared";
 import { sha256Hex } from "../bytes.ts";
 import { type Session, session, signedFetch, signedJson, uploadMissing } from "../client.ts";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 
 /** Keeps a picture for the issues of a project. Returns the address that shows it in their texts. */
 export async function keepPicture(s: Session, project: string, name: string, bytes: Uint8Array): Promise<string> {
@@ -19,10 +19,10 @@ export function readPicture(file: string): Uint8Array {
   try {
     size = statSync(local).size;
   } catch {
-    throw new ArtifactError(`The picture ${local} does not exist.`, "not_found");
+    throw new CommandError(`The picture ${local} does not exist.`, "not_found");
   }
   if (size > MAX_ISSUE_FILE_BYTES)
-    throw new ArtifactError(
+    throw new CommandError(
       `A picture in an issue is at most ${MAX_ISSUE_FILE_BYTES / 1048576}MB; ${basename(local)} is ${Math.ceil(size / 1048576)}MB.`,
       "too_large",
     );

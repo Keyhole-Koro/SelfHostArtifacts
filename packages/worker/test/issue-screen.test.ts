@@ -1,5 +1,5 @@
 /** An issue on its own screen: who finds what there, what can be done, what the site says afterwards, and what undoes it. */
-import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { beforeAll, describe, expect, it } from "@okiba/testing";
 import { D1 } from "./support/d1.ts";
 import { browserGet, ORIGIN, publish, sessionCookie, signedFetch } from "./support/helpers.ts";
 import {

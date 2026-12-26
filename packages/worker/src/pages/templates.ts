@@ -1,4 +1,4 @@
-import { DESIGN_LABEL } from "@artifact/shared";
+import { DESIGN_LABEL } from "@okiba/shared";
 import { isOwner } from "../access/access.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";

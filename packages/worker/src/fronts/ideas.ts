@@ -1,5 +1,5 @@
 /** What agents think of by themselves: what such an idea is about, and what of it stands on a front. */
-import type { Fact, FrontBlock, FrontStep, Region, Shape } from "@artifact/shared";
+import type { Fact, FrontBlock, FrontStep, Region, Shape } from "@okiba/shared";
 import { blocksOf, differences, factsIn, idsIn, type Placed, placeOf, written } from "./shape.ts";
 import { patchTo } from "./steps.ts";
 

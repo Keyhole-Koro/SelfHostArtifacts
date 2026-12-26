@@ -1,11 +1,11 @@
-import type { CommentListResponse } from "@artifact/shared";
+import type { CommentListResponse } from "@okiba/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../core/app.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { jsonBody } from "../../core/request.ts";
 import { addComment, listComments, MAX_COMMENT_CHARS, MAX_QUOTE_CHARS } from "../comments.ts";
-import { artifactUrl } from "../links.ts";
+import { pageUrl } from "../links.ts";
 import { pageNamed } from "../pages.ts";
 
 export const commentsApi = new Hono<AppEnv>();
@@ -45,5 +45,5 @@ commentsApi.post("/artifacts/:id/comments", async (c) => {
   if (settles && !thread)
     throw new Refusal(400, "bad_request", "resolve settles the thread you reply in; send it with reply_to.");
   const id = await addComment(c.var.work, page, { body, quote, thread, settles });
-  return c.json({ id, url: `${artifactUrl(c, page.id)}?comments=1#c-${thread ?? id}` }, 201);
+  return c.json({ id, url: `${pageUrl(c, page.id)}?comments=1#c-${thread ?? id}` }, 201);
 });

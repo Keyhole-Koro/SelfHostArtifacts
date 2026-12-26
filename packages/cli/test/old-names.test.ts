@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
+import { afterEach, beforeEach, describe, expect, it } from "@okiba/testing";
 import { profileDir, profileName } from "../src/profile.ts";
 import { detectProject } from "../src/project.ts";
 import { installSkills, uninstallSkills } from "../src/setup/skills.ts";

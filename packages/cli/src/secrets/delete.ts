@@ -5,7 +5,7 @@ import { secretId } from "./input.ts";
 export const remove = operation({
   name: "secret delete",
   command: {
-    help: "  artifact secret delete <id>                       End the request and delete the ciphertext",
+    help: "  okiba secret delete <id>                          End the request and delete the ciphertext",
     words: [1, 1],
     usage: "secret delete <id>",
     input: ({ words: [id] }) => ({ id }),

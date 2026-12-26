@@ -6,7 +6,7 @@ import {
   REGIONS,
   type Region,
   type Shape,
-} from "@artifact/shared";
+} from "@okiba/shared";
 import { attributes, type Html, html, type Piece } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import type { Lang } from "../ui/lang.ts";

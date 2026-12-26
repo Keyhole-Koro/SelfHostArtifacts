@@ -5,10 +5,10 @@ import {
   type VaultVersionInfo,
   type VaultVersionResponse,
   vaultContext,
-} from "@artifact/shared";
+} from "@okiba/shared";
 import { type Session, session, signedJson } from "../client.ts";
 import { open, randomKey, seal, unpackPrivateKey, unwrapWith, wrapTo } from "../crypto.ts";
-import { ArtifactError, badArgs } from "../error.ts";
+import { badArgs, CommandError } from "../error.ts";
 import { openMyGrant, readCollection } from "./collections.ts";
 import { deviceKey } from "./device-key.ts";
 import { checkName, collectionPath, secretPath } from "./names.ts";
@@ -69,7 +69,7 @@ export async function vaultPut(
       const put = await signedJson<{ version: number }>(s, "PUT", secretPath(collection, name), next);
       return { collection, name, version: put.version, bytes: bytes.length, generated: "generate" in source };
     } catch (e) {
-      const changed = e instanceof ArtifactError && (e.code === "version_conflict" || e.code === "key_rotated");
+      const changed = e instanceof CommandError && (e.code === "version_conflict" || e.code === "key_rotated");
       if (!changed || attempt === 3) throw e;
       // Someone put a version or rotated the key in between, or this device may not read which version there is:
       // encrypt again for the new state, which a version conflict names.
@@ -84,7 +84,7 @@ async function currentVersion(s: Session, collection: string, name: string): Pro
     return (await signedJson<VaultSecretDetail>(s, "GET", secretPath(collection, name))).current_version;
   } catch (e) {
     // Putting needs no grant; reading the version does. When there is one already, the site's answer to the put names it.
-    if (e instanceof ArtifactError && (e.code === "not_found" || e.code === "no_grant")) return 0;
+    if (e instanceof CommandError && (e.code === "not_found" || e.code === "no_grant")) return 0;
     throw e;
   }
 }

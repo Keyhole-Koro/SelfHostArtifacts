@@ -1,4 +1,4 @@
-import { isClosed } from "@artifact/shared";
+import { isClosed } from "@okiba/shared";
 import { Hono } from "hono";
 import { projectChangeableBy } from "../../access/access.ts";
 import { signedIn } from "../../accounts/session.ts";

@@ -3,7 +3,7 @@
  * scripts. The screen for a PDF is in pdf.test.ts, what is open in papers.test.ts, and where it goes in
  * papers-layout.test.ts.
  */
-import { describe, expect, it } from "@artifact/testing";
+import { describe, expect, it } from "@okiba/testing";
 import packageJson from "../package.json";
 import { SANDBOX_FLAGS } from "../src/render/content.ts";
 import {

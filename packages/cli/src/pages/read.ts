@@ -1,9 +1,9 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { type ArtifactDetail, sourceText, type VersionSummary } from "@artifact/shared";
+import { type PageDetail, sourceText, type VersionSummary } from "@okiba/shared";
 import { expectOk, pageIdFrom, type Session, session, signedFetch, signedJson } from "../client.ts";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 import { operation } from "../operation.ts";
 import { numberOf, value } from "../options.ts";
 import { rememberSeen } from "../profile.ts";
@@ -29,7 +29,7 @@ export async function fetchFile(s: Session, id: string, path: string, version: n
 }
 
 interface ReadFile {
-  page: ArtifactDetail;
+  page: PageDetail;
   version: VersionSummary;
   path: string;
   /** What is in it, when that is text. */
@@ -43,13 +43,13 @@ const TEXT_TYPES = /^(text\/|application\/json|image\/svg\+xml)/;
 async function readPage(given: { url: string; path?: string; version?: number }): Promise<ReadFile> {
   const s = session();
   const id = pageIdFrom(s, given.url);
-  const page = await signedJson<ArtifactDetail>(s, "GET", `/api/v1/artifacts/${id}`);
+  const page = await signedJson<PageDetail>(s, "GET", `/api/v1/artifacts/${id}`);
   const version = page.versions.find((v) => v.version === (given.version ?? page.version));
-  if (!version) throw new ArtifactError(`Version ${given.version} does not exist.`, "not_found");
+  if (!version) throw new CommandError(`Version ${given.version} does not exist.`, "not_found");
   const path = given.path ?? version.entry;
   // Its address would be that of something else.
   if (path.split("/").includes(".."))
-    throw new ArtifactError(`"${path}" is not a file of the page: a path has no .. in it.`, "bad_path");
+    throw new CommandError(`"${path}" is not a file of the page: a path has no .. in it.`, "bad_path");
   const res = await fetchFile(s, id, path, version.version);
   if (TEXT_TYPES.test(res.headers.get("content-type") ?? "")) {
     const text = await res.text();
@@ -57,7 +57,7 @@ async function readPage(given: { url: string; path?: string; version?: number })
     if (version.version === page.version && path === version.entry) await noteSeen(s, id, page.version);
     return { page, version, path, text };
   }
-  const saved_to = join(mkdtempSync(join(tmpdir(), "artifact-")), basename(path));
+  const saved_to = join(mkdtempSync(join(tmpdir(), "okiba-")), basename(path));
   writeFileSync(saved_to, Buffer.from(await res.arrayBuffer()));
   return { page, version, path, saved_to };
 }
@@ -65,7 +65,7 @@ async function readPage(given: { url: string; path?: string; version?: number })
 export const read = operation({
   name: "read",
   command: {
-    help: "  artifact read <url> [path] [--version n]",
+    help: "  okiba read <url> [path] [--version n]",
     words: [1, 2],
     usage: "read <url> [path]",
     options: { version: value },

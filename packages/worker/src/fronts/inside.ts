@@ -1,4 +1,4 @@
-import type { FrontBlock, Region } from "@artifact/shared";
+import type { FrontBlock, Region } from "@okiba/shared";
 import type { Sql } from "../core/sql.ts";
 import type { Panes } from "../ui/frame.ts";
 import { type Html, html, type Piece } from "../ui/html.ts";

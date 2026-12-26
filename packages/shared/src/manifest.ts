@@ -53,9 +53,9 @@ export const labelsSchema = z
   .transform((ls) => [...new Set(ls)]);
 
 /** A page's id, as in /a/<id>. */
-export const artifactIdSchema = z
+export const pageIdSchema = z
   .string()
-  .regex(/^[0-9a-hjkmnp-tv-z]{16}$/, "an artifact id is the 16 characters after /a/ in its URL");
+  .regex(/^[0-9a-hjkmnp-tv-z]{16}$/, "a page's id is the 16 characters after /a/ in its URL");
 
 /** What a page is called. */
 export const titleSchema = oneLine.pipe(
@@ -63,7 +63,7 @@ export const titleSchema = oneLine.pipe(
 );
 const descriptionSchema = oneLine.pipe(z.string().max(1000));
 const textSchema = z.string().max(MAX_TEXT_CHARS);
-const linksSchema = z.array(artifactIdSchema).max(MAX_LINKS);
+const linksSchema = z.array(pageIdSchema).max(MAX_LINKS);
 
 /** The files of a version: the hash of each one's bytes, by path. */
 const filesSchema = z.record(
@@ -89,7 +89,7 @@ export const manifestSchema = z
     /** On create, the page's project. On update, only sent to move the page; leaving it out keeps the project. */
     project: projectSchema.optional(),
     /** The page this one goes under, in the same project. On update, only sent to move the page. */
-    parent: artifactIdSchema.optional(),
+    parent: pageIdSchema.optional(),
     /** The page's text, as the command read it from its HTML: what search finds and what versions are compared by. */
     text: textSchema.optional(),
     /** Labels. On update, sending them replaces the page's labels; leaving them out keeps them. */
@@ -204,7 +204,7 @@ function checkPages(
   }
 }
 
-/** artifact-set.json, as a build writes it. The files are the directory's. */
+/** okiba-set.json, as a build writes it. The files are the directory's. */
 export const setFileSchema = z
   .object({
     /** The set's name in its project. Publishing the same name again updates its pages, at the same URLs. */
@@ -224,9 +224,9 @@ export const setRequestSchema = z
     /** The project of a new set. A set is found by its project and key. */
     project: projectSchema.optional(),
     /** Where the set's top pages go: on create, and to move them. */
-    parent: artifactIdSchema.optional(),
+    parent: pageIdSchema.optional(),
     /** Pages that exist already and become these keys, keeping their URLs. */
-    adopt: z.record(setKeySchema, artifactIdSchema).optional(),
+    adopt: z.record(setKeySchema, pageIdSchema).optional(),
     source: sourceSchema.optional(),
     files: filesSchema,
     allow_connect: allowConnectSchema.optional(),

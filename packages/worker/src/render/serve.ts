@@ -3,7 +3,7 @@
  * relative addresses in the page lead to files of the same one, and no cookie is asked for. Every answer has the policy
  * of content.ts: the page stays in its sandbox also when somebody opens its address in a tab.
  */
-import type { VersionFile } from "@artifact/shared";
+import type { VersionFile } from "@okiba/shared";
 import { Hono } from "hono";
 import { openBeside, visibleTo } from "../access/access.ts";
 import { getUser } from "../accounts/store.ts";
@@ -15,7 +15,7 @@ import type { Actor, Work } from "../core/work.ts";
 import { blobKey } from "../pages/blobs.ts";
 import { closedEntries, setPages } from "../pages/sets.ts";
 import { shareActive } from "../pages/share.ts";
-import { type ArtifactRow, getArtifact, getVersion, type VersionRow } from "../pages/store.ts";
+import { getPage, getVersion, type PageRecord, type VersionRow } from "../pages/store.ts";
 import { type Lang, langOf } from "../ui/lang.ts";
 import { contentHeaders, readContentToken, signedContentClaims } from "./content.ts";
 import doc from "./doc/doc.browser.ts?script";
@@ -68,7 +68,7 @@ content.onError((error, c) => {
 
 /** What a token leads to. */
 interface Shown {
-  page: ArtifactRow;
+  page: PageRecord;
   version: VersionRow;
   /** By a public link, which shows the page and nothing else. All others have it open in a screen of ours. */
   isPublic: boolean;
@@ -81,7 +81,7 @@ interface Shown {
 async function shownBy({ db, env }: Work, token: string, lang: Lang): Promise<Shown> {
   const claims = await readContentToken(db, env.CONTENT_TOKEN_SECRET, token);
   if (!claims) throw await ranOut(env.CONTENT_TOKEN_SECRET, token);
-  const page = await getArtifact(db, claims.a);
+  const page = await getPage(db, claims.a);
   if (!page) throw new Refusal(404, "page_gone", "This page was deleted.");
   const isPublic = claims.s !== undefined;
   // A token from a public link dies with the link: turned off, replaced or expired.

@@ -16,13 +16,13 @@ import { hasWideEnds } from "../editor/line-ends.ts";
 import type { DeedName } from "../editor/text/commands.ts";
 import { EDIT_WORDS } from "../editor/words.ts";
 import { labelsQuery } from "../lists.ts";
-import type { ArtifactRow, VersionRow } from "../store.ts";
+import type { PageRecord, VersionRow } from "../store.ts";
 import { type About, type Again, card, editForm, named, RULE, tool, toolLine } from "./edit-parts.ts";
 
 /** How many labels there are to choose from. */
 const MOST_LABELS = 40;
 
-export async function textEditor(work: Work, page: ArtifactRow, version: VersionRow, again?: Again) {
+export async function textEditor(work: Work, page: PageRecord, version: VersionRow, again?: Again) {
   const reader = personOf(work.actor) ?? undefined;
   const [now, { token }] = await Promise.all([
     readToChange(work.blobs, version.files[version.entry]!),

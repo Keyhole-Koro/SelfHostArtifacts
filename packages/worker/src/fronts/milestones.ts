@@ -1,5 +1,5 @@
 /** Blocks name milestones, which are renamed and deleted elsewhere. */
-import type { FrontBlock, Shape } from "@artifact/shared";
+import type { FrontBlock, Shape } from "@okiba/shared";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 import { isKnownStep } from "./check.ts";

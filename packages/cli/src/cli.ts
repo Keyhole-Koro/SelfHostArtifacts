@@ -2,7 +2,7 @@
 import { runCommand } from "./commands.ts";
 import { formatError } from "./error.ts";
 
-// Whoever reads what is printed may leave before its end, as `artifact read <page> | head` does.
+// Whoever reads what is printed may leave before its end, as `okiba read <page> | head` does.
 process.stdout.on("error", (e: NodeJS.ErrnoException) => {
   if (e.code !== "EPIPE") throw e;
   process.exit(0);

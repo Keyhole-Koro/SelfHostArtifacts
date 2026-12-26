@@ -1,4 +1,4 @@
-import { MAX_LABELS } from "@artifact/shared";
+import { MAX_LABELS } from "@okiba/shared";
 import { Refusal } from "../core/refusal.ts";
 import { all, among, batch, type Sql, sql } from "../core/sql.ts";
 import { purged } from "./trash.ts";

@@ -1,7 +1,7 @@
 /**
  * Search by meaning. A page's title and text are cut into passages, Workers AI turns each into a
  * vector (bge-m3: multilingual, 1,024 numbers), and a Vectorize index keeps them under
- * "<artifact id>:<n>". A query is embedded the same way and its nearest passages name pages;
+ * "<page id>:<n>". A query is embedded the same way and its nearest passages name pages;
  * search.ts merges those with the pages that have the words.
  *
  * Everything here is optional: without the AI and VECTORS bindings, or when Workers AI refuses

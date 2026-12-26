@@ -1,4 +1,4 @@
-import type { VaultTargetKind, VaultTargetSpec } from "@artifact/shared";
+import type { VaultTargetKind, VaultTargetSpec } from "@okiba/shared";
 import type { Ran } from "../../program.ts";
 
 export interface Delivered {

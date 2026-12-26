@@ -1,5 +1,5 @@
 /** Changing the files of a page in HTML in the browser: what stands there to write in, and what becomes of a save. */
-import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { beforeAll, describe, expect, it } from "@okiba/testing";
 import { ORIGIN, publish, sessionCookie, signedFetch, uploadBlob } from "./support/helpers.ts";
 import { agent, begin, did, guest, hiddenIn, json, owner, partOf, see, send, wordsOf } from "./support/project.ts";
 import { env, SELF } from "./support/runtime.ts";

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@artifact/testing";
+import { describe, expect, it } from "@okiba/testing";
 import { markdownLinks, pageLinks, pageText } from "../src/text.ts";
 
 describe("reading a page's text and links", () => {

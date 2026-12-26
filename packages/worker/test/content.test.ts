@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@artifact/testing";
+import { describe, expect, it } from "@okiba/testing";
 import { sign } from "../src/core/signed.ts";
 import { CONTENT_TOKEN_SECONDS, mintContentToken } from "../src/render/content.ts";
 import {
@@ -31,7 +31,7 @@ async function published(
   return { id: body.id as string, cookie, device };
 }
 
-describe("artifact content", () => {
+describe("the content of a page", () => {
   it("keeps bearer content URLs short-lived", async () => {
     const before = Math.floor(Date.now() / 1000);
     const { exp } = await mintContentToken(SECRET, "artifact", 1);
@@ -130,14 +130,14 @@ describe("artifact content", () => {
     expect((await SELF.fetch(new URL("old.txt", `${ORIGIN}${v2}`))).status).toBe(404);
   });
 
-  it("does not resolve paths outside the artifact", async () => {
+  it("does not resolve paths outside of the page", async () => {
     const { id } = await published();
     const { token } = await mintContentToken(SECRET, id, 1);
     expect((await SELF.fetch(`${ORIGIN}/c/${token}/..%2F..%2Fapi%2Fv1%2Fartifacts`)).status).toBe(404);
     expect((await SELF.fetch(`${ORIGIN}/c/${token}/constructor`)).status).toBe(404); // every object's, no file
   });
 
-  it("stops serving a deleted artifact", async () => {
+  it("stops serving a deleted page", async () => {
     const { id, cookie, device } = await published();
     const src = await contentSrc(id, cookie);
     await signedFetch(device, "DELETE", `/api/v1/artifacts/${id}`);

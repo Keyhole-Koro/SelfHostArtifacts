@@ -1,4 +1,4 @@
-import type { ArtifactDetail, ListResponse } from "@artifact/shared";
+import type { ListResponse, PageDetail } from "@okiba/shared";
 import { type Session, session, signedJson } from "../client.ts";
 import { command } from "../operation.ts";
 import { contentsOf } from "./contents.ts";
@@ -6,7 +6,7 @@ import { fetchFile } from "./read.ts";
 
 /** Reads a page's current files again and sends their text and links, without making a version. */
 async function reindexPage(s: Session, id: string): Promise<string> {
-  const page = await signedJson<ArtifactDetail>(s, "GET", `/api/v1/artifacts/${id}`);
+  const page = await signedJson<PageDetail>(s, "GET", `/api/v1/artifacts/${id}`);
   const { version, entry, files } = page.versions.find((v) => v.version === page.version)!;
   const markdown = entry.endsWith(".md");
   const others = markdown ? [] : Object.keys(files).filter((path) => path !== entry && path.endsWith(".html"));
@@ -21,7 +21,7 @@ async function reindexPage(s: Session, id: string): Promise<string> {
 /** For pages published before versions kept their text and links, or by an older command. */
 export const reindex = command({
   name: "reindex",
-  help: "  artifact reindex                  Send every page's text and links again, for search (no new versions)",
+  help: "  okiba reindex                     Send every page's text and links again, for search (no new versions)",
   run: async () => {
     const s = session();
     const { artifacts } = await signedJson<ListResponse>(s, "GET", "/api/v1/artifacts?limit=200");

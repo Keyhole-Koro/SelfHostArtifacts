@@ -7,7 +7,7 @@ import { setting } from "../setting.ts";
 export const BROWSER_OPTIONS = { browser: value, "no-browser": flag };
 
 /**
- * Short names for `--browser` / ARTIFACT_BROWSER. On Linux each lists candidates in order:
+ * Short names for `--browser` / OKIBA_BROWSER. On Linux each lists candidates in order:
  * a command on PATH, or a Flatpak app (Fedora and others ship browsers as Flatpaks).
  */
 const BROWSERS: Record<string, { linux?: string[][]; darwin?: string[]; win32?: string[] }> = {
@@ -58,7 +58,7 @@ function browserCommand(choice: string | undefined): string[] {
 }
 
 /**
- * Opens a page in the browser of --browser, else ARTIFACT_BROWSER, else BROWSER, else the system
+ * Opens a page in the browser of --browser, else OKIBA_BROWSER, else BROWSER, else the system
  * default. Each may be a short name (chrome, firefox, edge, safari), a command, or "none". Whoever
  * calls this prints the URL too.
  */

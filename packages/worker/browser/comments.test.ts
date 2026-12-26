@@ -1,5 +1,5 @@
 /** Comments beside a page: about a passage of it, in threads, and to somebody by name. */
-import { beforeAll, describe, it } from "@artifact/testing";
+import { beforeAll, describe, it } from "@okiba/testing";
 import type { Page } from "playwright";
 import { browserPost, signedJson } from "../test/support/helpers.ts";
 import { comeBack, expect, inside, onPaper, open, PHONE } from "./browser.ts";

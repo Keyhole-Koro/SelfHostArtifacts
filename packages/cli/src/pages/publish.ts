@@ -1,16 +1,16 @@
 import { existsSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import {
-  type ArtifactDetail,
   extensionOf,
   type Manifest,
   type Noted,
   OLD_SET_FILE,
+  type PageDetail,
   type PublishResponse,
   SET_FILE,
-} from "@artifact/shared";
+} from "@okiba/shared";
 import { expectOk, pageIdFrom, type Session, session, signedFetch, signedJson, uploadMissing } from "../client.ts";
-import { ArtifactError, badArgs } from "../error.ts";
+import { badArgs, CommandError } from "../error.ts";
 import { withNote } from "../format.ts";
 import { command, tool } from "../operation.ts";
 import { flag, orEmpty, value, values } from "../options.ts";
@@ -64,7 +64,7 @@ function filesOf({ file_path, files: more = {} }: PublishInput) {
   try {
     isFolder = statSync(target).isDirectory();
   } catch {
-    throw new ArtifactError(`${target} does not exist.`, "not_found");
+    throw new CommandError(`${target} does not exist.`, "not_found");
   }
   const files = new Map<string, LocalFile>();
   const add = (published: string, local: string) => files.set(published, readLocal(published, local));
@@ -73,11 +73,11 @@ function filesOf({ file_path, files: more = {} }: PublishInput) {
   const folder = isFolder ? filesIn(target, Object.keys(more)) : undefined;
   if (folder) {
     for (const path of folder.files) add(path, join(target, path));
-    if (!files.has(entry)) throw new ArtifactError(`${target} has no index.html to open first.`, "no_entry");
+    if (!files.has(entry)) throw new CommandError(`${target} has no index.html to open first.`, "no_entry");
   } else {
     // An .md file updates a page written in Markdown (one made in the browser).
     if (extensionOf(target) !== "html" && extensionOf(target) !== "md")
-      throw new ArtifactError(`The page must be an .html file; got ${entry}.`, "not_html");
+      throw new CommandError(`The page must be an .html file; got ${entry}.`, "not_html");
     add(entry, target);
   }
   for (const [published, local] of Object.entries(more)) add(published, resolve(base, local));
@@ -94,13 +94,13 @@ async function pageToUpdate(
   s: Session,
   url: string | undefined,
   remembered: PublishedFile | undefined,
-): Promise<ArtifactDetail | undefined> {
+): Promise<PageDetail | undefined> {
   const id = url ? pageIdFrom(s, url) : remembered?.id;
   if (!id) return undefined;
   const res = await signedFetch(s, "GET", `/api/v1/artifacts/${id}`);
   // Deleted since this computer published it: it is published as a new one.
   if (res.status === 404 && !url) return undefined;
-  return (await (await expectOk(res)).json()) as ArtifactDetail;
+  return (await (await expectOk(res)).json()) as PageDetail;
 }
 
 export async function publishPage(input: PublishInput): Promise<Published | PublishedSet> {
@@ -138,7 +138,7 @@ export async function publishPage(input: PublishInput): Promise<Published | Publ
   const result = existing
     ? await signedJson<PublishResponse>(s, "PUT", `/api/v1/artifacts/${existing.id}`, manifest).catch(
         async (e: unknown) => {
-          if (isRemembered && (e as ArtifactError).code === "version_conflict")
+          if (isRemembered && (e as CommandError).code === "version_conflict")
             await rememberRefused(target).catch(() => undefined);
           throw e;
         },
@@ -186,8 +186,8 @@ const formatPublished = (r: Published, more = "") =>
 export const publish = {
   command: command({
     name: "publish",
-    help: `  artifact publish <file.html|dir>  Publish; publishing the same file again updates the same URL
-                                    A dir with artifact-set.json publishes its pages as a set: one page each
+    help: `  okiba publish <file.html|dir>     Publish; publishing the same file again updates the same URL
+                                    A dir with okiba-set.json publishes its pages as a set: one page each
       --title <t> --description <d> --url <page url> --file <published=local> --allow-connect <host>
       --project <name>              A new page goes into the project named after this git repository unless given
                                     ("": into none)
@@ -230,16 +230,16 @@ export const publish = {
     description:
       "Publish a local HTML page as a private web page and return its URL. Publishing the same file_path again updates the same URL " +
       "(a new version). Pass url to update a page that was published from another file. A new page goes into the project named after the " +
-      "git repository you are working in; pass project only to choose another. A folder with an artifact-set.json (written by a build " +
+      "git repository you are working in; pass project only to choose another. A folder with an okiba-set.json (written by a build " +
       "such as `make atlas`) is published as a set: each page it names becomes a page of its own, at the same URL each time; with url, the " +
       "page there becomes the set's top page; with prune, the set's pages the build no longer makes go to the trash. The result ends with what " +
       "the pages' bars say they were made from, read back from the site: check that it names the build you published. Before writing the page, call design " +
-      "for the user's own instructions and read the selfhost-artifact-design skill. Never put secrets, credentials or personal data in a page.",
+      "for the user's own instructions and read the okiba-design skill. Never put secrets, credentials or personal data in a page.",
     input: (z) => ({
       file_path: z
         .string()
         .describe(
-          "Absolute path of the .html page, or of a folder that has an index.html (its files are published with it; links and types that a page cannot have are left out, and named in the result) or an artifact-set.json (a set of pages)",
+          "Absolute path of the .html page, or of a folder that has an index.html (its files are published with it; links and types that a page cannot have are left out, and named in the result) or an okiba-set.json (a set of pages)",
         ),
       files: z
         .record(z.string(), z.string())

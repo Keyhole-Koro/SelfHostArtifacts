@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@artifact/testing";
+import { describe, expect, it } from "@okiba/testing";
 import { fieldsIn, haveSameFields, withMarks, withValues } from "../src/render/doc/fields.ts";
 import { browserGet, browserPost, createDevice, ORIGIN, publish, sessionCookie } from "./support/helpers.ts";
 import { env, SELF } from "./support/runtime.ts";

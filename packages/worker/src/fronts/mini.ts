@@ -1,4 +1,4 @@
-import type { FrontBlock, Region, Shape } from "@artifact/shared";
+import type { FrontBlock, Region, Shape } from "@okiba/shared";
 import { type Html, raw } from "../ui/html.ts";
 
 // A shape as a small drawing of the screen that it makes: 64 × 48, with the rail at the left as on every screen.

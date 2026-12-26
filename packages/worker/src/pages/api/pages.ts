@@ -1,7 +1,4 @@
 import {
-  type ArtifactDetail,
-  type ArtifactSummary,
-  artifactIdSchema,
   type LabelResponse,
   type ListResponse,
   labelSchema,
@@ -9,9 +6,12 @@ import {
   MAX_TEXT_CHARS,
   type MoveResponse,
   manifestSchema,
+  type PageDetail,
+  type PageSummary,
   type PublishResponse,
+  pageIdSchema,
   projectSchema,
-} from "@artifact/shared";
+} from "@okiba/shared";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../../core/app.ts";
@@ -22,19 +22,19 @@ import { projectNamed } from "../../projects/projects.ts";
 import { blobKey } from "../blobs.ts";
 import { movePage, recordText, relabel, trashPage } from "../changes.ts";
 import { labelsOf } from "../labels.ts";
-import { artifactUrl } from "../links.ts";
-import { listArtifacts } from "../lists.ts";
+import { pageUrl } from "../links.ts";
+import { listPages } from "../lists.ts";
 import { pageNamed } from "../pages.ts";
 import { type Made, publishPage, publishVersion } from "../publish.ts";
 import { type LinkedPage, linkedFrom, linksTo } from "../search.ts";
-import { type ArtifactRow, getVersion, listVersions } from "../store.ts";
+import { getVersion, listVersions, type PageRecord } from "../store.ts";
 
 export const pagesApi = new Hono<AppEnv>();
 
-function summary(c: Context<AppEnv>, page: ArtifactRow, allowConnect: string[], labels: string[]): ArtifactSummary {
+function summary(c: Context<AppEnv>, page: PageRecord, allowConnect: string[], labels: string[]): PageSummary {
   return {
     id: page.id,
-    url: artifactUrl(c, page.id),
+    url: pageUrl(c, page.id),
     title: page.title,
     description: page.description,
     project: page.project,
@@ -50,7 +50,7 @@ function summary(c: Context<AppEnv>, page: ArtifactRow, allowConnect: string[], 
 
 const published = async (c: Context<AppEnv>, { id, version, project }: Made): Promise<PublishResponse> => ({
   id,
-  url: artifactUrl(c, id),
+  url: pageUrl(c, id),
   version,
   project,
   ...(await noteOn(c.var.work, project, "change")),
@@ -75,7 +75,7 @@ pagesApi.get("/artifacts", async (c) => {
   const label = asked ? labelSchema.safeParse(asked) : undefined;
   // What cannot be a label, no page has; without this, the list would be of all pages.
   if (label && !label.success) return c.json<ListResponse>({ artifacts: [] });
-  const pages = await listArtifacts(c.var.work, { project, label: label?.data, limit: limitOf(c, 25, 200) });
+  const pages = await listPages(c.var.work, { project, label: label?.data, limit: limitOf(c, 25, 200) });
   const labels = await labelsOf(
     c.env.DB,
     pages.map(({ id }) => id),
@@ -87,7 +87,7 @@ pagesApi.get("/artifacts", async (c) => {
 const textSchema = z.object({
   version: z.number().int().positive(),
   text: z.string().max(MAX_TEXT_CHARS),
-  links: z.array(artifactIdSchema).max(1000),
+  links: z.array(pageIdSchema).max(1000),
 });
 
 pagesApi.put("/artifacts/:id/text", async (c) => {
@@ -100,7 +100,7 @@ pagesApi.put("/artifacts/:id/text", async (c) => {
 const moveSchema = z
   .object({
     project: projectSchema.nullable().optional(),
-    parent: artifactIdSchema.nullable().optional(),
+    parent: pageIdSchema.nullable().optional(),
     position: z.number().int().positive().optional(),
   })
   .refine(
@@ -138,8 +138,8 @@ pagesApi.get("/artifacts/:id", async (c) => {
     labelsOf(c.env.DB, [page.id]),
   ]);
   const current = versions.find(({ version }) => version === page.current_version);
-  const link = ({ id, title }: LinkedPage) => ({ id, url: artifactUrl(c, id), title });
-  return c.json<ArtifactDetail>({
+  const link = ({ id, title }: LinkedPage) => ({ id, url: pageUrl(c, id), title });
+  return c.json<PageDetail>({
     ...summary(c, page, current?.allow_connect ?? [], labels.get(page.id) ?? []),
     linked_from: from.map(link),
     links_to: to.map(link),

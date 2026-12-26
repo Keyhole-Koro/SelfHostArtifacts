@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { ArtifactError } from "../../error.ts";
+import { CommandError } from "../../error.ts";
 import { pause } from "../../pause.ts";
 
 /** Everything a team has at Linear that has a place here. It is only read there. */
@@ -103,7 +103,7 @@ export function linearKey(): string {
   } catch {
     // There is no such command, or it is not logged in.
   }
-  throw new ArtifactError(
+  throw new CommandError(
     "This needs a key for Linear's API: make a personal one in Linear (Settings, Security & access) and put it in LINEAR_API_KEY.",
     "no_linear_key",
   );
@@ -128,7 +128,7 @@ export function asker(key: string): Ask {
       const later =
         res.status === 429 || res.status >= 500 || answer.errors?.some((e) => e.extensions?.code === "RATELIMITED");
       if (!later || attempt === 4)
-        throw new ArtifactError(
+        throw new CommandError(
           `Linear says: ${answer.errors?.map((e) => e.message).join("; ") || `${res.status} ${res.statusText}`}`,
           "linear",
         );
@@ -162,7 +162,7 @@ async function teamNamed(ask: Ask, name: string): Promise<{ id: string; key: str
   );
   const found = teams.nodes.find((t) => t.key.toUpperCase() === name.toUpperCase());
   if (!found)
-    throw new ArtifactError(
+    throw new CommandError(
       `Linear has no team ${name}; there ${teams.nodes.length === 1 ? "is" : "are"}: ${teams.nodes.map((t) => t.key).join(", ")}.`,
       "no_team",
     );
@@ -208,7 +208,7 @@ const projectsOf = (ask: Ask, team: string): Promise<LinearProject[]> =>
 /** When each issue that has a label got it last, by the issue's number. */
 async function labeledSince(ask: Ask, issues: LinearIssue[], label: string): Promise<Map<number, string>> {
   const has = issues.filter((i) => i.labels.nodes.some((l) => l.name === label));
-  if (!has.length) throw new ArtifactError(`No issue has the label "${label}".`, "no_label");
+  if (!has.length) throw new CommandError(`No issue has the label "${label}".`, "no_label");
   const since = new Map<number, string>();
   for (const i of has) {
     const { issue } = await ask<{ issue: { history: Page<{ createdAt: string; addedLabels: Named[] | null }> } }>(

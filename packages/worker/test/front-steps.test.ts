@@ -1,5 +1,5 @@
-import type { FrontBlock, FrontStep, Region, Shape } from "@artifact/shared";
-import { describe, expect, it } from "@artifact/testing";
+import type { FrontBlock, FrontStep, Region, Shape } from "@okiba/shared";
+import { describe, expect, it } from "@okiba/testing";
 import { type MoveTo, roomFor, stepsOf } from "../src/fronts/arranging.ts";
 import { differences, idsIn, movedIn, placeOf } from "../src/fronts/shape.ts";
 import { STANDARD_SHAPES } from "../src/fronts/standard.ts";

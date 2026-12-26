@@ -16,7 +16,7 @@ import {
   vaultSecretPatchSchema,
   vaultSecretPutSchema,
   vaultTargetCreateSchema,
-} from "@artifact/shared";
+} from "@okiba/shared";
 import { Hono, type MiddlewareHandler } from "hono";
 import type { AppEnv } from "../core/app.ts";
 import { checked, jsonBody } from "../core/request.ts";

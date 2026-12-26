@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it } from "@artifact/testing";
+import { beforeEach, describe, expect, it } from "@okiba/testing";
 import { whoSees } from "../src/access/access.ts";
 import { all, first, sql } from "../src/core/sql.ts";
 import type { Work } from "../src/core/work.ts";
 import { UNREAD } from "../src/pages/notifications.ts";
 import { findPage, mayChange } from "../src/pages/pages.ts";
 import { searchPages } from "../src/pages/search.ts";
-import { getArtifact, trashArtifact } from "../src/pages/store.ts";
+import { getPage, moveToTrash } from "../src/pages/store.ts";
 import { move, treeFor } from "../src/pages/tree.ts";
 import { counted } from "../test/support/counted.ts";
 import { createTestUser } from "../test/support/helpers.ts";
@@ -45,7 +45,7 @@ beforeEach(async () => {
 describe("on a site with many pages, the rows that are read grow with the pages, not with their square", () => {
   it("when a page with many under it moves to another project", async () => {
     const { db, spent } = counted(env.DB);
-    await move(db, (await getArtifact(db, FRONT))!, { project: "Ferry" });
+    await move(db, (await getPage(db, FRONT))!, { project: "Ferry" });
     expect(await env.DB.prepare("select count(*) as n from artifacts where project = 'Ferry'").first()).toEqual({
       n: PAGES + 1,
     });
@@ -55,7 +55,7 @@ describe("on a site with many pages, the rows that are read grow with the pages,
   it("when a page that restricts many goes to the trash", async () => {
     await env.DB.prepare("update artifacts set restriction = 'view' where id = ?").bind(FRONT).run();
     const { db, spent } = counted(env.DB);
-    await trashArtifact(db, FRONT);
+    await moveToTrash(db, FRONT);
     expect(
       await env.DB.prepare(
         "select count(*) as n from artifacts where restriction = 'view' and deleted_at is null",

@@ -1,12 +1,12 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, mock } from "@artifact/testing";
+import { afterEach, beforeEach, describe, expect, it, mock } from "@okiba/testing";
 import { runCommand } from "../src/commands.ts";
 import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
 import { agent } from "./mcp-fixture.ts";
 
 const NOTE =
-  "The user left a wish for the front of Harbor: “Put the tides first”. front_read shows it (artifact front read in a shell).";
+  "The user left a wish for the front of Harbor: “Put the tides first”. front_read shows it (okiba front read in a shell).";
 
 /** A site with one page and one issue, which has something to say about their project. Both say the same in their text. */
 let site: CliFixture;
@@ -47,12 +47,12 @@ beforeEach(async () => {
     return { json: answers[`${method} ${path}`] ?? { issue, notes: ["Settled: “Blue?”"], note: NOTE } };
   });
   useProfile(site);
-  process.env["ARTIFACT_PROJECT"] = "Harbor";
+  process.env["OKIBA_PROJECT"] = "Harbor";
   dir = mkdtempSync(join(site.work, "build-"));
   writeFileSync(join(dir, "index.html"), "<title>Tides</title>");
 });
 afterEach(() => {
-  delete process.env["ARTIFACT_PROJECT"];
+  delete process.env["OKIBA_PROJECT"];
   mock.restoreAll();
   return site.close();
 });
@@ -85,7 +85,7 @@ describe("what the site says besides", () => {
       ["issue", "list", "--project", "Pier"], // which has none
     ];
     for (const line of lines) isLast(await print(...line), line.join(" "));
-    writeFileSync(join(dir, "artifact-set.json"), JSON.stringify(set));
+    writeFileSync(join(dir, "okiba-set.json"), JSON.stringify(set));
     isLast(await print("publish", dir), "publish a set");
   });
 
@@ -102,7 +102,7 @@ describe("what the site says besides", () => {
       ["issue_list", { project: "Pier" }],
     ];
     for (const [tool, args] of calls) isLast(await call(tool, { ...args }), tool);
-    writeFileSync(join(dir, "artifact-set.json"), JSON.stringify(set));
+    writeFileSync(join(dir, "okiba-set.json"), JSON.stringify(set));
     isLast(await call("publish", { file_path: dir }), "publish a set");
   });
 

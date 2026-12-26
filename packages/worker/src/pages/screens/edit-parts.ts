@@ -5,7 +5,7 @@
 import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { type Icon, icon } from "../../ui/icons.ts";
 import type { Screen } from "../../ui/screen.ts";
-import type { ArtifactRow, VersionRow } from "../store.ts";
+import type { PageRecord, VersionRow } from "../store.ts";
 import { draftName } from "./page-shown.ts";
 
 /** What stands there in place of what the page has: what somebody has sent, which could not be put into it. */
@@ -19,7 +19,7 @@ export interface Again {
 export type About = Parameters<typeof attributes>[0];
 
 interface Editor {
-  page: Pick<ArtifactRow, "id" | "title">;
+  page: Pick<PageRecord, "id" | "title">;
   version: Pick<VersionRow, "version">;
   /** What one writes in, which has a script of its own, and what that has to know. */
   writes: "text" | "code";

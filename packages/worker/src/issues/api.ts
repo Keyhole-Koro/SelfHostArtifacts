@@ -23,7 +23,7 @@ import {
   stateFrom,
   type TrackerSummary,
   trackerKeySchema,
-} from "@artifact/shared";
+} from "@okiba/shared";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../core/app.ts";

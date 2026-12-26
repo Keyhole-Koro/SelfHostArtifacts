@@ -1,5 +1,5 @@
-import { VAULT_TARGET_KINDS, type VaultStatusResponse } from "@artifact/shared";
-import { ArtifactError } from "../error.ts";
+import { VAULT_TARGET_KINDS, type VaultStatusResponse } from "@okiba/shared";
+import { CommandError } from "../error.ts";
 import { utcMinute } from "../format.ts";
 import { command, operation, tool } from "../operation.ts";
 import { flag, orEmpty, value } from "../options.ts";
@@ -12,7 +12,7 @@ import { vaultTargetAdd, vaultTargetRemove, vaultTargets } from "./targets.ts";
 
 export const addTarget = command({
   name: "vault target add",
-  help: `  artifact vault target add <collection> <name> <kind://address> [--plaintext-ok]
+  help: `  okiba vault target add <collection> <name> <kind://address> [--plaintext-ok]
                                     Where the value must go: gcp://<project>/<secret>, circleci://<gh>/<org>/<context>/<VAR>[?token=<col>/<name>],
                                     github://<owner>/<repo>/<NAME>[?environment=…], wrangler://<worker>/<NAME>, envfile:///path/.env#KEY`,
   words: [3, 3],
@@ -21,11 +21,11 @@ export const addTarget = command({
   run: ({ words: [collection, name, address], options: o }) =>
     vaultTargetAdd(collection, name, address, { plaintextOk: o["plaintext-ok"] }),
   text: (r, { words: [collection, name] }) =>
-    `${collection}/${name} will be delivered to ${r.address}. \`artifact vault push ${collection} ${name}\` delivers it.`,
+    `${collection}/${name} will be delivered to ${r.address}. \`okiba vault push ${collection} ${name}\` delivers it.`,
 });
 
 /** One entry of the help tells of both. */
-const REMOVE_OR_LIST = "  artifact vault target remove|list <collection> <name> [<address|id>]";
+const REMOVE_OR_LIST = "  okiba vault target remove|list <collection> <name> [<address|id>]";
 
 export const removeTarget = command({
   name: "vault target remove",
@@ -73,9 +73,9 @@ export const targetTool = tool({
   run: async ({ collection, name, add, remove }) => {
     if (add) {
       if (isPlaintextTarget(add))
-        throw new ArtifactError(
+        throw new CommandError(
           `${add.trim()} would leave a plaintext copy on this computer that you could read, so only the user adds it: ask them to run ` +
-            `\`artifact vault target add ${shellQuote(collection)} ${shellQuote(name)} ${shellQuote(add.trim())} --plaintext-ok\` in a terminal. vault_push keeps it up to date afterwards.`,
+            `\`okiba vault target add ${shellQuote(collection)} ${shellQuote(name)} ${shellQuote(add.trim())} --plaintext-ok\` in a terminal. vault_push keeps it up to date afterwards.`,
           "plaintext_refused",
         );
       const { address } = await vaultTargetAdd(collection, name, add);
@@ -110,7 +110,7 @@ const formatStatuses = (all: VaultStatusResponse[]) =>
 export const status = operation({
   name: "vault status",
   command: {
-    help: "  artifact vault status [collection]   Each target: delivered at the current version, stale, or never delivered",
+    help: "  okiba vault status [collection]      Each target: delivered at the current version, stale, or never delivered",
     words: [0, 1],
     input: ({ words: [collection] }) => ({ collection }),
   },
@@ -129,7 +129,7 @@ export const status = operation({
 export const push = {
   command: command({
     name: "vault push",
-    help: `  artifact vault push <collection> [name] [--dry-run] [--force] [--only gcp,github] [--no-verify]
+    help: `  okiba vault push <collection> [name] [--dry-run] [--force] [--only gcp,github] [--no-verify]
                                     Deliver the current version where it is stale; records what arrived`,
     words: [1, 2],
     usage: "vault push <collection> [name] [--dry-run] [--force] [--only gcp,github] [--no-verify]",
@@ -171,7 +171,7 @@ export const push = {
 
 export const importValue = command({
   name: "vault import",
-  help: `  artifact vault import <collection> <name> gcp://<project>/<secret id> [--description <d>] [--used-by <w>]
+  help: `  okiba vault import <collection> <name> gcp://<project>/<secret id> [--description <d>] [--used-by <w>]
                                     Bring a Secret Manager value into the vault and record it as delivered`,
   words: [3, 3],
   usage: "vault import <collection> <name> gcp://<project>/<secret id> [--description <d>] [--used-by <w>]",

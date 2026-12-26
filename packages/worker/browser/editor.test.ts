@@ -1,5 +1,5 @@
 /** Writing in a page in the browser: its text as the page shows it, the tools above it, pictures, and what is not saved yet. */
-import { afterEach, beforeAll, describe, it, mock } from "@artifact/testing";
+import { afterEach, beforeAll, describe, it, mock } from "@okiba/testing";
 import type { Locator, Page } from "playwright";
 import { comeBack, DESK, expect, inside, kept, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import { problems } from "./checks.ts";

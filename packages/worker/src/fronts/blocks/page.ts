@@ -1,4 +1,4 @@
-import type { FrontBlock } from "@artifact/shared";
+import type { FrontBlock } from "@okiba/shared";
 import { visibleTo } from "../../access/access.ts";
 import { type Sql, sql } from "../../core/sql.ts";
 import { HOME_LABEL } from "../../pages/lists.ts";

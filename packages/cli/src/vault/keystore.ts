@@ -7,7 +7,7 @@ import { setting } from "../setting.ts";
  * Where the device's vault key (a P-256 private key as JWK JSON) lives: the operating system's
  * keyring when there is one (GNOME Keyring / KWallet through libsecret, the macOS Keychain, the
  * Windows Credential Manager, via @napi-rs/keyring), else a 0600 file in the profile directory.
- * `ARTIFACT_KEYRING=file` forces the file, for servers without a keyring and for tests.
+ * `OKIBA_KEYRING=file` forces the file, for servers without a keyring and for tests.
  */
 
 export type KeyStore = "keyring" | "file";
@@ -29,7 +29,7 @@ interface KeyringLibrary {
 /** Loaded only when it is needed; a test puts its own in place. */
 export const keyringLibrary = { load: () => import("@napi-rs/keyring") as Promise<KeyringLibrary> };
 
-/** Set by `ARTIFACT_KEYRING=file`: the keyring is neither read nor written. */
+/** Set by `OKIBA_KEYRING=file`: the keyring is neither read nor written. */
 export const keyringOff = (): boolean => setting("KEYRING") === "file";
 
 /**

@@ -2,7 +2,7 @@
  * What the tables of 0021_issues.sql hold, and the pieces of SQL that several queries share. In all of these an issue is
  * `i`, its tracker `t`, a comment `c` and a milestone `m`.
  */
-import type { IssuePull, IssueRef, IssueState, PullRelation } from "@artifact/shared";
+import type { IssuePull, IssueRef, IssueState, PullRelation } from "@okiba/shared";
 import { type Sql, sql } from "../core/sql.ts";
 
 /** A project that keeps issues. */

@@ -1,6 +1,6 @@
-import type { IssueChangeResponse, IssueCreate } from "@artifact/shared";
+import type { IssueChangeResponse, IssueCreate } from "@okiba/shared";
 import { session, signedJson } from "../client.ts";
-import { ArtifactError, badArgs } from "../error.ts";
+import { badArgs, CommandError } from "../error.ts";
 import { command, tool } from "../operation.ts";
 import { orEmpty, value, values } from "../options.ts";
 import { detectProject } from "../project.ts";
@@ -25,7 +25,7 @@ interface Made {
 async function createIssue({ pictures: files = [], ...input }: NewIssue): Promise<Made> {
   const project = input.project ?? detectProject();
   if (!project)
-    throw new ArtifactError(
+    throw new CommandError(
       "Name the project the issue belongs to: this is not a git repository with one.",
       "no_project",
     );
@@ -48,14 +48,14 @@ async function createIssue({ pictures: files = [], ...input }: NewIssue): Promis
     };
   } catch (e) {
     const why = (e as Error).message;
-    throw new ArtifactError(`${made.issue.key} is made, but its pictures are not in it yet: ${why}`, "no_pictures");
+    throw new CommandError(`${made.issue.key} is made, but its pictures are not in it yet: ${why}`, "no_pictures");
   }
 }
 
 export const create = {
   command: command({
     name: "issue new",
-    help: `  artifact issue new <title…> [--body <text> | --body-file <file|->] [--project <name>] [--state <s>] [--priority <p>]
+    help: `  okiba issue new <title…> [--body <text> | --body-file <file|->] [--project <name>] [--state <s>] [--priority <p>]
                       [--labels <a,b>] [--parent <key>] [--milestone <m>] [--branch <b>] [--blocks|--blocked-by|--related <key>]…
                       [--link <url>]… [--picture <file>]… [--ask <question> [--choice <c>]… [--recommend <c>]] [--key <KEY>]
                                     --key starts the issues of a project that has none: HAR makes HAR-1, HAR-2, …`,

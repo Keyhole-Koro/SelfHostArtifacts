@@ -2,7 +2,7 @@ import { visibleTo } from "../access/access.ts";
 import { all, first, type Sql, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
 import { withLabels } from "./labels.ts";
-import type { ArtifactRow } from "./store.ts";
+import type { PageRecord } from "./store.ts";
 
 // What there is, for whoever asks: nothing here names or counts a page that they do not see.
 
@@ -10,7 +10,7 @@ import type { ArtifactRow } from "./store.ts";
 const inProject = (project: string | null | undefined): Sql =>
   project === undefined ? sql`true` : sql`a.project is ${project}`;
 
-export interface ArtifactWithVersion extends ArtifactRow {
+export interface PageWithVersion extends PageRecord {
   allow_connect: string[];
 }
 
@@ -23,11 +23,11 @@ interface Wanted {
 }
 
 /** Pages, the one that changed last first. */
-export async function listArtifacts(
+export async function listPages(
   { db, actor }: Reader,
   { project, label, connecting, limit }: Wanted,
-): Promise<ArtifactWithVersion[]> {
-  const rows = await all<ArtifactRow & { allow_connect: string | null }>(
+): Promise<PageWithVersion[]> {
+  const rows = await all<PageRecord & { allow_connect: string | null }>(
     db,
     sql`select a.*, v.allow_connect from artifacts a
       join versions v on v.artifact_id = a.id and v.version = a.current_version
@@ -96,5 +96,5 @@ export async function homeOf(db: D1Database, project: string | null | undefined)
   return project ? first<HomePage>(db, homeQuery(project)) : undefined;
 }
 
-export const listTrash = (db: D1Database): Promise<ArtifactRow[]> =>
-  all<ArtifactRow>(db, sql`select * from artifacts where deleted_at is not null order by deleted_at desc`);
+export const listTrash = (db: D1Database): Promise<PageRecord[]> =>
+  all<PageRecord>(db, sql`select * from artifacts where deleted_at is not null order by deleted_at desc`);

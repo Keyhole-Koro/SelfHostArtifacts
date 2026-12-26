@@ -1,5 +1,5 @@
 /** Pictures that somebody puts into the text of a page. */
-import { MAX_FILE_BYTES } from "@artifact/shared";
+import { MAX_FILE_BYTES } from "@okiba/shared";
 import { HEAD, kindOf } from "../core/pictures.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";

@@ -1,5 +1,5 @@
 /** Asks the real D1 and R2 for what the stand-ins of the other tests promise. */
-import { describe, expect, it } from "@artifact/testing";
+import { describe, expect, it } from "@okiba/testing";
 import { describeD1, describeR2 } from "../test/support/contract.ts";
 import { env } from "../test/support/runtime.ts";
 import { useRealSite } from "./real.ts";

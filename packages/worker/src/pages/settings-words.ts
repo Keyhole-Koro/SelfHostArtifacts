@@ -7,7 +7,7 @@ export const PAGE_SETTINGS_WORDS = inLanguages({
     design: {
       about:
         "What pages are to look and read like, in your own words. Agents read it before they write a page. In a project its own instructions come first.",
-      none: "Nothing written yet: agents go by the skill that comes with artifact.",
+      none: "Nothing written yet: agents go by the skill that comes with okiba.",
       everyPage: "Every page",
       saved: (version: number) => `Version ${version}, saved`,
       unused: "Not used",
@@ -39,7 +39,7 @@ export const PAGE_SETTINGS_WORDS = inLanguages({
     design: {
       about:
         "ページをどんな見た目と文章にするか、自分の言葉で書いておけます。エージェントは、ページを書く前にこれを読みます。プロジェクトに指示があれば、そちらが先です。",
-      none: "まだありません。エージェントは、artifactに付いてくるスキルに従っています。",
+      none: "まだありません。エージェントは、okibaに付いてくるスキルに従っています。",
       everyPage: "すべてのページ",
       saved: (version: number) => `第${version}版、保存`,
       unused: "使われていません",

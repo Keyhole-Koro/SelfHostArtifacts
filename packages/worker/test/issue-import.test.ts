@@ -1,5 +1,5 @@
-import type { IssueImport } from "@artifact/shared";
-import { beforeAll, describe, expect, it } from "@artifact/testing";
+import type { IssueImport } from "@okiba/shared";
+import { beforeAll, describe, expect, it } from "@okiba/testing";
 import {
   browserPost,
   createDevice,

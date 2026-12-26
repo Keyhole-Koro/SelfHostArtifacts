@@ -1,4 +1,4 @@
-import type { FrontBlock, Shape } from "@artifact/shared";
+import type { FrontBlock, Shape } from "@okiba/shared";
 import { attempt } from "../../core/attempt.ts";
 import { all, allOf, type Sql } from "../../core/sql.ts";
 import { html, type Piece } from "../../ui/html.ts";

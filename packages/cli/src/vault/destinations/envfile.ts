@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { parseEnv } from "node:util";
-import type { VaultTargetSpec } from "@artifact/shared";
-import { ArtifactError } from "../../error.ts";
+import type { VaultTargetSpec } from "@okiba/shared";
+import { CommandError } from "../../error.ts";
 import { writePrivateFile } from "../../profile.ts";
 import { valueAsText } from "../value.ts";
 import type { Destination } from "./destination.ts";
@@ -21,7 +21,7 @@ function refuseLink({ path }: VaultTargetSpec<"envfile">): void {
   } catch {
     // what it points to is not there
   }
-  throw new ArtifactError(
+  throw new CommandError(
     `${path} is a symbolic link (to ${to}); an env file target is written only as a file of its own.`,
     "bad_target",
   );
@@ -57,7 +57,7 @@ export const envfile = {
     const text = valueAsText(value, "an env file");
     const why = UNFIT.find(([pattern]) => pattern.test(text))?.[1];
     if (why)
-      throw new ArtifactError(`An env file line cannot hold a value ${why}; use --out <file> instead.`, "bad_value");
+      throw new CommandError(`An env file line cannot hold a value ${why}; use --out <file> instead.`, "bad_value");
     refuseLink(spec);
     const { created } = writeLine(path, key, text);
     // No remote ref: a file names nothing, and a hash of the value would let whoever sees the record

@@ -1,5 +1,5 @@
 /** What happened on the pages, and what somebody is told of, as they read it. */
-import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { beforeAll, describe, expect, it } from "@okiba/testing";
 import { publish, sessionCookie, signedJson } from "./support/helpers.ts";
 import {
   agent,

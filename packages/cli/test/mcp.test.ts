@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it } from "@artifact/testing";
+import { beforeEach, describe, expect, it } from "@okiba/testing";
 import { agent } from "./mcp-fixture.ts";
 
 /** The tools an agent sees. One that is added to a folder's commands.ts, or removed there, is so here too. */
@@ -44,8 +44,8 @@ const TOOLS = [
 
 beforeEach(() => {
   // An empty config directory: nobody is logged in, and the real profile and the OS keyring stay untouched.
-  process.env["XDG_CONFIG_HOME"] = mkdtempSync(join(tmpdir(), "artifact-mcp-test-"));
-  process.env["ARTIFACT_KEYRING"] = "file";
+  process.env["XDG_CONFIG_HOME"] = mkdtempSync(join(tmpdir(), "okiba-mcp-test-"));
+  process.env["OKIBA_KEYRING"] = "file";
 });
 
 describe("MCP server", () => {

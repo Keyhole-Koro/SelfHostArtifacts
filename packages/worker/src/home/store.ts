@@ -1,4 +1,4 @@
-import { ISSUE_STATES, type IssueState } from "@artifact/shared";
+import { ISSUE_STATES, type IssueState } from "@okiba/shared";
 import { projectVisibleTo, visibleTo } from "../access/access.ts";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";

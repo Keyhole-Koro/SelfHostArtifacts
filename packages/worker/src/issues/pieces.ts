@@ -1,4 +1,4 @@
-import { type IssueState, isClosed, PRIORITY_NAMES } from "@artifact/shared";
+import { type IssueState, isClosed, PRIORITY_NAMES } from "@okiba/shared";
 import { FRONT_WORDS } from "../fronts/words.ts";
 import type { Comment } from "../ui/comment.ts";
 import { type Html, html } from "../ui/html.ts";

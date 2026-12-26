@@ -15,7 +15,7 @@ export type ActivityKind = "created" | "updated" | "commented" | "replied" | "re
 export type Reason = "mentioned" | "thread" | "watching";
 
 export interface Happening {
-  artifactId: string;
+  pageId: string;
   project: string | null;
   kind: ActivityKind;
   version?: number;
@@ -41,7 +41,7 @@ export async function record({ db, actor }: Work, h: Happening): Promise<void> {
   const told = await whomToTell(db, h, doer.userId);
   await batch(db, [
     sql`insert into activity (id, at, artifact_id, project, kind, actor_user, actor_device, actor_name, version, comment_id)
-      values (${id}, ${now}, ${h.artifactId}, ${h.project}, ${h.kind}, ${doer.userId ?? null},
+      values (${id}, ${now}, ${h.pageId}, ${h.project}, ${h.kind}, ${doer.userId ?? null},
         ${doer.deviceId ?? null}, ${doer.name}, ${h.version ?? null}, ${h.commentId ?? null})`,
     ...told.map(
       ([userId, reason]) =>
@@ -57,7 +57,7 @@ async function whomToTell(
   h: Happening,
   by: string | undefined,
 ): Promise<[userId: string, reason: Reason][]> {
-  const targets = [pageTarget(h.artifactId), ...(h.project ? [projectTarget(h.project)] : [])];
+  const targets = [pageTarget(h.pageId), ...(h.project ? [projectTarget(h.project)] : [])];
   const watchers = await all<{ id: string }>(
     db,
     sql`select user_id as id from watches where target in ${among(targets)}`,
@@ -69,7 +69,7 @@ async function whomToTell(
   const readers = await all<{ id: string }>(
     db,
     sql`select u.id from users u
-      where u.id in ${among([...reasons.keys()])} and u.id is not ${by ?? null} and ${whoSees(h.artifactId)}`,
+      where u.id in ${among([...reasons.keys()])} and u.id is not ${by ?? null} and ${whoSees(h.pageId)}`,
   );
   return [...reasons].filter(([id]) => readers.some((reader) => reader.id === id));
 }
@@ -83,16 +83,11 @@ const SITTING_MS = 30 * 60 * 1000;
  * by field is one line in the feed, and one notification, which comes up again while it is unread.
  * False when there is no such line, for the caller to record a new one.
  */
-export async function refreshUpdate(
-  db: D1Database,
-  artifactId: string,
-  userId: string,
-  version: number,
-): Promise<boolean> {
+export async function refreshUpdate(db: D1Database, pageId: string, userId: string, version: number): Promise<boolean> {
   const now = Date.now();
   const last = await first<{ id: string }>(
     db,
-    sql`select id from (select * from activity where artifact_id = ${artifactId} order by at desc limit 1)
+    sql`select id from (select * from activity where artifact_id = ${pageId} order by at desc limit 1)
       where kind = 'updated' and actor_user = ${userId} and at >= ${new Date(now - SITTING_MS).toISOString()}`,
   );
   if (!last) return false;
@@ -143,7 +138,7 @@ export const LINE = {
 
 interface Feed {
   project?: string | undefined;
-  artifactId?: string;
+  pageId?: string;
   before?: string | undefined;
   limit: number;
 }
@@ -152,9 +147,9 @@ interface Feed {
  * The feed, the newest first: of one page or one project if given, and with `before` only what is older. A page that
  * they see may have come from a project that they do not: what happened there is not listed under its name.
  */
-export function activityQuery({ actor }: Pick<Reader, "actor">, { project, artifactId, before, limit }: Feed): Sql {
+export function activityQuery({ actor }: Pick<Reader, "actor">, { project, pageId, before, limit }: Feed): Sql {
   const inProject = sql`v.project = ${project ?? null} and ${projectVisibleTo(actor, sql`v.project`)}`;
-  const about = artifactId ? sql`v.artifact_id = ${artifactId}` : project ? inProject : sql`true`;
+  const about = pageId ? sql`v.artifact_id = ${pageId}` : project ? inProject : sql`true`;
   return sql`select ${LINE.columns} from activity v ${LINE.joins}
     where a.deleted_at is null and ${about} and ${before ? sql`v.at < ${before}` : sql`true`} and ${visibleTo(actor)}
     order by v.at desc limit ${limit}`;

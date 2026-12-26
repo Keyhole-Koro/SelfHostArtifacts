@@ -16,11 +16,11 @@ import { more, row } from "../../ui/parts.ts";
 import type { Screen } from "../../ui/screen.ts";
 import { KIND_WORDS } from "../../ui/words.ts";
 import { PAGE_WORDS } from "../page-words.ts";
-import type { ArtifactRow } from "../store.ts";
+import type { PageRecord } from "../store.ts";
 import { childrenOf, type TreeRow, treeQuery } from "../tree.ts";
 
 export interface AboutPage extends Pick<Inside, "title" | "place" | "scripts"> {
-  page: Pick<ArtifactRow, "id" | "project">;
+  page: Pick<PageRecord, "id" | "project">;
   /** What it asks the database, in one round trip with what stands around it. */
   queries?: readonly Sql[];
   /** Draws it from the answers. The trail begins below the list of the pages. */

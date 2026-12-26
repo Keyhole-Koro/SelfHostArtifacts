@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@artifact/testing";
+import { describe, expect, it } from "@okiba/testing";
 import { base64url, fromBase64url, utf8 } from "../src/core/encoding.ts";
 import { sign, verify } from "../src/core/signed.ts";
 

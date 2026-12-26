@@ -1,5 +1,5 @@
-import { type VaultRotationPlan, vaultContext } from "@artifact/shared";
-import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
+import { type VaultRotationPlan, vaultContext } from "@okiba/shared";
+import { afterEach, beforeEach, describe, expect, it } from "@okiba/testing";
 import { utf8 } from "../src/bytes.ts";
 import { generateKeyPair, importPrivateKey, randomKey, unwrapWith, wrapTo } from "../src/crypto.ts";
 import { vaultRevoke, vaultRotate } from "../src/vault/rotation.ts";
@@ -94,7 +94,7 @@ beforeEach(async () => {
 });
 afterEach(() => f.close());
 
-describe("artifact vault rotate, while another computer changes the collection", () => {
+describe("okiba vault rotate, while another computer changes the collection", () => {
   it("plans again: a value put meanwhile is wrapped too, and who lost access meanwhile gets no key", async () => {
     const b = await value("B", 1);
     refuse = [
@@ -168,7 +168,7 @@ describe("artifact vault rotate, while another computer changes the collection",
     refuse = Array.from({ length: 3 }, () => ({ code: "key_rotated", change: () => undefined }));
     await expect(vaultRevoke(NAME, "phone")).rejects.toThrow(
       `The grant of phone for "${NAME}" is taken away, but the key of the collection, which that device may have copied, is not replaced yet: ` +
-        `refused: key_rotated Run \`artifact vault revoke ${NAME} member2\` again.`,
+        `refused: key_rotated Run \`okiba vault revoke ${NAME} member2\` again.`,
     );
     expect(await vaultRevoke(NAME, "member2")).toMatchObject({ key_version: 2, member: "member2" });
     expect(sent.at(-1)!.grants.map((g) => g.member_id)).not.toContain("member2");

@@ -1,4 +1,4 @@
-import type { VaultCollectionDetail, VaultEnvelope, VaultRotate, VaultRotationPlan } from "@artifact/shared";
+import type { VaultCollectionDetail, VaultEnvelope, VaultRotate, VaultRotationPlan } from "@okiba/shared";
 import { Refusal } from "../core/refusal.ts";
 import type { Reader, Work } from "../core/work.ts";
 import { auditCollection, checkGrants, collectionNamed, describeCollection, type Opened } from "./collections.ts";

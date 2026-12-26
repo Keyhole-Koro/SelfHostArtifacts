@@ -1,6 +1,6 @@
-import type { HookSummary } from "@artifact/shared";
+import type { HookSummary } from "@okiba/shared";
 import { type Session, session, signedJson } from "../client.ts";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 import { localMinute } from "../format.ts";
 import { command } from "../operation.ts";
 import { flag, value } from "../options.ts";
@@ -12,7 +12,7 @@ import { usage } from "./line.ts";
 import { noIssuesIn, same, trackers } from "./projects.ts";
 
 /**
- * `artifact issue connect`: GitHub tells the site of a repository's pull requests by itself. The site is asked to listen,
+ * `okiba issue connect`: GitHub tells the site of a repository's pull requests by itself. The site is asked to listen,
  * the owner says yes to that in the browser, and gh gives GitHub the webhook.
  */
 
@@ -61,7 +61,7 @@ async function until(
   for (const end = Date.now() + ms; !wanted(last) && Date.now() < end; ) {
     await pause(pollMs);
     const all = await hooksOf(s).catch((e: unknown) => {
-      if (e instanceof ArtifactError && e.code === "network") return undefined; // It is asked again anyway.
+      if (e instanceof CommandError && e.code === "network") return undefined; // It is asked again anyway.
       throw e;
     });
     if (!all) continue;
@@ -78,7 +78,7 @@ function repositoryOf(repo: string | undefined): string {
     gh(["repo", "view", ...(repo ? [repo] : []), "--json", "nameWithOwner,viewerPermission"]),
   ) as { nameWithOwner: string; viewerPermission: string };
   if (viewerPermission !== "ADMIN")
-    throw new ArtifactError(
+    throw new CommandError(
       `Only an admin of ${nameWithOwner} can connect it, and gh is signed in as somebody who is not.`,
       "not_admin",
     );
@@ -130,9 +130,9 @@ async function makeHook(
     );
     openBrowser(hook.approve_url, { "no-browser": o.browser === false });
     const answered = await until(s, hook, (h) => !h.approve_url, o.patienceMs ?? PATIENCE_MS, o.pollMs);
-    if (!answered) throw new ArtifactError("The owner said no.", "denied");
+    if (!answered) throw new CommandError("The owner said no.", "denied");
     if (answered.approve_url)
-      throw new ArtifactError(
+      throw new CommandError(
         `The owner has not said yes yet. Run the same command again once they have: ${answered.approve_url}`,
         "waiting",
       );
@@ -153,9 +153,7 @@ async function makeHook(
     notes.push(
       `GitHub has the webhook, but nothing it sent has arrived yet. What it tried: https://github.com/${repo}/settings/hooks`,
     );
-  notes.push(
-    `Pull requests from before today: \`artifact issue sync${o.repo ? ` --repo ${repo}` : ""}\` takes them in.`,
-  );
+  notes.push(`Pull requests from before today: \`okiba issue sync${o.repo ? ` --repo ${repo}` : ""}\` takes them in.`);
   return hook;
 }
 
@@ -182,7 +180,7 @@ export async function connectRepository(o: ConnectOptions, say: (line: string) =
   const name = o.project ?? (o.repo ? undefined : detectProject()) ?? repo.split("/")[1]!;
   const all = await trackers();
   const tracker = all.find((t) => same(t.project, name));
-  if (!tracker) throw new ArtifactError(`${noIssuesIn(name, all)} Name one with --project.`, "no_tracker");
+  if (!tracker) throw new CommandError(`${noIssuesIn(name, all)} Name one with --project.`, "no_tracker");
   const { project, key } = tracker;
 
   const notes: string[] = [];
@@ -202,7 +200,7 @@ export function formatConnected(r: Connected): string {
 
 export const connect = command({
   name: "issue connect",
-  help: `  artifact issue connect [--repo <owner/name>] [--project <name>] [--autolink] [--no-browser]
+  help: `  okiba issue connect [--repo <owner/name>] [--project <name>] [--autolink] [--no-browser]
                                     From now on GitHub tells the site of a repository's pull requests by itself, and they move the
                                     issues they name. You say yes to it in the browser. --autolink: HAR-12 becomes a link on GitHub`,
   words: [0, Infinity],

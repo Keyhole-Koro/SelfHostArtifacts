@@ -4,8 +4,8 @@
  * packages/worker/test.
  */
 import { createHmac } from "node:crypto";
-import type { HookSummary, IssueDetail, IssueSummary, PairStartResponse } from "@artifact/shared";
-import { describe, expect, it } from "@artifact/testing";
+import type { HookSummary, IssueDetail, IssueSummary, PairStartResponse } from "@okiba/shared";
+import { describe, expect, it } from "@okiba/testing";
 import { createInvite } from "../src/accounts/invites.ts";
 import { base64url } from "../src/core/encoding.ts";
 import { softPasskey } from "../test/support/authenticator.ts";

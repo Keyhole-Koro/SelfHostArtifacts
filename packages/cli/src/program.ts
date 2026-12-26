@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { posix, win32 } from "node:path";
 import { text } from "node:stream/consumers";
-import { ArtifactError } from "./error.ts";
+import { CommandError } from "./error.ts";
 
 /** Other programs of this computer: the tools that values are given to, each with a login of its own, and the agents. */
 
@@ -26,7 +26,7 @@ export async function runProgram(
     const [stdout, stderr, [code]] = await Promise.all([text(child.stdout), text(child.stderr), once(child, "close")]);
     return { code: code ?? -1, stdout, stderr };
   } catch (e) {
-    throw new ArtifactError(`Could not run ${bin}: ${(e as Error).message}`, "command_failed");
+    throw new CommandError(`Could not run ${bin}: ${(e as Error).message}`, "command_failed");
   }
 }
 
@@ -75,12 +75,12 @@ export function windowsCommand(
   exists: (file: string) => boolean,
 ): { command: string; args: string[]; shell: boolean } {
   const file = places(bin, path, true).find(exists);
-  if (!file) throw new ArtifactError(`Could not run ${bin}: it is in no folder of the PATH.`, "command_failed");
+  if (!file) throw new CommandError(`Could not run ${bin}: it is in no folder of the PATH.`, "command_failed");
   if (!/\.(bat|cmd)$/i.test(file)) return { command: file, args, shell: false };
   const words = [file, ...args];
   const unsafe = words.find((word) => /["%!\r\n]/.test(word));
   if (unsafe !== undefined)
-    throw new ArtifactError(
+    throw new CommandError(
       `Could not run ${bin}: it is a batch file on this computer, and those cannot be given ${JSON.stringify(unsafe)} (it has a quotation mark, a % or a ! in it, or a line break).`,
       "command_failed",
     );

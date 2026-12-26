@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@artifact/testing";
+import { describe, expect, it } from "@okiba/testing";
 import { changeableBy, visibleTo } from "../src/access/access.ts";
 import { first, sql } from "../src/core/sql.ts";
 import type { Actor } from "../src/core/work.ts";

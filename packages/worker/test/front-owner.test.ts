@@ -1,5 +1,5 @@
-import type { FrontStep, Shape } from "@artifact/shared";
-import { beforeAll, describe, expect, it } from "@artifact/testing";
+import type { FrontStep, Shape } from "@okiba/shared";
+import { beforeAll, describe, expect, it } from "@okiba/testing";
 import { all, sql } from "../src/core/sql.ts";
 import type { Actor, Work } from "../src/core/work.ts";
 import { frontOf } from "../src/fronts/fronts.ts";

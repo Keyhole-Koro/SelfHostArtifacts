@@ -49,7 +49,7 @@ export function installSkills(targetDir: string): SkillInstall {
     cpSync(join(source, skill), dest, { recursive: true });
     writeFileSync(
       join(dest, MARKER),
-      "Installed by `artifact install-skills`. Reinstalled on update; removed by `artifact uninstall`.\n",
+      "Installed by `okiba install-skills`. Reinstalled on update; removed by `okiba uninstall`.\n",
     );
     result.installed.push(skill);
   }
@@ -63,7 +63,7 @@ export function installSkillsFor(agents: readonly AgentCommand[], words: (instal
     if (removedLegacy.length) console.log(`✓ removed old skill names ${removedLegacy.join(", ")} from ${dir}`);
     const now = words(installed.join(", "));
     if (now) console.log(`✓ ${now} → ${dir}`);
-    for (const s of skipped) console.log(`! ${dir}/${s} exists and was not installed by artifact; left as is`);
+    for (const s of skipped) console.log(`! ${dir}/${s} exists and was not installed by okiba; left as is`);
   }
 }
 
@@ -74,7 +74,7 @@ export function uninstallSkills(targetDir: string): string[] {
 
 export const skills = command({
   name: "install-skills",
-  help: "  artifact install-skills           (Re)install the skills",
+  help: "  okiba install-skills              (Re)install the skills",
   options: { agent: value },
   run: async ({ options: { agent } }) => installSkillsFor(agentsFrom(agent, AGENTS), (names) => names || "nothing"),
 });

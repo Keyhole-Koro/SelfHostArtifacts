@@ -1,5 +1,5 @@
-import { describe, expect, it } from "@artifact/testing";
-import { restoreArtifact, trashArtifact } from "../src/pages/store.ts";
+import { describe, expect, it } from "@okiba/testing";
+import { moveToTrash, takeFromTrash } from "../src/pages/store.ts";
 import {
   browserGet,
   browserPost,
@@ -93,7 +93,7 @@ describe("public links", () => {
     ]);
   });
 
-  it("refuses a wrong key and an artifact without a link", async () => {
+  it("refuses a wrong key and a page without a link", async () => {
     const owner = await sessionCookie(ROOT);
     const { id } = await publishPage();
     expect((await browserGet(`/s/${id}/${"A".repeat(43)}`)).status).toBe(404);
@@ -167,13 +167,13 @@ describe("public links", () => {
     expect(again).not.toBe(path);
   });
 
-  it("deleting the artifact turns the link off, and restoring does not reopen it", async () => {
+  it("deleting the page turns the link off, and restoring does not reopen it", async () => {
     const owner = await sessionCookie(ROOT);
     const { id } = await publishPage();
     const path = await share(id, owner);
-    expect(await trashArtifact(env.DB, id)).toBe(true);
+    expect(await moveToTrash(env.DB, id)).toBe(true);
     expect((await browserGet(path)).status).toBe(404);
-    await restoreArtifact(env.DB, id);
+    await takeFromTrash(env.DB, id);
     expect((await browserGet(path)).status).toBe(404);
   });
 
@@ -209,7 +209,7 @@ describe("public links", () => {
     for (const r of results) expect(r.metadata ?? "").not.toContain(key);
   });
 
-  it("marks shared artifacts in the list", async () => {
+  it("marks shared pages in the list", async () => {
     const owner = await sessionCookie(ROOT);
     const { id } = await publishPage();
     await share(id, owner);

@@ -30,7 +30,7 @@ export async function startSession(c: Context<AppEnv>, userId: string, sessionKi
     expires_at: expires.toISOString(),
     session_kind: sessionKind,
   });
-  // Strict keeps the cookie off every request a sandboxed artifact can make.
+  // Strict keeps the cookie off every request a sandboxed page can make.
   setCookie(c, SESSION_COOKIE, id, {
     path: "/",
     secure: true,
@@ -105,7 +105,7 @@ function loginRedirect(c: Context<AppEnv>) {
 // Who may ask for a page of ours, or send something from one. The routes name one of the first four, and one of the
 // others when they change something: post("/new", passkeyed, fromForm, …).
 
-/** Everybody who is signed in, also for looking only (`artifact open`). Others are sent to sign in. */
+/** Everybody who is signed in, also for looking only (`okiba open`). Others are sent to sign in. */
 export const signedIn = viewerWho(() => true);
 /** Whoever signed in with a passkey in this browser. */
 export const passkeyed = viewerWho((viewer) => viewer.sessionKind === "full");

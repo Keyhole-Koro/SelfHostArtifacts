@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { DesignResponse } from "@artifact/shared";
-import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
+import type { DesignResponse } from "@okiba/shared";
+import { afterEach, beforeEach, describe, expect, it } from "@okiba/testing";
 import { formatInstructions, instructionsFor } from "../src/pages/design.ts";
 import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
 import { agent } from "./mcp-fixture.ts";
@@ -41,11 +41,11 @@ beforeEach(async () => {
     return { status: 404, text: "404 Not Found" };
   });
   useProfile(f);
-  process.env["ARTIFACT_PROJECT"] = "Deck";
+  process.env["OKIBA_PROJECT"] = "Deck";
 });
 
 afterEach(() => {
-  delete process.env["ARTIFACT_PROJECT"];
+  delete process.env["OKIBA_PROJECT"];
   return f.close();
 });
 
@@ -65,7 +65,7 @@ describe("the user's design instructions", () => {
     expect(asked).toEqual(["Deck"]);
     expect(text.split("\n\n")).toEqual([
       expect.stringMatching(
-        /^The user's own design instructions\. Where the selfhost-artifact-design skill says otherwise, follow these; .* those for Deck go before those for every page\.$/,
+        /^The user's own design instructions\. Where the okiba-design skill says otherwise, follow these; .* those for Deck go before those for every page\.$/,
       ),
       `=== For every page: All pages (version 3, https://site/a/${"a".repeat(16)}) ===\n# All`,
       "In Japanese.",
@@ -79,11 +79,11 @@ describe("the user's design instructions", () => {
 
   it("are none on a site that has none, or is older than them", async () => {
     expect(formatInstructions(await instructionsFor())).toBe(
-      "The user has written no design instructions for every page or for Deck: follow the selfhost-artifact-design skill.",
+      "The user has written no design instructions for every page or for Deck: follow the okiba-design skill.",
     );
     answer = undefined;
     expect(formatInstructions(await instructionsFor(null))).toBe(
-      "The user has written no design instructions: follow the selfhost-artifact-design skill.",
+      "The user has written no design instructions: follow the okiba-design skill.",
     );
   });
 

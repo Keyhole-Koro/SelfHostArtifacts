@@ -6,7 +6,7 @@ import {
   projectSchema,
   SHA256_HEX,
   titleSchema,
-} from "@artifact/shared";
+} from "@okiba/shared";
 import { z } from "zod";
 import { utf8 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
@@ -22,7 +22,7 @@ import { mergeFiles, mergeMarkdown, refuseMarks } from "./merging.ts";
 import { instructsAgents, mayChange, noSuchVersion, pageToChange } from "./pages.ts";
 import { conflict, createPage, type How, type Made, resolveFiles, saveVersion } from "./publish.ts";
 import { entriesOfOthers } from "./sets.ts";
-import { type ArtifactRow, getArtifact, getVersion, type NewVersion, savedBy, type VersionRow } from "./store.ts";
+import { getPage, getVersion, type NewVersion, type PageRecord, savedBy, type VersionRow } from "./store.ts";
 import { startingFrom } from "./templates.ts";
 
 /**
@@ -67,7 +67,7 @@ const saidIn = async (work: Work, { entry, files }: Pick<VersionRow, "entry" | "
  * Makes an older version the latest again, as a version of its own, so that those after it stay to go back to. The page
  * keeps its title, its labels and its place, which no version has.
  */
-export async function bringBack(work: Work, page: ArtifactRow, number: number): Promise<Made> {
+export async function bringBack(work: Work, page: PageRecord, number: number): Promise<Made> {
   const old = await getVersion(work.db, page.id, number);
   if (!old) throw noSuchVersion(number);
   if (number === page.current_version) return { id: page.id, version: number, project: page.project };
@@ -119,7 +119,7 @@ export async function startPage(work: Work, asked: NewPage, clock: Clock): Promi
 async function parentFor(work: Work, asked: string | undefined, project: string | null) {
   if (asked === "-") return undefined;
   if (asked) {
-    const parent = await getArtifact(work.db, asked);
+    const parent = await getPage(work.db, asked);
     if (!parent) throw new Refusal(400, "bad_parent", "The page to put it under no longer exists.");
     return parent;
   }
@@ -131,7 +131,7 @@ async function parentFor(work: Work, asked: string | undefined, project: string 
 // --- The editors ---
 
 interface Edited {
-  page: ArtifactRow;
+  page: PageRecord;
   version: VersionRow;
 }
 

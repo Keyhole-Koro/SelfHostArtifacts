@@ -1,5 +1,5 @@
-import { MAX_TEXT_CHARS } from "@artifact/shared";
-import { describe, expect, it } from "@artifact/testing";
+import { MAX_TEXT_CHARS } from "@okiba/shared";
+import { describe, expect, it } from "@okiba/testing";
 import { fromTemplatePage } from "../src/pages/templates.ts";
 import { includedId, type MacroData, macroAt, macrosIn } from "../src/render/macros.ts";
 import {

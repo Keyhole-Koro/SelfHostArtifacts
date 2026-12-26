@@ -4,10 +4,10 @@ import {
   type VaultRotate,
   type VaultRotationPlan,
   vaultContext,
-} from "@artifact/shared";
+} from "@okiba/shared";
 import { session, signedJson } from "../client.ts";
 import { generateKeyPair, packPrivateKey, unpackPrivateKey, unwrapWith, wrapTo } from "../crypto.ts";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 import { makeGrant, openCollectionKey, readCollection } from "./collections.ts";
 import { deviceKey } from "./device-key.ts";
 import { findDevice, readerNames, requireOwner } from "./members.ts";
@@ -32,7 +32,7 @@ export async function vaultRotate(collectionName: string, without?: string): Pro
       return await rotateOnce(collectionName, without);
     } catch (e) {
       // Someone put a value, or changed who can read, in between: plan again from the new state.
-      if (e instanceof ArtifactError && CHANGED_MEANWHILE.has(e.code) && attempt < 3) continue;
+      if (e instanceof CommandError && CHANGED_MEANWHILE.has(e.code) && attempt < 3) continue;
       throw e;
     }
   }
@@ -46,7 +46,7 @@ async function rotateOnce(collectionName: string, without?: string): Promise<Rot
   const plan = await signedJson<VaultRotationPlan>(s, "GET", `${collectionPath(name)}/rotation`);
   // Another rotation came between the two answers: this device's grant in the first opens the key before the one in the plan.
   if (plan.key_version !== detail.key_version)
-    throw new ArtifactError(
+    throw new CommandError(
       `The key of ${name} was replaced by another computer at the same moment. Run it again.`,
       "key_rotated",
     );
@@ -108,9 +108,9 @@ export async function vaultRevoke(collectionName: string, who: string): Promise<
   try {
     return { ...(await vaultRotate(name, id)), removed, member: id };
   } catch (e) {
-    throw new ArtifactError(
+    throw new CommandError(
       `The grant of ${who} for "${name}" is taken away, but the key of the collection, which that device may have copied, is not replaced yet: ` +
-        `${(e as Error).message} Run \`artifact vault revoke ${name} ${id}\` again.`,
+        `${(e as Error).message} Run \`okiba vault revoke ${name} ${id}\` again.`,
       "not_rotated",
     );
   }

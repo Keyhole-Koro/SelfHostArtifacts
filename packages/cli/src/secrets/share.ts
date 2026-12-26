@@ -1,6 +1,6 @@
-import type { SecretCreate, SecretCreateResponse } from "@artifact/shared";
+import type { SecretCreate, SecretCreateResponse } from "@okiba/shared";
 import { session, signedJson } from "../client.ts";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 import { plural } from "../format.ts";
 import { operation } from "../operation.ts";
 import { numberOf, value, values } from "../options.ts";
@@ -12,7 +12,7 @@ import { readSecretItems } from "./items.ts";
 export const share = operation({
   name: "secret share",
   command: {
-    help: `  artifact secret share <file> --label <l> [--key NAME[=Shown name]]... [--hours n]
+    help: `  okiba secret share <file> --label <l> [--key NAME[=Shown name]]... [--hours n]
                                     Encrypt values now and print a link; the first browser that opens it reads them`,
     words: [1, 1],
     usage: "secret share <file> --label <what it is> [--key NAME[=Shown name]]... [--hours n]",
@@ -51,7 +51,7 @@ export const share = operation({
     if (made.mode !== "share") {
       // A site from before share links ignores `share` and makes an ordinary request: undo it.
       await signedJson(s, "DELETE", `/api/v1/secrets/${made.id}`).catch(() => undefined);
-      throw new ArtifactError(
+      throw new CommandError(
         "This deployment does not support share links yet. Update the Worker (pnpm run deploy), then try again.",
         "unsupported",
       );

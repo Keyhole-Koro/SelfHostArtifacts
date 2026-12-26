@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from "@artifact/testing";
+import { afterEach, beforeEach, expect, it } from "@okiba/testing";
 import { vaultDestroy, vaultLedger, vaultSecret, vaultSecrets } from "../src/vault/secrets.ts";
 import { vaultStatusAll } from "../src/vault/status.ts";
 import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";

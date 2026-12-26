@@ -1,5 +1,5 @@
 /** What the owner does to the front of a project: on the screen itself, and with what agents propose. */
-import type { FrontStep, Shape } from "@artifact/shared";
+import type { FrontStep, Shape } from "@okiba/shared";
 import { Refusal } from "../core/refusal.ts";
 import type { Actor, Work } from "../core/work.ts";
 import { checkChange, isKnownStep, type Known } from "./check.ts";

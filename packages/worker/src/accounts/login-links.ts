@@ -18,7 +18,7 @@ import {
 import { makeOwner } from "./users.ts";
 
 /**
- * Links that sign a browser in, once and within two minutes: from a computer that is paired (`artifact open`), and for a
+ * Links that sign a browser in, once and within two minutes: from a computer that is paired (`okiba open`), and for a
  * phone, from a browser that is signed in.
  */
 

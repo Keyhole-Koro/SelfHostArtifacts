@@ -7,7 +7,7 @@ import { all, among, batch, first, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor, Work } from "../core/work.ts";
 import { doerOf, record } from "./activity.ts";
 import { mayChange } from "./pages.ts";
-import type { ArtifactRow } from "./store.ts";
+import type { PageRecord } from "./store.ts";
 import { purged } from "./trash.ts";
 import { pageTarget, setWatch } from "./watches.ts";
 
@@ -107,7 +107,7 @@ export interface NewComment {
 /** Adds a comment, if the thread that it answers is there, and tells the people whom it concerns. Gives its id. */
 export async function addComment(
   work: Work,
-  page: ArtifactRow,
+  page: PageRecord,
   { body, thread, quote, settles = false, mentions = [] }: NewComment,
 ): Promise<string> {
   const { db } = work;
@@ -132,7 +132,7 @@ export async function addComment(
   await audit(work, "comment.create", target(page), { metadata: { comment: id, reply: !!thread } });
   await attempt("activity", async () => {
     await record(work, {
-      artifactId: page.id,
+      pageId: page.id,
       project: page.project,
       kind: thread ? "replied" : "commented",
       commentId: id,
@@ -146,7 +146,7 @@ export async function addComment(
 }
 
 /** Settles a thread, or opens it again. */
-export async function settleThread(work: Work, page: ArtifactRow, id: string, settled: boolean): Promise<void> {
+export async function settleThread(work: Work, page: PageRecord, id: string, settled: boolean): Promise<void> {
   const thread = await first<CommentRow>(work.db, sql`select * from comments where ${isThread(page.id, id)}`);
   if (!thread) throw notThere();
   if (!maySettle(work.actor, thread, await mayChange(work, page.id)))
@@ -156,7 +156,7 @@ export async function settleThread(work: Work, page: ArtifactRow, id: string, se
 }
 
 /** Deletes a comment, and with a thread's first comment the thread. */
-export async function deleteComment(work: Work, page: ArtifactRow, id: string): Promise<void> {
+export async function deleteComment(work: Work, page: PageRecord, id: string): Promise<void> {
   const comment = await first<CommentRow>(work.db, sql`select * from comments where ${isHere(page.id, id)}`);
   if (!comment) throw notThere();
   if (!mayDelete(work.actor, comment))
@@ -165,16 +165,16 @@ export async function deleteComment(work: Work, page: ArtifactRow, id: string): 
   await audit(work, "comment.delete", target(page), { metadata: { comment: id } });
 }
 
-const target = (page: ArtifactRow) => ({ type: "artifact", id: page.id });
+const target = (page: PageRecord) => ({ type: "artifact", id: page.id });
 
 const notThere = () => new Refusal(404, "not_found", "404 Not Found");
 
-const resolve = (page: ArtifactRow, thread: string, at: string | null): Sql =>
+const resolve = (page: PageRecord, thread: string, at: string | null): Sql =>
   sql`update comments set resolved_at = ${at} where ${isThread(page.id, thread)}`;
 
-const recordSettled = async (work: Work, page: ArtifactRow, thread: string) =>
+const recordSettled = async (work: Work, page: PageRecord, thread: string) =>
   record(work, {
-    artifactId: page.id,
+    pageId: page.id,
     project: page.project,
     kind: "resolved",
     commentId: thread,

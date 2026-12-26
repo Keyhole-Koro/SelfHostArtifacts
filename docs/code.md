@@ -138,7 +138,7 @@ draws them too, for you to look at (see "Development" in the README).
 
 ## The command
 
-`packages/cli` is the command `artifact`, which is also the MCP server. Its `src` has a folder for each subject: `pages/`,
+`packages/cli` is the command `okiba`, which is also the MCP server. Its `src` has a folder for each subject: `pages/`,
 `issues/`, `fronts/`, `secrets/`, `vault/`, and `setup/` for pairing a computer and telling its agents. Beside them is what
 they all use:
 
@@ -157,7 +157,7 @@ the MCP server at once:
 export const remove = operation({
   name: "delete",
   command: {
-    help: "  artifact delete <url>             Move to the trash (restorable for 30 days)",
+    help: "  okiba delete <url>                Move to the trash (restorable for 30 days)",
     words: [1, 1],
     usage: "delete <url>",
     input: ({ words: [url] }) => ({ url }),
@@ -180,7 +180,7 @@ and a `tool()` instead. The folder's `commands.ts` lists the records, once in th
 tools. The help, the reading of command lines and the MCP server are made from these lists, so something new is a record and
 its line there.
 
-What goes wrong is thrown as an `ArtifactError`. An agent goes by its message, as with a `Refusal`, so it says what to do
+What goes wrong is thrown as a `CommandError`. An agent goes by its message, as with a `Refusal`, so it says what to do
 next.
 
 In `vault/`, the folder `destinations/` has a file for each kind of target that `vault push` delivers to, and `pipes/` one

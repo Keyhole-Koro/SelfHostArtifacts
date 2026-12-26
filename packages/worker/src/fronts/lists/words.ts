@@ -1,4 +1,4 @@
-import type { FrontKind } from "@artifact/shared";
+import type { FrontKind } from "@okiba/shared";
 import { inLanguages } from "../../ui/lang.ts";
 
 interface ListWords {

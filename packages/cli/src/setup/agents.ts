@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 import { profileName } from "../profile.ts";
 import { filesOf, onPath, runProgram } from "../program.ts";
 
@@ -16,7 +16,7 @@ export function agentsFrom(option: string | undefined, others: readonly AgentCom
   if (!option) return others;
   return option.split(",").map((given) => {
     const name = given.trim();
-    if (!isAgent(name)) throw new ArtifactError(`Unknown agent "${name}". Use ${AGENTS.join(", ")}.`, "bad_agent");
+    if (!isAgent(name)) throw new CommandError(`Unknown agent "${name}". Use ${AGENTS.join(", ")}.`, "bad_agent");
     return name;
   });
 }
@@ -45,8 +45,8 @@ export function launchCommand(): string[] {
   if (isInstalled && process.platform !== "win32") return ["okiba", ...args];
   const script = realpathSync(process.argv[1]!);
   if (FETCHED.test(script))
-    throw new ArtifactError(
-      "Your agents will start `artifact` by themselves, so it has to be installed: run `npm i -g @keyhole-koro/artifacts`, then `artifact setup` again. What npx fetches is only there while npx runs.",
+    throw new CommandError(
+      "Your agents will start `okiba` by themselves, so it has to be installed: run `npm i -g @keyhole-koro/okiba`, then `okiba setup` again. What npx fetches is only there while npx runs.",
       "not_installed",
     );
   return [process.execPath, script, ...args];

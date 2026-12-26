@@ -13,7 +13,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { ArtifactError } from "./error.ts";
+import { CommandError } from "./error.ts";
 import { alone } from "./lock.ts";
 import { setting } from "./setting.ts";
 
@@ -32,7 +32,7 @@ export interface ProfileConfig {
   host: string;
   device_id?: string;
   device_name?: string;
-  /** The vault member id and encryption public key registered for this device (`artifact vault key`). */
+  /** The vault member id and encryption public key registered for this device (`okiba vault key`). */
   vault_member_id?: string;
   vault_public_key?: string;
 }
@@ -66,7 +66,7 @@ export function profileName(): string {
 
 export function profileDir(profile = profileName()): string {
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(profile))
-    throw new ArtifactError(`Profile names use letters, digits, - and _ only: "${profile}"`, "bad_profile");
+    throw new CommandError(`Profile names use letters, digits, - and _ only: "${profile}"`, "bad_profile");
   return join(configRoot(), profile);
 }
 
@@ -80,7 +80,7 @@ function readJson<T>(path: string, valid: (data: Partial<T>) => boolean, otherwi
   } catch {
     // not JSON, or null
   }
-  throw new ArtifactError(`${path} is damaged. Repair it, or ${otherwise}`, "damaged_file");
+  throw new CommandError(`${path} is damaged. Repair it, or ${otherwise}`, "damaged_file");
 }
 
 /** Writes through a temporary file so a crash never leaves half a JSON file behind. */
@@ -101,7 +101,7 @@ export function loadConfig(): ProfileConfig | undefined {
   return readJson<ProfileConfig>(
     paths.config(),
     (c) => typeof c.host === "string" && URL.canParse(originFor(c.host)),
-    "delete it and run `artifact setup --host <host>`, which pairs this computer again, as a new device.",
+    "delete it and run `okiba setup --host <host>`, which pairs this computer again, as a new device.",
   );
 }
 
@@ -114,7 +114,7 @@ export function loadState(): State {
     readJson<State>(
       paths.state(),
       (s) => typeof s.files === "object" && s.files !== null,
-      "delete it: it only notes which file was published as which page, and `artifact publish <file> --url <page>` notes that again.",
+      "delete it: it only notes which file was published as which page, and `okiba publish <file> --url <page>` notes that again.",
     ) ?? { files: {} }
   );
 }

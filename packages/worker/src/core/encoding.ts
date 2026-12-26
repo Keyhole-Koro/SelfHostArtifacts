@@ -35,7 +35,7 @@ export function randomBase32(length: number): string {
   return Array.from(bytes, (b) => BASE32[b % 32]).join("");
 }
 
-/** Random id for artifacts and devices (80 bits). */
+/** Random id for pages and devices (80 bits). */
 export function randomId(): string {
   return randomBase32(16);
 }

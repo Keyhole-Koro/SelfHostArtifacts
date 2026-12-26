@@ -3,7 +3,7 @@
  * and the description of an issue are one row of it, and each comment is another, so that a long talk stays cheap to add
  * to. A row has the number of what it holds, 2n for an issue and 2n + 1 for a comment, and is found by it.
  */
-import type { IssueState } from "@artifact/shared";
+import type { IssueState } from "@okiba/shared";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";
 import { markAll, wordsOf } from "../pages/search.ts";

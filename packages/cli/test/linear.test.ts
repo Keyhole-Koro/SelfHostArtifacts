@@ -1,5 +1,5 @@
-import { type IssueImport, type IssueImportReport, type IssueListResponse, issueImportSchema } from "@artifact/shared";
-import { afterEach, beforeEach, describe, expect, it, mock } from "@artifact/testing";
+import { type IssueImport, type IssueImportReport, type IssueListResponse, issueImportSchema } from "@okiba/shared";
+import { afterEach, beforeEach, describe, expect, it, mock } from "@okiba/testing";
 import { differences } from "../src/issues/linear/compare.ts";
 import { convert, stateOf } from "../src/issues/linear/convert.ts";
 import { formatLinear, importIssues, importLinear, portions } from "../src/issues/linear/import.ts";
@@ -409,7 +409,7 @@ describe("the move from Linear", () => {
 
   beforeEach(() => {
     useProfile(pairedHome("site.example"));
-    process.env["ARTIFACT_PROJECT"] = "Deck";
+    process.env["OKIBA_PROJECT"] = "Deck";
     process.env["LINEAR_API_KEY"] = "lin_secret";
     sent = [];
     keys = [];
@@ -525,7 +525,7 @@ describe("the move from Linear", () => {
   afterEach(() => {
     globalThis.fetch = real;
     mock.restoreAll();
-    delete process.env["ARTIFACT_PROJECT"];
+    delete process.env["OKIBA_PROJECT"];
     delete process.env["LINEAR_API_KEY"];
   });
 

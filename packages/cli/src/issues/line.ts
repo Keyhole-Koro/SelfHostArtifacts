@@ -1,7 +1,7 @@
 import { badArgs } from "../error.ts";
 import { fileOf, type Given, orEmpty, value } from "../options.ts";
 
-/** How the commands under `artifact issue` are named, and how they read their lines. */
+/** How the commands under `okiba issue` are named, and how they read their lines. */
 
 /** Each with other words for it. */
 const VERBS = {
@@ -33,7 +33,7 @@ export const verbOf = (word: string): Verb | undefined =>
   verbNamed(word) ?? (NAMES_ISSUE.test(word) ? "show" : undefined);
 
 /** What to throw at a line that does not say what its command needs. */
-export const usage = (what: string) => badArgs(`Usage: artifact issue ${what}. Run \`artifact issue --help\`.`);
+export const usage = (what: string) => badArgs(`Usage: okiba issue ${what}. Run \`okiba issue --help\`.`);
 
 export const unknownVerb = (word: string) =>
   usage(`${Object.keys(VERBS).join("|")} — there is no "${word.slice(0, 40)}"`);
@@ -44,10 +44,10 @@ export function onlyIssue(verb: Verb, words: string[], needs = ""): string {
   if (key === undefined) throw usage(`${verb} <key>${needs}`);
   if (next === undefined) return key;
   const then = verbNamed(next);
-  if (then) throw badArgs(`Write what to do first: artifact issue ${then} ${key}`);
+  if (then) throw badArgs(`Write what to do first: okiba issue ${then} ${key}`);
   const rest = [next, ...more].join(" ").trim().slice(0, 60);
   throw badArgs(
-    `\`artifact issue ${verb}\` takes one issue; what is "${rest}"? To say something under it: artifact issue comment ${key} <text…>`,
+    `\`okiba issue ${verb}\` takes one issue; what is "${rest}"? To say something under it: okiba issue comment ${key} <text…>`,
   );
 }
 

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { vaultContext } from "@artifact/shared";
-import { afterAll, beforeAll, describe, expect, it } from "@artifact/testing";
+import { vaultContext } from "@okiba/shared";
+import { afterAll, beforeAll, describe, expect, it } from "@okiba/testing";
 import {
   generateKeyPair,
   importPrivateKey,

@@ -1,7 +1,7 @@
-import type { SecretSummary } from "@artifact/shared";
+import type { SecretSummary } from "@okiba/shared";
 import { session, signedJson } from "../client.ts";
 import { fingerprint } from "../crypto.ts";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 import { plural } from "../format.ts";
 import { operation } from "../operation.ts";
 import { values } from "../options.ts";
@@ -20,7 +20,7 @@ const NOT_READY: Record<string, string> = {
 export const send = operation({
   name: "secret send",
   command: {
-    help: `  artifact secret send <id> <file> [--key NAME[=Shown name]]...
+    help: `  okiba secret send <id> <file> [--key NAME[=Shown name]]...
                                     Encrypt values from a .env, JSON or text file and send them`,
     words: [2, 2],
     usage: "secret send <id> <file> [--key NAME[=Shown name]]...",
@@ -46,15 +46,12 @@ export const send = operation({
     const items = readSecretItems(file_path, keys);
     const secret = await signedJson<SecretSummary>(s, "GET", `/api/v1/secrets/${id}`);
     if (secret.mode === "share")
-      throw new ArtifactError(
+      throw new CommandError(
         "This is a share link: its values were put when it was made. Make a new one with secret_share to send something else.",
         "share_mode",
       );
     if (secret.status !== "claimed" || !secret.public_key)
-      throw new ArtifactError(
-        NOT_READY[secret.status] ?? `The request is ${secret.status}.`,
-        `secret_${secret.status}`,
-      );
+      throw new CommandError(NOT_READY[secret.status] ?? `The request is ${secret.status}.`, `secret_${secret.status}`);
     const envelope = await encryptForRecipient(id, secret.public_key, { items });
     await signedJson(s, "PUT", `/api/v1/secrets/${id}/sealed`, { envelope });
     // Names only, never values.

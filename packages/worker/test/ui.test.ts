@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@artifact/testing";
+import { describe, expect, it } from "@okiba/testing";
 import type { Viewer } from "../src/core/app.ts";
 import { spotIn } from "../src/fronts/spot.ts";
 import { asset, assetResponse } from "../src/ui/assets.ts";

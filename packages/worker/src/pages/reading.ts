@@ -1,4 +1,4 @@
-import { DESIGN_LABEL, type IssueState } from "@artifact/shared";
+import { DESIGN_LABEL, type IssueState } from "@okiba/shared";
 import { changeableBy, isOwner, visibleTo } from "../access/access.ts";
 import { type AccessRow, accessQuery, type PathPage, pathQuery } from "../access/restrictions.ts";
 import { allOf, type Sql, sql } from "../core/sql.ts";
@@ -13,7 +13,7 @@ import { editingQuery } from "./presence.ts";
 import { type LinkedPage, linkedFromQuery, linksToQuery } from "./search.ts";
 import { shareActive, shareKey, sharePath } from "./share.ts";
 import {
-  type ArtifactRow,
+  type PageRecord,
   parsed,
   type RawVersionRow,
   type VersionAuthor,
@@ -28,7 +28,7 @@ import { pageTarget, projectTarget, watchingQuery } from "./watches.ts";
 // it. The database is far away, so each of these asks for all that it needs at once.
 
 export interface PageLook {
-  page: ArtifactRow;
+  page: PageRecord;
   /** The version that is shown. */
   version: VersionRow;
   isLatest: boolean;
@@ -62,7 +62,7 @@ export async function lookAt(
   const { db, actor } = reader;
   const latest = sql`(select current_version from artifacts where id = ${id})`;
   type Answers = [
-    ArtifactRow & { changes: number },
+    PageRecord & { changes: number },
     RawVersionRow,
     VersionAuthor,
     { label: string },

@@ -1,4 +1,4 @@
-import type { ActivityResponse, DesignResponse, ProjectListResponse, SearchResponse } from "@artifact/shared";
+import type { ActivityResponse, DesignResponse, ProjectListResponse, SearchResponse } from "@okiba/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../../core/app.ts";
 import { semanticEnv } from "../../core/env.ts";
@@ -7,7 +7,7 @@ import { projectNamed } from "../../projects/projects.ts";
 import { listActivity } from "../activity.ts";
 import { blobKey } from "../blobs.ts";
 import { designPages, MAX_DESIGN_CHARS } from "../design.ts";
-import { artifactUrl } from "../links.ts";
+import { pageUrl } from "../links.ts";
 import { listProjects } from "../lists.ts";
 import { MARK_END, MARK_START, search } from "../search.ts";
 
@@ -20,7 +20,7 @@ aroundApi.get("/search", async (c) => {
   return c.json<SearchResponse>({
     results: hits.map((h) => ({
       id: h.id,
-      url: artifactUrl(c, h.id),
+      url: pageUrl(c, h.id),
       title: h.title,
       project: h.project,
       updated_at: h.updated_at,
@@ -34,7 +34,7 @@ aroundApi.get("/search", async (c) => {
 aroundApi.get("/activity", async (c) => {
   const rows = await listActivity(c.var.work, {
     project: (await projectNamed(c.env.DB, c.req.query("project"))) || undefined,
-    artifactId: c.req.query("page") || undefined,
+    pageId: c.req.query("page") || undefined,
     limit: limitOf(c, 30, 200),
   });
   return c.json<ActivityResponse>({
@@ -45,7 +45,7 @@ aroundApi.get("/activity", async (c) => {
       by_agent: a.actor_device !== null,
       by_owner: a.by_owner === 1,
       agent_of: a.agent_of,
-      page: { id: a.artifact_id, url: artifactUrl(c, a.artifact_id), title: a.title, project: a.project },
+      page: { id: a.artifact_id, url: pageUrl(c, a.artifact_id), title: a.title, project: a.project },
       version: a.version,
       comment_id: a.comment_id,
     })),
@@ -64,7 +64,7 @@ aroundApi.get("/design", async (c) => {
         const text = (await (await c.env.BLOBS.get(blobKey(p.file.sha256)))?.text()) ?? "";
         return {
           id: p.id,
-          url: artifactUrl(c, p.id),
+          url: pageUrl(c, p.id),
           title: p.title,
           project: p.project,
           version: p.version,
@@ -76,7 +76,7 @@ aroundApi.get("/design", async (c) => {
   );
   return c.json<DesignResponse>({
     pages,
-    left_out: found.flatMap((p) => (p.unused ? [{ url: artifactUrl(c, p.id), why: p.unused }] : [])),
+    left_out: found.flatMap((p) => (p.unused ? [{ url: pageUrl(c, p.id), why: p.unused }] : [])),
   });
 });
 

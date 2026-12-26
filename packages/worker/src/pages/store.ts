@@ -1,4 +1,4 @@
-import type { Manifest, Source, VersionFile } from "@artifact/shared";
+import type { Manifest, Source, VersionFile } from "@okiba/shared";
 import { takeOver } from "../access/restrictions.ts";
 import { all, allOf, batch, batchIf, first, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";
@@ -9,7 +9,7 @@ import { setLabels } from "./labels.ts";
 import { indexText, setLinks } from "./search.ts";
 import { purged } from "./trash.ts";
 
-export interface ArtifactRow {
+export interface PageRecord {
   id: string;
   title: string;
   description: string | null;
@@ -57,7 +57,7 @@ export const parsed = (row: RawVersionRow): VersionRow => ({
 });
 
 /** The page with this id, unless it is in the trash. */
-export const getArtifact = (db: D1Database, id: string): Promise<ArtifactRow | undefined> =>
+export const getPage = (db: D1Database, id: string): Promise<PageRecord | undefined> =>
   first(db, sql`select * from artifacts where id = ${id} and deleted_at is null`);
 
 /** One version of a page; without a number the current one. */
@@ -76,7 +76,7 @@ export const setVersionSource = (id: string, version: number, source: Source): S
 
 /** A page with its current version, and all else that publishing it can change. */
 export interface WholePage {
-  page: ArtifactRow;
+  page: PageRecord;
   version: VersionRow;
   text: string | null;
   labels: string[];
@@ -87,7 +87,7 @@ export interface WholePage {
 export async function wholePage(db: D1Database, which: Sql): Promise<WholePage | undefined> {
   const its = (id: Sql): Sql => sql`${id} = (select a.id from artifacts a where ${which})`;
   const [pages, versions, labels, links] = await allOf<
-    [ArtifactRow, RawVersionRow & { text: string | null }, { label: string }, { to_id: string }]
+    [PageRecord, RawVersionRow & { text: string | null }, { label: string }, { to_id: string }]
   >(db, [
     sql`select a.* from artifacts a where ${which}`,
     sql`select ${VERSION}, text from versions where ${its(sql`artifact_id`)}
@@ -192,7 +192,7 @@ const filesKept = ({ files }: NewVersion): Sql => stillKept(Object.values(files)
  * Makes a page with its first version, the last of the pages under `parent`. False when `holds` is not true, or one of
  * its files has just gone.
  */
-export async function createArtifact(
+export async function insertPage(
   db: D1Database,
   id: string,
   version: NewVersion,
@@ -243,7 +243,7 @@ export async function addVersion(
 /** Records the text and the links of a page's current version anew, for the search too. False when it has another one by now. */
 export async function replaceText(
   db: D1Database,
-  { id, title, description, current_version }: ArtifactRow,
+  { id, title, description, current_version }: PageRecord,
   { text, links }: { text: string; links: string[] },
 ): Promise<boolean> {
   const done = await batchIf(db, stillAt(id, current_version), [
@@ -260,7 +260,7 @@ export async function replaceText(
  * Moving to the trash also turns the public link off, so restoring does not reopen it. The pages
  * under it move up to its parent, with its restriction, so the tree never points into the trash.
  */
-export async function trashArtifact(db: D1Database, id: string): Promise<boolean> {
+export async function moveToTrash(db: D1Database, id: string): Promise<boolean> {
   const done = await batch(db, [
     ...takeOver(sql`select id, ${id} from artifacts where parent = ${id} and deleted_at is null`),
     sql`update artifacts set parent = (select parent from artifacts where id = ${id})
@@ -278,7 +278,7 @@ export async function trashArtifact(db: D1Database, id: string): Promise<boolean
  * top. Restrictions that held for it there go on doing so: it takes over those of the pages that are no
  * longer above it.
  */
-export async function restoreArtifact(db: D1Database, id: string, parent?: string): Promise<void> {
+export async function takeFromTrash(db: D1Database, id: string, parent?: string): Promise<void> {
   const home = await first<{ project: string | null }>(
     db,
     sql`select project from artifacts where id = ${parent ?? id}`,

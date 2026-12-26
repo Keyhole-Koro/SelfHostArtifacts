@@ -1,4 +1,4 @@
-import type { FrontChangeResponse } from "@artifact/shared";
+import type { FrontChangeResponse } from "@okiba/shared";
 import { session, signedJson } from "../client.ts";
 import { badArgs } from "../error.ts";
 import { operation } from "../operation.ts";
@@ -48,7 +48,7 @@ function formatChange(r: FrontChangeResponse): string {
 export const change = operation({
   name: "front change",
   command: {
-    help: `  artifact front change --base <n> --what <sentence> [--steps <file|-> | --undo <n>] [--asked <words> | --wish <n>]
+    help: `  okiba front change --base <n> --what <sentence> [--steps <file|-> | --undo <n>] [--asked <words> | --wish <n>]
                       [--why <sentence>] [--project <name>]
                                     Change the front, as an agent does. --base: the change that you read; --steps: a list of
                                     steps, as JSON; --undo: a change to take back. With neither it is noted that all is well`,

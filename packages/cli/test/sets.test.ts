@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
-import { ArtifactError } from "../src/error.ts";
+import { afterEach, beforeEach, describe, expect, it } from "@okiba/testing";
+import { CommandError } from "../src/error.ts";
 import { publishPage } from "../src/pages/publish.ts";
 import { formatSet, publishSet } from "../src/pages/sets.ts";
 import { formatPageStatus, pageStatus } from "../src/pages/status.ts";
@@ -48,7 +48,7 @@ beforeEach(async () => {
     if (method === "DELETE" && id) {
       deleted.push(id);
       if (id !== "d".repeat(16)) return { json: { trashed: true, restore: `${f.origin}/settings#trash` } };
-      const message = "No artifact has this id (or it is already in the trash).";
+      const message = "No page has this id (or it is already in the trash).";
       return { status: 404, json: { error: { code: "not_found", message } } };
     }
     return { status: 404, json: { error: { code: "not_found", message: url } } };
@@ -64,7 +64,7 @@ function build(set: unknown): string {
   writeFileSync(join(dir, "index.html"), '<title>Map</title><h1>The map</h1><a href="film/key.html">film</a>');
   writeFileSync(join(dir, "film", "key.html"), "<h1>Typing a key</h1>");
   writeFileSync(join(dir, "shared.js"), "1");
-  writeFileSync(join(dir, "artifact-set.json"), JSON.stringify(set));
+  writeFileSync(join(dir, "okiba-set.json"), JSON.stringify(set));
   return dir;
 }
 
@@ -78,7 +78,7 @@ const SET = {
   ],
 };
 
-describe("publishing a folder with artifact-set.json", () => {
+describe("publishing a folder with okiba-set.json", () => {
   it("sends every file but the set file, each page with its text, and takes the page at url as the top page", async () => {
     const folder = build(SET);
     writeFileSync(join(folder, "Makefile"), "");
@@ -142,7 +142,7 @@ describe("publishing a folder with artifact-set.json", () => {
     expect(text).toContain(`  film/old-d  ${f.origin}/a/${"d".repeat(16)}`);
   });
 
-  it("artifact status <url> says what the page's bar says it was made from", async () => {
+  it("okiba status <url> says what the page's bar says it was made from", async () => {
     const url = `${f.origin}/a/${"a".repeat(16)}`;
     const page = {
       id: "a".repeat(16),
@@ -197,7 +197,7 @@ describe("publishing a folder with artifact-set.json", () => {
     await expect(
       publishSet({ file_path: build({ ...SET, pages: [SET.pages[0], { ...SET.pages[1], entry: "film/none.html" }] }) }),
     ).rejects.toThrow(/film\/none\.html is not in/);
-    await expect(publishSet({ file_path: build(SET), title: "x" })).rejects.toBeInstanceOf(ArtifactError);
+    await expect(publishSet({ file_path: build(SET), title: "x" })).rejects.toBeInstanceOf(CommandError);
     // Pruning is for a set's pages; a single page has none to prune.
     const page = join(mkdtempSync(join(f.work, "page-")), "page.html");
     writeFileSync(page, "<h1>One page</h1>");

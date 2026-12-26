@@ -4,7 +4,7 @@
 // examples/ published through the real CLI, and Playwright for the pictures.
 //
 //   pnpm screenshots            all shots
-//   pnpm screenshots list viewer   only these
+//   pnpm screenshots project viewer   only these
 //
 // First run: npx playwright install chromium
 
@@ -21,14 +21,13 @@ const WORKER = join(ROOT, "packages/worker");
 const CLI = join(ROOT, "packages/cli/src/cli.ts");
 const OUT = join(ROOT, "docs/images");
 
-/** The README screenshots. `page` is "list", "settings", an address, or the key of a sample in SAMPLES. */
+/** The README screenshots. `page` is an address, or the key of a sample in SAMPLES. */
 const SHOTS = [
+  { name: "project", page: "/p/Harbor", viewport: { width: 1280, height: 860 } },
   { name: "viewer", page: "cost", viewport: { width: 1280, height: 860 } },
-  { name: "list", page: "list", viewport: { width: 1280, height: 520 } },
   { name: "phone-dark", page: "cost", viewport: { width: 390, height: 844 }, dark: true, mobile: true },
-  { name: "settings", page: "settings", viewport: { width: 1280, height: 820 } },
   { name: "tool-dark", page: "contrast", viewport: { width: 1280, height: 760 }, dark: true, tab: "Dark" },
-  { name: "issues", page: "/issues?project=Harbor", viewport: { width: 1180, height: 860 } },
+  { name: "issues", page: "/p/Harbor/issues", viewport: { width: 1180, height: 860 } },
   { name: "issue", page: "/issues/HAR-1", viewport: { width: 1180, height: 860 } },
 ];
 
@@ -37,7 +36,7 @@ const SAMPLES = [
   {
     key: "sign-in",
     dir: "examples/sign-in-explained",
-    description: "Passkeys, invite links, QR codes and artifact open, and what the server stores",
+    description: "Passkeys, invite links, QR codes and okiba open, and what the server stores",
   },
   {
     key: "contrast",
@@ -52,7 +51,7 @@ const SAMPLES = [
   },
 ];
 
-/** Issues of a made-up project, in order: HAR-1 is the first. What each `artifact issue new` is given. */
+/** Issues of a made-up project, in order: HAR-1 is the first. What each `okiba issue new` is given. */
 const ISSUES = [
   [
     "Queue changes made without a network and send them later",
@@ -175,7 +174,7 @@ function wrangler(args, opts = {}) {
   });
 }
 
-async function artifact(args, env) {
+async function okiba(args, env) {
   return (
     await promisify(execFile)(process.execPath, [CLI, ...args], {
       cwd: ROOT,
@@ -208,11 +207,12 @@ async function main() {
   const shots = only.length ? SHOTS.filter((s) => only.includes(s.name)) : SHOTS;
   if (shots.length === 0) throw new Error(`No such shot. Pick from: ${SHOTS.map((s) => s.name).join(", ")}`);
 
-  const work = mkdtempSync(join(tmpdir(), "artifact-shots-"));
+  const work = mkdtempSync(join(tmpdir(), "okiba-shots-"));
   const state = join(work, "state");
   const port = await freePort();
   const origin = `http://localhost:${port}`;
-  const cliEnv = { XDG_CONFIG_HOME: join(work, "config"), ARTIFACT_BROWSER: "none", ARTIFACT_PROFILE: "screenshots" };
+  const cliEnv = { XDG_CONFIG_HOME: join(work, "config"), OKIBA_BROWSER: "none", OKIBA_PROFILE: "screenshots" };
+  const harbor = { ...cliEnv, OKIBA_PROJECT: "Harbor" };
   let dev;
 
   try {
@@ -258,7 +258,7 @@ async function main() {
           ok(m[1]);
         }
       }, 100);
-      setTimeout(() => fail(new Error(`artifact login printed no code:\n${output}`)), 20000);
+      setTimeout(() => fail(new Error(`okiba login printed no code:\n${output}`)), 20000);
     });
     const approve = await fetch(`${origin}/pair/${code}`, {
       method: "POST",
@@ -276,14 +276,14 @@ async function main() {
     const urls = {};
     for (const sample of SAMPLES) {
       const result = JSON.parse(
-        await artifact(["publish", sample.dir, "--description", sample.description, "--json"], cliEnv),
+        await okiba(["publish", sample.dir, "--description", sample.description, "--json"], harbor),
       );
-      for (let v = 1; v < (sample.versions ?? 1); v++) await artifact(["publish", sample.dir], cliEnv);
+      for (let v = 1; v < (sample.versions ?? 1); v++) await okiba(["publish", sample.dir], harbor);
       urls[sample.key] = new URL(result.url).pathname;
     }
 
     console.log("Making the sample issues…");
-    const issue = (...args) => artifact(["issue", ...args], { ...cliEnv, ARTIFACT_PROJECT: "Harbor" });
+    const issue = (...args) => okiba(["issue", ...args], harbor);
     for (const [n, args] of ISSUES.entries()) {
       await issue("new", ...args.filter((a, k) => n || (a !== "--milestone" && args[k - 1] !== "--milestone")));
       if (n) continue;
@@ -310,13 +310,7 @@ async function main() {
     console.log("Taking screenshots…");
     const browser = await chromium.launch();
     for (const shot of shots) {
-      const path = shot.page.startsWith("/")
-        ? shot.page
-        : shot.page === "list"
-          ? "/"
-          : shot.page === "settings"
-            ? "/settings"
-            : urls[shot.page];
+      const path = urls[shot.page] ?? shot.page;
       const context = await browser.newContext({
         viewport: shot.viewport,
         deviceScaleFactor: 2,

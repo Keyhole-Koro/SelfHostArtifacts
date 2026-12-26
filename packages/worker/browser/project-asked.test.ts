@@ -1,5 +1,5 @@
 /** The questions that wait, one under the other: opening them, and answering one after the other. */
-import { beforeAll, describe, it } from "@artifact/testing";
+import { beforeAll, describe, it } from "@okiba/testing";
 import type { Locator, Page } from "playwright";
 import { comeBack, DESK, expect, open, PHONE, TABLET } from "./browser.ts";
 import {

@@ -6,12 +6,12 @@ import {
   type SecretShareEnvelope,
   secretEnvelopeSchema,
   secretShareEnvelopeSchema,
-} from "@artifact/shared";
+} from "@okiba/shared";
 // What the recipient's browser runs.
-import * as browser from "@artifact/shared/secret-crypto";
-import { describe, expect, it } from "@artifact/testing";
+import * as browser from "@okiba/shared/secret-crypto";
+import { describe, expect, it } from "@okiba/testing";
 import { fingerprint } from "../src/crypto.ts";
-import { ArtifactError } from "../src/error.ts";
+import { CommandError } from "../src/error.ts";
 import { encryptForLink, encryptForRecipient } from "../src/secrets/encrypt.ts";
 import { parseEnv, parseJson, readSecretItems, selectItems, validateItems } from "../src/secrets/items.ts";
 
@@ -21,7 +21,7 @@ function messageOf(fn: () => unknown): string {
   try {
     fn();
   } catch (e) {
-    expect(e).toBeInstanceOf(ArtifactError);
+    expect(e).toBeInstanceOf(CommandError);
     return (e as Error).message;
   }
   throw new Error("expected an error");
@@ -168,7 +168,7 @@ describe("reading values", () => {
   });
 
   it("a line that it cannot follow stops only who asks for its value, or for everything", () => {
-    const path = join(mkdtempSync(join(tmpdir(), "artifact-secret-")), ".env");
+    const path = join(mkdtempSync(join(tmpdir(), "okiba-secret-")), ".env");
     writeFileSync(path, `DATA_DIR="$HOME"/data\nMAIL_API_KEY=${SECRET_VALUE}\n`);
     const only = [{ name: "MAIL_API_KEY", value: SECRET_VALUE }];
     expect(readSecretItems(path, ["MAIL_API_KEY"])).toEqual(only);
@@ -187,7 +187,7 @@ describe("reading values", () => {
       { name: "B", value: "2" },
     ]);
     expect(parseJson('{"items":[{"name":"x","value":"y"}]}')).toEqual([{ name: "x", value: "y" }]);
-    expect(() => parseJson("[1]")).toThrow(ArtifactError);
+    expect(() => parseJson("[1]")).toThrow(CommandError);
   });
 
   it("takes a number in JSON as it is written, with all its digits", () => {
@@ -216,11 +216,11 @@ describe("reading values", () => {
   it("validates without echoing values", () => {
     expect(messageOf(() => validateItems([{ name: "A", value: "" }]))).toBe("A is empty.");
     expect(messageOf(() => validateItems([{ name: "A", value: "x".repeat(5000) }]))).not.toContain("xxxx");
-    expect(() => validateItems([])).toThrow(ArtifactError);
+    expect(() => validateItems([])).toThrow(CommandError);
   });
 
   it("reads a .env file, or a text file as one item", () => {
-    const dir = mkdtempSync(join(tmpdir(), "artifact-secret-"));
+    const dir = mkdtempSync(join(tmpdir(), "okiba-secret-"));
     writeFileSync(join(dir, "mail.env"), `# notify\nNOTIFY_PASSWORD=${SECRET_VALUE}\nQA_PASSWORD=qa\n`);
     expect(readSecretItems(join(dir, "mail.env"), { NOTIFY_PASSWORD: "notify@example.com" })).toEqual([
       { name: "notify@example.com", value: SECRET_VALUE },
@@ -231,7 +231,7 @@ describe("reading values", () => {
   });
 
   it("sends only text, as it is, and refuses a file in another encoding", () => {
-    const dir = mkdtempSync(join(tmpdir(), "artifact-secret-"));
+    const dir = mkdtempSync(join(tmpdir(), "okiba-secret-"));
     const write = (name: string, bytes: Uint8Array | string) => {
       writeFileSync(join(dir, name), bytes);
       return join(dir, name);

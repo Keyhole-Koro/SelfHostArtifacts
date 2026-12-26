@@ -2,9 +2,9 @@
  * Page sets: pages published together from one build (publish-set.ts). A set is known by its project and the build's
  * name for it, each of its pages by its name in the set.
  */
-import type { Source } from "@artifact/shared";
+import type { Source } from "@okiba/shared";
 import { all, run, type Sql, sql } from "../core/sql.ts";
-import type { ArtifactRow } from "./store.ts";
+import type { PageRecord } from "./store.ts";
 
 interface SetRow {
   id: string;
@@ -67,7 +67,7 @@ export async function setPages(db: D1Database, setId: string, open: Sql = sql`tr
 /** What the other pages of its set begin with, or once did. Their files are among those of this page as well. */
 export async function entriesOfOthers(
   db: D1Database,
-  { id, set_id }: Pick<ArtifactRow, "id" | "set_id">,
+  { id, set_id }: Pick<PageRecord, "id" | "set_id">,
 ): Promise<string[]> {
   if (!set_id) return [];
   const rows = await all<{ entry: string }>(

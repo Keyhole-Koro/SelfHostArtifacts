@@ -1,5 +1,5 @@
-import { type FrontStep, frontBlockSchemas } from "@artifact/shared";
-import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { type FrontStep, frontBlockSchemas } from "@okiba/shared";
+import { beforeAll, describe, expect, it } from "@okiba/testing";
 import { batch } from "../src/core/sql.ts";
 import { check } from "../src/fronts/check.ts";
 import { GUIDE } from "../src/fronts/guide.ts";

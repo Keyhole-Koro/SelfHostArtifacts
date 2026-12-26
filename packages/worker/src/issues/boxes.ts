@@ -1,5 +1,5 @@
 /** Task boxes in the description of an issue. */
-import { setBoxes, taskBoxes, withBox } from "@artifact/shared";
+import { setBoxes, taskBoxes, withBox } from "@okiba/shared";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";
 import type { IssueRow } from "./rows.ts";

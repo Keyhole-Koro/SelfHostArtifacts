@@ -1,4 +1,4 @@
-import { CLOSED_STATES, type IssueState, isClosed, OPEN_STATES } from "@artifact/shared";
+import { CLOSED_STATES, type IssueState, isClosed, OPEN_STATES } from "@okiba/shared";
 import { html, type Piece } from "../../ui/html.ts";
 import { addressWith } from "../../ui/screen.ts";
 import { KIND_WORDS } from "../../ui/words.ts";

@@ -1,7 +1,7 @@
-import { SECRET_INFO, SECRET_SHARE_INFO, type SecretEnvelope, type SecretShareEnvelope } from "@artifact/shared";
+import { SECRET_INFO, SECRET_SHARE_INFO, type SecretEnvelope, type SecretShareEnvelope } from "@okiba/shared";
 // What the recipient's browser runs.
-import { linkKey, makeKeys, openEnvelope, openShare, type RecipientKeys } from "@artifact/shared/secret-crypto";
-import { describe, expect, it } from "@artifact/testing";
+import { linkKey, makeKeys, openEnvelope, openShare, type RecipientKeys } from "@okiba/shared/secret-crypto";
+import { describe, expect, it } from "@okiba/testing";
 import { base64url, randomToken, sha256Hex, utf8 } from "../src/core/encoding.ts";
 import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";
@@ -210,7 +210,7 @@ describe("secret requests", () => {
 
 // --- Share mode: the sender puts the ciphertext first; its key is after the # of the link ---
 
-/** What `artifact secret share` does: a fresh link secret and the inner envelope. */
+/** What `okiba secret share` does: a fresh link secret and the inner envelope. */
 async function shareEnvelope(items: { name: string; value: string }[]) {
   const secret = crypto.getRandomValues(new Uint8Array(32));
   const iv = crypto.getRandomValues(new Uint8Array(12));

@@ -1,4 +1,4 @@
-import type { IssueState, Where } from "@artifact/shared";
+import type { IssueState, Where } from "@okiba/shared";
 import { projectChangeableBy } from "../../access/access.ts";
 import { type Sql, sql } from "../../core/sql.ts";
 import { settingsAddress } from "../../ui/frame.ts";

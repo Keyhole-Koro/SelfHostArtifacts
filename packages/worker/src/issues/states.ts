@@ -1,5 +1,5 @@
 /** Where an issue stands, and who works on it. */
-import { type IssueState, isClosed } from "@artifact/shared";
+import { type IssueState, isClosed } from "@okiba/shared";
 import { Refusal } from "../core/refusal.ts";
 import { type IssueRow, keyOf } from "./rows.ts";
 import { type Change, type Fields, tell } from "./writing.ts";

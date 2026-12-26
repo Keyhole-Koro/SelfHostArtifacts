@@ -1,7 +1,8 @@
 /** The files of a page in HTML while somebody writes in them, without a browser: src/pages/editor/code/files.ts. */
-import { describe, expect, it } from "@artifact/testing";
+
 import { history, undo } from "@codemirror/commands";
 import { EditorState, type StateCommand } from "@codemirror/state";
+import { describe, expect, it } from "@okiba/testing";
 import { OpenFiles, toSave, withText } from "../src/pages/editor/code/files.ts";
 import { indentIn } from "../src/pages/editor/code/look.ts";
 

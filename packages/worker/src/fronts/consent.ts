@@ -1,4 +1,4 @@
-import type { Shape } from "@artifact/shared";
+import type { Shape } from "@okiba/shared";
 import { Refusal } from "../core/refusal.ts";
 import { ideaOf, onlyAdds, overlap, type Part } from "./ideas.ts";
 import { factsOn, newPlaces } from "./shape.ts";

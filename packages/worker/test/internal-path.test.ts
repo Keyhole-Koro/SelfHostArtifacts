@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@artifact/testing";
+import { describe, expect, it } from "@okiba/testing";
 import { safeNext } from "../src/core/internal-path.ts";
 import { browserGet, ORIGIN } from "./support/helpers.ts";
 

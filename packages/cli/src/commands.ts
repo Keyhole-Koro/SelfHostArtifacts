@@ -14,21 +14,21 @@ import { printable } from "./words.ts";
 
 const mcp = command({
   name: "mcp",
-  help: "  artifact mcp                      Run the stdio MCP server (agents start this themselves)",
+  help: "  okiba mcp                         Run the stdio MCP server (agents start this themselves)",
   // Loaded only now: the server and what it checks its input with are most of the program.
   run: async () => (await import("./mcp.ts")).serveMcp(),
 });
 
 const help = command({
   name: "help",
-  help: "  artifact help [command]           This text, or the part of it on a command, as with --help",
+  help: "  okiba help [command]              This text, or the part of it on a command, as with --help",
   words: [0, Infinity],
   run: async ({ words }) => console.log(helpOn(words)),
 });
 
 const version = command({
   name: "version",
-  help: "  artifact version                  The version of this command, as with --version",
+  help: "  okiba version                     The version of this command, as with --version",
   run: async () => console.log(VERSION),
 });
 
@@ -65,10 +65,10 @@ function commandOf(words: string[]): { command: Command; words: string[] } {
     const group = words.slice(0, n);
     const next = named.filter(({ name }) => group.every((word, i) => word === name[i])).map(({ name }) => name[n]);
     if (!next.length) continue;
-    const more = group.join(" ") === "vault target" ? " <collection> <name> …" : ". Run `artifact help`.";
-    throw badArgs(`Usage: artifact ${group.join(" ")} ${[...new Set(next)].join("|")}${more}`);
+    const more = group.join(" ") === "vault target" ? " <collection> <name> …" : ". Run `okiba help`.";
+    throw badArgs(`Usage: okiba ${group.join(" ")} ${[...new Set(next)].join("|")}${more}`);
   }
-  throw badArgs(`Unknown command "${words[0]}". Run \`artifact help\`.`);
+  throw badArgs(`Unknown command "${words[0]}". Run \`okiba help\`.`);
 }
 
 /** What a command line asks for. Whatever is wrong with it is told here, before anything happens. */

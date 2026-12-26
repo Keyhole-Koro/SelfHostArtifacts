@@ -10,13 +10,13 @@ import { readToChange } from "../blobs.ts";
 import { filesToEdit, notEditable } from "../editing.ts";
 import { hasWideEnds } from "../editor/line-ends.ts";
 import { EDIT_WORDS } from "../editor/words.ts";
-import type { ArtifactRow, VersionRow } from "../store.ts";
+import type { PageRecord, VersionRow } from "../store.ts";
 import { type Again, card, editForm, named, RULE, tool, toolLine } from "./edit-parts.ts";
 
 /** `asked`: the file to begin with. */
 export async function codeEditor(
   work: Work,
-  page: ArtifactRow,
+  page: PageRecord,
   version: VersionRow,
   asked: string | undefined,
   again?: Again,

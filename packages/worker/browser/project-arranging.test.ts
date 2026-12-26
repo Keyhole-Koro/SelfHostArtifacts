@@ -1,5 +1,5 @@
 /** Arranging the blocks of a project's screen by hand: with a finger, with the mouse, and with the buttons for it. */
-import { beforeAll, describe, it } from "@artifact/testing";
+import { beforeAll, describe, it } from "@okiba/testing";
 import type { Locator, Page } from "playwright";
 import { answered, BROWSER, DESK, expect, hold, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import {

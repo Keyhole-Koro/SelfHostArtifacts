@@ -1,6 +1,6 @@
-import type { MilestoneInput } from "@artifact/shared";
+import type { MilestoneInput } from "@okiba/shared";
 import { session, signedJson } from "../client.ts";
-import { ArtifactError, badArgs } from "../error.ts";
+import { badArgs, CommandError } from "../error.ts";
 import { operation } from "../operation.ts";
 import { flag, value } from "../options.ts";
 import { detectProject } from "../project.ts";
@@ -17,7 +17,7 @@ interface Milestone {
 export const milestone = operation({
   name: "issue milestone",
   command: {
-    help: "  artifact issue milestone <name> [--project <name>] [--rename <n>] [--body … | --body-file …] [--due <2027-01-31>|none] [--closed | --reopen]",
+    help: "  okiba issue milestone <name> [--project <name>] [--rename <n>] [--body … | --body-file …] [--due <2027-01-31>|none] [--closed | --reopen]",
     words: [0, Infinity],
     options: { project: value, rename: value, ...BODY, due: value, closed: flag, reopen: flag },
     input: ({ words, options: o }) => {
@@ -49,7 +49,7 @@ export const milestone = operation({
   },
   run: (change): Promise<Milestone> => {
     const project = change.project ?? detectProject();
-    if (!project) throw new ArtifactError("Name the milestone's project.", "no_project");
+    if (!project) throw new CommandError("Name the milestone's project.", "no_project");
     const asked: MilestoneInput = { ...change, project };
     return signedJson(session(), "POST", "/api/v1/issues/milestones", asked);
   },

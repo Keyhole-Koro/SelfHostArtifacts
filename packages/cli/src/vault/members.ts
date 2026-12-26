@@ -1,7 +1,7 @@
-import type { VaultMember, VaultOwner, VaultReader } from "@artifact/shared";
+import type { VaultMember, VaultOwner, VaultReader } from "@okiba/shared";
 import { type Session, session, signedJson } from "../client.ts";
 import { fingerprint } from "../crypto.ts";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 
 /** Who has a key in the vault: computers, and the owner, whose key opens every collection. */
 
@@ -38,13 +38,13 @@ export async function findDevice(s: Session, who: string): Promise<VaultMember> 
   const live = (await listMembers(s)).filter((m) => m.revoked_at === null && m.kind === "device");
   const hits = live.filter((m) => m.id === who || m.device_id === who || m.device_name === who);
   if (hits.length > 1)
-    throw new ArtifactError(
+    throw new CommandError(
       `"${who}" matches ${hits.length} devices. Use the member id: ${hits.map((m) => `${m.id} (${m.device_name ?? m.device_id})`).join(", ")}.`,
       "ambiguous",
     );
   if (!hits[0])
-    throw new ArtifactError(
-      `No device with a vault key is named "${who}". \`artifact vault devices\` lists them; the device itself runs \`artifact vault key\` first.`,
+    throw new CommandError(
+      `No device with a vault key is named "${who}". \`okiba vault devices\` lists them; the device itself runs \`okiba vault key\` first.`,
       "unknown_member",
     );
   return hits[0];
@@ -54,7 +54,7 @@ export async function findOwner(s: Session): Promise<VaultOwner | undefined> {
   try {
     return await signedJson<VaultOwner>(s, "GET", "/api/v1/vault/owner");
   } catch (e) {
-    if (e instanceof ArtifactError && e.code === "no_owner") return undefined;
+    if (e instanceof CommandError && e.code === "no_owner") return undefined;
     throw e;
   }
 }
@@ -62,8 +62,8 @@ export async function findOwner(s: Session): Promise<VaultOwner | undefined> {
 export async function requireOwner(s: Session): Promise<VaultOwner> {
   const owner = await findOwner(s);
   if (!owner)
-    throw new ArtifactError(
-      "The vault has no owner key yet. Run `artifact vault init` once (it prints the recovery key).",
+    throw new CommandError(
+      "The vault has no owner key yet. Run `okiba vault init` once (it prints the recovery key).",
       "no_owner",
     );
   return owner;

@@ -1,4 +1,4 @@
-import { cpuTime, describe, expect, it } from "@artifact/testing";
+import { cpuTime, describe, expect, it } from "@okiba/testing";
 import {
   commitIssues,
   issueCommentSchema,

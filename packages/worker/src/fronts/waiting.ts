@@ -1,4 +1,4 @@
-import type { Fact, FrontBlock, Shape, Where } from "@artifact/shared";
+import type { Fact, FrontBlock, Shape, Where } from "@okiba/shared";
 import { isOwner } from "../access/access.ts";
 import type { Actor } from "../core/work.ts";
 import type { Look } from "./kinds.ts";

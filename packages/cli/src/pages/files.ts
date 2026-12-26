@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { contentTypeFor, invalidPathReason, MAX_FILE_BYTES } from "@artifact/shared";
+import { contentTypeFor, invalidPathReason, MAX_FILE_BYTES } from "@okiba/shared";
 import { sha256Hex } from "../bytes.ts";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 
 /** A file of this computer that is to be published. */
 export interface LocalFile {
@@ -49,18 +49,18 @@ export function leftOutLine({ left_out: names = [] }: LeftOut): string[] {
 
 export function readLocal(published: string, local: string): LocalFile {
   const reason = invalidPathReason(published);
-  if (reason) throw new ArtifactError(`${published}: ${reason}`, "bad_path");
+  if (reason) throw new CommandError(`${published}: ${reason}`, "bad_path");
   let size: number;
   try {
     const stat = statSync(local);
-    if (!stat.isFile()) throw new ArtifactError(`${local} is not a file.`, "not_found");
+    if (!stat.isFile()) throw new CommandError(`${local} is not a file.`, "not_found");
     size = stat.size;
   } catch (e) {
-    if (e instanceof ArtifactError) throw e;
-    throw new ArtifactError(`${local} does not exist.`, "not_found");
+    if (e instanceof CommandError) throw e;
+    throw new CommandError(`${local} does not exist.`, "not_found");
   }
   if (size > MAX_FILE_BYTES)
-    throw new ArtifactError(`A file may be at most 25MB; ${published} is ${Math.ceil(size / 1048576)}MB.`, "too_large");
+    throw new CommandError(`A file may be at most 25MB; ${published} is ${Math.ceil(size / 1048576)}MB.`, "too_large");
   const bytes = readFileSync(local);
   return { published, bytes, sha256: sha256Hex(bytes) };
 }

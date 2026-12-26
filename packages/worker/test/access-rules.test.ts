@@ -1,5 +1,5 @@
-import { DESIGN_LABEL } from "@artifact/shared";
-import { describe, expect, it } from "@artifact/testing";
+import { DESIGN_LABEL } from "@okiba/shared";
+import { describe, expect, it } from "@okiba/testing";
 import { changeableBy, projectChangeableBy, projectVisibleTo, visibleTo, whoSees } from "../src/access/access.ts";
 import { all, batch, type Sql, sql } from "../src/core/sql.ts";
 import type { Actor } from "../src/core/work.ts";

@@ -1,4 +1,4 @@
-import { FRONT_FIELDS, type FrontField, type FrontKind } from "@artifact/shared";
+import { FRONT_FIELDS, type FrontField, type FrontKind } from "@okiba/shared";
 import type { Look } from "./kinds.ts";
 
 /** The orders of all pages: as they are read, or the latest first. */

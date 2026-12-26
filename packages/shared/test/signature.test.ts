@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@artifact/testing";
+import { describe, expect, it } from "@okiba/testing";
 import { canonicalRequest, formatSignatureHeader, parseSignatureHeader } from "../src/signature.ts";
 
 describe("signature header", () => {

@@ -9,7 +9,7 @@ export interface Viewer {
   name: string;
   role: Role;
   sessionId: string;
-  /** Device-link sessions can view artifacts but cannot change account or owner settings. */
+  /** Device-link sessions can view pages but cannot change account or owner settings. */
   sessionKind: SessionKind;
   csrf: string;
   /** Stands in addresses to which a form of this session leads (`addressAfter`). Unlike `csrf` it is no secret. */
@@ -23,7 +23,7 @@ export interface Viewer {
 export interface Device {
   id: string;
   name: string;
-  /** The user who approved this device; `artifact open` creates a view-only session as them. */
+  /** The user who approved this device; `okiba open` creates a view-only session as them. */
   userId: string | null;
 }
 

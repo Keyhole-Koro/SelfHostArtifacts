@@ -1,11 +1,11 @@
-import type { ArtifactDetail, LabelRequest, LabelResponse } from "@artifact/shared";
+import type { LabelRequest, LabelResponse, PageDetail } from "@okiba/shared";
 import { pageIdFrom, session, signedJson } from "../client.ts";
 import { operation } from "../operation.ts";
 
 export const labels = operation({
   name: "labels",
   command: {
-    help: `  artifact labels <url> [add|remove <label>...]
+    help: `  okiba labels <url> [add|remove <label>...]
                                     A page's labels, or add and remove some`,
     words: [1, Infinity],
     usage: "labels <url> [add|remove <label>...]",
@@ -30,7 +30,7 @@ export const labels = operation({
     const s = session();
     const id = pageIdFrom(s, url);
     if (!add?.length && !remove?.length) {
-      const page = await signedJson<ArtifactDetail>(s, "GET", `/api/v1/artifacts/${id}`);
+      const page = await signedJson<PageDetail>(s, "GET", `/api/v1/artifacts/${id}`);
       return { id, labels: page.labels ?? [] };
     }
     const change: LabelRequest = { ...(add?.length ? { add } : {}), ...(remove?.length ? { remove } : {}) };

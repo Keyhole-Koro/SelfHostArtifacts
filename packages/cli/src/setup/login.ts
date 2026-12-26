@@ -1,9 +1,9 @@
 import { generateKeyPairSync } from "node:crypto";
 import { existsSync } from "node:fs";
 import { hostname } from "node:os";
-import type { ApiError, PairPollResponse, PairStart, PairStartResponse } from "@artifact/shared";
+import type { ApiError, PairPollResponse, PairStart, PairStartResponse } from "@okiba/shared";
 import { session, signedJson } from "../client.ts";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 import { command } from "../operation.ts";
 import { type Given, value } from "../options.ts";
 import { pause } from "../pause.ts";
@@ -29,7 +29,7 @@ export async function workingPairing(host?: string): Promise<ProfileConfig | und
     await signedJson(session(), "GET", "/api/v1/artifacts?limit=1");
     return config;
   } catch (e) {
-    if (e instanceof ArtifactError && KEY_REFUSED.includes(e.code)) return undefined;
+    if (e instanceof CommandError && KEY_REFUSED.includes(e.code)) return undefined;
     throw e;
   }
 }
@@ -43,11 +43,11 @@ async function startPairing(origin: string, name: string, publicKey: string): Pr
       body: JSON.stringify({ name, public_key: publicKey } satisfies PairStart),
     });
     const body = (await res.json()) as PairStartResponse & Partial<ApiError>;
-    if (!res.ok) throw new ArtifactError(body.error?.message ?? `The server answered ${res.status}.`, "pair_failed");
+    if (!res.ok) throw new CommandError(body.error?.message ?? `The server answered ${res.status}.`, "pair_failed");
     return body;
   } catch (e) {
-    if (e instanceof ArtifactError) throw e;
-    throw new ArtifactError(`Could not reach ${origin}: ${(e as Error).message}`, "network");
+    if (e instanceof CommandError) throw e;
+    throw new CommandError(`Could not reach ${origin}: ${(e as Error).message}`, "network");
   }
 }
 
@@ -60,7 +60,7 @@ export const LOGIN_OPTIONS = { host: value, name: value, ...BROWSER_OPTIONS };
 export async function pair(options: Given<typeof LOGIN_OPTIONS>): Promise<void> {
   const asked = options.host ?? loadConfig()?.host;
   const host = asked && hostOf(asked);
-  if (!host) throw new ArtifactError("Which deployment? Run `artifact login --host artifacts.example.com`.", "no_host");
+  if (!host) throw new CommandError("Which deployment? Run `okiba login --host okiba.example.com`.", "no_host");
   const origin = originFor(host);
   const name = options.name ?? hostname();
 
@@ -83,15 +83,15 @@ export async function pair(options: Given<typeof LOGIN_OPTIONS>): Promise<void> 
       console.log(`Approved. This computer can now publish to ${origin}.`);
       return;
     }
-    if (poll?.status === "denied") throw new ArtifactError("The login request was denied.", "denied");
+    if (poll?.status === "denied") throw new CommandError("The login request was denied.", "denied");
     if (poll?.status === "expired") break;
   }
-  throw new ArtifactError("The login request expired. Run `artifact login` again.", "expired");
+  throw new CommandError("The login request expired. Run `okiba login` again.", "expired");
 }
 
 export const login = command({
   name: "login",
-  help: "  artifact login --host <host>      Pair this computer (opens the browser for approval)",
+  help: "  okiba login --host <host>         Pair this computer (opens the browser for approval)",
   options: LOGIN_OPTIONS,
   run: ({ options }) => pair(options),
 });

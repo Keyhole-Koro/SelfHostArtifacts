@@ -1,7 +1,7 @@
-import { type IssueChangeResponse, type IssueUpdate, setBoxes } from "@artifact/shared";
+import { type IssueChangeResponse, type IssueUpdate, setBoxes } from "@okiba/shared";
 import type { Agent } from "../agent.ts";
 import { session, signedJson } from "../client.ts";
-import { ArtifactError, badArgs } from "../error.ts";
+import { badArgs, CommandError } from "../error.ts";
 import { workingBranch } from "../git.ts";
 import { command, tool } from "../operation.ts";
 import { flag, type Given, orEmpty, value, values } from "../options.ts";
@@ -101,7 +101,7 @@ const changeFrom = (o: Given<typeof CHANGES>): IssueChange =>
 
 const editCommand = command({
   name: "issue edit",
-  help: `  artifact issue edit <key> [--title <t>] [--body … | --body-file …] [--state <s>] [--priority <p>] [--labels <a,b>]
+  help: `  okiba issue edit <key> [--title <t>] [--body … | --body-file …] [--state <s>] [--priority <p>] [--labels <a,b>]
                       [--add-label <l>]… [--remove-label <l>]… [--parent <key>|none] [--milestone <m>|none] [--branch <b>|none] [--take]
                       [--check <box>]… [--uncheck <box>]… [--blocks|--blocked-by|--related|--unlink <key>]… [--duplicate-of <key>]
                       [--link <url>]… [--unlink-url <url>]… [--picture <file>]…
@@ -119,7 +119,7 @@ const editCommand = command({
 
 export const start = command({
   name: "issue start",
-  help: `  artifact issue start <key> [--branch <b>] [--take]
+  help: `  okiba issue start <key> [--branch <b>] [--take]
                                     In Progress on the branch you are on; refused when another branch has it, unless --take`,
   words: [0, Infinity],
   options: CHANGES_BUT_STATE,
@@ -138,7 +138,7 @@ export const start = command({
 
 export const done = command({
   name: "issue done",
-  help: "  artifact issue done <key>         Done (--state canceled: given up). Like start, it takes what edit takes too",
+  help: "  okiba issue done <key>            Done (--state canceled: given up). Like start, it takes what edit takes too",
   words: [0, Infinity],
   options: CHANGES,
   run: async ({ words, options }) => {
@@ -159,7 +159,7 @@ export function withEdits(body: string, edits: { old: string; new: string }[]): 
     const n = e.old ? out.split(e.old).length - 1 : 0;
     if (n !== 1) {
       const which = e.old ? `"${e.old.slice(0, 80)}${e.old.length > 80 ? "…" : ""}"` : "an empty text";
-      throw new ArtifactError(
+      throw new CommandError(
         n
           ? `The description has ${which} ${n} times; give more of the text around the one you mean.`
           : `The description does not have ${which}. Read the issue again for what it says now.`,
@@ -177,7 +177,7 @@ async function rewritten(key: string, agent: Agent): Promise<string> {
   if (known !== undefined) return known;
   const { body } = await issue(key);
   if (body.trim())
-    throw new ArtifactError(
+    throw new CommandError(
       `Read ${key} first (issue_read), or change parts of its description with edits: you would replace a description that you have not seen.`,
       "unread",
     );

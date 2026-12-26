@@ -1,4 +1,4 @@
-import type { ListResponse } from "@artifact/shared";
+import type { ListResponse } from "@okiba/shared";
 import { session, signedJson } from "../client.ts";
 import { operation } from "../operation.ts";
 import { flag, numberOf, value } from "../options.ts";
@@ -6,7 +6,7 @@ import { flag, numberOf, value } from "../options.ts";
 export const list = operation({
   name: "list",
   command: {
-    help: "  artifact list [--limit n] [--project <name> | --none] [--label <label>]",
+    help: "  okiba list [--limit n] [--project <name> | --none] [--label <label>]",
     options: { limit: value, project: value, none: flag, label: value },
     input: ({ options: o }) => ({
       limit: numberOf(o.limit, "limit"),

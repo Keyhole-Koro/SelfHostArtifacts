@@ -1,6 +1,6 @@
 /** Going from one screen of a project to the next: links, the way back, and what is asked for last. */
-import type { FrontStep } from "@artifact/shared";
-import { beforeAll, describe, it } from "@artifact/testing";
+import type { FrontStep } from "@okiba/shared";
+import { beforeAll, describe, it } from "@okiba/testing";
 import type { Locator, Page } from "playwright";
 import { answered, DESK, expect, hold, holdAnswer, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import {

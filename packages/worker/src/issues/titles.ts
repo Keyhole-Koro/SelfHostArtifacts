@@ -1,5 +1,5 @@
 /** The issues and pages that texts name, by their titles. */
-import { type IssueState, isClosed, issueRef, pageIdsIn } from "@artifact/shared";
+import { type IssueState, isClosed, issueRef, pageIdsIn } from "@okiba/shared";
 import { projectVisibleTo, visibleTo } from "../access/access.ts";
 import { allOf, among, type Sql, sql } from "../core/sql.ts";
 import type { Reader, Work } from "../core/work.ts";

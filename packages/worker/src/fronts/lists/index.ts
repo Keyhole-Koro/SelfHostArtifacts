@@ -1,4 +1,4 @@
-import type { FrontKind } from "@artifact/shared";
+import type { FrontKind } from "@okiba/shared";
 import type { Sql } from "../../core/sql.ts";
 import { drawPane, type PaneRow, paneQuery } from "../../issues/pane.ts";
 import type { Asset } from "../../ui/assets.ts";

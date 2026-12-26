@@ -1,5 +1,5 @@
 /** Pictures in issues and comments: kept among the pages' files (by content), and shown at /issues/files/<sha256>.<kind>. */
-import { MAX_ISSUE_FILE_BYTES } from "@artifact/shared";
+import { MAX_ISSUE_FILE_BYTES } from "@okiba/shared";
 import { projectVisibleTo } from "../access/access.ts";
 import { daysBefore } from "../core/days.ts";
 import { HEAD, kindOf, PICTURE_TYPES } from "../core/pictures.ts";

@@ -1,5 +1,5 @@
 /** Issues as lists show them, with a little of what hangs on each. */
-import type { IssueQuestion, IssueSummary } from "@artifact/shared";
+import type { IssueQuestion, IssueSummary } from "@okiba/shared";
 import { projectVisibleTo } from "../access/access.ts";
 import { allOf, among, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";

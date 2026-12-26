@@ -77,7 +77,7 @@ async function written({ call }, at, laptop) {
     { set: "atlas", pages: [top, { ...north, parent: "south" }, page("south", { parent: "north" })] },
     { set: "atlas", pages: [top, north], source: { repo: "my-org/atlas", commit: "0000001", generator: "make atlas" } },
   ]) {
-    at.write({ "harbor/atlas/artifact-set.json": JSON.stringify(set) });
+    at.write({ "harbor/atlas/okiba-set.json": JSON.stringify(set) });
     const made = /https:\S+?\/a\/\w+/.exec(await call("publish", { file_path: file("atlas") }));
     if (made) await call("read", { url: made[0] });
   }
@@ -172,7 +172,7 @@ async function otherSites({ call }, at) {
     return Response.json({ ...made, pages });
   };
   await call("publish", { file_path: join(at.folder, "atlas") }, [["POST /api/v1/sets", newer]]);
-  at.write({ ".config/artifact/default/config.json": "{" });
+  at.write({ ".config/okiba/default/config.json": "{" });
   await call("list");
 }
 
@@ -255,7 +255,7 @@ async function vault({ call }, at, site, alex, version) {
   await call("vault_grant", { collection: "harbor", device: "old-desktop" });
 
   // What this computer has of its key is damaged, or was written by an older version.
-  const [key, config] = ["vault-key.json", "config.json"].map((name) => `.config/artifact/default/${name}`);
+  const [key, config] = ["vault-key.json", "config.json"].map((name) => `.config/okiba/default/${name}`);
   const own = readFileSync(join(at.home, key), "utf8");
   for (const wrong of ["{", "{}", '{"kty": "EC", "crv": "P-256", "d": "A"}']) {
     at.write({ [key]: wrong });

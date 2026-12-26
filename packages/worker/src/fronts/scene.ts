@@ -1,4 +1,4 @@
-import type { FrontBlock, FrontKind, Region, Shape, Where } from "@artifact/shared";
+import type { FrontBlock, FrontKind, Region, Shape, Where } from "@okiba/shared";
 import { projectAddress, type RailProject } from "../ui/frame.ts";
 import type { Html, Piece } from "../ui/html.ts";
 import { projectSign } from "../ui/looks.ts";

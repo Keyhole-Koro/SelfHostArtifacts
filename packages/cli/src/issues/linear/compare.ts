@@ -1,4 +1,4 @@
-import type { IssueListResponse } from "@artifact/shared";
+import type { IssueListResponse } from "@okiba/shared";
 import type { Converted } from "./convert.ts";
 
 /** What the site says of the issues that are not here as they are at Linear. */

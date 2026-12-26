@@ -7,9 +7,9 @@ import {
   type VaultStatusResponse,
   type VaultTarget,
   type VaultTargetKind,
-} from "@artifact/shared";
+} from "@okiba/shared";
 import { type Session, session } from "../client.ts";
-import { ArtifactError, badArgs } from "../error.ts";
+import { badArgs, CommandError } from "../error.ts";
 import { utcMinute } from "../format.ts";
 import type { Delivered } from "./destinations/destination.ts";
 import { destinationOf } from "./destinations/kinds.ts";
@@ -20,7 +20,7 @@ import { vaultStatus } from "./status.ts";
 import { recordDelivery } from "./targets.ts";
 
 /**
- * Delivery (`artifact vault push`): each secret's targets say where its value must go; this computer opens the value,
+ * Delivery (`okiba vault push`): each secret's targets say where its value must go; this computer opens the value,
  * hands it to each destination that is behind, and records on the site what it delivered. Design: docs/design.md,
  * "vault push".
  */
@@ -83,11 +83,11 @@ export async function vaultPush(collectionName: string, options: PushOptions = {
 
 function secretsToPush(status: VaultStatusResponse, { name, only }: PushOptions): VaultSecretStatus[] {
   const secrets = name ? status.secrets.filter((secret) => secret.name === name) : status.secrets;
-  if (name && !secrets.length) throw new ArtifactError(`"${name}" is not in ${status.collection}.`, "not_found");
+  if (name && !secrets.length) throw new CommandError(`"${name}" is not in ${status.collection}.`, "not_found");
   const kinds = new Set<string>(secrets.flatMap((secret) => secret.targets.map((target) => target.kind)));
   const nowhere = only?.find((kind) => !kinds.has(kind));
   if (nowhere)
-    throw new ArtifactError(
+    throw new CommandError(
       `No target of ${status.collection}${name ? `/${name}` : ""} is ${nowhere}://…, so nothing was delivered. ${kinds.size ? `There are: ${[...kinds].join(", ")}` : "It has no targets yet"}.`,
       "not_found",
     );
@@ -126,7 +126,7 @@ async function deliver(
   let delivered: Delivered;
   try {
     const unconfirmed = unconfirmedPlaintext(collection, item.secret, item.target);
-    if (unconfirmed) throw new ArtifactError(unconfirmed, "not_confirmed");
+    if (unconfirmed) throw new CommandError(unconfirmed, "not_confirmed");
     opened = await open();
     const spec = parseVaultTarget(item.target);
     delivered = await destinationOf(spec.kind).deliver(spec, opened.value, verify);

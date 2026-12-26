@@ -7,9 +7,9 @@ import {
   canonicalRequest,
   formatSignatureHeader,
   pageIdAt,
-} from "@artifact/shared";
+} from "@okiba/shared";
 import { sha256Hex, utf8 } from "./bytes.ts";
-import { ArtifactError } from "./error.ts";
+import { CommandError } from "./error.ts";
 import { loadConfig, originFor, type ProfileConfig, paths } from "./profile.ts";
 
 export interface Session {
@@ -21,8 +21,8 @@ export interface Session {
 export function session(): Session {
   const config = loadConfig();
   if (!config?.device_id || !existsSync(paths.key())) {
-    throw new ArtifactError(
-      "Not logged in. Ask the user to run `artifact login` (or `artifact setup`) in a terminal.",
+    throw new CommandError(
+      "Not logged in. Ask the user to run `okiba login` (or `okiba setup`) in a terminal.",
       "not_logged_in",
     );
   }
@@ -31,8 +31,8 @@ export function session(): Session {
   try {
     key = createPrivateKey(pem);
   } catch {
-    throw new ArtifactError(
-      `${paths.key()} is damaged: it is no private key. Put it back from a backup, or run \`artifact login\`, which pairs this computer again, as a new device.`,
+    throw new CommandError(
+      `${paths.key()} is damaged: it is no private key. Put it back from a backup, or run \`okiba login\`, which pairs this computer again, as a new device.`,
       "damaged_key",
     );
   }
@@ -71,7 +71,7 @@ export async function signedFetch(
   try {
     return await fetch(`${origin}${sent}`, { method, headers, body });
   } catch (e) {
-    throw new ArtifactError(`Could not reach ${s.origin}: ${(e as Error).message}`, "network");
+    throw new CommandError(`Could not reach ${s.origin}: ${(e as Error).message}`, "network");
   }
 }
 
@@ -85,7 +85,7 @@ export async function expectOk(res: Response): Promise<Response> {
     // not JSON
   }
   const message = body.error?.message ?? `The server answered ${res.status} ${res.statusText}.`;
-  throw new ArtifactError(message, body.error?.code ?? `http_${res.status}`, body);
+  throw new CommandError(message, body.error?.code ?? `http_${res.status}`, body);
 }
 
 export async function signedJson<T>(s: Session, method: string, path: string, json?: unknown): Promise<T> {
@@ -113,11 +113,11 @@ export function pageIdFrom(s: Session, url: string): string {
     parsed = new URL(url);
   } catch {
     if (/^[0-9a-z]{16}$/.test(url)) return url;
-    throw new ArtifactError(`Not an artifact URL: ${url}`, "bad_url");
+    throw new CommandError(`Not the address of a page: ${url}`, "bad_url");
   }
   const id = pageIdAt(parsed.pathname);
   if (!id || parsed.host !== new URL(s.origin).host) {
-    throw new ArtifactError(`Not an artifact URL of ${s.origin}: ${url}`, "bad_url");
+    throw new CommandError(`Not the address of a page of ${s.origin}: ${url}`, "bad_url");
   }
   return id;
 }

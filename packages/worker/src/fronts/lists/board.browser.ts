@@ -2,7 +2,7 @@
  * Carrying an issue on the board to the column of another state. The menu beside an issue does the same, so nothing depends
  * on this script.
  */
-import { type IssueState, isClosed } from "@artifact/shared/issue-states";
+import { type IssueState, isClosed } from "@okiba/shared/issue-states";
 import { carry } from "../../ui/carry.browser.ts";
 import { all, find } from "../../ui/dom.browser.ts";
 

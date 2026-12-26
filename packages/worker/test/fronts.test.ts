@@ -1,5 +1,5 @@
-import { FRONT_FIELDS, type FrontField, type FrontKind, type FrontStep, type Shape } from "@artifact/shared";
-import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { FRONT_FIELDS, type FrontField, type FrontKind, type FrontStep, type Shape } from "@okiba/shared";
+import { beforeAll, describe, expect, it } from "@okiba/testing";
 import { loadConfig } from "../src/core/env.ts";
 import { all, sql } from "../src/core/sql.ts";
 import type { Actor, Work } from "../src/core/work.ts";

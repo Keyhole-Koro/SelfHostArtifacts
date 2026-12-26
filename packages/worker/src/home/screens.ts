@@ -1,4 +1,4 @@
-import type { Shape } from "@artifact/shared";
+import type { Shape } from "@okiba/shared";
 import { Hono } from "hono";
 import { isOwner } from "../access/access.ts";
 import { signedIn } from "../accounts/session.ts";
@@ -147,6 +147,6 @@ function latestPages(pages: readonly LatestPage[], screen: Screen, projects: rea
 function nothing(screen: Screen, owner: boolean, host: string): Html {
   const t = HOME_WORDS[screen.lang];
   if (!owner) return html`<section class="paper first"><h2>${t.emptyTitle}</h2><p>${t.emptyOthers}</p></section>`;
-  return html`<section class="paper first"><h2>${t.emptyTitle}</h2><p>${t.emptyOwner}</p><pre>npm i -g @keyhole-koro/artifacts
-artifact setup --host ${host}</pre><p>${t.emptyAsk}</p></section>`;
+  return html`<section class="paper first"><h2>${t.emptyTitle}</h2><p>${t.emptyOwner}</p><pre>npm i -g @keyhole-koro/okiba
+okiba setup --host ${host}</pre><p>${t.emptyAsk}</p></section>`;
 }

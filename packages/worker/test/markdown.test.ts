@@ -1,4 +1,4 @@
-import { cpuTime, describe, expect, it } from "@artifact/testing";
+import { cpuTime, describe, expect, it } from "@okiba/testing";
 import { firstLine, type MarkdownOptions, renderMarkdown } from "../src/render/markdown.ts";
 
 const ORIGIN = "https://pages.example.com";

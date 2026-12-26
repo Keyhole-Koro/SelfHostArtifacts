@@ -1,4 +1,4 @@
-import type { VaultSecretPatch, VaultSecretPut, VaultSecretSummary, VaultVersionInfo } from "@artifact/shared";
+import type { VaultSecretPatch, VaultSecretPut, VaultSecretSummary, VaultVersionInfo } from "@okiba/shared";
 import { randomId } from "../../core/encoding.ts";
 import { all, batch, first, run, type Sql, sql } from "../../core/sql.ts";
 

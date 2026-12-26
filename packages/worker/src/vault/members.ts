@@ -1,4 +1,4 @@
-import type { VaultOwner, VaultOwnerSet, VaultSealed } from "@artifact/shared";
+import type { VaultOwner, VaultOwnerSet, VaultSealed } from "@okiba/shared";
 import { audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
@@ -22,7 +22,7 @@ export async function requireMember(work: Reader, deviceId: string): Promise<Dev
   throw new Refusal(
     403,
     "no_key",
-    "This device has no vault key yet. Run `artifact vault key` (or `artifact vault init`) on it first.",
+    "This device has no vault key yet. Run `okiba vault key` (or `okiba vault init`) on it first.",
   );
 }
 
@@ -44,7 +44,7 @@ export async function registerKey(
 
 export async function describeOwner({ db }: Reader): Promise<VaultOwner> {
   const owner = await ownerMember(db);
-  if (!owner) throw new Refusal(404, "no_owner", "The vault has no owner key yet. Run `artifact vault init`.");
+  if (!owner) throw new Refusal(404, "no_owner", "The vault has no owner key yet. Run `okiba vault init`.");
   const wraps = await ownerWraps(db, owner.id);
   return {
     member_id: owner.id,

@@ -1,6 +1,6 @@
 /** What the screens of a project tell somebody invited, who may answer nothing and may not see everything. */
-import type { FrontStep } from "@artifact/shared";
-import { beforeAll, describe, expect, it } from "@artifact/testing";
+import type { FrontStep } from "@okiba/shared";
+import { beforeAll, describe, expect, it } from "@okiba/testing";
 import { D1 } from "./support/d1.ts";
 import {
   begin,

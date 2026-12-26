@@ -1,6 +1,6 @@
 /** A PDF of a page opens in a paper: at the page that the link names, to find words in, to make bigger and to keep. */
 import { readFile } from "node:fs/promises";
-import { beforeAll, describe, it } from "@artifact/testing";
+import { beforeAll, describe, it } from "@okiba/testing";
 import type { Page } from "playwright";
 import { expect, inside, kept, mayLog, onPaper, open, paper } from "./browser.ts";
 import { type Person, person, published, shared } from "./seed.ts";

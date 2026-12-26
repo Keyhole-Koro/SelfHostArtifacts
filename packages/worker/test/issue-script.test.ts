@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@artifact/testing";
+import { describe, expect, it } from "@okiba/testing";
 import { drawnSize, pictureLink, pictureName } from "../src/core/pictures.ts";
 import { refusalWords } from "../src/ui/refusal-words.ts";
 

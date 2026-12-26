@@ -1,5 +1,5 @@
-import { WORKER_NAME } from "@artifact/shared";
-import { ArtifactError } from "../../error.ts";
+import { WORKER_NAME } from "@okiba/shared";
+import { CommandError } from "../../error.ts";
 import { cutByWrangler } from "../destinations/wrangler.ts";
 import { valueAsText } from "../value.ts";
 import { type Pipe, VARIABLE } from "./pipe.ts";
@@ -25,8 +25,8 @@ export const wrangler: Pipe = {
       : "Name the Worker with --name WORKER (or --config /absolute/path/wrangler.toml): the command runs outside your project, so wrangler cannot find its config.",
   checkValue(value) {
     if (cutByWrangler(valueAsText(value, "wrangler")))
-      throw new ArtifactError(
-        "This value ends with white space, and wrangler leaves that out. Put a version without it into the vault first: `artifact vault put <collection> <name>`.",
+      throw new CommandError(
+        "This value ends with white space, and wrangler leaves that out. Put a version without it into the vault first: `okiba vault put <collection> <name>`.",
         "bad_value",
       );
   },

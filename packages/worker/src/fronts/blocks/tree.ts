@@ -1,4 +1,4 @@
-import type { Where } from "@artifact/shared";
+import type { Where } from "@okiba/shared";
 import { visibleTo } from "../../access/access.ts";
 import { type Sql, sql } from "../../core/sql.ts";
 import { HOME_LABEL } from "../../pages/lists.ts";

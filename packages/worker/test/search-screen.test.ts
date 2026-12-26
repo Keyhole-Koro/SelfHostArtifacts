@@ -1,5 +1,5 @@
 /** The search as people see it: one field for the pages and issues of all projects that are open to them. */
-import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { beforeAll, describe, expect, it } from "@okiba/testing";
 import { sessionCookie } from "./support/helpers.ts";
 import { begin, guest, issue, linkTo, owner, page, partOf, see, wordsOf } from "./support/project.ts";
 import { env } from "./support/runtime.ts";

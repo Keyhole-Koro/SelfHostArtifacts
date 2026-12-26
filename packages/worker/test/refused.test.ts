@@ -1,5 +1,5 @@
 /** What is refused, told in the form that whoever asked can use, and in words that they understand. */
-import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { beforeAll, describe, expect, it } from "@okiba/testing";
 import { Hono } from "hono";
 import type { AppEnv } from "../src/core/app.ts";
 import { forScript, Refusal } from "../src/core/refusal.ts";

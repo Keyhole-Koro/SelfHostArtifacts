@@ -1,4 +1,4 @@
-import type { VersionFile } from "@artifact/shared";
+import type { VersionFile } from "@okiba/shared";
 import { Hono } from "hono";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";

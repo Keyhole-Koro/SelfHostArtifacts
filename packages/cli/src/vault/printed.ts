@@ -1,4 +1,4 @@
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 import type { Ran } from "../program.ts";
 
 /**
@@ -78,10 +78,10 @@ export function said(printed: string, value: Uint8Array): string {
 }
 
 /** `value`: what the tool had or may have printed, if there is one. */
-export function toolFailed(what: string, { code, stdout, stderr }: Ran, value?: Uint8Array): ArtifactError {
+export function toolFailed(what: string, { code, stdout, stderr }: Ran, value?: Uint8Array): CommandError {
   const held = value && readTogether(stdout, stderr, value);
   const printed = held ? WITHHELD : shortened(stderr || stdout, 300) || "(no output)";
-  return new ArtifactError(`${what} exited with ${code}: ${printed}`, "command_failed");
+  return new CommandError(`${what} exited with ${code}: ${printed}`, "command_failed");
 }
 
 const MAX_OUTPUT = 64 * 1024;

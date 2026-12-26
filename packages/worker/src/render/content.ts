@@ -14,7 +14,7 @@ import { leaseLive, renewLease } from "../pages/leases.ts";
 export const CONTENT_TOKEN_SECONDS = 10 * 60;
 
 export interface ContentToken {
-  a: string; // artifact id
+  a: string; // page id
   v: number; // version
   exp: number; // unix seconds
   s?: string; // share nonce, for tokens minted by a public link; checked on every request
@@ -24,7 +24,7 @@ export interface ContentToken {
 
 export async function mintContentToken(
   secret: string,
-  artifactId: string,
+  pageId: string,
   version: number,
   shareNonce?: string,
   userId?: string,
@@ -32,8 +32,8 @@ export async function mintContentToken(
 ): Promise<{ token: string; exp: number }> {
   const exp = Math.floor(Date.now() / 1000) + CONTENT_TOKEN_SECONDS;
   const claims: ContentToken = shareNonce
-    ? { a: artifactId, v: version, exp, s: shareNonce }
-    : { a: artifactId, v: version, exp, ...(userId ? { u: userId } : {}) };
+    ? { a: pageId, v: version, exp, s: shareNonce }
+    : { a: pageId, v: version, exp, ...(userId ? { u: userId } : {}) };
   if (leased) claims.l = randomId();
   return { token: await sign(claims, secret), exp };
 }
@@ -63,18 +63,18 @@ export async function renewContentLease(db: D1Database, lease: string): Promise<
   return exp;
 }
 
-/** Libraries that artifacts may load. Keep in sync with skills/selfhost-artifact-design/references/libraries.md. */
+/** Libraries that pages may load. Keep in sync with skills/okiba-design/references/libraries.md. */
 const SCRIPT_CDNS = ["https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "https://unpkg.com"];
 const STYLE_HOSTS = [...SCRIPT_CDNS, "https://fonts.googleapis.com"];
 const FONT_HOSTS = [...SCRIPT_CDNS, "https://fonts.gstatic.com"];
 
 /**
- * The sandbox flags of the artifact frame. `allow-same-origin` is deliberately absent: the
+ * The sandbox flags of the frame of a page. `allow-same-origin` is deliberately absent: the
  * page runs in an opaque origin, so it cannot read our cookies, our DOM or call our API as
  * the signed-in user, even though it is served from the same host.
  *
  * `allow-popups-to-escape-sandbox` lets a link with target="_blank" open an ordinary tab.
- * Without it the new tab inherits this sandbox, so another artifact or the sign-in page opened
+ * Without it the new tab inherits this sandbox, so another page or the sign-in page opened
  * from a link runs in an opaque origin and passkey sign-in fails with "Failed to fetch". The
  * page itself stays sandboxed, and anything under /c/ opened in that tab is sandboxed again by
  * its own Content-Security-Policy.

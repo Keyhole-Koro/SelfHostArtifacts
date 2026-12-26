@@ -6,9 +6,9 @@ import {
   type VaultTarget,
   type VaultTargetCreate,
   type VaultTargetSpec,
-} from "@artifact/shared";
+} from "@okiba/shared";
 import { type Session, session, signedJson } from "../client.ts";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 import { destinationOf } from "./destinations/kinds.ts";
 import { secretPath } from "./names.ts";
 import { isPlaintextTarget, notePlaintext } from "./plaintext.ts";
@@ -30,7 +30,7 @@ export function parseTarget(address: string): VaultTargetSpec {
   try {
     return parseVaultTarget(address);
   } catch (e) {
-    throw new ArtifactError((e as Error).message, "bad_target");
+    throw new CommandError((e as Error).message, "bad_target");
   }
 }
 
@@ -45,7 +45,7 @@ export async function vaultTargetAdd(
   const canonical = formatVaultTarget(spec);
   destinationOf(spec.kind).check?.(spec);
   if (leavesPlaintext(spec) && !options.plaintextOk)
-    throw new ArtifactError(
+    throw new CommandError(
       `${canonical} leaves a plaintext copy on this computer. Add it with --plaintext-ok if that is intended.`,
       "plaintext_required",
     );
@@ -67,8 +67,8 @@ export async function vaultTargetRemove(
   const wanted = asStored(addressOrId.trim());
   const target = targets.find((t) => t.id === wanted || t.address === wanted);
   if (!target)
-    throw new ArtifactError(
-      `"${addressOrId}" is not a target of ${collection}/${name}. \`artifact vault target list ${collection} ${name}\` shows them.`,
+    throw new CommandError(
+      `"${addressOrId}" is not a target of ${collection}/${name}. \`okiba vault target list ${collection} ${name}\` shows them.`,
       "not_found",
     );
   const path = `${targetsPath(collection, name)}/${target.id}`;

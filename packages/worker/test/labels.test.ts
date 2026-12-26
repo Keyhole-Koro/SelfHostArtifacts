@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@artifact/testing";
+import { describe, expect, it } from "@okiba/testing";
 import { splitLabels } from "../src/pages/search.ts";
 import {
   browserGet,

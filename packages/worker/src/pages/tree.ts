@@ -5,7 +5,7 @@ import { all, batchIf, joined, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor, Reader } from "../core/work.ts";
 import { ensureProject } from "../projects/store.ts";
 import { homeOf } from "./lists.ts";
-import { type ArtifactRow, getArtifact } from "./store.ts";
+import { getPage, type PageRecord } from "./store.ts";
 
 export interface TreeRow {
   id: string;
@@ -83,7 +83,7 @@ export interface Moving {
  * How a page is moved, with the pages under it, to the end of those that are at that place already. There is nothing to
  * do when it is there.
  */
-export async function moving(db: D1Database, page: ArtifactRow, { project, parent, set }: Place): Promise<Moving> {
+export async function moving(db: D1Database, page: PageRecord, { project, parent, set }: Place): Promise<Moving> {
   const leaves = project !== page.project;
   let above = parent;
   // The front page is looked for before the page is there too, which may be the one of the project it comes from.
@@ -102,18 +102,18 @@ export async function moving(db: D1Database, page: ArtifactRow, { project, paren
 }
 
 /** The page is not in the trash, and in the project that it was read in. */
-const stillIn = ({ id, project }: ArtifactRow): Sql =>
+const stillIn = ({ id, project }: PageRecord): Sql =>
   sql`exists (select 1 from artifacts where id = ${id} and deleted_at is null and project is ${project})`;
 
 /** Moves a page, or refuses when something else that happened to it or to its new parent was faster. */
-export async function move(db: D1Database, page: ArtifactRow, to: Place): Promise<void> {
+export async function move(db: D1Database, page: PageRecord, to: Place): Promise<void> {
   const { holds, statements } = await moving(db, page, to);
   if (statements.length > 0 && !(await batchIf(db, holds, statements))) throw await overtaken(db, page.id);
 }
 
 /** What whoever wanted to change a page is told when it is not as it was read any more. */
 export async function overtaken(db: D1Database, id: string): Promise<Refusal> {
-  if (!(await getArtifact(db, id))) return new Refusal(404, "not_found", "This page has just been moved to the trash.");
+  if (!(await getPage(db, id))) return new Refusal(404, "not_found", "This page has just been moved to the trash.");
   const text = "This page, or one that it goes under, has just been changed. Read how they are now, and try again.";
   return new Refusal(409, "overtaken", text);
 }

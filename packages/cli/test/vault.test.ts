@@ -1,8 +1,8 @@
 import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { vaultContext, vaultEnvelopeSchema, vaultSealedSchema } from "@artifact/shared";
-import { beforeEach, describe, expect, it } from "@artifact/testing";
+import { vaultContext, vaultEnvelopeSchema, vaultSealedSchema } from "@okiba/shared";
+import { beforeEach, describe, expect, it } from "@okiba/testing";
 import { fromUtf8, utf8 } from "../src/bytes.ts";
 import {
   deriveKey,
@@ -16,7 +16,7 @@ import {
   unwrapWith,
   wrapTo,
 } from "../src/crypto.ts";
-import { ArtifactError } from "../src/error.ts";
+import { CommandError } from "../src/error.ts";
 import { loadVaultKeys, saveVaultKey } from "../src/vault/keystore.ts";
 import { newRecoveryKey, parseRecoveryKey } from "../src/vault/recovery-key.ts";
 
@@ -34,9 +34,9 @@ describe("vault crypto", () => {
 
     await expect(
       unwrapWith(privateKey, device.publicKey, vaultContext.collectionKey("harbor-prod", 1, "member2"), envelope),
-    ).rejects.toThrow(ArtifactError);
+    ).rejects.toThrow(CommandError);
     const other = await importPrivateKey((await generateKeyPair()).privateJwk);
-    await expect(unwrapWith(other, device.publicKey, context, envelope)).rejects.toThrow(ArtifactError);
+    await expect(unwrapWith(other, device.publicKey, context, envelope)).rejects.toThrow(CommandError);
   });
 
   it("seals a value under a data key, bound to collection, secret and version", async () => {
@@ -48,13 +48,13 @@ describe("vault crypto", () => {
     await expect(open(dek, vaultContext.value("harbor-prod", "MAIL_API_KEY", 4), sealed)).rejects.toThrow(
       "could not be opened",
     );
-    await expect(open(randomKey(), context, sealed)).rejects.toThrow(ArtifactError);
+    await expect(open(randomKey(), context, sealed)).rejects.toThrow(CommandError);
   });
 
   it("derives the public key from a private JWK", async () => {
     const pair = await generateKeyPair();
     expect(publicKeyOfJwk(pair.privateJwk)).toBe(pair.publicKey);
-    expect(() => parsePrivateJwk('{"kty":"RSA"}')).toThrow(ArtifactError);
+    expect(() => parsePrivateJwk('{"kty":"RSA"}')).toThrow(CommandError);
   });
 
   it("shows the recovery key as groups of Crockford base32 and reads it back leniently", async () => {
@@ -79,8 +79,8 @@ describe("vault crypto", () => {
 
 describe("keystore (file fallback)", () => {
   beforeEach(() => {
-    process.env["XDG_CONFIG_HOME"] = mkdtempSync(join(tmpdir(), "artifact-vault-test-"));
-    process.env["ARTIFACT_KEYRING"] = "file";
+    process.env["XDG_CONFIG_HOME"] = mkdtempSync(join(tmpdir(), "okiba-vault-test-"));
+    process.env["OKIBA_KEYRING"] = "file";
   });
 
   it("keeps the device key in a 0600 file when there is no keyring", async () => {

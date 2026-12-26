@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { ArtifactError, badArgs } from "./error.ts";
+import { badArgs, CommandError } from "./error.ts";
 
 interface Value {
   readonly type: "string";
@@ -54,7 +54,7 @@ export interface Line<O extends Options = Options, Least extends number = number
   /** Its own options, and with them those that every command takes: name what is sent on. */
   options: Given<O>;
   /** What to throw when they make no sense together. */
-  usage(): ArtifactError;
+  usage(): CommandError;
 }
 
 /** What every command takes. Not --help: it is answered before a command line is read, so that nothing can take it and go on. */
@@ -70,7 +70,7 @@ export function lineOf<O extends Options, Least extends number>(
   { values: options, tokens }: ReturnType<typeof parseLine>,
   instead?: (option: string) => string | undefined,
 ): Line<O, Least> {
-  const name = `artifact ${command.name}`;
+  const name = `okiba ${command.name}`;
   const takes: Options = { ...EVERY_COMMAND, ...command.options };
   const seen = new Set<string>();
   for (const token of tokens) {
@@ -93,7 +93,7 @@ export function lineOf<O extends Options, Least extends number>(
     throw badArgs(
       `\`${name}\` takes ${["no word", "one word"][most] ?? `${most} words`} after it, not ${words.length}. \`${name} --help\` shows which.`,
     );
-  const usage = () => badArgs(`Usage: artifact ${command.usage ?? command.name}`);
+  const usage = () => badArgs(`Usage: okiba ${command.usage ?? command.name}`);
   // An empty word is as good as none.
   if (words.slice(0, least).filter(Boolean).length < least) throw usage();
   // They were read by these very options, and as many words as it needs are there.
@@ -132,7 +132,7 @@ export function fileOf(file: string | undefined, name: string): string | undefin
   try {
     return readFileSync(file === "-" ? 0 : file, "utf8");
   } catch {
-    throw new ArtifactError(
+    throw new CommandError(
       `--${name} takes a file, or - for what is piped in; ${file} cannot be read.`,
       "file_not_found",
     );

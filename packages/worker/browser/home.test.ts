@@ -1,5 +1,5 @@
 /** The first screen of the site: answering what waits, and going on to a project. */
-import { beforeAll, describe, it } from "@artifact/testing";
+import { beforeAll, describe, it } from "@okiba/testing";
 import type { Page } from "playwright";
 import { env } from "../test/support/runtime.ts";
 import { DESK, expect, open, PHONE } from "./browser.ts";

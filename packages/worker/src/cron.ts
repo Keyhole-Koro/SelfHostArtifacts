@@ -48,7 +48,7 @@ const PURGE = [
 
 export interface CleanupReport {
   expired: number;
-  purgedArtifacts: number;
+  purgedPages: number;
   prunedVersions: number;
   deletedBlobs: number;
   /** Pages embedded for search by meaning. */
@@ -58,7 +58,7 @@ export interface CleanupReport {
 /** The daily cleanup. A step that fails is logged and leaves the others to run; the next day makes up for it. */
 export async function cleanup(env: Env, config: Config, now = new Date()): Promise<CleanupReport> {
   const db = env.DB;
-  const report: CleanupReport = { expired: 0, purgedArtifacts: 0, prunedVersions: 0, deletedBlobs: 0, indexedPages: 0 };
+  const report: CleanupReport = { expired: 0, purgedPages: 0, prunedVersions: 0, deletedBlobs: 0, indexedPages: 0 };
 
   await attempt("cleanup: what has expired", async () => {
     const changed = await batch(
@@ -73,7 +73,7 @@ export async function cleanup(env: Env, config: Config, now = new Date()): Promi
       db,
       PURGE.flatMap((purge) => purge(cutoff)),
     );
-    report.purgedArtifacts = changed.at(-1) ?? 0;
+    report.purgedPages = changed.at(-1) ?? 0;
   });
   await attempt("cleanup: versions", async () => {
     if (config.keepVersions > 0) report.prunedVersions = await pruneVersions(db, config.keepVersions);

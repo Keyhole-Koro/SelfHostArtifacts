@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@artifact/testing";
+import { describe, expect, it } from "@okiba/testing";
 import { sha256Hex, utf8 } from "../src/core/encoding.ts";
 import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";
@@ -18,7 +18,7 @@ import { env } from "./support/runtime.ts";
 const DAY = 864e5;
 
 describe("daily cleanup", () => {
-  it("purges artifacts that have been in the trash for TRASH_DAYS, and their unused blobs", async () => {
+  it("purges pages that have been in the trash for TRASH_DAYS, and their unused blobs", async () => {
     const device = await createDevice();
     const kept = await publish(device, { "index.html": "kept" });
     const trashed = await publish(device, { "index.html": "trashed only" });
@@ -27,7 +27,7 @@ describe("daily cleanup", () => {
       .run();
 
     const report = await cleanup(env, loadConfig(env), new Date(Date.now() + 2 * DAY));
-    expect(report.purgedArtifacts).toBe(1);
+    expect(report.purgedPages).toBe(1);
     expect(await env.DB.prepare("select 1 from artifacts where id = ?").bind(trashed.body.id).first()).toBeNull();
     expect(await env.DB.prepare("select 1 from artifacts where id = ?").bind(kept.body.id).first()).not.toBeNull();
     expect(report.deletedBlobs).toBe(1);
@@ -86,7 +86,7 @@ describe("daily cleanup", () => {
       loadConfig(env),
       later,
     ).finally(() => env.DB.prepare("drop trigger stuck").run());
-    expect(first).toMatchObject({ expired: 0, purgedArtifacts: 1, deletedBlobs: 1 });
+    expect(first).toMatchObject({ expired: 0, purgedPages: 1, deletedBlobs: 1 });
 
     const forgotten: string[] = [];
     const second = await cleanup(
@@ -94,19 +94,19 @@ describe("daily cleanup", () => {
       loadConfig(env),
       later,
     );
-    expect(second).toMatchObject({ purgedArtifacts: 0, deletedBlobs: 0 });
+    expect(second).toMatchObject({ purgedPages: 0, deletedBlobs: 0 });
     expect(second.expired).toBeGreaterThan(0);
     expect(forgotten).toEqual([`${body.id}:0`]);
   });
 
-  it("keeps recently trashed artifacts", async () => {
+  it("keeps recently trashed pages", async () => {
     const device = await createDevice();
     const { body } = await publish(device, { "index.html": "recent" });
     await env.DB.prepare("update artifacts set deleted_at = ? where id = ?")
       .bind(new Date().toISOString(), body.id)
       .run();
     const report = await cleanup(env, loadConfig(env));
-    expect(report.purgedArtifacts).toBe(0);
+    expect(report.purgedPages).toBe(0);
   });
 
   it("drops frame leases that have ended", async () => {
@@ -156,7 +156,7 @@ describe("daily cleanup", () => {
     };
     const BLOBS = { list, delete: (keys: string[]) => env.BLOBS.delete(keys) } as unknown as R2Bucket;
     const report = await cleanup({ ...env, BLOBS }, loadConfig(env), new Date(Date.now() + 2 * DAY));
-    expect(report.purgedArtifacts).toBe(1);
+    expect(report.purgedPages).toBe(1);
     const file = await signedFetch(device, "GET", `/api/v1/artifacts/${back}/files/index.html`);
     expect(await file.text()).toBe(files["index.html"]);
   });

@@ -1,5 +1,5 @@
-import type { IssueDetail, IssueSummary } from "@artifact/shared";
-import { beforeAll, describe, expect, it } from "@artifact/testing";
+import type { IssueDetail, IssueSummary } from "@okiba/shared";
+import { beforeAll, describe, expect, it } from "@okiba/testing";
 import { sha256Hex } from "../src/core/encoding.ts";
 import {
   browserGet,

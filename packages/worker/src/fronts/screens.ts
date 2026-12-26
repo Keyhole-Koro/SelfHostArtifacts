@@ -1,4 +1,4 @@
-import type { FrontBlock, FrontKind, Region, Shape } from "@artifact/shared";
+import type { FrontBlock, FrontKind, Region, Shape } from "@okiba/shared";
 import { Hono } from "hono";
 import { signedIn, stillSignedIn } from "../accounts/session.ts";
 import type { AppEnv } from "../core/app.ts";

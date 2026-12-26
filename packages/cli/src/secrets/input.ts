@@ -1,4 +1,4 @@
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 import type { Zod } from "../operation.ts";
 import type { KeySelection } from "./items.ts";
 
@@ -32,8 +32,8 @@ export function keysFrom(given: string[] | undefined): KeySelection | undefined 
 export function secretId(id: string): string {
   const trimmed = id.trim();
   if (!/^[0-9a-z]{16}$/.test(trimmed))
-    throw new ArtifactError(
-      `"${id}" is not a secret request id. Use the id that secret_request returned ("artifact secret status" lists them), not the recipient's link.`,
+    throw new CommandError(
+      `"${id}" is not a secret request id. Use the id that secret_request returned ("okiba secret status" lists them), not the recipient's link.`,
       "bad_id",
     );
   return trimmed;

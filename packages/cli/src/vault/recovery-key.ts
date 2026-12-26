@@ -1,5 +1,5 @@
 import { randomKey } from "../crypto.ts";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 
 /**
  * The recovery key as a person keeps it, on paper or in a password manager: 32 random bytes in 13 groups of 4 characters.
@@ -23,15 +23,12 @@ export function parseRecoveryKey(text: string): Uint8Array {
   const digits = [...text.toLowerCase().replace(/[\s-]/g, "").replace(/[il]/g, "1").replace(/o/g, "0")];
   const unknown = digits.find((digit) => !DIGITS.includes(digit));
   if (unknown)
-    throw new ArtifactError(
+    throw new CommandError(
       `The recovery key has a character that is not part of it: "${unknown}".`,
       "bad_recovery_key",
     );
   if (digits.length !== LENGTH)
-    throw new ArtifactError(
-      `The recovery key should have ${LENGTH} characters without the dashes.`,
-      "bad_recovery_key",
-    );
+    throw new CommandError(`The recovery key should have ${LENGTH} characters without the dashes.`, "bad_recovery_key");
   const bits = digits.reduce((sum, digit) => (sum << 5n) | BigInt(DIGITS.indexOf(digit)), 0n);
   return new Uint8Array(Buffer.from((bits >> 4n).toString(16).padStart(64, "0"), "hex"));
 }

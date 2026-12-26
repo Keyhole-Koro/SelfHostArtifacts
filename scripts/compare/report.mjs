@@ -163,7 +163,7 @@ function around(line, other = "", width = 160) {
 function reached(those) {
   const [there, did] = [new Set(those.flatMap((it) => it.there)), new Set(those.flatMap((it) => it.reached))];
   const kinds = Map.groupBy(there, (it) =>
-    /^[A-Z]+ \//.test(it) ? "routes" : it.startsWith("artifact ") ? "commands" : "tools",
+    /^[A-Z]+ \//.test(it) ? "routes" : it.startsWith("okiba ") ? "commands" : "tools",
   );
   const counts = [...kinds].map(([kind, all]) => `${all.filter((it) => did.has(it)).length} of ${all.length} ${kind}`);
   console.log(`The sessions have reached ${counts.join(", ")}.`);

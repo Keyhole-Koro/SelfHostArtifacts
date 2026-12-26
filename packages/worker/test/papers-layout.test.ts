@@ -1,5 +1,5 @@
 /** Where papers go: the two layouts, all canvases together, and what is dropped among them. */
-import { describe, expect, it } from "@artifact/testing";
+import { describe, expect, it } from "@okiba/testing";
 import { arrange, contentOf, dropAt, nothing, type Placed, stack } from "../src/pages/papers/arrange.ts";
 import type { Box, Placement, Rect } from "../src/pages/papers/engine.ts";
 import { BAR, clampBox, floatNear, GAP, shares, simpleLayout } from "../src/pages/papers/layout.ts";

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@artifact/testing";
+import { describe, expect, it } from "@okiba/testing";
 import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";
 import type { Embedder, VectorStore } from "../src/pages/semantic.ts";
@@ -41,7 +41,7 @@ describe("lists longer than D1 takes parameters", () => {
       query: async () => ({ matches: [] }),
     };
     const report = await cleanup({ ...env, AI, VECTORS } as unknown as typeof env, loadConfig(env));
-    expect(report.purgedArtifacts).toBe(MANY);
+    expect(report.purgedPages).toBe(MANY);
     expect(new Set(forgotten.flat()).size).toBe(2 * MANY);
     expect(Math.max(...forgotten.map((ids) => ids.length))).toBeLessThanOrEqual(100);
     expect(await count("select count(*) as n from page_vectors where artifact_id like 'old%'")).toBe(0);

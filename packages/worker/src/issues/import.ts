@@ -1,5 +1,5 @@
 /**
- * Issues brought from another tracker (`artifact issue import linear`), with their numbers, times, authors, comments and
+ * Issues brought from another tracker (`okiba issue import linear`), with their numbers, times, authors, comments and
  * links. They come in portions and can be sent again: what is here already is brought up to date, and what is gone there
  * goes here too. Issues and milestones that somebody has changed here since are left alone, with all that hangs on them,
  * and named. So is one whose number another issue has here, or that is in another project here. Pull requests move an issue
@@ -8,7 +8,7 @@
  * The first request says how far the numbers go, so that an issue made here meanwhile takes none of them; the last one
  * tells what holds between the issues.
  */
-import type { IssueImport, IssueImportReport, IssueState } from "@artifact/shared";
+import type { IssueImport, IssueImportReport, IssueState } from "@okiba/shared";
 import { audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";
 import { all, among, batchUnless, run, type Sql, sql } from "../core/sql.ts";

@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, mock } from "@artifact/testing";
+import { afterEach, beforeEach, describe, expect, it, mock } from "@okiba/testing";
 import { runCommand } from "../src/commands.ts";
 import { type Answer, type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
 
@@ -54,7 +54,7 @@ beforeEach(async () => {
 });
 afterEach(() => f.close());
 
-describe("artifact login", () => {
+describe("okiba login", () => {
   it("waits on when the site cannot be asked for a moment", async () => {
     stumbles = 1;
     const r = await f.run(["login"]);
@@ -63,7 +63,7 @@ describe("artifact login", () => {
   });
 });
 
-describe("artifact setup on a computer that is paired already", () => {
+describe("okiba setup on a computer that is paired already", () => {
   it("keeps the pairing while the site accepts its key, and does the rest", async () => {
     const before = files();
     for (const args of [[], ["--host", `${f.origin}/`], ["--name", "desk"]]) {
@@ -97,7 +97,7 @@ describe("artifact setup on a computer that is paired already", () => {
   });
 
   it("pairs again when the site does not know the key any more, when the key is damaged, or for another site", async () => {
-    refuse(401, "unknown_device", "This device is not registered or was revoked. Run `artifact login` again.");
+    refuse(401, "unknown_device", "This device is not registered or was revoked. Run `okiba login` again.");
     expect(await f.run(["setup", "--agent", "claude"], { env })).toMatchObject({ code: 0, stderr: "" });
     expect(JSON.parse(files()[0]!)).toMatchObject({ device_id: "dev2" });
     const other = f.origin.replace("http://127.0.0.1", "localhost");
@@ -174,15 +174,15 @@ describe("telling the agents of the MCP server", () => {
     const { PATH: path, HOME: home } = process.env;
     const fetched = "npm/_npx/1f/node_modules";
     program(`${fetched}/.bin/okiba`, "");
-    program(`${fetched}/@keyhole-koro/artifacts/dist/cli.js`, "");
+    program(`${fetched}/@keyhole-koro/okiba/dist/cli.js`, "");
     useProfile(f);
     const log = mock.method(console, "log", () => undefined);
     try {
-      process.argv[1] = join(f.work, fetched, "@keyhole-koro/artifacts/dist/cli.js");
+      process.argv[1] = join(f.work, fetched, "@keyhole-koro/okiba/dist/cli.js");
       process.env["PATH"] = `${join(f.work, fetched, ".bin")}:${env["PATH"]!}`;
       process.env["HOME"] = f.work;
       await expect(runCommand(["setup", "--agent", "claude"])).rejects.toThrow(
-        "run `npm i -g @keyhole-koro/artifacts`, then `artifact setup` again.",
+        "run `npm i -g @keyhole-koro/okiba`, then `okiba setup` again.",
       );
       expect(f.requests).toEqual([]);
       expect(registered()).toBe("");

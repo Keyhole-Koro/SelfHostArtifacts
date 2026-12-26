@@ -6,10 +6,10 @@ import {
   type VaultGrantCreate,
   type VaultGrantInput,
   vaultContext,
-} from "@artifact/shared";
+} from "@okiba/shared";
 import { type Session, session, signedJson } from "../client.ts";
 import { generateKeyPair, packPrivateKey, signWith, unwrapWith, wrapTo } from "../crypto.ts";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 import { type DeviceKey, deviceKey } from "./device-key.ts";
 import { findDevice, requireOwner, type VaultDeviceInfo, withFingerprint } from "./members.ts";
 import { checkName, collectionPath } from "./names.ts";
@@ -51,9 +51,9 @@ export async function openMyGrant(collection: KeyVersion, grant: VaultEnvelope, 
   try {
     return await openGrant(collection, grant, key);
   } catch {
-    throw new ArtifactError(
+    throw new CommandError(
       `This device's grant for "${collection.name}" could not be opened: it was made for another key than the one that is here. ` +
-        `A new one comes from \`artifact vault recover\` with the recovery key, or from \`artifact vault grant ${collection.name} ${key.memberId}\` on a device that can open it.`,
+        `A new one comes from \`okiba vault recover\` with the recovery key, or from \`okiba vault grant ${collection.name} ${key.memberId}\` on a device that can open it.`,
       "grant_not_opened",
     );
   }
@@ -62,8 +62,8 @@ export async function openMyGrant(collection: KeyVersion, grant: VaultEnvelope, 
 /** The private key of a collection, opened with this computer's grant. */
 export async function openCollectionKey(detail: VaultCollectionDetail, key: DeviceKey): Promise<Uint8Array> {
   if (!detail.my_grant)
-    throw new ArtifactError(
-      `This device cannot open "${detail.name}". A device that can must run \`artifact vault grant ${detail.name} ${key.memberId}\`.`,
+    throw new CommandError(
+      `This device cannot open "${detail.name}". A device that can must run \`okiba vault grant ${detail.name} ${key.memberId}\`.`,
       "no_grant",
     );
   return openMyGrant(detail, detail.my_grant, key);
@@ -111,7 +111,7 @@ interface GrantResult {
   member: VaultDeviceInfo;
 }
 
-/** Lets another computer read a collection. Compare the fingerprint with `artifact vault key` on that computer first. */
+/** Lets another computer read a collection. Compare the fingerprint with `okiba vault key` on that computer first. */
 export async function vaultGrant(collectionName: string, who: string): Promise<GrantResult> {
   const s = session();
   const key = await deviceKey(s, { create: false });

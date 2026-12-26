@@ -1,14 +1,14 @@
 import { webcrypto } from "node:crypto";
-import type { VaultEnvelope, VaultSealed } from "@artifact/shared";
+import type { VaultEnvelope, VaultSealed } from "@okiba/shared";
 import { fromUtf8, utf8 } from "./bytes.ts";
-import { ArtifactError } from "./error.ts";
+import { CommandError } from "./error.ts";
 
 /**
  * The cryptography of the vault and of secrets handed over by a link, all of it in Node's Web Crypto. The site only
  * stores what comes out of here.
  *
  * What is wrapped or sealed is bound to a `context` that names its place (vaultContext and SECRET_INFO in
- * @artifact/shared), so it does not open anywhere else.
+ * @okiba/shared), so it does not open anywhere else.
  */
 
 const subtle = webcrypto.subtle;
@@ -39,7 +39,7 @@ export async function generateKeyPair(): Promise<KeyPair> {
 /** The public key that a private JWK belongs to (0x04 || x || y). */
 export function publicKeyOfJwk(jwk: webcrypto.JsonWebKey): string {
   if (jwk.kty !== "EC" || jwk.crv !== "P-256" || !jwk.x || !jwk.y)
-    throw new ArtifactError("The stored key is not a P-256 key.", "bad_key");
+    throw new CommandError("The stored key is not a P-256 key.", "bad_key");
   return b64(Buffer.concat([Buffer.of(4), unb64(jwk.x), unb64(jwk.y)]));
 }
 
@@ -52,10 +52,10 @@ export function parsePrivateJwk(json: string): webcrypto.JsonWebKey {
   try {
     jwk = JSON.parse(json) as webcrypto.JsonWebKey | null;
   } catch {
-    throw new ArtifactError("The stored key is not valid JSON.", "bad_key");
+    throw new CommandError("The stored key is not valid JSON.", "bad_key");
   }
   if (jwk?.kty !== "EC" || jwk.crv !== "P-256" || typeof jwk.d !== "string")
-    throw new ArtifactError("The stored key is not a P-256 private key.", "bad_key");
+    throw new CommandError("The stored key is not a P-256 private key.", "bad_key");
   return jwk;
 }
 
@@ -96,7 +96,7 @@ export async function deriveKey(
 }
 
 async function aesKey(key: Uint8Array, usage: "encrypt" | "decrypt"): Promise<webcrypto.CryptoKey> {
-  if (key.length !== 32) throw new ArtifactError("A data key is 32 bytes.", "bad_key");
+  if (key.length !== 32) throw new CommandError("A data key is 32 bytes.", "bad_key");
   return subtle.importKey("raw", key, "AES-GCM", false, [usage]);
 }
 
@@ -110,7 +110,7 @@ export async function seal(key: Uint8Array, context: string, plaintext: Uint8Arr
 
 /** Another version may have other fields, so this is looked at before them. */
 function checkVersion(sealed: { v: number }): void {
-  if (sealed.v !== 1) throw new ArtifactError("Unsupported envelope.", "bad_envelope");
+  if (sealed.v !== 1) throw new CommandError("Unsupported envelope.", "bad_envelope");
 }
 
 export async function open(
@@ -125,7 +125,7 @@ export async function open(
   try {
     return new Uint8Array(await subtle.decrypt(how, aes, unb64(sealed.ct)));
   } catch {
-    throw new ArtifactError(failure, "cannot_open");
+    throw new CommandError(failure, "cannot_open");
   }
 }
 

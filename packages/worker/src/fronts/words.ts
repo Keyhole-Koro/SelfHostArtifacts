@@ -1,4 +1,4 @@
-import type { FrontKind, Region } from "@artifact/shared";
+import type { FrontKind, Region } from "@okiba/shared";
 import { type Html, html } from "../ui/html.ts";
 import { inLanguages } from "../ui/lang.ts";
 import type { Pane } from "../ui/screen.ts";

@@ -1,4 +1,4 @@
-import type { FrontKind } from "@artifact/shared";
+import type { FrontKind } from "@okiba/shared";
 import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { findField } from "../../ui/parts.ts";

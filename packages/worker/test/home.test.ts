@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { beforeAll, describe, expect, it } from "@okiba/testing";
 import {
   begin,
   change,
@@ -28,10 +28,10 @@ beforeAll(begin);
 
 describe("home", () => {
   it("says in an empty site how the first thing comes there", async () => {
-    expect(on(await home(), "first")).toMatch(/Nothing here yet .* artifact setup --host/);
+    expect(on(await home(), "first")).toMatch(/Nothing here yet .* okiba setup --host/);
     const others = await home(guest);
     expect(on(others, "first")).toContain("What is shared with you");
-    expect(others).not.toContain("artifact setup");
+    expect(others).not.toContain("okiba setup");
   });
 
   it("has a card for each project, the one where something happened last first", async () => {

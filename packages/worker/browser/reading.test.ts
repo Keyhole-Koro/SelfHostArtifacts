@@ -1,5 +1,5 @@
 /** Reading a page: in its frame, beside the list of its project, and through its versions. */
-import { afterEach, beforeAll, describe, it, mock } from "@artifact/testing";
+import { afterEach, beforeAll, describe, it, mock } from "@okiba/testing";
 import type { Page } from "playwright";
 import { BROWSER, comeBack, DESK, expect, inside, mayLog, open, paper } from "./browser.ts";
 import { beside, openBeside, strip } from "./page.ts";

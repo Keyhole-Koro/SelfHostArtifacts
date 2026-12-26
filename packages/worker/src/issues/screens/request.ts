@@ -1,4 +1,4 @@
-import { issueRef } from "@artifact/shared";
+import { issueRef } from "@okiba/shared";
 import type { Context } from "hono";
 import type { AppEnv } from "../../core/app.ts";
 import { findIssue, mayChange } from "../issues.ts";

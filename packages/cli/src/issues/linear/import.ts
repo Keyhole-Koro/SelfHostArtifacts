@@ -5,9 +5,9 @@ import {
   type IssueState,
   MAX_ISSUE_FILE_BYTES,
   STATE_NAMES,
-} from "@artifact/shared";
+} from "@okiba/shared";
 import { type Session, session, signedJson } from "../../client.ts";
-import { ArtifactError } from "../../error.ts";
+import { CommandError } from "../../error.ts";
 import { command } from "../../operation.ts";
 import { flag, value } from "../../options.ts";
 import { detectProject } from "../../project.ts";
@@ -19,7 +19,7 @@ import { asker, type LinearTeam, linearKey, readTeam } from "./read.ts";
 import { filesOf } from "./text.ts";
 
 /**
- * Issues brought over from Linear (`artifact issue import linear`): with their numbers, times, authors, comments,
+ * Issues brought over from Linear (`okiba issue import linear`): with their numbers, times, authors, comments,
  * links and pictures. It only reads there. It can be run again until one stops using Linear: what is here already is
  * brought up to date, but for issues that somebody has changed here since, and for the state of those that a pull request
  * has moved.
@@ -82,7 +82,7 @@ async function moveFile(url: string, apiKey: string, project: string): Promise<s
   try {
     return await keepPicture(session(), project, name, bytes);
   } catch (e) {
-    if (e instanceof ArtifactError && e.code === "bad_picture") return undefined;
+    if (e instanceof CommandError && e.code === "bad_picture") return undefined;
     throw e;
   }
 }
@@ -142,7 +142,7 @@ function plan(team: LinearTeam, waitingLabel: string | undefined): Brought {
 
 export async function importLinear(o: LinearImport, say: (line: string) => void = () => {}): Promise<LinearReport> {
   const project = o.project ?? detectProject();
-  if (!project) throw new ArtifactError("Name the project the issues go into (--project).", "no_project");
+  if (!project) throw new CommandError("Name the project the issues go into (--project).", "no_project");
   const s = session();
   const apiKey = linearKey();
   const team = await readTeam(asker(apiKey), o.team, o.waitingLabel, say);
@@ -209,7 +209,7 @@ function elsewhere(r: LinearReport): string[] {
 
 export const importIssues = command({
   name: "issue import",
-  help: `  artifact issue import linear --team <KEY> [--project <name>] [--waiting-label <l>] [--dry-run] [--force]
+  help: `  okiba issue import linear --team <KEY> [--project <name>] [--waiting-label <l>] [--dry-run] [--force]
                                     Bring a team's issues over from Linear with numbers, comments, links and pictures; it only reads there
                                     (LINEAR_API_KEY, or the linear command's key). Run it again to bring them up to date.
                                     --waiting-label: the label that says there that you have to decide something`,

@@ -4,7 +4,7 @@ import { randomToken, utf8 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
 import { bytesOf, isSignatureOf, signatureOf } from "../core/signed.ts";
 import type { Work } from "../core/work.ts";
-import { type ArtifactRow, clearShare, getArtifact, getVersion, setShare, type VersionRow } from "./store.ts";
+import { clearShare, getPage, getVersion, type PageRecord, setShare, type VersionRow } from "./store.ts";
 
 /**
  * The public link of a page, /s/<id>/<key>: whoever has it reads the page without signing in. The key is made from a
@@ -59,8 +59,8 @@ export async function closeLink(work: Work, id: string): Promise<void> {
   await audit(work, "share.disable", { type: "artifact", id });
 }
 
-async function pageToShare({ db }: Work, id: string): Promise<ArtifactRow> {
-  const page = await getArtifact(db, id);
+async function pageToShare({ db }: Work, id: string): Promise<PageRecord> {
+  const page = await getPage(db, id);
   if (page) return page;
   throw new Refusal(404, "not_found", "404 Not Found");
 }
@@ -68,8 +68,8 @@ async function pageToShare({ db }: Work, id: string): Promise<ArtifactRow> {
 // --- Whoever has the link ---
 
 /** The page that a public link opens, until the link expires, is turned off or replaced, or the page is deleted. */
-export async function sharedPage({ db, env }: Work, id: string, key: string): Promise<Shared<ArtifactRow>> {
-  const page = await getArtifact(db, id);
+export async function sharedPage({ db, env }: Work, id: string, key: string): Promise<Shared<PageRecord>> {
+  const page = await getPage(db, id);
   if (page && shareActive(page) && (await isKeyOf(env.CONTENT_TOKEN_SECRET, page, key))) return page;
   throw linkGone();
 }
@@ -79,7 +79,7 @@ export async function sharedVersion(
   work: Work,
   id: string,
   key: string,
-): Promise<{ page: Shared<ArtifactRow>; version: VersionRow }> {
+): Promise<{ page: Shared<PageRecord>; version: VersionRow }> {
   const page = await sharedPage(work, id, key);
   const version = await getVersion(work.db, id, page.current_version);
   if (version) return { page, version };

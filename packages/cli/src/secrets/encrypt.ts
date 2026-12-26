@@ -5,17 +5,17 @@ import {
   type SecretEnvelope,
   type SecretPlaintext,
   type SecretShareEnvelope,
-} from "@artifact/shared";
+} from "@okiba/shared";
 import { utf8 } from "../bytes.ts";
 import { deriveKey, randomKey, seal, wrapTo } from "../crypto.ts";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 
-/** The sender's side of the two ways to hand something over, which @artifact/shared describes. */
+/** The sender's side of the two ways to hand something over, which @okiba/shared describes. */
 
 function encodePlaintext(plaintext: SecretPlaintext): Uint8Array {
   const data = utf8(JSON.stringify(plaintext));
   if (data.length > MAX_SECRET_PLAINTEXT_BYTES) {
-    throw new ArtifactError(
+    throw new CommandError(
       `The secret is ${data.length} bytes; at most ${MAX_SECRET_PLAINTEXT_BYTES} can be sent.`,
       "too_large",
     );

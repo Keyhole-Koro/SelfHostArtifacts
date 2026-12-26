@@ -163,8 +163,8 @@ Deployed: https://${host}
 
 Next, on each computer whose agents should publish:
 
-  npm i -g @keyhole-koro/artifacts
-  artifact setup --host ${host}
+  npm i -g @keyhole-koro/okiba
+  okiba setup --host ${host}
 `);
 }
 

@@ -1,7 +1,7 @@
-import type { VaultTargetSpec } from "@artifact/shared";
+import type { VaultTargetSpec } from "@okiba/shared";
 import { fromUtf8 } from "../../bytes.ts";
 import { session } from "../../client.ts";
-import { ArtifactError } from "../../error.ts";
+import { CommandError } from "../../error.ts";
 import { openSecret } from "../secrets.ts";
 import { valueAsText } from "../value.ts";
 import type { Destination } from "./destination.ts";
@@ -25,13 +25,13 @@ async function ask<T>(token: string, method: string, path: string, body?: unknow
   } catch (e) {
     // Only the code of what went wrong: the message of a refused request can quote its headers, and the token is one.
     const code = (e as { cause?: { code?: unknown } }).cause?.code;
-    throw new ArtifactError(
+    throw new CommandError(
       `Could not reach the CircleCI API${typeof code === "string" ? ` (${code})` : ""}.`,
       "network",
     );
   }
   if (!res.ok)
-    throw new ArtifactError(
+    throw new CommandError(
       `CircleCI ${method} ${path.replace(/\/environment-variable\/.*$/, "/environment-variable/…")} answered ${res.status}.`,
       "command_failed",
     );
@@ -50,13 +50,13 @@ async function tokenFor({ tokenFrom }: VaultTargetSpec<"circleci">): Promise<str
     ? fromUtf8((await openSecret(session(), tokenFrom.collection, tokenFrom.name)).value).trim()
     : process.env["CIRCLECI_TOKEN"]?.trim();
   if (!token && !tokenFrom)
-    throw new ArtifactError(
+    throw new CommandError(
       "No CircleCI API token: add ?token=<collection>/<name> to the target (a vault secret that holds a personal API token), or set CIRCLECI_TOKEN.",
       "no_token",
     );
   if (token && TOKEN.test(token)) return token;
   const from = tokenFrom ? `${tokenFrom.collection}/${tokenFrom.name}` : "CIRCLECI_TOKEN";
-  throw new ArtifactError(
+  throw new CommandError(
     `${from} does not hold a CircleCI API token (CCIPAT_… or 40 hex digits), so nothing was sent.`,
     "bad_token",
   );
@@ -80,7 +80,7 @@ async function contextId(token: string, { owner, context }: VaultTargetSpec<"cir
     if (found) return found.id;
     page = list.next_page_token;
   } while (page);
-  throw new ArtifactError(
+  throw new CommandError(
     `CircleCI has no context named "${context}" in ${ownerName}. An organization connected through the GitHub App is named by its id: circleci://<organization id>/<context>/<VARIABLE>.`,
     "not_found",
   );

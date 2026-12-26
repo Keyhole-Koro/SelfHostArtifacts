@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { session } from "../client.ts";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 import { writePrivateFile } from "../profile.ts";
 import { runProgram } from "../program.ts";
 import { checkName } from "./names.ts";
@@ -56,18 +56,18 @@ export async function vaultUse(
 /**
  * Gives a value to a checked command, which runs in an empty private folder: files where the agent works cannot steer it
  * (wrangler reads `.env` from its working directory, and a CLOUDFLARE_API_BASE_URL there would send the value and the
- * login elsewhere; gh would pick the repository from the git remote). It is the tool itself, not $ARTIFACT_GCLOUD, which
+ * login elsewhere; gh would pick the repository from the git remote). It is the tool itself, not $OKIBA_GCLOUD, which
  * vault push takes: a wrapper is a program of its own, often kept where an agent edits files, and here the agent chooses
  * when it runs.
  */
 async function pipeInto({ pipe, args, display }: CheckedCommand, value: Uint8Array): Promise<PipeResult> {
   pipe.checkValue?.(value);
-  const cwd = mkdtempSync(join(tmpdir(), "artifact-vault-"));
+  const cwd = mkdtempSync(join(tmpdir(), "okiba-vault-"));
   try {
     const ran = await runProgram(pipe.tool, args, { input: value, cwd });
     const result = { exit_code: ran.code, ...shownOutputs(ran, value) };
     if (ran.code !== 0)
-      throw new ArtifactError(
+      throw new CommandError(
         `${display} exited with ${ran.code}: ${(result.stderr || result.stdout).slice(0, 500) || "(no output)"}`,
         "command_failed",
         result,

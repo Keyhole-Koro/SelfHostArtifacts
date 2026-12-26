@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { devNull } from "node:os";
 import { resolve } from "node:path";
-import { formatVaultTarget, type VaultTargetSpec } from "@artifact/shared";
-import { ArtifactError } from "../../error.ts";
+import { formatVaultTarget, type VaultTargetSpec } from "@okiba/shared";
+import { CommandError } from "../../error.ts";
 import { runProgram } from "../../program.ts";
 import { toolFailed } from "../printed.ts";
 import { valueAsText } from "../value.ts";
@@ -49,7 +49,7 @@ function refuseOtherWorker(spec: VaultTargetSpec<"wrangler">): void {
   if (!configured || configured === worker) return;
   const there = formatVaultTarget({ ...spec, worker: configured });
   const here = formatVaultTarget({ ...spec, config: undefined });
-  throw new ArtifactError(
+  throw new CommandError(
     `The address names the Worker ${worker}, but ${file} is the configuration of ${configured}. Write ${there} to deliver to ${configured}, or ${here} to deliver to ${worker}.`,
     "bad_target",
   );

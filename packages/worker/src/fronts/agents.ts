@@ -1,5 +1,5 @@
 /** What agents do to the front of a project. What they read about it is in guide.ts. */
-import type { FrontChange, FrontStep, Shape } from "@artifact/shared";
+import type { FrontChange, FrontStep, Shape } from "@okiba/shared";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";
 import { listed } from "./check.ts";

@@ -1,4 +1,4 @@
-import { suggestKey, trackerKeySchema } from "@artifact/shared";
+import { suggestKey, trackerKeySchema } from "@okiba/shared";
 import { Hono } from "hono";
 import { fromForm, onlyOwner } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";

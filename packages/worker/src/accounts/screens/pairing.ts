@@ -11,10 +11,10 @@ import { fromForm, onlyOwner } from "../session.ts";
 import type { PairingRow } from "../store.ts";
 import { CONNECTING } from "../words.ts";
 
-/** Where the owner lets a computer in. The address comes from `artifact login`, with the code that it shows. */
+/** Where the owner lets a computer in. The address comes from `okiba login`, with the code that it shows. */
 export const pairingScreen = new Hono<AppEnv>();
 
-const LOGIN = "artifact login";
+const LOGIN = "okiba login";
 
 pairingScreen.get("/pair/:code", onlyOwner, async (c) => {
   const screen = screenOf(c);

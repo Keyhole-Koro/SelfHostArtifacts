@@ -1,4 +1,4 @@
-import type { PairPollResponse, PairStart, PairStartResponse } from "@artifact/shared";
+import type { PairPollResponse, PairStart, PairStartResponse } from "@okiba/shared";
 import { audit } from "../core/audit.ts";
 import { pairingCode, randomId } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
@@ -14,7 +14,7 @@ import {
 } from "./store.ts";
 
 /**
- * How a computer gets to know the site: it sends its public key and gets a code (`artifact login`), the owner approves
+ * How a computer gets to know the site: it sends its public key and gets a code (`okiba login`), the owner approves
  * the code in a browser, and the computer, which has been asking meanwhile, learns its id. From then on its signature
  * counts (device.ts), until the owner revokes it.
  */
@@ -77,7 +77,7 @@ export async function deny(work: Work, { code, name }: PairingRow): Promise<bool
 
 /**
  * Ends what a computer can do here. What it could open in the vault it may have kept, so the keys of those collections
- * should be replaced (`artifact vault rotate`). Which it was.
+ * should be replaced (`okiba vault rotate`). Which it was.
  */
 export async function revoke(work: Work, id: string): Promise<string> {
   const { name } = (await deviceById(work.db, id)) ?? { name: "unknown" };

@@ -1,5 +1,5 @@
-import type { IssueDetail, IssueListResponse, IssueQuestion, IssueSummary } from "@artifact/shared";
-import { beforeAll, describe, expect, it } from "@artifact/testing";
+import type { IssueDetail, IssueListResponse, IssueQuestion, IssueSummary } from "@okiba/shared";
+import { beforeAll, describe, expect, it } from "@okiba/testing";
 import { sha256Hex } from "../src/core/encoding.ts";
 import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";

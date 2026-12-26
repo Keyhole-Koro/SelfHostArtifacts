@@ -1,4 +1,4 @@
-import { type IssueState, isClosed } from "@artifact/shared";
+import { type IssueState, isClosed } from "@okiba/shared";
 import { projectChangeableBy, projectVisibleTo, visibleTo } from "../access/access.ts";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";

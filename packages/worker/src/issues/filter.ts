@@ -1,5 +1,5 @@
 /** Which issues a list shows. */
-import { type IssueState, issueRef } from "@artifact/shared";
+import { type IssueState, issueRef } from "@okiba/shared";
 import { projectVisibleTo } from "../access/access.ts";
 import { joined, type Sql, sql } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";

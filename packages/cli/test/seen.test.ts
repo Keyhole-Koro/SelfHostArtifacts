@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
+import { afterEach, beforeEach, describe, expect, it } from "@okiba/testing";
 import { publishPage } from "../src/pages/publish.ts";
 import { read } from "../src/pages/read.ts";
 import { type CliFixture, cliFixture, useProfile } from "./cli-fixture.ts";
@@ -49,14 +49,14 @@ beforeEach(async () => {
     };
   });
   useProfile(f);
-  process.env["ARTIFACT_PROJECT"] = "";
+  process.env["OKIBA_PROJECT"] = "";
   file = join(f.work, "page.html");
   writeFileSync(file, "<h1>Mine</h1>");
   await publishPage({ file_path: file });
   latest = 2; // someone else saved the page
 });
 afterEach(async () => {
-  delete process.env["ARTIFACT_PROJECT"];
+  delete process.env["OKIBA_PROJECT"];
   await f.close();
 });
 

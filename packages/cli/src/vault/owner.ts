@@ -5,10 +5,10 @@ import {
   type VaultOwner,
   type VaultOwnerSet,
   vaultContext,
-} from "@artifact/shared";
+} from "@okiba/shared";
 import { session, signedJson } from "../client.ts";
 import { deriveKey, generateKeyPair, open, packPrivateKey, seal, unpackPrivateKey } from "../crypto.ts";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 import { addGrant, openCollectionKey, openGrant, readCollection, vaultCollections } from "./collections.ts";
 import { type DeviceKey, type DeviceKeyInfo, deviceKey, keyInfo } from "./device-key.ts";
 import { findOwner, requireOwner } from "./members.ts";
@@ -47,13 +47,13 @@ export async function vaultInit(): Promise<InitResult> {
 
 async function openOwnerKey(owner: VaultOwner, recoveryKey: string): Promise<webcrypto.CryptoKey> {
   const wrap = owner.wraps.find((w) => w.wrapped_by === "recovery");
-  if (!wrap) throw new ArtifactError("The owner key has no recovery wrap.", "no_recovery");
+  if (!wrap) throw new CommandError("The owner key has no recovery wrap.", "no_recovery");
   const key = await deriveKey(parseRecoveryKey(recoveryKey), SEALED_OWNER_KEY);
   let opened: Uint8Array;
   try {
     opened = await open(key, SEALED_OWNER_KEY, wrap.envelope);
   } catch {
-    throw new ArtifactError(
+    throw new CommandError(
       "The recovery key does not open the owner key. Check the characters (0 and O, 1 and l are the same).",
       "bad_recovery_key",
     );

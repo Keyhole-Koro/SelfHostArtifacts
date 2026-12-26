@@ -1,4 +1,4 @@
-import type { FrontKind } from "@artifact/shared";
+import type { FrontKind } from "@okiba/shared";
 import { Hono } from "hono";
 import { isOwner } from "../access/access.ts";
 import { signedIn, stillSignedIn } from "../accounts/session.ts";

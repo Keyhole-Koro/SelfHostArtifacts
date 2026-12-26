@@ -6,7 +6,7 @@ import {
   type VaultTarget,
   type VaultVersionResponse,
   vaultContext,
-} from "@artifact/shared";
+} from "@okiba/shared";
 import { utf8 } from "../src/bytes.ts";
 import { generateKeyPair, randomKey, seal, wrapTo } from "../src/crypto.ts";
 import { type CliFixture, cliFixture, type Reply, useProfile } from "./cli-fixture.ts";
@@ -31,7 +31,7 @@ export interface Fixture extends CliFixture {
   fake(name: string, script: string): void;
 }
 
-/** Gives the computer a key to the vault that the site knows as this member, as `artifact vault key` does. */
+/** Gives the computer a key to the vault that the site knows as this member, as `okiba vault key` does. */
 export function giveVaultKey(
   { profile }: CliFixture,
   memberId: string,

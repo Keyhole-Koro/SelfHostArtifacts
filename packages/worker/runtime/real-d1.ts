@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { afterAll, beforeAll } from "@artifact/testing";
+import { afterAll, beforeAll } from "@okiba/testing";
 import { createTestHarness } from "wrangler";
 import { env } from "../test/support/runtime.ts";
 

@@ -1,5 +1,5 @@
 /** The screen of a project with nothing but a keyboard. */
-import { beforeAll, describe, it } from "@artifact/testing";
+import { beforeAll, describe, it } from "@okiba/testing";
 import type { Locator, Page } from "playwright";
 import { DESK, expect, hold, open, PHONE } from "./browser.ts";
 import {

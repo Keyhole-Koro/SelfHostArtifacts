@@ -1,5 +1,5 @@
 {
-  "name": "self-host-artifacts",
+  "name": "okiba",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.14.0",

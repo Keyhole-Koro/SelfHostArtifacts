@@ -1,4 +1,4 @@
-import type { FrontKind, Region, Shape } from "@artifact/shared";
+import type { FrontKind, Region, Shape } from "@okiba/shared";
 import type { Asset } from "../ui/assets.ts";
 import { asset } from "../ui/assets.ts";
 import {

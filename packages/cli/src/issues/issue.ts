@@ -1,6 +1,6 @@
-import { type IssueDetail, issueRef } from "@artifact/shared";
+import { type IssueDetail, issueRef } from "@okiba/shared";
 import { session, signedJson } from "../client.ts";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 import { detectProject } from "../project.ts";
 import { same, trackers } from "./projects.ts";
 
@@ -12,7 +12,7 @@ export async function keyOf(text: string): Promise<string> {
   const project = number && detectProject();
   const tracker = project && (await trackers()).find((t) => same(t.project, project));
   if (tracker) return `${tracker.key}-${Number(number)}`;
-  throw new ArtifactError(`"${text.slice(0, 40)}" is not an issue; write one as HAR-12.`, "bad_issue");
+  throw new CommandError(`"${text.slice(0, 40)}" is not an issue; write one as HAR-12.`, "bad_issue");
 }
 
 export async function issue(key: string): Promise<IssueDetail> {

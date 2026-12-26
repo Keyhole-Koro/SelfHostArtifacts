@@ -1,4 +1,4 @@
-import type { SetPageResult, SetRequest } from "@artifact/shared";
+import type { SetPageResult, SetRequest } from "@okiba/shared";
 import { type AuditMetadata, audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
@@ -10,18 +10,18 @@ import { checkParent, createPage, inProject, type Made, resolveFiles, saveVersio
 import { setLinks } from "./search.ts";
 import { inSet, insertSet, leaveSet, setPages, setsWithKey, touchSet } from "./sets.ts";
 import {
-  type ArtifactRow,
-  getArtifact,
+  getPage,
   type NewVersion,
-  restoreArtifact,
+  type PageRecord,
   setVersionSource,
+  takeFromTrash,
   type WholePage,
   wholePage,
 } from "./store.ts";
 import { moving, overtaken, type Place } from "./tree.ts";
 
 type BuildPage = SetRequest["pages"][number];
-type Parent = Pick<ArtifactRow, "id" | "project">;
+type Parent = Pick<PageRecord, "id" | "project">;
 type Published = Made & Pick<SetPageResult, "status">;
 
 export interface PublishedSet {
@@ -37,7 +37,7 @@ interface Build {
   project: string | null;
   setId: string;
   /** The pages that it adopts, by the key that each is to have. */
-  adopted: Map<string, ArtifactRow>;
+  adopted: Map<string, PageRecord>;
 }
 
 /**
@@ -45,7 +45,7 @@ interface Build {
  * project and key, each page by its key in the set, so that the same build updates the same pages at the same URLs;
  * `adopt` makes pages that are there already into pages of the set. Every page's version holds all of the set's files,
  * so that a page's links to the others' files work wherever it is opened; in the viewer such a link opens that page
- * (nav.js). What the build no longer has is listed in `left` and stays: `artifact publish --prune` moves it to the
+ * (nav.js). What the build no longer has is listed in `left` and stays: `okiba publish --prune` moves it to the
  * trash. Each page in the answer says what its bar shows now, read back from the database, so that the publisher can
  * check that every page names the build it just sent.
  */
@@ -76,14 +76,14 @@ export async function publishSet(work: Work, asked: SetRequest): Promise<Publish
 async function projectOf(
   { db }: Work,
   asked: SetRequest,
-): Promise<Pick<Build, "project" | "adopted"> & { top?: ArtifactRow }> {
-  const adopted = new Map<string, ArtifactRow>();
+): Promise<Pick<Build, "project" | "adopted"> & { top?: PageRecord }> {
+  const adopted = new Map<string, PageRecord>();
   for (const [key, id] of Object.entries(asked.adopt ?? {})) {
-    const page = await getArtifact(db, id);
+    const page = await getPage(db, id);
     if (!page) throw new Refusal(400, "bad_adopt", `adopt: ${key}: no page has the id ${id} (or it is in the trash).`);
     adopted.set(key, page);
   }
-  const top = asked.parent ? await getArtifact(db, asked.parent) : undefined;
+  const top = asked.parent ? await getPage(db, asked.parent) : undefined;
   if (asked.parent && !top)
     throw new Refusal(400, "bad_parent", "The parent page does not exist (or it is in the trash).");
   // As asked; otherwise an adopted page's, or the parent's.
@@ -198,7 +198,7 @@ async function memberWith(
   }
   if (!member) return {};
   const { id } = member.page;
-  await restoreArtifact(db, id, parent?.id);
+  await takeFromTrash(db, id, parent?.id);
   await audit(work, "artifact.restore", { type: "artifact", id }, { metadata: { set: asked.key } });
   return { member: await withId(id), restored: true };
 }

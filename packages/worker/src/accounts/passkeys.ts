@@ -53,7 +53,7 @@ export async function registrationOptions(
   user: { id: string; name: string },
 ): Promise<PublicKeyCredentialCreationOptionsJSON> {
   return generateRegistrationOptions({
-    rpName: "Artifacts",
+    rpName: "Okiba",
     rpID: config.rpId,
     userName: user.name,
     userDisplayName: user.name,

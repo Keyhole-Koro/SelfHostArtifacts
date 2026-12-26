@@ -5,7 +5,7 @@
  *
  * After each test its windows are closed, and it fails if one of them has written an error to its console.
  */
-import { afterAll, afterEach, beforeAll } from "@artifact/testing";
+import { afterAll, afterEach, beforeAll } from "@okiba/testing";
 import playwright, {
   type Browser,
   type BrowserContext,

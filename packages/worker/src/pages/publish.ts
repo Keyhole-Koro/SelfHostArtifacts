@@ -1,4 +1,4 @@
-import { contentTypeFor, hashOf, MAX_FILES_PER_VERSION, MAX_VERSION_BYTES, type Manifest } from "@artifact/shared";
+import { contentTypeFor, hashOf, MAX_FILES_PER_VERSION, MAX_VERSION_BYTES, type Manifest } from "@okiba/shared";
 import { attempt } from "../core/attempt.ts";
 import { type AuditMetadata, audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";
@@ -11,7 +11,7 @@ import { blobsKept } from "./blobs.ts";
 import { homeOf } from "./lists.ts";
 import { leave } from "./presence.ts";
 import { indexLater } from "./semantic.ts";
-import { type ArtifactRow, addVersion, createArtifact, getArtifact, type Maker, type NewVersion } from "./store.ts";
+import { addVersion, getPage, insertPage, type Maker, type NewVersion, type PageRecord } from "./store.ts";
 import { canHold, moving, overtaken, type Place } from "./tree.ts";
 import { pageTarget, setWatch } from "./watches.ts";
 
@@ -36,7 +36,7 @@ export interface How {
 /** Publishes a new page. */
 export async function publishPage(work: Work, { project, parent, files, ...said }: Manifest): Promise<Made> {
   // The parent's project is the page's; a different project named with it is a mistake.
-  const above = parent ? await getArtifact(work.db, parent) : undefined;
+  const above = parent ? await getPage(work.db, parent) : undefined;
   const named = (await projectNamed(work.db, project)) ?? above?.project ?? null;
   if (parent) await checkParent(work, parent, named);
   return createPage(work, { ...said, files: await resolveFiles(work, files) }, { project: named, parent });
@@ -45,7 +45,7 @@ export async function publishPage(work: Work, { project, parent, files, ...said 
 /** Publishes the next version of a page, and moves the page if the manifest says where. */
 export async function publishVersion(
   work: Work,
-  page: ArtifactRow,
+  page: PageRecord,
   { base_version, project, parent, files, ...said }: Manifest,
 ): Promise<Made> {
   if (base_version && base_version !== page.current_version) throw conflict(work, page.current_version);
@@ -66,7 +66,7 @@ export async function createPage(
   const above = parent === undefined ? ((await homeOf(work.db, project))?.id ?? null) : parent;
   const place = { project, parent: above, set };
   // A page takes on what restricts the one above it. Under one that is in the trash by now, it would be open to all.
-  if (!(await createArtifact(work.db, made.id, version, makerOf(work), place, canHold(above, project)))) {
+  if (!(await insertPage(work.db, made.id, version, makerOf(work), place, canHold(above, project)))) {
     if (above) await checkParent(work, above, project);
     throw new Refusal(409, "overtaken", "Something that this page needs has just been changed. Try again.");
   }
@@ -77,14 +77,14 @@ export async function createPage(
 /** Makes the next version of a page and moves the page to its place, or neither: `page` may be behind by then. */
 export async function saveVersion(
   work: Work,
-  page: ArtifactRow,
+  page: PageRecord,
   version: NewVersion,
   { place = page, ...how }: How & { place?: Place } = {},
 ): Promise<Made> {
   const made = { id: page.id, version: page.current_version + 1, project: place.project };
   const moves = await moving(work.db, page, place);
   if (!(await addVersion(work.db, page.id, made.version, version, makerOf(work), moves))) {
-    const latest = await getArtifact(work.db, page.id);
+    const latest = await getPage(work.db, page.id);
     if (latest && latest.current_version !== page.current_version) throw conflict(work, latest.current_version);
     throw await overtaken(work.db, page.id);
   }
@@ -113,7 +113,7 @@ async function versionMade(
   await attempt("activity", async () => {
     // Filling in saves at every pause: the same person's "updated" of a moment ago is brought up to date.
     if (!(autosave && (await refreshUpdate(db, id, by.id, version))))
-      await record(work, { artifactId: id, project, kind, version });
+      await record(work, { pageId: id, project, kind, version });
     if (by.type === "device") return;
     await setWatch(db, by.id, pageTarget(id), true);
     await leave(db, id, by.id);
@@ -165,9 +165,9 @@ export async function checkParent(
   { db }: Work,
   parentId: string,
   project: string | null,
-  page?: ArtifactRow,
+  page?: PageRecord,
 ): Promise<void> {
-  const parent = await first<Pick<ArtifactRow, "project"> & { fits: number }>(
+  const parent = await first<Pick<PageRecord, "project"> & { fits: number }>(
     db,
     sql`select project, ${canHold(parentId, project, page?.id)} as fits from artifacts
       where id = ${parentId} and deleted_at is null`,

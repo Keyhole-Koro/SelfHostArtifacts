@@ -1,13 +1,6 @@
 /** What the blocks of a front say on a screen: what they are called, how many rows there are in all, and where they lead. */
-import {
-  type FrontBlock,
-  type FrontKind,
-  type FrontStep,
-  OPEN_STATES,
-  type Region,
-  type Where,
-} from "@artifact/shared";
-import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { type FrontBlock, type FrontKind, type FrontStep, OPEN_STATES, type Region, type Where } from "@okiba/shared";
+import { beforeAll, describe, expect, it } from "@okiba/testing";
 import { nameOf } from "../src/fronts/names.ts";
 import { nameOfRows } from "../src/fronts/row-names.ts";
 import { begin, change, issue, json, linkTo, partOf, see, wordsOf } from "./support/project.ts";

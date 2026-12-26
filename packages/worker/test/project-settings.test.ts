@@ -1,5 +1,5 @@
 /** The settings of a project: what it is about, who sees it, its issues, milestones, and repositories on GitHub. */
-import { beforeAll, describe, expect, it } from "@artifact/testing";
+import { beforeAll, describe, expect, it } from "@okiba/testing";
 import { first, run, sql } from "../src/core/sql.ts";
 import { ORIGIN } from "./support/helpers.ts";
 import { begin, guest, hiddenIn, issue, owner, page, partOf, read, see, send, wordsOf } from "./support/project.ts";

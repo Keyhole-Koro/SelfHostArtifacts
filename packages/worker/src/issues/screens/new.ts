@@ -1,4 +1,4 @@
-import { issueCreateSchema, issueRef, OPEN_STATES, PRIORITY_NAMES, stateFrom } from "@artifact/shared";
+import { issueCreateSchema, issueRef, OPEN_STATES, PRIORITY_NAMES, stateFrom } from "@okiba/shared";
 import { Hono } from "hono";
 import { projectChangeableBy, projectVisibleTo } from "../../access/access.ts";
 import { fromForm, passkeyed } from "../../accounts/session.ts";

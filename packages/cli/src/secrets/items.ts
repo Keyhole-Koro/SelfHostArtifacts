@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { basename, extname, resolve } from "node:path";
-import { MAX_SECRET_ITEMS, MAX_SECRET_NAME, MAX_SECRET_VALUE, type SecretItem } from "@artifact/shared";
+import { MAX_SECRET_ITEMS, MAX_SECRET_NAME, MAX_SECRET_VALUE, type SecretItem } from "@okiba/shared";
 import { textOf } from "../bytes.ts";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 
 /**
  * What is handed over, read from a local file, so that no value passes through the agent's conversation. Error messages
@@ -30,11 +30,11 @@ export function parseEnv(text: string, only?: string[]): SecretItem[] {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("#")) continue;
     const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=(.*)$/.exec(trimmed);
-    if (!m) throw new ArtifactError(`Line ${i + 1} is not KEY=VALUE.`, "bad_secret_file");
+    if (!m) throw new CommandError(`Line ${i + 1} is not KEY=VALUE.`, "bad_secret_file");
     const value = unquote(m[2]!);
     if (value === undefined) {
       if (only && !only.includes(m[1]!)) continue;
-      throw new ArtifactError(
+      throw new CommandError(
         `Line ${i + 1}: the quotes around the value of ${m[1]} do not end on that line, or something other than a comment follows them.`,
         "bad_secret_file",
       );
@@ -50,18 +50,18 @@ export function parseJson(text: string): SecretItem[] {
   try {
     data = JSON.parse(text);
   } catch {
-    throw new ArtifactError("The file is not valid JSON.", "bad_secret_file");
+    throw new CommandError("The file is not valid JSON.", "bad_secret_file");
   }
   if (data && typeof data === "object" && Array.isArray((data as { items?: unknown }).items)) {
     return (data as { items: unknown[] }).items.map((item, i) => {
       const { name, value } = (item ?? {}) as { name?: unknown; value?: unknown };
       if (typeof name !== "string" || typeof value !== "string")
-        throw new ArtifactError(`items[${i}] needs a string name and value.`, "bad_secret_file");
+        throw new CommandError(`items[${i}] needs a string name and value.`, "bad_secret_file");
       return { name, value };
     });
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) {
-    throw new ArtifactError(
+    throw new CommandError(
       'Use { "NAME": "value", … } or { "items": [{ "name": …, "value": … }] }.',
       "bad_secret_file",
     );
@@ -69,7 +69,7 @@ export function parseJson(text: string): SecretItem[] {
   const written = numbersAsWritten(text) as Record<string, unknown>;
   return Object.entries(data as Record<string, unknown>).map(([name, value]) => {
     if (typeof value !== "string" && typeof value !== "number")
-      throw new ArtifactError(`${name} is not a string.`, "bad_secret_file");
+      throw new CommandError(`${name} is not a string.`, "bad_secret_file");
     return { name, value: String(written[name]) };
   });
 }
@@ -98,7 +98,7 @@ export function selectItems(items: SecretItem[], keys?: KeySelection): SecretIte
   const byName = new Map(items.map((i) => [i.name, i.value]));
   const missing = pairs.map(([k]) => k).filter((k) => !byName.has(k));
   if (missing.length) {
-    throw new ArtifactError(
+    throw new CommandError(
       `The file has no ${missing.join(", ")}. It has: ${[...byName.keys()].join(", ") || "(nothing)"}.`,
       "missing_key",
     );
@@ -107,15 +107,15 @@ export function selectItems(items: SecretItem[], keys?: KeySelection): SecretIte
 }
 
 export function validateItems(items: SecretItem[]): void {
-  if (items.length === 0) throw new ArtifactError("There is nothing to send.", "empty");
+  if (items.length === 0) throw new CommandError("There is nothing to send.", "empty");
   if (items.length > MAX_SECRET_ITEMS)
-    throw new ArtifactError(`At most ${MAX_SECRET_ITEMS} items can be sent at once.`, "too_many");
+    throw new CommandError(`At most ${MAX_SECRET_ITEMS} items can be sent at once.`, "too_many");
   for (const item of items) {
     if (!item.name.trim() || item.name.length > MAX_SECRET_NAME)
-      throw new ArtifactError(`Each name must be 1 to ${MAX_SECRET_NAME} characters.`, "bad_name");
-    if (item.value === "") throw new ArtifactError(`${item.name} is empty.`, "empty_value");
+      throw new CommandError(`Each name must be 1 to ${MAX_SECRET_NAME} characters.`, "bad_name");
+    if (item.value === "") throw new CommandError(`${item.name} is empty.`, "empty_value");
     if (item.value.length > MAX_SECRET_VALUE)
-      throw new ArtifactError(`${item.name} is longer than ${MAX_SECRET_VALUE} characters.`, "too_large");
+      throw new CommandError(`${item.name} is longer than ${MAX_SECRET_VALUE} characters.`, "too_large");
   }
 }
 
@@ -126,11 +126,11 @@ export function readSecretItems(filePath: string, keys?: KeySelection): SecretIt
   try {
     bytes = readFileSync(path);
   } catch {
-    throw new ArtifactError(`${path} cannot be read.`, "file_not_found");
+    throw new CommandError(`${path} cannot be read.`, "file_not_found");
   }
   const text = textOf(bytes);
   if (text === undefined)
-    throw new ArtifactError(
+    throw new CommandError(
       `${path} is not UTF-8 text, and only text can be sent. Save it as UTF-8, or send it in base64.`,
       "not_text",
     );

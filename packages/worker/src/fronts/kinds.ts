@@ -1,4 +1,4 @@
-import { type FRONT_FIELDS, type FrontKind, PRIORITY_NAMES, type Where } from "@artifact/shared";
+import { type FRONT_FIELDS, type FrontKind, PRIORITY_NAMES, type Where } from "@okiba/shared";
 import { projectVisibleTo, visibleTo } from "../access/access.ts";
 import { among, joined, Sql, type SqlValue, sql } from "../core/sql.ts";
 import type { Reader } from "../core/work.ts";

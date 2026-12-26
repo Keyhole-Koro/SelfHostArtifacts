@@ -1,5 +1,5 @@
 import { session } from "../client.ts";
-import { ArtifactError } from "../error.ts";
+import { CommandError } from "../error.ts";
 import { latestFromGcp } from "./destinations/gcp.ts";
 import { type PutResult, vaultPut } from "./secrets.ts";
 import { parseTarget, recordDelivery, vaultTargetAdd } from "./targets.ts";
@@ -18,7 +18,7 @@ export async function vaultImport(
 ): Promise<ImportResult> {
   const spec = parseTarget(address);
   if (spec.kind !== "gcp")
-    throw new ArtifactError(
+    throw new CommandError(
       "Only Secret Manager values can be imported (gcp://…): CircleCI and GitHub do not give values back.",
       "unsupported",
     );

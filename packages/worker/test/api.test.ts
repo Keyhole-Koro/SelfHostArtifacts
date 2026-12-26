@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@artifact/testing";
+import { describe, expect, it } from "@okiba/testing";
 import { sha256Hex, utf8 } from "../src/core/encoding.ts";
 import { loadConfig } from "../src/core/env.ts";
 import { cleanup } from "../src/cron.ts";
@@ -18,7 +18,7 @@ describe("signed requests", () => {
   it("rejects a request without a signature", async () => {
     const res = await SELF.fetch(`${ORIGIN}/api/v1/artifacts`);
     expect(res.status).toBe(401);
-    expect(((await res.json()) as any).error.message).toContain("artifact login");
+    expect(((await res.json()) as any).error.message).toContain("okiba login");
   });
 
   it("rejects a signature from a different key", async () => {
@@ -115,7 +115,7 @@ describe("blobs", () => {
 });
 
 describe("publishing", () => {
-  it("creates an artifact and serves its metadata", async () => {
+  it("creates a page and serves its metadata", async () => {
     const device = await createDevice();
     const { status, body } = await publish(
       device,
@@ -285,7 +285,7 @@ describe("publishing", () => {
     expect(((await res.json()) as { artifacts: unknown[] }).artifacts).toHaveLength(2);
   });
 
-  it("moves a deleted artifact to the trash", async () => {
+  it("moves a deleted page to the trash", async () => {
     const device = await createDevice();
     const { body } = await publish(device, { "index.html": "x" });
     expect((await signedFetch(device, "DELETE", `/api/v1/artifacts/${body.id}`)).status).toBe(200);

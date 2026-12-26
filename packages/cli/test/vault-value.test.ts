@@ -1,5 +1,5 @@
-import { MAX_VAULT_VALUE_BYTES } from "@artifact/shared";
-import { describe, expect, it } from "@artifact/testing";
+import { MAX_VAULT_VALUE_BYTES } from "@okiba/shared";
+import { describe, expect, it } from "@okiba/testing";
 import { fromUtf8 } from "../src/bytes.ts";
 import { readValue } from "../src/vault/value.ts";
 

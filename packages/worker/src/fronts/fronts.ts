@@ -1,4 +1,4 @@
-import type { FrontStep, Shape } from "@artifact/shared";
+import type { FrontStep, Shape } from "@okiba/shared";
 import { type AuditAction, audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
 import { all } from "../core/sql.ts";

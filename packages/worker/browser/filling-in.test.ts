@@ -1,5 +1,5 @@
 /** Filling in a page where it is read: its fields and ticks are saved by themselves, whoever else fills it in too. */
-import { beforeAll, describe, it } from "@artifact/testing";
+import { beforeAll, describe, it } from "@okiba/testing";
 import { expect, inside, mayLog, open } from "./browser.ts";
 import { type Person, person, published, stored } from "./seed.ts";
 

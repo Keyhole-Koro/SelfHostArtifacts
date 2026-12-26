@@ -7,9 +7,9 @@ import {
   type SetRequest,
   type Source,
   sourceText,
-} from "@artifact/shared";
+} from "@okiba/shared";
 import { pageIdFrom, type Session, session, signedJson, uploadMissing } from "../client.ts";
-import { ArtifactError, badArgs } from "../error.ts";
+import { badArgs, CommandError } from "../error.ts";
 import { forgetPage } from "../profile.ts";
 import { detectProject } from "../project.ts";
 import { contentsOf } from "./contents.ts";
@@ -28,7 +28,7 @@ export interface PublishedSet extends Published {
 }
 
 /**
- * A folder with artifact-set.json: its pages published together, each a page of its own (POST /api/v1/sets).
+ * A folder with okiba-set.json: its pages published together, each a page of its own (POST /api/v1/sets).
  * The set file names the set and its pages; every file of the folder goes into every page's version. With
  * url, the page there becomes the set's first top page and keeps its URL.
  */
@@ -48,7 +48,7 @@ export async function publishSet(input: PublishInput): Promise<PublishedSet> {
     .map((path) => readLocal(path, join(dir, path)));
   const pages = set.pages.map((p) => {
     const entry = files.find((f) => f.published === p.entry);
-    if (!entry) throw new ArtifactError(`${p.key}: ${p.entry} is not in ${dir}.`, "no_entry");
+    if (!entry) throw new CommandError(`${p.key}: ${p.entry} is not in ${dir}.`, "no_entry");
     const { text, links } = contentsOf([entry.bytes.toString("utf8")], false, s.origin);
     return { ...p, text: p.text ?? text, links };
   });
@@ -94,7 +94,7 @@ async function moveToTrash(s: Session, pages: SetPublishResponse["left"]): Promi
     try {
       await signedJson(s, "DELETE", `/api/v1/artifacts/${id}`);
     } catch (e) {
-      if (!(e instanceof ArtifactError && e.code === "not_found")) throw e; // in the trash already
+      if (!(e instanceof CommandError && e.code === "not_found")) throw e; // in the trash already
     }
     await forgetPage(id);
   }

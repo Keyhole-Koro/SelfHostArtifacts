@@ -1,5 +1,5 @@
-import { MAX_SHAPE_BYTES, REGIONS, type Region, type Shape } from "@artifact/shared";
-import { describe, expect, it } from "@artifact/testing";
+import { MAX_SHAPE_BYTES, REGIONS, type Region, type Shape } from "@okiba/shared";
+import { describe, expect, it } from "@okiba/testing";
 import { check, checkChange, type Known } from "../src/fronts/check.ts";
 import { STANDARD_SHAPES } from "../src/fronts/standard.ts";
 

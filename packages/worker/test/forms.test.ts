@@ -1,4 +1,4 @@
-import { expect, it } from "@artifact/testing";
+import { expect, it } from "@okiba/testing";
 import { run, sql } from "../src/core/sql.ts";
 import { app } from "../src/index.ts";
 import { createDevice, ORIGIN, publish, sessionCookie } from "./support/helpers.ts";

@@ -1,5 +1,5 @@
 /** Papers: a link in a page opens the other page inside it, beside what the person is reading. */
-import { beforeAll, describe, it } from "@artifact/testing";
+import { beforeAll, describe, it } from "@okiba/testing";
 import { signedJson, uploadBlob } from "../test/support/helpers.ts";
 import { DESK, expect, inside, kept, mayLog, onPaper, open, PHONE, paper, papers, TABLET } from "./browser.ts";
 import { openBeside } from "./page.ts";

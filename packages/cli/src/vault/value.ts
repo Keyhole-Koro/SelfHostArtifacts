@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { MAX_VAULT_VALUE_BYTES, VAULT_GENERATE_BYTES } from "@artifact/shared";
+import { MAX_VAULT_VALUE_BYTES, VAULT_GENERATE_BYTES } from "@okiba/shared";
 import { textOf, utf8 } from "../bytes.ts";
-import { ArtifactError, badArgs } from "../error.ts";
+import { badArgs, CommandError } from "../error.ts";
 
 /** A value is bytes of any kind. Most often they are text, and some of its takers know nothing else. */
 
@@ -12,9 +12,9 @@ export type ValueSource = { file: string } | { generate: number } | { value: str
 
 export function readValue(source: ValueSource): Uint8Array {
   const bytes = bytesOf(source);
-  if (bytes.length === 0) throw new ArtifactError("The value is empty.", "empty");
+  if (bytes.length === 0) throw new CommandError("The value is empty.", "empty");
   if (bytes.length > MAX_VAULT_VALUE_BYTES)
-    throw new ArtifactError(
+    throw new CommandError(
       `The value is ${bytes.length} bytes; a vault value is at most ${MAX_VAULT_VALUE_BYTES}.`,
       "too_large",
     );
@@ -33,7 +33,7 @@ function bytesOf(source: ValueSource): Uint8Array {
   try {
     return withoutNewline(readFileSync(path));
   } catch {
-    throw new ArtifactError(`${path} cannot be read.`, "file_not_found");
+    throw new CommandError(`${path} cannot be read.`, "file_not_found");
   }
 }
 
@@ -50,8 +50,8 @@ export function withoutNewline(bytes: Uint8Array): Uint8Array {
 export function valueAsText(value: Uint8Array, taker: string): string {
   const text = textOf(value);
   if (text === undefined)
-    throw new ArtifactError(
-      `This value is not UTF-8 text, and ${taker} takes only text. \`artifact vault use <collection> <name> --out <file>\` writes it as it is.`,
+    throw new CommandError(
+      `This value is not UTF-8 text, and ${taker} takes only text. \`okiba vault use <collection> <name> --out <file>\` writes it as it is.`,
       "not_text",
     );
   return text;

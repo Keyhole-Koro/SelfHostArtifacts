@@ -1,5 +1,5 @@
 {
-  "name": "@keyhole-koro/artifacts",
+  "name": "@keyhole-koro/okiba",
   "version": "0.10.1",
   "description": "Publish private HTML pages from Codex, Gemini CLI and Claude Code to your own Cloudflare deployment",
   "license": "MIT",
@@ -32,8 +32,8 @@
     "@napi-rs/keyring": "2.1.2"
   },
   "devDependencies": {
-    "@artifact/shared": "workspace:*",
-    "@artifact/testing": "workspace:*",
+    "@okiba/shared": "workspace:*",
+    "@okiba/testing": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@types/node": "22.20.5",
     "esbuild": "0.28.1",

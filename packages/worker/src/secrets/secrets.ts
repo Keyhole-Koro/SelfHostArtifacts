@@ -5,7 +5,7 @@ import {
   type SecretEnvelope,
   type SecretStatus,
   type SecretSummary,
-} from "@artifact/shared";
+} from "@okiba/shared";
 import { audit } from "../core/audit.ts";
 import { fromBase64url, randomId, randomToken, sha256Hex, utf8 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";

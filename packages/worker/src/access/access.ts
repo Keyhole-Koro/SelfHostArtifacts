@@ -1,4 +1,4 @@
-import { DESIGN_LABEL } from "@artifact/shared";
+import { DESIGN_LABEL } from "@okiba/shared";
 import { type Sql, sql } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";
 

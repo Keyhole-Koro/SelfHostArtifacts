@@ -1,5 +1,5 @@
 /** test/front-limits.test.ts on the real D1. */
-import { describe, expect, it } from "@artifact/testing";
+import { describe, expect, it } from "@okiba/testing";
 import { env } from "../test/support/runtime.ts";
 import { useRealD1 } from "./real-d1.ts";
 

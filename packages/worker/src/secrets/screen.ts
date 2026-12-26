@@ -1,4 +1,4 @@
-import { type SecretStatus, secretClaimSchema } from "@artifact/shared";
+import { type SecretStatus, secretClaimSchema } from "@okiba/shared";
 import { Hono, type MiddlewareHandler } from "hono";
 import { sameOrigin } from "../accounts/session.ts";
 import type { AppEnv } from "../core/app.ts";

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "@artifact/testing";
+import { afterEach, beforeEach, describe, expect, it } from "@okiba/testing";
 import { helpOn } from "../src/commands.ts";
 import { type CliFixture, cliFixture } from "./cli-fixture.ts";
 
@@ -12,26 +12,26 @@ describe("asking a command for help", () => {
   it("prints the part about it and does nothing else, wherever the word stands", async () => {
     const url = `${f.origin}/a/x7k2m9q4p1r8t3v6`;
     const asked: [args: string[], line: string][] = [
-      [["delete", url, "--help"], "  artifact delete <url> "],
-      [["delete", "-h", url], "  artifact delete <url> "],
-      [["--help", "--profile", "default", "delete", url], "  artifact delete <url> "],
-      [["vault", "destroy", "demo-prod", "API_KEY", "--help"], "  artifact vault destroy <collection> <name> "],
+      [["delete", url, "--help"], "  okiba delete <url> "],
+      [["delete", "-h", url], "  okiba delete <url> "],
+      [["--help", "--profile", "default", "delete", url], "  okiba delete <url> "],
+      [["vault", "destroy", "demo-prod", "API_KEY", "--help"], "  okiba vault destroy <collection> <name> "],
       [
         ["vault", "destroy", "demo-prod", "API_KEY", "--version", "--help"],
-        "  artifact vault destroy <collection> <name> ",
+        "  okiba vault destroy <collection> <name> ",
       ],
-      [["vault", "push", "demo-prod", "-h"], "  artifact vault push <collection> "],
-      [["secret", "delete", "x7k2m9q4p1r8t3v6", "--help"], "  artifact secret delete <id> "],
-      [["issue", "close", "APP-1", "--help"], "  artifact issue done <key> "],
-      [["issue", "APP-1", "-h", "--state", "done"], "  artifact issue <key> "],
-      [["publish", "missing.html", "--no-such-option", "--help"], "  artifact publish <file.html|dir> "],
+      [["vault", "push", "demo-prod", "-h"], "  okiba vault push <collection> "],
+      [["secret", "delete", "x7k2m9q4p1r8t3v6", "--help"], "  okiba secret delete <id> "],
+      [["issue", "close", "APP-1", "--help"], "  okiba issue done <key> "],
+      [["issue", "APP-1", "-h", "--state", "done"], "  okiba issue <key> "],
+      [["publish", "missing.html", "--no-such-option", "--help"], "  okiba publish <file.html|dir> "],
     ];
     const ran = await Promise.all(asked.map(([args]) => f.run(args)));
     expect(f.requests).toEqual([]);
     ran.forEach((r, i) => {
       const [args, line] = asked[i]!;
       expect(r, args.join(" ")).toMatchObject({ code: 0, stderr: "" });
-      expect(r.stdout.split("\n").filter((l) => l.startsWith("  artifact "))).toEqual([expect.stringContaining(line)]);
+      expect(r.stdout.split("\n").filter((l) => l.startsWith("  okiba "))).toEqual([expect.stringContaining(line)]);
       expect(r.stdout).toContain("\nOptions\n  --profile <name> ");
     });
   });
@@ -58,14 +58,14 @@ describe("asking a command for help", () => {
 });
 
 describe("the part of the help about a command", () => {
-  const commands = (text: string) => text.split("\n").flatMap((l) => /^ {2}artifact (.*?)( {2,}|$)/.exec(l)?.[1] ?? []);
+  const commands = (text: string) => text.split("\n").flatMap((l) => /^ {2}okiba (.*?)( {2,}|$)/.exec(l)?.[1] ?? []);
 
   it("is all of its lines, by every name that it has", () => {
     expect(commands(helpOn(["move"]))).toEqual([
       "move <url> <project>",
       "move <url> --parent <url|top> [--position n]",
     ]);
-    expect(commands(helpOn(["status", "https://artifacts.example.com/a/x7k2m9q4p1r8t3v6"]))).toEqual([
+    expect(commands(helpOn(["status", "https://okiba.example.com/a/x7k2m9q4p1r8t3v6"]))).toEqual([
       "status",
       "status <url>",
     ]);

@@ -1,6 +1,6 @@
-import type { VaultTargetSpec } from "@artifact/shared";
+import type { VaultTargetSpec } from "@okiba/shared";
 import { sha256Hex, utf8 } from "../../bytes.ts";
-import { ArtifactError } from "../../error.ts";
+import { CommandError } from "../../error.ts";
 import { type Ran, runProgram } from "../../program.ts";
 import { setting } from "../../setting.ts";
 import { said, toolFailed } from "../printed.ts";
@@ -8,7 +8,7 @@ import type { Destination } from "./destination.ts";
 
 /** Google's Secret Manager, through gcloud: each delivery is a new version, which can be read back. */
 
-/** ARTIFACT_GCLOUD names a wrapper to run in its place. */
+/** OKIBA_GCLOUD names a wrapper to run in its place. */
 const gcloud = (args: string[], input?: Uint8Array) =>
   runProgram(setting("GCLOUD") || "gcloud", ["secrets", "versions", ...args], { input });
 
@@ -78,7 +78,7 @@ export async function latestFromGcp(spec: VaultTargetSpec<"gcp">): Promise<{ val
   if (ran.code !== 0)
     throw toolFailed(`gcloud secrets versions access ${secret}`, { ...ran, stdout: "" }, ran.value ?? utf8(ran.stdout));
   if (!ran.value)
-    throw new ArtifactError(
+    throw new CommandError(
       `gcloud did not give the value of ${secret} in the form asked for (--format=json), so nothing was imported.`,
       "command_failed",
     );

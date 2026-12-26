@@ -1,4 +1,4 @@
-import { ISSUE_STATES, type IssueState } from "@artifact/shared";
+import { ISSUE_STATES, type IssueState } from "@okiba/shared";
 import type { JustSaid } from "../issues/asked.ts";
 import { firstLine } from "../render/markdown.ts";
 import { card, message } from "../ui/forms.ts";
