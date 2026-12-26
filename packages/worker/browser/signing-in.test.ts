@@ -5,7 +5,7 @@ import { sha256Hex } from "../src/core/encoding.ts";
 import { signedJson } from "../test/support/helpers.ts";
 import { env, ORIGIN } from "../test/support/runtime.ts";
 import { BROWSER, DESK, expect, inside, mayLog, open, PHONE, signIn } from "./browser.ts";
-import { agent, issue, type Person, person, published } from "./seed.ts";
+import { agent, elsewhere, issue, type Person, person, published } from "./seed.ts";
 
 /** The link that the deployment prints for whoever becomes the owner. */
 async function ownerInvite(): Promise<string> {
@@ -308,6 +308,27 @@ describe("the screen for signing in", () => {
     await expect(inside(page, "Boat").getByText("Red.")).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL("about:blank");
+  });
+});
+
+describe("signing out", () => {
+  it("leaves a screen that says so when it is loaded anew, and from which one signs in to home", async () => {
+    await published("Boat", "Red.");
+    const mika = await person("Mika", "root");
+    const page = await open("/account", mika);
+    await passkeyOf(page, await elsewhere(mika)); // the session that the passkey will open
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Signed out" })).toBeVisible();
+    await page.reload(); // as a browser does that brings its tabs back
+    await expect(page.getByRole("heading", { name: "Signed out" })).toBeVisible();
+    await page.goto("/auth/logout"); // as from the address bar, which remembers it
+    await expect(page.getByRole("heading", { name: "Signed out" })).toBeVisible();
+    await page.getByRole("link", { name: "Sign in again" }).click();
+    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+    await expect(page).toHaveURL("/");
+    await expect(page.getByRole("link", { name: "Boat" }).first()).toBeVisible();
+    await page.goto("/auth/logout"); // signs nobody out
+    await expect(page).toHaveURL("/");
   });
 });
 

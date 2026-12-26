@@ -239,6 +239,26 @@ describe("signing out", () => {
     expect(results).toHaveLength(1);
     expect(JSON.stringify(results)).not.toContain(cookie.split("=")[1]!);
   });
+
+  it("says the same to whoever loads the screen anew, or comes back to it in a tab that the browser kept", async () => {
+    const said = { status: 200, sheet: "ログアウトしました もう一度ログイン", ways: ["/auth/login"] };
+    const { cookie, csrf } = await sessionCookie("viewer");
+    await browserPost("/auth/logout", cookie, { csrf });
+    // The browser sends the form once more, with the cookie that it has no more, or asks for the address.
+    expect(await read(await browserPost("/auth/logout", "", { csrf }, ORIGIN, JAPANESE))).toMatchObject(said);
+    expect(await read(await browserPost("/auth/logout", cookie, { csrf }, ORIGIN, JAPANESE))).toMatchObject(said);
+    expect(await look("/auth/logout")).toMatchObject(said);
+    expect(await look("/auth/logout", cookie)).toMatchObject(said);
+  });
+
+  it("is done by the form on our screen only: an address signs nobody out, and leads whoever is signed in home", async () => {
+    const { cookie, csrf } = await sessionCookie("viewer");
+    const asked = await browserGet("/auth/logout", cookie);
+    expect([asked.status, asked.headers.get("location")]).toEqual([302, "/"]);
+    expect((await browserPost("/auth/logout", cookie, { csrf: "wrong" })).status).toBe(403);
+    expect((await browserPost("/auth/logout", cookie, { csrf }, "https://elsewhere.example")).status).toBe(403);
+    expect((await browserGet("/", cookie)).status).toBe(200);
+  });
 });
 
 describe("a computer that asks to be connected", () => {

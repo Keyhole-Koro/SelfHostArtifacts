@@ -1,4 +1,4 @@
-import { type Context, Hono } from "hono";
+import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 import type { AppEnv, SessionKind, Viewer } from "../../core/app.ts";
 import { audit } from "../../core/audit.ts";
@@ -122,14 +122,30 @@ auth.post("/passkey/login/verify", forScript, sameOrigin, async (c) => {
   return c.json({ next: safeNext(c.req.query("next"), c.var.config.origin) });
 });
 
-auth.post("/logout", signedIn, fromForm, async (c) => {
-  await endSession(c);
-  await audit(c.var.work, "auth.logout", { type: "session" });
+// --- Out again ---
+
+function saysSignedOut(c: Context<AppEnv>) {
   const visit = visitOf(c);
   const t = COMING_IN[visit.lang];
   const inner = html`<p class="acts"><a class="btn go" href="/auth/login">${t.signInAgain}</a></p>`;
   return c.html(aloneScreen(visit, { heading: t.signedOut, inner }));
+}
+
+/**
+ * Whoever is signed out already reads so again: a browser that loads the screen anew sends its form once more, and one
+ * that brings its tabs back asks for the address. Neither is sent to sign in, from where the way would lead back here.
+ */
+const unlessSignedOut: MiddlewareHandler<AppEnv> = async (c, next) =>
+  (await currentViewer(c)) ? next() : saysSignedOut(c);
+
+auth.post("/logout", unlessSignedOut, signedIn, fromForm, async (c) => {
+  await endSession(c);
+  await audit(c.var.work, "auth.logout", { type: "session" });
+  return saysSignedOut(c);
 });
+
+// Only the form signs out. Whoever is signed in and asks for the address has signed in again elsewhere meanwhile.
+auth.get("/logout", unlessSignedOut, (c) => c.redirect("/"));
 
 // --- With a link that a computer or another browser made ---
 

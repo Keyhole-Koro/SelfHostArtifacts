@@ -73,6 +73,8 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   ends there, also when you have to sign in on the way.
 - After signing in, Back leads to where you were before, not to the screen for signing in again. That screen leads on by
   itself when you are signed in already.
+- The screen "Signed out" stays what it is when the browser loads it anew. Signing in from there no longer ends at
+  "Nothing here".
 - Two people who change the same thing at the same moment no longer undo each other: publishing, moving, milestones,
   issues, notes of the command.
 - An issue that a pull request closed is not opened again by importing from Linear once more.
