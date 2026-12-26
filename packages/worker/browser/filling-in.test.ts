@@ -1,6 +1,8 @@
 /** Filling in a page where it is read: its fields and ticks are saved by themselves, whoever else fills it in too. */
 import { beforeAll, describe, it } from "@rolltop/testing";
 import { expect, inside, mayLog, open } from "./browser.ts";
+import { strip } from "./page.ts";
+import { left, said } from "./project.ts";
 import { type Person, person, published, stored } from "./seed.ts";
 
 let mika: Person;
@@ -126,27 +128,86 @@ ${forged} <input type="checkbox" data-fill="1" title="Forged"> <span class="fill
     await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   });
 
-  it("puts together what two people fill in at once", async () => {
+  it("puts together what two people fill in at once, in rows that are neighbours too", async () => {
     const address = await list();
     const [hers, his] = [await open(address, mika), await open(address, noa)];
-    await inside(hers, "Trip").getByRole("textbox", { name: "Bread" }).fill("Mika");
+    await inside(hers, "Trip").getByRole("textbox", { name: "Salt" }).fill("Mika");
     await expect(hers.getByText("Saved", { exact: true })).toBeVisible();
+    await inside(his, "Trip").getByRole("textbox", { name: "Bread" }).fill("Noa");
     await inside(his, "Trip").getByRole("listitem").filter({ hasText: "Lamp" }).getByRole("checkbox").check();
-    await expect(his.getByText("Saved", { exact: true })).toBeVisible();
-    await expect(inside(his, "Trip").getByRole("textbox", { name: "Bread" })).toHaveValue("Mika");
+    await expect(his.getByText("Saved, together with what others have changed")).toBeVisible();
+    await expect(inside(his, "Trip").getByRole("textbox", { name: "Salt" })).toHaveValue("Mika");
+    // She goes on in her row, on the page as she opened it, and gets what he has filled in.
+    await inside(hers, "Trip").getByRole("textbox", { name: "Salt" }).pressSequentially(" too");
+    await expect(hers.getByText("Saved, together with what others have changed")).toBeVisible();
+    await expect(inside(hers, "Trip").getByRole("textbox", { name: "Bread" })).toHaveValue("Noa");
+    await expect(inside(hers, "Trip").getByRole("textbox", { name: "Salt" })).toHaveValue("Mika too");
+    expect(await stored(address)).toContain(
+      "| Bread | {{field: Noa}} |\n| Salt | {{field: Mika too}} |\n\n- [ ] Rope\n- [x] Lamp",
+    );
   });
 
-  it("says when somebody else was faster in the same place", async () => {
+  it("asks which one stays when two have filled in the same field, and loses nothing meanwhile", async () => {
     mayLog(/409/);
     const address = await list();
     const [hers, his] = [await open(address, mika), await open(address, noa)];
+    const bread = inside(his, "Trip").getByRole("textbox", { name: "Bread" });
     await inside(hers, "Trip").getByRole("textbox", { name: "Bread" }).fill("Mika");
     await expect(hers.getByText("Saved", { exact: true })).toBeVisible();
+    await bread.fill("Noa");
+    const asks = "Not saved yet: Mika filled in “Bread” at the same time, with “Mika”. Which one stays?";
+    await expect(strip(his)).toContainText(asks);
+    await expect(bread).toHaveValue("Noa");
+    await expect(bread).toHaveClass(/clash/);
+    // What he fills in elsewhere is saved as ever, and nothing is saved over hers before he has said so.
+    await inside(his, "Trip").getByRole("textbox", { name: "Salt" }).fill("Sea salt");
+    await expect.poll(() => stored(address)).toContain("| Bread | {{field: Mika}} |\n| Salt | {{field: Sea salt}} |");
+    await expect(strip(his)).toContainText(asks);
+    await expect(bread).toHaveValue("Noa");
+    await strip(his).getByRole("button", { name: "Keep mine" }).click();
+    await expect(his.getByText("Saved", { exact: true })).toBeVisible();
+    await expect(bread).not.toHaveClass(/clash/);
+    expect(await stored(address)).toContain("| Bread | {{field: Noa}} |\n| Salt | {{field: Sea salt}} |");
+
+    // The other way round, she takes his.
+    await inside(hers, "Trip").getByRole("textbox", { name: "Bread" }).fill("Mika and Rin");
+    await expect(strip(hers)).toContainText("Noa filled in “Bread” at the same time, with “Noa”.");
+    // What he has filled in elsewhere shows already, and she writes over it knowingly.
+    await expect(inside(hers, "Trip").getByRole("textbox", { name: "Salt" })).toHaveValue("Sea salt");
+    await inside(hers, "Trip").getByRole("textbox", { name: "Salt" }).fill("Rock salt");
+    await strip(hers).getByRole("button", { name: "Take Noa’s" }).click();
+    await expect(inside(hers, "Trip").getByRole("textbox", { name: "Bread" })).toHaveValue("Noa");
+    await expect(hers.getByText("Saved", { exact: true })).toBeVisible();
+    expect(await stored(address)).toContain("| Bread | {{field: Noa}} |\n| Salt | {{field: Rock salt}} |");
+
+    // Whoever takes the other one's and has nothing else to save is told that, too.
+    await inside(hers, "Trip").getByRole("textbox", { name: "Bread" }).fill("Mika again");
+    await expect.poll(() => stored(address)).toContain("{{field: Mika again}}");
+    await bread.fill("Noa again");
+    await strip(his).getByRole("button", { name: "Take Mika’s" }).click();
+    await expect(strip(his)).toHaveText("It stays as Mika filled it in.");
+    await expect(bread).toHaveValue("Mika again");
+    await expect(bread).not.toHaveClass(/clash/);
+  });
+
+  it("tells whoever leaves without saying which one stays what is not saved, to take along", async () => {
+    mayLog(/409/);
+    await published("Tides", "High at noon.");
+    const address = await list();
+    const [hers, his] = [await open(address, mika), await open(address, noa)];
+    await inside(hers, "Trip").getByRole("textbox", { name: "Salt" }).fill("Rock salt");
+    await expect(hers.getByText("Saved", { exact: true })).toBeVisible();
+    await inside(his, "Trip").getByRole("textbox", { name: "Salt" }).fill("Sea salt");
     await inside(his, "Trip").getByRole("textbox", { name: "Bread" }).fill("Noa");
-    await expect(his.getByText("Not saved: Mika changed the same lines in version 2.")).toBeVisible();
-    await expect(inside(his, "Trip").getByRole("textbox", { name: "Bread" })).toHaveValue("Noa");
-    await his.getByRole("button", { name: "Reload" }).click();
-    await expect(inside(his, "Trip").getByRole("textbox", { name: "Bread" })).toHaveValue("Mika");
+    await expect(strip(his)).toContainText("Mika filled in “Salt” at the same time, with “Rock salt”.");
+    await left(his).getByRole("link", { name: "Tides", exact: true }).click();
+    const told = "What you wrote for “Salt” on “Trip” is not saved: someone else filled in the same at the same time.";
+    await expect(said(his)).toContainText(told);
+    await expect(said(his).getByRole("button", { name: "Copy the text" })).toHaveAttribute(
+      "data-copy",
+      "Salt: Sea salt",
+    );
+    expect(await stored(address)).toContain("| Bread | {{field: Noa}} |\n| Salt | {{field: Rock salt}} |");
   });
 
   it("asks for a reload when somebody else has changed what there is to fill in", async () => {

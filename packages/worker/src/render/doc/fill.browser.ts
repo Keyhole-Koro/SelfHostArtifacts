@@ -2,6 +2,7 @@
 import { isConverting, make } from "../../ui/dom.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
 import type { Line } from "../frame/line.browser.ts";
+import type { HeldField } from "../messages.ts";
 import { type Field, fieldsIn, haveSameFields, marksWith, oneLine, withValues } from "./fields.ts";
 import { DOC_WORDS } from "./words.ts";
 
@@ -51,24 +52,34 @@ interface Saved {
  * Lets the person fill in the page once the screen around it says that they may (artifact:fill-on). Each change goes to
  * the screen as the whole text with the values in it, and the version that the text is from (artifact:fill-change). The
  * screen saves by itself, and sends back what is saved then, with what others have filled in (artifact:fill-saved).
+ *
+ * A field that the person and somebody else have both filled in since is held: it keeps what the person wrote and is
+ * marked, but that is not in the text. The screen asks which one stays (artifact:fill-choose), and all else is saved.
  */
 export function letFillIn(root: HTMLElement, md: string, shown: Map<number, HTMLElement>, line: Line): void {
-  let takeOver: ((newer: Saved) => void) | undefined;
-  line.hear(({ type, version, markdown }) => {
+  let filling: ReturnType<typeof beginFilling> | undefined;
+  line.hear(({ type, version, markdown, take }) => {
+    if (type === "artifact:fill-choose") return filling?.choose(take === "theirs");
     if (typeof version !== "number" || !Number.isInteger(version)) return;
-    if (type === "artifact:fill-on")
-      takeOver ??= beginFilling(root, { version, md, fields: fieldsIn(md) }, shown, line);
+    if (type === "artifact:fill-on") filling ??= beginFilling(root, { version, md, fields: fieldsIn(md) }, shown, line);
     if (type === "artifact:fill-saved" && typeof markdown === "string")
-      takeOver?.({ version, md: markdown, fields: fieldsIn(markdown) });
+      filling?.takeOver({ version, md: markdown, fields: fieldsIn(markdown) });
   });
 }
 
 type Input = HTMLTextAreaElement | HTMLInputElement;
 
-/** Gives the function that takes over what was saved later on. */
+/** Gives what takes over what was saved later on, and what puts into the held fields what the person has chosen. */
 function beginFilling(root: HTMLElement, drawn: Saved, shown: Map<number, HTMLElement>, line: Line) {
   let saved = drawn;
   const inputs = [...shown].map(([number, place]) => ({ number, input: inputFor(place) }));
+  /** The fields that somebody else has filled in too, each with what they wrote. */
+  const held = new Map<Input, string>();
+  const hold = (input: Input, theirs?: string): void => {
+    if (theirs === undefined) held.delete(input);
+    else held.set(input, theirs);
+    input.classList.toggle("clash", theirs !== undefined);
+  };
   attend(
     root,
     inputs.map(({ input }) => input),
@@ -77,27 +88,46 @@ function beginFilling(root: HTMLElement, drawn: Saved, shown: Map<number, HTMLEl
 
   function tellChanges(): void {
     const values = new Map<number, string | boolean>();
+    const waits: HeldField[] = [];
     for (const { number, input } of inputs) {
-      const value = valueIn(input);
-      if (value !== saved.fields[number]?.value) values.set(number, value);
+      const [value, theirs] = [valueIn(input), held.get(input)];
+      // Whoever writes what the other one has written has chosen.
+      if (value === saved.fields[number]?.value) hold(input);
+      else if (theirs === undefined) values.set(number, value);
+      else waits.push({ label: input.ariaLabel ?? "", theirs, mine: String(value) });
     }
     const markdown = withValues(saved.md, saved.fields, values);
-    line.tell({ type: "artifact:fill-change", version: saved.version, count: values.size, markdown });
+    const change = { type: "artifact:fill-change", version: saved.version, count: values.size, markdown } as const;
+    line.tell({ ...change, ...(waits.length && { held: waits }) });
   }
 
-  return (newer: Saved): void => {
+  function takeOver(newer: Saved): void {
     // When the items themselves have changed, an input could belong to another one by now. The person is asked to reload.
     if (!haveSameFields(saved.md, newer.md)) {
       line.tell({ type: "artifact:fill-stale" });
       return;
     }
     // An input that shows what was saved before takes the newer value, for somebody else may have filled it in. One that
-    // was changed since then keeps its own, which is saved next.
-    for (const { number, input } of inputs)
-      if (valueIn(input) === saved.fields[number]?.value) put(input, newer.fields[number]?.value ?? "");
+    // was changed since then keeps its own, which is saved next: unless the other one has changed it as well.
+    for (const { number, input } of inputs) {
+      const [mine, was, now = ""] = [valueIn(input), saved.fields[number]?.value, newer.fields[number]?.value];
+      if (mine === was) put(input, now);
+      else if (now !== was && now !== mine && typeof now === "string") hold(input, now);
+    }
     saved = newer;
     tellChanges();
-  };
+  }
+
+  /** The held fields take what the other one has saved, or what the person wrote there is saved now. */
+  function choose(isTheirs: boolean): void {
+    for (const [input, theirs] of [...held]) {
+      if (isTheirs) put(input, theirs);
+      hold(input);
+    }
+    tellChanges();
+  }
+
+  return { takeOver, choose };
 }
 
 const valueIn = (input: Input): string | boolean =>

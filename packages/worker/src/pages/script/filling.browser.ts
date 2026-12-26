@@ -1,10 +1,14 @@
 /**
  * The fields of a Markdown page are filled in where it is read (render/doc/fill.browser.ts), and saved by themselves: a
- * moment after the typing stops, and when the reader leaves. Each save makes a new version, which the site merges with
- * what others have saved meanwhile, as it does for the editor (pages/editing.ts). The line under the page says how it went.
+ * moment after the typing stops, and when the reader leaves. Each save makes a new version, which the site puts together
+ * with what others have saved meanwhile, field by field (pages/merging.ts): two who fill in different fields never
+ * collide. The line under the page says how it went.
+ *
+ * Only where somebody else has filled in the same field, the line asks which one stays. Until the reader has said so,
+ * what they wrote there waits in the page, nothing is saved over what the other one wrote, and all else is saved as ever.
  */
 import { takeLine } from "../../render/frame/line.browser.ts";
-import type { Arrived, ToFields } from "../../render/messages.ts";
+import type { Arrived, HeldField, ToFields } from "../../render/messages.ts";
 import { make } from "../../ui/dom.browser.ts";
 import { say } from "../../ui/frame/toast.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
@@ -44,10 +48,11 @@ interface Saved {
   /** The text that is saved now, if others had changed something too. */
   markdown?: string;
   error?: string;
-  /** Who has changed the same lines, */
+  /** Who has changed the same lines, or filled in the same `fields`, */
   by?: string;
   /** and in which version. */
   current_version?: number;
+  fields?: number[];
 }
 function readIn(answer: Answer | undefined): Saved {
   try {
@@ -56,6 +61,9 @@ function readIn(answer: Answer | undefined): Saved {
     return {}; // Something between here and the site has answered.
   }
 }
+
+/** A value as it is named in a line: the whole of it stands in the version that has it. */
+const short = (value: string): string => (value.length > 40 ? `${value.slice(0, 40)}…` : value);
 
 class Filling {
   readonly #stage: Stage;
@@ -70,13 +78,20 @@ class Filling {
   #timer: ReturnType<typeof setTimeout> | undefined;
   #isSaving = false;
   #isSure = false;
-  #hasSaved = false;
+  /** How the last save went, which is said as long as there is nothing else to say. */
+  #lastSaved: Line | undefined;
   /** Others have saved something in the same instant so many times. */
   #races = 0;
   /** The same page was opened in the frame once more. It has no fields to fill in, so what waits is only here. */
   #isReopened = false;
   /** Nothing is saved any more: the reader has to open the page anew. */
   #isStopped = false;
+  /** The fields that somebody else has filled in too, while the reader is asked which one stays. */
+  #held: HeldField[] | undefined;
+  /** Who that was, if the site has said so. */
+  #by = "";
+  /** What the page tells next is saved without waiting for more: the reader has waited for it already. */
+  #isDue = false;
 
   constructor(stage: Stage, open: Open) {
     this.#stage = stage;
@@ -104,28 +119,49 @@ class Filling {
   #say(line?: Line): void {
     if (!this.#isLeft) this.#stage.strip.say("filling", line);
   }
+  /** How the saving goes. What the reader is asked stays in its place. */
+  #sayHow(line?: Line): void {
+    this.#say(this.#held ? this.#question(this.#held) : line);
+  }
   #later(ms: number): void {
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => this.save(), ms);
   }
 
-  #hear({ type, version, markdown, count }: Arrived): void {
+  #hear({ type, version, markdown, count, held }: Arrived): void {
     if (type === "artifact:fill-stale") {
       this.#text = undefined;
       this.#stop(t.otherFields);
     }
     if (type !== "artifact:fill-change" || version !== this.#base || this.#isStopped) return;
     if (typeof markdown !== "string" || !Number.isInteger(count)) return;
+    this.#held = Array.isArray(held) && held.length ? (held as HeldField[]) : undefined;
     if (count) {
       fillings.add(this);
       this.#text = markdown;
-      this.#say({ words: t.saving, isUrgent: true });
-      this.#later(PAUSE);
+      this.#sayHow({ words: t.saving, isUrgent: true });
+      this.#later(this.#isDue ? 0 : PAUSE);
     } else {
       this.#text = undefined;
       clearTimeout(this.#timer);
-      if (!this.#isSaving) this.#say(this.#hasSaved ? { words: t.saved } : undefined);
+      if (!this.#isSaving) this.#sayHow(this.#lastSaved);
     }
+    this.#isDue = false;
+  }
+
+  /** Which one stays in the fields that somebody else has filled in too. */
+  #question([first, ...more]: HeldField[]): Line {
+    const choose = (take: "mine" | "theirs") => () => {
+      this.#isDue = true;
+      if (take === "theirs") this.#lastSaved = { words: t.tookTheirs(this.#by) };
+      this.#tell({ type: "artifact:fill-choose", take });
+    };
+    return {
+      words: t.sameField(this.#by, first!.label, short(first!.theirs), more.length),
+      act: { says: t.keepMine, does: choose("mine") },
+      or: { says: t.takeTheirs(this.#by), does: choose("theirs") },
+      isUrgent: true,
+    };
   }
 
   async save(): Promise<void> {
@@ -136,7 +172,7 @@ class Filling {
     this.#text = undefined;
     this.#isSaving = true;
     this.#isSure = new Blob([body]).size < SURE;
-    this.#say({ words: t.saving, isUrgent: true });
+    this.#sayHow({ words: t.saving, isUrgent: true });
     const answer = await post(`/a/${this.#page}/edit`, (token) => ({
       headers: { "x-csrf": token, "content-type": "application/json" },
       body,
@@ -151,7 +187,9 @@ class Filling {
 
   /** `merged` is the text that is saved now, if it is another one than this. */
   #saved(version: number, markdown: string, merged: string | undefined): void {
-    this.#hasSaved = true;
+    // The fields show what others have filled in. What they have changed around them does not show.
+    const show = { says: t.show, does: () => this.#stage.showLatest() };
+    this.#lastSaved = merged === undefined ? { words: t.saved } : { words: t.savedWithOthers, act: show };
     this.#races = 0;
     if (this.#text !== undefined && (this.#isLeft || this.#isReopened)) {
       // It was written while this was on its way, and has all of that in it. What others have changed it has not, which
@@ -167,12 +205,18 @@ class Filling {
     if (this.#isReopened || this.#isLeft) return;
     this.#open.version = version;
     this.#tell({ type: "artifact:fill-saved", version, markdown: merged ?? markdown });
-    // The fields show what others have filled in. What they have changed around them does not show.
-    if (merged === undefined) this.#say({ words: t.saved });
-    else this.#say({ words: t.savedWithOthers, act: { says: t.show, does: () => this.#stage.showLatest() } });
+    this.#sayHow(this.#lastSaved);
   }
 
-  #failed(answer: Answer | undefined, { error, by, current_version }: Saved, markdown: string): void {
+  #failed(answer: Answer | undefined, told: Saved, markdown: string): void {
+    const { by, current_version } = told;
+    const isSameField = answer?.status === 409 && told.fields && typeof told.markdown === "string" && current_version;
+    // Only the fields of the page as it stands there can be asked about.
+    if (isSameField && !this.#isLeft && !this.#isReopened) this.#clashed(current_version, told.markdown!, by);
+    else this.#refused(answer, told, markdown);
+  }
+
+  #refused(answer: Answer | undefined, { error, by, current_version }: Saved, markdown: string): void {
     this.#text ??= markdown;
     const act = { says: t.tryAgain, does: () => this.save() };
     // Another save has landed in the same instant. The next one is merged with it.
@@ -187,6 +231,21 @@ class Filling {
     }
   }
 
+  /**
+   * Somebody else has filled in one of the same fields, in the version that is the latest now. The page takes that over:
+   * it shows what others have filled in, keeps what the reader wrote, and says in which fields both have written.
+   */
+  #clashed(version: number, now: string, by = ""): void {
+    this.#by = by;
+    this.#races = 0;
+    this.#base = version;
+    this.#open.version = version;
+    // What waits is a change of the old text. The page sends it again as one of this, without what is in those fields.
+    this.#text = undefined;
+    this.#isDue = true;
+    this.#tell({ type: "artifact:fill-saved", version, markdown: now });
+  }
+
   #stop(words: string, reload: () => unknown = () => this.#stage.showLatest()): void {
     clearTimeout(this.#timer);
     this.#isStopped = true;
@@ -196,6 +255,11 @@ class Filling {
 
   /** The fields are gone, with the page. */
   #leave(): void {
+    // What the reader was asked about is not saved over what the other one wrote. They can take it along.
+    if (this.#held && this.#stage.over.aborted && !this.#isStopped) {
+      const written = this.#held.map(({ label, mine }) => `${label}: ${mine}`).join("\n");
+      sayWithCopy(t.leftAsked(this.#title, this.#held[0]!.label, this.#held.length - 1), written);
+    }
     if (!this.#isStopped) void this.save();
     // Whoever has opened the page anew has read why it was not saved.
     else if (this.#stage.over.aborted) this.#lose();
@@ -205,12 +269,17 @@ class Filling {
   /** It cannot be saved, and the reader is somewhere else already. They can take the text along. */
   #lose(): void {
     if (this.#text === undefined) return;
-    const copy = make("button", { type: "button" }, t.copy);
-    copy.dataset["copy"] = this.#text;
-    copy.dataset["copied"] = t.copied;
-    say(t.lost(this.#title), copy);
+    sayWithCopy(t.lost(this.#title), this.#text);
     this.#text = undefined;
   }
+}
+
+/** Says what could not be saved to whoever is elsewhere by now, with a button that takes it along. */
+function sayWithCopy(words: string, written: string): void {
+  const copy = make("button", { type: "button" }, t.copy);
+  copy.dataset["copy"] = written;
+  copy.dataset["copied"] = t.copied;
+  say(words, copy);
 }
 
 export function fillIn(stage: Stage): void {

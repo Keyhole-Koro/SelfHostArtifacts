@@ -321,6 +321,17 @@
   min-height: 32px;
   margin-inline-start: auto;
 }
+/* A question has two answers, side by side. Where the words would get narrow beside them, they stand under the words. */
+.strip .btn + .btn {
+  margin-inline-start: 0;
+}
+.strip:has(.btn + .btn) {
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.strip:has(.btn + .btn) p {
+  flex: 1 1 20em;
+}
 
 /* ---- Around it ---- */
 /* The pages near it hang under the place with all of them. */

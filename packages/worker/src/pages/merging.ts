@@ -6,6 +6,7 @@ import type { VersionFile } from "@rolltop/shared";
 import { type Merged, merge3, type Part } from "../core/merge.ts";
 import { Refusal } from "../core/refusal.ts";
 import type { Work } from "../core/work.ts";
+import { filledInto } from "../render/doc/fields.ts";
 import { readText, readToChange } from "./blobs.ts";
 import type { Save } from "./editing.ts";
 import { conflict } from "./publish.ts";
@@ -20,6 +21,25 @@ export async function mergeMarkdown(work: Work, version: VersionRow, save: Save,
   if (both?.conflicts === 0) return both.text;
   const { text: merged, conflicts, parts } = both ?? {};
   throw conflict(work, version.version, { by, ...(both && { merged, conflicts, parts }) });
+}
+
+/**
+ * The same for what somebody has filled in where they read the page (render/doc/fields.ts): that is put together field
+ * by field, so that two who fill in rows of the same table never collide. Only where both have filled in the same field
+ * it refuses, and tells which `fields` these are, with the text as it is now: they say there which one stays, and save it
+ * as a change of that text. What is more than values in fields is merged line by line, like any other text.
+ */
+export async function mergeFilled(work: Work, version: VersionRow, save: Save, written: string): Promise<string> {
+  const base = save.merge ? await getVersion(work.db, version.artifact_id, save.base_version) : undefined;
+  const was = base?.entry.endsWith(".md") ? base.files[base.entry] : undefined;
+  const [before, now] = await Promise.all(
+    [was, version.files[version.entry]].map((file) => file && readToChange(work.blobs, file)),
+  );
+  const filled = before === undefined || now === undefined ? undefined : filledInto(before, written, now);
+  if (!filled) return mergeMarkdown(work, version, save, written);
+  if (filled.clashes.length === 0) return filled.text;
+  const by = await savedBy(work.db, version.artifact_id, version.version);
+  throw conflict(work, version.version, { by, markdown: now, fields: filled.clashes });
 }
 
 /** The same for each of an HTML page's changed files. Of those that cannot be put together it tells the `parts`. */

@@ -100,13 +100,26 @@ export type ToFrame =
   /** To the preview: which file it shows, and the texts of that and of all that are others now. */
   | { type: "artifact:preview"; page: string; texts: Texts };
 
-/** On the line, from the fields of a page that is being filled in. */
-export type FromFields =
-  { type: "artifact:fill-change"; version: number; count: number; markdown: string } | { type: "artifact:fill-stale" };
+/** A field that the reader and somebody else have both filled in: what it is for, and what each of them wrote. */
+export interface HeldField {
+  label: string;
+  theirs: string;
+  mine: string;
+}
 
-/** On the line, to them. */
+/**
+ * On the line, from the fields of a page that is being filled in. `held` are the fields that somebody else has filled in
+ * too: what the reader wrote there is not in the text, and waits in the page until they have said which one stays.
+ */
+export type FromFields =
+  | { type: "artifact:fill-change"; version: number; count: number; markdown: string; held?: HeldField[] }
+  | { type: "artifact:fill-stale" };
+
+/** On the line, to them. The last says which one stays in the fields that are held. */
 export type ToFields =
-  { type: "artifact:fill-on"; version: number } | { type: "artifact:fill-saved"; version: number; markdown: string };
+  | { type: "artifact:fill-on"; version: number }
+  | { type: "artifact:fill-saved"; version: number; markdown: string }
+  | { type: "artifact:fill-choose"; take: "mine" | "theirs" };
 
 export type Message = FromFrame | ToFrame | FromFields | ToFields;
 

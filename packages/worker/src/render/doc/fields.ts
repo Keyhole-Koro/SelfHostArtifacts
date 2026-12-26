@@ -84,6 +84,23 @@ export function haveSameFields(md: string, other: string): boolean {
   return these.length === those.length && these.every((purpose, i) => purpose === those[i]);
 }
 
+/**
+ * What two have filled in at the same time, put together field by field: `written` is `was` with other values in some
+ * fields, and `now` is what somebody else has saved meanwhile. Each field is a thing of its own, however near they
+ * stand: the text is `now` with the values that `written` has changed. `clashes` are the fields, by their numbers, that
+ * both have filled in, each in another way. There the text has what was `written`, and whoever saves it is asked first.
+ *
+ * Undefined when that cannot be said: `now` has other fields than `was`, or more than values were written.
+ */
+export function filledInto(was: string, written: string, now: string): { text: string; clashes: number[] } | undefined {
+  const [before, mine, theirs] = [fieldsIn(was), fieldsIn(written), fieldsIn(now)];
+  if (mine.length !== before.length || !haveSameFields(was, now)) return undefined;
+  const values = new Map(mine.flatMap(({ value }, i) => (value === before[i]!.value ? [] : [[i, value] as const])));
+  if (withValues(was, before, values) !== written) return undefined;
+  const clashes = [...values.keys()].filter((i) => ![before[i]!.value, values.get(i)].includes(theirs[i]!.value));
+  return { text: withValues(now, theirs, values), clashes };
+}
+
 /** What each field is for: its line with nothing filled in, under the heading above it. */
 function purposesOf(md: string): string[] {
   const fields = fieldsIn(md);
