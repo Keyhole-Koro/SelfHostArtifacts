@@ -1,27 +1,19 @@
-import {
-  MAX_TEXT_CHARS,
-  markdownLinks,
-  pageLinks,
-  pageText,
-  projectSchema,
-  SHA256_HEX,
-  type VersionFile,
-} from "@artifact/shared";
+import { MAX_TEXT_CHARS, markdownLinks, pageLinks, pageText, projectSchema, SHA256_HEX } from "@artifact/shared";
 import { z } from "zod";
 import { utf8 } from "../core/encoding.ts";
-import { type Merged, merge3 } from "../core/merge.ts";
 import { Refusal } from "../core/refusal.ts";
 import { checked } from "../core/request.ts";
 import type { Reader, Work } from "../core/work.ts";
 import { mayChangeProject, projectNamed } from "../projects/projects.ts";
 import { folderOf } from "../render/links.ts";
-import { editableFiles, MAX_SOURCE_BYTES } from "../render/source.ts";
 import type { Clock } from "../ui/when.ts";
 import { readText, storeText } from "./blobs.ts";
 import { isPutIn } from "./editor/text/picture-paths.ts";
 import { homeOf } from "./lists.ts";
+import { mergeFiles, mergeMarkdown, refuseMarks } from "./merging.ts";
 import { instructsAgents, mayChange, noSuchVersion, pageToChange } from "./pages.ts";
 import { conflict, createPage, type How, type Made, resolveFiles, saveVersion } from "./publish.ts";
+import { entriesOfOthers } from "./sets.ts";
 import { type ArtifactRow, getArtifact, getVersion, type NewVersion, savedBy, type VersionRow } from "./store.ts";
 import { startingFrom } from "./templates.ts";
 
@@ -142,9 +134,30 @@ export async function pageToEdit(reader: Reader, id: string): Promise<Edited> {
   const page = await pageToChange(reader, id);
   const version = await getVersion(reader.db, id, page.current_version);
   if (!version) throw new Refusal(404, "not_found", "404 Not Found");
-  if (!/\.(md|html?)$/i.test(version.entry))
-    throw new Refusal(400, "not_editable", "This page cannot be changed in the browser.");
+  if (!canBeEdited(version)) throw notEditable();
   return { page, version };
+}
+export const canBeEdited = ({ entry }: Pick<VersionRow, "entry">): boolean => /\.(md|html?)$/i.test(entry);
+export const notEditable = () => new Refusal(400, "not_editable", "This page cannot be changed in the browser.");
+
+const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+const MAX_SOURCE_BYTES = 1_000_000;
+const TEXTS = /\.(html?|css|m?js|json|svg|txt|md|csv|xml|ya?ml)$/i;
+
+/**
+ * The files of a version that can be changed as text: the one that the page begins with first, then folder by folder. Pages
+ * that were published together have all files in common. What another one of them begins with is changed there, and may be
+ * closed to whoever changes this one.
+ */
+export async function filesToEdit(db: D1Database, { page, version }: Edited): Promise<string[]> {
+  const { entry, files } = version;
+  const theirs = new Set(await entriesOfOthers(db, page));
+  const all = Object.entries(files)
+    .filter(([path, { size }]) => TEXTS.test(path) && size <= MAX_SOURCE_BYTES && (path === entry || !theirs.has(path)))
+    .map(([path]) => path)
+    .sort((a, b) => order(folderOf(a), folderOf(b)) || order(a, b));
+  return all.includes(entry) ? [entry, ...all.filter((path) => path !== entry)] : all;
 }
 
 export const saveSchema = z.object({
@@ -171,8 +184,9 @@ export interface Saved {
   version: number;
   /** Whether that has changes that somebody else saved meanwhile. */
   merged: boolean;
-  /** A Markdown page's text after such a merge, for whoever wrote in it to go on from. */
+  /** After such a merge: the text of a page in Markdown, or the files that were sent, for whoever goes on from there. */
   markdown?: string;
+  files?: Record<string, string>;
 }
 
 /** Makes the next version of a page from what somebody wrote in its editor. */
@@ -230,7 +244,7 @@ async function withPictures(
 
 async function saveFiles(work: Work, edited: Edited, save: Save, written: Record<string, string>): Promise<Saved> {
   const { version } = edited;
-  const editable = new Set(editableFiles(version.files, version.entry));
+  const editable = new Set(await filesToEdit(work.db, edited));
   for (const [path, text] of Object.entries(written)) {
     if (!editable.has(path)) throw new Refusal(400, "bad_path", `${path} cannot be changed here.`);
     if (utf8(text).length > MAX_SOURCE_BYTES) throw new Refusal(413, "too_large", `${path} is over 1 MB.`);
@@ -245,7 +259,8 @@ async function saveFiles(work: Work, edited: Edited, save: Save, written: Record
   }
   const said = () => saidInHtml(work, version.entry, files, texts);
   const notes = { merged, files: Object.keys(texts).length };
-  return { version: await saveIfNew(work, edited, save, files, said, { notes }), merged };
+  const number = await saveIfNew(work, edited, save, files, said, { notes });
+  return { version: number, merged, ...(merged ? { files: texts } : {}) };
 }
 
 /** Makes the next version with these files, and says which one it is, or the current one when nothing is new. */
@@ -274,70 +289,4 @@ async function saveIfNew(
     how,
   );
   return made.version;
-}
-
-// --- What somebody else saved meanwhile ---
-
-/** Merges a text into the one of the current version, or refuses, with the marks where both changed the same lines. */
-async function mergeMarkdown(work: Work, version: VersionRow, save: Save, written: string): Promise<string> {
-  const by = await savedBy(work.db, version.artifact_id, version.version);
-  const base = save.merge ? await getVersion(work.db, version.artifact_id, save.base_version) : undefined;
-  const was = base?.entry.endsWith(".md") ? base.files[base.entry] : undefined;
-  const both = await mergeText(work, was, written, version.files[version.entry]!, `v${version.version} by ${by}`);
-  if (both?.conflicts === 0) return both.text;
-  const { text: merged, conflicts, parts } = both ?? {};
-  throw conflict(work, version.version, { by, ...(both && { merged, conflicts, parts }) });
-}
-
-/** The same for each of an HTML page's changed files. */
-async function mergeFiles(
-  work: Work,
-  version: VersionRow,
-  save: Save,
-  written: Record<string, string>,
-): Promise<Record<string, string>> {
-  const by = await savedBy(work.db, version.artifact_id, version.version);
-  const versions = new Map<number, VersionRow | undefined>([[version.version, version]]);
-  const versionAt = async (number: number) => {
-    if (!versions.has(number)) versions.set(number, await getVersion(work.db, version.artifact_id, number));
-    return versions.get(number);
-  };
-  if (!save.merge || !(await versionAt(save.base_version))) throw conflict(work, version.version, { by });
-  const merged_files: Record<string, string> = {};
-  let conflicts = 0;
-  for (const [path, text] of Object.entries(written)) {
-    const was = (await versionAt(save.file_bases?.[path] ?? save.base_version))?.files[path];
-    const both = await mergeText(work, was, text, version.files[path]!, `v${version.version} by ${by}`);
-    if (!both) throw conflict(work, version.version, { by });
-    merged_files[path] = both.text;
-    conflicts += both.conflicts;
-  }
-  if (conflicts > 0) throw conflict(work, version.version, { by, merged_files, conflicts });
-  return merged_files;
-}
-
-/** Merges what somebody wrote into the file as it is `now`. `was` is the file that they started from. */
-async function mergeText(
-  { blobs }: Work,
-  was: VersionFile | undefined,
-  written: string,
-  now: VersionFile,
-  theirs: string,
-): Promise<Merged | undefined> {
-  const [before, after] = await Promise.all([was && readText(blobs, was), readText(blobs, now)]);
-  if (before === undefined || after === undefined) return undefined;
-  return merge3(before, written, after, { mine: "your text", theirs });
-}
-
-/** The marks that mergeText leaves. Others are the page's own: it may be about git. */
-const MARKS = /^(<<<<<<< your text|>>>>>>> v\d+ by .*)$/m;
-
-/** Refuses a text that still has the marks of a merge, unless they were in the page before. */
-async function refuseMarks({ blobs }: Work, what: "text" | "source", text: string, now: VersionFile): Promise<void> {
-  if (!MARKS.test(text) || MARKS.test((await readText(blobs, now)) ?? "")) return;
-  throw new Refusal(
-    400,
-    "conflict_marks",
-    `The ${what} still has conflict marks (<<<<<<< and >>>>>>>). Keep what should stay and remove them.`,
-  );
 }

@@ -72,6 +72,27 @@ export const EDIT_WORDS = inLanguages({
     remove: "Remove",
     asMarkdown: "Markdown",
 
+    // The files of a page in HTML, and the page beside them
+    textOf: (path: string) => `Text of ${path}`,
+    files: "Files of the page",
+    changed: "changed",
+    notOpened: (path: string) => `${path} could not be opened.`,
+    find: "Find",
+    findWords: "Find in this file",
+    replaceWith: "Replace with",
+    previous: "The one before",
+    next: "The next one",
+    replace: "Replace",
+    replaceAll: "All",
+    close: "Close",
+    shown: "What is shown",
+    views: { code: "Code", both: "Both", page: "Page" },
+    preview: "The page as it becomes",
+    pressThere: "Press words in the page to come to their place in the code.",
+    notWritten: "These words do not stand in the file as they are. A script may have put them into the page.",
+    /** What CodeMirror says to whoever hears what happens. */
+    phrases: {} as Record<string, string>,
+
     // What stands in the text for something that only the page shows
     macros: {
       toc: "Table of contents",
@@ -185,6 +206,31 @@ export const EDIT_WORDS = inLanguages({
     fieldValue: "記入した内容",
     remove: "外す",
     asMarkdown: "Markdown",
+
+    textOf: (path) => `${path}の中身`,
+    files: "ページのファイル",
+    changed: "変更あり",
+    notOpened: (path) => `${path}を開けませんでした。`,
+    find: "探す",
+    findWords: "このファイルの中で探す",
+    replaceWith: "置き換える言葉",
+    previous: "前へ",
+    next: "次へ",
+    replace: "置き換える",
+    replaceAll: "すべて",
+    close: "閉じる",
+    shown: "表示するもの",
+    views: { code: "コード", both: "両方", page: "見た目" },
+    preview: "変更後のページ",
+    pressThere: "ページの文字を押すと、コードのその場所へ移ります。",
+    notWritten: "この文字は、ファイルの中にそのままでは見つかりません。スクリプトが書いたものかもしれません。",
+    phrases: {
+      "current match": "見つけた所",
+      "on line": "行",
+      "replaced match on line $": "$行目を置き換えました",
+      "replaced $ matches": "$か所を置き換えました",
+      "Selection deleted": "選んだ所を消しました",
+    },
 
     macros: {
       toc: "目次",

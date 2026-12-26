@@ -414,6 +414,7 @@ img.ProseMirror-separator {
 }
 .sides {
   display: grid;
+  align-content: start;
   gap: 28px;
   padding: 32px var(--side) 64px;
   outline: none;

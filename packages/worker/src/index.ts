@@ -21,7 +21,7 @@ import { ISSUE_SCRIPT } from "./issues/screens/writer.ts";
 import { hooks } from "./issues/webhook.ts";
 import { commentAnswers } from "./pages/screens/comments.ts";
 import { compareScreen } from "./pages/screens/compare.ts";
-import { EDIT_SCRIPT, editScreen } from "./pages/screens/edit.ts";
+import { CODE_SCRIPT, EDIT_SCRIPT, editScreen } from "./pages/screens/edit.ts";
 import { feedScreens } from "./pages/screens/feed.ts";
 import { frameAnswers } from "./pages/screens/frame.ts";
 import { manageAnswers } from "./pages/screens/manage.ts";
@@ -100,6 +100,7 @@ const ASSETS = [
   PAGE_SCRIPT,
   PIP_SCRIPT,
   EDIT_SCRIPT,
+  CODE_SCRIPT,
   PUBLIC_SCRIPT,
   SECRET_SCRIPT,
 ];

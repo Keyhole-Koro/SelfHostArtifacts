@@ -11,35 +11,24 @@ import { includedId, macrosIn } from "../../render/macros.ts";
 import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { type Icon, icon } from "../../ui/icons.ts";
 import type { Screen } from "../../ui/screen.ts";
-import { readText } from "../blobs.ts";
+import { readToChange } from "../blobs.ts";
 import { hasWideEnds } from "../editor/line-ends.ts";
 import type { DeedName } from "../editor/text/commands.ts";
 import { EDIT_WORDS } from "../editor/words.ts";
 import { labelsQuery } from "../lists.ts";
 import type { ArtifactRow, VersionRow } from "../store.ts";
-import { draftName } from "./page-shown.ts";
+import { type About, type Again, card, editForm, named, RULE, tool, toolLine } from "./edit-parts.ts";
 
 /** How many labels there are to choose from. */
 const MOST_LABELS = 40;
 
-/** What stands there in place of the page: what somebody has sent, which could not be put into it. */
-export interface Again {
-  title: string;
-  markdown: string;
-  /** What they have to do about it. */
-  says: string;
-}
-
 export async function textEditor(work: Work, page: ArtifactRow, version: VersionRow, again?: Again) {
-  const { id, title } = page;
   const reader = personOf(work.actor) ?? undefined;
   const [now, { token }] = await Promise.all([
-    readText(work.blobs, version.files[version.entry]!),
-    mintContentToken(work.env.CONTENT_TOKEN_SECRET, id, version.version, undefined, reader),
+    readToChange(work.blobs, version.files[version.entry]!),
+    mintContentToken(work.env.CONTENT_TOKEN_SECRET, page.id, version.version, undefined, reader),
   ]);
-  // To write over a text that could not be read would lose it.
-  if (now === undefined) throw new Refusal(410, "text_gone", "The text of this page could not be read.");
-  const text = again?.markdown ?? now;
+  const text = again?.text ?? (now ?? "").replace(/^\ufeff/, "");
   const included = macrosIn(text).flatMap(({ name, arg }) => (name === "include" && includedId(arg)) || []);
   return {
     queries: [
@@ -48,67 +37,53 @@ export async function textEditor(work: Work, page: ArtifactRow, version: Version
       labelsQuery(work),
     ],
     draw(screen: Screen, [titles = [], labels = []]: readonly (AnyRows | undefined)[]): Html {
+      // To write over a text that could not be read would lose it.
+      if (now === undefined) throw new Refusal(410, "text_gone", "The text of this page could not be read.");
       const t = EDIT_WORDS[screen.lang];
       const known = (titles as { id: string; title: string }[]).map((one) => [one.id, one.title]);
-      const about = attributes({
-        "data-own": true,
-        "data-page": id,
-        "data-title": title,
-        "data-version": version.version,
-        "data-name": draftName(screen.viewer, id),
-        // The folder that the text is in: there are its pictures, for whoever writes in it and for a while.
-        "data-files": `/c/${token}/${encodeURI(folderOf(version.entry))}`,
-        "data-titles": JSON.stringify(Object.fromEntries(known)),
-        "data-wide-ends": hasWideEnds(now),
+      return editForm(screen, {
+        page,
+        version,
+        writes: "text",
+        about: {
+          // The folder that the text is in: there are its pictures, for whoever writes in it and for a while.
+          "data-files": `/c/${token}/${encodeURI(folderOf(version.entry))}`,
+          "data-titles": JSON.stringify(Object.fromEntries(known)),
+          "data-wide-ends": hasWideEnds(now),
+        },
+        tools: tools(t, (labels as { label: string }[]).slice(0, MOST_LABELS)),
+        field: { name: "markdown", label: t.asField, text },
+        again,
       });
-      const hidden = { csrf: screen.viewer.csrf, base_version: version.version, title_was: title };
-      // The browser takes the first line break of a field as none of its text.
-      return html`<form class="editor" id="edit" method="post" action="/a/${id}/edit">${Object.entries(hidden).map(
-        ([name, value]) => html`<input type="hidden" name="${name}" value="${value}">`,
-      )}${tools(t, (labels as { label: string }[]).slice(0, MOST_LABELS))}<div class="written"${about}></div><textarea class="late" name="markdown" aria-label="${t.asField}">
-${text}</textarea><div class="strip" role="status" data-own>${again && html`<p>${again.says}</p>`}</div></form>`;
     },
   };
 }
 
-// --- The tools, in one line. Some of them open a card (../editor/tools.browser.ts) ---
-
 type Words = (typeof EDIT_WORDS)["en"];
-type About = Parameters<typeof attributes>[0];
-
-const RULE = html`<hr>`;
 
 function tools(t: Words, labels: readonly { label: string }[]): Html {
-  const tool = (does: keyof Words["deeds"], sign: Icon, keys?: string) =>
-    html`<button type="button" class="tool" data-does="${does}"${named(t.deeds[does], keys)}>${icon(sign, 20)}</button>`;
+  const of = (does: keyof Words["deeds"], sign: Icon, keys?: string) => tool(does, sign, t.deeds[does], keys);
   const all: Piece[] = [
     kinds(t),
     RULE,
-    tool("strong", "bold", "Ctrl+B"),
-    tool("em", "italic", "Ctrl+I"),
-    tool("strike", "strike"),
-    tool("code", "code", "Ctrl+E"),
+    of("strong", "bold", "Ctrl+B"),
+    of("em", "italic", "Ctrl+I"),
+    of("strike", "strike"),
+    of("code", "code", "Ctrl+E"),
     RULE,
-    tool("bullets", "list"),
-    tool("numbers", "numbers"),
-    tool("tasks", "issues"),
+    of("bullets", "list"),
+    of("numbers", "numbers"),
+    of("tasks", "issues"),
     RULE,
     links(t),
     things(t, labels),
     RULE,
-    tool("undo", "undo", "Ctrl+Z"),
-    tool("redo", "redo", "Ctrl+Y"),
+    of("undo", "undo", "Ctrl+Z"),
+    of("redo", "redo", "Ctrl+Y"),
     html`<button type="button" class="tool text" data-markdown aria-pressed="false">${t.asMarkdown}</button>`,
   ];
-  return html`<div class="tools" role="toolbar" aria-label="${t.tools}">${all}</div>`;
+  return toolLine(t.tools, all);
 }
-
-/** An icon says nothing by itself. The keys are those of most computers, and the script knows when it is a Mac. */
-const named = (says: string, keys?: string): Piece =>
-  attributes({ "aria-label": says, title: keys ? `${says} (${keys})` : says });
-
-const card = (name: string, summary: Html, inner: Piece): Html =>
-  html`<details class="menu" data-menu data-card="${name}">${summary}<div class="pop">${inner}</div></details>`;
 
 const line = (says: string, about: About, sign?: Icon, back = false): Html =>
   html`<button type="button" class="row${back && " back"}"${attributes(about)}>${sign && html`<span class="ic">${icon(sign, 18)}</span>`}<span class="t">${says}</span></button>`;

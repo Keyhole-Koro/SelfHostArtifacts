@@ -26,8 +26,8 @@ const BEAT = 20;
 /** Another save has landed in the same instant. The site puts both together when it is asked again, so often at most. */
 const RACES = 2;
 
-/** What there is to say, the most important first: how saving goes, what one has to choose, … */
-const ABOUT = ["saving", "clash", "pictures", "kept", "newer", "others"] as const;
+/** What there is to say, the most important first: how saving goes, what one has to choose, … and what one could do. */
+const ABOUT = ["saving", "clash", "files", "kept", "newer", "others", "hint"] as const;
 type About = (typeof ABOUT)[number];
 
 /** What the site says to a save (pages/editing.ts). */
@@ -35,8 +35,9 @@ export interface Saved {
   version: number;
   /** Whether that has changes of others in it, too. */
   merged: boolean;
-  /** The text that is saved, if it is another one than what was sent. */
+  /** The text that is saved, or those of the files, where that is another one than what was sent. */
   markdown?: string;
+  files?: Record<string, string>;
   /** Where to go from here. */
   to: string;
 }
@@ -228,6 +229,15 @@ export class Editor {
 
   // --- Saving ---
 
+  /** Sends what is to be saved. Undefined when the site cannot be reached. */
+  send(body: object): Promise<Answer | undefined> {
+    const headers = { "content-type": "application/json" };
+    return post(`/a/${this.page}/edit`, (token) => ({
+      headers: { ...headers, "x-csrf": token },
+      body: JSON.stringify(body),
+    }));
+  }
+
   async #submitted(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (this.#isSaving || this.#sheet.isChoosing()) return;
@@ -270,7 +280,8 @@ export class Editor {
   #why(answer: Answer | undefined): Line {
     if (!answer) return { words: t.notReached, act: { says: t.again, does: () => this.#form.requestSubmit() } };
     if (!isSignedOut(answer)) return { words: refusalWords(answer.status, answer.text, lang) };
-    const does = () => location.assign(`/auth/login?next=${encodeURIComponent(location.pathname)}`);
+    const back = encodeURIComponent(location.pathname + location.search);
+    const does = () => location.assign(`/auth/login?next=${back}`);
     return { words: t.signedOut, act: { says: t.signIn, does } };
   }
 

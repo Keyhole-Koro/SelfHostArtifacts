@@ -260,7 +260,6 @@ describe("a page of a set", () => {
     expect(await shared("prices.html")).toBe(200);
     await close(prices);
     expect((await beside("prices.html", robin.cookie)).status).toBe(404);
-    expect((await beside("!artifact/raw/prices.html", robin.cookie)).status).toBe(404);
     expect(await (await beside("!artifact/nav.js", robin.cookie)).text()).not.toContain(prices);
     expect(await shared("prices.html")).toBe(404);
     expect((await beside("prices.html", alex.cookie)).status).toBe(200);

@@ -91,6 +91,12 @@ describe("two sides of a text", () => {
     );
   });
 
+  it("both stay line by line in code, where an empty line would be a change of its own", () => {
+    const both = { mine: ["  color: red;"], theirs: ["  color: blue;"] };
+    expect(chosenLines(both, "both", true)).toEqual(["  color: red;", "  color: blue;"]);
+    expect(chosenLines({ mine: [], theirs: ["  color: blue;"] }, "both", true)).toEqual(["  color: blue;"]);
+  });
+
   it("of what one has taken away, the other's stays, unless somebody says that it goes", () => {
     const [gone, other] = [base.replace("High at noon.\n\n", ""), base.replace("noon", "two")];
     expect(chosen(base, gone, other, "both")).toBe(other);

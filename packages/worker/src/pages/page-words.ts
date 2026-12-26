@@ -12,6 +12,7 @@ export const PAGE_REFUSED = inLanguages<Refused>({
     version_conflict: "This page has become another one meanwhile, so what you wrote has no place in it.",
     conflict_marks:
       "There are still lines with <<<<<<<, ======= or >>>>>>> in it. Keep what should stay, and delete them.",
+    bad_path: "The page has one of these files no more, or it cannot be changed here.",
   },
   ja: {
     not_found: "このページは、もうないか、あなたには公開されていません。",
@@ -36,6 +37,7 @@ export const PAGE_REFUSED = inLanguages<Refused>({
     missing_blobs: "届いていないファイルがあります。もう一度お試しください。",
     version_conflict: "書いている間に別の形のページになったため、書いたものを入れる所がありません。",
     conflict_marks: "<<<<<<<、=======、>>>>>>> の行が残っています。残す文だけにして、その行を消してください。",
+    bad_path: "変えたファイルの中に、いまのページにないものか、ここでは変えられないものがあります。",
     bad_request: "送られたものを読めませんでした。題名は、1 文字以上 200 文字までです。",
   },
 });

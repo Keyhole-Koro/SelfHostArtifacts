@@ -63,8 +63,8 @@ export async function signedJson(device: TestDevice, method: string, path: strin
   return signedFetch(device, method, path, { body: JSON.stringify(json) });
 }
 
-export async function uploadBlob(device: TestDevice, text: string): Promise<string> {
-  const bytes = utf8(text);
+export async function uploadBlob(device: TestDevice, content: string | Uint8Array<ArrayBuffer>): Promise<string> {
+  const bytes = typeof content === "string" ? utf8(content) : content;
   const hash = await sha256Hex(bytes);
   const res = await signedFetch(device, "PUT", `/api/v1/blobs/${hash}`, {
     body: bytes,
@@ -77,11 +77,11 @@ export async function uploadBlob(device: TestDevice, text: string): Promise<stri
 /** Uploads the files and publishes them; returns the API response body. */
 export async function publish(
   device: TestDevice,
-  files: Record<string, string>,
+  files: Record<string, string | Uint8Array<ArrayBuffer>>,
   extra: Partial<Manifest> & { id?: string } = {},
 ): Promise<{ status: number; body: any }> {
   const refs: Record<string, string> = {};
-  for (const [path, text] of Object.entries(files)) refs[path] = `sha256:${await uploadBlob(device, text)}`;
+  for (const [path, content] of Object.entries(files)) refs[path] = `sha256:${await uploadBlob(device, content)}`;
   const { id, ...rest } = extra;
   const manifest = { title: "Test page", entry: "index.html", files: refs, ...rest };
   const res = await signedJson(

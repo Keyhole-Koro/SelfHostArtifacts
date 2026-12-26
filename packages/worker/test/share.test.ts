@@ -138,14 +138,14 @@ describe("public links", () => {
     expect((await browserGet(second)).status).toBe(200);
   });
 
-  it("a new link ends the frames that were opened with the old one, and none gives the page's source", async () => {
+  it("a new link ends the frames that were opened with the old one, and none has the preview of who writes", async () => {
     const owner = await sessionCookie(ROOT);
     const { id } = await publishPage();
     const old = await frameSrcOf(await browserGet(await share(id, owner)));
     expect((await browserGet(old)).status).toBe(200);
     const now = await frameSrcOf(await browserGet(await share(id, owner, "/reset")));
     expect([(await browserGet(old)).status, (await browserGet(now)).status]).toEqual([403, 200]);
-    expect((await browserGet(now.replace(/index\.html$/, "!artifact/raw/index.html"))).status).toBe(404);
+    expect((await browserGet(now.replace(/index\.html$/, "!artifact/preview.html"))).status).toBe(404);
   });
 
   it("expires after 30 days", async () => {

@@ -83,6 +83,15 @@ describe("where somebody writes in a page", () => {
     expect(JSON.parse(titles)).toEqual({ [tides]: "Tides" });
   });
 
+  it("does not open what is no text that one can read, as a save would destroy it", async () => {
+    const old = new Uint8Array([0x23, 0x20, 0x93, 0xfa, 0x96, 0x7b]);
+    const { id } = (await publish(agent, { "index.md": old }, { entry: "index.md", project: "Harbor", title: "Old" }))
+      .body;
+    const refused = await see(`/a/${id}/edit`, owner, { ...JA, accept: "text/html" });
+    expect(refused.status).toBe(410);
+    expect(wordsOf(partOf(refused.html, "<body"))).toContain("読み込めませんでした");
+  });
+
   it("is not there for whoever may not change the page", async () => {
     const id = await text("Theirs", "# Theirs\n");
     const refused = await see(`/a/${id}/edit`, guest, { ...JA, accept: "text/html" });

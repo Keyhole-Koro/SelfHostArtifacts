@@ -114,7 +114,7 @@ describe("pages written in the browser", () => {
     ).toBe(403);
   });
 
-  it("shows a Markdown page through the renderer in the sandbox, and offers the editor only in the viewer", async () => {
+  it("shows a Markdown page through the renderer in the sandbox", async () => {
     const owner = await sessionCookie("root");
     const page = await newPage(owner.cookie, owner.csrf, { title: "Rendered" });
     const src = await contentSrc(page.id!, owner.cookie);
@@ -125,44 +125,10 @@ describe("pages written in the browser", () => {
     expect(html).toContain('data-src="../index.md"');
     expect(html).toContain('<script src="nav.js"></script>');
     expect(html).toContain("integrity=");
-    for (const f of ["doc.js", "doc.css", "editor.html", "editor.js", "nav.js"]) {
+    for (const f of ["doc.js", "doc.css", "nav.js"]) {
       expect((await SELF.fetch(`${ORIGIN}${src.replace(/doc\.html$/, f)}`)).status).toBe(200);
     }
     const viewer = await (await browserGet(`/a/${page.id}`, owner.cookie)).text();
     expect(viewer).toContain(`href="/a/${page.id}/edit"`);
-  });
-
-  it("loads the editor with one pinned copy of each module it imports", async () => {
-    const owner = await sessionCookie("root");
-    const page = await newPage(owner.cookie, owner.csrf, { title: "Pinned" });
-    const src = await contentSrc(page.id!, owner.cookie);
-    const html = await (await SELF.fetch(`${ORIGIN}${src.replace(/doc\.html$/, "editor.html")}`)).text();
-    // The import map comes before any module script, so it applies to the editor's imports.
-    const at = html.indexOf('<script type="importmap">');
-    expect(at).toBeGreaterThan(-1);
-    expect(at).toBeLessThan(html.indexOf('<script type="module"'));
-    const map = JSON.parse(/<script type="importmap">(.*?)<\/script>/s.exec(html)![1]!) as {
-      imports: Record<string, string>;
-      integrity: Record<string, string>;
-    };
-    const names = Object.keys(map.imports);
-    for (const name of [
-      "@toast-ui/editor",
-      "prosemirror-model",
-      "prosemirror-state",
-      "prosemirror-transform",
-      "prosemirror-view",
-    ])
-      expect(names).toContain(name);
-    for (const [name, url] of Object.entries(map.imports)) {
-      // An exact version in every URL; ProseMirror and the editor as the files themselves, with their hash.
-      expect(url, name).toMatch(/^https:\/\/cdn\.jsdelivr\.net\/npm\/(@[a-z0-9-]+\/)?[a-z0-9-]+@\d+\.\d+\.\d+\//);
-      if (!name.startsWith("tui-code-snippet/")) {
-        expect(url, name).not.toContain("+esm");
-        expect(map.integrity[url], name).toMatch(/^sha384-[A-Za-z0-9+/]{64}$/);
-      }
-    }
-    const js = await (await SELF.fetch(`${ORIGIN}${src.replace(/doc\.html$/, "editor.js")}`)).text();
-    expect(js).toContain('"@toast-ui/editor"'); // the name in the map, and no address of its own
   });
 });

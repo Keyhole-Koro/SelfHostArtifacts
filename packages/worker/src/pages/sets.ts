@@ -4,6 +4,7 @@
  */
 import type { Source } from "@artifact/shared";
 import { all, run, type Sql, sql } from "../core/sql.ts";
+import type { ArtifactRow } from "./store.ts";
 
 interface SetRow {
   id: string;
@@ -61,6 +62,20 @@ export async function setPages(db: D1Database, setId: string, open: Sql = sql`tr
       where a.set_id = ${setId} and a.deleted_at is null and ${open} order by a.created_at`,
   );
   return rows.map((row) => ({ ...row, source: row.source ? JSON.parse(row.source) : null }));
+}
+
+/** What the other pages of its set begin with, or once did. Their files are among those of this page as well. */
+export async function entriesOfOthers(
+  db: D1Database,
+  { id, set_id }: Pick<ArtifactRow, "id" | "set_id">,
+): Promise<string[]> {
+  if (!set_id) return [];
+  const rows = await all<{ entry: string }>(
+    db,
+    sql`select distinct v.entry from artifacts a join versions v on v.artifact_id = a.id
+        where a.set_id = ${set_id} and a.id <> ${id}`,
+  );
+  return rows.map(({ entry }) => entry);
 }
 
 /**

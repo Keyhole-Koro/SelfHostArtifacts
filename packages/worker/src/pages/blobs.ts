@@ -47,6 +47,19 @@ export async function readText(blobs: R2Bucket, file: VersionFile): Promise<stri
   return (await blobs.get(blobKey(file.sha256)))?.text();
 }
 
+/**
+ * The same for whoever changes it and writes it back. It is undefined too if it is not in UTF-8, for that would destroy it.
+ * A mark at its beginning that says so is a part of it.
+ */
+export async function readToChange(blobs: R2Bucket, file: VersionFile): Promise<string | undefined> {
+  const bytes = await (await blobs.get(blobKey(file.sha256)))?.arrayBuffer();
+  try {
+    return bytes && new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return undefined;
+  }
+}
+
 /** A file that is younger than this stays although nothing uses it: what is to use it may still be on its way. */
 const DAYS_OF_GRACE = 1;
 

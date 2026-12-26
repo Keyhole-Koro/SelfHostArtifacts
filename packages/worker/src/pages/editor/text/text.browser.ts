@@ -14,7 +14,7 @@ import { find, make } from "../../../ui/dom.browser.ts";
 import { say } from "../../../ui/frame/toast.browser.ts";
 import { isJapanese, type Lang } from "../../../ui/lang.ts";
 import { picturesIn } from "../../../ui/pictures.browser.ts";
-import { type Answer, post } from "../../../ui/reach.browser.ts";
+import type { Answer } from "../../../ui/reach.browser.ts";
 import { drawSides } from "../clash.browser.ts";
 import type { Draft } from "../drafts.browser.ts";
 import type { Clash, Editor, Saved, Sheet } from "../editor.browser.ts";
@@ -186,11 +186,12 @@ export class TextSheet implements Sheet<Body> {
   }
 
   takeUp({ base, body }: Draft<Body>): void {
-    if (!body) return;
+    // A page can have been one in HTML then.
+    if (body?.markdown === undefined) return;
     const paths = pathsPutIn(body.markdown).filter((path) => !this.#came.markdown.includes(path));
     // The text shows them, so it has to know first that they are coming.
     void this.#pictures.takeUp(paths).then((isWhole) => {
-      if (!isWhole) this.#editor.say("pictures", { words: t.lostPictures });
+      if (!isWhole) this.#editor.say("files", { words: t.lostPictures });
     });
     this.#putIn(body.markdown, base, false);
   }
@@ -198,7 +199,7 @@ export class TextSheet implements Sheet<Body> {
   drop(): () => void {
     const { markdown, base } = { markdown: this.#markdown, base: this.base };
     this.#putIn(this.#came.markdown, this.#came.base);
-    this.#editor.say("pictures");
+    this.#editor.say("files");
     return () => this.#putIn(markdown, base);
   }
 
@@ -250,7 +251,7 @@ export class TextSheet implements Sheet<Body> {
     if (this.#isMarkdown) this.#type(taken.map(({ src, alt }) => pictureLink(alt, src)).join("\n\n"));
     else putPictures(taken)(this.#view.state, this.#view.dispatch);
     const areKept = await Promise.all(taken.map(({ src }) => this.#pictures.keep(src)));
-    if (!areKept.every(Boolean)) this.#editor.say("pictures", { words: t.notKept });
+    if (!areKept.every(Boolean)) this.#editor.say("files", { words: t.notKept });
   }
 
   /** Types into the field, so that the browser can take that back like all else that was typed there. */
@@ -268,26 +269,20 @@ export class TextSheet implements Sheet<Body> {
 
   async save(about: object): Promise<Answer | undefined> {
     const markdown = this.written?.markdown;
-    if (markdown === undefined) return this.#send(about);
+    if (markdown === undefined) return this.#editor.send(about);
     const isWide = "wideEnds" in this.#editor.box.dataset;
     for (let isAgain = false; ; isAgain = true) {
       const sent = await this.#pictures.send(markdown);
       if ("refused" in sent) return sent.refused;
-      const answer = await this.#send({ ...about, ...sent, markdown: isWide ? withWideEnds(markdown) : markdown });
+      const text = isWide ? withWideEnds(markdown) : markdown;
+      const answer = await this.#editor.send({ ...about, ...sent, markdown: text });
       if (isAgain || answer?.refused !== "missing_blobs") return answer;
       this.#pictures.sendAnew();
     }
   }
-  #send(body: object): Promise<Answer | undefined> {
-    const headers = { "content-type": "application/json" };
-    return post(`/a/${this.#editor.page}/edit`, (token) => ({
-      headers: { ...headers, "x-csrf": token },
-      body: JSON.stringify(body),
-    }));
-  }
 
   saved({ version, merged, markdown }: Saved): void {
-    for (const about of ["clash", "pictures"] as const) this.#editor.say(about);
+    for (const about of ["clash", "files"] as const) this.#editor.say(about);
     // Nothing but the title was sent, and others have changed the text: what stands here is still from before that.
     if (merged && markdown === undefined) return;
     // A field has one sign for the end of a line, and so has the editor.
@@ -300,11 +295,11 @@ export class TextSheet implements Sheet<Body> {
 
   clash({ parts, conflicts = 1, current_version: base, by }: Clash): boolean {
     if (!Array.isArray(parts)) return false;
-    this.#sides = drawSides(parts as Part[], t.clash(conflicts, base, by), by, (markdown) => {
+    this.#sides = drawSides([{ parts: parts as Part[] }], t.clash(conflicts, base, by), by, ([markdown]) => {
       this.#sides?.remove();
       this.#sides = undefined;
       this.#show(this.#isMarkdown);
-      this.#putIn(markdown, base);
+      this.#putIn(markdown!, base);
       this.#editor.say("clash", { words: t.taken });
       this.focus();
     });

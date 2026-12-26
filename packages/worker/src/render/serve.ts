@@ -21,8 +21,6 @@ import { contentHeaders, readContentToken, signedContentClaims } from "./content
 import doc from "./doc/doc.browser.ts?script";
 import docStyle from "./doc/doc.css?style";
 import { DOC_PATH, docHtml } from "./doc.ts";
-import editor from "./editor/editor.browser.ts?script";
-import { EDITOR_PATH, editorHtml } from "./editor.ts";
 import { macroData } from "./macro-data.ts";
 import type { MacroData } from "./macros.ts";
 import { NAV_PATH, navJs } from "./nav.ts";
@@ -33,8 +31,6 @@ import { pdfHtml } from "./pdf.ts";
 import preview from "./preview/preview.browser.ts?script";
 import { PREVIEW_PATH, previewHtml } from "./preview.ts";
 import { refusedHtml } from "./refused.ts";
-import source from "./source/source.browser.ts?script";
-import { editableFiles, RAW_PREFIX, SOURCE_PATH, sourceHtml } from "./source.ts";
 
 const HTML = "text/html; charset=utf-8";
 const SCRIPT = "text/javascript; charset=utf-8";
@@ -74,7 +70,7 @@ content.onError((error, c) => {
 interface Shown {
   page: ArtifactRow;
   version: VersionRow;
-  /** By a public link, which shows the page and nothing else. All others have it open in the viewer, or in an editor. */
+  /** By a public link, which shows the page and nothing else. All others have it open in a screen of ours. */
   isPublic: boolean;
   /** The id of who has it open there. */
   reader: string | undefined;
@@ -172,29 +168,11 @@ function ourFile(work: Work, shown: Shown, path: string): Served | undefined {
       return { type: SCRIPT, body: () => pdf };
     case "!artifact/pdf.css":
       return { type: STYLES, body: () => pdfStyle };
-    default:
-      return isPublic ? undefined : editorFile(work, shown, path);
-  }
-}
-
-/** The two editors, which are not for a public link. */
-function editorFile(work: Work, shown: Shown, path: string): Served | undefined {
-  const { entry, files } = shown.version;
-  const isMarkdown = entry.endsWith(".md");
-  if (path.startsWith(RAW_PREFIX)) return rawFile(work, shown.version, path.slice(RAW_PREFIX.length));
-  switch (path) {
+    // While somebody changes the files of the page, and not for a public link.
     case PREVIEW_PATH:
-      return isMarkdown ? undefined : { type: HTML, body: () => previewHtml(shown.lang, shown.page.title) };
+      return isMarkdown || isPublic ? undefined : { type: HTML, body: () => previewHtml(lang, shown.page.title) };
     case "!artifact/preview.js":
-      return { type: SCRIPT, body: () => preview };
-    case EDITOR_PATH:
-      return isMarkdown ? { type: HTML, body: () => editorHtml(entry) } : undefined;
-    case "!artifact/editor.js":
-      return { type: SCRIPT, body: () => editor };
-    case SOURCE_PATH:
-      return isMarkdown ? undefined : { type: HTML, body: () => sourceHtml(editableFiles(files, entry), entry) };
-    case "!artifact/source.js":
-      return { type: SCRIPT, body: () => source };
+      return isPublic ? undefined : { type: SCRIPT, body: () => preview };
     default:
       return undefined;
   }
@@ -218,13 +196,6 @@ async function otherPages(db: D1Database, shown: Shown): Promise<Record<string, 
   const pages = page.set_id && !isPublic ? await setPages(db, page.set_id, await openThere(db, shown)) : [];
   const others = pages.filter(({ id, entry }) => id !== page.id && entry in version.files);
   return Object.fromEntries(others.map(({ id, entry }) => [entry, id]));
-}
-
-/** For the editor of a page's source: the very bytes of a file, without the script that comes with a page. */
-function rawFile(work: Work, { files, entry }: VersionRow, name: string): Served {
-  const file = editableFiles(files, entry).includes(name) ? files[name] : undefined;
-  if (!file) throw new Refusal(404, "no_file", `No file ${name} to edit in this page.`, { file: name });
-  return { type: TEXT, body: () => stored(work, file, name), headers: NOT_KEPT };
 }
 
 /** A file of the page itself. */

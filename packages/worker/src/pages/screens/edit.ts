@@ -1,7 +1,9 @@
 /**
- * Where somebody writes in a page, in the frame of its project: nothing around it changes meanwhile. A page in Markdown
- * stands there as a field that can be saved as it is. The script puts it there as it looks (edit-text.ts, ../editor/).
+ * Where somebody writes in a page, in the frame of its project: nothing around it changes meanwhile. It is the text of a
+ * page in Markdown (edit-text.ts), or one of the files of a page in HTML (edit-code.ts). Each stands there in a field that
+ * can be saved as it is, until a script puts something better in its place (../editor/).
  */
+import type { VersionFile } from "@artifact/shared";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { fromForm, fromScript, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
@@ -12,42 +14,53 @@ import { asset } from "../../ui/assets.ts";
 import { html } from "../../ui/html.ts";
 import { inTheirWords } from "../../ui/refused.ts";
 import { addressAfter, visitOf } from "../../ui/screen.ts";
-import { readText } from "../blobs.ts";
-import { pageToEdit, type Save, type Saved, saveEdit, saveSchema } from "../editing.ts";
+import { readText, readToChange } from "../blobs.ts";
+import {
+  canBeEdited,
+  filesToEdit,
+  notEditable,
+  pageToEdit,
+  type Save,
+  type Saved,
+  saveEdit,
+  saveSchema,
+} from "../editing.ts";
+import codeScript from "../editor/code/edit.browser.ts?script";
 import { hasWideEnds, withWideEnds } from "../editor/line-ends.ts";
 import editScript from "../editor/text/edit.browser.ts?script";
 import { EDIT_WORDS } from "../editor/words.ts";
 import { PAGE_REFUSED } from "../page-words.ts";
-import { pageToChange } from "../pages.ts";
+import { pageToChange, versionToSee } from "../pages.ts";
 import { keepPicture } from "../pictures.ts";
 import { BEAT_SECONDS, beat, editing as editors, leave } from "../presence.ts";
 import { lookAt } from "../reading.ts";
 import { offerPages } from "../search.ts";
-import { sourceEditor } from "./edit-source.tsx";
-import { type Again, textEditor } from "./edit-text.ts";
+import { codeEditor } from "./edit-code.ts";
+import type { Again } from "./edit-parts.ts";
+import { textEditor } from "./edit-text.ts";
 import { pageFrame } from "./page-frame.ts";
 import { stepsAbove } from "./page-view.ts";
 
 export const EDIT_SCRIPT = asset("edit.js", editScript);
+export const CODE_SCRIPT = asset("code.js", codeScript);
 
 export const editScreen = new Hono<AppEnv>();
 editScreen.onError(inTheirWords(PAGE_REFUSED));
 
-editScreen.get("/a/:id/edit", passkeyed, (c) => editing(c, c.req.param("id")));
+editScreen.get("/a/:id/edit", passkeyed, (c) => editing(c, c.req.param("id"), c.req.query("file")));
 
-async function editing(c: Context<AppEnv>, id: string, again?: Again): Promise<Response> {
+/** `file`: one of a page in HTML, if it is not the first one. */
+async function editing(c: Context<AppEnv>, id: string, file?: string, again?: Again): Promise<Response> {
   const { work } = c.var;
   const look = await lookAt(work, id, { full: true });
   const { page, version, may } = look;
   if (!may.change) await pageToChange(work, id); // which says why not
-  if (!version.entry.endsWith(".md")) {
-    const edited = await pageToEdit(work, id);
-    return sourceEditor(c, edited.page, edited.version);
-  }
+  if (!canBeEdited(version)) throw notEditable();
   const { project } = page;
+  const isText = version.entry.endsWith(".md");
   const [it, editor] = await Promise.all([
     project === null ? undefined : around(c, project),
-    textEditor(work, page, version, again),
+    isText ? textEditor(work, page, version, again) : codeEditor(work, page, version, file, again),
   ]);
   if (it instanceof Response) return it;
   const t = EDIT_WORDS[visitOf(c).lang];
@@ -56,7 +69,7 @@ async function editing(c: Context<AppEnv>, id: string, again?: Again): Promise<R
   return pageFrame(c, it, {
     page,
     title: t.editing(page.title),
-    scripts: [EDIT_SCRIPT],
+    scripts: [isText ? EDIT_SCRIPT : CODE_SCRIPT],
     queries: editor.queries,
     draw: (answers, { screen }) => ({
       trail: [...stepsAbove(look), { label: title }],
@@ -90,18 +103,20 @@ editScreen.post("/a/:id/edit", passkeyed, fromEditor, async (c) => {
     // What somebody fills in where they read the page is saved by itself, and leads nowhere.
     return c.json(save.autosave ? saved : { ...saved, to: pageAfter(saved) });
   }
-  const save = await sentForm(c, await readText(work.blobs, version.files[version.entry]!));
+  const { file, save } = await sentForm(c, version.files, version.entry);
   try {
     return c.redirect(pageAfter(await saveEdit(work, edited, save)), 303);
   } catch (error) {
-    const { merged, conflicts } = (error instanceof Refusal ? error.extra : {}) as {
+    const { merged, merged_files, conflicts } = (error instanceof Refusal ? error.extra : {}) as {
       merged?: string;
+      merged_files?: Record<string, string>;
       conflicts?: number;
     };
-    if (merged === undefined) throw error;
+    const text = file === undefined ? merged : merged_files?.[file];
+    if (text === undefined) throw error;
     // They go on from there, with the marks around what both have changed.
     const says = EDIT_WORDS[visitOf(c).lang].marked(conflicts ?? 1);
-    return editing(c, page.id, { title: save.title ?? page.title, markdown: merged, says });
+    return editing(c, page.id, file, { title: save.title ?? page.title, text, says });
   }
 });
 
@@ -113,17 +128,38 @@ async function sentJson({ req }: Context): Promise<unknown> {
   }
 }
 
-/** `now`: the text of the page. Its lines go on ending as they do there. */
-async function sentForm(c: Context, now = ""): Promise<Save> {
+/** What the form sends: the text of a page in Markdown, or one `file`. Its lines go on ending as they do in the page. */
+async function sentForm(
+  c: Context<AppEnv>,
+  files: Record<string, VersionFile>,
+  entry: string,
+): Promise<{ file: string | undefined; save: Save }> {
   const fields = await formFields(c);
-  const [title, markdown = ""] = [fields.one("title"), fields.one("markdown")];
-  return checked(saveSchema, {
+  const [title, file] = [fields.one("title"), fields.one("file")];
+  const now = new Map(Object.entries(files)).get(file ?? entry);
+  const sent = fields.one(file === undefined ? "markdown" : "source") ?? "";
+  const isWide = now && hasWideEnds((await readText(c.var.work.blobs, now)) ?? "");
+  const text = isWide ? withWideEnds(sent) : sent;
+  const save = checked(saveSchema, {
     base_version: Number(fields.one("base_version")),
     ...(title !== fields.one("title_was") && { title }),
-    markdown: hasWideEnds(now) ? withWideEnds(markdown) : markdown,
+    ...(file === undefined ? { markdown: text } : { files: { [file]: text } }),
     merge: true,
   });
+  return { file, save };
 }
+
+/** The text of one more file of a page, as a version has it. */
+editScreen.get("/a/:id/files", passkeyed, forScript, async (c) => {
+  const { work } = c.var;
+  const page = await pageToChange(work, c.req.param("id"));
+  const { version } = await versionToSee(work, page.id, c.req.query("v"));
+  const path = c.req.query("path") ?? "";
+  const isOpen = (await filesToEdit(work.db, { page, version })).includes(path);
+  const text = isOpen ? await readToChange(work.blobs, version.files[path]!) : undefined;
+  if (text === undefined) throw new Refusal(410, "text_gone", `The text of ${path} could not be read.`);
+  return c.json({ text });
+});
 
 /** A picture that is put into the text. The page has it once the text that shows it is saved. */
 editScreen.post("/a/:id/files", passkeyed, fromScript, async (c) => {

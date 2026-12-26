@@ -10,23 +10,34 @@ const t = EDIT_WORDS[document.documentElement.lang as Lang];
 /** So many lines before a place show where in the text it is. */
 const NEAR = 2;
 
-/** Draws all of those places, below what there is to say. `take` gets the text with what was chosen. */
+/** A text in which both have changed something, and the file that it is, if it is one of several. */
+export interface Torn {
+  parts: readonly Part[];
+  path?: string;
+}
+
+/** Draws all of those places, below what there is to say. `take` gets the texts with what was chosen. */
 export function drawSides(
-  parts: readonly Part[],
+  texts: readonly Torn[],
   says: string,
   by: string,
-  take: (markdown: string) => void,
+  take: (texts: string[]) => void,
 ): HTMLElement {
   const chosen = new Map<Part, Choice>();
-  const places = parts.flatMap((part, i) => {
-    if (Array.isArray(part)) return [];
-    // Until one says it, nothing is lost of what anybody has written.
-    chosen.set(part, "both");
-    const before = parts[i - 1];
-    const near = Array.isArray(before) ? before.filter((line) => line.trim()).slice(-NEAR) : [];
-    return [drawPlace(part, near, by, (choice) => chosen.set(part, choice))];
+  const places = texts.flatMap(({ parts, path }) => {
+    const all = parts.flatMap((part, i) => {
+      if (Array.isArray(part)) return [];
+      // Until one says it, nothing is lost of what anybody has written.
+      chosen.set(part, "both");
+      const before = parts[i - 1];
+      const near = Array.isArray(before) ? before.filter((line) => line.trim()).slice(-NEAR) : [];
+      return [drawPlace(part, near, by, (choice) => chosen.set(part, choice))];
+    });
+    return path === undefined ? all : [make("h3", {}, path), ...all];
   });
-  const taken = () => take(parts.flatMap((part) => chosenLines(part, chosen.get(part))).join("\n"));
+  const textOf = ({ parts, path }: Torn) =>
+    parts.flatMap((part) => chosenLines(part, chosen.get(part), path !== undefined)).join("\n");
+  const taken = () => take(texts.map(textOf));
   const button = make("button", { type: "button", className: "btn", onclick: taken }, t.take);
   return make("div", { className: "sides", tabIndex: -1 }, make("p", {}, says), ...places, button);
 }
