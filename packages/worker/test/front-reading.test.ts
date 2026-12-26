@@ -61,7 +61,7 @@ describe("a project that is there to be read", () => {
     expect(read(html, "left")).toMatch(/^Pages 2 of 4 Tides /);
     const left = partOf(html, 'data-region="left"');
     expect(left.match(/class="way done/g), "the line through them tells it as well").toHaveLength(2);
-    expect(read(html, "footer")).toBe("Cover");
+    expect(read(html, "footer"), "on to the page that is offered").toBe("Tides");
     await see(`/a/${ids["Tides"]}`);
     await see(`/a/${ids["Winds"]}`);
     expect(await offered(), "simply the next one, when they have read all").toBe("Storms Read");
@@ -94,14 +94,14 @@ describe("a project that is there to be read", () => {
     const { html } = await see("/p/Almanac");
     expect(tree(html)).toEqual(["Winds", "Storms"]);
     expect(read(html, "left"), "it does not hold all pages, so there is a way to them").toMatch(/^Top Pages 4 /);
-    expect(read(html, "footer")).toBe("Cover Storms");
+    expect(read(html, "footer")).toBe("Cover Winds");
     await change("Almanac", 1, [{ put: { id: "pages", where: null } }], { asked: "All of them" });
     const all = (await see("/p/Almanac")).html;
     expect(tree(all)).toEqual(["Tides", "Cover", ">Winds", ">>Storms"]);
     expect(read(all, "left")).not.toMatch(/^Top/);
     const picked = (await see("/p/Almanac?pages.label=weather")).html;
     expect(tree(picked)).toEqual(["Winds", "Storms"]);
-    expect(read(picked, "footer")).toBe("Cover Storms");
+    expect(read(picked, "footer")).toBe("Cover Winds");
   });
 });
 

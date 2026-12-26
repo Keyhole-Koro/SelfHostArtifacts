@@ -219,11 +219,16 @@ describe("an idea that waits", () => {
     expect(turnedDown).toBe(`/p/Harbor?${did("refused.1")}`);
     expect(await line(turnedDown!)).toBe("Turned down Say why Undo");
     expect((await front("Harbor")).history[0].answer).toBe(undefined);
+    const past = (await see("/p/Harbor?panel=past")).html;
+    expect(past, "whoever thinks again finds it in the history").toMatch(
+      /action="\/p\/Harbor\/front\/changes\/1\/reopen"[\s\S]*?name="back" value="\/p\/Harbor\?idea=1"[\s\S]*?Look at it again/,
+    );
     const { to: explained } = await deed("explain", { answer: " I like it above " });
     expect(await line(explained!)).toBe("The next agent will read why Undo");
     expect((await front("Harbor")).history[0]).toMatchObject({ state: "turned_down", answer: "I like it above" });
     expect((await deed("reopen")).to).toBe(`/p/Harbor?${did("undone")}`);
     expect((await front("Harbor")).history[0]).toMatchObject({ state: "waits" });
+    expect((await see("/p/Harbor?panel=past")).html).not.toContain("Look at it again");
 
     const yes = await send("/p/Harbor/front/changes/1/accept", { back: "/p/Harbor" });
     expect(yes.to).toBe(`/p/Harbor?${did("changed.1")}`);

@@ -17,6 +17,8 @@ export interface Scene {
   open?: string | undefined;
   /** The page that is shown. */
   page?: string | undefined;
+  /** It is not open yet: the front offers it. */
+  isOffered?: boolean;
   /** They may answer what is asked: the owner, signed in with a passkey. */
   answers: boolean;
   /** Milestones that blocks name, and that are not there any more. */

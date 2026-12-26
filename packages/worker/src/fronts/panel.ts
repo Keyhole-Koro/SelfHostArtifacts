@@ -130,18 +130,21 @@ const reasonOf = ({ why }: ChangeRow): Piece => why && html`<small>${title(why)}
 const offer = (says: Html, buttons: Html): Html =>
   html`<div class="offer"><span class="ic">${icon("front", 20)}</span><p>${says}</p><div class="c">${buttons}</div></div>`;
 
-const deed = ({ screen, project }: Around, n: number, name: string, says: string): Html =>
+/** A button that does something with a change. They are on the same screen afterwards, or on the one `back`. */
+const deed = ({ screen, project }: Around, n: number, name: string, says: string, back = addressWith(screen.url, {})) =>
   form(
     screen,
     `${frontAddress(project.name)}/changes/${n}/${name}`,
-    { back: addressWith(screen.url, {}) },
+    { back },
     html`<button class="btn flat">${says}</button>`,
   );
 
 // --- What it was before ---
 
-function drawPast({ screen }: Around, front: Front, history: readonly ChangeRow[] | undefined): Html {
+function drawPast(it: Around, front: Front, history: readonly ChangeRow[] | undefined): Html {
+  const { screen } = it;
   if (!history) return html`<p class="empty">${FRONT_WORDS[screen.lang].cannotShow}</p>`;
+  const isWaiting = history.some(({ state }) => state === "waits");
   const t = FRONT_WORDS[screen.lang].change;
   const to = (says: Record<string, number>) => addressWith(screen.url, { panel: null, say: null, open: null, ...says });
   return html`<ol class="hist">${history.map(drawChange)}${drawBeginning()}</ol>`;
@@ -157,12 +160,14 @@ function drawPast({ screen }: Around, front: Front, history: readonly ChangeRow[
     const href = state === "waits" ? to({ idea: n }) : state === "counts" ? to({ look: n }) : undefined;
     const now = n === front.n ? html`<b>${t.current}</b>` : became[state];
     const more = [asked && t.asked(asked), why, answer && t.you(answer)].filter(Boolean) as string[];
+    // Whoever thinks again sees it beside the screen as it is. Only one idea waits at a time.
+    const again = state === "turned_down" && !isWaiting && deed(it, n, "reopen", t.again, to({ idea: n }));
     return pastRow(
       n === front.n ? undefined : href,
       n === front.n,
       html`${mini(shape)}<span class="t"><small>${time(dayOf(change), screen.clock)}<span>${author_name}</span>${now}</small>${title(what)}${more.map(
         (says) => html`<small class="why">${title(says)}</small>`,
-      )}</span>`,
+      )}${again}</span>`,
     );
   }
 

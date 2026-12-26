@@ -208,6 +208,9 @@
 .hist .t small b {
   color: var(--ink);
 }
+.hist form {
+  margin: 2px 0 -6px -14px;
+}
 .hist .t .why {
   display: block;
   margin-top: 2px;
