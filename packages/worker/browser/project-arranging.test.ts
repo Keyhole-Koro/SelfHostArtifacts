@@ -53,6 +53,10 @@ describe("the buttons for arranging", () => {
     await press(tools(page), "Right");
     await expect.poll(() => inOrder(right(page))).toEqual(["Next up"]);
     await press(tools(page), "Take off");
+    await expect(said(page)).toContainText("Removed “Next up”");
+    await press(said(page), "Undo");
+    await expect.poll(() => inOrder(right(page)), "only that is undone").toEqual(["Next up"]);
+    await press(tools(page), "Take off");
     await expect.poll(() => inOrder(right(page))).toEqual([]);
     await follow(tools(page), "Done");
     await expect(said(page)).toContainText("The new arrangement is in use");

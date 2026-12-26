@@ -91,7 +91,7 @@ export function arrangeBar({ screen, project, spot, moves }: Around, front: Fron
   const done = moves ? addressAfter(screen, "arranged", since, without) : addressWith(screen.url, without);
   const action = frontAddress(project.name);
   const { what, about } = justDone(screen) ?? {};
-  const did = what === "placed" && html` <span>${t.placed[about as MoveTo]}</span>`;
+  const did = what === "placed" && html` <span>${t.placed[about as keyof typeof t.placed]}</span>`;
   const says = placed ? whereTo(shape, placed, screen.lang) : [t.say];
   return bar(
     t.label,

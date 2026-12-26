@@ -116,8 +116,8 @@ interface FrontWords {
     /** Of the regions, for a window with one column. */
     wide: string;
     onWide: string;
-    /** What was just done with the block. */
-    placed: Record<MoveTo, string>;
+    /** Where the block has just gone. That it was taken off, the history says in `deeds`. */
+    placed: Record<Exclude<MoveTo, "off">, string>;
     /** Where it can stand, and why not everywhere. */
     anywhere: string;
     last: string;
@@ -134,7 +134,6 @@ interface FrontWords {
   deeds: {
     arranged: string;
     undid: (what: string) => string;
-    /** What an agent had added. */
     removed: (names: readonly string[]) => string;
     returned: (when: string) => string;
     began: string;
@@ -316,7 +315,6 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
         down: "Moved down",
         earlier: "One place earlier",
         later: "One place later",
-        off: "Taken off the screen",
       },
       anywhere: "It can go anywhere",
       last: "The last block of the centre has to stay there",
@@ -520,7 +518,6 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
         down: "下に移しました",
         earlier: "前に移しました",
         later: "後ろに移しました",
-        off: "ブロックを外しました",
       },
       anywhere: "どこにでも置けます",
       last: "中央の最後の1つなので、動かせません",

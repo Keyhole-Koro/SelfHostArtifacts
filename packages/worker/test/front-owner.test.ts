@@ -59,9 +59,10 @@ const markOf = async (project: string, n: number) =>
 /** An agent does it by itself. */
 const idea = (project: string, base: number, steps: FrontStep[]) => change(project, base, steps, { why: "It helps" });
 const asked = (project: string, base: number, steps: FrontStep[]) => change(project, base, steps, { asked: "Do it" });
+const byHand = () => "Arranged by hand";
 /** Moves a block by hand. */
 const move = async (work: Work, project: string, step: FrontStep) =>
-  arrange(work, project, { base: (await frontOf(work, project))!.n, steps: () => [step], what: "Arranged by hand" });
+  arrange(work, project, { base: (await frontOf(work, project))!.n, steps: () => [step], what: byHand });
 const back = ({ what }: { what: string }) => `Back: ${what}`;
 const off = () => "Taken off";
 

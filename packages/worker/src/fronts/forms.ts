@@ -99,6 +99,9 @@ function takingBack({ what }: ChangeRow, lang: Lang): string {
 
 const undone = ({ n, stays }: TakenBack): Did => [n ? "undone" : "nothing", stays.join()];
 
+/** What the history says of the new `change`, or else why there is none. */
+const made = (change: number | undefined, otherwise: Done): Did => (change ? ["made", change] : [otherwise]);
+
 /** What the owner can do with a change, by the last word of the address. Each gives what the screen says afterwards. */
 const DEEDS: Record<string, (asked: Asked) => Promise<Did>> = {
   accept: async ({ work, project, n }) => {
@@ -123,8 +126,7 @@ const DEEDS: Record<string, (asked: Asked) => Promise<Did>> = {
   },
   remove: async ({ work, project, n, lang }) => {
     const { removed } = FRONT_WORDS[lang].deeds;
-    const change = await remove(work, project, n, (before, after) => removed(namesGone(before, after, lang)));
-    return change ? ["made", change] : ["gone"];
+    return made(await remove(work, project, n, (...shapes) => removed(namesGone(...shapes, lang))), "gone");
   },
   undo: async ({ work, project, n, lang }) =>
     undone(await takeBack(work, project, n, (change) => takingBack(change, lang))),
@@ -136,7 +138,7 @@ const DEEDS: Record<string, (asked: Asked) => Promise<Did>> = {
   return: async ({ work, project, n, lang, clock }) => {
     const { returned, began } = FRONT_WORDS[lang].deeds;
     const change = await goBackTo(work, project, n, (to) => (to ? returned(keptTime(dayOf(to), clock)) : began));
-    return change ? ["made", change] : ["same"];
+    return made(change, "same");
   },
 };
 
@@ -156,7 +158,7 @@ frontForms.post(`${FRONT}/standard`, onlyOwner, fromForm, async (c) => {
   const to = checked(z.enum(STANDARDS), fields.one("to"));
   const { switched } = FRONT_WORDS[visitOf(c).lang].deeds;
   const change = await switchTo(c.var.work, c.req.param("project"), to, switched[to]);
-  return change ? saying(c, fields, "made", change) : saying(c, fields, "same");
+  return saying(c, fields, ...made(change, "same"));
 });
 
 // --- Moving a block ---
@@ -166,11 +168,15 @@ frontForms.post(`${FRONT}/arrange`, onlyOwner, fromForm, async (c) => {
   const [block, after] = [fields.one("block"), fields.one("after")];
   const to = MOVES.find((one) => one === fields.one("to"));
   if (!block || !to) throw new Refusal(400, "bad_request", "Say which block goes where.");
-  await arrange(c.var.work, c.req.param("project"), {
+  const { lang } = visitOf(c);
+  const { arranged, removed } = FRONT_WORDS[lang].deeds;
+  const isRemoval = to === "off";
+  const change = await arrange(c.var.work, c.req.param("project"), {
     base: Number(fields.one("base")) || 0,
     steps: (read) => stepsOf(read, block, to, after),
-    what: FRONT_WORDS[visitOf(c).lang].deeds.arranged,
+    what: (...shapes) => (isRemoval ? removed(namesGone(...shapes, lang)) : arranged),
   });
   const at = { url: whence(c, fields), viewer: c.var.viewer };
-  return c.redirect(addressAfter(at, "placed", to, { block: to === "off" ? null : block }), 303);
+  // The block stays the chosen one, also for when its removal is undone.
+  return c.redirect(addressAfter(at, ...(isRemoval ? made(change, "gone") : (["placed", to] as Did)), { block }), 303);
 });

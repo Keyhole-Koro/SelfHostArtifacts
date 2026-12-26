@@ -174,7 +174,11 @@ describe("an agent changes a front", () => {
   });
 
   it("on what somebody else has changed since, unless both changed the same", async () => {
-    await arrange(workOf(owner), "Boats", { base: 1, steps: () => [put("guides", { limit: 5 })], what: "By hand" });
+    await arrange(workOf(owner), "Boats", {
+      base: 1,
+      steps: () => [put("guides", { limit: 5 })],
+      what: () => "By hand",
+    });
     expect(await refusal(asked("Boats", 1, [put("guides", { title: "Guides" })]))).toContain(
       '409 Since you read this front, somebody else changed the block "guides" (change 2, by Mio: "By hand"). Read it again',
     );
@@ -191,7 +195,7 @@ describe("an agent changes a front", () => {
     await arrange(workOf(owner), "Bridge", {
       base: 1,
       steps: () => [put("pages", {}, { in: "right" })],
-      what: "By hand",
+      what: () => "By hand",
     });
     const { body } = await asked("Bridge", 1, [
       put("guides", { title: "Guides" }),
@@ -259,7 +263,7 @@ describe("an agent's own idea", () => {
     await arrange(workOf(owner), "Harbor", {
       base: 0,
       steps: () => [put("work", {}, { after: "next" })],
-      what: "By hand",
+      what: () => "By hand",
     });
     await accept(workOf(owner), "Harbor", 1);
     const front = (await frontOf(workOf(owner), "Harbor"))!;
@@ -292,7 +296,7 @@ describe("an agent's own idea", () => {
     await arrange(workOf(owner), "Buoys", {
       base: 0,
       steps: () => [put("page", { title: "Lights" })],
-      what: "By hand",
+      what: () => "By hand",
     });
     await expect(accept(workOf(owner), "Buoys", 1)).rejects.toThrow("does not fit any more");
   });
@@ -337,11 +341,11 @@ describe("the owner", () => {
 
   it("takes back all that was done since a change", async () => {
     const before = await shapeOf("Sails");
-    await arrange(workOf(owner), "Sails", { base: 4, steps: () => [guides], what: "By hand" });
+    await arrange(workOf(owner), "Sails", { base: 4, steps: () => [guides], what: () => "By hand" });
     await arrange(workOf(owner), "Sails", {
       base: 5,
       steps: () => [put("page", {}, { after: "guides" })],
-      what: "By hand",
+      what: () => "By hand",
     });
     expect(await idsOf("Sails")).toEqual(["guides", "page"]);
     await goBackTo(workOf(owner), "Sails", 4, () => "Taken back");

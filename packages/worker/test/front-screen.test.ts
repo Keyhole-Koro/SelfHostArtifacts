@@ -346,8 +346,16 @@ describe("arranging the blocks", () => {
   });
 
   it("takes one off, but never the last of the centre", async () => {
-    expect((await move({ block: "next", to: "off" })).to).toBe(`/p/Yard?arrange=0&${did("placed.off")}`);
+    const { change: before } = await front("Yard");
+    const { to } = await move({ block: "next", to: "off" });
+    expect(to).toBe(`/p/Yard?arrange=0&block=next&${did(`made.${before + 1}`)}`);
     expect(await at("right")).toEqual(["ask"]);
+    const line = partOf((await see(to)).html, 'class="toast"');
+    expect(wordsOf(line)).toContain("Removed “Next up” Undo");
+    expect(line).toContain(`/p/Yard/front/changes/${before + 1}/undo`);
+    await send(`/p/Yard/front/changes/${before + 1}/undo`);
+    expect(await at("right"), "only that is taken back").toEqual(["next", "ask"]);
+    await move({ block: "next", to: "off" });
     const { html } = await see("/p/Yard?arrange=0&block=work");
     expect(html).toMatch(/value="off"[^>]* disabled/);
     expect(await move({ block: "work", to: "off" })).toMatchObject({
