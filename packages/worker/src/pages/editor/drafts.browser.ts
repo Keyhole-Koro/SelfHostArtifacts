@@ -36,6 +36,10 @@ export function dropDraft(name: string): void {
   inWindow.delete(name);
 }
 
+/** Says to the screen that is there now that something is kept no more, or kept again. */
+export const DRAFTS = "drafts";
+export const tellDrafts = (): boolean => document.dispatchEvent(new Event(DRAFTS));
+
 export function draftAt<Body extends object>(name: string): Draft<Body> | undefined {
   const draft = inWindow.get(name) ?? readIn(kept(name));
   if (draft && draft.at > Date.now() - LASTS) return draft as Draft<Body>;

@@ -4,7 +4,8 @@
  *
  * Saving with the keys (Ctrl or Cmd with S) is what one does while writing: it stays here, and the caret where it is. The
  * button is for whoever is done, and leads back to the page. Either way one can go on writing while it is on its way:
- * the site gets the text as it was at the press, and what comes later waits here like all that is not saved.
+ * the site gets the text as it was at the press, and what comes later waits here like all that is not saved. Whoever goes
+ * elsewhere meanwhile is told there what became of it, and nothing that is saved waits here as if it were not.
  *
  * The place is kept both ways (../script/places.browser.ts): the editor opens where one was reading, or where one wrote
  * last in what is not saved yet, and the page afterwards shows where one was writing.
@@ -19,7 +20,7 @@ import { refusalWords } from "../../ui/refusal-words.ts";
 import { fullTime, timeOfDay } from "../../ui/when.ts";
 import { forgetPlace, keepPlace, placeAt } from "../script/places.browser.ts";
 import { type Line, Strip } from "../script/strip.browser.ts";
-import { type Draft, draftAt, dropDraft, keepDraft } from "./drafts.browser.ts";
+import { type Draft, draftAt, dropDraft, keepDraft, tellDrafts } from "./drafts.browser.ts";
 import { EDIT_WORDS } from "./words.ts";
 
 const lang = document.documentElement.lang as Lang;
@@ -108,7 +109,7 @@ export class Editor {
   #isSaving = false;
   /** What was written is saved or dropped, so nothing of it is kept when they leave. */
   #isDone = false;
-  /** What is said when they are somewhere else. */
+  /** They have asked for the page as it was, which says what is said when they are there. */
   #farewell: (() => void) | undefined;
 
   constructor(box: HTMLElement, open: (editor: Editor) => Sheet) {
@@ -125,8 +126,9 @@ export class Editor {
     if (isMac) this.#saves.title = this.#saves.title.replace("Ctrl+", "⌘");
     this.#strip = new Strip(ABOUT, () => this.#sheet.focus(), find(".strip", this.#form));
     this.#sheet = open(this);
-    this.#takeUp();
-    this.#goToPlace();
+    const begun = draftAt(this.name);
+    if (begun) this.#takeUp(begun);
+    this.#goToPlace(placeIn(begun?.place) ?? placeAt(this.page));
     this.#listen();
     void this.#beat();
   }
@@ -178,9 +180,8 @@ export class Editor {
     this.#keeping = setTimeout(() => this.#keep(), PAUSE);
   }
 
-  /** Where one was reading the page, or where one wrote last in what is taken up. */
-  #goToPlace(): void {
-    const place = placeIn(draftAt(this.name)?.place) ?? placeAt(this.page);
+  /** Where one wrote last in what was begun, or where one was reading the page. */
+  #goToPlace(place: Place | undefined): void {
     if (!place) return;
     this.#sheet.goTo(place);
     this.#place = place;
@@ -205,6 +206,10 @@ export class Editor {
     const { value, defaultValue } = this.#title;
     return value.trim() === defaultValue ? undefined : value.trim();
   }
+  /** What the page is called for whoever has written in it. */
+  get #called(): string {
+    return this.#title.value.trim() || this.#title.defaultValue;
+  }
 
   #keep(): void {
     clearTimeout(this.#keeping);
@@ -220,12 +225,12 @@ export class Editor {
   }
 
   /** Goes on with what they had written before, and says so. */
-  #takeUp(): void {
-    const draft = draftAt(this.name);
-    if (!draft) return;
+  #takeUp(draft: Draft): void {
     this.#title.value = draft.title ?? this.#title.defaultValue;
     this.#sheet.takeUp(draft);
-    this.say("kept", { words: t.kept(timeOf(draft.at)), act: { says: t.drop, does: () => this.#drop() } });
+    // The site has all of it by now. Only where they were in it is still of use.
+    if (!this.#draft) dropDraft(this.name);
+    else this.say("kept", { words: t.kept(timeOf(draft.at)), act: { says: t.drop, does: () => this.#drop() } });
   }
 
   #drop(): void {
@@ -313,8 +318,9 @@ export class Editor {
 
   /** `title` is the one that went to the site, if it was another one. */
   #saved(now: Saved, stays: boolean, title: string | undefined): void {
+    const isAway = this.over.aborted;
     if (title !== undefined) {
-      document.title = document.title.replace(this.#title.defaultValue, title);
+      if (!isAway) document.title = document.title.replace(this.#title.defaultValue, title);
       this.#title.defaultValue = title;
     }
     this.#latest = Math.max(this.#latest, now.version);
@@ -323,22 +329,45 @@ export class Editor {
     clearTimeout(this.#keeping);
     this.#isDone = false;
     this.#keep();
-    const isLeft = !!this.#draft;
+    // Whoever has given it up meanwhile has given up what came after the press as well.
+    if (this.#farewell) dropDraft(this.name);
+    const isLeft = !!this.#draft && !this.#farewell;
     this.#isDone = !isLeft;
     this.say("kept");
     this.#tellNewer();
-    // Whoever has left meanwhile stays where they are.
-    if (this.over.aborted) return;
+    if (isAway) this.#savedAway(now, isLeft);
+    else this.#savedHere(now, stays || isLeft);
+  }
+
+  /** Nobody is led away from what they are still writing. */
+  #savedHere(now: Saved, stays: boolean): void {
     this.#notePlace();
-    // Nobody is led away from what they are still writing.
-    if (stays || isLeft)
-      this.say("saving", { words: (now.merged ? t.savedWithOthers : t.savedAt)(timeOf(Date.now())) });
+    if (stays) this.say("saving", { words: (now.merged ? t.savedWithOthers : t.savedAt)(timeOf(Date.now())) });
     else goTo(now.to, "replace");
+  }
+
+  /**
+   * The site has saved it for somebody who is on another screen by now. They stay there, and are told. Only the page
+   * itself shows what is saved, as it does to whoever has waited here for that.
+   */
+  #savedAway(now: Saved, isLeft: boolean): void {
+    this.#sheet.end();
+    tellDrafts();
+    if (isLeft) this.#sayKept(t.stays);
+    else if (location.pathname === `/a/${this.page}` && !location.search) goTo(now.to, "replace");
+    else say(t.savedThere(this.#called));
   }
 
   #refused(answer: Answer | undefined, stays: boolean): void {
     // It is kept as it is now, whatever comes of it.
     this.#keep();
+    if (this.over.aborted) {
+      this.#sheet.end();
+      // What they have given up is as they wanted it, and they hear that now.
+      if (this.#farewell) this.#farewell();
+      else this.#sayKept(t.notSavedThere);
+      return;
+    }
     if (answer?.status !== 409 || !this.#clash(answer))
       this.say("saving", { ...this.#why(answer, stays), isUrgent: true });
   }
@@ -391,15 +420,22 @@ export class Editor {
     this.#left();
     this.#over.abort();
     const isKept = !this.#isDone && draftAt(this.name);
-    this.#sheet.end();
+    // A save that is on its way is not saved yet, nor is it only kept here: what the site answers says which, and
+    // until then the text is still needed, for what was written after the press.
+    if (!this.#isSaving) this.#sheet.end();
     // Only the page itself shows where they wrote. Whoever comes to it later, from elsewhere, begins at its top.
     if (location.pathname !== `/a/${this.page}`) forgetPlace(this.page);
-    if (this.#farewell) this.#farewell();
-    else if (isKept)
-      say(
-        t.stays(this.#title.value || this.#title.defaultValue),
-        wayBack(t.goOn, () => {}, this.page),
-      );
+    if (this.#isSaving) say(t.savingThere(this.#called));
+    else if (this.#farewell) this.#farewell();
+    else if (isKept) this.#sayKept(t.stays);
+  }
+
+  /** Says on another screen what is still here of this page, with the way back to it. */
+  #sayKept(words: (title: string) => string): void {
+    say(
+      words(this.#called),
+      wayBack(t.goOn, () => {}, this.page),
+    );
   }
 }
 

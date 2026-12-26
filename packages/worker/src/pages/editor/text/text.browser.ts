@@ -265,8 +265,9 @@ export class TextSheet implements Sheet<Body> {
   }
 
   takeUp({ base, body }: Draft<Body>): void {
-    // A page can have been one in HTML then.
-    if (body?.markdown === undefined) return;
+    // A page can have been one in HTML then. And what the site has by now is nothing to go on with: its answer to a
+    // save did not arrive before the window was closed or loaded anew.
+    if (body?.markdown === undefined || body.markdown === this.#came.markdown) return;
     const paths = pathsPutIn(body.markdown).filter((path) => !this.#came.markdown.includes(path));
     // The text shows them, so it has to know first that they are coming.
     void this.#pictures.takeUp(paths).then((isWhole) => {

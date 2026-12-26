@@ -313,6 +313,37 @@ describe("what somebody has changed in the files and not saved", () => {
     expect(await kept(page)).not.toContain("color: blue");
   });
 
+  it("is what was written after the press, for whoever has gone elsewhere while a save was on its way", async () => {
+    const charts = await published("Charts", "The depths.\n", { project: "Harbor" });
+    const boat = await published("Boat", "<h1>Boat</h1>\n<p>Hull</p>\n", { project: "Harbor" });
+    const page = await edit(boat);
+    await code(page).getByText("<p>Hull</p>").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type("<p>Mast</p>");
+    const goOn = await hold(page, /\/edit$/);
+    await page.keyboard.press("ControlOrMeta+s");
+    await expect(page.getByRole("button", { name: "Save" })).toHaveAttribute("aria-busy", "true");
+    await page.keyboard.type("<p>Sail</p>");
+    await page.getByRole("link", { name: "Charts" }).first().click();
+    await expect(page).toHaveURL(charts);
+    await expect(said(page)).toHaveText("Saving “Boat”…");
+    goOn();
+    await expect(said(page)).toContainText("What you wrote in “Boat” is kept on this device.");
+    expect(await stored(boat, "index.html")).toBe("<h1>Boat</h1>\n<p>Hull</p><p>Mast</p>\n");
+    // It goes on from what is saved now, so nothing says that there is a newer version.
+    await said(page).getByRole("button", { name: "Go on writing" }).click();
+    await expect(code(page)).toContainText("<p>Hull</p><p>Mast</p><p>Sail</p>");
+    await expect(strip(page)).toContainText(/^Your changes from \d+:\d\d, not saved yet\./);
+    const told = page.waitForResponse((one) => one.url().endsWith("/presence") && one.request().method() === "POST");
+    await page.reload();
+    await (await told).finished();
+    await expect(code(page)).toBeVisible();
+    await expect(strip(page)).toHaveText(/^Your changes from \d+:\d\d, not saved yet\.\s*Drop it$/);
+    await save(page);
+    await expect(said(page)).toHaveText("Saved");
+    expect(await stored(boat, "index.html")).toBe("<h1>Boat</h1>\n<p>Hull</p><p>Mast</p><p>Sail</p>\n");
+  });
+
   it("stays where it is when another file cannot be opened", async () => {
     mayLog(/ERR_FAILED|Failed to load|access control checks/);
     const boat = await published("Boat", "<h1>Boat</h1>", { files: { "tide.txt": "High" } });

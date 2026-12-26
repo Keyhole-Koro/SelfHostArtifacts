@@ -1,7 +1,7 @@
 /** Writing in a page in the browser: its text as the page shows it, the tools above it, pictures, and what is not saved yet. */
 import { afterEach, beforeAll, describe, it, mock } from "@rolltop/testing";
 import type { Locator, Page } from "playwright";
-import { comeBack, DESK, expect, inside, kept, mayLog, open, PHONE, TABLET } from "./browser.ts";
+import { comeBack, DESK, expect, hold, inside, kept, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import { problems } from "./checks.ts";
 import { strip, textOf } from "./page.ts";
 import { said } from "./project.ts";
@@ -490,6 +490,93 @@ describe("what somebody has written and not saved", () => {
     await expect(inside(page, "Boat").getByText("The boat is red.")).toBeVisible();
     await expect(said(page)).toBeHidden();
     await expect(page.getByRole("banner").getByRole("link", { name: "Edit" })).toBeVisible();
+  });
+
+  it("is saved for whoever has gone elsewhere while the save was on its way, which is said there", async () => {
+    const charts = await published("Charts", "The depths.\n", { project: "Harbor" });
+    const boat = await published("Boat", BOAT, { project: "Harbor" });
+    const page = await open(boat, mika);
+    await page.getByRole("link", { name: "Edit" }).click();
+    await writeBehind(page, "The boat is red.", " It floats.");
+    await isKept(page, "It floats.");
+    const goOn = await hold(page, /\/edit$/);
+    await save(page);
+    await expect(page.getByRole("button", { name: "Save" })).toHaveAttribute("aria-busy", "true");
+    await page.getByRole("link", { name: "Charts" }).first().click();
+    await expect(page).toHaveURL(charts);
+    // It is on its way, and that is what is said: there is nothing to go on with.
+    await expect(said(page)).toHaveText("Saving “Boat”…");
+    goOn();
+    await expect(said(page)).toHaveText("“Boat” is saved.");
+    expect(await stored(boat)).toBe("The boat is red. It floats.\n");
+    expect(await kept(page)).not.toContain("It floats.");
+    await page.goto(boat);
+    await expect(inside(page, "Boat").getByText("The boat is red. It floats.")).toBeVisible();
+    await expect(page.getByRole("banner").getByRole("link", { name: "Edit" })).toBeVisible();
+    await page.getByRole("banner").getByRole("link", { name: "Edit" }).click();
+    await expect(textOf(page)).toHaveText("The boat is red. It floats.");
+    await expect(strip(page)).toBeEmpty();
+  });
+
+  it("is shown by the page to whoever has gone back to it while the save was on its way", async () => {
+    const boat = await published("Boat", BOAT);
+    const page = await open(boat, mika);
+    await page.getByRole("link", { name: "Edit" }).click();
+    await writeBehind(page, "The boat is red.", " It floats.");
+    const goOn = await hold(page, /\/edit$/);
+    await save(page);
+    await expect(page.getByRole("button", { name: "Save" })).toHaveAttribute("aria-busy", "true");
+    await page.goBack();
+    await expect(inside(page, "Boat").getByText("The boat is red.", { exact: true })).toBeVisible();
+    goOn();
+    await expect(inside(page, "Boat").getByText("The boat is red. It floats.")).toBeVisible();
+    await expect(said(page)).toHaveText("Saved");
+    await expect(page).toHaveURL(boat);
+    await expect(page.getByRole("banner").getByRole("link", { name: "Edit" })).toBeVisible();
+    await expect(strip(page)).toBeEmpty();
+    expect(await kept(page)).not.toContain("It floats.");
+  });
+
+  it("stays, and one can go on, when the save of whoever has gone elsewhere does not arrive", async () => {
+    mayLog(/Failed to load resource|access control checks|network connection/i);
+    const charts = await published("Charts", "The depths.\n", { project: "Harbor" });
+    const boat = await published("Boat", BOAT, { project: "Harbor" });
+    const page = await edit(boat);
+    await writeBehind(page, "The boat is red.", " It floats.");
+    let fail = () => {};
+    await page.route(/\/edit$/, (route) => new Promise<void>((done) => (fail = done)).then(() => route.abort()));
+    await save(page);
+    await expect(page.getByRole("button", { name: "Save" })).toHaveAttribute("aria-busy", "true");
+    await page.getByRole("link", { name: "Charts" }).first().click();
+    await expect(page).toHaveURL(charts);
+    await expect(said(page)).toHaveText("Saving “Boat”…");
+    fail();
+    await expect(said(page)).toContainText("“Boat” could not be saved. What you wrote is kept on this device.");
+    await page.unroute(/\/edit$/);
+    await said(page).getByRole("button", { name: "Go on writing" }).click();
+    await expect(textOf(page)).toHaveText("The boat is red. It floats.");
+    await expect(strip(page)).toContainText(/^Your changes from \d+:\d\d, not saved yet\./);
+    expect(await stored(boat)).toBe(BOAT);
+  });
+
+  it("is nothing to go on with once the site has it, though the window was loaded anew before it could say so", async () => {
+    mayLog(/Failed to load resource|access control checks|network connection|cancelled/i);
+    const boat = await published("Boat", BOAT);
+    const page = await edit(boat);
+    await writeBehind(page, "The boat is red.", " It floats.");
+    await isKept(page, "It floats.");
+    // The site saves it, and its answer never arrives.
+    const isSaved = new Promise<void>((done) =>
+      page.route(/\/edit$/, (route) =>
+        route.request().method() === "POST" ? route.fetch().then(() => done()) : route.continue(),
+      ),
+    );
+    await save(page);
+    await isSaved;
+    await page.goto(`${boat}/edit`);
+    await expect(textOf(page)).toHaveText("The boat is red. It floats.");
+    await expect.poll(() => kept(page)).not.toContain("It floats.");
+    await expect(strip(page)).toBeEmpty();
   });
 
   it("is saved later when the site cannot be reached, or when one is signed out", async () => {

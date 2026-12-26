@@ -5,7 +5,7 @@
 import { all, find } from "../../ui/dom.browser.ts";
 import type { How } from "../../ui/frame/turn.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
-import { draftAt } from "../editor/drafts.browser.ts";
+import { DRAFTS, draftAt } from "../editor/drafts.browser.ts";
 import { layPapers } from "../papers/papers.browser.ts";
 import { fillIn } from "./filling.browser.ts";
 import "./mentions.browser.ts";
@@ -29,11 +29,16 @@ function offerNewer(stage: Stage): void {
 
 const PARTS = [keepPlace, markPassages, fillIn, offerNewer, layPapers, takeKeys];
 
-/** Whoever has begun to write in the page, and not saved that, goes on there. */
+/** Whoever has begun to write in the page, and not saved that, goes on there. Else the link says what the server wrote. */
 function sayBegun(): void {
-  for (const link of all("a[data-begun]"))
-    if (draftAt(link.dataset["begun"]!)) find("span:not(.ic)", link).textContent = t.goOn;
+  for (const link of all("a[data-begun]")) {
+    const words = find("span:not(.ic)", link);
+    if (words.textContent !== t.goOn) link.dataset["says"] = words.textContent ?? "";
+    words.textContent = draftAt(link.dataset["begun"]!) ? t.goOn : (link.dataset["says"] ?? words.textContent);
+  }
 }
+// A save can come home after whoever wrote has gone on to the page (../editor/editor.browser.ts).
+document.addEventListener(DRAFTS, sayBegun);
 
 let stage: Stage | undefined;
 function look(): void {
