@@ -52,6 +52,7 @@ interface FrontWords {
   emptyTitle: string;
   emptySay: string;
   emptyAsk: string;
+  /** `answer` is how it begins; nothing where it has no words. */
   answered: (key: string, answer: string) => string;
   told: (key: string) => string;
   /** The issue has another state now. */
@@ -209,7 +210,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     emptyTitle: "Nothing here yet",
     emptySay: "Pages and issues of this project appear here as soon as there are some.",
     emptyAsk: "Tell your agent, for example:",
-    answered: (key, answer) => `${key} is answered: “${answer}”`,
+    answered: (key, answer) => `${key} is answered${answer && `: “${answer}”`}`,
     told: (key) => `Sent to ${key}`,
     settled: (key) => `${key} is off your list`,
     moved: (key, state) => `${key} is now in “${state}”`,
@@ -377,7 +378,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     emptyTitle: "まだ何もありません",
     emptySay: "このプロジェクトのページや課題ができると、ここに表示されます。",
     emptyAsk: "エージェントに、たとえばこう頼んでください。",
-    answered: (key, answer) => `${key}に「${answer}」と答えました`,
+    answered: (key, answer) => `${key}に${answer && `「${answer}」と`}答えました`,
     told: (key) => `${key}に伝えました`,
     settled: (key) => `${key}は判断不要にしました`,
     moved: (key, state) => `${key}を${state}にしました`,

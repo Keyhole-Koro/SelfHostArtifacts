@@ -26,18 +26,31 @@ export function renderMarkdown(md: string, options: MarkdownOptions): string {
   return blocksToHtml(md, (text) => lineToHtml(text, links), options.boxes ?? false);
 }
 
-/** The first line of a text that says something, without its marks, after the heading it stands under: for a list. */
+/**
+ * The first line of a text that says something, without its marks, after the heading it stands under: for a list. What it
+ * quotes was said by somebody else, and counts only where nothing else stands.
+ */
 export function firstLine(md: string, max = 160): string {
-  const cut = (text: string) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
-  let heading = "";
+  let [heading, quoted] = ["", ""];
+  const under = (text: string) => (heading ? `${heading}${/[:：.。!！?？]$/.test(heading) ? "" : ":"} ${text}` : text);
   for (const line of md.split("\n")) {
     if (!line.trim()) continue;
     const text = wordsOf(line.trim().slice(0, max * 4));
     if (!text || /^[-|:\s`~+]+$/.test(text)) continue;
     if (/^\s{0,3}#{1,6}\s/.test(line)) heading = text;
-    else return cut(heading ? `${heading}${/[:：.。!！?？]$/.test(heading) ? "" : ":"} ${text}` : text);
+    else if (/^\s{0,3}>/.test(line)) quoted ||= under(text);
+    else return shortened(under(text), max);
   }
-  return cut(heading);
+  return shortened(quoted || heading, max);
+}
+
+/** The beginning of a text that is longer than `max`. It ends between letters as one sees them, and not inside a number. */
+function shortened(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const end = new Intl.Segmenter().segment(text).containing(max - 1)!.index;
+  const [start, rest] = [text.slice(0, end), text.slice(end)];
+  const whole = /^[.,]?\d/.test(rest) ? start.replace(/\d[\d.,]*$/, "") : start;
+  return `${whole || start}…`;
 }
 
 /** What a line says, without the marks before it and in it. */

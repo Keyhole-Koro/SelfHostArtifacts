@@ -16,7 +16,9 @@ interface About {
 export const ISSUE_REFUSED = inLanguages<Refused<About>>({
   en: {
     settled: ({ issue, decided }) =>
-      decided ? `${issue} is answered already: “${short(decided)}”` : `${issue} is off the list: nothing to decide.`,
+      decided
+        ? `${issue} is answered already${short(decided, (words) => `: “${words}”`)}`
+        : `${issue} is off the list: nothing to decide.`,
     closed: ({ issue, state }) => `${issue} is closed: ${KIND_WORDS.en.states[state]}. To answer, open it again first.`,
     which_question: "Something was asked here meanwhile. Read it before you decide.",
     question_changed: "The question was changed while you were reading it. Read it again before you decide.",
@@ -30,7 +32,9 @@ export const ISSUE_REFUSED = inLanguages<Refused<About>>({
   },
   ja: {
     settled: ({ issue, decided }) =>
-      decided ? `${issue}には、もう「${short(decided)}」と答えています。` : `${issue}は、もう判断不要になっています。`,
+      decided
+        ? `${issue}には、もう${short(decided, (words) => `「${words}」と`)}答えています。`
+        : `${issue}は、もう判断不要になっています。`,
     closed: ({ issue, state }) =>
       `${issue}は${KIND_WORDS.ja.states[state]}になっています。答えるなら、先に状態を戻してください。`,
     which_question: "そのあいだに、ほかの質問が増えました。読んでから答えてください。",
@@ -56,4 +60,8 @@ export const ISSUE_REFUSED = inLanguages<Refused<About>>({
   },
 });
 
-const short = (decided: string): string => firstLine(decided, 60);
+/** The beginning of an answer, as `quoted` has it; nothing where it has no words. */
+function short(decided: string, quoted: (words: string) => string): string {
+  const words = firstLine(decided, 60);
+  return words && quoted(words);
+}
