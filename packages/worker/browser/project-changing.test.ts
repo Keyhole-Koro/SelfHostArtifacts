@@ -5,11 +5,10 @@ import type { Locator } from "playwright";
 import { foldedCookie } from "../src/ui/cookies.ts";
 import { signedJson } from "../test/support/helpers.ts";
 import { DESK, expect, open, PHONE, TABLET } from "./browser.ts";
-import { withLateStyle } from "./project.ts";
+import { UPRIGHT, withLateStyle } from "./project.ts";
 import { agent, issue, type Person, person, published } from "./seed.ts";
 
 const SMALL = { ...PHONE, viewport: { width: 320, height: 568 } };
-const UPRIGHT = { ...TABLET, viewport: { width: 834, height: 1194 } };
 const SIZES = Object.entries({
   "a small phone": SMALL,
   "an upright tablet": UPRIGHT,
