@@ -26,8 +26,7 @@ export const notificationsQuery = (reader: Reader, limit: number): Sql<Notificat
 export const findNotification = (reader: Reader, id: string): Promise<NotificationRow | undefined> =>
   first(reader.db, sql`${inTheList(reader)} and n.id = ${id}`);
 
-// whoSees takes a column as well as an id, though its type does not say so.
-const seesIt = whoSees(sql`v.artifact_id` as unknown as string);
+const seesIt = whoSees(sql`v.artifact_id`);
 
 /**
  * How many of them the person `u` of a query has not read, for the bell. That is on every page, so only the newest 200

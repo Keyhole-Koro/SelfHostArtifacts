@@ -1,5 +1,5 @@
-import { projectChangeableBy } from "../../access/access.ts";
-import { type SomeAnswers, type Sql, sql } from "../../core/sql.ts";
+import { mayChangeQuery } from "../../access/access.ts";
+import { NOTHING, type SomeAnswers, type Sql, sql } from "../../core/sql.ts";
 import { START_WORDS } from "../../pages/start-words.ts";
 import { html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
@@ -28,7 +28,7 @@ interface PageRow extends Pick<LeafRow, "id" | "title"> {
   /** Not everybody who sees the project sees it, too. */
   for_some: number;
 }
-type Rows = [PageRow, labels: PickRow, may: { changeable: number }];
+type Rows = [PageRow, labels: PickRow, may: { may: number }];
 
 const LABELS: PickBlock = { id: "label", show: "pick", of: "pages", field: "label" };
 
@@ -45,7 +45,7 @@ export function pageList(it: ListPlace): FullList<Rows> {
     queries: [
       pagesQuery(look, order, skip),
       pickQuery(LABELS, look),
-      sql`select ${look.project ? projectChangeableBy(look.reader.actor, sql`${look.project}`) : sql`false`} as changeable`,
+      look.project ? mayChangeQuery(look.reader.actor, look.project) : NOTHING,
     ],
     draw,
   };
@@ -59,7 +59,7 @@ export function pageList(it: ListPlace): FullList<Rows> {
       { name: t.newest, href: to("new"), current: order === "new" },
     ];
     const menu = drawMenu({ ...scene, region: "right" }, [{ block: LABELS, rows: labels }]);
-    const mayAdd = !!may?.[0]?.changeable && viewer.sessionKind === "full";
+    const mayAdd = !!may?.[0]?.may && viewer.sessionKind === "full";
     const add = html`<a class="btn" href="/new?${String(new URLSearchParams({ project: look.project ?? "" }))}" aria-keyshortcuts="c">${icon("plus", 18)}<span>${START_WORDS[lang].newPage}</span></a>`;
     const picked = [
       look.project === null && chipOff(lang, t.noProject, addressWith(scene.screen.url, { project: null, page: null })),

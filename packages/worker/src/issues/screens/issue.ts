@@ -1,9 +1,9 @@
 import { isClosed } from "@okiba/shared";
 import { Hono } from "hono";
-import { projectChangeableBy } from "../../access/access.ts";
+import { mayChangeQuery } from "../../access/access.ts";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
-import { type SomeAnswers, sql } from "../../core/sql.ts";
+import type { SomeAnswers } from "../../core/sql.ts";
 import { around } from "../../fronts/around.ts";
 import { inside } from "../../fronts/inside.ts";
 import { renderMarkdown } from "../../render/markdown.ts";
@@ -78,7 +78,7 @@ issueScreen.get(KEY, signedIn, async (c) => {
       title: `${key} ${issue.title}`,
       trail: [{ label: KIND_WORDS[lang].issues, href: `${projectAddress(issue.project)}/issues` }, { label: key }],
       queries: [
-        sql`select ${projectChangeableBy(work.actor, sql`${issue.project}`)} as may`,
+        mayChangeQuery(work.actor, issue.project),
         milestonesToChoose(issue.project, issue.milestone),
         labelsInUse(issue.project),
         ...titleQueries(work, textsOf(whole), origin),

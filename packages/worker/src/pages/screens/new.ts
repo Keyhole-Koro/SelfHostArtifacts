@@ -1,9 +1,9 @@
 import { Hono } from "hono";
-import { projectChangeableBy } from "../../access/access.ts";
+import { mayChangeQuery } from "../../access/access.ts";
 import { fromForm, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { formFields } from "../../core/request.ts";
-import { type Queries, type SomeAnswers, sql } from "../../core/sql.ts";
+import type { Queries, SomeAnswers } from "../../core/sql.ts";
 import { around } from "../../fronts/around.ts";
 import { inside } from "../../fronts/inside.ts";
 import { siteScreen } from "../../site/screen.ts";
@@ -38,7 +38,7 @@ newPageScreens.get("/new", passkeyed, async (c) => {
   if (it instanceof Response) return it;
 
   const queries: Queries<Rows> = [
-    sql`select ${projectChangeableBy(actor, sql`${project}`)} as may`,
+    mayChangeQuery(actor, project),
     treeQuery(actor, project),
     markdownPagesQuery({ actor }, project, TEMPLATE_LABEL),
     homeQuery(project),
