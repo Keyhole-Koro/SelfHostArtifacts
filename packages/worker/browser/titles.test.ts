@@ -1,8 +1,8 @@
 /** Lines of Japanese break between phrases, never inside a word: Chromium does it by itself, the others with our script. */
 import { beforeAll, describe, it } from "@artifact/testing";
 import type { Locator } from "playwright";
-import { DESK, expect, mayLog, open, PHONE } from "./browser.ts";
-import { choose, said, send } from "./project.ts";
+import { DESK, expect, mayLog, open, PHONE, TABLET } from "./browser.ts";
+import { choose, press, said, send } from "./project.ts";
 import { issue, type Person, person, published } from "./seed.ts";
 
 const QUESTION = "キャンセル料を、いつから、いくら取りますか";
@@ -88,5 +88,18 @@ describe("a refusal in Japanese", () => {
     expect(lines).toHaveLength(3);
     for (const phrase of ["「船長は、", "いつもの", "鋼の", "ロープが", "よいそうです」と", "答えています。"])
       expect(lines.join("|")).toContain(phrase);
+  });
+
+  it("to undo an answer has room in one line on a tablet", async () => {
+    mayLog(/409/);
+    const asks = { project: "Mole", key: "MOL", decision: "決めてください。", choices: ["鋼のロープ", "麻のロープ"] };
+    const key = await issue("ロープを選ぶ", asks);
+    const page = await open("/p/Mole", mika, { ...TABLET, locale: "ja-JP" });
+    await choose(page.getByRole("main"), "麻のロープ");
+    await expect(said(page)).toContainText("答えました");
+    await send(`/issues/${key}/comments`, { body: "麻のロープを買いました。" });
+    await press(said(page), "元に戻す");
+    await expect(said(page)).toContainText("元に戻せません");
+    expect(await linesOf(said(page).locator("p"))).toHaveLength(1);
   });
 });

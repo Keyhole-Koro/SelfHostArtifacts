@@ -307,7 +307,7 @@ a.fact[target] {
   padding: 0 4px 0 18px;
   min-height: 48px;
   width: max-content; /* else it is at most half as wide as the window, as it begins in the middle */
-  max-width: min(640px, 100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  max-width: min(720px, 100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
   display: flex;
   gap: 6px;
   align-items: center;

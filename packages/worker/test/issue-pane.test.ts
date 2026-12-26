@@ -129,7 +129,7 @@ describe("the field for the agent at the foot of an issue", () => {
     await say(key, "I take them in, then.");
     expect(await undo(again)).toMatchObject({
       status: 409,
-      text: `${key} has gone on since. Say in a comment what should be different.`,
+      text: `${key} has moved on since, so this can’t be undone. Write a comment instead.`,
     });
   });
 });
