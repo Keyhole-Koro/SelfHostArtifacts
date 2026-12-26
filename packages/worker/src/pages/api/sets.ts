@@ -2,6 +2,7 @@ import { type SetPublishResponse, setRequestSchema } from "@artifact/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../../core/app.ts";
 import { jsonBody } from "../../core/request.ts";
+import { noteOn } from "../../fronts/note.ts";
 import { artifactUrl } from "../links.ts";
 import { publishSet } from "../publish-set.ts";
 
@@ -15,5 +16,6 @@ setsApi.post("/sets", async (c) => {
     project,
     pages: pages.map(({ key, id, ...page }) => ({ key, id, url: artifactUrl(c, id), ...page })),
     left: left.map(({ key, id }) => ({ key, id, url: artifactUrl(c, id) })),
+    ...(await noteOn(c.var.work, project, "change")),
   });
 });

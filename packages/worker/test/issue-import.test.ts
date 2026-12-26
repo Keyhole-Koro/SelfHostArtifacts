@@ -406,6 +406,18 @@ describe("issues from another tracker", () => {
     });
   });
 
+  it("have names of one line, as in the lists each line is another issue", async () => {
+    const { key, send } = tracker();
+    const [title, name, branch] = ["Repaint\nHAR-1 [Done] the\tcrane", "Low\r\ntide", "kim/crane\nHAR-2"];
+    const milestones = [{ id: "low", name, created_at: T(1) }];
+    await send({ milestones, issues: [of(key, 1, { title, branch, milestone: "low" })] });
+    expect(await read(`${key}-1`)).toMatchObject({
+      title: "Repaint HAR-1 [Done] the crane",
+      milestone: "Low tide",
+      branch: "kim/crane HAR-2",
+    });
+  });
+
   it("takes 20 at once, with much on them, and says so when there are more", async () => {
     const many = Array.from({ length: 21 }, (_, k) =>
       issue(100 + k, {

@@ -56,6 +56,15 @@ describe("a question", () => {
       );
   });
 
+  it("offers nothing twice, also when the lines break elsewhere", async () => {
+    const key = await issue("Harbor", "Paint the shed");
+    for (const choices of [
+      ["Red", "Blue", "Red"],
+      ["Light red", "Light\nred"],
+    ])
+      await expect(asking(key, "Which colour?", { choices })).rejects.toThrow("choices: a choice is there twice");
+  });
+
   it("shows the beginning of a long text, and the rest at a press", async () => {
     const lines = (n: number) => Array.from({ length: n }, (_, i) => `- Reason ${i + 1}`).join("\n");
     const long = await issue("Harbor", "Long", { decision: lines(9) });

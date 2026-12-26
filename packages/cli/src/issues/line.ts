@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
-import { ArtifactError, badArgs } from "../error.ts";
-import { type Given, orEmpty, value } from "../options.ts";
+import { badArgs } from "../error.ts";
+import { fileOf, type Given, orEmpty, value } from "../options.ts";
 
 /** How the commands under `artifact issue` are named, and how they read their lines. */
 
@@ -55,31 +54,29 @@ export function onlyIssue(verb: Verb, words: string[], needs = ""): string {
 /** The options for a text that is long. */
 export const BODY = { body: orEmpty(value), "body-file": value };
 
-/** The text of --body or --body-file ("-": what is piped in). */
+/** The text of --body or --body-file. */
 export function bodyOf(o: Given<typeof BODY>): string | undefined {
-  const file = o["body-file"];
-  if (file === undefined) return o.body;
-  if (o.body !== undefined) throw badArgs("Give the text with --body or with --body-file, not both.");
-  try {
-    return readFileSync(file === "-" ? 0 : file, "utf8");
-  } catch {
-    throw new ArtifactError(`--body-file: ${file} cannot be read.`, "file_not_found");
-  }
+  if (o.body !== undefined && o["body-file"] !== undefined)
+    throw badArgs("Give the text with --body or with --body-file, not both.");
+  return o.body ?? fileOf(o["body-file"], "body-file");
 }
 
-/** The issue and the text that a command writes under it: as words, or as above. */
-export function issueAndText(
-  verb: Verb,
-  what: string,
-  { words: [key, ...words], options }: { words: string[]; options: Given<typeof BODY> },
-): [key: string, text: string] {
-  const needed = usage(`${verb} <key> <${what}…>`);
-  if (key === undefined) throw needed;
+type TextLine = { words: string[]; options: Given<typeof BODY> };
+
+/** The text that a line has after the issue: as words, or as above; undefined when there is none. */
+export function textAfterIssue(what: string, { words: [, ...words], options }: TextLine): string | undefined {
   const inline = words.join(" ").trim();
   const long = bodyOf(options);
   if (inline && long !== undefined) throw badArgs(`Give the ${what} once: as words, or with --body or --body-file.`);
   const text = long ?? inline;
-  if (!text.trim()) throw needed;
+  return text.trim() ? text : undefined;
+}
+
+/** The issue and the text that a command writes under it. */
+export function issueAndText(verb: Verb, what: string, line: TextLine): [key: string, text: string] {
+  const [key] = line.words;
+  const text = key === undefined ? undefined : textAfterIssue(what, line);
+  if (key === undefined || text === undefined) throw usage(`${verb} <key> <${what}…>`);
   return [key, text];
 }
 

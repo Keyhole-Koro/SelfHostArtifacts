@@ -129,7 +129,8 @@ issueForms.post(`${KEY}/comments`, passkeyed, fromForm, async (c) => {
 issueForms.post(`${KEY}/comments/:id`, passkeyed, fromForm, async (c) => {
   const { issue, comment } = await itsComment(c);
   checkWriter(c.var.work, comment);
-  await editComment(c.var.work, issue, comment.id, checked(issueCommentBody, (await formFields(c)).one("body")));
+  const body = checked(issueCommentBody, (await formFields(c)).one("body"));
+  await editComment(c.var.work, issue, comment.id, { body });
   return c.redirect(`/issues/${keyOf(issue)}#c-${comment.id}`, 303);
 });
 

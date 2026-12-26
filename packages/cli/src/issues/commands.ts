@@ -58,7 +58,7 @@ export function issueCommandOf(words: string[]): {
     if (verb === "show" && option in CHANGES)
       return `\`artifact issue edit ${rest[0] ?? "<key>"} --${option} …\` changes it`;
     if (option === "label") return "--add-label adds one, --labels a,b sets them all";
-    if (verb === "comment" && (option === "ask" || option === "choice"))
+    if (verb === "comment" && option === "ask")
       return "`artifact issue ask <key> <question…> [--choice <c>]…` asks the owner";
     if (verb === "answer" && option === "reply-to") return "--question says which question it answers";
     return undefined;

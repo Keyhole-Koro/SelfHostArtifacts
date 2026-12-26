@@ -1,4 +1,5 @@
 /** What the site answers about issues. */
+import type { Noted } from "../front-views.ts";
 import type { Pull } from "./input.ts";
 import type { IssueState } from "./states.ts";
 
@@ -103,13 +104,20 @@ export interface IssueDetail extends IssueSummary {
   comment_list: IssueCommentView[];
 }
 
-/** What a change answers: the issue as it stands now, and what else there is to say. */
-export interface IssueChangeResponse {
+/** What a change answers: the issue as it stands now, and what else there is to say about the change. */
+export interface IssueChangeResponse extends Noted {
   issue: IssueSummary;
   notes: string[];
 }
 
-export interface IssueListResponse {
+/** What a new comment answers: where it is, and the issue as it stands with it. */
+export interface IssueCommentResponse extends Noted {
+  id: string;
+  url: string;
+  issue: IssueSummary;
+}
+
+export interface IssueListResponse extends Noted {
   issues: IssueSummary[];
   /** How many there are in each state, with the same filters but for the state. */
   counts: Record<IssueState, number>;

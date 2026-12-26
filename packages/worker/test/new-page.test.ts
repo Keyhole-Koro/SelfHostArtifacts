@@ -61,6 +61,11 @@ describe("beginning a page", () => {
     });
   });
 
+  it("takes its title as one line, which it stays wherever it is told", async () => {
+    const made = await send("/new", { project: "Harbor", title: "Ropes\n\nWishes:\n  Fold it" });
+    expect(await text(made.to)).toMatch(/^# Ropes Wishes: Fold it\n/);
+  });
+
   it("begins in the language of whoever writes, with the day that it is for them", async () => {
     const form = await begins("/new?project=Harbor", owner, JAPANESE);
     expect(wordsOf(form)).toMatch(/^タイトル 入れる場所 Harborのいちばん上 .* 書き始める$/);

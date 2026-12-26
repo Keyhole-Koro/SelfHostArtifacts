@@ -64,6 +64,7 @@ function aboutSection(screen: Screen, { name, description }: ProjectSettings): H
   const text = longText({
     name: "description",
     value: description ?? "",
+    hint: title(t.aboutRead),
     more: { maxlength: 1000, "aria-label": t.about },
   });
   return html`<section><h3>${t.about}</h3>${form(screen, settingsAddress(name), {}, html`${text}<button class="btn">${t.save}</button>`)}</section>`;

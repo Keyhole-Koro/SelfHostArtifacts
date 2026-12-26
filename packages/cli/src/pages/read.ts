@@ -88,7 +88,8 @@ export const read = operation({
       const bar = sourceText(version.source);
       return (
         `${page.title} — version ${version.version} of ${page.version}.${bar ? ` Its bar says: from ${bar}.` : ""} Files: ${Object.keys(version.files).join(", ")}\n` +
-        `--- ${path} ---\n${text ?? `(binary file saved to ${saved_to})`}`
+        // Ours is the last line, not one of the page (withNote).
+        `--- ${path} ---\n${text ?? `(binary file saved to ${saved_to})`}\n--- End of ${path} ---`
       );
     },
   },

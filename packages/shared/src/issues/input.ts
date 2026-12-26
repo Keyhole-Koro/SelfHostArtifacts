@@ -1,6 +1,6 @@
 /** What the site takes about issues, from agents and from the forms of its pages. */
 import { z } from "zod";
-import { projectSchema } from "../manifest.ts";
+import { oneLine, projectSchema } from "../manifest.ts";
 import {
   body,
   branch,
@@ -118,6 +118,16 @@ export const issueCommentSchema = z
   .refine(isAChoice, NO_CHOICE);
 export type IssueCommentInput = z.infer<typeof issueCommentSchema>;
 
+/**
+ * What a comment says from now on and, for a question, what the owner can pick from. What is not there stays as it is, so
+ * only the site can tell whether something that is recommended alone is one of the choices.
+ */
+export const issueCommentEditSchema = z
+  .object({ body: issueCommentBody.optional(), ...choosing })
+  .refine((edit) => Object.values(edit).some((it) => it !== undefined), "there is nothing to change")
+  .refine((edit) => !edit.choices || isAChoice(edit), NO_CHOICE);
+export type IssueCommentEdit = z.infer<typeof issueCommentEditSchema>;
+
 /** A picture whose file has been uploaded. */
 export const issueFileSchema = z.object({
   project: projectSchema,
@@ -159,7 +169,7 @@ export const hookSourceSchema = z
 /** A pull request as GitHub describes it, down to what issues need; from its webhook or from `gh`. */
 export const pullSchema = z.object({
   url: z.string().regex(/^https:\/\/[^\s/]+\/[^\s/]+\/[^\s/]+\/pull\/\d+$/, "that is not a pull request's address"),
-  title: z.string().max(1000),
+  title: oneLine.pipe(z.string().max(1000)),
   body: z.string().max(300_000).nullable().optional(),
   branch: z.string().max(300),
   state: pullState,

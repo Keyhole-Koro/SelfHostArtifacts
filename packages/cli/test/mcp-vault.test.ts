@@ -97,13 +97,10 @@ describe("MCP vault_target and vault_push", () => {
     );
   });
 
-  it("does not let an agent add an env file target", async () => {
-    const said = await call("vault_target", {
-      collection: COLLECTION,
-      name: SECRET,
-      add: `envfile://${join(f.work, "agent.env")}#API_KEY`,
-      plaintext_ok: true,
-    });
+  it("does not let an agent add an env file target, nor say in the user's place that it may", async () => {
+    const target = { collection: COLLECTION, name: SECRET, add: `envfile://${join(f.work, "agent.env")}#API_KEY` };
+    expect(await call("vault_target", { ...target, plaintext_ok: true })).toMatch(/^ERROR .*key: "plaintext_ok"$/);
+    const said = await call("vault_target", target);
     expect(said).toMatch(/^ERROR /);
     expect(said).toContain(
       `only the user adds it: ask them to run \`artifact vault target add ${COLLECTION} ${SECRET} envfile://${join(f.work, "agent.env")}#API_KEY --plaintext-ok\``,

@@ -62,6 +62,7 @@ h2 {
   font-feature-settings: "palt";
 }
 p,
+small,
 .t {
   text-wrap: pretty;
 }

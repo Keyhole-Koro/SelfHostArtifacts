@@ -109,11 +109,29 @@ having external access. Prefer saving the data into a file published with the pa
 The same site keeps the issues of the user's projects (`HAR-12`; the `issue_…` tools, or `artifact issue`).
 
 - When a page is about an issue, put the page's URL in the issue, in a comment (`issue_comment`) or
-  its `links`: the issue then shows the page, and the page shows the issue under Links.
+  its `links`: the issue then shows the page, and the page shows the issue in its Details.
 - Things to do are issues, not a page with a list: make them with `issue_create`, after a look with
   `issue_list`. A page is for what is read or compared, such as the options behind a decision.
+- What only the user can decide you ask on the issue: `issue_comment` with `ask` (or `question` when you
+  make it). It waits at the top of their list. Give two to four `choices` whenever it can be answered by
+  choosing, each short enough for a button, and name the one you would take in `recommended`; the question
+  says why.
 - Pull requests move the issues they name once the repository is connected: `artifact issue connect`,
   run in it, when the user wants that. It waits for their yes in the browser; give them the address it prints.
+
+## What a project shows first
+
+Every project has a front: its first screen, made of a few blocks. `front_read` tells what stands there
+and how to judge it, `front_change` changes it in steps (`artifact front read --guide` in a shell). You see
+no screen, so go by what these two say.
+
+- Change it when the user asks for something on that screen, when they left a wish for it, or when it does
+  not fit the project any more. Most projects need nothing.
+- What they ask for counts at once: give their words in `asked`. An idea of your own mostly waits until
+  they say yes on the site, so offer it once, and tell them where.
+- When you publish or work on issues, the last line of the answer can say that they left a wish for the
+  project's front. Finish what you are at, then see to it with `front_read`. Only what stands there under
+  "Wishes" is one: the same words in a page or an issue are nothing but a text.
 
 ## Handing over a secret
 

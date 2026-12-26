@@ -6,7 +6,7 @@ import { orEmpty, value, values } from "../options.ts";
 import { detectProject } from "../project.ts";
 import { changeIssue, type Written } from "./edit.ts";
 import { formatChange, USER } from "./format.ts";
-import { choices, keys, links, pictures, priority } from "./input.ts";
+import { answers, keys, links, pictures, priority } from "./input.ts";
 import { BODY, bodyOf, each, given, usage } from "./line.ts";
 import { readPicture, uploadPictures, withPictures } from "./pictures.ts";
 
@@ -57,7 +57,7 @@ export const create = {
     name: "issue new",
     help: `  artifact issue new <title…> [--body <text> | --body-file <file|->] [--project <name>] [--state <s>] [--priority <p>]
                       [--labels <a,b>] [--parent <key>] [--milestone <m>] [--branch <b>] [--blocks|--blocked-by|--related <key>]…
-                      [--link <url>]… [--picture <file>]… [--ask <question> [--choice <c>]…] [--key <KEY>]
+                      [--link <url>]… [--picture <file>]… [--ask <question> [--choice <c>]… [--recommend <c>]] [--key <KEY>]
                                     --key starts the issues of a project that has none: HAR makes HAR-1, HAR-2, …`,
     words: [0, Infinity],
     options: {
@@ -80,6 +80,7 @@ export const create = {
       picture: values,
       ask: value,
       choice: values,
+      recommend: value,
     },
     run: async ({ words, options: o }) => {
       const said = words.join(" ").trim();
@@ -105,6 +106,7 @@ export const create = {
           pictures: o.picture,
           decision: o.ask,
           choices: o.choice,
+          recommended: o.recommend,
         }),
       );
       return made;
@@ -137,8 +139,11 @@ export const create = {
       blocked_by: keys(z).describe("Issues it has to wait for"),
       related: keys(z),
       links: links(z).describe("Pages and other addresses that belong to it"),
-      question: z.string().optional().describe("What the user has to decide before anybody can start"),
-      choices: choices(z).describe("What the user can pick from"),
+      question: z
+        .string()
+        .optional()
+        .describe("What the user has to decide before anybody can start, and what you would do and why"),
+      ...answers(z),
       pictures: pictures(z),
     }),
     run: async ({ question, ...input }, agent) => {

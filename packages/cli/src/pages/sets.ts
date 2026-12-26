@@ -80,6 +80,7 @@ export async function publishSet(input: PublishInput): Promise<PublishedSet> {
     left: input.prune ? [] : r.left,
     trashed: input.prune ? r.left : [],
     source: set.source,
+    note: r.note,
     ...(left_out && { left_out }),
   };
 }

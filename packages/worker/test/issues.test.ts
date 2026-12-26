@@ -1,4 +1,4 @@
-import type { IssueDetail, IssueListResponse, IssueSummary } from "@artifact/shared";
+import type { IssueDetail, IssueListResponse, IssueQuestion, IssueSummary } from "@artifact/shared";
 import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { sha256Hex } from "../src/core/encoding.ts";
 import { loadConfig } from "../src/core/env.ts";
@@ -55,6 +55,8 @@ describe("a project's issues", () => {
     const no = await call("POST", "", { project: "Harbor", title: "First" });
     expect(no).toMatchObject({ status: 400, body: { error: { code: "no_tracker" } } });
     expect(no.body.error.message).toContain("name a key");
+    const goal = await call("POST", "/milestones", { project: "Harbor", name: "Launch" });
+    expect(goal.body.error.message).toContain("The first one starts them: make it with a key");
     const first = await make("First");
     expect(first).toMatchObject({
       key: "HAR-1",
@@ -338,7 +340,7 @@ describe("what the owner has to decide", () => {
     await call(
       "POST",
       `/${i.key}/comments`,
-      { body: "Delete the old table?", ask: true, choices: ["Yes", "No"] },
+      { body: `Delete the old table?\n${"It is large. ".repeat(9)}`, ask: true, choices: ["Yes", "No"] },
       other,
     );
     const [deploy, drop] = (await read(i.key)).questions;
@@ -347,7 +349,8 @@ describe("what the owner has to decide", () => {
     // An answer to nothing in particular would be read as one to either.
     const which = (await say("Yes")).body.error;
     expect(which.code).toBe("which_question");
-    expect(which.message).toContain(`"Deploy now?" (${deploy!.id}), "Delete the old table?" (${drop!.id})`);
+    const few = `Delete the old table? ${"It is large. ".repeat(4)}It is…`; // 80 letters, in one line
+    expect(which.message).toContain(`"Deploy now?" (${deploy!.id}), "${few}" (${drop!.id})`);
     const one = await say("Yes", { reply_to: deploy!.id, as_of: deploy!.as_of });
     expect(one.body.issue).toMatchObject({ decision_since: drop!.asked_at, questions: [{ id: drop!.id }] });
     // The second is changed after it was read.
@@ -364,6 +367,35 @@ describe("what the owner has to decide", () => {
       ["Yes", deploy!.id],
       ["No", drop!.id],
     ]);
+  });
+
+  it("gets choices, or other ones, when whoever asked it corrects it", async () => {
+    const i = await make("Typed", { decision: "Which berth?" });
+    const [{ id, as_of }] = i.questions as [IssueQuestion];
+    const edit = async (json: object, at = id) => (await call("PATCH", `/${i.key}/comments/${at}`, json)).body;
+    const picks = { choices: ["Berth 2", "Berth 4"], recommended: "Berth 4" };
+    const [asks] = (await edit({ body: "Which berth?", ...picks })).issue.questions;
+    expect(asks).toMatchObject({ id, body: "Which berth?", ...picks });
+    expect(asks.as_of, "an answer to what it was before does not count").not.toBe(as_of);
+    const { body: said } = await call("POST", `/${i.key}/comments`, { body: "Berth 2 is shallow" });
+    for (const more of [picks, { recommended: "Berth 4" }])
+      expect((await edit({ body: "x", ...more }, said.id)).error.code).toBe("no_question");
+  });
+
+  it("keeps what a correction leaves out, and recommends one of the choices that it has", async () => {
+    const picks = { choices: ["Berth 2", "Berth 4"], recommended: "Berth 4" };
+    const i = await make("Moored", { decision: "Which berth?", ...picks });
+    const send = async (edit: object) =>
+      (await call("PATCH", `/${i.key}/comments/${i.questions[0]!.id}`, edit)).body as any;
+    const asksThen = async (edit: object) => (await send(edit)).issue.questions[0];
+    const refused = async (edit: object) => (await send(edit)).error.message;
+    expect(await asksThen({ body: "Which one?" })).toMatchObject({ body: "Which one?", ...picks });
+    const other = { body: "Which one?", ...picks, recommended: "Berth 2" };
+    expect(await asksThen({ recommended: "Berth 2" })).toMatchObject(other);
+    expect(await refused({ recommended: "Berth 3" })).toMatch(/The question has "Berth 2", "Berth 4"\.$/);
+    expect(await asksThen({ choices: [] })).toMatchObject({ body: "Which one?", choices: [], recommended: null });
+    expect(await refused({ recommended: "Berth 2" })).toMatch(/The question has none yet: send them with it\.$/);
+    expect(await refused({})).toBe("there is nothing to change");
   });
 
   it("can be settled by an agent that was told elsewhere", async () => {

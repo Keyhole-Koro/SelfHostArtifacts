@@ -1,9 +1,16 @@
-import { frontChangeSchema, projectSchema } from "@artifact/shared";
+import {
+  type FrontChangeResponse,
+  type FrontChangeSummary,
+  type FrontResponse,
+  frontChangeSchema,
+  projectSchema,
+} from "@artifact/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../core/app.ts";
 import { checked, jsonBody } from "../core/request.ts";
 import type { Work } from "../core/work.ts";
 import { projectNamed } from "../projects/projects.ts";
+import { projectByName } from "../projects/store.ts";
 import { changeFront } from "./agents.ts";
 import { fill } from "./blocks/index.ts";
 import { check } from "./check.ts";
@@ -23,18 +30,20 @@ frontsApi.get("/", async (c) => {
   const work = c.var.work;
   const project = await projectNamed(work.db, checked(projectSchema, c.req.query("project")));
   const front = await needFront(work, project);
-  const [changes, wishes, { filled }, known, fits] = await Promise.all([
+  const [settings, changes, wishes, { filled }, known, fits] = await Promise.all([
+    projectByName(work.db, project),
     historyOf(work.db, project, HISTORY),
     openWishes(work.db, project),
     fill(front.shape, { reader: work, project, picked: {} }),
-    knownIn(work.db, project),
+    knownIn(work.db, project, [front.shape]),
     fitting(work.db, project),
   ]);
   const wrong = check(front.shape, known);
   const hint = hintFor(front, fits);
-  return c.json({
+  return c.json<FrontResponse>({
     project,
     url: frontUrl(work, project),
+    ...(settings?.description ? { about: settings.description } : {}),
     change: front.n,
     standard: front.standard,
     now: front.counts,
@@ -53,14 +62,16 @@ frontsApi.post("/", async (c) => {
   const work = c.var.work;
   const asked = await jsonBody(c, frontChangeSchema);
   const project = await projectNamed(work.db, asked.project);
-  const { n, became, because, before, after, stays, withdrew } = await changeFront(work, { ...asked, project });
+  const done = await changeFront(work, { ...asked, project });
+  const { n, base, became, marked, because, before, after, stays, withdrew } = done;
   const { filled } = await fill(after, { reader: work, project, picked: {} });
-  return c.json({
+  return c.json<FrontChangeResponse>({
     project,
-    // Where the user can look at it, and say yes to what waits.
     url: frontUrl(work, project) + (became === "waits" ? `?idea=${n}` : ""),
     change: n,
+    base,
     became,
+    ...(marked ? { marked } : {}),
     ...(because ? { because } : {}),
     ...(withdrew ? { withdrew: { change: withdrew.n, what: withdrew.what } } : {}),
     changed: tellChanges(before, after),
@@ -71,8 +82,8 @@ frontsApi.post("/", async (c) => {
 
 const frontUrl = (work: Work, project: string): string => `${work.config.origin}/p/${encodeURIComponent(project)}`;
 
-function told(change: ChangeRow) {
-  const { n, state, what, why, asked, answer, undoes, author_name } = change;
+function told(change: ChangeRow): FrontChangeSummary {
+  const { n, state, what, why, asked, answer, undoes, author_name, author_device } = change;
   return {
     change: n,
     state,
@@ -82,6 +93,7 @@ function told(change: ChangeRow) {
     ...(answer ? { answer } : {}),
     ...(undoes ? { undoes } : {}),
     by: author_name,
+    by_agent: author_device !== null,
     at: dayOf(change),
   };
 }

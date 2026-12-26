@@ -1,7 +1,17 @@
 /** Issues brought from another tracker, with their numbers, times and authors. */
 import { z } from "zod";
-import { projectSchema } from "../manifest.ts";
-import { body, day, labels, milestone, priority, pullState, state, trackerKeySchema, webAddress } from "./fields.ts";
+import { oneLine, projectSchema } from "../manifest.ts";
+import {
+  body,
+  day,
+  labels,
+  milestoneName,
+  priority,
+  pullState,
+  state,
+  trackerKeySchema,
+  webAddress,
+} from "./fields.ts";
 import { MAX_ISSUE_BODY } from "./limits.ts";
 
 /** What each thing is called in the other tracker, by which it is found again. */
@@ -12,7 +22,7 @@ const maybe = z.string().nullable().optional();
 
 const broughtMilestone = z.object({
   id,
-  name: milestone,
+  name: milestoneName,
   body: body.optional(),
   due: day.nullable().optional(),
   closed_at: maybe,
@@ -22,7 +32,7 @@ const broughtMilestone = z.object({
 const broughtComment = z.object({
   id: id.min(1),
   reply_to: id.nullable().optional(),
-  author: z.string().max(200),
+  author: oneLine.pipe(z.string().max(200)),
   body: z.string().max(MAX_ISSUE_BODY),
   created_at: z.string(),
   edited_at: maybe,
@@ -31,7 +41,7 @@ const broughtComment = z.object({
 const broughtRef = z.object({
   url: webAddress,
   kind: z.enum(["pull", "commit", "page", "link"]),
-  title: z.string().max(1000).nullable().optional(),
+  title: oneLine.pipe(z.string().max(1000)).nullable().optional(),
   state: pullState.nullable().optional(),
   closes: z.boolean().optional(),
 });
@@ -39,15 +49,15 @@ const broughtRef = z.object({
 const broughtIssue = z.object({
   id: id.min(1),
   number,
-  title: z.string().min(1).max(1000),
+  title: oneLine.pipe(z.string().min(1).max(1000)),
   body,
   state,
   priority,
   labels,
   decision_at: maybe,
   milestone: id.nullable().optional(),
-  branch: z.string().max(250).nullable().optional(),
-  author: z.string().max(200),
+  branch: oneLine.pipe(z.string().max(250)).nullable().optional(),
+  author: oneLine.pipe(z.string().max(200)),
   created_at: z.string(),
   updated_at: z.string(),
   started_at: maybe,

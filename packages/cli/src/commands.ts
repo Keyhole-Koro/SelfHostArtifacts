@@ -1,4 +1,5 @@
 import { badArgs } from "./error.ts";
+import { FRONT_COMMANDS } from "./fronts/commands.ts";
 import { askedForHelp, helpFor, type Section } from "./help.ts";
 import { ISSUE_COMMANDS, issueCommandOf } from "./issues/commands.ts";
 import { verbOf } from "./issues/line.ts";
@@ -36,6 +37,7 @@ export const SECTIONS: readonly Section[] = [
   { heading: "Setup", commands: SETUP_COMMANDS },
   { heading: "Pages", commands: PAGE_COMMANDS },
   { heading: "Issues", commands: ISSUE_COMMANDS },
+  { heading: "Fronts (what one sees first of a project)", commands: FRONT_COMMANDS },
   { heading: "Secrets (only the recipient's browser can decrypt)", commands: SECRET_COMMANDS },
   { heading: "Vault (secrets only this computer's key and the owner's key can open)", commands: VAULT_COMMANDS },
   { heading: "Agents", commands: [mcp] },

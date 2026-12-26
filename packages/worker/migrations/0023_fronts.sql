@@ -4,7 +4,8 @@ create table fronts (
   project text primary key,          -- the project's name, as in artifacts.project
   standard text not null,            -- work | read | log: the front it began with, chosen once by counting what there was
   n integer not null default 0,      -- the change in force; 0: none, so the standard front stands
-  newest integer not null default 0  -- the last number that a change was given, whatever became of it
+  newest integer not null default 0, -- the last number that a change was given, whatever became of it
+  hinted_at text                     -- when an agent was last given a hint about the project (fronts/note.ts)
 );
 
 -- Nothing here is ever overwritten but what became of a change, so each can be looked at again, and taken back. Only in

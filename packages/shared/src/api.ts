@@ -1,5 +1,6 @@
 /** What the API for agents (`/api/v1/*`) answers about pages, and what it is sent to move, label or comment one. */
 
+import type { Noted } from "./front-views.ts";
 import type { Source } from "./manifest.ts";
 
 export interface ApiError {
@@ -10,7 +11,7 @@ export interface BlobCheckResponse {
   missing: string[];
 }
 
-export interface PublishResponse {
+export interface PublishResponse extends Noted {
   id: string;
   url: string;
   version: number;
@@ -224,7 +225,7 @@ export interface SetPageResult {
   source?: Source | null;
 }
 
-export interface SetPublishResponse {
+export interface SetPublishResponse extends Noted {
   set: string;
   /** The project the set's pages are in. */
   project: string | null;

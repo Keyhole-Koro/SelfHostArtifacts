@@ -64,9 +64,14 @@ const put = (id: string, says: object, more: object = {}): FrontStep =>
 const guides = put("guides", { show: "list", of: "pages" }, { in: "centre" });
 
 describe("the front that a project starts with", () => {
-  it("is none while there is nothing", async () => {
+  it("is none while there is nothing, and a name that is spelled wrong begins no project", async () => {
+    await page("Lagoon", "Reeds");
+    expect(await refusal(read("Lagune"))).toBe(
+      '404 There is no project "Lagune". Did you mean "Lagoon"? There is only Lagoon. A project has a front from its first page or issue on.',
+    );
+    await startIssues("Empty", "EMP");
     expect(await refusal(read("Empty"))).toBe(
-      '404 There is nothing in the project "Empty" yet, so it has no front. Publish a page in it, or file an issue, first.',
+      '404 There is nothing in the project "Empty" yet. A project has a front from its first page or issue on.',
     );
   });
 
@@ -138,7 +143,7 @@ describe("an agent changes a front", () => {
     expect(body).toMatchObject({ change: 1, became: "counts" });
     expect(body.changed).toEqual([
       'centre: "guides" is new, a list of pages.',
-      'centre: "page" says title "Reading".',
+      'centre: "page" now has title "Reading".',
       "Folded at first: left.",
     ]);
     expect(body.shows).toContain("centre.guides: 1 page");
@@ -201,7 +206,7 @@ describe("an agent changes a front", () => {
       put("guides", { title: "Guides" }),
       put("pages", { title: "All pages" }, { in: "left", after: null }),
     ]);
-    expect(body.changed).toEqual(['centre: "guides" says title "Guides".']);
+    expect(body.changed).toEqual(['centre: "guides" now has title "Guides".']);
     const [stored] = await all<{ steps: string }>(
       env.DB,
       sql`select steps from front_changes where project = 'Bridge' and n = 3`,
@@ -219,7 +224,7 @@ describe("an agent changes a front", () => {
 
   it("not at all, and says so", async () => {
     const { body } = await change("Boats", { base: 4, what: "It is fine as it is", why: "One page needs no more" });
-    expect(body).toMatchObject({ change: 5, became: "noted", changed: [] });
+    expect(body).toMatchObject({ change: 5, base: 4, became: "noted", changed: [] });
     expect((await read("Boats")).body).toMatchObject({
       change: 4,
       history: [{ change: 5, state: "looked" }, { change: 4 }, {}, {}, {}],
@@ -254,7 +259,7 @@ describe("an agent's own idea", () => {
 
   it("waits for the owner when it changes what they know, and one waits at a time", async () => {
     const { body } = await change("Harbor", { steps: [next, { take_out: "changed" }], why: "Nine fit" });
-    expect(body).toMatchObject({ change: 1, became: "waits", because: "it is more than one small addition" });
+    expect(body).toMatchObject({ change: 1, base: 0, became: "waits", because: "it is more than one small addition" });
     expect(await idsOf("Harbor"), "nothing has changed yet").toEqual(["ask", "work", "next"]);
     expect(await refusal(change("Harbor", { steps: [{ take_out: "work" }] }))).toContain(
       "409 Change 1 still waits for the user's answer",

@@ -1,8 +1,16 @@
 import { existsSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { type ArtifactDetail, extensionOf, type Manifest, type PublishResponse, SET_FILE } from "@artifact/shared";
+import {
+  type ArtifactDetail,
+  extensionOf,
+  type Manifest,
+  type Noted,
+  type PublishResponse,
+  SET_FILE,
+} from "@artifact/shared";
 import { expectOk, pageIdFrom, type Session, session, signedFetch, signedJson, uploadMissing } from "../client.ts";
 import { ArtifactError, badArgs } from "../error.ts";
+import { withNote } from "../format.ts";
 import { command, tool } from "../operation.ts";
 import { flag, orEmpty, value, values } from "../options.ts";
 import { loadState, type PublishedFile, rememberPublish, rememberRefused } from "../profile.ts";
@@ -36,7 +44,7 @@ export interface PublishInput {
   prune?: boolean;
 }
 
-export interface Published extends LeftOut {
+export interface Published extends LeftOut, Noted {
   id: string;
   url: string;
   version: number;
@@ -212,7 +220,7 @@ export const publish = {
         labels: o.labels?.split(/[,\s]+/).filter(Boolean),
         prune: o.prune,
       }),
-    text: (r) => ("pages" in r ? formatSet(r) : formatPublished(r)),
+    text: (r) => withNote("pages" in r ? formatSet(r) : formatPublished(r), r),
   }),
 
   tool: tool({
@@ -272,9 +280,9 @@ export const publish = {
     }),
     run: async (input, agent) => {
       const r = await publishPage(input);
-      if ("pages" in r) return formatSet(r);
-      const note = input.file_path.endsWith(".md") ? "" : await unreadInstructions(r.project, agent);
-      return formatPublished(r, `; ${r.files} files, ${r.uploaded} uploaded`) + note;
+      if ("pages" in r) return withNote(formatSet(r), r);
+      const unread = input.file_path.endsWith(".md") ? "" : await unreadInstructions(r.project, agent);
+      return withNote(formatPublished(r, `; ${r.files} files, ${r.uploaded} uploaded`) + unread, r);
     },
   }),
 };

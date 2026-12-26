@@ -3,8 +3,10 @@ import { type AuditAction, audit } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
 import { all } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
-import { checkChange, type Known, knownOf } from "./check.ts";
+import { namesInUse } from "../projects/store.ts";
+import { checkChange, type Known, knownOf, notOne } from "./check.ts";
 import { stepsWithout } from "./ideas.ts";
+import { namesLabels } from "./shape.ts";
 import { STANDARD_SHAPES, type Standard } from "./standard.ts";
 import { stepsBack } from "./steps.ts";
 import {
@@ -12,6 +14,7 @@ import {
   changeBy,
   type FrontRow,
   keepStandard,
+  knownButLabelsQuery,
   knownQuery,
   type Mark,
   type Marks,
@@ -41,11 +44,12 @@ export async function frontOf(work: Work, project: string): Promise<Front | unde
 export async function needFront(work: Work, project: string): Promise<Front> {
   const front = await frontOf(work, project);
   if (front) return front;
-  throw new Refusal(
-    404,
-    "nothing_there",
-    `There is nothing in the project "${project}" yet, so it has no front. Publish a page in it, or file an issue, first.`,
-  );
+  // Whoever has the name wrong must not begin another project with it.
+  const names = await namesInUse(work.db);
+  const none = names.includes(project)
+    ? `There is nothing in the project "${project}" yet.`
+    : notOne("project", project, names);
+  throw new Refusal(404, "nothing_there", `${none} A project has a front from its first page or issue on.`);
 }
 
 export const tell = (work: Work, action: AuditAction, project: string, change: number): Promise<void> =>
@@ -77,7 +81,7 @@ export async function countedChange(work: Read, front: Front, n: number): Promis
  */
 export async function mustBeRight(work: Work, front: Front, after: Shape, earlier?: Shape): Promise<void> {
   const already = earlier ? [front.shape, earlier] : [front.shape];
-  const wrong = checkChange(already, after, await knownIn(work.db, front.project));
+  const wrong = checkChange(already, after, await knownIn(work.db, front.project, [...already, after]));
   if (wrong.length) throw new Refusal(400, after.frame.centre ? "bad_front" : "empty_centre", wrong.join("\n"));
 }
 
@@ -137,6 +141,6 @@ export function marksAfter(
   });
 }
 
-/** What a shape of this project can name. */
-export const knownIn = async (db: D1Database, project: string): Promise<Known> =>
-  knownOf(await all(db, knownQuery(project)));
+/** What there is in this project, as far as it takes to check these shapes. */
+export const knownIn = async (db: D1Database, project: string, shapes: readonly Shape[]): Promise<Known> =>
+  knownOf(await all(db, shapes.some(namesLabels) ? knownQuery(project) : knownButLabelsQuery(project)));

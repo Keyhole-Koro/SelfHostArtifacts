@@ -6,6 +6,8 @@ export class Agent {
   readonly instructedFor = new Set<string>();
   /** The description of each issue as it knows it, by the issue's key: what it rewrites is told apart from what others changed meanwhile. */
   readonly descriptions = new Map<string, string>();
+  /** It was told how the front of a project is judged and changed. */
+  knowsFronts = false;
   /** The folder with the pictures of the issues that it read. */
   pictures?: string;
 }

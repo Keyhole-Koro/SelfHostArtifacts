@@ -30,11 +30,15 @@ import {
 /** What became of what an agent sent. */
 export interface Outcome {
   n: number;
+  /** The change that is in force afterwards. */
+  base: number;
   /**
    * `counts`: it is in force. `waits`: the owner has to say yes. `withdrawn`: it waited, and was taken back. `noted`:
    * nothing was to change.
    */
   became: "counts" | "waits" | "withdrawn" | "noted";
+  /** It is in force without anybody having asked for it, so it stands there as something new. */
+  marked?: boolean;
   /** Why it waits. */
   because?: string;
   before: Shape;
@@ -71,7 +75,14 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
   const asked = wish?.text ?? change.asked;
   const now = new Date().toISOString();
 
-  const outcome: Outcome = { n: front.newest + 1, became: "noted", before, after: before, stays: [] };
+  const outcome: Outcome = {
+    n: front.newest + 1,
+    base: front.n,
+    became: "noted",
+    before,
+    after: before,
+    stays: [],
+  };
   const row = {
     state: "looked" as const,
     base: front.n,
@@ -103,7 +114,7 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
   const { steps, stays, earlier } = undone
     ? await takenBack(work, front, undone)
     : await merged(work, front, base, change.steps!);
-  if (!steps.length) throw undone ? nothingLeft(undone) : nothingChanges();
+  if (!steps.length) throw undone ? nothingLeft(undone) : nothingChanges(change);
   const after = takeSteps(before, steps);
   await mustBeRight(work, front, after, earlier);
 
@@ -113,6 +124,7 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
       ? { counts: "now", marked: false }
       : consentTo({ before, after, whose: wish ? "wrote" : asked ? "asked" : "agent" }, pastOf(decisions));
   const counts = consent.counts === "now";
+  const marked = counts && consent.marked;
   const instead = counts ? undefined : consent.instead;
   const written = await insertChange(
     work.db,
@@ -122,9 +134,9 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
       state: counts ? "counts" : "waits",
       steps,
       shape: after,
-      idea: counts && !consent.marked ? null : ideaOf(before, after),
+      idea: counts && !marked ? null : ideaOf(before, after),
       took_off: counts ? takenOff(before, after) : null,
-      mark: counts && consent.marked ? "new" : null,
+      mark: marked ? "new" : null,
       decided_at: counts ? now : null,
     },
     work.actor,
@@ -141,14 +153,17 @@ async function tryChange(work: Work, change: FrontChange): Promise<Outcome | und
     ...outcome,
     after,
     stays,
-    became: counts ? "counts" : "waits",
-    ...(counts ? {} : { because: consent.because }),
+    ...(counts ? { became: "counts", base: outcome.n, marked } : { became: "waits", because: consent.because }),
     ...(instead && waiting ? { withdrew: waiting } : {}),
   };
 }
 
-const nothingChanges = () =>
-  new Refusal(409, "nothing_changes", "This changes nothing: the front is like that already.");
+const nothingChanges = ({ wish }: FrontChange) =>
+  new Refusal(
+    409,
+    "nothing_changes",
+    `This changes nothing: the front is like that already.${wish ? " To answer the wish with that, send it without steps." : ""}`,
+  );
 
 const nothingLeft = ({ n }: ChangeRow) =>
   new Refusal(409, "changed_since", `Nothing is left to take back: all that change ${n} did was changed again since.`);
@@ -156,11 +171,7 @@ const nothingLeft = ({ n }: ChangeRow) =>
 async function needWish(work: Work, project: string, id: number): Promise<WishRow> {
   const wish = await wishBy(work.db, project, id);
   if (wish) return wish;
-  throw new Refusal(
-    404,
-    "no_wish",
-    `No sentence ${id} waits for an answer in ${project}. Read the front again (front_read).`,
-  );
+  throw new Refusal(404, "no_wish", `No wish ${id} waits in ${project}. Read the front again (front_read).`);
 }
 
 interface Planned {
