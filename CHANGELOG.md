@@ -28,6 +28,9 @@ Nothing else has to change at once. `artifact` still runs the command, `ARTIFACT
 and `~/.config/artifact` stays in use where it is. Computers that you update later go on working with the new site; where it
 tells them to run `okiba`, run `artifact` there.
 
+If you publish sets of pages and edit them in the browser: run `okiba reindex` once, so that search finds each page of a set
+by its own words again.
+
 Only for a very large site: the update writes a row for every different file of all pages and versions, and Cloudflare's
 free plan has 100,000 written rows a day. With more than some 70,000 files, update on the paid plan.
 
