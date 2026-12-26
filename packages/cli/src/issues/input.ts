@@ -7,7 +7,7 @@ export const key = (z: Zod) => z.string().describe('Its key ("HAR-12") or addres
 
 export const keys = (z: Zod) => z.array(z.string()).optional();
 
-export const links = (z: Zod) => z.array(z.object({ url: z.string(), title: z.string().optional() })).optional();
+export const links = (z: Zod) => z.array(z.strictObject({ url: z.string(), title: z.string().optional() })).optional();
 
 export const pictures = (z: Zod) =>
   z

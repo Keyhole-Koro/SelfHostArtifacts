@@ -53,8 +53,19 @@ describe("MCP server", () => {
     const { client } = await agent();
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([...TOOLS].sort());
-    for (const tool of tools) expect(tool.inputSchema.type).toBe("object");
+    for (const { name, inputSchema } of tools)
+      expect(inputSchema, name).toMatchObject({ type: "object", additionalProperties: false });
     expect(tools.find((t) => t.name === "publish")?.inputSchema.required).toEqual(["file_path"]);
+  });
+
+  it("refuses an argument that a tool does not have, and names it, before anything is done", async () => {
+    const { call } = await agent();
+    const fold = { base: 0, step: [{ fold: ["left"] }], wish: 1, what: "Folds the pages" };
+    expect(await call("front_change", fold)).toMatch(/^ERROR .* for tool front_change: Unrecognized key: "step"$/);
+    const links = [{ url: "https://harbor.example", name: "The harbour" }];
+    expect(await call("issue_update", { issue: "HAR-1", links })).toMatch(/Unrecognized key: "name" at links\[0\]$/);
+    const edits = [{ old: "1", new: "2", all: true }];
+    expect(await call("issue_update", { issue: "HAR-1", edits })).toMatch(/Unrecognized key: "all" at edits\[0\]$/);
   });
 
   it("answers a call before login with a tool error that tells the agent what to do", async () => {

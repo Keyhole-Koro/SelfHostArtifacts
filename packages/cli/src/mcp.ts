@@ -26,7 +26,9 @@ export function createServer(): McpServer {
   const agent = new Agent();
   for (const tool of [...PAGE_TOOLS, ...VAULT_TOOLS, ...SECRET_TOOLS, ...ISSUE_TOOLS, ...FRONT_TOOLS]) {
     const { name, title, description, annotations } = tool;
-    server.registerTool(name, { title, description, annotations, inputSchema: tool.input(z) }, async (input) => {
+    // What is not in it is refused: an argument that does nothing looks to an agent as if it had worked.
+    const inputSchema = z.strictObject(tool.input(z));
+    server.registerTool(name, { title, description, annotations, inputSchema }, async (input) => {
       try {
         return { content: [{ type: "text", text: await tool.run(input, agent) }] };
       } catch (e) {

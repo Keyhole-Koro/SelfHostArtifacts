@@ -201,7 +201,7 @@ const editTool = tool({
     title: z.string().optional(),
     body: z.string().optional().describe("The whole new description, after you read the issue"),
     edits: z
-      .array(z.object({ old: z.string(), new: z.string() }))
+      .array(z.strictObject({ old: z.string(), new: z.string() }))
       .optional()
       .describe("Parts of the description to replace; each old text must stand in it exactly once"),
     check: keys(z).describe("Task boxes to tick, by their text or a part of it"),
