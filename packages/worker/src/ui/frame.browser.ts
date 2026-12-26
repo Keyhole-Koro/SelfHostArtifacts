@@ -7,6 +7,7 @@ import { AHEAD_COOKIE } from "./cookies.ts";
 import "./copy.browser.ts";
 import { all, elementOf, on, onceStyled, remember } from "./dom.browser.ts";
 import { keepFresh } from "./frame/fresh.browser.ts";
+import { spendPress } from "./frame/hand.browser.ts";
 import "./frame/keys.browser.ts";
 import { revealInLines } from "./frame/lines.browser.ts";
 import { closeSheet, dropSheet, fold, isUp, phone, told } from "./frame/sheets.browser.ts";
@@ -200,8 +201,11 @@ for (const wrote of ["input", "compositionend"] as const)
 // --- Menus (details[data-menu]) close with a choice, on a press elsewhere, and on Escape ---
 
 const menus = () => all<HTMLDetailsElement>("details[data-menu][open]");
+// A press beside a menu closes it, and does nothing else: whatever lies there was not what the reader looked at.
 document.addEventListener("pointerdown", (event) => {
-  for (const menu of menus()) if (!menu.contains(event.target as Node)) menu.open = false;
+  const beside = menus().filter((menu) => !menu.contains(event.target as Node));
+  for (const menu of beside) menu.open = false;
+  if (beside.length) spendPress();
 });
 // A press on a page in its frame is not heard here. The page says so itself (pages/script/).
 document.addEventListener("touched", () => {

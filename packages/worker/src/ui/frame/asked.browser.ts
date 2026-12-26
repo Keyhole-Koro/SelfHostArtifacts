@@ -3,6 +3,7 @@
  * opens is in sight from its title on.
  */
 import { all, elementOf, on } from "../dom.browser.ts";
+import { letRead } from "./hand.browser.ts";
 import { calm } from "./sheets.browser.ts";
 
 type Question = HTMLDetailsElement;
@@ -42,15 +43,6 @@ function bringUp(question: Question, behavior: ScrollBehavior): void {
  * what they are told.
  */
 const AT_ONE_TAP = ".now, .review, .offer, .wishes";
-
-/**
- * What has come into sight takes no answer for a moment. It may have come under the finger just now, and the second tap
- * of a double tap was not meant for it.
- */
-function letRead(part: Element): void {
-  part.classList.add("just-come");
-  setTimeout(() => part.classList.remove("just-come"), 1000);
-}
 
 /**
  * Notes before the screen changes which question of each list is open. What it returns keeps that afterwards, also when

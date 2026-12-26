@@ -1,3 +1,4 @@
+import { isHolding, letRead, underPointer } from "./hand.browser.ts";
 import { isGoingOn, isShown, lacksSomething, turn } from "./turn.browser.ts";
 
 /**
@@ -31,6 +32,7 @@ for (const sign of ["pointerdown", "pointermove", "keydown", "input", "wheel", "
 /** They are in the middle of something: another screen is on its way, a menu is open, a text is being written. */
 const isBusy = (): boolean =>
   isGoingOn() ||
+  isHolding() ||
   Date.now() - touched < STILL ||
   getSelection()?.isCollapsed === false ||
   !!document.querySelector("details[data-menu][open], [data-preview]:not([hidden]), .toast, .lifted, .pulled") ||
@@ -39,6 +41,17 @@ const isWriting = (field: HTMLInputElement) =>
   field.matches("[type=checkbox], [type=radio]")
     ? field.checked !== field.defaultChecked
     : field.matches("textarea, input") && field.value !== field.defaultValue;
+
+/**
+ * Nothing moves under a pointer that rests: what it rests on stays where it is, as long as its pane can scroll that
+ * far. Where something else has come under it all the same, that takes no press for a moment.
+ */
+async function redraw(): Promise<void> {
+  const rested = underPointer();
+  await turn(location.href, "refresh", rested?.what);
+  const under = underPointer();
+  if (under && under.is !== rested?.is) letRead(under.what);
+}
 
 let asking = false;
 async function look(): Promise<void> {
@@ -54,7 +67,7 @@ async function look(): Promise<void> {
     if (now?.["pulseAt"] !== at) return; // They have gone on to another one meanwhile.
     // New is also a screen that the way back did not reach, or not as a whole, as there was no network.
     const isNew = !isShown() || lacksSomething() || pulse !== now["pulse"] || Date.now() - drawn > WHOLE_AFTER;
-    if (isNew && !isBusy()) await turn(location.href, "refresh");
+    if (isNew && !isBusy()) await redraw();
   } catch {
     // No network: the next time.
   } finally {

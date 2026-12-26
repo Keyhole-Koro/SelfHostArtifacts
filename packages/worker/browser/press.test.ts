@@ -6,8 +6,8 @@ import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator, Page } from "playwright";
 import { comeBack, expect, hold, inside, mayLog, open, PHONE } from "./browser.ts";
 import { openBeside, strip } from "./page.ts";
-import { beside, centre, left, places, project, said, UPRIGHT } from "./project.ts";
-import { type Person, person, published } from "./seed.ts";
+import { beside, centre, left, place, places, project, said, UPRIGHT } from "./project.ts";
+import { issue, type Person, person, published } from "./seed.ts";
 
 let mika: Person;
 beforeAll(async () => {
@@ -203,5 +203,101 @@ describe("a value that is changed where it stands, on a slow line", () => {
     await expect(state(pane)).toHaveAccessibleName("State: Not begun");
     await expect(state(pane)).toHaveText("Not begun");
     await expect(taken(page)).toHaveCount(0);
+  });
+});
+
+/** What can be pressed at this point of the window, in its words; nothing if nothing there takes a press. */
+const pressableAt = (page: Page, { x, y }: { x: number; y: number }) =>
+  page.evaluate(
+    ([x, y]) => document.elementFromPoint(x!, y!)?.closest("a, button, summary")?.textContent ?? "",
+    [x, y],
+  );
+/** Whether something has been asked of the site by a press, right now. */
+const isOnItsWay = (page: Page) => page.evaluate(() => document.documentElement.classList.contains("turning"));
+
+describe("a second press at the same spot", () => {
+  it("is not taken by what the first one has brought there", async () => {
+    await project("Basin", "BAS");
+    for (let k = 1; k <= 30; k++) await published(`Chart ${k}`, "Here.", { project: "Basin" });
+    const page = await open("/p/Basin", mika);
+    const spot = await place(link(left(page), /^Chart 28/));
+    await page.mouse.click(spot.x, spot.y);
+    await expect(page).toHaveTitle(/^Chart 28/);
+    // The pane has the whole tree now, and another row of it lies there.
+    const there = await pressableAt(page, spot);
+    expect(there).toMatch(/^Chart (?!28)/);
+    await page.mouse.click(spot.x, spot.y);
+    expect(await isOnItsWay(page)).toBe(false);
+    await expect(page).toHaveTitle(/^Chart 28/);
+    // Whoever has seen what is there, and moves to press it, is heard.
+    await page.mouse.move(spot.x + 30, spot.y);
+    await page.mouse.click(spot.x + 30, spot.y);
+    await expect(page).not.toHaveTitle(/^Chart 28/);
+  });
+
+  it("is not taken under a finger either: a double tap on a project opens the project", async () => {
+    for (const name of ["Tarn", "Mere", "Loch", "Pond"]) await project(name, name.slice(0, 3).toUpperCase());
+    const page = await open("/", mika, PHONE);
+    const card = (await centre(page).locator("a.card", { hasText: "Pond" }).boundingBox())!;
+    // Near the lower edge of the card: a row of the project's issues lies there afterwards.
+    const spot = { x: card.x + card.width / 2, y: card.y + card.height - 6 };
+    await page.touchscreen.tap(spot.x, spot.y);
+    await expect(page).toHaveTitle(/^Pond/);
+    expect(await pressableAt(page, spot)).toContain("Paint the pier");
+    await page.touchscreen.tap(spot.x, spot.y);
+    expect(await isOnItsWay(page)).toBe(false);
+    await expect(page).toHaveURL(/\/p\/Pond$/);
+  });
+});
+
+describe("a press beside an open menu", () => {
+  it("closes the menu and does nothing else, with a pointer and with a finger", async () => {
+    await project("Yard", "YAR");
+    for (const screen of [undefined, PHONE]) {
+      const page = await open("/p/Yard/issues", mika, screen);
+      const filter = centre(page).locator("details[data-menu]", { hasText: "Filter" });
+      const press = (at: { x: number; y: number }) =>
+        screen ? page.touchscreen.tap(at.x, at.y) : page.mouse.click(at.x, at.y);
+      await filter.locator("summary").click();
+      await expect(filter).toHaveAttribute("open", "");
+      const row = await place(link(centre(page), "Paint the pier"));
+      await press(row);
+      await expect(filter).not.toHaveAttribute("open", "");
+      expect(await isOnItsWay(page)).toBe(false);
+      await expect(page).toHaveURL(/\/issues$/);
+      await press(row);
+      await expect(page).toHaveURL(/open=YAR-2/);
+    }
+  });
+});
+
+describe("what lies under a pointer that rests", () => {
+  it("is still there after the screen has followed what agents do, or takes no press for a moment", async () => {
+    await project("Bight", "BIG");
+    for (let k = 1; k <= 14; k++) await issue(`Barrel ${k}`, { project: "Bight", key: "BIG", state: "todo" });
+    const page = await open("about:blank", mika);
+    await page.clock.install();
+    await page.goto("/p/Bight");
+    const halfAMinute = () => page.clock.runFor(31_000);
+    // An answer to a question, at the top of the centre
+    const steel = await place(centre(page).getByRole("button", { name: /Steel/ }));
+    await page.mouse.move(steel.x, steel.y);
+    await halfAMinute();
+    const more = { project: "Bight", key: "BIG", priority: "urgent" };
+    await issue("Which anchor?", { ...more, decision: "Iron or stone?", choices: ["Iron", "Stone"] });
+    await halfAMinute();
+    await expect(centre(page).getByText("Which anchor?")).toBeAttached();
+    expect(await pressableAt(page, steel)).toMatch(/Steel|^$/);
+    // A row of a list
+    const row = centre(page).locator("a.row", { hasText: "Barrel" }).nth(2);
+    const name = (await row.locator(".w").textContent())!;
+    await row.scrollIntoViewIfNeeded();
+    const barrel = await place(row);
+    await page.mouse.move(barrel.x, barrel.y);
+    await halfAMinute();
+    await issue("Lift the anchor", { ...more, state: "todo" });
+    await halfAMinute();
+    await expect(centre(page).getByText("Lift the anchor")).toBeAttached();
+    expect(await pressableAt(page, barrel)).toMatch(new RegExp(`${name}(?!\\d)|^$`));
   });
 });

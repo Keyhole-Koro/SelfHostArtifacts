@@ -433,7 +433,9 @@ td .cell {
   transition: opacity 0.3s;
 }
 .just-come form,
-.review.just-come > a {
+.review.just-come > a,
+/* and whatever the screen has moved under a pointer that rests (ui/frame/hand.browser.ts) */
+:is(a, button, summary, label, select, input, tr).just-come {
   opacity: 0.5;
   pointer-events: none;
 }

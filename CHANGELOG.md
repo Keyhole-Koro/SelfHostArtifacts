@@ -47,6 +47,9 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - **A press is answered at once, where you pressed.** What you press looks pressed until its screen is there, also on a
   slow line. Pressing it again does not ask for the screen anew. A page whose text is late says "Loading…" in its place.
   The state of an issue shows what you chose at once, and a second choice made meanwhile is sent after the first.
+- **A press does what you pressed.** The second press of a double click or a double tap is not taken by what the first
+  one has brought to that spot. A press beside an open menu only closes the menu. What the pointer rests on stays in its
+  place when the screen follows what agents do.
 - An older version of a page opens at the lines that you were reading, and so does the latest after it.
 - The address of a page that is in the trash says so to the owner, with a button that brings it back: Back after
   deleting a page leads there.
