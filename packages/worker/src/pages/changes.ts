@@ -1,7 +1,7 @@
 import { DESIGN_LABEL, type LabelRequest, type MoveRequest } from "@rolltop/shared";
 import { isOwner } from "../access/access.ts";
 import { type Can, type Restriction, setAccess, setRestriction } from "../access/restrictions.ts";
-import { type AuditAction, type AuditMetadata, audit } from "../core/audit.ts";
+import { type AuditAction, type AuditMetadata, audit, lastNoted } from "../core/audit.ts";
 import { Refusal } from "../core/refusal.ts";
 import { first, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
@@ -11,7 +11,7 @@ import { changeLabels } from "./labels.ts";
 import { mayChange, pageToSee } from "./pages.ts";
 import { checkParent, conflict } from "./publish.ts";
 import { indexLater } from "./semantic.ts";
-import { getPage, moveToTrash, type PageRecord, replaceText } from "./store.ts";
+import { getPage, type Lifted, moveToTrash, type PageRecord, replaceText, takeFromTrash } from "./store.ts";
 import { canHold, move, overtaken, placeAmongSiblings, siblingsOf, wholeTree } from "./tree.ts";
 
 /**
@@ -134,9 +134,31 @@ export async function recordText(
   indexLater(work, page.id);
 }
 
-/** Moves a page to the trash. The pages under it move up, with its restriction. */
+/**
+ * Moves a page to the trash. The pages under it move up, with its restriction. Which they were is written down with it:
+ * the log is what is kept of a page's way into the trash, and whoever brings it back goes by that.
+ */
 export async function trashPage(work: Work, id: string): Promise<void> {
-  if (!(await moveToTrash(work.db, id)))
-    throw new Refusal(404, "not_found", "No page has this id (or it is already in the trash).");
-  await noted(work, "artifact.trash", id);
+  const lifted = await moveToTrash(work.db, id);
+  if (!lifted) throw new Refusal(404, "not_found", "No page has this id (or it is already in the trash).");
+  const { above, under } = lifted;
+  await noted(work, "artifact.trash", id, under.length ? { above, under: under.join(" ") } : undefined);
+}
+
+/**
+ * Takes a page out of the trash, to where it was (store.ts says where when that is gone), and puts the pages under it
+ * again that stood there: undoing leaves the tree as it was, as far as nobody has changed it since.
+ */
+export async function restorePage(work: Work, id: string): Promise<void> {
+  const { db } = work;
+  const page = await first<{ deleted_at: string | null }>(db, sql`select deleted_at from artifacts where id = ${id}`);
+  await takeFromTrash(db, id, undefined, page?.deleted_at ? await liftedBy(db, id, page.deleted_at) : undefined);
+  await noted(work, "artifact.restore", id);
+}
+
+/** What the log has of the pages that moved up when this one went to the trash at that time. */
+async function liftedBy(db: D1Database, id: string, since: string): Promise<Lifted | undefined> {
+  const { above, under } = (await lastNoted(db, "artifact.trash", { type: "artifact", id }, since)) ?? {};
+  if (typeof under !== "string" || (typeof above !== "string" && above !== null)) return undefined;
+  return { above, under: under.split(" ") };
 }

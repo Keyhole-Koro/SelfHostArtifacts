@@ -303,6 +303,26 @@ describe("page restrictions", () => {
     expect(await sees(editor, child)).toBe(true);
   });
 
+  it("hold for the pages under a page that comes back from the trash, which stand under it again", async () => {
+    const { device, owner, editor, other, parent, child } = await setup("Again");
+    await browserPost(`/a/${parent}/access`, owner.cookie, { csrf: owner.csrf, restriction: "view" });
+    await browserPost(`/a/${parent}/access/people`, owner.cookie, {
+      csrf: owner.csrf,
+      user: editor.userId,
+      can: "view",
+    });
+    expect((await signedFetch(device, "DELETE", `/api/v1/artifacts/${parent}`)).status).toBe(200);
+    await browserPost(`/settings/trash/pages/${parent}/restore`, owner.cookie, { csrf: owner.csrf });
+    const detail = (await (await signedFetch(device, "GET", `/api/v1/artifacts/${child}`)).json()) as {
+      parent: string | null;
+    };
+    expect(detail.parent).toBe(parent);
+    expect([await sees(editor, child), await sees(other, child)]).toEqual([true, false]);
+    // What it took over on its way up it keeps: opening the page above opens nothing that was closed meanwhile.
+    await browserPost(`/a/${parent}/access`, owner.cookie, { csrf: owner.csrf, restriction: "" });
+    expect([await sees(other, parent), await sees(other, child)]).toEqual([true, false]);
+  });
+
   it("hold for a page that comes back from the trash, whatever became of the pages above it", async () => {
     const { device, owner, editor, other, reader, parent, child } = await setup("Back");
     const under = async (id: string) => (await publish(device, PAGE, { parent: id, title: "Below" })).body.id as string;

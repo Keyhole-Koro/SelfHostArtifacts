@@ -280,6 +280,19 @@ describe("what is known of a page", () => {
     await expect(list).toContainText("Stern");
   });
 
+  it("brings the page back from the bin with the pages that stood under it", async () => {
+    const stern = await published("Stern", "The back.", { project: "Raft" });
+    const rudder = await published("Rudder", "It steers.", { project: "Raft", parent: stern.slice("/a/".length) });
+    const page = await open(stern, mika);
+    await openBeside(page, "Details");
+    await press(beside(page), "Move to the trash");
+    await expect(page).toHaveURL(/\/p\/Raft\/pages/);
+    await press(said(page), "Undo");
+    await expect(said(page)).toHaveText("Undone");
+    await page.goto(rudder);
+    await expect(trail(page).getByRole("link", { name: "Stern" })).toBeVisible();
+  });
+
   it("has a sheet of its own on a phone", async () => {
     const page = await open(await published("Garden", "Beans.", { labels: ["summer"] }), mika, PHONE);
     await page.getByRole("link", { name: "This page" }).filter({ visible: true }).tap();

@@ -1,6 +1,6 @@
 import { daysBefore } from "./days.ts";
 import { randomId } from "./encoding.ts";
-import { run, type Sql, sql } from "./sql.ts";
+import { first, run, type Sql, sql } from "./sql.ts";
 import type { Work } from "./work.ts";
 
 export type AuditActorType = "user" | "device" | "anonymous" | "system";
@@ -59,6 +59,25 @@ export async function audit(
     // What it tells of is done already, and must not be done again because the log could not be written.
     console.error("audit.write_failed", action, error instanceof Error ? error.message : String(error));
   }
+}
+
+/**
+ * What was written down when this was done to something the last time, not before `since`. Nothing when the log could
+ * not be written then, or had no room for it: whoever goes by it does without.
+ */
+export async function lastNoted(
+  db: D1Database,
+  action: AuditAction,
+  target: { type: string; id: string },
+  since: string,
+): Promise<AuditMetadata | undefined> {
+  const entry = await first<{ metadata: string | null }>(
+    db,
+    sql`select metadata from audit_events where action = ${action} and event_at >= ${since}
+        and target_type = ${target.type} and target_id = ${target.id} and result = 'success'
+      order by event_at desc limit 1`,
+  );
+  return entry?.metadata ? (JSON.parse(entry.metadata) as AuditMetadata) : undefined;
 }
 
 export const expireAudit = (now: Date): Sql[] => [
