@@ -51,6 +51,29 @@ describe("an issue", () => {
     await expect(page.getByRole("strong")).toHaveText("blue");
   });
 
+  it("is followed by the next one with the same key, from its own screen", async () => {
+    const page = await see("Scrub the hull");
+    await page.keyboard.press("c");
+    await expect(page).toHaveURL(/\/issues\/new\?project=Harbor$/);
+    const title = page.getByRole("textbox", { name: "Title" });
+    await expect(title).toBeFocused();
+    await page.keyboard.type("Scrub the keel");
+    await title.press("ControlOrMeta+Enter");
+    await expect(page.getByRole("heading", { name: "Scrub the keel" })).toBeVisible();
+    await expect(fact(page, "Priority"), "not a part of the one before, nor like it").toHaveText("None");
+    await expect(right(page).getByRole("link", { name: /Scrub the hull/ })).toHaveCount(0);
+    await page.keyboard.press("c");
+    await expect(title).toBeFocused();
+    await page.goBack();
+    await expect(page.getByRole("heading", { name: "Scrub the keel" })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("heading", { name: "Scrub the hull" })).toBeVisible();
+    // Whoever writes means the letter.
+    await comment(page).focus();
+    await page.keyboard.type("c");
+    await expect(comment(page)).toHaveValue("c");
+  });
+
   it("is written after its project is chosen, when there are several", async () => {
     await issue("Paint the tower", { project: "Lighthouse", key: "LIG" });
     const page = await open("/issues/new", mika);
