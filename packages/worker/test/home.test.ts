@@ -57,6 +57,8 @@ describe("home", () => {
       .bind(owner.userId)
       .run();
     expect(on(await home(), "cards")).toMatch(/Stars 1 of 2 pages/);
+    await json("POST", "/api/v1/issues/trackers", { project: "Cove", key: "COV" });
+    expect(on(await home(), "cards"), "a project in which there is nothing").toMatch(/ Co Cove Nothing here yet /);
     expect(on(await home(guest), "cards"), "how far somebody else has read").toMatch(/Stars 2 pages/);
   });
 
