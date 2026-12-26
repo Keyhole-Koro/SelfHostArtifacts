@@ -70,8 +70,7 @@ function opened(shown: PageShown, src: string): Html {
 
 // --- The header, and the bar of a phone ---
 
-const canEdit = ({ version, isLatest, may }: PageShown): boolean =>
-  isLatest && may.change && version.entry.endsWith(".md");
+const canEdit = ({ isLatest, may }: PageShown): boolean => isLatest && may.change;
 
 function tools(shown: PageShown): Html {
   const { screen, page, editing, open, beside } = shown;

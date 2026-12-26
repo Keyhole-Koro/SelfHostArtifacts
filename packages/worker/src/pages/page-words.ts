@@ -157,7 +157,6 @@ export const PAGE_WORDS = inLanguages({
     newProject: "To a new project",
     copyLink: "Copy the link",
     newTab: "Open in a new tab",
-    editSource: "Edit the HTML",
     papers: "How papers open",
     papersSay: "Links to other pages and PDFs open as papers beside this page.",
     layouts: [
@@ -329,7 +328,6 @@ export const PAGE_WORDS = inLanguages({
     newProject: "新しいプロジェクトに移す",
     copyLink: "リンクをコピー",
     newTab: "新しいタブで開く",
-    editSource: "HTMLを編集",
     papers: "紙の開き方",
     papersSay: "ほかのページやPDFへのリンクは、このページの横に紙として開きます。",
     layouts: [

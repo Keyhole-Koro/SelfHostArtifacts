@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, it, mock } from "@okiba/testing";
 import type { FrameLocator, Page } from "playwright";
 import { DESK, expect, inside, kept, mayLog, open, PHONE, TABLET } from "./browser.ts";
 import { problems } from "./checks.ts";
-import { openBeside, strip } from "./page.ts";
+import { strip } from "./page.ts";
 import { said } from "./project.ts";
 import { type Person, person, published, stored } from "./seed.ts";
 
@@ -55,7 +55,7 @@ describe("changing the files of a page in HTML", () => {
     const boat = await published("Boat", "<!doctype html>\n<h1>Boat</h1>\n", { files });
     const page = await open(boat, mika);
     await page.evaluate(() => document.body.append("the same document"));
-    await (await openBeside(page, "Details")).getByRole("link", { name: "Edit the HTML" }).click();
+    await page.getByRole("link", { name: "Edit", exact: true }).click();
     await expect(code(page)).toBeFocused();
     const drawing = "<img src=boat.svg alt=Drawing>";
     await rewrite(page, `<!doctype html><link rel=stylesheet href=boat.css><h1>Ship</h1>${drawing}`);
@@ -265,7 +265,7 @@ describe("what somebody has changed in the files and not saved", () => {
 
     // It is said on the page as well, and leads to the file that one saw last.
     await page.goto(boat);
-    const goOn = (await openBeside(page, "Details")).getByRole("link", { name: "Go on writing" });
+    const goOn = page.getByRole("link", { name: "Go on writing" });
     await goOn.click();
     await expect(code(page, "boat.css")).toHaveText("h1 { color: blue }");
     await strip(page).getByRole("button", { name: "Drop it" }).click();

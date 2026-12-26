@@ -97,7 +97,7 @@ describe("the screen of a page", () => {
     expect(linkTo(html, "Pages")).toBe("/p/Harbor/pages");
     expect(linkTo(html, "Plans")).toBe(`/a/${plans}`);
     expect(tools(html)).toBe("Edit Comments");
-    expect(dock(html)).toEqual(["Home", "Menu", "Comments", "This page"]);
+    expect(dock(html)).toEqual(["Home", "Menu", "Comments", "Edit", "This page"]);
     expect(html).toContain('<main class="pane centre filled"');
     expect(stage(html)).toContain(`data-page="${voyage}" data-title="Plan of the voyage"`);
     expect(stage(html)).toContain('data-version="1" data-by="Your agent (laptop)" data-fill data-say');
@@ -233,7 +233,7 @@ describe("the screen of a page", () => {
     ] as const)
       expect((await see(path, who)).status, path).toBe(404);
     expect((await see(`/a/${hidden}`)).status).toBe(200);
-    expect(tools((await see(`/a/${hidden}`)).html)).toBe("Limited Edit Comments".replace("Edit ", ""));
+    expect(tools((await see(`/a/${hidden}`)).html)).toBe("Limited Edit Comments");
   });
 });
 
@@ -467,7 +467,7 @@ describe("a page that is in no project", () => {
     expect(linkTo(html, "No project")).toBe("/pages?project=");
     expect(branch(html)).toEqual(["Parts of the arm", "Screws"]);
     expect(wordsOf(panel(html))).toContain("Who sees it Everyone here");
-    expect(dock(html)).toEqual(["Home", "Menu", "Comments", "This page"]);
+    expect(dock(html)).toEqual(["Home", "Menu", "Comments", "Edit", "This page"]);
   });
 
   it("takes a new page under it, which is in no project either", async () => {
