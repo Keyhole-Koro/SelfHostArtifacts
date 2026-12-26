@@ -291,6 +291,19 @@ describe("signing out", () => {
     expect(await look("/auth/logout", cookie)).toMatchObject(said);
   });
 
+  it("is said to nobody whom another site led here: the browser keeps back there whether they are signed in", async () => {
+    const { cookie, csrf } = await sessionCookie("viewer");
+    const fromElsewhere = { ...JAPANESE, "sec-fetch-site": "cross-site", "sec-fetch-dest": "document" };
+    for (const known of [undefined, cookie])
+      expect(await look("/auth/logout", known, fromElsewhere)).toMatchObject({
+        sheet: "開いています… 続ける",
+        ways: ["/"],
+      });
+    const sent = await browserPost("/auth/logout", "", { csrf }, "https://elsewhere.example", JAPANESE);
+    expect([sent.status, sent.headers.get("location")]).toEqual([302, "/auth/login?next=%2F"]);
+    expect((await browserGet("/", cookie)).status).toBe(200);
+  });
+
   it("is done by the form on our screen only: an address signs nobody out, and leads whoever is signed in home", async () => {
     const { cookie, csrf } = await sessionCookie("viewer");
     const asked = await browserGet("/auth/logout", cookie);

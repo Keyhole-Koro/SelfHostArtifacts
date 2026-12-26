@@ -58,6 +58,13 @@ const goingOn = (visit: Visit, heading: string, goesOn: string): Html =>
     goesOn,
   });
 
+/**
+ * Another site led here, or a page of ours in its sandbox. Then the browser keeps our SameSite=Strict cookie back, and
+ * nobody seems to be signed in.
+ */
+const ledByAnotherSite = (c: Context<AppEnv>): boolean =>
+  c.req.header("sec-fetch-site") === "cross-site" && c.req.header("sec-fetch-dest") === "document";
+
 /** A link that does not work any more. Whoever has a passkey can still come in. */
 const ended = (visit: Visit, heading: string, why: string): Html =>
   aloneScreen(visit, {
@@ -74,10 +81,8 @@ auth.get("/login", async (c) => {
   const fromPublic = c.req.query("from") === FROM_PUBLIC;
   const visit = visitOf(c);
   const t = COMING_IN[visit.lang];
-  // Another site led here, or a page of ours in its sandbox. Then the browser keeps our SameSite=Strict cookie back, and
-  // nobody seems to be signed in. It sends the cookie when a page of ours goes on by itself.
-  if (c.req.header("sec-fetch-site") === "cross-site" && c.req.header("sec-fetch-dest") === "document")
-    return c.html(goingOn(visit, t.opening, next));
+  // It sends the cookie when a page of ours goes on by itself.
+  if (ledByAnotherSite(c)) return c.html(goingOn(visit, t.opening, next));
   // Whoever is signed in has nothing to do here: they come by the way back, or in a tab that was left open. From a public
   // page also whoever may only look: where they are led asks for the passkey itself, if it needs one.
   const viewer = await currentViewer(c);
@@ -154,9 +159,12 @@ function saysSignedOut(c: Context<AppEnv>) {
 /**
  * Whoever is signed out already reads so again: a browser that loads the screen anew sends its form once more, and one
  * that brings its tabs back asks for the address. Neither is sent to sign in, from where the way would lead back here.
+ * Of whoever another site led here it is not known, and they go the way of all who are asked to sign in.
  */
-const unlessSignedOut: MiddlewareHandler<AppEnv> = async (c, next) =>
-  (await currentViewer(c)) ? next() : saysSignedOut(c);
+const unlessSignedOut: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const isOurs = c.req.method === "GET" ? !ledByAnotherSite(c) : c.req.header("origin") === c.var.config.origin;
+  return isOurs && !(await currentViewer(c)) ? saysSignedOut(c) : next();
+};
 
 auth.post("/logout", unlessSignedOut, signedIn, fromForm, async (c) => {
   await endSession(c);
@@ -165,7 +173,10 @@ auth.post("/logout", unlessSignedOut, signedIn, fromForm, async (c) => {
 });
 
 // Only the form signs out. Whoever is signed in and asks for the address has signed in again elsewhere meanwhile.
-auth.get("/logout", unlessSignedOut, (c) => c.redirect("/"));
+auth.get("/logout", unlessSignedOut, (c) => {
+  const visit = visitOf(c);
+  return ledByAnotherSite(c) ? c.html(goingOn(visit, COMING_IN[visit.lang].opening, "/")) : c.redirect("/");
+});
 
 // --- With a link that a computer or another browser made ---
 
