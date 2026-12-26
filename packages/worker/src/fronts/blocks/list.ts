@@ -28,6 +28,8 @@ export interface ListRow {
   state?: IssueState;
   /** How many rows there are, of which the list shows the first. */
   total: number;
+  /** How many stand before the first of these. */
+  skipped?: number;
   /** How many of them are in the group of this one. */
   in_group: number | null;
   /** The other fields that the list shows, as KINDS has them. */
@@ -39,6 +41,8 @@ const USUAL_FIELDS: Record<FrontKind, readonly string[]> = {
   pages: ["title", "updated"],
 };
 const USUAL_LIMIT = 20;
+/** A list by months begins so many before the page that is read, when that is too old for the first rows. */
+const BEFORE = 4;
 
 export const fieldsOf = ({ of, fields }: ListBlock): readonly string[] =>
   (fields ?? USUAL_FIELDS[of]).filter((field) => Object.hasOwn(FRONT_FIELDS[of], field));
@@ -53,16 +57,20 @@ const isTime = (of: FrontKind, field: string): boolean =>
 export function listQuery(block: ListBlock, look: Look): Sql {
   const { of, where, group } = block;
   if (block.as === "tree") return routeQuery(look, where);
-  const { from, row, rank, value } = KINDS[of];
+  const { from, id, row, rank, value } = KINDS[of];
   const those = sql`from ${from} where ${rowsOf(of, look, where)}`;
-  const limit = sql`limit ${block.limit ?? USUAL_LIMIT}`;
-  if (!group || isTime(of, group))
-    return shownOf(
-      block,
-      look,
-      sql`select ${column(row, "row")} ${those} order by ${orderOf(block)} ${limit}`,
-      sql`${countOf(of, look, where)} as total, null as in_group`,
-    );
+  const most = block.limit ?? USUAL_LIMIT;
+  const limit = sql`limit ${most}`;
+  if (!group || isTime(of, group)) {
+    const first = sql`select ${column(row, "row")} ${those} order by ${orderOf(block)} ${limit}`;
+    const counts = sql`${countOf(of, look, where)} as total, null as in_group`;
+    if (!group || !look.page) return shownOf(block, look, first, counts);
+    const places = sql`select ${column(id, "id")}, row_number() over (order by ${orderOf(block)}) as at ${those}`;
+    const skipped = sql`(select n from before)`;
+    return sql`with before as materialized (select coalesce(max(at) - ${BEFORE + 1}, 0) as n from (${places})
+        where id = ${look.page} and at > ${most})
+      ${shownOf(block, look, sql`${first} offset ${skipped}`, counts, sql`${skipped} as skipped`)}`;
+  }
   const by = value(look.reader)[group]!;
   const chosen = sql`select "row", "group" from (select ${column(row, "row")}, ${column(by, "group")}, ${rank[group] ?? sql`null`} as rank,
     row_number() over (partition by ${by} order by ${orderOf(block)}) as at ${those}) order by at, rank, "group" ${limit}`;
@@ -111,10 +119,9 @@ export const drawList: Draw<ListBlock, ListRow[] | LeafRow[]> = (block, rows, sc
   const gone = goneIn(scene, block.where).map((name) => html`<p class="empty">${t.goneMilestone(name)}</p>`);
   if (!rows.length) return gone.length ? gone : html`<p class="empty">${t.nothing[block.of]}</p>`;
   const those = rows as ListRow[];
-  const all = those[0]!.total;
-  return html`${gone}${drawGroups(block, those, scene)}${
-    those.length < all && more(listAddress(scene.look, block.of, block.where), t.allOf(all))
-  }`;
+  const { total, skipped = 0 } = those[0]!;
+  const all = more(listAddress(scene.look, block.of, block.where), t.allOf(total));
+  return html`${gone}${skipped > 0 && all}${drawGroups(block, those, scene)}${skipped + those.length < total && all}`;
 };
 
 export function drawGroups(block: ListBlock, rows: ListRow[], scene: Scene): Html[] {
