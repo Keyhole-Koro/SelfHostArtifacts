@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { projectChangeableBy } from "../../access/access.ts";
 import { signedIn } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
-import { sql } from "../../core/sql.ts";
+import { type SomeAnswers, sql } from "../../core/sql.ts";
 import { around } from "../../fronts/around.ts";
 import { inside } from "../../fronts/inside.ts";
 import { renderMarkdown } from "../../render/markdown.ts";
@@ -45,7 +45,7 @@ issueScreen.get(KEY, signedIn, async (c) => {
   const mayWrite = viewer.sessionKind === "full";
   const isOwner = viewer.role === "root";
   const editing = c.req.query("edit");
-  const draw = ([may, milestones = [], labels = [], issues, pages]: Answers) => {
+  const draw = ([may, milestones = [], labels = [], issues, pages]: SomeAnswers<Rows>) => {
     const titles = titlesFrom(issues, pages);
     const shown: Shown = {
       ...whole,
@@ -72,7 +72,7 @@ issueScreen.get(KEY, signedIn, async (c) => {
     };
   };
   return c.html(
-    await inside(it, {
+    await inside<Rows>(it, {
       at: "issues",
       place: editing === "1" ? "edit" : undefined,
       title: `${key} ${issue.title}`,
@@ -83,19 +83,13 @@ issueScreen.get(KEY, signedIn, async (c) => {
         labelsInUse(issue.project),
         ...titleQueries(work, textsOf(whole), origin),
       ],
-      draw: (answers) => draw(answers as Answers),
+      draw,
       scripts: [ISSUE_SCRIPT],
     }),
   );
 });
 
-type Answers = [
-  may?: { may: number }[],
-  milestones?: MilestoneName[],
-  labels?: UsedLabel[],
-  issues?: NamedIssue[],
-  pages?: NamedPage[],
-];
+type Rows = [may: { may: number }, MilestoneName, UsedLabel, NamedIssue, NamedPage];
 
 /** All that can name another issue or a page. */
 const textsOf = ({ issue, comments, history }: WholeIssue): string[] => [

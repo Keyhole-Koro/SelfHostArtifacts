@@ -1,4 +1,4 @@
-import { type Sql, sql } from "../core/sql.ts";
+import { NOTHING, type Sql, sql } from "../core/sql.ts";
 import { renderMarkdown } from "../render/markdown.ts";
 import { type Html, html, type Piece, raw } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
@@ -21,6 +21,12 @@ export interface AskedIssue {
   questions: string;
 }
 
+/** One of those to answer first. */
+export interface AskedRow extends AskedIssue {
+  /** How many there are in all. */
+  total: number;
+}
+
 export interface Question {
   id: string;
   body: string;
@@ -41,7 +47,7 @@ const FIRST_TO_ANSWER = sql`not exists (select 1 from issue_comments c where c.i
   case i.priority when 0 then 5 else i.priority end, i.decision_at, i.number`;
 
 /** Of the issues `i` for which `those` holds, the ones to answer first, and in each row how many there are in all. */
-export const askedQuery = (those: Sql, limit: number, skip = 0): Sql =>
+export const askedQuery = (those: Sql, limit: number, skip = 0): Sql<AskedRow> =>
   sql`select t.key || '-' || i.number as key, i.title, i.project, i.body, i.decision_at as since, ${QUESTIONS} as questions, one.total from (
       select i.id as row, row_number() over (order by ${FIRST_TO_ANSWER}) as at, count(*) over () as total
       from issues i where ${those} order by at limit ${limit} offset ${skip}
@@ -54,9 +60,9 @@ export interface JustSaid {
 }
 
 /** The comment of theirs that the address names, on a screen that is to say what they have answered or told an agent. */
-export function justSaidQuery(screen: Screen): Sql {
+export function justSaidQuery(screen: Screen): Sql<JustSaid> {
   const { what, about = "" } = justDone(screen) ?? {};
-  if (what !== "answered" && what !== "told") return sql`select null where false`;
+  if (what !== "answered" && what !== "told") return NOTHING;
   const [, id] = about.split(".");
   return sql`select id, body from issue_comments where id = ${id ?? null} and author_user = ${screen.viewer.userId}`;
 }

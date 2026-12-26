@@ -26,33 +26,26 @@ export async function summaries({ db, actor, config }: Work, issues: IssueRow[])
   if (!issues.length) return [];
   const those = (of: (issue: IssueRow) => string | null) => among([...new Set(issues.flatMap((i) => of(i) ?? []))]);
   const ids = those((issue) => issue.id);
-  const [labels, blockers, pulls, parts, comments, parents, milestones, questions] = await allOf<
-    [
-      Of<{ label: string }>,
-      Of<{ key: string }>,
-      Of<Pick<RefRow, "url" | "title" | "state" | "relation">>,
-      Of<{ total: number; done: number }>,
-      Of<{ n: number }>,
-      { id: string; key: string },
-      { id: string; name: string },
-      CommentRow,
-    ]
-  >(db, [
-    sql`select issue_id, label from issue_labels where issue_id in ${ids} order by label`,
-    sql`select l.to_id as issue_id, t.key || '-' || i.number as key
+  const [labels, blockers, pulls, parts, comments, parents, milestones, questions] = await allOf(db, [
+    sql<Of<{ label: string }>>`select issue_id, label from issue_labels where issue_id in ${ids} order by label`,
+    sql<Of<{ key: string }>>`select l.to_id as issue_id, t.key || '-' || i.number as key
       from issue_links l join issues i on i.id = l.from_id join issue_trackers t on t.project = i.project
       where l.kind = 'blocks' and l.to_id in ${ids} and i.deleted_at is null and i.state not in ${CLOSED}
         and ${projectVisibleTo(actor, sql`i.project`)}
       order by t.key, i.number`,
-    sql`select issue_id, url, title, state, relation from issue_refs
+    sql<Of<Pick<RefRow, "url" | "title" | "state" | "relation">>>`select issue_id, url, title, state, relation
+      from issue_refs
       where kind = 'pull' and unlinked = 0 and issue_id in ${ids} order by created_at, url`,
-    sql`select parent as issue_id, count(*) as total, sum(state = 'done') as done from issues
+    sql<Of<{ total: number; done: number }>>`select parent as issue_id, count(*) as total,
+        sum(state = 'done') as done from issues
       where parent in ${ids} and deleted_at is null and state <> 'canceled' group by parent`,
-    sql`select issue_id, count(*) as n from issue_comments where issue_id in ${ids} group by issue_id`,
-    sql`select i.id, t.key || '-' || i.number as key from ${ISSUES_BY_KEY}
+    sql<Of<{ n: number }>>`select issue_id, count(*) as n from issue_comments
+      where issue_id in ${ids} group by issue_id`,
+    sql<{ id: string; key: string }>`select i.id, t.key || '-' || i.number as key from ${ISSUES_BY_KEY}
       where i.id in ${those((issue) => issue.parent)} and i.deleted_at is null`,
-    sql`select id, name from issue_milestones where id in ${those((issue) => issue.milestone)}`,
-    sql`select c.* from issue_comments c where ${OPEN_QUESTION}
+    sql<{ id: string; name: string }>`select id, name from issue_milestones
+      where id in ${those((issue) => issue.milestone)}`,
+    sql<CommentRow>`select c.* from issue_comments c where ${OPEN_QUESTION}
       and c.issue_id in ${those((issue) => issue.decision_at && issue.id)} order by c.created_at, c.n`,
   ]);
   const [labelsOf, blockersOf, pullsOf, questionsOf] = [

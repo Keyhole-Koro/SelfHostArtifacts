@@ -25,7 +25,7 @@ searchScreen.get("/search", signedIn, async (c) => {
   const words = (c.req.query("q") ?? "").trim().slice(0, 200);
   const found = words ? await find(work, semanticEnv(c.env), words) : undefined;
   const queries = found ? [] : [openedQuery(work, OPENED)];
-  return siteScreen<OpenedPage[]>(c, queries, ([opened = []], screen, projects) => {
+  return siteScreen(c, queries, ([opened = []], screen, projects) => {
     const { search: heading } = FRAME_WORDS[screen.lang];
     const t = SEARCH_WORDS[screen.lang];
     return {

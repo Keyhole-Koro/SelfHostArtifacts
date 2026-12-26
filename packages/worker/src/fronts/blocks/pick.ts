@@ -24,7 +24,7 @@ const FIRST = 30;
 const MOST = 200;
 
 /** The values that lead to something come first. */
-export function pickQuery({ of, field }: PickBlock, look: WideLook): Sql {
+export function pickQuery({ of, field }: PickBlock, look: WideLook): Sql<PickRow> {
   const { from, value, rank } = KINDS[of];
   const rows = rowsOf(of, look, {}, { but: field });
   // A goal that nobody works on any more is still a goal, so that one can be picked as well.

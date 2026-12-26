@@ -3,7 +3,7 @@ import { projectChangeableBy } from "../../access/access.ts";
 import { fromForm, passkeyed } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { formFields } from "../../core/request.ts";
-import { sql } from "../../core/sql.ts";
+import { type Queries, type SomeAnswers, sql } from "../../core/sql.ts";
 import { around } from "../../fronts/around.ts";
 import { inside } from "../../fronts/inside.ts";
 import { siteScreen } from "../../site/screen.ts";
@@ -24,8 +24,7 @@ import { parentChoices } from "./choices.ts";
 
 export const newPageScreens = new Hono<AppEnv>();
 
-type Rows = [{ may: number }, TreeRow, MarkdownPage, HomePage];
-type Answers = [may: Rows[0][], tree: Rows[1][], own: Rows[2][], home: Rows[3][]];
+type Rows = [may: { may: number }, TreeRow, templates: MarkdownPage, HomePage];
 
 /** Begins a page: what it is called, where it goes, and what stands in it at first. */
 newPageScreens.get("/new", passkeyed, async (c) => {
@@ -38,14 +37,14 @@ newPageScreens.get("/new", passkeyed, async (c) => {
   const it = project === null ? undefined : await around(c, project);
   if (it instanceof Response) return it;
 
-  const queries = [
+  const queries: Queries<Rows> = [
     sql`select ${projectChangeableBy(actor, sql`${project}`)} as may`,
     treeQuery(actor, project),
     markdownPagesQuery({ actor }, project, TEMPLATE_LABEL),
     homeQuery(project),
-  ] as const;
-  const draw = (screen: Screen, [[may], tree, own, [home]]: Answers): Html => {
-    if (!may?.may) throw notTheirs();
+  ];
+  const draw = (screen: Screen, [may, tree = [], own = [], home]: SomeAnswers<Rows>): Html => {
+    if (!may?.[0]?.may) throw notTheirs();
     const t = START_WORDS[screen.lang];
     const places = parentChoices(tree).map(({ id, label }) => ({ value: id, says: label }));
     const templates = [
@@ -62,7 +61,7 @@ newPageScreens.get("/new", passkeyed, async (c) => {
         name: "parent",
         label: t.under,
         options: [{ value: "-", says: project === null ? t.topOfNone : t.top(project) }, ...places],
-        value: under ?? home?.id,
+        value: under ?? home?.[0]?.id,
       }),
       select({ name: "template", label: t.from, options: templates }),
       html`<button class="btn go">${t.begin}</button>`,
@@ -72,13 +71,13 @@ newPageScreens.get("/new", passkeyed, async (c) => {
   if (it) {
     const { newPage } = START_WORDS[it.screen.lang];
     return c.html(
-      await inside(it, {
+      await inside<Rows>(it, {
         at: "pages",
         title: newPage,
         trail: [{ label: KIND_WORDS[it.screen.lang].pages, href: pagesAddress(it.project.name) }, { label: newPage }],
         tools: false,
         queries,
-        draw: (answers) => ({ centre: draw(it.screen, answers as Answers) }),
+        draw: (answers) => ({ centre: draw(it.screen, answers) }),
       }),
     );
   }

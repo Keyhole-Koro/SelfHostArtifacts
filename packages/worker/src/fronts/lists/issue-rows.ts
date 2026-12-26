@@ -1,8 +1,9 @@
 import { CLOSED_STATES, type IssueState, isClosed, OPEN_STATES } from "@okiba/shared";
+import type { AskedRow } from "../../issues/asked.ts";
 import { html, type Piece } from "../../ui/html.ts";
 import { addressWith } from "../../ui/screen.ts";
 import { KIND_WORDS } from "../../ui/words.ts";
-import { type AskRow, askQuery, drawAskedIn } from "../blocks/ask.ts";
+import { askQuery, drawAskedIn } from "../blocks/ask.ts";
 import { drawGroups, type ListBlock, type ListRow, partQuery } from "../blocks/list.ts";
 import { chip } from "../blocks/pick.ts";
 import type { WideLook } from "../kinds.ts";
@@ -65,13 +66,13 @@ export function issueRows(it: ListPlace): IssueWay {
     shown,
     query: asks ? askQuery({ limit: size }, shown, skip) : partQuery(block, shown, skip),
     draw: (rows, scene) =>
-      html`${drawChips(scene)}${drawPart(it, { size, total }, rows as (ListRow | AskRow)[] | undefined, (some) => drawRows(some, scene))}`,
+      html`${drawChips(scene)}${drawPart(it, { size, total }, rows, (some) => drawRows(some, scene))}`,
   };
 
-  function drawRows(rows: (ListRow | AskRow)[], scene: Scene): Piece {
+  function drawRows(rows: (ListRow | AskedRow)[], scene: Scene): Piece {
     const inTheWay = counted.some(({ n }) => n) ? ["state", "waiting"].filter((field) => field in picked) : [];
     if (!rows.length) return drawNothing(it, "issues", inTheWay);
-    if (asks) return drawAskedIn(rows as AskRow[], scene);
+    if (asks) return drawAskedIn(rows as AskedRow[], scene);
     return drawGroups(
       block,
       (rows as ListRow[]).map((row) => ({ ...row, in_group: inState(row.state!) })),

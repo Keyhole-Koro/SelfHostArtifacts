@@ -1,13 +1,14 @@
 import type { FrontBlock, Shape } from "@okiba/shared";
 import { attempt } from "../../core/attempt.ts";
-import { all, allOf, type Sql } from "../../core/sql.ts";
+import { all, allOf, type Queries, type SomeAnswers, type Sql } from "../../core/sql.ts";
+import type { AskedRow } from "../../issues/asked.ts";
 import { html, type Piece } from "../../ui/html.ts";
 import { isKnown } from "../check.ts";
 import type { Look } from "../kinds.ts";
 import type { Scene } from "../scene.ts";
 import { blocksOf } from "../shape.ts";
 import { FRONT_WORDS } from "../words.ts";
-import { type AskRow, askQuery, drawAsk } from "./ask.ts";
+import { askQuery, drawAsk } from "./ask.ts";
 import { drawFacts, type FactsRow, factsQuery } from "./facts.ts";
 import { drawList, type ListRow, listQuery } from "./list.ts";
 import { drawPage, type PageRow, pageQuery } from "./page.ts";
@@ -16,7 +17,7 @@ import { allPages, drawSteps, type LeafRow } from "./tree.ts";
 
 /** What the database has for a block, by what the block shows. A list of pages as a tree has all of them, in their order. */
 export interface Rows {
-  ask: AskRow[];
+  ask: AskedRow[];
   list: ListRow[] | LeafRow[];
   pick: PickRow[];
   facts: FactsRow[];
@@ -70,27 +71,28 @@ export function drawBlock(block: FrontBlock, rows: AnyRows | undefined, scene: S
  * Asks for all blocks at once, and for whatever else the screen needs. When that fails, one by one: a block that cannot
  * be shown must not take the others along. What got no answer is undefined, which is not the same as no rows.
  */
-export async function fill(
+export async function fill<Rows extends unknown[] | []>(
   shape: Shape,
   look: Look,
-  also: readonly Sql[] = [],
-): Promise<{ filled: Filled; also: (AnyRows | undefined)[] }> {
+  also?: Queries<Rows>,
+): Promise<{ filled: Filled; also: SomeAnswers<Rows> }> {
   const { db } = look.reader;
   const asked = blocksOf(shape).flatMap(({ block }) =>
     isKnown(block) ? [{ id: block.id, query: queryOf(block, look) }] : [],
   );
   // All pages are often wanted three times: as a tree, for the steps to the next one, and to go on where one stopped.
-  const wanted = [...also, ...asked.map(({ query }) => query)];
+  const others = (also ?? []) as readonly Sql[];
+  const wanted = [...others, ...asked.map(({ query }) => query)];
   const queries = [...new Map(wanted.map((query) => [keyOf(query), query])).values()];
   const place = new Map(queries.map((query, i) => [keyOf(query), i]));
 
-  let answers: (AnyRows | undefined)[];
+  let answers: (unknown[] | undefined)[];
   try {
-    answers = await allOf<object[]>(db, queries);
+    answers = await allOf(db, queries);
   } catch {
     answers = await Promise.all(
       queries.map(async (query) => {
-        let rows: AnyRows | undefined;
+        let rows: unknown[] | undefined;
         await attempt(`front of ${look.project}`, async () => {
           rows = await all(db, query);
         });
@@ -100,8 +102,8 @@ export async function fill(
   }
   const answerTo = (query: Sql) => answers[place.get(keyOf(query))!];
   return {
-    filled: new Map(asked.map(({ id, query }) => [id, answerTo(query)])),
-    also: also.map(answerTo),
+    filled: new Map(asked.map(({ id, query }) => [id, answerTo(query) as AnyRows | undefined])),
+    also: others.map(answerTo) as SomeAnswers<Rows>,
   };
 }
 

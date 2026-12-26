@@ -36,7 +36,7 @@ export interface Portion {
 }
 
 /** The rows of a portion. */
-function listed({ actor }: Reader, filter: IssueFilter, portion: Portion): Sql {
+function listed({ actor }: Reader, filter: IssueFilter, portion: Portion): Sql<IssueRow> {
   const { states } = filter;
   const { limit, skip = 0, order = "state", texts = "none" } = portion;
   return sql`select i.id, i.project, i.number, i.title, case when ${TEXTS[texts]} then i.body else '' end as body, i.state,
@@ -58,7 +58,7 @@ interface Counted {
 }
 
 /** How many fit a filter in each state, also in those that it does not ask for. */
-const counted = ({ actor }: Reader, filter: IssueFilter): Sql =>
+const counted = ({ actor }: Reader, filter: IssueFilter): Sql<Counted> =>
   sql`select i.state, count(*) as n from ${ISSUES_BY_KEY} where ${fits(actor, filter)} group by i.state`;
 
 function countsOf(rows: Counted[]): Counts {
@@ -74,7 +74,7 @@ export async function listIssues(
   filter: IssueFilter,
   portion: Portion,
 ): Promise<{ rows: IssueRow[]; counts: Counts; more: boolean }> {
-  const [rows, counts] = await allOf<[IssueRow, Counted]>(reader.db, [
+  const [rows, counts] = await allOf(reader.db, [
     listed(reader, filter, { ...portion, limit: portion.limit + 1 }),
     counted(reader, filter),
   ]);
@@ -100,9 +100,7 @@ export async function overview(
   limits: { active: number; backlog: number; closed: number; waiting: number },
 ): Promise<Overview> {
   const deciding = { ...filter, deciding: true, states: OPEN_STATES };
-  const [active, backlog, closed, waiting, counts, waits] = await allOf<
-    [IssueRow, IssueRow, IssueRow, IssueRow, Counted, Counted]
-  >(reader.db, [
+  const [active, backlog, closed, waiting, counts, waits] = await allOf(reader.db, [
     listed(reader, { ...filter, states: ["in_progress", "in_review", "todo"] }, { limit: limits.active }),
     listed(reader, { ...filter, states: ["backlog"] }, { limit: limits.backlog }),
     listed(reader, { ...filter, states: CLOSED_STATES }, { limit: limits.closed, order: "closed" }),
@@ -133,8 +131,11 @@ export async function pulse({ db, actor }: Reader): Promise<string> {
   return [newest?.issue, newest?.other].map((at) => at ?? "-").join(" ");
 }
 
+/** An issue as a page names it that belongs to it. */
+export type IssueOfPage = Pick<IssueRow, "title" | "state"> & { key: string };
+
 /** The issues that a page belongs to: they link to it, or their texts do. */
-export const issuesOfPageQuery = ({ actor }: Pick<Reader, "actor">, pageId: string): Sql =>
+export const issuesOfPageQuery = ({ actor }: Pick<Reader, "actor">, pageId: string): Sql<IssueOfPage> =>
   sql`select t.key || '-' || i.number as key, i.title, i.state from ${ISSUES_BY_KEY}
     where i.id in (select issue_id from issue_refs where page_id = ${pageId}) and i.deleted_at is null
       and ${projectVisibleTo(actor, sql`i.project`)}

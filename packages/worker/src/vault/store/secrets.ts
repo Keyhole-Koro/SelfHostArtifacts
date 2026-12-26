@@ -17,8 +17,8 @@ export const secretByName = (db: D1Database, collectionId: string, name: string)
   first(db, sql`select * from vault_secrets where collection_id = ${collectionId} and name = ${name}`);
 
 export async function countSecrets(db: D1Database, collectionId: string): Promise<number> {
-  const query = sql`select count(*) as n from vault_secrets where collection_id = ${collectionId}`;
-  return (await first<{ n: number }>(db, query))!.n;
+  const query = sql<{ n: number }>`select count(*) as n from vault_secrets where collection_id = ${collectionId}`;
+  return (await first(db, query))!.n;
 }
 
 /** A VaultSecretSummary, from `vault_secrets`, which has no shorter name here: `returning` would not know it. */

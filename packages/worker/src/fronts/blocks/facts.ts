@@ -15,7 +15,7 @@ export type FactsBlock = Extract<FrontBlock, { show: "facts" }>;
 /** One row, with a column for each fact in its place: "0", "1", … A text or a link has null in it. */
 export type FactsRow = Record<string, string | number | null>;
 
-export const factsQuery = ({ items }: FactsBlock, look: Look): Sql =>
+export const factsQuery = ({ items }: FactsBlock, look: Look): Sql<FactsRow> =>
   sql`select ${columns(items.map((fact, i) => column(factValue(fact, look), String(i))))}`;
 
 /** How many there are, as a number; how many of them are done, as JSON `[done, all]`; when one changed last, as a time. */

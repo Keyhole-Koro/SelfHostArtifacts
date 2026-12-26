@@ -44,7 +44,11 @@ export interface MarkdownPage {
 }
 
 /** The pages of a project that are written in Markdown, by title. */
-export const markdownPagesQuery = ({ actor }: Pick<Reader, "actor">, project: string | null, label?: string): Sql =>
+export const markdownPagesQuery = (
+  { actor }: Pick<Reader, "actor">,
+  project: string | null,
+  label?: string,
+): Sql<MarkdownPage> =>
   sql`select a.id, a.title from artifacts a
     join versions v on v.artifact_id = a.id and v.version = a.current_version
     where a.deleted_at is null and ${inProject(project)} and ${withLabels(label ? [label] : [])} and v.entry like '%.md'
@@ -67,7 +71,10 @@ export const listProjects = ({ db, actor }: Reader) =>
   );
 
 /** The labels in use, with how many pages have them, the most used first. */
-export const labelsQuery = ({ actor }: Pick<Reader, "actor">, project?: string | null): Sql =>
+export const labelsQuery = (
+  { actor }: Pick<Reader, "actor">,
+  project?: string | null,
+): Sql<{ label: string; count: number }> =>
   sql`select l.label, count(*) as count from labels l join artifacts a on a.id = l.artifact_id
     where a.deleted_at is null and ${inProject(project)} and ${visibleTo(actor)}
     group by l.label order by count(*) desc, l.label`;
@@ -89,11 +96,11 @@ const HOMES = sql`select a.id, a.title, a.project from artifacts a
   where a.deleted_at is null and a.parent is null`;
 
 /** The front page of a project, also for those who do not see it: new pages go there by themselves. */
-export const homeQuery = (project: string | null | Sql): Sql =>
+export const homeQuery = (project: string | null | Sql): Sql<HomePage> =>
   sql`${HOMES} and a.project = ${project} order by a.position, a.created_at limit 1`;
 
 export async function homeOf(db: D1Database, project: string | null | undefined): Promise<HomePage | undefined> {
-  return project ? first<HomePage>(db, homeQuery(project)) : undefined;
+  return project ? first(db, homeQuery(project)) : undefined;
 }
 
 export const listTrash = (db: D1Database): Promise<PageRecord[]> =>

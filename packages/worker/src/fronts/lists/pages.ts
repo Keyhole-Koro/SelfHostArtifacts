@@ -1,5 +1,5 @@
 import { projectChangeableBy } from "../../access/access.ts";
-import { type Sql, sql } from "../../core/sql.ts";
+import { type SomeAnswers, type Sql, sql } from "../../core/sql.ts";
 import { START_WORDS } from "../../pages/start-words.ts";
 import { html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
@@ -28,12 +28,12 @@ interface PageRow extends Pick<LeafRow, "id" | "title"> {
   /** Not everybody who sees the project sees it, too. */
   for_some: number;
 }
-type Answers = [rows?: PageRow[], labels?: PickRow[], may?: { changeable: number }[]];
+type Rows = [PageRow, labels: PickRow, may: { changeable: number }];
 
 const LABELS: PickBlock = { id: "label", show: "pick", of: "pages", field: "label" };
 
 /** All pages of a project: in the order in which they are read, as a tree, or the latest first. Of the whole site: these. */
-export function pageList(it: ListPlace): FullList {
+export function pageList(it: ListPlace): FullList<Rows> {
   const { look, spot, orders, counted } = it;
   const order = orders.find((one) => one === spot.order) ?? orders[0]!;
   const skip = (spot.part - 1) * ROWS;
@@ -47,10 +47,10 @@ export function pageList(it: ListPlace): FullList {
       pickQuery(LABELS, look),
       sql`select ${look.project ? projectChangeableBy(look.reader.actor, sql`${look.project}`) : sql`false`} as changeable`,
     ],
-    draw: (answers, scene) => draw(answers as Answers, scene),
+    draw,
   };
 
-  function draw([rows, labels, may]: Answers, scene: Scene): Piece {
+  function draw([rows, labels, may]: SomeAnswers<Rows>, scene: Scene): Piece {
     const { lang, viewer } = scene.screen;
     const t = LIST_WORDS[lang];
     const to = (one: Order) => addressWith(scene.screen.url, { order: one, page: null });
@@ -92,7 +92,7 @@ export function pageList(it: ListPlace): FullList {
   }
 }
 
-function pagesQuery(look: WideLook, order: Order, skip: number): Sql {
+function pagesQuery(look: WideLook, order: Order, skip: number): Sql<PageRow> {
   const { value, usual } = KINDS.pages;
   const values = value(look.reader);
   const shown = columns([

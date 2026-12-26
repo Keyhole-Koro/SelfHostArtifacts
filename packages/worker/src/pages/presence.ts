@@ -19,11 +19,11 @@ export async function leave(db: D1Database, pageId: string, userId: string): Pro
 }
 
 /** The names of the others editing a page now. */
-export const editingQuery = (pageId: string, except: string): Sql =>
+export const editingQuery = (pageId: string, except: string): Sql<{ name: string }> =>
   sql`select name from presence where artifact_id = ${pageId} and user_id != ${except}
     and at > ${new Date(Date.now() - FRESH_SECONDS * 1000).toISOString()} order by name`;
 
 export const editing = async (db: D1Database, pageId: string, except: string): Promise<string[]> =>
-  (await all<{ name: string }>(db, editingQuery(pageId, except))).map(({ name }) => name);
+  (await all(db, editingQuery(pageId, except))).map(({ name }) => name);
 
 export const expirePresence = (now: Date): Sql[] => [sql`delete from presence where at <= ${daysBefore(now, 1)}`];

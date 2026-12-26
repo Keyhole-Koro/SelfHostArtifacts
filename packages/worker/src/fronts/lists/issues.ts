@@ -1,12 +1,13 @@
 import type { IssueState, Where } from "@okiba/shared";
 import { projectChangeableBy } from "../../access/access.ts";
-import { type Sql, sql } from "../../core/sql.ts";
+import { NOTHING, type Sql, sql } from "../../core/sql.ts";
+import type { AskedRow } from "../../issues/asked.ts";
 import { settingsAddress } from "../../ui/frame.ts";
 import { html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { more } from "../../ui/parts.ts";
 import { addressWith } from "../../ui/screen.ts";
-import type { AnyRows } from "../blocks/index.ts";
+import type { ListRow } from "../blocks/list.ts";
 import { type PickBlock, type PickRow, pickQuery } from "../blocks/pick.ts";
 import type { WideLook } from "../kinds.ts";
 import type { Scene } from "../scene.ts";
@@ -17,21 +18,21 @@ import { drawHead, drawMenu, drawSwitch } from "./parts.ts";
 import { LIST_WORDS } from "./words.ts";
 
 /** A way to show all issues. */
-export interface IssueWay extends Pick<FullList, "size" | "total" | "scripts"> {
-  query: Sql;
+export interface IssueWay<Row extends ListRow | AskedRow = ListRow | AskedRow>
+  extends Pick<FullList, "size" | "total" | "scripts"> {
+  query: Sql<Row>;
   /** The issues that it shows. By what one can narrow them is counted among these. */
   shown: WideLook;
   /** What stands under the head of the list. `add`: where a new issue begins that is in a state; undefined: they may add none. */
-  draw(rows: AnyRows | undefined, scene: Scene, add: ((state?: IssueState) => string) | undefined): Piece;
+  draw(rows: Row[] | undefined, scene: Scene, add: ((state?: IssueState) => string) | undefined): Piece;
 }
 
-type Answers = [rows?: AnyRows, milestones?: PickRow[], labels?: PickRow[], may?: { changeable: number }[]];
+type Rows = [ListRow | AskedRow, milestones: PickRow, labels: PickRow, may: { changeable: number }];
 
-const NO_ROWS = sql`select null where false`;
 const pick = (field: string): PickBlock => ({ id: field, show: "pick", of: "issues", field });
 
 /** All issues of a project, or of all projects: by state under each other, or on a board. */
-export function issueList(it: ListPlace): FullList {
+export function issueList(it: ListPlace): FullList<Rows> {
   const { look, spot, screen, counted } = it;
   const { size, total, scripts, query, shown, draw } = spot.as === "board" ? issueBoard(it) : issueRows(it);
   return {
@@ -41,13 +42,12 @@ export function issueList(it: ListPlace): FullList {
     queries: [
       query,
       // Two projects can have a milestone of the same name, which are not one.
-      look.project ? pickQuery(pick("milestone"), shown) : NO_ROWS,
+      look.project ? pickQuery(pick("milestone"), shown) : NOTHING,
       pickQuery(pick("label"), shown),
       sql`select exists (select 1 from issue_trackers k where ${look.project ? sql`k.project = ${look.project}` : sql`true`}
         and ${projectChangeableBy(look.reader.actor, sql`k.project`)}) as changeable`,
     ],
-    draw(answers, scene) {
-      const [rows, milestones, labels, may] = answers as Answers;
+    draw([rows, milestones, labels, may], scene) {
       const t = LIST_WORDS[screen.lang];
       const menu = drawMenu(
         { ...scene, region: "right" },

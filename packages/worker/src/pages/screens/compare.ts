@@ -37,7 +37,7 @@ compareScreen.get("/a/:id/diff", signedIn, async (c) => {
   const page = await pageToSee(work, c.req.param("id"));
   const { id, project } = page;
   const [askedFrom, askedTo] = [c.req.query("from"), c.req.query("to")].map(Number) as [number, number];
-  const versions = await all<VersionAuthor>(
+  const versions = await all(
     work.db,
     versionAuthorsQuery(
       id,
@@ -51,7 +51,7 @@ compareScreen.get("/a/:id/diff", signedIn, async (c) => {
   const it = project === null ? undefined : await around(c, project);
   if (it instanceof Response) return it;
 
-  const query = sql`select version, entry, files, text from versions
+  const query = sql<Contents>`select version, entry, files, text from versions
     where artifact_id = ${id} and version in (${from.version}, ${to.version})`;
   const draw = (screen: Screen, rows: Contents[]): Html => {
     const [before, after] = [from, to].map(({ version }) => rows.find((row) => row.version === version)!) as [
@@ -66,10 +66,10 @@ compareScreen.get("/a/:id/diff", signedIn, async (c) => {
     title: `${page.title} ${t.changes}`,
     place: `${from.version} ${to.version}`,
     queries: [query],
-    draw: ([rows], { screen }) => ({
+    draw: ([rows = []], { screen }) => ({
       trail: [{ label: page.title, href: `/a/${id}` }, { label: t.changes }],
       tools: false,
-      centre: draw(screen, rows as Contents[]),
+      centre: draw(screen, rows),
     }),
   });
 });

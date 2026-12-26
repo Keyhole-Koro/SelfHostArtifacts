@@ -15,7 +15,7 @@ export interface UsedLabel {
 }
 
 /** Labels to choose from, the most used first. */
-export const labelsInUse = (project: string): Sql =>
+export const labelsInUse = (project: string): Sql<UsedLabel> =>
   sql`select label from issue_labels
       where issue_id in (select id from issues where project = ${project} order by number desc limit ${LATEST})
     group by label order by count(*) desc, label limit 40`;

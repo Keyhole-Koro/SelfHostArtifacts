@@ -20,7 +20,7 @@ const inTheList = (reader: Reader): Sql =>
     from notifications n cross join activity v on v.id = n.activity_id ${LINE.joins}
     where ${theirs(reader)} and a.deleted_at is null and ${visibleTo(reader.actor)}`;
 
-export const notificationsQuery = (reader: Reader, limit: number): Sql =>
+export const notificationsQuery = (reader: Reader, limit: number): Sql<NotificationRow> =>
   sql`${inTheList(reader)} order by n.created_at desc limit ${limit}`;
 
 export const findNotification = (reader: Reader, id: string): Promise<NotificationRow | undefined> =>

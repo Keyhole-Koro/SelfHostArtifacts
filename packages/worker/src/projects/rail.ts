@@ -28,7 +28,7 @@ export const isThereFor = (actor: Actor, column: Sql): Sql =>
  * Issues and ideas that wait are told to the owner only: nobody else can answer. The "+" keeps SQLite to the index on what
  * waits; with the one on project it reads every issue of the site.
  */
-export const railQuery = ({ actor }: Pick<Reader, "actor">) =>
+export const railQuery = ({ actor }: Pick<Reader, "actor">): Sql<RailRow> =>
   sql`select s.name, case json_type(c.shape, '$.look') when 'object' then json_extract(c.shape, '$.look') end as look,
       ${isOwner(actor) ? sql`coalesce(w.waiting, 0) as waiting, i.project is not null as idea` : sql`0 as waiting, 0 as idea`}
     from spaces s

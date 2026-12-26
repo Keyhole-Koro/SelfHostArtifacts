@@ -48,17 +48,17 @@ export async function wholeIssue(work: Work, row: IssueRow): Promise<WholeIssue>
   const { id } = row;
   const [[summary], [near, refs, comments, history, [maker]]] = await Promise.all([
     summaries(work, [row]),
-    allOf<[Neighbour, RefRow, CommentBy, HistoryRow, Maker]>(db, [
+    allOf(db, [
       neighbours(work, row),
-      sql`select r.*, coalesce(a.title, r.title) as title from issue_refs r left join artifacts a on a.id = r.page_id
+      sql<RefRow>`select r.*, coalesce(a.title, r.title) as title from issue_refs r left join artifacts a on a.id = r.page_id
         where r.issue_id = ${id} and r.unlinked = 0
           and (r.page_id is null or (a.id is not null and a.deleted_at is null and ${visibleTo(actor)}))
         order by r.created_at, r.url`,
-      sql`select c.*, u.name as agent_of, u.id as agent_of_id, w.role, d.name as device_name from issue_comments c
+      sql<CommentBy>`select c.*, u.name as agent_of, u.id as agent_of_id, w.role, d.name as device_name from issue_comments c
         left join devices d on d.id = c.author_device left join users u on u.id = d.user_id
         left join users w on w.id = c.author_user where c.issue_id = ${id} order by c.created_at, c.n`,
-      sql`${HISTORY} where e.issue_id = ${id} order by e.at, e.rowid`,
-      sql`select w.role, u.name as agent_of, u.id as agent_of_id from (select 1)
+      sql<HistoryRow>`${HISTORY} where e.issue_id = ${id} order by e.at, e.rowid`,
+      sql<Maker>`select w.role, u.name as agent_of, u.id as agent_of_id from (select 1)
         left join users w on w.id = ${row.author_user}
         left join devices d on d.id = ${row.author_device} left join users u on u.id = d.user_id`,
     ]),
@@ -87,12 +87,12 @@ interface Neighbour {
   state: IssueState;
 }
 
-function neighbours({ actor }: Reader, { id, parent }: IssueRow): Sql {
+function neighbours({ actor }: Reader, { id, parent }: IssueRow): Sql<Neighbour> {
   const those = (
     how: Sql,
     from: Sql,
     where: Sql,
-  ) => sql`select ${how} as how, t.key || '-' || i.number as key, i.number,
+  ) => sql<Neighbour>`select ${how} as how, t.key || '-' || i.number as key, i.number,
       i.title, i.state from ${from} where ${where} and i.deleted_at is null
       and ${projectVisibleTo(actor, sql`i.project`)}`;
   const linked = (end: Sql) => sql`issue_links l join issues i on i.id = l.${end}

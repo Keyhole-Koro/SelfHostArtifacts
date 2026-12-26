@@ -3,6 +3,7 @@ import { daysBefore } from "../core/days.ts";
 import { all, batch, batchUnless, first, joined, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor } from "../core/work.ts";
 import { OPEN } from "../issues/rows.ts";
+import type { KnownRow } from "./check.ts";
 import type { Part } from "./ideas.ts";
 import { tidy } from "./shape.ts";
 import { type Standard, standardFor } from "./standard.ts";
@@ -79,7 +80,7 @@ export type StoredFront = Stored & { readonly stored?: "front" };
 export type StoredChange = Stored & { readonly stored?: "change" };
 
 /** One row for every name; whether there is such a project is asked elsewhere. */
-export const frontQuery = (project: string): Sql =>
+export const frontQuery = (project: string): Sql<StoredFront> =>
   sql`select coalesce(f.standard, ${standardFor(project)}) as standard, f.standard is not null as kept,
         coalesce(f.n, 0) as n, coalesce(f.newest, 0) as newest, c.shape, c.what,
         (select count(*) from artifacts where project = p.name and deleted_at is null) as pages, i.issues, i.waiting,
@@ -108,7 +109,7 @@ export function frontOfRow(project: string, row: Stored): FrontRow {
 
 /** The front of a project, with the shape in force. */
 export const readFront = async (db: D1Database, project: string): Promise<FrontRow> =>
-  frontOfRow(project, (await first<Stored>(db, frontQuery(project)))!);
+  frontOfRow(project, (await first(db, frontQuery(project)))!);
 
 /** From now on the project has this standard front, unless somebody was faster. */
 export const keepStandard = (db: D1Database, project: string, standard: Standard): Promise<number> =>
@@ -132,7 +133,7 @@ export const changeOf = (row: Stored): ChangeRow =>
   }) as unknown as ChangeRow;
 
 /** The change that waits for the owner's word, and those that are still marked as new. */
-export const openChangesQuery = (project: string): Sql =>
+export const openChangesQuery = (project: string): Sql<StoredChange> =>
   sql`select ${COLUMNS} from front_changes where project = ${project} and (state = 'waits' or mark = 'new') order by n desc`;
 
 /** When a change came into force, or was decided on; while it waits, when it was made. */
@@ -140,24 +141,24 @@ export const dayOf = ({ decided_at, created_at }: Pick<ChangeRow, "decided_at" |
   decided_at ?? created_at;
 
 /** The lines of the history, the newest first: every change, but of the moves that are told as one only the last. */
-export const historyQuery = (project: string, lines: number): Sql =>
+export const historyQuery = (project: string, lines: number): Sql<StoredChange> =>
   sql`select ${COLUMNS} from front_changes where project = ${project}
       and n in (select max(n) from front_changes where project = ${project} group by coalesce(began, n))
     order by coalesce(decided_at, created_at) desc, n desc limit ${lines}`;
 
 export const historyOf = async (db: D1Database, project: string, lines: number): Promise<ChangeRow[]> =>
-  (await all<Stored>(db, historyQuery(project, lines))).map(changeOf);
+  (await all(db, historyQuery(project, lines))).map(changeOf);
 
-export const changeQuery = (project: string, n: number): Sql =>
+export const changeQuery = (project: string, n: number): Sql<StoredChange> =>
   sql`select ${COLUMNS} from front_changes where project = ${project} and n = ${n}`;
 
 /** The change in force when change `n` was made. None: there was only the standard front. */
-export const baseQuery = (project: string, n: number): Sql =>
+export const baseQuery = (project: string, n: number): Sql<StoredChange> =>
   sql`select ${COLUMNS} from front_changes where project = ${project}
     and n = (select base from front_changes where project = ${project} and n = ${n})`;
 
 export async function changeBy(db: D1Database, project: string, n: number): Promise<ChangeRow | undefined> {
-  const row = await first<Stored>(db, changeQuery(project, n));
+  const row = await first(db, changeQuery(project, n));
   return row && changeOf(row);
 }
 
@@ -183,7 +184,7 @@ export async function changesSince(db: D1Database, project: string, n: number, m
 }
 
 /** How many blocks somebody has moved by hand since change `n`. */
-export const movesQuery = (project: string, n: number, userId: string): Sql =>
+export const movesQuery = (project: string, n: number, userId: string): Sql<{ moves: number }> =>
   sql`${since(project, n)} select count(*) as moves from since join front_changes on project = ${project} and n = at
     where began is not null and author_user = ${userId}`;
 
@@ -199,12 +200,12 @@ export async function decisionsOf(db: D1Database, project: string): Promise<Chan
 }
 
 /** What a shape can name in a project (`KnownRow`), if it names no labels: to find those, all that was ever filed is read. */
-export const knownButLabelsQuery = (project: string): Sql =>
+export const knownButLabelsQuery = (project: string): Sql<KnownRow> =>
   sql`select 'milestone' as what, name from issue_milestones where project = ${project}
     union all select 'page', id from artifacts where project = ${project} and deleted_at is null`;
 
 /** All that a shape can name there. */
-export const knownQuery = (project: string): Sql =>
+export const knownQuery = (project: string): Sql<KnownRow> =>
   sql`${knownButLabelsQuery(project)}
     union all select distinct 'issues', l.label from issue_labels l join issues i on i.id = l.issue_id
       where i.project = ${project} and i.deleted_at is null
@@ -392,7 +393,7 @@ export const wishBy = (db: D1Database, project: string, id: number): Promise<Wis
     sql`select id, project, text, created_at from front_wishes where project = ${project} and id = ${id} and done_at is null`,
   );
 
-export const openWishesQuery = (project: string): Sql =>
+export const openWishesQuery = (project: string): Sql<WishRow> =>
   sql`select id, project, text, created_at from front_wishes where project = ${project} and done_at is null order by id`;
 
 export const openWishes = (db: D1Database, project: string): Promise<WishRow[]> => all(db, openWishesQuery(project));

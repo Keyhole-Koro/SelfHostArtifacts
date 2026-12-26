@@ -5,13 +5,12 @@ import { mintContentToken, SANDBOX_FLAGS } from "../../render/content.ts";
 import { folderOf } from "../../render/links.ts";
 import { type Html, html } from "../../ui/html.ts";
 import { type Icon, icon } from "../../ui/icons.ts";
-import type { Screen } from "../../ui/screen.ts";
 import { readToChange } from "../blobs.ts";
 import { filesToEdit, notEditable } from "../editing.ts";
 import { hasWideEnds } from "../editor/line-ends.ts";
 import { EDIT_WORDS } from "../editor/words.ts";
 import type { PageRecord, VersionRow } from "../store.ts";
-import { type Again, card, editForm, named, RULE, tool, toolLine } from "./edit-parts.ts";
+import { type Again, card, editForm, named, RULE, tool, toolLine, type Writing } from "./edit-parts.ts";
 
 /** `asked`: the file to begin with. */
 export async function codeEditor(
@@ -20,7 +19,7 @@ export async function codeEditor(
   version: VersionRow,
   asked: string | undefined,
   again?: Again,
-) {
+): Promise<Writing<[]>> {
   const paths = await filesToEdit(work.db, { page, version });
   const path = paths.find((one) => one === asked) ?? paths[0];
   const reader = personOf(work.actor) ?? undefined;
@@ -32,7 +31,7 @@ export async function codeEditor(
   ]);
   return {
     queries: [],
-    draw(screen: Screen): Html {
+    draw(screen) {
       if (path === undefined) throw notEditable();
       // To write over a text that could not be read would lose it.
       if (now === undefined) throw new Refusal(410, "text_gone", `The text of ${path} could not be read.`);

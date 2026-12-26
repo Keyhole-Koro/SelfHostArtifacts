@@ -31,7 +31,7 @@ interface NoteRow {
  * The few issues that wait anywhere are found by the index on decision_at: the "+" keeps SQLite from going through all
  * those of the project instead.
  */
-export const noteQuery = (project: string, now: Date): Sql =>
+export const noteQuery = (project: string, now: Date): Sql<NoteRow> =>
   sql`select f.standard,
       (select text from front_wishes where project = p.name and done_at is null order by id limit 1) as wish,
       case when f.standard is not null and f.newest = 0 then ${standardFor(project)} end as fits,
@@ -49,7 +49,7 @@ export async function noteOn(work: Work, project: string | null | undefined, to:
 
 async function noteIn({ db, later }: Work, project: string, to: "change" | "list"): Promise<string | undefined> {
   const now = new Date();
-  const { wish, ...row } = (await first<NoteRow>(db, noteQuery(project, now)))!;
+  const { wish, ...row } = (await first(db, noteQuery(project, now)))!;
   if (wish)
     return `The user left a wish for the front of ${project}: “${shortened(wish, 120)}”. front_read shows it (okiba front read in a shell).`;
   // Programs that show issues read lists all day long, and would use up a hint that nobody sees.

@@ -32,7 +32,7 @@ const pageIn = (actor: Actor, project: Sql): Sql =>
     and a.deleted_at is null and ${visibleTo(actor)} order by v.at desc limit 1)`;
 
 /** No row: there is no such project for whoever asks. */
-export function pulseQuery({ actor }: Pick<Reader, "actor">, project: string): Sql {
+export function pulseQuery({ actor }: Pick<Reader, "actor">, project: string): Sql<PulseRow> {
   // The owner has the numbers of all projects at the rail, and is the only one who hears of ideas and wishes.
   const issue = isOwner(actor) ? ANY_ISSUE : ITS_ISSUE;
   const more = isOwner(actor)
@@ -53,7 +53,7 @@ export function pulseQuery({ actor }: Pick<Reader, "actor">, project: string): S
 }
 
 /** The same for the screens of the whole site. Whoever does not see all of it is told of each project that they see. */
-export const sitePulseQuery = ({ actor }: Pick<Reader, "actor">): Sql =>
+export const sitePulseQuery = ({ actor }: Pick<Reader, "actor">): Sql<PulseRow> =>
   isOwner(actor)
     ? sql`select ${itsBell(actor)}, ${ANY_ISSUE} as issue, (select at from activity order by at desc limit 1) as page,
         (select max(changed_at) from issue_trackers) as other, ${IDEAS} as ideas,

@@ -54,7 +54,7 @@ export async function renameOnFront(work: Work, project: string, names: NewNames
 }
 
 /** Of the milestones that a block names, or one of a shape, those that are not there any more, each as a row with its `name`. */
-export const goneQuery = (project: string, named: Shape | FrontBlock): Sql =>
+export const goneQuery = (project: string, named: Shape | FrontBlock): Sql<{ name: string }> =>
   sql`select value as name from json_each(${JSON.stringify(milestonesIn(named))})
     where value not in (select name from issue_milestones where project = ${project})`;
 

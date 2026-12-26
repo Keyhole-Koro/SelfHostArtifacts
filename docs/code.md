@@ -79,6 +79,8 @@ export async function sealRequest(db: D1Database, id: string, ciphertext: string
    database and who asks.
 3. **SQL is written with `` sql`…` ``** (`core/sql.ts`). A value in it is bound, never written into the text. A condition that
    more than one query needs is a named piece. D1 binds at most 100 values, so a list goes in with `among()`.
+   A query that is asked elsewhere says what its rows are, `` sql<SecretRow>`…` ``: so the compiler sees when an answer is
+   taken for that of another one.
 4. **Who sees what is part of the query.** The condition comes from `access/access.ts`: `visibleTo(work.actor)` for the
    pages of a query, `projectVisibleTo(work.actor, column)` for what belongs to a project; `pages/lists.ts` is full of
    examples. A filter after a `limit` makes a list short for some readers, and a count tells them what they may not see.

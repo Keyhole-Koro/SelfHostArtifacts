@@ -148,9 +148,9 @@ const otherSessions = ({ userId, sessionId }: Session): Sql =>
 
 export async function countOtherSessions(db: D1Database, viewer: Session, now: string): Promise<number> {
   const { userId, sessionId } = viewer;
-  const query = sql`select count(*) as n from sessions
+  const query = sql<{ n: number }>`select count(*) as n from sessions
     where user_id = ${userId} and id <> ${sessionId} and expires_at > ${now}`;
-  return (await first<{ n: number }>(db, query))!.n;
+  return (await first(db, query))!.n;
 }
 
 /** Links that a session made to open the next one with. They end with it. */

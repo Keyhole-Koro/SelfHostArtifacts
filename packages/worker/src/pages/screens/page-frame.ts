@@ -1,9 +1,8 @@
 /** What stands around everything that is about one page: the page itself, what changed in it, and where somebody writes in it. */
 import type { Context } from "hono";
 import type { AppEnv } from "../../core/app.ts";
-import type { Sql } from "../../core/sql.ts";
+import { NOTHING, type Queries, type SomeAnswers } from "../../core/sql.ts";
 import type { Around } from "../../fronts/around.ts";
-import type { AnyRows } from "../../fronts/blocks/index.ts";
 import { inSight } from "../../fronts/blocks/tree.ts";
 import { type Inside, type InsideDrawn, inside } from "../../fronts/inside.ts";
 import { marksPage } from "../../fronts/regions.ts";
@@ -19,13 +18,13 @@ import { PAGE_WORDS } from "../page-words.ts";
 import type { PageRecord } from "../store.ts";
 import { childrenOf, type TreeRow, treeQuery } from "../tree.ts";
 
-export interface AboutPage extends Pick<Inside, "title" | "place" | "scripts"> {
+export interface AboutPage<Rows extends unknown[]> extends Pick<Inside<Rows>, "title" | "place" | "scripts"> {
   page: Pick<PageRecord, "id" | "project">;
   /** What it asks the database, in one round trip with what stands around it. */
-  queries?: readonly Sql[];
+  queries: Queries<Rows>;
   /** Draws it from the answers. The trail begins below the list of the pages. */
   draw(
-    answers: readonly (AnyRows | undefined)[],
+    answers: SomeAnswers<Rows>,
     around: { screen: Screen; projects: RailProject[] },
   ): Omit<InsideDrawn, "left" | "right" | "pulse">;
   /** By what it notices that something is new, if that is more than what its project, or the site, has for that (`now`). */
@@ -33,36 +32,36 @@ export interface AboutPage extends Pick<Inside, "title" | "place" | "scripts"> {
 }
 
 /** A screen in the frame of the page's project (`it`), or in that of the site if the page is in none. */
-export async function pageFrame(
+export async function pageFrame<Rows extends unknown[] | []>(
   c: Context<AppEnv>,
   it: Around | undefined,
-  { page, queries = [], draw, pulse, ...thing }: AboutPage,
+  { page, queries, draw, pulse, ...thing }: AboutPage<Rows>,
 ): Promise<Response> {
   const pagesAround = treeQuery(c.var.work.actor, page.project);
   if (it) {
     const { lang } = it.screen;
     // Where the left pane does not have the pages, those around this one stand there first, and it is marked there.
     const isAtLeft = !!it.front && marksPage(it.front.shape);
-    const screen = await inside(it, {
+    const screen = await inside<[TreeRow, ...Rows]>(it, {
       ...thing,
       at: "pages",
       page: isAtLeft ? page.id : undefined,
-      queries: isAtLeft ? queries : [...queries, pagesAround],
-      draw(answers) {
+      queries: [isAtLeft ? NOTHING : pagesAround, ...queries],
+      draw([tree = [], ...answers]) {
         const { trail = [], ...drawn } = draw(answers, { screen: it.screen, projects: it.projects });
         return {
           ...drawn,
           trail: [{ label: KIND_WORDS[lang].pages, href: pagesAddress(it.project.name) }, ...trail],
-          left: !isAtLeft && branch(page, (answers.at(-1) ?? []) as TreeRow[], lang),
+          left: !isAtLeft && branch(page, tree, lang),
           pulse: pulse?.(it.pulse),
         };
       },
     });
     return c.html(screen);
   }
-  return siteScreen<object[]>(c, [...queries, pagesAround], (answers, screen, projects) => {
+  return siteScreen<[TreeRow, ...Rows]>(c, [pagesAround, ...queries], ([tree, ...answers], screen, projects) => {
     const { bar, acts = [], writing, ...drawn } = draw(answers, { screen, projects });
-    const left = branch(page, answers.at(-1) as TreeRow[], screen.lang);
+    const left = branch(page, tree, screen.lang);
     return {
       ...thing,
       ...drawn,
@@ -78,7 +77,7 @@ export async function pageFrame(
 }
 
 /** The pages of a project along the way down to this one, with its neighbours and what is below it. */
-function branch({ id: here, project }: AboutPage["page"], tree: TreeRow[], lang: Lang): Piece {
+function branch({ id: here, project }: AboutPage<[]>["page"], tree: TreeRow[], lang: Lang): Piece {
   const [children, byId] = [childrenOf(tree), new Map(tree.map((one) => [one.id, one]))];
   const onTheWay = new Set<string>();
   for (let one = byId.get(here); one && !onTheWay.has(one.id); one = byId.get(one.parent ?? "")) onTheWay.add(one.id);

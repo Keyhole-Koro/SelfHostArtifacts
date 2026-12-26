@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import { isOwner } from "../access/access.ts";
 import type { AppEnv } from "../core/app.ts";
 import { all } from "../core/sql.ts";
-import { type RailRow, railProjects, railQuery } from "../projects/rail.ts";
+import { railProjects, railQuery } from "../projects/rail.ts";
 import { type Frame, frame, panes, type RailProject, settingsAddress } from "../ui/frame.ts";
 import { type Html, html, type Piece } from "../ui/html.ts";
 import { type Icon, icon } from "../ui/icons.ts";
@@ -46,7 +46,7 @@ export async function settings(
   { list = false }: { list?: boolean } = {},
 ): Promise<Response> {
   const screen = screenOf(c);
-  const [rows, part] = await Promise.all([all<RailRow>(c.env.DB, railQuery(c.var.work)), draw(screen)]);
+  const [rows, part] = await Promise.all([all(c.env.DB, railQuery(c.var.work)), draw(screen)]);
   const projects = railProjects(rows);
   const t = SETTINGS_WORDS[screen.lang];
   const heading = part.title ?? (typeof at === "string" ? t.parts[at] : at.project);

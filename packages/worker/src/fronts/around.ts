@@ -2,18 +2,18 @@ import type { FrontKind } from "@okiba/shared";
 import type { Context } from "hono";
 import { isOwner } from "../access/access.ts";
 import type { AppEnv } from "../core/app.ts";
-import { allOf, type Sql, sql } from "../core/sql.ts";
+import { allOf, NOTHING, type Sql, sql } from "../core/sql.ts";
 import { type JustSaid, justSaidQuery } from "../issues/asked.ts";
 import { isSameName } from "../projects/projects.ts";
-import { type RailRow, railProjects, railQuery } from "../projects/rail.ts";
+import { railProjects, railQuery } from "../projects/rail.ts";
 import { projectAddress, type RailProject } from "../ui/frame.ts";
 import { addressWith, type Screen, screenOf } from "../ui/screen.ts";
-import { type KnownRow, knownOf } from "./check.ts";
+import { knownOf } from "./check.ts";
 import { type Front, frontIn } from "./fronts.ts";
 import { type Look, rowsOf } from "./kinds.ts";
 import { type CountRow, countQuery } from "./lists/counts.ts";
 import { type Proposal, proposed } from "./owner.ts";
-import { type PulseRow, pulseOf, pulseQuery } from "./pulse.ts";
+import { pulseOf, pulseQuery } from "./pulse.ts";
 import { type Spot, spotIn } from "./spot.ts";
 import { STANDARD_SHAPES } from "./standard.ts";
 import {
@@ -28,8 +28,6 @@ import {
   movesQuery,
   openChangesQuery,
   openWishesQuery,
-  type StoredChange,
-  type StoredFront,
   type WishRow,
 } from "./store.ts";
 import { pickedFor } from "./waiting.ts";
@@ -68,8 +66,6 @@ export interface Around {
   pulse: string;
 }
 
-const NOTHING = sql`select null where false`;
-
 /**
  * All of it in one round trip, for the top of a project or for the full `list` of a kind; or what to answer when they see
  * no project of this name.
@@ -77,30 +73,15 @@ const NOTHING = sql`select null where false`;
 export async function around(c: Context<AppEnv>, name: string, list?: FrontKind): Promise<Around | Response> {
   const { work } = c.var;
   const owner = isOwner(work.actor);
-  const forOwner = (query: Sql) => (owner ? query : NOTHING);
+  const forOwner = <Row>(query: Sql<Row>): Sql<Row> => (owner ? query : NOTHING);
   const screen = screenOf(c, name);
   const spot = spotIn(screen.url);
   const look: Look = { reader: work, project: name, picked: pickedFor(work.actor, spot.picked) };
-  const ifNamed = (n: number | undefined, query: (project: string, n: number) => Sql) =>
+  const ifNamed = <Row>(n: number | undefined, query: (project: string, n: number) => Sql<Row>): Sql<Row> =>
     n === undefined ? NOTHING : forOwner(query(name, n));
 
   const [[pulse], rail, [stored], [seen], counted, open, wishes, [change], [base], known, [moved], [said]] =
-    await allOf<
-      [
-        PulseRow,
-        RailRow,
-        StoredFront,
-        { pages: number },
-        CountRow,
-        StoredChange,
-        WishRow,
-        StoredChange,
-        StoredChange,
-        KnownRow,
-        { moves: number },
-        JustSaid,
-      ]
-    >(work.db, [
+    await allOf(work.db, [
       // First: what changes from here on is noticed the next time.
       pulseQuery(work, name),
       railQuery(work),
@@ -108,7 +89,8 @@ export async function around(c: Context<AppEnv>, name: string, list?: FrontKind)
       // Whoever sees a project sees all of its issues. The pages can be fewer than the front counts, but not for the owner.
       owner
         ? NOTHING
-        : sql`select count(*) as pages from artifacts a where ${rowsOf("pages", { ...look, picked: {} })}`,
+        : sql<{ pages: number }>`select count(*) as pages from artifacts a
+            where ${rowsOf("pages", { ...look, picked: {} })}`,
       (list && countQuery(list, { ...look, text: spot.text })) ?? NOTHING,
       forOwner(openChangesQuery(name)),
       forOwner(openWishesQuery(name)),

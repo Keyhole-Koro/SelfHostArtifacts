@@ -50,8 +50,8 @@ wasScreen.get(`${KEY}/was/:event`, signedIn, async (c) => {
         { label: t.before },
       ],
       tools: false,
-      queries: [sql`select ${projectChangeableBy(work.actor, sql`${project}`)} as may`],
-      draw: ([may]) => ({ centre: draw(mayWrite(c) && !!(may as { may: number }[] | undefined)?.[0]?.may) }),
+      queries: [sql<{ may: number }>`select ${projectChangeableBy(work.actor, sql`${project}`)} as may`],
+      draw: ([may]) => ({ centre: draw(mayWrite(c) && !!may?.[0]?.may) }),
     }),
   );
 });

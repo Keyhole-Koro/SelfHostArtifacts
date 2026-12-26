@@ -5,7 +5,7 @@ import type { AppEnv } from "../../core/app.ts";
 import { all, allOf, sql } from "../../core/sql.ts";
 import type { Work } from "../../core/work.ts";
 import { around } from "../../fronts/around.ts";
-import { type PulseRow, pulseOf, pulseQuery, sitePulseQuery } from "../../fronts/pulse.ts";
+import { pulseOf, pulseQuery, sitePulseQuery } from "../../fronts/pulse.ts";
 import { type NamedIssue, type NamedPage, titleQueries, titlesFrom } from "../../issues/titles.ts";
 import { mintContentToken } from "../../render/content.ts";
 import { frameSrc } from "../../render/doc.ts";
@@ -61,7 +61,7 @@ async function pageAt(c: Context<AppEnv>, asked?: number): Promise<Response> {
     queries: titleQueries(work, inPanel.texts, work.config.origin),
     draw([issues, pages], { screen, projects }) {
       const shown = { ...look, screen, projects, beside };
-      const inner = inPanel.draw(shown, issues as NamedIssue[] | undefined, pages as NamedPage[] | undefined);
+      const inner = inPanel.draw(shown, issues, pages);
       return pageView(shown, frameSrc(token, version.entry), inner);
     },
     pulse: (now) => ({
@@ -86,8 +86,8 @@ async function besides(work: Work, look: PageLook, url: URL): Promise<Besides> {
     }
     case "versions": {
       const before = Number(url.searchParams.get("before")) || Number.MAX_SAFE_INTEGER;
-      const some = sql`${versionAuthorsQuery(look.page.id, sql`v.version < ${before}`)} limit ${MANY_VERSIONS + 1}`;
-      const versions = await all<VersionAuthor>(work.db, some);
+      const some = sql<VersionAuthor>`${versionAuthorsQuery(look.page.id, sql`v.version < ${before}`)} limit ${MANY_VERSIONS + 1}`;
+      const versions = await all(work.db, some);
       return { texts: [], draw: (shown) => drawVersions(shown, versions) };
     }
     case "comments": {
@@ -116,8 +116,9 @@ pageScreen.get("/a/:id/pulse", stillSignedIn, async (c) => {
   const { work, viewer } = c.var;
   const id = c.req.param("id");
   const project = c.req.query("project");
-  const [[page], [pulse], editing] = await allOf<[{ id: string }, PulseRow, { name: string }]>(work.db, [
-    sql`select a.id from artifacts a where a.id = ${id} and a.deleted_at is null and ${visibleTo(work.actor)}`,
+  const [[page], [pulse], editing] = await allOf(work.db, [
+    sql<{ id: string }>`select a.id from artifacts a
+      where a.id = ${id} and a.deleted_at is null and ${visibleTo(work.actor)}`,
     project === undefined ? sitePulseQuery(work) : pulseQuery(work, project),
     editingQuery(id, viewer.userId),
   ]);
