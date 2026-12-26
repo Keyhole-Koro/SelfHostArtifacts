@@ -26,6 +26,16 @@ async function goBehind(page: Page, words: string): Promise<void> {
   await page.keyboard.press("End");
 }
 
+/** The blocks of the text, each with what it is. */
+const blocks = (page: Page): Promise<string[]> =>
+  textOf(page).evaluate((text) => [...text.children].map((one) => `${one.localName}:${one.textContent}`));
+
+/** The rows of the first table, cell by cell. */
+const rows = (page: Page): Promise<string[]> =>
+  textOf(page)
+    .locator("tr")
+    .evaluateAll((all) => all.map((row) => [...row.children].map((cell) => cell.textContent).join(" | ")));
+
 describe("the keys of somebody who writes", () => {
   it("take nothing back when there is nothing to do again, in whatever case the letter comes", async () => {
     const page = await edit(await published("Plan", "Start.\n"));
@@ -71,5 +81,39 @@ describe("the keys of somebody who writes", () => {
     await page.keyboard.press("Escape");
     await page.keyboard.press("Shift+Tab");
     await expect(tools(page).locator(":focus")).toBeVisible();
+  });
+
+  it("go up and down the rows of a table, and never between two cells", async () => {
+    const table = "| Boat | Colour | Port |\n| --- | --- | --- |\n| Ida | red | north |\n| Tern | blue | south |\n";
+    const page = await edit(await published("Boats", `Start.\n\n${table}\nEnd.\n`));
+    /** The cell or the paragraph in which the caret is. */
+    const at = () =>
+      page.evaluate(() => {
+        const { anchorNode } = getSelection()!;
+        const element = anchorNode instanceof Element ? anchorNode : anchorNode?.parentElement;
+        return element?.closest("td, th, p")?.textContent ?? element?.localName;
+      });
+    const press = async (key: string, to: string) => {
+      await page.keyboard.press(key);
+      expect(await at(), `after ${key}`).toBe(to);
+    };
+    await textOf(page).getByText("Ida", { exact: true }).click();
+    await press("ArrowDown", "Tern");
+    await press("ArrowDown", "End.");
+    await press("ArrowUp", "Tern");
+    await press("ArrowUp", "Ida");
+    await press("ArrowUp", "Boat");
+    await press("ArrowUp", "Start.");
+    // Sideways, one press leads from the end of a cell into the next one, and back.
+    await textOf(page).getByText("blue", { exact: true }).click();
+    await page.keyboard.press("End");
+    await press("ArrowRight", "south");
+    await page.keyboard.type("far ");
+    await press("ArrowLeft", "far south");
+    await page.keyboard.press("Home");
+    await press("ArrowLeft", "blue");
+    await page.keyboard.type("r");
+    expect(await rows(page)).toEqual(["Boat | Colour | Port", "Ida | red | north", "Tern | bluer | far south"]);
+    expect(await blocks(page)).toHaveLength(3);
   });
 });

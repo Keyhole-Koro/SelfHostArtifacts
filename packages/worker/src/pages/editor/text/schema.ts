@@ -180,6 +180,8 @@ const nodes = {
 
 // Rows and cells have no gap, and a table knows the line under its first row.
 nodes.table = block({ ...nodes.table, attrs: { rule: { default: null } } });
+// A cell holds words like a paragraph, so the place between two cells would pass for one where one can begin to write.
+nodes.table_row = { ...nodes.table_row, allowGapCursor: false };
 
 /** How deep it stood among other marks on the same words: **[in bold](and a link)**. */
 const depth = { depth: { default: 0 } };

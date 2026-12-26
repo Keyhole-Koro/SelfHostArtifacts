@@ -16,7 +16,7 @@ import {
 import { keymap } from "prosemirror-keymap";
 import type { MarkType, Node } from "prosemirror-model";
 import { liftListItem, sinkListItem, splitListItem } from "prosemirror-schema-list";
-import { type Command, type EditorState, Plugin, TextSelection, type Transaction } from "prosemirror-state";
+import { type Command, type EditorState, Plugin, Selection, TextSelection, type Transaction } from "prosemirror-state";
 import { addRowAfter, goToNextCell, isInTable, selectedRect, TableMap, tableEditing } from "prosemirror-tables";
 import { valueIn } from "../../../render/doc/fields.ts";
 import { macroAt } from "../../../render/macros.ts";
@@ -173,6 +173,39 @@ const nextCell =
     return true;
   };
 
+/**
+ * Up and down lead to the row of a table above or below, as far to the right as one was, and out of the table at its
+ * ends. A browser goes on in the cell that comes next in the text instead: the one beside it.
+ */
+const toRow =
+  (by: 1 | -1): Command =>
+  (state, take, view) => {
+    const { selection, doc } = state;
+    const { $head } = selection;
+    if (!view || !selection.empty || !$head.parent.isTextblock || !view.endOfTextblock(by > 0 ? "down" : "up"))
+      return false;
+    const go = (to: Selection | null | undefined) => {
+      if (to) take?.(state.tr.setSelection(to).scrollIntoView());
+      return !!to;
+    };
+    const here = around($head, [nodes.table]);
+    const beyond = Selection.findFrom(doc.resolve(by > 0 ? $head.after() : $head.before()), by, true);
+    const table = here ?? (beyond ? around(beyond.$head, [nodes.table]) : undefined);
+    if (!table) return false;
+    const row = here ? selectedRect(state).top + by : by > 0 ? 0 : table.node.childCount - 1;
+    // Where nothing comes after the table, or before it, a line to write in is offered there (gapCursor).
+    if (row < 0 || row >= table.node.childCount)
+      return go(Selection.findFrom(doc.resolve(by > 0 ? table.at + table.node.nodeSize : table.at), by));
+    const x = view.coordsAtPos($head.pos).left;
+    let cell = table.at + 1 + TableMap.get(table.node).positionAt(row, 0, table.node);
+    for (let end = cell; end < cell + table.node.child(row).nodeSize - 2; end += doc.nodeAt(end)!.nodeSize)
+      if ((view.nodeDOM(end) as HTMLElement).getBoundingClientRect().left <= x) cell = end;
+    const [first, last] = [cell + 1, cell + doc.nodeAt(cell)!.nodeSize - 1];
+    const line = view.coordsAtPos(by > 0 ? first : last);
+    const found = view.posAtCoords({ left: x, top: (line.top + line.bottom) / 2 });
+    return go(TextSelection.create(doc, found && found.pos >= first && found.pos <= last ? found.pos : last));
+  };
+
 const newLine = making((tr) => tr.replaceSelectionWith(nodes.break.create()));
 
 /** Behind code at the end of a line, one goes on writing words. */
@@ -212,6 +245,8 @@ const KEYS: Record<string, Command> = {
   Tab: chainCommands(nextCell(false), sinkListItem(nodes.item), indent),
   "Shift-Tab": chainCommands(goToNextCell(-1), liftListItem(nodes.item)),
   ArrowRight: outOfCode,
+  ArrowDown: toRow(1),
+  ArrowUp: toRow(-1),
   "Mod-z": always(DEEDS.undo.does),
   "Mod-y": always(DEEDS.redo.does),
   "Shift-Mod-z": always(DEEDS.redo.does),
