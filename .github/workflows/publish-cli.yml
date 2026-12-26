@@ -3,9 +3,12 @@
 #
 # Uses npm trusted publishing (OIDC): no npm token is stored anywhere, and the package gets a
 # provenance attestation. Set it up once on npmjs.com → the package → Settings → Trusted
-# publishing → GitHub Actions: this repository, workflow file "publish-cli.yml".
+# publishing → GitHub Actions: this repository, workflow file "publish-cli.yml". Only a package that
+# is there has these settings: publish its very first version by hand (npm publish --access public in
+# packages/cli), and set it up just before the next one, as npm forgets it after two days without use.
 #
-# To release: bump "version" in packages/cli/package.json, merge into publish and push it.
+# To release: bump "version" in packages/cli/package.json, say in CHANGELOG.md what is new and since
+# when, merge into publish and push it. The same push deploys the site (deploy-worker.yml).
 # The workflow tags the release as cli-v<version>.
 name: Publish CLI
 

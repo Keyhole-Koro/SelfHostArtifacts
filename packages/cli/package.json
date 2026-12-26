@@ -1,6 +1,6 @@
 {
   "name": "@keyhole-koro/okiba",
-  "version": "0.10.1",
+  "version": "1.0.0",
   "description": "A place on your own Cloudflare account for what you and your coding agents make: private pages, issues and secrets",
   "keywords": [
     "claude-code",

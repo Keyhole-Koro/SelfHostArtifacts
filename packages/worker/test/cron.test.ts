@@ -182,6 +182,29 @@ describe("daily cleanup", () => {
     expect((await signedFetch(device, "GET", `/api/v1/artifacts/${id}/files/index.html`)).status).toBe(200);
   });
 
+  it("asks for a file again that the bucket has lost, which mends the pages that have it", async () => {
+    const device = await createDevice();
+    const files = { "index.html": "lost, and sent again" };
+    const { id } = (await publish(device, files)).body;
+    const read = async () => (await signedFetch(device, "GET", `/api/v1/artifacts/${id}/files/index.html`)).text();
+    const sha256 = await sha256Hex(utf8(files["index.html"]));
+    // Others before and after it, more than the bucket lists at once.
+    for (const page of ["first", "second", "third"])
+      await publish(device, {
+        "index.html": page,
+        ...Object.fromEntries(Array.from({ length: 340 }, (_, n) => [`${n}.txt`, `${page} ${n}`])),
+      });
+    await env.BLOBS.delete(`blobs/${sha256}`);
+    const known = async () => (await env.DB.prepare("select sha256 from blobs").all()).results.length;
+    const before = await known();
+    await cleanup(env, loadConfig(env));
+    expect(await known(), "within the day of grace").toBe(before);
+    await cleanup(env, loadConfig(env), new Date(Date.now() + 2 * DAY));
+    expect(await known()).toBe(before - 1);
+    await publish(device, files);
+    expect(await read()).toBe(files["index.html"]);
+  });
+
   it("looks at every file, also past the first thousand", async () => {
     for (let n = 0; n < 1001; n++) await env.BLOBS.put(`blobs/${n.toString(16).padStart(64, "0")}`, "x");
     await cleanup(env, loadConfig(env), new Date(Date.now() + 2 * DAY));
