@@ -53,7 +53,7 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   signed out, a change of state no longer says that what you wrote is kept.
 - **The keys are where you look.** A page chosen in the left list takes the keys: Space and Page Down scroll it at
   once. Escape closes what is open (a menu, the panel, the paper used last) also after a click into the text of a page or
-  of a paper.
+  of a paper. Coming back to search results that you had scrolled, the keys are not in the field above, out of sight.
 - An older version of a page opens at the lines that you were reading, and so does the latest after it.
 - The address of a page that is in the trash says so to the owner, with a button that brings it back: Back after
   deleting a page leads there.

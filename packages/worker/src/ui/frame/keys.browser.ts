@@ -13,6 +13,8 @@ document.addEventListener("keydown", (event) => {
   const pressed = those.find((one) => one.closest("main")) ?? those[0];
   if (!pressed) return;
   event.preventDefault();
-  if (pressed instanceof HTMLInputElement) pressed.select();
-  else pressed.click();
+  if (pressed instanceof HTMLInputElement) {
+    pressed.select();
+    pressed.scrollIntoView({ block: "nearest" }); // where one has scrolled away from it
+  } else pressed.click();
 });

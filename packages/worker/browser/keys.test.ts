@@ -157,3 +157,39 @@ describe("Escape, with the keys in the text of a page or of a paper", () => {
     await expect(papers(page)).toHaveCount(0);
   });
 });
+
+describe("a field that asks for the keys when its screen opens", () => {
+  it("does not have them out of sight, when one comes back to where one had scrolled to", async () => {
+    for (let k = 1; k <= 40; k++) await published(`Lighthouse ${k}`, "A light.", { project: "Harbor" });
+    const page = await open("/search?q=lighthouse", mika);
+    const field = centre(page).getByRole("searchbox");
+    await expect(field).toBeFocused();
+    const last = centre(page).locator("a.row").last();
+    await last.scrollIntoViewIfNeeded();
+    await expect(field).not.toBeInViewport();
+    await last.click();
+    await expect(page.frameLocator("main iframe").getByText("A light.")).toBeVisible();
+    await page.reload();
+    await page.goBack();
+    await expect(last).toBeInViewport();
+    await expect(field).not.toBeFocused();
+    expect(await focused(page)).toBe("MAIN");
+    await page.keyboard.press("/"); // leads to the field, and writes nothing into it
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("lighthouse");
+    await expect(field).toBeInViewport();
+    // So it is when the screen is loaded anew where it was scrolled.
+    await last.scrollIntoViewIfNeeded();
+    await page.reload();
+    await expect(last).toBeInViewport();
+    await expect.poll(() => focused(page)).toBe("MAIN");
+
+    // At the top of the screen the field has them, as before.
+    const again = await open("/search?q=lighthouse", mika);
+    await centre(again).locator("a.row").first().click();
+    await expect(again.frameLocator("main iframe").getByText("A light.")).toBeVisible();
+    await again.reload();
+    await again.goBack();
+    await expect(centre(again).getByRole("searchbox")).toBeFocused();
+  });
+});

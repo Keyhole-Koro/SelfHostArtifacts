@@ -38,6 +38,18 @@ const WAYS = ".rail, .dock, .head, .tabs, .places";
 const ASKS = "data-asks";
 const asking = () => document.querySelector<HTMLElement>(`[autofocus], [${ASKS}]`);
 /**
+ * A field that asks for the keys when its screen opens does not keep them out of sight. Whoever comes back to where they
+ * had scrolled to goes on from there, and would write into it without seeing so. `panes`: what scrolls.
+ */
+export function leaveUnseen(panes: string): void {
+  const field = document.activeElement;
+  const pane = field?.closest<HTMLElement>(panes);
+  if (!field?.matches(`[autofocus], [${ASKS}]`) || !pane) return;
+  const [box, sight] = [field.getBoundingClientRect(), pane.getBoundingClientRect()];
+  if (box.bottom <= sight.top || box.top >= sight.bottom) focusOn(pane.closest("main") ?? pane);
+}
+
+/**
  * Notes before the screen changes into `to` in which part of it the focus is. What it returns keeps it there, or gives it
  * to a field that has come and asks for it. Whoever has gone to another screen goes on in its centre, and whoever comes
  * back to one where they were.

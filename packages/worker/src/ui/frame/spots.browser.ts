@@ -2,8 +2,9 @@
  * Where one is in a pane. A pane that shows something else begins at its top, and on the way back where one was. The
  * browser sees to that only for a page that scrolls as a whole.
  */
-import { all, onceStyled } from "../dom.browser.ts";
+import { all, elementOf, onceStyled } from "../dom.browser.ts";
 import { keep, kept } from "../kept.browser.ts";
+import { leaveUnseen } from "./focus.browser.ts";
 import type { How } from "./turn.browser.ts";
 
 /** What can be scrolled: the panes, in the centre a board and each of its columns, and home as a whole. */
@@ -33,7 +34,22 @@ addEventListener("pagehide", () => {
   keep(nameNow(), JSON.stringify([...spots]), "sessionStorage");
 });
 onceStyled(() => {
-  if (saved) panes().forEach(goBack);
+  if (!saved) return;
+  const settle = () => {
+    panes().forEach(goBack);
+    leaveUnseen(PANES);
+  };
+  settle();
+  // Safari may give the focus to a field that asks for it only after this, and scrolls to it then. Until the reader does
+  // something, that is put right as well.
+  const early = new AbortController();
+  const options = { capture: true, signal: early.signal };
+  addEventListener(
+    "focusin",
+    (event) => elementOf(event.target)?.matches("[autofocus]") && setTimeout(settle),
+    options,
+  );
+  for (const sign of ["pointerdown", "keydown", "wheel"]) addEventListener(sign, () => early.abort(), options);
 });
 
 /**
@@ -60,6 +76,7 @@ export function keepSpots(how: How, held: Element | null = null): () => void {
         pane.scrollTo({ left: 0, top: 0, behavior: "instant" });
       else goBack(pane);
     }
+    leaveUnseen(PANES);
   };
 }
 
