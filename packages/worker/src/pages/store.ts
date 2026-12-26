@@ -139,6 +139,10 @@ export type Maker = Extract<Actor, { id: string }>;
 const BROWSER = "web-";
 export const isBrowser = (deviceId: string): boolean => deviceId.startsWith(BROWSER);
 
+/** Whether a person has saved this version in the browser, and no agent. */
+export const madeInBrowserBy = ({ created_by }: Pick<VersionRow, "created_by">, user: string): boolean =>
+  created_by === BROWSER + user;
+
 /** The name of the person whom such a device stands for. Those of other devices stay as they are. */
 export const nameOfPerson = (deviceName: string): string => deviceName.replace(/ \(browser\)$/, "");
 
@@ -263,21 +267,24 @@ export interface Lifted {
 /**
  * Moving to the trash also turns the public link off, so restoring does not reopen it. The pages
  * under it move up to its parent, with its restriction, so the tree never points into the trash.
- * Gives which those were, for whoever brings it back, and undefined when it was not there to move.
+ * Gives which those were, for whoever brings it back, and undefined when it was not there to move, or has another
+ * version by now than the `only` one that it was to go with.
  */
-export async function moveToTrash(db: D1Database, id: string): Promise<Lifted | undefined> {
+export async function moveToTrash(db: D1Database, id: string, only?: number): Promise<Lifted | undefined> {
   const [[page], under] = await allOf<[{ parent: string | null }, { id: string }]>(db, [
     sql`select parent from artifacts where id = ${id} and deleted_at is null`,
     sql`select id from artifacts where parent = ${id} and deleted_at is null`,
   ]);
-  const done = await batch(db, [
+  const isThere = sql`exists (select 1 from artifacts where id = ${id} and deleted_at is null
+    and ${only ? sql`current_version = ${only}` : sql`true`})`;
+  const done = await batchIf(db, isThere, [
     ...takeOver(sql`select id, ${id} from artifacts where parent = ${id} and deleted_at is null`),
     sql`update artifacts set parent = (select parent from artifacts where id = ${id})
       where parent = ${id} and deleted_at is null`,
     sql`update artifacts set deleted_at = ${new Date().toISOString()}, share_nonce = null, share_expires_at = null
       where id = ${id} and deleted_at is null`,
   ]);
-  return page && done.at(-1) === 1 ? { above: page.parent, under: under.map((one) => one.id) } : undefined;
+  return page && done?.at(-1) === 1 ? { above: page.parent, under: under.map((one) => one.id) } : undefined;
 }
 
 /**

@@ -136,10 +136,13 @@ export async function recordText(
 
 /**
  * Moves a page to the trash. The pages under it move up, with its restriction. Which they were is written down with it:
- * the log is what is kept of a page's way into the trash, and whoever brings it back goes by that.
+ * the log is what is kept of a page's way into the trash, and whoever brings it back goes by that. With `only`, the
+ * page goes only while that is its latest version.
  */
-export async function trashPage(work: Work, id: string): Promise<void> {
-  const lifted = await moveToTrash(work.db, id);
+export async function trashPage(work: Work, id: string, only?: number): Promise<void> {
+  const lifted = await moveToTrash(work.db, id, only);
+  if (!lifted && only && (await getPage(work.db, id)))
+    throw new Refusal(409, "saved_since", "This page has been saved meanwhile, so it stays.");
   if (!lifted) throw new Refusal(404, "not_found", "No page has this id (or it is already in the trash).");
   const { above, under } = lifted;
   await noted(work, "artifact.trash", id, under.length ? { above, under: under.join(" ") } : undefined);

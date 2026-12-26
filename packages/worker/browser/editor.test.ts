@@ -600,6 +600,68 @@ describe("what somebody has written and not saved", () => {
   });
 });
 
+describe("a page that was just begun", () => {
+  /** Begins it from the list of the project's pages, as far as its editor. */
+  async function beginPage(called: string): Promise<Page> {
+    await published("Guide", "Start here.\n", { project: "Harbor" });
+    const page = await open("/new?project=Harbor", mika);
+    await page.getByLabel("Title").fill(called);
+    await page.keyboard.press("Enter");
+    await expect(textOf(page)).toBeVisible();
+    await expect(page).toHaveURL(/\/edit$/);
+    return page;
+  }
+  const list = (page: Page) => page.getByRole("main").locator("[data-block=all]");
+
+  it("is taken away again by Cancel, which is said, and can be undone", async () => {
+    const page = await beginPage("Nothing in it");
+    const goOn = await hold(page, /\/trash$/);
+    await page.getByRole("link", { name: "Cancel" }).click();
+    await expect(page.getByRole("link", { name: "Cancel" })).toHaveAttribute("aria-busy", "true");
+    goOn();
+    await expect(page).toHaveURL(/\/p\/Harbor\/pages$/);
+    await expect(said(page)).toContainText("“Nothing in it” was never saved: it is in the trash.");
+    await expect(list(page)).toContainText("Guide");
+    await expect(list(page)).not.toContainText("Nothing in it");
+    await said(page).getByRole("button", { name: "Undo" }).click();
+    await expect(textOf(page)).toHaveText("Nothing in it");
+    // What was written in it and given up goes with it, and comes back with it.
+    await page.keyboard.type("Bread.");
+    await page.getByRole("link", { name: "Cancel" }).click();
+    await expect(list(page)).not.toContainText("Nothing in it");
+    await said(page).getByRole("button", { name: "Undo" }).click();
+    await expect(textOf(page)).toHaveText("Nothing in itBread.");
+    // It is known as begun after the screen was loaded anew, too.
+    await page.reload();
+    await expect(textOf(page)).toHaveText("Nothing in itBread.");
+    await page.getByRole("link", { name: "Cancel" }).click();
+    await expect(said(page)).toContainText("“Nothing in it” was never saved: it is in the trash.");
+  });
+
+  it("stays for whoever goes elsewhere without a word in it, which is said with the way to take it away", async () => {
+    const page = await beginPage("Later");
+    await page.getByRole("link", { name: "Pages" }).first().click();
+    await expect(page).toHaveURL(/\/p\/Harbor\/pages$/);
+    await expect(said(page)).toContainText("“Later” stays as it was begun.");
+    await expect(list(page)).toContainText("Later");
+    await said(page).getByRole("button", { name: "Move it to the trash" }).click();
+    await expect(said(page)).toContainText("“Later” was never saved: it is in the trash.");
+    await expect(list(page)).not.toContainText("Later");
+  });
+
+  it("is a page like any other once it is saved", async () => {
+    const page = await beginPage("Knots");
+    await page.keyboard.type("The bowline.");
+    await save(page);
+    await expect(inside(page, "Knots").getByText("The bowline.")).toBeVisible();
+    await page.getByRole("link", { name: "Edit" }).click();
+    await expect(textOf(page)).toBeVisible();
+    await page.getByRole("link", { name: "Cancel" }).click();
+    await expect(inside(page, "Knots").getByText("The bowline.")).toBeVisible();
+    await expect(said(page)).toBeHidden();
+  });
+});
+
 describe("writing together with others", () => {
   it("tells who else is there, and puts the changes of both together", async () => {
     const plan = await published("Plan", "Take bread.\n\nWatch the wind.\n\nSail on Monday.\n");

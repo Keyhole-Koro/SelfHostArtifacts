@@ -10,6 +10,7 @@ export const PAGE_REFUSED = inLanguages<Refused>({
     not_editable: "This page cannot be changed in the browser.",
     large_picture: "A picture can be at most 25 MB.",
     version_conflict: "This page has become another one meanwhile, so what you wrote has no place in it.",
+    saved_since: "This page has been saved meanwhile, so it stays.",
     conflict_marks:
       "There are still lines with <<<<<<<, ======= or >>>>>>> in it. Keep what should stay, and delete them.",
     bad_path: "The page has one of these files no more, or it cannot be changed here.",
@@ -37,6 +38,7 @@ export const PAGE_REFUSED = inLanguages<Refused>({
     large_picture: "画像は1枚25 MBまでです。",
     missing_blobs: "届いていないファイルがあります。もう一度お試しください。",
     version_conflict: "書いている間に別の形のページになったため、書いたものを入れる所がありません。",
+    saved_since: "このページは、その間に保存されたので、そのままにしました。",
     conflict_marks: "<<<<<<<、=======、>>>>>>> の行が残っています。残す文だけにして、その行を消してください。",
     bad_path: "変えたファイルの中に、いまのページにないものか、ここでは変えられないものがあります。",
     bad_request: "送られたものを読めませんでした。タイトルは、1文字以上200文字までです。",

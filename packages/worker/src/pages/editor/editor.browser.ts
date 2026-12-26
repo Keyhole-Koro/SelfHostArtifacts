@@ -20,6 +20,7 @@ import { refusalWords } from "../../ui/refusal-words.ts";
 import { fullTime, timeOfDay } from "../../ui/when.ts";
 import { forgetPlace, keepPlace, placeAt } from "../script/places.browser.ts";
 import { type Line, Strip } from "../script/strip.browser.ts";
+import { type Begun, begunAt, forgetBegun, sayGone, sayStays, takeAway } from "./begun.browser.ts";
 import { type Draft, draftAt, dropDraft, keepDraft, tellDrafts } from "./drafts.browser.ts";
 import { EDIT_WORDS } from "./words.ts";
 
@@ -111,6 +112,8 @@ export class Editor {
   #isDone = false;
   /** They have asked for the page as it was, which says what is said when they are there. */
   #farewell: (() => void) | undefined;
+  /** The page was begun just now, and nothing is saved in it yet (begun.browser.ts). */
+  #begun: ReturnType<typeof begunAt>;
 
   constructor(box: HTMLElement, open: (editor: Editor) => Sheet) {
     this.box = box;
@@ -125,6 +128,8 @@ export class Editor {
     this.#saves = find<HTMLButtonElement>('.head button[form="edit"]');
     if (isMac) this.#saves.title = this.#saves.title.replace("Ctrl+", "⌘");
     this.#strip = new Strip(ABOUT, () => this.#sheet.focus(), find(".strip", this.#form));
+    this.#begun =
+      this.#latest === 1 ? begunAt(this.page, document.querySelector<HTMLElement>("[data-give-up]")) : undefined;
     this.#sheet = open(this);
     const begun = draftAt(this.name);
     if (begun) this.#takeUp(begun);
@@ -324,6 +329,7 @@ export class Editor {
       this.#title.defaultValue = title;
     }
     this.#latest = Math.max(this.#latest, now.version);
+    if (now.version > 1) this.#forgetBegun();
     this.#sheet.saved(now);
     // What was written while it was on its way is kept, and goes back to what is saved now.
     clearTimeout(this.#keeping);
@@ -392,17 +398,44 @@ export class Editor {
     const link = (event.target as Element).closest?.("[data-give-up]");
     if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
+    if (this.#stub?.mayRemove) return void this.#takeAway(this.#stub, link as HTMLElement);
     this.#notePlace();
     const draft = this.#draft;
     this.#isDone = true;
     dropDraft(this.name);
+    const stub = this.#stub;
     if (draft)
       this.#farewell = () =>
         say(
           t.dropped,
           wayBack(t.undo, () => keepDraft(this.name, draft), this.page),
         );
+    else if (stub) this.#farewell = () => sayStays(stub);
     goTo(`/a/${this.page}`, "replace");
+  }
+
+  /** The page as it was begun, while nobody has saved anything in it. */
+  get #stub(): Begun | undefined {
+    return this.#begun && this.#latest === 1 ? { ...this.#begun, title: this.#title.defaultValue } : undefined;
+  }
+  #forgetBegun(): void {
+    this.#begun = undefined;
+    forgetBegun(this.page);
+  }
+
+  /** Whoever gives up a page that they have just begun has not wanted it: it goes, with what was written in it. */
+  async #takeAway(stub: Begun, link: HTMLElement): Promise<void> {
+    // The press is answered at once, and a second one does nothing.
+    if (this.#isSaving || link.ariaBusy === "true") return;
+    link.ariaBusy = "true";
+    const draft = this.#draft;
+    const isGone = await takeAway(stub);
+    link.ariaBusy = null;
+    if (!isGone || this.over.aborted) return;
+    this.#isDone = true;
+    dropDraft(this.name);
+    this.#farewell = () => sayGone(stub, () => draft && keepDraft(this.name, draft));
+    goTo(stub.list, "replace");
   }
 
   #left(): void {
@@ -425,9 +458,12 @@ export class Editor {
     if (!this.#isSaving) this.#sheet.end();
     // Only the page itself shows where they wrote. Whoever comes to it later, from elsewhere, begins at its top.
     if (location.pathname !== `/a/${this.page}`) forgetPlace(this.page);
+    const stub = this.#stub;
     if (this.#isSaving) say(t.savingThere(this.#called));
     else if (this.#farewell) this.#farewell();
     else if (isKept) this.#sayKept(t.stays);
+    // Nothing was written in a page that was begun just now: it is still there, and that is said.
+    else if (stub && !this.#isDone) sayStays(stub);
   }
 
   /** Says on another screen what is still here of this page, with the way back to it. */

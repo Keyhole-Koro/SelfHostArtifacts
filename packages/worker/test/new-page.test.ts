@@ -98,3 +98,46 @@ describe("beginning a page", () => {
     expect((await see("/p/Harbor/pages", looks)).html).not.toContain("New page");
   });
 });
+
+describe("the editor of a page that was just begun", () => {
+  const begun = async (who = owner) => {
+    const form = await begins("/new?project=Harbor", who);
+    return send("/new", { ...hiddenIn(form, "/new"), title: "Stub", parent: "-" }, who);
+  };
+
+  it("knows that for a minute, and whether whoever began it may take it away", async () => {
+    const made = await begun();
+    const cancel = (html: string) => /<a [^>]*data-give-up[^>]*>/.exec(html)![0];
+    expect(cancel((await see(made.to)).html)).toContain('data-fresh="/p/Harbor/pages" data-may-remove');
+    // Somebody else who opens it has not begun it.
+    await send("/projects/Harbor/members", { user: guest.userId, role: "editor" });
+    expect(cancel((await see(made.to, guest)).html)).not.toContain("data-fresh");
+    const theirs = await begun(guest);
+    const mark = cancel((await see(theirs.to, guest)).html);
+    expect([mark.includes("data-fresh"), mark.includes("data-may-remove")]).toEqual([true, false]);
+    // Later it is a page like any other, and so is one that an agent has begun.
+    const earlier = new Date(Date.now() - 120_000).toISOString();
+    await env.DB.prepare("update versions set created_at = ?").bind(earlier).run();
+    expect(cancel((await see(made.to)).html)).not.toContain("data-fresh");
+    const { body } = await publish(
+      agent,
+      { "index.md": "# Charts\n" },
+      { entry: "index.md", project: "Harbor", title: "Charts" },
+    );
+    expect(cancel((await see(`/a/${body.id}/edit`)).html)).not.toContain("data-fresh");
+  });
+
+  it("is moved to the trash only as it was begun", async () => {
+    const made = await begun();
+    const address = made.to.split("/edit")[0]!;
+    const text = { base_version: "1", title: "Stub", title_was: "Stub", markdown: "# Stub\n\nA word.\n" };
+    expect((await send(`${address}/edit`, text)).status).toBe(303);
+    expect(await send(`${address}/trash`, { if_version: "1" })).toMatchObject({
+      status: 409,
+      text: "This page has been saved meanwhile, so it stays.",
+    });
+    expect((await see(address)).status).toBe(200);
+    expect((await send(`${address}/trash`, { if_version: "2" })).status).toBe(303);
+    expect((await see(address)).status).toBe(404);
+  });
+});
