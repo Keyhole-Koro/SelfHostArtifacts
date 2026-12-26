@@ -79,13 +79,14 @@ async function post<T>(url: string, body: object): Promise<T> {
   throw new Error(error || t.failed);
 }
 
+/** Goes on from the screen that asked for the passkey. That one is no step of the way: nothing leads back to it. */
 function goTo({ next }: Next): void {
   const to = withPart(next);
   if (to.pathname === location.pathname && to.search === location.search) {
     // The page that is open already: to go to another "#" of it would not load it anew.
     history.replaceState(null, "", to);
     location.reload();
-  } else location.assign(to);
+  } else location.replace(to);
 }
 
 function whatWentWrong({ name, message }: Error, login: boolean): string {

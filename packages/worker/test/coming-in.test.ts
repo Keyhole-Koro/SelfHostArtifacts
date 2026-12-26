@@ -74,9 +74,17 @@ describe("the screen for signing in", () => {
       expect((await look("/auth/login?next=/p/Harbor", undefined, back)).sheet).toBe("ログイン パスキーでログイン");
     });
 
-    it("tells whoever came in by a computer's link why they are asked", async () => {
+    it("leads whoever is signed in with a passkey on, and tells who came in by a computer's link why they are asked", async () => {
       const { cookie, userId } = await sessionCookie("root");
-      expect((await look("/auth/login?next=/settings", cookie)).sheet).toBe("ログイン パスキーでログイン");
+      for (const [asked, leadsTo] of [
+        ["/auth/login?next=/settings", "/settings"],
+        ["/auth/login", "/"],
+        ["/auth/login?next=//elsewhere.example/", "/"],
+        [`/auth/login?next=${encodeURIComponent("/auth/login?next=/settings")}`, "/auth/login?next=/settings"],
+      ] as const) {
+        const answer = await browserGet(asked, cookie);
+        expect([answer.status, answer.headers.get("location")], asked).toEqual([302, leadsTo]);
+      }
       await env.DB.prepare("update sessions set session_kind = 'device' where user_id = ?").bind(userId).run();
       const screen = await look("/auth/login?next=/settings", cookie);
       expect(screen.sheet).toBe(

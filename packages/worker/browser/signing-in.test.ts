@@ -276,6 +276,41 @@ describe("a link on another site", () => {
   });
 });
 
+describe("the screen for signing in", () => {
+  it("is no step of the way: Back from where a passkey led goes to what was before it", inChromium, async () => {
+    const boat = await published("Boat", "Red.");
+    const page = await open("about:blank");
+    await passkeysOn(page);
+    await page.goto(await ownerInvite());
+    await page.getByRole("textbox", { name: "Your name" }).fill("Mika");
+    await page.getByRole("button", { name: "Create a passkey" }).click();
+    await expect(page).toHaveURL("/");
+    await page.goBack(); // not to the invite, which is used up
+    await expect(page).toHaveURL("about:blank");
+    await page.context().clearCookies();
+    await page.goto(boat);
+    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+    await expect(inside(page, "Boat").getByText("Red.")).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL("about:blank");
+  });
+
+  it("is no step of the way in any browser, and leads on whoever is signed in already", async () => {
+    const boat = await published("Boat", "Red.");
+    const page = await open("about:blank");
+    await passkeyOf(page, await person("Mika", "root"));
+    await page.goto(boat);
+    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+    await expect(inside(page, "Boat").getByText("Red.")).toBeVisible();
+    await page.goto(`/auth/login?next=${encodeURIComponent("/pages")}`); // as from a bookmark, or a tab that was left open
+    await expect(page).toHaveURL("/pages");
+    await page.goBack();
+    await expect(inside(page, "Boat").getByText("Red.")).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL("about:blank");
+  });
+});
+
 describe("an address with a heading after its #", () => {
   const boatWithSails = () => published("Boat", `# Boat\n\n${LONG}\n\n## Sails\n\nRed.\n\n${LONG}`);
 

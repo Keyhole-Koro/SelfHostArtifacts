@@ -75,6 +75,9 @@ auth.get("/login", async (c) => {
   // nobody seems to be signed in. It sends the cookie when a page of ours goes on by itself.
   if (c.req.header("sec-fetch-site") === "cross-site" && c.req.header("sec-fetch-dest") === "document")
     return c.html(goingOn(visit, t.opening, next));
+  // Whoever is signed in has nothing to do here: they come by the way back, or in a tab that was left open.
+  const viewer = await currentViewer(c);
+  if (viewer?.sessionKind === "full") return c.redirect(next);
   if (config.devLogin) await makeOwner(work, null);
   const owner = await firstOwner(c.env.DB);
   if (config.devLogin && owner) {
@@ -85,7 +88,7 @@ auth.get("/login", async (c) => {
     const inner = html`<p>${withCommand("pnpm run deploy", t.noOwner)}</p>`;
     return c.html(aloneScreen(visit, { heading: t.signIn, inner }));
   }
-  const looking = (await currentViewer(c))?.sessionKind === "device";
+  const looking = viewer?.sessionKind === "device";
   const form = passkeyForm(
     "login",
     {
