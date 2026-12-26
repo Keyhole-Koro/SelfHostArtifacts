@@ -1,8 +1,8 @@
-/** The keys are where the eyes are: for what has just opened. */
+/** The keys are where the eyes are: for what has just opened, and Escape closes the nearest thing from wherever they go. */
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { FrameLocator, Page } from "playwright";
 import { signedJson } from "../test/support/helpers.ts";
-import { expect, inside, open } from "./browser.ts";
+import { expect, inside, onPaper, open, paper, papers } from "./browser.ts";
 import { openBeside } from "./page.ts";
 import { centre, left, project } from "./project.ts";
 import { agent, type Person, person, published } from "./seed.ts";
@@ -68,5 +68,92 @@ describe("the page that was asked for", () => {
     await page.keyboard.press("Enter");
     await expect(inside(page, "Boat").getByText("The boat is red.")).toBeVisible();
     await expect.poll(() => focused(page)).toBe("A");
+  });
+});
+
+describe("Escape, with the keys in the text of a page or of a paper", () => {
+  it("closes what stands beside the page, and then the paper that was used last", async () => {
+    const page = await open(map, mika);
+    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    await expect(onPaper(page, "Boat").getByText("The boat is")).toBeVisible();
+    const comments = await openBeside(page, "Comments");
+    await inside(page, "Map").getByText("The tide comes in.").first().click();
+    await page.keyboard.press("Escape");
+    await expect(comments).toBeHidden();
+    await expect(papers(page)).toHaveCount(1);
+    // The keys are still in the text: it is read on.
+    await expect.poll(() => focused(page)).toBe("IFRAME");
+    await page.keyboard.press("Escape");
+    await expect(papers(page)).toHaveCount(0);
+    await expect.poll(() => focused(page)).toBe("IFRAME");
+    await page.keyboard.press("PageDown");
+    await expect.poll(() => scrolled(inside(page, "Map"))).toBeGreaterThan(0);
+  });
+
+  it("closes the paper in whose text they are", async () => {
+    const page = await open(map, mika);
+    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    await onPaper(page, "Boat").getByText("The tide comes in.").first().click();
+    await page.keyboard.press("Escape");
+    await expect(paper(page, "Boat")).toHaveCount(0);
+  });
+
+  it("closes the card at a passage and nothing behind it", async () => {
+    const api = `/api/v1/artifacts/${map.slice("/a/".length)}/comments`;
+    await signedJson(await agent(), "POST", api, { body: "Which map?", quote: "map" });
+    const page = await open(map, mika);
+    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    await expect(onPaper(page, "Boat").getByText("The boat is")).toBeVisible();
+    const mark = inside(page, "Map").locator("mark.artifact-comment");
+    await mark.click();
+    const card = page.getByRole("dialog", { name: "Comments on these words" });
+    await expect(card).toContainText("Which map?");
+    await mark.focus();
+    await page.keyboard.press("Escape");
+    await expect(card).toBeHidden();
+    await expect(papers(page)).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(papers(page)).toHaveCount(0);
+  });
+
+  it("is the page's own where the page has something open, or does something with it", async () => {
+    const own = `<!doctype html><p>Text</p><dialog>Its own</dialog><button id="show">Show</button><input aria-label="Field">
+      <script>show.onclick = () => document.querySelector("dialog").showModal()</script>`;
+    const page = await open(await published("Own", own, { project: "Harbor" }), mika);
+    const comments = await openBeside(page, "Comments");
+    await inside(page, "Own").getByRole("button", { name: "Show" }).click();
+    await expect(inside(page, "Own").getByText("Its own")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(inside(page, "Own").getByText("Its own")).toBeHidden();
+    await expect(comments).toBeVisible();
+    await inside(page, "Own").getByRole("textbox", { name: "Field" }).click();
+    await page.keyboard.press("Escape");
+    await expect(comments).toBeVisible();
+  });
+
+  // A browser does not tell the screen which keys are pressed in a page: the page says so, and so it can say it by itself.
+  it("closes one thing each time a page says it, and nothing while the keys are somewhere else", async () => {
+    const page = await open(map, mika);
+    const says = () =>
+      inside(page, "Map")
+        .locator("html")
+        .evaluate(() => parent.postMessage({ type: "artifact:key", key: "Escape" }, "*"));
+    const heard = () => page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
+    await inside(page, "Map").getByRole("link", { name: "boat" }).click();
+    await expect(onPaper(page, "Boat").getByText("The boat is")).toBeVisible();
+    const comments = await openBeside(page, "Comments");
+    await comments.getByPlaceholder("Comment on this page").click();
+    for (const _ of [1, 2, 3]) await says();
+    await heard();
+    await expect(comments).toBeVisible();
+    await expect(papers(page)).toHaveCount(1);
+
+    await inside(page, "Map").getByText("The tide comes in.").first().click();
+    await says();
+    await expect(comments).toBeHidden();
+    await heard();
+    await expect(papers(page)).toHaveCount(1);
+    await says();
+    await expect(papers(page)).toHaveCount(0);
   });
 });

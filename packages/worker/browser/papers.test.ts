@@ -228,7 +228,6 @@ describe("papers", () => {
       { type: "artifact:navigate", path: `${boat}/edit` },
       { type: "artifact:paper", file: "../sails.pdf" },
       { type: "artifact:paper", file: "/files/sails.pdf", page: 2 },
-      { type: "artifact:key", key: "Escape" }, // closes a paper only when that says it
       { type: "artifact:carry", item: { page: id, hash: "", label: "Boat" }, x: -400, y: 300 }, // begins outside of it
       { type: "artifact:carry-drop", x: 500, y: 300 },
       { type: "artifact:carry", item: { page: "../boat", hash: "", label: "Boat" }, x: 300, y: 300 },

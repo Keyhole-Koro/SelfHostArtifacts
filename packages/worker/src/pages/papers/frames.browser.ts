@@ -30,8 +30,16 @@ export function hearFrames(desk: Desk): void {
     const from = desk.papers.sheets.find((sheet) => desk.frameOf(sheet).contentWindow === source);
     if (message && from) hear(desk, message, from);
   };
-  addEventListener("message", heard, { signal: desk.stage.over });
+  const { over: signal } = desk.stage;
+  addEventListener("message", heard, { signal });
+  // The card at a passage hears the same messages, and may have closed for one before it is heard here.
+  addEventListener("message", () => (hadCard = !!desk.area.querySelector(":scope > .remark")), {
+    capture: true,
+    signal,
+  });
 }
+/** Whether a card stood at a passage when the message came that is being heard. */
+let hadCard = false;
 function hear(desk: Desk, message: Arrived, from: Sheet): void {
   switch (message.type) {
     case "artifact:ready":
@@ -57,8 +65,14 @@ function hear(desk: Desk, message: Arrived, from: Sheet): void {
 
 /** Keys that are for this screen, though a page has them. */
 function hearKey(desk: Desk, key: unknown, from: Sheet): void {
-  // For a browser nobody has acted who presses Escape. But it closes nothing except the paper that says so.
-  if (key === "Escape" && !letGo() && isPaper(from)) close(desk, from);
+  // For a browser nobody has acted who presses Escape. So a page can say it by itself: it closes one thing then, and
+  // nothing is lost with that. A paper closes itself. The page closes what the key closes on this screen (the nearest
+  // first, a card at a passage by itself), and only while the keys are in it.
+  if (key === "Escape" && !letGo()) {
+    if (isPaper(from)) close(desk, from);
+    else if (!hadCard && document.activeElement === desk.frameOf(from))
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  }
   // It is pressed here, too (ui/frame/keys.browser.ts).
   if (key === "/" && readerActs())
     desk.frameOf(from).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));

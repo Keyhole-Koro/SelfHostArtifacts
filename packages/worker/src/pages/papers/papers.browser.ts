@@ -62,11 +62,12 @@ function begin(stage: Stage): Desk {
     resized.disconnect();
   });
 
-  // In a paper Escape closes that. Elsewhere it closes the one that was used last, when it had nothing else to close.
+  // In a paper Escape closes that. Elsewhere it closes the one that was used last, when it had nothing else to close:
+  // also after a click into the text of the page, which is the most ordinary thing that a reader does.
   const closeUsed = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
     const pressed = elementOf(event.target);
-    const paper = desk.paperOf(pressed) ?? desk.papers.focused;
+    const paper = desk.paperOf(pressed) ?? desk.papers.focused ?? desk.papers.lastUsed;
     // Where something is typed or picked, the key is meant for that.
     if (!paper || pressed?.closest("input, textarea, select, [contenteditable]")) return;
     event.preventDefault();

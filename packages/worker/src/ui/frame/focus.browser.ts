@@ -56,6 +56,8 @@ export function keepFocus(to: Element): () => void {
     const before = document.querySelector<HTMLElement>(`[${HAD_FOCUS}]`);
     const asks = asking();
     before?.removeAttribute(HAD_FOCUS);
+    // Whoever reads in a page that stays goes on reading there, whatever has closed around it.
+    if (focused instanceof HTMLIFrameElement && document.activeElement === focused && !isLost()) return;
     if (before) before.focus({ preventScroll: true });
     else if (asks && asks !== asked) asks.focus();
     else if (part && isLost()) focusOn(document.querySelector<HTMLElement>(part));
