@@ -248,7 +248,10 @@ describe("an idea that waits", () => {
     const titled = (title: string) => change("Shoal", 0, [put("page", { title })]);
     await titled("Now");
     await send("/p/Shoal/front/changes/1/refuse");
+    const past = async () => (await see("/p/Shoal?panel=past")).html;
+    expect(await past()).toContain("/changes/1/reopen");
     await titled("Today");
+    expect(await past(), "nothing there offers it").not.toContain("/reopen");
     const reopen = async (lang: string) =>
       (await send("/p/Shoal/front/changes/1/reopen", {}, owner, { "accept-language": lang })).text;
     expect(await reopen("en")).toBe("Another idea waits. Answer that one first.");
