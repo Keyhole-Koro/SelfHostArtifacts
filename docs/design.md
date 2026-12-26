@@ -715,7 +715,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 | `GET` / `POST` | `/` | 一覧（`project`・`state`・`label`・`milestone`・`parent`・`waiting`・`q`・`since`・`limit`）、作る |
 | `GET` / `PATCH` | `/:key` | 1 件の全部、変える（`edits`・`check`・`uncheck` で説明の一部だけも） |
 | `POST` / `PATCH` | `/:key/comments`、`…/:id` | コメント・質問・返事、自分の書いたものを直す |
-| `GET` | `/pulse` | どの課題やマイルストーンが変わっても変わる値。繰り返し見に来るもの（Agent Deck など）は、これが変わったときだけ一覧を読む |
+| `GET` | `/pulse` | どの課題やマイルストーンが変わっても変わる値。繰り返し見に来るもの（課題を映すほかのプログラムなど）は、これが変わったときだけ一覧を読む |
 | `GET` / `POST` | `/trackers` | 課題を持つプロジェクトの一覧（マイルストーンとラベルつき）、始める |
 | `POST` | `/milestones` | マイルストーンを作る・変える |
 | `POST` | `/pulls` | pull request の今の様子を伝える（`sync` が使う） |
@@ -735,7 +735,7 @@ alter table secrets add column mode text not null default 'request';  -- request
 
 ### 無料プランに収める
 
-課題は毎日増え、開いたページや Agent Deck が何度も見に来る。Cloudflare の無料プランの上限（[Workers](https://developers.cloudflare.com/workers/platform/limits/)、[D1](https://developers.cloudflare.com/d1/platform/limits/)。2026-12-24 に確かめた）のうち、効いてくるのは 3 つ。
+課題は毎日増え、開いたページや、課題を映すほかのプログラムが何度も見に来る。Cloudflare の無料プランの上限（[Workers](https://developers.cloudflare.com/workers/platform/limits/)、[D1](https://developers.cloudflare.com/d1/platform/limits/)。2026-12-24 に確かめた）のうち、効いてくるのは 3 つ。
 
 | 上限 | どう収めているか | 実測（課題 245 件・コメント 441 件） |
 |---|---|---|
