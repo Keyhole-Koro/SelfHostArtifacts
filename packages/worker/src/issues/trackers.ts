@@ -86,7 +86,11 @@ export const trackerOf = async (reader: Reader, project: string): Promise<Tracke
 export async function needTracker(reader: Reader, project: string): Promise<TrackerRow> {
   const tracker = await trackerOf(reader, project);
   if (tracker) return tracker;
-  throw new Refusal(404, "no_tracker", `The project ${project} keeps no issues yet.`);
+  throw new Refusal(
+    404,
+    "no_tracker",
+    `The project ${project} keeps no issues yet. The first one starts them: make it with a key for them (key: HAR makes HAR-1, HAR-2, …).`,
+  );
 }
 
 /** The keys that news from GitHub can name: that of one project, or all of them. */

@@ -55,6 +55,8 @@ describe("a project's issues", () => {
     const no = await call("POST", "", { project: "Harbor", title: "First" });
     expect(no).toMatchObject({ status: 400, body: { error: { code: "no_tracker" } } });
     expect(no.body.error.message).toContain("name a key");
+    const goal = await call("POST", "/milestones", { project: "Harbor", name: "Launch" });
+    expect(goal.body.error.message).toContain("The first one starts them: make it with a key");
     const first = await make("First");
     expect(first).toMatchObject({
       key: "HAR-1",
