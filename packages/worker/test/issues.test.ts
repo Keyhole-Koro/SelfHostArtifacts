@@ -374,12 +374,25 @@ describe("what the owner has to decide", () => {
     const [asks] = (await edit({ body: "Which berth?", ...picks })).issue.questions;
     expect(asks).toMatchObject({ id, body: "Which berth?", ...picks });
     expect(asks.as_of, "an answer to what it was before does not count").not.toBe(as_of);
-    expect((await edit({ body: "Which one?" })).issue.questions).toMatchObject([{ body: "Which one?", ...picks }]);
-    expect((await edit({ body: "Which one?", choices: [] })).issue.questions).toMatchObject([
-      { choices: [], recommended: null },
-    ]);
     const { body: said } = await call("POST", `/${i.key}/comments`, { body: "Berth 2 is shallow" });
-    expect((await edit({ body: "x", ...picks }, said.id)).error.code).toBe("no_question");
+    for (const more of [picks, { recommended: "Berth 4" }])
+      expect((await edit({ body: "x", ...more }, said.id)).error.code).toBe("no_question");
+  });
+
+  it("keeps what a correction leaves out, and recommends one of the choices that it has", async () => {
+    const picks = { choices: ["Berth 2", "Berth 4"], recommended: "Berth 4" };
+    const i = await make("Moored", { decision: "Which berth?", ...picks });
+    const send = async (edit: object) =>
+      (await call("PATCH", `/${i.key}/comments/${i.questions[0]!.id}`, edit)).body as any;
+    const asksThen = async (edit: object) => (await send(edit)).issue.questions[0];
+    const refused = async (edit: object) => (await send(edit)).error.message;
+    expect(await asksThen({ body: "Which one?" })).toMatchObject({ body: "Which one?", ...picks });
+    const other = { body: "Which one?", ...picks, recommended: "Berth 2" };
+    expect(await asksThen({ recommended: "Berth 2" })).toMatchObject(other);
+    expect(await refused({ recommended: "Berth 3" })).toMatch(/The question has "Berth 2", "Berth 4"\.$/);
+    expect(await asksThen({ choices: [] })).toMatchObject({ body: "Which one?", choices: [], recommended: null });
+    expect(await refused({ recommended: "Berth 2" })).toMatch(/The question has none yet: send them with it\.$/);
+    expect(await refused({})).toBe("there is nothing to change");
   });
 
   it("can be settled by an agent that was told elsewhere", async () => {

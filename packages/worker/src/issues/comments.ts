@@ -1,5 +1,5 @@
 /** What is said on an issue: comments, the questions among them, and what the owner decided. */
-import { type IssueCommentEdit, type IssueCommentInput, isClosed } from "@artifact/shared";
+import { type IssueCommentEdit, type IssueCommentInput, isAChoice, isClosed, NO_CHOICE } from "@artifact/shared";
 import type { Role } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { randomId } from "../core/encoding.ts";
@@ -20,7 +20,7 @@ import {
   waitWithout,
 } from "./questions.ts";
 import { followText } from "./refs.ts";
-import { type CommentRow, type IssueRow, keyOf } from "./rows.ts";
+import { type CommentRow, choicesOf, type IssueRow, keyOf } from "./rows.ts";
 import { indexComment, unindexComment } from "./search.ts";
 import { findComment } from "./store.ts";
 import { changing, tell } from "./writing.ts";
@@ -171,23 +171,30 @@ export const editComment = (
   work: Work,
   issue: IssueRow,
   id: string,
-  { body, ...asks }: IssueCommentEdit,
+  { body, choices, recommended }: IssueCommentEdit,
 ): Promise<void> =>
   changing(work, issue, async (change) => {
     const comment = await findComment(work.db, issue.id, id);
     if (!comment) throw new Refusal(404, "not_found", `${keyOf(issue)} has no such comment (any more).`);
     if (comment.settled_at)
       throw new Refusal(409, "settled", "That question was decided as it is. Ask another one instead of changing it.");
-    if (asks.choices && !comment.asks)
+    if ((choices || recommended) && !comment.asks)
       throw new Refusal(400, "no_question", "That comment asks nothing, so it has no choices. Ask in a new one.");
-    const { choices, recommended } = asks.choices ? picks(asks) : comment;
-    if (comment.body === body && comment.choices === choices && comment.recommended === recommended) return;
+    const there = { choices: choicesOf(comment), recommended: comment.recommended ?? undefined };
+    // Other choices come with what is recommended of them.
+    const asks = choices ? { choices, recommended } : { ...there, ...(recommended && { recommended }) };
+    if (!isAChoice(asks)) {
+      const has = there.choices.map((choice) => JSON.stringify(choice)).join(", ");
+      throw new Refusal(400, "bad_request", `${NO_CHOICE}. The question has ${has || "none yet: send them with it"}.`);
+    }
+    const now = { body: body ?? comment.body, ...picks(asks) };
+    if (now.body === comment.body && now.choices === comment.choices && now.recommended === comment.recommended) return;
     change.statements.push(
-      sql`update issue_comments set body = ${body}, choices = ${choices}, recommended = ${recommended},
+      sql`update issue_comments set body = ${now.body}, choices = ${now.choices}, recommended = ${now.recommended},
           edited_at = ${change.at}
         where id = ${id}`,
       ...indexComment(id),
-      ...followText(work.config.origin, change, comment.body, body),
+      ...followText(work.config.origin, change, comment.body, now.body),
     );
   });
 

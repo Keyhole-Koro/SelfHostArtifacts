@@ -118,8 +118,14 @@ export const issueCommentSchema = z
   .refine(isAChoice, NO_CHOICE);
 export type IssueCommentInput = z.infer<typeof issueCommentSchema>;
 
-/** What a comment says from now on and, for a question, what the owner can pick from. Without choices, those that it has stay. */
-export const issueCommentEditSchema = z.object({ body: issueCommentBody, ...choosing }).refine(isAChoice, NO_CHOICE);
+/**
+ * What a comment says from now on and, for a question, what the owner can pick from. What is not there stays as it is, so
+ * only the site can tell whether something that is recommended alone is one of the choices.
+ */
+export const issueCommentEditSchema = z
+  .object({ body: issueCommentBody.optional(), ...choosing })
+  .refine((edit) => Object.values(edit).some((it) => it !== undefined), "there is nothing to change")
+  .refine((edit) => !edit.choices || isAChoice(edit), NO_CHOICE);
 export type IssueCommentEdit = z.infer<typeof issueCommentEditSchema>;
 
 /** A picture whose file has been uploaded. */

@@ -13,7 +13,7 @@ import { flag, value, values } from "../options.ts";
 import { choicesOf, formatChange, gist, issueLine, USER } from "./format.ts";
 import { answers, key, pictures } from "./input.ts";
 import { issue, keyOf } from "./issue.ts";
-import { BODY, given, issueAndText } from "./line.ts";
+import { BODY, given, issueAndText, textAfterIssue, usage } from "./line.ts";
 import { uploadPictures, withPictures } from "./pictures.ts";
 
 interface NewComment {
@@ -43,13 +43,17 @@ async function commentOnIssue(key: string, input: NewComment): Promise<IssueComm
   return signedJson(session(), "POST", `/api/v1/issues/${k}/comments`, said);
 }
 
+/** Changes what is given; the rest of the comment stays. */
 async function editIssueComment(
   key: string,
   id: string,
-  { body: text, pictures, choices, recommended }: NewComment,
+  { body: text, pictures, choices, recommended }: Partial<NewComment>,
 ): Promise<IssueChangeResponse> {
+  if (pictures?.length && text === undefined)
+    throw badArgs("Pictures stand in the text: give the whole text of the comment with them.");
   const k = await keyOf(key);
-  const said: IssueCommentEdit = { body: await illustrated(k, text, pictures), choices, recommended };
+  const body = text === undefined ? undefined : await illustrated(k, text, pictures);
+  const said: IssueCommentEdit = { body, choices, recommended };
   return signedJson(session(), "PATCH", `/api/v1/issues/${k}/comments/${encodeURIComponent(id)}`, said);
 }
 
@@ -58,8 +62,8 @@ export const comment = {
     name: "issue comment",
     help: `  artifact issue comment <key> <text…|--body-file …> [--reply-to <id>] [--picture <file>]… [--as-me | --settles]
                                     --settles: it tells what the owner decided elsewhere (of the question it replies to, or of all)
-  artifact issue comment <key> --edit <id> <text…> [--choice <c>]… [--recommend <c>]
-                                    Put another text in the place of a comment you wrote, and other choices to a question`,
+  artifact issue comment <key> --edit <id> [<text…>] [--choice <c>]… [--recommend <c>]
+                                    Give a comment that you wrote another text, and a question other choices. The rest stays`,
     words: [0, Infinity],
     options: {
       ...BODY,
@@ -72,21 +76,31 @@ export const comment = {
       picture: values,
     },
     run: async (line): Promise<IssueCommentResponse | IssueChangeResponse> => {
-      const [key, body] = issueAndText("comment", "text", line);
       const o = line.options;
-      const said = { body, choices: o.choice, recommended: o.recommend, pictures: o.picture };
       if (o.edit !== undefined) {
+        const [key] = line.words;
+        if (key === undefined) throw usage("comment <key> --edit <id> [<text…>] [--choice <c>]… [--recommend <c>]");
         if (o["reply-to"] !== undefined || o["as-me"] || o.settles)
           throw badArgs("An edit only changes what the comment says: leave --reply-to, --as-me and --settles out.");
-        return editIssueComment(key, o.edit, said);
+        const body = textAfterIssue("text", line);
+        return editIssueComment(key, o.edit, {
+          body,
+          choices: o.choice,
+          recommended: o.recommend,
+          pictures: o.picture,
+        });
       }
+      const [key, body] = issueAndText("comment", "text", line);
       if (o.choice || o.recommend !== undefined)
         throw badArgs("Choices are for a question: `artifact issue ask <key> <question…> [--choice <c>]…` asks one.");
       if (o["as-me"] && o.settles)
         throw badArgs(
           "What you decide yourself you say with `artifact issue answer`; --settles tells what somebody else heard.",
         );
-      return commentOnIssue(key, given({ ...said, reply_to: o["reply-to"], as_me: o["as-me"], settles: o.settles }));
+      return commentOnIssue(
+        key,
+        given({ body, pictures: o.picture, reply_to: o["reply-to"], as_me: o["as-me"], settles: o.settles }),
+      );
     },
     text: (r, { options: { settles } }) =>
       "url" in r
@@ -104,7 +118,10 @@ export const comment = {
       issue: key(z),
       body: z
         .string()
-        .describe("Markdown. For a question: what is to be decided, what it depends on, and what you would do and why"),
+        .optional()
+        .describe(
+          "Markdown; only an edit can leave it out. For a question: what is to be decided, what it depends on, and what you would do and why",
+        ),
       reply_to: z.string().optional().describe("The id of the comment it answers"),
       ask: z.boolean().optional(),
       ...answers(z),
@@ -112,17 +129,20 @@ export const comment = {
       edit: z
         .string()
         .optional()
-        .describe("The id of a comment you wrote: replaces its text and, for a question, its choices if you give some"),
+        .describe(
+          "The id of a comment you wrote: replaces its text (body) and, for a question, its choices or the recommended one. What you leave out stays",
+        ),
       pictures: pictures(z),
     }),
-    run: async ({ issue: named, edit, ...input }) => {
+    run: async ({ issue: named, edit, body, ...input }) => {
       if (edit) {
         if (input.ask || input.reply_to || input.settles)
           throw badArgs("An edit only changes what the comment says: leave ask, reply_to and settles out.");
-        const changed = await editIssueComment(named, edit, input);
+        const changed = await editIssueComment(named, edit, { ...input, body });
         return formatChange(changed, "Changed the comment on", USER);
       }
-      const r = await commentOnIssue(named, input);
+      if (body === undefined) throw badArgs("A new comment needs its text: body.");
+      const r = await commentOnIssue(named, { ...input, body });
       return withNote(`Commented: ${r.url}\n${issueLine(r.issue, USER)}`, r);
     },
   }),
