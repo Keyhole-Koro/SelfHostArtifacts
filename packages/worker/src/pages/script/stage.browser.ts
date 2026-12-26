@@ -153,10 +153,18 @@ export class Stage {
  */
 export const readerActs = (): boolean => navigator.userActivation?.isActive ?? true;
 
-/** The keys scroll the page as soon as it is there, unless they are at work somewhere else. */
+/** Whether it is a link to the screen that is open, such as the row in a list that has just led here. */
+const leadsHere = (one: Element | null): boolean =>
+  one instanceof HTMLAnchorElement && !one.closest(".panel") && one.href.split("#")[0] === location.href.split("#")[0];
+
+/**
+ * The keys scroll the page as soon as it is there, unless they are at work somewhere else. They are not at work on the
+ * link that was pressed for this page. Beside the page they stay: whoever chooses among its versions goes on choosing.
+ */
 export function takeKeys(stage: Stage): void {
   stage.when("ready", () => {
     const focused = document.activeElement;
-    if (focused === document.body || focused?.matches("main")) stage.open.frame.focus({ preventScroll: true });
+    if (focused === document.body || focused?.matches("main") || leadsHere(focused))
+      stage.open.frame.focus({ preventScroll: true });
   });
 }

@@ -332,4 +332,3 @@ describe("the line that says what was done", () => {
     await expect(said(page)).toContainText("What you wrote is kept on this device");
   });
 });
-
