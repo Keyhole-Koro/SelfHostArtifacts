@@ -21,8 +21,8 @@ export function tellChanges(before: Shape, after: Shape): string[] {
     if (!is) return `${was!.region}: "${name}" is gone.`;
     if (!was) return `${is.region}: "${name}" is new, ${nameOf(is.block)}.`;
     const moved = was.region === is.region ? "" : ` moved here from ${was.region}`;
-    const says = tellWords(was.block, is.block);
-    return `${is.region}: "${name}"${[moved, says && ` says ${says}`].filter(Boolean).join(" and")}.`;
+    const words = tellWords(was.block, is.block);
+    return `${is.region}: "${name}"${[moved, words && ` now has ${words}`].filter(Boolean).join(" and")}.`;
   });
 }
 
@@ -62,7 +62,7 @@ function tellBlock(block: FrontBlock, rows: AnyRows): string {
     }
     case "page": {
       const page = pageIn(block, rows as Rows["page"]);
-      return page ? `the page "${page.title}"` : "no page";
+      return page ? `the page ${JSON.stringify(page.title)}` : "no page";
     }
     default:
       return "the pages before and after";

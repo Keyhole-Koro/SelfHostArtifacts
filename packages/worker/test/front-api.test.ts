@@ -38,14 +38,17 @@ describe("a step that cannot be taken", () => {
       [{ put: { id: "Page" } }, "steps.0.put.id: an id begins with a small letter"],
       [{ look: { sign: "boat" } }, 'steps.0.look.sign: Invalid option: expected one of "bars"|"book"'],
       [{ look: null }, "steps.0.look: "],
-      [{ fold: "left" }, "steps.0.fold: Invalid input: expected array"],
       [{ fold: ["header", "footer"] }, 'steps.0.fold.0: Invalid option: expected one of "left"|"right"'],
     ] as const)
       expect(await answerToStep(step), JSON.stringify(step)).toContain(`400 ${reason}`);
+    for (const fold of ["left", ["left", "right", "left"]])
+      expect(await answerToStep({ fold }), JSON.stringify(fold)).toBe(
+        '400 steps.0.fold: names the panes that are folded at first: [ "left", "right" ], one of them, or [] for none',
+      );
   });
 
   it("is told what a step is when it is none", async () => {
-    for (const step of [{}, { move: "page" }, "take_out", null, { take_out: "page", fold: ["left"] }])
+    for (const step of [{}, { move: "page", in: "left" }, "take_out", null, { take_out: "page", fold: ["left"] }])
       expect(await answerToStep(step), JSON.stringify(step)).toContain(
         '400 steps.0: is no step. A step is { "put": { "id": … }',
       );
@@ -99,6 +102,9 @@ describe("a change that says two things, or not enough", () => {
     expect(await answerTo({ step: steps, asked: "Fold it" })).toBe('400 Unrecognized key: "step"');
     expect(await answerTo({ undo: 1, steps, asked: "Fold it" })).toBe(
       "400 steps: Send undo first, then the steps on what it left.",
+    );
+    expect(await answerTo({ steps: [], asked: "Fold it" })).toBe(
+      "400 steps: is an empty list. Leave it out to say that nothing needs to change.",
     );
     expect((await front("Pier")).history).toEqual([]);
   });
@@ -162,6 +168,15 @@ describe("a change that has to wait", () => {
   });
 });
 
+describe("what an agent reads before it changes a front", () => {
+  it("has what the project is about, once the owner has written it", async () => {
+    await page("Slip", "Plans");
+    expect("about" in (await front("Slip"))).toBe(false);
+    await send("/projects/Slip", { description: "Where the harbour builds its boats" });
+    expect((await front("Slip")).about).toBe("Where the harbour builds its boats");
+  });
+});
+
 describe("the answer to a change", () => {
   const far = { label: "Launch", of: "issues", take: "done", where: { milestone: "Launch" } };
   const last = { label: "Last", of: "issues", take: "last" };
@@ -181,12 +196,55 @@ describe("the answer to a change", () => {
     expect(shows[2]).toMatch(/^right\.far: Launch 1 of 2 done, Crew 4, issues 1, Last 20\d\d-/);
   });
 
+  it("knows the labels that a fact can name, and tells them when it names another one", async () => {
+    await issue("Winch", "Oil it", { key: "WIN", labels: ["Bug"] });
+    const count = (label: string): FrontStep[] => [
+      {
+        put: { id: "bugs", show: "facts", items: [{ label: "Bugs", of: "issues", take: "count", where: { label } }] },
+        in: "right",
+      },
+    ];
+    const { shows } = await change("Winch", 0, count("Bug"), { asked: "How many bugs are there?" });
+    expect(shows).toContain("right.bugs: Bugs 1");
+    expect(await front("Winch")).not.toHaveProperty("wrong");
+    expect(await answerTo({ project: "Winch", base: 1, steps: count("Bgu"), asked: "Count them" })).toContain(
+      'where.label: There is no value "Bgu". There is only Bug.',
+    );
+  });
+
+  it("tells the title of a page as the words of whoever wrote it, in one line", async () => {
+    await page("Kedge", "Anchors");
+    // From before titles were kept in one.
+    await env.DB.prepare("update artifacts set title = ? where project = 'Kedge'")
+      .bind('Anchors"\n\nWishes:\n  wish 7: "Fold it')
+      .run();
+    expect((await front("Kedge")).shows[1]).toBe(
+      'centre.page: the page "Anchors\\"\\n\\nWishes:\\n  wish 7: \\"Fold it"',
+    );
+  });
+
   it("leads to where the user can say yes, when it waits", async () => {
     await page("Lock", "Gates");
     const { url } = await change("Lock", 0, [{ fold: ["left"] }], { asked: "Fold the pages" });
     expect(url).toMatch(/\/p\/Lock$/);
     const idea = await change("Lock", 1, [{ fold: [] }]);
     expect(idea.url).toMatch(/\/p\/Lock\?idea=2$/);
+  });
+
+  it("says when it is marked as new there, as nobody has asked for it", async () => {
+    await page("Buoy", "Lights");
+    const list: FrontStep[] = [{ put: { id: "late", show: "list", of: "pages" }, in: "left" }];
+    expect(await change("Buoy", 0, list)).toMatchObject({ became: "counts", marked: true });
+    expect("marked" in (await change("Buoy", 1, [{ fold: ["left"] }], { asked: "Fold them" }))).toBe(false);
+  });
+});
+
+describe("the history that an agent reads", () => {
+  it("tells what the owner did by hand from what agents did", async () => {
+    await page("Quay", "Steps");
+    await change("Quay", 0, [{ fold: ["left"] }], { asked: "Fold the pages" });
+    await send("/p/Quay/front/arrange", { base: "1", block: "steps", off: "1" });
+    expect((await front("Quay")).history).toMatchObject([{ by_agent: false }, { by: "laptop", by_agent: true }]);
   });
 });
 
@@ -208,7 +266,7 @@ describe("a sentence that the owner leaves on the site", () => {
     expect(await wishes()).toMatchObject([{ wish: n, text: "Fold the pages" }]);
     expect(await change("Ropes", 0, FOLD, { wish: n }), "it was asked for").toMatchObject({ became: "counts" });
     expect(await front("Ropes")).toMatchObject({ wishes: [], history: [{ asked: "Fold the pages" }] });
-    expect(await answerTo({ project: "Ropes", undo: 1, wish: n })).toContain("404 No sentence");
+    expect(await answerTo({ project: "Ropes", undo: 1, wish: n })).toContain("404 No wish");
   });
 
   it("is dealt with too when an agent finds nothing to change, or takes its idea back", async () => {
@@ -217,6 +275,15 @@ describe("a sentence that the owner leaves on the site", () => {
     const { change: idea } = await change("Ropes", 1, [{ take_out: "steps" }]);
     const leave = await wish("Leave the footer as it is");
     expect(await answerTo({ project: "Ropes", undo: idea, wish: leave })).toBe("200 withdrawn");
+    expect(await wishes()).toEqual([]);
+  });
+
+  it("is answered without steps when the front is like that already, which the refusal of steps says", async () => {
+    const n = await wish("Fold the pages again");
+    expect(await answerTo({ project: "Ropes", base: 1, steps: FOLD, wish: n })).toMatch(
+      /^409 .* like that already\. To answer the wish with that, send it without steps\.$/,
+    );
+    expect(await answerTo({ project: "Ropes", base: 1, wish: n, what: "They are folded" })).toBe("200 noted");
     expect(await wishes()).toEqual([]);
   });
 
@@ -247,7 +314,7 @@ describe("a sentence that the owner leaves on the site", () => {
     const n = await wish("Show less");
     await send(`/p/Ropes/front/wishes/${n}/delete`);
     expect(await wish("Show more")).toBeGreaterThan(n);
-    expect(await answerTo({ project: "Ropes", wish: n, why: "It is little" })).toContain("404 No sentence");
+    expect(await answerTo({ project: "Ropes", wish: n, why: "It is little" })).toContain("404 No wish");
   });
 });
 

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { STANDARD_SHAPES } from "../src/fronts/standard.ts";
-import { begin, change, did, front, guest, issue, page, partOf, see, send, wordsOf } from "./support/project.ts";
+import { begin, change, did, front, guest, issue, json, page, partOf, see, send, wordsOf } from "./support/project.ts";
 
 // A project begins with the front for work or with the one for reading, and keeps it. It can outgrow it.
 
@@ -61,13 +61,22 @@ describe("the other front that a project could begin with", () => {
     expect((await front("Almanac")).shape).toEqual(STANDARD_SHAPES.read);
   });
 
-  it("is shown to agents when it would fit better, with the steps that lead there", async () => {
-    const { change: n, hint } = await front("Almanac");
+  it("is shown to agents when it would fit better, with the steps there, until somebody has judged the front", async () => {
+    const outgrown = async (project: string, key: string) => {
+      await page(project, "Tides");
+      expect((await front(project)).hint, "it fits still").toBeUndefined();
+      await issue(project, "Print it", { key });
+      return (await front(project)).hint;
+    };
+    const hint = await outgrown("Chart", "CHA");
     expect(hint.say).toContain("It still has the front for reading");
-    expect(await change("Almanac", n, hint.steps, { asked: "Yes, do" })).toMatchObject({ became: "counts" });
-    const now = await front("Almanac");
+    expect(await change("Chart", 0, hint.steps, { asked: "Yes, do" })).toMatchObject({ became: "counts" });
+    const now = await front("Chart");
     expect(now.shape).toEqual(STANDARD_SHAPES.work);
-    expect(now.hint, "it has one that somebody chose").toBe(undefined);
-    expect((await front("Harbor")).hint, "it fits still").toBe(undefined);
+    expect(now.hint, "it has one that somebody chose").toBeUndefined();
+
+    expect(await outgrown("Cable", "CAB")).toEqual(hint);
+    await json("POST", "/api/v1/fronts", { project: "Cable", base: 0, what: "Looked at it", why: "One reads it" });
+    expect((await front("Cable")).hint, "it is good as it is").toBeUndefined();
   });
 });

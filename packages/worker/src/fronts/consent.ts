@@ -47,7 +47,7 @@ export function consentTo(
     throw new Refusal(
       409,
       "turned_down",
-      `The user turned this down on the site (change ${no.n})${no.answer ? `: "${no.answer}"` : ""}. Leave it. If they want it after all, they can write that on the site, under "Change this screen"; then answer that sentence (wish).`,
+      `The user turned this down on the site (change ${no.n})${no.answer ? `: "${no.answer}"` : ""}. Leave it. If they want it after all, they can write that on the site, under "Change this screen"; then answer that wish.`,
     );
 
   const because =

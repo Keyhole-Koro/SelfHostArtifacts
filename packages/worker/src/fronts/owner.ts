@@ -57,7 +57,10 @@ export async function accept(work: Work, project: string, n: number): Promise<vo
   const change = await changeBy(work.db, project, n);
   if (change?.state !== "waits") throw decided();
   const front = await needFront(work, project);
-  const [read, known] = await Promise.all([shapeAt(work, front, change.base), knownIn(work.db, project)]);
+  const [read, known] = await Promise.all([
+    shapeAt(work, front, change.base),
+    knownIn(work.db, project, [front.shape, change.shape]),
+  ]);
   const idea = proposed(front, change, read, known);
   if (!idea)
     throw new Refusal(

@@ -38,7 +38,7 @@ export async function issuesSection(work: Work, screen: Screen, project: string)
     return html`<section id="issues"><h3>${t.issues}</h3><p>${title(t.notYet)}</p>${form(screen, `${at}/issues`, {}, start)}</section>`;
   }
   const list = more(`/p/${encodeURIComponent(project)}/issues`, t.toList);
-  return html`<section id="issues"><h3>${t.issues}</h3><p>${title(t.are(tracker.key))}${t.open(tracker.open)}${list}</p></section>${milestonesSection(screen, tracker)}`;
+  return html`<section id="issues"><h3>${t.issues}</h3><p>${title(t.are(tracker.key, tracker.open))}${list}</p></section>${milestonesSection(screen, tracker)}`;
 }
 
 issueSettings.post("/:name/issues", onlyOwner, fromForm, async (c) => {

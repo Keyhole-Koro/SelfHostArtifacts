@@ -6,6 +6,7 @@ import { type IssueState, STATE_NAMES } from "@artifact/shared";
 import type { Role } from "../core/app.ts";
 import { Refusal } from "../core/refusal.ts";
 import { all, among, first, type Sql, sql } from "../core/sql.ts";
+import { shortened } from "../core/text.ts";
 import type { Work } from "../core/work.ts";
 import { needComment } from "./issues.ts";
 import { asOf, CLOSED, type CommentRow, type IssueRow, keyOf, OPEN_QUESTION } from "./rows.ts";
@@ -55,12 +56,7 @@ export const settle = (questions: CommentRow[], at: string): Sql =>
 
 /** Names questions, in a few of their words. */
 export const gist = (questions: CommentRow[]): string =>
-  questions
-    .map(({ id, body }) => {
-      const text = body.replace(/\s+/g, " ").trim();
-      return `"${text.length > 80 ? `${text.slice(0, 80)}…` : text}" (${id})`;
-    })
-    .join(", ");
+  questions.map(({ id, body }) => `"${shortened(body, 80)}" (${id})`).join(", ");
 
 /** What is answered. */
 export interface Answered {

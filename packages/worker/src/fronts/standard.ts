@@ -1,13 +1,18 @@
 import type { Shape } from "@artifact/shared";
-import type { FrontRow } from "./store.ts";
 
 export type Standard = "work" | "read";
+
+/** What decides which front fits: how many pages there are, and whether issues were filed, be they open or not. */
+interface Contents {
+  counts: { pages: number };
+  hasIssues: boolean;
+}
 
 /**
  * The front that fits a project by what there is in it; none while there is nothing. The one that it starts with is kept,
  * so that a front never turns into another one under its reader because somebody filed an issue.
  */
-export function standardFor({ counts, hasIssues }: Pick<FrontRow, "counts" | "hasIssues">): Standard | undefined {
+export function standardFor({ counts, hasIssues }: Contents): Standard | undefined {
   if (hasIssues) return "work";
   return counts.pages ? "read" : undefined;
 }

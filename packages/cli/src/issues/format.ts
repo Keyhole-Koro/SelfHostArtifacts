@@ -5,12 +5,13 @@ import {
   type IssueDetail,
   type IssueLinked,
   type IssueListResponse,
+  type IssueQuestion,
   type IssueState,
   type IssueSummary,
   PRIORITY_NAMES,
   STATE_NAMES,
 } from "@artifact/shared";
-import { localMinute, plural } from "../format.ts";
+import { localMinute, plural, withNote } from "../format.ts";
 import { writtenBy } from "../words.ts";
 
 /** How issues are told in words, to a person or to an agent. */
@@ -58,6 +59,10 @@ export const formatCounts = (counts: Record<IssueState, number>): string =>
     .map((s) => `${counts[s]} ${STATE_NAMES[s]}`)
     .join(", ") || "none";
 
+/** What a question can be answered with, and which of it whoever asks would take. */
+export const choicesOf = ({ choices, recommended }: Pick<IssueQuestion, "choices" | "recommended">): string[] =>
+  choices.map((choice) => (choice === recommended ? `${choice} (recommended)` : choice));
+
 const linked = (i: IssueLinked) => `${i.key} [${STATE_NAMES[i.state]}] ${i.title}`;
 
 function commentText(c: IssueCommentView, who: string): string {
@@ -67,7 +72,7 @@ function commentText(c: IssueCommentView, who: string): string {
     c.reply_to ? `a reply to ${c.reply_to}` : "",
     c.edited_at ? "edited" : "",
   ].filter(Boolean);
-  const choices = c.choices.map((x, n) => `  ${n + 1}. ${x}`);
+  const choices = choicesOf(c).map((x, n) => `  ${n + 1}. ${x}`);
   return [
     `[${c.id}] ${writtenBy(c)}, ${localMinute(c.created_at)}${marks.length ? ` — ${marks.join(", ")}` : ""}`,
     // Moved in, so that nothing in it looks like the beginning of another comment.
@@ -139,10 +144,12 @@ export function formatIssue(
           talk.slice(from).join("\n\n"),
         ]
       : []),
+    "",
+    `--- End of ${d.key} ---`, // Ours is the last line, not one of what somebody wrote (withNote).
   ].join("\n");
 }
 
 /** What came of a change: where the issue stands now, and what else there is to say. */
 export function formatChange(r: IssueChangeResponse, verb = "Now", who = "you"): string {
-  return [`${verb}: ${issueLine(r.issue, who)}  ${r.issue.url}`, ...r.notes].join("\n");
+  return withNote([`${verb}: ${issueLine(r.issue, who)}  ${r.issue.url}`, ...r.notes].join("\n"), r);
 }

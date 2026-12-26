@@ -1,4 +1,12 @@
-import { MAX_TEXT_CHARS, markdownLinks, pageLinks, pageText, projectSchema, SHA256_HEX } from "@artifact/shared";
+import {
+  MAX_TEXT_CHARS,
+  markdownLinks,
+  pageLinks,
+  pageText,
+  projectSchema,
+  SHA256_HEX,
+  titleSchema,
+} from "@artifact/shared";
 import { z } from "zod";
 import { utf8 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
@@ -21,8 +29,6 @@ import { startingFrom } from "./templates.ts";
  * What people write in the browser: a new page in Markdown, and the saves of the two editors, that of a Markdown page's
  * text and that of an HTML page's files. What somebody else saved meanwhile is merged in, when the editor asks for that.
  */
-
-const titleSchema = z.string().trim().min(1, "A page needs a title.").max(200, "A title is at most 200 characters.");
 
 const MARKDOWN = "text/markdown; charset=utf-8";
 

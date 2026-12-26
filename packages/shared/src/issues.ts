@@ -3,7 +3,7 @@
  * the command share.
  */
 export { setBoxes, taskBoxes, withBox } from "./issues/boxes.ts";
-export { issueCommentBody, trackerKeySchema } from "./issues/fields.ts";
+export { isAChoice, issueCommentBody, NO_CHOICE, trackerKeySchema } from "./issues/fields.ts";
 export * from "./issues/import.ts";
 export * from "./issues/input.ts";
 export * from "./issues/limits.ts";

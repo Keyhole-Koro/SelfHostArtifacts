@@ -12,8 +12,9 @@ Agent ──stdio MCP──▶ artifact (CLI on your computer) ──signed HTTP
                        Browser ◀── passkey sign-in, sandboxed viewer ───┘
 ```
 
-- **One hostname**, e.g. `artifacts.example.com`: `/` lists pages, `/a/<id>` shows one,
-  `/settings` manages viewers and devices.
+- **One hostname**, e.g. `artifacts.example.com`: `/` shows what waits for you, your projects and
+  the latest pages, `/p/<project>` one project, `/a/<id>` a page. `/settings` is for people,
+  computers and all the rest.
 - **People** sign in with a passkey (fingerprint, face or screen lock). No OAuth app, no
   passwords. The owner invites viewers with single-use links, and a QR code on the account page
   signs in your phone.
@@ -26,9 +27,10 @@ Agent ──stdio MCP──▶ artifact (CLI on your computer) ──signed HTTP
   a paper inside it. Drag a paper's bar to move it (before or after a page's own content, in the
   simple arrangement), float it over the others, or drag a link (or a page in the side list) out to
   open it where you let go. The papers you leave open come back when you reload the page (kept in
-  this browser, for that page). In the "…" menu, pick how papers are arranged: simple (each keeps the
-  size you give it) or [paper-in-paper](https://github.com/Keyhole-Koro/paper-in-paper) (the papers
-  you use get more room, and the others fold into tabs).
+  this browser, for that page). In a page's **Details**, under **How papers open**, pick **Simple**
+  (each keeps the size you give it) or **Paper in paper**
+  ([paper-in-paper](https://github.com/Keyhole-Koro/paper-in-paper): the papers you use get more
+  room, and the others fold into tabs).
 - **Issues** (`HAR-12`) for what there is to do, beside the pages: agents find, start and finish them, pull
   requests move them, and what only you can decide waits at the top of your list ([Issues](#issues)).
 - **A vault** for API keys and passwords: values are encrypted on your computers (device keys in the
@@ -83,13 +85,13 @@ A project can keep issues: what is wrong or wanted, how far it is, and what hang
 
 - **Agents work with them.** The MCP tools and `artifact issue` find the issues of the git repository you are in, start one
   on a branch (refused while another branch has it), tick its boxes and write down what they found.
-- **What only you can decide is asked there**, with choices to pick from. The issue waits at the top of your list, and a
-  badge shows it on every page, until you answer.
+- **What only you can decide is asked there**, with choices to pick from and the one that the agent would take. The issue
+  waits at the top of your list, and a badge shows it on every page, until you answer.
 - **Pull requests move them.** One whose branch or title names an issue puts it In Review when it is opened, and Done when it
   is merged into the default branch. `Part of HAR-12` in its description leaves the issue open, `Related to HAR-12` only
   links it. Run `artifact issue connect` in the repository and say yes in the browser: it sets up the webhook with `gh`,
-  and with `--autolink`, `HAR-12` becomes a link on GitHub. A whole organization is connected by hand under **Issues →
-  Settings**. Without a webhook, `artifact issue sync` asks `gh`.
+  and with `--autolink`, `HAR-12` becomes a link on GitHub. A whole organization is connected by hand in the settings of
+  a project. Without a webhook, `artifact issue sync` asks `gh`.
 - **They come over from Linear** with their numbers, states, labels, comments, links and pictures:
   `artifact issue import linear --team HAR --dry-run` says what would come, and without `--dry-run` it does. It only reads
   there. Run it again to take in what changed since; an issue that you changed here meanwhile is left as it is, and one
@@ -121,36 +123,45 @@ Open this link to create the owner's passkey (works once, for 1 day):
   https://artifacts.example.com/invite/…
 ```
 
-Then, in **Settings → People → Create invite link**, invite viewers. Each link works once; the
+Then, in **Settings → People → Create an invite link**, invite viewers. Each link works once; the
 person opening it creates their own passkey. Add a passkey for each of your devices under
-**Account** (passkeys synced by iCloud Keychain or Google Password Manager follow you anyway).
+**Settings → Account** (passkeys synced by iCloud Keychain or Google Password Manager follow you
+anyway).
 
 Pages are grouped by **project**: a new page goes into the project named after the git
-repository the agent works in, and the list has a button for each project. Inside a project,
-pages form a tree: publish a page with `parent` to put it under another, and the project shows as
-that tree, with the tree beside each page and a trail above it. Move a page from its **Move** menu
-or with `artifact move`. In a project's settings you describe it and choose who sees it: every
-viewer, or only the members you add (editors among them may also rearrange its pages).
+repository the agent works in, and the projects stand at the side of every screen. Inside a
+project, pages form a tree: publish a page with `parent` to put it under another, and move it in
+its **Details** or with `artifact move`. In a project's settings you say what it is about, which
+agents read, and choose who sees it: every viewer, or only the members you add (editors among
+them may also rearrange its pages).
+
+What a project **shows first** fits it by itself: what waits for you and the work in hand, or,
+without issues, its pages to read. To have something else there, ask an agent for it, move the
+blocks yourself, or write what you wish under **Change this screen**: the next agent that does
+something in the project hears of it. What you asked for is there at once. An agent's own idea waits
+for your yes, unless it is one small addition: that is marked as new, and one button takes it away.
 
 Every page is searchable by its text, Japanese included, and by meaning: a page that says the
 same thing in other words is found too (Workers AI and Vectorize, within their free plans for a
-personal site). Use the box at the top, or `search` from an agent. Pages published before search
-existed get their text with `artifact reindex`, and **Settings → Search by meaning** indexes them. The CLI reads a page's text and links when it publishes, so a page shows which pages
-link to it (**Links**), a link to another page opens it in the viewer, and **Versions → Compare
-versions** shows what changed in the text.
+personal site). Use **Search**, or `search` from an agent. Pages published before search
+existed get their text with `artifact reindex`, and **Settings → Search** adds them to what is found
+by meaning. The CLI reads a page's text and links when it publishes, so a page shows which pages
+link to it (**Details → Linked from**), a link to another page opens it in the viewer, and
+**Versions → Changes** shows what changed in the text.
 
-People write pages too: **Write a page** in a project (or **Move → New page under this one**)
-opens an editor in the browser, in Markdown or as you see it. Anyone who can see a page can
-**comment** on it, on the whole page or on a passage they select; threads take replies and can be
-resolved. Agents read them with `comments` and answer with `comment`, so "fix what the comments
+People write pages too: **New page** in a project's list of pages (or **Details → New page under
+this one**) opens an editor in the browser, in Markdown or as you see it. Anyone who can see a page
+can **comment** on it, on the whole page or on a passage they select; threads take replies and can
+be resolved. Agents read them with `comments` and answer with `comment`, so "fix what the comments
 say" works.
 
-**Watch** a page or a whole project to hear about new pages, changes and comments; name someone
-with `@` in a comment to tell them. The bell at the top counts what you have not read, and
-**Activity** shows what changed lately (`activity` for agents).
+To hear about new pages, changes and comments, turn on **Tell me what changes** in a page's
+**Details**, or **Notify me** in a project's **Activity**; name someone with `@` in a comment to tell
+them. **Notifications** counts what you have not read, and **Activity** shows what changed lately
+(`activity` for agents).
 
 **Labels** group pages across projects ("decision", "draft"): add them when publishing
-(`--labels`), with `artifact labels`, or from a page's Labels menu; click one to see its pages,
+(`--labels`), with `artifact labels`, or in a page's **Details**; click one to see its pages,
 or search with `label:decision`.
 
 A page written in the browser can start from a **template** (meeting notes, a decision record,
@@ -169,7 +180,7 @@ restriction holds for the pages under it too, and every list, search, feed and n
 leaves out what a person may not see. The owner (and so every agent) sees everything.
 
 Agents make pages by a design skill that comes with the CLI. To have them **your way**, write
-**design instructions** (**Settings → Design instructions**, or a project's settings): a Markdown
+**design instructions** (**Settings → How pages look**, or a project's settings): a Markdown
 page in your own words, about language and tone, colours, what to draw, what to leave out. One
 counts for every page, and a project can have its own, which go before those. Agents get them with
 `design` before they write a page. It is an ordinary page with the label `design-instructions`, so
@@ -180,10 +191,10 @@ When two people edit the same page, each sees that the other is editing, and a p
 the browser says when a newer version is saved. Saving after someone else merges the two:
 changes to different lines are kept together, and lines both changed are marked to settle.
 
-Pages an agent wrote in HTML can be changed in the browser too: **Edit source** opens their
-text files in a code editor with a live preview, and saving makes a new version.
+Pages an agent wrote in HTML can be changed in the browser too: **Details → Edit the HTML** opens
+their text files in a code editor with a live preview, and saving makes a new version.
 
-To show a page to someone without an account, open it and choose **Share → Create public link**:
+To show a page to someone without an account, open it and choose **Details → Public link**:
 anyone with that link can view the latest version, without signing in, for 30 days. You can extend
 it, replace it with a new link or turn it off; agents cannot make pages public.
 
@@ -261,8 +272,9 @@ calls `publish` and gives you the link. Ask for a change and it republishes to t
 | `delete` | Move a page to the trash (restorable in Settings for 30 days) |
 | `issue_list`, `issue_read` | The issues of the project (by state, label, milestone or words); one issue whole, with its comments |
 | `issue_create`, `issue_update` | Make an issue; change its state, branch, description, boxes, labels, parts and links |
-| `issue_comment` | Write under an issue, or ask you to decide something, with choices |
+| `issue_comment` | Write under an issue, or ask you to decide something, with choices and the one that the agent would take |
 | `issue_milestone` | Make or change a milestone: an aim that several issues lead to |
+| `front_read`, `front_change` | What a project shows first, why, and what you wished for there; change it, when you want that |
 | `secret_share` | Encrypt values from a local file and make a link that only the first browser to open it can read |
 | `secret_request` | Make a link for handing a secret to someone |
 | `secret_status` | Whether the link was opened (when, from where) and the recipient's key fingerprint |
@@ -303,11 +315,13 @@ artifact issue list                       # the open issues of this repository's
 artifact issue HAR-12                     # one issue with its comments
 artifact issue new "Search is slow" --label Bug --body-file ./notes.md   # --key HAR for a project's first one
 artifact issue start HAR-12               # In Progress, on the branch you are on
-artifact issue ask HAR-12 "Which one?" --choice "This" --choice "That"   # it waits for your decision
+artifact issue ask HAR-12 "Which one?" --choice "This" --choice "That" --recommend "That"   # it waits for your decision
 artifact issue answer HAR-12 "That"       # your decision, in your name
 artifact issue connect                    # from now on this repository's pull requests move the issues they name
 artifact issue sync                       # take in what gh says of the latest pull requests
 artifact issue --help                     # everything else about issues
+artifact front read                       # what this repository's project shows first, and what you wished for there
+artifact front change --help              # how an agent changes that from a shell
 artifact secret share ./mail.env --label "Mail passwords" --key SMTP_PASSWORD=notify@example.com
                                                          # prints the link, with its key after #
 artifact secret request --label "Mail passwords"        # prints the recipient's link
@@ -342,7 +356,7 @@ Needs Node 22.20 or newer.
 
 ```bash
 pnpm install
-pnpm test                    # all tests, in about ten seconds
+pnpm test                    # the light tests, in about a minute
 pnpm test issues --watch     # those with "issues" in their path, again after every change
 pnpm test:runtime            # D1, R2 and some of the tests on the real Workers runtime
 pnpm test:browser            # the site in Chromium (once: npx playwright install chromium)

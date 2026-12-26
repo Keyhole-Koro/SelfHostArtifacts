@@ -6,10 +6,10 @@ import {
   PROJECT_COLOURS,
   PROJECT_SIGNS,
   REGION_BLOCKS,
+  STANDARD_IS_FOR,
 } from "@artifact/shared";
 import { DAYS_BETWEEN_ADDITIONS } from "./consent.ts";
 import type { Front } from "./fronts.ts";
-import { written } from "./shape.ts";
 import { STANDARD_SHAPES } from "./standard.ts";
 import { stepsBack } from "./steps.ts";
 
@@ -31,7 +31,7 @@ A front is what a project shows on its first screen, in a frame that is the same
 blocks stand in which region. You change it in steps (front_change); you never write HTML, colours, sizes or code.
 
 First the "wishes", sentences that the user left on the site for you: do what they say, and give the number in "wish"
-instead of "asked", also when nothing needs to change. Without it the sentence goes on waiting.
+instead of "asked", also when nothing needs to change. Without it the wish goes on waiting.
 
 Then judge. Look at what is there, not at what would be nice. Most projects are fine with the front that the site gives
 them: then send neither steps nor undo, with one sentence in "what" and the reason in "why". It is remembered, and nobody
@@ -40,10 +40,10 @@ asks again until something changes.
 - centre: what the user comes for. left: what they choose from. right: what they want beside it. header: at most three
   numbers that they would ask for. footer: what always holds, or the way to the next page.
 - Work and defects are issues, text is a page. Do not put into a front what belongs there.
-- Do what the user asks now, and give their own words in "asked". An idea of yours, offer once: one small addition at
-  the end of a region counts at once and is marked as new, at most one in ${DAYS_BETWEEN_ADDITIONS} days; everything else waits until they say
-  yes on the site, one idea at a time. What was taken off before waits too, and what they turned down comes back only
-  for a wish.
+- Do what the user asks now, and give their own words in "asked". An idea of yours, offer once. One small addition in
+  ${DAYS_BETWEEN_ADDITIONS} days counts at once and is marked as new: a block at the end of a region that has some, a fact at the end of the
+  header or the footer, or a sign for a project without one. Everything else waits until they say yes on the site, one
+  idea at a time. So does what was taken off before; and what they turned down comes back only for a wish.
 - "what" and "why" are one sentence each, in the user's language. They read them in the history. Titles and facts are
   read by everybody who sees the project.
 - "hint" is there when the project has outgrown the front that it began with. Think about it as about any other change.
@@ -89,13 +89,14 @@ function where(show: keyof typeof FRONT_BLOCKS): string {
   return FRONT_BLOCKS[show].join(", ");
 }
 
-const IS_FOR = { work: "work", read: "reading" };
-
-/** What to think about in a project that still has the front that it began with, though it would begin with another one today. */
-export function hintFor({ standard, fits, shape }: Front): { say: string; steps: FrontStep[] } | undefined {
-  if (fits === standard || written(shape) !== written(STANDARD_SHAPES[standard])) return undefined;
+/**
+ * What to think about in a project that still has the front that it began with, though it would begin with another one today.
+ * Once somebody has changed the front, or found that it is good as it is, that holds, as it does for the note (note.ts).
+ */
+export function hintFor({ standard, fits, shape, newest }: Front): { say: string; steps: FrontStep[] } | undefined {
+  if (newest || fits === standard) return undefined;
   return {
-    say: `It still has the front for ${IS_FOR[standard]} that it began with. With what is in it now, it would begin with the one for ${IS_FOR[fits]}, to which these steps lead.`,
+    say: `It still has the front for ${STANDARD_IS_FOR[standard]} that it began with. With what is in it now, it would begin with the one for ${STANDARD_IS_FOR[fits]}, to which these steps lead.`,
     steps: stepsBack(STANDARD_SHAPES[fits], shape, shape).steps,
   };
 }

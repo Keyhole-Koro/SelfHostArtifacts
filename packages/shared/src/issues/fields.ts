@@ -1,5 +1,6 @@
 /** What the parts of an issue have to be when they are sent. */
 import { z } from "zod";
+import { oneLine } from "../manifest.ts";
 import { MAX_ISSUE_BODY, MAX_ISSUE_LABELS } from "./limits.ts";
 import { issueRef, MAX_WEB_ADDRESS, WEB_ADDRESS } from "./names.ts";
 import { PRIORITY_NAMES, STATE_NAMES, stateFrom } from "./states.ts";
@@ -7,7 +8,6 @@ import { PRIORITY_NAMES, STATE_NAMES, stateFrom } from "./states.ts";
 const MAX_TITLE = 300;
 const MAX_COMMENT = 50_000;
 
-const oneLine = z.string().transform((text) => text.replace(/\s+/g, " ").trim());
 /** Line ends as this site keeps them, whatever computer the text was written on. */
 export const written = z.string().transform((text) => text.replace(/\r\n?/g, "\n"));
 
@@ -85,7 +85,9 @@ export const webAddress = z
   .regex(WEB_ADDRESS, "a link is an http or https address");
 
 /** Pages, documents and other addresses that belong to an issue. */
-export const links = z.array(z.object({ url: webAddress, title: z.string().trim().max(300).optional() })).max(50);
+export const links = z
+  .array(z.object({ url: webAddress, title: oneLine.pipe(z.string().max(300)).optional() }))
+  .max(50);
 
 export const pullState = z.enum(["draft", "open", "merged", "closed"]);
 
@@ -103,7 +105,11 @@ export const issueCommentBody = written.pipe(
 const choice = oneLine.pipe(z.string().min(1, "a choice is empty").max(300, "a choice is at most 300 characters"));
 /** What the owner can pick from when something is to be decided, and which of it whoever asks would take. */
 export const choosing = {
-  choices: z.array(choice).max(8, "at most 8 choices").optional(),
+  choices: z
+    .array(choice)
+    .max(8, "at most 8 choices")
+    .refine((all) => new Set(all).size === all.length, "a choice is there twice")
+    .optional(),
   recommended: choice.optional(),
 };
 /** For choices that came without a question: there is nothing to pick then. */

@@ -1,7 +1,7 @@
 /**
  * What Cloudflare's free plan allows (developers.cloudflare.com/d1/platform/limits and …/pricing): one request asks D1 at
- * most 50 times, where a batch counts as once, and all of a day's requests read 5 million rows. Whatever an issue has, a
- * page or a call stays well below the first, and what is asked again and again costs next to none of the second.
+ * most 1,000 times, where a batch counts as once, and all of a day's requests read 5 million rows. Each time also takes a
+ * while, so whatever an issue has, a page or a call asks 40 times at the most. What is asked again and again reads little.
  */
 
 import { beforeAll, describe, expect, it } from "@artifact/testing";

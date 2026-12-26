@@ -52,7 +52,7 @@ describe("a mistake that can be expected", () => {
       },
       {
         args: ["issue", "new", "T", "--project", "p", "--body-file", "/no/such/file.md"],
-        says: "--body-file: /no/such/file.md cannot be read.",
+        says: "--body-file takes a file, or - for what is piped in; /no/such/file.md cannot be read.",
       },
       {
         args: ["vault", "recover", "--recovery-key-file", "/no/such/key.txt"],
