@@ -5,7 +5,10 @@ import type { Noted } from "@artifact/shared";
 /** "1 comment", "2 comments" */
 export const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** With what the site says besides, about the project. It is always the last line, where no page and no issue can say a thing. */
+/**
+ * With what the site says besides, about the project. It is always the last line. What somebody wrote cannot stand there:
+ * titles and labels have no lines of their own, and a page or an issue that is read ends with a line of ours.
+ */
 export const withNote = (text: string, { note }: Noted): string => (note ? `${text}\n${note}` : text);
 
 /** "2027-01-31 09:30", as the site says it: in UTC. */

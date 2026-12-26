@@ -30,11 +30,12 @@ describe("manifestSchema", () => {
     expect(r.success).toBe(false);
   });
 
-  it("keeps a title in one line, as lists show it", () => {
-    const titled = (title: string) =>
-      manifestSchema.safeParse({ title, entry: "index.html", files: { "index.html": ref } }).data?.title;
-    expect(titled(" The\ttides\r\n\nof  June\u2028")).toBe("The tides of June");
-    expect(titled("\n")).toBeUndefined();
+  it("keeps a title and a description in one line each, as lists show them", () => {
+    const read = (words: { title: string; description?: string }) =>
+      manifestSchema.safeParse({ ...words, entry: "index.html", files: { "index.html": ref } }).data;
+    const page = read({ title: " The\ttides\r\n\nof  June\u2028", description: "High water\nat noon\n" });
+    expect(page).toMatchObject({ title: "The tides of June", description: "High water at noon" });
+    expect(read({ title: "\n" }), "without a title").toBeUndefined();
   });
 
   it("normalises allow_connect hosts and refuses wildcards other than *.domain", () => {

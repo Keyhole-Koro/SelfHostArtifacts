@@ -61,7 +61,7 @@ export const artifactIdSchema = z
 export const titleSchema = oneLine.pipe(
   z.string().min(1, "A page needs a title.").max(200, "A title is at most 200 characters."),
 );
-const descriptionSchema = z.string().trim().max(1000);
+const descriptionSchema = oneLine.pipe(z.string().max(1000));
 const textSchema = z.string().max(MAX_TEXT_CHARS);
 const linksSchema = z.array(artifactIdSchema).max(MAX_LINKS);
 

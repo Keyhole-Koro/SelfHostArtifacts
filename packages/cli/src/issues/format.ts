@@ -144,6 +144,8 @@ export function formatIssue(
           talk.slice(from).join("\n\n"),
         ]
       : []),
+    "",
+    `--- End of ${d.key} ---`, // Ours is the last line, not one of what somebody wrote (withNote).
   ].join("\n");
 }
 
