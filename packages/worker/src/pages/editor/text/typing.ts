@@ -181,6 +181,11 @@ const nextCell =
     return true;
   };
 
+/** What a cell is drawn in. This file is read without a browser, too, where nothing is known of such. */
+interface Box {
+  getBoundingClientRect(): { left: number };
+}
+
 /**
  * Up and down lead to the row of a table above or below, as far to the right as one was, and out of the table at its
  * ends. A browser goes on in the cell that comes next in the text instead: the one beside it.
@@ -207,7 +212,7 @@ const toRow =
     const x = view.coordsAtPos($head.pos).left;
     let cell = table.at + 1 + TableMap.get(table.node).positionAt(row, 0, table.node);
     for (let end = cell; end < cell + table.node.child(row).nodeSize - 2; end += doc.nodeAt(end)!.nodeSize)
-      if ((view.nodeDOM(end) as HTMLElement).getBoundingClientRect().left <= x) cell = end;
+      if ((view.nodeDOM(end) as unknown as Box).getBoundingClientRect().left <= x) cell = end;
     const [first, last] = [cell + 1, cell + doc.nodeAt(cell)!.nodeSize - 1];
     const line = view.coordsAtPos(by > 0 ? first : last);
     const found = view.posAtCoords({ left: x, top: (line.top + line.bottom) / 2 });
