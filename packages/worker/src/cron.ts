@@ -17,6 +17,7 @@ import { expireLeases } from "./pages/leases.ts";
 import { expirePresence } from "./pages/presence.ts";
 import { purgeIndex } from "./pages/search.ts";
 import { forgetGonePages, indexPending, semanticOn } from "./pages/semantic.ts";
+import { purgeEntries } from "./pages/sets.ts";
 import { pruneVersions, purgePages } from "./pages/store.ts";
 import { expireVisits } from "./pages/visits.ts";
 import { expireSecrets } from "./secrets/store.ts";
@@ -43,6 +44,7 @@ const PURGE = [
   purgeActivity,
   purgeIssues,
   purgePictures,
+  purgeEntries,
   purgePages,
 ];
 

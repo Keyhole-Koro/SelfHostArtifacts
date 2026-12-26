@@ -5,6 +5,7 @@
 import type { Source } from "@okiba/shared";
 import { all, run, type Sql, sql } from "../core/sql.ts";
 import type { PageRecord } from "./store.ts";
+import { purged } from "./trash.ts";
 
 interface SetRow {
   id: string;
@@ -88,4 +89,23 @@ export function closedEntriesQuery(setId: string | null, open: Sql): Sql {
       where a.set_id = ${setId} and not ${isOpen}
     except select v.entry from artifacts a join versions v on v.artifact_id = a.id and v.version = a.current_version
       where a.set_id = ${setId} and ${isOpen}`;
+}
+
+/**
+ * What pages began with that go for good, and none that stays in their set, is taken out of the versions of the others.
+ * As long as such a page was in the trash, closedEntriesQuery() kept it from the readers.
+ */
+export function purgeEntries(cutoff: string): Sql[] {
+  const isGone = sql`a.id in ${purged(cutoff)}`;
+  const sets = sql`(select a.set_id from artifacts a where a.set_id is not null and ${isGone})`;
+  const goes = sql`f.key in (
+    select gone.entry from artifacts a join versions gone on gone.artifact_id = a.id where a.set_id = o.set_id and ${isGone}
+    except select kept.entry from artifacts a join versions kept on kept.artifact_id = a.id
+      where a.set_id = o.set_id and not ${isGone})`;
+  return [
+    sql`update versions set files = (
+        select json_group_object(f.key, json(f.value)) from json_each(versions.files) f, artifacts o
+        where o.id = versions.artifact_id and not ${goes})
+      where artifact_id in (select o.id from artifacts o where o.set_id in ${sets})`,
+  ];
 }

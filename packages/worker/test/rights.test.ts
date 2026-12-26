@@ -11,6 +11,8 @@ import {
   unwrapWith,
 } from "../../cli/src/crypto.ts";
 import { createInvite } from "../src/accounts/invites.ts";
+import { loadConfig } from "../src/core/env.ts";
+import { cleanup } from "../src/cron.ts";
 import { type SoftPasskey, softPasskey } from "./support/authenticator.ts";
 import { type Computer, computer } from "./support/computer.ts";
 import {
@@ -299,11 +301,19 @@ describe("a page of a set", () => {
     expect((await beside("costs.html", robin.cookie)).status).toBe(404);
   });
 
-  it("is gone there too when it is in the trash", async () => {
-    const { robin, laptop, prices, beside } = await atlas();
+  it("is gone there too when it is in the trash, and when it is there no more", async () => {
+    const { robin, laptop, map, prices, beside } = await atlas();
     await laptop.api("DELETE", `/api/v1/artifacts/${prices}`);
     expect((await beside("prices.html", robin.cookie)).status).toBe(404);
     expect((await beside("index.html", robin.cookie)).status).toBe(200);
+    await env.DB.prepare("update artifacts set deleted_at = '2026-01-01T00:00:00.000Z' where id = ?")
+      .bind(prices)
+      .run();
+    await cleanup(env, loadConfig(env));
+    expect((await laptop.api("GET", `/api/v1/artifacts/${prices}`)).status).toBe(404);
+    expect((await beside("prices.html", robin.cookie)).status).toBe(404);
+    const [version] = (await laptop.api("GET", `/api/v1/artifacts/${map}`)).body.versions;
+    expect(Object.keys(version.files)).toEqual(["index.html"]);
   });
 
   it("is not found or compared through another one that was saved in the browser, or whose text was read again", async () => {
