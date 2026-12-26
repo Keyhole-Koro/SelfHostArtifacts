@@ -5,7 +5,7 @@
  */
 import type { Target } from "./links.ts";
 import type { Texts } from "./preview/page-with.ts";
-import type { Pressed } from "./preview/pressed.ts";
+import type { Place as InWords, Pressed } from "./preview/pressed.ts";
 
 /** A place in the frame's own window, in CSS pixels. */
 interface Place {
@@ -46,8 +46,8 @@ export type FromFrame =
   | { type: "artifact:paper"; file: string; page?: number }
   /** The place in the page that its address names. With `step` the reader has gone there, and can go back from it. */
   | { type: "artifact:hash"; hash: string; step?: boolean }
-  /** How far the page is scrolled, once it rests. */
-  | { type: "artifact:spot"; y: number }
+  /** How far the page is scrolled, once it rests or is asked, and the first words that are seen there. None at its top. */
+  | { type: "artifact:spot"; y: number; place?: InWords | undefined }
   /** What is selected, and where its first line and its last one are. */
   | { type: "artifact:selection"; text: string; first?: Box; last?: Box }
   /** A marked passage was pressed: the thread that it is about. */
@@ -89,8 +89,13 @@ export type ToFrame =
   | { type: "artifact:hash"; hash: string }
   /** The keys are the page's again, after a press on the screen around it: they go on in what had them before. */
   | { type: "artifact:keys" }
-  /** The screen keeps the reader's place in this page, and they were here the last time. */
-  | { type: "artifact:spot"; y?: number | undefined }
+  /**
+   * The screen keeps the reader's place in this page, and they were here the last time: so far down, or, for whoever
+   * comes from writing in it, where these words are.
+   */
+  | { type: "artifact:spot"; y?: number | undefined; place?: InWords | undefined }
+  /** Asks where the reader is now (artifact:spot), without waiting until the page rests. */
+  | { type: "artifact:where" }
   | { type: "artifact:carry-off"; off: boolean }
   /** To the preview: which file it shows, and the texts of that and of all that are others now. */
   | { type: "artifact:preview"; page: string; texts: Texts };

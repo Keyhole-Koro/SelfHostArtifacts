@@ -5,7 +5,11 @@
  * Saving with the keys (Ctrl or Cmd with S) is what one does while writing: it stays here, and the caret where it is. The
  * button is for whoever is done, and leads back to the page. Either way one can go on writing while it is on its way:
  * the site gets the text as it was at the press, and what comes later waits here like all that is not saved.
+ *
+ * The place is kept both ways (../script/places.browser.ts): the editor opens where one was reading, or where one wrote
+ * last in what is not saved yet, and the page afterwards shows where one was writing.
  */
+import { type Place, placeIn } from "../../render/preview/pressed.ts";
 import { find, isConverting, make } from "../../ui/dom.browser.ts";
 import { say } from "../../ui/frame/toast.browser.ts";
 import { goTo } from "../../ui/go.browser.ts";
@@ -13,6 +17,7 @@ import type { Lang } from "../../ui/lang.ts";
 import { type Answer, isSignedOut, post, reach } from "../../ui/reach.browser.ts";
 import { refusalWords } from "../../ui/refusal-words.ts";
 import { fullTime, timeOfDay } from "../../ui/when.ts";
+import { forgetPlace, keepPlace, placeAt } from "../script/places.browser.ts";
 import { type Line, Strip } from "../script/strip.browser.ts";
 import { type Draft, draftAt, dropDraft, keepDraft } from "./drafts.browser.ts";
 import { EDIT_WORDS } from "./words.ts";
@@ -73,6 +78,10 @@ export interface Sheet<Body extends object = object> {
   clash(answer: Clash): boolean;
   /** Whether they have to choose first. Then they are led there. */
   isChoosing(): boolean;
+  /** Where they are in it, in the words that the page shows there. Undefined when that cannot be said. */
+  place(): Place | undefined;
+  /** Goes to where these words are, if it has them. */
+  goTo(place: Place): void;
   focus(): void;
   end(): void;
 }
@@ -93,6 +102,8 @@ export class Editor {
   /** The version that is the latest one now. */
   #latest: number;
   #keeping: ReturnType<typeof setTimeout> | undefined;
+  /** Where they were when that could be said last. */
+  #place: Place | undefined;
   #beating: ReturnType<typeof setTimeout> | undefined;
   #isSaving = false;
   /** What was written is saved or dropped, so nothing of it is kept when they leave. */
@@ -115,6 +126,7 @@ export class Editor {
     this.#strip = new Strip(ABOUT, () => this.#sheet.focus(), find(".strip", this.#form));
     this.#sheet = open(this);
     this.#takeUp();
+    this.#goToPlace();
     this.#listen();
     void this.#beat();
   }
@@ -160,6 +172,28 @@ export class Editor {
     this.#tellNewer();
   }
 
+  /** The caret, or what is in sight, is somewhere else now. */
+  moved(): void {
+    clearTimeout(this.#keeping);
+    this.#keeping = setTimeout(() => this.#keep(), PAUSE);
+  }
+
+  /** Where one was reading the page, or where one wrote last in what is taken up. */
+  #goToPlace(): void {
+    const place = placeIn(draftAt(this.name)?.place) ?? placeAt(this.page);
+    if (!place) return;
+    this.#sheet.goTo(place);
+    this.#place = place;
+  }
+
+  /** Keeps where they are for the page, which shows that place when they come back to it. */
+  #notePlace(): void {
+    // A screen that is gone says nothing of it any more, and the page may have taken what was kept.
+    if (!this.box.isConnected) return;
+    this.#place = this.#sheet.place() ?? this.#place;
+    if (this.#place) keepPlace(this.page, this.#place, "writer");
+  }
+
   get #draft(): Draft | undefined {
     const { base, written } = this.#sheet;
     const title = this.#newTitle;
@@ -174,11 +208,15 @@ export class Editor {
 
   #keep(): void {
     clearTimeout(this.#keeping);
+    this.#notePlace();
     if (this.#isDone) return;
-    const draft = this.#draft;
+    const [draft, before] = [this.#draft, draftAt(this.name)];
+    const place = this.#place && { place: this.#place };
     if (!draft) dropDraft(this.name);
-    // What stands there as it was keeps its time.
-    else if (!isAlike(draft, draftAt(this.name))) keepDraft(this.name, draft);
+    // What stands there as it was keeps its time. Only the place in it is another one.
+    else if (!isAlike(draft, before)) keepDraft(this.name, { ...draft, ...place });
+    else if (place && JSON.stringify(place.place) !== JSON.stringify(before?.place))
+      keepDraft(this.name, { ...before!, ...place });
   }
 
   /** Goes on with what they had written before, and says so. */
@@ -291,6 +329,7 @@ export class Editor {
     this.#tellNewer();
     // Whoever has left meanwhile stays where they are.
     if (this.over.aborted) return;
+    this.#notePlace();
     // Nobody is led away from what they are still writing.
     if (stays || isLeft)
       this.say("saving", { words: (now.merged ? t.savedWithOthers : t.savedAt)(timeOf(Date.now())) });
@@ -324,6 +363,7 @@ export class Editor {
     const link = (event.target as Element).closest?.("[data-give-up]");
     if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
+    this.#notePlace();
     const draft = this.#draft;
     this.#isDone = true;
     dropDraft(this.name);
@@ -352,6 +392,8 @@ export class Editor {
     this.#over.abort();
     const isKept = !this.#isDone && draftAt(this.name);
     this.#sheet.end();
+    // Only the page itself shows where they wrote. Whoever comes to it later, from elsewhere, begins at its top.
+    if (location.pathname !== `/a/${this.page}`) forgetPlace(this.page);
     if (this.#farewell) this.#farewell();
     else if (isKept)
       say(
@@ -362,7 +404,7 @@ export class Editor {
 }
 
 const isAlike = (one: Draft, other: Draft | undefined): boolean =>
-  JSON.stringify({ ...one, at: 0 }) === JSON.stringify({ ...other, at: 0 });
+  JSON.stringify({ ...one, at: 0, place: 0 }) === JSON.stringify({ ...other, at: 0, place: 0 });
 
 /** The day only when it is another one. */
 function timeOf(at: number): string {

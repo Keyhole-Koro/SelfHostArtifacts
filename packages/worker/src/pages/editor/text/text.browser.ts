@@ -10,6 +10,7 @@ import { type Command, EditorState, type Plugin, TextSelection, type Transaction
 import { EditorView } from "prosemirror-view";
 import type { Part } from "../../../core/merge.ts";
 import { pictureLink, pictureName, withoutKind } from "../../../core/pictures.ts";
+import type { Place } from "../../../render/preview/pressed.ts";
 import { find, make } from "../../../ui/dom.browser.ts";
 import { say } from "../../../ui/frame/toast.browser.ts";
 import { isJapanese, type Lang } from "../../../ui/lang.ts";
@@ -27,7 +28,8 @@ import { Files } from "./files.browser.ts";
 import { pasting, pastingBlocks } from "./paste.browser.ts";
 import { pathsPutIn } from "./picture-paths.ts";
 import { Pictures } from "./pictures.browser.ts";
-import { placeInMarkdown, placeInText, placeToBegin } from "./place.ts";
+import { placeInMarkdown, placeInText, placeOf, placeToBegin, wordsAt } from "./place.ts";
+import { read } from "./read.ts";
 import { schema } from "./schema.ts";
 import { Tools } from "./tools.browser.ts";
 import { TYPING, tabStays } from "./typing.ts";
@@ -38,6 +40,9 @@ const t = EDIT_WORDS[document.documentElement.lang as Lang];
 const { nodes } = schema;
 
 const hasMouse = matchMedia("(pointer: fine)");
+
+/** So far from an edge of what is seen the caret stays. */
+const SCROLL_MARGIN = 24;
 
 interface Body {
   markdown: string;
@@ -92,8 +97,8 @@ export class TextSheet implements Sheet<Body> {
         "aria-multiline": "true",
         "aria-label": t.text,
       },
-      scrollMargin: 24,
-      scrollThreshold: 24,
+      scrollMargin: SCROLL_MARGIN,
+      scrollThreshold: SCROLL_MARGIN,
       dispatchTransaction: (tr) => this.#change(tr),
     });
     this.#field.value = this.#came.markdown;
@@ -153,6 +158,10 @@ export class TextSheet implements Sheet<Body> {
     const resized = () => requestAnimationFrame(toCaret);
     for (const sized of [window, window.visualViewport]) sized?.addEventListener("resize", resized, { signal });
     this.#field.addEventListener("input", () => this.#editor.changed(), { signal });
+    // What is in sight is another part of it: that is where one is, when the caret is not.
+    for (const scrolled of [this.#editor.box, this.#field])
+      scrolled.addEventListener("scroll", () => this.#editor.moved(), { signal, passive: true });
+    this.#field.addEventListener("select", () => this.#editor.moved(), { signal });
     this.#field.addEventListener(
       "paste",
       (event) => {
@@ -183,6 +192,41 @@ export class TextSheet implements Sheet<Body> {
     if (!tr.doc.sameMarkup(tr.before) && !tr.scrolledIntoView) box.scrollTop = top;
     this.#tools.update();
     if (tr.docChanged) this.#editor.changed();
+    else if (tr.selectionSet) this.#editor.moved();
+  }
+
+  // --- Where one is in it ---
+
+  /** The words at the caret, or, when that is out of sight, the first ones that are seen. */
+  place(): Place | undefined {
+    const { box } = this.#editor;
+    if (!box.isConnected || this.#sides) return undefined;
+    const field = this.#field;
+    if (this.#isMarkdown) {
+      const at = field.selectionStart;
+      const words = wordsAt(read(field.value), placeInText(field.value, at));
+      return words && { ...words, above: Math.round(heightAt(field, at) - field.scrollTop) };
+    }
+    const view = this.#view;
+    const { top, left, height, width } = box.getBoundingClientRect();
+    const { head } = view.state.selection;
+    const caret = view.coordsAtPos(head);
+    const first = view.posAtCoords({ left: left + width / 2, top: top + 8 })?.pos;
+    const isInSight = caret.top >= top && caret.bottom <= top + height;
+    const at = isInSight || first === undefined ? head : first;
+    const words = wordsAt(view.state.doc, at);
+    return words && { ...words, above: Math.round((at === head ? caret : view.coordsAtPos(at)).top - top) };
+  }
+
+  /** Goes to where these words are, and shows them as far below the upper edge as they were. */
+  goTo(place: Place): void {
+    const view = this.#view;
+    const { box } = this.#editor;
+    const at = this.#isMarkdown ? undefined : placeOf(view.state.doc, place);
+    if (at === undefined) return;
+    view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(at))));
+    const above = Math.min(place.above, box.clientHeight - 2 * SCROLL_MARGIN);
+    box.scrollTop += view.coordsAtPos(at).top - box.getBoundingClientRect().top - above;
   }
 
   // --- What is written ---

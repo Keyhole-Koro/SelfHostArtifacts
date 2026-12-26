@@ -1,4 +1,6 @@
 import { hear, tell } from "../frame/line.browser.ts";
+import { boxOf, firstInSight, NOT_WRITTEN, textWith, wordsOf } from "../frame/words.browser.ts";
+import { type Place, placeIn } from "../preview/pressed.ts";
 
 /** So long a page rests before it says how far it is scrolled. */
 const REST = 250;
@@ -27,10 +29,14 @@ export function keepPlace(): void {
   hear("artifact:hash", ({ hash }) => {
     if (typeof hash === "string" && hash !== location.hash) goTo(hash);
   });
-  hear("artifact:spot", ({ y }) => {
+  hear("artifact:spot", ({ y, place }) => {
     isKept = true;
-    if (typeof y === "number") goBack(y);
+    const written = placeIn(place);
+    // The words may not be there yet, or no more: then it is as far down as the reader was.
+    if (written) goBack(() => heightOf(written) ?? (typeof y === "number" ? y : undefined));
+    else if (typeof y === "number") goBack(() => y);
   });
+  hear("artifact:where", () => isKept && tellSpot());
   let resting: ReturnType<typeof setTimeout> | undefined;
   window.addEventListener("scroll", () => {
     clearTimeout(resting);
@@ -38,7 +44,22 @@ export function keepPlace(): void {
   });
 }
 
-const tellSpot = () => tell({ type: "artifact:spot", y: Math.round(window.scrollY) });
+const tellSpot = () => tell({ type: "artifact:spot", y: Math.round(window.scrollY), place: placeNow() });
+
+/** The first words that the reader sees. At the top of the page there is nothing to say: it begins there. */
+function placeNow(): Place | undefined {
+  if (window.scrollY < 1 || !document.body) return undefined;
+  const [text, box] = firstInSight(document.body, 0, window.innerHeight, NOT_WRITTEN) ?? [];
+  const words = text && wordsOf(text, 0, document.body, NOT_WRITTEN);
+  return words && { ...words, above: Math.round(box!.top) };
+}
+
+/** How far down the page is when these words stand as far below its upper edge as they did. */
+function heightOf(place: Place): number | undefined {
+  const [text, at] = textWith(place, document.body, NOT_WRITTEN) ?? [];
+  const box = text && boxOf(text, at!);
+  return box && Math.max(0, Math.round(window.scrollY + box.top - place.above));
+}
 
 /** A move within this document and never a reload, for which an empty fragment still needs its "#". */
 function goTo(hash: string): void {
@@ -61,17 +82,25 @@ export function step(link: URL): boolean {
   return true;
 }
 
-/** Scrolls to where the reader was, and once more whenever the page has grown, unless the reader goes somewhere. */
-function goBack(y: number): void {
+/**
+ * Scrolls to where the reader was, and once more whenever the page has grown, unless the reader goes somewhere. `where`
+ * says how far down that is now, if it is known.
+ */
+function goBack(where: () => number | undefined): void {
   goingBack?.abort();
   const back = new AbortController();
   goingBack = back;
-  const scroll = () => window.scrollTo({ top: y, behavior: "instant" });
+  const scroll = () => {
+    const top = where();
+    if (top !== undefined) window.scrollTo({ top, behavior: "instant" });
+  };
   const grown = new ResizeObserver(scroll);
   const end = () => back.abort();
   back.signal.addEventListener("abort", () => {
     grown.disconnect();
     if (goingBack === back) goingBack = undefined;
+    // The screen keeps this place from now on: the reader may have come to it from somewhere else.
+    tellSpot();
   });
   for (const sign of ["wheel", "touchstart", "pointerdown", "keydown"])
     window.addEventListener(sign, end, { capture: true, passive: true, signal: back.signal });

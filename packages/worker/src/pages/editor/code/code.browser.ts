@@ -7,8 +7,8 @@ import { indentOnInput } from "@codemirror/language";
 import { EditorState, type Extension, type StateEffect, type TransactionSpec } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, lineNumbers, type ViewUpdate } from "@codemirror/view";
 import type { Part } from "../../../core/merge.ts";
-import type { Pressed } from "../../../render/preview/pressed.ts";
-import { writtenAt } from "../../../render/preview/written-at.ts";
+import type { Place, Pressed } from "../../../render/preview/pressed.ts";
+import { pressedAt, writtenAt } from "../../../render/preview/written-at.ts";
 import { find, make } from "../../../ui/dom.browser.ts";
 import { say } from "../../../ui/frame/toast.browser.ts";
 import { keep, kept } from "../../../ui/kept.browser.ts";
@@ -118,10 +118,11 @@ export class CodeSheet implements Sheet<Body> {
     ];
   }
 
-  #updated({ state, docChanged }: ViewUpdate): void {
+  #updated({ state, docChanged, selectionSet }: ViewUpdate): void {
     this.#files.note(this.#path, state);
     this.#tools.update();
     if (docChanged) this.#changed();
+    else if (selectionSet) this.#editor.moved();
   }
   /** Something in the files is another one now. */
   #changed(): void {
@@ -214,6 +215,27 @@ export class CodeSheet implements Sheet<Body> {
   focus(): void {
     if (this.#sides) this.#sides.focus();
     else this.#view.focus();
+  }
+
+  // --- Where one is in it ---
+
+  /** The words that the page shows of what is written at the caret. Other files than the page have none of its words. */
+  place(): Place | undefined {
+    if (!this.#code.isConnected || this.#code.hidden || this.#sides || this.#path !== this.#page) return undefined;
+    const { head } = this.#view.state.selection.main;
+    const words = pressedAt(this.#view.state.doc.toString(), head);
+    const { top, height } = this.#view.scrollDOM.getBoundingClientRect();
+    const caret = this.#view.coordsAtPos(head);
+    const isInSight = caret && caret.top >= top && caret.bottom <= top + height;
+    return words && { ...words, above: Math.round(isInSight ? caret.top - top : height / 3) };
+  }
+
+  /** Goes to where these words are written, and shows them as far below the upper edge as they were. */
+  goTo(place: Place): void {
+    const at = this.#path === this.#page ? writtenAt(this.#view.state.doc.toString(), place)?.at : undefined;
+    if (at === undefined) return;
+    const yMargin = Math.max(0, Math.min(place.above, this.#view.scrollDOM.clientHeight / 2));
+    this.#view.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "start", yMargin }) });
   }
 
   // --- What is written ---

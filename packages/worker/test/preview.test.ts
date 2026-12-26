@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@rolltop/testing";
 import inPage from "../src/render/preview/in-page.browser.ts?script";
 import { pageWith } from "../src/render/preview/page-with.ts";
-import { pressedIn } from "../src/render/preview/pressed.ts";
-import { writtenAt } from "../src/render/preview/written-at.ts";
+import { partShown, placeIn, pressedIn, writtenIn } from "../src/render/preview/pressed.ts";
+import { pressedAt, writtenAt } from "../src/render/preview/written-at.ts";
 import {
   browserGet,
   browserPost,
@@ -156,5 +156,51 @@ describe("the preview of a page that somebody is changing", () => {
 
   it("puts a script into the page that a browser reads to its end", () => {
     expect(inPage).not.toMatch(/<\/script|<!--/i);
+  });
+});
+
+describe("the place of somebody in a page, in its words", () => {
+  const SOURCE =
+    "<h1>Tide</h1>\n<p>High\n  water &amp; low</p>\n<script>let high = 1;</script>\n<p>High water again</p>";
+
+  it("is told of the code as the page shows it, and found there again", () => {
+    for (const written of ["water &amp; low", "water again", "Tide"]) {
+      const at = SOURCE.indexOf(written);
+      const pressed = pressedAt(SOURCE, at)!;
+      expect(pressed.words.slice(pressed.at)).toBe(written.replace("&amp;", "&"));
+      expect(writtenAt(SOURCE, pressed)?.at).toBe(at);
+    }
+    // In a tag, or in a script, it is at the words that come next. Behind the last ones there are none.
+    expect(pressedAt(SOURCE, SOURCE.indexOf("let high"))).toEqual({ words: "High water again", at: 0, before: 0 });
+    expect(pressedAt(SOURCE, SOURCE.indexOf("<p>High\n"))?.words).toBe("High water & low");
+    expect(pressedAt(SOURCE, SOURCE.length)).toBe(undefined);
+  });
+
+  it("is taken from another window only if it is one", () => {
+    const place = { words: "High water", at: 5, before: 1, above: -12.5 };
+    expect(placeIn({ ...place, behind: true, more: 1 })).toEqual({ ...place, behind: true });
+    expect(placeIn({ ...place, behind: "yes" })).toEqual(place);
+    for (const wrong of [{ words: "" }, { words: "x".repeat(121) }, { at: -1 }, { at: 1.5 }, { above: Number.NaN }])
+      expect(placeIn({ ...place, ...wrong })).toBe(undefined);
+    for (const none of [null, "High water", 5, []]) expect(placeIn(none)).toBe(undefined);
+  });
+
+  it("is the longest part of the words where a text has not all of them", () => {
+    const shown = ["Line 45 of the log.", "Line 46 of the log."].join("\0");
+    // Somebody has written behind them and not saved it,
+    expect(partShown({ words: "Line 45 of the log. Rain", at: 23, before: 0 }, shown)).toEqual({
+      words: "Line 45 of the log.",
+      at: 18,
+      before: 0,
+      behind: true,
+    });
+    // or before them.
+    expect(partShown({ words: "Wet. Line 46 of the log.", at: 8, before: 2 }, shown)).toEqual({
+      words: "Line 46 of the log.",
+      at: 3,
+      before: 0,
+    });
+    expect(partShown({ words: "Fog at sea", at: 0, before: 0 }, shown)).toBe(undefined);
+    expect(writtenIn("High\n  water", 5)).toBe(7);
   });
 });
