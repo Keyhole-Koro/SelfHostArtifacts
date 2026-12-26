@@ -17,7 +17,9 @@ function fit(field: HTMLTextAreaElement): void {
   field.style.height = `${Math.min(field.scrollHeight + edges, innerHeight * 0.7)}px`;
 }
 
-if (!growsByItself) {
+/** Once on a screen (frame/writing.browser.ts): a field stays as high as what is written in it, or comes into sight in it. */
+export function keepFit(): void {
+  if (growsByItself) return;
   on("input", "textarea", fit);
   // This does not bubble.
   document.addEventListener("toggle", ({ target }) => fitAll(target as HTMLElement), true);

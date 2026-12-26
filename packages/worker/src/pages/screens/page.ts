@@ -11,6 +11,7 @@ import { mintContentToken } from "../../render/content.ts";
 import { frameSrc } from "../../render/doc.ts";
 import { renderMarkdown } from "../../render/markdown.ts";
 import { type Piece, raw } from "../../ui/html.ts";
+import { type OpenThread, sameWords } from "../comments.ts";
 import { markSeen } from "../notifications.ts";
 import { editingQuery } from "../presence.ts";
 import { lookAt, type PageLook, pageDetails, pageTalk } from "../reading.ts";
@@ -19,8 +20,8 @@ import { visited } from "../visits.ts";
 import { drawAbout } from "./page-about.ts";
 import { pageFrame } from "./page-frame.ts";
 import { PAGE_SCRIPT } from "./page-scripts.ts";
-import { besideIn, type PageShown } from "./page-shown.ts";
-import { drawTalk } from "./page-talk.ts";
+import { type BesideIt, besideIn, type PageShown } from "./page-shown.ts";
+import { drawCard, drawTalk } from "./page-talk.ts";
 import { drawVersions, MANY_VERSIONS } from "./page-versions.ts";
 import { pageView } from "./page-view.ts";
 
@@ -36,12 +37,17 @@ pageScreen.get("/a/:id/v/:version{[0-9]+}", signedIn, (c) => pageAt(c, Number(c.
 async function pageAt(c: Context<AppEnv>, asked?: number): Promise<Response> {
   const { work, viewer } = c.var;
   const id = c.req.param("id")!;
-  const beside = besideIn(new URL(c.req.url));
+  const url = new URL(c.req.url);
+  const named = url.searchParams.get("thread") ?? undefined;
+  const asksFor = besideIn(url);
   const [look, marked] = await Promise.all([
     lookAt(work, id, { version: asked, full: viewer.sessionKind === "full" }),
     // To read a page answers what one was told about its changes, and to open its comments what one was told of these.
-    markSeen(work, id, { comments: beside.tab === "comments" }),
+    markSeen(work, id, { comments: asksFor.tab === "comments", thread: named }),
   ]);
+  // A thread has its card at the passage that it is about. One that has none is among all comments, beside the page.
+  const thread = look.open.find((one) => one.id === named && one.quote);
+  const beside: BesideIt = named && !thread ? { tab: "comments" } : asksFor;
   c.set("viewer", { ...viewer, unread: Math.max(0, viewer.unread - marked) });
   if (asked === undefined) work.later("visit", () => visited(work.db, viewer.userId, id, new Date().toISOString()));
 
@@ -49,7 +55,7 @@ async function pageAt(c: Context<AppEnv>, asked?: number): Promise<Response> {
   const { project } = page;
   const [it, inPanel, { token }] = await Promise.all([
     project === null ? undefined : around(c, project),
-    besides(work, look, new URL(c.req.url)),
+    besides(work, look, url, beside, thread),
     // The frame keeps this address while the screen is open: the script renews its lease.
     mintContentToken(work.env.CONTENT_TOKEN_SECRET, {
       page: id,
@@ -66,8 +72,8 @@ async function pageAt(c: Context<AppEnv>, asked?: number): Promise<Response> {
     queries: titleQueries(work, inPanel.texts, work.config.origin),
     draw([issues, pages], { screen, projects }) {
       const shown = { ...look, screen, projects, beside };
-      const inner = inPanel.draw(shown, issues, pages);
-      return pageView(shown, frameSrc(token, version.entry), inner);
+      const { panel, card } = inPanel.draw(shown, issues, pages);
+      return pageView(shown, frameSrc(token, version.entry), panel, card);
     },
     pulse: (now) => ({
       now: pagePulse(now, look.editing),
@@ -79,37 +85,52 @@ async function pageAt(c: Context<AppEnv>, asked?: number): Promise<Response> {
 interface Besides {
   /** The texts that can name issues and pages. */
   texts: string[];
-  draw(shown: PageShown, issues?: NamedIssue[], pages?: NamedPage[]): Piece;
+  draw(shown: PageShown, issues?: NamedIssue[], pages?: NamedPage[]): { panel: Piece; card?: Piece };
 }
 
-/** What the open part of the panel shows. */
-async function besides(work: Work, look: PageLook, url: URL): Promise<Besides> {
-  switch (besideIn(url).tab) {
-    case "about": {
-      const details = await pageDetails(work, look);
-      return { texts: [], draw: (shown) => drawAbout({ ...shown, details }) };
-    }
-    case "versions": {
-      const before = Number(url.searchParams.get("before")) || Number.MAX_SAFE_INTEGER;
-      const some = sql<VersionAuthor>`${versionAuthorsQuery(look.page.id, sql`v.version < ${before}`)} limit ${MANY_VERSIONS + 1}`;
-      const versions = await all(work.db, some);
-      return { texts: [], draw: (shown) => drawVersions(shown, versions) };
-    }
-    case "comments": {
-      const talk = await pageTalk(work, look);
-      const texts = talk.threads.flatMap(({ first, replies }) => [first, ...replies]).map(({ body }) => body);
+/** The versions before one, as many as the panel shows at once, and one more if there are more. */
+function someVersions({ db }: Work, { page }: PageLook, url: URL): Promise<VersionAuthor[]> {
+  const before = Number(url.searchParams.get("before")) || Number.MAX_SAFE_INTEGER;
+  return all(
+    db,
+    sql<VersionAuthor>`${versionAuthorsQuery(page.id, sql`v.version < ${before}`)} limit ${MANY_VERSIONS + 1}`,
+  );
+}
+
+/** What the open part of the panel shows, and the card of a `thread` at its passage, whatever that part is. */
+async function besides(
+  work: Work,
+  look: PageLook,
+  url: URL,
+  { tab }: BesideIt,
+  thread: OpenThread | undefined,
+): Promise<Besides> {
+  const [details, versions, threads] = await Promise.all([
+    tab === "about" ? pageDetails(work, look) : undefined,
+    tab === "versions" ? someVersions(work, look, url) : undefined,
+    tab === "comments" || thread ? pageTalk(work, look) : [],
+  ]);
+  // All that are about the same words are in one card.
+  const atPassage = threads.filter(
+    ({ first }) => first.resolved_at === null && sameWords(first.quote, thread?.quote ?? null),
+  );
+  const said = [...(tab === "comments" ? threads : []), ...atPassage];
+  return {
+    texts: said.flatMap(({ first, replies }) => [first, ...replies]).map(({ body }) => body),
+    draw(shown, issues, pages) {
+      const people = look.people.map(({ name }) => name);
+      const options = { origin: work.config.origin, ...titlesFrom(issues, pages), people };
+      const talk = { ...shown, actor: work.actor, render: (text: string) => raw(renderMarkdown(text, options)) };
       return {
-        texts,
-        draw(shown, issues, pages) {
-          const people = talk.people.map(({ name }) => name);
-          const options = { origin: work.config.origin, ...titlesFrom(issues, pages), people };
-          return drawTalk({ ...shown, talk, actor: work.actor, render: (text) => raw(renderMarkdown(text, options)) });
-        },
+        panel: details
+          ? drawAbout({ ...shown, details })
+          : versions
+            ? drawVersions(shown, versions)
+            : tab === "comments" && drawTalk(talk, threads),
+        card: thread && atPassage.length > 0 && drawCard(talk, thread.id, atPassage),
       };
-    }
-    default:
-      return { texts: [], draw: () => null };
-  }
+    },
+  };
 }
 
 // --- What tells a screen that stays open that something is new ---

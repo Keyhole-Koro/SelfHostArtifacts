@@ -201,7 +201,7 @@ describe("papers", () => {
     await expect.poll(onTop).toBe("Boat");
     await inside(page, "Map").getByText("The boat").dblclick();
     // It says so when anything lies above it.
-    await page.getByRole("button", { name: "Comment on the selection" }).click({ trial: true });
+    await page.getByRole("button", { name: "Comment here" }).click({ trial: true });
     await paper(page, "Boat").getByRole("button", { name: "Close" }).click();
     await expect.poll(onTop).toBe("Garden");
   });

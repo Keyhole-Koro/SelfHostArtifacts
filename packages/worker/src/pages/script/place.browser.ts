@@ -5,7 +5,7 @@
  */
 import { on } from "../../ui/dom.browser.ts";
 import { isPageItself, pageOfPath } from "../papers/items.ts";
-import type { Stage } from "./stage.browser.ts";
+import { readerActs, type Stage } from "./stage.browser.ts";
 
 /** The fragments that are none of the page's: they bring a sheet up, or lead to a comment. */
 const isOurs = (hash: string): boolean => !!document.getElementById(hash.slice(1))?.matches(".sheet, .comment");
@@ -55,8 +55,7 @@ export function keepPlace(stage: Stage): void {
     if (isStep) history.pushState(null, "", url);
     else history.replaceState(history.state, "", url);
   };
-  /** Only somebody who has clicked goes a step further. */
-  const readerActs = () => navigator.userActivation.isActive;
+  // Only somebody who has clicked goes a step further.
   stage.hears("artifact:hash", ({ hash, step }) => {
     if (typeof hash === "string" && hash.length <= 2000) isAt(hash, step === true && readerActs());
   });

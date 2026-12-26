@@ -4,8 +4,9 @@
  */
 import { all, type Field, on } from "../dom.browser.ts";
 import { forgetDrafts, keepDraft, restoreDrafts } from "../drafts.browser.ts";
-import { fitAll } from "../fit.browser.ts";
+import { fitAll, keepFit } from "../fit.browser.ts";
 
+keepFit();
 on("input", "[data-draft]", (field: Field) => {
   keepDraft(field);
   alike(field);

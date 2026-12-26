@@ -6,7 +6,9 @@ export const PAGE_SCRIPT_WORDS = inLanguages({
     newer: (n: number, by: string) => (by ? `${by} saved version ${n}` : `There is a version ${n}`),
     show: "Show it",
     /** A button on a passage that is selected in the page. */
-    onThis: "Comment on the selection",
+    onThis: "Comment here",
+    /** Above what is said about a passage: the server writes it so too (screens/page-talk.ts). */
+    comments: (n: number) => `${n} comment${n === 1 ? "" : "s"}`,
     /** The button that leads to the editor, when there is something there that is not saved yet. */
     goOn: "Go on writing",
 
@@ -35,7 +37,8 @@ export const PAGE_SCRIPT_WORDS = inLanguages({
   ja: {
     newer: (n, by) => (by ? `${by}が第${n}版を保存しました` : `第${n}版があります`),
     show: "開く",
-    onThis: "選んだ所にコメント",
+    onThis: "ここにコメント",
+    comments: (n) => `コメント${n}件`,
     goOn: "続きを書く",
 
     saving: "保存中…",

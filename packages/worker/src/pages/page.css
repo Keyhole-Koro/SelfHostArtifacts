@@ -38,11 +38,12 @@
   flex-direction: column;
   min-height: 0;
 }
+/* What lies on it is cut at its edge, and nothing scrolls it: not the keys in a card that has left it with its passage. */
 .desk {
   position: relative;
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  overflow: clip;
 }
 .desk > iframe,
 .stage + noscript > iframe {
@@ -53,7 +54,10 @@
   border: 0;
   outline: 0;
 }
-/* What is selected in the page can be commented on. The papers beside it are no part of it (papers/desk.browser.ts). */
+/*
+ * What is selected in the page can be commented on: the button stands at the selection, where the page says that this
+ * is, and at the lower edge of the page where it does not. The papers beside it are no part of it (papers/desk.browser.ts).
+ */
 .on-this {
   position: absolute;
   z-index: 10000;
@@ -62,8 +66,239 @@
   translate: -50%;
   box-shadow: var(--float);
 }
+.on-this.placed {
+  bottom: auto;
+  translate: none;
+}
 .narrow > .on-this {
   z-index: 10;
+}
+
+/*
+ * ---- What is said about a passage, at the passage (script/card.browser.ts) ----
+ * The script takes the card onto the desk and gives it its place: under the passage, or above it. It lies on the page and
+ * under the papers beside that (papers/arrange.ts). Without a script it stands in a corner of the page.
+ */
+.remark {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  width: 360px;
+  max-width: calc(100% - 24px);
+  max-height: min(480px, 70%);
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: var(--float);
+}
+.centre > .remark {
+  display: none;
+  right: 12px;
+  bottom: 12px;
+}
+@media (scripting: none) {
+  .centre > .remark {
+    display: flex;
+  }
+}
+/* Until the page has said where the passage is, and that it rests there. It can have the focus by then. */
+.desk > .remark:not(.placed) {
+  opacity: 0;
+  pointer-events: none;
+}
+/*
+ * One that was just pressed has its top line, and the height of a short thread before it has the thread: of one comment
+ * with the field under it, or of two.
+ */
+.remark[data-coming] {
+  min-height: 185px;
+}
+.remark[data-coming="more"] {
+  min-height: 253px;
+}
+/* The button that closes it stands above those of the comments under it. */
+.remark > header {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-height: 44px;
+  padding: 0 6px 0 16px;
+}
+.remark > header > h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--t2);
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.remark > header .tool.text {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+/* A long thread scrolls between the top line and the field. Where the card has no more room, it gives way first. */
+.remark > .said {
+  flex: 1 1000 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px 16px 16px;
+  --shade: rgb(28 27 24 / 0.16);
+}
+.remark > .said:last-child {
+  border-radius: 0 0 14px 14px;
+}
+/* Where more of it is above or below, that edge is shaded: it goes by how far the thread is scrolled, and not by time. */
+@supports (animation-timeline: scroll()) {
+  .remark > .said {
+    animation: more-of-thread linear both;
+    animation-timeline: scroll(self);
+  }
+}
+@keyframes more-of-thread {
+  from {
+    box-shadow:
+      inset 0 12px 10px -12px transparent,
+      inset 0 -12px 10px -12px var(--shade);
+  }
+  3%,
+  97% {
+    box-shadow:
+      inset 0 12px 10px -12px var(--shade),
+      inset 0 -12px 10px -12px var(--shade);
+  }
+  to {
+    box-shadow:
+      inset 0 12px 10px -12px var(--shade),
+      inset 0 -12px 10px -12px transparent;
+  }
+}
+/* In the dark no shade shows: that edge has a line. */
+@media (prefers-color-scheme: dark) {
+  @keyframes more-of-thread {
+    from {
+      box-shadow:
+        inset 0 1px transparent,
+        inset 0 -1px var(--line-2);
+    }
+    3%,
+    97% {
+      box-shadow:
+        inset 0 1px var(--line-2),
+        inset 0 -1px var(--line-2);
+    }
+    to {
+      box-shadow:
+        inset 0 1px var(--line-2),
+        inset 0 -1px transparent;
+    }
+  }
+}
+/* Several threads on the same words: a line between them, which is not in the way of what stands at a comment's top. */
+.remark > .said > .comment + .comment {
+  margin-top: 41px;
+}
+.remark > .said > .comment + .comment::before {
+  content: "";
+  position: absolute;
+  inset: -21px 0 auto;
+  border-top: 1px solid var(--line);
+}
+.remark > footer {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 10px 10px;
+}
+.remark > footer > * {
+  flex: none;
+}
+.remark > footer > .soft {
+  padding: 0 6px 6px;
+  font-size: var(--t2);
+}
+.remark > footer > .soft > a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* The menu of a comment opens over the card: in the thread it would be cut where that ends. The script places it. */
+.remark > .said .menu > .pop {
+  position: fixed;
+  inset: auto;
+}
+/* In a card the field is as high as one line until somebody writes more. A finger has all of that line. */
+.remark .write.tall textarea {
+  min-height: 40px;
+}
+@media (pointer: coarse) {
+  .remark .write.tall {
+    padding-block: 4px;
+  }
+  .remark .write.tall textarea {
+    min-height: 44px;
+    padding-block: 10px;
+  }
+}
+/*
+ * The names that an "@" offers stand above the field, as a part of the card (script/mentions.browser.ts): the thread
+ * above them gives way, and what is said and the passage stay in sight. Of many, three are in sight at once, or as many
+ * as a low card has room for.
+ */
+.remark > footer > .names {
+  position: static;
+  flex: 0 1 auto;
+  min-height: 56px;
+  max-height: 144px;
+  margin-bottom: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--fill);
+  box-shadow: none;
+}
+.remark > footer > .names [aria-selected="true"] {
+  background: var(--fill-2);
+}
+@media (max-width: 700px) {
+  /* A sheet at the lower edge of the page, above the bar: the page stays in reach above it. */
+  .remark.sheet {
+    position: absolute;
+    z-index: 10;
+    inset: auto 0 0;
+    width: auto;
+    max-width: none;
+    max-height: 60%;
+    padding: 18px 0 0;
+    border-radius: 18px 18px 0 0;
+    overflow: visible;
+  }
+  .remark[data-coming] {
+    min-height: 199px;
+  }
+  .remark[data-coming="more"] {
+    min-height: 267px;
+  }
+  /* One that takes the place of another stands there at once: only the first comes up from the lower edge. */
+  .desk.swapped > .remark.sheet {
+    animation: none;
+  }
+  .remark > .said:last-child {
+    border-radius: 0;
+  }
+  /* While the keyboard is up, the card has the room of the bar and of the line under the page as well. */
+  .app.typing:has(.desk > .remark) :is(.dock, .foot) {
+    display: none;
+  }
+  /* And more of what the keys leave, so that the names for an "@" stand above the field, and that above the keys. */
+  .app.typing .remark.sheet {
+    max-height: 70%;
+  }
+  .remark > .said {
+    padding-bottom: 12px;
+  }
+  .remark > footer {
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+  }
 }
 
 /* ---- What there is to say of it, below it ---- */

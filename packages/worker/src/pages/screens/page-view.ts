@@ -1,16 +1,19 @@
 import { bar } from "../../fronts/arranging.ts";
+import type { Quote } from "../../render/messages.ts";
 import type { Beside, DockPlace, Panes, Step } from "../../ui/frame.ts";
 import { attributes, type Html, html, type Piece } from "../../ui/html.ts";
 import { icon } from "../../ui/icons.ts";
 import { form, newsCount, time, toast } from "../../ui/parts.ts";
 import { addressAfter, justDone } from "../../ui/screen.ts";
 import { FRAME_WORDS } from "../../ui/words.ts";
+import { sameWords } from "../comments.ts";
 import { PAGE_WORDS } from "../page-words.ts";
 import { paperTemplate } from "../papers/template.ts";
 import { shareActive } from "../share.ts";
 import { whoSaved } from "../who.ts";
 import { PIP_SCRIPT } from "./page-scripts.ts";
 import { besideAddress, draftName, isRestricted, type PageShown, type Tab } from "./page-shown.ts";
+import { comingCard, newCard } from "./page-talk.ts";
 import { stage } from "./stage.ts";
 
 /** What is drawn of a page wherever it is, in a project or in none. */
@@ -23,15 +26,18 @@ export interface PageView extends Required<Pick<Panes, "trail" | "tools" | "cent
   toast: Piece;
 }
 
-/** `src`: the address of its files, for this reader and for a while. `inner`: what the open part of the panel shows. */
-export function pageView(shown: PageShown, src: string, inner: Piece): PageView {
+/**
+ * `src`: the address of its files, for this reader and for a while. `inner`: what the open part of the panel shows.
+ * `card`: what is said about a passage, for the script to put at the passage (page-talk.ts).
+ */
+export function pageView(shown: PageShown, src: string, inner: Piece, card: Piece): PageView {
   const { page, beside, isLatest } = shown;
   const t = PAGE_WORDS[shown.screen.lang];
   return {
     trail: [...stepsAbove(shown), { label: page.title }],
     tools: tools(shown),
     acts: acts(shown),
-    centre: opened(shown, src),
+    centre: opened(shown, src, card),
     filled: true,
     panel: beside.tab && panel(shown, beside.tab, inner),
     opens: { label: t.thisPage, href: besideAddress(shown, "about") },
@@ -53,8 +59,17 @@ const saverOf = ({ authors, version, screen }: PageShown): string => {
   return author ? whoSaved(author, screen) : "";
 };
 
-function opened(shown: PageShown, src: string): Html {
-  const { screen, page, version, isLatest, may, open } = shown;
+/** The passages with open comments. Threads on the same words share a mark, which counts the comments of all of them. */
+function passages({ screen, open }: PageShown): Quote[] {
+  const t = PAGE_WORDS[screen.lang];
+  return open.flatMap((thread) => {
+    const count = open.reduce((sum, one) => sum + (sameWords(one.quote, thread.quote) ? one.count : 0), 0);
+    return thread.quote ? [{ id: thread.id, text: thread.quote, count, label: t.marked(count) }] : [];
+  });
+}
+
+function opened(shown: PageShown, src: string, card: Piece): Html {
+  const { screen, page, version, isLatest, may } = shown;
   const more = {
     "data-by": saverOf(shown),
     // They have just gone back to an older version, and see it at once.
@@ -62,10 +77,10 @@ function opened(shown: PageShown, src: string): Html {
     // The fields of a Markdown page are filled in where it is read, by whoever may edit it.
     "data-fill": isLatest && version.entry.endsWith(".md") && may.change,
     "data-say": may.join,
-    "data-quotes": JSON.stringify(open.flatMap(({ id, quote }) => (quote ? [{ id, text: quote }] : []))),
+    "data-quotes": JSON.stringify(passages(shown)),
     "data-engine": PIP_SCRIPT.url,
   };
-  return html`${stage({ at: `/a/${page.id}`, page, version: version.version, src, more })}${paperTemplate(screen.lang)}`;
+  return html`${stage({ at: `/a/${page.id}`, page, version: version.version, src, more })}${paperTemplate(screen.lang)}${may.join && newCard(shown)}${comingCard(shown)}${card}`;
 }
 
 // --- The header, and the bar of a phone ---
