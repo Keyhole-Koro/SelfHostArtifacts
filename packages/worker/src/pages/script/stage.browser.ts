@@ -6,10 +6,14 @@
 import { tokenIn } from "../../render/frame/line.browser.ts";
 import { type Arrived, arrived, type FromFrame, type ToFrame } from "../../render/messages.ts";
 import { make } from "../../ui/dom.browser.ts";
+import type { Lang } from "../../ui/lang.ts";
 import { isSignedOut, reach, sayWhy } from "../../ui/reach.browser.ts";
 import type { Source } from "../papers/items.ts";
 import { keepOpen } from "./lease.browser.ts";
 import { Strip } from "./strip.browser.ts";
+import { PAGE_SCRIPT_WORDS } from "./words.ts";
+
+const t = PAGE_SCRIPT_WORDS[document.documentElement.lang as Lang];
 
 /** What is open of the page: one version of it, in a frame of its own. */
 export interface Open {
@@ -119,7 +123,13 @@ export class Stage {
     this.open = { frame, token, base: `/c/${token}/`, version, over };
     keepOpen(frame, at, token, over, () => this.hash);
     this.hears("artifact:ready", (message) => message["token"] === token && this.happened("ready"), over);
-    this.area.prepend(frame);
+    // Until the page says that it is there, or the browser does, its place says that it comes.
+    const waits = make("p", { className: "waits" }, t.loading);
+    const there = new AbortController();
+    for (const told of ["artifact:here", "artifact:ready"] as const) this.hears(told, () => there.abort(), over);
+    frame.addEventListener("load", () => there.abort(), { signal: over });
+    for (const end of [over, there.signal]) end.addEventListener("abort", () => waits.remove());
+    this.area.prepend(frame, waits);
     this.happened("opened");
   }
 

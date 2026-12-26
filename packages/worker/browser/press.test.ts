@@ -4,8 +4,8 @@
  */
 import { beforeAll, describe, it } from "@rolltop/testing";
 import type { Locator, Page } from "playwright";
-import { expect, hold, mayLog, open, PHONE } from "./browser.ts";
-import { openBeside } from "./page.ts";
+import { comeBack, expect, hold, inside, mayLog, open, PHONE } from "./browser.ts";
+import { openBeside, strip } from "./page.ts";
 import { centre, left, places, project, said, UPRIGHT } from "./project.ts";
 import { type Person, person, published } from "./seed.ts";
 
@@ -106,5 +106,43 @@ describe("what is pressed, when its screen takes a while", () => {
     await expect(page).toHaveTitle(/^Wharf/);
     await expect(taken(page)).toHaveCount(0);
     stop();
+  });
+});
+
+describe("a page that takes a while", () => {
+  it("is asked for once when a newer version is to be shown, and the button looks pressed until then", async () => {
+    const boat = await published("Boat", "The boat is red.", { project: "Quay" });
+    const page = await open(boat, mika);
+    await expect(inside(page, "Boat").getByText("The boat is red.")).toBeVisible();
+    await published("Boat", "The boat is blue.", { over: boat, base_version: 1 });
+    await comeBack(page);
+    const show = strip(page).getByRole("button", { name: "Show it" });
+    let asked = 0;
+    page.on("request", (request) => (asked += Number(request.url().includes("/token?lease=1"))));
+    const goOn = await hold(page, /\/token\?lease=1/);
+    await show.click();
+    expect(await isTaken(show), "at once").toBe(true);
+    await show.click();
+    await show.press("Enter");
+    expect(asked).toBe(1);
+    goOn();
+    await expect(inside(page, "Boat").getByText("The boat is blue.")).toBeVisible();
+    await expect(strip(page)).toBeEmpty();
+  });
+
+  it("says that it is loading where it will be, until it is there", async () => {
+    const boat = await published("Boat", "The boat is red.", { project: "Quay" });
+    const tides = await published("Tides", "High at noon.", { project: "Quay" });
+    const page = await open(boat, mika);
+    await expect(inside(page, "Boat").getByText("The boat is red.")).toBeVisible();
+    const waits = centre(page).getByText("Loading…");
+    await expect(waits).toHaveCount(0);
+    const goOn = await hold(page, /\/c\/[^/]+\/!artifact\/doc\.html/);
+    await link(left(page), "Tides").first().click();
+    await expect(page).toHaveURL(tides);
+    await expect(waits).toBeVisible();
+    goOn();
+    await expect(inside(page, "Tides").getByText("High at noon.")).toBeVisible();
+    await expect(waits).toHaveCount(0);
   });
 });

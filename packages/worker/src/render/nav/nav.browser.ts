@@ -26,6 +26,7 @@ if (isInFrame && !IS_PUBLIC) {
   leadLinks(isInFrame);
 }
 if (isInFrame) {
+  tell({ type: "artifact:here" });
   keepPlace();
   // The token says that this is the page which the screen has opened: it tells no other what people have commented on.
   const ready = () => tell({ type: "artifact:ready", token });

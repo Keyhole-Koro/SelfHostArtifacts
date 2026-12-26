@@ -301,6 +301,17 @@
   }
 }
 
+/* In the place of a page that is not there yet, as soon as that takes longer than a moment (script/stage.browser.ts) */
+.desk > .waits {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: var(--ink-2);
+  pointer-events: none;
+  animation: late 0.2s 0.3s backwards;
+}
+
 /* ---- What there is to say of it, below it ---- */
 .strip:empty {
   display: none;

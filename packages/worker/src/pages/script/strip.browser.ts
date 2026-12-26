@@ -29,9 +29,16 @@ export class Strip<About extends string> {
     const shown = lines.find(({ isUrgent }) => isUrgent) ?? lines[0];
     const { words = "", act } = shown ?? {};
     this.#does = act?.does ?? (() => {});
+    // It looks pressed until that is done, and does it once however often it is pressed meanwhile.
+    const press = async ({ currentTarget }: Event) => {
+      const pressed = currentTarget as HTMLElement;
+      if (pressed.ariaBusy) return;
+      pressed.ariaBusy = "true";
+      await Promise.resolve(this.#does()).finally(() => (pressed.ariaBusy = null));
+    };
     // The same line stays: it is not said once more, and its button keeps the focus.
     if (this.element.textContent === words + (act?.says ?? "")) return;
-    const button = () => make("button", { type: "button", className: "btn", onclick: () => this.#does() }, act!.says);
+    const button = () => make("button", { type: "button", className: "btn", onclick: press }, act!.says);
     this.element.replaceChildren(...(words ? [make("p", {}, words)] : []), ...(act ? [button()] : []));
   }
 }

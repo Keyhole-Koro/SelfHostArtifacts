@@ -41,6 +41,8 @@ export type Carried = { label: string } & Target;
 
 /** From the script that every page's frame has (nav.js), and from the PDF screen. */
 export type FromFrame =
+  /** The page is in its frame: from now on it says itself what there is to wait for. */
+  | { type: "artifact:here" }
   | { type: "artifact:ready"; token: string }
   | { type: "artifact:navigate"; path: string }
   | { type: "artifact:paper"; file: string; page?: number }
