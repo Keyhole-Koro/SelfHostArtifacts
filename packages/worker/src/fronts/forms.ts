@@ -31,6 +31,7 @@ import {
   takeBackMoves,
 } from "./owner.ts";
 import { FRONT_REFUSED } from "./refused.ts";
+import { placeOf } from "./shape.ts";
 import { STANDARDS } from "./standard.ts";
 import { type ChangeRow, dayOf, deleteWish, insertWish } from "./store.ts";
 import { FRONT_WORDS } from "./words.ts";
@@ -93,10 +94,13 @@ interface Asked extends Pick<Visit, "lang" | "clock"> {
 /** A sentence of the history inside of another one. */
 const inside = (what: string): string => shortened(what, 60);
 
+/** With which words the history begins to say that a change was taken back, in whichever language that was done. */
+const TAKEN_BACK = Object.values(FRONT_WORDS).map(({ deeds }) => deeds.undid(""));
+
 /** What the history says of taking a change back. To take that back as well is to make the change again. */
 function takingBack({ what }: ChangeRow, lang: Lang): string {
-  const { undid } = FRONT_WORDS[lang].deeds;
-  return what.startsWith(undid("")) ? what.slice(undid("").length) : undid(inside(what));
+  const before = TAKEN_BACK.find((words) => what.startsWith(words));
+  return before ? what.slice(before.length) : FRONT_WORDS[lang].deeds.undid(inside(what));
 }
 
 const undone = ({ n, stays }: TakenBack): Did => [n ? "undone" : "nothing", stays.join()];
@@ -178,7 +182,13 @@ frontForms.post(`${FRONT}/arrange`, onlyOwner, fromForm, async (c) => {
     steps: (read) => stepsOf(read, block, to, after),
     what: (...shapes) => (isRemoval ? removed(namesGone(...shapes, lang)) : arranged),
   });
-  const did: Did = isRemoval ? made(change, "gone") : ["placed", to];
+  const did: Did = change ? (isRemoval ? ["made", change] : ["placed", to]) : [await whyNot()];
   // The block stays the chosen one, also for when its removal is undone.
   return c.redirect(addressAfter({ url: whence(c, fields), viewer: c.var.viewer }, ...did, { block }), 303);
+
+  /** Nothing had to be done: an agent has taken the block off meanwhile, or it stands there already. */
+  async function whyNot(): Promise<Done> {
+    const { shape } = await needFront(c.var.work, c.req.param("project"));
+    return placeOf(shape, block!) ? "same" : "gone";
+  }
 });

@@ -90,6 +90,33 @@ describe("a project whose pages came one after another", () => {
   });
 });
 
+describe("a log of more pages than its list has room for", () => {
+  it("has the one that is read in the list at the left, however old it is, and a way to all", async () => {
+    await fill("Annals", 130);
+    const inFront = read((await see("/p/Annals")).html, "left");
+    expect(inFront).toMatch(/^Top Pages 130 [\w ]+? Day 130 .* Day 31 Dec 20, 2025 All 130$/);
+    // Such a page has no version that could be shown, so one that was published stands in its place.
+    const old = await page("Annals", "The old one");
+    const at = (day: number) =>
+      env.DB.prepare(
+        "update artifacts set created_at = (select replace(created_at, ':00.', ':30.') from artifacts where id = ?) where id = ?",
+      )
+        .bind(`Annals${day}`, old)
+        .run();
+    const left = async () => partOf((await see(`/a/${old}`)).html, 'data-region="left"');
+    await at(20);
+    const far = await left();
+    expect(wordsOf(far)).toMatch(
+      /^Top Pages 131 All 131 December 2025 Day 24 .* Day 21 .* The old one .* Day 20 .* Day 1 Nov 20, 2025$/,
+    );
+    expect(far).toMatch(new RegExp(`href="/a/${old}"[^>]* aria-current="true"`));
+    await at(80);
+    expect(wordsOf(await left()), "it is among the newest").toMatch(
+      /^Top Pages 131 [\w ]+? Day 130 .* The old one .* All 131$/,
+    );
+  });
+});
+
 describe("the front for such a project", () => {
   it("is for at least eight pages that nobody has given an order", async () => {
     const cases: [string, "log" | "read", ...Parameters<typeof fill>][] = [

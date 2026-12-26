@@ -148,6 +148,18 @@ describe("the bar at the lower edge", () => {
       }
   });
 
+  it("has a line above it on a phone that is no higher than its buttons, when one turns an idea down", async () => {
+    await project("Skerry", "SKE");
+    await change("Skerry", { steps: [{ take_out: "next" }] });
+    for (const locale of ["en-US", "ja-JP"])
+      for (const did of ["refused", "explained"]) {
+        const page = await open(`/p/Skerry?did=${mika.tag}.${did}.1`, mika, { ...PHONE, locale });
+        const { height } = (await page.getByRole("status").boundingBox())!;
+        expect(height, `${did} in ${locale}`).toBeLessThan(50);
+        await page.close();
+      }
+  });
+
   it("has the line that says what was done right above it, also when the style comes after the scripts", async () => {
     await project("Dock", "DOC");
     for (const title of ["Paint the pier", "Count the boats", "Mend the nets", "Fill the tanks"])

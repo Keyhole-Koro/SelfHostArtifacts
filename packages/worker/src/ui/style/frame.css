@@ -52,7 +52,7 @@
   background: var(--fill-2);
 }
 .rail a[aria-current="page"] {
-  background: var(--paper);
+  background: var(--here);
   box-shadow: var(--edge);
   color: var(--ink);
   font-weight: 600;
@@ -80,7 +80,7 @@
   box-shadow: 0 0 0 2px var(--ground);
 }
 .rail a[aria-current="page"] :is(.count, .idea) {
-  box-shadow: 0 0 0 2px var(--paper);
+  box-shadow: 0 0 0 2px var(--here);
 }
 .rail hr {
   width: 30px;
@@ -130,7 +130,6 @@
   flex-direction: column;
 }
 .left {
-  --here: var(--paper);
   --here-edge: var(--edge);
   grid-area: left;
   padding: 13px 12px 20px;
@@ -376,7 +375,7 @@ a.grab,
   font-variant-numeric: tabular-nums;
 }
 .tab[aria-current] {
-  background: var(--paper);
+  background: var(--here);
   box-shadow: var(--edge);
   color: var(--ink);
   font-weight: 600;

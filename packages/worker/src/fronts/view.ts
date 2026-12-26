@@ -10,7 +10,7 @@ import { changesBetween } from "./names.ts";
 import { drawAddition, drawNewPlaces, drawOffer } from "./panel.ts";
 import { isLine, type Mark, type Marks } from "./regions.ts";
 import { frontAddress } from "./scene.ts";
-import { differences, idsIn, movedIn, placeOf } from "./shape.ts";
+import { differences, idsIn, movedIn, placeOf, written } from "./shape.ts";
 import { STANDARD_SHAPES } from "./standard.ts";
 import { type ChangeRow, dayOf } from "./store.ts";
 import { FRONT_WORDS } from "./words.ts";
@@ -104,9 +104,11 @@ function marksOf(it: Around, shape: Shape): Pick<View, "marks" | "above" | "hasN
   return { marks: marks.set(asks, { ...marks.get(asks), ideas }), hasNew };
 }
 
-/** What an idea does that looks different in a window without room for panes. */
+/** What an idea does that looks different in a window without room for panes, where choices stand above the lists. */
 function narrowIn(now: Shape, idea: Shape): (Pane | "folded")[] {
-  const panes = panesWith(tapeOn(idea, now), idea);
+  const inPane = ({ frame }: Shape, pane: Pane) =>
+    written((frame[pane] ?? []).filter(({ show }) => pane === "right" || show !== "pick"));
+  const panes = (["left", "right"] as const).filter((pane) => inPane(now, pane) !== inPane(idea, pane));
   return differences(now, idea).includes("folded") ? [...panes, "folded"] : panes;
 }
 

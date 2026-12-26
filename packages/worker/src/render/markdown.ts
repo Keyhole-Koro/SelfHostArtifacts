@@ -36,7 +36,7 @@ export function firstLine(md: string, max = 160): string {
   const under = (text: string) => (heading ? `${heading}${/[:：.。!！?？]$/.test(heading) ? "" : ":"} ${text}` : text);
   for (const line of md.split("\n")) {
     if (!line.trim()) continue;
-    const text = wordsOf(line.trim().slice(0, max * 4));
+    const text = wordsOf(line.trim().slice(0, max * 12));
     if (!text || /^[-|:\s`~+]+$/.test(text)) continue;
     if (/^\s{0,3}#{1,6}\s/.test(line)) heading = text;
     else if (/^\s{0,3}>/.test(line)) quoted ||= under(text);

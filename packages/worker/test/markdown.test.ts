@@ -377,7 +377,7 @@ describe("markdown of issues", () => {
 
   it("cuts a long line between letters as one sees them, and not inside a number", () => {
     const family = "👨‍👩‍👧";
-    expect(firstLine(family.repeat(5), 20)).toBe(`${family.repeat(2)}…`);
+    expect(firstLine(family.repeat(5), 3)).toBe(`${family.repeat(2)}…`);
     expect(firstLine("10% → 30% → 100%", 14)).toBe("10% → 30% → …");
     expect(firstLine("It costs 12,500 at most", 14)).toBe("It costs …");
     expect(firstLine("It costs 12. Not more", 13)).toBe("It costs 12.…");
