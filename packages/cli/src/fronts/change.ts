@@ -63,16 +63,18 @@ export const change = operation({
       what: value,
       why: value,
     },
-    input: ({ options: { base, steps, undo, wish, what, ...o }, usage }) => {
+    input: ({ options: { project, base, steps, undo, asked, wish, what, why }, usage }) => {
       const read = numberOf(base, "base", 0);
       if (read === undefined || what === undefined) throw usage();
       return {
-        ...o,
+        project,
         base: read,
         steps: stepsOf(fileOf(steps, "steps")),
         undo: numberOf(undo, "undo"),
+        asked,
         wish: numberOf(wish, "wish"),
         what,
+        why,
       };
     },
   },

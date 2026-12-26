@@ -51,6 +51,7 @@ export interface Syntax<O extends Options = Options, Least extends number = numb
 export interface Line<O extends Options = Options, Least extends number = number> {
   /** The words after its name. */
   words: Words<Least>;
+  /** Its own options, and with them those that every command takes: name what is sent on. */
   options: Given<O>;
   /** What to throw when they make no sense together. */
   usage(): ArtifactError;

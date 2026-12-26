@@ -166,6 +166,13 @@ describe("changing a front", () => {
     expect(sent).toEqual({ project: "Harbor", base: 0, wish: 7, what: "It", why: "It does already" });
   });
 
+  it("keeps the options that every command takes to itself", async () => {
+    const { stdout, stderr } = await f.run(line("--asked", "Do", "--profile", "default", "--json"));
+    expect(stderr).toBe("");
+    expect(JSON.parse(stdout)).toMatchObject({ change: 5, became: "counts" });
+    expect(sent).toEqual({ project: "Harbor", base: 0, what: "It", asked: "Do" });
+  });
+
   it("tells an agent, which sees no screen, what became of it", async () => {
     const { call } = await agent();
     const told = async (answer: Partial<FrontChangeResponse>) => {
