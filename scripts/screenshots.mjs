@@ -72,7 +72,9 @@ const ISSUES = [
     "--ask",
     "Two devices can change the same note while one of them is offline. What should win?\n\n- **The last one to arrive** is simple, but the other text disappears without a word.\n- **Keep both** never loses anything, and leaves the reader with two notes to join.",
     "--choice",
-    "Keep both for notes, the last one for settings (recommended)",
+    "Keep both for notes, the last one for settings",
+    "--recommend",
+    "Keep both for notes, the last one for settings",
     "--choice",
     "Always the last one to arrive",
     "--choice",
@@ -321,8 +323,9 @@ async function main() {
       const page = await context.newPage();
       await page.goto(`${origin}/auth/login?next=${encodeURIComponent(path)}`);
       await page.waitForLoadState("networkidle");
-      if (path.startsWith("/a/")) await page.frameLocator("#frame").locator("h1").waitFor();
-      if (shot.tab) await page.frameLocator("#frame").getByRole("tab", { name: shot.tab }).click();
+      const frame = page.frameLocator(".stage iframe").first();
+      if (path.startsWith("/a/")) await frame.locator("h1").waitFor();
+      if (shot.tab) await frame.getByRole("tab", { name: shot.tab }).click();
       await page.waitForTimeout(700); // charts and fonts settle
       await page.screenshot({ path: join(OUT, `${shot.name}.png`) });
       await context.close();

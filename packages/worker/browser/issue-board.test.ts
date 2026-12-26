@@ -176,14 +176,25 @@ describe("carrying an issue with a finger", { skip: BROWSER !== "chromium" }, ()
     const page = await board("Strait", "STR", { "Trim the sail": { state: "backlog" } }, PHONE);
     const from = await place(card(page, "Trim the sail"));
     const hand = await finger(page);
+    // However slow this computer is, the finger does not rest.
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 1000);
     await hand.put(from);
     await hand.move(from, { x: from.x - 150, y: from.y });
     await expect(ghost(page)).toHaveCount(0);
     await hand.lift();
     await expect.poll(() => far(page)).toBeGreaterThan(200);
+    await page.clock.resume();
+    // It goes on to the next column by itself, which has to be over.
+    await expect(async () => {
+      const before = await far(page);
+      await page.waitForTimeout(100);
+      expect(await far(page)).toBe(before);
+    }).toPass();
     await centre(page)
       .locator(".board")
       .evaluate((one) => one.scrollTo({ left: 0, behavior: "instant" }));
+    await expect.poll(async () => (await place(card(page, "Trim the sail"))).x).toBe(from.x);
 
     await hand.put(from);
     await expect(ghost(page)).toBeVisible();
