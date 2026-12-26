@@ -38,14 +38,17 @@ describe("a step that cannot be taken", () => {
       [{ put: { id: "Page" } }, "steps.0.put.id: an id begins with a small letter"],
       [{ look: { sign: "boat" } }, 'steps.0.look.sign: Invalid option: expected one of "bars"|"book"'],
       [{ look: null }, "steps.0.look: "],
-      [{ fold: "left" }, "steps.0.fold: Invalid input: expected array"],
       [{ fold: ["header", "footer"] }, 'steps.0.fold.0: Invalid option: expected one of "left"|"right"'],
     ] as const)
       expect(await answerToStep(step), JSON.stringify(step)).toContain(`400 ${reason}`);
+    for (const fold of ["left", ["left", "right", "left"]])
+      expect(await answerToStep({ fold }), JSON.stringify(fold)).toBe(
+        '400 steps.0.fold: names the panes that are folded at first: [ "left", "right" ], one of them, or [] for none',
+      );
   });
 
   it("is told what a step is when it is none", async () => {
-    for (const step of [{}, { move: "page" }, "take_out", null, { take_out: "page", fold: ["left"] }])
+    for (const step of [{}, { move: "page", in: "left" }, "take_out", null, { take_out: "page", fold: ["left"] }])
       expect(await answerToStep(step), JSON.stringify(step)).toContain(
         '400 steps.0: is no step. A step is { "put": { "id": … }',
       );
@@ -99,6 +102,9 @@ describe("a change that says two things, or not enough", () => {
     expect(await answerTo({ step: steps, asked: "Fold it" })).toBe('400 Unrecognized key: "step"');
     expect(await answerTo({ undo: 1, steps, asked: "Fold it" })).toBe(
       "400 steps: Send undo first, then the steps on what it left.",
+    );
+    expect(await answerTo({ steps: [], asked: "Fold it" })).toBe(
+      "400 steps: is an empty list. Leave it out to say that nothing needs to change.",
     );
     expect((await front("Pier")).history).toEqual([]);
   });

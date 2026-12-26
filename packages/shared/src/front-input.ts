@@ -79,20 +79,30 @@ const look = z.strictObject({ sign: z.enum(PROJECT_SIGNS).optional(), colour: z.
 export type ProjectLook = z.infer<typeof look>;
 
 const region = z.enum(REGIONS);
-export const frontStepSchema = z.union(
-  [
-    z
-      .strictObject({ put: z.looseObject({ id }), in: region.optional(), after: id.nullable().optional() })
-      .describe(
-        "A new block with all that it says, or a block that is there with only what changes: null takes something away. " +
-          "in: the region, for a new block or to move it. after: the block before it, null for the first place; else it stays or comes last.",
-      ),
-    z.strictObject({ take_out: id }).describe("Removes a block. Its rows stay where they are."),
-    z.strictObject({ fold: z.array(z.enum(["left", "right"])).max(2) }).describe("Which panes are folded at first"),
-    z.strictObject({ look }).describe("The sign and the colour that the project is known by"),
-  ],
-  'is no step. A step is { "put": { "id": … }, "in": …, "after": … }, { "take_out": <id> }, { "fold": [ … ] } or { "look": { … } }',
-);
+const PANES = 'names the panes that are folded at first: [ "left", "right" ], one of them, or [] for none';
+const NO_STEP =
+  'is no step. A step is { "put": { "id": … }, "in": …, "after": … }, { "take_out": <id> }, { "fold": [ … ] } or { "look": { … } }';
+const steps = {
+  put: z
+    .strictObject({ put: z.looseObject({ id }), in: region.optional(), after: id.nullable().optional() })
+    .describe(
+      "A new block with all that it says, or a block that is there with only what changes: null takes something away. " +
+        "in: the region, for a new block or to move it. after: the block before it, null for the first place; else it stays or comes last.",
+    ),
+  take_out: z.strictObject({ take_out: id }).describe("Removes a block. Its rows stay where they are."),
+  fold: z
+    .strictObject({
+      fold: z.array(z.enum(["left", "right"]), PANES).refine((panes) => new Set(panes).size === panes.length, PANES),
+    })
+    .describe("Which panes are folded at first"),
+  look: z.strictObject({ look }).describe("The sign and the colour that the project is known by"),
+};
+const isOneOfThem = (step: unknown) => Object.keys(steps).some((verb) => verb in Object(step));
+/** What has none of the four verbs is answered with what a step is, and not with what it lacks to be the one most like it. */
+export const frontStepSchema = z
+  .any()
+  .refine(isOneOfThem, NO_STEP)
+  .pipe(z.union(Object.values(steps), NO_STEP));
 export type FrontStep = z.infer<typeof frontStepSchema>;
 
 /** What an agent sends: steps, or the number of a change to take back, or neither, when nothing needs to change. */
@@ -100,7 +110,11 @@ export const frontChangeSchema = z
   .strictObject({
     project: projectSchema,
     base: z.int().min(0).describe("The number of the change that you have read (front_read), 0 when there was none"),
-    steps: z.array(frontStepSchema).min(1).max(20).optional(),
+    steps: z
+      .array(frontStepSchema)
+      .min(1, "is an empty list. Leave it out to say that nothing needs to change.")
+      .max(20, "has more than 20 steps. Send the others as another change.")
+      .optional(),
     undo: z.int().min(1).optional().describe("Takes this change back, instead of steps"),
     wish: z
       .int()

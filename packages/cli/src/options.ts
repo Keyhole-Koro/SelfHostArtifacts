@@ -132,6 +132,9 @@ export function fileOf(file: string | undefined, name: string): string | undefin
   try {
     return readFileSync(file === "-" ? 0 : file, "utf8");
   } catch {
-    throw new ArtifactError(`--${name}: ${file} cannot be read.`, "file_not_found");
+    throw new ArtifactError(
+      `--${name} takes a file, or - for what is piped in; ${file} cannot be read.`,
+      "file_not_found",
+    );
   }
 }
