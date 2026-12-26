@@ -82,7 +82,7 @@ describe("the issues of a project", () => {
     const { to } = await send("/projects/Lighthouse/issues", { key: "lig" });
     const { html } = await see(to);
     expect(toast(html)).toBe("The issues can begin");
-    expect(section(html, "issues")).toContain("They are called LIG-1, LIG-2 and so on.");
+    expect(section(html, "issues")).toContain("They are called LIG-1, LIG-2 and so on. 0 open");
     expect(html).toContain('href="/p/Lighthouse/issues"');
 
     await page("Lagoon", "Depths");
