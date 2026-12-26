@@ -90,12 +90,15 @@ interface Asked extends Pick<Visit, "lang" | "clock"> {
   fields: Fields;
 }
 
+/** With which words the history begins to say that a change was taken back, in whichever language that was done. */
+const TAKEN_BACK = Object.values(FRONT_WORDS).map(({ deeds }) => deeds.undid(""));
+
 /** What the history says of taking a change back. To take that back as well is to make the change again. */
 function takingBack({ what }: ChangeRow, lang: Lang): string {
-  const { undid } = FRONT_WORDS[lang].deeds;
-  if (what.startsWith(undid(""))) return what.slice(undid("").length);
+  const before = TAKEN_BACK.find((words) => what.startsWith(words));
+  if (before) return what.slice(before.length);
   const letters = [...what];
-  return undid(letters.length > 60 ? `${letters.slice(0, 59).join("")}…` : what);
+  return FRONT_WORDS[lang].deeds.undid(letters.length > 60 ? `${letters.slice(0, 59).join("")}…` : what);
 }
 
 const undone = ({ n, stays }: TakenBack): Did => [n ? "undone" : "nothing", stays.join()];

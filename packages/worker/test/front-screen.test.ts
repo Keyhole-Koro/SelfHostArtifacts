@@ -263,6 +263,10 @@ describe("the history", () => {
     expect(await newest()).toBe("Taken back: Back to the screen as of Jan 5, 2020");
     await said("4/undo");
     expect(await newest(), "it is as it was after the first of these").toBe("Back to the screen as of Jan 5, 2020");
+    await said("5/undo", "ja");
+    expect(await newest()).toBe("取り消し：Back to the screen as of Jan 5, 2020");
+    await said("6/undo");
+    expect(await newest(), "in whichever language it was taken back").toBe("Back to the screen as of Jan 5, 2020");
     expect(await said("1/return"), "nothing has changed since").toBe("The screen is like that already");
     expect(await said("2/return", "ja"), "the time tells it from the others of the day").toMatch(
       /^\d+:\d\dの画面に戻しました 元に戻す$/,
