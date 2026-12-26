@@ -58,7 +58,7 @@ describe("an issue beside a list", () => {
       const about = { title: key, branch: `wall-${n}`, body: "", into_default: true, by: "sam" };
       return { url: `https://github.com/x/wall/pull/${n}`, state, ...about };
     };
-    await json("POST", "/api/v1/issues/pulls", { pulls: [pull(7, "open"), pull(8, "closed")] });
+    await json("POST", "/api/v1/issues/pulls", { pulls: [pull(6, "merged"), pull(7, "open"), pull(8, "closed")] });
     await json("PATCH", `/api/v1/issues/${key}`, { state: "in_review" });
     const pane = await beside(key);
     expect(linkTo(pane, "View PR"), "the one that is open").toBe("https://github.com/x/wall/pull/7");
@@ -84,6 +84,13 @@ describe("an issue beside a list", () => {
     expect(await filled()).toEqual(["Answer"]);
   });
 
+  it("has a question that waits above all else, and not once more among the comments", async () => {
+    const key = await issue("Harbor", "Choose a rope", { decision: "Hemp or steel?" });
+    const pane = await beside(key);
+    expect(pane.split("Hemp or steel?")).toHaveLength(2);
+    expect(pane).not.toContain("Comments");
+  });
+
   it("has what was said last, the newest first, and of a long comment the beginning", async () => {
     const key = await issue("Harbor", "Count the ropes", { state: "todo" });
     for (const body of ["One", "Two", "Three", `Four\n\n${"All of them are wet.\n\n".repeat(50)}`])
@@ -92,6 +99,8 @@ describe("an issue beside a list", () => {
     expect([...talk.matchAll(/<div class="md"><p>(\w+)/g)].map(([, first]) => first)).toEqual(["Four", "Three", "Two"]);
     expect(wordsOf(`>${talk}`)).toMatch(/^4 Your agent \(laptop\) \d+:\d\d Four .* Read on .* Three/);
     expect(talk.match(/Read on/g), "of the long one only").toHaveLength(1);
+    const [, id] = /<article class="comment" id="c-([^"]+)"/.exec(talk)!;
+    expect(talk, "its time leads to where all of them are").toContain(`<a href="/issues/${key}#c-${id}"><time`);
   });
 });
 
