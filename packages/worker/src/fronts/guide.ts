@@ -10,7 +10,6 @@ import {
 } from "@artifact/shared";
 import { DAYS_BETWEEN_ADDITIONS } from "./consent.ts";
 import type { Front } from "./fronts.ts";
-import { written } from "./shape.ts";
 import { STANDARD_SHAPES } from "./standard.ts";
 import { stepsBack } from "./steps.ts";
 
@@ -90,9 +89,12 @@ function where(show: keyof typeof FRONT_BLOCKS): string {
   return FRONT_BLOCKS[show].join(", ");
 }
 
-/** What to think about in a project that still has the front that it began with, though it would begin with another one today. */
-export function hintFor({ standard, fits, shape }: Front): { say: string; steps: FrontStep[] } | undefined {
-  if (fits === standard || written(shape) !== written(STANDARD_SHAPES[standard])) return undefined;
+/**
+ * What to think about in a project that still has the front that it began with, though it would begin with another one today.
+ * Once somebody has changed the front, or found that it is good as it is, that holds, as it does for the note (note.ts).
+ */
+export function hintFor({ standard, fits, shape, newest }: Front): { say: string; steps: FrontStep[] } | undefined {
+  if (newest || fits === standard) return undefined;
   return {
     say: `It still has the front for ${STANDARD_IS_FOR[standard]} that it began with. With what is in it now, it would begin with the one for ${STANDARD_IS_FOR[fits]}, to which these steps lead.`,
     steps: stepsBack(STANDARD_SHAPES[fits], shape, shape).steps,
