@@ -260,7 +260,7 @@ describe("what was done to an issue", () => {
     const { html } = await see(`/issues/${key}`);
     const hidden = hiddenIn(html, `/issues/${key}/comments`);
     const answered = await send(`/issues/${key}/comments`, { ...hidden, choice: "Chain" });
-    expect(answered.to).toBe(`/issues/${key}?${did(`answered.${key}`)}`);
+    expect(answered.to).toMatch(new RegExp(`^/issues/${key}\\?${did(`answered.${key}`)}\\.\\w+$`));
     const after = (await see(answered.to)).html;
     expect(wordsOf(toast(after))).toContain(`${key} is answered: “Chain” Undo`);
     expect(wordsOf(block(after, "talk"))).toMatch(

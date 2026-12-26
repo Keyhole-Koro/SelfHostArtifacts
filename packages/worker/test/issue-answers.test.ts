@@ -168,13 +168,22 @@ describe("the line after an answer", () => {
     expect((await read(key)).questions).toEqual([]);
   });
 
-  it("is about an answer of whoever looks, and is none when that is gone", async () => {
+  it("is about that answer, whatever they have answered since, and is none when it is gone", async () => {
     const key = await issue("Harbor", "Coil the ropes", COLOURS);
-    const said = `/p/Harbor?${did(`answered.${key}`)}`;
-    const { html } = await see(said);
-    expect(html).not.toContain('class="toast"');
-    await json("POST", `${api}/${key}/comments`, { body: "They said red.", settles: true });
-    expect((await see(said)).html).not.toContain('class="toast"');
+    await asking(key, "How many?");
+    const back = `/p/Harbor?${did(`answered.${key}`)}`;
+    const { to } = await answer(key, { back, choice: "Red" });
+    await answer(key, { back, body: "Two" });
+    expect(wordsOf(await lineAt(to))).toContain(`${key} is answered: “Red” Undo`);
+    const [red] = (await read(key)).comment_list.filter((comment: any) => comment.answers);
+    await send(`${key}/comments/${red.id}/delete`, { back: "/p/Harbor" });
+    expect(await lineAt(to)).toBe("");
+  });
+
+  it("is about nothing that somebody else wrote", async () => {
+    const key = await issue("Harbor", "Stow the ropes", COLOURS);
+    const { id } = await json("POST", `${api}/${key}/comments`, { body: "They said red.", settles: true });
+    expect(await lineAt(`/p/Harbor?${did(`answered.${key}.${id}`)}`)).toBe("");
   });
 });
 

@@ -53,17 +53,12 @@ export interface JustSaid {
   body: string;
 }
 
-/**
- * Their last answer to the issue of which the screen is to say that it is answered, or their last comment on the one whose
- * agent is told something; nothing on any other screen.
- */
+/** The comment of theirs that the address names, on a screen that is to say what they have answered or told an agent. */
 export function justSaidQuery(screen: Screen): Sql {
   const { what, about = "" } = justDone(screen) ?? {};
   if (what !== "answered" && what !== "told") return sql`select null where false`;
-  const [tracker = "", number] = about.split("-");
-  return sql`select c.id, c.body from ${ISSUES_BY_KEY} join issue_comments c on c.issue_id = i.id
-    where t.key = ${tracker} and i.number = ${Number(number)} and c.answers = ${what === "answered" ? 1 : 0}
-      and c.author_user = ${screen.viewer.userId} order by c.created_at desc, c.n desc limit 1`;
+  const [, id] = about.split(".");
+  return sql`select id, body from issue_comments where id = ${id ?? null} and author_user = ${screen.viewer.userId}`;
 }
 
 const WORDS = inLanguages({

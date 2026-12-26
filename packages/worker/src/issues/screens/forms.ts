@@ -42,12 +42,13 @@ async function itsComment(c: C): Promise<{ issue: IssueRow; comment: CommentRow 
 }
 
 /**
- * A form says in `back` what the screen is to say when it is done (addressAfter): what it is about, but not yet what
- * became of it. That stands here: "moved.HAR-3.todo" was in "todo", and "moved.HAR-3.todo.done" is in "done" now.
+ * A form says in `back` what the screen is to say when it is done (addressAfter), but not yet what has come of it. That
+ * is put behind it here: "moved.HAR-3.todo" was in "todo", and "moved.HAR-3.todo.done" is in "done" now;
+ * "answered.HAR-3.<its id>" names the comment with the answer.
  */
+const withResult = (back: string | undefined, result: string): string | undefined =>
+  back?.replace(/(\.(?:moved|answered|told)\.[\w.-]+)$/, `$1.${result}`);
 const settledInstead = (back: string | undefined): string | undefined => back?.replace(/\.answered\./, ".settled.");
-const movedTo = (back: string | undefined, key: string, state: string): string | undefined =>
-  back?.replace(new RegExp(`(\\.moved\\.${key}\\.\\w+)$`), `$1.${state}`);
 
 /**
  * Where a form goes back to: the screen it was sent from (`back`): home, a page, one of the issues or of a project. Else
@@ -88,7 +89,7 @@ issueForms.post(KEY, passkeyed, fromForm, async (c) => {
   if (change["waiting"]) checkOwner(c.var.viewer.role);
   const { row } = await updateIssue(c.var.work, issue, checked(issueUpdateSchema, change));
   const key = keyOf(row);
-  return c.redirect(backTo(c, movedTo(f.one("back"), key, row.state), key), 303);
+  return c.redirect(backTo(c, withResult(f.one("back"), row.state), key), 303);
 });
 
 issueForms.post(`${KEY}/box`, passkeyed, fromForm, async (c) => {
@@ -126,7 +127,8 @@ issueForms.post(`${KEY}/comments`, passkeyed, fromForm, async (c) => {
   const id = decides
     ? await answer(work, issue, { body, replyTo, asOf })
     : await addComment(work, issue, { body, replyTo });
-  return c.redirect(back ? backTo(c, back, keyOf(issue)) : `/issues/${keyOf(issue)}#c-${id}`, 303);
+  const to = back ? backTo(c, withResult(back, id), keyOf(issue)) : `/issues/${keyOf(issue)}#c-${id}`;
+  return c.redirect(to, 303);
 });
 
 issueForms.post(`${KEY}/comments/:id`, passkeyed, fromForm, async (c) => {

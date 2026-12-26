@@ -92,7 +92,7 @@ describe("home", () => {
     expect(html).toContain('href="/issues?issues.waiting=true"');
     const form = hiddenIn(html, "/issues/ALM-1/comments");
     const answer = await send("/issues/ALM-1/comments", { ...form, choice: "This" });
-    expect(answer).toMatchObject({ status: 303, to: `/?${did("answered.ALM-1")}` });
+    expect(answer.to).toMatch(new RegExp(`^/\\?${did("answered.ALM-1")}\\.\\w+$`));
     const after = (await see(answer.to)).html;
     expect(on(after, "waiting")).toMatch(/^Waiting for you 4 Which day\?/);
     const line = after.split('class="toast"')[1]!;

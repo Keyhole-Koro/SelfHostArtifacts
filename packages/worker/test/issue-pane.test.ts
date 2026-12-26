@@ -118,15 +118,14 @@ describe("the field for the agent at the foot of an issue", () => {
       return send(action!, hiddenIn(line, action!));
     };
     const told = await tell("Not in the rain.");
-    expect(told).toBe(`/p/Harbor?open=${key}&${did(`told.${key}`)}`);
+    expect(told).toMatch(new RegExp(`^/p/Harbor\\?open=${key}&${did(`told.${key}`)}\\.\\w+$`));
     expect(wordsOf(await beside(key))).toMatch(/Comments You \d+:\d\d Not in the rain\. Open the issue$/);
     const said = await line(told);
     expect(wordsOf(said)).toContain(`Sent to ${key} Undo`);
     expect((await undo(said)).to).toBe(`/p/Harbor?open=${key}&${did("undone")}`);
     expect(wordsOf(await beside(key))).not.toContain("Not in the rain.");
 
-    await tell("Not in the wind.");
-    const again = await line(told);
+    const again = await line(await tell("Not in the wind."));
     await say(key, "I take them in, then.");
     expect(await undo(again)).toMatchObject({
       status: 409,
