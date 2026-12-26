@@ -6,10 +6,13 @@ SelfHostArtifacts is called **Okiba** now, and most of it was built anew.
 
 ### What you have to do
 
-Your site keeps its address, pages, passkeys, computers and secrets. Update it as always (`pnpm run deploy`, or a push to
-`publish`); leave the names in `wrangler.toml` as they are.
+First the site. It keeps its address, pages, passkeys, computers and secrets. Update it as always (`pnpm run deploy`, or a
+push to `publish`); leave the names in `wrangler.toml` as they are.
 
-On each computer:
+Then reload the tabs that are open, on tablets and phones too: a screen of the old site may take a comment and not show it.
+What you began to write in an issue is still there afterwards; in an open editor of a page, save first.
+
+Then each computer. Close your agents, and run:
 
 ```bash
 npm rm -g @keyhole-koro/artifacts        # first: both packages bring the command `artifact`
@@ -17,11 +20,16 @@ npm i -g @keyhole-koro/okiba
 okiba setup --skip-login                 # the tools and skills under their new names; the pairing stays
 ```
 
-Then start your agents again. If you had allowed the tools of the old name (`mcp__artifact__publish` and so on), allow
-those of the new one: `mcp__okiba__…`.
+Then start your agents again. One that kept running may say that the vault's key cannot be read: the key is not lost, and
+needs no replacing. If you had allowed the tools of the old name (`mcp__artifact__publish` and so on), allow those of the
+new one: `mcp__okiba__…`.
 
 Nothing else has to change at once. `artifact` still runs the command, `ARTIFACT_…` and `artifact-set.json` are still read,
-and `~/.config/artifact` stays in use where it is. Computers that you update later go on working with the new site.
+and `~/.config/artifact` stays in use where it is. Computers that you update later go on working with the new site; where it
+tells them to run `okiba`, run `artifact` there.
+
+Only for a very large site: the update writes a row for every different file of all pages and versions, and Cloudflare's
+free plan has 100,000 written rows a day. With more than some 70,000 files, update on the paid plan.
 
 ### New
 
