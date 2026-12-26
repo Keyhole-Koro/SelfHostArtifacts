@@ -29,7 +29,7 @@ import { Pictures } from "./pictures.browser.ts";
 import { placeInMarkdown, placeInText } from "./place.ts";
 import { schema } from "./schema.ts";
 import { Tools } from "./tools.browser.ts";
-import { TYPING } from "./typing.ts";
+import { TYPING, tabStays } from "./typing.ts";
 import { notes, presses, selected, views } from "./views.browser.ts";
 import { write } from "./write.ts";
 
@@ -78,6 +78,7 @@ export class TextSheet implements Sheet<Body> {
         notes,
         selected,
         ...TYPING,
+        tabStays((hasStayed) => this.#editor.say("hint", hasStayed ? { words: t.tabStays } : undefined)),
         pastingBlocks,
         // While it is on its way to the site, nothing in it changes.
         new Plugin({ filterTransaction: (tr) => !this.#isHeld || !tr.docChanged }),

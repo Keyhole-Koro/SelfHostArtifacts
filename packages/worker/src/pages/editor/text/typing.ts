@@ -16,7 +16,7 @@ import {
 import { keymap } from "prosemirror-keymap";
 import type { MarkType, Node } from "prosemirror-model";
 import { liftListItem, sinkListItem, splitListItem } from "prosemirror-schema-list";
-import { type Command, type EditorState, type Plugin, TextSelection, type Transaction } from "prosemirror-state";
+import { type Command, type EditorState, Plugin, TextSelection, type Transaction } from "prosemirror-state";
 import { addRowAfter, goToNextCell, isInTable, selectedRect, TableMap, tableEditing } from "prosemirror-tables";
 import { valueIn } from "../../../render/doc/fields.ts";
 import { macroAt } from "../../../render/macros.ts";
@@ -208,7 +208,7 @@ const KEYS: Record<string, Command> = {
   Enter: chainCommands(turnLine, nextCell(true), nextItem, baseKeymap["Enter"]!),
   "Shift-Enter": chainCommands(newlineInCode, newLine),
   "Mod-Enter": chainCommands(tick, baseKeymap["Mod-Enter"]!),
-  // Where there is nothing to move, the key leads out of the text as everywhere.
+  // Where there is nothing to move, the key does nothing (tabStays).
   Tab: chainCommands(nextCell(false), sinkListItem(nodes.item), indent),
   "Shift-Tab": chainCommands(goToNextCell(-1), liftListItem(nodes.item)),
   ArrowRight: outOfCode,
@@ -227,6 +227,34 @@ const KEYS: Record<string, Command> = {
   "Mod-Shift-8": DEEDS.bullets.does,
   "Mod-Shift-9": DEEDS.tasks.does,
 };
+
+/**
+ * Tab stays in the text where it has nothing to move: whoever presses it from habit goes on writing, and no letter goes
+ * to whatever stands after the text. Escape, then Tab, leads out of it, forwards or backwards. `said` hears when the
+ * key has stayed, and when that is over. It comes after all others that take the key.
+ */
+export function tabStays(said: (hasStayed: boolean) => void): Plugin {
+  /** Escape was the key before. */
+  let isLeaving = false;
+  let hasStayed = false;
+  const say = (now: boolean) => {
+    if (now !== hasStayed) said(now);
+    hasStayed = now;
+  };
+  return new Plugin({
+    props: {
+      handleKeyDown(_, { key, ctrlKey, metaKey, altKey }) {
+        if (key === "Shift") return false;
+        const leaves = isLeaving;
+        isLeaving = key === "Escape";
+        const stays = key === "Tab" && !leaves && !ctrlKey && !metaKey && !altKey;
+        say(stays);
+        return stays;
+      },
+      handleDOMEvents: { blur: () => say(false) },
+    },
+  });
+}
 
 /** All that a text in the editor hears and keeps right by itself. */
 export const TYPING: readonly Plugin[] = [

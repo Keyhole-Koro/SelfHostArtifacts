@@ -109,7 +109,10 @@ class ItemView implements NodeView {
   update(node: Node): boolean {
     if (!node.sameMarkup(this.#node)) return false;
     const box = this.dom.querySelector<HTMLInputElement>(":scope > input");
-    if (box) box.ariaLabel = node.firstChild!.textContent;
+    if (!box) return true;
+    box.ariaLabel = node.firstChild!.textContent;
+    // The text is one stop for Tab. A box is ticked with a press, or with Ctrl+Enter where one writes.
+    box.tabIndex = -1;
     return true;
   }
 }
