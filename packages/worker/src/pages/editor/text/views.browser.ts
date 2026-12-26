@@ -1,5 +1,5 @@
 /** What the editor shows in another way than the page: pictures from where they are now, what only the page can show, … */
-import type { Node } from "prosemirror-model";
+import { DOMSerializer, type Node } from "prosemirror-model";
 import { Plugin, TextSelection } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorProps, type EditorView, type NodeView } from "prosemirror-view";
 import { includedId, macroAt } from "../../../render/macros.ts";
@@ -90,8 +90,33 @@ function macroView({ attrs: { text } }: Node, titles: ReadonlyMap<string, string
   return { dom };
 }
 
+// --- Tasks ---
+
+/** An item of a list, as the schema draws it. The box of a task is called what stands beside it. */
+class ItemView implements NodeView {
+  readonly dom: HTMLElement;
+  readonly contentDOM: HTMLElement;
+  readonly #node: Node;
+
+  constructor(node: Node) {
+    const { dom, contentDOM } = DOMSerializer.renderSpec(document, nodes.item.spec.toDOM!(node));
+    this.dom = dom as HTMLElement;
+    this.contentDOM = contentDOM!;
+    this.#node = node;
+    this.update(node);
+  }
+
+  update(node: Node): boolean {
+    if (!node.sameMarkup(this.#node)) return false;
+    const box = this.dom.querySelector<HTMLInputElement>(":scope > input");
+    if (box) box.ariaLabel = node.firstChild!.textContent;
+    return true;
+  }
+}
+
 /** `titles`: those of the pages whose text this one shows. */
 export const views = (files: Files, titles: ReadonlyMap<string, string>): NonNullable<EditorProps["nodeViews"]> => ({
+  item: (node) => new ItemView(node),
   picture: (node) => new PictureView(node, files),
   macro: (node) => macroView(node, titles),
 });

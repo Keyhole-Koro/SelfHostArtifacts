@@ -87,8 +87,7 @@ function tooFaint(): string[] {
 
 /** Of what a screen reader says, the controls that it can only call "button" or "link". */
 function nameless(heard: string): string[] {
-  // To do: checkboxes too. In the text of a page or an issue they have no name yet.
-  const lines = heard.matchAll(/^\s*- (button|link|textbox|searchbox|combobox|radio|img)(?: \[.*\])*:?$/gm);
+  const lines = heard.matchAll(/^\s*- (button|checkbox|link|textbox|searchbox|combobox|radio|img)(?: \[.*\])*:?$/gm);
   return Array.from(lines, ([, kind]) => `there is a ${kind} without a name`);
 }
 

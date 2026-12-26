@@ -20,7 +20,7 @@ const html = (md: string, more: Partial<MarkdownOptions> = {}) => renderMarkdown
 const ALLOWED: Record<string, string[]> = {
   a: ["class", "href", "title", "target", "rel"],
   img: ["src", "alt", "loading"],
-  input: ["type", "checked", "disabled", "data-box", "data-text"],
+  input: ["type", "checked", "disabled", "data-box", "data-text", "aria-label"],
   ol: ["start"],
   li: ["class"],
   pre: ["data-lang"],
@@ -147,7 +147,7 @@ describe("markdown of issues", () => {
     const md = "Text\n\n- [ ] one\n  - [x] two\n\n> - [ ] quoted\n\n```\n- [ ] code\n```\n- [ ] one";
     const boxes = [
       ...html(md, { boxes: true }).matchAll(
-        /<input type="checkbox"( checked)?(?: data-box="(\d+)" data-text="[^"]*")?( disabled)?>/g,
+        /<input type="checkbox"( checked)?(?: data-box="(\d+)" data-text="[^"]*")?( disabled)? aria-label="[^"]*">/g,
       ),
     ].map((m) => [m[2], !!m[1]]);
     expect(boxes).toEqual([
@@ -157,6 +157,10 @@ describe("markdown of issues", () => {
       ["10", false],
     ]);
     expect(html(md)).not.toContain("data-box");
+    // Whoever hears the text is told what each is for.
+    expect(html('- [ ] **oil** for "Ada" & [me](https://x.example)\n  - more')).toContain(
+      'aria-label="oil for &quot;Ada&quot; &amp; me">',
+    );
   });
 
   it("escapes what tries to be HTML", () => {

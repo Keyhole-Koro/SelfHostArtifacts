@@ -36,6 +36,7 @@ export function showFields(root: HTMLElement, fields: Field[], key: string): Map
     }
     text.replaceWith(...parts.filter((part) => part !== ""));
   }
+  for (const box of shown.values()) if (box instanceof HTMLInputElement) box.ariaLabel = labelOf(box);
   return shown;
 }
 
@@ -124,12 +125,14 @@ function inputFor(place: HTMLElement): Input {
   return box;
 }
 
-/** What a text box is for, for screen readers: the first cell of its row, or the text around it. */
+/** What something to fill in is for, for screen readers: the first cell of its row, or the text around it. */
 function labelOf(place: HTMLElement): string {
   const cell = place.closest("td");
   const first = cell?.closest("tr")?.cells[0];
   const about = first && first !== cell ? first : (place.closest("li, p, td, th, h1, h2, h3, h4") ?? place);
-  return (about.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || t.fillIn;
+  // The items of a list in it are others.
+  const texts = [...about.childNodes].filter((node) => !/^[OU]L$/.test(node.nodeName)).map((node) => node.textContent);
+  return texts.join("").replace(/\s+/g, " ").trim().slice(0, 80) || t.fillIn;
 }
 
 /** Keeps the text boxes in shape while somebody types, and says when anything has changed. */
