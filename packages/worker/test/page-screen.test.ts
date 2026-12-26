@@ -307,7 +307,7 @@ describe("what was done with a page", () => {
     const { html } = await see(`/a/${id}?comments=1`);
     expect(wordsOf(panel(html))).toMatch(/^This page Settles Comments 1 .*You \d+:\d+ .*Is this right\? .*Settle$/);
     const settled = await press(html, {}, "/resolve");
-    expect(settled.to).toBe(`/a/${id}?comments=1&${did(`settled.${thread}`)}`);
+    expect(settled.to).toBe(`/a/${id}?comments=1&${did(`resolved.${thread}`)}`);
     const after = (await see(settled.to)).html;
     expect(wordsOf(toast(after))).toBe("Settled Undo");
     expect(wordsOf(panel(after))).toMatch(/1 settled You .*Open again$/);

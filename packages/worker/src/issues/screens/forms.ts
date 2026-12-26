@@ -49,11 +49,14 @@ const settledInstead = (back: string | undefined): string | undefined => back?.r
 const movedTo = (back: string | undefined, key: string, state: string): string | undefined =>
   back?.replace(new RegExp(`(\\.moved\\.${key}\\.\\w+)$`), `$1.${state}`);
 
-/** Where a form goes back to: the screen it was sent from (`back`): home, one of the issues or of a project. Else the issue. */
+/**
+ * Where a form goes back to: the screen it was sent from (`back`): home, a page, one of the issues or of a project. Else
+ * the issue.
+ */
 function backTo(c: C, back = "", key: string): string {
   const next = safeNext(back, origin(c));
   const isHome = /^\/(?:$|\?)/.test(back); // `next` is that for everything that leads elsewhere, too.
-  return isHome || /^\/(?:issues|p\/)/.test(next) ? next : `/issues/${key}`;
+  return isHome || /^\/(?:issues|[ap]\/)/.test(next) ? next : `/issues/${key}`;
 }
 
 /** Changes beside an issue or in its text: those fields that the form has. What was only shown in it, and left as it was, is no change. */

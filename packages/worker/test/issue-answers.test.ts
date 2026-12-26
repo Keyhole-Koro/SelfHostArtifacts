@@ -1,7 +1,7 @@
 /** What issues ask the owner, as it is drawn on a screen, and what becomes of an answer. */
 import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { browserPost, ORIGIN, signedFetch } from "./support/helpers.ts";
-import { agent, begin, did, hiddenIn, issue, json, owner, partOf, see, wordsOf } from "./support/project.ts";
+import { agent, begin, did, hiddenIn, issue, json, owner, page, partOf, see, wordsOf } from "./support/project.ts";
 
 beforeAll(async () => {
   await begin();
@@ -113,10 +113,13 @@ describe("an answer", () => {
 });
 
 describe("the line after an answer", () => {
-  /** Answers, and gives the line that the front of the project has then. */
-  async function line(key: string, form: Record<string, string>, language = "en"): Promise<string> {
-    const { to } = await answer(key, { back: `/p/Harbor?${did(`answered.${key}`)}`, ...form });
-    return partOf((await see(to!, owner, { "accept-language": language })).html, 'class="toast"');
+  const lineAt = async (address: string | null, language = "en"): Promise<string> =>
+    partOf((await see(address!, owner, { "accept-language": language })).html, 'class="toast"');
+  /** Answers, and gives the line that the front of the project has then, or the screen `at` another address. */
+  async function line(key: string, form: Record<string, string>, language = "en", at = "/p/Harbor"): Promise<string> {
+    const { to } = await answer(key, { back: `${at}?${did(`answered.${key}`)}`, ...form });
+    expect(to).toMatch(new RegExp(`^${at}\\?`));
+    return lineAt(to, language);
   }
   /** Presses what takes it back. */
   const takeBack = (key: string, line: string, language?: string) => {
@@ -131,6 +134,23 @@ describe("the line after an answer", () => {
     expect(
       wordsOf(await line(key, { body: "**Twice**, with the thread that was left over.\n\nNot today." })),
     ).toContain(`${key} is answered: “Twice, with the thread that w…” Undo`);
+  });
+
+  it("quotes nothing of an answer without words", async () => {
+    const key = await issue("Harbor", "Draw the line", COLOURS);
+    expect(wordsOf(await line(key, { body: "---" }))).toContain(`${key} is answered Undo`);
+    await asking(key, "Where?");
+    expect(wordsOf(await line(key, { body: "---" }, "ja"))).toContain(`${key}に答えました 元に戻す`);
+  });
+
+  it("stands on a page as well, where one can answer beside it", async () => {
+    const at = `/a/${await page("Harbor", "Map")}`;
+    const key = await issue("Harbor", "Tar the deck", COLOURS);
+    expect(wordsOf(await line(key, { choice: "Red" }, "en", at))).toContain(`${key} is answered: “Red” Undo`);
+    await asking(key, "How?");
+    expect(wordsOf(await line(key, { settle: "1" }, "en", at)), "it is about no comment on the page").toMatch(
+      new RegExp(`^${key} is off your list(?! Undo)`),
+    );
   });
 
   it("takes it back, unless somebody has gone on from it", async () => {
