@@ -58,8 +58,14 @@ export const isGoingOn = (): boolean => root.classList.contains("turning");
 /** Where the reader will be, as soon as it is there. */
 export const goingTo = (): string => (isGoingOn() ? latest!.address : location.href);
 const isDone = (signal: AbortSignal) => {
-  if (latest?.stop.signal === signal) root.classList.remove("turning");
+  if (latest?.stop.signal !== signal) return;
+  root.classList.remove("turning");
+  // What stands on a screen as if something had come already goes back, if that has not come by now.
+  document.dispatchEvent(new Event("rested"));
 };
+/** Resolves when no other screen is on its way any more. */
+const rest = (): Promise<unknown> =>
+  isGoingOn() ? new Promise((done) => document.addEventListener("rested", done, { once: true })) : Promise.resolve();
 
 /**
  * How a screen comes in the place of the one before: with a step in the history of the browser that leads back to that
@@ -125,6 +131,8 @@ export async function send(form: HTMLFormElement, button: HTMLElement | null): P
     if (!signal.aborted || !isGoingOn()) await look();
     else document.addEventListener("turned", look, { once: true });
     if (answer.ok) return;
+    // The screen may go on by itself, as when what it showed is gone: the line is for the one that stands in the end.
+    await rest();
     sayWhy(answer);
     form.dispatchEvent(new CustomEvent("refused", { bubbles: true, detail: answer.refused }));
   } finally {
