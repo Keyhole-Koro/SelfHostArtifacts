@@ -22,18 +22,23 @@ export interface ContentToken {
   l?: string; // lease id: after `exp` the token serves while content_leases says so
 }
 
+/** What a token opens, and for whom: somebody signed in (`user`), or whoever has the public link with this number (`share`). */
+interface Opens {
+  page: string;
+  version: number;
+  user?: string | undefined;
+  share?: string;
+  leased?: boolean;
+}
+
 export async function mintContentToken(
   secret: string,
-  pageId: string,
-  version: number,
-  shareNonce?: string,
-  userId?: string,
-  leased = false,
+  { page, version, user, share, leased }: Opens,
 ): Promise<{ token: string; exp: number }> {
   const exp = Math.floor(Date.now() / 1000) + CONTENT_TOKEN_SECONDS;
-  const claims: ContentToken = shareNonce
-    ? { a: pageId, v: version, exp, s: shareNonce }
-    : { a: pageId, v: version, exp, ...(userId ? { u: userId } : {}) };
+  const claims: ContentToken = { a: page, v: version, exp };
+  if (share) claims.s = share;
+  else if (user) claims.u = user;
   if (leased) claims.l = randomId();
   return { token: await sign(claims, secret), exp };
 }

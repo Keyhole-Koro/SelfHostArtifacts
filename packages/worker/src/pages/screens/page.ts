@@ -51,7 +51,12 @@ async function pageAt(c: Context<AppEnv>, asked?: number): Promise<Response> {
     project === null ? undefined : around(c, project),
     besides(work, look, new URL(c.req.url)),
     // The frame keeps this address while the screen is open: the script renews its lease.
-    mintContentToken(work.env.CONTENT_TOKEN_SECRET, id, version.version, undefined, viewer.userId, true),
+    mintContentToken(work.env.CONTENT_TOKEN_SECRET, {
+      page: id,
+      version: version.version,
+      user: viewer.userId,
+      leased: true,
+    }),
   ]);
   if (it instanceof Response) return it;
   return pageFrame(c, it, {

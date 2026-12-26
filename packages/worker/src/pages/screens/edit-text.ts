@@ -31,7 +31,7 @@ export async function textEditor(
   const reader = personOf(work.actor) ?? undefined;
   const [now, { token }] = await Promise.all([
     readToChange(work.blobs, version.files[version.entry]!),
-    mintContentToken(work.env.CONTENT_TOKEN_SECRET, page.id, version.version, undefined, reader),
+    mintContentToken(work.env.CONTENT_TOKEN_SECRET, { page: page.id, version: version.version, user: reader }),
   ]);
   const text = again?.text ?? (now ?? "").replace(/^\ufeff/, "");
   const included = macrosIn(text).flatMap(({ name, arg }) => (name === "include" && includedId(arg)) || []);

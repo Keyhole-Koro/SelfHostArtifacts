@@ -27,7 +27,7 @@ export async function codeEditor(
   const [now, { token }] = await Promise.all([
     path === undefined ? undefined : readToChange(work.blobs, version.files[path]!),
     // While the screen is open, it asks for more time.
-    mintContentToken(CONTENT_TOKEN_SECRET, page.id, version.version, undefined, reader, true),
+    mintContentToken(CONTENT_TOKEN_SECRET, { page: page.id, version: version.version, user: reader, leased: true }),
   ]);
   return {
     queries: [],

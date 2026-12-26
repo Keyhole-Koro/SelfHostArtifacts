@@ -34,7 +34,7 @@ async function published(
 describe("the content of a page", () => {
   it("keeps bearer content URLs short-lived", async () => {
     const before = Math.floor(Date.now() / 1000);
-    const { exp } = await mintContentToken(SECRET, "artifact", 1);
+    const { exp } = await mintContentToken(SECRET, { page: "artifact", version: 1 });
     expect(exp).toBeGreaterThanOrEqual(before + CONTENT_TOKEN_SECONDS);
     expect(exp).toBeLessThanOrEqual(before + CONTENT_TOKEN_SECONDS + 1);
     expect(CONTENT_TOKEN_SECONDS).toBe(10 * 60);
@@ -132,7 +132,7 @@ describe("the content of a page", () => {
 
   it("does not resolve paths outside of the page", async () => {
     const { id } = await published();
-    const { token } = await mintContentToken(SECRET, id, 1);
+    const { token } = await mintContentToken(SECRET, { page: id, version: 1 });
     expect((await SELF.fetch(`${ORIGIN}/c/${token}/..%2F..%2Fapi%2Fv1%2Fartifacts`)).status).toBe(404);
     expect((await SELF.fetch(`${ORIGIN}/c/${token}/constructor`)).status).toBe(404); // every object's, no file
   });
