@@ -1,7 +1,7 @@
 import type { FrontStep } from "@artifact/shared";
 import { beforeAll, describe, expect, it } from "@artifact/testing";
 import { D1 } from "./support/d1.ts";
-import { browserGet, browserPost } from "./support/helpers.ts";
+import { browserGet, browserPost, sessionCookie } from "./support/helpers.ts";
 import {
   begin,
   blocks,
@@ -112,6 +112,11 @@ describe("the screen of a project", () => {
     expect(read((await see("/p/Empty", guest)).html, "centre"), "who may write in it, and has no agent").toBe(
       `Boxes for the ferry ${say} New issue New page`,
     );
+    const looking = await sessionCookie({ userId: owner.userId });
+    await env.DB.prepare("update sessions set session_kind = 'device' where csrf = ?").bind(looking.csrf).run();
+    expect(read((await see("/p/Empty", looking)).html, "centre"), "a browser that only looks").toBe(
+      `Boxes for the ferry ${say}`,
+    );
   });
 
   it("has the same places at the same spots of the bar of a phone, whatever there is in it", async () => {
@@ -122,9 +127,20 @@ describe("the screen of a project", () => {
     const book = ["Home 1", "Top", "Pages", "Menu", "Screen"];
     expect(dock((await see("/p/Tides")).html), "the pages stand at the left as well").toEqual(book);
     expect(dock((await see("/p/Tides", guest)).html), "who cannot change it").toEqual(["Home", "Top", "Pages", "Menu"]);
+    await json("POST", "/api/v1/issues/trackers", { project: "Tides", key: "TID" });
+    expect(dock((await see("/p/Tides")).html), "issues could be filed in it, but there are only pages").toEqual(book);
     const { html } = await see("/p/Vane");
     expect(dock(html), "nothing in it yet").toEqual(["Home 1", "Top", "Issues", "Menu", "Screen"]);
     expect(html, "so there is no screen to change").toMatch(/<a role="link" aria-disabled="true">.*<span>Screen/);
+  });
+
+  it("has a dot at the last of them while an idea of an agent waits, for the owner", async () => {
+    await page("Skerry", "Seals");
+    const dot = async (who = owner) => /class="dock"[\s\S]*?<\/nav>/.exec((await see("/p/Skerry", who)).html)![0];
+    expect(await dot()).not.toContain('class="idea"');
+    await change("Skerry", 0, [{ put: { id: "page", title: "Today" } }]);
+    expect(await dot()).toMatch(/<span>Screen<\/span><span class="idea"[^>]*>.*<\/a><\/nav>/);
+    expect(await dot(guest)).not.toContain('class="idea"');
   });
 
   it("keeps the way to the issues when none is open any more", async () => {
@@ -133,6 +149,8 @@ describe("the screen of a project", () => {
     const { html } = await see("/p/Buoy");
     expect(blocks(html, "centre")).toEqual(["work", "next"]);
     expect(read(html, "left")).toContain("Top Issues 0");
+    await page("Buoy", "Colours");
+    expect(dock((await see("/p/Buoy")).html)[2], "also on a phone").toBe("Issues");
   });
 
   it("speaks the language of the browser", async () => {

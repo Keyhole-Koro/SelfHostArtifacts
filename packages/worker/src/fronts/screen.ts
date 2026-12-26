@@ -114,8 +114,9 @@ function changeButton(it: Around, at: Drawn["at"]): Html {
 
 /** At the lower edge of a phone: the same places at the same spots in every project, for the thumb. */
 function dockPlaces(it: Around, { at, shape }: Drawn): DockPlace[] {
-  const { screen, mayChange, front, keepsIssues } = it;
-  const places = ["top", keepsIssues ? "issues" : "pages"] as const;
+  const { screen, mayChange, front, there, keepsIssues } = it;
+  const hasOnlyPages = !keepsIssues || (there.pages > 0 && !front?.hasIssues);
+  const places = ["top", hasOnlyPages ? "pages" : "issues"] as const;
   return [
     homePlace(screen),
     ...places.map((to) => ({ ...placeIn(it, shape, to), current: at === to })),
