@@ -11,9 +11,14 @@ export const part = (heading: Piece, rows: readonly Piece[], after?: Piece): Pie
   (rows.length > 0 || !!after) &&
   html`<div class="part"><h3>${heading}</h3>${rows.length > 0 && html`<div class="rows">${rows}</div>`}${after}</div>`;
 
-/** Names with their values. What has none is left out. */
-export const props = (all: readonly (readonly [label: string, value: Piece])[], more = ""): Html =>
-  html`<dl class="props${more}">${all.map(([label, value]) => (value ? html`<div><dt>${label}</dt><dd>${value}</dd></div>` : null))}</dl>`;
+/** Names with their values. What has none is left out; nothing where none has. */
+export function props(all: readonly (readonly [label: string, value: Piece])[], more = ""): Piece {
+  const known = all.filter(([, value]) => value);
+  return (
+    known.length > 0 &&
+    html`<dl class="props${more}">${known.map(([label, value]) => html`<div><dt>${label}</dt><dd>${value}</dd></div>`)}</dl>`
+  );
+}
 
 /** A row that leads out of the site. A title is only what somebody wrote, so `under` it stands where it leads. */
 export const out = (url: string, called: string, under: readonly Piece[] = []): Html =>
