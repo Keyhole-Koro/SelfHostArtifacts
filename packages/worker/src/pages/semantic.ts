@@ -7,7 +7,6 @@
  * Everything here is optional: without the AI and VECTORS bindings, or when Workers AI refuses
  * (the free plan's daily allowance is used up), search answers from words alone.
  */
-import { semanticEnv } from "../core/env.ts";
 import { all, among, batch, first, sql } from "../core/sql.ts";
 import type { Work } from "../core/work.ts";
 
@@ -128,7 +127,7 @@ export async function indexPage({ DB, AI, VECTORS }: Required<SemanticEnv>, id: 
 
 /** Embeds a page when the request that changed it has been answered. */
 export function indexLater(work: Work, id: string): void {
-  const env = semanticEnv(work.env);
+  const { env } = work;
   if (semanticOn(env)) work.later(`semantic index of ${id}`, () => indexPage(env, id));
 }
 

@@ -3,7 +3,7 @@ import { expireAccounts } from "./accounts/store.ts";
 import { attempt } from "./core/attempt.ts";
 import { expireAudit } from "./core/audit.ts";
 import { daysBefore } from "./core/days.ts";
-import { type Config, type Env, semanticEnv } from "./core/env.ts";
+import type { Config, Env } from "./core/env.ts";
 import { batch } from "./core/sql.ts";
 import { expireFronts } from "./fronts/store.ts";
 import { purgePictures } from "./issues/files.ts";
@@ -82,10 +82,9 @@ export async function cleanup(env: Env, config: Config, now = new Date()): Promi
   await attempt("cleanup: files", async () => {
     report.deletedBlobs = await deleteUnusedFiles({ db, blobs: env.BLOBS }, now);
   });
-  const semantic = semanticEnv(env);
-  await attempt("cleanup: vectors", () => forgetGonePages(semantic));
+  await attempt("cleanup: vectors", () => forgetGonePages(env));
   await attempt("cleanup: semantic index", async () => {
-    if (semanticOn(semantic)) report.indexedPages = (await indexPending(semantic)).indexed;
+    if (semanticOn(env)) report.indexedPages = (await indexPending(env)).indexed;
   });
   return report;
 }

@@ -1,7 +1,6 @@
 import type { ActivityResponse, DesignResponse, ProjectListResponse, SearchResponse } from "@okiba/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "../../core/app.ts";
-import { semanticEnv } from "../../core/env.ts";
 import { limitOf } from "../../core/request.ts";
 import { projectNamed } from "../../projects/projects.ts";
 import { listActivity } from "../activity.ts";
@@ -16,7 +15,7 @@ export const aroundApi = new Hono<AppEnv>();
 /** Pages whose title, description or text has every word of `q`. An agent sees every project. */
 aroundApi.get("/search", async (c) => {
   const q = (c.req.query("q") ?? "").slice(0, 200);
-  const hits = await search(semanticEnv(c.env), c.var.work.actor, q, limitOf(c, 20, 100));
+  const hits = await search(c.env, c.var.work.actor, q, limitOf(c, 20, 100));
   return c.json<SearchResponse>({
     results: hits.map((h) => ({
       id: h.id,

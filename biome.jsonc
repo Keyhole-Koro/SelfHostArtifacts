@@ -68,6 +68,29 @@
       // A test may read an answer without saying first what is in it.
       "includes": ["packages/testing/**", "packages/*/{test,browser,runtime}/**"],
       "linter": { "rules": { "suspicious": { "noExplicitAny": "off" } } }
+    },
+    {
+      // The tools for all know nothing of the things that the site keeps (docs/code.md).
+      "includes": ["packages/worker/src/{core,ui}/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**/{access,accounts,fronts,home,issues,pages,projects,render,secrets,settings,site,vault}/**"
+                    ],
+                    "message": "core/ and ui/ know nothing of the folders of the things."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

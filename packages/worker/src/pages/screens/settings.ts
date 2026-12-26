@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { fromForm, fromScript, onlyOwner } from "../../accounts/session.ts";
 import type { AppEnv } from "../../core/app.ts";
 import { audit } from "../../core/audit.ts";
-import { type Env, semanticEnv } from "../../core/env.ts";
+import type { Env } from "../../core/env.ts";
 import { Refusal } from "../../core/refusal.ts";
 import { backTo, settings } from "../../settings/frame.ts";
 import { asset } from "../../ui/assets.ts";
@@ -93,11 +93,11 @@ function howFar({ lang }: Screen, { left, total }: { left: number; total: number
 }
 
 /** How far the pages can be found by their meaning; undefined where that is off. */
-const indexState = async (env: Env) => (semanticOn(semanticEnv(env)) ? pendingPages(env.DB, 0) : undefined);
+const indexState = async (env: Env) => (semanticOn(env) ? pendingPages(env.DB, 0) : undefined);
 
 /** Adds the next few pages. The script asks again until none is left. */
 pageSettings.post("/search/index", onlyOwner, fromScript, async (c) => {
-  const env = semanticEnv(c.env);
+  const { env } = c;
   if (!semanticOn(env)) throw new Refusal(400, "off", "Search by meaning is off.");
   try {
     return c.json(await indexPending(env));
