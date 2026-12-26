@@ -100,8 +100,10 @@ export type ToFrame =
   /** To the preview: which file it shows, and the texts of that and of all that are others now. */
   | { type: "artifact:preview"; page: string; texts: Texts };
 
-/** A field that the reader and somebody else have both filled in: what it is for, and what each of them wrote. */
+/** A field that the reader and somebody else have both filled in: which one, what for, and what each of them wrote. */
 export interface HeldField {
+  /** Its place among the fields of the text. */
+  number: number;
   label: string;
   theirs: string;
   mine: string;

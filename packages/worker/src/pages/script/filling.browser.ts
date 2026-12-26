@@ -7,6 +7,8 @@
  * Only where somebody else has filled in the same field, the line asks which one stays. Until the reader has said so,
  * what they wrote there waits in the page, nothing is saved over what the other one wrote, and all else is saved as ever.
  */
+
+import { fieldsIn, withValues } from "../../render/doc/fields.ts";
 import { takeLine } from "../../render/frame/line.browser.ts";
 import type { Arrived, HeldField, ToFields } from "../../render/messages.ts";
 import { make } from "../../ui/dom.browser.ts";
@@ -75,6 +77,8 @@ class Filling {
   #base: number;
   /** That text with what is filled in, while it waits to be saved. */
   #text: string | undefined;
+  /** The text of that version, once the site has told it. */
+  #now: string | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #isSaving = false;
   #isSure = false;
@@ -102,7 +106,8 @@ class Filling {
     const reopened = () => {
       this.#isReopened = true;
       if (this.#text !== undefined) void this.save();
-      else if (!this.#isSaving && !this.#isStopped) this.#stop(t.openedAgain);
+      // What the reader is asked stays: the fields are gone, and what they wrote there is only here now.
+      else if (!this.#isSaving && !this.#isStopped && !this.#held) this.#stop(t.openedAgain);
     };
     this.#tell = takeLine(frame, token, (message) => this.#hear(message), reopened, over);
     this.#tell({ type: "artifact:fill-on", version: this.#base });
@@ -154,7 +159,8 @@ class Filling {
     const choose = (take: "mine" | "theirs") => () => {
       this.#isDue = true;
       if (take === "theirs") this.#lastSaved = { words: t.tookTheirs(this.#by) };
-      this.#tell({ type: "artifact:fill-choose", take });
+      if (this.#isReopened) this.#chosen(take === "mine");
+      else this.#tell({ type: "artifact:fill-choose", take });
     };
     return {
       words: t.sameField(this.#by, first!.label, short(first!.theirs), more.length),
@@ -162,6 +168,18 @@ class Filling {
       or: { says: t.takeTheirs(this.#by), does: choose("theirs") },
       isUrgent: true,
     };
+  }
+
+  /** The reader has said which one stays, of a page whose fields are gone: what they wrote is put into the text here. */
+  #chosen(isMine: boolean): void {
+    if (this.#isSaving) return; // the question is still there afterwards
+    const [now, held = []] = [this.#now, this.#held];
+    this.#held = undefined;
+    if (isMine && now !== undefined) {
+      fillings.add(this);
+      this.#text = withValues(now, fieldsIn(now), new Map(held.map(({ number, mine }) => [number, mine])));
+      void this.save();
+    } else this.#stop(t.openedAgain);
   }
 
   async save(): Promise<void> {
@@ -190,6 +208,7 @@ class Filling {
     // The fields show what others have filled in. What they have changed around them does not show.
     const show = { says: t.show, does: () => this.#stage.showLatest() };
     this.#lastSaved = merged === undefined ? { words: t.saved } : { words: t.savedWithOthers, act: show };
+    this.#now = merged ?? markdown;
     this.#races = 0;
     if (this.#text !== undefined && (this.#isLeft || this.#isReopened)) {
       // It was written while this was on its way, and has all of that in it. What others have changed it has not, which
@@ -201,7 +220,8 @@ class Filling {
     this.#base = version;
     // What was written meanwhile is a change of the old text. The page sends it again, as one of the text that is saved.
     this.#text = undefined;
-    if (this.#isReopened) this.#stop(t.openedAgain);
+    if (this.#isReopened && this.#held) this.#sayHow();
+    else if (this.#isReopened) this.#stop(t.openedAgain);
     if (this.#isReopened || this.#isLeft) return;
     this.#open.version = version;
     this.#tell({ type: "artifact:fill-saved", version, markdown: merged ?? markdown });
@@ -238,6 +258,7 @@ class Filling {
   #clashed(version: number, now: string, by = ""): void {
     this.#by = by;
     this.#races = 0;
+    this.#now = now;
     this.#base = version;
     this.#open.version = version;
     // What waits is a change of the old text. The page sends it again as one of this, without what is in those fields.

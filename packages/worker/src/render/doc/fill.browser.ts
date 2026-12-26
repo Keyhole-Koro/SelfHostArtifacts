@@ -94,7 +94,7 @@ function beginFilling(root: HTMLElement, drawn: Saved, shown: Map<number, HTMLEl
       // Whoever writes what the other one has written has chosen.
       if (value === saved.fields[number]?.value) hold(input);
       else if (theirs === undefined) values.set(number, value);
-      else waits.push({ label: input.ariaLabel ?? "", theirs, mine: String(value) });
+      else waits.push({ number, label: input.ariaLabel ?? "", theirs, mine: String(value) });
     }
     const markdown = withValues(saved.md, saved.fields, values);
     const change = { type: "artifact:fill-change", version: saved.version, count: values.size, markdown } as const;
