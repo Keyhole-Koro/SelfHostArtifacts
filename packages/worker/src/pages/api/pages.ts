@@ -111,8 +111,9 @@ const moveSchema = z
 /** To another project with the pages under it (null: to none), under another page (null: to the top), or among its siblings. */
 pagesApi.patch("/artifacts/:id", async (c) => {
   const page = await pageNamed(c.var.work, c.req.param("id"));
-  const { id, project, parent, position } = await movePage(c.var.work, page, await jsonBody(c, moveSchema));
-  return c.json<MoveResponse>({ id, project, parent, position });
+  const moved = await movePage(c.var.work, page, await jsonBody(c, moveSchema));
+  const { id, project, parent, position, restriction } = moved;
+  return c.json<MoveResponse>({ id, project, parent, position, restriction });
 });
 
 const labelChangeSchema = z
@@ -141,6 +142,7 @@ pagesApi.get("/artifacts/:id", async (c) => {
   const link = ({ id, title }: LinkedPage) => ({ id, url: pageUrl(c, id), title });
   return c.json<PageDetail>({
     ...summary(c, page, current?.allow_connect ?? [], labels.get(page.id) ?? []),
+    in_set: page.set_id !== null,
     linked_from: from.map(link),
     links_to: to.map(link),
     versions: versions.map(({ version, entry, files, created_by, created_at, source }) => ({

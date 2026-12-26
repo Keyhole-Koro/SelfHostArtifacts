@@ -80,6 +80,8 @@ export interface LinkSummary {
 }
 
 export interface PageDetail extends PageSummary {
+  /** Published in a set, so that its versions have the files of the set's other pages too. An older site leaves it out. */
+  in_set?: boolean;
   versions: VersionSummary[];
   /** Pages whose current version links to this one. */
   linked_from: LinkSummary[];
@@ -118,6 +120,8 @@ export interface MoveResponse {
   project: string | null;
   parent: string | null;
   position: number;
+  /** Its own, with what it has kept of the pages that it was under. Older sites do not say. */
+  restriction?: PageSummary["restriction"];
 }
 
 export interface CommentSummary {

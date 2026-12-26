@@ -9,7 +9,9 @@ async function reindexPage(s: Session, id: string): Promise<string> {
   const page = await signedJson<PageDetail>(s, "GET", `/api/v1/artifacts/${id}`);
   const { version, entry, files } = page.versions.find((v) => v.version === page.version)!;
   const markdown = entry.endsWith(".md");
-  const others = markdown ? [] : Object.keys(files).filter((path) => path !== entry && path.endsWith(".html"));
+  // The other files of a page in a set are other pages, which may be closed to its readers.
+  const alone = markdown || page.in_set;
+  const others = alone ? [] : Object.keys(files).filter((path) => path !== entry && path.endsWith(".html"));
   const sources = await Promise.all(
     [entry, ...others].map(async (path) => (await fetchFile(s, id, path, version)).text()),
   );

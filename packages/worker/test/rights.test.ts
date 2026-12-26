@@ -11,6 +11,8 @@ import {
   unwrapWith,
 } from "../../cli/src/crypto.ts";
 import { createInvite } from "../src/accounts/invites.ts";
+import { loadConfig } from "../src/core/env.ts";
+import { cleanup } from "../src/cron.ts";
 import { type SoftPasskey, softPasskey } from "./support/authenticator.ts";
 import { type Computer, computer } from "./support/computer.ts";
 import {
@@ -299,12 +301,83 @@ describe("a page of a set", () => {
     expect((await beside("costs.html", robin.cookie)).status).toBe(404);
   });
 
-  it("is gone there too when it is in the trash", async () => {
-    const { robin, laptop, prices, beside } = await atlas();
+  it("is gone there too when it is in the trash, and when it is there no more", async () => {
+    const { robin, laptop, map, prices, beside } = await atlas();
     await laptop.api("DELETE", `/api/v1/artifacts/${prices}`);
     expect((await beside("prices.html", robin.cookie)).status).toBe(404);
     expect((await beside("index.html", robin.cookie)).status).toBe(200);
+    await env.DB.prepare("update artifacts set deleted_at = '2026-01-01T00:00:00.000Z' where id = ?")
+      .bind(prices)
+      .run();
+    await cleanup(env, loadConfig(env));
+    expect((await laptop.api("GET", `/api/v1/artifacts/${prices}`)).status).toBe(404);
+    expect((await beside("prices.html", robin.cookie)).status).toBe(404);
+    const [version] = (await laptop.api("GET", `/api/v1/artifacts/${map}`)).body.versions;
+    expect(Object.keys(version.files)).toEqual(["index.html"]);
   });
+
+  it("is not found or compared through another one that was saved in the browser, or whose text was read again", async () => {
+    const { alex, robin, laptop, build, map, prices, close } = await atlas();
+    const found = async () => {
+      const search = await (await browserGet("/search?q=coins", robin.cookie)).text();
+      const changes = await (await browserGet(`/a/${map}/diff?from=1`, robin.cookie)).text();
+      return [search.includes(`/a/${map}`), changes.includes("Seven coins"), changes.includes("prices.html")];
+    };
+    const save = async (base_version: number, more: object) =>
+      expect(
+        (await postJson(`/a/${map}/edit`, { base_version, ...more }, { cookie: alex.cookie, "x-csrf": alex.csrf }))
+          .status,
+      ).toBe(200);
+    await close(prices);
+    await save(1, { title: "Map of the harbour" });
+    expect(await found()).toEqual([false, false, false]);
+    await save(2, { files: { "index.html": "<h1>A larger map</h1>" } });
+    expect(await found()).toEqual([false, false, false]);
+    await browserPost(`/a/${map}/versions`, alex.cookie, { csrf: alex.csrf, version: "2" });
+    expect(await found()).toEqual([false, false, false]);
+    expect((await laptop.run(["reindex"])).code).toBe(0);
+    expect(await found()).toEqual([false, false, false]);
+    await build({ ...FILES, "index.html": "<h1>Map</h1>", "prices.html": "<h1>Nine coins</h1>" }, PAGES);
+    expect(await found()).toEqual([false, false, false]);
+    expect(await (await browserGet(`/a/${map}/diff?from=1`, alex.cookie)).text()).toContain("prices.html");
+  });
+
+  it("is taken out of what others say that were saved before", async () => {
+    const { robin, map, build } = await atlas();
+    const [drawn] = await build({ "plan.html": "<h1>Plan</h1>" }, [
+      { key: "plan", title: "Plan", entry: "plan.html", text: "the plan of seven coins" },
+    ]);
+    await env.DB.batch([
+      env.DB.prepare("insert or ignore into devices (id, name, public_key, created_at) values ('web-x', 'x', '', '')"),
+      env.DB.prepare("update versions set created_by = 'web-x', text = 'Map Seven coins' where artifact_id = ?").bind(
+        map,
+      ),
+      env.DB.prepare("update page_text set body = 'Map Seven coins' where id = ?").bind(map),
+    ]);
+    const found = async () => {
+      const html = await (await browserGet("/search?q=seven+coins", robin.cookie)).text();
+      return [map, drawn!].map((id) => html.includes(`/a/${id}`));
+    };
+    expect(await found()).toEqual([true, true]);
+    const migration = readFileSync(new URL("../migrations/0029_set_texts.sql", import.meta.url), "utf8");
+    for (const statement of migration.split(/;\n/).filter((part) => part.trim())) await env.DB.prepare(statement).run();
+    expect(await found()).toEqual([false, true]);
+    expect(await env.DB.prepare("select text from versions where artifact_id = ?").bind(map).first("text")).toBeNull();
+  });
+});
+
+it("an agent hears that a page stays closed that it takes from under a closed one", async () => {
+  const alex = await sessionCookie("root");
+  const laptop = await computer("laptop", alex.userId);
+  const add = async (title: string, more: object) =>
+    (await publish(laptop.device, { "index.html": `<h1>${title}</h1>` }, { title, ...more })).body.id as string;
+  const wages = await add("Wages", { project: "Ropewalk" });
+  const bonus = await add("Bonus", { parent: wages });
+  await browserPost(`/a/${wages}/access`, alex.cookie, { csrf: alex.csrf, restriction: "view" });
+  const { stdout } = await laptop.run(["move", bonus, "--parent", "top"]);
+  expect(stdout).toBe(
+    "Now in Ropewalk, at the top, place 2. Only the people whom the owner let in can see it. The owner decides that, on the page.\n",
+  );
 });
 
 it("what an invited person writes is never told as the owner's", async () => {

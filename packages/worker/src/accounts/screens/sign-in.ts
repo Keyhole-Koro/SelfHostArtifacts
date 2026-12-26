@@ -121,7 +121,7 @@ auth.post("/passkey/login/verify", forScript, sameOrigin, async (c) => {
 
 auth.post("/logout", signedIn, fromForm, async (c) => {
   await endSession(c);
-  await audit(c.var.work, "auth.logout", { type: "session", id: c.var.viewer.sessionId });
+  await audit(c.var.work, "auth.logout", { type: "session" });
   const visit = visitOf(c);
   const t = COMING_IN[visit.lang];
   const inner = html`<p class="acts"><a class="btn go" href="/auth/login">${t.signInAgain}</a></p>`;

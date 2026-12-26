@@ -71,14 +71,21 @@ okiba secret status <id>               # whether, when and from where it was ope
 
 The first browser that opens the link and presses **Show** reads the values; no other can after that, even with the link.
 Whoever is faster than the recipient would be the one to read them: `status` and **Settings → Secrets** show who that was.
-The recipient needs no account. What the server holds is deleted when they are done or when the link ends: after 72 hours,
-or as long as `--hours` says, up to 168.
+The recipient needs no account. The link ends after 72 hours, or as long as `--hours` says, up to 168. What the server holds
+is deleted when they are done, or within a day after the link has ended.
 
 ## What this does not stop
 
 - A computer that somebody else controls: it opens what it is let into.
 - An agent that may run any command at your terminal can do what you can do there. What it may run is set in the agent.
-- A server that somebody else has taken over could serve a false page to a recipient. Compare fingerprints where that
-  matters (`secret request`, `vault grant`).
+- A server that somebody else has taken over holds nothing that it can open, but it can lie:
+  - It could name a key of its own for the owner or for one of your computers. Each computer notes the keys that it has
+    used, and gives nothing to another one that the server names later. `create`, `grant`, `rotate` and `revoke` show the
+    fingerprints, and say which ones this computer sees for the first time: `okiba vault key` shows that of a computer, and
+    `okiba vault devices` on another one that of the owner. Compare them.
+  - It could name a key of its own for a collection. Then it can open what you put in from then on, not what is there.
+  - It could add a place to which your next `push` delivers. That has to be one that your computer's own logins may write
+    to, and a file on it is asked about first. `--dry-run` shows the places.
+  - It could serve a false page to the recipient of a link. Compare fingerprints where that matters (`secret request`).
 
 How the keys are nested, and which algorithms are used, is in [design.md](design.md#金庫vault) (Japanese).

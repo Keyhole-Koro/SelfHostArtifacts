@@ -52,9 +52,13 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 ### Put right
 
 - **Vault**: a computer could be let into a collection by one that was not in it itself. Look once at who reads yours
-  (`okiba vault list`); if there is a name that you do not know, take it away and change the values.
+  (`okiba vault list`); if there is a name that you do not know, take it away and change the values. A computer also notes
+  the keys of the others now, and stops when the site names another one.
 - **Rights**: a restricted page of a set could be read through another page of it; signing out or taking away a computer
-  left things that had been begun; pages under one that went to the trash could be open to more people than before.
+  left things that had been begun; pages under one that went to the trash, or that an agent moved, could be open to more
+  people than before.
+- **Search**: a page of a set that was saved in the browser was found by the words of all pages of the set, closed ones too.
+  The update takes that text out. Publish the set again, or run `okiba reindex` once, and the page is found by its own.
 - Markdown pages find their own pictures and files. Links to PDFs and pages work on a public link. PDFs open in older
   browsers.
 - Links from other sites open the page, not the screen for signing in.

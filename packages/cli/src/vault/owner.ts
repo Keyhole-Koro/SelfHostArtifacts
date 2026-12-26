@@ -1,4 +1,3 @@
-import type { webcrypto } from "node:crypto";
 import {
   type VaultCollectionDetail,
   type VaultEnvelope,
@@ -6,12 +5,23 @@ import {
   type VaultOwnerSet,
   vaultContext,
 } from "@okiba/shared";
+import { fromUtf8 } from "../bytes.ts";
 import { session, signedJson } from "../client.ts";
-import { deriveKey, generateKeyPair, open, packPrivateKey, seal, unpackPrivateKey } from "../crypto.ts";
+import {
+  deriveKey,
+  generateKeyPair,
+  importPrivateKey,
+  open,
+  packPrivateKey,
+  parsePrivateJwk,
+  publicKeyOfJwk,
+  seal,
+} from "../crypto.ts";
 import { CommandError } from "../error.ts";
 import { addGrant, openCollectionKey, openGrant, readCollection, vaultCollections } from "./collections.ts";
 import { type DeviceKey, type DeviceKeyInfo, deviceKey, keyInfo } from "./device-key.ts";
-import { findOwner, requireOwner } from "./members.ts";
+import { noteKeys } from "./known-keys.ts";
+import { findOwner, ownerAsReader, requireOwner } from "./members.ts";
 import { collectionPath } from "./names.ts";
 import { newRecoveryKey, parseRecoveryKey } from "./recovery-key.ts";
 
@@ -38,14 +48,16 @@ export async function vaultInit(): Promise<InitResult> {
   const { publicKey, privateJwk } = await generateKeyPair();
   const recovery = newRecoveryKey();
   const key = await deriveKey(recovery.bytes, SEALED_OWNER_KEY);
-  await signedJson(s, "PUT", "/api/v1/vault/owner", {
+  const owner = await signedJson<VaultOwner>(s, "PUT", "/api/v1/vault/owner", {
     public_key: publicKey,
     wraps: [{ wrapped_by: "recovery", envelope: await seal(key, SEALED_OWNER_KEY, packPrivateKey(privateJwk)) }],
   } satisfies VaultOwnerSet);
+  // Whatever comes of the note, the recovery key has to be shown: it is nowhere else.
+  await noteKeys(s, [ownerAsReader({ ...owner, public_key: publicKey })]).catch(() => undefined);
   return { device, recovery_key: recovery.text, owner_existed: false };
 }
 
-async function openOwnerKey(owner: VaultOwner, recoveryKey: string): Promise<webcrypto.CryptoKey> {
+async function openOwnerKey(owner: VaultOwner, recoveryKey: string): Promise<Omit<DeviceKey, "store">> {
   const wrap = owner.wraps.find((w) => w.wrapped_by === "recovery");
   if (!wrap) throw new CommandError("The owner key has no recovery wrap.", "no_recovery");
   const key = await deriveKey(parseRecoveryKey(recoveryKey), SEALED_OWNER_KEY);
@@ -58,7 +70,9 @@ async function openOwnerKey(owner: VaultOwner, recoveryKey: string): Promise<web
       "bad_recovery_key",
     );
   }
-  return unpackPrivateKey(opened);
+  // The public key is that of the private one, whatever the site says.
+  const jwk = parsePrivateJwk(fromUtf8(opened));
+  return { memberId: owner.member_id, publicKey: publicKeyOfJwk(jwk), privateKey: await importPrivateKey(jwk) };
 }
 
 interface RecoverResult {
@@ -78,11 +92,8 @@ export async function vaultRecover(recoveryKey: string): Promise<RecoverResult> 
   const s = session();
   const key = await deviceKey(s);
   const owner = await requireOwner(s);
-  const holder = {
-    memberId: owner.member_id,
-    publicKey: owner.public_key,
-    privateKey: await openOwnerKey(owner, recoveryKey),
-  };
+  const holder = await openOwnerKey(owner, recoveryKey);
+  await noteKeys(s, [ownerAsReader({ ...owner, public_key: holder.publicKey })]);
   const granted: string[] = [];
   for (const { name } of (await vaultCollections()).collections) {
     const detail = await readCollection(s, name);

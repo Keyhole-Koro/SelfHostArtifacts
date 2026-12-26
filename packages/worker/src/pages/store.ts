@@ -248,8 +248,8 @@ export async function replaceText(
     sql`update versions set text = ${text} where artifact_id = ${id} and version = ${current_version}`,
     ...indexText(id, { title, description, text }),
     ...setLinks(id, links),
-    // The vectors go by the version, which stays the same: without this one the page would seem to have them already.
-    sql`delete from page_vectors where artifact_id = ${id}`,
+    // The vectors go by the version, which stays the same: without this the page would seem to have them already.
+    sql`update page_vectors set version = 0 where artifact_id = ${id}`,
   ]);
   return done !== undefined;
 }

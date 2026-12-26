@@ -14,7 +14,7 @@ import {
 } from "./support/helpers.ts";
 import { env, SELF } from "./support/runtime.ts";
 
-type Session = { cookie: string; csrf: string; userId: string };
+type Session = Awaited<ReturnType<typeof sessionCookie>>;
 let device: TestDevice;
 let owner: Session;
 /** May change Harbor. */
@@ -310,13 +310,19 @@ describe("what the reader may not see", () => {
     await env.DB.prepare("update artifacts set project = ? where id = ?").bind(HARBOR, secret.id).run();
     await signedJson(device, "PATCH", `/api/v1/issues/${mine}`, {
       blocked_by: [hidden.key],
-      links: [{ url: secret.url }],
+      links: [{ url: secret.url, title: "Salaries 2027" }],
     });
     await signedJson(device, "PATCH", `/api/v1/issues/${mine}`, { remove_links: [secret.url] });
     const { html } = await page(`/issues/${mine}`, outsider);
     expect(html).toContain("noted that another issue blocks it");
     expect(html).toContain("linked a page");
     for (const word of [hidden.key, "Salaries", secret.id]) expect(html, word).not.toContain(word);
+    // Nor in the line that offers to put a link back.
+    const undoing = (by: typeof outsider) => page(`/issues/${mine}?did=${by.tag}.unref.${secret.url}`, by);
+    const theirs = (await undoing(outsider)).html;
+    expect(theirs).toContain('name="link_title"');
+    expect(theirs).not.toContain("Salaries");
+    expect((await undoing(owner)).html).toContain('name="link_title" value="Salaries 2027"');
     const owners = (await page(`/issues/${mine}`)).html;
     expect(owners).toContain(`href="/issues/${hidden.key}"`);
     expect(owners).toContain(">Salaries 2027</a>");

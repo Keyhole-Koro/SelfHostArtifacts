@@ -26,7 +26,7 @@ export const move = operation({
     title: "Move a page",
     description:
       "Move a page without making a new version: to another project (the pages under it go along; null for none), under another page " +
-      "of its project (parent; null for the top), or to a place among its siblings (position, from 1).",
+      "of its project (parent; null for the top), or to a place among its siblings (position, from 1). It stays closed to whomever it was closed to.",
     input: (z) => ({
       url: z.string().describe("The page URL"),
       project: z.string().nullable().optional().describe("Another project, or null for none"),
@@ -49,6 +49,10 @@ export const move = operation({
     const to: MoveRequest = { project, parent: parent && pageIdFrom(s, parent), position };
     return signedJson<MoveResponse>(s, "PATCH", `/api/v1/artifacts/${id}`, to);
   },
-  text: (r) =>
-    `Now ${r.project ? `in ${r.project}` : "without a project"}${r.parent ? `, under ${r.parent}` : ", at the top"}, place ${r.position}.`,
+  text: ({ restriction, ...r }) =>
+    `Now ${r.project ? `in ${r.project}` : "without a project"}${r.parent ? `, under ${r.parent}` : ", at the top"}, place ${r.position}.${
+      restriction
+        ? ` Only the people whom the owner let in can ${restriction === "view" ? "see" : "change"} it. The owner decides that, on the page.`
+        : ""
+    }`,
 });

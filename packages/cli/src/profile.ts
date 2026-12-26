@@ -25,6 +25,8 @@ import { setting } from "./setting.ts";
  *   state.lock                    there while a command changes that
  *   vault-key.json                the device's key for the vault, where there is no keyring (vault/keystore.ts)
  *   vault-key.lock                there while a command looks for that key or makes it (vault/device-key.ts)
+ *   vault-known-keys.json         the public keys of others that a collection's key was wrapped for (vault/known-keys.ts)
+ *   vault-known-keys.lock         there while a command changes that
  *   vault-plaintext-targets.json  the env files that a person lets the vault write (vault/plaintext.ts)
  */
 
@@ -71,7 +73,7 @@ export function profileDir(profile = profileName()): string {
 }
 
 /** What a file here holds; undefined when it is not there. One that is not as this wrote it is an error, which says what `otherwise` can be done. */
-function readJson<T>(path: string, valid: (data: Partial<T>) => boolean, otherwise: string): T | undefined {
+export function readJson<T>(path: string, valid: (data: Partial<T>) => boolean, otherwise: string): T | undefined {
   if (!existsSync(path)) return undefined;
   const text = readFileSync(path, "utf8");
   try {
@@ -84,7 +86,7 @@ function readJson<T>(path: string, valid: (data: Partial<T>) => boolean, otherwi
 }
 
 /** Writes through a temporary file so a crash never leaves half a JSON file behind. */
-function writeJson(path: string, value: unknown, mode = 0o600): void {
+export function writeJson(path: string, value: unknown, mode = 0o600): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(value, null, 2) + "\n", { mode });

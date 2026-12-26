@@ -98,7 +98,9 @@ describe("public links", () => {
     const { id } = await publishPage();
     expect((await browserGet(`/s/${id}/${"A".repeat(43)}`)).status).toBe(404);
     const path = await share(id, owner);
-    expect((await browserGet(path.slice(0, -2) + "AA")).status).toBe(404);
+    // Not at its end, where one key in a thousand has these letters anyway.
+    const other = path.replace(/[^/]+$/, (key) => (key[0] === "A" ? "B" : "A") + key.slice(1));
+    expect((await browserGet(other)).status).toBe(404);
     expect((await browserGet(`${path}x`)).status).toBe(404);
     expect((await browserGet(`/s/${id}/not*a*key`)).status).toBe(404);
     expect((await browserPost(`/a/${"0".repeat(16)}/share`, owner.cookie, { csrf: owner.csrf })).status).toBe(404);

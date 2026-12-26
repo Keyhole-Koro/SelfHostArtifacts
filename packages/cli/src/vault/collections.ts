@@ -11,7 +11,8 @@ import { type Session, session, signedJson } from "../client.ts";
 import { generateKeyPair, packPrivateKey, signWith, unwrapWith, wrapTo } from "../crypto.ts";
 import { CommandError } from "../error.ts";
 import { type DeviceKey, deviceKey } from "./device-key.ts";
-import { findDevice, requireOwner, type VaultDeviceInfo, withFingerprint } from "./members.ts";
+import { knownFingerprint, noteKeys } from "./known-keys.ts";
+import { findDevice, ownerAsReader, requireOwner, type VaultDeviceInfo, withFingerprint } from "./members.ts";
 import { checkName, collectionPath } from "./names.ts";
 
 /**
@@ -88,22 +89,30 @@ export async function vaultCollections(): Promise<{ member_id: string | null; co
   return signedJson(session(), "GET", "/api/v1/vault/collections");
 }
 
+interface Created extends VaultCollectionDetail {
+  /** The fingerprint of the owner's key, for people to compare. */
+  owner_key: string;
+}
+
 /** Makes a collection that this computer and the owner can open. */
-export async function vaultCreate(name: string): Promise<VaultCollectionDetail> {
+export async function vaultCreate(name: string): Promise<Created> {
   const s = session();
   const first = { name: checkName("collection", name), key_version: 1 };
   const key = await deviceKey(s);
-  const owner = await requireOwner(s);
+  const owner = ownerAsReader(await requireOwner(s));
+  const owner_key = await knownFingerprint(s, owner, "the owner");
   const { publicKey, privateJwk } = await generateKeyPair();
   const collectionKey = packPrivateKey(privateJwk);
-  return signedJson(s, "POST", "/api/v1/vault/collections", {
+  const made = await signedJson<VaultCollectionDetail>(s, "POST", "/api/v1/vault/collections", {
     name: first.name,
     public_key: publicKey,
     grants: [
       await makeGrant(first, collectionKey, key.memberId, key.publicKey),
-      await makeGrant(first, collectionKey, owner.member_id, owner.public_key),
+      await makeGrant(first, collectionKey, owner.id, owner.public_key),
     ],
   } satisfies VaultCollectionCreate);
+  await noteKeys(s, [owner]);
+  return { ...made, owner_key };
 }
 
 interface GrantResult {
@@ -118,5 +127,6 @@ export async function vaultGrant(collectionName: string, who: string): Promise<G
   const detail = await readCollection(s, checkName("collection", collectionName));
   const member = await findDevice(s, who);
   await addGrant(s, detail, await openCollectionKey(detail, key), member.id, member.public_key);
+  await noteKeys(s, [member]);
   return { collection: detail.name, member: await withFingerprint(member) };
 }

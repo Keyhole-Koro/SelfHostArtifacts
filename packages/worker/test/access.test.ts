@@ -266,6 +266,43 @@ describe("page restrictions", () => {
     expect(detail).toMatchObject({ restriction: "view", parent: null });
   });
 
+  it("go along with a page that an agent moves, and not with one that the owner moves", async () => {
+    const { device, owner, editor, other, parent, child } = await setup("Carried");
+    const move = async (to: object) =>
+      (await signedJson(device, "PATCH", `/api/v1/artifacts/${child}`, to)).json() as Promise<object>;
+    await browserPost(`/a/${parent}/access`, owner.cookie, { csrf: owner.csrf, restriction: "view" });
+    const let_in = { csrf: owner.csrf, user: editor.userId, can: "view" };
+    await browserPost(`/a/${parent}/access/people`, owner.cookie, let_in);
+    const inside = (await publish(device, PAGE, { parent, title: "Beside" })).body.id;
+    expect(await move({ parent: inside })).toMatchObject({ parent: inside, restriction: null });
+    expect(await move({ parent: null })).toMatchObject({ parent: null, restriction: "view" });
+    expect([await sees(editor, child), await sees(other, child)]).toEqual([true, false]);
+    // Publishing moves pages as well.
+    expect((await publish(device, PAGE, { id: inside, title: "Beside", project: "Carried away" })).status).toBe(200);
+    expect([await sees(editor, inside), await sees(other, inside)]).toEqual([true, false]);
+    const below = (await publish(device, PAGE, { parent, title: "Below" })).body.id;
+    await browserPost(`/a/${below}/parent`, owner.cookie, { csrf: owner.csrf, parent: "" });
+    expect(await sees(other, below)).toBe(true);
+  });
+
+  it("keep an agent from taking a page out of a project for members to where others see it", async () => {
+    const { device, owner, editor, reader, child } = await setup("Members");
+    const member = { csrf: owner.csrf, user: reader.userId, role: "viewer" };
+    for (const project of ["Members", "Cabin", "Galley"]) {
+      await publish(device, PAGE, { project, title: "First" });
+      await browserPost(`/projects/${project}`, owner.cookie, { csrf: owner.csrf, access: "members" });
+    }
+    await browserPost("/projects/Cabin/members", owner.cookie, member);
+    const move = async (project: string | null) =>
+      (await signedJson(device, "PATCH", `/api/v1/artifacts/${child}`, { project })).status;
+    await publish(device, PAGE, { project: "Deck", title: "Open to all" });
+    expect([await move("Deck"), await move(null), await move("Cabin")]).toEqual([403, 403, 403]);
+    expect((await publish(device, PAGE, { id: child, title: "Child", project: "Deck" })).status).toBe(403);
+    expect([await move("Galley"), await sees(editor, child)]).toEqual([200, false]);
+    await browserPost(`/a/${child}/project`, owner.cookie, { csrf: owner.csrf, project: "Deck" });
+    expect(await sees(editor, child)).toBe(true);
+  });
+
   it("hold for a page that comes back from the trash, whatever became of the pages above it", async () => {
     const { device, owner, editor, other, reader, parent, child } = await setup("Back");
     const under = async (id: string) => (await publish(device, PAGE, { parent: id, title: "Below" })).body.id as string;

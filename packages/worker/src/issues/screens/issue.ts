@@ -206,7 +206,7 @@ function edit({ screen, key, row: issue }: Shown): Html {
 
 /** The line that says what was just done, with the way to undo it. Undefined: it is one that every screen of a project has. */
 function done(shown: Shown): Piece {
-  const { screen, key, history } = shown;
+  const { screen, key, history, titles, isOwner } = shown;
   const { lang } = screen;
   const t = ISSUE_WORDS[lang];
   const { what, about = "" } = justDone(screen) ?? {};
@@ -219,7 +219,10 @@ function done(shown: Shown): Piece {
   }
   if (what === "unref") {
     const taken = history.findLast(({ kind, detail }) => kind === "unref" && JSON.parse(detail ?? "{}").url === about);
-    const called: string = taken?.detail ? (JSON.parse(taken.detail).title ?? "") : "";
+    // The title is that of a page, perhaps, which may be closed to the reader.
+    const page = about.split(`${screen.url.origin}/a/`)[1];
+    const isTold = isOwner || page === undefined || titles.page(page) !== undefined;
+    const called: string = (isTold && JSON.parse(taken?.detail ?? "{}").title) || "";
     return toast(t.unref, taken && undo(`/issues/${key}`, { link: about, link_title: called }));
   }
   return undefined;

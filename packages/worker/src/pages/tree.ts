@@ -1,7 +1,7 @@
 import { visibleTo } from "../access/access.ts";
 import { takeOver } from "../access/restrictions.ts";
 import { Refusal } from "../core/refusal.ts";
-import { all, batchIf, joined, run, type Sql, sql } from "../core/sql.ts";
+import { all, batchIf, first, joined, run, type Sql, sql } from "../core/sql.ts";
 import type { Actor, Reader } from "../core/work.ts";
 import { ensureProject } from "../projects/store.ts";
 import { homeOf } from "./lists.ts";
@@ -81,10 +81,17 @@ export interface Moving {
 
 /**
  * How a page is moved, with the pages under it, to the end of those that are at that place already. There is nothing to
- * do when it is there.
+ * do when it is there. Who sees and changes a page is not for an agent to decide: where it moves one, that stays closed
+ * to whomever it was closed to.
  */
-export async function moving(db: D1Database, page: PageRecord, { project, parent, set }: Place): Promise<Moving> {
+export async function moving(
+  { db, actor }: Reader,
+  page: PageRecord,
+  { project, parent, set }: Place,
+): Promise<Moving> {
   const leaves = project !== page.project;
+  const byAgent = actor.type === "device";
+  if (leaves && byAgent) await refuseOpening(db, page.project, project);
   let above = parent;
   // The front page is looked for before the page is there too, which may be the one of the project it comes from.
   if (above === undefined) above = leaves ? ((await homeOf(db, project))?.id ?? null) : page.parent;
@@ -93,6 +100,7 @@ export async function moving(db: D1Database, page: PageRecord, { project, parent
     holds: joined([stillIn(page), ...(moves ? [canHold(above, project, page.id)] : [])], " and "),
     statements: [
       ...(leaves ? intoProject(page.id, project) : []),
+      ...(moves && byAgent ? takeOver(leftAbove(page.id, above)) : []),
       ...(moves ? [under(above, page.id)] : []),
       ...(set && (set.id !== page.set_id || set.key !== page.set_key)
         ? [sql`update artifacts set set_id = ${set.id}, set_key = ${set.key} where id = ${page.id}`]
@@ -105,10 +113,29 @@ export async function moving(db: D1Database, page: PageRecord, { project, parent
 const stillIn = ({ id, project }: PageRecord): Sql =>
   sql`exists (select 1 from artifacts where id = ${id} and deleted_at is null and project is ${project})`;
 
+/** The pages above a page that are not above it any more once it is under `parent`, for takeOver(). */
+const leftAbove = (id: string, parent: string | null): Sql =>
+  sql`select ${id}, id from (${withThoseAbove(id)}) where id != ${id}
+    ${parent === null ? sql`` : sql`and id not in (${withThoseAbove(parent)})`}`;
+
+/** Refuses to take pages out of a project for members only to where somebody else sees them. */
+async function refuseOpening(db: D1Database, from: string | null, to: string | null): Promise<void> {
+  const isClosed = (project: string | null) =>
+    sql`exists (select 1 from spaces where name = ${project} and access = 'members')`;
+  const others = sql`exists (select 1 from space_members where space = ${to}
+    and user_id not in (select user_id from space_members where space = ${from}))`;
+  if (await first(db, sql`select 1 where ${isClosed(from)} and (not ${isClosed(to)} or ${others})`))
+    throw new Refusal(
+      403,
+      "opens_page",
+      `Only its members see the project ${from}, and more people would see the page ${to ? `in ${to}` : "in no project"}. That is for the owner to decide: ask them to move it, on the page under Details.`,
+    );
+}
+
 /** Moves a page, or refuses when something else that happened to it or to its new parent was faster. */
-export async function move(db: D1Database, page: PageRecord, to: Place): Promise<void> {
-  const { holds, statements } = await moving(db, page, to);
-  if (statements.length > 0 && !(await batchIf(db, holds, statements))) throw await overtaken(db, page.id);
+export async function move(work: Reader, page: PageRecord, to: Place): Promise<void> {
+  const { holds, statements } = await moving(work, page, to);
+  if (statements.length > 0 && !(await batchIf(work.db, holds, statements))) throw await overtaken(work.db, page.id);
 }
 
 /** What whoever wanted to change a page is told when it is not as it was read any more. */

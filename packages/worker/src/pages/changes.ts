@@ -31,7 +31,7 @@ export async function movePage(work: Work, page: PageRecord, asked: MoveRequest)
   const project = asked.project === undefined ? page.project : await projectNamed(db, asked.project);
   if (asked.parent === undefined && asked.position === undefined) refuseSpelling(page, asked.project, project);
   if (asked.parent) await checkParent(work, asked.parent, project, page);
-  await move(db, page, { project, parent: asked.parent });
+  await move(work, page, { project, parent: asked.parent });
   if (asked.position !== undefined) await placeAmongSiblings(db, await wholeTree(db, project), page.id, asked.position);
   const moved = await getPage(db, page.id);
   if (!moved) throw await overtaken(db, page.id);
@@ -45,7 +45,7 @@ export async function moveToProject(work: Work, id: string, name: string | null)
   const project = await projectNamed(work.db, name);
   const page = await pageToSee(work, id);
   if (project !== name) refuseSpelling(page, name, project);
-  await move(work.db, page, { project });
+  await move(work, page, { project });
   await noted(work, "artifact.move", id, { project });
 }
 
@@ -66,7 +66,7 @@ export async function moveUnder(work: Work, page: PageRecord, parent: string | n
     );
   if (parent && !(await mayChange(work, parent)))
     throw new Refusal(403, "read_only", "Only the people who may change that page can put pages under it.");
-  await move(work.db, page, { project: page.project, parent });
+  await move(work, page, { project: page.project, parent });
   await noted(work, "artifact.move", page.id, { parent });
 }
 
