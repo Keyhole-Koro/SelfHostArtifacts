@@ -356,7 +356,7 @@ Needs Node 22.20 or newer.
 
 ```bash
 pnpm install
-pnpm test                    # all tests, in about ten seconds
+pnpm test                    # the light tests, in about a minute
 pnpm test issues --watch     # those with "issues" in their path, again after every change
 pnpm test:runtime            # D1, R2 and some of the tests on the real Workers runtime
 pnpm test:browser            # the site in Chromium (once: npx playwright install chromium)
