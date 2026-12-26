@@ -27,9 +27,10 @@ Agent ──stdio MCP──▶ artifact (CLI on your computer) ──signed HTTP
   a paper inside it. Drag a paper's bar to move it (before or after a page's own content, in the
   simple arrangement), float it over the others, or drag a link (or a page in the side list) out to
   open it where you let go. The papers you leave open come back when you reload the page (kept in
-  this browser, for that page). In the "…" menu, pick how papers are arranged: simple (each keeps the
-  size you give it) or [paper-in-paper](https://github.com/Keyhole-Koro/paper-in-paper) (the papers
-  you use get more room, and the others fold into tabs).
+  this browser, for that page). In a page's **Details**, under **How papers open**, pick **Simple**
+  (each keeps the size you give it) or **Paper in paper**
+  ([paper-in-paper](https://github.com/Keyhole-Koro/paper-in-paper): the papers you use get more
+  room, and the others fold into tabs).
 - **Issues** (`HAR-12`) for what there is to do, beside the pages: agents find, start and finish them, pull
   requests move them, and what only you can decide waits at the top of your list ([Issues](#issues)).
 - **A vault** for API keys and passwords: values are encrypted on your computers (device keys in the
@@ -142,7 +143,7 @@ for your yes, unless it is one small addition: that is marked as new, and one bu
 
 Every page is searchable by its text, Japanese included, and by meaning: a page that says the
 same thing in other words is found too (Workers AI and Vectorize, within their free plans for a
-personal site). Use the box at the top, or `search` from an agent. Pages published before search
+personal site). Use **Search**, or `search` from an agent. Pages published before search
 existed get their text with `artifact reindex`, and **Settings → Search** adds them to what is found
 by meaning. The CLI reads a page's text and links when it publishes, so a page shows which pages
 link to it (**Details → Linked from**), a link to another page opens it in the viewer, and
