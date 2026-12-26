@@ -1,6 +1,6 @@
 /** What the site takes about issues, from agents and from the forms of its pages. */
 import { z } from "zod";
-import { projectSchema } from "../manifest.ts";
+import { oneLine, projectSchema } from "../manifest.ts";
 import {
   body,
   branch,
@@ -169,7 +169,7 @@ export const hookSourceSchema = z
 /** A pull request as GitHub describes it, down to what issues need; from its webhook or from `gh`. */
 export const pullSchema = z.object({
   url: z.string().regex(/^https:\/\/[^\s/]+\/[^\s/]+\/[^\s/]+\/pull\/\d+$/, "that is not a pull request's address"),
-  title: z.string().max(1000),
+  title: oneLine.pipe(z.string().max(1000)),
   body: z.string().max(300_000).nullable().optional(),
   branch: z.string().max(300),
   state: pullState,

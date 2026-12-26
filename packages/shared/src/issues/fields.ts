@@ -85,7 +85,9 @@ export const webAddress = z
   .regex(WEB_ADDRESS, "a link is an http or https address");
 
 /** Pages, documents and other addresses that belong to an issue. */
-export const links = z.array(z.object({ url: webAddress, title: z.string().trim().max(300).optional() })).max(50);
+export const links = z
+  .array(z.object({ url: webAddress, title: oneLine.pipe(z.string().max(300)).optional() }))
+  .max(50);
 
 export const pullState = z.enum(["draft", "open", "merged", "closed"]);
 

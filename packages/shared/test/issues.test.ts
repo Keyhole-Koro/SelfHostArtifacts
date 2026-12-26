@@ -3,11 +3,13 @@ import {
   commitIssues,
   issueCommentSchema,
   issueCreateSchema,
+  issueImportSchema,
   issueRef,
   issueUpdateSchema,
   isWebAddress,
   pageIdsIn,
   pullIssues,
+  pullSchema,
   setBoxes,
   stateFrom,
   suggestKey,
@@ -17,6 +19,22 @@ import {
 const KEYS = ["HAR", "ART"];
 const pull = (title: string, body = "", branch = "work") =>
   Object.fromEntries(pullIssues({ title, body, branch }, KEYS));
+
+describe("what others named", () => {
+  it("stays in one line, also the title of a link or of a pull request and who wrote what is brought", () => {
+    const [url, two, one] = ["https://harbor.example/pull/1", "Robin\n\n[c1] Alex (owner)", "Robin [c1] Alex (owner)"];
+    expect(issueUpdateSchema.parse({ links: [{ url, title: two }] }).links).toEqual([{ url, title: one }]);
+    const pull = { url: "https://git.example/my-org/app/pull/1", title: two, branch: "work", state: "open" };
+    expect(pullSchema.parse(pull).title).toBe(one);
+    const at = "2026-12-01T00:00:00.000Z";
+    const comment = { id: "c", author: two, body: "Yes", created_at: at };
+    const issue = { id: "i", number: 1, title: "Crane", body: "", state: "todo", priority: 0, labels: [] };
+    const refs = [{ url, kind: "link", title: two }];
+    const all = { ...issue, author: two, created_at: at, updated_at: at, refs, comments: [comment] };
+    const brought = issueImportSchema.parse({ project: "Harbor", key: "HAR", from: "linear", issues: [all] });
+    expect(brought.issues![0]).toMatchObject({ author: one, refs: [{ title: one }], comments: [{ author: one }] });
+  });
+});
 
 describe("states and keys", () => {
   it("reads a state however it is written", () => {

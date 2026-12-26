@@ -32,7 +32,7 @@ const broughtMilestone = z.object({
 const broughtComment = z.object({
   id: id.min(1),
   reply_to: id.nullable().optional(),
-  author: z.string().max(200),
+  author: oneLine.pipe(z.string().max(200)),
   body: z.string().max(MAX_ISSUE_BODY),
   created_at: z.string(),
   edited_at: maybe,
@@ -41,7 +41,7 @@ const broughtComment = z.object({
 const broughtRef = z.object({
   url: webAddress,
   kind: z.enum(["pull", "commit", "page", "link"]),
-  title: z.string().max(1000).nullable().optional(),
+  title: oneLine.pipe(z.string().max(1000)).nullable().optional(),
   state: pullState.nullable().optional(),
   closes: z.boolean().optional(),
 });
@@ -57,7 +57,7 @@ const broughtIssue = z.object({
   decision_at: maybe,
   milestone: id.nullable().optional(),
   branch: oneLine.pipe(z.string().max(250)).nullable().optional(),
-  author: z.string().max(200),
+  author: oneLine.pipe(z.string().max(200)),
   created_at: z.string(),
   updated_at: z.string(),
   started_at: maybe,
