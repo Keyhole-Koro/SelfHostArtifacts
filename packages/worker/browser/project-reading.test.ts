@@ -26,10 +26,10 @@ it("offers the next page to somebody who comes back from reading, by the way bac
   await expect(offered).toHaveText("Tides");
   await expect(pages).toHaveText("Pages1 of 3");
 
-  await page.getByRole("contentinfo").getByRole("link", { name: "Next: Winds" }).click();
+  await page.getByRole("contentinfo").getByRole("link", { name: "Next: Tides" }).click();
   await page.waitForURL(/\/a\//);
   await page.goto("/p/Almanac");
-  await expect(offered).toHaveText("Tides");
+  await expect(offered).toHaveText("Winds");
   await expect(pages).toHaveText("Pages2 of 3");
 });
 
@@ -41,7 +41,7 @@ it("has the pages before and after in sight on a phone, however long their names
   await follow(centre(page), "Read");
   await page.waitForURL(/\/a\//);
   await page.goto("/p/Crossing");
-  for (const name of [`Previous: ${day(1)}`, `Next: ${day(3)}`]) {
+  for (const name of [`Previous: ${day(1)}`, `Next: ${day(2)}`]) {
     const { x, width } = (await page.getByRole("link", { name }).boundingBox())!;
     expect(x, name).toBeGreaterThanOrEqual(0);
     expect(x + width, name).toBeLessThanOrEqual(PHONE.viewport.width);
