@@ -390,6 +390,30 @@ describe("arranging the blocks", () => {
     expect(await says(`${lawn}&block=work`)).toMatch(/The last block of the centre has to stay there$/);
   });
 
+  it("does not say that a block was moved when nothing was: it stands there already, or is gone", async () => {
+    await issue("Slope", "Mow", { state: "todo", key: "SLO" });
+    const press = async (form: Record<string, string>) => {
+      const { to } = await send("/p/Slope/front/arrange", { base: "0", back: "/p/Slope?arrange=0", ...form });
+      const { html } = await see(to);
+      expect(partOf(html, 'class="mode"')).not.toContain("Moved");
+      return wordsOf(partOf(html, 'class="toast"'));
+    };
+    expect(await press({ block: "ask", to: "centre" })).toBe("The screen is like that already");
+    await change("Slope", 0, [{ take_out: "next" }], { asked: "Only what is in hand" });
+    expect(await press({ block: "next", to: "up" })).toBe("It was gone already");
+  });
+
+  it("invites into an empty region only what can stand there", async () => {
+    const empty = async (address: string) => {
+      const { html } = await see(address);
+      return ["right", "footer"].filter((region) => read(html, region).includes("Place for a block"));
+    };
+    await issue("Meadow", "Mow", { state: "todo", key: "MEA" });
+    expect(await empty("/p/Meadow?arrange=0")).toEqual(["right", "footer"]);
+    expect(await empty("/p/Meadow?arrange=0&block=now")).toEqual(["right", "footer"]);
+    expect(await empty("/p/Meadow?arrange=0&block=next")).toEqual(["right"]);
+  });
+
   it("is one line of the history, and all of it is taken back at once", async () => {
     const past = read((await see("/p/Yard?panel=past")).html, "panel");
     expect(past.match(/Arranged by hand/g)).toHaveLength(1);

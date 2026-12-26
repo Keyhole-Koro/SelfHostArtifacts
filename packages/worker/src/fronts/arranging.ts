@@ -63,11 +63,16 @@ export const roomFor = (shape: Shape, placed: Placed): Region[] => REGIONS.filte
 
 // --- Drawing ---
 
-/** A region while its blocks are arranged: with its name, every block with a grip, and a place where there is none. */
+/**
+ * A region while its blocks are arranged: with its name, every block with a grip, and a place where there is none. That
+ * invites the chosen block only if it can stand there.
+ */
 export function drawPlaces(shape: Shape, filled: Filled, scene: Scene, chosen: string | undefined): Piece {
   const { screen, region } = scene;
   const t = FRONT_WORDS[screen.lang].move;
   const blocks = shape.frame[region] ?? [];
+  const placed = chosen === undefined ? undefined : placeOf(shape, chosen);
+  const isInvited = !placed || roomFor(shape, placed).includes(region);
   // In a window with one column nothing stands at the left or at the right.
   const wide = (region === "left" || region === "right") && html`<span class="narrow">${t.onWide}</span>`;
   return html`<span class="region">${t.regions[region]}${wide}</span>${blocks.map((block) => {
@@ -77,7 +82,7 @@ export function drawPlaces(shape: Shape, filled: Filled, scene: Scene, chosen: s
     return html`<div class="movable ${tag}${block.id === chosen ? " chosen" : ""}" data-block="${block.id}" data-room="${roomFor(shape, { region, block }).join(" ")}"><div class="as-is" inert>${
       inner || html`<p class="soft">${name}</p>`
     }</div><a class="hold" href="${addressWith(screen.url, { block: block.id === chosen ? null : block.id })}" draggable="false" aria-label="${name}"${attributes({ "aria-current": block.id === chosen && "true" })}><span class="grip">${icon("grip", 20)}</span></a></div>`;
-  })}${blocks.length ? null : html`<span class="slot">${t.here}</span>`}`;
+  })}${blocks.length ? null : html`<span class="slot">${isInvited && t.here}</span>`}`;
 }
 
 export const bar = (label: string, inner: Piece): Html =>
