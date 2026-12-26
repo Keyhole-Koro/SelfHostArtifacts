@@ -599,6 +599,13 @@ form[aria-busy="true"] {
     color: var(--ink-2);
     white-space: nowrap;
   }
+  /* Five names have no room in half of a phone, which is one at twice the size. The signs have it. */
+  @media (max-width: 260px) {
+    .dock:has(> :nth-child(5)) a > span:not([class]) {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+  }
   .dock a:active {
     background: var(--fill-2);
   }
