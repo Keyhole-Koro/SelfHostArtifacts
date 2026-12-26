@@ -167,7 +167,7 @@ export async function deleteComment(work: Work, page: PageRecord, id: string): P
 
 const target = (page: PageRecord) => ({ type: "artifact", id: page.id });
 
-const notThere = () => new Refusal(404, "not_found", "404 Not Found");
+const notThere = () => new Refusal(404, "no_comment", "There is no such comment (any more).");
 
 const resolve = (page: PageRecord, thread: string, at: string | null): Sql =>
   sql`update comments set resolved_at = ${at} where ${isThread(page.id, thread)}`;

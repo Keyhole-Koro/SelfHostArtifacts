@@ -64,7 +64,8 @@ export interface ProjectSettings {
 async function projectThere(work: Work, asked: string): Promise<{ name: string; row?: ProjectRow; pages: number }> {
   const name = await projectNamed(work.db, asked);
   const [row, pages] = await Promise.all([projectByName(work.db, name), countPages(work.db, name)]);
-  if (!row && pages === 0) throw new Refusal(404, "not_found", "404 Not Found");
+  if (!row && pages === 0)
+    throw new Refusal(404, "not_found", `There is no project ${name}. One begins with its first page or issue.`);
   return { name, row, pages };
 }
 

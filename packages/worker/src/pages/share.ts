@@ -4,6 +4,7 @@ import { randomToken, utf8 } from "../core/encoding.ts";
 import { Refusal } from "../core/refusal.ts";
 import { bytesOf, isSignatureOf, signatureOf } from "../core/signed.ts";
 import type { Work } from "../core/work.ts";
+import { pageToSee } from "./pages.ts";
 import { clearShare, getPage, getVersion, type PageRecord, setShare, type VersionRow } from "./store.ts";
 
 /**
@@ -45,7 +46,7 @@ export function sharePath(id: string, key: string): string {
 
 /** Opens the link of a page. One that is open stays open for longer, or `anew` puts a new one in its place. */
 export async function openLink(work: Work, id: string, { anew = false } = {}): Promise<void> {
-  const page = await pageToShare(work, id);
+  const page = await pageToSee(work, id);
   const kept = !anew && shareActive(page) ? page.share_nonce : undefined;
   const expires_at = daysFromNow(SHARE_DAYS);
   await setShare(work.db, id, kept ?? randomToken(), expires_at);
@@ -54,15 +55,9 @@ export async function openLink(work: Work, id: string, { anew = false } = {}): P
 }
 
 export async function closeLink(work: Work, id: string): Promise<void> {
-  await pageToShare(work, id);
+  await pageToSee(work, id);
   await clearShare(work.db, id);
   await audit(work, "share.disable", { type: "artifact", id });
-}
-
-async function pageToShare({ db }: Work, id: string): Promise<PageRecord> {
-  const page = await getPage(db, id);
-  if (page) return page;
-  throw new Refusal(404, "not_found", "404 Not Found");
 }
 
 // --- Whoever has the link ---

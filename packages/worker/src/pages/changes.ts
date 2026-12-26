@@ -8,7 +8,7 @@ import type { Work } from "../core/work.ts";
 import { projectNamed, spellingStays } from "../projects/projects.ts";
 import { peopleWhoCanSee } from "../projects/store.ts";
 import { changeLabels } from "./labels.ts";
-import { mayChange } from "./pages.ts";
+import { mayChange, pageToSee } from "./pages.ts";
 import { checkParent, conflict } from "./publish.ts";
 import { indexLater } from "./semantic.ts";
 import { getPage, moveToTrash, type PageRecord, replaceText } from "./store.ts";
@@ -43,8 +43,7 @@ export async function movePage(work: Work, page: PageRecord, asked: MoveRequest)
 /** Moves a page, with those under it, to the project that a name means (null: to none), under its front page. */
 export async function moveToProject(work: Work, id: string, name: string | null): Promise<void> {
   const project = await projectNamed(work.db, name);
-  const page = await getPage(work.db, id);
-  if (!page) throw new Refusal(404, "not_found", "404 Not Found");
+  const page = await pageToSee(work, id);
   if (project !== name) refuseSpelling(page, name, project);
   await move(work.db, page, { project });
   await noted(work, "artifact.move", id, { project });
