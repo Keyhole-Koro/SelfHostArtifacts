@@ -53,7 +53,7 @@ describe("comments", () => {
     await press(beside(page), "Send");
 
     await thread(page).getByText("Reply", { exact: true }).click();
-    await thread(page).getByRole("textbox", { name: "Reply to You" }).fill("It was on offer.");
+    await thread(page).getByRole("textbox", { name: "Add to this" }).fill("It was on offer.");
     await press(thread(page), "Send");
     await expect(thread(page).first()).toContainText("It was on offer.");
 
@@ -123,7 +123,7 @@ describe("comments", () => {
     await say(boat, "Which red?", "red");
     await comeBack(page);
     await expect(thread(page)).toContainText("Which red?");
-    await expect(inside(page, "Boat").locator("mark")).toHaveText("red");
+    await expect(inside(page, "Boat").locator("mark")).toHaveText("red.");
   });
 
   it("stand under the field as soon as they are sent, also on a phone and among many others", async () => {
