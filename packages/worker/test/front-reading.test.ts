@@ -61,7 +61,7 @@ describe("a project that is there to be read", () => {
     expect(read(html, "left")).toMatch(/^Pages 2 of 4 Tides /);
     const left = partOf(html, 'data-region="left"');
     expect(left.match(/class="way done/g), "the line through them tells it as well").toHaveLength(2);
-    expect(read(html, "footer"), "nobody has opened the page that it offers, so that one is next").toBe("Tides");
+    expect(read(html, "footer"), "on to the page that is offered").toBe("Tides");
     expect(read((await see(`/a/${ids["Tides"]}`)).html, "footer")).toBe("Cover");
     await see(`/a/${ids["Winds"]}`);
     expect(await offered(), "simply the next one, when they have read all").toBe("Storms Read");

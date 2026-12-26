@@ -210,11 +210,16 @@ describe("an idea that waits", () => {
     expect(turnedDown).toBe(`/p/Harbor?${did("refused.1")}`);
     expect(await line(turnedDown!)).toBe("Turned down Say why Undo");
     expect((await front("Harbor")).history[0].answer).toBe(undefined);
+    const past = (await see("/p/Harbor?panel=past")).html;
+    expect(past, "whoever thinks again finds it in the history").toMatch(
+      /action="\/p\/Harbor\/front\/changes\/1\/reopen"[\s\S]*?name="back" value="\/p\/Harbor\?idea=1"[\s\S]*?Look at it again/,
+    );
     const { to: explained } = await deed("explain", { answer: " I like it above " });
     expect(await line(explained!)).toBe("The next agent will read why Undo");
     expect((await front("Harbor")).history[0]).toMatchObject({ state: "turned_down", answer: "I like it above" });
     expect((await deed("reopen")).to).toBe(`/p/Harbor?${did("undone")}`);
     expect((await front("Harbor")).history[0]).toMatchObject({ state: "waits" });
+    expect((await see("/p/Harbor?panel=past")).html).not.toContain("Look at it again");
 
     const yes = await send("/p/Harbor/front/changes/1/accept", { back: "/p/Harbor" });
     expect(yes.to).toBe(`/p/Harbor?${did("changed.1")}`);
@@ -236,22 +241,6 @@ describe("an idea that waits", () => {
     expect(await atRail(guest)).not.toContain('class="idea"');
     await send("/p/Weir/front/changes/1/refuse");
     expect(await atRail()).not.toMatch(new RegExp(idea));
-  });
-
-  it("can wait again from the history too, while no other one does", async () => {
-    await page("Holm", "Sheep");
-    const titled = (title: string) => change("Holm", 0, [put("page", { title })]);
-    const past = async () => partOf((await see("/p/Holm?panel=past")).html, 'data-region="panel"');
-    await titled("Now");
-    expect(await past()).not.toContain("/reopen");
-    await send("/p/Holm/front/changes/1/refuse");
-    expect(await past()).toContain('action="/p/Holm/front/changes/1/reopen"');
-    await titled("Today");
-    expect(await past(), "only one waits at a time").not.toContain("/reopen");
-    await send("/p/Holm/front/changes/2/refuse");
-    const { to } = await send("/p/Holm/front/changes/1/reopen", { back: "/p/Holm?panel=past" });
-    expect(toast((await see(to)).html)).toBe("Undone");
-    expect(wordsOf(await past())).toMatch(/Waiting for you Changes the front/);
   });
 
   it("cannot wait again while another one does, and they are told that", async () => {

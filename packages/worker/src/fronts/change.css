@@ -47,7 +47,7 @@
   flex: 1 0 100%;
   padding-left: 26px;
 }
-:is(.offer, .wishes, .hist) .btn.flat {
+:is(.offer, .wishes) .btn.flat {
   font-size: var(--t2);
 }
 .offer .btn.flat:first-child,
@@ -160,7 +160,7 @@
   font-size: var(--t2);
   color: var(--ink-2);
 }
-:is(.wishes, .hist) .btn {
+.wishes .btn {
   margin-right: -12px;
 }
 .shape {
@@ -207,6 +207,9 @@
 }
 .hist .t small b {
   color: var(--ink);
+}
+.hist form {
+  margin: 2px 0 -6px -14px;
 }
 .hist .t .why {
   display: block;

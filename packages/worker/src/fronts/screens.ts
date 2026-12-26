@@ -75,14 +75,7 @@ async function frontScreen(work: Work, it: Around, front: Front): Promise<Html> 
 
   const page = pageShown(shape, filled);
   const scene = (region: Region): Scene => ({
-    screen,
-    look,
-    region,
-    open,
-    page,
-    isOffered: true,
-    answers: mayChange,
-    gone: gone ?? [],
+    ...{ screen, look, region, open, page, isOffered: true, answers: mayChange, gone: gone ?? [] },
   });
   const draw = (region: Region) =>
     arranging ? drawPlaces(shape, filled, scene(region), spot.block) : drawRegion(shape, filled, scene(region), marks);

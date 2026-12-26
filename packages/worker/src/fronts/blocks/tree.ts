@@ -117,7 +117,7 @@ export function wayOf({ read_at }: Pick<LeafRow, "read_at">, at: number, all: nu
   return html`<span class="${classes.filter(Boolean).join(" ")}"></span>`;
 }
 
-/** The page before the one that is shown, and the one after it; or that one itself, as long as nobody has opened it. */
+/** The page before the one that is shown, and the one after it. If that is only offered, it is itself the next one. */
 export function drawSteps(leaves: LeafRow[], { screen, page, isOffered }: Scene): Piece {
   const t = FRONT_WORDS[screen.lang];
   const at = leaves.findIndex(({ id }) => id === page);

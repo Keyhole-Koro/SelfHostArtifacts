@@ -86,6 +86,8 @@ interface FrontWords {
     current: string;
     began: string;
     turnedDown: string;
+    /** To an idea that was turned down. */
+    again: string;
     lapsed: string;
     withdrawn: string;
     waits: string;
@@ -277,6 +279,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       current: "Now",
       began: "The screen that this project began with",
       turnedDown: "Turned down",
+      again: "Look at it again",
       lapsed: "Not answered",
       withdrawn: "Withdrawn",
       waits: "Waiting for you",
@@ -483,6 +486,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
       current: "現在",
       began: "このプロジェクトは、この画面から始まりました",
       turnedDown: "見送り",
+      again: "もう一度見る",
       lapsed: "返事なし",
       withdrawn: "取り下げ",
       waits: "返事待ち",

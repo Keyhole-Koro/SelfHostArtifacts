@@ -29,7 +29,7 @@ it("offers the next page to somebody who comes back from reading, by the way bac
   await page.getByRole("contentinfo").getByRole("link", { name: "Next: Tides" }).click();
   await page.waitForURL(/\/a\//);
   await page.goto("/p/Almanac");
-  await expect(offered, "whoever goes on there skips nothing").toHaveText("Winds");
+  await expect(offered).toHaveText("Winds");
   await expect(pages).toHaveText("Pages2 of 3");
 });
 

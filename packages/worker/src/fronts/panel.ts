@@ -4,7 +4,6 @@ import { attributes, type Html, html, type Piece } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import { form, time, title } from "../ui/parts.ts";
 import { addressWith } from "../ui/screen.ts";
-import { FRAME_WORDS } from "../ui/words.ts";
 import type { Around } from "./around.ts";
 import type { Front } from "./fronts.ts";
 import { mini } from "./mini.ts";
@@ -131,11 +130,12 @@ const reasonOf = ({ why }: ChangeRow): Piece => why && html`<small>${title(why)}
 const offer = (says: Html, buttons: Html): Html =>
   html`<div class="offer"><span class="ic">${icon("front", 20)}</span><p>${says}</p><div class="c">${buttons}</div></div>`;
 
-const deed = ({ screen, project }: Around, n: number, name: string, says: string): Html =>
+/** A button that does something with a change. They are on the same screen afterwards, or on the one `back`. */
+const deed = ({ screen, project }: Around, n: number, name: string, says: string, back = addressWith(screen.url, {})) =>
   form(
     screen,
     `${frontAddress(project.name)}/changes/${n}/${name}`,
-    { back: addressWith(screen.url, {}) },
+    { back },
     html`<button class="btn flat">${says}</button>`,
   );
 
@@ -144,9 +144,9 @@ const deed = ({ screen, project }: Around, n: number, name: string, says: string
 function drawPast(it: Around, front: Front, history: readonly ChangeRow[] | undefined): Html {
   const { screen } = it;
   if (!history) return html`<p class="empty">${FRONT_WORDS[screen.lang].cannotShow}</p>`;
+  const isWaiting = history.some(({ state }) => state === "waits");
   const t = FRONT_WORDS[screen.lang].change;
   const to = (says: Record<string, number>) => addressWith(screen.url, { panel: null, say: null, open: null, ...says });
-  const isWaiting = it.open.some(({ state }) => state === "waits"); // Only one can.
   return html`<ol class="hist">${history.map(drawChange)}${drawBeginning()}</ol>`;
 
   function drawChange(change: ChangeRow): Html {
@@ -160,12 +160,14 @@ function drawPast(it: Around, front: Front, history: readonly ChangeRow[] | unde
     const href = state === "waits" ? to({ idea: n }) : state === "counts" ? to({ look: n }) : undefined;
     const now = n === front.n ? html`<b>${t.current}</b>` : became[state];
     const more = [asked && t.asked(asked), why, answer && t.you(answer)].filter(Boolean) as string[];
+    // Whoever thinks again sees it beside the screen as it is. Only one idea waits at a time.
+    const again = state === "turned_down" && !isWaiting && deed(it, n, "reopen", t.again, to({ idea: n }));
     return pastRow(
       n === front.n ? undefined : href,
       n === front.n,
       html`${mini(shape)}<span class="t"><small>${time(dayOf(change), screen.clock)}<span>${author_name}</span>${now}</small>${title(what)}${more.map(
         (says) => html`<small class="why">${title(says)}</small>`,
-      )}</span>${state === "turned_down" && !isWaiting && deed(it, n, "reopen", FRAME_WORDS[screen.lang].undo)}`,
+      )}${again}</span>`,
     );
   }
 
