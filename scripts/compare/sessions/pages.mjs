@@ -34,10 +34,10 @@ export default async function pages(open) {
   // Nothing is here yet.
   await site.read(everybody, [
     "/",
-    "/?all=1",
-    "/?project=Harbor",
-    "/?label=plan",
-    "/?project=",
+    "/pages",
+    "/p/Harbor",
+    "/pages?pages.label=plan",
+    "/pages?project=",
     "/activity",
     "/notifications",
     "/search",
@@ -122,15 +122,15 @@ export default async function pages(open) {
   const at = (id, ...rest) => rest.map((it) => `/a/${id}${it}`);
   await site.read(everybody, [
     "/",
-    "/?all=1",
-    "/?project=Harbor",
-    `/?project=Harbor&parent=${plan}`,
-    "/?project=Harbor&label=plan",
-    "/?label=plan",
-    "/?label=PLAN",
-    "/?project=",
-    "/?project=Nowhere",
-    "/?label=%00",
+    "/pages",
+    "/p/Harbor",
+    `/p/Harbor/pages?q=crane`,
+    "/p/Harbor/pages?pages.label=plan",
+    "/pages?pages.label=plan",
+    "/pages?pages.label=PLAN",
+    "/pages?project=",
+    "/p/Nowhere",
+    "/pages?pages.label=%00",
   ]);
   await site.read(everybody, [
     "/activity",
@@ -142,6 +142,8 @@ export default async function pages(open) {
     "/search?q=label:plan",
     "/search?q=nothing-like-this",
   ]);
+  // Addresses of earlier versions, which notes and bookmarks still have.
+  await site.read(everybody, ["/?project=Harbor", "/?project=Harbor&label=plan", "/?label=plan", "/?all=1"]);
   await site.read(
     everybody,
     at(
@@ -150,13 +152,11 @@ export default async function pages(open) {
       "/v/1",
       "/v/3",
       "/v/9",
-      "/text",
-      "/text?v=1",
-      "/text?v=9",
       "/diff",
       "/diff?from=1&to=2",
       "/diff?from=9&to=x",
-      "/state",
+      "/pulse",
+      "/links",
       "/token",
       "/token?lease=1",
       "/token?v=9",
@@ -166,14 +166,17 @@ export default async function pages(open) {
       "/open?v=9",
     ),
   );
-  await site.read([alex, sam], at(plan, "?comments=1", "?labels=1", "?access=1", "?share=1", "?move=1", "?new=1"));
+  await site.read(
+    [alex, sam],
+    at(plan, "?comments=1", "?versions=1", "?about=1", "?labels=1", "?access=1", "?share=1", "?move=1"),
+  );
   await site.read(everybody, [
     ...at(tides, "", "/file?path=docs/tides+2027.pdf", "/file?path=docs/none.pdf"),
     ...at(berths, ""),
-    ...at(old, "", "/text"),
+    ...at(old, ""),
     ...at(loose, ""),
     ...at(deep, ""),
-    ...at("0123456789abcdef", "", "/v/1", "/text", "/diff", "/state", "/token", "/file?path=x.pdf", "/open"),
+    ...at("0123456789abcdef", "", "/v/1", "/diff", "/pulse", "/links", "/token", "/file?path=x.pdf", "/open"),
   ]);
 
   // What is in the frame: the page's own files, and those that come with every page.
@@ -199,14 +202,8 @@ export default async function pages(open) {
     "doc.html",
     "doc.js",
     "doc.css",
-    "editor.html",
-    "editor.js",
-    "source.html",
-    "source.js",
-    "raw/index.html",
-    "raw/css/site.css",
-    "raw/logo.svg",
-    "raw/docs/tides%202027.pdf",
+    "preview.html",
+    "preview.js",
     "pdf.html",
     "pdf.js",
     "pdf.css",
@@ -289,7 +286,7 @@ export default async function pages(open) {
   });
   await laptop.send("PUT", `/api/v1/artifacts/${plan}/text`, { version: 1, text: "", links: [] });
   await laptop.send("PUT", `/api/v1/artifacts/${plan}/text`, {});
-  await site.read([alex], ["/?project=Harbor", `/a/${plan}`, `/a/${tides}`, "/search?q=ferry"]);
+  await site.read([alex], ["/p/Harbor", `/a/${plan}`, `/a/${tides}`, "/search?q=ferry"]);
 
   // The owner does the same by hand.
   await alex.post(`/a/${berths}/project`, { project: "Lantern" });
@@ -304,11 +301,10 @@ export default async function pages(open) {
   await alex.post(`/a/${berths}/order`, { dir: "up" });
   await alex.post(`/a/${berths}/order`, { dir: "up" });
   await alex.post(`/a/${berths}/order`, { dir: "down" });
-  await alex.post(`/a/${berths}/labels`, { add: "one, Two  three!" });
-  await alex.post(`/a/${berths}/labels`, { add: "one two" });
-  await alex.post(`/a/${berths}/labels/remove`, { label: "one" });
-  await alex.post(`/a/${berths}/labels/remove`, { label: "!" });
-  await site.read([alex, sam], ["/?project=Harbor", `/a/${berths}`, "/?all=1"]);
+  await alex.post(`/a/${berths}/labels`, { labels: "one, Two  three!" });
+  await alex.post(`/a/${berths}/labels`, { labels: "one two" });
+  await alex.post(`/a/${berths}/labels`, { had: ["one", "two"], labels: "two" });
+  await site.read([alex, sam], ["/p/Harbor", `/a/${berths}`, "/pages"]);
   const robin = await site.viewer("Robin Fox", alex);
   await alex.post("/projects/Harbor/members", { user: robin.id, role: "editor" });
   await site.refuse(
@@ -318,8 +314,7 @@ export default async function pages(open) {
       [`/a/${berths}/project`, { project: "Lantern" }],
       [`/a/${berths}/parent`, { parent: plan }],
       [`/a/${berths}/order`, { dir: "up" }],
-      [`/a/${berths}/labels`, { add: "x" }],
-      [`/a/${berths}/labels/remove`, { label: "two" }],
+      [`/a/${berths}/labels`, { labels: "x" }],
       ["POST", `/a/${berths}/lease`, { token }],
     ],
   );
@@ -357,7 +352,7 @@ export default async function pages(open) {
   await set(build, { source: { repo: "harbor", commit: "4d5e6f7" } });
   await set({ ...build, "flows/a.html": html("Flow A", "<p>longer</p>") }, { source: undefined });
   await set({ ...build, "shared.css": "body { margin: 1px }\n" }, { allow_connect: ["api.example.com"], parent: plan });
-  await site.read([alex, sam], ["/?project=Harbor", ...made.map(({ id }) => `/a/${id}`)]);
+  await site.read([alex, sam], ["/p/Harbor", ...made.map(({ id }) => `/a/${id}`)]);
   const frame = tokenIn(await alex.get(`/a/${made[1]?.id}/token`));
   await content("!artifact/nav.js", "GET", frame);
   await content("flows/a.html", "GET", frame);
@@ -389,7 +384,7 @@ export default async function pages(open) {
       { key: "b", title: "C", entry: "x.css", parent: "z" },
     ],
   });
-  await site.read([alex], [`/a/${berths}`, "/?project=Harbor"]);
+  await site.read([alex], [`/a/${berths}`, "/p/Harbor"]);
 
   // What the API does not take.
   const manifest = { title: "Wrong", entry: "index.html", files: await laptop.upload({ "index.html": "x" }) };
@@ -468,11 +463,11 @@ export default async function pages(open) {
   await content("logo.svg", "GET", gone);
   await site.read(
     [alex, sam],
-    ["/", `/a/${old}`, "/settings", `/a/${plan}`, `/a/${berths}`, "/activity", "/search?q=lantern"],
+    ["/", `/a/${old}`, "/settings/trash", `/a/${plan}`, `/a/${berths}`, "/activity", "/search?q=lantern"],
   );
   await laptop.get(`/api/v1/artifacts/${plan}`);
-  await alex.post(`/settings/trash/${old}/restore`, {});
+  await alex.post(`/settings/trash/pages/${old}/restore`, {});
   await alex.post(`/settings/connect/${plan}/revoke`, {});
-  await site.read([alex, sam], ["/", `/a/${old}`, "/settings"]);
+  await site.read([alex, sam], ["/", `/a/${old}`, "/settings/trash"]);
   await site.noteTables("at the end");
 }

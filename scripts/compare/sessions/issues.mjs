@@ -26,9 +26,9 @@ export default async function issues(open) {
   // No project keeps issues yet.
   await site.read(everybody, [
     "/issues",
-    "/issues/settings",
+    "/p/Lantern/issues",
     "/issues/new",
-    "/issues/pulse",
+    "/pulse",
     "/issues/options",
     "/issues/LAN-1",
   ]);
@@ -38,9 +38,9 @@ export default async function issues(open) {
   await api("POST", "/trackers", { project: "Harbor", key: "HBR" });
   await api("POST", "/trackers", { project: "Other", key: "HAR" });
   await api("POST", "/trackers", { project: "Other", key: "1" });
-  await alex.post("/issues/settings/tracker", { project: "Ferry", key: "FER" });
-  await alex.post("/issues/settings/tracker", { project: "Ferry", key: "F" });
-  await alex.get("/issues?project=Ferry");
+  await alex.post("/projects/Ferry/issues", { key: "FER" });
+  await alex.post("/projects/Ferry/issues", { key: "F" });
+  await alex.get("/p/Ferry/issues");
 
   // An agent writes down what is to be done.
   await laptop.put(sha256(PICTURE), PICTURE);
@@ -185,36 +185,42 @@ export default async function issues(open) {
   // Everybody looks.
   await site.read(everybody, [
     "/issues",
-    "/issues?project=Lantern",
+    "/p/Lantern/issues",
     `/issues/${all}`,
     `/issues/${glass}`,
-    "/issues/settings",
+    "/projects/Lantern",
     "/issues/new?project=Lantern",
-    "/issues/pulse",
+    "/pulse",
     "/",
     `/a/${page}`,
     picture,
   ]);
   const lists = [
-    "view=board",
-    "view=board&project=Lantern",
-    "project=Lantern&label=Bug",
-    "milestone=Winter&project=Lantern",
-    "milestone=none",
-    "state=done",
-    "state=all",
-    "state=backlog,todo",
-    "state=deciding",
-    "state=deciding&page=2",
-    "q=oil",
-    "q=LAN-1",
-    "q=%22",
-    "project=Nowhere",
-    "state=x",
+    "/p/Lantern/issues?as=board",
+    "/p/Lantern/issues?issues.label=Bug",
+    "/p/Lantern/issues?issues.milestone=Winter",
+    "/p/Lantern/issues?issues.priority=high",
+    "/p/Nowhere/issues",
+    "/issues?as=board",
+    "/issues?issues.state=done",
+    "/issues?issues.state=lost",
+    "/issues?issues.waiting=true",
+    "/issues?issues.waiting=true&page=2",
+    "/issues?q=oil",
+    "/issues?q=LAN-1",
+    "/issues?q=%22",
   ];
+  await site.read([alex, sam], lists);
+  // Addresses of earlier versions, which notes and bookmarks still have.
   await site.read(
     [alex, sam],
-    lists.map((it) => `/issues?${it}`),
+    [
+      "?view=board&project=Lantern",
+      "?milestone=Winter&project=Lantern",
+      "?state=deciding",
+      "?label=Bug",
+      "/settings",
+    ].map((it) => `/issues${it}`),
   );
   await site.read(
     [alex],
@@ -293,7 +299,7 @@ export default async function issues(open) {
   const shorter = body?.replace(/^.*(?:\/a\/|issues\/files).*$/gm, "Gone.");
   await by(alex, all, { body: shorter, base: body });
   await by(alex, all, { body: `${shorter}\nMore.`, base: shorter });
-  await site.read([alex], [`/issues/${all}`, `/a/${page}`, "/issues/settings"]);
+  await site.read([alex], [`/issues/${all}`, `/a/${page}`, "/projects/Lantern"]);
   await by(alex, glass, {});
   await by(robin, crane, { state: "canceled" });
   await by(robin, crane, { waiting: "1" });
@@ -342,11 +348,11 @@ export default async function issues(open) {
   await site.read([alex, sam], [...was, "/issues/LAN-1/was/nothing"]);
 
   // The owner's settings: milestones, and what was deleted.
-  const milestone = (form) => alex.post("/issues/settings/milestone", { project: "Lantern", ...form });
+  const milestone = (form) => alex.post("/projects/Lantern/milestones", form);
   await milestone({ name: "Summer", due: "2027-06-01" });
   await milestone({ name: "Summer", closed: "1" });
   await milestone({ name: "", due: "x" });
-  await milestone({ project: "Nowhere", name: "x" });
+  await alex.post("/projects/Nowhere/milestones", { name: "x" });
   await api("POST", "/milestones", {
     project: "Lantern",
     name: "Spring",
@@ -356,16 +362,14 @@ export default async function issues(open) {
   });
   await api("POST", "/milestones", { project: "Lantern", name: "Winter", rename: "Summer" });
   await api("POST", "/milestones", { project: "Lantern", name: "x", due: "tomorrow" });
-  const winter = /name="id" value="(\w+)"/.exec((await alex.get("/issues/settings")).text.split("“Winter”")[1])?.[1];
-  await alex.post("/issues/settings/milestone/delete", { id: winter });
-  await alex.post("/issues/settings/milestone/delete", { id: "nothing" });
+  await alex.get("/projects/Lantern");
+  const winter = await site.env.DB.prepare("select id from issue_milestones where name = 'Winter'").first();
+  await alex.post("/projects/Lantern/milestones/delete", { id: winter?.id });
+  await alex.post("/projects/Lantern/milestones/delete", { id: "nothing" });
   await alex.post(`/issues/${old}/delete`, {});
-  await site.read([alex, sam], [`/issues/${old}`, "/issues/settings", `/issues/${all}`, "/issues"]);
-  const gone = /action="\/issues\/settings\/restore"[\s\S]*?name="id" value="(\w+)"/.exec(
-    (await alex.get("/issues/settings")).text,
-  )?.[1];
-  await alex.post("/issues/settings/restore", { id: gone });
-  await alex.post("/issues/settings/restore", { id: "nothing" });
+  await site.read([alex, sam], [`/issues/${old}`, "/settings/trash", `/issues/${all}`, "/issues"]);
+  const gone = /\/settings\/trash\/issues\/(\w+)\/restore/.exec((await alex.get("/settings/trash")).text)?.[1];
+  for (const id of [gone, "nothing"]) await alex.post(`/settings/trash/issues/${id}/restore`, {});
 
   // A project of members only, of which nobody else hears.
   await alex.post("/projects/Harbor", { access: "members" });
@@ -373,11 +377,11 @@ export default async function issues(open) {
     [sam, robin],
     [
       "/issues",
-      "/issues?project=Harbor",
+      "/p/Harbor/issues",
       `/issues/${crane}`,
       `/issues/${all}`,
       "/issues/options",
-      "/issues/pulse",
+      "/pulse",
       "/issues/new",
       picture,
       "/issues?q=crane",
@@ -415,19 +419,25 @@ export default async function issues(open) {
     [alex],
     [
       "",
-      "?state=done",
-      "?state=done&page=2",
-      "?state=done&page=3",
-      "?state=done&page=9",
-      "?state=deciding",
-      "?state=deciding&page=2",
-      "?view=board",
-      "?project=Lantern&state=done",
+      "?issues.state=done",
+      "?issues.state=done&page=2",
+      "?issues.state=done&page=3",
+      "?issues.state=done&page=9",
+      "?issues.waiting=true",
+      "?issues.waiting=true&page=2",
+      "?as=board",
     ].map((it) => `/issues${it}`),
   );
   await site.read(
     [alex],
-    ["/issues/settings", "/issues/pulse", "/search?q=Chore", "/search?q=lamp", "/?project=Lantern"],
+    [
+      "/p/Lantern/issues?issues.state=done",
+      "/projects/Lantern",
+      "/pulse",
+      "/search?q=Chore",
+      "/search?q=lamp",
+      "/p/Lantern",
+    ],
   );
   await api("GET", "?limit=1000");
 
@@ -451,13 +461,14 @@ export default async function issues(open) {
     alex,
     [robin, sam, reader],
     [
-      ["/issues/settings/tracker", { project: "X", key: "XX" }],
-      ["/issues/settings/milestone", { project: "Lantern", name: "x" }],
-      ["/issues/settings/milestone/delete", { id: "x" }],
-      ["/issues/settings/hook", { source: "my-org/app" }],
-      ["/issues/settings/hook/approve", { id: "x" }],
-      ["/issues/settings/hook/delete", { id: "x" }],
-      ["/issues/settings/restore", { id: "x" }],
+      ["/projects/X/issues", { key: "XX" }],
+      ["/projects/Lantern/milestones", { name: "x" }],
+      ["/projects/Lantern/milestones/delete", { id: "x" }],
+      ["/projects/Lantern/hooks", { source: "my-org/app" }],
+      ["/projects/Lantern/hooks/approve", { id: "x" }],
+      ["/projects/Lantern/hooks/refuse", { id: "x" }],
+      ["/projects/Lantern/hooks/end", { id: "x" }],
+      ["/settings/trash/issues/x/restore", {}],
       [`/issues/${glass}/delete`, {}],
     ],
   );

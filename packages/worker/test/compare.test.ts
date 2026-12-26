@@ -132,6 +132,12 @@ describe("two versions of a page", () => {
     expect(wordsOf(centre((await see(`/a/${old}/diff`)).html))).toContain("The text of version 1 was not kept");
   });
 
+  it("cannot be compared when no version was kept", async () => {
+    const bare = await publishText("x", {});
+    await env.DB.prepare("delete from versions where artifact_id = ?").bind(bare).run();
+    for (const path of ["", "/diff"]) expect((await see(`/a/${bare}${path}`)).status).toBe(404);
+  });
+
   it("are chosen among the last hundred, and those that the address names", async () => {
     const long = await publishText("v1", {});
     await env.DB.prepare(

@@ -11,7 +11,7 @@ import { icon } from "../../ui/icons.ts";
 import { time, title } from "../../ui/parts.ts";
 import { type Screen, visitOf } from "../../ui/screen.ts";
 import { PAGE_WORDS } from "../page-words.ts";
-import { pageToSee } from "../pages.ts";
+import { noSuchVersion, pageToSee } from "../pages.ts";
 import { type VersionAuthor, versionAuthorsQuery } from "../store.ts";
 import { whoSaved } from "../who.ts";
 import { pageFrame } from "./page-frame.ts";
@@ -45,7 +45,8 @@ compareScreen.get("/a/:id/diff", signedIn, async (c) => {
     ),
   );
   const find = (asked: number) => versions.find(({ version }) => version === asked);
-  const to = find(askedTo) ?? versions[0]!;
+  const to = find(askedTo) ?? versions[0];
+  if (!to) throw noSuchVersion(page.current_version);
   const from = find(askedFrom) ?? versions.find(({ version }) => version < to.version) ?? to;
   const it = project === null ? undefined : await around(c, project);
   if (it instanceof Response) return it;

@@ -25,9 +25,12 @@ export default async function rareIssues(open) {
   // For each the settings suggest a key.
   for (const project of ["The old harbor", "灯台", "Harbor", "Go", "X", "HTTPServerLog", "a b c d e f g h i j k l"])
     await laptop.publish("A page", { "index.html": "<title>A page</title>" }, { project });
-  await alex.post("/issues/settings/tracker", { project: "Lantern", key: "LAN" });
+  await alex.post("/projects/Lantern/issues", { key: "LAN" });
   const first = await it.make({ title: "Put up a lamp" });
-  await site.read([alex], ["/issues/new", `/issues/new?parent=${first}`, "/issues?state=deciding", "/issues/settings"]);
+  await site.read(
+    [alex],
+    ["/issues/new", `/issues/new?parent=${first}`, "/issues?issues.waiting=true", "/projects/Lantern"],
+  );
   for (const project of ["Harbor", "harbor"]) await api("POST", "/trackers", { project, key: "HAR" });
   await site.read([alex], ["/issues/new", "/issues/new?project=Lantern&label=Bug"]);
 
@@ -173,7 +176,7 @@ async function milestones({ alex, site, api }) {
   await save({ name: "past", closed: false });
   await save({ name: "Past", closed: true, due: "2027-02-01" });
   await save({ name: "Past", rename: "The past", body: "It was fine." });
-  await site.read([alex], ["/issues/settings", "/issues/new?project=Lantern", "/issues/new?milestone=Past"]);
+  await site.read([alex], ["/projects/Lantern", "/issues/new?project=Lantern", "/issues/new?milestone=Past"]);
 }
 
 async function pictures({ site, alex, sam, laptop, api, make }) {
@@ -214,7 +217,7 @@ async function search({ alex, site, api, make }) {
     "- [ ] \\*Now\\* or later",
   ])
     await make({ title: "Ask for the way", decision });
-  await alex.get("/issues?state=deciding");
+  await alex.get("/issues?issues.waiting=true");
   const long = `${"Nothing of interest here. ".repeat(5)}Then 100% oil_lamps \\ and MORE. ${"And so on. ".repeat(20)}`;
   await make({ title: "Read chapter 12 of 1001", body: long });
   for (const words of [
@@ -257,7 +260,7 @@ async function pulls({ site, alex, api, make, change }) {
   await tell({ body: `Related to ${lamp}.`, state: "draft" });
   await change(lamp, { links: [{ url: "https://github.com/my-org/app/pull/30" }] });
   await api("GET", `/${lamp}`);
-  await site.read([alex], ["/issues?project=Lantern", `/issues/${lamp}`]);
+  await site.read([alex], ["/p/Lantern/issues", `/issues/${lamp}`]);
 
   // One that is taken off stays off, whatever is told of it later.
   await change(lamp, { remove_links: ["https://github.com/my-org/app/pull/1/files"] });

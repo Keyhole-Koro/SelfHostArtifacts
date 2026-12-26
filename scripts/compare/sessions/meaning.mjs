@@ -72,17 +72,17 @@ export default async function meaning(open, version) {
     labels: ["supplies"],
   });
   for (let n = 1; n <= 10; n++) await page(`Bread ${n}`, `How to bake bread, part ${n}`);
-  await alex.get("/settings");
+  await alex.get("/settings/search");
   await index();
   await alex.get("/search?q=fuel");
   AI.refuses = false;
   await alex.get("/search?q=fuel");
   await index();
-  await alex.get("/settings");
+  await alex.get("/settings/search");
   await index();
   await index();
   await index(sam);
-  await alex.get("/settings");
+  await alex.get("/settings/search");
   kept("after the pages from before");
 
   // Changed, written in the browser, and seen by some only: each is indexed again.
@@ -148,5 +148,5 @@ export default async function meaning(open, version) {
   const half = open({ ...PUBLIC, more: { AI } });
   const owner = await half.owner("Alex Kim");
   await index(owner);
-  await owner.get("/settings");
+  await owner.get("/settings/search");
 }

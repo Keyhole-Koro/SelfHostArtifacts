@@ -14,7 +14,7 @@ export default async function writing(open) {
 
   // A page from each template, and those that nobody may make.
   const home = await start(alex, { title: "Harbor", project: "Harbor", template: "overview" });
-  await alex.post(`/a/${home}/labels`, { add: "home" });
+  await alex.post(`/a/${home}/labels`, { labels: "home" });
   const meeting = await start(alex, { title: "Monday", project: "Harbor", template: "meeting" });
   const decision = await start(robin, { title: "Which crane", project: "Harbor", template: "decision" });
   const howto = await start(robin, {
@@ -31,7 +31,7 @@ export default async function writing(open) {
     title: "Pattern",
     markdown: text("", "# Pattern", "", "Fill in {{field}}.", ""),
   });
-  await alex.post(`/a/${pattern}/labels`, { add: "template weekly" });
+  await alex.post(`/a/${pattern}/labels`, { labels: "template weekly" });
   const weekly = await start(robin, { title: "Week 9", project: "Harbor", template: `page:${pattern}` });
   await save(alex, pattern, { base_version: 2, title: "Pattern", markdown: "No heading.\n" });
   await start(robin, { title: "Week 10", project: "Harbor", template: `page:${pattern}` });
@@ -61,11 +61,11 @@ export default async function writing(open) {
   const all = [nobody, alex, sam, robin, reader];
   await site.read(
     [alex, robin, sam],
-    ["/", "/?project=Harbor", ...[home, meeting, howto, weekly, design].map((id) => `/a/${id}`)],
+    ["/", "/p/Harbor", ...[home, meeting, howto, weekly, design].map((id) => `/a/${id}`)],
   );
   await site.read(all, [`/a/${home}/edit`, `/a/${design}/edit`, `/a/${drawn}/edit`]);
   await site.read([robin], [`/a/${howto}/edit`, "/a/0123456789abcdef/edit"]);
-  await site.read([alex, sam], [`/a/${home}?new=1`, `/a/${home}?labels=1`]);
+  await site.read([alex, sam], [`/new?parent=${home}`, `/a/${home}?labels=1`, `/a/${home}/links`]);
 
   // What the page shows that is not in its text.
   const macros = text(
@@ -100,29 +100,21 @@ export default async function writing(open) {
   const inFrame = async (who, id, file, method = "GET") =>
     site.ask(`${who.name}'s frame`, method, `/c/${tokenIn(await who.get(`/a/${id}/token`))}/${file}`);
   for (const who of [alex, sam]) await inFrame(who, home, "!artifact/macros.json");
-  for (const file of [
-    "",
-    "index.md",
-    "!artifact/doc.html",
-    "!artifact/editor.html",
-    "!artifact/source.html",
-    "!artifact/raw/index.md",
-    "!artifact/nav.js",
-  ]) {
+  for (const file of ["", "index.md", "!artifact/doc.html", "!artifact/preview.html", "!artifact/nav.js"]) {
     await inFrame(alex, home, file);
     await inFrame(alex, home, file, "HEAD");
   }
   await inFrame(alex, home, "!artifact/macros.json", "HEAD");
-  await site.read([alex], [`/a/${home}`, `/a/${home}/text`, `/a/${home}/diff`, `/a/${meeting}`, `/a/${howto}`]);
+  await site.read([alex], [`/a/${home}`, `/a/${home}/diff`, `/a/${meeting}`, `/a/${howto}`]);
 
   // Two people at one page.
   const base = text("# Lantern", "", "oil", "same", "same", "same", "", "glass", "end");
   await save(alex, meeting, { base_version: 1, markdown: base });
   await alex.call("POST", `/a/${meeting}/presence`, {});
   await robin.call("POST", `/a/${meeting}/presence`, {});
-  await site.read([alex, sam], [`/a/${meeting}/state`, `/a/${meeting}`]);
+  await site.read([alex, sam], [`/a/${meeting}/pulse`, `/a/${meeting}`]);
   await save(robin, meeting, { base_version: 2, markdown: base.replace("same\n", "") });
-  await site.read([alex], [`/a/${meeting}/state`]);
+  await site.read([alex], [`/a/${meeting}/pulse`]);
   await save(alex, meeting, {
     base_version: 2,
     markdown: base.replace("oil", "much oil").replace("end", "end\nadded"),
@@ -198,15 +190,15 @@ export default async function writing(open) {
   clock.now += 20 * SECOND;
   await robin.call("POST", `/a/${meeting}/presence`, {});
   clock.now += 40 * SECOND;
-  await site.read([sam], [`/a/${meeting}/state`]);
+  await site.read([sam], [`/a/${meeting}/pulse`]);
   for (const id of [meeting, "0123456789abcdef"]) await robin.call("DELETE", `/a/${id}/presence`, {});
-  await site.read([sam], [`/a/${meeting}/state`]);
+  await site.read([sam], [`/a/${meeting}/pulse`]);
 
   // How agents are to make pages. Only the owner says so.
   const harbors = await start(alex, { title: "How Harbor's pages look", project: "Harbor", template: "design" });
-  await alex.post(`/a/${decision}/labels`, { add: "design-instructions" });
-  await alex.post(`/a/${drawn}/labels`, { add: "design-instructions" });
-  await robin.post(`/a/${howto}/labels`, { add: "design-instructions" });
+  await alex.post(`/a/${decision}/labels`, { labels: "design-instructions" });
+  await alex.post(`/a/${drawn}/labels`, { labels: "design-instructions" });
+  await robin.post(`/a/${howto}/labels`, { labels: "design-instructions" });
   await save(robin, decision, { base_version: 1, markdown: "# Mine\n" });
   await save(alex, design, {
     base_version: 1,
@@ -217,7 +209,7 @@ export default async function writing(open) {
   await laptop.get("/api/v1/design?project=Harbor");
   await site.read(
     [alex],
-    ["/settings", "/projects/Harbor", ...[design, harbors, decision, drawn].map((id) => `/a/${id}`)],
+    ["/settings/design", "/projects/Harbor", ...[design, harbors, decision, drawn].map((id) => `/a/${id}`)],
   );
 
   await site.refuse(
