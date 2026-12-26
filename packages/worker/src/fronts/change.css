@@ -47,7 +47,7 @@
   flex: 1 0 100%;
   padding-left: 26px;
 }
-:is(.offer, .wishes) .btn.flat {
+:is(.offer, .wishes, .hist) .btn.flat {
   font-size: var(--t2);
 }
 .offer .btn.flat:first-child,
@@ -160,7 +160,7 @@
   font-size: var(--t2);
   color: var(--ink-2);
 }
-.wishes .btn {
+:is(.wishes, .hist) .btn {
   margin-right: -12px;
 }
 .shape {

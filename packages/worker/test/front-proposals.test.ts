@@ -238,6 +238,22 @@ describe("an idea that waits", () => {
     expect(await atRail()).not.toMatch(new RegExp(idea));
   });
 
+  it("can wait again from the history too, while no other one does", async () => {
+    await page("Holm", "Sheep");
+    const titled = (title: string) => change("Holm", 0, [put("page", { title })]);
+    const past = async () => partOf((await see("/p/Holm?panel=past")).html, 'data-region="panel"');
+    await titled("Now");
+    expect(await past()).not.toContain("/reopen");
+    await send("/p/Holm/front/changes/1/refuse");
+    expect(await past()).toContain('action="/p/Holm/front/changes/1/reopen"');
+    await titled("Today");
+    expect(await past(), "only one waits at a time").not.toContain("/reopen");
+    await send("/p/Holm/front/changes/2/refuse");
+    const { to } = await send("/p/Holm/front/changes/1/reopen", { back: "/p/Holm?panel=past" });
+    expect(toast((await see(to)).html)).toBe("Undone");
+    expect(wordsOf(await past())).toMatch(/Waiting for you Changes the front/);
+  });
+
   it("cannot wait again while another one does, and they are told that", async () => {
     await page("Shoal", "Sand");
     const titled = (title: string) => change("Shoal", 0, [put("page", { title })]);

@@ -4,6 +4,7 @@ import { attributes, type Html, html, type Piece } from "../ui/html.ts";
 import { icon } from "../ui/icons.ts";
 import { form, time, title } from "../ui/parts.ts";
 import { addressWith } from "../ui/screen.ts";
+import { FRAME_WORDS } from "../ui/words.ts";
 import type { Around } from "./around.ts";
 import type { Front } from "./fronts.ts";
 import { mini } from "./mini.ts";
@@ -140,10 +141,12 @@ const deed = ({ screen, project }: Around, n: number, name: string, says: string
 
 // --- What it was before ---
 
-function drawPast({ screen }: Around, front: Front, history: readonly ChangeRow[] | undefined): Html {
+function drawPast(it: Around, front: Front, history: readonly ChangeRow[] | undefined): Html {
+  const { screen } = it;
   if (!history) return html`<p class="empty">${FRONT_WORDS[screen.lang].cannotShow}</p>`;
   const t = FRONT_WORDS[screen.lang].change;
   const to = (says: Record<string, number>) => addressWith(screen.url, { panel: null, say: null, open: null, ...says });
+  const isWaiting = it.open.some(({ state }) => state === "waits"); // Only one can.
   return html`<ol class="hist">${history.map(drawChange)}${drawBeginning()}</ol>`;
 
   function drawChange(change: ChangeRow): Html {
@@ -162,7 +165,7 @@ function drawPast({ screen }: Around, front: Front, history: readonly ChangeRow[
       n === front.n,
       html`${mini(shape)}<span class="t"><small>${time(dayOf(change), screen.clock)}<span>${author_name}</span>${now}</small>${title(what)}${more.map(
         (says) => html`<small class="why">${title(says)}</small>`,
-      )}</span>`,
+      )}</span>${state === "turned_down" && !isWaiting && deed(it, n, "reopen", FRAME_WORDS[screen.lang].undo)}`,
     );
   }
 
