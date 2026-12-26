@@ -33,6 +33,9 @@ export interface Quote {
 /** In the place of a thread: the passage that somebody is about to comment on. No comment has such an id. */
 export const DRAFT = "+";
 
+/** The most letters that a passage has. */
+export const LONGEST = 500;
+
 /** What a link leads to, and the words on it. */
 export type Carried = { label: string } & Target;
 
@@ -50,8 +53,13 @@ export type FromFrame =
   /** A marked passage was pressed: the thread that it is about. */
   | { type: "artifact:comment"; id: string }
   /**
-   * Where the passage of the open card is now: its last line, and how far up its first one begins. Without them the
-   * passage is not in the page.
+   * The words that the reader is about to comment on, as the page has marked them: more than was selected, where the
+   * same words stand earlier in the page too. A passage is kept by its words, and found where they stand first.
+   */
+  | { type: "artifact:passage"; text: string }
+  /**
+   * Where the passage of the open card is now: its last line, and how far up its first one begins. Without all of
+   * them the passage is not in the page.
    */
   | ({ type: "artifact:place"; id: string; top?: number } & Partial<Box>)
   /** A press in the page that is not on the passage of the open card. */

@@ -2,16 +2,14 @@
  * What is said about passages of the page. They are marked in it (render/nav/passages.browser.ts). A press on one opens
  * its card at the passage (card.browser.ts), and a passage that is selected in the page can be commented on there.
  */
-import { DRAFT, type Quote } from "../../render/messages.ts";
+import { DRAFT, LONGEST, type Quote } from "../../render/messages.ts";
 import { make, on } from "../../ui/dom.browser.ts";
 import type { Lang } from "../../ui/lang.ts";
 import { boxOf, keepCard } from "./card.browser.ts";
-import type { Stage } from "./stage.browser.ts";
+import { readerActs, type Stage } from "./stage.browser.ts";
 import { PAGE_SCRIPT_WORDS } from "./words.ts";
 
 const t = PAGE_SCRIPT_WORDS[document.documentElement.lang as Lang];
-/** The most that a passage has. */
-const LONGEST = 500;
 /** How far the button stands from what is selected, and from the edge of the page. */
 const GAP = 8;
 const EDGE = 12;
@@ -29,9 +27,10 @@ export function markPassages(stage: Stage): void {
   });
   const card = keepCard(stage, passages);
 
-  // A press on a marked passage in the page shows what is said about it, at the passage.
+  // A press on a marked passage in the page shows what is said about it, at the passage. The page says so, which is
+  // anybody's: it counts when the reader has pressed something.
   stage.hears("artifact:comment", ({ id }) => {
-    if (typeof id === "string" && id !== DRAFT) card.open(id);
+    if (typeof id === "string" && id !== DRAFT && readerActs()) card.open(id);
   });
   // A press on a passage among the comments shows it in the page, which a phone has under them.
   on(

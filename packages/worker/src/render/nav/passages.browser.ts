@@ -5,8 +5,21 @@
 import { elementOf, make } from "../../ui/dom.browser.ts";
 import { hear, tell } from "../frame/line.browser.ts";
 import { linkAt } from "../frame/link.browser.ts";
-import { type Box, DRAFT, type Quote } from "../messages.ts";
-import { buttonOf, light, linesOf, MARKS, mark, partOf, placeOf, STYLE, threadsOf } from "./marks.browser.ts";
+import { type Box, DRAFT, LONGEST, type Quote } from "../messages.ts";
+import {
+  buttonOf,
+  isWithin,
+  light,
+  linesOf,
+  MARKS,
+  mark,
+  marksOf,
+  type Part,
+  passageAt,
+  placeOf,
+  STYLE,
+  threadsOf,
+} from "./marks.browser.ts";
 
 /** What the screen has told last. */
 let quotes: Quote[] = [];
@@ -15,7 +28,7 @@ let open: string | undefined;
 /** the one whose passage the reader has asked to see, */
 let shown: string | undefined;
 /** and the part of the page that they are about to comment on. */
-let draft: ReturnType<typeof partOf>;
+let draft: Part | undefined;
 /** What was selected when the screen heard of it last. A press outside the page may take the selection away. */
 let picked: Range | undefined;
 
@@ -36,7 +49,7 @@ export function markPassages(): void {
     quotes = message["quotes"].filter(isQuote);
     looked = !document.querySelector("#doc[aria-busy]");
     draw();
-    if (open && wanted) makeRoom(open, ...wanted);
+    if (open && needs && !hasRoom) makeRoom(open);
   });
   hear("artifact:focus", ({ id }) => {
     shown = typeof id === "string" ? id : undefined;
@@ -44,31 +57,35 @@ export function markPassages(): void {
     const place = shown && placeOf(shown);
     if (!place) return;
     const middle = (place.first.y + place.last.y + place.last.height) / 2;
-    scrollBy({ top: middle - innerHeight / 2, behavior: gliding() });
+    scrollFrom(shown!, middle - innerHeight / 2);
   });
   hear("artifact:card", ({ id, room, below, keys }) => {
     const before = open;
     open = typeof id === "string" ? id : undefined;
     // Whoever has closed the card with the keyboard goes on from its passage.
     if (!open && before && keys === true) buttonOf(before)?.focus({ preventScroll: true });
-    const selected = currentRange() ?? picked;
-    const part = open === DRAFT ? (before === DRAFT ? draft : selected && partOf(selected, LONGEST)) : undefined;
-    if (open === DRAFT && before !== DRAFT) getSelection()?.removeAllRanges();
+    const part = open === DRAFT ? (before === DRAFT ? draft : begin()) : undefined;
     if (part !== draft) {
       draft = part;
       draw();
     } else light([open, shown]);
     const needed = typeof room === "number" && room > 0 ? Math.min(room, innerHeight) : 0;
     cover(below === true ? needed : 0);
-    wanted = undefined;
-    if (open) makeRoom(open, needed, below === true);
+    needs = open ? [needed, below === true] : undefined;
+    if (open) makeRoom(open);
     watch();
+  });
+  // The window is another one, as when the keyboard of a phone comes up: the passage is in sight in what is left of it.
+  addEventListener("resize", () => {
+    if (open && needs) makeRoom(open);
   });
 
   // A press on a marked passage shows what is said about it. Any other one in the page puts an open card away.
   document.addEventListener(
     "click",
     (event) => {
+      // Whoever has selected words with this press has not pressed them: the card stays as it is, open or not.
+      if (currentRange() && String(getSelection()) !== before) return;
       const pressed = elementOf(event.target)?.closest<HTMLElement>(MARKS);
       if (pressed) press(pressed, event);
       else if (open) tell({ type: "artifact:elsewhere" });
@@ -100,6 +117,18 @@ function press(pressed: HTMLElement, event: Event): void {
   if (id) tell({ type: "artifact:comment", id });
 }
 
+/**
+ * Somebody begins to comment on what is selected: that is the passage, a little more of it where the same words stand
+ * earlier in the page too (marks.browser.ts). The screen is told its words.
+ */
+function begin(): Part | undefined {
+  const selected = currentRange() ?? picked;
+  const passage = selected && passageAt(selected, LONGEST);
+  getSelection()?.removeAllRanges();
+  if (passage) tell({ type: "artifact:passage", text: passage.text });
+  return passage?.part;
+}
+
 function isQuote(value: unknown): value is Quote {
   const { id, text, count, label } = Object(value) as Partial<Record<string, unknown>>;
   return typeof id === "string" && typeof text === "string" && typeof count === "number" && typeof label === "string";
@@ -112,21 +141,24 @@ function currentRange(): Range | undefined {
   return selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : undefined;
 }
 
-/** The longest passage that one can comment on, and what is too much to look at before every picture. */
-const LONGEST = 500;
+/** What is too much to look at before every picture. */
 const TOO_MUCH = 10_000;
 /** What the screen knows of the selection, and whether that is where it is. */
 let told = "";
 let follows = false;
 /** The mouse is down: what is selected still grows. */
 let held = false;
+/** What was selected when the last press began: a press that changes it is one that selects. */
+let before = "";
 
 function tellSelection(): void {
   const range = currentRange();
   const all = String(getSelection() ?? "")
     .replace(/\s+/g, " ")
     .trim();
-  const text = all.slice(0, LONGEST);
+  // Words of the passage whose card is open have that card: no second one is offered on top of it.
+  const hasCard = !!range && !!open && open !== DRAFT && all.length <= LONGEST && isWithin(range, open);
+  const text = hasCard ? "" : all.slice(0, LONGEST);
   const lines = range && all.length <= TOO_MUCH ? linesOf([...range.getClientRects()]) : undefined;
   follows = !!lines;
   const now = JSON.stringify([text, lines]);
@@ -142,9 +174,14 @@ function tellOfSelection(): void {
   document.addEventListener("keyup", tellSelection);
   // A finger that pulls the ends of what is selected does neither. A mouse that rests while it selects goes on.
   for (const type of ["pointerdown", "pointerup", "pointercancel"] as const)
-    document.addEventListener(type, ({ pointerType }) => {
-      held = type === "pointerdown" && pointerType === "mouse";
-    });
+    document.addEventListener(
+      type,
+      ({ pointerType }) => {
+        held = type === "pointerdown" && pointerType === "mouse";
+        if (type === "pointerdown") before = String(getSelection() ?? "");
+      },
+      true,
+    );
   let resting: ReturnType<typeof setTimeout> | undefined;
   document.addEventListener("selectionchange", () => {
     clearTimeout(resting);
@@ -156,8 +193,9 @@ function tellOfSelection(): void {
 
 /** What the screen knows of the passage. */
 let placed = "";
-/** The room that the card still wants, where its passage was not marked yet when the screen told of it. */
-let wanted: [room: number, below: boolean] | undefined;
+/** The room that the open card needs beside its passage, or `below` it as a sheet, and whether the page has made it. */
+let needs: [room: number, below: boolean] | undefined;
+let hasRoom = false;
 /**
  * The passages have been looked for in the text of the page. One in Markdown draws its text after it has loaded
  * (doc.browser.ts), and says once more that it is ready: until the screen has answered that, no passage is missing.
@@ -201,19 +239,41 @@ const GAP = 8;
 
 /**
  * Scrolls so that the card has its room beside the passage: under it or above it, or with a sheet in what the sheet
- * leaves of the window. A passage that has it already stays where it is.
+ * leaves of the window. A passage that has it already stays where it is, and one that is not marked yet has it as soon
+ * as it is.
  */
-function makeRoom(id: string, room: number, below: boolean): void {
+function makeRoom(id: string): void {
   const lines = placeOf(id);
-  wanted = lines ? undefined : [room, below];
-  if (!lines) return;
+  hasRoom = !!lines;
+  if (!lines || !needs) return;
+  const [room, below] = needs;
   const [top, bottom] = [lines.first.y, lines.last.y + lines.last.height];
   const height = below ? innerHeight - room : innerHeight;
   const isInSight = top >= EDGE && bottom <= height - EDGE;
-  const hasRoom = below || bottom + GAP + room <= height - EDGE || top - GAP - room >= EDGE;
-  if (isInSight && hasRoom) return;
+  const fits = below || bottom + GAP + room <= height - EDGE || top - GAP - room >= EDGE;
+  if (isInSight && fits) return;
   // In the middle of what a sheet leaves; with a card, so far up that the card fits under it.
   const middle = (height - (bottom - top)) / 2;
   const goal = below ? middle : Math.min(height * 0.2, height - EDGE - room - GAP - (bottom - top));
-  scrollBy({ top: top - Math.max(EDGE, goal), behavior: gliding() });
+  scrollFrom(id, top - Math.max(EDGE, goal));
+}
+
+/** What scrolls: its own text is higher than it, and it lets that move. The window is the last of them. */
+const scrolls = (box: Element): boolean =>
+  box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY);
+
+/**
+ * Scrolls a passage up by so much, in whatever it scrolls in: a page may scroll in a box of its own, and not as a whole.
+ * What the innermost one cannot do, the next one around it does.
+ */
+function scrollFrom(id: string, top: number): void {
+  let left = top;
+  const root = document.scrollingElement;
+  for (let box = marksOf(id)[0]?.parentElement; box && box !== root && box !== document.body; box = box.parentElement) {
+    if (!scrolls(box)) continue;
+    const can = Math.max(-box.scrollTop, Math.min(left, box.scrollHeight - box.clientHeight - box.scrollTop));
+    box.scrollBy({ top: can, behavior: gliding() });
+    left -= can;
+  }
+  if (left) scrollBy({ top: left, behavior: gliding() });
 }
