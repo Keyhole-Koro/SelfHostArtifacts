@@ -757,11 +757,24 @@ form[aria-busy="true"] {
     margin-left: -70px;
     touch-action: none;
   }
+  /* These two come up with what is marked in sight. So their upper edge stays, whatever goes on below it. */
+  .sheet:is(.left, .rail) {
+    scroll-padding-top: 26px;
+  }
+  .sheet:is(.left, .rail) > .grab {
+    position: sticky;
+    top: -26px; /* counted from below the padding */
+    left: auto;
+    flex: none;
+    width: auto;
+    margin: -26px -4px -30px;
+    background: linear-gradient(var(--paper) 26px, transparent 0);
+  }
   .grab::before {
     content: "";
     position: absolute;
     top: 8px;
-    left: 52px;
+    left: calc(50% - 18px);
     width: 36px;
     height: 5px;
     border-radius: 3px;
@@ -773,6 +786,9 @@ form[aria-busy="true"] {
     align-items: stretch;
     gap: 0;
     padding-inline: 8px;
+  }
+  .rail.sheet > .grab {
+    margin: -26px -8px -6px;
   }
   .rail.sheet .all {
     order: 1;

@@ -83,6 +83,7 @@ it("has what is marked in sight as soon as the pane with it comes up", async () 
   const phone = await open("/p/Voyage", mika, PHONE);
   await follow(dock(phone), "Menu");
   await expect(next(phone)).toBeInViewport({ ratio: 1 });
+  await expect(left(phone).getByRole("link", { name: "Close" }), "the sheet can be pulled down").toBeInViewport();
 });
 
 it("has the pages under the one that comes next, but never beside the left pane", async () => {
