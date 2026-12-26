@@ -44,6 +44,11 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
   the HTML editor shows which file a mistake is in.
   - Ctrl+S (⌘S) saves and you go on writing, with the caret where it was. The button Save is for when you are done: it
     saves and goes back to the page. What you type while a save is on its way is kept.
+  - Whoever goes elsewhere while a save is on its way is told there how it went ("Saving “Boat”…", then "“Boat” is
+    saved."), and nothing claims afterwards that there is something unsaved to go on with. If it could not be saved, what
+    was written is kept, with a button to go on writing.
+  - Cancel in a page that was begun a moment ago and never saved moves it to the trash again, and says so, with Undo.
+    Whoever only goes elsewhere is told that the page stays, with a button to move it to the trash.
   - Edit opens the text at the line that you were reading, and the page comes back at the line where you wrote, after
     Save, Cancel and Back. "Go on writing" goes on behind the last letter.
   - With Japanese input on, the wide signs begin what the narrow ones do (`ー`, `１。`, `［　］`, `＃`, `＞`), once the
@@ -79,6 +84,12 @@ free plan has 100,000 written rows a day. With more than some 70,000 files, upda
 - Links from other sites open the page, not the screen for signing in.
 - Two people who change the same thing at the same moment no longer undo each other: publishing, moving, milestones,
   issues, notes of the command.
+- **Filling in a page together**: two people who fill in different rows of a table, or boxes next to each other, both keep
+  what they filled in, and each sees what the other one wrote. Before, the second one was told that the same lines had
+  changed and to reload. Only when both fill in the same field, the line under the page asks which one stays ("Keep
+  mine", "Take Mika’s"); what was typed stays in the field meanwhile, and all other fields are saved as ever.
+- A page that comes back from the trash has the pages under it again that stood there when it went, as far as they are
+  still where it left them. Before, they stayed one step up.
 - An issue that a pull request closed is not opened again by importing from Linear once more.
 - A secret of several lines keeps them.
 
