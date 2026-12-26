@@ -3,7 +3,7 @@ import { beforeAll, describe, it } from "@okiba/testing";
 import type { Locator } from "playwright";
 import { signedJson } from "../test/support/helpers.ts";
 import { DESK, expect, mayLog, open, PHONE, TABLET } from "./browser.ts";
-import { choose, press, said, send } from "./project.ts";
+import { choose, press, rail, said, send } from "./project.ts";
 import { agent, issue, type Person, person, published } from "./seed.ts";
 
 const QUESTION = "キャンセル料を、いつから、いくら取りますか";
@@ -56,6 +56,12 @@ describe("a title in Japanese", () => {
     const left = page.getByRole("complementary", { name: "Left pane" });
     expect(await linesOf(left.getByText("リリースノートの"))).toEqual(["リリースノートの", "書き方"]);
     expect(await linesOf(left.getByText("画面の一覧と"))).toEqual(["画面の一覧と、", "それぞれの役割"]);
+  });
+
+  it("breaks so under the sign of a project, however short its name is", async () => {
+    await published("はじめに", "# はじめに", { project: "船乗りの教科書" });
+    const page = await open("/", mika);
+    expect(await linesOf(rail(page).locator(".label", { hasText: "船乗りの教科書" }))).toEqual(["船乗りの", "教科書"]);
   });
 
   it("stays untouched when something else on the screen changes, and is right where it is new", async () => {

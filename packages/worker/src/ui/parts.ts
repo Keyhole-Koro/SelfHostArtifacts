@@ -59,9 +59,11 @@ export function dayHeading(clock: Clock): Html {
   return html`<h1 id="${HERE}" data-today><span>${day}</span><small>${weekday}</small></h1>`;
 }
 
-/** A name for a narrow place. A long one breaks where a word begins in it: Tide|Table. */
+/** A name for a narrow place. A long one breaks where a word begins in it: Tide|Table, or 船乗りの|教科書. */
 export const breakable = (name: string): Html =>
-  html`${name.split(/(?<=\p{Ll})(?=\p{Lu})/u).map((word, i) => (i ? html`<wbr>${word}` : word))}`;
+  isJapanese(name)
+    ? title(name)
+    : html`${name.split(/(?<=\p{Ll})(?=\p{Lu})/u).map((word, i) => (i ? html`<wbr>${word}` : word))}`;
 
 /** A day without a time. */
 export const day = (iso: string, clock: Clock): Html => html`<time datetime="${iso}">${shortDay(iso, clock)}</time>`;
