@@ -250,7 +250,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     settled: (key) => `${key} is off your list`,
     moved: (key, state) => `${key} is now in “${state}”`,
     deleted: (key) => `${key} is deleted`,
-    trashed: "The page is in the bin",
+    trashed: "The page is in the trash",
     change: {
       title: "Change this screen",
       close: "Close",
@@ -472,7 +472,7 @@ export const FRONT_WORDS = inLanguages<FrontWords>({
     settled: (key) => `${key}は判断不要にしました`,
     moved: (key, state) => `${key}を${state}にしました`,
     deleted: (key) => `${key}を削除しました`,
-    trashed: "ページをごみ箱に入れました",
+    trashed: "ページをゴミ箱に入れました",
     change: {
       title: "画面を変える",
       close: "閉じる",

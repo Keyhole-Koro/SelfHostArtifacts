@@ -140,7 +140,7 @@ export const EDIT_WORDS = inLanguages({
   },
   ja: {
     editing: (title) => `「${title}」の編集`,
-    title: "題名",
+    title: "タイトル",
     text: "ページの文章",
     asField: "ページの文章（Markdown）",
     giveUp: "やめる",

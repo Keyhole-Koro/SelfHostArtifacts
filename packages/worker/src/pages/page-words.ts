@@ -29,7 +29,7 @@ export const PAGE_REFUSED = inLanguages<Refused>({
     bad_comment: "コメントは4000文字までです。",
     bad_thread: "返信先のコメントは、もうありません。",
     not_yours: "それができるのは、書いた人とオーナー、またはページを編集できる人だけです。",
-    not_editable: "このページは、ブラウザーでは変えられません。",
+    not_editable: "このページは、ブラウザでは変えられません。",
     text_gone: "このページの文章を読み込めませんでした。",
     too_large: "大きすぎます。文章は1ファイル1 MBまで、ページ全体で100 MB、500ファイルまでです。",
     bad_picture: "使える画像は、PNG、JPEG、WebP、GIFです。",
@@ -38,7 +38,7 @@ export const PAGE_REFUSED = inLanguages<Refused>({
     version_conflict: "書いている間に別の形のページになったため、書いたものを入れる所がありません。",
     conflict_marks: "<<<<<<<、=======、>>>>>>> の行が残っています。残す文だけにして、その行を消してください。",
     bad_path: "変えたファイルの中に、いまのページにないものか、ここでは変えられないものがあります。",
-    bad_request: "送られたものを読めませんでした。題名は、1文字以上200文字までです。",
+    bad_request: "送られたものを読めませんでした。タイトルは、1文字以上200文字までです。",
   },
 });
 
@@ -172,7 +172,7 @@ export const PAGE_WORDS = inLanguages({
         means: "What you use gets more room. The others get smaller, and fold into tabs at the left.",
       },
     ],
-    trash: "Move to the bin",
+    trash: "Move to the trash",
 
     // Its versions
     version: (n: number) => `Version ${n}`,
@@ -311,9 +311,9 @@ export const PAGE_WORDS = inLanguages({
     linksTo: "ここからのリンク",
 
     newBelow: "この下に新しいページ",
-    follows: "変化を知らせてもらう",
-    followsSays: "変更とコメントが「お知らせ」に届きます",
-    followsProject: (project: string) => `${project}全体の知らせが届いています`,
+    follows: "お知らせを受け取る",
+    followsSays: "変更とコメントが届きます",
+    followsProject: (project: string) => `${project}全体のお知らせを受け取っています`,
     move: "移動する",
     under: "上のページ",
     top: (project: string) => `${project}のいちばん上`,
@@ -336,7 +336,7 @@ export const PAGE_WORDS = inLanguages({
       { value: "simple", says: "シンプル", means: "決めた大きさのままです。間の線を動かすと変わります。" },
       { value: "pip", says: "紙の中の紙", means: "使う紙が広くなり、使わない紙は小さくなって左のタブにたたまれます。" },
     ],
-    trash: "ごみ箱に入れる",
+    trash: "ゴミ箱に入れる",
 
     version: (n: number) => `第${n}版`,
     latest: "最新",
@@ -384,8 +384,8 @@ export const PAGE_WORDS = inLanguages({
       extended: "期限を延ばしました",
       reset: "新しいリンクにしました。前のリンクは開けません",
       unshared: "公開をやめました",
-      watched: "変化をお知らせします",
-      unwatched: "お知らせをやめました",
+      watched: "お知らせを受け取ります",
+      unwatched: "お知らせを止めました",
       resolved: "済みにしました",
       reopened: "もう一度開きました",
       removed: "削除しました",

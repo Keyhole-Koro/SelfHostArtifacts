@@ -272,7 +272,7 @@ describe("what is known of a page", () => {
     await published("Bow", "The front.", { project: "Raft" });
     const page = await open(await published("Stern", "The back.", { project: "Raft" }), mika);
     await openBeside(page, "Details");
-    await press(beside(page), "Move to the bin");
+    await press(beside(page), "Move to the trash");
     await expect(page).toHaveURL(/\/p\/Raft\/pages/);
     const list = page.getByRole("main").locator("[data-block=all]");
     await expect(list).not.toContainText("Stern");

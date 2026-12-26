@@ -11,7 +11,7 @@ export const PASSKEY_WORDS = inLanguages({
     failed: "Something went wrong. Try again.",
   },
   ja: {
-    unknownHere: "このブラウザーは、パスキーに対応していません。",
+    unknownHere: "このブラウザは、パスキーに対応していません。",
     notUsed: "パスキーは使われませんでした。",
     cancelled: "パスキーは作られませんでした。もう一度お試しください。",
     held: "この端末かパスワード管理アプリに、あなたのパスキーがもうあります。ほかの端末で足してください。",

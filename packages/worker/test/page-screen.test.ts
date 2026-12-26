@@ -97,7 +97,7 @@ describe("the screen of a page", () => {
     expect(linkTo(html, "Pages")).toBe("/p/Harbor/pages");
     expect(linkTo(html, "Plans")).toBe(`/a/${plans}`);
     expect(tools(html)).toBe("Edit Comments");
-    expect(dock(html)).toEqual(["Home", "Menu", "Comments", "Edit", "This page"]);
+    expect(dock(html)).toEqual(["Home", "Menu", "Comments", "This page"]);
     expect(html).toContain('<main class="pane centre filled"');
     expect(stage(html)).toContain(`data-page="${voyage}" data-title="Plan of the voyage"`);
     expect(stage(html)).toContain('data-version="1" data-by="Your agent (laptop)" data-fill data-say');
@@ -190,7 +190,7 @@ describe("the screen of a page", () => {
       "公開リンク なし",
       "課題 Ask for the tides",
       "ここへのリンク",
-      "ごみ箱に入れる",
+      "ゴミ箱に入れる",
     ])
       expect(wordsOf(panel(html))).toContain(words);
   });
@@ -248,7 +248,7 @@ describe("who finds what beside a page", () => {
     expect(forms(panel(await beside(owner, "comments=1")))).toEqual(to("comments"));
   });
 
-  it("an editor: all but the public link, the way to another project, and the bin", async () => {
+  it("an editor: all but the public link, the way to another project, and the trash", async () => {
     const html = await beside(editor);
     expect(forms(panel(html))).toEqual([...to("access", "labels", "order", "parent"), "/watch"].sort());
     expect(lines(panel(html))).toEqual(["access", "move", "papers"]);
@@ -328,7 +328,7 @@ describe("what was done with a page", () => {
     expect(tools((await see(`/a/${id}`)).html)).toBe("Edit Comments 1");
   });
 
-  it("is said in the list of its project when it goes to the bin, and brings it back from there", async () => {
+  it("is said in the list of its project when it goes to the trash, and brings it back from there", async () => {
     const id = await text("Not wanted", { parent: plans });
     const gone = await press((await see(`/a/${id}?about=1`)).html, {}, "/trash");
     expect(gone.to).toBe(`/p/Harbor/pages?${did(`trashed.${id}`)}`);

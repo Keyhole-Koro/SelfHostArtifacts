@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "@okiba/testing";
 import type { Viewer } from "../src/core/app.ts";
 import { spotIn } from "../src/fronts/spot.ts";
@@ -23,6 +25,14 @@ describe("the language of a screen", () => {
     ] as const)
       expect(langOf(accepts), accepts).toBe(lang);
   });
+});
+
+it("calls a thing by the same word on every screen", () => {
+  const src = join(import.meta.dirname, "../src");
+  const files = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith("words.ts"));
+  expect(files.length).toBeGreaterThan(20);
+  const others = /ごみ箱|ブラウザー|題名|通知|[Tt]he bin\b/;
+  for (const file of files) expect(others.exec(readFileSync(join(src, file), "utf8"))?.[0], file).toBeUndefined();
 });
 
 describe("a time", () => {
