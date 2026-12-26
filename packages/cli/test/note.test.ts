@@ -70,6 +70,7 @@ describe("what the site says besides", () => {
       ["issue", "comment", "HAR-1", "Blue"],
       ["issue", "comment", "HAR-1", "Red", "--edit", "c1"],
       ["issue", "list"],
+      ["issue", "list", "--project", "Pier"], // which has none
     ];
     for (const line of lines) isLast(await print(...line), line.join(" "));
     writeFileSync(join(dir, "artifact-set.json"), JSON.stringify(set));
@@ -86,6 +87,7 @@ describe("what the site says besides", () => {
       ["issue_comment", { issue: "HAR-1", body: "Blue" }],
       ["issue_comment", { issue: "HAR-1", body: "Red", edit: "c1" }],
       ["issue_list", {}],
+      ["issue_list", { project: "Pier" }],
     ];
     for (const [tool, args] of calls) isLast(await call(tool, { ...args }), tool);
     writeFileSync(join(dir, "artifact-set.json"), JSON.stringify(set));

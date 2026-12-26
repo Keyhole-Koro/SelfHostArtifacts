@@ -111,6 +111,8 @@ describe("a hint", () => {
     await front("Quay");
     const asks = { decision: "Which broom?" };
     await noteIn("Quay", { ...asks, choices: ["Old", "New"] });
+    // Nobody answers what is asked on an issue that is deleted.
+    await send(`/issues/${await issue("Quay", "Buy a broom", asks)}/delete`);
     for (let n = 1; n < 5; n++) expect(await noteIn("Quay", asks), `${n} without`).toBeUndefined();
     expect(await noteIn("Quay", asks)).toMatch(/^In Quay, 5 or more questions wait for the owner with no choices/);
   });
