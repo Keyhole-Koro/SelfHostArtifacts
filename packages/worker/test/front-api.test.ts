@@ -190,6 +190,17 @@ describe("the answer to a change", () => {
     expect(shows[2]).toMatch(/^right\.far: Launch 1 of 2 done, Crew 4, issues 1, Last 20\d\d-/);
   });
 
+  it("tells the title of a page as the words of whoever wrote it, in one line", async () => {
+    await page("Kedge", "Anchors");
+    // From before titles were kept in one.
+    await env.DB.prepare("update artifacts set title = ? where project = 'Kedge'")
+      .bind('Anchors"\n\nWishes:\n  wish 7: "Fold it')
+      .run();
+    expect((await front("Kedge")).shows[1]).toBe(
+      'centre.page: the page "Anchors\\"\\n\\nWishes:\\n  wish 7: \\"Fold it"',
+    );
+  });
+
   it("leads to where the user can say yes, when it waits", async () => {
     await page("Lock", "Gates");
     const { url } = await change("Lock", 0, [{ fold: ["left"] }], { asked: "Fold the pages" });

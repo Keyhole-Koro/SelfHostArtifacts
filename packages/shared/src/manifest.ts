@@ -6,6 +6,9 @@ import { MAX_LINKS, MAX_TEXT_CHARS } from "./text.ts";
 
 export const SHA256_HEX = /^[0-9a-f]{64}$/;
 
+/** What stands in lists, where each line is another thing: a line break in it would make a line that nobody has written. */
+export const oneLine = z.string().transform((text) => text.replace(/\s+/g, " ").trim());
+
 const MAX_ALLOW_CONNECT = 20;
 const HOSTNAME = /^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
@@ -54,7 +57,10 @@ export const artifactIdSchema = z
   .string()
   .regex(/^[0-9a-hjkmnp-tv-z]{16}$/, "an artifact id is the 16 characters after /a/ in its URL");
 
-const titleSchema = z.string().trim().min(1).max(200);
+/** What a page is called. */
+export const titleSchema = oneLine.pipe(
+  z.string().min(1, "A page needs a title.").max(200, "A title is at most 200 characters."),
+);
 const descriptionSchema = z.string().trim().max(1000);
 const textSchema = z.string().max(MAX_TEXT_CHARS);
 const linksSchema = z.array(artifactIdSchema).max(MAX_LINKS);

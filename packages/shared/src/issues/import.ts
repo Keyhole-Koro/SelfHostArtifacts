@@ -1,12 +1,11 @@
 /** Issues brought from another tracker, with their numbers, times and authors. */
 import { z } from "zod";
-import { projectSchema } from "../manifest.ts";
+import { oneLine, projectSchema } from "../manifest.ts";
 import {
   body,
   day,
   labels,
   milestoneName,
-  oneLine,
   priority,
   pullState,
   state,

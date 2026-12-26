@@ -62,7 +62,7 @@ function tellBlock(block: FrontBlock, rows: AnyRows): string {
     }
     case "page": {
       const page = pageIn(block, rows as Rows["page"]);
-      return page ? `the page "${page.title}"` : "no page";
+      return page ? `the page ${JSON.stringify(page.title)}` : "no page";
     }
     default:
       return "the pages before and after";
