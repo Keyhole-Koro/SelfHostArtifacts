@@ -104,6 +104,71 @@ describe("the Enter that ends a conversion, as in Japanese", () => {
   });
 });
 
+describe("the signs of Markdown as a Japanese keyboard writes them", () => {
+  /**
+   * Writes with the input method on: words are composed letter by letter and then confirmed, a space comes as it is.
+   * Chromium has an input method for tests. WebKit is told what was confirmed. Nothing is made of a sign
+   * while it may still become something else.
+   */
+  async function write(page: Page, words: string, how: "sign" | "words" | "space"): Promise<void> {
+    if (BROWSER !== "chromium") return page.keyboard.insertText(words);
+    const method = await page.context().newCDPSession(page);
+    for (let i = 1; how !== "space" && i <= words.length; i++) {
+      await method.send("Input.imeSetComposition", { text: words.slice(0, i), selectionStart: i, selectionEnd: i });
+      if (how === "sign") expect(await blocks(page)).toEqual([`p:${words.slice(0, i)}`]);
+    }
+    await method.send("Input.insertText", { text: words });
+    await method.detach();
+  }
+  /** What the text is made of: each block, with the number or the box that it begins with. */
+  const made = (page: Page): Promise<string[]> =>
+    textOf(page).evaluate((text) =>
+      [...text.children].map((block) => {
+        const box = block.querySelector<HTMLInputElement>("input[type=checkbox]");
+        const sign = box ? (box.checked ? "[x] " : "[ ] ") : (block.getAttribute("start") ?? "");
+        return `${block.localName}:${sign}${block.textContent}`;
+      }),
+    );
+
+  it("begin what the narrow ones begin, once they are confirmed", async () => {
+    const page = await edit(await published("Plan", "Start.\n"));
+    const field = page.getByRole("textbox", { name: "Text of the page, in Markdown" });
+    const cases = [
+      ["＃", "　", "h1:あ", "# あ"],
+      ["＃＃", " ", "h2:あ", "## あ"],
+      ["＞", "　", "blockquote:あ", "> あ"],
+      ["ー", "　", "ul:あ", "- あ"],
+      ["－", " ", "ul:あ", "- あ"],
+      ["＊", "　", "ul:あ", "- あ"],
+      ["・", "", "ul:あ", "- あ"],
+      ["１．", "　", "ol:あ", "1. あ"],
+      ["２。", " ", "ol:2あ", "2. あ"],
+      ["３）", "　", "ol:3あ", "3. あ"],
+      ["［　］", "　", "ul:[ ] あ", "- [ ] あ"],
+      ["「　」", " ", "ul:[ ] あ", "- [ ] あ"],
+      ["［ｘ］", "　", "ul:[x] あ", "- [x] あ"],
+    ] as const;
+    for (const [sign, space, block, markdown] of cases) {
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.press("Backspace");
+      await write(page, sign, "sign");
+      if (space) await write(page, space, "space");
+      await write(page, "あ", "words");
+      expect(await made(page), `${sign} and ${space === " " ? "a space" : "a wide space"}`).toEqual([block]);
+      await tools(page).getByRole("button", { name: "Markdown", exact: true }).click();
+      await expect(field).toHaveValue(`${markdown}\n`);
+      await tools(page).getByRole("button", { name: "Markdown", exact: true }).click();
+    }
+    // Backspace gives the sign back as it was written.
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+    await write(page, "ー", "sign");
+    await write(page, "　", "space");
+    await page.keyboard.press("Backspace");
+    expect(await made(page)).toEqual(["p:ー　"]);
+  });
+});
+
 describe("the keys of somebody who writes", () => {
   it("take nothing back when there is nothing to do again, in whatever case the letter comes", async () => {
     const page = await edit(await published("Plan", "Start.\n"));

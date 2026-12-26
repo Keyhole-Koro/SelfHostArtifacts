@@ -61,14 +61,20 @@ const field = new InputRule(
   { inCodeMark: false },
 );
 
-/** In a list, this item is a task. Elsewhere a list of tasks begins. */
-const box = new InputRule(/^\[([ xX])\]\s$/, ({ tr }, [, tick], start, end) => {
+/**
+ * In a list, this item is a task. Elsewhere a list of tasks begins. With Japanese input on, the same keys write wide
+ * brackets, or those of a quotation around a space.
+ */
+const box = new InputRule(/^(?:[[［]([ 　xXｘＸ])[\]］]|「[ 　]」)\s$/, ({ tr }, [, tick = " "], start, end) => {
   tr.delete(start, end);
   const { $from } = tr.selection;
   if ($from.node(-1).type !== nodes.item && !asList(tr, "tasks")) return null;
   const item = tr.selection.$from;
-  return item.index(-1) ? null : tr.setNodeAttribute(item.before(-1), "done", tick !== " ");
+  return item.index(-1) ? null : tr.setNodeAttribute(item.before(-1), "done", !/\s/.test(tick));
 });
+
+/** A number as it is written narrow: "１" is 1. */
+const narrow = (n = ""): number => Number(n.normalize("NFKC"));
 
 /** Japanese write a list with a dot and no space, and what they compose may come with it as a whole: "・赤い船". */
 const dot = new InputRule(/^・([^・]*)$/, ({ tr }, [, words], start, end, typed) => {
@@ -78,16 +84,18 @@ const dot = new InputRule(/^・([^・]*)$/, ({ tr }, [, words], start, end, type
 
 const SIGNS: Plugin = inputRules({
   rules: [
-    // A Japanese keyboard can write a sign and the space after it wider than others.
+    // With Japanese input on, a keyboard writes a sign and the space after it wider than others, "ー" for "-" and
+    // "。" for ".": they begin what the narrow ones begin. The rules are asked when what was composed is confirmed,
+    // never while it may still become something else.
     textblockTypeInputRule(/^([#＃]{1,6})\s$/, nodes.heading, ([, signs = ""]) => ({ level: signs.length })),
     wrappingInputRule(/^[>＞]\s$/, nodes.quote),
-    new InputRule(/^[-+*]\s$/, ({ tr }, _, start, end) => asList(tr.delete(start, end), "bullets") ?? null),
+    new InputRule(/^[-+*ー－＋＊]\s$/, ({ tr }, _, start, end) => asList(tr.delete(start, end), "bullets") ?? null),
     dot,
     wrappingInputRule(
-      /^(\d{1,9})[.)]\s$/,
+      /^([\d０-９]{1,9})[.)．。）]\s$/,
       nodes.numbers,
-      ([, n]) => ({ start: Number(n) }),
-      ([, n], before) => before.childCount + before.attrs["start"] === Number(n),
+      ([, n]) => ({ start: narrow(n) }),
+      ([, n], before) => before.childCount + before.attrs["start"] === narrow(n),
     ),
     box,
     between("**", marks.strong),
